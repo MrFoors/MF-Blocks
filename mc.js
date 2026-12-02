@@ -202,7 +202,7 @@ function ebox(from, to, u, v, w, h, d) { // развёртка куба сущн
   return { from, to, faces: Object.fromEntries(Object.entries({
     north: side(u + d + w, u + d), south: side(u + 2 * d + 2 * w, u + 2 * d + w),
     west: side(u, u + d), east: side(u + d + w, u + 2 * d + w),
-    up: q([u + d + w, v, u + 2 * d + w, v + d]), down: q([u + d, v, u + d + w, v + d]),
+    up: q([u + d + w, v, u + d + 2 * w, v + d]), down: q([u + d, v, u + d + w, v + d]),
   }).map(([f, uv]) => [f, { texture: '#all', uv }])) };
 }
 const chestTex = n => n === 'chest' ? 'normal' : n === 'trapped_chest' ? 'trapped' : n === 'ender_chest' ? 'ender'
