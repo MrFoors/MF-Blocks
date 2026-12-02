@@ -81,11 +81,12 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 /* 🔧 + «таблетка» вправо: зелёные кружки с тем, что сейчас включено (кроме «Ставить»); тап по кружку — выключить */
 #toolW{display:flex;align-items:center;height:46px;border-radius:23px;background:#23262d;box-shadow:0 2px 8px #0006}
 #toolW #toolB{box-shadow:none;background:transparent}
-#chips{display:flex;gap:5px;overflow:hidden;max-width:0;transition:max-width .32s cubic-bezier(.3,1.3,.5,1),padding .32s;padding-right:0}
+#chips{display:flex;gap:5px;overflow:hidden;max-width:0;transition:max-width .45s cubic-bezier(.25,.8,.3,1),padding .45s cubic-bezier(.25,.8,.3,1);padding-right:0}
 #chips.on{padding-right:5px}
-#chips button{flex:none;width:36px;height:36px;min-width:0;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#10140e;animation:chipIn .3s cubic-bezier(.3,1.6,.5,1) both}
+#chips button{flex:none;width:36px;height:36px;min-width:0;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#10140e;animation:chipIn .42s .12s cubic-bezier(.25,.8,.3,1) both;transition:opacity .26s,transform .26s}
+#chips button.stay{animation:none}#chips button.gone{opacity:0;transform:scale(.6)}
 #chips svg{width:20px;height:20px}
-@keyframes chipIn{from{transform:scale(.3);opacity:0}}
+@keyframes chipIn{from{transform:scale(.6);opacity:0}}
 /* телефон: без сплошных панелей — кнопки плавают над сценой, инструменты — по кнопке слева */
 @media not all and (min-width:900px) and (pointer:fine){
   header,footer{background:transparent;pointer-events:none}

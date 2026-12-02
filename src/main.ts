@@ -390,7 +390,7 @@ function morphTools(open: boolean) {
     morphP = open ? p0 + (1 - p0) * k : p0 * (1 - (1 - (1 - k) ** 2)); // закрытие — с разгоном
     toolsEl.style.clipPath = toolsShape(morphP, W, H, now);
     if (k < 1) morphRaf = requestAnimationFrame(frame);
-    else if (!open) { toolsEl.classList.remove('closing'); toolsEl.style.clipPath = ''; }
+    else if (!open) { toolsEl.classList.remove('closing'); toolsEl.style.clipPath = ''; if (chipPending) { chipPending = false; setTimeout(showChips, 80); } }
   };
   toolsEl.style.clipPath = toolsShape(morphP, W, H, t0); // сразу, чтобы не мелькнуло целое окно
   morphRaf = requestAnimationFrame(frame);
@@ -401,14 +401,20 @@ function closeTools() {
   toolsEl.classList.replace('open', 'closing'); morphTools(false);
 }
 // кружки справа от 🔧: включённый инструмент (кроме «Ставить») и режим «Заменить»; тап — выключить
-let chipKey = '', chipT: ReturnType<typeof setTimeout>;
+let chipKey = '', chipT: ReturnType<typeof setTimeout>, chipPending = false;
 function showChips() {
+  if (toolsEl.classList.contains('open') || toolsEl.classList.contains('closing')) { chipPending = true; return; } // сперва окно втянется в 🔧
   const list = [...(lastBuild !== 'place' ? [['tool', lastBuild]] : []), ...(rep ? [['rep', 'paint']] : [])], key = list.map(c => c[1]).join();
   if (key === chipKey) return; chipKey = key;
-  const el = $('chips'); clearTimeout(chipT);
-  const fill = () => el.innerHTML = list.map(([k, ic]) => `<button data-c="${k}" aria-label="${esc(t(ic))}"><svg viewBox="0 0 24 24">${TI[ic]}</svg></button>`).join('');
-  if (list.length) { fill(); el.classList.add('on'); el.style.maxWidth = list.length * 41 + 'px'; }
-  else { el.classList.remove('on'); el.style.maxWidth = '0'; chipT = setTimeout(fill, 320); } // кружки уезжают вместе с таблеткой
+  const el = $('chips'), want = new Set(list.map(([k, ic]) => k + ':' + ic)); clearTimeout(chipT);
+  const gone = [...el.children as HTMLCollectionOf<HTMLElement>].filter(b => !want.has(b.dataset.id));
+  gone.forEach(b => b.classList.add('gone'));                     // лишние кружки тают
+  el.classList.toggle('on', list.length > 0); el.style.maxWidth = list.length * 41 + 'px'; // таблетка плавно тянется / сжимается
+  const build = () => {
+    const have = new Set([...el.children as HTMLCollectionOf<HTMLElement>].filter(b => !b.classList.contains('gone')).map(b => b.dataset.id));
+    el.innerHTML = list.map(([k, ic]) => `<button data-c="${k}" data-id="${k}:${ic}"${have.has(k + ':' + ic) ? ' class="stay"' : ''} aria-label="${esc(t(ic))}"><svg viewBox="0 0 24 24">${TI[ic]}</svg></button>`).join('');
+  };
+  if (gone.length) chipT = setTimeout(build, 280); else build();  // оставшиеся не появляются заново (.stay)
 }
 $('chips').onclick = e => {
   const c = (e.target as HTMLElement).closest<HTMLElement>('[data-c]'); if (!c) return;
