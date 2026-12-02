@@ -85,8 +85,21 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
   header>*,footer>*{pointer-events:auto}
 header .sp,header b,#cnt{pointer-events:none}
   header button{background:#23262d;border-radius:50%;box-shadow:0 2px 8px #0006}#cutB{border-radius:19px}
-  #tools{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:calc(var(--fh) + 62px);z-index:8;grid-template-columns:repeat(5,64px);gap:4px;padding:8px;background:var(--panel);border-radius:16px;box-shadow:0 4px 16px #0008}
-  #tools:not(.open){display:none}
+  /* окно растёт из кнопки 🔧: левый нижний угол — на месте кнопки; сперва вытягивается вверх полосой, потом расплывается вширь */
+  #tools{--b:46px;position:fixed;left:max(10px,env(safe-area-inset-left));bottom:calc(var(--fh) + 6px);z-index:8;grid-template-columns:repeat(2,66px);gap:4px;padding:8px;background:#23262d;border-radius:18px;max-height:calc(100vh - 70px);overflow:auto;visibility:hidden;pointer-events:none}
+  #tools.open,#tools.closing{visibility:visible}
+  #tools.open{pointer-events:auto;animation:tOpen .55s both}
+  #tools.closing{animation:tClose .42s both}
+  @keyframes tOpen{
+    0%{clip-path:inset(calc(100% - var(--b)) calc(100% - var(--b)) 0 0 round 23px);animation-timing-function:cubic-bezier(.4,0,.2,1)}
+    42%{clip-path:inset(0 calc(100% - var(--b) - 6px) 0 0 round 26px);animation-timing-function:cubic-bezier(.3,1.35,.45,1)}
+    100%{clip-path:inset(0 0 0 0 round 18px)}}
+  @keyframes tClose{
+    0%{clip-path:inset(0 0 0 0 round 18px);animation-timing-function:cubic-bezier(.55,0,.6,1)}
+    50%{clip-path:inset(0 calc(100% - var(--b) - 6px) 0 0 round 26px);animation-timing-function:cubic-bezier(.4,0,.2,1)}
+    100%{clip-path:inset(calc(100% - var(--b)) calc(100% - var(--b)) 0 0 round 23px)}}
+  #tools button{opacity:0;transform:translateY(6px) scale(.9);transition:opacity .1s,transform .1s}
+  #tools.open button{opacity:1;transform:none;transition:opacity .22s .22s,transform .3s .22s cubic-bezier(.3,1.5,.5,1)}
   #tools button{min-height:58px;display:grid;grid-template-rows:auto auto;gap:2px;align-content:center;justify-items:center;border-radius:12px}
   #tools span{display:block;font-size:10.5px;line-height:1.1;text-align:center;overflow:hidden;max-width:60px}
   #selBar,#curName{bottom:calc(var(--fh) + 80px)}
@@ -101,7 +114,7 @@ header .sp,header b,#cnt{pointer-events:none}
   #undo{left:max(14px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 116px)}
   #modeB{right:max(16px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 24px)}
   #modeB{width:72px!important;height:72px!important}
-  #tools{left:calc(max(14px,env(safe-area-inset-left)) + 58px);bottom:max(12px,env(safe-area-inset-bottom))}
+  #tools{left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom))}
   #selBar,#curName{bottom:calc(var(--fh) + 10px)}
   #hint{top:calc(50px + env(safe-area-inset-top))}
 }

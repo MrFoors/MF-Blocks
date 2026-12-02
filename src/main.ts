@@ -364,11 +364,26 @@ const TI = {
 $('tools').innerHTML = TOOLS.map((k, i) => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span><kbd>${(i + 1) % 10}</kbd></button>`).join('');
 const TOOLS_ICON = '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'; // гаечный ключ
 let lastBuild = 'place'; // к чему вернуться из «Ломать»
-$('toolB').onclick = () => $('tools').classList.toggle('open');
+// окно инструментов «вытекает» из 🔧 и втягивается обратно (анимация — в CSS: .open / .closing)
+const toolsEl = $('tools');
+function openTools() { toolsEl.classList.remove('closing'); toolsEl.classList.add('open'); }
+function closeTools() {
+  if (!toolsEl.classList.contains('open')) return;
+  toolsEl.classList.replace('open', 'closing');
+  toolsEl.addEventListener('animationend', () => toolsEl.classList.remove('closing'), { once: true });
+}
+$('toolB').onclick = () => toolsEl.classList.contains('open') ? closeTools() : openTools();
+// любое касание вне окна только закрывает его — блок не ставится, кнопка не нажимается
+addEventListener('pointerdown', e => {
+  if (!toolsEl.classList.contains('open') || toolsEl.contains(e.target as Node) || $('toolB').contains(e.target as Node)) return;
+  closeTools(); e.stopPropagation(); e.preventDefault();
+  const eat = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); }; // и click от этого же касания
+  addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 600);
+}, { capture: true });
 $('modeB').onclick = () => setTool(tool === 'break' ? lastBuild : 'break');
 $('cutB').onclick = () => { $('cutW').hidden = !$('cutW').hidden; menu.hidden = true; };
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
-  if (b.dataset.t === 'paint') { rep = !rep; toast(t('paint') + (rep ? ' ✓' : ' ✗')); mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } $('tools').classList.remove('open'); };
+  if (b.dataset.t === 'paint') { rep = !rep; toast(t('paint') + (rep ? ' ✓' : ' ✗')); mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } closeTools(); };
 function setTool(k) { tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { sel = null; showSel(); endHolo(); } if (k !== 'ruler') { ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); controls.touches.ONE = k === 'brush' ? -1 as THREE.TOUCH : THREE.TOUCH.ROTATE; ui(); }
 function used(n) { recent = [n, ...recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(recent)); }
 let toastT, uiT;
@@ -734,7 +749,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdT = null; if (rad && e.isPrimary) closeRadial(true); });
 canvas.addEventListener('pointercancel', () => { clearTimeout(holdT); if (rad) closeRadial(false); });
-canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; $('tools').classList.remove('open'); });
+canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; closeTools(); });
 $('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; };
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('cut').oninput = e => { const v = +(e.target as HTMLInputElement).value; cutY = v >= +(e.target as HTMLInputElement).max ? Infinity : v; dirty(); };
