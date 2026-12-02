@@ -369,3 +369,17 @@ export function connect(state, nb) { // nb: dir -> state соседа или und
   return str(name, props);
 }
 export const texUrl = p => BASE + 'textures/' + p + '.png';
+
+// поворот состояния на k четвертей против часовой (вид сверху) — для вставки повёрнутой голограммы
+const CCWD = { east: 'north', north: 'west', west: 'south', south: 'east' };
+export function rotate(state, k) {
+  if (!k) return state;
+  const { name, props } = parse(state), p = { ...props };
+  for (let i = 0; i < k; i++) {
+    if (p.facing in CCWD) p.facing = CCWD[p.facing];
+    if (p.axis === 'x') p.axis = 'z'; else if (p.axis === 'z') p.axis = 'x';
+    if (p.rotation != null) p.rotation = String((+p.rotation + 12) % 16);
+    if ('north' in p && 'east' in p) { const o = { ...p }; for (const d in CCWD) p[CCWD[d]] = o[d]; }
+  }
+  return str(name, p); // ponytail: рельсы (shape north_south…) не поворачиваются — добавить, если понадобится
+}
