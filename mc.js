@@ -131,6 +131,12 @@ function elMatrix(r) {
   return M.makeTranslation(o[0], o[1], o[2]).multiply(R).multiply(new THREE.Matrix4().makeTranslation(-o[0], -o[1], -o[2]));
 }
 const ALL = d => Object.fromEntries(Object.keys(FACE).map(f => [f, d]));
+// корпус колокола — в игре это сущность (BellRenderer), текстура 32×32
+const box = (from, to, uv) => ({ from, to, faces: Object.fromEntries(Object.entries(uv).map(([f, u]) => [f, { texture: '#all', uv: u }])) });
+const BELL = { textures: { all: 'entity/bell/bell_body' }, elements: [
+  box([5, 6, 5], [11, 13, 11], { up: [3,0,6,3], down: [6,0,9,3], north: [3,3,6,6.5], south: [9,3,12,6.5], east: [0,3,3,6.5], west: [6,3,9,6.5] }),
+  box([4, 4, 4], [12, 6, 12], { up: [4,6.5,8,10.5], down: [8,6.5,12,10.5], north: [4,10.5,8,11.5], south: [12,10.5,16,11.5], east: [0,10.5,4,11.5], west: [8,10.5,12,11.5] }),
+] };
 const fake = (tx, from, to, tintindex) => ({ textures: { all: tx }, elements: [{ from, to, faces: ALL({ texture: '#all', tintindex }) }] });
 
 async function build(applies, name) {
@@ -197,6 +203,7 @@ export function template(state) {
         if (key !== undefined) applies.push([].concat(bs.variants[key])[0]);
       }
       for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) applies.push([].concat(p.apply)[0]);
+      if (name === 'bell') applies.push({ fake: BELL });
     }
     let t = await build(applies, name);
     if (!t.parts.length) t = await build([{ fake: fake('missing', [0, 0, 0], [16, 16, 16]) }], name);
