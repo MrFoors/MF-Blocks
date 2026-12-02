@@ -2,7 +2,7 @@
 
 Редактор построек из блоков Minecraft в браузере — на телефоне и на ПК. Не игра: только строишь и сохраняешь в `.schem`.
 
-**Открыть:** https://mrfoors.github.io/mf-blocks/
+**Открыть:** https://mrfoors.github.io/MF-Blocks/
 
 ## Управление
 
