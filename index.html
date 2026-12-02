@@ -71,8 +71,8 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=13';
-import * as mc from './mc.js?v=13';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=14';
+import * as mc from './mc.js?v=14';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
@@ -289,7 +289,7 @@ addEventListener('keydown', e => {
 const ir = new THREE.WebGLRenderer({ alpha:true, antialias:true, preserveDrawingBuffer:true }); ir.setSize(64, 64);
 const iscene = new THREE.Scene(); lights(iscene);
 const icam = new THREE.OrthographicCamera(-.9, .9, .9, -.9, .1, 10); icam.position.set(-2, 1.7, -2); icam.lookAt(0, 0, 0);
-const icons = new Map(); let iq = Promise.resolve();
+const icons = new Map(), ready = new Map(); let iq = Promise.resolve();
 function icon(n) {
   if (!icons.has(n)) { const src = mc.iconSource(n); icons.set(n, iq = iq.then(async () => {
     const s = await src;
@@ -297,7 +297,7 @@ function icon(n) {
     const g = new THREE.Group(); for (const p of s.tpl.parts) g.add(new THREE.Mesh(p.geo, p.mat));
     iscene.add(g); ir.render(iscene, icam); iscene.remove(g);
     return ir.domElement.toDataURL();
-  }).catch(() => '')); }
+  }).catch(() => '').then(u => (ready.set(n, u), u))); }
   return icons.get(n);
 }
 
@@ -388,7 +388,10 @@ function renderInv() {
   if (search) { const qi = $('q'); qi.oninput = () => { row = 0; list = invList(); fillInv(); }; }
   list = invList(); row = Math.min(row, rows()); fillInv();
 }
-function setIcon(im, n) { im.dataset.n = n || ''; if (!n) return im.removeAttribute('src'); icon(n).then(u => { if (im.dataset.n === n) im.src = u; }); }
+function setIcon(im, n) { // готовая иконка — сразу, иначе слот пуст, пока грузится (раньше висела старая)
+  im.dataset.n = n || ''; if (!n) return im.removeAttribute('src');
+  if (ready.has(n)) im.src = ready.get(n); else { im.removeAttribute('src'); icon(n).then(u => { if (im.dataset.n === n) im.src = u; }); }
+}
 function fillInv() {
   for (const el of box.querySelectorAll('[data-g]')) setIcon(el.firstChild, list[row * 9 + +el.dataset.g]);
   for (const el of box.querySelectorAll('[data-h]')) setIcon(el.firstChild, hotbar[+el.dataset.h]);

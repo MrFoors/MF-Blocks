@@ -43,9 +43,10 @@ const isRedstone = n => /redstone|repeater|comparator|piston|observer|dispenser|
 const isFunctional = n => /crafting_table|furnace|smoker|chest$|^barrel$|anvil|enchanting_table|bookshelf|lectern|brewing_stand|cauldron|grindstone|stonecutter|loom|cartography_table|fletching_table|smithing_table|composter|beacon|conduit|^bell$|campfire|lantern|torch$|_sign$|_bed$|_banner$|flower_pot|decorated_pot|ladder|scaffolding|chain$|end_rod|lodestone|respawn_anchor|jukebox|beehive|bee_nest|_shelf$|_skull$|_head$|dragon_egg|end_portal_frame|spawner|^vault$|heavy_core|statue|candle$|infested|suspicious|creaking_heart|^(sponge|wet_sponge)$/.test(n);
 const isNatural = n => /_ore$|^raw_\w+_block$|_log$|_stem$|_leaves$|_sapling$|_propagule$|mushroom|_nylium$|_fungus$|_roots$|coral|_tulip$|amethyst|sculk(?!_sensor)|dripleaf|azalea|_vines?$|^vine$|_moss|^moss|eyeblossom|petals|grass|fern|bush|kelp|seagrass|egg$|frogspawn|cactus|dripstone|_wart_block$/.test(n)
   || /^(dirt|coarse_dirt|rooted_dirt|podzol|mycelium|dirt_path|mud|clay|gravel|sand|red_sand|snow|snow_block|ice|packed_ice|blue_ice|calcite|tuff|magma_block|obsidian|crying_obsidian|netherrack|soul_sand|soul_soil|bone_block|basalt|blackstone|end_stone|sugar_cane|bamboo|pumpkin|carved_pumpkin|jack_o_lantern|melon|hay_block|cobweb|sea_pickle|lily_pad|glow_lichen|hanging_roots|spore_blossom|bee_nest|honeycomb_block|shroomlight|stone|deepslate|granite|diorite|andesite|nether_sprouts|leaf_litter|wildflowers|resin_clump|torchflower|pitcher_plant|dandelion|poppy|blue_orchid|allium|azure_bluet|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|sunflower|lilac|rose_bush|peony|pale_hanging_moss|firefly_bush|sponge|wet_sponge|wheat)$/.test(n);
-const alsoBuilding = /_log$|_wood$|_stem$|_hyphae$|_planks$|^stripped_|bamboo_block|_door$|_trapdoor$|fence_gate|pressure_plate|_button$|^(stone|deepslate|granite|diorite|andesite|tuff|calcite|blackstone|basalt|end_stone|obsidian|crying_obsidian|netherrack|bone_block|honeycomb_block|hay_block|sponge|wet_sponge|ice|packed_ice|blue_ice|snow_block|mud|clay|sand|red_sand|gravel|dripstone_block|magma_block|pumpkin|melon|bookshelf|chiseled_bookshelf)$/;
+const alsoBuilding = /_log$|_wood$|_stem$|_hyphae$|_planks$|^stripped_|bamboo_block|_door$|_trapdoor$|fence_gate|pressure_plate|_button$|^(stone|deepslate|granite|diorite|andesite|tuff|blackstone|basalt|end_stone|netherrack)$/;
+const isOp = n => /command_block|structure_block|structure_void|jigsaw|^test_|^barrier$|^light$|debug/.test(n); // вкладка оператора — только в поиске
 export const TABS = [
-  { id: 'buildingBlocks', icon: 'bricks', test: n => alsoBuilding.test(n) || !(isColored(n) || isNatural(n) || isFunctional(n) || isRedstone(n)) },
+  { id: 'buildingBlocks', icon: 'bricks', test: n => !isOp(n) && (alsoBuilding.test(n) || !(isColored(n) || isNatural(n) || isFunctional(n) || isRedstone(n))) },
   { id: 'coloredBlocks', icon: 'cyan_wool', test: isColored },
   { id: 'natural', icon: 'grass_block', test: isNatural },
   { id: 'functional', icon: 'crafting_table', test: isFunctional },
@@ -62,8 +63,23 @@ function sortKey(n) {
   const shape = (st ? 'stripped_' : '') + (s ? s[1] : '');
   return [base, SHAPES.indexOf(shape)];
 }
+// строительные — семьями в порядке творческого инвентаря игры
+const COPPER = ['', 'exposed_', 'weathered_', 'oxidized_', 'waxed_', 'waxed_exposed_', 'waxed_weathered_', 'waxed_oxidized_']
+  .flatMap(p => [p + 'copper', p + 'chiseled_copper', p + 'copper_grate', p + 'cut_copper', p + 'copper_bulb']);
+const FAMILIES = `oak spruce birch jungle acacia dark_oak mangrove cherry pale_oak poplar bamboo crimson warped
+stone cobblestone mossy_cobblestone smooth_stone stone_brick cracked_stone_brick chiseled_stone_brick mossy_stone_brick
+granite polished_granite diorite polished_diorite andesite polished_andesite
+deepslate cobbled_deepslate chiseled_deepslate polished_deepslate deepslate_brick cracked_deepslate_brick deepslate_tile cracked_deepslate_tile reinforced_deepslate
+tuff polished_tuff chiseled_tuff tuff_brick chiseled_tuff_brick brick packed_mud mud_brick resin_brick chiseled_resin_brick
+sandstone chiseled_sandstone cut_sandstone smooth_sandstone red_sandstone chiseled_red_sandstone cut_red_sandstone smooth_red_sandstone
+sea_lantern prismarine prismarine_brick dark_prismarine netherrack nether_brick cracked_nether_brick chiseled_nether_brick red_nether_brick
+basalt smooth_basalt polished_basalt blackstone gilded_blackstone chiseled_polished_blackstone polished_blackstone polished_blackstone_brick cracked_polished_blackstone_brick
+end_stone end_stone_brick purpur purpur_pillar coal iron iron_bars heavy_weighted chain gold light_weighted redstone emerald lapis diamond netherite
+quartz chiseled_quartz quartz_brick quartz_pillar smooth_quartz amethyst`.split(/\s+/).concat(COPPER);
+const FAM = new Map(FAMILIES.map((f, i) => [f, String(i).padStart(3, '0')]));
 export function tabItems(tab) {
-  return PALETTE.filter(tab.test).map(n => [sortKey(n), n])
+  const building = tab.id === 'buildingBlocks';
+  return PALETTE.filter(tab.test).map(n => { const k = sortKey(n); if (building) k[0] = (FAM.get(k[0]) ?? '~' + k[0]); return [k, n]; })
     .sort((a, b) => a[0][0] < b[0][0] ? -1 : a[0][0] > b[0][0] ? 1 : a[0][1] - b[0][1]).map(e => e[1]);
 }
 
