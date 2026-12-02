@@ -13,11 +13,22 @@ export let DATA_VERSION = 0;
 
 const memo = new Map();
 const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
-const json = u => once(u, () => fetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }));
+// всё скачанное кладётся в хранилище браузера (Cache API): второй заход — без сети
+let cbox = null;
+async function cfetch(u) {
+  if (cbox) { const hit = await cbox.match(u).catch(() => null); if (hit) return hit; }
+  const r = await fetch(u);
+  if (r.ok && cbox) await cbox.put(u, r.clone()).catch(() => {});
+  return r;
+}
+export const cacheGet = async k => cbox ? (await cbox.match(k).catch(() => null))?.text() ?? null : null;
+export const cachePut = (k, v) => cbox?.put(k, new Response(v)).catch(() => {});
+const json = u => once(u, () => cfetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }));
 const rid = s => String(s).replace('minecraft:', '');
 
 export async function load(version, lang) {
   BASE = `${RAW}${version}-assets/assets/minecraft/`;
+  cbox = await globalThis.caches?.open('mfb-' + version).catch(() => null) ?? null;
   const [blocks, items, ver] = await Promise.all([
     json(`${RAW}${version}-summary/blocks/data.min.json`),
     json(`${RAW}${version}-registries/item/data.min.json`),
@@ -119,7 +130,6 @@ function missing() {
 }
 export function texture(path) {
   return once('t' + path, () => new Promise(ok => {
-    const img = new Image(); img.crossOrigin = 'anonymous';
     const done = cv => {
       const g = cv.getContext('2d'), px = g.getImageData(0, 0, cv.width, cv.height).data;
       let cut = false, mid = 0;
@@ -129,12 +139,11 @@ export function texture(path) {
       t.userData.alpha = mid > px.length / 64 ? 2 : cut ? 1 : 0; // 2 полупрозрачная, 1 вырезанная
       ok(t);
     };
-    img.onload = () => { // анимированные (вода, лава, огонь) — первый кадр
-      const s = img.width, cv = document.createElement('canvas'); cv.width = cv.height = s;
+    cfetch(BASE + 'textures/' + path + '.png').then(r => r.ok ? r.blob() : null).then(b => b && createImageBitmap(b)).then(img => {
+      if (!img) return done(missing());
+      const s = img.width, cv = document.createElement('canvas'); cv.width = cv.height = s; // анимированные — первый кадр
       cv.getContext('2d').drawImage(img, 0, 0); done(cv);
-    };
-    img.onerror = () => done(missing());
-    img.src = BASE + 'textures/' + path + '.png';
+    }).catch(() => done(missing()));
   }));
 }
 const mats = new Map();

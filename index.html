@@ -46,6 +46,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #q{position:absolute;left:82px;top:6px;width:89px;height:9px;font:inherit;color:#fff;background:transparent;border:0;padding:0;outline:none}
 #scroller{left:175px;width:12px;height:15px}
 #drag{position:fixed;z-index:14;pointer-events:none;transform:translate(-50%,-50%);image-rendering:pixelated}
+#prog{width:min(70vw,320px);height:8px;border-radius:4px;background:#ffffff1a;overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 [hidden]{display:none!important}
 #toast{position:fixed;left:50%;top:calc(100px + env(safe-area-inset-top));transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;transition:opacity .3s;z-index:20}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;text-align:center;background:var(--bg);z-index:30;padding:24px}
@@ -67,18 +68,18 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 <img id="drag" hidden alt="">
 <div id="radial" hidden></div>
 <div id="toast" style="opacity:0"></div>
-<div id="load"><b>MF-Blocks</b><span id="loadT">…</span><button id="retry" hidden>↻</button></div>
+<div id="load"><b>MF-Blocks</b><span id="loadT">…</span><div id="prog"><i></i></div><button id="retry" hidden>↻</button></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=14';
-import * as mc from './mc.js?v=14';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=15';
+import * as mc from './mc.js?v=15';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -290,15 +291,20 @@ const ir = new THREE.WebGLRenderer({ alpha:true, antialias:true, preserveDrawing
 const iscene = new THREE.Scene(); lights(iscene);
 const icam = new THREE.OrthographicCamera(-.9, .9, .9, -.9, .1, 10); icam.position.set(-2, 1.7, -2); icam.lookAt(0, 0, 0);
 const icons = new Map(), ready = new Map(); let iq = Promise.resolve();
+const ICON_V = 2, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${n}`; // ICON_V менять, когда меняется отрисовка иконок
 function icon(n) {
-  if (!icons.has(n)) { const src = mc.iconSource(n); icons.set(n, iq = iq.then(async () => {
+  if (!icons.has(n)) icons.set(n, mc.cacheGet(iconKey(n)).then(hit => hit ? (ready.set(n, hit), hit) : drawIcon(n)));
+  return icons.get(n);
+}
+function drawIcon(n) {
+  const src = mc.iconSource(n);
+  return (iq = iq.then(async () => {
     const s = await src;
     if (s.flat) { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(s.flat, 0, 0, s.flat.width, s.flat.width, 0, 0, 32, 32); return c.toDataURL(); }
     const g = new THREE.Group(); for (const p of s.tpl.parts) g.add(new THREE.Mesh(p.geo, p.mat));
     iscene.add(g); ir.render(iscene, icam); iscene.remove(g);
     return ir.domElement.toDataURL();
-  }).catch(() => '').then(u => (ready.set(n, u), u))); }
-  return icons.get(n);
+  }).catch(() => '')).then(u => { ready.set(n, u); if (u) mc.cachePut(iconKey(n), u); return u; });
 }
 
 // ─── ИНТЕРФЕЙС ───────────────────────────────────────────────────────────
@@ -552,11 +558,19 @@ $('expB').onclick = async () => {
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
 async function start() {
-  $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true;
+  $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; $('prog').firstChild.style.width = 0;
   try { await mc.load(version, lang); }
   catch (err) { console.error(err); $('loadT').textContent = t('fail'); $('retry').hidden = false; return; }
   try { for (const [k,s] of JSON.parse(store.get('mfb-world') || '[]')) world.set(k, s); } catch {}
   hotbar = hotbar.map(n => n && mc.BLOCKS[n] ? n : ''); cur = hotbar[slot];
+  // всё сразу: иконки всех блоков (из хранилища — мгновенно), модели блоков постройки, текстуры интерфейса
+  const all = [...new Set([...mc.PALETTE, ...mc.TABS.map(tb => tb.icon)])];
+  let done = 0;
+  const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; $('prog').firstChild.style.width = done / all.length * 100 + '%'; };
+  step();
+  for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) new Image().src = mc.texUrl('gui/' + g);
+  await Promise.all([...new Set(world.values())].map(s => mc.template(s).catch(() => {})));
+  for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   $('load').hidden = true;
   rebuild(); sizeHud();
 }
