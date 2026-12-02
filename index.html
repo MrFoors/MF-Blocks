@@ -40,11 +40,16 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #grid img{width:72%;height:72%;image-rendering:pixelated}
 #tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}#tabs button{min-width:0;min-height:48px;padding:0;display:grid;place-items:center;background:#ffffff0d}#tabs button.on{background:#7fd36a33;box-shadow:inset 0 -3px var(--acc)}#tabs img{width:30px;height:30px;image-rendering:pixelated}
 #tabName{font-size:13px;color:var(--dim);margin:0 2px}
-#props{position:fixed;left:0;right:0;bottom:var(--fh);max-height:45vh;overflow:auto;background:#1c1f25;border-radius:14px 14px 0 0;padding:10px max(10px,env(safe-area-inset-left));z-index:6;box-shadow:0 -6px 24px #0006}
-#props b{display:block;margin-bottom:6px;font-size:14px}
-#props .row{display:flex;align-items:center;gap:6px;margin:6px 0;overflow-x:auto;scrollbar-width:none}
-#props .row>span{flex:none;width:92px;font-size:12px;color:var(--dim)}
-#props .row button{flex:none;min-height:36px;min-width:36px;padding:0 10px;font-size:13px}
+#radial{position:fixed;inset:0;pointer-events:none;z-index:15}
+#radial .ri{position:absolute;transform:translate(-50%,-50%);min-width:46px;height:46px;padding:0 12px;border-radius:23px;background:#22252cf2;display:grid;place-items:center;font-size:15px;font-weight:700;box-shadow:0 3px 10px #000a;border:2px solid #ffffff30;white-space:nowrap;transition:transform .08s}
+#radial .ri.sm{min-width:20px;height:20px;padding:0;border-radius:10px;font-size:0}
+#radial .ri.on{background:var(--acc);color:#10140e;border-color:#c8ffbb}
+#radial .ri.hv{transform:translate(-50%,-50%) scale(1.3);border-color:#fff}
+#radial .rw{position:absolute;display:flex;gap:6px;align-items:center;transform:translate(-50%,-50%)}
+#radial .rw .ri{position:static;transform:none;height:38px;font-size:13px;font-weight:600;padding:0 10px}
+#radial .rw .ri.hv{transform:scale(1.15)}
+#radial .rc{position:absolute;width:16px;height:16px;border-radius:8px;background:#fff;transform:translate(-50%,-50%);box-shadow:0 0 0 4px #0006}
+#radial .rt{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap}
 img:not([src]){visibility:hidden}
 [hidden]{display:none!important}
 #toast{position:fixed;left:50%;top:calc(100px + env(safe-area-inset-top));transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;transition:opacity .3s;z-index:20}
@@ -63,20 +68,20 @@ img:not([src]){visibility:hidden}
 <div id="curName"></div>
 <footer><div id="bar"><div id="slots" style="display:contents"></div><button id="more" aria-label="blocks"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button></div><div id="tools"></div></footer>
 <div id="sheet" hidden><div id="sh"><input id="q" autocomplete="off"><button id="close" aria-label="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="tabs"></div><div id="tabName"></div><div id="grid"></div></div>
-<div id="props" hidden></div>
+<div id="radial" hidden></div>
 <div id="toast" style="opacity:0"></div>
 <div id="load"><b>MF-Blocks</b><span id="loadT">…</span><button id="retry" hidden>↻</button></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=10';
-import * as mc from './mc.js?v=10';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=11';
+import * as mc from './mc.js?v=11';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { stick:'Палочка', tapBlock:'Тапни по блоку', noProps:'У этого блока нет свойств', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { stick:'Паличка', tapBlock:'Тапни по блоку', noProps:'Цей блок не має властивостей', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { stick:'Debug', tapBlock:'Tap a block', noProps:'This block has no properties', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -121,8 +126,8 @@ function run(ch, back) {
   dirty();
 }
 function apply(ch) { if (!ch.length) return; run(ch); hist.push(ch); if (hist.length > 300) hist.shift(); fut = []; }
-function undo() { const c = hist.pop(); if (c) { run(c, true); fut.push(c); } if (propsKey) showProps(propsKey); }
-function redo() { const c = fut.pop(); if (c) { run(c); hist.push(c); } if (propsKey) showProps(propsKey); }
+function undo() { const c = hist.pop(); if (c) { run(c, true); fut.push(c); } }
+function redo() { const c = fut.pop(); if (c) { run(c); hist.push(c); } }
 
 // list: [[key, state|null]] — плюс пересчёт соединений заборов/стен у соседей
 const SIDES = { north:[0,-1], south:[0,1], west:[-1,0], east:[1,0] };
@@ -212,10 +217,9 @@ function act(e, tl) {
     if (list.length) { edit(list); used(cur); }
     return;
   }
-  if (!h.key) { if (tl === 'stick') showProps(null); return; }
+  if (!h.key) return;
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
   if (tl === 'paint') edit([[h.key, mc.place(cur, ctx(h))[0][3]]]);
-  if (tl === 'stick') return showProps(h.key);
   if (tl === 'pick') { let n = mc.parse(world.get(h.key)).name; if (!mc.PALETTE.includes(n)) n = n.replace('wall_', ''); choose(n); setTool('place'); }
 }
 function line(a, b) {
@@ -312,7 +316,7 @@ const TI = {
 };
 $('tools').innerHTML = TOOLS.map(k => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span></button>`).join('');
 $('tools').onclick = e => { const b = e.target.closest('button'); if (b) setTool(b.dataset.t); };
-function setTool(k) { tool = k; ghost.visible = mark.visible = false; propsKey = null; $('props').hidden = true; if (k === 'stick') toast(t('tapBlock')); controls.enableRotate = k !== 'brush'; ui(); }
+function setTool(k) { tool = k; ghost.visible = mark.visible = false; if (k === 'stick') toast(t('tapBlock')); controls.enableRotate = k !== 'brush'; ui(); }
 function used(n) { recent = [n, ...recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(recent)); }
 function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2200); }
 function ui() {
@@ -352,29 +356,84 @@ $('q').oninput = renderGrid;
 $('grid').onclick = e => { const b = e.target.closest('button'); if (!b) return; choose(b.dataset.n); sheet.hidden = true; if (/break|pick/.test(tool)) setTool('place'); };
 $('slots').onclick = e => { const b = e.target.closest('button'); if (!b) return; slot = +b.dataset.i; cur = hotbar[slot]; if (/break|pick/.test(tool)) setTool('place'); else ui(); };
 $('close').onclick = () => sheet.hidden = true;
-// палочка отладки: все свойства блока, тап по значению — сразу меняет
+// ─── ПАЛОЧКА: РАДИАЛЬНОЕ МЕНЮ ───────────────────────────────────────────
+// зажал блок → вокруг пальца стороны (где они в мире с этого ракурса), ведёшь, отпускаешь
 const PN = {
-  ru: { facing:'Направление', half:'Половина', shape:'Форма', type:'Тип', axis:'Ось', rotation:'Поворот', open:'Открыто', hinge:'Петли', waterlogged:'В воде', powered:'Запитан', face:'Крепление', attachment:'Крепление', lit:'Горит', hanging:'Висит', north:'Север', south:'Юг', east:'Восток', west:'Запад', up:'Верх', part:'Часть', age:'Возраст', snowy:'Снег', persistent:'Не опадает', distance:'Дистанция', level:'Уровень' },
-  uk: { facing:'Напрямок', half:'Половина', shape:'Форма', type:'Тип', axis:'Вісь', rotation:'Поворот', open:'Відчинено', hinge:'Завіси', waterlogged:'У воді', powered:'Живлення', face:'Кріплення', attachment:'Кріплення', lit:'Горить', hanging:'Висить', north:'Північ', south:'Південь', east:'Схід', west:'Захід', up:'Верх', part:'Частина', age:'Вік', snowy:'Сніг', persistent:'Не опадає', distance:'Відстань', level:'Рівень' },
+  ru: { half:'Половина', shape:'Форма', type:'Тип', open:'Открыто', hinge:'Петли', powered:'Запитан', face:'Крепление', attachment:'Крепление', lit:'Горит', hanging:'Висит', part:'Часть', age:'Возраст', snowy:'Снег', level:'Уровень', occupied:'Занято', inverted:'Инверсия', mode:'Режим', delay:'Задержка', locked:'Заблокирован', extended:'Выдвинут', triggered:'Сработал', enabled:'Включён', bottom:'Низ', candles:'Свечи', layers:'Слои', bites:'Кусочки', rotation:'Поворот' },
+  uk: { half:'Половина', shape:'Форма', type:'Тип', open:'Відчинено', hinge:'Завіси', powered:'Живлення', face:'Кріплення', attachment:'Кріплення', lit:'Горить', hanging:'Висить', part:'Частина', age:'Вік', snowy:'Сніг', level:'Рівень', occupied:'Зайнято', inverted:'Інверсія', mode:'Режим', delay:'Затримка', locked:'Заблоковано', extended:'Висунуто', triggered:'Спрацював', enabled:'Увімкнено', bottom:'Низ', candles:'Свічки', layers:'Шари', bites:'Шматочки', rotation:'Поворот' },
   en: {},
 };
-let propsKey = null;
-function showProps(k) {
-  const el = $('props'), s = world.get(k);
-  if (!s) { el.hidden = true; propsKey = null; return; }
-  const { name, props } = mc.parse(s), V = mc.BLOCKS[name]?.props || {};
-  propsKey = k;
-  el.innerHTML = `<b>${esc(mc.nameOf(name))}</b>` + (Object.keys(V).length ? Object.entries(V).map(([p, vs]) =>
-    `<div class="row"><span>${esc(PN[lang][p] || p)}</span>${vs.map(v => `<button data-p="${esc(p)}" data-v="${esc(v)}" class="${String(props[p]) === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div>`).join('') : `<span style="color:var(--dim)">${t('noProps')}</span>`);
-  el.hidden = false;
-}
-$('props').onclick = e => {
-  const b = e.target.closest('button'); if (!b || !propsKey || !world.has(propsKey)) return;
-  const { name, props } = mc.parse(world.get(propsKey));
-  edit([[propsKey, mc.str(name, { ...props, [b.dataset.p]: b.dataset.v })]], true);
-  showProps(propsKey);
+const VN = {
+  ru: { top:'Верх', bottom:'Низ', upper:'Верх', lower:'Низ', left:'Слева', right:'Справа', straight:'Прямая', inner_left:'Внутр. ←', inner_right:'Внутр. →', outer_left:'Внешн. ←', outer_right:'Внешн. →', double:'Двойная', floor:'Пол', wall:'Стена', ceiling:'Потолок', single:'Один', head:'Голова', foot:'Ноги', low:'Низко', tall:'Высоко', none:'Нет', single_wall:'Стена', double_wall:'Две стены' },
+  uk: { top:'Верх', bottom:'Низ', upper:'Верх', lower:'Низ', left:'Ліворуч', right:'Праворуч', straight:'Пряма', inner_left:'Внутр. ←', inner_right:'Внутр. →', outer_left:'Зовн. ←', outer_right:'Зовн. →', double:'Подвійна', floor:'Підлога', wall:'Стіна', ceiling:'Стеля', single:'Один', head:'Голова', foot:'Ноги', low:'Низько', tall:'Високо', none:'Ні', single_wall:'Стіна', double_wall:'Дві стіни' },
+  en: {},
 };
-canvas.addEventListener('pointerdown', () => { sheet.hidden = true; menu.hidden = true; if (tool !== 'stick') $('props').hidden = true; });
+const SHORT = { ru:{ north:'С', south:'Ю', west:'З', east:'В', up:'↑', down:'↓' }, uk:{ north:'Пн', south:'Пд', west:'Зх', east:'Сх', up:'↑', down:'↓' }, en:{ north:'N', south:'S', west:'W', east:'E', up:'↑', down:'↓' } };
+const SKIP = /^(waterlogged|distance|persistent)$/;
+const val = (p, v) => v === 'true' ? (PN[lang][p] || p) + ' ✓' : v === 'false' ? (PN[lang][p] || p) + ' ✗' : VN[lang][v] || v;
+let rad = null;
+function screen(v) { const q = v.clone().project(cam), r = canvas.getBoundingClientRect(); return [(q.x + 1) / 2 * r.width + r.left, (1 - q.y) / 2 * r.height + r.top]; }
+function openRadial(key, cx, cy) {
+  const { name, props } = mc.parse(world.get(key)), V = mc.BLOCKS[name]?.props || {};
+  const c = new THREE.Vector3(...P(key)), [bx, by] = screen(c), el = $('radial'), items = [];
+  el.innerHTML = `<div class="rt">${esc(mc.nameOf(name))}</div><div class="rc" style="left:${cx}px;top:${cy}px"></div>`;
+  const item = (label, on, change, small) => { const d = document.createElement('div'); d.className = 'ri' + (on ? ' on' : '') + (small ? ' sm' : ''); d.textContent = label; items.push({ d, change }); return d; };
+  const at = (d, v, R) => { // ставим кнопку в ту сторону, куда смотрит направление на экране
+    const [ex, ey] = screen(c.clone().add(v)); let dx = ex - bx, dy = ey - by; const L = Math.hypot(dx, dy) || 1;
+    d.style.left = cx + dx / L * R + 'px'; d.style.top = cy + dy / L * R + 'px'; el.append(d);
+  };
+  const dv = n => new THREE.Vector3(...mc.DIR[n]), R = n => n === 'up' || n === 'down' ? 125 : 95;
+  const rows = [];
+  for (const [p, vs] of Object.entries(V)) {
+    if (SKIP.test(p)) continue;
+    if (mc.DIR[p]) { // стороны забора/стены/панели/лозы
+      const on = props[p] !== 'false' && props[p] !== 'none';
+      at(item(SHORT[lang][p], on, { [p]: vs.includes('true') ? String(!on) : on ? 'none' : (vs.includes('low') ? 'low' : vs[1]) }), dv(p), R(p));
+    } else if (p === 'facing') for (const v of vs) at(item(SHORT[lang][v], props[p] === v, { [p]: v }), dv(v), R(v));
+    else if (p === 'axis') for (const v of vs) { const d = { x:'east', y:'up', z:'south' }[v]; at(item(v.toUpperCase(), props[p] === v, { [p]: v }), dv(d), R(d)); }
+    else if (p === 'rotation') for (const v of vs) { const a = v * Math.PI / 8; at(item('', props[p] === v, { [p]: v }, true), new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), 110); }
+    else rows.push([p, vs]);
+  }
+  const up = cy > innerHeight / 2 ? -1 : 1;
+  rows.forEach(([p, vs], i) => {
+    const w = document.createElement('div'); w.className = 'rw';
+    for (const v of vs) w.append(item(val(p, v), String(props[p]) === v, { [p]: v }));
+    el.append(w);
+    const half = w.offsetWidth / 2;
+    w.style.left = Math.min(Math.max(cx, half + 8), innerWidth - half - 8) + 'px';
+    w.style.top = cy + up * (185 + i * 48) + 'px';
+  });
+  el.hidden = false;
+  for (const it of items) { const b = it.d.getBoundingClientRect(); it.x = b.left + b.width / 2; it.y = b.top + b.height / 2; }
+  rad = { key, name, props, items, hv: null };
+  controls.enabled = false;
+}
+function hoverRadial(e) {
+  let best = null, bd = 48;
+  for (const it of rad.items) { const d = Math.hypot(e.clientX - it.x, e.clientY - it.y); if (d < bd) { bd = d; best = it; } }
+  if (best !== rad.hv) { rad.hv?.d.classList.remove('hv'); best?.d.classList.add('hv'); rad.hv = best; navigator.vibrate?.(8); }
+}
+function closeRadial(apply) {
+  if (apply && rad.hv && world.has(rad.key)) edit([[rad.key, mc.str(rad.name, { ...rad.props, ...rad.hv.change })]], true);
+  rad = null; $('radial').hidden = true; controls.enabled = true;
+}
+let holdT = null, holdE = null;
+canvas.addEventListener('pointerdown', e => {
+  clearTimeout(holdT);
+  if (tool !== 'stick' || !e.isPrimary || e.button !== 0) return;
+  holdE = e;
+  holdT = setTimeout(() => {
+    if (!down || down.n > 1) return;
+    const h = cast(holdE); if (h?.key) openRadial(h.key, down.x, down.y);
+  }, 280);
+});
+canvas.addEventListener('pointermove', e => {
+  if (rad) return hoverRadial(e);
+  if (holdT && e.isPrimary && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) { clearTimeout(holdT); holdT = null; }
+});
+canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdT = null; if (rad && e.isPrimary) closeRadial(true); });
+canvas.addEventListener('pointercancel', () => { clearTimeout(holdT); if (rad) closeRadial(false); });
+canvas.addEventListener('pointerdown', () => { sheet.hidden = true; menu.hidden = true; });
 $('menuB').onclick = () => { menu.hidden = !menu.hidden; sheet.hidden = true; };
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('cut').oninput = e => { const v = +e.target.value; cutY = v >= +e.target.max ? Infinity : v; dirty(); };
