@@ -14,9 +14,10 @@ button{font:inherit;color:inherit;background:#ffffff14;border:0;border-radius:10
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc)}
 button.on{background:var(--acc);color:#10140e;font-weight:600}
 header,footer{position:fixed;left:0;right:0;background:var(--panel);backdrop-filter:blur(10px);padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
-header{top:0;display:flex;gap:6px;align-items:center;padding-top:max(6px,env(safe-area-inset-top));padding-bottom:6px}
-header b{font-size:16px}#cnt{color:var(--dim);font-size:12px}.sp{flex:1}
-header button{min-width:40px;min-height:40px;padding:0;display:grid;place-items:center}
+header{top:0;display:flex;gap:4px;align-items:center;padding-top:max(4px,env(safe-area-inset-top));padding-bottom:4px}
+header b{font-size:15px}#cnt{color:var(--dim);font-size:11px}.sp{flex:1}
+header button{min-width:38px;min-height:38px;padding:0;display:grid;place-items:center}
+#cutB{min-width:0;padding:0 10px;font-size:12px;color:var(--dim);white-space:nowrap}#cutB.on{color:var(--acc)}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 #bar{display:flex;align-items:center;justify-content:center;gap:8px}
@@ -28,15 +29,15 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #more{flex:none;width:46px;height:46px;min-width:0;padding:0;display:grid;place-items:center;background:var(--acc);color:#10140e}
 #tools{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:1px}
 #rulerL{position:fixed;transform:translate(-50%,-130%);background:#ffd54af2;color:#1a1400;font-weight:700;font-size:13px;padding:4px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;z-index:4;box-shadow:0 2px 8px #0008}
-#tools button{min-width:0;min-height:50px;padding:4px 0 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9px;letter-spacing:-.2px;line-height:1.1;background:transparent;white-space:nowrap;overflow:hidden}
+#tools button{min-width:0;min-height:40px;padding:0;display:grid;place-items:center;background:transparent}#tools span{display:none}
 #tools button.on{background:var(--acc);color:#10140e}
 #selBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 44px);display:flex;gap:6px;z-index:7;max-width:calc(100% - 16px)}#selBar button{background:#22252cf2;box-shadow:0 2px 8px #0008;white-space:nowrap;padding:0 12px;font-size:14px}#selBar button.p{background:var(--acc);color:#10140e;font-weight:600}
 #curName{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 8px);max-width:calc(100% - 120px);transition:opacity .4s;background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-#menu{position:fixed;right:8px;top:calc(56px + env(safe-area-inset-top));display:grid;gap:6px;padding:8px;background:var(--panel);border-radius:14px;z-index:5}
+#menu{position:fixed;right:8px;top:calc(50px + env(safe-area-inset-top));display:grid;gap:6px;padding:8px;background:var(--panel);border-radius:14px;z-index:5}
 #menu button{text-align:left}
-#hint{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);width:min(90vw,420px);text-align:center;color:var(--dim);font-size:14px;pointer-events:none}
-#cutW{position:fixed;right:max(6px,env(safe-area-inset-right));bottom:calc(var(--fh) + 8px);display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--panel);border-radius:10px;padding:6px 2px;font-size:11px;color:var(--dim);width:44px;text-align:center}
-#cut{writing-mode:vertical-lr;direction:rtl;height:110px;width:28px;accent-color:var(--acc)}
+#hint{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);width:min(90vw,420px);text-align:center;color:var(--dim);font-size:14px;pointer-events:none}
+#cutW{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(50px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:12px;padding:6px 12px;z-index:5}
+#cut{width:min(60vw,260px);height:32px;accent-color:var(--acc)}
 #inv{position:fixed;inset:0;z-index:12;background:#000a;touch-action:none}
 #invBox{position:absolute;width:195px;height:136px;transform-origin:0 0;font:8px/9px 'Pixelify Sans',monospace}
 #invBox img{position:absolute;pointer-events:none}
@@ -58,12 +59,12 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 </head>
 <body>
 <canvas id="c"></canvas>
-<header><b>MF-Blocks</b><span id="cnt"></span><span class="sp"></span>
+<header><b>MF-Blocks</b><span id="cnt"></span><span class="sp"></span><button id="cutB" aria-label="layer"></button>
 <button id="undo" aria-label="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button><button id="redo" aria-label="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button><button id="menuB" aria-label="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
 <div id="menu" hidden><button id="newB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button></div>
 <input type="file" id="file" accept=".schem" hidden>
 <div id="hint"></div>
-<label id="cutW"><span id="cutL"></span><input type="range" id="cut" min="0" max="0" value="0"></label>
+<div id="cutW" hidden><input type="range" id="cut" min="0" max="0" value="0" aria-label="layer"></div>
 <div id="curName"></div>
 <footer><div id="bar"><div id="hudW"><div id="hud"></div></div><button id="more" aria-label="inventory"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button></div><div id="tools"></div></footer>
 <div id="inv" hidden><div id="invBox"></div></div>
@@ -77,8 +78,8 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=32';
-import * as mc from './mc.js?v=32';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=33';
+import * as mc from './mc.js?v=33';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
@@ -387,13 +388,14 @@ const TI = {
   paint:'<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>',
 };
 $('tools').innerHTML = TOOLS.map(k => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span></button>`).join('');
+$('cutB').onclick = () => { $('cutW').hidden = !$('cutW').hidden; menu.hidden = true; };
 $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.t === 'paint') { rep = !rep; mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } };
-function setTool(k) { tool = k; ghost.visible = mark.visible = false; if (k === 'stick') toast(t('tapBlock')); if (k !== 'select') { sel = null; showSel(); endHolo(); } if (k !== 'ruler') { ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t('firstCorner')); controls.enableRotate = k !== 'brush'; ui(); }
+  if (b.dataset.t === 'paint') { rep = !rep; toast(t('paint') + (rep ? ' ✓' : ' ✗')); mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } };
+function setTool(k) { tool = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { sel = null; showSel(); endHolo(); } if (k !== 'ruler') { ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); controls.enableRotate = k !== 'brush'; ui(); }
 function used(n) { recent = [n, ...recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(recent)); }
 function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2200); }
 function ui() {
-  for (const b of $('tools').children) { b.lastChild.textContent = t(b.dataset.t); b.classList.toggle('on', b.dataset.t === 'paint' ? rep : b.dataset.t === tool); }
+  for (const b of $('tools').children) { b.lastChild.textContent = b.title = t(b.dataset.t); b.setAttribute('aria-label', b.title); b.classList.toggle('on', b.dataset.t === 'paint' ? rep : b.dataset.t === tool); }
   hud(); selBar();
   if ($('curName').dataset.n !== cur) { // название над хотбаром на 2 секунды, как в игре
     const el = $('curName'); el.dataset.n = cur; el.textContent = cur ? mc.nameOf(cur) : ''; el.style.opacity = cur ? 1 : 0;
@@ -401,7 +403,7 @@ function ui() {
   }
   $('cnt').textContent = world.size + ' ' + t('n');
   $('hint').textContent = world.size ? '' : t('hint');
-  $('cutL').textContent = t('cut') + ' ' + (cutY === Infinity ? t('all') : cutY);
+  $('cutB').textContent = t('cut') + ': ' + (cutY === Infinity ? t('all') : cutY); $('cutB').classList.toggle('on', cutY !== Infinity);
   $('newB').textContent = t('new'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
   $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang');
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? hist : fut).length ? 1 : .4;
@@ -697,8 +699,8 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdT = null; if (rad && e.isPrimary) closeRadial(true); });
 canvas.addEventListener('pointercancel', () => { clearTimeout(holdT); if (rad) closeRadial(false); });
-canvas.addEventListener('pointerdown', () => { menu.hidden = true; });
-$('menuB').onclick = () => { menu.hidden = !menu.hidden; };
+canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; });
+$('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; };
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('cut').oninput = e => { const v = +e.target.value; cutY = v >= +e.target.max ? Infinity : v; dirty(); };
 $('langB').onclick = async () => { lang = { ru:'uk', uk:'en', en:'ru' }[lang]; store.set('mfb-lang', lang); await mc.loadNames(lang).catch(() => {}); ui(); };
