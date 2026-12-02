@@ -17,7 +17,7 @@ header,footer{position:fixed;left:0;right:0;display:flex;gap:8px;align-items:cen
 header{top:0;padding-top:max(8px,env(safe-area-inset-top))}
 footer{bottom:0;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 header b{font-size:17px}#cnt{color:var(--dim);font-size:13px}.sp{flex:1}
-#tools{display:flex;gap:6px;flex:1;min-width:0}#tools button{flex:1;padding:0 4px;font-size:14px}
+#tools{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}#tools::-webkit-scrollbar{display:none}#tools button{flex:none;padding:0 10px;font-size:14px}
 #cur{display:flex;align-items:center;gap:8px;max-width:42%}
 #cur img,#grid img{width:32px;height:32px;image-rendering:pixelated;flex:none}
 #cur span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -52,14 +52,14 @@ header b{font-size:17px}#cnt{color:var(--dim);font-size:13px}.sp{flex:1}
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=5';
-import * as mc from './mc.js?v=5';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=6';
+import * as mc from './mc.js?v=6';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -84,6 +84,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.
 ground.position.y = -.5; scene.add(ground);
 const ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02,1.02,1.02)), new THREE.LineBasicMaterial({ color:0xffffff }));
 ghost.visible = false; scene.add(ghost);
+const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial({ color:0x7fd36a })); mark.visible = false; scene.add(mark);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, cam); });
@@ -151,10 +152,9 @@ function rebuild() {
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function aim(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); }
 function cast(e) {
-  const r = canvas.getBoundingClientRect();
-  ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1);
-  ray.setFromCamera(ndc, cam);
+  aim(e);
   const h = ray.intersectObjects([...meshes, ground], false)[0];
   if (!h) return null;
   if (h.object === ground) return { pos:new THREE.Vector3(Math.round(h.point.x), 0, Math.round(h.point.z)), normal:[0,1,0], point:h.point };
@@ -182,14 +182,64 @@ function act(e, tl) {
     if (list.some(([k]) => world.has(k) || P(k)[1] < 0)) return;
     edit(list); used(cur); return;
   }
+  if (tl === 'line' || tl === 'box') {
+    const b = target(h); if (b.y < 0) return;
+    if (!mark.visible) { mark.position.copy(b); mark.visible = true; toast(t('second')); return; }
+    mark.visible = false;
+    const a = mark.position, s = mc.place(cur, ctx(h))[0][3];
+    if (tl === 'box' && (Math.abs(a.x-b.x)+1) * (Math.abs(a.y-b.y)+1) * (Math.abs(a.z-b.z)+1) > 200000) return toast(t('big'));
+    const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= 0 && !world.has(K(x,y,z))).map(([x,y,z]) => [K(x,y,z), s]);
+    if (list.length) { edit(list); used(cur); }
+    return;
+  }
   if (!h.key) return;
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
   if (tl === 'paint') edit([[h.key, mc.place(cur, ctx(h))[0][3]]]);
   if (tl === 'pick') { let n = mc.parse(world.get(h.key)).name; if (!mc.PALETTE.includes(n)) n = n.replace('wall_', ''); cur = n; setTool('place'); }
 }
+function line(a, b) {
+  const n = Math.max(Math.abs(b.x-a.x), Math.abs(b.y-a.y), Math.abs(b.z-a.z)), out = [];
+  for (let i = 0; i <= n; i++) { const f = n ? i/n : 0; out.push([Math.round(a.x+(b.x-a.x)*f), Math.round(a.y+(b.y-a.y)*f), Math.round(a.z+(b.z-a.z)*f)]); }
+  return out;
+}
+function cube(a, b) {
+  const out = [], [x0,x1] = [a.x,b.x].sort((p,q)=>p-q), [y0,y1] = [a.y,b.y].sort((p,q)=>p-q), [z0,z1] = [a.z,b.z].sort((p,q)=>p-q);
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) out.push([x,y,z]);
+  return out;
+}
+// кисть: ведёшь пальцем — блоки ставятся по слою, где начал
+let stroke = null;
+const plane = new THREE.Plane(), hitP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+function brushAt(e) {
+  let c;
+  if (!stroke.s) {
+    const h = cast(e); if (!h) return;
+    c = target(h); if (c.y < 0) return;
+    stroke.y = c.y; stroke.s = mc.place(cur, ctx(h))[0][3];
+  } else {
+    aim(e); plane.set(UP, -stroke.y);
+    if (!ray.ray.intersectPlane(plane, hitP)) return;
+    c = new THREE.Vector3(Math.round(hitP.x), stroke.y, Math.round(hitP.z));
+  }
+  for (const [x,y,z] of stroke.last ? line(stroke.last, c) : [[c.x,c.y,c.z]]) {
+    const k = K(x,y,z); if (!world.has(k)) { world.set(k, stroke.s); stroke.cells.push([k, stroke.s]); }
+  }
+  stroke.last = c; dirty();
+}
+function endStroke() { // одним шагом в историю
+  const cells = stroke.cells; stroke = null;
+  for (const [k] of cells) world.delete(k);
+  if (cells.length) { edit(cells); used(cur); } else dirty();
+}
 let down = null;
-canvas.addEventListener('pointerdown', e => { if (e.isPrimary) down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (down) down.n++; });
+canvas.addEventListener('pointerdown', e => {
+  if (e.isPrimary) down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (down) down.n++;
+  if (stroke && !e.isPrimary) endStroke();
+  else if (e.isPrimary && tool === 'brush' && e.button === 0) { stroke = { cells:[] }; brushAt(e); }
+});
+canvas.addEventListener('pointercancel', e => { if (stroke && e.isPrimary) endStroke(); });
 canvas.addEventListener('pointerup', e => {
+  if (stroke && e.isPrimary) { endStroke(); down = null; return; }
   if (!e.isPrimary || !down) return;
   const d = down; down = null;
   if (d.n > 1 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
@@ -197,15 +247,16 @@ canvas.addEventListener('pointerup', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
+  if (stroke && e.isPrimary) return brushAt(e);
   if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = false; return; }
   const h = cast(e); ghost.visible = !!h;
-  if (h) ghost.position.copy(tool === 'place' ? target(h) : h.pos);
+  if (h) ghost.position.copy(/place|brush|line|box/.test(tool) ? target(h) : h.pos);
 });
 addEventListener('keydown', e => {
   if (e.target.id === 'q') return;
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); }
-  else if ('1234'.includes(e.key)) setTool(TOOLS[e.key - 1]);
+  else if (e.key >= '1' && e.key <= String(TOOLS.length)) setTool(TOOLS[e.key - 1]);
   else if (e.key === 'Escape') sheet.hidden = menu.hidden = true;
 });
 
@@ -227,10 +278,10 @@ function icon(n) {
 const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); icon(e.target.dataset.n).then(u => e.target.src = u); } }, { root:$('grid') });
 
 // ─── ИНТЕРФЕЙС ───────────────────────────────────────────────────────────
-const sheet = $('sheet'), menu = $('menu'), TOOLS = ['place','break','pick','paint'];
+const sheet = $('sheet'), menu = $('menu'), TOOLS = ['place','brush','line','box','break','pick','paint'];
 $('tools').innerHTML = TOOLS.map(k => `<button data-t="${k}"></button>`).join('');
 $('tools').onclick = e => { const b = e.target.closest('button'); if (b) setTool(b.dataset.t); };
-function setTool(k) { tool = k; ghost.visible = false; ui(); }
+function setTool(k) { tool = k; ghost.visible = mark.visible = false; controls.enableRotate = k !== 'brush'; ui(); }
 function used(n) { recent = [n, ...recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(recent)); }
 function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2200); }
 function ui() {
@@ -256,7 +307,7 @@ function renderGrid() {
 }
 $('cur').onclick = () => { sheet.hidden = false; menu.hidden = true; $('q').value = ''; renderGrid(); $('grid').scrollTop = 0; };
 $('q').oninput = renderGrid;
-$('grid').onclick = e => { const b = e.target.closest('button'); if (!b) return; cur = b.dataset.n; sheet.hidden = true; if (tool !== 'paint') tool = 'place'; ui(); };
+$('grid').onclick = e => { const b = e.target.closest('button'); if (!b) return; cur = b.dataset.n; sheet.hidden = true; if (/break|pick/.test(tool)) setTool('place'); else ui(); };
 canvas.addEventListener('pointerdown', () => { sheet.hidden = true; menu.hidden = true; });
 $('menuB').onclick = () => { menu.hidden = !menu.hidden; sheet.hidden = true; };
 $('undo').onclick = undo; $('redo').onclick = redo;
