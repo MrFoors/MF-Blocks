@@ -1,0 +1,19 @@
+{
+  "name": "mf-blocks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build --base=./",
+    "test": "node test.ts"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/three": "0.160.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0"
+  }
+}

@@ -6,7 +6,7 @@ export const VERSIONS = ['26.3', '1.21.11'];
 const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
 const LANGF = { ru: 'ru_ru', uk: 'uk_ua', en: 'en_us' };
 let BASE = '';
-export let BLOCKS = {};   // name -> {props:{k:[v]}, def:{k:v}}
+export let BLOCKS: Record<string, { props: Record<string, string[]>, def: Record<string, string> }> = {};   // name -> {props:{k:[v]}, def:{k:v}}
 export let PALETTE = [];  // блоки, у которых есть предмет (как в творческом)
 export let NAMES = {};
 export let DATA_VERSION = 0;
@@ -227,7 +227,7 @@ export function chestPair(state, nb) { // nb: dir -> состояние сосе
   if (type === 'single') type = ok(CW[f], 'single') ? 'left' : ok(CCW[f], 'single') ? 'right' : 'single';
   return str(name, { ...props, type });
 }
-const fake = (tx, from, to, tintindex) => ({ textures: { all: tx }, elements: [{ from, to, faces: ALL({ texture: '#all', tintindex }) }] });
+const fake = (tx, from, to, tintindex?) => ({ textures: { all: tx }, elements: [{ from, to, faces: ALL({ texture: '#all', tintindex }) }] });
 
 async function build(applies, name) {
   const by = new Map(); let full = false;
