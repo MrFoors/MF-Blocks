@@ -20,7 +20,7 @@ const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 // ─── СЦЕНА ───────────────────────────────────────────────────────────────
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 3)); // полная чёткость экрана (телефоны 2.75–3×), без растягивания картинки
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
 const cam = new THREE.PerspectiveCamera(55, 1, .05, 2000); cam.position.set(9, 8, 12);
@@ -44,7 +44,27 @@ function fitSun(mn, mx) { // тень покрывает всю постройк
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: .1, far: R * 4 });
   sun.shadow.camera.updateProjectionMatrix();
 }
-const grid = new THREE.GridHelper(64, 64, 0x55606e, 0x2e333b); grid.position.set(.5, -.5, .5); scene.add(grid);
+// сетка шейдером: линии со сглаживанием (не рябят), вдали плавно исчезают, а не сливаются в «песок»
+const gridMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { c: { value: new THREE.Color(0x3a404a) }, ax: { value: new THREE.Color(0x5d6878) }, R: { value: 60 } },
+  vertexShader: 'varying vec3 wp; void main(){ vec4 w = modelMatrix * vec4(position, 1.); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `varying vec3 wp; uniform vec3 c, ax; uniform float R;
+    void main(){
+      vec2 q = wp.xz - .5, fw = fwidth(q);
+      vec2 g = abs(fract(q + .5) - .5) / fw;          // расстояние до линии в пикселях экрана
+      float l = 1. - min(min(g.x, g.y), 1.);
+      vec2 ga = abs(q) / fw; float a = 1. - min(min(ga.x, ga.y), 1.); // оси через начало
+      float dens = 1. - smoothstep(.25, .6, max(fw.x, fw.y)); // клетки мельче ~3 px — гасим, иначе муар
+      float fade = 1. - smoothstep(R * .45, R, distance(wp, cameraPosition));
+      float k = max(l * dens, a) * fade;
+      if (k < .01) discard;
+      gl_FragColor = vec4(mix(c, ax, a), k);
+      #include <colorspace_fragment>
+    }`,
+});
+const grid = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI/2), gridMat);
+grid.position.y = -.499; grid.renderOrder = -1; scene.add(grid);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({ transparent:true, opacity:0, depthWrite:false }));
 ground.position.y = -.5; scene.add(ground);
 const ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02,1.02,1.02)), new THREE.LineBasicMaterial({ color:0xffffff }));
@@ -52,7 +72,7 @@ ghost.visible = false; scene.add(ghost);
 const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial({ color:0x7fd36a })); mark.visible = false; scene.add(mark);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-renderer.setAnimationLoop(() => { controls.update(); placeRulerLabel(); renderer.render(scene, cam); });
+renderer.setAnimationLoop(() => { controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
 const world = new Map(); // "x,y,z" -> "minecraft:oak_stairs[facing=east,...]"
@@ -384,7 +404,8 @@ function hud() {
   hotbar.forEach((n, i) => n && icon(n).then(u => { const im = $('hud').querySelector<HTMLImageElement>(`[data-i="${i}"]`); if (im && hotbar[i] === n) im.src = u; }));
 }
 function sizeHud() {
-  let S = Math.min((innerWidth - 16 - 46 - 8) / 182, 3); if (DESK.matches) S = Math.max(1, Math.floor(S)); // целый масштаб — пиксели без размытия
+  const avail = innerWidth - 8 - $('more').offsetWidth - 4, dpr = devicePixelRatio; // целый масштаб в точках экрана — все пиксели одного размера
+  let S = Math.max(1, Math.ceil(Math.min(avail / 182, 3) * dpr)) / dpr; if (182 * S > avail) S = Math.max(1, Math.floor(avail / 182 * dpr)) / dpr; // вверх, если влезает
   $('hud').style.transform = `scale(${S})`; $('hudW').style.width = 182 * S + 'px'; $('hudW').style.height = 22 * S + 'px';
   document.documentElement.style.setProperty('--fh', document.querySelector('footer').offsetHeight + 'px');
 }
@@ -419,9 +440,10 @@ function invList() {
 }
 function openInv() {
   menu.hidden = true; inv.hidden = false;
-  S = Math.min((innerWidth - 12) / 195, (innerHeight - 40) / 200); if (DESK.matches) S = Math.max(1, Math.min(4, Math.floor(S)));
+  S = Math.min((innerWidth - 12) / 195, (innerHeight - 40) / 200); S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
   box.style.transform = `scale(${S})`;
-  box.style.left = (innerWidth - 195 * S) / 2 + 'px'; box.style.top = (innerHeight - 136 * S) / 2 + 14 * S + 'px';
+  const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
+  box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2 + 14 * S);
   renderInv();
 }
 function closeInv() { inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
