@@ -207,9 +207,25 @@ function ebox(from, to, u, v, w, h, d) { // развёртка куба сущн
 }
 const chestTex = n => n === 'chest' ? 'normal' : n === 'trapped_chest' ? 'trapped' : n === 'ender_chest' ? 'ender'
   : 'copper' + ((/(exposed|weathered|oxidized)/.exec(n) || [])[1] ? '_' + /(exposed|weathered|oxidized)/.exec(n)[1] : '');
-const CHEST = n => ({ textures: { all: 'entity/chest/' + chestTex(n) }, elements: [
-  ebox([1, 0, 1], [15, 10, 15], 0, 19, 14, 10, 14), ebox([1, 9, 1], [15, 14, 15], 0, 0, 14, 5, 14), ebox([7, 7, 0], [9, 11, 1], 0, 0, 2, 4, 1),
-] });
+// двойной: половинка 15 шириной, стык — к соседу (left: сосед по часовой от facing, right: против)
+const CHEST = (n, type) => {
+  const t = 'entity/chest/' + chestTex(n) + (type === 'left' || type === 'right' ? '_' + type : '');
+  if (type === 'left') return { textures: { all: t }, elements: [ebox([1, 0, 1], [16, 10, 15], 0, 19, 15, 10, 14), ebox([1, 9, 1], [16, 14, 15], 0, 0, 15, 5, 14), ebox([15, 7, 0], [16, 11, 1], 0, 0, 1, 4, 1)] };
+  if (type === 'right') return { textures: { all: t }, elements: [ebox([0, 0, 1], [15, 10, 15], 0, 19, 15, 10, 14), ebox([0, 9, 1], [15, 14, 15], 0, 0, 15, 5, 14), ebox([0, 7, 0], [1, 11, 1], 0, 0, 1, 4, 1)] };
+  return { textures: { all: t }, elements: [ebox([1, 0, 1], [15, 10, 15], 0, 19, 14, 10, 14), ebox([1, 9, 1], [15, 14, 15], 0, 0, 14, 5, 14), ebox([7, 7, 0], [9, 11, 1], 0, 0, 2, 4, 1)] };
+};
+const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };
+// сундук рядом с одиночным сундуком так же повёрнутым — соединяются; без пары — снова одиночный
+export function chestPair(state, nb) { // nb: dir -> состояние соседа
+  const { name, props } = parse(state);
+  if (!BLOCKS[name]?.props.type?.includes('left')) return state;
+  const f = props.facing, ok = (d, want) => { const o = nb[d] && parse(nb[d]); return o && o.name === name && o.props.facing === f && (o.props.type === want || o.props.type === 'single'); };
+  let type = props.type;
+  if (type === 'left' && !ok(CW[f], 'right')) type = 'single';
+  if (type === 'right' && !ok(CCW[f], 'left')) type = 'single';
+  if (type === 'single') type = ok(CW[f], 'single') ? 'left' : ok(CCW[f], 'single') ? 'right' : 'single';
+  return str(name, { ...props, type });
+}
 const fake = (tx, from, to, tintindex) => ({ textures: { all: tx }, elements: [{ from, to, faces: ALL({ texture: '#all', tintindex }) }] });
 
 async function build(applies, name) {
@@ -268,7 +284,7 @@ export function template(state) {
   return once('s' + state, async () => {
     const { name, props } = parse(state);
     let applies = [];
-    if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
+    if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name, props.type), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
     else if (name === 'water' || name === 'lava') applies = [{ fake: fake(`block/${name}_still`, [0, 0, 0], [16, 14, 16], name === 'water' ? 0 : undefined) }];
     else {
       const bs = await json(BASE + 'blockstates/' + name + '.json').catch(() => null);
