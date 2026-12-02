@@ -307,3 +307,4 @@ export function connect(state, nb) { // nb: dir -> state соседа или und
   }
   return str(name, props);
 }
+export const texUrl = p => BASE + 'textures/' + p + '.png';
