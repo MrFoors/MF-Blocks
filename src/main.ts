@@ -305,12 +305,12 @@ addEventListener('keydown', e => {
 });
 
 // ─── ИКОНКИ ──────────────────────────────────────────────────────────────
-const ir = new THREE.WebGLRenderer({ alpha:true, antialias:true, preserveDrawingBuffer:true }); ir.setSize(64, 64);
+const ir = new THREE.WebGLRenderer({ alpha:true, antialias:true, preserveDrawingBuffer:true }); ir.setSize(128, 128);
 const iscene = new THREE.Scene(); // свет иконок как в инвентаре игры: верх 1, левый бок ~0.8, правый ~0.6
 iscene.add(new THREE.AmbientLight(0xffffff, .43 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .66 * Math.PI); l.position.set(-.5, 1, -.3); iscene.add(l); }
 const icam = new THREE.OrthographicCamera(-.9, .9, .9, -.9, .1, 10); icam.position.set(-2, 1.7, -2); icam.lookAt(0, 0, 0);
 const icons = new Map(), ready = new Map(); let iq: Promise<unknown> = Promise.resolve();
-const ICON_V = 8, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${n}`; // ICON_V менять, когда меняется отрисовка иконок
+const ICON_V = 9, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${n}`; // ICON_V менять, когда меняется отрисовка иконок
 function icon(n) {
   if (!icons.has(n)) icons.set(n, mc.cacheGet(iconKey(n)).then(hit => hit ? (ready.set(n, hit), hit) : drawIcon(n)));
   return icons.get(n);
@@ -319,7 +319,7 @@ function drawIcon(n) {
   const src = mc.iconSource(n);
   return (iq = iq.then(async () => {
     const s = await src;
-    if (s.flat) { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(s.flat, 0, 0, s.flat.width, s.flat.width, 0, 0, 32, 32); return c.toDataURL(); }
+    if (s.flat) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(s.flat, 0, 0, s.flat.width, s.flat.width, 0, 0, 128, 128); return c.toDataURL(); }
     const g = new THREE.Group(); for (const p of s.tpl.parts) g.add(new THREE.Mesh(p.geo, p.mat));
     iscene.add(g); ir.render(iscene, icam); iscene.remove(g);
     return ir.domElement.toDataURL();
@@ -374,7 +374,7 @@ let hudKey = '';
 function hud() {
   const k = hotbar.join() + slot; if (k === hudKey) return; hudKey = k;
   $('hud').innerHTML = `<img class="bg px" src="${G('sprites/hud/hotbar')}" alt=""><img class="sel px" style="left:${20 * slot - 1}px" src="${G('sprites/hud/hotbar_selection')}" alt="">` +
-    hotbar.map((n, i) => `<img class="it px" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('');
+    hotbar.map((n, i) => `<img class="it" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('');
   hotbar.forEach((n, i) => n && icon(n).then(u => { const im = $('hud').querySelector<HTMLImageElement>(`[data-i="${i}"]`); if (im && hotbar[i] === n) im.src = u; }));
 }
 function sizeHud() {
@@ -391,9 +391,21 @@ $('hud').addEventListener('pointerdown', e => {
 // ─── ИНВЕНТАРЬ КАК В ТВОРЧЕСКОМ ─────────────────────────────────────────
 // окно 195×136, сетка 9×5 с шагом 18 от (9,18), хотбар на y=112, полоса прокрутки x=175
 const inv = $('inv'), box = $('invBox'), SEARCH = 5;
-let invTab = Math.min(+store.get('mfb-tab') || 0, SEARCH), row = 0, list = [], carried = null, S = 2, g = null;
+let invTab = Math.min(+store.get('mfb-tab') || 0, SEARCH), pos = 0, list = [], carried = null, S = 2, g = null;
 const tabX = i => i < SEARCH ? 27 * i : 195 - 27 + 1;
 const rows = () => Math.max(0, Math.ceil(list.length / 9) - 5);
+const clampPos = v => Math.min(rows(), Math.max(0, v));
+// плавная прокрутка: pos — в рядах (дробный); после свайпа — инерция, в конце — доводка до целого ряда
+let vel = 0, goal = null, raf = 0;
+function scrollStep() {
+  raf = 0;
+  if (goal != null) { pos += (goal - pos) * .3; if (Math.abs(goal - pos) < .01) { pos = goal; goal = null; } }
+  else if (Math.abs(vel) > .005) { pos += vel; vel *= .93; if (clampPos(pos) !== pos) { pos = clampPos(pos); vel = 0; } }
+  else { vel = 0; if (Math.round(pos) === pos) return fillInv(); goal = Math.round(pos); }
+  fillInv(); raf = requestAnimationFrame(scrollStep);
+}
+const scrollAnim = () => { if (!raf) raf = requestAnimationFrame(scrollStep); };
+const stopScroll = () => { cancelAnimationFrame(raf); raf = 0; vel = 0; goal = null; };
 function invList() {
   if (invTab !== SEARCH) return mc.tabItems(mc.TABS[invTab]);
   const q = ($<HTMLInputElement>('q')?.value || '').trim().toLowerCase();
@@ -406,40 +418,54 @@ function openInv() {
   box.style.left = (innerWidth - 195 * S) / 2 + 'px'; box.style.top = (innerHeight - 136 * S) / 2 + 14 * S + 'px';
   renderInv();
 }
-function closeInv() { inv.hidden = true; carried = null; $('drag').hidden = true; g = null; ui(); }
-function renderInv() {
+function closeInv() { inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
+let renderTok = 0;
+async function renderInv() { // собираем окно в стороне, ждём картинки и только потом показываем — без мигания
+  const my = ++renderTok;
   const tabs = [...mc.TABS.map(tb => ({ title: mc.NAMES['itemGroup.' + tb.id] || tb.id, icon: tb.icon })), { title: mc.NAMES['itemGroup.search'] || 'Search', icon: null }];
   const tabHtml = (tb, i) => `<div class="tab" data-tab="${i}" style="left:${tabX(i)}px;top:-28px"><img class="t px" src="${G(`sprites/container/creative_inventory/tab_top_${i === invTab ? '' : 'un'}selected_${i < SEARCH ? i + 1 : 7}`)}" alt="">` +
-    (tb.icon ? `<img class="i px" data-icon="${tb.icon}" alt="">` : `<img class="i px" style="left:7px;top:11px;width:12px;height:12px" src="${G('sprites/icon/search')}" alt="">`) + '</div>';
+    (tb.icon ? `<img class="i" data-icon="${tb.icon}" alt="">` : `<img class="i px" style="left:7px;top:11px;width:12px;height:12px" src="${G('sprites/icon/search')}" alt="">`) + '</div>';
   const search = invTab === SEARCH, q = $<HTMLInputElement>('q')?.value || '';
-  box.innerHTML = tabs.map((tb, i) => i === invTab ? '' : tabHtml(tb, i)).join('') +
-    `<div class="bgw"><img class="px" src="${G('container/creative_inventory/tab_' + (search ? 'item_search' : 'items'))}" alt=""></div>` + tabHtml(tabs[invTab], invTab) +
+  const bg = G('container/creative_inventory/tab_' + (search ? 'item_search' : 'items'));
+  const tpl = document.createElement('div');
+  tpl.innerHTML = tabs.map((tb, i) => i === invTab ? '' : tabHtml(tb, i)).join('') +
+    `<div class="bgw"><img class="px" src="${bg}" alt=""></div>` + tabHtml(tabs[invTab], invTab) +
     (search ? `<input id="q" autocomplete="off" spellcheck="false" value="${esc(q)}">` : `<div id="invTitle">${esc(tabs[invTab].title)}</div>`) +
-    Array.from({ length: 45 }, (_, i) => `<div class="sl" data-g="${i}" style="left:${9 + i % 9 * 18}px;top:${18 + (i / 9 | 0) * 18}px"><img class="px" alt=""></div>`).join('') +
-    Array.from({ length: 9 }, (_, i) => `<div class="sl" data-h="${i}" style="left:${9 + i * 18}px;top:112px"><img class="px" alt=""></div>`).join('') +
+    // 6 рядов ячеек (5 видно + 1 при прокрутке); рамка ячейки вырезана из той же текстуры окна — едет вместе с блоком
+    `<div id="gclip"><div id="gin" style="--slot:url('${bg}')">` +
+    Array.from({ length: 54 }, (_, i) => `<div class="sl" data-g="${i}" style="left:${i % 9 * 18}px;top:${(i / 9 | 0) * 18}px"><img alt=""></div>`).join('') + '</div></div>' +
+    Array.from({ length: 9 }, (_, i) => `<div class="sl" data-h="${i}" style="left:${9 + i * 18}px;top:112px"><img alt=""></div>`).join('') +
     `<img id="scroller" class="px" alt="">`;
-  for (const im of box.querySelectorAll<HTMLImageElement>('[data-icon]')) icon(im.dataset.icon).then(u => im.src = u);
-  if (search) { const qi = $('q'); qi.oninput = () => { row = 0; list = invList(); fillInv(); }; }
-  list = invList(); row = Math.min(row, rows()); fillInv();
+  for (const im of tpl.querySelectorAll<HTMLImageElement>('[data-icon]')) setIcon(im, im.dataset.icon);
+  list = invList(); pos = clampPos(pos); fillInv(tpl);
+  await Promise.all([...tpl.querySelectorAll('img')].map(im => im.getAttribute('src') ? im.decode().catch(() => {}) : null));
+  if (my !== renderTok) return; // пока ждали — уже переключили вкладку
+  box.replaceChildren(...tpl.childNodes);
+  if (search) { const qi = $('q'); qi.oninput = () => { stopScroll(); pos = 0; list = invList(); fillInv(); }; }
 }
 function setIcon(im, n) { // готовая иконка — сразу, иначе слот пуст, пока грузится (раньше висела старая)
-  im.dataset.n = n || ''; if (!n) return im.removeAttribute('src');
+  n = n || ''; if (im.dataset.n === n && (!n || im.getAttribute('src'))) return; // уже стоит — не трогаем (прокрутка 60 раз в секунду)
+  im.dataset.n = n; if (!n) return im.removeAttribute('src');
   if (ready.has(n)) im.src = ready.get(n); else { im.removeAttribute('src'); icon(n).then(u => { if (im.dataset.n === n) im.src = u; }); }
 }
-function fillInv() {
-  for (const el of box.querySelectorAll<HTMLElement>('[data-g]')) setIcon(el.firstChild, list[row * 9 + +el.dataset.g]);
-  for (const el of box.querySelectorAll<HTMLElement>('[data-h]')) setIcon(el.firstChild, hotbar[+el.dataset.h]);
-  const sc = $<HTMLImageElement>('scroller'), m = rows();
-  sc.src = G('sprites/container/creative_inventory/scroller' + (m ? '' : '_disabled'));
-  sc.style.top = 18 + (m ? (112 - 15) * row / m : 0) + 'px';
+function fillInv(root: HTMLElement = box) {
+  const gin = root.querySelector<HTMLElement>('#gin'); if (!gin) return;
+  const base = Math.floor(pos);
+  gin.style.transform = `translateY(${-(pos - base) * 18}px)`;
+  for (const el of root.querySelectorAll<HTMLElement>('[data-g]')) setIcon(el.firstChild, list[base * 9 + +el.dataset.g]);
+  for (const el of root.querySelectorAll<HTMLElement>('[data-h]')) setIcon(el.firstChild, hotbar[+el.dataset.h]);
+  const sc = root.querySelector<HTMLImageElement>('#scroller'), m = rows(), src = G('sprites/container/creative_inventory/scroller' + (m ? '' : '_disabled'));
+  if (sc.getAttribute('src') !== src) sc.src = src;
+  sc.style.top = 18 + (m ? (112 - 15) * pos / m : 0) + 'px';
 }
 function showDrag(n, x, y) { const d = $('drag'); if (!n) { d.hidden = true; return; } setIcon(d, n); d.style.width = d.style.height = 16 * S + 'px'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.hidden = false; }
-const itemOf = el => el?.dataset.g != null ? list[row * 9 + +el.dataset.g] : el?.dataset.h != null ? hotbar[+el.dataset.h] : null;
+const itemOf = el => el?.dataset.g != null ? list[Math.floor(pos) * 9 + +el.dataset.g] : el?.dataset.h != null ? hotbar[+el.dataset.h] : null;
 inv.addEventListener('pointerdown', e => {
   if (!box.contains(e.target as Node) && e.target === inv) { g = { out: true }; return; }
   if ((e.target as HTMLInputElement).id === 'q') return;
+  stopScroll(); // тап во время инерции — остановить, как в телефоне
   const t = (e.target as HTMLInputElement).closest<HTMLElement>('[data-g],[data-h],[data-tab]') || ((e.target as HTMLInputElement).id === 'scroller' ? e.target as HTMLElement : null);
-  g = { x: e.clientX, y: e.clientY, t, row0: row, mode: null };
+  g = { x: e.clientX, y: e.clientY, t, pos0: pos, mode: null, lt: performance.now(), v: 0 };
   const bx = box.getBoundingClientRect(), nx = (e.clientX - bx.left) / S, ny = (e.clientY - bx.top) / S;
   if (nx > 172 && ny > 16 && ny < 132) g.mode = 'bar';
   if (t?.dataset.g != null || t?.dataset.h != null) g.timer = setTimeout(() => { // долгое нажатие — тащить предмет
@@ -453,9 +479,12 @@ inv.addEventListener('pointermove', e => {
   g.lx = e.clientX; g.ly = e.clientY;
   const dy = e.clientY - g.y;
   if (g.mode === 'drag') return showDrag(g.item, e.clientX, e.clientY);
-  if (g.mode === 'bar') { const r = box.getBoundingClientRect(); row = Math.round(Math.min(1, Math.max(0, ((e.clientY - r.top) / S - 18 - 7.5) / 97)) * rows()); return fillInv(); }
-  if (!g.mode && Math.hypot(e.clientX - g.x, dy) > 8) { clearTimeout(g.timer); g.mode = 'scroll'; }
-  if (g.mode === 'scroll') { const nr = Math.min(rows(), Math.max(0, g.row0 - Math.round(dy / (18 * S)))); if (nr !== row) { row = nr; fillInv(); } }
+  if (g.mode === 'bar') { const r = box.getBoundingClientRect(); pos = Math.min(1, Math.max(0, ((e.clientY - r.top) / S - 18 - 7.5) / 97)) * rows(); return fillInv(); }
+  if (!g.mode && Math.hypot(e.clientX - g.x, dy) > 8) { clearTimeout(g.timer); g.mode = 'scroll'; g.y = e.clientY; g.pos0 = pos; return; }
+  if (g.mode === 'scroll') { // палец тащит ряды 1:1, скорость — для инерции
+    const now = performance.now(), np = clampPos(g.pos0 - dy / (18 * S));
+    g.v = g.v * .5 + (np - pos) / Math.max(1, now - g.lt) * 16.7 * .5; g.lt = now; pos = np; fillInv();
+  }
 });
 inv.addEventListener('pointerup', e => {
   if (!g) return; clearTimeout(g.timer);
@@ -468,14 +497,16 @@ inv.addEventListener('pointerup', e => {
     else if (from != null) hotbar[from] = '';
     showDrag(carried, e.clientX, e.clientY); saveBar(); return fillInv();
   }
+  if (G0.mode === 'scroll') { vel = performance.now() - G0.lt > 80 ? 0 : G0.v; return scrollAnim(); } // палец остановился перед отпусканием — без инерции
+  if (G0.mode === 'bar') return scrollAnim();
   if (G0.mode) return;
   const t = G0.t;
-  if (t?.dataset.tab != null) { invTab = +t.dataset.tab; store.set('mfb-tab', invTab); row = 0; return renderInv(); }
+  if (t?.dataset.tab != null) { if (+t.dataset.tab === invTab) return; invTab = +t.dataset.tab; store.set('mfb-tab', invTab); stopScroll(); pos = 0; return renderInv(); }
   if (t?.dataset.g != null) carried = carried ? null : itemOf(t) || null; // взять / выбросить взятое
   else if (t?.dataset.h != null) { const i = +t.dataset.h, old = hotbar[i]; hotbar[i] = carried || ''; carried = old || null; saveBar(); }
   showDrag(carried, e.clientX, e.clientY); fillInv();
 });
-inv.addEventListener('wheel', e => { row = Math.min(rows(), Math.max(0, row + Math.sign(e.deltaY))); fillInv(); }, { passive: true });
+inv.addEventListener('wheel', e => { goal = clampPos(Math.round(goal ?? pos) + Math.sign(e.deltaY)); vel = 0; scrollAnim(); }, { passive: true });
 $('more').onclick = openInv;
 // ─── ЛИНЕЙКА ─────────────────────────────────────────────────────────────
 let ruler = null;
