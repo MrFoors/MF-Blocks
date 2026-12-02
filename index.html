@@ -92,6 +92,19 @@ header .sp,header b,#cnt{pointer-events:none}
   #selBar,#curName{bottom:calc(var(--fh) + 80px)}
   footer{padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right))}#bar{gap:4px}#more{width:44px;height:44px}
 }
+/* телефон лёжа: хотбар по центру внизу, слева столбик 🔧 ↶ ↷, справа большая «Ставить ⇄ Ломать» — под большие пальцы */
+@media (orientation:landscape) and (max-height:560px) and (pointer:coarse){
+  #act{inset:0;padding:0}
+  #act button{position:absolute}
+  #toolB{left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom))}
+  #redo{left:max(14px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px)}
+  #undo{left:max(14px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 116px)}
+  #modeB{right:max(16px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 24px)}
+  #modeB{width:72px!important;height:72px!important}
+  #tools{left:calc(max(14px,env(safe-area-inset-left)) + 58px);bottom:max(12px,env(safe-area-inset-bottom))}
+  #selBar,#curName{bottom:calc(var(--fh) + 10px)}
+  #hint{top:calc(50px + env(safe-area-inset-top))}
+}
 @media (min-width:900px) and (pointer:fine){
   #toolB,#modeB{display:none!important}
   #menuB{margin-left:88px}

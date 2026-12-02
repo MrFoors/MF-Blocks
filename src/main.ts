@@ -33,7 +33,7 @@ controls.mouseButtons = { LEFT:-1 as THREE.MOUSE, MIDDLE:THREE.MOUSE.ROTATE, RIG
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI));
 const SUN = new THREE.Vector3(0.55, 1, 0.35).normalize();
 const sun = new THREE.DirectionalLight(0xfff4e0, 0.55 * Math.PI);
-const DESK = matchMedia('(min-width:900px) and (pointer:fine)'); // ПК: целый масштаб интерфейса, тени детальнее
+const DESK = matchMedia('(min-width:900px) and (pointer:fine)'); const LAND = matchMedia('(orientation:landscape) and (max-height:560px) and (pointer:coarse)'); // телефон лёжа // ПК: целый масштаб интерфейса, тени детальнее
 sun.castShadow = true; sun.shadow.mapSize.set(DESK.matches ? 4096 : 2048, DESK.matches ? 4096 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.ShadowMaterial({ opacity:.35 }));
@@ -404,8 +404,10 @@ function hud() {
   hotbar.forEach((n, i) => n && icon(n).then(u => { const im = $('hud').querySelector<HTMLImageElement>(`[data-i="${i}"]`); if (im && hotbar[i] === n) im.src = u; }));
 }
 function sizeHud() {
-  const avail = innerWidth - 8 - $('more').offsetWidth - 4, dpr = devicePixelRatio; // целый масштаб в точках экрана — все пиксели одного размера
-  let S = Math.max(1, Math.ceil(Math.min(avail / 182, 3) * dpr)) / dpr; if (182 * S > avail) S = Math.max(1, Math.floor(avail / 182 * dpr)) / dpr; // вверх, если влезает
+  // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку
+  const land = LAND.matches, avail = innerWidth - (land ? 2 * 96 : 8) - $('more').offsetWidth - 4, dpr = devicePixelRatio; // целый масштаб в точках экрана — все пиксели одного размера
+  const want = Math.min(avail / 182, land ? 50 / 22 : 3); // вверх, если влезает и не выше предела
+  let S = Math.max(1, Math.ceil(want * dpr)) / dpr; if (182 * S > avail || (land && 22 * S > 50)) S = Math.max(1, Math.floor(want * dpr)) / dpr;
   $('hud').style.transform = `scale(${S})`; $('hudW').style.width = 182 * S + 'px'; $('hudW').style.height = 22 * S + 'px';
   document.documentElement.style.setProperty('--fh', document.querySelector('footer').offsetHeight + 'px');
 }
@@ -440,7 +442,7 @@ function invList() {
 }
 function openInv() {
   menu.hidden = true; inv.hidden = false;
-  S = Math.min((innerWidth - 12) / 195, (innerHeight - 40) / 200); S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
+  S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 168); // окно 136 + вкладки 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
   box.style.transform = `scale(${S})`;
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2 + 14 * S);
