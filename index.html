@@ -606,6 +606,7 @@ async function start() {
 }
 $('retry').onclick = start;
 start();
+navigator.serviceWorker?.register('sw.js').catch(() => {}); // обновления сайта приходят сразу
 </script>
 </body>
 </html>
