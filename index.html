@@ -72,8 +72,8 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=21';
-import * as mc from './mc.js?v=21';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=22';
+import * as mc from './mc.js?v=22';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
@@ -216,6 +216,10 @@ function partner(k) { // вторая половина двери / кроват
   if (props.half === 'lower' || props.half === 'upper') return K(p[0], p[1] + (props.half === 'lower' ? 1 : -1), p[2]);
   if (props.part) { const d = mc.DIR[props.facing], s = props.part === 'foot' ? 1 : -1; return K(p[0]+d[0]*s, p[1], p[2]+d[2]*s); }
 }
+function pickBlock(k) { // как средняя кнопка мыши: блок с постройки — в текущий слот
+  let n = mc.parse(world.get(k)).name; if (!mc.PALETTE.includes(n)) n = n.replace('wall_', '');
+  choose(n);
+}
 function act(e, tl) {
   if (!cur && /place|line|box|paint/.test(tl)) return;
   const h = cast(e); if (!h) return;
@@ -243,7 +247,7 @@ function act(e, tl) {
   if (!h.key) return;
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
   if (tl === 'paint') edit([[h.key, mc.place(cur, ctx(h))[0][3]]]);
-  if (tl === 'pick') { let n = mc.parse(world.get(h.key)).name; if (!mc.PALETTE.includes(n)) n = n.replace('wall_', ''); choose(n); setTool('place'); }
+  if (tl === 'pick') { pickBlock(h.key); if (tool === 'pick') setTool('place'); }
 }
 function line(a, b) {
   const n = Math.max(Math.abs(b.x-a.x), Math.abs(b.y-a.y), Math.abs(b.z-a.z)), out = [];
@@ -291,7 +295,7 @@ canvas.addEventListener('pointerup', e => {
   if (!e.isPrimary || !down) return;
   const d = down; down = null;
   if (d.n > 1 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
-  act(e, d.b === 2 ? 'break' : tool);
+  act(e, d.b === 2 ? 'break' : d.b === 1 ? 'pick' : tool);
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
@@ -537,12 +541,14 @@ function closeRadial(apply) {
 let holdT = null, holdE = null;
 canvas.addEventListener('pointerdown', e => {
   clearTimeout(holdT);
-  if (tool !== 'stick' || !e.isPrimary || e.button !== 0) return;
+  if (tool === 'brush' || !e.isPrimary || e.button !== 0) return;
   holdE = e;
-  holdT = setTimeout(() => {
+  holdT = setTimeout(() => { // палочка — радиальное меню; остальные инструменты — зажал блок = скопировать в слот
     if (!down || down.n > 1) return;
-    const h = cast(holdE); if (h?.key) openRadial(h.key, down.x, down.y);
-  }, 280);
+    const h = cast(holdE); if (!h?.key) return;
+    if (tool === 'stick') return openRadial(h.key, down.x, down.y);
+    pickBlock(h.key); navigator.vibrate?.(15); down = null;
+  }, tool === 'stick' ? 280 : 550);
 });
 canvas.addEventListener('pointermove', e => {
   if (rad) return hoverRadial(e);
