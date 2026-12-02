@@ -200,8 +200,8 @@ const BELL = { textures: { all: 'entity/bell/bell_body' }, elements: [
 function ebox(from, to, u, v, w, h, d) { // развёртка куба сущности → грани модели, перед смотрит на север
   const q = a => a.map(x => x / 4), side = (x1, x2) => q([x1, v + d + h, x2, v + d]); // бока перевёрнуты: у сущностей ось Y вниз
   return { from, to, faces: Object.fromEntries(Object.entries({
-    north: side(u + 2 * d + w, u + 2 * d + 2 * w), south: side(u + d, u + d + w),
-    east: side(u, u + d), west: side(u + d + w, u + 2 * d + w),
+    north: side(u + d + w, u + d), south: side(u + 2 * d + 2 * w, u + 2 * d + w),
+    west: side(u, u + d), east: side(u + d + w, u + 2 * d + w),
     up: q([u + d + w, v, u + 2 * d + w, v + d]), down: q([u + d, v, u + d + w, v + d]),
   }).map(([f, uv]) => [f, { texture: '#all', uv }])) };
 }
@@ -209,7 +209,7 @@ const chestTex = n => n === 'chest' ? 'normal' : n === 'trapped_chest' ? 'trappe
   : 'copper' + ((/(exposed|weathered|oxidized)/.exec(n) || [])[1] ? '_' + /(exposed|weathered|oxidized)/.exec(n)[1] : '');
 // двойной: половинка 15 шириной, стык — к соседу (left: сосед по часовой от facing, right: против)
 const CHEST = (n, type) => {
-  const t = 'entity/chest/' + chestTex(n) + (type === 'left' || type === 'right' ? '_' + type : '');
+  const t = 'entity/chest/' + chestTex(n) + (type === 'left' ? '_right' : type === 'right' ? '_left' : ''); // у текстур игры left/right наоборот относительно нашей развёртки
   if (type === 'left') return { textures: { all: t }, elements: [ebox([1, 0, 1], [16, 10, 15], 0, 19, 15, 10, 14), ebox([1, 9, 1], [16, 14, 15], 0, 0, 15, 5, 14), ebox([15, 7, 0], [16, 11, 1], 0, 0, 1, 4, 1)] };
   if (type === 'right') return { textures: { all: t }, elements: [ebox([0, 0, 1], [15, 10, 15], 0, 19, 15, 10, 14), ebox([0, 9, 1], [15, 14, 15], 0, 0, 15, 5, 14), ebox([0, 7, 0], [1, 11, 1], 0, 0, 1, 4, 1)] };
   return { textures: { all: t }, elements: [ebox([1, 0, 1], [15, 10, 15], 0, 19, 14, 10, 14), ebox([1, 9, 1], [15, 14, 15], 0, 0, 14, 5, 14), ebox([7, 7, 0], [9, 11, 1], 0, 0, 2, 4, 1)] };
