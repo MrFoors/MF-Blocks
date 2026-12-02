@@ -366,7 +366,9 @@ function ui() {
 }
 const esc = s => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 // ─── ХОТБАР НА ЭКРАНЕ (текстуры игры) ────────────────────────────────────
-const G = p => mc.texUrl('gui/' + p);
+// тёмный интерфейс: текстуры из Default Dark Mode (nebulr, CC BY-NC-SA 4.0) лежат в public/ddm, остальное — из игры
+const DARK = new Set(['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]);
+const G = p => DARK.has(p) ? './ddm/' + p + '.png' : mc.texUrl('gui/' + p);
 let hudKey = '';
 function hud() {
   const k = hotbar.join() + slot; if (k === hudKey) return; hudKey = k;
@@ -712,7 +714,7 @@ async function start() {
   let done = 0;
   const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; ($('prog').firstChild as HTMLElement).style.width = done / all.length * 100 + '%'; };
   step();
-  for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) new Image().src = mc.texUrl('gui/' + g);
+  for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) new Image().src = G(g);
   await Promise.all([...new Set(world.values())].map(s => mc.template(s).catch(() => {})));
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   $('load').hidden = true;
