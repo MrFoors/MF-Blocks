@@ -26,7 +26,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #hud img{position:absolute;pointer-events:none}
 #hud .bg{left:0;top:0;width:182px;height:22px}#hud .sel{top:-1px;width:24px;height:23px}#hud .it{top:3px;width:16px;height:16px}
 #more{flex:none;width:46px;height:46px;min-width:0;padding:0;display:grid;place-items:center;background:var(--acc);color:#10140e}
-#tools{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:2px}
+#tools{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:1px}
 #rulerL{position:fixed;transform:translate(-50%,-130%);background:#ffd54af2;color:#1a1400;font-weight:700;font-size:13px;padding:4px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;z-index:4;box-shadow:0 2px 8px #0008}
 #tools button{min-width:0;min-height:50px;padding:4px 0 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9px;letter-spacing:-.2px;line-height:1.1;background:transparent;white-space:nowrap;overflow:hidden}
 #tools button.on{background:var(--acc);color:#10140e}
@@ -77,14 +77,14 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=29';
-import * as mc from './mc.js?v=29';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=31';
+import * as mc from './mc.js?v=31';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -176,6 +176,10 @@ const M4 = new THREE.Matrix4();
 function dirty() { if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
 function rebuild() {
   queued = false;
+  { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
+    const miss = [...new Set(world.values())].filter(s => !mc.READY.has(s));
+    if (miss.length) { Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], full: false })))).then(dirty); return; }
+  }
   for (const m of meshes) { scene.remove(m); m.dispose(); }
   meshes = [];
   const groups = new Map(); let maxY = 0; const mn = new THREE.Vector3(Infinity, 0, Infinity), mx = new THREE.Vector3(-Infinity, 0, -Infinity);
@@ -186,7 +190,7 @@ function rebuild() {
   }
   for (const [s, keys] of groups) {
     const tpl = mc.READY.get(s);
-    if (!tpl) { mc.template(s).then(dirty, dirty); continue; }
+    if (!tpl) continue;
     for (const part of tpl.parts) {
       const m = new THREE.InstancedMesh(part.geo, part.mat, keys.length);
       keys.forEach((k, i) => { const p = P(k); m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2])); });
@@ -264,6 +268,12 @@ function act(e, tl) {
     return;
   }
   if (!h.key) return;
+  if (tl === 'use') { // как правая кнопка: дверь — обе половины
+    const ns = mc.use(world.get(h.key)); if (!ns) return;
+    const list = [[h.key, ns]], o = partner(h.key);
+    if (o && world.has(o) && 'open' in mc.parse(ns).props) { const os = mc.use(world.get(o)); if (os) list.push([o, os]); }
+    return edit(list, true);
+  }
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
   if (tl === 'paint') edit([[h.key, mc.place(cur, ctx(h))[0][3]]]);
   if (tl === 'pick') { pickBlock(h.key); if (tool === 'pick') setTool('place'); }
@@ -334,7 +344,7 @@ addEventListener('keydown', e => {
   if (e.target.id === 'q') return;
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); }
-  else if (e.key >= '1' && e.key <= String(TOOLS.length)) $('tools').children[e.key - 1].click();
+  else if (/^[0-9]$/.test(e.key) && $('tools').children[(+e.key + 9) % 10]) $('tools').children[(+e.key + 9) % 10].click();
   else if (e.key === 'Escape') { menu.hidden = true; if (!inv.hidden) closeInv(); }
   else if (e.key === 'e' || e.key === 'у') inv.hidden ? openInv() : closeInv();
 });
@@ -362,7 +372,7 @@ function drawIcon(n) {
 }
 
 // ─── ИНТЕРФЕЙС ───────────────────────────────────────────────────────────
-const menu = $('menu'), TOOLS = ['place','brush','line','box','select','ruler','stick','break','paint'];
+const menu = $('menu'), TOOLS = ['place','brush','line','box','select','ruler','use','stick','break','paint'];
 const TI = {
   place:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 9v6M9 12h6"/>',
   brush:'<path d="M4 20c3 0 5-2 5-4.5 0-1.4-1.1-2.5-2.5-2.5S4 14 4 15.5z"/><path d="M8.5 13.5L19 3l2 2-10.5 10.5"/>',
@@ -371,6 +381,7 @@ const TI = {
   break:'<path d="M4 9a12 12 0 0 1 16 0"/><path d="M12 6.5V21"/>',
   stick:'<path d="M4 20L16 8"/><path d="M18 2v3M22 6h-3M20.5 3.5l-1.5 1.5M14 6l4 4"/>',
   ruler:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
+  use:'<path d="M9 11V5a1.5 1.5 0 0 1 3 0v5"/><path d="M12 10V8.5a1.5 1.5 0 0 1 3 0V11"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 15.5a1.5 1.5 0 0 1 2.5-1.7L9 16"/>',
   select:'<rect x="4" y="4" width="16" height="16" stroke-dasharray="3 3"/>',
   pick:'<path d="M14 4l6 6-2 2-6-6z"/><path d="M13 9l-8 8v3h3l8-8"/>',
   paint:'<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>',

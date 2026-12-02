@@ -383,3 +383,20 @@ export function rotate(state, k) {
   }
   return str(name, p); // ponytail: рельсы (shape north_south…) не поворачиваются — добавить, если понадобится
 }
+
+// «нажать» как правой кнопкой в игре; null — блок не реагирует
+export function use(state) {
+  const { name, props } = parse(state), p = { ...props }, V = BLOCKS[name]?.props || {};
+  const flip = k => { p[k] = String(p[k] !== 'true'); };
+  if ('open' in p && !/iron_(door|trapdoor)/.test(name)) flip('open');
+  else if (/lever|_button$/.test(name)) flip('powered');
+  else if (name === 'repeater') p.delay = String(+p.delay % 4 + 1);
+  else if (name === 'comparator') p.mode = p.mode === 'compare' ? 'subtract' : 'compare';
+  else if (name === 'daylight_detector') flip('inverted');
+  else if (name === 'note_block') p.note = String((+p.note + 1) % 25);
+  else if ('lit' in p) flip('lit');
+  else if ('open' in p) flip('open'); // железные двери/люки — в игре от редстоуна, здесь можно и рукой
+  else return null;
+  for (const k in p) if (V[k] && !V[k].includes(p[k])) return null;
+  return str(name, p);
+}
