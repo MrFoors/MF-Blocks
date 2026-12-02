@@ -135,7 +135,8 @@ export function texture(path) {
       let cut = false, mid = 0;
       for (let i = 3; i < px.length; i += 4) { if (px[i] < 250) cut = true; if (px[i] > 10 && px[i] < 245) mid++; }
       const t = new THREE.CanvasTexture(cv);
-      t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+      // как в игре: вблизи — чёткие пиксели, вдали — мип-карты (без ряби), анизотропия — ровно под углом
+      t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
       t.userData.alpha = mid > px.length / 64 ? 2 : cut ? 1 : 0; // 2 полупрозрачная, 1 вырезанная
       ok(t);
     };

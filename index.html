@@ -50,6 +50,16 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #scroller{left:175px;width:12px;height:15px}
 #drag{position:fixed;z-index:14;pointer-events:none;transform:translate(-50%,-50%);image-rendering:pixelated}
 #prog{width:min(70vw,320px);height:8px;border-radius:4px;background:#ffffff1a;overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#tools kbd{display:none}
+/* ПК: инструменты — панель слева с названиями и клавишами, хотбар по центру */
+@media (min-width:900px) and (pointer:fine){
+  footer{display:flex;justify-content:center;background:transparent;backdrop-filter:none;pointer-events:none}
+  footer>*{pointer-events:auto}
+  #tools{position:fixed;left:10px;top:calc(56px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:2px;width:190px;background:var(--panel);border-radius:12px;padding:6px;backdrop-filter:blur(10px)}
+  #tools button{display:flex;align-items:center;gap:10px;padding:0 10px;min-height:38px;font-size:14px;text-align:left}
+  #tools span{display:inline;flex:1}#tools kbd{display:inline;font:12px monospace;color:var(--dim)}#tools button.on kbd{color:#10140e}
+  #bar{background:var(--panel);border-radius:12px;padding:6px}
+}
 [hidden]{display:none!important}
 #toast{position:fixed;left:50%;top:calc(100px + env(safe-area-inset-top));transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;transition:opacity .3s;z-index:20}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;text-align:center;background:var(--bg);z-index:30;padding:24px}
@@ -78,8 +88,8 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=34';
-import * as mc from './mc.js?v=34';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=35';
+import * as mc from './mc.js?v=35';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
@@ -110,7 +120,8 @@ controls.mouseButtons = { LEFT:-1, MIDDLE:THREE.MOUSE.ROTATE, RIGHT:-1 };
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI));
 const SUN = new THREE.Vector3(0.55, 1, 0.35).normalize();
 const sun = new THREE.DirectionalLight(0xfff4e0, 0.55 * Math.PI);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+const DESK = matchMedia('(min-width:900px) and (pointer:fine)'); // ПК: целый масштаб интерфейса, тени детальнее
+sun.castShadow = true; sun.shadow.mapSize.set(DESK.matches ? 4096 : 2048, DESK.matches ? 4096 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.ShadowMaterial({ opacity:.35 }));
 shadowFloor.position.y = -.5; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
@@ -381,7 +392,7 @@ const iscene = new THREE.Scene(); // свет иконок как в инвен�
 iscene.add(new THREE.AmbientLight(0xffffff, .43 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .66 * Math.PI); l.position.set(-.5, 1, -.3); iscene.add(l); }
 const icam = new THREE.OrthographicCamera(-.9, .9, .9, -.9, .1, 10); icam.position.set(-2, 1.7, -2); icam.lookAt(0, 0, 0);
 const icons = new Map(), ready = new Map(); let iq = Promise.resolve();
-const ICON_V = 7, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${n}`; // ICON_V менять, когда меняется отрисовка иконок
+const ICON_V = 8, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${n}`; // ICON_V менять, когда меняется отрисовка иконок
 function icon(n) {
   if (!icons.has(n)) icons.set(n, mc.cacheGet(iconKey(n)).then(hit => hit ? (ready.set(n, hit), hit) : drawIcon(n)));
   return icons.get(n);
@@ -412,7 +423,7 @@ const TI = {
   pick:'<path d="M14 4l6 6-2 2-6-6z"/><path d="M13 9l-8 8v3h3l8-8"/>',
   paint:'<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>',
 };
-$('tools').innerHTML = TOOLS.map(k => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span></button>`).join('');
+$('tools').innerHTML = TOOLS.map((k, i) => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span><kbd>${(i + 1) % 10}</kbd></button>`).join('');
 $('cutB').onclick = () => { $('cutW').hidden = !$('cutW').hidden; menu.hidden = true; };
 $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.t === 'paint') { rep = !rep; toast(t('paint') + (rep ? ' ✓' : ' ✗')); mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } };
@@ -420,7 +431,7 @@ function setTool(k) { tool = k; ghost.visible = mark.visible = false; toast(t(k)
 function used(n) { recent = [n, ...recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(recent)); }
 function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2200); }
 function ui() {
-  for (const b of $('tools').children) { b.lastChild.textContent = b.title = t(b.dataset.t); b.setAttribute('aria-label', b.title); b.classList.toggle('on', b.dataset.t === 'paint' ? rep : b.dataset.t === tool); }
+  for (const b of $('tools').children) { b.querySelector('span').textContent = b.title = t(b.dataset.t); b.setAttribute('aria-label', b.title); b.classList.toggle('on', b.dataset.t === 'paint' ? rep : b.dataset.t === tool); }
   hud(); selBar();
   if ($('curName').dataset.n !== cur) { // название над хотбаром на 2 секунды, как в игре
     const el = $('curName'); el.dataset.n = cur; el.textContent = cur ? mc.nameOf(cur) : ''; el.style.opacity = cur ? 1 : 0;
@@ -445,7 +456,7 @@ function hud() {
   hotbar.forEach((n, i) => n && icon(n).then(u => { const im = $('hud').querySelector(`[data-i="${i}"]`); if (im && hotbar[i] === n) im.src = u; }));
 }
 function sizeHud() {
-  const S = Math.min((innerWidth - 16 - 46 - 8) / 182, 3);
+  let S = Math.min((innerWidth - 16 - 46 - 8) / 182, 3); if (DESK.matches) S = Math.max(1, Math.floor(S)); // целый масштаб — пиксели без размытия
   $('hud').style.transform = `scale(${S})`; $('hudW').style.width = 182 * S + 'px'; $('hudW').style.height = 22 * S + 'px';
   document.documentElement.style.setProperty('--fh', document.querySelector('footer').offsetHeight + 'px');
 }
@@ -468,7 +479,7 @@ function invList() {
 }
 function openInv() {
   menu.hidden = true; inv.hidden = false;
-  S = Math.min((innerWidth - 12) / 195, (innerHeight - 40) / 200);
+  S = Math.min((innerWidth - 12) / 195, (innerHeight - 40) / 200); if (DESK.matches) S = Math.max(1, Math.min(4, Math.floor(S)));
   box.style.transform = `scale(${S})`;
   box.style.left = (innerWidth - 195 * S) / 2 + 'px'; box.style.top = (innerHeight - 136 * S) / 2 + 14 * S + 'px';
   renderInv();
