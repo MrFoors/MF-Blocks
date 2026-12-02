@@ -33,6 +33,40 @@ export async function load(version, lang) {
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
 export const nameOf = n => NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
 
+// ─── ВКЛАДКИ КАК В ТВОРЧЕСКОМ ────────────────────────────────────────────
+// Mojang задаёт вкладки в коде, а не в ресурсах — поэтому правила по именам.
+const COLORS = ['white','light_gray','gray','black','brown','red','orange','yellow','lime','green','cyan','light_blue','blue','purple','magenta','pink'];
+const KINDS = ['wool','carpet','terracotta','concrete','concrete_powder','glazed_terracotta','stained_glass','stained_glass_pane','shulker_box','bed','candle','banner'];
+const colorRe = new RegExp(`^(${COLORS.join('|')})_(${KINDS.join('|')})$`);
+const isColored = n => colorRe.test(n) || /^(terracotta|glass|glass_pane|tinted_glass|shulker_box|candle)$/.test(n);
+const isRedstone = n => /redstone|repeater|comparator|piston|observer|dispenser|dropper|hopper|lever|_button$|pressure_plate|tripwire_hook|daylight_detector|^target$|trapped_chest|note_block|_door$|_trapdoor$|fence_gate|^tnt$|rail$|sculk_sensor|crafter|copper_bulb|lightning_rod|slime_block|honey_block|lectern|^chest$|^barrel$|jukebox/.test(n);
+const isFunctional = n => /crafting_table|furnace|smoker|chest$|^barrel$|anvil|enchanting_table|bookshelf|lectern|brewing_stand|cauldron|grindstone|stonecutter|loom|cartography_table|fletching_table|smithing_table|composter|beacon|conduit|^bell$|campfire|lantern|torch$|_sign$|_bed$|_banner$|flower_pot|decorated_pot|ladder|scaffolding|chain$|end_rod|lodestone|respawn_anchor|jukebox|beehive|bee_nest|_shelf$|_skull$|_head$|dragon_egg|end_portal_frame|spawner|^vault$|heavy_core|statue|candle$|infested|suspicious|creaking_heart|^(sponge|wet_sponge)$/.test(n);
+const isNatural = n => /_ore$|^raw_\w+_block$|_log$|_stem$|_leaves$|_sapling$|_propagule$|mushroom|_nylium$|_fungus$|_roots$|coral|_tulip$|amethyst|sculk(?!_sensor)|dripleaf|azalea|_vines?$|^vine$|_moss|^moss|eyeblossom|petals|grass|fern|bush|kelp|seagrass|egg$|frogspawn|cactus|dripstone|_wart_block$/.test(n)
+  || /^(dirt|coarse_dirt|rooted_dirt|podzol|mycelium|dirt_path|mud|clay|gravel|sand|red_sand|snow|snow_block|ice|packed_ice|blue_ice|calcite|tuff|magma_block|obsidian|crying_obsidian|netherrack|soul_sand|soul_soil|bone_block|basalt|blackstone|end_stone|sugar_cane|bamboo|pumpkin|carved_pumpkin|jack_o_lantern|melon|hay_block|cobweb|sea_pickle|lily_pad|glow_lichen|hanging_roots|spore_blossom|bee_nest|honeycomb_block|shroomlight|stone|deepslate|granite|diorite|andesite|nether_sprouts|leaf_litter|wildflowers|resin_clump|torchflower|pitcher_plant|dandelion|poppy|blue_orchid|allium|azure_bluet|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|sunflower|lilac|rose_bush|peony|pale_hanging_moss|firefly_bush|sponge|wet_sponge|wheat)$/.test(n);
+const alsoBuilding = /_log$|_wood$|_stem$|_hyphae$|_planks$|^stripped_|bamboo_block|_door$|_trapdoor$|fence_gate|pressure_plate|_button$|^(stone|deepslate|granite|diorite|andesite|tuff|calcite|blackstone|basalt|end_stone|obsidian|crying_obsidian|netherrack|bone_block|honeycomb_block|hay_block|sponge|wet_sponge|ice|packed_ice|blue_ice|snow_block|mud|clay|sand|red_sand|gravel|dripstone_block|magma_block|pumpkin|melon|bookshelf|chiseled_bookshelf)$/;
+export const TABS = [
+  { id: 'buildingBlocks', icon: 'bricks', test: n => alsoBuilding.test(n) || !(isColored(n) || isNatural(n) || isFunctional(n) || isRedstone(n)) },
+  { id: 'coloredBlocks', icon: 'cyan_wool', test: isColored },
+  { id: 'natural', icon: 'grass_block', test: isNatural },
+  { id: 'functional', icon: 'crafting_table', test: isFunctional },
+  { id: 'redstone', icon: 'redstone_torch', test: isRedstone },
+];
+// порядок внутри вкладки: по материалу, а у материала — бревно, доски, ступеньки, плита, стена…
+const SHAPES = ['log','stem','bamboo_block','wood','hyphae','stripped_log','stripped_stem','stripped_wood','stripped_hyphae','planks','mosaic','','block','stairs','slab','wall','fence','fence_gate','door','trapdoor','pressure_plate','button','sign','hanging_sign','shelf','leaves','sapling'];
+function sortKey(n) {
+  const c = colorRe.exec(n);
+  if (c) return ['~' + String(KINDS.indexOf(c[2])).padStart(2, '0'), COLORS.indexOf(c[1])];
+  const st = n.startsWith('stripped_'), m = n.replace(/^stripped_/, '');
+  const s = /_(log|stem|wood|hyphae|planks|mosaic|stairs|slab|wall|fence_gate|fence|door|trapdoor|pressure_plate|button|hanging_sign|sign|shelf|leaves|sapling|block)$/.exec(m);
+  const base = (s ? m.slice(0, -s[0].length) : m).replace(/(brick|tile)s$/, '$1');
+  const shape = (st ? 'stripped_' : '') + (s ? s[1] : '');
+  return [base, SHAPES.indexOf(shape)];
+}
+export function tabItems(tab) {
+  return PALETTE.filter(tab.test).map(n => [sortKey(n), n])
+    .sort((a, b) => a[0][0] < b[0][0] ? -1 : a[0][0] > b[0][0] ? 1 : a[0][1] - b[0][1]).map(e => e[1]);
+}
+
 // ─── СОСТОЯНИЯ ──────────────────────────────────────────────────────────
 export function parse(state) {
   const m = /^(?:minecraft:)?([^\[]+)(?:\[(.*)\])?$/.exec(state);
