@@ -76,4 +76,13 @@
 
 ## Разработка
 
-`index.html` — интерфейс и сцена, `mc.js` — модели Minecraft → three.js, `nbt.js` — чтение/запись `.schem`. Проверка: `node test.mjs`.
+TypeScript + Vite. `src/main.ts` — интерфейс и сцена, `src/mc.ts` — модели Minecraft → three.js, `src/nbt.ts` — чтение/запись `.schem`, `public/sw.js` — офлайн-кэш.
+
+```
+npm i          # один раз
+npm run dev    # локально с автообновлением
+npm test       # проверка .schem
+npm run build  # проверка типов + сборка в dist/
+```
+
+Сайт собирает и выкладывает GitHub Action (`.github/workflows/pages.yml`) при каждом пуше в `main`. В настройках репозитория: Settings → Pages → Source: **GitHub Actions**.
