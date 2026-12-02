@@ -342,16 +342,22 @@ const TI = {
   paint:'<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>',
 };
 $('tools').innerHTML = TOOLS.map((k, i) => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span><kbd>${(i + 1) % 10}</kbd></button>`).join('');
+const TOOLS_ICON = '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'; // гаечный ключ
+let lastBuild = 'place'; // к чему вернуться из «Ломать»
+$('toolB').onclick = () => $('tools').classList.toggle('open');
+$('modeB').onclick = () => setTool(tool === 'break' ? lastBuild : 'break');
 $('cutB').onclick = () => { $('cutW').hidden = !$('cutW').hidden; menu.hidden = true; };
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
-  if (b.dataset.t === 'paint') { rep = !rep; toast(t('paint') + (rep ? ' ✓' : ' ✗')); mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } };
-function setTool(k) { tool = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { sel = null; showSel(); endHolo(); } if (k !== 'ruler') { ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); controls.touches.ONE = k === 'brush' ? -1 as THREE.TOUCH : THREE.TOUCH.ROTATE; ui(); }
+  if (b.dataset.t === 'paint') { rep = !rep; toast(t('paint') + (rep ? ' ✓' : ' ✗')); mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } $('tools').classList.remove('open'); };
+function setTool(k) { tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { sel = null; showSel(); endHolo(); } if (k !== 'ruler') { ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); controls.touches.ONE = k === 'brush' ? -1 as THREE.TOUCH : THREE.TOUCH.ROTATE; ui(); }
 function used(n) { recent = [n, ...recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(recent)); }
 let toastT, uiT;
 function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = '1'; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = '0', 2200); }
 function ui() {
   for (const b of $('tools').children as HTMLCollectionOf<HTMLElement>) { b.querySelector('span').textContent = b.title = t(b.dataset.t); b.setAttribute('aria-label', b.title); b.classList.toggle('on', b.dataset.t === 'paint' ? rep : b.dataset.t === tool); }
   hud(); selBar();
+  $('toolB').firstElementChild.innerHTML = lastBuild === 'place' ? TOOLS_ICON : TI[lastBuild]; // «Ставить» и так на большой кнопке $('toolB').classList.toggle('rep', rep);
+  $('modeB').firstElementChild.innerHTML = tool === 'break' ? TI.break : TI.place; $('modeB').classList.toggle('brk', tool === 'break');
   if ($('curName').dataset.n !== cur) { // название над хотбаром на 2 секунды, как в игре
     const el = $('curName'); el.dataset.n = cur; el.textContent = cur ? mc.nameOf(cur) : ''; el.style.opacity = cur ? '1' : '0';
     clearTimeout(uiT); uiT = setTimeout(() => el.style.opacity = '0', 2000);
@@ -385,7 +391,7 @@ function sizeHud() {
 addEventListener('resize', () => { sizeHud(); if (!inv.hidden) openInv(); });
 $('hud').addEventListener('pointerdown', e => {
   const r = $('hud').getBoundingClientRect(), i = Math.min(8, Math.max(0, Math.floor(((e.clientX - r.left) / r.width * 182 - 1) / 20)));
-  slot = i; cur = hotbar[i]; if (/break|pick/.test(tool)) setTool('place'); else ui();
+  slot = i; cur = hotbar[i]; if (/break|pick/.test(tool)) setTool(lastBuild); else ui();
 });
 
 // ─── ИНВЕНТАРЬ КАК В ТВОРЧЕСКОМ ─────────────────────────────────────────
@@ -704,7 +710,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdT = null; if (rad && e.isPrimary) closeRadial(true); });
 canvas.addEventListener('pointercancel', () => { clearTimeout(holdT); if (rad) closeRadial(false); });
-canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; });
+canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; $('tools').classList.remove('open'); });
 $('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; };
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('cut').oninput = e => { const v = +(e.target as HTMLInputElement).value; cutY = v >= +(e.target as HTMLInputElement).max ? Infinity : v; dirty(); };
