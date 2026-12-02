@@ -47,6 +47,12 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 .sl.hl{background:#ffffff70}
 #invTitle{position:absolute;left:8px;top:6px;color:#e0e0e0;white-space:nowrap;pointer-events:none}
 .light #invTitle{color:#404040}
+#proj{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden]{display:none}
+#projBox{width:min(100%,460px);max-height:80vh;overflow:auto;background:var(--panel);border-radius:14px;padding:8px;display:grid;gap:6px}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 8px}
+.pr{display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;background:#ffffff0d;cursor:pointer}.pr.on{outline:2px solid var(--acc)}
+.pr img{width:96px;height:60px;border-radius:6px;object-fit:cover;flex:none;background:#000}.pr div{flex:1;min-width:0;display:grid}.pr b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pr small{color:var(--dim)}
+#projBox p{color:var(--dim);text-align:center}
 #q{position:absolute;left:82px;top:6px;width:89px;height:9px;font:inherit;color:#fff;background:transparent;border:0;padding:0;outline:none}
 #scroller{left:175px;width:12px;height:15px}
 #drag{position:fixed;z-index:14;pointer-events:none;transform:translate(-50%,-50%);image-rendering:pixelated}
@@ -69,14 +75,15 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 </head>
 <body>
 <canvas id="c"></canvas>
-<header><b>MF-Blocks</b><span id="cnt"></span><span class="sp"></span><button id="cutB" aria-label="layer"></button>
+<header><b id="title">MF-Blocks</b><span id="cnt"></span><span class="sp"></span><button id="cutB" aria-label="layer"></button>
 <button id="undo" aria-label="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button><button id="redo" aria-label="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button><button id="menuB" aria-label="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
-<div id="menu" hidden><button id="newB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="themeB"></button></div>
+<div id="menu" hidden><button id="newB"></button><button id="saveB"></button><button id="projB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="themeB"></button></div>
 <input type="file" id="file" accept=".schem" hidden>
 <div id="hint"></div>
 <div id="cutW" hidden><input type="range" id="cut" min="0" max="0" value="0" aria-label="layer"></div>
 <div id="curName"></div>
 <footer><div id="bar"><div id="hudW"><div id="hud"></div></div><button id="more" aria-label="inventory"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button></div><div id="tools"></div></footer>
+<div id="proj" hidden></div>
 <div id="inv" hidden><div id="invBox"></div></div>
 <img id="drag" hidden alt="">
 <div id="radial" hidden></div>
