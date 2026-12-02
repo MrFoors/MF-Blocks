@@ -37,7 +37,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #tools button.on{background:var(--acc);color:#10140e}
 #selBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 44px);display:flex;gap:6px;z-index:7;max-width:calc(100% - 16px)}#selBar button{background:#23262d;box-shadow:0 2px 8px #0008;white-space:nowrap;padding:0 12px;font-size:14px}#selBar button.p{background:var(--acc);color:#10140e;font-weight:600}
 #curName{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 8px);max-width:calc(100% - 120px);transition:opacity .4s;background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-#menu{position:fixed;right:8px;top:calc(50px + env(safe-area-inset-top));display:grid;gap:6px;padding:8px;background:var(--panel);border-radius:14px;z-index:5}
+#menu{position:fixed;right:8px;top:calc(50px + env(safe-area-inset-top));display:grid;gap:6px;padding:8px;background:var(--panel);border-radius:14px;z-index:5;max-height:calc(100vh - 58px - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #menu button{text-align:left}
 #hint{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);width:min(90vw,420px);text-align:center;color:var(--dim);font-size:14px;pointer-events:none}
 #cutW{position:fixed;right:max(8px,env(safe-area-inset-right));top:calc(50px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:12px;padding:6px 12px;z-index:5}
@@ -85,19 +85,10 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
   header>*,footer>*{pointer-events:auto}
 header .sp,header b,#cnt{pointer-events:none}
   header button{background:#23262d;border-radius:50%;box-shadow:0 2px 8px #0006}#cutB{border-radius:19px}
-  /* окно растёт из кнопки 🔧: левый нижний угол — на месте кнопки; сперва вытягивается вверх полосой, потом расплывается вширь */
+  /* окно растекается из кнопки 🔧 волнами (форму считает JS): левый нижний угол — на месте кнопки */
   #tools{--b:46px;position:fixed;left:max(10px,env(safe-area-inset-left));bottom:calc(var(--fh) + 6px);z-index:8;grid-template-columns:repeat(2,66px);gap:4px;padding:8px;background:#23262d;border-radius:18px;max-height:calc(100vh - 70px);overflow:auto;visibility:hidden;pointer-events:none}
   #tools.open,#tools.closing{visibility:visible}
-  #tools.open{pointer-events:auto;animation:tOpen .55s both}
-  #tools.closing{animation:tClose .42s both}
-  @keyframes tOpen{
-    0%{clip-path:inset(calc(100% - var(--b)) calc(100% - var(--b)) 0 0 round 23px);animation-timing-function:cubic-bezier(.4,0,.2,1)}
-    42%{clip-path:inset(0 calc(100% - var(--b) - 6px) 0 0 round 26px);animation-timing-function:cubic-bezier(.3,1.35,.45,1)}
-    100%{clip-path:inset(0 0 0 0 round 18px)}}
-  @keyframes tClose{
-    0%{clip-path:inset(0 0 0 0 round 18px);animation-timing-function:cubic-bezier(.55,0,.6,1)}
-    50%{clip-path:inset(0 calc(100% - var(--b) - 6px) 0 0 round 26px);animation-timing-function:cubic-bezier(.4,0,.2,1)}
-    100%{clip-path:inset(calc(100% - var(--b)) calc(100% - var(--b)) 0 0 round 23px)}}
+  #tools.open{pointer-events:auto}
   #tools button{opacity:0;transform:translateY(6px) scale(.9);transition:opacity .1s,transform .1s}
   #tools.open button{opacity:1;transform:none;transition:opacity .22s .22s,transform .3s .22s cubic-bezier(.3,1.5,.5,1)}
   #tools button{min-height:58px;display:grid;grid-template-rows:auto auto;gap:2px;align-content:center;justify-items:center;border-radius:12px}

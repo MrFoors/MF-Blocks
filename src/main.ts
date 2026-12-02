@@ -6,9 +6,9 @@ import * as mc from './mc.ts';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', ori:'Ориентация: ', ori_any:'авто', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', ori:'Орієнтація: ', ori_any:'авто', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', ori:'Orientation: ', ori_any:'auto', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -364,13 +364,41 @@ const TI = {
 $('tools').innerHTML = TOOLS.map((k, i) => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span><kbd>${(i + 1) % 10}</kbd></button>`).join('');
 const TOOLS_ICON = '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'; // гаечный ключ
 let lastBuild = 'place'; // к чему вернуться из «Ломать»
-// окно инструментов «вытекает» из 🔧 и втягивается обратно (анимация — в CSS: .open / .closing)
+// окно инструментов растекается из 🔧 волнами и стекает обратно: форма — clip-path polygon, считается каждый кадр
 const toolsEl = $('tools');
-function openTools() { toolsEl.classList.remove('closing'); toolsEl.classList.add('open'); }
+let morphP = 0, morphRaf = 0;
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const back = x => { const c = 1.4; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; }; // с перелётом, как жидкость
+function toolsShape(p: number, W: number, H: number, now: number) {
+  const b = 46, hp = back(clamp01(p / .6)), wp = back(clamp01((p - .25) / .75)); // сперва вверх полосой, потом вширь
+  const w = Math.min(W, b + (W - b) * wp), h = Math.min(H, b + (H - b) * hp);
+  const A = 9 * Math.sin(Math.PI * clamp01(p)) ** 1.5, ph = now / 70, r = Math.min(18 + 5 * (1 - p), w / 2, h / 2);
+  const top = H - h, pts: string[] = [], P = (x, y) => pts.push(`${x.toFixed(1)}px ${y.toFixed(1)}px`);
+  const arc = (cx, cy, a0) => { for (let i = 0; i <= 5; i++) { const a = a0 + i * Math.PI / 10; P(cx + r * Math.cos(a), cy + r * Math.sin(a)); } };
+  arc(r, top + r, Math.PI);                                                          // левый верхний угол
+  for (let x = r; x <= w - r; x += 7) P(x, top + A * Math.sin(x / 16 - ph) * Math.sin(Math.PI * (x - r) / Math.max(1, w - 2 * r))); // верхний край — волна
+  arc(w - r, top + r, -Math.PI / 2);                                                 // правый верхний
+  for (let y = top + r; y <= H - r; y += 7) P(w + A * Math.sin((H - y) / 16 - ph) * Math.sin(Math.PI * (y - top - r) / Math.max(1, h - 2 * r)), y); // правый край — волна
+  arc(w - r, H - r, 0); arc(r, H - r, Math.PI / 2);                                  // нижние углы
+  return `polygon(${pts.join(',')})`;
+}
+function morphTools(open: boolean) {
+  cancelAnimationFrame(morphRaf);
+  const W = toolsEl.offsetWidth, H = toolsEl.offsetHeight, T = open ? 700 : 480, p0 = morphP, t0 = performance.now();
+  const frame = (now: number) => {
+    const k = clamp01((now - t0) / T);
+    morphP = open ? p0 + (1 - p0) * k : p0 * (1 - (1 - (1 - k) ** 2)); // закрытие — с разгоном
+    toolsEl.style.clipPath = toolsShape(morphP, W, H, now);
+    if (k < 1) morphRaf = requestAnimationFrame(frame);
+    else if (!open) { toolsEl.classList.remove('closing'); toolsEl.style.clipPath = ''; }
+  };
+  toolsEl.style.clipPath = toolsShape(morphP, W, H, t0); // сразу, чтобы не мелькнуло целое окно
+  morphRaf = requestAnimationFrame(frame);
+}
+function openTools() { toolsEl.classList.remove('closing'); toolsEl.classList.add('open'); morphTools(true); }
 function closeTools() {
   if (!toolsEl.classList.contains('open')) return;
-  toolsEl.classList.replace('open', 'closing');
-  toolsEl.addEventListener('animationend', () => toolsEl.classList.remove('closing'), { once: true });
+  toolsEl.classList.replace('open', 'closing'); morphTools(false);
 }
 $('toolB').onclick = () => toolsEl.classList.contains('open') ? closeTools() : openTools();
 // любое касание вне окна только закрывает его — блок не ставится, кнопка не нажимается
@@ -755,9 +783,10 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 $('cut').oninput = e => { const v = +(e.target as HTMLInputElement).value; cutY = v >= +(e.target as HTMLInputElement).max ? Infinity : v; dirty(); };
 $('langB').onclick = async () => { lang = { ru:'uk', uk:'en', en:'ru' }[lang]; store.set('mfb-lang', lang); await mc.loadNames(lang).catch(() => {}); ui(); };
 // ─── ОРИЕНТАЦИЯ ──────────────────────────────────────────────────────────
-// авто — за датчиком телефона; lock() Chrome разрешает установленному приложению, а если откажет — в полноэкранном режиме
-const ORI = ['any', 'portrait', 'landscape'];
-let ori = ORI.includes(store.get('mfb-ori')) ? store.get('mfb-ori') : 'any', oriOk = false;
+// вертикально — как при входе (загрузка всегда вертикальная, манифест: portrait); горизонтально — после загрузки экран ложится.
+// lock() Chrome разрешает установленному приложению, а если откажет — в полноэкранном режиме (нужен тап)
+const ORI = ['portrait', 'landscape'];
+let ori = store.get('mfb-ori') === 'landscape' ? 'landscape' : 'portrait', oriOk = false;
 async function applyOri(gesture: boolean, quiet = false) {
   const so = window.screen.orientation as any; if (!so?.lock) return;
   try { await so.lock(ori); oriOk = true; return; } catch (e) {
@@ -767,7 +796,7 @@ async function applyOri(gesture: boolean, quiet = false) {
     if (!quiet) toast(t('oriFail') + ' (' + (e?.name || e) + ')');
   }
 }
-canvas.addEventListener('pointerup', () => { if (!oriOk) applyOri(true, true); }, { once: true }); // не вышло при запуске — пробуем с первым тапом
+canvas.addEventListener('pointerup', () => { if (ori === 'landscape' && !oriOk) applyOri(true, true); }, { once: true }); // не вышло при запуске — пробуем с первым тапом
 $('oriB').onclick = () => { ori = ORI[(ORI.indexOf(ori) + 1) % ORI.length]; store.set('mfb-ori', ori); menu.hidden = true; ui(); applyOri(true); };
 $('themeB').onclick = () => { dark = !dark; store.set('mfb-theme', dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !dark); ui(); };
 $('verB').onclick = () => { store.set('mfb-ver', mc.VERSIONS[(mc.VERSIONS.indexOf(version) + 1) % mc.VERSIONS.length]); location.reload(); };
@@ -863,9 +892,7 @@ async function start() {
   await Promise.all([...new Set(world.values())].map(s => mc.template(s).catch(() => {})));
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   $('load').hidden = true;
-  // установленное приложение запускается вертикально (манифест: portrait) — заставка и загрузка без переворота;
-  // дальше экран поворачивается вслед за телефоном. В обычной вкладке браузера lock() не даёт — тогда ничего не меняется
-  applyOri(false, true);
+  if (ori === 'landscape') applyOri(false, true); // загрузка прошла вертикально — теперь кладём экран
   rebuild(); sizeHud();
 }
 $('retry').onclick = start;
