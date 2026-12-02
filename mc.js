@@ -254,9 +254,14 @@ async function build(applies, name) {
         const cs = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
         const base = g.p.length / 3;
         n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
+        // uvlock (ступеньки, заборы, стены…): текстура привязана к миру, а не крутится вместе с моделью
+        const lock = a.uvlock && (a.x || a.y) && !e.rotation, wd = lock && dirOf([n.x, n.y, n.z]);
         FACE[dir].forEach((c, i) => {
           v.set(b[c[0]], b[c[1]], b[c[2]]).applyMatrix4(M);
           g.p.push(v.x, v.y, v.z); g.n.push(n.x, n.y, n.z);
+          if (lock) { const x = (v.x + .5) * 16, y = (v.y + .5) * 16, z = (v.z + .5) * 16;
+            const [U, V] = { up: [x, z], down: [x, 16 - z], north: [16 - x, 16 - y], south: [x, 16 - y], west: [z, 16 - y], east: [16 - z, 16 - y] }[wd];
+            return g.u.push(U / 16, 1 - V / 16); }
           const q = cs[(i - k + 4) % 4]; g.u.push(q[0] / 16, 1 - q[1] / 16);
         });
         g.i.push(base, base + 3, base + 2, base, base + 2, base + 1);
