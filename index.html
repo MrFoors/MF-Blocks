@@ -75,10 +75,17 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 }
 #act{position:fixed;left:0;right:0;bottom:calc(var(--fh) + 6px);display:flex;align-items:flex-end;gap:8px;padding:0 max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));pointer-events:none;z-index:3}
 #act>*{pointer-events:auto}
-#act button{width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
+#act>button,#toolB{width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
 #modeB{width:64px!important;height:64px!important;background:var(--acc)!important;color:#10140e}#modeB svg{width:30px;height:30px}
 #modeB.brk{background:#e0663f!important;color:#1a0a04}
-#toolB{position:relative}#toolB.rep::after{content:'';position:absolute;right:6px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--acc)}
+/* 🔧 + «таблетка» вправо: зелёные кружки с тем, что сейчас включено (кроме «Ставить»); тап по кружку — выключить */
+#toolW{display:flex;align-items:center;height:46px;border-radius:23px;background:#23262d;box-shadow:0 2px 8px #0006}
+#toolW #toolB{box-shadow:none;background:transparent}
+#chips{display:flex;gap:5px;overflow:hidden;max-width:0;transition:max-width .32s cubic-bezier(.3,1.3,.5,1),padding .32s;padding-right:0}
+#chips.on{padding-right:5px}
+#chips button{flex:none;width:36px;height:36px;min-width:0;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#10140e;animation:chipIn .3s cubic-bezier(.3,1.6,.5,1) both}
+#chips svg{width:20px;height:20px}
+@keyframes chipIn{from{transform:scale(.3);opacity:0}}
 /* телефон: без сплошных панелей — кнопки плавают над сценой, инструменты — по кнопке слева */
 @media not all and (min-width:900px) and (pointer:fine){
   header,footer{background:transparent;pointer-events:none}
@@ -99,8 +106,8 @@ header .sp,header b,#cnt{pointer-events:none}
 /* телефон лёжа: хотбар по центру внизу, слева столбик 🔧 ↶ ↷, справа большая «Ставить ⇄ Ломать» — под большие пальцы */
 @media (orientation:landscape) and (max-height:560px) and (pointer:coarse){
   #act{inset:0;padding:0}
-  #act button{position:absolute}
-  #toolB{left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom))}
+  #act>button,#toolW{position:absolute}
+  #toolW{left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom))}
   #redo{left:max(14px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px)}
   #undo{left:max(14px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 116px)}
   #modeB{right:max(16px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 24px)}
@@ -110,7 +117,7 @@ header .sp,header b,#cnt{pointer-events:none}
   #hint{top:calc(50px + env(safe-area-inset-top))}
 }
 @media (min-width:900px) and (pointer:fine){
-  #toolB,#modeB{display:none!important}
+  #toolW,#modeB{display:none!important}
   #menuB{margin-left:88px}
   #act{top:calc(4px + env(safe-area-inset-top));bottom:auto;left:auto;right:calc(max(8px,env(safe-area-inset-right)) + 42px);padding:0;gap:4px;z-index:2}
   #act button{width:38px;height:38px;border-radius:10px;background:#ffffff14;box-shadow:none}
@@ -130,7 +137,7 @@ header .sp,header b,#cnt{pointer-events:none}
 <div id="hint"></div>
 <div id="cutW" hidden><input type="range" id="cut" min="0" max="0" value="0" aria-label="layer"></div>
 <div id="curName"></div>
-<div id="act"><button id="toolB" aria-label="tools"><svg viewBox="0 0 24 24"></svg></button><span class="sp"></span><button id="undo" aria-label="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button><button id="redo" aria-label="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button><button id="modeB" aria-label="place / break"><svg viewBox="0 0 24 24"></svg></button></div>
+<div id="act"><div id="toolW"><button id="toolB" aria-label="tools"><svg viewBox="0 0 24 24"></svg></button><div id="chips"></div></div><span class="sp"></span><button id="undo" aria-label="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button><button id="redo" aria-label="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button><button id="modeB" aria-label="place / break"><svg viewBox="0 0 24 24"></svg></button></div>
 <footer><div id="bar"><div id="hudW"><div id="hud"></div></div><button id="more" aria-label="inventory"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button></div></footer>
 <div id="tools"></div>
 <div id="proj" hidden></div>
