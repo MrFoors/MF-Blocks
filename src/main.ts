@@ -6,9 +6,9 @@ import * as mc from './mc.ts';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -300,7 +300,7 @@ addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); }
   else if (/^[0-9]$/.test(e.key) && $('tools').children[(+e.key + 9) % 10]) ($('tools').children[(+e.key + 9) % 10] as HTMLElement).click();
-  else if (e.key === 'Escape') { menu.hidden = true; if (!inv.hidden) closeInv(); }
+  else if (e.key === 'Escape') { menu.hidden = true; $('proj').hidden = true; if (!inv.hidden) closeInv(); }
   else if (e.key === 'e' || e.key === 'у') inv.hidden ? openInv() : closeInv();
 });
 
@@ -360,7 +360,7 @@ function ui() {
   $('hint').textContent = world.size ? '' : t('hint');
   $('cutB').textContent = t('cut') + ': ' + (cutY === Infinity ? t('all') : cutY); $('cutB').classList.toggle('on', cutY !== Infinity);
   $('newB').textContent = t('new'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
-  $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang');
+  $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('themeB').textContent = t(dark ? 'themeD' : 'themeL');
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? hist : fut).length ? '1' : '.4';
   document.documentElement.lang = lang;
 }
@@ -368,7 +368,8 @@ const esc = s => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 // ─── ХОТБАР НА ЭКРАНЕ (текстуры игры) ────────────────────────────────────
 // тёмный интерфейс: текстуры из Default Dark Mode (nebulr, CC BY-NC-SA 4.0) лежат в public/ddm, остальное — из игры
 const DARK = new Set(['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]);
-const G = p => DARK.has(p) ? './ddm/' + p + '.png' : mc.texUrl('gui/' + p);
+let dark = store.get('mfb-theme') !== 'light'; document.documentElement.classList.toggle('light', !dark);
+const G = p => dark && DARK.has(p) ? './ddm/' + p + '.png' : mc.texUrl('gui/' + p);
 let hudKey = '';
 function hud() {
   const k = hotbar.join() + slot; if (k === hudKey) return; hudKey = k;
@@ -677,8 +678,61 @@ $('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true
 $('undo').onclick = undo; $('redo').onclick = redo;
 $('cut').oninput = e => { const v = +(e.target as HTMLInputElement).value; cutY = v >= +(e.target as HTMLInputElement).max ? Infinity : v; dirty(); };
 $('langB').onclick = async () => { lang = { ru:'uk', uk:'en', en:'ru' }[lang]; store.set('mfb-lang', lang); await mc.loadNames(lang).catch(() => {}); ui(); };
+$('themeB').onclick = () => { dark = !dark; store.set('mfb-theme', dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !dark); ui(); };
 $('verB').onclick = () => { store.set('mfb-ver', mc.VERSIONS[(mc.VERSIONS.indexOf(version) + 1) % mc.VERSIONS.length]); location.reload(); };
-$('newB').onclick = () => { menu.hidden = true; if (world.size && confirm(t('sure'))) apply([...world].map(([k,s]) => [k, s, null])); };
+$('newB').onclick = () => { menu.hidden = true; if (world.size && confirm(t('sure'))) { apply([...world].map(([k,s]) => [k, s, null])); setProj(null); } };
+
+// ─── ПРОЕКТЫ ─────────────────────────────────────────────────────────────
+// список (название, дата, блоки, миниатюра) — в localStorage, сами блоки — в хранилище браузера (Cache API)
+type Proj = { id: string, name: string, t: number, n: number, img: string };
+const projList = (): Proj[] => { try { return JSON.parse(store.get('mfb-projects')) || []; } catch { return []; } };
+const projSave = (l: Proj[]) => store.set('mfb-projects', JSON.stringify(l));
+const pkey = (id: string) => 'https://mfb.local/project/' + id;
+const pPut = (id: string, s: string) => mc.cachePut(pkey(id), s) ?? store.set('mfb-p-' + id, s);
+const pGet = async (id: string) => (await mc.cacheGet(pkey(id))) ?? store.get('mfb-p-' + id);
+let proj: Proj | null = projList().find(p => p.id === store.get('mfb-proj')) || null;
+function setProj(p: Proj | null) { proj = p; store.set('mfb-proj', p?.id || ''); ui(); }
+function thumb() { // снимок всей постройки 160×100, камера потом возвращается
+  const cp = cam.position.clone(), tg = controls.target.clone(), gv = ghost.visible;
+  frameAll(); ghost.visible = false; renderer.render(scene, cam);
+  cam.position.copy(cp); controls.target.copy(tg); controls.update(); ghost.visible = gv;
+  const c = document.createElement('canvas'); c.width = 160; c.height = 100;
+  const s = renderer.domElement, k = Math.min(s.width / 160, s.height / 100);
+  c.getContext('2d').drawImage(s, (s.width - 160 * k) / 2, (s.height - 100 * k) / 2, 160 * k, 100 * k, 0, 0, 160, 100);
+  return c.toDataURL('image/jpeg', .7);
+}
+$('saveB').onclick = async () => {
+  menu.hidden = true;
+  const name = prompt(t('pname'), proj?.name || t('untitled') + ' ' + new Date().toLocaleDateString())?.trim(); if (!name) return;
+  const l = projList(), old = proj && proj.name === name ? l.find(p => p.id === proj.id) : null; // другое название — новый проект
+  const p: Proj = { id: old?.id || Date.now().toString(36), name, t: Date.now(), n: world.size, img: thumb() };
+  await pPut(p.id, JSON.stringify([...world]));
+  projSave([p, ...l.filter(x => x.id !== p.id)]); setProj(p); toast(t('psaved'));
+};
+$('projB').onclick = () => { menu.hidden = true; showProjs(); };
+$('proj').onclick = async e => {
+  const el = e.target as HTMLElement, row = el.closest<HTMLElement>('[data-id]');
+  if (el === $('proj') || el.closest('#projX')) { $('proj').hidden = true; return; }
+  if (!row) return;
+  const p = projList().find(x => x.id === row.dataset.id); if (!p) return;
+  if (el.closest('.del')) {
+    if (!confirm(t('delq').replace('%', p.name))) return;
+    projSave(projList().filter(x => x.id !== p.id)); store.set('mfb-p-' + p.id, ''); if (proj?.id === p.id) setProj(null);
+    return showProjs();
+  }
+  const cur = JSON.stringify([...world]);
+  if (world.size && cur !== (proj ? await pGet(proj.id) : '[]') && !confirm(t('lose'))) return;
+  let data: [string, string][] = []; try { data = JSON.parse(await pGet(p.id) || '[]'); } catch {}
+  apply([...[...world].map(([k, s]) => [k, s, null]), ...data.map(([k, s]) => [k, null, s])]); // отменяется ↶
+  setProj(p); $('proj').hidden = true; frameAll();
+};
+function showProjs() {
+  const l = projList();
+  $('proj').innerHTML = `<div id="projBox"><div class="ph"><b>${esc(t('projs'))}</b><button id="projX">✕</button></div>` +
+    (l.length ? l.map(p => `<div class="pr${p.id === proj?.id ? ' on' : ''}" data-id="${p.id}"><img src="${p.img}" alt=""><div><b>${esc(p.name)}</b><small>${p.n} ${t('n')} · ${new Date(p.t).toLocaleString()}</small></div><button class="del" aria-label="delete">🗑</button></div>`).join('')
+      : `<p>${esc(t('none'))}</p>`) + '</div>';
+  $('proj').hidden = false;
+}
 $('impB').onclick = () => { menu.hidden = true; $('file').click(); };
 $('file').onchange = async e => {
   const f = (e.target as HTMLInputElement).files[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
@@ -714,7 +768,7 @@ async function start() {
   let done = 0;
   const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; ($('prog').firstChild as HTMLElement).style.width = done / all.length * 100 + '%'; };
   step();
-  for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) new Image().src = G(g);
+  for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) { new Image().src = G(g); new Image().src = mc.texUrl('gui/' + g); } // обе темы — переключение мгновенное
   await Promise.all([...new Set(world.values())].map(s => mc.template(s).catch(() => {})));
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   $('load').hidden = true;
