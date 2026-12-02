@@ -171,6 +171,20 @@ const BELL = { textures: { all: 'entity/bell/bell_body' }, elements: [
   box([5, 6, 5], [11, 13, 11], { up: [3,0,6,3], down: [6,0,9,3], north: [3,3,6,6.5], south: [9,3,12,6.5], east: [0,3,3,6.5], west: [6,3,9,6.5] }),
   box([4, 4, 4], [12, 6, 12], { up: [4,6.5,8,10.5], down: [8,6.5,12,10.5], north: [4,10.5,8,11.5], south: [12,10.5,16,11.5], east: [0,10.5,4,11.5], west: [8,10.5,12,11.5] }),
 ] };
+// сундуки — тоже сущности (ChestModel, текстура 64×64): дно 14×10×14, крышка 14×5×14, замок 2×4×1
+function ebox(from, to, u, v, w, h, d) { // развёртка куба сущности → грани модели, перед смотрит на север
+  const q = a => a.map(x => x / 4), side = (x1, x2) => q([x1, v + d + h, x2, v + d]); // бока перевёрнуты: у сущностей ось Y вниз
+  return { from, to, faces: Object.fromEntries(Object.entries({
+    north: side(u + 2 * d + w, u + 2 * d + 2 * w), south: side(u + d, u + d + w),
+    east: side(u, u + d), west: side(u + d + w, u + 2 * d + w),
+    up: q([u + d + w, v, u + 2 * d + w, v + d]), down: q([u + d, v, u + d + w, v + d]),
+  }).map(([f, uv]) => [f, { texture: '#all', uv }])) };
+}
+const chestTex = n => n === 'chest' ? 'normal' : n === 'trapped_chest' ? 'trapped' : n === 'ender_chest' ? 'ender'
+  : 'copper' + ((/(exposed|weathered|oxidized)/.exec(n) || [])[1] ? '_' + /(exposed|weathered|oxidized)/.exec(n)[1] : '');
+const CHEST = n => ({ textures: { all: 'entity/chest/' + chestTex(n) }, elements: [
+  ebox([1, 0, 1], [15, 10, 15], 0, 19, 14, 10, 14), ebox([1, 9, 1], [15, 14, 15], 0, 0, 14, 5, 14), ebox([7, 7, 0], [9, 11, 1], 0, 0, 2, 4, 1),
+] });
 const fake = (tx, from, to, tintindex) => ({ textures: { all: tx }, elements: [{ from, to, faces: ALL({ texture: '#all', tintindex }) }] });
 
 async function build(applies, name) {
@@ -229,7 +243,8 @@ export function template(state) {
   return once('s' + state, async () => {
     const { name, props } = parse(state);
     let applies = [];
-    if (name === 'water' || name === 'lava') applies = [{ fake: fake(`block/${name}_still`, [0, 0, 0], [16, 14, 16], name === 'water' ? 0 : undefined) }];
+    if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
+    else if (name === 'water' || name === 'lava') applies = [{ fake: fake(`block/${name}_still`, [0, 0, 0], [16, 14, 16], name === 'water' ? 0 : undefined) }];
     else {
       const bs = await json(BASE + 'blockstates/' + name + '.json').catch(() => null);
       if (bs?.variants) {
