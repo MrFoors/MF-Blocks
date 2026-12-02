@@ -6,9 +6,9 @@ import * as mc from './mc.ts';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -165,9 +165,14 @@ function act(e, tl) {
     else { ruler.b = b.clone(); mark.visible = false; showRuler(); }
     return;
   }
-  if (tl === 'select') { // два угла области
+  if (tl === 'select' || tl === 'sel2') { // два угла области
     const b = h.key ? h.pos : target(h);
-    if (!sel || sel.b) { sel = { a: b.clone(), b: null }; mark.position.copy(b); mark.visible = true; toast(t('second')); }
+    if (e.pointerType === 'mouse') { // как в Axiom: ЛКМ — первая точка, ПКМ — вторая
+      if (tl === 'sel2') sel = { a: sel?.a ?? b.clone(), b: b.clone() };
+      else sel = { a: b.clone(), b: sel?.b ?? null };
+      mark.position.copy(sel.a); mark.visible = !sel.b;
+      toast(t(sel.b ? 'grow' : 'rmb'));
+    } else if (!sel || sel.b) { sel = { a: b.clone(), b: null }; mark.position.copy(b); mark.visible = true; toast(t('second')); }
     else { sel.b = b.clone(); mark.visible = false; }
     showSel(); return ui();
   }
@@ -257,7 +262,7 @@ canvas.addEventListener('pointerup', e => {
   if (!e.isPrimary || !down) return;
   const d = down; down = null;
   if (d.n > 1 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
-  act(e, d.b === 2 ? 'break' : d.b === 1 ? 'pick' : tool);
+  act(e, d.b === 2 ? (tool === 'select' ? 'sel2' : 'break') : d.b === 1 ? 'pick' : tool);
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
@@ -504,6 +509,22 @@ function showSel() {
   const [mn, mx] = selRange();
   selBox.position.copy(mn).add(mx).multiplyScalar(.5); selBox.scale.set(mx.x - mn.x + 1.04, mx.y - mn.y + 1.04, mx.z - mn.z + 1.04); selBox.visible = true;
 }
+// колёсико над гранью выделения: вверх — грань наружу, вниз — внутрь (раньше зума камеры)
+canvas.addEventListener('wheel', e => {
+  if (tool !== 'select' || !sel?.b || holo || e.shiftKey) return;
+  const [mn, mx] = selRange();
+  aim(e);
+  const p = ray.ray.intersectBox(new THREE.Box3(mn.clone().subScalar(.5), mx.clone().addScalar(.5)), new THREE.Vector3());
+  if (!p) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const d = -Math.sign(e.deltaY);
+  let best = Infinity, ax = 'x', hi = true; // грань, ближе всего к точке попадания
+  for (const a of ['x', 'y', 'z'] as const) for (const [isHi, v] of [[false, mn[a] - .5], [true, mx[a] + .5]] as const) {
+    const dist = Math.abs(p[a] - v); if (dist < best) { best = dist; ax = a; hi = isHi; }
+  }
+  if (hi) mx[ax] = Math.max(mn[ax], mx[ax] + d); else mn[ax] = Math.min(mx[ax], mn[ax] - d);
+  sel = { a: mn, b: mx }; showSel(); ui();
+}, { capture: true, passive: false });
 function selKeys() {
   const [mn, mx] = selRange(), out = [];
   for (const k of world.keys()) { const p = P(k); if (p[0] >= mn.x && p[0] <= mx.x && p[1] >= mn.y && p[1] <= mx.y && p[2] >= mn.z && p[2] <= mx.z) out.push(k); }
