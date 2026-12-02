@@ -51,7 +51,7 @@ export function readNBT(buf) {
 }
 
 // blocks: [[x,y,z,"minecraft:stone"], ...] -> несжатый NBT (Sponge v2, читает WorldEdit/FAWE)
-export function buildSchem(blocks) {
+export function buildSchem(blocks, dataVersion = 3955) {
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (const b of blocks) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], b[i]); mx[i] = Math.max(mx[i], b[i]); }
   const W = mx[0] - mn[0] + 1, H = mx[1] - mn[1] + 1, L = mx[2] - mn[2] + 1;
@@ -64,7 +64,7 @@ export function buildSchem(blocks) {
   const palC = {};
   for (const s in pal) palC[s] = [3, pal[s]];
   return writeNBT('Schematic', {
-    Version: [3, 2], DataVersion: [3, 3955],
+    Version: [3, 2], DataVersion: [3, dataVersion],
     Width: [2, W], Height: [2, H], Length: [2, L],
     Offset: [11, [0, 0, 0]], PaletteMax: [3, n], Palette: [10, palC],
     BlockData: [7, data], BlockEntities: [9, [10, []]],

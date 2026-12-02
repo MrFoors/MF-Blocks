@@ -1,0 +1,268 @@
+// Ресурсы Minecraft (misode/mcmeta через raw.githubusercontent) → геометрия three.js.
+// Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
+import * as THREE from 'three';
+
+export const VERSIONS = ['26.3', '1.21.11'];
+const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
+const LANGF = { ru: 'ru_ru', uk: 'uk_ua', en: 'en_us' };
+let BASE = '';
+export let BLOCKS = {};   // name -> {props:{k:[v]}, def:{k:v}}
+export let PALETTE = [];  // блоки, у которых есть предмет (как в творческом)
+export let NAMES = {};
+export let DATA_VERSION = 0;
+
+const memo = new Map();
+const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
+const json = u => once(u, () => fetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }));
+const rid = s => String(s).replace('minecraft:', '');
+
+export async function load(version, lang) {
+  BASE = `${RAW}${version}-assets/assets/minecraft/`;
+  const [blocks, items, ver] = await Promise.all([
+    json(`${RAW}${version}-summary/blocks/data.min.json`),
+    json(`${RAW}${version}-registries/item/data.min.json`),
+    json(`${RAW}${version}-summary/version.json`),
+    loadNames(lang),
+  ]);
+  BLOCKS = {};
+  for (const n in blocks) BLOCKS[n] = { props: blocks[n][0], def: blocks[n][1] };
+  const it = new Set(items);
+  PALETTE = Object.keys(BLOCKS).filter(n => it.has(n) && !/^(air|cave_air|void_air)$/.test(n));
+  DATA_VERSION = ver.data_version;
+}
+export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
+export const nameOf = n => NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
+
+// ─── СОСТОЯНИЯ ──────────────────────────────────────────────────────────
+export function parse(state) {
+  const m = /^(?:minecraft:)?([^\[]+)(?:\[(.*)\])?$/.exec(state);
+  const name = m[1], props = { ...(BLOCKS[name]?.def || {}) };
+  if (m[2]) for (const kv of m[2].split(',')) { const [k, v] = kv.split('='); props[k] = v; }
+  return { name, props };
+}
+export function str(name, props) {
+  const ks = Object.keys(props).sort();
+  return 'minecraft:' + name + (ks.length ? '[' + ks.map(k => k + '=' + props[k]).join(',') + ']' : '');
+}
+
+// ─── МОДЕЛИ И ТЕКСТУРЫ ───────────────────────────────────────────────────
+async function model(id) {
+  id = rid(id);
+  if (id.startsWith('builtin/')) return { textures: {}, elements: null };
+  return once('m' + id, async () => {
+    const m = await json(BASE + 'models/' + id + '.json');
+    const p = m.parent ? await model(m.parent) : { textures: {}, elements: null };
+    return { textures: { ...p.textures, ...m.textures }, elements: m.elements || p.elements };
+  });
+}
+function resolve(tx, ref) {
+  for (let i = 0; i < 10 && ref; i++) {
+    if (typeof ref === 'object') ref = ref.sprite;
+    if (typeof ref === 'string' && ref.startsWith('#')) ref = tx[ref.slice(1)]; else break;
+  }
+  return typeof ref === 'string' ? rid(ref) : null;
+}
+function missing() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 2;
+  const g = cv.getContext('2d'); g.fillStyle = '#f0f'; g.fillRect(0, 0, 2, 2); g.fillStyle = '#000'; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1);
+  return cv;
+}
+export function texture(path) {
+  return once('t' + path, () => new Promise(ok => {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    const done = cv => {
+      const g = cv.getContext('2d'), px = g.getImageData(0, 0, cv.width, cv.height).data;
+      let cut = false, mid = 0;
+      for (let i = 3; i < px.length; i += 4) { if (px[i] < 250) cut = true; if (px[i] > 10 && px[i] < 245) mid++; }
+      const t = new THREE.CanvasTexture(cv);
+      t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+      t.userData.alpha = mid > px.length / 64 ? 2 : cut ? 1 : 0; // 2 полупрозрачная, 1 вырезанная
+      ok(t);
+    };
+    img.onload = () => { // анимированные (вода, лава, огонь) — первый кадр
+      const s = img.width, cv = document.createElement('canvas'); cv.width = cv.height = s;
+      cv.getContext('2d').drawImage(img, 0, 0); done(cv);
+    };
+    img.onerror = () => done(missing());
+    img.src = BASE + 'textures/' + path + '.png';
+  }));
+}
+const mats = new Map();
+function material(t, tint) {
+  const k = t.uuid + tint;
+  if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({
+    map: t, color: tint, side: t.userData.alpha ? THREE.DoubleSide : THREE.FrontSide,
+    transparent: t.userData.alpha === 2, depthWrite: t.userData.alpha !== 2, alphaTest: t.userData.alpha === 1 ? .5 : 0,
+  }));
+  return mats.get(k);
+}
+function tint(n) {
+  if (/water|bubble_column/.test(n)) return 0x3f76e4;
+  if (n === 'spruce_leaves') return 0x619961;
+  if (n === 'birch_leaves') return 0x80a755;
+  if (/leaves|vine|lily_pad/.test(n)) return 0x77ab2f;
+  if (n === 'redstone_wire') return 0x9b0000;
+  if (/stem/.test(n)) return 0xe0c71c;
+  return 0x91bd59; // трава
+}
+
+// ─── ГЕОМЕТРИЯ ───────────────────────────────────────────────────────────
+// углы граней: TL TR BR BL по индексам [x1,y1,z1,x2,y2,z2]
+const FACE = {
+  north: [[3,4,2],[0,4,2],[0,1,2],[3,1,2]], south: [[0,4,5],[3,4,5],[3,1,5],[0,1,5]],
+  west: [[0,4,2],[0,4,5],[0,1,5],[0,1,2]], east: [[3,4,5],[3,4,2],[3,1,2],[3,1,5]],
+  up: [[0,4,2],[3,4,2],[3,4,5],[0,4,5]], down: [[0,1,5],[3,1,5],[3,1,2],[0,1,2]],
+};
+const UV = {
+  north: b => [16-b[3],16-b[4],16-b[0],16-b[1]], south: b => [b[0],16-b[4],b[3],16-b[1]],
+  west: b => [b[2],16-b[4],b[5],16-b[1]], east: b => [16-b[5],16-b[4],16-b[2],16-b[1]],
+  up: b => [b[0],b[2],b[3],b[5]], down: b => [b[0],16-b[5],b[3],16-b[2]],
+};
+const D = Math.PI / 180;
+function elMatrix(r) {
+  const M = new THREE.Matrix4();
+  if (!r) return M;
+  let ax = r.axis, ang = r.angle;
+  if (!ax) for (const a of 'xyz') if (r[a]) { ax = a; ang = r[a]; }
+  if (!ax || !ang) return M;
+  const o = r.origin || [8, 8, 8];
+  const R = new THREE.Matrix4()['makeRotation' + ax.toUpperCase()](ang * D);
+  if (r.rescale) { const s = 1 / Math.cos(ang * D); R.premultiply(new THREE.Matrix4().makeScale(ax === 'x' ? 1 : s, ax === 'y' ? 1 : s, ax === 'z' ? 1 : s)); }
+  return M.makeTranslation(o[0], o[1], o[2]).multiply(R).multiply(new THREE.Matrix4().makeTranslation(-o[0], -o[1], -o[2]));
+}
+const ALL = d => Object.fromEntries(Object.keys(FACE).map(f => [f, d]));
+const fake = (tx, from, to, tintindex) => ({ textures: { all: tx }, elements: [{ from, to, faces: ALL({ texture: '#all', tintindex }) }] });
+
+async function build(applies, name) {
+  const by = new Map(); let full = false;
+  const v = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const a of applies) {
+    let m = a.fake || await model(a.model).catch(() => null);
+    if (!m) continue;
+    if (!m.elements?.length) { // сундуки, флаги и т.п. рисуются сущностью — заменяем коробкой с их текстурой
+      const p = resolve(m.textures, '#particle'); if (!p) continue;
+      m = fake(p, [1, 0, 1], [15, 14, 15]);
+    }
+    const rot = new THREE.Matrix4().makeRotationY(-(a.y || 0) * D).multiply(new THREE.Matrix4().makeRotationX(-(a.x || 0) * D));
+    for (const e of m.elements) {
+      const b = [...e.from, ...e.to];
+      if (b[0] <= 0 && b[1] <= 0 && b[2] <= 0 && b[3] >= 16 && b[4] >= 16 && b[5] >= 16) full = true;
+      const M = new THREE.Matrix4().copy(rot).multiply(new THREE.Matrix4().makeTranslation(-.5, -.5, -.5)).multiply(new THREE.Matrix4().makeScale(1/16, 1/16, 1/16)).multiply(elMatrix(e.rotation));
+      const N = new THREE.Matrix3().getNormalMatrix(M);
+      for (const dir in e.faces) {
+        if (!FACE[dir]) continue;
+        const f = e.faces[dir], tp = resolve(m.textures, f.texture);
+        if (!tp) continue;
+        const mt = material(await texture(tp), f.tintindex != null ? tint(name) : 0xffffff);
+        let g = by.get(mt); if (!g) by.set(mt, g = { p: [], n: [], u: [], i: [] });
+        const uv = f.uv || UV[dir](b), k = ((f.rotation || 0) / 90) | 0;
+        const cs = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
+        const base = g.p.length / 3;
+        n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
+        FACE[dir].forEach((c, i) => {
+          v.set(b[c[0]], b[c[1]], b[c[2]]).applyMatrix4(M);
+          g.p.push(v.x, v.y, v.z); g.n.push(n.x, n.y, n.z);
+          const q = cs[(i - k + 4) % 4]; g.u.push(q[0] / 16, 1 - q[1] / 16);
+        });
+        g.i.push(base, base + 3, base + 2, base, base + 2, base + 1);
+      }
+    }
+  }
+  const parts = [...by].map(([mat, g]) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2));
+    geo.setIndex(g.i); geo.computeBoundingSphere();
+    return { geo, mat };
+  });
+  return { parts, full };
+}
+
+function test(when, props) {
+  if (when.OR) return when.OR.some(w => test(w, props));
+  if (when.AND) return when.AND.every(w => test(w, props));
+  return Object.entries(when).every(([k, v]) => String(v).split('|').includes(String(props[k])));
+}
+export const READY = new Map(); // state -> шаблон, когда уже загружен
+export function template(state) {
+  return once('s' + state, async () => {
+    const { name, props } = parse(state);
+    let applies = [];
+    if (name === 'water' || name === 'lava') applies = [{ fake: fake(`block/${name}_still`, [0, 0, 0], [16, 14, 16], name === 'water' ? 0 : undefined) }];
+    else {
+      const bs = await json(BASE + 'blockstates/' + name + '.json').catch(() => null);
+      if (bs?.variants) {
+        const key = Object.keys(bs.variants).find(k => k === '' || k.split(',').every(kv => { const [a, b] = kv.split('='); return String(props[a]) === b; }));
+        if (key !== undefined) applies.push([].concat(bs.variants[key])[0]);
+      }
+      for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) applies.push([].concat(p.apply)[0]);
+    }
+    let t = await build(applies, name);
+    if (!t.parts.length) t = await build([{ fake: fake('missing', [0, 0, 0], [16, 16, 16]) }], name);
+    READY.set(state, t);
+    return t;
+  });
+}
+export const defaultState = n => str(n, BLOCKS[n]?.def || {});
+
+// иконка как в инвентаре: плоская картинка предмета или сама модель
+export async function iconSource(name) {
+  try {
+    const it = await json(BASE + 'items/' + name + '.json');
+    if (it.model?.type === 'minecraft:model') {
+      const m = await model(it.model.model);
+      const l0 = resolve(m.textures, '#layer0');
+      if (l0 && !m.elements) return { flat: (await texture(l0)).image };
+      if (m.elements) return { tpl: await build([{ model: it.model.model }], name) };
+    }
+  } catch {}
+  return { tpl: await template(defaultState(name)) };
+}
+
+// ─── УСТАНОВКА КАК В ИГРЕ ────────────────────────────────────────────────
+export const DIR = { north: [0,0,-1], south: [0,0,1], west: [-1,0,0], east: [1,0,0], up: [0,1,0], down: [0,-1,0] };
+const OPP = { north: 'south', south: 'north', west: 'east', east: 'west', up: 'down', down: 'up' };
+export const dirOf = v => {
+  const a = v.map(Math.abs), i = a.indexOf(Math.max(...a));
+  return [['west','east'], ['down','up'], ['north','south']][i][v[i] > 0 ? 1 : 0];
+};
+const wallOf = n => n === 'torch' ? 'wall_torch' : n.replace(/_(hanging_sign|torch|sign|banner|skull|head|fan)$/, '_wall_$1');
+
+// c: {normal:[x,y,z], look:[x,y,z], hitY:0..1} → [[dx,dy,dz,state], ...]
+export function place(name, c) {
+  const n = dirOf(c.normal), side = n !== 'up' && n !== 'down';
+  if (side && BLOCKS[wallOf(name)] && wallOf(name) !== name) name = wallOf(name);
+  const b = BLOCKS[name]; if (!b) return [[0, 0, 0, 'minecraft:' + name]];
+  const V = b.props, p = { ...b.def };
+  const look = dirOf([c.look[0], 0, c.look[2]]), look3 = dirOf(c.look);
+  if (V.facing) {
+    if (V.facing.includes('up')) p.facing = /piston|dispenser|dropper|crafter|barrel|command_block/.test(name) ? OPP[look3] : /observer/.test(name) ? look3 : n;
+    else if (/wall|ladder|tripwire_hook/.test(name)) p.facing = side ? n : OPP[look];
+    else if (/stairs|door|fence_gate|_bed$|repeater|comparator/.test(name)) p.facing = look;
+    else p.facing = OPP[look];
+  }
+  if (V.axis) p.axis = side ? (n === 'east' || n === 'west' ? 'x' : 'z') : 'y';
+  if (V.face) { p.face = n === 'up' ? 'floor' : n === 'down' ? 'ceiling' : 'wall'; p.facing = p.face === 'wall' ? n : look; }
+  const upper = n === 'down' || (side && c.hitY > .5);
+  if (V.half?.includes('top')) p.half = upper ? 'top' : 'bottom';
+  if (V.type?.includes('double')) p.type = upper ? 'top' : 'bottom';
+  if (V.rotation) p.rotation = String(Math.round((Math.atan2(c.look[0], -c.look[2]) / D + 360) * 16 / 360) % 16);
+  if (V.hanging) p.hanging = String(n === 'down');
+  for (const k in p) if (!V[k].includes(p[k])) p[k] = b.def[k];
+  if (V.half?.includes('upper')) return [[0, 0, 0, str(name, { ...p, half: 'lower' })], [0, 1, 0, str(name, { ...p, half: 'upper' })]];
+  if (V.part?.includes('head')) { const d = DIR[p.facing]; return [[0, 0, 0, str(name, { ...p, part: 'foot' })], [d[0], 0, d[2], str(name, { ...p, part: 'head' })]]; }
+  return [[0, 0, 0, str(name, p)]];
+}
+
+// заборы, стены, панели соединяются с соседями
+const fam = n => /_wall$/.test(n) ? 'wall' : /fence/.test(n) ? 'fence' : /pane$|iron_bars/.test(n) ? 'pane' : null;
+export function connect(state, nb) { // nb: dir -> state соседа или undefined
+  const { name, props } = parse(state), V = BLOCKS[name]?.props, f = fam(name);
+  if (!f || !V?.north) return state;
+  for (const d of ['north', 'south', 'east', 'west']) {
+    const o = nb[d], on = o && (fam(parse(o).name) === f || READY.get(o)?.full);
+    props[d] = V[d].includes('true') ? String(!!on) : on ? 'low' : 'none';
+  }
+  return str(name, props);
+}
