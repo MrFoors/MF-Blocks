@@ -78,8 +78,8 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { buildSchem, readNBT, parseSchem } from './nbt.js?v=33';
-import * as mc from './mc.js?v=33';
+import { buildSchem, readNBT, parseSchem } from './nbt.js?v=34';
+import * as mc from './mc.js?v=34';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
@@ -103,7 +103,8 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
 const cam = new THREE.PerspectiveCamera(55, 1, .05, 2000); cam.position.set(9, 8, 12);
 const controls = new OrbitControls(cam, canvas);
 controls.enableDamping = true;
-controls.mouseButtons = { LEFT:THREE.MOUSE.ROTATE, MIDDLE:THREE.MOUSE.DOLLY, RIGHT:THREE.MOUSE.PAN };
+// мышь как в Blender: колёсико зажать — вращать, Shift+колёсико — сдвиг, крутить — зум; левая/правая — инструменты
+controls.mouseButtons = { LEFT:-1, MIDDLE:THREE.MOUSE.ROTATE, RIGHT:-1 };
 // солнце с тенями + мягкий свет неба (без пересвета: верх ≈ 1, бока темнее, тень ≈ 0.4)
 // в three.js яркость = сила / π, поэтому всё × PI
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI));
@@ -341,8 +342,32 @@ canvas.addEventListener('pointermove', e => {
   const h = cast(e); ghost.visible = !!h;
   if (h) ghost.position.copy(/place|brush|line|box/.test(tool) && !rep ? target(h) : h.pos);
 });
+// виды с цифрового блока как в Blender
+let mouseAt = null;
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') mouseAt = e; });
+function viewFrom(dir) { const d = cam.position.distanceTo(controls.target); cam.position.copy(controls.target).addScaledVector(dir.normalize(), d); controls.update(); }
+function orbit(yaw, pitch) {
+  const o = cam.position.clone().sub(controls.target), s = new THREE.Spherical().setFromVector3(o);
+  s.theta += yaw; s.phi = Math.min(Math.PI - .01, Math.max(.01, s.phi + pitch));
+  cam.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(s)); controls.update();
+}
+function frameAll() {
+  if (!world.size) return;
+  const mn = new THREE.Vector3(Infinity, Infinity, Infinity), mx = mn.clone().negate();
+  for (const k of world.keys()) { const p = new THREE.Vector3(...P(k)); mn.min(p); mx.max(p); }
+  const c = mn.clone().add(mx).multiplyScalar(.5), R = mn.distanceTo(mx) / 2 + 2, dir = cam.position.clone().sub(controls.target).normalize();
+  controls.target.copy(c); cam.position.copy(c).addScaledVector(dir, R / Math.tan(cam.fov * Math.PI / 360)); controls.update();
+}
 addEventListener('keydown', e => {
   if (e.target.id === 'q') return;
+  if (e.code.startsWith('Numpad') || e.code === 'Home') {
+    const back = e.ctrlKey ? -1 : 1, st = Math.PI / 12;
+    ({ Numpad1: () => viewFrom(new THREE.Vector3(0, 0, back)), Numpad3: () => viewFrom(new THREE.Vector3(back, 0, 0)), Numpad7: () => viewFrom(new THREE.Vector3(0, back, back * .0001)),
+       Numpad4: () => orbit(-st, 0), Numpad6: () => orbit(st, 0), Numpad8: () => orbit(0, -st), Numpad2: () => orbit(0, st),
+       NumpadDecimal: () => { const h = mouseAt && cast(mouseAt); if (h) { controls.target.copy(h.key ? h.pos : h.point); controls.update(); } },
+       Home: frameAll })[e.code]?.(); // по code: при выключенном NumLock Numpad7 приходит как key=Home
+    e.preventDefault(); return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); }
   else if (/^[0-9]$/.test(e.key) && $('tools').children[(+e.key + 9) % 10]) $('tools').children[(+e.key + 9) % 10].click();
@@ -391,7 +416,7 @@ $('tools').innerHTML = TOOLS.map(k => `<button data-t="${k}"><svg viewBox="0 0 2
 $('cutB').onclick = () => { $('cutW').hidden = !$('cutW').hidden; menu.hidden = true; };
 $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.t === 'paint') { rep = !rep; toast(t('paint') + (rep ? ' ✓' : ' ✗')); mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } };
-function setTool(k) { tool = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { sel = null; showSel(); endHolo(); } if (k !== 'ruler') { ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); controls.enableRotate = k !== 'brush'; ui(); }
+function setTool(k) { tool = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { sel = null; showSel(); endHolo(); } if (k !== 'ruler') { ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); controls.touches.ONE = k === 'brush' ? -1 : THREE.TOUCH.ROTATE; ui(); }
 function used(n) { recent = [n, ...recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(recent)); }
 function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2200); }
 function ui() {
