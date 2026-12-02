@@ -340,7 +340,7 @@ export function place(name, c) {
   const look = dirOf([c.look[0], 0, c.look[2]]), look3 = dirOf(c.look);
   if (V.facing) {
     if (V.facing.includes('up')) p.facing = /piston|dispenser|dropper|crafter|barrel|command_block/.test(name) ? OPP[look3] : /observer/.test(name) ? look3 : n;
-    else if (/wall|ladder|tripwire_hook/.test(name)) p.facing = side ? n : OPP[look];
+    else if (/wall|ladder|tripwire_hook|trapdoor/.test(name)) p.facing = side ? n : OPP[look]; // люк на стене — от стены, открывается к ней
     else if (/stairs|door|fence_gate|_bed$|repeater|comparator/.test(name)) p.facing = look;
     else p.facing = OPP[look];
   }
