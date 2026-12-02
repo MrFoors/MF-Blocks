@@ -831,6 +831,9 @@ async function start() {
   await Promise.all([...new Set(world.values())].map(s => mc.template(s).catch(() => {})));
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   $('load').hidden = true;
+  // установленное приложение запускается горизонтально (манифест: landscape) — заставка и загрузка без переворота;
+  // дальше экран поворачивается вслед за телефоном. В обычной вкладке браузера lock() не даёт — тогда ничего не меняется
+  (window.screen.orientation as any)?.lock?.('any').catch(() => {});
   rebuild(); sizeHud();
 }
 $('retry').onclick = start;
