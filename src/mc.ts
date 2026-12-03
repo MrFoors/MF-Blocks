@@ -229,8 +229,11 @@ export function chestPair(state, nb) { // nb: dir -> состояние сосе
 }
 const fake = (tx, from, to, tintindex?) => ({ textures: { all: tx }, elements: [{ from, to, faces: ALL({ texture: '#all', tintindex }) }] });
 
+// сквозь это ходят (как в игре): растения, факелы, таблички, кнопки, рельсы, жидкости…
+const NO_COLLIDE = /(^|_)(torch|sapling|flower|tulip|orchid|allium|bluet|daisy|poppy|dandelion|cornflower|lily_of_the_valley|grass|fern|bush|roots|vine|vines|button|pressure_plate|rail|sign|banner|lever|tripwire|fire|cobweb|wire|sprouts|seagrass|kelp|coral|fan|mushroom|wheat|carrots|potatoes|beetroots|stem|cane|sugar_cane|water|lava|air|light|structure_void|pink_petals|leaf_litter|wildflowers)$/;
 async function build(applies, name) {
-  const by = new Map(); let full = false;
+  const by = new Map(); let full = false; const boxes: number[][] = []; // boxes — для столкновений: [x0,y0,z0,x1,y1,z1] в блоке (-.5….5)
+  const solid = !NO_COLLIDE.test(name);
   const v = new THREE.Vector3(), n = new THREE.Vector3();
   for (const a of applies) {
     let m = a.fake || await model(a.model).catch(() => null);
@@ -244,6 +247,11 @@ async function build(applies, name) {
       const b = [...e.from, ...e.to];
       if (b[0] <= 0 && b[1] <= 0 && b[2] <= 0 && b[3] >= 16 && b[4] >= 16 && b[5] >= 16) full = true;
       const M = new THREE.Matrix4().copy(rot).multiply(new THREE.Matrix4().makeTranslation(-.5, -.5, -.5)).multiply(new THREE.Matrix4().makeScale(1/16, 1/16, 1/16)).multiply(elMatrix(e.rotation));
+      if (solid && !e.rotation?.angle && Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) >= .99) { // повёрнутые и плоские части (крестики растений) не мешают
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (const c of [[0,1,2],[3,1,2],[0,4,2],[0,1,5],[3,4,2],[3,1,5],[0,4,5],[3,4,5]]) { v.set(b[c[0]], b[c[1]], b[c[2]]).applyMatrix4(M); v.toArray().forEach((q, i) => { lo[i] = Math.min(lo[i], q); hi[i] = Math.max(hi[i], q); }); }
+        boxes.push([...lo, ...hi].map(q => Math.round(q * 1e4) / 1e4));
+      }
       const N = new THREE.Matrix3().getNormalMatrix(M);
       for (const dir in e.faces) {
         if (!FACE[dir]) continue;
@@ -277,7 +285,7 @@ async function build(applies, name) {
     geo.setIndex(g.i); geo.computeBoundingSphere();
     return { geo, mat };
   });
-  return { parts, full };
+  return { parts, full, boxes };
 }
 
 function test(when, props) {

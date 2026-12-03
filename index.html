@@ -123,6 +123,18 @@ header .sp,header b,#cnt{pointer-events:none}
   #act{top:calc(4px + env(safe-area-inset-top));bottom:auto;left:auto;right:calc(max(8px,env(safe-area-inset-right)) + 42px);padding:0;gap:4px;z-index:2}
   #act button{width:38px;height:38px;border-radius:10px;background:#ffffff14;box-shadow:none}
 }
+/* прогулка от первого лица */
+body.walking header,body.walking footer,body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,body.walking #tools,body.walking #menu{display:none!important}
+#walkUI{position:fixed;inset:0;z-index:20;touch-action:none;user-select:none;-webkit-user-select:none}
+#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}
+#cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
+#walkX{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
+#stick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff30;pointer-events:none}
+#knob{position:absolute;left:33px;top:33px;width:54px;height:54px;border-radius:50%;background:#ffffffb0;transition:background .15s}#knob.run{background:var(--acc)}
+#jumpB{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:74px;height:74px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff30}
+#jumpB svg{width:32px;height:32px}#jumpB.on{background:var(--acc);color:#10140e}
+#walkHelp{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
+@media (min-width:900px) and (pointer:fine){#jumpB{display:none}}
 [hidden]{display:none!important}
 #toast{position:fixed;left:50%;top:calc(100px + env(safe-area-inset-top));transform:translateX(-50%);background:#0b0c0f;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;transition:opacity .3s;z-index:20}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;text-align:center;background:var(--bg);z-index:30;padding:24px}
@@ -131,7 +143,7 @@ header .sp,header b,#cnt{pointer-events:none}
 </head>
 <body>
 <canvas id="c"></canvas>
-<header><b id="title">MF-Blocks</b><span id="cnt"></span><span class="sp"></span><button id="cutB" aria-label="layer"></button>
+<header><b id="title">MF-Blocks</b><span id="cnt"></span><span class="sp"></span><button id="walkB" aria-label="walk"><svg viewBox="0 0 24 24"><path d="M2 8h13v9H2z"/><path d="M15 11l6-3v9l-6-3"/></svg></button><button id="cutB" aria-label="layer"></button>
 <button id="menuB" aria-label="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
 <div id="menu" hidden><button id="newB"></button><button id="saveB"></button><button id="projB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="themeB"></button><button id="oriB"></button></div>
 <input type="file" id="file" accept=".schem" hidden>
@@ -142,6 +154,7 @@ header .sp,header b,#cnt{pointer-events:none}
 <footer><div id="bar"><div id="hudW"><div id="hud"></div></div><button id="more" aria-label="inventory"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button></div></footer>
 <div id="tools"></div>
 <div id="proj" hidden></div>
+<div id="walkUI" hidden><div id="cross"></div><button id="walkX" aria-label="exit"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="stick" hidden><div id="knob"></div></div><button id="jumpB" aria-label="jump"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button><div id="walkHelp"></div></div>
 <div id="inv" hidden><div id="invBox"></div></div>
 <img id="drag" hidden alt="">
 <div id="radial" hidden></div>

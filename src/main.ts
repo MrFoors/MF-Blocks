@@ -3,12 +3,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { buildSchem, readNBT, parseSchem } from './nbt.ts';
 import * as mc from './mc.ts';
+import { Walker, TICK } from './walk.ts';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', pb:'Ставить / Ломать', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', pb:'Ставити / Ламати', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', pb:'Place / Break', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', walk:'Прогуляться', walkHelp:'WASD — идти, двойное W или Shift — бег, пробел — прыжок, мышь — смотреть, Esc — выйти', pb:'Ставить / Ломать', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', walk:'Прогулятися', walkHelp:'WASD — йти, подвійне W або Shift — біг, пробіл — стрибок, миша — дивитися, Esc — вийти', pb:'Ставити / Ламати', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', walk:'Walk around', walkHelp:'WASD — move, double W or Shift — sprint, Space — jump, mouse — look, Esc — exit', pb:'Place / Break', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -72,7 +73,7 @@ ghost.visible = false; scene.add(ghost);
 const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial({ color:0x7fd36a })); mark.visible = false; scene.add(mark);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-renderer.setAnimationLoop(() => { controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
+renderer.setAnimationLoop(() => { if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
 const world = new Map(); // "x,y,z" -> "minecraft:oak_stairs[facing=east,...]"
@@ -449,7 +450,7 @@ function ui() {
   $('hint').textContent = world.size ? '' : t('hint');
   $('cutB').textContent = t('cut') + ': ' + (cutY === Infinity ? t('all') : cutY); $('cutB').classList.toggle('on', cutY !== Infinity);
   $('newB').textContent = t('new'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
-  $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('themeB').textContent = t(dark ? 'themeD' : 'themeL'); $('oriB').textContent = t('ori') + t('ori_' + ori);
+  $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('walkB').title = t('walk'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('themeB').textContent = t(dark ? 'themeD' : 'themeL'); $('oriB').textContent = t('ori') + t('ori_' + ori);
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? hist : fut).length ? '1' : '.4';
   document.documentElement.lang = lang;
 }
@@ -915,6 +916,92 @@ async function start() {
   if (ori === 'landscape') applyOri(false, true); // загрузка прошла вертикально — теперь кладём экран
   rebuild(); sizeHud();
 }
+// ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
+// от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
+let walker: Walker | null = null, walkAcc = 0, walkLast = 0, walkSaved = null, lastW = 0, wLatch = false;
+const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sprint: false }, stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }, looks = new Map<number, [number, number]>();
+const FULL_BOX = [[-.5, -.5, -.5, .5, .5, .5]];
+function boxesAt(x: number, y: number, z: number) {
+  const st = world.get(K(x, y, z)); if (!st) return null;
+  const bs = (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // модель ещё не готова — как целый блок
+  return bs.map(b => [b[0] + x, b[1] + y, b[2] + z, b[3] + x, b[4] + y, b[5] + z]);
+}
+function enterWalk() {
+  closeTools(); menu.hidden = true; ghost.visible = false;
+  walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
+  const w = new Walker(boxesAt), tx = Math.round(controls.target.x), tz = Math.round(controls.target.z);
+  let top = -.5; // встаём на самый верх столбика, на который смотрела камера
+  for (const k of world.keys()) { const [x, y, z] = k.split(',').map(Number); if (x === tx && z === tz) for (const b of boxesAt(x, y, z) || []) top = Math.max(top, b[4]); }
+  w.place(tx, top, tz);
+  const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
+  walker = w; walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
+  wKeys.clear(); stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false });
+  document.body.classList.add('walking'); $('walkUI').hidden = false; $('stick').hidden = true;
+  $('walkHelp').textContent = DESK.matches ? t('walkHelp') : '';
+  if (DESK.matches) $('walkUI').requestPointerLock?.();
+}
+function exitWalk() {
+  if (!walker) return; walker = null;
+  cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.rotation.z = 0; cam.updateProjectionMatrix();
+  controls.enabled = true; controls.update();
+  document.body.classList.remove('walking'); $('walkUI').hidden = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function walkInput() {
+  const k = (c: string) => wKeys.has(c) ? 1 : 0;
+  let fwd = k('KeyW') - k('KeyS'), side = k('KeyA') - k('KeyD'), sprint = k('ShiftLeft') || k('ShiftRight') || (wLatch && k('KeyW'));
+  if (stick.id >= 0) { fwd = -stick.dy; side = -stick.dx; sprint = Math.hypot(stick.dx, stick.dy) > .95 && fwd > .8 ? 1 : 0; } // стик до края — бег
+  wIn.fwd = fwd; wIn.side = side; wIn.sprint = !!sprint; wIn.jump = k('Space') === 1 || $('jumpB').classList.contains('on');
+  $('knob').classList.toggle('run', !!(stick.id >= 0 && sprint));
+  return wIn;
+}
+function walkFrame() {
+  const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
+  while (walkAcc >= TICK) { walker.tick(walkInput()); walkAcc -= TICK; } // 20 тиков в секунду, как в игре
+  const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
+  cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
+  cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, v.bobRoll * R);
+  cam.translateX(v.bobX); cam.translateY(v.bobY);
+  const fov = 70 * v.fov; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+}
+const look = (dx: number, dy: number, k: number) => { walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
+$('walkB').onclick = enterWalk;
+$('walkX').onclick = exitWalk;
+addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
+  if (!walker) return; e.stopImmediatePropagation();
+  if (e.code === 'Escape') return exitWalk();
+  if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
+  wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
+}, { capture: true });
+addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; }, { capture: true });
+document.addEventListener('pointerlockchange', () => { if (walker && DESK.matches && !document.pointerLockElement) exitWalk(); }); // Esc снял захват мыши — выходим
+document.addEventListener('mousemove', e => { if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
+const wui = $('walkUI');
+wui.addEventListener('pointerdown', e => {
+  const tg = e.target as HTMLElement;
+  if (tg.closest('#walkX')) return;
+  e.preventDefault();
+  if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); $('jumpB').dataset.id = String(e.pointerId); return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); return; }
+  if (stick.id < 0 && e.clientX < innerWidth * .45 && e.clientY > innerHeight * .35) { // левая нижняя часть — джойстик там, где коснулся
+    Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
+    const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.hidden = false; $('knob').style.transform = '';
+  } else looks.set(e.pointerId, [e.clientX, e.clientY]);                // остальное — смотреть
+  wui.setPointerCapture(e.pointerId);
+});
+wui.addEventListener('pointermove', e => {
+  if (e.pointerId === stick.id) {
+    const R = 52; let dx = (e.clientX - stick.x) / R, dy = (e.clientY - stick.y) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    stick.dx = dx; stick.dy = dy; $('knob').style.transform = `translate(${dx * R}px,${dy * R}px)`;
+  } else if (looks.has(e.pointerId)) { const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
+});
+const wEnd = (e: PointerEvent) => {
+  if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; $('stick').hidden = true; }
+  looks.delete(e.pointerId);
+  if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
+};
+wui.addEventListener('pointerup', wEnd); wui.addEventListener('pointercancel', wEnd);
+
 $('retry').onclick = start;
 start();
 navigator.serviceWorker?.register('sw.js').catch(() => {}); // обновления сайта приходят сразу
