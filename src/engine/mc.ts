@@ -172,7 +172,7 @@ export const noteErr = (e: any) => { lastErr = String(e?.message || e).slice(0, 
 export function texture(path) {
   return once('t' + path, () => new Promise(r => {
     diag.tex++; let fin = false; const ok = t => { if (!fin) { fin = true; diag.texOk++; r(t); } };
-    setTimeout(() => { if (!fin) { noteErr('slow texture ' + path); done(missing()); } }, 20000); // не дождались — клетка-заглушка, загрузка идёт дальше
+    setTimeout(() => { if (!fin) { noteErr('slow texture ' + path); done(missing()); } }, 45000); // совсем не дождались — клетка-заглушка, загрузка идёт дальше
     // любая ошибка — розово-чёрная клетка, но не вечное ожидание (раньше одна сломанная текстура вешала все иконки)
     const done = (cv, px?) => { try { make(cv, px); } catch (e) { noteErr(e); const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 255, 0, 255, 255, 255, 0, 255, 255, 0, 0, 0, 255]), 2, 2); t.needsUpdate = true; t.userData = { canvas: missing(), alpha: 0 }; ok(t); } };
     const make = (cv, px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data) => {
@@ -191,7 +191,7 @@ export function texture(path) {
     cfetch(BASE + 'textures/' + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
       if (!buf) return done(missing());
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
-      diag.png++; const im = await timed(decodePNG(buf), 5000, () => noteErr('png hang ' + path)); if (im) diag.pngOk++;
+      diag.png++; const im = await decodePNG(buf).catch(e => { noteErr(e); return null; }); if (im) diag.pngOk++;
       if (im) {
         const s = im.w, px = new Uint8ClampedArray(s * s * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр
         const cv = document.createElement('canvas'); cv.width = cv.height = s; cv.getContext('2d').putImageData(new ImageData(px, s, s), 0, 0);
