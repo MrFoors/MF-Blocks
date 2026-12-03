@@ -12,9 +12,12 @@ import { oriStartup } from '../ui/orientation.ts';
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
 export async function start() {
   $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; ($('prog').firstChild as HTMLElement).style.width = '0';
+  // зависло — показываем, на каком шаге, и кнопку «Повторить» (а не вечную загрузку)
+  let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + ']'; $('retry').hidden = false; }, 40000);
   try { await mc.load(version, st.lang); }
-  catch (err) { console.error(err); $('loadT').textContent = t('fail'); $('retry').hidden = false; return; }
-  try { await loadWorld(); } catch (err) { console.error(err); }
+  catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
+  stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); }
+  stage = 'icons';
   st.hotbar = st.hotbar.map(n => n && mc.BLOCKS[n] ? n : ''); st.cur = st.hotbar[st.slot];
   // ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса;
   // остальные ~1000 иконок рисуются уже в фоне (инвентарь сам дождётся нужной)
@@ -25,7 +28,7 @@ export async function start() {
   for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) { new Image().src = G(g); new Image().src = mc.texUrl('gui/' + g); } // обе темы — переключение мгновенное
   await Promise.all(world.states().map(s => mc.template(s).catch(() => {})));
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
-  $('load').hidden = true;
+  clearTimeout(dog); $('load').hidden = true;
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран
   rebuild(); sizeHud();
   for (let i = 0; i < mc.PALETTE.length; i += 32) await Promise.all(mc.PALETTE.slice(i, i + 32).map(icon));

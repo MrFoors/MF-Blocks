@@ -16,15 +16,19 @@ export let DATA_VERSION = 0;
 const memo = new Map();
 const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
 // всё скачанное кладётся в хранилище браузера (Cache API): второй заход — без сети
-let cbox = null;
+// хранилище браузера может зависнуть, а не ответить ошибкой (Firefox на части телефонов — загрузка вставала навсегда):
+// ждём не дольше 3 с, дальше работаем без него
+export const timed = <T>(p: Promise<T> | undefined, ms = 3000, late?: () => void): Promise<T | null> => Promise.race([Promise.resolve(p).then(v => v ?? null, () => null), new Promise<null>(r => setTimeout(() => { late?.(); r(null); }, ms))]);
+export const cacheOpen = (n: string): Promise<Cache | null> => { try { return timed(globalThis.caches?.open(n)); } catch { return Promise.resolve(null); } }; // в приватном окне caches может бросить сразу
+let cbox: Cache | null = null;
 async function cfetch(u) {
   const own = PACK && u.startsWith(BASE) && PACK.get(u.slice(BASE.length)); if (own) return new Response(await own()); // файл из ресурспака игрока — поверх ванильного
-  if (cbox) { const hit = await cbox.match(u).catch(() => null); if (hit) return hit; }
+  if (cbox) { const hit = await timed(cbox.match(u), 3000, () => { cbox = null; }); if (hit) return hit; } // зависло — дальше без хранилища, не ждём на каждом файле
   const r = await fetch(u);
-  if (r.ok && cbox) await cbox.put(u, r.clone()).catch(() => {});
+  if (r.ok && cbox) cbox.put(u, r.clone()).catch(() => {}); // не ждём: запись в хранилище не должна держать загрузку
   return r;
 }
-export const cacheGet = async k => cbox ? (await cbox.match(k).catch(() => null))?.text() ?? null : null;
+export const cacheGet = async k => cbox ? (await timed(cbox.match(k)))?.text() ?? null : null;
 export const cachePut = (k, v) => cbox?.put(k, new Response(v)).catch(() => {});
 const json = u => once(u, () => cfetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }));
 const rid = s => String(s).replace('minecraft:', '');
@@ -48,9 +52,9 @@ export async function setPack(f: File | null) {
 }
 export async function load(version, lang) {
   BASE = `${RAW}${version}-assets/assets/minecraft/`;
-  const pk = await (await globalThis.caches?.open('mfb-pack').catch(() => null))?.match(PACK_URL).catch(() => null);
+  const pk = await timed((await cacheOpen('mfb-pack'))?.match(PACK_URL));
   if (pk) try { PACK = await readPack(await pk.blob()); packName = decodeURIComponent(pk.headers.get('x-name') || ''); packId = pk.headers.get('x-id') || packName; } catch (e) { console.error(e); }
-  cbox = await globalThis.caches?.open('mfb-' + version).catch(() => null) ?? null;
+  cbox = await cacheOpen('mfb-' + version);
   const [blocks, items, ver] = await Promise.all([
     json(`${RAW}${version}-summary/blocks/data.min.json`),
     json(`${RAW}${version}-registries/item/data.min.json`),
