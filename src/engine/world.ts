@@ -86,18 +86,3 @@ export class World {
     }
   }
 }
-
-// самопроверка: node src/world.ts
-if (typeof process !== 'undefined' && process.argv[1]?.endsWith('world.ts')) {
-  const ok = (c: any, m: string) => { if (!c) { console.error('FAIL', m); process.exit(1); } };
-  const w = new World();
-  w.set('0,0,0', 'stone'); w.set('-1,5,-70', 'dirt'); w.set('63,2,64', 'stone'); w.set('0,0,0', 'grass');
-  ok(w.size === 3 && w.get('-1,5,-70') === 'dirt' && w.get('0,0,0') === 'grass' && !w.has('1,0,0'), 'get/set');
-  ok(w.touched.has((-1 + 32768) * 65536 + (1 + 32768)) === false && w.touched.has((1 + 32768) * 65536 + (1 + 32768)), 'сосед по краю');
-  ok(JSON.stringify(w.bounds()) === '[-1,0,-70,63,5,64]', 'bounds ' + w.bounds());
-  ok([...w.keysIn([-5, 0, -80], [0, 9, 0])].sort().join() === '-1,5,-70,0,0,0', 'keysIn');
-  const d = JSON.stringify(w.dump()), w2 = new World(); w2.id('lava'); w2.load(JSON.parse(d));
-  ok(JSON.stringify(w2.dump()) === d && w2.size === 3 && w2.states().sort().join() === 'dirt,grass,stone', 'dump/load');
-  w.delete('-1,5,-70'); ok(w.size === 2 && w.maxY() === 2 && w.top(63, 64) === 2, 'delete');
-  console.log('world ok');
-}

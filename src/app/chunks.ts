@@ -1,0 +1,113 @@
+import './edit.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import * as THREE from 'three';
+import * as mc from '../engine/mc.ts';
+import { CH } from '../engine/world.ts';
+import { st } from './state.ts';
+import { $ } from './text.ts';
+import { cam, fitSun, gfx, renderer, scene, shadowFloor, sun } from './scene.ts';
+import { world } from './edit.ts';
+import { saveWorld } from './save.ts';
+import { ui } from '../ui/tools.ts';
+import { g, list } from '../ui/inventory.ts';
+
+export let queued = false, maxY = 0, shadowsOn = true, tris = 0;
+// тень — это вся сцена ещё раз (и расчёт тени на каждой точке): «Авто» — только у небольших построек
+export function applyShadows() {
+  const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && tris < 600000);
+  sun.castShadow = on; shadowFloor.visible = on; // без тени у солнца шейдеры вообще не считают тень
+  shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
+  renderer.shadowMap.needsUpdate = true;
+}
+// трава и цветы тень не бросают: от них только рябь, а это тысячи вырезанных картинок в карте тени
+export function casts(m: THREE.Mesh) { return shadowsOn && !(m.material as THREE.Material).transparent && !m.userData.deco;
+}
+export const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
+export const M4 = new THREE.Matrix4();
+export function dirty() { if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
+export function dirtyAll() { st.allDirty = true; dirty(); } // всё заново: слой
+// куски собираются по нескольку за кадр (≈8 мс) — большой мир не замораживает экран и мини-игру
+export function rebuild() {
+  queued = false;
+  { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
+    const miss = world.states().filter(s => !mc.READY.has(s));
+    if (miss.length) { queued = true; Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], quads: [], full: false })))).then(() => { queued = false; dirty(); }); return; }
+  }
+  if (st.allDirty) { for (const c of world.chunks.keys()) pending.add(c); for (const c of chunkMeshes.keys()) pending.add(c); st.allDirty = false; }
+  for (const c of world.touched) pending.add(c); world.touched.clear();
+  const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), t0 = performance.now();
+  for (const c of pending) { pending.delete(c); buildChunk(c, T, O, C); if (performance.now() - t0 > 8) break; }
+  if (pending.size) return dirty();
+  tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
+  applyShadows();
+  maxY = world.maxY();
+  const bb = world.bounds(world.size < 20000); // высота для «Слоя» и тень: на небольших — точно, на огромных — по кускам
+  const cut = $<HTMLInputElement>('cut');
+  cut.max = String(maxY); if (st.cutY === Infinity) cut.value = String(maxY);
+  if (bb) fitSun(new THREE.Vector3(bb[0], 0, bb[2]), new THREE.Vector3(bb[3], bb[4], bb[5]));
+  ui();
+  saveWorld();
+}
+// сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
+// по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
+export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
+  drop(k);
+  const c = world.chunks.get(k); if (!c || far(k, 48)) return; // за дальностью — не собираем: соберётся, когда подлетишь
+  type G = { p: Float32Array, n: Float32Array, u: Float32Array, v: number }; // v — вершин записано; массивы растут вдвое
+  const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0];
+  for (const [y, l] of c.layers) {
+    if (y > st.cutY) continue;
+    const up = y + 1 > st.cutY ? null : c.layers.get(y + 1), dn = c.layers.get(y - 1);
+    for (let i = 0; i < l.length; i++) {
+      const id = l[i]; if (!id) continue;
+      const lx = i & 63, lz = i >> 6;
+      if (!C[id]) { let a = inst.get(id); if (!a) inst.set(id, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
+      // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
+      const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;
+      if (a0 > 0 && a1 > 0 && a4 > 0 && a5 > 0 && O[a0] & O[a1] & O[a2] & O[a3] & O[a4] & O[a5]) continue;
+      const x = c.x * CH + lx, z = c.z * CH + lz, t = T[id];
+      nb[0] = a0 < 0 ? world.idAt(x + 1, y, z) : a0; nb[1] = a1 < 0 ? world.idAt(x - 1, y, z) : a1; nb[2] = a2; nb[3] = a3;
+      nb[4] = a4 < 0 ? world.idAt(x, y, z + 1) : a4; nb[5] = a5 < 0 ? world.idAt(x, y, z - 1) : a5;
+      if (O[nb[0]] && O[nb[1]] && O[nb[2]] && O[nb[3]] && O[nb[4]] && O[nb[5]]) continue;
+      const lift = t.liquid && nb[2] === id; // вода под водой — до самого верха, без щелей
+      for (const q of t.quads) {
+        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; }
+        let g = groups.get(q.mat); if (!g) groups.set(q.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), v: 0 });
+        if ((g.v + 4) * 3 > g.p.length) grow(g);
+        for (let v = 0, j = g.v * 3; v < 4; v++, j += 3) { const py = q.p[v * 3 + 1]; g.p[j] = q.p[v * 3] + x; g.p[j + 1] = (lift && py > .3 ? .5 : py) + y; g.p[j + 2] = q.p[v * 3 + 2] + z; g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2]; }
+        g.u.set(q.u, g.v * 2); g.v += 4;
+      }
+    }
+  }
+  const list: THREE.Mesh[] = [];
+  for (const [mat, g] of groups) {
+    const geo = new THREE.BufferGeometry(), n = g.v, idx = new Uint32Array(n / 4 * 6);
+    for (let q = 0, v = 0; v < n; v += 4) { idx[q++] = v; idx[q++] = v + 3; idx[q++] = v + 2; idx[q++] = v; idx[q++] = v + 2; idx[q++] = v + 1; }
+    geo.setAttribute('position', new THREE.BufferAttribute(g.p.slice(0, n * 3), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.n.slice(0, n * 3), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(g.u.slice(0, n * 2), 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = casts(m); scene.add(m); list.push(m);
+  }
+  for (const [id, ps] of inst) for (const part of T[id]?.parts || []) {
+    const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = !T[id].boxes?.length; // трава, цветы, факелы
+    for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
+    m.computeBoundingSphere(); m.castShadow = casts(m); m.receiveShadow = true;
+    scene.add(m); list.push(m);
+  }
+  chunkMeshes.set(k, list);
+}
+// мелочь (трава, цветы, факелы) в дальних кусках не рисуется: издалека её не видно, а это тысячи вырезанных картинок
+export function drop(k: number) { for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); } // модель блока общая — её не трогаем
+// от камеры до коробки куска (по высоте — от земли до верха мира)
+export function chunkDist(k: number) {
+  const x0 = (Math.floor(k / 65536) - 32768) * CH, z0 = (k % 65536 - 32768) * CH, p = cam.position;
+  return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - CH), Math.max(-p.y, 0, p.y - maxY), Math.max(z0 - p.z, 0, p.z - z0 - CH));
+}
+export const far = (k: number, pad: number) => gfx.dist > 0 && chunkDist(k) > gfx.dist + pad;
+// дальность: подлетел — кусок собирается, улетел — убирается из памяти (с запасом, чтобы не мигал на границе)
+export function lod() {
+  for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !far(k, 16)) { pending.add(k); dirty(); }
+  for (const [k, l] of chunkMeshes) {
+    if (far(k, 64)) { drop(k); continue; }
+    const d = chunkDist(k), on = d < (gfx.dist || Infinity), deco = on && (gfx.deco === 'all' || d < 100);
+    for (const m of l) m.visible = m.userData.deco ? deco : on;
+  }
+}
