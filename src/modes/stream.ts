@@ -15,19 +15,31 @@ import { walker } from './walk.ts';
 // Мир Minecraft открыт весь, а в памяти — только куски 64×64 вокруг камеры (как дальность прорисовки в игре).
 // Координаты x/z — как в игре, y — от «Снизу Y». Правленые куски не выгружаются и сохраняются (st.stream.edited);
 // после перезапуска они на месте — открой тот же мир снова, и подгрузка продолжится вокруг них.
-let worker: Worker | null = null, inflight = 0;
+let worker: Worker | null = null, inflight = 0, errShown = false;
+const tries = new Map<number, number>(); // кусок не прочитался — ещё пара попыток
 const loaded = new Set<number>(), canon = new Map<string, string>();
 const norm = (s: string) => { if (!s) return ''; let r = canon.get(s); if (r == null) { const p = mc.parse(s); canon.set(s, r = mc.BLOCKS[p.name] ? mc.str(p.name, p.props) : ''); } return r; };
 
 export async function openStream(files: File[], name: string, y0: number, spawn: number[]) {
   const same = st.stream && st.stream.name === name && st.stream.y0 === y0; // тот же мир — правки остаются
   if (!same) { replaceWorld({ pal: [''], c: [] }); setProj(null); st.stream = { name, y0, edited: [] }; }
-  worker?.terminate(); loaded.clear(); inflight = 0;
+  worker?.terminate(); loaded.clear(); inflight = 0; tries.clear(); errShown = false;
   for (const k of [...world.chunks.keys(), ...st.stream.edited]) loaded.add(k); // правленые — свои (даже если там всё сломано), из файла поверх не грузим
   worker = new Worker(new URL('../engine/streamWorker.ts', import.meta.url), { type: 'module' });
   worker.onmessage = e => {
-    const m = e.data; if (m.type !== 'chunk') return;
-    inflight--; if (m.error) console.error(m.error);
+    const m = e.data;
+    if (m.type === 'open') { // нет регионов — сказать; точка появления вне сгенерированного — к ближайшему региону
+      if (!m.regs.length) return toast(t('mapEmpty'));
+      const p = controls.target, rk = (v: number) => Math.floor(v / 512);
+      if (!same && !m.regs.includes(rk(p.x) + ',' + rk(p.z))) {
+        const [rx, rz] = m.regs.map((r: string) => r.split(',').map(Number)).sort((a: number[], b: number[]) => Math.hypot(a[0] - rk(p.x), a[1] - rk(p.z)) - Math.hypot(b[0] - rk(p.x), b[1] - rk(p.z)))[0];
+        const d = { x: rx * 512 + 256 - p.x, y: 0, z: rz * 512 + 256 - p.z } as any; p.add(d); cam.position.add(d); controls.update();
+      }
+      return;
+    }
+    if (m.type !== 'chunk') return;
+    inflight--;
+    if (m.error) { console.error(m.error); const n = (tries.get(m.k) || 0) + 1; tries.set(m.k, n); if (n < 3) loaded.delete(m.k); else if (!errShown) { errShown = true; toast(t('streamErr') + ' ' + m.error.slice(0, 80)); } return; }
     if (!st.stream || st.stream.edited.includes(m.k) || world.unsaved.has(m.k)) return;
     if (m.data) { world.putChunk(m.pal.map(norm), m.data); dirty(); }
   };
