@@ -1,10 +1,12 @@
-// Разделы выполняются цепочкой: каждый сначала подключает предыдущий (см. первую строку файла),
-// поэтому порядок загрузки тот же, что был в одном файле. Новый раздел — вставить в цепочку.
 import './style.css';
-import './modes/templates.ts';
-import { $ } from './app/text.ts';
-import { start } from './app/start.ts';
 
-$('retry').onclick = start;
-start();
+// Без WebGL 2 (LibreWolf и некоторые браузеры выключают его ради приватности) 3D не запустится — вместо вечной загрузки говорим, что делать
+const L = (navigator.language || 'en').slice(0, 2), say = (m: Record<string, string>) => { document.getElementById('loadT').textContent = m[L] || m.en; };
+const gl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+if (!gl) say({
+  ru: 'В этом браузере выключен WebGL — без него 3D не работает. LibreWolf: about:config → webgl.disabled = false, затем перезапуск. Или откройте в Google Chrome.',
+  uk: 'У цьому браузері вимкнено WebGL — без нього 3D не працює. LibreWolf: about:config → webgl.disabled = false, потім перезапуск. Або відкрийте в Google Chrome.',
+  en: 'WebGL is turned off in this browser — 3D cannot work without it. LibreWolf: about:config → webgl.disabled = false, then restart. Or open it in Google Chrome.',
+});
+else import('./app/boot.ts').catch(e => { console.error(e); say({ ru: 'Не удалось запустить: ', uk: 'Не вдалося запустити: ', en: 'Could not start: ' }); document.getElementById('loadT').textContent += String(e?.message || e); });
 navigator.serviceWorker?.register('sw.js').catch(() => {}); // обновления сайта приходят сразу
