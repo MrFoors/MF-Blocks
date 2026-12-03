@@ -90,7 +90,9 @@
 
 ## Ресурсы
 
-При первом заходе всё загружается сразу (полоса «Готовлю блоки») и сохраняется в браузере — дальше сайт открывается за пару секунд и работает без интернета. Модели, текстуры и переводы берутся из [misode/mcmeta](https://github.com/misode/mcmeta) (тот же набор, что на mcasset.cloud), в репозитории их нет. Это собственность Mojang.
+Всё скачанное сохраняется в браузере — второй заход работает без интернета. Список блоков, модели, переводы и текстуры, которых нет в Faithful, берутся из [misode/mcmeta](https://github.com/misode/mcmeta) (тот же набор, что на mcasset.cloud), в репозитории их нет. Это собственность Mojang.
+
+Текстуры блоков — **[Faithful 32x](https://faithfulpack.net)** (Vattic's Original Faithful 32x32, выпуск 2026r21, автор Evorp и другие), лицензия [Faithful License](https://faithfulpack.net/license) (копия — `public/faithful/LICENSE.txt`), без изменений. В `public/faithful/` взято только нужное: текстуры блоков, плоские иконки предметов-блоков, сундуки и колокол, 29 моделей блоков Faithful (факелы, повторители, компараторы и т.п.); список — `public/faithful/index.json`. Обновить пак — заменить файлы и пересобрать `index.json`.
 
 Тёмный интерфейс (хотбар, творческий инвентарь, вкладки, ползунок) — текстуры из [Default Dark Mode](https://github.com/nebuIr/Default-Dark-Mode) от nebulr, лицензия [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (копия — `public/ddm/LICENSE.txt`), без изменений.
 

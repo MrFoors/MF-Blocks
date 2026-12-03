@@ -9,7 +9,7 @@ export const iscene = new THREE.Scene(); // свет иконок как в ин
 iscene.add(new THREE.AmbientLight(0xffffff, .43 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .66 * Math.PI); l.position.set(-.5, 1, -.3); iscene.add(l); }
 export const icam = new THREE.OrthographicCamera(-.9, .9, .9, -.9, .1, 10); icam.position.set(-2, 1.7, -2); icam.lookAt(0, 0, 0);
 export const icons = new Map(), ready = new Map(); export let iq: Promise<unknown> = Promise.resolve();
-export const ICON_V = 9, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${n}`; // ICON_V менять, когда меняется отрисовка иконок
+export const ICON_V = 10, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${n}`; // ICON_V менять, когда меняется отрисовка иконок
 export function icon(n) {
   if (!icons.has(n)) icons.set(n, mc.cacheGet(iconKey(n)).then(hit => hit ? (ready.set(n, hit), hit) : drawIcon(n)));
   return icons.get(n);

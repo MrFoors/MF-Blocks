@@ -1,5 +1,5 @@
 // Ресурсы Minecraft (misode/mcmeta через raw.githubusercontent) → геометрия three.js.
-// Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
+// Текстуры и модели — Faithful 32x (public/faithful, лицензия там же); чего в нём нет — ванильное, грузится при запуске.
 import * as THREE from 'three';
 import { cutoutMips } from './mips.ts';
 
@@ -7,6 +7,10 @@ export const VERSIONS = ['26.3', '1.21.11'];
 const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
 const LANGF = { ru: 'ru_ru', uk: 'uk_ua', en: 'en_us' };
 let BASE = '';
+// Faithful 32x (faithfulpack.net): список того, что лежит в public/faithful; остальное берём из игры
+const FA = './faithful/';
+let FAITH = { t: new Set<string>(), m: new Set<string>() };
+const src = (kind: 'textures' | 'models', p: string, ext: string) => (FAITH[kind === 'textures' ? 't' : 'm'].has(p) ? FA : BASE) + kind + '/' + p + ext;
 export let BLOCKS: Record<string, { props: Record<string, string[]>, def: Record<string, string> }> = {};   // name -> {props:{k:[v]}, def:{k:v}}
 export let PALETTE = [];  // блоки, у которых есть предмет (как в творческом)
 export let NAMES = {};
@@ -30,12 +34,14 @@ const rid = s => String(s).replace('minecraft:', '');
 export async function load(version, lang) {
   BASE = `${RAW}${version}-assets/assets/minecraft/`;
   cbox = await globalThis.caches?.open('mfb-' + version).catch(() => null) ?? null;
-  const [blocks, items, ver] = await Promise.all([
+  const [blocks, items, ver, fa] = await Promise.all([
     json(`${RAW}${version}-summary/blocks/data.min.json`),
     json(`${RAW}${version}-registries/item/data.min.json`),
     json(`${RAW}${version}-summary/version.json`),
+    fetch(FA + 'index.json').then(r => r.json()).catch(() => null),
     loadNames(lang),
   ]);
+  if (fa) FAITH = { t: new Set(fa.textures), m: new Set(fa.models) };
   BLOCKS = {};
   for (const n in blocks) BLOCKS[n] = { props: blocks[n][0], def: blocks[n][1] };
   const it = new Set(items);
@@ -112,7 +118,7 @@ async function model(id) {
   id = rid(id);
   if (id.startsWith('builtin/')) return { textures: {}, elements: null };
   return once('m' + id, async () => {
-    const m = await json(BASE + 'models/' + id + '.json');
+    const m = await json(src('models', id, '.json'));
     const p = m.parent ? await model(m.parent) : { textures: {}, elements: null };
     return { textures: { ...p.textures, ...m.textures }, elements: m.elements || p.elements };
   });
@@ -145,7 +151,7 @@ export function texture(path) {
       if (t.userData.alpha === 1) { t.mipmaps = cutoutMips(data, w, h) as any; t.generateMipmaps = false; } // трава и цветы вдали не мерцают (mips.ts)
       ok(t);
     };
-    cfetch(BASE + 'textures/' + path + '.png').then(r => r.ok ? r.blob() : null).then(b => b && createImageBitmap(b)).then(img => {
+    cfetch(src('textures', path, '.png')).then(r => r.ok ? r.blob() : null).then(b => b && createImageBitmap(b)).then(img => {
       if (!img) return done(missing());
       const s = img.width, cv = document.createElement('canvas'); cv.width = cv.height = s; // анимированные — первый кадр
       cv.getContext('2d').drawImage(img, 0, 0); done(cv);
