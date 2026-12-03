@@ -134,7 +134,10 @@ export function texture(path) {
       const g = cv.getContext('2d'), px = g.getImageData(0, 0, cv.width, cv.height).data;
       let cut = false, mid = 0;
       for (let i = 3; i < px.length; i += 4) { if (px[i] < 250) cut = true; if (px[i] > 10 && px[i] < 245) mid++; }
-      const t = new THREE.CanvasTexture(cv);
+      // пиксели — в обычной памяти: Android, уводя приложение в фон, может стереть холсты, и блоки после возврата были чёрными
+      const w = cv.width, h = cv.height, data = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); // строки снизу вверх, как ждёт WebGL
+      const t = new THREE.DataTexture(data, w, h); t.needsUpdate = true; t.userData.canvas = cv;
       // как в игре: вблизи — чёткие пиксели, вдали — мип-карты (без ряби), анизотропия — ровно под углом
       t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
       t.userData.alpha = mid > px.length / 64 ? 2 : cut ? 1 : 0; // 2 полупрозрачная, 1 вырезанная
@@ -316,7 +319,7 @@ export async function iconSource(name) {
     if (it.model?.type === 'minecraft:model') {
       const m = await model(it.model.model);
       const l0 = resolve(m.textures, '#layer0');
-      if (l0 && !m.elements) return { flat: (await texture(l0)).image };
+      if (l0 && !m.elements) return { flat: (await texture(l0)).userData.canvas };
       if (m.elements) return { tpl: await build([{ model: it.model.model }], name) };
     }
   } catch {}
