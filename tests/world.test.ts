@@ -12,3 +12,11 @@ const d = JSON.stringify(w.dump()), w2 = new World(); w2.id('lava'); w2.load(JSO
 ok(JSON.stringify(w2.dump()) === d && w2.size === 3 && w2.states().sort().join() === 'dirt,grass,stone', 'dump/load');
 w.delete('-1,5,-70'); ok(w.size === 2 && w.maxY() === 2 && w.top(63, 64) === 2, 'delete');
 console.log('world ok');
+// подгрузка по кускам: кусок приходит со своей палитрой и не считается несохранённым; выгрузка возвращает счётчики
+{ const { World, ck } = await import('../src/engine/world.ts');
+  const src = new World(); for (let x = 64; x < 70; x++) src.set(x + ',0,5', 'stone'); src.set('65,1,5', 'dirt');
+  const w = new World(); w.set('0,0,0', 'glass'); w.unsaved.clear(); w.touched.clear();
+  w.putChunk(src.pal, src.chunkData(ck(1, 0)));
+  if (w.size !== 8 || w.get('65,1,5') !== 'dirt' || w.unsaved.size || !w.touched.has(ck(0, 0))) { console.error('FAIL putChunk', w.size); process.exit(1); }
+  w.dropChunk(ck(1, 0)); if (+w.size !== 1 || w.states().join() !== 'glass' || w.has('64,0,5')) { console.error('FAIL dropChunk', w.size); process.exit(1); }
+  console.log('stream chunks ok'); }

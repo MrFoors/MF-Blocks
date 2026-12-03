@@ -16,14 +16,16 @@ document.addEventListener('visibilitychange', () => document.hidden && world.uns
 async function flushWorld() {
   clearTimeout(wSaveT);
   const cs = [...world.unsaved]; world.unsaved.clear();
+  if (st.stream) for (const c of cs) if (!st.stream.edited.includes(c)) st.stream.edited.push(c); // весь мир: храним только правленые куски
   for (const c of cs) { const d = world.chunkData(c); if (d && !await dPut(WKEY + '/' + c, JSON.stringify(d))) world.unsaved.add(c); } // не записалось — попробуем в следующий раз
-  if (await dPut(WKEY + '/i', JSON.stringify({ pal: world.pal, c: [...world.chunks.keys()] }))) { store.set('mfb-world', ''); dataBox.then(b => b?.delete(WKEY)); } // старая запись одним списком больше не нужна
+  const idx = st.stream ? { pal: world.pal, c: st.stream.edited, stream: st.stream } : { pal: world.pal, c: [...world.chunks.keys()] };
+  if (await dPut(WKEY + '/i', JSON.stringify(idx))) { store.set('mfb-world', ''); dataBox.then(b => b?.delete(WKEY)); } // старая запись одним списком больше не нужна
   else store.set('mfb-world', JSON.stringify(world.dump()));
 }
 export async function loadWorld() {
   const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
-  if (i) { const { pal, c } = JSON.parse(i), cs = await Promise.all(c.map((k: number) => dGet(WKEY + '/' + k))); world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)) }); world.unsaved.clear(); return; }
+  if (i) { const { pal, c, stream } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => dGet(WKEY + '/' + k))); world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)) }); world.unsaved.clear(); return; }
   world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
 }
 // старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию
@@ -34,4 +36,4 @@ export function toDump(d: any): Dump {
   return w.dump();
 }
 // мир целиком заменяется (новый, проект, импорт) — без отмены: история на миллион блоков не влезла бы в память
-export function replaceWorld(d: any) { world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); }
+export function replaceWorld(d: any) { st.stream = null; world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); }

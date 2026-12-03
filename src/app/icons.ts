@@ -23,5 +23,6 @@ export function drawIcon(n) {
     const g = new THREE.Group(); for (const p of s.tpl.parts) g.add(new THREE.Mesh(p.geo, p.mat));
     iscene.add(g); ir.render(iscene, icam); iscene.remove(g);
     return ir.domElement.toDataURL();
-  })().catch(e => { mc.noteErr(e); return ''; }), 15000, () => mc.noteErr('icon ' + n)))).then(u => { u = u || ''; ready.set(n, u); if (u) mc.cachePut(iconKey(n), u); return u; });
+  })().catch(e => { mc.noteErr(e); return ''; }), 15000, () => mc.noteErr('icon ' + n)))).then(u => { u = u || ''; ready.set(n, u); if (!u) icons.delete(n); // не нарисовалась (зависла, ошибка) — в следующий раз попробуем снова, а не пустая навсегда
+    if (u) mc.cachePut(iconKey(n), u); return u; });
 }

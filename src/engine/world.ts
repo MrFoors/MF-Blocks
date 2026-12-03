@@ -3,7 +3,8 @@
 // Снаружи — как Map<'x,y,z', состояние>: get/set/delete/has/keys/…, чтобы правки постройки остались простыми.
 
 export const CH = 64;
-const ck = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+export const ck = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+export const ckXZ = (k: number) => [Math.floor(k / 65536) - 32768, k % 65536 - 32768];
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
 type Chunk = { x: number, z: number, layers: Map<number, Uint16Array>, ln: Map<number, number> }; // ln — блоков в слое (пустой слой удаляется)
 export type Dump = { pal: string[], c: [number, number, [number, number[]][]][] }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]
@@ -77,12 +78,23 @@ export class World {
   }
   load(d: Dump) { // заменяет мир; '' в палитре — пусто
     this.clear(); const m = d.pal.map(s => this.id(s));
-    for (const [cx, cz, ls] of d.c) for (const [y, r] of ls) {
+    for (const c of d.c) { this.decode(m, c); this.unsaved.add(ck(c[0], c[1])); }
+  }
+  private decode(m: number[], [cx, cz, ls]: Dump['c'][number]) {
+    for (const [y, r] of ls) {
       const l = new Uint16Array(CH * CH); let i = 0, n = 0;
       for (let j = 0; j < r.length; j += 2) { const v = m[r[j + 1]]; if (v) { l.fill(v, i, i + r[j]); n += r[j]; this.cnt[v] += r[j]; } i += r[j]; }
       if (!n) continue;
       const k = ck(cx, cz); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() });
-      c.layers.set(y, l); c.ln.set(y, n); this.size += n; this.touched.add(k); this.unsaved.add(k);
+      c.layers.set(y, l); c.ln.set(y, n); this.size += n; this.touched.add(k);
     }
+  }
+  // подгрузка мира по кускам: кусок приходит «чистым» (не несохранённым); соседи пересобираются — их грани на стыке теперь закрыты
+  private around(k: number) { const [x, z] = ckXZ(k); for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.touched.add(ck(x + dx, z + dz)); }
+  putChunk(pal: string[], c: Dump['c'][number]) { const k = ck(c[0], c[1]); this.dropChunk(k); this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; }
+  dropChunk(k: number) {
+    const c = this.chunks.get(k); if (!c) return;
+    for (const l of c.layers.values()) for (let i = 0; i < l.length; i++) if (l[i]) { this.cnt[l[i]]--; this.size--; }
+    this.chunks.delete(k); this.around(k); this.ver++;
   }
 }
