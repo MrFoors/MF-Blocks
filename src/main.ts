@@ -10,9 +10,9 @@ import { World, CH, type Dump } from './world.ts';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', tplTitle:'Новая постройка', tplHeavy:'256×256 — до 150 тыс. блоков: на слабом телефоне может тормозить', k_empty:'Пусто', k_grass:'Луг', k_river:'Река', k_desert:'Пустыня', k_island:'Остров', k_mountains:'Горы', k_forest:'Лес', reroll:'Другой вариант', tplMine:'Мои шаблоны', tplFromScene:'эта сцена', tplName:'Название шаблона', tplDelQ:'Удалить шаблон «%»?', genTerrain:'Генерирую рельеф…', genPlace:'Расставляю блоки…', genTex:'Загружаю текстуры…', genReady:'Мир готов!', genGo:'В мир', genTap:'Тап — прыжок, держи — выше', close:'Закрыть', image:'Картинка', imgPickUrl:'Ссылка', imgPickFile:'Файлы', imgUrlHint:'Ссылка или картинка из буфера', imgClip:'Вставить из буфера', clipEmpty:'В буфере нет картинки — сначала скопируй фото', clipDenied:'Браузер не дал доступ к буферу — разреши его, когда спросит, или добавь картинку через «Файлы»', imgPage:'Это ссылка на страницу, а не на картинку. Скопируй само фото и нажми «Вставить из буфера»', imgAdd:'Добавить', imgFile:'Картинка с устройства', imgUrl:'Картинка по ссылке', imgAsk:'Ссылка на картинку', imgFail:'Картинка не загрузилась: сайт её не отдаёт. Скачай её и добавь с устройства', imgHint:'Изменить картинку потом: «Выделить» → тап по ней', imgMove:'Двигать', imgRot:'Крутить', imgSize:'Размер', imgOp:'Прозр.', imgDone:'Готово', walk:'Прогуляться', walkHelp:'WASD — идти, двойное W или Shift — бег, пробел — прыжок, мышь — смотреть, Esc — выйти', pb:'Ставить / Ломать', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', oriTap:'Экран ляжет после первого касания', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', tplTitle:'Нова будівля', tplHeavy:'256×256 — до 150 тис. блоків: на слабкому телефоні може гальмувати', k_empty:'Порожньо', k_grass:'Луг', k_river:'Річка', k_desert:'Пустеля', k_island:'Острів', k_mountains:'Гори', k_forest:'Ліс', reroll:'Інший варіант', tplMine:'Мої шаблони', tplFromScene:'ця сцена', tplName:'Назва шаблону', tplDelQ:'Видалити шаблон «%»?', genTerrain:'Генерую рельєф…', genPlace:'Розставляю блоки…', genTex:'Завантажую текстури…', genReady:'Світ готовий!', genGo:'У світ', genTap:'Тап — стрибок, тримай — вище', close:'Закрити', image:'Картинка', imgPickUrl:'Посилання', imgPickFile:'Файли', imgUrlHint:'Посилання або картинка з буфера', imgClip:'Вставити з буфера', clipEmpty:'У буфері немає картинки — спершу скопіюй фото', clipDenied:'Браузер не дав доступ до буфера — дозволь його, коли спитає, або додай картинку через «Файли»', imgPage:'Це посилання на сторінку, а не на картинку. Скопіюй саме фото й натисни «Вставити з буфера»', imgAdd:'Додати', imgFile:'Картинка з пристрою', imgUrl:'Картинка за посиланням', imgAsk:'Посилання на картинку', imgFail:'Картинка не завантажилась: сайт її не віддає. Завантаж її та додай з пристрою', imgHint:'Змінити картинку потім: «Виділити» → тап по ній', imgMove:'Рухати', imgRot:'Крутити', imgSize:'Розмір', imgOp:'Прозор.', imgDone:'Готово', walk:'Прогулятися', walkHelp:'WASD — йти, подвійне W або Shift — біг, пробіл — стрибок, миша — дивитися, Esc — вийти', pb:'Ставити / Ламати', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', oriTap:'Екран ляже після першого дотику', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', tplTitle:'New build', tplHeavy:'256×256 — up to 150k blocks: may lag on a weak phone', k_empty:'Empty', k_grass:'Meadow', k_river:'River', k_desert:'Desert', k_island:'Island', k_mountains:'Mountains', k_forest:'Forest', reroll:'Another variant', tplMine:'My templates', tplFromScene:'this scene', tplName:'Template name', tplDelQ:'Delete template “%”?', genTerrain:'Generating terrain…', genPlace:'Placing blocks…', genTex:'Loading textures…', genReady:'World ready!', genGo:'Enter', genTap:'Tap — jump, hold — higher', close:'Close', image:'Image', imgPickUrl:'Link', imgPickFile:'Files', imgUrlHint:'Link or image from clipboard', imgClip:'Paste from clipboard', clipEmpty:'No image in the clipboard — copy a photo first', clipDenied:"Browser didn't allow clipboard access — allow it when asked, or add the image via Files", imgPage:'This is a page link, not an image. Copy the photo itself and tap Paste from clipboard', imgAdd:'Add', imgFile:'Image from device', imgUrl:'Image from link', imgAsk:'Image link', imgFail:"Image didn't load: the site doesn't share it. Download it and add from device", imgHint:'Edit the image later: Select → tap it', imgMove:'Move', imgRot:'Rotate', imgSize:'Size', imgOp:'Opacity', imgDone:'Done', walk:'Walk around', walkHelp:'WASD — move, double W or Shift — sprint, Space — jump, mouse — look, Esc — exit', pb:'Place / Break', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", oriTap:'Screen will turn on your first touch', save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', set:'Настройки', sTheme:'Тема', dark:'Тёмная', light:'Светлая', sPreset:'Сразу всё', pFast:'Быстро', pBal:'Баланс', pHi:'Качество', sDist:'Дальность', sDistH:'Дальше — не рисуется: подлетай ближе', all2:'Всё', sRes:'Чёткость', auto:'Авто', sShadow:'Тени', on:'Вкл', off:'Выкл', sDeco:'Трава и цветы вдали', show:'Видно', hide:'Скрыть', sFps:'Счётчик FPS', tplTitle:'Новая постройка', tplHeavy:'256×256 — до 150 тыс. блоков: на слабом телефоне может тормозить', k_empty:'Пусто', k_grass:'Луг', k_river:'Река', k_desert:'Пустыня', k_island:'Остров', k_mountains:'Горы', k_forest:'Лес', reroll:'Другой вариант', tplMine:'Мои шаблоны', tplFromScene:'эта сцена', tplName:'Название шаблона', tplDelQ:'Удалить шаблон «%»?', genTerrain:'Генерирую рельеф…', genPlace:'Расставляю блоки…', genTex:'Загружаю текстуры…', genReady:'Мир готов!', genGo:'В мир', genTap:'Тап — прыжок, держи — выше', close:'Закрыть', image:'Картинка', imgPickUrl:'Ссылка', imgPickFile:'Файлы', imgUrlHint:'Ссылка или картинка из буфера', imgClip:'Вставить из буфера', clipEmpty:'В буфере нет картинки — сначала скопируй фото', clipDenied:'Браузер не дал доступ к буферу — разреши его, когда спросит, или добавь картинку через «Файлы»', imgPage:'Это ссылка на страницу, а не на картинку. Скопируй само фото и нажми «Вставить из буфера»', imgAdd:'Добавить', imgFile:'Картинка с устройства', imgUrl:'Картинка по ссылке', imgAsk:'Ссылка на картинку', imgFail:'Картинка не загрузилась: сайт её не отдаёт. Скачай её и добавь с устройства', imgHint:'Изменить картинку потом: «Выделить» → тап по ней', imgMove:'Двигать', imgRot:'Крутить', imgSize:'Размер', imgOp:'Прозр.', imgDone:'Готово', walk:'Прогуляться', walkHelp:'WASD — идти, двойное W или Shift — бег, пробел — прыжок, мышь — смотреть, Esc — выйти', pb:'Ставить / Ломать', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', oriTap:'Экран ляжет после первого касания', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', set:'Налаштування', sTheme:'Тема', dark:'Темна', light:'Світла', sPreset:'Одразу все', pFast:'Швидко', pBal:'Баланс', pHi:'Якість', sDist:'Дальність', sDistH:'Далі — не малюється: підлітай ближче', all2:'Все', sRes:'Чіткість', auto:'Авто', sShadow:'Тіні', on:'Увімк', off:'Вимк', sDeco:'Трава й квіти вдалині', show:'Видно', hide:'Сховати', sFps:'Лічильник FPS', tplTitle:'Нова будівля', tplHeavy:'256×256 — до 150 тис. блоків: на слабкому телефоні може гальмувати', k_empty:'Порожньо', k_grass:'Луг', k_river:'Річка', k_desert:'Пустеля', k_island:'Острів', k_mountains:'Гори', k_forest:'Ліс', reroll:'Інший варіант', tplMine:'Мої шаблони', tplFromScene:'ця сцена', tplName:'Назва шаблону', tplDelQ:'Видалити шаблон «%»?', genTerrain:'Генерую рельєф…', genPlace:'Розставляю блоки…', genTex:'Завантажую текстури…', genReady:'Світ готовий!', genGo:'У світ', genTap:'Тап — стрибок, тримай — вище', close:'Закрити', image:'Картинка', imgPickUrl:'Посилання', imgPickFile:'Файли', imgUrlHint:'Посилання або картинка з буфера', imgClip:'Вставити з буфера', clipEmpty:'У буфері немає картинки — спершу скопіюй фото', clipDenied:'Браузер не дав доступ до буфера — дозволь його, коли спитає, або додай картинку через «Файли»', imgPage:'Це посилання на сторінку, а не на картинку. Скопіюй саме фото й натисни «Вставити з буфера»', imgAdd:'Додати', imgFile:'Картинка з пристрою', imgUrl:'Картинка за посиланням', imgAsk:'Посилання на картинку', imgFail:'Картинка не завантажилась: сайт її не віддає. Завантаж її та додай з пристрою', imgHint:'Змінити картинку потім: «Виділити» → тап по ній', imgMove:'Рухати', imgRot:'Крутити', imgSize:'Розмір', imgOp:'Прозор.', imgDone:'Готово', walk:'Прогулятися', walkHelp:'WASD — йти, подвійне W або Shift — біг, пробіл — стрибок, миша — дивитися, Esc — вийти', pb:'Ставити / Ламати', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', oriTap:'Екран ляже після першого дотику', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', set:'Settings', sTheme:'Theme', dark:'Dark', light:'Light', sPreset:'All at once', pFast:'Fast', pBal:'Balanced', pHi:'Quality', sDist:'Render distance', sDistH:'Beyond it nothing is drawn: fly closer', all2:'All', sRes:'Sharpness', auto:'Auto', sShadow:'Shadows', on:'On', off:'Off', sDeco:'Far grass & flowers', show:'Show', hide:'Hide', sFps:'FPS counter', tplTitle:'New build', tplHeavy:'256×256 — up to 150k blocks: may lag on a weak phone', k_empty:'Empty', k_grass:'Meadow', k_river:'River', k_desert:'Desert', k_island:'Island', k_mountains:'Mountains', k_forest:'Forest', reroll:'Another variant', tplMine:'My templates', tplFromScene:'this scene', tplName:'Template name', tplDelQ:'Delete template “%”?', genTerrain:'Generating terrain…', genPlace:'Placing blocks…', genTex:'Loading textures…', genReady:'World ready!', genGo:'Enter', genTap:'Tap — jump, hold — higher', close:'Close', image:'Image', imgPickUrl:'Link', imgPickFile:'Files', imgUrlHint:'Link or image from clipboard', imgClip:'Paste from clipboard', clipEmpty:'No image in the clipboard — copy a photo first', clipDenied:"Browser didn't allow clipboard access — allow it when asked, or add the image via Files", imgPage:'This is a page link, not an image. Copy the photo itself and tap Paste from clipboard', imgAdd:'Add', imgFile:'Image from device', imgUrl:'Image from link', imgAsk:'Image link', imgFail:"Image didn't load: the site doesn't share it. Download it and add from device", imgHint:'Edit the image later: Select → tap it', imgMove:'Move', imgRot:'Rotate', imgSize:'Size', imgOp:'Opacity', imgDone:'Done', walk:'Walk around', walkHelp:'WASD — move, double W or Shift — sprint, Space — jump, mouse — look, Esc — exit', pb:'Place / Break', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", oriTap:'Screen will turn on your first touch', save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -27,6 +27,9 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
 const MAXR = Math.min(devicePixelRatio, 3); let pr = MAXR, prGood = 0;
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
+// графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
+type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean };
+const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
 // ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
@@ -77,16 +80,22 @@ ghost.visible = false; scene.add(ghost);
 const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial({ color:0x7fd36a })); mark.visible = false; scene.add(mark);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
+function applyGfx() {
+  if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < 1.5) pr = MAXR;
+  renderer.setPixelRatio(pr); resize();
+  scene.fog = gfx.dist ? new THREE.Fog(scene.background as THREE.Color, gfx.dist * .6, gfx.dist) : null; // край дальности — в дымку, а не обрывом
+  $('fps').hidden = !gfx.fps; applyShadows();
+}
 const genEl = $('gen');
 const fpsEl = $('fps'); let fpsN = 0, fpsT = performance.now();
 renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   fpsN++; const now = performance.now(); if (now - fpsT >= 1000) { // кадров за последнюю секунду
     const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
     // тяжело (меньше 30) — рисуем чуть меньше точек (не ниже 1.5×); 5 с подряд легко — возвращаем чёткость
-    const npr = fps < 30 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
+    const npr = gfx.res ? pr : fps < 30 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
     if (fps < 55) prGood = 0;
     if (npr !== pr) { pr = npr; prGood = 0; renderer.setPixelRatio(pr); resize(); }
-    fpsEl.textContent = fps + ' FPS' + (pr < MAXR ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '');
+    fpsEl.textContent = fps + ' FPS' + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '');
   }
   lod();
   if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
@@ -135,7 +144,13 @@ function edit(list: any[], raw?) { // raw — без пересчёта соед
   apply(ch);
 }
 
-let queued = false, allDirty = true, maxY = 0, shadowsOn = true;
+let queued = false, allDirty = true, maxY = 0, shadowsOn = true, tris = 0;
+// тень — это вся сцена ещё раз (и расчёт тени на каждой точке): «Авто» — только у небольших построек
+function applyShadows() {
+  const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && tris < 200000);
+  sun.castShadow = on; // без тени у солнца шейдеры вообще не считают тень
+  shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = on && !(m.material as THREE.Material).transparent;
+}
 const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
 const M4 = new THREE.Matrix4();
 function dirty() { if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
@@ -152,9 +167,8 @@ function rebuild() {
   const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), t0 = performance.now();
   for (const c of pending) { pending.delete(c); buildChunk(c, T, O, C); if (performance.now() - t0 > 8) break; }
   if (pending.size) return dirty();
-  // тени — если граней немного (на огромном мире видеокарте вдвое легче)
-  let tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
-  shadowsOn = tris < 200000; // тень — это вся сцена ещё раз: только для небольших построек for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = shadowsOn && !(m.material as THREE.Material).transparent;
+  tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
+  applyShadows();
   maxY = world.maxY();
   const bb = world.bounds(world.size < 20000); // высота для «Слоя» и тень: на небольших — точно, на огромных — по кускам
   const cut = $<HTMLInputElement>('cut');
@@ -166,9 +180,8 @@ function rebuild() {
 // сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
 function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
-  for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } // модель блока общая — её не трогаем
-  chunkMeshes.delete(k);
-  const c = world.chunks.get(k); if (!c) return;
+  drop(k);
+  const c = world.chunks.get(k); if (!c || far(k, 48)) return; // за дальностью — не собираем: соберётся, когда подлетишь
   type G = { p: Float32Array, n: Float32Array, u: Float32Array, v: number }; // v — вершин записано; массивы растут вдвое
   const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0];
   for (const [y, l] of c.layers) {
@@ -212,11 +225,20 @@ function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
   chunkMeshes.set(k, list);
 }
 // мелочь (трава, цветы, факелы) в дальних кусках не рисуется: издалека её не видно, а это тысячи вырезанных картинок
+function drop(k: number) { for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); } // модель блока общая — её не трогаем
+// от камеры до коробки куска (по высоте — от земли до верха мира)
+function chunkDist(k: number) {
+  const x0 = (Math.floor(k / 65536) - 32768) * CH, z0 = (k % 65536 - 32768) * CH, p = cam.position;
+  return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - CH), Math.max(-p.y, 0, p.y - maxY), Math.max(z0 - p.z, 0, p.z - z0 - CH));
+}
+const far = (k: number, pad: number) => gfx.dist > 0 && chunkDist(k) > gfx.dist + pad;
+// дальность: подлетел — кусок собирается, улетел — убирается из памяти (с запасом, чтобы не мигал на границе)
 function lod() {
+  for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !far(k, 16)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
-    const x = (Math.floor(k / 65536) - 32768) * CH + CH / 2, z = (k % 65536 - 32768) * CH + CH / 2;
-    const on = Math.hypot(cam.position.x - x, cam.position.y - 8, cam.position.z - z) - CH * .71 < 100;
-    for (const m of l) if (m.userData.deco) m.visible = on;
+    if (far(k, 64)) { drop(k); continue; }
+    const d = chunkDist(k), on = d < (gfx.dist || Infinity), deco = on && (gfx.deco === 'all' || d < 100);
+    for (const m of l) m.visible = m.userData.deco ? deco : on;
   }
 }
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
@@ -417,7 +439,7 @@ function frameAll() {
   const b = world.bounds(); if (!b) return;
   const mn = new THREE.Vector3(b[0], b[1], b[2]), mx = new THREE.Vector3(b[3], b[4], b[5]);
   const c = mn.clone().add(mx).multiplyScalar(.5), R = mn.distanceTo(mx) / 2 + 2, dir = cam.position.clone().sub(controls.target).normalize();
-  controls.target.copy(c); cam.position.copy(c).addScaledVector(dir, R / Math.tan(cam.fov * Math.PI / 360)); controls.update();
+  controls.target.copy(c); cam.position.copy(c).addScaledVector(dir, Math.min(R / Math.tan(cam.fov * Math.PI / 360), gfx.dist ? gfx.dist * .6 : Infinity)); controls.update(); // с ограниченной дальностью — не дальше её
 }
 const typing = (e: Event) => { const el = e.target as HTMLElement; return el?.tagName === 'INPUT' || el?.isContentEditable; }; // печатают в поле — горячие клавиши молчат
 addEventListener('keydown', e => {
@@ -568,7 +590,7 @@ function ui() {
   $('hint').textContent = world.size ? '' : t('hint');
   $('cutB').textContent = t('cut') + ': ' + (cutY === Infinity ? t('all') : cutY); $('cutB').classList.toggle('on', cutY !== Infinity);
   $('newB').textContent = t('new'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
-  $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('genGo').textContent = t('genGo'); $('genHint').textContent = t('genTap'); $('genReadyT').textContent = t('genReady'); $('walkB').title = t('walk'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('themeB').textContent = t(dark ? 'themeD' : 'themeL'); $('oriB').textContent = t('ori') + t('ori_' + ori);
+  $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('genGo').textContent = t('genGo'); $('genHint').textContent = t('genTap'); $('genReadyT').textContent = t('genReady'); $('walkB').title = t('walk'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('setB').textContent = t('set'); $('oriB').textContent = t('ori') + t('ori_' + ori);
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? hist : fut).length ? '1' : '.4';
   document.documentElement.lang = lang;
 }
@@ -964,7 +986,38 @@ let oriTapTried = false;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { oriOk = oriTapTried = false; oriStartup(); } });
 addEventListener('pointerdown', () => { if (ori === 'landscape' && !oriOk && !oriTapTried && !DESK.matches) { oriTapTried = true; applyOri(true, true); } }, { capture: true }); // запасной путь — с первого касания, в момент нажатия
 $('oriB').onclick = () => { ori = ORI[(ORI.indexOf(ori) + 1) % ORI.length]; store.set('mfb-ori', ori); menu.hidden = true; ui(); applyOri(true); };
-$('themeB').onclick = () => { dark = !dark; store.set('mfb-theme', dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !dark); ui(); };
+// ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
+// тема и графика: каждый подстраивает под своё устройство (слабый телефон — быстрее, ПК — качество)
+const PRESETS: Record<string, Partial<Gfx>> = { pFast: { dist: 128, res: .75, shadow: 'off', deco: 'near' }, pBal: { dist: 0, res: 0, shadow: 'auto', deco: 'near' }, pHi: { dist: 0, res: 1, shadow: 'on', deco: 'all' } };
+const ROWS: [string, string, [any, string][]][] = [ // [название, что меняет, [значение, подпись][]]
+  ['sTheme', 'theme', [[true, 'dark'], [false, 'light']]],
+  ['sDist', 'dist', [[64, '64'], [128, '128'], [256, '256'], [0, 'all2']]],
+  ['sRes', 'res', [[0, 'auto'], [1, '100%'], [.75, '75%'], [.5, '50%']]],
+  ['sShadow', 'shadow', [['auto', 'auto'], ['on', 'on'], ['off', 'off']]],
+  ['sDeco', 'deco', [['near', 'hide'], ['all', 'show']]],
+  ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
+];
+function showSet() {
+  const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
+  $('setBox').innerHTML = `<div class="ph"><b>${esc(t('set'))}</b><button data-x aria-label="close">✕</button></div>
+    <div class="row"><span>${esc(t('sPreset'))}</span><div class="seg">${Object.keys(PRESETS).map(k => `<button data-pre="${k}"${k === pre ? ' class="on"' : ''}>${esc(t(k))}</button>`).join('')}</div></div>` +
+    ROWS.map(([name, key, opts], r) => `<div class="row"><span>${esc(t(name))}</span><div class="seg">${opts.map(([v, l], i) =>
+      `<button data-r="${r}" data-i="${i}"${(key === 'theme' ? dark : gfx[key]) === v ? ' class="on"' : ''}>${esc(T[lang][l] ?? l)}</button>`).join('')}</div>${key === 'dist' ? `<small>${esc(t('sDistH'))}</small>` : ''}</div>`).join('');
+  $('set').hidden = false;
+}
+$('setB').onclick = () => { menu.hidden = true; showSet(); };
+$('set').onclick = e => {
+  const el = e.target as HTMLElement, b = el.closest<HTMLElement>('button');
+  if (el === $('set') || b?.hasAttribute('data-x')) { $('set').hidden = true; return; }
+  if (!b) return;
+  if (b.dataset.pre) Object.assign(gfx, PRESETS[b.dataset.pre]);
+  else { const [, key, opts] = ROWS[+b.dataset.r], v = opts[+b.dataset.i][0];
+    if (key === 'theme') { dark = v; store.set('mfb-theme', dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !dark); ui(); }
+    else gfx[key] = v; }
+  store.set('mfb-gfx', JSON.stringify(gfx)); applyGfx(); showSet();
+};
+applyGfx();
+
 $('verB').onclick = () => { store.set('mfb-ver', mc.VERSIONS[(mc.VERSIONS.indexOf(version) + 1) % mc.VERSIONS.length]); location.reload(); };
 $('newB').onclick = () => { menu.hidden = true; showTpl(); };
 
