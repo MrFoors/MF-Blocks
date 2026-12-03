@@ -825,7 +825,7 @@ $('newB').onclick = () => { menu.hidden = true; if (world.size && confirm(t('sur
 
 // ─── ПРОЕКТЫ ─────────────────────────────────────────────────────────────
 // список (название, дата, блоки, миниатюра) — в localStorage, сами блоки — в хранилище браузера (Cache API)
-type Proj = { id: string, name: string, t: number, n: number, img: string };
+type Proj = { id: string, name: string, t: number, n: number, img: string, cam?: number[] }; // cam — где стояла камера при сохранении: позиция + точка взгляда
 const projList = (): Proj[] => { try { return JSON.parse(store.get('mfb-projects')) || []; } catch { return []; } };
 const projSave = (l: Proj[]) => store.set('mfb-projects', JSON.stringify(l));
 const pkey = (id: string) => 'https://mfb.local/project/' + id;
@@ -846,7 +846,7 @@ $('saveB').onclick = async () => {
   menu.hidden = true;
   const name = prompt(t('pname'), proj?.name || t('untitled') + ' ' + new Date().toLocaleDateString())?.trim(); if (!name) return;
   const l = projList(), old = proj && proj.name === name ? l.find(p => p.id === proj.id) : null; // другое название — новый проект
-  const p: Proj = { id: old?.id || Date.now().toString(36), name, t: Date.now(), n: world.size, img: thumb() };
+  const p: Proj = { id: old?.id || Date.now().toString(36), name, t: Date.now(), n: world.size, img: thumb(), cam: [...cam.position.toArray(), ...controls.target.toArray()].map(v => Math.round(v * 1000) / 1000) };
   await pPut(p.id, JSON.stringify([...world]));
   projSave([p, ...l.filter(x => x.id !== p.id)]); setProj(p); toast(t('psaved'));
 };
@@ -865,7 +865,8 @@ $('proj').onclick = async e => {
   if (world.size && cur !== (proj ? await pGet(proj.id) : '[]') && !confirm(t('lose'))) return;
   let data: [string, string][] = []; try { data = JSON.parse(await pGet(p.id) || '[]'); } catch {}
   apply([...[...world].map(([k, s]) => [k, s, null]), ...data.map(([k, s]) => [k, null, s])]); // отменяется ↶
-  setProj(p); $('proj').hidden = true; frameAll();
+  setProj(p); $('proj').hidden = true;
+  if (p.cam) { cam.position.fromArray(p.cam); controls.target.fromArray(p.cam, 3); controls.update(); } else frameAll(); // камера — как была при сохранении
 };
 function showProjs() {
   const l = projList();
