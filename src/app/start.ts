@@ -14,7 +14,7 @@ addEventListener('error', e => mc.noteErr(e.error || e.message)); addEventListen
 export async function start() {
   $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; ($('prog').firstChild as HTMLElement).style.width = '0';
   // зависло — показываем, на каком шаге, и кнопку «Повторить» (а не вечную загрузку)
-  let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + (mc.lastErr ? ': ' + mc.lastErr : '') + ']'; $('retry').hidden = false; }, 40000);
+  let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + '] ' + mc.diagText(); $('retry').hidden = false; }, 40000);
   try { await mc.load(version, st.lang); }
   catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
   stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); }
