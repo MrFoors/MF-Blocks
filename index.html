@@ -19,7 +19,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc)}
 button.on{background:var(--acc);color:#10140e;font-weight:600}
 header,footer{position:fixed;left:0;right:0;background:var(--panel);padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
 header{top:0;display:flex;gap:4px;align-items:center;padding-top:max(4px,env(safe-area-inset-top));padding-bottom:4px}
-header b{font-size:15px}#cnt{color:var(--dim);font-size:11px}.sp{flex:1}
+header b{font-size:15px}#stat{display:flex;flex-direction:column;line-height:1.25}#cnt,#fps{color:var(--dim);font-size:11px}.sp{flex:1}
 header button{min-width:38px;min-height:38px;padding:0;display:grid;place-items:center}
 #cutB{min-width:0;padding:0 10px;font-size:12px;color:var(--dim);white-space:nowrap}#cutB.on{color:#10140e}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -97,7 +97,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 @media not all and (min-width:900px) and (pointer:fine){
   header,footer{background:transparent;pointer-events:none}
   header>*,footer>*{pointer-events:auto}
-header .sp,header b,#cnt{pointer-events:none}
+header .sp,header b,#stat{pointer-events:none}
   header button{background:#23262d;border-radius:50%;box-shadow:0 2px 8px #0006}#cutB{border-radius:19px}
   /* окно растекается из кнопки 🔧 волнами (форму считает JS): левый нижний угол — на месте кнопки */
   #tools{--b:46px;position:fixed;left:max(10px,env(safe-area-inset-left));bottom:calc(var(--fh) + 6px);z-index:8;grid-template-columns:repeat(2,66px);gap:4px;padding:8px;background:#23262d;border-radius:18px;max-height:calc(100vh - 70px);overflow:auto;visibility:hidden;pointer-events:none}
@@ -179,7 +179,7 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 </head>
 <body>
 <canvas id="c"></canvas>
-<header><b id="title">MF-Blocks</b><span id="cnt"></span><span class="sp"></span><button id="walkB" aria-label="walk"><svg viewBox="0 0 24 24"><path d="M2 8h13v9H2z"/><path d="M15 11l6-3v9l-6-3"/></svg></button><button id="cutB" aria-label="layer"></button>
+<header><b id="title">MF-Blocks</b><span id="stat"><span id="cnt"></span><span id="fps"></span></span><span class="sp"></span><button id="walkB" aria-label="walk"><svg viewBox="0 0 24 24"><path d="M2 8h13v9H2z"/><path d="M15 11l6-3v9l-6-3"/></svg></button><button id="cutB" aria-label="layer"></button>
 <button id="menuB" aria-label="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
 <div id="menu" hidden><button id="newB"></button><button id="saveB"></button><button id="projB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="themeB"></button><button id="oriB"></button></div>
 <input type="file" id="file" accept=".schem" hidden>

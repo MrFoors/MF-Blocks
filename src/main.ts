@@ -76,7 +76,9 @@ const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial(
 function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 const genEl = $('gen');
+const fpsEl = $('fps'); let fpsN = 0, fpsT = performance.now();
 renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
+  fpsN++; const now = performance.now(); if (now - fpsT >= 1000) { fpsEl.textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' FPS'; fpsN = 0; fpsT = now; } // кадров за последнюю секунду
   if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
