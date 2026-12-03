@@ -1,3 +1,4 @@
+import { PRESETS, type Brush } from '../engine/brush.ts';
 // Общее состояние, которое меняют из разных файлов (импортированную let-переменную снаружи не перезаписать).
 // localStorage может быть недоступен (приватный режим) — тогда просто не помним
 export const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
@@ -19,5 +20,6 @@ export const st = {
   dark: store.get('mfb-theme') !== 'light',
   ruler: null,
   sel: null,
+  brush: (() => { try { return JSON.parse(store.get('mfb-brush')) || PRESETS[0]; } catch { return PRESETS[0]; } })() as Brush, // текущая кисть (копия, её крутят в настройках кисти)
 };
 st.cur = st.hotbar[0];
