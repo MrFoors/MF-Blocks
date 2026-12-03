@@ -67,7 +67,7 @@ $('stampFile').onchange = async e => {
   try {
     const { list } = await readSchem(f), id = Date.now().toString(36);
     if (!await dPut(skey(id), JSON.stringify(list))) throw new Error('storage');
-    store.set('mfb-stamps', JSON.stringify([...stamps(), { id, name: f.name.replace(/\.schem$/i, ''), n: list.length }]));
+    store.set('mfb-stamps', JSON.stringify([...stamps(), { id, name: f.name.replace(/\.(schem|schematic|litematic|nbt)$/i, ''), n: list.length }]));
     st.brush.stamp = id; saveBrush();
   } catch (err) { console.error(err); toast(t('bad')); }
 };

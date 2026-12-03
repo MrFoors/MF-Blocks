@@ -1,5 +1,5 @@
 import './settings.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
-import { buildSchem, readNBT, parseSchem } from '../engine/nbt.ts';
+import { buildSchem, readNBT, parseAny } from '../engine/nbt.ts';
 import * as mc from '../engine/mc.ts';
 import { $, t } from '../app/text.ts';
 import { store } from '../app/state.ts';
@@ -65,10 +65,10 @@ export function showProjs() {
       : `<p>${esc(t('none'))}</p>`) + '</div>';
   $('proj').hidden = false;
 }
-export async function readSchem(f: Blob) { // .schem → блоки с центром в (0,0)
+export async function readSchem(f: Blob) { // .schem / .litematic / .nbt / старый .schematic → блоки с центром в (0,0)
   let buf = await f.arrayBuffer(); const u = new Uint8Array(buf);
   if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const { W, H, L, blocks } = parseSchem(readNBT(buf));
+  const { W, H, L, blocks } = parseAny(readNBT(buf));
   const list: [number, number, number, string][] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s); return [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; });
   return { W, H, L, list };
 }

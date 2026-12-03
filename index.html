@@ -17,9 +17,9 @@
 <header><b id="title">MF-Blocks</b><span id="stat"><span id="cnt"></span><span id="fps"></span></span><span class="sp"></span><button id="walkB" aria-label="walk"><svg viewBox="0 0 24 24"><path d="M2 8h13v9H2z"/><path d="M15 11l6-3v9l-6-3"/></svg></button><button id="cutB" aria-label="layer"></button>
 <button id="menuB" aria-label="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
 <div id="menu" hidden><button id="newB"></button><button id="saveB"></button><button id="projB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="setB"></button><button id="oriB"></button></div>
-<input type="file" id="file" accept=".schem" hidden>
+<input type="file" id="file" accept=".schem,.schematic,.litematic,.nbt" hidden>
 <input type="file" id="imgFile" accept="image/*" hidden>
-<input type="file" id="packFile" accept=".zip" hidden><input type="file" id="stampFile" accept=".schem" hidden>
+<input type="file" id="packFile" accept=".zip" hidden><input type="file" id="stampFile" accept=".schem,.schematic,.litematic,.nbt" hidden>
 <div id="hint"></div>
 <div id="cutW" hidden><input type="range" id="cut" min="0" max="0" value="0" aria-label="layer"></div>
 <div id="curName"></div>
@@ -29,7 +29,7 @@
 <div id="proj" hidden></div><div id="set" hidden><div id="setBox"></div></div>
 <div id="tpl" hidden></div>
 <div id="gen" hidden><div id="genTop"><b id="genTitle"></b><span id="genStage"></span></div><canvas id="runner"></canvas><div id="genHint"></div><div id="genReady" hidden><span id="genReadyT"></span><button id="genGo"></button></div></div>
-<input type="file" id="tplFile" accept=".schem" hidden>
+<input type="file" id="tplFile" accept=".schem,.schematic,.litematic,.nbt" hidden><input type="file" id="mapFile" accept=".zip,.mca,.dat" multiple hidden>
 <div id="imgPick"></div>
 <div id="walkUI" hidden><div id="cross"></div><button id="walkX" aria-label="exit"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="stick" hidden><div id="knob"></div></div><button id="jumpB" aria-label="jump"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button><div id="walkHelp"></div></div>
 <div id="inv" hidden><div id="invBox"></div></div>

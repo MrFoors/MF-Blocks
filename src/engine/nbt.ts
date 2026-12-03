@@ -1,4 +1,4 @@
-// NBT + Sponge .schem (v2 запись, v2/v3 чтение). Без зависимостей.
+// NBT + схемы Minecraft: Sponge .schem (v2 запись, v2/v3 чтение), Litematica .litematic, структуры .nbt, старые MCEdit .schematic. Без зависимостей.
 
 export function writeNBT(name, obj) {
   const o = [];
@@ -17,6 +17,7 @@ export function writeNBT(name, obj) {
       case 9: { const [et, arr] = v; u8(et); i32(arr.length); for (const x of arr) pay(et, x); break; }
       case 10: for (const k in v) { u8(v[k][0]); str(k); pay(v[k][0], v[k][1]); } u8(0); break;
       case 11: i32(v.length); v.forEach(i32); break;
+      case 12: i32(v.length); for (const x of v) { i32(Number(BigInt.asIntN(32, x >> 32n))); i32(Number(BigInt.asIntN(32, x))); } break;
       default: throw new Error('nbt type ' + t);
     }
   };
@@ -92,4 +93,69 @@ export function parseSchem(root) {
     i++;
   }
   return { W, H, L, blocks };
+}
+
+// ─── ДРУГИЕ ФОРМАТЫ ──────────────────────────────────────────────────────
+export const AIR = /^minecraft:(cave_|void_)?air$|^minecraft:structure_void$/;
+export const stateOf = (e: any) => { const p = e.Properties || {}, ks = Object.keys(p); return e.Name + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : ''); };
+type Out = { W: number, H: number, L: number, blocks: [number, number, number, string][] };
+const box = (blocks: Out['blocks']): Out => { // сдвиг к (0,0,0) и размеры
+  if (!blocks.length) return { W: 0, H: 0, L: 0, blocks };
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity]; // циклом: в больших схемах миллионы блоков
+  for (const b of blocks) for (let i = 0; i < 3; i++) { const v = b[i] as number; if (v < mn[i]) mn[i] = v; if (v > mx[i]) mx[i] = v; }
+  return { W: mx[0] - mn[0] + 1, H: mx[1] - mn[1] + 1, L: mx[2] - mn[2] + 1, blocks: blocks.map(([x, y, z, st]) => [x - mn[0], y - mn[1], z - mn[2], st]) };
+};
+// Litematica: регионы; номера в палитре плотно упакованы в long[] (число может переходить через границу long)
+export function parseLitematic(root): Out {
+  const out: Out['blocks'] = [];
+  for (const r of Object.values(root.Regions) as any[]) {
+    const pal = r.BlockStatePalette.map(stateOf), bits = Math.max(2, Math.ceil(Math.log2(pal.length))), sz = [r.Size.x, r.Size.y, r.Size.z];
+    const [sx, sy, sz_] = sz.map(Math.abs), o = [r.Position.x, r.Position.y, r.Position.z].map((p, i) => p + (sz[i] < 0 ? sz[i] + 1 : 0));
+    const w = new Uint32Array(r.BlockStates.length * 2); // long → два 32-битных слова, младшее первым
+    r.BlockStates.forEach((v: bigint, i: number) => { w[i * 2] = Number(BigInt.asUintN(32, v)); w[i * 2 + 1] = Number(BigInt.asUintN(32, v >> 32n)); });
+    for (let i = 0, n = sx * sy * sz_; i < n; i++) {
+      let v = 0; for (let b = 0, bit = i * bits; b < bits; b++, bit++) v |= ((w[bit >>> 5] >>> (bit & 31)) & 1) << b;
+      const st = pal[v]; if (!st || AIR.test(st)) continue;
+      const x = i % sx, z = Math.floor(i / sx) % sz_, y = Math.floor(i / (sx * sz_));
+      out.push([o[0] + x, o[1] + y, o[2] + z, st]);
+    }
+  }
+  return box(out);
+}
+// структура игры (.nbt из блока структур): палитра + список блоков с координатами
+export function parseStructure(root): Out {
+  const pal = (root.palette || root.palettes[0]).map(stateOf), out: Out['blocks'] = [];
+  for (const b of root.blocks) { const st = pal[b.state]; if (st && !AIR.test(st)) out.push([b.pos[0], b.pos[1], b.pos[2], st]); }
+  return box(out);
+}
+// старый MCEdit / WorldEdit .schematic (до 1.13): номера блоков → имена (без поворотов и половинок плит)
+const C16 = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
+const WOOD = 'oak spruce birch jungle acacia dark_oak'.split(' ');
+const LEG = 'air stone grass_block dirt cobblestone ~ ~ bedrock water water lava lava ~ gravel gold_ore iron_ore coal_ore ~ ~ sponge glass lapis_ore lapis_block dispenser ~ note_block red_bed powered_rail detector_rail sticky_piston cobweb ~ dead_bush piston air ~ air dandelion ~ brown_mushroom red_mushroom gold_block iron_block ~ ~ bricks tnt bookshelf mossy_cobblestone obsidian torch air spawner oak_stairs chest redstone_wire diamond_ore diamond_block crafting_table wheat farmland furnace furnace oak_sign oak_door ladder rail cobblestone_stairs oak_wall_sign lever stone_pressure_plate iron_door oak_pressure_plate redstone_ore redstone_ore redstone_torch redstone_torch stone_button snow ice snow_block cactus clay sugar_cane jukebox oak_fence carved_pumpkin netherrack soul_sand glowstone air jack_o_lantern cake repeater repeater ~ oak_trapdoor infested_stone ~ brown_mushroom_block red_mushroom_block iron_bars glass_pane melon pumpkin_stem melon_stem vine oak_fence_gate brick_stairs stone_brick_stairs mycelium lily_pad nether_bricks nether_brick_fence nether_brick_stairs nether_wart enchanting_table brewing_stand cauldron air end_portal_frame end_stone dragon_egg redstone_lamp redstone_lamp ~ ~ cocoa sandstone_stairs emerald_ore ender_chest tripwire_hook tripwire emerald_block spruce_stairs birch_stairs jungle_stairs command_block beacon cobblestone_wall flower_pot carrots potatoes oak_button skeleton_skull anvil trapped_chest light_weighted_pressure_plate heavy_weighted_pressure_plate comparator comparator daylight_detector redstone_block nether_quartz_ore hopper quartz_block quartz_stairs activator_rail dropper ~ ~ ~ ~ acacia_stairs dark_oak_stairs slime_block barrier iron_trapdoor ~ sea_lantern hay_block ~ terracotta coal_block packed_ice ~ white_banner white_wall_banner daylight_detector ~ red_sandstone_stairs red_sandstone red_sandstone_slab spruce_fence_gate birch_fence_gate jungle_fence_gate dark_oak_fence_gate acacia_fence_gate spruce_fence birch_fence jungle_fence dark_oak_fence acacia_fence spruce_door birch_door jungle_door acacia_door dark_oak_door end_rod chorus_plant chorus_flower purpur_block purpur_pillar purpur_stairs purpur_block purpur_slab end_stone_bricks beetroots dirt_path air repeating_command_block chain_command_block frosted_ice magma_block nether_wart_block red_nether_bricks bone_block structure_void observer'.split(' ');
+const VAR: Record<number, (d: number) => string> = { // блоки, где «данные» — разновидность
+  1: d => ['stone', 'granite', 'polished_granite', 'diorite', 'polished_diorite', 'andesite', 'polished_andesite'][d] || 'stone',
+  3: d => ['dirt', 'coarse_dirt', 'podzol'][d] || 'dirt', 5: d => WOOD[d & 7] + '_planks', 6: d => WOOD[d & 7] + '_sapling', 12: d => d & 1 ? 'red_sand' : 'sand',
+  17: d => WOOD[d & 3] + '_log', 18: d => WOOD[d & 3] + '_leaves', 161: d => WOOD[4 + (d & 1)] + '_leaves', 162: d => WOOD[4 + (d & 1)] + '_log',
+  24: d => ['sandstone', 'chiseled_sandstone', 'cut_sandstone'][d] || 'sandstone', 179: d => ['red_sandstone', 'chiseled_red_sandstone', 'cut_red_sandstone'][d] || 'red_sandstone',
+  31: d => ['dead_bush', 'short_grass', 'fern'][d] || 'short_grass', 38: d => ['poppy', 'blue_orchid', 'allium', 'azure_bluet', 'red_tulip', 'orange_tulip', 'white_tulip', 'pink_tulip', 'oxeye_daisy'][d] || 'poppy',
+  43: d => ['smooth_stone', 'sandstone', 'oak_planks', 'cobblestone', 'bricks', 'stone_bricks', 'nether_bricks', 'quartz_block'][d & 7],
+  44: d => ['smooth_stone', 'sandstone', 'oak', 'cobblestone', 'brick', 'stone_brick', 'nether_brick', 'quartz'][d & 7] + '_slab',
+  98: d => ['stone_bricks', 'mossy_stone_bricks', 'cracked_stone_bricks', 'chiseled_stone_bricks'][d] || 'stone_bricks', 125: d => WOOD[d & 7] + '_planks', 126: d => WOOD[d & 7] + '_slab',
+  168: d => ['prismarine', 'prismarine_bricks', 'dark_prismarine'][d] || 'prismarine', 175: d => d & 8 ? 'air' : ['sunflower', 'lilac', 'tall_grass', 'large_fern', 'rose_bush', 'peony'][d & 7] || 'sunflower',
+  35: d => C16[d] + '_wool', 95: d => C16[d] + '_stained_glass', 159: d => C16[d] + '_terracotta', 160: d => C16[d] + '_stained_glass_pane', 171: d => C16[d] + '_carpet', 251: d => C16[d] + '_concrete', 252: d => C16[d] + '_concrete_powder',
+};
+for (let i = 0; i < 16; i++) { const c = C16[i]; VAR[219 + i] = () => c + '_shulker_box'; VAR[235 + i] = () => (c === 'light_gray' ? 'light_gray' : c) + '_glazed_terracotta'; }
+export function legacyName(id: number, d: number) { const n = VAR[id] ? VAR[id](d) : LEG[id]; return n && n !== '~' && n !== 'air' ? 'minecraft:' + n : null; }
+export function parseLegacy(root): Out {
+  const s = root.Schematic || root, W = s.Width & 65535, H = s.Height & 65535, L = s.Length & 65535, out: Out['blocks'] = [];
+  for (let y = 0, i = 0; y < H; y++) for (let z = 0; z < L; z++) for (let x = 0; x < W; x++, i++) { const n = legacyName(s.Blocks[i] & 255, s.Data[i] & 15); if (n) out.push([x, y, z, n]); }
+  return { W, H, L, blocks: out };
+}
+// любой из форматов — по содержимому, а не по расширению
+export function parseAny(root): Out {
+  if (root.Regions) return parseLitematic(root);
+  if (root.blocks && (root.palette || root.palettes)) return parseStructure(root);
+  const s = root.Schematic || root;
+  if (s.Blocks instanceof Uint8Array && !s.Palette) return parseLegacy(root);
+  return parseSchem(root);
 }
