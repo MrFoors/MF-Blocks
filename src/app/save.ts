@@ -9,12 +9,17 @@ import { dGet, dPut, dataBox } from '../ui/projects.ts';
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 export let wSaveT: ReturnType<typeof setTimeout>;
 export const WKEY = 'https://mfb.local/world';
-export function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(async () => {
+export function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, 500); }
+// свернул или закрыл приложение — пишем сразу, не дожидаясь паузы (иначе последние блоки могли не сохраниться)
+addEventListener('pagehide', () => world.unsaved.size && flushWorld());
+document.addEventListener('visibilitychange', () => document.hidden && world.unsaved.size && flushWorld());
+async function flushWorld() {
+  clearTimeout(wSaveT);
   const cs = [...world.unsaved]; world.unsaved.clear();
-  for (const c of cs) { const d = world.chunkData(c); if (d) await dPut(WKEY + '/' + c, JSON.stringify(d)); }
+  for (const c of cs) { const d = world.chunkData(c); if (d && !await dPut(WKEY + '/' + c, JSON.stringify(d))) world.unsaved.add(c); } // не записалось — попробуем в следующий раз
   if (await dPut(WKEY + '/i', JSON.stringify({ pal: world.pal, c: [...world.chunks.keys()] }))) { store.set('mfb-world', ''); dataBox.then(b => b?.delete(WKEY)); } // старая запись одним списком больше не нужна
   else store.set('mfb-world', JSON.stringify(world.dump()));
-}, 500); }
+}
 export async function loadWorld() {
   const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
