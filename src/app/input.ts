@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
-import { cam, canvas, controls, gfx, ghost, mark } from './scene.ts';
+import { cam, canvas, controls, gfx, ghost, mark, scene } from './scene.ts';
 import { K, P, choose, edit, redo, undo, world } from './edit.ts';
 import { dirty } from './chunks.ts';
-import { disk, path, riverDepth } from '../engine/brush.ts';
+import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../engine/brush.ts';
+import { stampBlocks } from '../ui/settings.ts';
 import { menu, setTool, toast, ui, used } from '../ui/tools.ts';
 import { closeInv, inv, openInv } from '../ui/inventory.ts';
 import { rulerLine, showRuler } from '../ui/ruler.ts';
@@ -124,57 +125,108 @@ export function cube(a, b) {
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) out.push([x,y,z]);
   return out;
 }
-// кисть: ведёшь пальцем — отпечатки по слою, где начал; формы и свои кисти — engine/brush.ts, настройки — ui/settings.ts
+// кисть как в Axiom / WorldPainter: ложится по поверхности под пальцем; режимы и формы — engine/brush.ts, настройки — ui/settings.ts
 export let stroke = null;
 export const plane = new THREE.Plane(), hitP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 function put(k, v) { // правка прямо в мире; в историю — одним шагом в endStroke
   if (!stroke.orig.has(k)) stroke.orig.set(k, world.get(k) ?? null);
   v ? world.set(k, v) : world.delete(k);
 }
-function stamp(cx, cz) {
-  const b = stroke.b, y0 = stroke.y;
-  for (const [x, z, d] of disk(cx, cz, b.size)) {
-    if (b.shape === 'river') { // река по рельефу: поверхность столбика ищется один раз — наложение отпечатков не копает глубже
-      const ck = x + ',' + z;
-      if (!stroke.top.has(ck)) { let t = null; for (let y = y0 + 4; y >= Math.max(0, y0 - 4) && t === null; y--) if (mc.READY.get(world.get(K(x, y, z)) ?? '')?.full) t = y; stroke.top.set(ck, t); }
-      const top = stroke.top.get(ck); if (top === null) continue;
-      for (let y = top + 1; y <= top + 2; y++) if (world.has(K(x, y, z)) && !mc.READY.get(world.get(K(x, y, z)))?.full) put(K(x, y, z), null); // трава и цветы над руслом
-      const dep = riverDepth(b, d); // верхний слой — пусто (берег-ступенька), ниже — вода; к берегу мельче
-      for (let i = 0; i < dep && top - i >= 0; i++) { const k = K(x, top - i, z); if (i === 0) { if (world.has(k)) put(k, null); } else if (world.get(k) !== stroke.water) put(k, stroke.water); }
+const solid = (s: string) => !!mc.READY.get(s)?.full;
+const W_: W = { get: (x, y, z) => world.at(x, y, z), solid, set: (x, y, z, v) => { if (y >= 0) put(K(x, y, z), v); } };
+let rnd = 1; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647; // свой генератор — штрих повторяемый
+// блок из смеси (или в руке); состояние — по умолчанию (бревно стоя и т.п.)
+const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur; return n ? (n.includes(':') ? n : mc.defaultState(n)) : null; };
+const TERRAIN = /raise|lower|smooth|flatten/;
+function stamp(cx: number, cy: number, cz: number) {
+  const b = stroke.b, mode = stroke.mode;
+  if (TERRAIN.test(mode)) return terrainStamp(b, W_, cx, cy, cz, stroke.acc, stroke.flatY);
+  if (mode === 'stamp') { // штамп из .schem: на поверхность, со случайным поворотом
+    const list = stroke.stamp; if (!list) return;
+    const y0 = surface(W_, cx, cz, cy + 8, Math.max(0, cy - 16)) + 1, k = b.rot ? Math.floor(rand() * 4) : 0;
+    for (const [x, y, z, s] of list) {
+      let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx];
+      const at = world.at(cx + rx, y0 + y, cz + rz); if (!at || !solid(at)) W_.set(cx + rx, y0 + y, cz + rz, mc.rotate(s, k));
+    }
+    return;
+  }
+  for (const [x, y, z] of shapeCells(b, cx, cy, cz, stroke.seed)) {
+    if (y < 0) continue;
+    const cur = world.at(x, y, z);
+    if (mode === 'add') { if (!cur || !solid(cur)) { const v = block(); if (v) W_.set(x, y, z, v); } }
+    else if (mode === 'erase') { if (cur) W_.set(x, y, z, null); }
+    else if (cur && solid(cur)) { // покрасить: только блоки, которые видно (рядом пусто или не сплошное)
+      for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) { const n = world.at(x + dx, y + dy, z + dz); if (!n || !solid(n)) { const v = block(); if (v && v !== cur) W_.set(x, y, z, v); break; } }
+    }
+  }
+}
+function pathStamp(px: number, pz: number) { // путь: отпечатки вдоль линии пальца, по поверхности
+  const b = stroke.b, cy = stroke.y;
+  for (const [x, z, d] of disk(px, pz, b.size)) {
+    // поверхность столбика — одна на весь штрих: отпечатки внахлёст не копают русло глубже и не ставят второй слой
+    const ck = x + ',' + z; if (!stroke.tops.has(ck)) stroke.tops.set(ck, surface(W_, x, z, cy + 8, Math.max(0, cy - 16)));
+    const top = stroke.tops.get(ck);
+    if (b.style === 'river') { // русло: верх — пусто (берег-ступенька), ниже — вода; к берегу мельче; трава над руслом — долой
+      if (top < 0) continue;
+      for (let y = top + 1; y <= top + 2; y++) { const a = world.at(x, y, z); if (a && !solid(a)) W_.set(x, y, z, null); }
+      const dep = riverDepth(b, d);
+      for (let i = 0; i < dep && top - i >= 0; i++) { if (i === 0) { if (world.at(x, top, z)) W_.set(x, top, z, null); } else if (world.at(x, top - i, z) !== stroke.water) W_.set(x, top - i, z, stroke.water); }
       continue;
     }
-    for (let y = y0; y < y0 + b.height; y++) { const k = K(x, y, z); if (y >= 0 && world.has(k) === stroke.rep) put(k, stroke.s); }
+    for (let y = top + 1; y <= top + b.height; y++) { const a = world.at(x, y, z); if (!a || !solid(a)) { const v = block(); if (v) W_.set(x, y, z, v); } }
   }
+}
+// контур кисти (как в Axiom): шар/куб/цилиндр — каркасом, рельеф и путь — кругом на земле
+export const bGhost = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9be38a, transparent: true, opacity: .7, depthTest: false }));
+bGhost.renderOrder = 9; bGhost.visible = false; scene.add(bGhost);
+let bgKey = '';
+export function showBGhost(h) {
+  const b = st.brush, shaped = /add|erase|paint/.test(b.mode); bGhost.visible = !!h && b.mode !== 'stamp'; if (!bGhost.visible) return;
+  const r = Math.max(.5, b.size / 2), key = [b.mode, b.shape, b.size, b.height].join();
+  if (key !== bgKey) {
+    bgKey = key; bGhost.geometry.dispose();
+    bGhost.geometry = !shaped ? new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, .05, 32), 1)
+      : b.shape === 'cube' ? new THREE.EdgesGeometry(new THREE.BoxGeometry(b.size, b.size, b.size))
+      : b.shape === 'cylinder' ? new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, b.height, 24), 1)
+      : new THREE.WireframeGeometry(new THREE.SphereGeometry(r, 12, 8));
+  }
+  if (shaped) bGhost.position.copy(h.pos); else bGhost.position.set(h.point.x, h.pos.y + .55, h.point.z);
 }
 export function brushAt(e) {
-  const b = stroke.b;
-  if (stroke.rep && b.shape === 'line' && b.size === 1) { // замена тонкой кистью — по поверхности под пальцем (и по стенам)
-    const h = cast(e); if (!h?.key) return;
-    stroke.s ||= mc.place(st.cur, ctx(h))[0][3];
-    put(h.key, stroke.s); dirty(); return;
+  const b = stroke.b, h = cast(e); showBGhost(h); if (!h) return;
+  stroke.lastE = e;
+  const c = h.pos;
+  if (b.mode === 'path') { // путь: высоту берём под пальцем, а линия — плавная, через каждые полблока
+    stroke.y = c.y; stroke.path ||= path(b);
+    for (const [x, z] of stroke.path(h.point.x, h.point.z)) pathStamp(x, z);
+    return dirty();
   }
-  if (!stroke.path) {
-    const h = cast(e); if (!h) return;
-    if (b.shape === 'river' && !h.key) return; // река — только по блокам
-    const c = b.shape === 'river' || stroke.rep ? h.pos : target(h); if (c.y < 0) return; // река и замена — в самих блоках, остальное — поверх
-    stroke.y = c.y; stroke.s = mc.place(st.cur, ctx(h))[0][3]; stroke.water = mc.defaultState('water'); stroke.path = path(b);
-    for (const [x, z] of stroke.path(c.x, c.z)) stamp(x, z);
-  } else {
-    aim(e); plane.set(UP, -(stroke.y + (b.shape === 'river' || stroke.rep ? .5 : -.5))); // палец — по верху слоя, где начал
-    if (!ray.ray.intersectPlane(plane, hitP)) return;
-    for (const [x, z] of stroke.path(hitP.x, hitP.z)) stamp(x, z);
-  }
-  dirty();
+  if (stroke.flatY == null) stroke.flatY = c.y; // «выровнять» — к высоте, где начал вести
+  const gap = b.mode === 'stamp' ? b.gap : Math.max(1, b.size * .25); // отпечатки внахлёст, без дыр
+  if (stroke.last && stroke.last.distanceTo(c) < gap && !stroke.hold) return;
+  stroke.hold = false; stroke.last = c.clone();
+  stamp(c.x, c.y, c.z); dirty();
 }
 export function endStroke() { // одним шагом в историю
+  clearInterval(stroke.timer);
   const o = stroke.orig, list = [...o.keys()].map(k => [k, world.get(k) ?? null]).filter(([k, v]) => v !== o.get(k));
-  stroke = null; controls.enabled = true;
+  stroke = null; controls.enabled = true; bGhost.visible = false;
   for (const [k, v] of o) v ? world.set(k, v) : world.delete(k);
   if (list.length) { edit(list); used(st.cur); } else dirty();
 }
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
 export let brushT = null;
-const startStroke = e => { brushT = null; if (!st.cur && st.brush.shape !== 'river') return; stroke = { b: st.brush, rep: st.rep, orig: new Map(), top: new Map() }; controls.enabled = false; brushAt(e); };
+const startStroke = async e => {
+  brushT = null; const b = st.brush, mode = st.rep && b.mode === 'add' ? 'paint' : b.mode; // режим «Заменить» + кисть = покрасить
+  if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
+  if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
+  stroke = { b, mode, orig: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null };
+  rnd = 1 + stroke.seed; controls.enabled = false;
+  if (mode === 'stamp') { const s = stroke; s.stamp = await stampBlocks(b.stamp); if (!s.stamp) { toast(t('bNoStamp')); stroke = null; controls.enabled = true; return; } if (stroke !== s) return; }
+  // рельеф растёт, пока держишь палец (как в WorldPainter): повтор на месте
+  if (TERRAIN.test(mode)) stroke.timer = setInterval(() => { if (stroke?.lastE) { stroke.hold = true; brushAt(stroke.lastE); } }, 120);
+  brushAt(e);
+};
 
 canvas.addEventListener('pointerdown', e => {
   if (e.isPrimary) st.down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (st.down) st.down.n++;
@@ -187,7 +239,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointercancel', e => { clearTimeout(brushT); brushT = null; if (stroke && e.isPrimary) endStroke(); });
 canvas.addEventListener('pointerup', e => {
-  if (brushT && e.isPrimary) { clearTimeout(brushT); if (st.down?.n === 1 && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) <= 8) { startStroke(e); if (stroke) endStroke(); } brushT = null; st.down = null; return; } // короткий тап кистью — один отпечаток
+  if (brushT && e.isPrimary) { clearTimeout(brushT); if (st.down?.n === 1 && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) <= 8) { startStroke(e).then(() => { if (stroke) endStroke(); }); } brushT = null; st.down = null; return; } // короткий тап кистью — один отпечаток
   if (stroke && e.isPrimary) { endStroke(); st.down = null; return; }
   if (!e.isPrimary || !st.down) return;
   const d = st.down; st.down = null;
@@ -198,8 +250,10 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
   if (brushT && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 8) { clearTimeout(brushT); brushT = null; } // повёл сразу — это камера
   if (stroke && e.isPrimary) return brushAt(e);
-  if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = false; return; }
-  const h = cast(e); ghost.visible = !!h;
+  if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = bGhost.visible = false; return; }
+  const h = cast(e);
+  if (st.tool === 'brush') { ghost.visible = false; return showBGhost(h); } // кисть — свой контур вместо кубика
+  bGhost.visible = false; ghost.visible = !!h;
   if (h) ghost.position.copy(/place|brush|line|box/.test(st.tool) && !st.rep ? target(h) : h.pos);
 });
 // виды с цифрового блока как в Blender
