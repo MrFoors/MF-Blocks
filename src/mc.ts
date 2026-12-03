@@ -156,7 +156,7 @@ const mats = new Map();
 function material(t, tint) {
   const k = t.uuid + tint;
   if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({
-    map: t, color: tint, side: t.userData.alpha ? THREE.DoubleSide : THREE.FrontSide,
+    map: t, color: tint, side: t.userData.alpha === 2 ? THREE.DoubleSide : THREE.FrontSide, // у травы и цветов в модели две грани спина к спине: с двусторонними они спорили за одну глубину и мерцали вблизи
     transparent: t.userData.alpha === 2, depthWrite: t.userData.alpha !== 2, alphaTest: t.userData.alpha === 1 ? .5 : 0,
     polygonOffset: t.userData.alpha === 1, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // накладка (трава сбоку) лежит прямо на грани — без сдвига они мерцают, споря за глубину
   }));
