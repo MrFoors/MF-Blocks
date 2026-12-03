@@ -313,8 +313,9 @@ function frameAll() {
   const c = mn.clone().add(mx).multiplyScalar(.5), R = mn.distanceTo(mx) / 2 + 2, dir = cam.position.clone().sub(controls.target).normalize();
   controls.target.copy(c); cam.position.copy(c).addScaledVector(dir, R / Math.tan(cam.fov * Math.PI / 360)); controls.update();
 }
+const typing = (e: Event) => { const el = e.target as HTMLElement; return el?.tagName === 'INPUT' || el?.isContentEditable; }; // печатают в поле — горячие клавиши молчат
 addEventListener('keydown', e => {
-  if ((e.target as HTMLInputElement).id === 'q') return;
+  if (typing(e)) return;
   if (e.code.startsWith('Numpad') || e.code === 'Home') {
     const back = e.ctrlKey ? -1 : 1, st = Math.PI / 12;
     ({ Numpad1: () => viewFrom(new THREE.Vector3(0, 0, back)), Numpad3: () => viewFrom(new THREE.Vector3(back, 0, 0)), Numpad7: () => viewFrom(new THREE.Vector3(0, back, back * .0001)),
@@ -740,7 +741,7 @@ function selBar() {
 }
 $('selBar').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (b) selAction(b.dataset.a); };
 addEventListener('keydown', e => {
-  if ((e.target as HTMLInputElement).id === 'q' || !(e.ctrlKey || e.metaKey || e.key === 'Delete' || e.key === 'Enter')) return;
+  if (typing(e) || !(e.ctrlKey || e.metaKey || e.key === 'Delete' || e.key === 'Enter')) return;
   if (e.code === 'KeyC' && sel?.b) selAction('copy');
   else if (e.code === 'KeyX' && sel?.b) selAction('cut');
   else if (e.code === 'KeyV' && clip) { setTool('select'); selAction('paste'); }
@@ -1114,15 +1115,28 @@ pick.onclick = e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-p]'); if (!b) return;
   if (b.dataset.p === 'file') { closePick(); closeTools(); $<HTMLInputElement>('imgFile').click(); } // сразу к файлам
   if (b.dataset.p === 'url') {                                    // окошко превращается в поле для ссылки — повыше, чтобы не закрыла клавиатура
-    pick.innerHTML = `<input id="imgUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${esc(t('imgUrlHint'))}"><button data-p="add" class="p">${esc(t('imgAdd'))}</button>`;
+    // «богатое» поле (contenteditable): клавиатура (Gboard) вставляет в него картинки из своего буфера — в обычное <input> не даёт
+    pick.innerHTML = `<div id="imgUrl" contenteditable="true" inputmode="url" spellcheck="false" autocapitalize="off" data-ph="${esc(t('imgUrlHint'))}"></div><button data-p="add" class="p">${esc(t('imgAdd'))}</button>`;
     pick.style.bottom = ''; pick.style.top = 'calc(70px + env(safe-area-inset-top))'; pick.style.left = Math.max(8, (innerWidth - pick.offsetWidth) / 2) + 'px';
     morph(pick, true, undefined, .3); setTimeout(() => $('imgUrl').focus(), 250);
   }
   if (b.dataset.p === 'add') addFromPick();
 };
-pick.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).id === 'imgUrl') addFromPick(); });
+pick.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).id === 'imgUrl') { e.preventDefault(); addFromPick(); } });
+// картинка с клавиатуры: Chrome либо шлёт её файлом (beforeinput / paste — ловим ниже), либо вставляет <img> в поле — тогда берём из него
+pick.addEventListener('beforeinput', (e: InputEvent) => {
+  const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/')); if (!f) return;
+  e.preventDefault(); closePick(); closeTools(); addImageBlob(f);
+});
+pick.addEventListener('input', async e => {
+  const box = e.target as HTMLElement; if (box.id !== 'imgUrl') return;
+  const im = box.querySelector('img'); if (!im) return;
+  const src = im.src; box.textContent = '';
+  const blob = await fetch(src).then(r => r.blob()).catch(() => null);
+  closePick(); closeTools(); if (blob?.type.startsWith('image/')) addImageBlob(blob); else addImage(src);
+});
 function addFromPick() {
-  let u = $<HTMLInputElement>('imgUrl').value.trim();
+  let u = ($('imgUrl').textContent || '').trim();
   if (!u) { closePick(); closeTools(); return addFromClipboard(); } // поле пустое — берём картинку (или ссылку) из буфера
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
   closePick(); closeTools(); addImage(u);
