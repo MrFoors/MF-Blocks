@@ -23,8 +23,10 @@ const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 // ─── СЦЕНА ───────────────────────────────────────────────────────────────
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 3)); // полная чёткость экрана (телефоны 2.75–3×), без растягивания картинки
+// на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
+const MAXR = Math.min(devicePixelRatio, 3); let pr = MAXR, prGood = 0;
+renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
 // ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
@@ -78,7 +80,15 @@ addEventListener('resize', resize); resize();
 const genEl = $('gen');
 const fpsEl = $('fps'); let fpsN = 0, fpsT = performance.now();
 renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
-  fpsN++; const now = performance.now(); if (now - fpsT >= 1000) { fpsEl.textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' FPS'; fpsN = 0; fpsT = now; } // кадров за последнюю секунду
+  fpsN++; const now = performance.now(); if (now - fpsT >= 1000) { // кадров за последнюю секунду
+    const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
+    // тяжело (меньше 30) — рисуем чуть меньше точек (не ниже 1.5×); 5 с подряд легко — возвращаем чёткость
+    const npr = fps < 30 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
+    if (fps < 55) prGood = 0;
+    if (npr !== pr) { pr = npr; prGood = 0; renderer.setPixelRatio(pr); resize(); }
+    fpsEl.textContent = fps + ' FPS' + (pr < MAXR ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '');
+  }
+  lod();
   if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
@@ -144,7 +154,7 @@ function rebuild() {
   if (pending.size) return dirty();
   // тени — если граней немного (на огромном мире видеокарте вдвое легче)
   let tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
-  shadowsOn = tris < 600000; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = shadowsOn && !(m.material as THREE.Material).transparent;
+  shadowsOn = tris < 200000; // тень — это вся сцена ещё раз: только для небольших построек for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = shadowsOn && !(m.material as THREE.Material).transparent;
   maxY = world.maxY();
   const bb = world.bounds(world.size < 20000); // высота для «Слоя» и тень: на небольших — точно, на огромных — по кускам
   const cut = $<HTMLInputElement>('cut');
@@ -194,12 +204,20 @@ function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = shadowsOn && !(mat as THREE.Material).transparent; scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of T[id]?.parts || []) {
-    const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3);
+    const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = !T[id].boxes?.length; // трава, цветы, факелы
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
     m.computeBoundingSphere(); m.castShadow = shadowsOn && !part.mat.transparent; m.receiveShadow = true;
     scene.add(m); list.push(m);
   }
   chunkMeshes.set(k, list);
+}
+// мелочь (трава, цветы, факелы) в дальних кусках не рисуется: издалека её не видно, а это тысячи вырезанных картинок
+function lod() {
+  for (const [k, l] of chunkMeshes) {
+    const x = (Math.floor(k / 65536) - 32768) * CH + CH / 2, z = (k % 65536 - 32768) * CH + CH / 2;
+    const on = Math.hypot(cam.position.x - x, cam.position.y - 8, cam.position.z - z) - CH * .71 < 100;
+    for (const m of l) if (m.userData.deco) m.visible = on;
+  }
 }
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 let wSaveT: ReturnType<typeof setTimeout>;
