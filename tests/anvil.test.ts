@@ -1,0 +1,37 @@
+// Проверка: npm test — чанки мира Minecraft: 1.18+ (block_states), 1.13–1.15 (сплошной поток бит), до 1.13 (номера блоков), файл региона
+import assert from 'node:assert';
+import { deflateSync } from 'node:zlib';
+import { writeNBT, readNBT } from '../src/engine/nbt.ts';
+import { readChunk, chunkInto } from '../src/engine/anvil.ts';
+import { World } from '../src/engine/world.ts';
+
+const pack = (vals: number[], bits: number, span: boolean) => { // как пишет игра
+  const per = Math.floor(64 / bits), out: bigint[] = [];
+  if (span) { let big = 0n; vals.forEach((v, i) => { big |= BigInt(v) << BigInt(i * bits); }); for (let i = 0; i < Math.ceil(vals.length * bits / 64); i++) out.push(BigInt.asIntN(64, (big >> BigInt(i * 64)) & ((1n << 64n) - 1n))); }
+  else for (let i = 0; i < vals.length; i += per) { let l = 0n; for (let j = 0; j < per && i + j < vals.length; j++) l |= BigInt(vals[i + j]) << BigInt(j * bits); out.push(BigInt.asIntN(64, l)); }
+  return out;
+};
+const pal = (names: string[]) => [9, [10, names.map(n => ({ Name: [8, n] }))]];
+// отрезок 16³: пол из камня (y=0), столб из 5 разных блоков у (3,·,4), остальное — воздух; палитра 7 → 4 бита
+const names = ['minecraft:air', 'minecraft:stone', 'minecraft:dirt', 'minecraft:glass', 'minecraft:oak_planks', 'minecraft:bricks', 'minecraft:sand'];
+const vals = Array.from({ length: 4096 }, (_, i) => { const x = i & 15, z = i >> 4 & 15, y = i >> 8; return y === 0 ? 1 : x === 3 && z === 4 && y <= 5 ? y + 1 : 0; });
+const want = (w: World, dx: number, dy: number) => { assert.strictEqual(w.size, 256 + 5); assert.strictEqual(w.at(dx + 3, dy + 5, 4), 'minecraft:sand'); assert.strictEqual(w.at(dx + 15, dy, 15), 'minecraft:stone'); };
+// 1.18+: чанк (1, 0), отрезок Y = -1 (высоты −16…−1)
+const n18 = { DataVersion: [3, 3955], xPos: [3, 1], zPos: [3, 0], sections: [9, [10, [{ Y: [1, -1], block_states: [10, { palette: pal(names), data: [12, pack(vals, 4, false)] }] }, { Y: [1, 0], block_states: [10, { palette: pal(['minecraft:air']) }] }]]] };
+{ const w = new World(); chunkInto(w, readNBT(writeNBT('', n18).buffer), { x0: 16, z0: 0, x1: 31, z1: 15, y0: -16 }); want(w, 0, 0); }
+// граница участка и пол: x1 обрезает, y0 выше пола — пол не попадает
+{ const w = new World(); chunkInto(w, readNBT(writeNBT('', n18).buffer), { x0: 16, z0: 0, x1: 20, z1: 15, y0: -15 }); assert.strictEqual(w.size, 5); }
+// 1.13–1.15: Level.Sections, числа сплошным потоком (палитра 33 → 6 бит: число переходит через границу long)
+const n33: string[] = Array.from({ length: 33 }, (_, i) => i ? 'minecraft:stone' : 'minecraft:air'); n33[32] = 'minecraft:gold_block';
+const v33 = vals.map(v => v === 1 ? 32 : v);
+const n13 = { DataVersion: [3, 1976], Level: [10, { xPos: [3, 0], zPos: [3, 0], Sections: [9, [10, [{ Y: [1, 0], Palette: pal(n33), BlockStates: [12, pack(v33, 6, true)] }]]] }] };
+{ const w = new World(); chunkInto(w, readNBT(writeNBT('', n13).buffer), { x0: 0, z0: 0, x1: 15, z1: 15, y0: 0 }); assert.strictEqual(w.size, 261); assert.strictEqual(w.at(15, 0, 15), 'minecraft:gold_block'); assert.strictEqual(w.at(3, 5, 4), 'minecraft:stone'); }
+// до 1.13: номера блоков (35:14 — красная шерсть)
+const blocks = new Array(4096).fill(0), data = new Array(2048).fill(0); blocks[0] = 35; data[0] = 14; blocks[1] = 1;
+{ const w = new World(); chunkInto(w, readNBT(writeNBT('', { Level: [10, { xPos: [3, 0], zPos: [3, 0], Sections: [9, [10, [{ Y: [1, 0], Blocks: [7, blocks], Data: [7, data] }]]] }] }).buffer), { x0: 0, z0: 0, x1: 15, z1: 15, y0: 0 });
+  assert.strictEqual(w.at(0, 0, 0), 'minecraft:red_wool'); assert.strictEqual(w.at(1, 0, 0), 'minecraft:stone'); }
+// файл региона: заголовок (смещение в секторах по 4 КиБ) + длина + тип сжатия (2 = zlib)
+const nbt = deflateSync(writeNBT('', n18)), region = new Uint8Array(8192 + Math.ceil((nbt.length + 5) / 4096) * 4096);
+const i = 4 * (1 + 0 * 32); region[i + 2] = 2; region[i + 3] = 1; new DataView(region.buffer).setUint32(8192, nbt.length + 1); region[8196] = 2; region.set(nbt, 8197);
+assert.strictEqual(readChunk(region, 1, 0).xPos, 1); assert.strictEqual(readChunk(region, 0, 0), null);
+console.log('anvil ok');

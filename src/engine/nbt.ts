@@ -96,8 +96,8 @@ export function parseSchem(root) {
 }
 
 // ─── ДРУГИЕ ФОРМАТЫ ──────────────────────────────────────────────────────
-const AIR = /^minecraft:(cave_|void_)?air$|^minecraft:structure_void$/;
-const stateOf = (e: any) => { const p = e.Properties || {}, ks = Object.keys(p); return e.Name + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : ''); };
+export const AIR = /^minecraft:(cave_|void_)?air$|^minecraft:structure_void$/;
+export const stateOf = (e: any) => { const p = e.Properties || {}, ks = Object.keys(p); return e.Name + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : ''); };
 type Out = { W: number, H: number, L: number, blocks: [number, number, number, string][] };
 const box = (blocks: Out['blocks']): Out => { // сдвиг к (0,0,0) и размеры
   if (!blocks.length) return { W: 0, H: 0, L: 0, blocks };

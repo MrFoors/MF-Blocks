@@ -3,6 +3,7 @@ import * as mc from '../engine/mc.ts';
 import { KINDS, generate, preview } from '../engine/terrain.ts';
 import { Runner } from '../ui/runner.ts';
 import { type Dump } from '../engine/world.ts';
+import { loadArea, openWorld, worldInfo, type Area } from '../engine/anvil.ts';
 import { st, store } from '../app/state.ts';
 import { $, t } from '../app/text.ts';
 import { world } from '../app/edit.ts';
@@ -32,20 +33,23 @@ export function showTpl() {
     <div class="cards">${KINDS.map(k => `<div class="card" data-kind="${k}"><canvas></canvas><b>${esc(t('k_' + k))}</b>${k !== 'empty' ? `<button class="dice" data-reroll="${k}" aria-label="${esc(t('reroll'))}">🎲</button>` : ''}</div>`).join('')}</div>
     <div class="sec">${esc(t('tplMine'))}</div>
     <div class="cards">${tplList().map(p => `<div class="card" data-tpl="${p.id}"><img src="${p.img}" alt=""><b>${esc(p.name)}</b><small>${p.n} ${t('n')}</small><button class="dice" data-tdel="${p.id}" aria-label="delete">🗑</button></div>`).join('')}
-      <button class="card add" data-add="schem">＋ .schem / .litematic</button><button class="card add" data-add="scene">＋ ${esc(t('tplFromScene'))}</button></div></div>`;
+      <button class="card add" data-add="schem">＋ .schem / .litematic</button><button class="card add" data-add="scene">＋ ${esc(t('tplFromScene'))}</button><button class="card add" data-add="map">＋ ${esc(t('tplMap'))}</button></div></div>`;
   tplEl.hidden = false;
   const cards = [...tplEl.querySelectorAll<HTMLElement>('[data-kind]')]; let i = 0;
   const step = () => { const c = cards[i++]; if (!c || tplEl.hidden) return; drawPrev(c); setTimeout(step, 0); }; step(); // превью по одному — окно не подвисает
 }
 export function drawPrev(card: HTMLElement) { const k = card.dataset.kind as any; card.querySelector('canvas').replaceWith(preview(k, tplSize, seedOf(k), 96)); }
 tplEl.onclick = async e => {
-  const el = e.target as HTMLElement, c = el.closest<HTMLElement>('[data-size],[data-reroll],[data-tdel],[data-kind],[data-tpl],[data-add],[data-x]');
+  const el = e.target as HTMLElement, c = el.closest<HTMLElement>('[data-size],[data-reroll],[data-tdel],[data-kind],[data-tpl],[data-add],[data-x],[data-msize],[data-mapgo]');
   if (el === tplEl || c?.hasAttribute('data-x')) { tplEl.hidden = true; return; }
   if (!c) return;
   if (c.dataset.size) { tplSize = +c.dataset.size; store.set('mfb-tsize', String(tplSize)); return showTpl(); }
   if (c.dataset.reroll) { tplSeeds.set(c.dataset.reroll, Math.floor(Math.random() * 1e9)); return drawPrev(c.closest<HTMLElement>('[data-kind]')); }
   if (c.dataset.tdel) { const p = tplList().find(x => x.id === c.dataset.tdel); if (p && confirm(t('tplDelQ').replace('%', p.name))) { tplSave(tplList().filter(x => x.id !== p.id)); dataBox.then(b => b?.delete(tkey(p.id))); showTpl(); } return; }
   if (c.dataset.add === 'schem') return $<HTMLInputElement>('tplFile').click();
+  if (c.dataset.add === 'map') return $<HTMLInputElement>('mapFile').click();
+  if (c.dataset.msize) { map.size = +c.dataset.msize; return showMap(); }
+  if (c.hasAttribute('data-mapgo')) return mapGo();
   if (c.dataset.add === 'scene') {
     if (!world.size) return; const name = prompt(t('tplName'), proj?.name || t('untitled'))?.trim(); if (!name) return;
     await saveTpl(name, world.dump(), world.size); return showTpl();
@@ -101,4 +105,45 @@ export async function newWorld(get: () => Promise<any>, label: string, after?: (
   ready = true; stage('genReady');
   if (!runner.played || runner.dead) return genFinish?.();
   $('genReady').hidden = false;
+}
+
+// ─── МИР MINECRAFT ───────────────────────────────────────────────────────
+// .zip с папкой мира (или файлы region/*.mca + level.dat) → участок вокруг точки появления (или своих X/Z)
+const map = { files: [] as File[], name: '', regions: [] as number[][], x: 0, y: 48, z: 0, size: 128 };
+$<HTMLInputElement>('mapFile').onchange = async e => {
+  const files = [...(e.target as HTMLInputElement).files]; (e.target as HTMLInputElement).value = ''; if (!files.length) return;
+  try {
+    const src = await openWorld(files); if (!src.regions.size) return toast(t('mapNone'));
+    const info = await worldInfo(src);
+    Object.assign(map, { files, name: info.name || files[0].name.replace(/\.zip$/i, ''), regions: [...src.regions.keys()].map(k => k.split(',').map(Number)), x: Math.round(info.x), z: Math.round(info.z), y: Math.round(info.y) - 16 });
+    showMap();
+  } catch (err) { console.error(err); toast(t('bad')); }
+};
+function showMap() {
+  const rx = map.regions.map(r => r[0]), rz = map.regions.map(r => r[1]), span = (a: number[]) => `${Math.min(...a) * 512}…${Math.max(...a) * 512 + 511}`;
+  tplEl.innerHTML = `<div id="tplBox"><div class="ph"><b>${esc(map.name)}</b><button data-x aria-label="close">✕</button></div>
+    <p class="hint">${esc(t('mapRegions').replace('%n', String(map.regions.length)).replace('%x', span(rx)).replace('%z', span(rz)))}</p>
+    <div class="mapf"><label>X<input id="mapX" type="number" value="${map.x}"></label><label>Z<input id="mapZ" type="number" value="${map.z}"></label><label>${esc(t('mapY'))}<input id="mapY" type="number" value="${map.y}"></label></div>
+    <div class="sizes s3">${[64, 128, 256].map(n => `<button data-msize="${n}"${n === map.size ? ' class="on"' : ''}>${n}×${n}</button>`).join('')}</div>
+    <p class="hint">${esc(t('mapHint'))}</p><button class="go" data-mapgo>${esc(t('mapLoad'))}</button></div>`;
+  tplEl.hidden = false;
+}
+function mapGo() {
+  map.x = +($<HTMLInputElement>('mapX').value) || 0; map.z = +($<HTMLInputElement>('mapZ').value) || 0; map.y = Math.round(+($<HTMLInputElement>('mapY').value) || 0);
+  if (world.size && !confirm(t('sure'))) return;
+  const h = map.size / 2, area: Area = { x0: map.x - h, z0: map.z - h, x1: map.x + h - 1, z1: map.z + h - 1, y0: map.y };
+  newWorld(() => mapAsync(map.files, area), `${map.name} · ${map.size}×${map.size}`);
+}
+// в отдельном потоке; состояния блоков — в каноническом виде (свойства по порядку, недостающие — по умолчанию)
+function mapAsync(files: File[], area: Area): Promise<Dump> {
+  const fin = (d: Dump) => { d.pal = d.pal.map(s => { if (!s) return ''; const p = mc.parse(s); return mc.BLOCKS[p.name] ? mc.str(p.name, p.props) : ''; }); if (!d.c.length) toast(t('mapEmpty')); return d; };
+  const here = () => openWorld(files).then(src => loadArea(src, area)).then(w => fin(w.dump()), err => { console.error(err); toast(t('bad')); return { pal: [''], c: [] } as Dump; });
+  return new Promise(ok => {
+    try {
+      const w = new Worker(new URL('../engine/mapWorker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = e => { w.terminate(); if (e.data.dump) ok(fin(e.data.dump)); else { console.error(e.data.error); here().then(ok); } };
+      w.onerror = () => { w.terminate(); here().then(ok); };
+      w.postMessage({ files, area });
+    } catch { here().then(ok); }
+  });
 }

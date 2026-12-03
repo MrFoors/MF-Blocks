@@ -1,0 +1,91 @@
+// Мир Minecraft (Java): файлы регионов .mca → блоки выбранного участка. Без DOM — работает и в потоке (mapWorker.ts).
+// Форматы чанков: 1.18+ (sections/block_states), 1.13–1.17 (Level.Sections/Palette), до 1.13 (номера блоков).
+import * as fflate from 'three/addons/libs/fflate.module.js'; // распаковка zlib/gzip — уже есть в three
+import { AIR, legacyName, readNBT, stateOf } from './nbt.ts';
+import { unzip } from './zip.ts';
+import { World } from './world.ts';
+const { unzlibSync, gunzipSync } = fflate as any;
+
+const buf = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
+// чанк (lx, lz — 0…31 внутри региона) → разобранный NBT или null, если его нет
+export function readChunk(region: Uint8Array, lx: number, lz: number) {
+  const i = 4 * (lx + lz * 32), off = (region[i] << 16 | region[i + 1] << 8 | region[i + 2]) * 4096;
+  if (!off || off + 5 > region.length) return null;
+  const len = new DataView(region.buffer, region.byteOffset).getUint32(off), type = region[off + 4], data = region.subarray(off + 5, off + 4 + len);
+  const raw = type === 1 ? gunzipSync(data) : type === 2 ? unzlibSync(data) : type === 3 ? data : null;
+  if (!raw) throw new Error('chunk compression ' + type); // 4 — LZ4, бывает только по особой настройке сервера
+  return readNBT(buf(raw)) as any;
+}
+export type Area = { x0: number, z0: number, x1: number, z1: number, y0: number }; // мировые координаты, включительно; y0 — нижняя граница
+// блоки чанка в мир редактора: (x - x0, y - y0, z - z0)
+export function chunkInto(w: World, root: any, a: Area) {
+  const dv = root.DataVersion ?? 0, lvl = root.Level ?? root, secs = root.sections ?? lvl.Sections ?? [];
+  const cx = (root.xPos ?? lvl.xPos) * 16, cz = (root.zPos ?? lvl.zPos) * 16;
+  for (const sec of secs) {
+    const base = sec.Y * 16; if (base + 15 < a.y0) continue;
+    const put = (i: number, id: number) => {
+      const x = cx + (i & 15), z = cz + (i >> 4 & 15), y = base + (i >> 8);
+      if (id && y >= a.y0 && x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) w.setId(x - a.x0, y - a.y0, z - a.z0, id);
+    };
+    if (sec.Blocks instanceof Uint8Array) { // до 1.13: номер блока + 4 бита «данных»
+      for (let i = 0; i < 4096; i++) { const n = legacyName(sec.Blocks[i], sec.Data ? sec.Data[i >> 1] >> ((i & 1) * 4) & 15 : 0); if (n) put(i, w.id(n)); }
+      continue;
+    }
+    const pal = sec.block_states?.palette ?? sec.Palette, data = sec.block_states?.data ?? sec.BlockStates;
+    if (!pal) continue;
+    const ids = pal.map((e: any) => { const s = stateOf(e); return AIR.test(s) ? 0 : w.id(s); });
+    if (!data?.length) { if (ids[0]) for (let i = 0; i < 4096; i++) put(i, ids[0]); continue; } // весь отрезок — один блок
+    const bits = Math.max(4, Math.ceil(Math.log2(pal.length))), mask = (1 << bits) - 1, per = Math.floor(64 / bits);
+    const wd = new Uint32Array(data.length * 2); // long → два 32-битных слова, младшее первым
+    data.forEach((v: bigint, j: number) => { wd[j * 2] = Number(BigInt.asUintN(32, v)); wd[j * 2 + 1] = Number(BigInt.asUintN(32, v >> 32n)); });
+    const span = !root.sections && dv < 2529; // до 1.16 числа шли сплошным потоком через границы long
+    for (let i = 0; i < 4096; i++) {
+      let v: number;
+      if (span) { v = 0; for (let b = 0, bit = i * bits; b < bits; b++, bit++) v |= ((wd[bit >>> 5] >>> (bit & 31)) & 1) << b; }
+      else {
+        const li = Math.floor(i / per) * 2, off = (i % per) * bits, lo = wd[li], hi = wd[li + 1];
+        v = (off + bits <= 32 ? lo >>> off : off >= 32 ? hi >>> (off - 32) : (lo >>> off) | (hi << (32 - off))) & mask;
+      }
+      put(i, ids[v]);
+    }
+  }
+}
+
+// ─── ФАЙЛЫ МИРА ──────────────────────────────────────────────────────────
+// .zip с папкой мира или отдельные .mca → регионы обычного мира (не Нижний и не Энд) + level.dat
+export type Src = { regions: Map<string, () => Promise<Uint8Array>>, level: (() => Promise<Uint8Array>) | null };
+const REG = /(^|\/)region\/r\.(-?\d+)\.(-?\d+)\.mca$/i, OTHER = /DIM-?1\/|dimensions\//i;
+export async function openWorld(files: File[]): Promise<Src> {
+  const regions = new Map<string, () => Promise<Uint8Array>>(); let level = null;
+  for (const f of files) {
+    if (/\.mca$/i.test(f.name)) { const m = /r\.(-?\d+)\.(-?\d+)\.mca$/i.exec(f.name); if (m) regions.set(m[1] + ',' + m[2], async () => new Uint8Array(await f.arrayBuffer())); continue; }
+    if (/level\.dat$/i.test(f.name)) { level = async () => new Uint8Array(await f.arrayBuffer()); continue; }
+    for (const [n, get] of await unzip(f)) {
+      const m = REG.exec(n); if (m && !OTHER.test(n)) regions.set(m[2] + ',' + m[3], async () => new Uint8Array(await (await get()).arrayBuffer()));
+      if (/(^|\/)level\.dat$/i.test(n) && !level) level = async () => new Uint8Array(await (await get()).arrayBuffer());
+    }
+  }
+  return { regions, level };
+}
+// название и точка появления из level.dat (сжат gzip)
+export async function worldInfo(src: Src) {
+  const out = { name: '', x: 0, y: 64, z: 0 };
+  try {
+    const raw = await src.level?.(); if (!raw) return out;
+    const d = (readNBT(buf(raw[0] === 0x1f ? gunzipSync(raw) : raw)) as any).Data || {}, sp = d.spawn; // 1.21.5+: spawn { pos: [x,y,z] }
+    out.name = d.LevelName || ''; const p = sp?.pos || [d.SpawnX, d.SpawnY, d.SpawnZ];
+    if (p[0] != null) { out.x = p[0]; out.y = p[1] ?? 64; out.z = p[2]; }
+  } catch {}
+  return out;
+}
+// участок мира → World редактора
+export async function loadArea(src: Src, a: Area) {
+  const w = new World(), cache = new Map<string, Uint8Array | null>();
+  for (let cx = Math.floor(a.x0 / 16); cx <= Math.floor(a.x1 / 16); cx++) for (let cz = Math.floor(a.z0 / 16); cz <= Math.floor(a.z1 / 16); cz++) {
+    const rk = Math.floor(cx / 32) + ',' + Math.floor(cz / 32);
+    if (!cache.has(rk)) cache.set(rk, src.regions.has(rk) ? await src.regions.get(rk)() : null);
+    const r = cache.get(rk); if (!r) continue;
+    const root = readChunk(r, ((cx % 32) + 32) % 32, ((cz % 32) + 32) % 32); if (root) chunkInto(w, root, a);
+  }
+  return w;
+}
