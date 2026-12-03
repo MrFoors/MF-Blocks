@@ -1,6 +1,7 @@
 // Ресурсы Minecraft (misode/mcmeta через raw.githubusercontent) → геометрия three.js.
 // Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
 import * as THREE from 'three';
+import { cutoutMips } from './mips.ts';
 
 export const VERSIONS = ['26.3', '1.21.11'];
 const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
@@ -141,6 +142,7 @@ export function texture(path) {
       // как в игре: вблизи — чёткие пиксели, вдали — мип-карты (без ряби), анизотропия — ровно под углом
       t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
       t.userData.alpha = mid > px.length / 64 ? 2 : cut ? 1 : 0; // 2 полупрозрачная, 1 вырезанная
+      if (t.userData.alpha === 1) { t.mipmaps = cutoutMips(data, w, h) as any; t.generateMipmaps = false; } // трава и цветы вдали не мерцают (mips.ts)
       ok(t);
     };
     cfetch(BASE + 'textures/' + path + '.png').then(r => r.ok ? r.blob() : null).then(b => b && createImageBitmap(b)).then(img => {
