@@ -6,6 +6,7 @@ import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark } from './scene.ts';
 import { K, P, choose, edit, redo, undo, world } from './edit.ts';
 import { dirty } from './chunks.ts';
+import { disk, path, riverDepth } from '../engine/brush.ts';
 import { menu, setTool, toast, ui, used } from '../ui/tools.ts';
 import { closeInv, inv, openInv } from '../ui/inventory.ts';
 import { rulerLine, showRuler } from '../ui/ruler.ts';
@@ -51,11 +52,14 @@ export function pickBlock(k) { // как средняя кнопка мыши: �
   let n = mc.parse(world.get(k)).name; if (!mc.PALETTE.includes(n)) n = n.replace('wall_', '');
   choose(n);
 }
+export function imgAt(e) { // картинка-образец под пальцем, если она ближе блока
+  aim(e); const hi = ray.intersectObjects(imgMeshes(), false)[0], hb = cast(e); aim(e);
+  return hi && (!hb || hi.distance < hb.dist) ? hi.object as THREE.Mesh : null;
+}
 export function act(e, tl) {
   if (holo) return; // пока висит голограмма — тапы не ставят блоки
   if (tl === 'select' || imgEdit) { // картинки выбираются только «Выделить» (или пока одну правим) — строить сквозь них не мешают
-    aim(e); const hi = ray.intersectObjects(imgMeshes(), false)[0], hb = cast(e); aim(e);
-    if (hi && (!hb || hi.distance < hb.dist)) return editImg(hi.object as THREE.Mesh);
+    const im = imgAt(e); if (im) return editImg(im);
     if (imgEdit) return;
   }
   if (!st.cur && /place|line|box|paint/.test(tl)) return;
@@ -120,45 +124,70 @@ export function cube(a, b) {
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) out.push([x,y,z]);
   return out;
 }
-// кисть: ведёшь пальцем — блоки ставятся по слою, где начал
+// кисть: ведёшь пальцем — отпечатки по слою, где начал; формы и свои кисти — engine/brush.ts, настройки — ui/settings.ts
 export let stroke = null;
 export const plane = new THREE.Plane(), hitP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+function put(k, v) { // правка прямо в мире; в историю — одним шагом в endStroke
+  if (!stroke.orig.has(k)) stroke.orig.set(k, world.get(k) ?? null);
+  v ? world.set(k, v) : world.delete(k);
+}
+function stamp(cx, cz) {
+  const b = stroke.b, y0 = stroke.y;
+  for (const [x, z, d] of disk(cx, cz, b.size)) {
+    if (b.shape === 'river') { // река по рельефу: поверхность столбика ищется один раз — наложение отпечатков не копает глубже
+      const ck = x + ',' + z;
+      if (!stroke.top.has(ck)) { let t = null; for (let y = y0 + 4; y >= Math.max(0, y0 - 4) && t === null; y--) if (mc.READY.get(world.get(K(x, y, z)) ?? '')?.full) t = y; stroke.top.set(ck, t); }
+      const top = stroke.top.get(ck); if (top === null) continue;
+      for (let y = top + 1; y <= top + 2; y++) if (world.has(K(x, y, z)) && !mc.READY.get(world.get(K(x, y, z)))?.full) put(K(x, y, z), null); // трава и цветы над руслом
+      const dep = riverDepth(b, d); // верхний слой — пусто (берег-ступенька), ниже — вода; к берегу мельче
+      for (let i = 0; i < dep && top - i >= 0; i++) { const k = K(x, top - i, z); if (i === 0) { if (world.has(k)) put(k, null); } else if (world.get(k) !== stroke.water) put(k, stroke.water); }
+      continue;
+    }
+    for (let y = y0; y < y0 + b.height; y++) { const k = K(x, y, z); if (y >= 0 && world.has(k) === stroke.rep) put(k, stroke.s); }
+  }
+}
 export function brushAt(e) {
-  if (stroke.rep) { // кисть + замена: меняем блоки под пальцем
+  const b = stroke.b;
+  if (stroke.rep && b.shape === 'line' && b.size === 1) { // замена тонкой кистью — по поверхности под пальцем (и по стенам)
     const h = cast(e); if (!h?.key) return;
     stroke.s ||= mc.place(st.cur, ctx(h))[0][3];
-    if (!stroke.orig.has(h.key)) { stroke.orig.set(h.key, world.get(h.key)); world.set(h.key, stroke.s); dirty(); }
-    return;
+    put(h.key, stroke.s); dirty(); return;
   }
-  let c;
-  if (!stroke.s) {
+  if (!stroke.path) {
     const h = cast(e); if (!h) return;
-    c = target(h); if (c.y < 0) return;
-    stroke.y = c.y; stroke.s = mc.place(st.cur, ctx(h))[0][3];
+    if (b.shape === 'river' && !h.key) return; // река — только по блокам
+    const c = b.shape === 'river' || stroke.rep ? h.pos : target(h); if (c.y < 0) return; // река и замена — в самих блоках, остальное — поверх
+    stroke.y = c.y; stroke.s = mc.place(st.cur, ctx(h))[0][3]; stroke.water = mc.defaultState('water'); stroke.path = path(b);
+    for (const [x, z] of stroke.path(c.x, c.z)) stamp(x, z);
   } else {
-    aim(e); plane.set(UP, -stroke.y);
+    aim(e); plane.set(UP, -(stroke.y + (b.shape === 'river' || stroke.rep ? .5 : -.5))); // палец — по верху слоя, где начал
     if (!ray.ray.intersectPlane(plane, hitP)) return;
-    c = new THREE.Vector3(Math.round(hitP.x), stroke.y, Math.round(hitP.z));
+    for (const [x, z] of stroke.path(hitP.x, hitP.z)) stamp(x, z);
   }
-  for (const [x,y,z] of stroke.last ? line(stroke.last, c) : [[c.x,c.y,c.z]]) {
-    const k = K(x,y,z); if (!world.has(k)) { world.set(k, stroke.s); stroke.cells.push([k, stroke.s]); }
-  }
-  stroke.last = c; dirty();
+  dirty();
 }
 export function endStroke() { // одним шагом в историю
-  if (stroke.rep) { const o = stroke.orig, s0 = stroke.s; stroke = null; for (const [k, v] of o) world.set(k, v); if (o.size) { edit([...o.keys()].map(k => [k, s0])); used(st.cur); } else dirty(); return; }
-  const cells = stroke.cells; stroke = null;
-  for (const [k] of cells) world.delete(k);
-  if (cells.length) { edit(cells); used(st.cur); } else dirty();
+  const o = stroke.orig, list = [...o.keys()].map(k => [k, world.get(k) ?? null]).filter(([k, v]) => v !== o.get(k));
+  stroke = null; controls.enabled = true;
+  for (const [k, v] of o) v ? world.set(k, v) : world.delete(k);
+  if (list.length) { edit(list); used(st.cur); } else dirty();
 }
+// на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
+export let brushT = null;
+const startStroke = e => { brushT = null; if (!st.cur && st.brush.shape !== 'river') return; stroke = { b: st.brush, rep: st.rep, orig: new Map(), top: new Map() }; controls.enabled = false; brushAt(e); };
 
 canvas.addEventListener('pointerdown', e => {
   if (e.isPrimary) st.down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (st.down) st.down.n++;
+  clearTimeout(brushT); if (!e.isPrimary) brushT = null;
   if (stroke && !e.isPrimary) endStroke();
-  else if (e.isPrimary && st.tool === 'brush' && e.button === 0 && st.cur) { stroke = { cells:[], rep: st.rep, orig:new Map() }; brushAt(e); }
+  else if (e.isPrimary && st.tool === 'brush' && e.button === 0) {
+    if (e.pointerType === 'mouse') startStroke(e); // мышью камера крутится колёсиком — ждать незачем
+    else { brushT = setTimeout(startStroke, 180, e); }
+  }
 });
-canvas.addEventListener('pointercancel', e => { if (stroke && e.isPrimary) endStroke(); });
+canvas.addEventListener('pointercancel', e => { clearTimeout(brushT); brushT = null; if (stroke && e.isPrimary) endStroke(); });
 canvas.addEventListener('pointerup', e => {
+  if (brushT && e.isPrimary) { clearTimeout(brushT); if (st.down?.n === 1 && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) <= 8) { startStroke(e); if (stroke) endStroke(); } brushT = null; st.down = null; return; } // короткий тап кистью — один отпечаток
   if (stroke && e.isPrimary) { endStroke(); st.down = null; return; }
   if (!e.isPrimary || !st.down) return;
   const d = st.down; st.down = null;
@@ -167,6 +196,7 @@ canvas.addEventListener('pointerup', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
+  if (brushT && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 8) { clearTimeout(brushT); brushT = null; } // повёл сразу — это камера
   if (stroke && e.isPrimary) return brushAt(e);
   if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = false; return; }
   const h = cast(e); ghost.visible = !!h;
