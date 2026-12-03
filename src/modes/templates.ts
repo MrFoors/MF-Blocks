@@ -33,7 +33,7 @@ export function showTpl() {
     <div class="cards">${KINDS.map(k => `<div class="card" data-kind="${k}"><canvas></canvas><b>${esc(t('k_' + k))}</b>${k !== 'empty' ? `<button class="dice" data-reroll="${k}" aria-label="${esc(t('reroll'))}">🎲</button>` : ''}</div>`).join('')}</div>
     <div class="sec">${esc(t('tplMine'))}</div>
     <div class="cards">${tplList().map(p => `<div class="card" data-tpl="${p.id}"><img src="${p.img}" alt=""><b>${esc(p.name)}</b><small>${p.n} ${t('n')}</small><button class="dice" data-tdel="${p.id}" aria-label="delete">🗑</button></div>`).join('')}
-      <button class="card add" data-add="schem">＋ .schem / .litematic</button><button class="card add" data-add="scene">＋ ${esc(t('tplFromScene'))}</button><button class="card add" data-add="map">＋ ${esc(t('tplMap'))}</button></div></div>`;
+      <button class="card add" data-add="schem">＋ .schem / .litematic</button><button class="card add" data-add="scene">＋ ${esc(t('tplFromScene'))}</button><button class="card add" data-add="map">＋ ${esc(t('tplMap'))} (.zip)</button><button class="card add" data-add="mapdir">＋ ${esc(t('tplMapDir'))}</button></div></div>`;
   tplEl.hidden = false;
   const cards = [...tplEl.querySelectorAll<HTMLElement>('[data-kind]')]; let i = 0;
   const step = () => { const c = cards[i++]; if (!c || tplEl.hidden) return; drawPrev(c); setTimeout(step, 0); }; step(); // превью по одному — окно не подвисает
@@ -48,6 +48,7 @@ tplEl.onclick = async e => {
   if (c.dataset.tdel) { const p = tplList().find(x => x.id === c.dataset.tdel); if (p && confirm(t('tplDelQ').replace('%', p.name))) { tplSave(tplList().filter(x => x.id !== p.id)); dataBox.then(b => b?.delete(tkey(p.id))); showTpl(); } return; }
   if (c.dataset.add === 'schem') return $<HTMLInputElement>('tplFile').click();
   if (c.dataset.add === 'map') return $<HTMLInputElement>('mapFile').click();
+  if (c.dataset.add === 'mapdir') return $<HTMLInputElement>('mapDir').click();
   if (c.dataset.msize) { map.size = +c.dataset.msize; return showMap(); }
   if (c.hasAttribute('data-mapgo')) return mapGo();
   if (c.dataset.add === 'scene') {
@@ -110,12 +111,12 @@ export async function newWorld(get: () => Promise<any>, label: string, after?: (
 // ─── МИР MINECRAFT ───────────────────────────────────────────────────────
 // .zip с папкой мира (или файлы region/*.mca + level.dat) → участок вокруг точки появления (или своих X/Z)
 const map = { files: [] as File[], name: '', regions: [] as number[][], x: 0, y: 48, z: 0, size: 128 };
-$<HTMLInputElement>('mapFile').onchange = async e => {
+$<HTMLInputElement>('mapDir').onchange = $<HTMLInputElement>('mapFile').onchange = async e => { // .zip / .mca или вся папка мира
   const files = [...(e.target as HTMLInputElement).files]; (e.target as HTMLInputElement).value = ''; if (!files.length) return;
   try {
     const src = await openWorld(files); if (!src.regions.size) return toast(t('mapNone'));
     const info = await worldInfo(src);
-    Object.assign(map, { files, name: info.name || files[0].name.replace(/\.zip$/i, ''), regions: [...src.regions.keys()].map(k => k.split(',').map(Number)), x: Math.round(info.x), z: Math.round(info.z), y: Math.round(info.y) - 16 });
+    Object.assign(map, { files, name: info.name || ((files[0] as any).webkitRelativePath || files[0].name).split('/')[0].replace(/\.zip$/i, ''), regions: [...src.regions.keys()].map(k => k.split(',').map(Number)), x: Math.round(info.x), z: Math.round(info.z), y: Math.round(info.y) - 16 });
     showMap();
   } catch (err) { console.error(err); toast(t('bad')); }
 };

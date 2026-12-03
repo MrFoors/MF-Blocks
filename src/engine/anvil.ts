@@ -52,14 +52,20 @@ export function chunkInto(w: World, root: any, a: Area) {
 }
 
 // ─── ФАЙЛЫ МИРА ──────────────────────────────────────────────────────────
-// .zip с папкой мира или отдельные .mca → регионы обычного мира (не Нижний и не Энд) + level.dat
+// .zip с папкой мира, вся папка мира (файлы с путями) или отдельные .mca → регионы обычного мира + level.dat.
+// По пути отсекаем Нижний мир и Энд (DIM-1, DIM1) и папки entities/ и poi/ — там файлы с теми же именами r.x.z.mca
 export type Src = { regions: Map<string, () => Promise<Uint8Array>>, level: (() => Promise<Uint8Array>) | null };
 const REG = /(^|\/)region\/r\.(-?\d+)\.(-?\d+)\.mca$/i, OTHER = /DIM-?1\/|dimensions\//i;
 export async function openWorld(files: File[]): Promise<Src> {
-  const regions = new Map<string, () => Promise<Uint8Array>>(); let level = null;
+  const regions = new Map<string, () => Promise<Uint8Array>>(); let level = null, lvlDepth = 99;
   for (const f of files) {
-    if (/\.mca$/i.test(f.name)) { const m = /r\.(-?\d+)\.(-?\d+)\.mca$/i.exec(f.name); if (m) regions.set(m[1] + ',' + m[2], async () => new Uint8Array(await f.arrayBuffer())); continue; }
-    if (/level\.dat$/i.test(f.name)) { level = async () => new Uint8Array(await f.arrayBuffer()); continue; }
+    const path = (f as any).webkitRelativePath || f.name; // из папки — с путём «Мир/region/r.0.0.mca»
+    if (/\.mca$/i.test(path)) {
+      const m = path.includes('/') ? (OTHER.test(path) ? null : REG.exec(path)) : /r\.(-?\d+)\.(-?\d+)\.mca$/i.exec(path), [x, z] = m ? m.slice(-2) : [];
+      if (m) regions.set(x + ',' + z, async () => new Uint8Array(await f.arrayBuffer())); continue;
+    }
+    if (/(^|\/)level\.dat$/i.test(path)) { if (!level || path.split('/').length < lvlDepth) { lvlDepth = path.split('/').length; level = async () => new Uint8Array(await f.arrayBuffer()); } continue; } // самый верхний — корень мира
+    if (!/\.zip$/i.test(path)) continue; // остальные файлы папки мира не нужны
     for (const [n, get] of await unzip(f)) {
       const m = REG.exec(n); if (m && !OTHER.test(n)) regions.set(m[2] + ',' + m[3], async () => new Uint8Array(await (await get()).arrayBuffer()));
       if (/(^|\/)level\.dat$/i.test(n) && !level) level = async () => new Uint8Array(await (await get()).arrayBuffer());

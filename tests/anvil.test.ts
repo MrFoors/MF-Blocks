@@ -35,3 +35,11 @@ const nbt = deflateSync(writeNBT('', n18)), region = new Uint8Array(8192 + Math.
 const i = 4 * (1 + 0 * 32); region[i + 2] = 2; region[i + 3] = 1; new DataView(region.buffer).setUint32(8192, nbt.length + 1); region[8196] = 2; region.set(nbt, 8197);
 assert.strictEqual(readChunk(region, 1, 0).xPos, 1); assert.strictEqual(readChunk(region, 0, 0), null);
 console.log('anvil ok');
+// вся папка мира: берём только World/region, а не Нижний мир (DIM-1) и не entities/ с теми же именами; level.dat — корневой
+{ const { openWorld } = await import('../src/engine/anvil.ts');
+  const f = (path: string, body: string) => { const x = new File([body], path.split('/').pop()); Object.defineProperty(x, 'webkitRelativePath', { value: path }); return x; };
+  const src = await openWorld([f('World/DIM-1/region/r.0.0.mca', 'nether'), f('World/entities/r.0.0.mca', 'mobs'), f('World/region/r.0.0.mca', 'overworld'), f('World/region/r.-1.2.mca', 'b'), f('World/datapacks/p/level.dat', 'no'), f('World/level.dat', 'yes'), f('World/playerdata/x.dat', '')]);
+  assert.deepStrictEqual([...src.regions.keys()].sort(), ['-1,2', '0,0']);
+  assert.strictEqual(new TextDecoder().decode(await src.regions.get('0,0')()), 'overworld');
+  assert.strictEqual(new TextDecoder().decode(await src.level()), 'yes'); }
+console.log('folder ok');
