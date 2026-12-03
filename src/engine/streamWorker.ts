@@ -5,7 +5,7 @@ let src: Src | null = null, ready: Promise<unknown> = Promise.resolve(); const c
 onmessage = async (e: MessageEvent) => {
   const m = e.data;
   // файлы мира открываются не мгновенно (большая папка, .zip) — запросы кусков ждут, а не падают, пока мира ещё нет
-  if (m.type === 'open') { cache.clear(); ready = openWorld(m.files).then(s => { src = s; postMessage({ type: 'open', regs: [...s.regions.keys()] }); }); return; }
+  if (m.type === 'open') { cache.clear(); ready = openWorld(m.files, m.paths).then(s => { src = s; postMessage({ type: 'open', regs: [...s.regions.keys()] }); }); return; }
   try {
     await ready;
     const w = new World(), x0 = m.cx * CH, z0 = m.cz * CH;

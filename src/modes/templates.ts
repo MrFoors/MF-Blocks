@@ -3,7 +3,7 @@ import * as mc from '../engine/mc.ts';
 import { KINDS, generate, preview } from '../engine/terrain.ts';
 import { Runner } from '../ui/runner.ts';
 import { type Dump } from '../engine/world.ts';
-import { loadArea, openWorld, worldInfo, type Area } from '../engine/anvil.ts';
+import { loadArea, openWorld, pathsOf, worldInfo, type Area } from '../engine/anvil.ts';
 import { openStream } from './stream.ts';
 import { st, store } from '../app/state.ts';
 import { $, t } from '../app/text.ts';
@@ -148,7 +148,7 @@ function mapAsync(files: File[], area: Area): Promise<Dump> {
       const w = new Worker(new URL('../engine/mapWorker.ts', import.meta.url), { type: 'module' });
       w.onmessage = e => { w.terminate(); if (e.data.dump) ok(fin(e.data.dump)); else { console.error(e.data.error); here().then(ok); } };
       w.onerror = () => { w.terminate(); here().then(ok); };
-      w.postMessage({ files, area });
+      w.postMessage({ files, paths: pathsOf(files), area });
     } catch { here().then(ok); }
   });
 }

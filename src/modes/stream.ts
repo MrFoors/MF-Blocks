@@ -1,6 +1,7 @@
 import './templates.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../engine/mc.ts';
 import { CH, ckXZ, ck } from '../engine/world.ts';
+import { pathsOf } from '../engine/anvil.ts';
 import { st } from '../app/state.ts';
 import { t } from '../app/text.ts';
 import { cam, controls, gfx } from '../app/scene.ts';
@@ -44,7 +45,7 @@ export async function openStream(files: File[], name: string, y0: number, spawn:
     if (m.data) { world.putChunk(m.pal.map(norm), m.data); dirty(); }
   };
   worker.onerror = e => { console.error(e); toast(t('bad')); };
-  worker.postMessage({ type: 'open', files });
+  worker.postMessage({ type: 'open', files, paths: pathsOf(files) });
   if (!same) { controls.target.set(spawn[0], Math.max(0, spawn[1] - y0), spawn[2]); cam.position.copy(controls.target).add({ x: 24, y: 28, z: 24 } as any); controls.update(); }
   saveWorld(); toast(t('streamOn'));
 }

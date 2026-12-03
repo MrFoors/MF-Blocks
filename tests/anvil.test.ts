@@ -53,3 +53,14 @@ console.log('anvil ok');
   const src = await openWorld([f('saves/B/region/r.5.5.mca', 'b'), f('saves/A/level.dat', 'a'), f('saves/A/region/r.0.0.mca', 'a'), f('saves/B/level.dat', 'b')]);
   assert.deepStrictEqual([...src.regions.keys()], ['0,0']); }
 console.log('folder ok');
+
+// в поток File уходит без webkitRelativePath (структурное клонирование) — пути передаются отдельно
+{ const { openWorld, pathsOf } = await import('../src/engine/anvil.ts');
+  const f = (path: string, body: string) => { const x = new File([body], path.split('/').pop()); Object.defineProperty(x, 'webkitRelativePath', { value: path }); return x; };
+  const files = [f('W/DIM-1/region/r.0.0.mca', 'nether'), f('W/region/r.0.0.mca', 'overworld'), f('W/entities/r.0.0.mca', 'mobs'), f('W/level.dat', 'x')];
+  const cloned = structuredClone(files);
+  assert.equal(cloned[0].webkitRelativePath ?? '', '');
+  const src = await openWorld(cloned, pathsOf(files));
+  assert.deepEqual([...src.regions.keys()], ['0,0']);
+  assert.equal(new TextDecoder().decode(await src.regions.get('0,0')()), 'overworld');
+}
