@@ -35,7 +35,13 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #rulerL{position:fixed;transform:translate(-50%,-130%);background:#ffd54af2;color:#1a1400;font-weight:700;font-size:13px;padding:4px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;z-index:4;box-shadow:0 2px 8px #0008}
 #tools button{min-width:0;min-height:40px;padding:0;display:grid;place-items:center;background:transparent}#tools span{display:none}
 #tools button.on{background:var(--acc);color:#10140e}
-#selBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 44px);display:flex;gap:6px;z-index:7;max-width:calc(100% - 16px)}#selBar button{background:#23262d;box-shadow:0 2px 8px #0008;white-space:nowrap;padding:0 12px;font-size:14px}#selBar button.p{background:var(--acc);color:#10140e;font-weight:600}
+#selBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 44px);display:flex;gap:6px;z-index:7;max-width:calc(100% - 16px)}#selBar button{background:#23262d;box-shadow:0 2px 8px #0008;white-space:nowrap;padding:0 12px;font-size:14px}
+#selBar.img{gap:2px;padding:5px;background:#23262d;border-radius:22px;box-shadow:0 4px 14px #0008}
+#selBar.img button{display:grid;justify-items:center;align-content:center;gap:3px;width:auto;min-width:54px;height:56px;padding:0 5px;white-space:nowrap;border-radius:17px;background:transparent;box-shadow:none;font-size:10.5px;color:var(--dim);transition:background .2s,color .2s}
+#selBar.img button svg{width:22px;height:22px;color:#e8eaee}
+#selBar.img button.on{background:#ffffff1c;color:#e8eaee}#selBar.img button.on svg{color:var(--acc)}
+#selBar.img button.del svg{color:#ff8a7a}
+#selBar.img button.ok{background:var(--acc);color:#10140e}#selBar.img button.ok svg{color:#10140e}#selBar button.p{background:var(--acc);color:#10140e;font-weight:600}
 #curName{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 8px);max-width:calc(100% - 120px);transition:opacity .4s;background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #menu{position:fixed;right:8px;top:calc(50px + env(safe-area-inset-top));display:grid;gap:6px;padding:8px;background:var(--panel);border-radius:14px;z-index:5;max-height:calc(100vh - 58px - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #menu button{text-align:left}
@@ -135,6 +141,14 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 #jumpB svg{width:32px;height:32px}#jumpB.on{background:var(--acc);color:#10140e}
 #walkHelp{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
 @media (min-width:900px) and (pointer:fine){#jumpB{display:none}}
+/* окошко «Ссылка / Файлы» — растекается из кнопки «Картинка» (форму считает JS) */
+#imgPick{position:fixed;z-index:9;display:grid;gap:6px;padding:8px;min-width:190px;background:#23262d;border-radius:18px;visibility:hidden;pointer-events:none}
+#imgPick.open,#imgPick.closing{visibility:visible}#imgPick.open{pointer-events:auto}
+#imgPick button{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;border-radius:12px;background:#ffffff0f;font-size:15px;opacity:0;transform:translateY(6px) scale(.9);transition:opacity .1s,transform .1s}
+#imgPick button.p{background:var(--acc);color:#10140e;justify-content:center;font-weight:600}
+#imgPick.open button{opacity:1;transform:none;transition:opacity .22s .22s,transform .3s .22s cubic-bezier(.3,1.5,.5,1)}
+#imgPick svg{width:22px;height:22px;flex:none}
+#imgUrl{width:min(78vw,340px);min-height:46px;padding:0 12px;border-radius:12px;border:1px solid #ffffff26;background:#16181d;color:var(--fg);font:inherit;font-size:16px}
 [hidden]{display:none!important}
 #toast{position:fixed;left:50%;top:calc(100px + env(safe-area-inset-top));transform:translateX(-50%);background:#0b0c0f;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;transition:opacity .3s;z-index:20}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;text-align:center;background:var(--bg);z-index:30;padding:24px}
@@ -145,7 +159,7 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 <canvas id="c"></canvas>
 <header><b id="title">MF-Blocks</b><span id="cnt"></span><span class="sp"></span><button id="walkB" aria-label="walk"><svg viewBox="0 0 24 24"><path d="M2 8h13v9H2z"/><path d="M15 11l6-3v9l-6-3"/></svg></button><button id="cutB" aria-label="layer"></button>
 <button id="menuB" aria-label="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
-<div id="menu" hidden><button id="newB"></button><button id="saveB"></button><button id="projB"></button><button id="imgFileB"></button><button id="imgUrlB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="themeB"></button><button id="oriB"></button></div>
+<div id="menu" hidden><button id="newB"></button><button id="saveB"></button><button id="projB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="themeB"></button><button id="oriB"></button></div>
 <input type="file" id="file" accept=".schem" hidden>
 <input type="file" id="imgFile" accept="image/*" hidden>
 <div id="hint"></div>
@@ -155,6 +169,7 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 <footer><div id="bar"><div id="hudW"><div id="hud"></div></div><button id="more" aria-label="inventory"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button></div></footer>
 <div id="tools"></div>
 <div id="proj" hidden></div>
+<div id="imgPick"></div>
 <div id="walkUI" hidden><div id="cross"></div><button id="walkX" aria-label="exit"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="stick" hidden><div id="knob"></div></div><button id="jumpB" aria-label="jump"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button><div id="walkHelp"></div></div>
 <div id="inv" hidden><div id="invBox"></div></div>
 <img id="drag" hidden alt="">
