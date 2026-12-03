@@ -30,7 +30,8 @@ renderer.setPixelRatio(pr); // полная чёткость экрана, бе�
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
 type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean };
 const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
 // ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
 const cam = new THREE.PerspectiveCamera(55, 1, .15, 2000); cam.position.set(9, 8, 12);
@@ -147,9 +148,13 @@ function edit(list: any[], raw?) { // raw — без пересчёта соед
 let queued = false, allDirty = true, maxY = 0, shadowsOn = true, tris = 0;
 // тень — это вся сцена ещё раз (и расчёт тени на каждой точке): «Авто» — только у небольших построек
 function applyShadows() {
-  const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && tris < 200000);
-  sun.castShadow = on; // без тени у солнца шейдеры вообще не считают тень
-  shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = on && !(m.material as THREE.Material).transparent;
+  const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && tris < 600000);
+  sun.castShadow = on; shadowFloor.visible = on; // без тени у солнца шейдеры вообще не считают тень
+  shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
+  renderer.shadowMap.needsUpdate = true;
+}
+// трава и цветы тень не бросают: от них только рябь, а это тысячи вырезанных картинок в карте тени
+function casts(m: THREE.Mesh) { return shadowsOn && !(m.material as THREE.Material).transparent && !m.userData.deco;
 }
 const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
 const M4 = new THREE.Matrix4();
@@ -214,12 +219,12 @@ function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
     for (let q = 0, v = 0; v < n; v += 4) { idx[q++] = v; idx[q++] = v + 3; idx[q++] = v + 2; idx[q++] = v; idx[q++] = v + 2; idx[q++] = v + 1; }
     geo.setAttribute('position', new THREE.BufferAttribute(g.p.slice(0, n * 3), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.n.slice(0, n * 3), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(g.u.slice(0, n * 2), 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = shadowsOn && !(mat as THREE.Material).transparent; scene.add(m); list.push(m);
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = casts(m); scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of T[id]?.parts || []) {
     const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = !T[id].boxes?.length; // трава, цветы, факелы
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
-    m.computeBoundingSphere(); m.castShadow = shadowsOn && !part.mat.transparent; m.receiveShadow = true;
+    m.computeBoundingSphere(); m.castShadow = casts(m); m.receiveShadow = true;
     scene.add(m); list.push(m);
   }
   chunkMeshes.set(k, list);
