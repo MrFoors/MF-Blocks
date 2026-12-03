@@ -156,6 +156,7 @@ function material(t, tint) {
   if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({
     map: t, color: tint, side: t.userData.alpha ? THREE.DoubleSide : THREE.FrontSide,
     transparent: t.userData.alpha === 2, depthWrite: t.userData.alpha !== 2, alphaTest: t.userData.alpha === 1 ? .5 : 0,
+    polygonOffset: t.userData.alpha === 1, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // накладка (трава сбоку) лежит прямо на грани — без сдвига они мерцают, споря за глубину
   }));
   return mats.get(k);
 }
@@ -235,7 +236,7 @@ const fake = (tx, from, to, tintindex?) => ({ textures: { all: tx }, elements: [
 // сквозь это ходят (как в игре): растения, факелы, таблички, кнопки, рельсы, жидкости…
 const NO_COLLIDE = /(^|_)(torch|sapling|flower|tulip|orchid|allium|bluet|daisy|poppy|dandelion|cornflower|lily_of_the_valley|grass|fern|bush|roots|vine|vines|button|pressure_plate|rail|sign|banner|lever|tripwire|fire|cobweb|wire|sprouts|seagrass|kelp|coral|fan|mushroom|wheat|carrots|potatoes|beetroots|stem|cane|sugar_cane|water|lava|air|light|structure_void|pink_petals|leaf_litter|wildflowers)$/;
 async function build(applies, name) {
-  const by = new Map(); let full = false; const boxes: number[][] = []; // boxes — для столкновений: [x0,y0,z0,x1,y1,z1] в блоке (-.5….5)
+  const by = new Map(); let full = false; const boxes: number[][] = [], quads: any[] = [], liquid = name === 'water' || name === 'lava'; // boxes — для столкновений: [x0,y0,z0,x1,y1,z1] в блоке (-.5….5)
   const solid = !NO_COLLIDE.test(name);
   const v = new THREE.Vector3(), n = new THREE.Vector3();
   for (const a of applies) {
@@ -277,6 +278,10 @@ async function build(applies, name) {
           const q = cs[(i - k + 4) % 4]; g.u.push(q[0] / 16, 1 - q[1] / 16);
         });
         g.i.push(base, base + 3, base + 2, base, base + 2, base + 1);
+        // грань отдельно — для сборки куска: грань на краю блока не рисуется, если за ней сплошной сосед
+        const p = g.p.slice(base * 3), dn = dirOf([n.x, n.y, n.z]), D = DIR[dn], ax = D.findIndex(q => q !== 0);
+        const edge = liquid || [0, 1, 2, 3].every(i => Math.abs(p[i * 3 + ax] - D[ax] * .5) < 1e-3);
+        quads.push({ mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u: g.u.slice(base * 2) });
       }
     }
   }
@@ -288,7 +293,8 @@ async function build(applies, name) {
     geo.setIndex(g.i); geo.computeBoundingSphere();
     return { geo, mat };
   });
-  return { parts, full, boxes };
+  const cube = full || liquid; // такие собираются в общую сетку куска с отсечением граней
+  return { parts, full, boxes, quads, cube, liquid, opaque: full && quads.every(q => !q.mat.transparent && !q.mat.alphaTest) };
 }
 
 function test(when, props) {

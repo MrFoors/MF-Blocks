@@ -1,10 +1,9 @@
 // Шаблоны мира: рельеф из шума на квадрате N×N с центром в (0,0). Каждый раз — свой вариант (seed).
-// Ставится только видимая «кожа»: внутренности холмов никто не видит, а блоков в 3–4 раза меньше (важно для 256×256).
-// Края участка — сплошные до низа, чтобы сбоку он смотрелся как кусок мира.
+// Земля сплошная до низа (как в игре): копать можно где угодно. Лишнего не рисуется — невидимые грани отсекаются при сборке.
+import { World } from './world.ts';
 
 export const KINDS = ['empty', 'grass', 'river', 'desert', 'island', 'mountains', 'forest'] as const;
 export type Kind = typeof KINDS[number];
-export type Blk = [number, number, number, string]; // x, y, z, имя блока (без minecraft:)
 
 // ─── ШУМ ─────────────────────────────────────────────────────────────────
 function hash(x: number, y: number, s: number) { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
@@ -56,20 +55,17 @@ function columns(kind: Kind, N: number, seed: number): (x: number, z: number) =>
 }
 function deco(x: number, z: number, seed: number, list: [number, string][]) { let r = hash(x, z, seed + 99); for (const [p, n] of list) { if (r < p) return n; r -= p; } return undefined; }
 
-export function generate(kind: Kind, N: number, seed: number): Blk[] {
-  const out = new Map<string, Blk>(); if (kind === 'empty') return [];
+export function generate(kind: Kind, N: number, seed: number): World {
+  const w = new World(); if (kind === 'empty') return w;
   // ствол важнее всего; листва и цветы — только в пустое место (деревья с соседних клеток могут задеть друг друга листвой)
-  const put = (x: number, y: number, z: number, n: string, force = true) => { const k = x + ',' + y + ',' + z; if (force || !out.has(k)) out.set(k, [x, y, z, n]); };
+  const put = (x: number, y: number, z: number, n: string, force = true) => { if (force || !w.idAt(x, y, z)) w.setId(x, y, z, w.id(n)); };
   const col = columns(kind, N, seed), h0 = -N / 2, H = new Map<number, Col>();
   const at = (x: number, z: number) => { const k = (x + 4096) * 8192 + z + 4096; let c = H.get(k); if (!c) H.set(k, c = col(x, z)); return c; };
   for (let x = h0; x < h0 + N; x++) for (let z = h0; z < h0 + N; z++) {
-    const c = at(x, z), edge = x === h0 || z === h0 || x === h0 + N - 1 || z === h0 + N - 1;
+    const c = at(x, z);
     if (kind === 'mountains' && c.top === 'grass_block' && Math.max(Math.abs(at(x + 1, z).h - c.h), Math.abs(at(x - 1, z).h - c.h), Math.abs(at(x, z + 1).h - c.h), Math.abs(at(x, z - 1).h - c.h)) >= 3) { c.top = 'stone'; c.sub = 'stone'; c.deco = undefined; } // крутые склоны — голый камень
-    // снизу ставим только то, что видно: до самого низкого соседа (а у края — до самого низа)
-    let lo = edge ? 0 : Math.min(c.h, at(x + 1, z).h + 1, at(x - 1, z).h + 1, at(x, z + 1).h + 1, at(x, z - 1).h + 1);
-    if (c.water != null && !edge) lo = Math.min(lo, c.h); // под водой видно дно
-    for (let y = Math.max(0, lo); y <= c.h; y++) put(x, y, z, y === c.h ? c.top : y >= c.h - 2 ? c.sub : c.deep);
-    if (c.water != null) for (let y = edge ? c.h + 1 : c.water; y <= c.water; y++) put(x, y, z, 'water'); // вода прозрачная: внутри хватает поверхности, у края — до дна
+    for (let y = 0; y <= c.h; y++) put(x, y, z, y === c.h ? c.top : y >= c.h - 2 ? c.sub : c.deep);
+    if (c.water != null) for (let y = c.h + 1; y <= c.water; y++) put(x, y, z, 'water');
     else if (c.deco) put(x, c.h + 1, z, c.deco);
     if (kind === 'desert' && c.top === 'sand' && hash(x, z, seed + 7) < .004) for (let y = 1; y <= 1 + Math.floor(hash(x, z, seed + 8) * 3); y++) put(x, c.h + y, z, 'cactus'); // кактусы
   }
@@ -83,7 +79,7 @@ export function generate(kind: Kind, N: number, seed: number): Blk[] {
       tree(put, x, c.h + 1, z, hash(x, z, seed + 34) < .3 ? 'birch' : 'oak', 4 + Math.floor(hash(x, z, seed + 35) * 3), seed);
     }
   }
-  return [...out.values()];
+  return w;
 }
 function tree(put: (x: number, y: number, z: number, n: string, force?: boolean) => void, x: number, y: number, z: number, wood: string, h: number, seed: number) {
   for (let i = 0; i < h; i++) put(x, y + i, z, wood + '_log');
@@ -101,11 +97,10 @@ const COLORS: Record<string, string> = { grass_block: '#6a9f3c', dirt: '#86603f'
 export function preview(kind: Kind, N: number, seed: number, px = 96): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d');
   g.fillStyle = '#1e2127'; g.fillRect(0, 0, px, px); if (kind === 'empty') return c;
-  const top = new Map<string, [number, string]>();
-  for (const [x, y, z, n] of generate(kind, Math.min(N, 128), seed)) { const k = x + ',' + z, t = top.get(k); if (!t || y >= t[0]) top.set(k, [y, n]); } // для превью хватит 128
-  const M = Math.min(N, 128), s = px / M, h0 = -M / 2;
-  for (const [k, [y, n]] of top) {
-    const [x, z] = k.split(',').map(Number), w = top.get((x - 1) + ',' + z)?.[0] ?? y;
+  const M = Math.min(N, 128), s = px / M, h0 = -M / 2, W = generate(kind, M, seed); // для превью хватит 128
+  for (let x = h0; x < h0 + M; x++) for (let z = h0; z < h0 + M; z++) {
+    const y = W.top(x, z); if (y < 0) continue;
+    const n = W.at(x, y, z), w = x > h0 ? W.top(x - 1, z) : y;
     g.fillStyle = COLORS[n] || COLORS[n.replace(/^(short_grass|fern|poppy|dandelion|blue_orchid|dead_bush)$/, 'grass_block')] || '#6a9f3c';
     g.fillRect((x - h0) * s, (z - h0) * s, s + .6, s + .6);
     const sh = Math.max(-1, Math.min(1, (y - w) / 2)); if (sh) { g.fillStyle = sh > 0 ? `rgba(255,255,255,${sh * .25})` : `rgba(0,0,0,${-sh * .3})`; g.fillRect((x - h0) * s, (z - h0) * s, s + .6, s + .6); }
@@ -116,9 +111,9 @@ export function preview(kind: Kind, N: number, seed: number, px = 96): HTMLCanva
 // самопроверка: node src/terrain.ts
 if (typeof process !== 'undefined' && process.argv[1]?.endsWith('terrain.ts')) {
   for (const k of KINDS) for (const N of [32, 256]) {
-    const b = generate(k, N, 1), keys = new Set(b.map(([x, y, z]) => x + ',' + y + ',' + z));
-    if (keys.size !== b.length) { console.error('FAIL дубли блоков', k, N, b.length - keys.size); process.exit(1); }
-    if (b.some(([x, , z]) => x < -N / 2 || x >= N / 2 || z < -N / 2 || z >= N / 2)) { console.error('FAIL блок за краем', k, N); process.exit(1); }
-    console.log(k.padEnd(10), String(N).padStart(4), String(b.length).padStart(7), 'блоков');
+    const t0 = performance.now(), w = generate(k, N, 1), b = w.bounds();
+    if (b && (b[0] < -N / 2 || b[3] >= N / 2 || b[2] < -N / 2 || b[5] >= N / 2 || b[1] < 0)) { console.error('FAIL блок за краем', k, N, b); process.exit(1); }
+    if (k !== 'empty' && w.size < N * N) { console.error('FAIL дыры в земле', k, N); process.exit(1); }
+    console.log(k.padEnd(10), String(N).padStart(4), String(w.size).padStart(8), 'блоков', Math.round(performance.now() - t0) + 'мс', JSON.stringify(w.dump()).length / 1e6 + 'МБ');
   }
 }

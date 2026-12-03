@@ -6,6 +6,7 @@ import * as mc from './mc.ts';
 import { Walker, TICK } from './walk.ts';
 import { KINDS, generate, preview } from './terrain.ts';
 import { Runner } from './runner.ts';
+import { World, CH, type Dump } from './world.ts';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
@@ -26,7 +27,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 3)); // полная чёткость экрана (телефоны 2.75–3×), без растягивания картинки
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
-const cam = new THREE.PerspectiveCamera(55, 1, .05, 2000); cam.position.set(9, 8, 12);
+// ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
+const cam = new THREE.PerspectiveCamera(55, 1, .15, 2000); cam.position.set(9, 8, 12);
 const controls = new OrbitControls(cam, canvas);
 controls.enableDamping = true;
 // мышь как в Blender: колёсико зажать — вращать, Shift+колёсико — сдвиг, крутить — зум; левая/правая — инструменты
@@ -68,28 +70,17 @@ const gridMat = new THREE.ShaderMaterial({
 });
 const grid = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI/2), gridMat);
 grid.position.y = -.499; grid.renderOrder = -1; scene.add(grid);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({ transparent:true, opacity:0, depthWrite:false }));
-ground.position.y = -.5; scene.add(ground);
 const ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02,1.02,1.02)), new THREE.LineBasicMaterial({ color:0xffffff }));
 ghost.visible = false; scene.add(ghost);
 const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial({ color:0x7fd36a })); mark.visible = false; scene.add(mark);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-renderer.setAnimationLoop(() => { if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
+const genEl = $('gen');
+renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
+  if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
-// мир делится на куски 64×64 (по x,z): после правки пересобираются только задетые куски,
-// а куски вне кадра не рисуются (на 256×256 — 100+ тыс. блоков: полная пересборка на каждый блок тормозила)
-const CH = 64;
-const chunkOf = (k: string) => { const i = k.indexOf(','), j = k.lastIndexOf(','); return Math.floor(+k.slice(0, i) / CH) + ',' + Math.floor(+k.slice(j + 1) / CH); };
-class World extends Map<string, string> {
-  idx = new Map<string, Set<string>>(); touched = new Set<string>(); // кусок -> ключи; куски, изменённые с прошлой пересборки
-  set(k: string, v: string) {
-    if (this.idx) { const c = chunkOf(k); if (!super.has(k)) { let b = this.idx.get(c); if (!b) this.idx.set(c, b = new Set()); b.add(k); } this.touched.add(c); }
-    return super.set(k, v);
-  }
-  delete(k: string) { if (super.has(k)) { const c = chunkOf(k); this.idx.get(c)?.delete(k); this.touched.add(c); } return super.delete(k); }
-}
+// мир — куски 64×64 (world.ts): после правки пересобираются только задетые куски, куски вне кадра не рисуются
 const world = new World(); // "x,y,z" -> "minecraft:oak_stairs[facing=east,...]"
 const K = (x,y,z) => x+','+y+','+z;
 const P = k => k.split(',').map(Number);
@@ -132,69 +123,134 @@ function edit(list: any[], raw?) { // raw — без пересчёта соед
   apply(ch);
 }
 
-let meshes = [], queued = false, allDirty = true, maxY = 0, shadowsOn = true;
-const chunkMeshes = new Map<string, THREE.InstancedMesh[]>();
+let queued = false, allDirty = true, maxY = 0, shadowsOn = true;
+const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
 const M4 = new THREE.Matrix4();
 function dirty() { if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
-function dirtyAll() { allDirty = true; dirty(); } // всё заново: слой, тени
+function dirtyAll() { allDirty = true; dirty(); } // всё заново: слой
+// куски собираются по нескольку за кадр (≈8 мс) — большой мир не замораживает экран и мини-игру
 function rebuild() {
   queued = false;
-  const todo = allDirty ? new Set([...world.idx.keys(), ...chunkMeshes.keys()]) : new Set(world.touched);
   { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
-    const st = new Set<string>(); for (const c of todo) for (const k of world.idx.get(c) || []) st.add(world.get(k));
-    const miss = [...st].filter(s => !mc.READY.has(s));
-    if (miss.length) { Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], full: false })))).then(dirty); return; }
+    const miss = world.states().filter(s => !mc.READY.has(s));
+    if (miss.length) { queued = true; Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], quads: [], full: false })))).then(() => { queued = false; dirty(); }); return; }
   }
-  const sh = world.size < 60000; if (sh !== shadowsOn) { shadowsOn = sh; for (const c of [...world.idx.keys(), ...chunkMeshes.keys()]) todo.add(c); } // огромный мир — без теней: вдвое легче видеокарте
-  world.touched.clear(); allDirty = false;
-  for (const c of todo) buildChunk(c);
-  meshes = [...chunkMeshes.values()].flat();
-  // высота для «Слоя» и тень: на небольших — точно, на огромных — по кускам (без обхода 100 тыс. блоков)
-  let x0 = Infinity, y0 = 0, z0 = Infinity, x1 = -Infinity, y1 = 0, z1 = -Infinity;
-  if (world.size < 20000) { maxY = 0; for (const k of world.keys()) { const p = P(k); if (p[1] > maxY) maxY = p[1]; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[2] < z0) z0 = p[2]; if (p[2] > z1) z1 = p[2]; } y1 = maxY; }
-  else { for (const c of todo) for (const k of world.idx.get(c) || []) { const y = +k.slice(k.indexOf(',') + 1, k.lastIndexOf(',')); if (y > maxY) maxY = y; }
-    for (const [c, b] of world.idx) if (b.size) { const [cx, cz] = c.split(',').map(Number); x0 = Math.min(x0, cx * CH); z0 = Math.min(z0, cz * CH); x1 = Math.max(x1, cx * CH + CH - 1); z1 = Math.max(z1, cz * CH + CH - 1); } y1 = maxY; }
+  if (allDirty) { for (const c of world.chunks.keys()) pending.add(c); for (const c of chunkMeshes.keys()) pending.add(c); allDirty = false; }
+  for (const c of world.touched) pending.add(c); world.touched.clear();
+  const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), t0 = performance.now();
+  for (const c of pending) { pending.delete(c); buildChunk(c, T, O, C); if (performance.now() - t0 > 8) break; }
+  if (pending.size) return dirty();
+  // тени — если граней немного (на огромном мире видеокарте вдвое легче)
+  let tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
+  shadowsOn = tris < 600000; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = shadowsOn && !(m.material as THREE.Material).transparent;
+  maxY = world.maxY();
+  const bb = world.bounds(world.size < 20000); // высота для «Слоя» и тень: на небольших — точно, на огромных — по кускам
   const cut = $<HTMLInputElement>('cut');
   cut.max = String(maxY); if (cutY === Infinity) cut.value = String(maxY);
-  if (world.size) fitSun(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  if (bb) fitSun(new THREE.Vector3(bb[0], 0, bb[2]), new THREE.Vector3(bb[3], bb[4], bb[5]));
   ui();
   saveWorld();
 }
-function buildChunk(c: string) {
-  for (const m of chunkMeshes.get(c) || []) { scene.remove(m); m.dispose(); }
-  chunkMeshes.delete(c);
-  const keys = world.idx.get(c); if (!keys?.size) return;
-  const groups = new Map<string, string[]>();
-  for (const k of keys) { if (cutY !== Infinity && +k.slice(k.indexOf(',') + 1, k.lastIndexOf(',')) > cutY) continue; const s = world.get(k); let g = groups.get(s); if (!g) groups.set(s, g = []); g.push(k); }
-  const list: THREE.InstancedMesh[] = [];
-  for (const [s, ks] of groups) {
-    const tpl = mc.READY.get(s); if (!tpl) continue;
-    for (const part of tpl.parts) {
-      const m = new THREE.InstancedMesh(part.geo, part.mat, ks.length);
-      ks.forEach((k, i) => { const p = P(k); m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2])); });
-      m.userData.keys = ks; m.computeBoundingSphere(); // по сфере куска — вне кадра не рисуется
-      m.castShadow = shadowsOn && !part.mat.transparent; m.receiveShadow = true;
-      scene.add(m); list.push(m);
+// сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
+// по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
+function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
+  for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } // модель блока общая — её не трогаем
+  chunkMeshes.delete(k);
+  const c = world.chunks.get(k); if (!c) return;
+  type G = { p: Float32Array, n: Float32Array, u: Float32Array, v: number }; // v — вершин записано; массивы растут вдвое
+  const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0];
+  for (const [y, l] of c.layers) {
+    if (y > cutY) continue;
+    const up = y + 1 > cutY ? null : c.layers.get(y + 1), dn = c.layers.get(y - 1);
+    for (let i = 0; i < l.length; i++) {
+      const id = l[i]; if (!id) continue;
+      const lx = i & 63, lz = i >> 6;
+      if (!C[id]) { let a = inst.get(id); if (!a) inst.set(id, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
+      // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
+      const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;
+      if (a0 > 0 && a1 > 0 && a4 > 0 && a5 > 0 && O[a0] & O[a1] & O[a2] & O[a3] & O[a4] & O[a5]) continue;
+      const x = c.x * CH + lx, z = c.z * CH + lz, t = T[id];
+      nb[0] = a0 < 0 ? world.idAt(x + 1, y, z) : a0; nb[1] = a1 < 0 ? world.idAt(x - 1, y, z) : a1; nb[2] = a2; nb[3] = a3;
+      nb[4] = a4 < 0 ? world.idAt(x, y, z + 1) : a4; nb[5] = a5 < 0 ? world.idAt(x, y, z - 1) : a5;
+      if (O[nb[0]] && O[nb[1]] && O[nb[2]] && O[nb[3]] && O[nb[4]] && O[nb[5]]) continue;
+      const lift = t.liquid && nb[2] === id; // вода под водой — до самого верха, без щелей
+      for (const q of t.quads) {
+        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; }
+        let g = groups.get(q.mat); if (!g) groups.set(q.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), v: 0 });
+        if ((g.v + 4) * 3 > g.p.length) grow(g);
+        for (let v = 0, j = g.v * 3; v < 4; v++, j += 3) { const py = q.p[v * 3 + 1]; g.p[j] = q.p[v * 3] + x; g.p[j + 1] = (lift && py > .3 ? .5 : py) + y; g.p[j + 2] = q.p[v * 3 + 2] + z; g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2]; }
+        g.u.set(q.u, g.v * 2); g.v += 4;
+      }
     }
   }
-  chunkMeshes.set(c, list);
+  const list: THREE.Mesh[] = [];
+  for (const [mat, g] of groups) {
+    const geo = new THREE.BufferGeometry(), n = g.v, idx = new Uint32Array(n / 4 * 6);
+    for (let q = 0, v = 0; v < n; v += 4) { idx[q++] = v; idx[q++] = v + 3; idx[q++] = v + 2; idx[q++] = v; idx[q++] = v + 2; idx[q++] = v + 1; }
+    geo.setAttribute('position', new THREE.BufferAttribute(g.p.slice(0, n * 3), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.n.slice(0, n * 3), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(g.u.slice(0, n * 2), 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = shadowsOn && !(mat as THREE.Material).transparent; scene.add(m); list.push(m);
+  }
+  for (const [id, ps] of inst) for (const part of T[id]?.parts || []) {
+    const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3);
+    for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
+    m.computeBoundingSphere(); m.castShadow = shadowsOn && !part.mat.transparent; m.receiveShadow = true;
+    scene.add(m); list.push(m);
+  }
+  chunkMeshes.set(k, list);
 }
-// постройка — в большом хранилище браузера (localStorage ~5 МБ: мир 256×256 туда не влезал и пропадал); пишем не чаще раза в полсекунды
+// постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 let wSaveT: ReturnType<typeof setTimeout>;
 const WKEY = 'https://mfb.local/world';
-function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(async () => { const s = JSON.stringify([...world]); if (await dPut(WKEY, s)) store.set('mfb-world', ''); else store.set('mfb-world', s); }, 500); }
+function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(async () => {
+  const cs = [...world.unsaved]; world.unsaved.clear();
+  for (const c of cs) { const d = world.chunkData(c); if (d) await dPut(WKEY + '/' + c, JSON.stringify(d)); }
+  if (await dPut(WKEY + '/i', JSON.stringify({ pal: world.pal, c: [...world.chunks.keys()] }))) { store.set('mfb-world', ''); dataBox.then(b => b?.delete(WKEY)); } // старая запись одним списком больше не нужна
+  else store.set('mfb-world', JSON.stringify(world.dump()));
+}, 500); }
+async function loadWorld() {
+  const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
+  if (old) return world.load(toDump(JSON.parse(old)));
+  if (i) { const { pal, c } = JSON.parse(i), cs = await Promise.all(c.map((k: number) => dGet(WKEY + '/' + k))); world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)) }); world.unsaved.clear(); return; }
+  world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
+}
+// старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию
+const norm = (n: string) => !n ? '' : n.includes(':') ? n : mc.BLOCKS[n] ? mc.defaultState(n) : '';
+function toDump(d: any): Dump {
+  if (!Array.isArray(d)) return { ...d, pal: d.pal.map(norm) };
+  const w = new World(); for (const e of d) if (e.length === 4) w.setId(e[0], e[1], e[2], w.id(norm(e[3]))); else w.set(e[0], norm(e[1]));
+  return w.dump();
+}
+// мир целиком заменяется (новый, проект, импорт) — без отмены: история на миллион блоков не влезла бы в память
+function replaceWorld(d: any) { world.load(toDump(d)); hist = []; fut = []; allDirty = true; dirty(); }
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function aim(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); }
+// луч по сетке блоков (шагами от клетки к клетке) — быстро на любом размере мира; у неполных блоков — точно по модели
+const probe = new THREE.Mesh();
 function cast(e) {
   aim(e);
-  const h = ray.intersectObjects([...meshes, ground], false)[0];
-  if (!h) return null;
-  if (h.object === ground) return { pos:new THREE.Vector3(Math.round(h.point.x), 0, Math.round(h.point.z)), normal:[0,1,0], point:h.point };
-  const key = h.object.userData.keys[h.instanceId];
-  const nv = h.face.normal, d = mc.DIR[mc.dirOf([nv.x, nv.y, nv.z])];
-  return { key, pos:new THREE.Vector3(...P(key)), normal:d, point:h.point };
+  const o = ray.ray.origin, d = ray.ray.direction, tg = d.y < 0 && o.y > -.5 ? (-.5 - o.y) / d.y : Infinity, maxT = Math.min(tg, 1500);
+  let x = Math.round(o.x), y = Math.round(o.y), z = Math.round(o.z), t = 0, f = null;
+  const s = [Math.sign(d.x), Math.sign(d.y), Math.sign(d.z)], dt = [Math.abs(1 / d.x), Math.abs(1 / d.y), Math.abs(1 / d.z)];
+  const tm = [d.x ? (x + s[0] * .5 - o.x) / d.x : Infinity, d.y ? (y + s[1] * .5 - o.y) / d.y : Infinity, d.z ? (z + s[2] * .5 - o.z) / d.z : Infinity];
+  while (t <= maxT) {
+    const id = f && y >= 0 && y <= cutY ? world.idAt(x, y, z) : 0;
+    if (id) {
+      const tp = mc.READY.get(world.pal[id]);
+      if (!tp || tp.cube) { const point = o.clone().addScaledVector(d, t); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: f, point, dist: t }; }
+      let best = null; probe.position.set(x, y, z); probe.updateMatrixWorld();
+      for (const p of tp.parts) { probe.geometry = p.geo; probe.material = p.mat; const h = ray.intersectObject(probe, false)[0]; if (h && (!best || h.distance < best.distance)) best = h; }
+      if (best) { const n = best.face.normal; return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf([n.x, n.y, n.z])], point: best.point, dist: best.distance }; }
+    }
+    const a = tm[0] < tm[1] ? (tm[0] < tm[2] ? 0 : 2) : (tm[1] < tm[2] ? 1 : 2);
+    t = tm[a]; tm[a] += dt[a]; if (a === 0) x += s[0]; else if (a === 1) y += s[1]; else z += s[2];
+    f = [0, 0, 0]; f[a] = -s[a];
+  }
+  if (tg === Infinity) return null;
+  const p = o.clone().addScaledVector(d, tg);
+  return { pos: new THREE.Vector3(Math.round(p.x), 0, Math.round(p.z)), normal: [0, 1, 0], point: p, dist: tg };
 }
 const target = h => h.key ? h.pos.clone().add(new THREE.Vector3(...h.normal)) : h.pos;
 const ctx = h => ({ normal:h.normal, look:cam.getWorldDirection(new THREE.Vector3()).toArray(), hitY:h.point.y - h.pos.y + .5 });
@@ -210,8 +266,8 @@ function pickBlock(k) { // как средняя кнопка мыши: блок
 function act(e, tl) {
   if (holo) return; // пока висит голограмма — тапы не ставят блоки
   if (tl === 'select' || imgEdit) { // картинки выбираются только «Выделить» (или пока одну правим) — строить сквозь них не мешают
-    aim(e); const hi = ray.intersectObjects(imgMeshes(), false)[0], hb = ray.intersectObjects([...meshes, ground], false)[0];
-    if (hi && (!hb || hi.distance < hb.distance)) return editImg(hi.object as THREE.Mesh);
+    aim(e); const hi = ray.intersectObjects(imgMeshes(), false)[0], hb = cast(e); aim(e);
+    if (hi && (!hb || hi.distance < hb.dist)) return editImg(hi.object as THREE.Mesh);
     if (imgEdit) return;
   }
   if (!cur && /place|line|box|paint/.test(tl)) return;
@@ -338,9 +394,8 @@ function orbit(yaw, pitch) {
   cam.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(s)); controls.update();
 }
 function frameAll() {
-  if (!world.size) return;
-  const mn = new THREE.Vector3(Infinity, Infinity, Infinity), mx = mn.clone().negate();
-  for (const k of world.keys()) { const p = new THREE.Vector3(...P(k)); mn.min(p); mx.max(p); }
+  const b = world.bounds(); if (!b) return;
+  const mn = new THREE.Vector3(b[0], b[1], b[2]), mx = new THREE.Vector3(b[3], b[4], b[5]);
   const c = mn.clone().add(mx).multiplyScalar(.5), R = mn.distanceTo(mx) / 2 + 2, dir = cam.position.clone().sub(controls.target).normalize();
   controls.target.copy(c); cam.position.copy(c).addScaledVector(dir, R / Math.tan(cam.fov * Math.PI / 360)); controls.update();
 }
@@ -697,9 +752,8 @@ canvas.addEventListener('wheel', e => {
   sel = { a: mn, b: mx }; showSel(); ui();
 }, { capture: true, passive: false });
 function selKeys() {
-  const [mn, mx] = selRange(), out = [];
-  for (const k of world.keys()) { const p = P(k); if (p[0] >= mn.x && p[0] <= mx.x && p[1] >= mn.y && p[1] <= mx.y && p[2] >= mn.z && p[2] <= mx.z) out.push(k); }
-  return out;
+  const [mn, mx] = selRange();
+  return [...world.keysIn(mn.toArray(), mx.toArray())];
 }
 function copySel() { // блоки относительно центра — чтобы вертеть вокруг середины
   const [mn, mx] = selRange(), c = mn.clone().add(mx).multiplyScalar(.5).round();
@@ -937,9 +991,8 @@ $('proj').onclick = async e => {
     return showProjs();
   }
   if ((world.size || images.length) && projData() !== (proj ? await pGet(proj.id) : '[]') && !confirm(t('lose'))) return;
-  let data: [string, string][] = [], imgs = []; try { const d = JSON.parse(await pGet(p.id) || '[]'); if (Array.isArray(d)) data = d; else { data = d.w; imgs = d.img || []; } } catch {} // старые проекты — просто список блоков
-  setImages(imgs);
-  apply([...[...world].map(([k, s]) => [k, s, null]), ...data.map(([k, s]) => [k, null, s])]); // отменяется ↶
+  let data: any = [], imgs = []; try { const d = JSON.parse(await pGet(p.id) || '[]'); if (Array.isArray(d) || d.pal) data = d; else { data = d.w; imgs = d.img || []; } } catch {} // старые проекты — просто список блоков
+  setImages(imgs); replaceWorld(data);
   setProj(p); $('proj').hidden = true;
   if (p.cam) { cam.position.fromArray(p.cam); controls.target.fromArray(p.cam, 3); controls.update(); } else frameAll(); // камера — как была при сохранении
 };
@@ -962,9 +1015,7 @@ $('file').onchange = async e => {
   const f = (e.target as HTMLInputElement).files[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
   try {
     const { W, H, L, list: blocks } = await readSchem(f);
-    const ch = [...world].map(([k,s]) => [k, s, null]);
-    for (const [x,y,z,s] of blocks) ch.push([K(x, y, z), null, s]);
-    apply(ch);
+    replaceWorld(blocks);
     controls.target.set(0, H/3, 0); cam.position.set(W*.9 + 6, H*.9 + 6, L*.9 + 6);
     toast(t('loaded') + blocks.length);
   } catch (err) { console.error(err); toast(t('bad')); }
@@ -983,7 +1034,7 @@ async function start() {
   $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; ($('prog').firstChild as HTMLElement).style.width = '0';
   try { await mc.load(version, lang); }
   catch (err) { console.error(err); $('loadT').textContent = t('fail'); $('retry').hidden = false; return; }
-  try { for (const [k,s] of JSON.parse(store.get('mfb-world') || (await dGet(WKEY)) || '[]')) world.set(k, s); } catch {} // старое (localStorage) — если есть, оно новее
+  try { await loadWorld(); } catch (err) { console.error(err); }
   hotbar = hotbar.map(n => n && mc.BLOCKS[n] ? n : ''); cur = hotbar[slot];
   // всё сразу: иконки всех блоков (из хранилища — мгновенно), модели блоков постройки, текстуры интерфейса
   const all = [...new Set([...mc.PALETTE, ...mc.TABS.map(tb => tb.icon)])];
@@ -991,7 +1042,7 @@ async function start() {
   const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; ($('prog').firstChild as HTMLElement).style.width = done / all.length * 100 + '%'; };
   step();
   for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) { new Image().src = G(g); new Image().src = mc.texUrl('gui/' + g); } // обе темы — переключение мгновенное
-  await Promise.all([...new Set(world.values())].map(s => mc.template(s).catch(() => {})));
+  await Promise.all(world.states().map(s => mc.template(s).catch(() => {})));
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   $('load').hidden = true;
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран
@@ -1003,7 +1054,7 @@ let walker: Walker | null = null, walkAcc = 0, walkLast = 0, walkSaved = null, l
 const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sprint: false }, stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }, looks = new Map<number, [number, number]>();
 const FULL_BOX = [[-.5, -.5, -.5, .5, .5, .5]];
 function boxesAt(x: number, y: number, z: number) {
-  const st = world.get(K(x, y, z)); if (!st) return null;
+  const st = world.at(x, y, z); if (!st) return null;
   const bs = (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // модель ещё не готова — как целый блок
   return bs.map(b => [b[0] + x, b[1] + y, b[2] + z, b[3] + x, b[4] + y, b[5] + z]);
 }
@@ -1011,11 +1062,11 @@ function enterWalk() {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
   walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
   const w = new Walker(boxesAt), tx = Math.round(controls.target.x), tz = Math.round(controls.target.z);
-  let top = -.5; // встаём на самый верх столбика, на который смотрела камера
-  for (const k of world.keys()) { const [x, y, z] = k.split(',').map(Number); if (x === tx && z === tz) for (const b of boxesAt(x, y, z) || []) top = Math.max(top, b[4]); }
+  let top = -.5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
+  for (let y = world.top(tx, tz); y >= 0 && top < 0; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
-  walker = w; walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
+  walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
   wKeys.clear(); stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false });
   document.body.classList.add('walking'); $('walkUI').hidden = false; $('stick').hidden = true;
   $('walkHelp').textContent = DESK.matches ? t('walkHelp') : '';
@@ -1023,7 +1074,7 @@ function enterWalk() {
 }
 function exitWalk() {
   if (!walker) return; walker = null;
-  cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.rotation.z = 0; cam.updateProjectionMatrix();
+  cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1178,7 +1229,7 @@ function addFromPick() {
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
   closePick(); closeTools(); addImage(u);
 }
-const projData = () => images.length ? JSON.stringify({ w: [...world], img: images }) : JSON.stringify([...world]); // проект: блоки + картинки
+const projData = () => JSON.stringify(images.length ? { w: world.dump(), img: images } : world.dump()); // проект: блоки + картинки
 async function addImageBlob(f: Blob) {
   const bmp = await createImageBitmap(f).catch(() => null); if (!bmp) return toast(t('imgFail'));
   const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); // до 1600 px — чтобы проект не раздувался
@@ -1235,43 +1286,43 @@ tplEl.onclick = async e => {
   if (c.dataset.add === 'schem') return $<HTMLInputElement>('tplFile').click();
   if (c.dataset.add === 'scene') {
     if (!world.size) return; const name = prompt(t('tplName'), proj?.name || t('untitled'))?.trim(); if (!name) return;
-    await saveTpl(name, [...world].map(([k, s]) => [...P(k), s] as [number, number, number, string])); return showTpl();
+    await saveTpl(name, world.dump(), world.size); return showTpl();
   }
   if (world.size && !confirm(t('sure'))) return;
   if (c.dataset.kind) { const k = c.dataset.kind as any, N = tplSize, seed = seedOf(k); return newWorld(() => genAsync(k, N, seed), `${t('k_' + k)} · ${N}×${N}`); }
   if (c.dataset.tpl) { const p = tplList().find(x => x.id === c.dataset.tpl); return newWorld(async () => JSON.parse(await dGet(tkey(p.id)) || '[]'), p.name); }
 };
-async function saveTpl(name: string, list: [number, number, number, string][]) {
-  const id = Date.now().toString(36); await dPut(tkey(id), JSON.stringify(list));
-  tplSave([{ id, name, img: thumb(), n: list.length }, ...tplList()]);
+async function saveTpl(name: string, data: any, n: number) {
+  const id = Date.now().toString(36); await dPut(tkey(id), JSON.stringify(data));
+  tplSave([{ id, name, img: thumb(), n }, ...tplList()]);
 }
 $<HTMLInputElement>('tplFile').onchange = async e => {
   const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
   try {
     const { list } = await readSchem(f), name = prompt(t('tplName'), f.name.replace(/\.schem$/i, ''))?.trim() || f.name;
     if (world.size && !confirm(t('sure'))) return;
-    newWorld(async () => list, name, () => saveTpl(name, list)); // показываем — и сразу снимаем миниатюру для галереи
+    newWorld(async () => list, name, () => saveTpl(name, list, list.length)); // показываем — и сразу снимаем миниатюру для галереи
   } catch (err) { console.error(err); toast(t('bad')); }
 };
-function genAsync(kind: any, N: number, seed: number): Promise<any[]> { // в отдельном потоке — мини-игра не подвисает
+function genAsync(kind: any, N: number, seed: number): Promise<Dump> { // в отдельном потоке — мини-игра не подвисает
   return new Promise(ok => {
     try {
       const w = new Worker(new URL('./genWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = e => { ok(e.data); w.terminate(); }; w.onerror = () => { ok(generate(kind, N, seed)); w.terminate(); };
+      w.onmessage = e => { ok(e.data); w.terminate(); }; w.onerror = () => { ok(generate(kind, N, seed).dump()); w.terminate(); };
       w.postMessage({ kind, N, seed });
-    } catch { ok(generate(kind, N, seed)); }
+    } catch { ok(generate(kind, N, seed).dump()); }
   });
 }
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 async function worldReady() { // все модели загружены и сцена перестроена
-  for (;;) { await new Promise(r => setTimeout(r, 120)); if (!queued && [...new Set(world.values())].every(s => mc.READY.has(s))) break; }
+  for (;;) { await new Promise(r => setTimeout(r, 120)); if (!queued && world.states().every(s => mc.READY.has(s))) break; }
   await nextFrame();
 }
 // экран загрузки с мини-игрой: мир готов — сверху уведомление; если не играл или проиграл — сразу в мир
 const runner = new Runner($<HTMLCanvasElement>('runner'));
 let genFinish: (() => void) | null = null;
 $('genGo').onclick = () => genFinish?.();
-async function newWorld(get: () => Promise<any[]>, label: string, after?: () => any) {
+async function newWorld(get: () => Promise<any>, label: string, after?: () => any) {
   tplEl.hidden = true; menu.hidden = true; if (walker) exitWalk(); if (imgEdit) editImg(null);
   const gen = $('gen'), stage = (k: string) => $('genStage').textContent = t(k);
   $('genTitle').textContent = label; $('genReady').hidden = true; gen.hidden = false; stage('genTerrain');
@@ -1281,9 +1332,7 @@ async function newWorld(get: () => Promise<any[]>, label: string, after?: () => 
   runner.start();
   const blocks = await get();
   stage('genPlace'); await nextFrame();
-  const ch: any[] = [...world].map(([k, s]) => [k, s, null]);
-  for (const [x, y, z, n] of blocks) { const st = n.includes(':') ? n : mc.BLOCKS[n] ? mc.defaultState(n) : null; if (st) ch.push([K(x, y, z), null, st]); }
-  if (ch.length) apply(ch);
+  replaceWorld(blocks);
   setProj(null); setImages([]); sel = null; showSel();
   stage('genTex'); await worldReady(); frameAll(); await nextFrame();
   await after?.();
