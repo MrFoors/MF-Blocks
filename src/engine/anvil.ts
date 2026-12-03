@@ -57,11 +57,13 @@ export function chunkInto(w: World, root: any, a: Area) {
 export type Src = { regions: Map<string, () => Promise<Uint8Array>>, level: (() => Promise<Uint8Array>) | null };
 // с 26.1 обычный мир лежит в dimensions/minecraft/overworld/region (а Нижний мир и Энд — в dimensions/minecraft/the_nether, the_end)
 const REG = /(^|\/)region\/r\.(-?\d+)\.(-?\d+)\.mca$/i, OTHER = /DIM-?1\/|dimensions\/(?!minecraft\/overworld\/)/i;
-export async function openWorld(files: File[]): Promise<Src> {
+// paths — пути файлов из папки: в поток (Worker) File приходит без webkitRelativePath, поэтому пути передаём отдельно
+export const pathsOf = (files: File[]) => files.map(f => (f as any).webkitRelativePath || f.name);
+export async function openWorld(files: File[], paths = pathsOf(files)): Promise<Src> {
   // все файлы — путь + чтение (из папки, из .zip или отдельные)
   const ents: [string, () => Promise<Uint8Array>][] = [];
-  for (const f of files) {
-    const path = (f as any).webkitRelativePath || f.name; // из папки — с путём «Мир/region/r.0.0.mca»
+  for (const [i, f] of files.entries()) {
+    const path = paths[i]; // из папки — с путём «Мир/region/r.0.0.mca»
     if (/\.zip$/i.test(path)) { for (const [n, get] of await unzip(f)) ents.push([n, async () => new Uint8Array(await (await get()).arrayBuffer())]); }
     else ents.push([path, async () => new Uint8Array(await f.arrayBuffer())]);
   }
