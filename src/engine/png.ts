@@ -1,5 +1,7 @@
 // Свой разбор PNG (1–16 бит, без чересстрочности — как у текстур Minecraft): пиксели без холста.
 // В Firefox чтение пикселей с холста бывает запрещено (getImageData бросает) — и текстуры не загружались.
+import * as fflate from 'three/addons/libs/fflate.module.js'; // уже есть в three — своя распаковка zlib
+const unzlibSync: (d: Uint8Array) => Uint8Array = (fflate as any).unzlibSync;
 export type Img = { w: number, h: number, data: Uint8Array }; // RGBA, строки сверху вниз
 
 export async function decodePNG(buf: ArrayBuffer): Promise<Img> {
@@ -15,7 +17,7 @@ export async function decodePNG(buf: ArrayBuffer): Promise<Img> {
   }
   if (lace) throw new Error('png interlaced'); // редкое — пусть рисует браузер
   const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ct]; if (!ch) throw new Error('png type ' + ct);
-  const raw = new Uint8Array(await new Response(new Blob(idat as BlobPart[]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const raw = unzlibSync(idat.length === 1 ? idat[0] : new Uint8Array(await new Blob(idat as BlobPart[]).arrayBuffer())); // распаковка сразу, без потоков браузера (они бывают медленными под нагрузкой)
   const bpp = Math.max(1, ch * depth >> 3), stride = Math.ceil(w * ch * depth / 8), px = new Uint8Array(stride * h); // bpp — байт на пиксель для фильтров
   for (let y = 0; y < h; y++) { // фильтры строк PNG: None, Sub, Up, Average, Paeth
     const f = raw[y * (stride + 1)], s = y * (stride + 1) + 1, o = y * stride;

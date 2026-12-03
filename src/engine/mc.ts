@@ -22,12 +22,23 @@ const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k);
 export const timed = <T>(p: Promise<T> | undefined, ms = 3000, late?: () => void): Promise<T | null> => Promise.race([Promise.resolve(p).then(v => v ?? null, () => null), new Promise<null>(r => setTimeout(() => { late?.(); r(null); }, ms))]);
 export const cacheOpen = (n: string): Promise<Cache | null> => { try { return timed(globalThis.caches?.open(n)); } catch { return Promise.resolve(null); } }; // в приватном окне caches может бросить сразу
 let cbox: Cache | null = null;
+// счётчики для экрана загрузки: если встанет — видно, на чём (сеть, разбор PNG, текстуры) и первые ошибки
+export const diag = { net: 0, netOk: 0, png: 0, pngOk: 0, tex: 0, texOk: 0, errs: [] as string[] };
+export const diagText = () => `net ${diag.netOk}/${diag.net} png ${diag.pngOk}/${diag.png} tex ${diag.texOk}/${diag.tex}` + (diag.errs.length ? ' | ' + diag.errs.join(' | ') : '');
 async function cfetch(u) {
   const own = PACK && u.startsWith(BASE) && PACK.get(u.slice(BASE.length)); if (own) return new Response(await own()); // файл из ресурспака игрока — поверх ванильного
-  if (cbox) { const hit = await timed(cbox.match(u), 3000, () => { cbox = null; }); if (hit) return hit; } // зависло — дальше без хранилища, не ждём на каждом файле
-  const r = await fetch(u);
-  if (r.ok && cbox) cbox.put(u, r.clone()).catch(() => {}); // не ждём: запись в хранилище не должна держать загрузку
-  return r;
+  if (cbox) { // зависло — дальше без хранилища, не ждём на каждом файле; тело читаем тоже с ожиданием не дольше 3 с
+    const hit = await timed(cbox.match(u), 3000, () => { cbox = null; }), b = hit && await timed(hit.arrayBuffer(), 3000, () => { cbox = null; });
+    if (b) return new Response(b);
+  }
+  // тело читаем целиком сами, а в хранилище кладём копию байтов — без clone(): в Firefox «раздвоенный» ответ мог встать,
+  // если хранилище не дочитывает свою половину. Сеть молчит 20 с — обрываем
+  diag.net++; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+  try {
+    const r = await fetch(u, { signal: ac.signal }), b = await r.arrayBuffer(); diag.netOk++;
+    if (r.ok && cbox) cbox.put(u, new Response(b.slice(0))).catch(() => {}); // не ждём: запись в хранилище не держит загрузку
+    return new Response(b, { status: r.status });
+  } finally { clearTimeout(tm); }
 }
 export const cacheGet = async k => cbox ? (await timed(cbox.match(k)))?.text() ?? null : null;
 export const cachePut = (k, v) => cbox?.put(k, new Response(v)).catch(() => {});
@@ -157,9 +168,11 @@ function missing() {
 }
 // последняя ошибка — показывается на экране загрузки, если она встала (в телефонном Firefox консоли не видно)
 export let lastErr = '';
-export const noteErr = (e: any) => { lastErr = String(e?.message || e).slice(0, 160); console.error(e); };
+export const noteErr = (e: any) => { lastErr = String(e?.message || e).slice(0, 160); if (diag.errs.length < 3 && !diag.errs.includes(lastErr.slice(0, 60))) diag.errs.push(lastErr.slice(0, 60)); console.error(e); };
 export function texture(path) {
-  return once('t' + path, () => new Promise(ok => {
+  return once('t' + path, () => new Promise(r => {
+    diag.tex++; let fin = false; const ok = t => { if (!fin) { fin = true; diag.texOk++; r(t); } };
+    setTimeout(() => { if (!fin) { noteErr('slow texture ' + path); done(missing()); } }, 45000); // совсем не дождались — клетка-заглушка, загрузка идёт дальше
     // любая ошибка — розово-чёрная клетка, но не вечное ожидание (раньше одна сломанная текстура вешала все иконки)
     const done = (cv, px?) => { try { make(cv, px); } catch (e) { noteErr(e); const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 255, 0, 255, 255, 255, 0, 255, 255, 0, 0, 0, 255]), 2, 2); t.needsUpdate = true; t.userData = { canvas: missing(), alpha: 0 }; ok(t); } };
     const make = (cv, px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data) => {
@@ -178,7 +191,7 @@ export function texture(path) {
     cfetch(BASE + 'textures/' + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
       if (!buf) return done(missing());
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
-      const im = await decodePNG(buf).catch(() => null);
+      diag.png++; const im = await decodePNG(buf).catch(e => { noteErr(e); return null; }); if (im) diag.pngOk++;
       if (im) {
         const s = im.w, px = new Uint8ClampedArray(s * s * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр
         const cv = document.createElement('canvas'); cv.width = cv.height = s; cv.getContext('2d').putImageData(new ImageData(px, s, s), 0, 0);
