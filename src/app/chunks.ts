@@ -53,7 +53,17 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
   drop(k);
   const c = world.chunks.get(k); if (!c || far(k, 48)) return; // за дальностью — не собираем: соберётся, когда подлетишь
   type G = { p: Float32Array, n: Float32Array, u: Float32Array, v: number }; // v — вершин записано; массивы растут вдвое
-  const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0];
+  const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0], runs = new Map<number, any>();
+  const emit = (q: any, x: number, y: number, z: number, lift: boolean, len: number, az: boolean) => { // грань (или полоса из len граней вдоль x или z)
+    let g = groups.get(q.mat); if (!g) groups.set(q.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), v: 0 });
+    if ((g.v + 4) * 3 > g.p.length) grow(g);
+    for (let v = 0, j = g.v * 3, w = g.v * 2; v < 4; v++, j += 3, w += 2) {
+      const px = q.p[v * 3], py = q.p[v * 3 + 1], pz = q.p[v * 3 + 2], e = len > 1 && (az ? pz : px) > 0 ? len - 1 : 0, gr = az ? q.gz : q.gx;
+      g.p[j] = px + x + (az ? 0 : e); g.p[j + 1] = (lift && py > .3 ? .5 : py) + y; g.p[j + 2] = pz + z + (az ? e : 0); g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2];
+      g.u[w] = q.u[v * 2] + (e && gr[0] * e); g.u[w + 1] = q.u[v * 2 + 1] + (e && gr[1] * e);
+    }
+    g.v += 4;
+  };
   for (const [y, l] of c.layers) {
     if (y > st.cutY) continue;
     const up = y + 1 > st.cutY ? null : c.layers.get(y + 1), dn = c.layers.get(y - 1);
@@ -69,15 +79,19 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
       nb[4] = a4 < 0 ? world.idAt(x, y, z + 1) : a4; nb[5] = a5 < 0 ? world.idAt(x, y, z - 1) : a5;
       if (O[nb[0]] && O[nb[1]] && O[nb[2]] && O[nb[3]] && O[nb[4]] && O[nb[5]]) continue;
       const lift = t.liquid && nb[2] === id; // вода под водой — до самого верха, без щелей
-      for (const q of t.quads) {
+      for (let qi = 0; qi < t.quads.length; qi++) {
+        const q = t.quads[qi];
         if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; }
-        let g = groups.get(q.mat); if (!g) groups.set(q.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), v: 0 });
-        if ((g.v + 4) * 3 > g.p.length) grow(g);
-        for (let v = 0, j = g.v * 3; v < 4; v++, j += 3) { const py = q.p[v * 3 + 1]; g.p[j] = q.p[v * 3] + x; g.p[j + 1] = (lift && py > .3 ? .5 : py) + y; g.p[j + 2] = q.p[v * 3 + 2] + z; g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2]; }
-        g.u.set(q.u, g.v * 2); g.v += 4;
+        // одинаковые грани подряд — одной полосой (текстура повторяется): по x, а боковые east/west — по z. Детали те же, треугольников в разы меньше
+        const az = !q.gx && q.gz; if (!q.gx && !az) { emit(q, x, y, z, lift, 1, false); continue; }
+        const key = (((id * 64 + qi) * 2 + (lift ? 1 : 0)) * 65) + (az ? lx + 1 : 0), r = runs.get(key), at = az ? lz : lx; // по z — своя полоса на каждый столбец x
+        if (r && r.nx === at && r.y === y && (az ? r.x === x : r.z === z)) { r.len++; r.nx++; continue; }
+        if (r) emit(r.q, r.x, r.y, r.z, r.lift, r.len, r.az);
+        runs.set(key, { q, x, y, z, lift, len: 1, nx: at + 1, az });
       }
     }
   }
+  for (const r of runs.values()) emit(r.q, r.x, r.y, r.z, r.lift, r.len, r.az);
   const list: THREE.Mesh[] = [];
   for (const [mat, g] of groups) {
     const geo = new THREE.BufferGeometry(), n = g.v, idx = new Uint32Array(n / 4 * 6);
