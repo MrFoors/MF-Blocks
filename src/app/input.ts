@@ -258,6 +258,32 @@ canvas.addEventListener('pointermove', e => {
   bGhost.visible = false; ghost.visible = !!h;
   if (h) ghost.position.copy(/place|brush|line|box/.test(st.tool) && !st.rep ? target(h) : h.pos);
 });
+// зум к точке под пальцами / курсором (как в картах): камера летит к тому, что под ними, без «центра», к которому всё сжимается.
+// Ось вращения встаёт на глубину этой точки посреди экрана — крутиться вокруг того, куда смотришь, взгляд не дёргается
+controls.enableZoom = false;
+const zp = new THREE.Vector3(), zv = new THREE.Vector3(), zd = new THREE.Vector3();
+export function zoomAt(x: number, y: number, s: number) { // s < 1 — ближе, > 1 — дальше
+  if (!controls.enabled || s === 1) return;
+  const e = { clientX: x, clientY: y }, h = cast(e);
+  if (h) zp.copy(h.point); else { aim(e); zp.copy(ray.ray.origin).addScaledVector(ray.ray.direction, cam.position.distanceTo(controls.target)); } // небо — на прежнюю глубину
+  zv.subVectors(zp, cam.position); const d = zv.length();
+  if (s < 1 && d * s < .8) s = Math.min(1, .8 / d); // у самой поверхности — стоп, сквозь блоки не пролетаем
+  cam.position.addScaledVector(zv, 1 - s);
+  cam.getWorldDirection(zd); controls.target.copy(cam.position).addScaledVector(zd, Math.max(1, zv.dot(zd) * s)); // ось — на глубине точки, по центру экрана
+  controls.update();
+}
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(Math.max(-1, Math.min(1, e.deltaY * (e.deltaMode ? .05 : .0015))))); }, { passive: false });
+// щипок двумя пальцами: зум к точке между пальцами (сдвиг двумя пальцами — как был)
+const tp = new Map<number, number[]>(); let pinch = 0;
+canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { tp.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; } });
+const tpEnd = e => { tp.delete(e.pointerId); pinch = 0; };
+canvas.addEventListener('pointerup', tpEnd); canvas.addEventListener('pointercancel', tpEnd);
+canvas.addEventListener('pointermove', e => {
+  if (!tp.has(e.pointerId)) return; tp.set(e.pointerId, [e.clientX, e.clientY]); if (tp.size !== 2) return;
+  const [a, b] = [...tp.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  if (pinch && d > 0) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pinch / d);
+  pinch = d;
+});
 // виды с цифрового блока как в Blender
 export let mouseAt = null;
 canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') mouseAt = e; });
