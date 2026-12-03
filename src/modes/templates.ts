@@ -32,7 +32,7 @@ export function showTpl() {
     <div class="cards">${KINDS.map(k => `<div class="card" data-kind="${k}"><canvas></canvas><b>${esc(t('k_' + k))}</b>${k !== 'empty' ? `<button class="dice" data-reroll="${k}" aria-label="${esc(t('reroll'))}">🎲</button>` : ''}</div>`).join('')}</div>
     <div class="sec">${esc(t('tplMine'))}</div>
     <div class="cards">${tplList().map(p => `<div class="card" data-tpl="${p.id}"><img src="${p.img}" alt=""><b>${esc(p.name)}</b><small>${p.n} ${t('n')}</small><button class="dice" data-tdel="${p.id}" aria-label="delete">🗑</button></div>`).join('')}
-      <button class="card add" data-add="schem">＋ .schem</button><button class="card add" data-add="scene">＋ ${esc(t('tplFromScene'))}</button></div></div>`;
+      <button class="card add" data-add="schem">＋ .schem / .litematic</button><button class="card add" data-add="scene">＋ ${esc(t('tplFromScene'))}</button></div></div>`;
   tplEl.hidden = false;
   const cards = [...tplEl.querySelectorAll<HTMLElement>('[data-kind]')]; let i = 0;
   const step = () => { const c = cards[i++]; if (!c || tplEl.hidden) return; drawPrev(c); setTimeout(step, 0); }; step(); // превью по одному — окно не подвисает
@@ -61,7 +61,7 @@ export async function saveTpl(name: string, data: any, n: number) {
 $<HTMLInputElement>('tplFile').onchange = async e => {
   const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
   try {
-    const { list } = await readSchem(f), name = prompt(t('tplName'), f.name.replace(/\.schem$/i, ''))?.trim() || f.name;
+    const { list } = await readSchem(f), name = prompt(t('tplName'), f.name.replace(/\.(schem|schematic|litematic|nbt)$/i, ''))?.trim() || f.name;
     if (world.size && !confirm(t('sure'))) return;
     newWorld(async () => list, name, () => saveTpl(name, list, list.length)); // показываем — и сразу снимаем миниатюру для галереи
   } catch (err) { console.error(err); toast(t('bad')); }
