@@ -19,14 +19,15 @@ export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 export function aim(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); }
 // луч по сетке блоков (шагами от клетки к клетке) — быстро на любом размере мира; у неполных блоков — точно по модели
 export const probe = new THREE.Mesh();
-export function cast(e) {
+// skip — клетки, которые луч пропускает (кисть не видит блоки, поставленные этим же штрихом)
+export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
   aim(e);
   const o = ray.ray.origin, d = ray.ray.direction, tg = d.y < 0 && o.y > -.5 ? (-.5 - o.y) / d.y : Infinity, maxT = Math.min(tg, 1500);
   let x = Math.round(o.x), y = Math.round(o.y), z = Math.round(o.z), t = 0, f = null;
   const s = [Math.sign(d.x), Math.sign(d.y), Math.sign(d.z)], dt = [Math.abs(1 / d.x), Math.abs(1 / d.y), Math.abs(1 / d.z)];
   const tm = [d.x ? (x + s[0] * .5 - o.x) / d.x : Infinity, d.y ? (y + s[1] * .5 - o.y) / d.y : Infinity, d.z ? (z + s[2] * .5 - o.z) / d.z : Infinity];
   while (t <= maxT) {
-    const id = f && y >= 0 && y <= st.cutY ? world.idAt(x, y, z) : 0;
+    const id = f && y >= 0 && y <= st.cutY && !skip?.(x, y, z) ? world.idAt(x, y, z) : 0;
     if (id) {
       const tp = mc.READY.get(world.pal[id]);
       if (!tp || tp.cube) { const point = o.clone().addScaledVector(d, t); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: f, point, dist: t }; }
@@ -193,7 +194,8 @@ export function showBGhost(h) {
   if (shaped) bGhost.position.copy(h.pos); else bGhost.position.set(h.point.x, h.pos.y + .55, h.point.z);
 }
 export function brushAt(e) {
-  const b = stroke.b, h = cast(e); showBGhost(h); if (!h) return;
+  // луч проходит сквозь то, что поставил этот же штрих: кисть идёт по исходной земле, а не лезет по своим блокам в камеру (как в Axiom)
+  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.orig.has(k) && !stroke.orig.get(k); }); showBGhost(h); if (!h) return;
   stroke.lastE = e;
   const c = h.pos;
   if (b.mode === 'path') { // путь: высоту берём под пальцем, а линия — плавная, через каждые полблока
