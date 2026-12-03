@@ -7,9 +7,9 @@ import { Walker, TICK } from './walk.ts';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', imgFile:'Картинка с устройства', imgUrl:'Картинка по ссылке', imgAsk:'Ссылка на картинку', imgFail:'Картинка не загрузилась: сайт её не отдаёт. Скачай её и добавь с устройства', imgHint:'Изменить картинку потом: «Выделить» → тап по ней', imgMove:'Двигать', imgRot:'Крутить', imgSize:'Размер', imgOp:'Прозр.', imgDone:'Готово', walk:'Прогуляться', walkHelp:'WASD — идти, двойное W или Shift — бег, пробел — прыжок, мышь — смотреть, Esc — выйти', pb:'Ставить / Ломать', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', oriTap:'Экран ляжет после первого касания', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', imgFile:'Картинка з пристрою', imgUrl:'Картинка за посиланням', imgAsk:'Посилання на картинку', imgFail:'Картинка не завантажилась: сайт її не віддає. Завантаж її та додай з пристрою', imgHint:'Змінити картинку потім: «Виділити» → тап по ній', imgMove:'Рухати', imgRot:'Крутити', imgSize:'Розмір', imgOp:'Прозор.', imgDone:'Готово', walk:'Прогулятися', walkHelp:'WASD — йти, подвійне W або Shift — біг, пробіл — стрибок, миша — дивитися, Esc — вийти', pb:'Ставити / Ламати', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', oriTap:'Екран ляже після першого дотику', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', imgFile:'Image from device', imgUrl:'Image from link', imgAsk:'Image link', imgFail:"Image didn't load: the site doesn't share it. Download it and add from device", imgHint:'Edit the image later: Select → tap it', imgMove:'Move', imgRot:'Rotate', imgSize:'Size', imgOp:'Opacity', imgDone:'Done', walk:'Walk around', walkHelp:'WASD — move, double W or Shift — sprint, Space — jump, mouse — look, Esc — exit', pb:'Place / Break', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", oriTap:'Screen will turn on your first touch', save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', close:'Закрыть', image:'Картинка', imgPickUrl:'Ссылка', imgPickFile:'Файлы', imgAdd:'Добавить', imgFile:'Картинка с устройства', imgUrl:'Картинка по ссылке', imgAsk:'Ссылка на картинку', imgFail:'Картинка не загрузилась: сайт её не отдаёт. Скачай её и добавь с устройства', imgHint:'Изменить картинку потом: «Выделить» → тап по ней', imgMove:'Двигать', imgRot:'Крутить', imgSize:'Размер', imgOp:'Прозр.', imgDone:'Готово', walk:'Прогуляться', walkHelp:'WASD — идти, двойное W или Shift — бег, пробел — прыжок, мышь — смотреть, Esc — выйти', pb:'Ставить / Ломать', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', oriTap:'Экран ляжет после первого касания', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', close:'Закрити', image:'Картинка', imgPickUrl:'Посилання', imgPickFile:'Файли', imgAdd:'Додати', imgFile:'Картинка з пристрою', imgUrl:'Картинка за посиланням', imgAsk:'Посилання на картинку', imgFail:'Картинка не завантажилась: сайт її не віддає. Завантаж її та додай з пристрою', imgHint:'Змінити картинку потім: «Виділити» → тап по ній', imgMove:'Рухати', imgRot:'Крутити', imgSize:'Розмір', imgOp:'Прозор.', imgDone:'Готово', walk:'Прогулятися', walkHelp:'WASD — йти, подвійне W або Shift — біг, пробіл — стрибок, миша — дивитися, Esc — вийти', pb:'Ставити / Ламати', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', oriTap:'Екран ляже після першого дотику', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', close:'Close', image:'Image', imgPickUrl:'Link', imgPickFile:'Files', imgAdd:'Add', imgFile:'Image from device', imgUrl:'Image from link', imgAsk:'Image link', imgFail:"Image didn't load: the site doesn't share it. Download it and add from device", imgHint:'Edit the image later: Select → tap it', imgMove:'Move', imgRot:'Rotate', imgSize:'Size', imgOp:'Opacity', imgDone:'Done', walk:'Walk around', walkHelp:'WASD — move, double W or Shift — sprint, Space — jump, mouse — look, Esc — exit', pb:'Place / Break', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", oriTap:'Screen will turn on your first touch', save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -353,7 +353,7 @@ function drawIcon(n) {
 }
 
 // ─── ИНТЕРФЕЙС ───────────────────────────────────────────────────────────
-const menu = $('menu'), TOOLS = ['place','brush','line','box','select','ruler','use','stick','paint']; // «Ломать» — та же кнопка, что «Ставить»: переключение большой кнопкой / ПКМ
+const menu = $('menu'), TOOLS = ['place','brush','line','box','select','ruler','use','stick','paint','image']; // «Ломать» — та же кнопка, что «Ставить»: переключение большой кнопкой / ПКМ
 const TI = {
   place:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 9v6M9 12h6"/>',
   brush:'<path d="M4 20c3 0 5-2 5-4.5 0-1.4-1.1-2.5-2.5-2.5S4 14 4 15.5z"/><path d="M8.5 13.5L19 3l2 2-10.5 10.5"/>',
@@ -366,13 +366,16 @@ const TI = {
   select:'<rect x="4" y="4" width="16" height="16" stroke-dasharray="3 3"/>',
   pick:'<path d="M14 4l6 6-2 2-6-6z"/><path d="M13 9l-8 8v3h3l8-8"/>',
   paint:'<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>',
+  image:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 3 3 3-4 5 6"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 };
 $('tools').innerHTML = TOOLS.map((k, i) => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span><kbd>${(i + 1) % 10}</kbd></button>`).join('');
 const TOOLS_ICON = '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'; // гаечный ключ
 let lastBuild = 'place'; // к чему вернуться из «Ломать»
 // окно инструментов растекается из 🔧 волнами и стекает обратно: форма — clip-path polygon, считается каждый кадр
 const toolsEl = $('tools');
-let morphP = 0, morphRaf = 0;
+const morphSt = new WeakMap<HTMLElement, { p: number, raf: number }>(); // ход анимации каждого окна
 const clamp01 = x => Math.min(1, Math.max(0, x));
 const back = x => { const c = 1.4; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; }; // с перелётом, как жидкость
 function toolsShape(p: number, W: number, H: number, now: number) {
@@ -388,19 +391,20 @@ function toolsShape(p: number, W: number, H: number, now: number) {
   arc(w - r, H - r, 0); arc(r, H - r, Math.PI / 2);                                  // нижние углы
   return `polygon(${pts.join(',')})`;
 }
-function morphTools(open: boolean) {
-  cancelAnimationFrame(morphRaf);
-  const W = toolsEl.offsetWidth, H = toolsEl.offsetHeight, T = open ? 700 : 480, p0 = morphP, t0 = performance.now();
+function morph(el: HTMLElement, open: boolean, done?: () => void, from?: number) { // окно растекается из левого нижнего угла волной / стекает обратно
+  const st = morphSt.get(el) || { p: 0, raf: 0 }; morphSt.set(el, st); cancelAnimationFrame(st.raf); if (from != null) st.p = from;
+  const W = el.offsetWidth, H = el.offsetHeight, T = open ? 700 : 480, p0 = st.p, t0 = performance.now();
   const frame = (now: number) => {
     const k = clamp01((now - t0) / T);
-    morphP = open ? p0 + (1 - p0) * k : p0 * (1 - (1 - (1 - k) ** 2)); // закрытие — с разгоном
-    toolsEl.style.clipPath = toolsShape(morphP, W, H, now);
-    if (k < 1) morphRaf = requestAnimationFrame(frame);
-    else if (!open) { toolsEl.classList.remove('closing'); toolsEl.style.clipPath = ''; if (chipPending) { chipPending = false; setTimeout(showChips, 80); } }
+    st.p = open ? p0 + (1 - p0) * k : p0 * (1 - (1 - (1 - k) ** 2)); // закрытие — с разгоном
+    el.style.clipPath = toolsShape(st.p, W, H, now);
+    if (k < 1) st.raf = requestAnimationFrame(frame);
+    else if (!open) { el.classList.remove('closing'); el.style.clipPath = ''; done?.(); }
   };
-  toolsEl.style.clipPath = toolsShape(morphP, W, H, t0); // сразу, чтобы не мелькнуло целое окно
-  morphRaf = requestAnimationFrame(frame);
+  el.style.clipPath = toolsShape(st.p, W, H, t0); // сразу, чтобы не мелькнуло целое окно
+  st.raf = requestAnimationFrame(frame);
 }
+function morphTools(open: boolean) { morph(toolsEl, open, () => { if (chipPending) { chipPending = false; setTimeout(showChips, 80); } }); }
 function openTools() { toolsEl.classList.remove('closing'); toolsEl.classList.add('open'); morphTools(true); }
 function closeTools() {
   if (!toolsEl.classList.contains('open')) return;
@@ -429,14 +433,16 @@ $('chips').onclick = e => {
 $('toolB').onclick = () => toolsEl.classList.contains('open') ? closeTools() : openTools();
 // любое касание вне окна только закрывает его — блок не ставится, кнопка не нажимается
 addEventListener('pointerdown', e => {
-  if (!toolsEl.classList.contains('open') || toolsEl.contains(e.target as Node) || $('toolB').contains(e.target as Node)) return;
-  closeTools(); e.stopPropagation(); e.preventDefault();
+  const pick = $('imgPick'), on = toolsEl.classList.contains('open') || pick.classList.contains('open'), tg = e.target as Node;
+  if (!on || pick.contains(tg) || (toolsEl.contains(tg) && !pick.classList.contains('open')) || $('toolB').contains(tg)) return;
+  closePick(); closeTools(); e.stopPropagation(); e.preventDefault();
   const eat = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); }; // и click от этого же касания
   addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 600);
 }, { capture: true });
 $('modeB').onclick = () => setTool(tool === 'break' ? lastBuild : 'break');
 $('cutB').onclick = () => { $('cutW').hidden = !$('cutW').hidden; menu.hidden = true; };
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
+  if (b.dataset.t === 'image') return openPick(b); // картинка — не инструмент: из кнопки растекается окошко «Ссылка / Файлы»
   if (b.dataset.t === 'paint') { rep = !rep; toast(t('paint') + (rep ? ' ✓' : ' ✗')); mark.visible = false; if (rep && /break|pick|stick/.test(tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) rep = false; setTool(b.dataset.t); } closeTools(); };
 function setTool(k) { tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { sel = null; showSel(); endHolo(); } if (k !== 'ruler') { ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); controls.touches.ONE = k === 'brush' ? -1 as THREE.TOUCH : THREE.TOUCH.ROTATE; ui(); }
 function used(n) { recent = [n, ...recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(recent)); }
@@ -454,7 +460,7 @@ function ui() {
   $('cnt').textContent = world.size + ' ' + t('n');
   $('hint').textContent = world.size ? '' : t('hint');
   $('cutB').textContent = t('cut') + ': ' + (cutY === Infinity ? t('all') : cutY); $('cutB').classList.toggle('on', cutY !== Infinity);
-  $('newB').textContent = t('new'); $('imgFileB').textContent = t('imgFile'); $('imgUrlB').textContent = t('imgUrl'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
+  $('newB').textContent = t('new'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
   $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('walkB').title = t('walk'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('themeB').textContent = t(dark ? 'themeD' : 'themeL'); $('oriB').textContent = t('ori') + t('ori_' + ori);
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? hist : fut).length ? '1' : '.4';
   document.documentElement.lang = lang;
@@ -708,13 +714,29 @@ function selAction(a) {
   if (a === 'close') { endHolo(); sel = null; showSel(); mark.visible = false; }
   ui();
 }
+const IMG_I = {
+  move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+  rot: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+  size: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  op: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+  del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  cut: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 16.5L18 4M16 16.5L6 4"/>',
+  paste: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11h6M9 15h4"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  rotl: '<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/>',
+  rotr: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+};
 function selBar() {
-  const b = (a, l, p?) => `<button data-a="${a}"${p ? ' class="p"' : ''}>${l}</button>`; // p — выделенная кнопка
-  const html = imgEdit ? b('imove', t('imgMove'), +(tc.mode === 'translate')) + b('irot', t('imgRot'), +(tc.mode === 'rotate')) + b('isize', t('imgSize'), +(tc.mode === 'scale')) + b('iop', t('imgOp') + ' ' + Math.round(imgEdit.userData.img.op * 100) + '%') + b('idel', '🗑') + b('idone', t('imgDone'), 1)
-    : holo ? b('rotl', '⟲') + b('rotr', '⟳') + b('put', t('paste'), 1) + b('close', '✕')
-    : tool === 'select' && sel?.b ? b('copy', t('copy')) + b('cut', t('cutSel')) + b('del', t('del')) + (clip ? b('paste', t('paste')) : '') + b('close', '✕')
-    : tool === 'select' && clip ? b('paste', t('paste'), 1) : '';
-  $('selBar').innerHTML = html; $('selBar').hidden = !html;
+  // правка картинки — капсула с иконками и короткими подписями (влезает и на узкий телефон), текущий режим подсвечен
+  const ib = (a: string, icon: string, l: string, cls = '') => `<button data-a="${a}" class="${cls}"><svg viewBox="0 0 24 24">${icon}</svg><span>${esc(l)}</span></button>`;
+  const html = imgEdit ? ib('imove', IMG_I.move, t('imgMove'), tc.mode === 'translate' ? 'on' : '') + ib('irot', IMG_I.rot, t('imgRot'), tc.mode === 'rotate' ? 'on' : '') + ib('isize', IMG_I.size, t('imgSize'), tc.mode === 'scale' ? 'on' : '')
+      + ib('iop', IMG_I.op, Math.round(imgEdit.userData.img.op * 100) + '%') + ib('idel', IMG_I.del, t('del'), 'del') + ib('idone', IMG_I.ok, t('imgDone'), 'ok')
+    : holo ? ib('rotl', IMG_I.rotl, '90°') + ib('rotr', IMG_I.rotr, '90°') + ib('put', IMG_I.paste, t('paste'), 'ok') + ib('close', IMG_I.x, t('close'))
+    : tool === 'select' && sel?.b ? ib('copy', IMG_I.copy, t('copy')) + ib('cut', IMG_I.cut, t('cutSel')) + ib('del', IMG_I.del, t('del'), 'del') + (clip ? ib('paste', IMG_I.paste, t('paste')) : '') + ib('close', IMG_I.x, t('close'))
+    : tool === 'select' && clip ? ib('paste', IMG_I.paste, t('paste'), 'ok') : '';
+  $('selBar').innerHTML = html; $('selBar').hidden = !html; $('selBar').classList.add('img'); // все панели действий — одной капсулой с иконками
 }
 $('selBar').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (b) selAction(b.dataset.a); };
 addEventListener('keydown', e => {
@@ -1080,8 +1102,31 @@ function imgAction(a: string) {
   if (a === 'idone') { editImg(null); return true; }
   ui(); return true;
 }
+const pick = $('imgPick');
+function placePick(x: number, bottom: number) { pick.style.top = ''; pick.style.left = Math.max(8, Math.min(x, innerWidth - pick.offsetWidth - 8)) + 'px'; pick.style.bottom = bottom + 'px'; }
+function openPick(btn: HTMLElement) {
+  pick.innerHTML = `<button data-p="url"><svg viewBox="0 0 24 24">${TI.link}</svg>${esc(t('imgPickUrl'))}</button><button data-p="file"><svg viewBox="0 0 24 24">${TI.folder}</svg>${esc(t('imgPickFile'))}</button>`;
+  const r = btn.getBoundingClientRect(); pick.classList.remove('closing'); pick.classList.add('open');
+  placePick(r.left, innerHeight - r.bottom); morph(pick, true, undefined, 0);             // растекается из кнопки «Картинка»
+}
+function closePick(then?: () => void) { if (!pick.classList.contains('open')) return then?.(); pick.classList.replace('open', 'closing'); morph(pick, false, then); }
+pick.onclick = e => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-p]'); if (!b) return;
+  if (b.dataset.p === 'file') { closePick(); closeTools(); $<HTMLInputElement>('imgFile').click(); } // сразу к файлам
+  if (b.dataset.p === 'url') {                                    // окошко превращается в поле для ссылки — повыше, чтобы не закрыла клавиатура
+    pick.innerHTML = `<input id="imgUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…"><button data-p="add" class="p">${esc(t('imgAdd'))}</button>`;
+    pick.style.bottom = ''; pick.style.top = 'calc(70px + env(safe-area-inset-top))'; pick.style.left = Math.max(8, (innerWidth - pick.offsetWidth) / 2) + 'px';
+    morph(pick, true, undefined, .3); setTimeout(() => $('imgUrl').focus(), 250);
+  }
+  if (b.dataset.p === 'add') addFromPick();
+};
+pick.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).id === 'imgUrl') addFromPick(); });
+function addFromPick() {
+  let u = $<HTMLInputElement>('imgUrl').value.trim(); if (!u) return;
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  closePick(); closeTools(); addImage(u);
+}
 const projData = () => images.length ? JSON.stringify({ w: [...world], img: images }) : JSON.stringify([...world]); // проект: блоки + картинки
-$('imgFileB').onclick = () => { menu.hidden = true; $<HTMLInputElement>('imgFile').click(); };
 $<HTMLInputElement>('imgFile').onchange = async e => {
   const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
   const bmp = await createImageBitmap(f).catch(() => null); if (!bmp) return toast(t('imgFail'));
@@ -1089,7 +1134,6 @@ $<HTMLInputElement>('imgFile').onchange = async e => {
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   addImage(c.toDataURL(/png|gif|webp/.test(f.type) ? 'image/png' : 'image/jpeg', .9));
 };
-$('imgUrlB').onclick = () => { menu.hidden = true; const u = prompt(t('imgAsk'), 'https://')?.trim(); if (u && /^https?:\/\/./.test(u)) addImage(u); };
 try { setImages(JSON.parse(store.get('mfb-images') || '[]')); } catch {}
 
 $('retry').onclick = start;
