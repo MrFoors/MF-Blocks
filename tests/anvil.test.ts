@@ -42,4 +42,14 @@ console.log('anvil ok');
   assert.deepStrictEqual([...src.regions.keys()].sort(), ['-1,2', '0,0']);
   assert.strictEqual(new TextDecoder().decode(await src.regions.get('0,0')()), 'overworld');
   assert.strictEqual(new TextDecoder().decode(await src.level()), 'yes'); }
+// 26.1+: обычный мир — в dimensions/minecraft/overworld, Нижний мир — в dimensions/minecraft/the_nether
+{ const { openWorld } = await import('../src/engine/anvil.ts');
+  const f = (path: string, body: string) => { const x = new File([body], path.split('/').pop()); Object.defineProperty(x, 'webkitRelativePath', { value: path }); return x; };
+  const src = await openWorld([f('W/dimensions/minecraft/the_nether/region/r.0.0.mca', 'nether'), f('W/dimensions/minecraft/overworld/region/r.0.0.mca', 'overworld'), f('W/dimensions/minecraft/overworld/entities/r.0.0.mca', 'mobs'), f('W/level.dat', 'yes')]);
+  assert.deepStrictEqual([...src.regions.keys()], ['0,0']); assert.strictEqual(new TextDecoder().decode(await src.regions.get('0,0')()), 'overworld'); }
+// папка с несколькими мирами (saves в Prism): берём мир с самым верхним level.dat, другие не подмешиваем
+{ const { openWorld } = await import('../src/engine/anvil.ts');
+  const f = (path: string, body: string) => { const x = new File([body], path.split('/').pop()); Object.defineProperty(x, 'webkitRelativePath', { value: path }); return x; };
+  const src = await openWorld([f('saves/B/region/r.5.5.mca', 'b'), f('saves/A/level.dat', 'a'), f('saves/A/region/r.0.0.mca', 'a'), f('saves/B/level.dat', 'b')]);
+  assert.deepStrictEqual([...src.regions.keys()], ['0,0']); }
 console.log('folder ok');

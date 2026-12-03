@@ -55,23 +55,26 @@ export function chunkInto(w: World, root: any, a: Area) {
 // .zip с папкой мира, вся папка мира (файлы с путями) или отдельные .mca → регионы обычного мира + level.dat.
 // По пути отсекаем Нижний мир и Энд (DIM-1, DIM1) и папки entities/ и poi/ — там файлы с теми же именами r.x.z.mca
 export type Src = { regions: Map<string, () => Promise<Uint8Array>>, level: (() => Promise<Uint8Array>) | null };
-const REG = /(^|\/)region\/r\.(-?\d+)\.(-?\d+)\.mca$/i, OTHER = /DIM-?1\/|dimensions\//i;
+// с 26.1 обычный мир лежит в dimensions/minecraft/overworld/region (а Нижний мир и Энд — в dimensions/minecraft/the_nether, the_end)
+const REG = /(^|\/)region\/r\.(-?\d+)\.(-?\d+)\.mca$/i, OTHER = /DIM-?1\/|dimensions\/(?!minecraft\/overworld\/)/i;
 export async function openWorld(files: File[]): Promise<Src> {
-  const regions = new Map<string, () => Promise<Uint8Array>>(); let level = null, lvlDepth = 99;
+  // все файлы — путь + чтение (из папки, из .zip или отдельные)
+  const ents: [string, () => Promise<Uint8Array>][] = [];
   for (const f of files) {
     const path = (f as any).webkitRelativePath || f.name; // из папки — с путём «Мир/region/r.0.0.mca»
-    if (/\.mca$/i.test(path)) {
-      const m = path.includes('/') ? (OTHER.test(path) ? null : REG.exec(path)) : /r\.(-?\d+)\.(-?\d+)\.mca$/i.exec(path), [x, z] = m ? m.slice(-2) : [];
-      if (m) regions.set(x + ',' + z, async () => new Uint8Array(await f.arrayBuffer())); continue;
-    }
-    if (/(^|\/)level\.dat$/i.test(path)) { if (!level || path.split('/').length < lvlDepth) { lvlDepth = path.split('/').length; level = async () => new Uint8Array(await f.arrayBuffer()); } continue; } // самый верхний — корень мира
-    if (!/\.zip$/i.test(path)) continue; // остальные файлы папки мира не нужны
-    for (const [n, get] of await unzip(f)) {
-      const m = REG.exec(n); if (m && !OTHER.test(n)) regions.set(m[2] + ',' + m[3], async () => new Uint8Array(await (await get()).arrayBuffer()));
-      if (/(^|\/)level\.dat$/i.test(n) && !level) level = async () => new Uint8Array(await (await get()).arrayBuffer());
-    }
+    if (/\.zip$/i.test(path)) { for (const [n, get] of await unzip(f)) ents.push([n, async () => new Uint8Array(await (await get()).arrayBuffer())]); }
+    else ents.push([path, async () => new Uint8Array(await f.arrayBuffer())]);
   }
-  return { regions, level };
+  // корень мира — папка самого верхнего level.dat: выбрал папку saves или экземпляр Prism с несколькими мирами — берём один, не смешивая
+  const lv = ents.filter(e => /(^|\/)level\.dat$/i.test(e[0])).sort((a, b) => a[0].split('/').length - b[0].split('/').length)[0];
+  const root = lv ? lv[0].slice(0, -'level.dat'.length) : '', regions = new Map<string, () => Promise<Uint8Array>>();
+  for (const [p, get] of ents) {
+    if (!/\.mca$/i.test(p)) continue;
+    const m = !p.includes('/') ? /r\.(-?\d+)\.(-?\d+)\.mca$/i.exec(p) // отдельный файл региона
+      : p.startsWith(root) && !OTHER.test(p.slice(root.length)) ? REG.exec(p.slice(root.length)) : null;
+    if (m) regions.set(m[m.length - 2] + ',' + m[m.length - 1], get);
+  }
+  return { regions, level: lv?.[1] ?? null };
 }
 // название и точка появления из level.dat (сжат gzip)
 export async function worldInfo(src: Src) {
