@@ -16,7 +16,7 @@ export function readChunk(region: Uint8Array, lx: number, lz: number) {
   if (!raw) throw new Error('chunk compression ' + type); // 4 — LZ4, бывает только по особой настройке сервера
   return readNBT(buf(raw)) as any;
 }
-export type Area = { x0: number, z0: number, x1: number, z1: number, y0: number }; // мировые координаты, включительно; y0 — нижняя граница
+export type Area = { x0: number, z0: number, x1: number, z1: number, y0: number, abs?: boolean }; // мировые координаты, включительно; y0 — нижняя граница; abs — x/z как в игре (без сдвига к 0)
 // блоки чанка в мир редактора: (x - x0, y - y0, z - z0)
 export function chunkInto(w: World, root: any, a: Area) {
   const dv = root.DataVersion ?? 0, lvl = root.Level ?? root, secs = root.sections ?? lvl.Sections ?? [];
@@ -25,7 +25,7 @@ export function chunkInto(w: World, root: any, a: Area) {
     const base = sec.Y * 16; if (base + 15 < a.y0) continue;
     const put = (i: number, id: number) => {
       const x = cx + (i & 15), z = cz + (i >> 4 & 15), y = base + (i >> 8);
-      if (id && y >= a.y0 && x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) w.setId(x - a.x0, y - a.y0, z - a.z0, id);
+      if (id && y >= a.y0 && x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) w.setId(a.abs ? x : x - a.x0, y - a.y0, a.abs ? z : z - a.z0, id);
     };
     if (sec.Blocks instanceof Uint8Array) { // до 1.13: номер блока + 4 бита «данных»
       for (let i = 0; i < 4096; i++) { const n = legacyName(sec.Blocks[i], sec.Data ? sec.Data[i >> 1] >> ((i & 1) * 4) & 15 : 0); if (n) put(i, w.id(n)); }
@@ -85,11 +85,11 @@ export async function worldInfo(src: Src) {
   return out;
 }
 // участок мира → World редактора
-export async function loadArea(src: Src, a: Area) {
-  const w = new World(), cache = new Map<string, Uint8Array | null>();
+// cache — регионы, уже прочитанные (при подгрузке по кускам — общий, держим несколько последних)
+export async function loadArea(src: Src, a: Area, cache = new Map<string, Uint8Array | null>(), w = new World()) {
   for (let cx = Math.floor(a.x0 / 16); cx <= Math.floor(a.x1 / 16); cx++) for (let cz = Math.floor(a.z0 / 16); cz <= Math.floor(a.z1 / 16); cz++) {
     const rk = Math.floor(cx / 32) + ',' + Math.floor(cz / 32);
-    if (!cache.has(rk)) cache.set(rk, src.regions.has(rk) ? await src.regions.get(rk)() : null);
+    if (!cache.has(rk)) { cache.set(rk, src.regions.has(rk) ? await src.regions.get(rk)() : null); while (cache.size > 6) cache.delete(cache.keys().next().value); }
     const r = cache.get(rk); if (!r) continue;
     const root = readChunk(r, ((cx % 32) + 32) % 32, ((cz % 32) + 32) % 32); if (root) chunkInto(w, root, a);
   }

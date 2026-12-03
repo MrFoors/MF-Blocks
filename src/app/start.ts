@@ -8,6 +8,7 @@ import { loadWorld } from './save.ts';
 import { icon } from './icons.ts';
 import { G, sizeHud } from '../ui/hotbar.ts';
 import { oriStartup } from '../ui/orientation.ts';
+import { toast } from '../ui/tools.ts';
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
 // не Chromium (Firefox, Safari…) — внизу предупреждение: проверяем и отлаживаем под Chrome; ✕ — больше не показывать
@@ -34,6 +35,7 @@ export async function start() {
   stage = 'icons';
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   clearTimeout(dog); $('load').hidden = true;
+  if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран
   rebuild(); sizeHud();
   for (let i = 0; i < mc.PALETTE.length; i += 32) await Promise.all(mc.PALETTE.slice(i, i + 32).map(icon));

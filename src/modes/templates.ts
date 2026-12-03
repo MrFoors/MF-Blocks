@@ -4,6 +4,7 @@ import { KINDS, generate, preview } from '../engine/terrain.ts';
 import { Runner } from '../ui/runner.ts';
 import { type Dump } from '../engine/world.ts';
 import { loadArea, openWorld, worldInfo, type Area } from '../engine/anvil.ts';
+import { openStream } from './stream.ts';
 import { st, store } from '../app/state.ts';
 import { $, t } from '../app/text.ts';
 import { world } from '../app/edit.ts';
@@ -40,7 +41,7 @@ export function showTpl() {
 }
 export function drawPrev(card: HTMLElement) { const k = card.dataset.kind as any; card.querySelector('canvas').replaceWith(preview(k, tplSize, seedOf(k), 96)); }
 tplEl.onclick = async e => {
-  const el = e.target as HTMLElement, c = el.closest<HTMLElement>('[data-size],[data-reroll],[data-tdel],[data-kind],[data-tpl],[data-add],[data-x],[data-msize],[data-mapgo]');
+  const el = e.target as HTMLElement, c = el.closest<HTMLElement>('[data-size],[data-reroll],[data-tdel],[data-kind],[data-tpl],[data-add],[data-x],[data-msize],[data-mapgo],[data-mapall]');
   if (el === tplEl || c?.hasAttribute('data-x')) { tplEl.hidden = true; return; }
   if (!c) return;
   if (c.dataset.size) { tplSize = +c.dataset.size; store.set('mfb-tsize', String(tplSize)); return showTpl(); }
@@ -51,6 +52,7 @@ tplEl.onclick = async e => {
   if (c.dataset.add === 'mapdir') return $<HTMLInputElement>('mapDir').click();
   if (c.dataset.msize) { map.size = +c.dataset.msize; return showMap(); }
   if (c.hasAttribute('data-mapgo')) return mapGo();
+  if (c.hasAttribute('data-mapall')) { readMapFields(); if (world.size && !st.stream && !confirm(t('sure'))) return; tplEl.hidden = true; menu.hidden = true; return openStream(map.files, map.name, map.y, [map.x, map.sy, map.z]); }
   if (c.dataset.add === 'scene') {
     if (!world.size) return; const name = prompt(t('tplName'), proj?.name || t('untitled'))?.trim(); if (!name) return;
     await saveTpl(name, world.dump(), world.size); return showTpl();
@@ -110,13 +112,13 @@ export async function newWorld(get: () => Promise<any>, label: string, after?: (
 
 // ─── МИР MINECRAFT ───────────────────────────────────────────────────────
 // .zip с папкой мира (или файлы region/*.mca + level.dat) → участок вокруг точки появления (или своих X/Z)
-const map = { files: [] as File[], name: '', regions: [] as number[][], x: 0, y: 48, z: 0, size: 128 };
+const map = { files: [] as File[], name: '', regions: [] as number[][], x: 0, y: 48, z: 0, sy: 64, size: 128 };
 $<HTMLInputElement>('mapDir').onchange = $<HTMLInputElement>('mapFile').onchange = async e => { // .zip / .mca или вся папка мира
   const files = [...(e.target as HTMLInputElement).files]; (e.target as HTMLInputElement).value = ''; if (!files.length) return;
   try {
     const src = await openWorld(files); if (!src.regions.size) return toast(t('mapNone'));
     const info = await worldInfo(src);
-    Object.assign(map, { files, name: info.name || ((files[0] as any).webkitRelativePath || files[0].name).split('/')[0].replace(/\.zip$/i, ''), regions: [...src.regions.keys()].map(k => k.split(',').map(Number)), x: Math.round(info.x), z: Math.round(info.z), y: Math.round(info.y) - 16 });
+    Object.assign(map, { files, name: info.name || ((files[0] as any).webkitRelativePath || files[0].name).split('/')[0].replace(/\.zip$/i, ''), regions: [...src.regions.keys()].map(k => k.split(',').map(Number)), x: Math.round(info.x), z: Math.round(info.z), y: Math.round(info.y) - 16, sy: Math.round(info.y) });
     showMap();
   } catch (err) { console.error(err); toast(t('bad')); }
 };
@@ -126,11 +128,13 @@ function showMap() {
     <p class="hint">${esc(t('mapRegions').replace('%n', String(map.regions.length)).replace('%x', span(rx)).replace('%z', span(rz)))}</p>
     <div class="mapf"><label>X<input id="mapX" type="number" value="${map.x}"></label><label>Z<input id="mapZ" type="number" value="${map.z}"></label><label>${esc(t('mapY'))}<input id="mapY" type="number" value="${map.y}"></label></div>
     <div class="sizes s3">${[64, 128, 256].map(n => `<button data-msize="${n}"${n === map.size ? ' class="on"' : ''}>${n}×${n}</button>`).join('')}</div>
-    <p class="hint">${esc(t('mapHint'))}</p><button class="go" data-mapgo>${esc(t('mapLoad'))}</button></div>`;
+    <p class="hint">${esc(t('mapHint'))}</p><button class="go" data-mapgo>${esc(t('mapLoad'))}</button>
+    <button class="go alt" data-mapall>${esc(t('mapAll'))}</button><p class="hint">${esc(t('mapAllH'))}</p></div>`;
   tplEl.hidden = false;
 }
+const readMapFields = () => { map.x = +($<HTMLInputElement>('mapX').value) || 0; map.z = +($<HTMLInputElement>('mapZ').value) || 0; map.y = Math.round(+($<HTMLInputElement>('mapY').value) || 0); };
 function mapGo() {
-  map.x = +($<HTMLInputElement>('mapX').value) || 0; map.z = +($<HTMLInputElement>('mapZ').value) || 0; map.y = Math.round(+($<HTMLInputElement>('mapY').value) || 0);
+  readMapFields();
   if (world.size && !confirm(t('sure'))) return;
   const h = map.size / 2, area: Area = { x0: map.x - h, z0: map.z - h, x1: map.x + h - 1, z1: map.z + h - 1, y0: map.y };
   newWorld(() => mapAsync(map.files, area), `${map.name} · ${map.size}×${map.size}`);
