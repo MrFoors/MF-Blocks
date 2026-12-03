@@ -4,12 +4,14 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { buildSchem, readNBT, parseSchem } from './nbt.ts';
 import * as mc from './mc.ts';
 import { Walker, TICK } from './walk.ts';
+import { KINDS, generate, preview } from './terrain.ts';
+import { Runner } from './runner.ts';
 
 // ─── ТЕКСТЫ ──────────────────────────────────────────────────────────────
 const T = {
-  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', close:'Закрыть', image:'Картинка', imgPickUrl:'Ссылка', imgPickFile:'Файлы', imgUrlHint:'Ссылка или картинка из буфера', imgClip:'Вставить из буфера', clipEmpty:'В буфере нет картинки — сначала скопируй фото', clipDenied:'Браузер не дал доступ к буферу — разреши его, когда спросит, или добавь картинку через «Файлы»', imgPage:'Это ссылка на страницу, а не на картинку. Скопируй само фото и нажми «Вставить из буфера»', imgAdd:'Добавить', imgFile:'Картинка с устройства', imgUrl:'Картинка по ссылке', imgAsk:'Ссылка на картинку', imgFail:'Картинка не загрузилась: сайт её не отдаёт. Скачай её и добавь с устройства', imgHint:'Изменить картинку потом: «Выделить» → тап по ней', imgMove:'Двигать', imgRot:'Крутить', imgSize:'Размер', imgOp:'Прозр.', imgDone:'Готово', walk:'Прогуляться', walkHelp:'WASD — идти, двойное W или Shift — бег, пробел — прыжок, мышь — смотреть, Esc — выйти', pb:'Ставить / Ломать', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', oriTap:'Экран ляжет после первого касания', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
-  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', close:'Закрити', image:'Картинка', imgPickUrl:'Посилання', imgPickFile:'Файли', imgUrlHint:'Посилання або картинка з буфера', imgClip:'Вставити з буфера', clipEmpty:'У буфері немає картинки — спершу скопіюй фото', clipDenied:'Браузер не дав доступ до буфера — дозволь його, коли спитає, або додай картинку через «Файли»', imgPage:'Це посилання на сторінку, а не на картинку. Скопіюй саме фото й натисни «Вставити з буфера»', imgAdd:'Додати', imgFile:'Картинка з пристрою', imgUrl:'Картинка за посиланням', imgAsk:'Посилання на картинку', imgFail:'Картинка не завантажилась: сайт її не віддає. Завантаж її та додай з пристрою', imgHint:'Змінити картинку потім: «Виділити» → тап по ній', imgMove:'Рухати', imgRot:'Крутити', imgSize:'Розмір', imgOp:'Прозор.', imgDone:'Готово', walk:'Прогулятися', walkHelp:'WASD — йти, подвійне W або Shift — біг, пробіл — стрибок, миша — дивитися, Esc — вийти', pb:'Ставити / Ламати', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', oriTap:'Екран ляже після першого дотику', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
-  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', close:'Close', image:'Image', imgPickUrl:'Link', imgPickFile:'Files', imgUrlHint:'Link or image from clipboard', imgClip:'Paste from clipboard', clipEmpty:'No image in the clipboard — copy a photo first', clipDenied:"Browser didn't allow clipboard access — allow it when asked, or add the image via Files", imgPage:'This is a page link, not an image. Copy the photo itself and tap Paste from clipboard', imgAdd:'Add', imgFile:'Image from device', imgUrl:'Image from link', imgAsk:'Image link', imgFail:"Image didn't load: the site doesn't share it. Download it and add from device", imgHint:'Edit the image later: Select → tap it', imgMove:'Move', imgRot:'Rotate', imgSize:'Size', imgOp:'Opacity', imgDone:'Done', walk:'Walk around', walkHelp:'WASD — move, double W or Shift — sprint, Space — jump, mouse — look, Esc — exit', pb:'Place / Break', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", oriTap:'Screen will turn on your first touch', save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
+  ru: { use:'Нажать', pasted:'Вставлено:', ruler:'Линейка', select:'Выделить', copy:'Копировать', cutSel:'Вырезать', del:'Удалить', paste:'Вставить', firstCorner:'Тапни первый угол', icons:'Готовлю блоки', stick:'Палочка', tapBlock:'Зажми блок и веди палец к стороне', brush:'Кисть', line:'Линия', box:'Куб', second:'Тапни вторую точку', rmb:'ПКМ — вторая точка', grow:'Колёсико над гранью — растянуть или сжать', big:'Слишком большая область', place:'Ставить', break:'Ломать', pick:'Пипетка', paint:'Заменить', new:'Новая постройка', imp:'Открыть .schem', exp:'Сохранить .schem', ver:'Версия: ', lang:'Язык: Русский', themeD:'Тема: тёмная', tplTitle:'Новая постройка', tplHeavy:'256×256 — до 150 тыс. блоков: на слабом телефоне может тормозить', k_empty:'Пусто', k_grass:'Луг', k_river:'Река', k_desert:'Пустыня', k_island:'Остров', k_mountains:'Горы', k_forest:'Лес', reroll:'Другой вариант', tplMine:'Мои шаблоны', tplFromScene:'эта сцена', tplName:'Название шаблона', tplDelQ:'Удалить шаблон «%»?', genTerrain:'Генерирую рельеф…', genPlace:'Расставляю блоки…', genTex:'Загружаю текстуры…', genReady:'Мир готов!', genGo:'В мир', genTap:'Тап — прыжок, держи — выше', close:'Закрыть', image:'Картинка', imgPickUrl:'Ссылка', imgPickFile:'Файлы', imgUrlHint:'Ссылка или картинка из буфера', imgClip:'Вставить из буфера', clipEmpty:'В буфере нет картинки — сначала скопируй фото', clipDenied:'Браузер не дал доступ к буферу — разреши его, когда спросит, или добавь картинку через «Файлы»', imgPage:'Это ссылка на страницу, а не на картинку. Скопируй само фото и нажми «Вставить из буфера»', imgAdd:'Добавить', imgFile:'Картинка с устройства', imgUrl:'Картинка по ссылке', imgAsk:'Ссылка на картинку', imgFail:'Картинка не загрузилась: сайт её не отдаёт. Скачай её и добавь с устройства', imgHint:'Изменить картинку потом: «Выделить» → тап по ней', imgMove:'Двигать', imgRot:'Крутить', imgSize:'Размер', imgOp:'Прозр.', imgDone:'Готово', walk:'Прогуляться', walkHelp:'WASD — идти, двойное W или Shift — бег, пробел — прыжок, мышь — смотреть, Esc — выйти', pb:'Ставить / Ломать', ori:'Ориентация: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дал повернуть экран', oriTap:'Экран ляжет после первого касания', save:'Сохранить проект', projs:'Проекты', pname:'Название проекта', none:'Нет сохранённых проектов', psaved:'Проект сохранён', lose:'Несохранённые изменения пропадут. Открыть?', delq:'Удалить проект «%»?', untitled:'Постройка', themeL:'Тема: светлая', cut:'Слой', all:'все', q:'Поиск блока…', n:'блоков', hint:'Тап по сетке — поставить блок. Один палец — вращать, два — зум и сдвиг. Блок встаёт по направлению камеры, как в игре.', sure:'Очистить постройку?', bad:'Не удалось прочитать файл', loaded:'Загружено блоков: ', saved:'Файл сохранён', loading:'Загружаю ресурсы Minecraft ', fail:'Не удалось загрузить ресурсы. Нужен интернет.', recent:'Недавние', every:'Все блоки' },
+  uk: { use:'Тиснути', pasted:'Вставлено:', ruler:'Лінійка', select:'Виділити', copy:'Копіювати', cutSel:'Вирізати', del:'Видалити', paste:'Вставити', firstCorner:'Тапни перший кут', icons:'Готую блоки', stick:'Паличка', tapBlock:'Затисни блок і веди палець до сторони', brush:'Пензель', line:'Лінія', box:'Куб', second:'Тапни другу точку', rmb:'ПКМ — друга точка', grow:'Коліщатко над гранню — розтягнути або стиснути', big:'Завелика область', place:'Ставити', break:'Ламати', pick:'Піпетка', paint:'Замінити', new:'Нова будівля', imp:'Відкрити .schem', exp:'Зберегти .schem', ver:'Версія: ', lang:'Мова: Українська', themeD:'Тема: темна', tplTitle:'Нова будівля', tplHeavy:'256×256 — до 150 тис. блоків: на слабкому телефоні може гальмувати', k_empty:'Порожньо', k_grass:'Луг', k_river:'Річка', k_desert:'Пустеля', k_island:'Острів', k_mountains:'Гори', k_forest:'Ліс', reroll:'Інший варіант', tplMine:'Мої шаблони', tplFromScene:'ця сцена', tplName:'Назва шаблону', tplDelQ:'Видалити шаблон «%»?', genTerrain:'Генерую рельєф…', genPlace:'Розставляю блоки…', genTex:'Завантажую текстури…', genReady:'Світ готовий!', genGo:'У світ', genTap:'Тап — стрибок, тримай — вище', close:'Закрити', image:'Картинка', imgPickUrl:'Посилання', imgPickFile:'Файли', imgUrlHint:'Посилання або картинка з буфера', imgClip:'Вставити з буфера', clipEmpty:'У буфері немає картинки — спершу скопіюй фото', clipDenied:'Браузер не дав доступ до буфера — дозволь його, коли спитає, або додай картинку через «Файли»', imgPage:'Це посилання на сторінку, а не на картинку. Скопіюй саме фото й натисни «Вставити з буфера»', imgAdd:'Додати', imgFile:'Картинка з пристрою', imgUrl:'Картинка за посиланням', imgAsk:'Посилання на картинку', imgFail:'Картинка не завантажилась: сайт її не віддає. Завантаж її та додай з пристрою', imgHint:'Змінити картинку потім: «Виділити» → тап по ній', imgMove:'Рухати', imgRot:'Крутити', imgSize:'Розмір', imgOp:'Прозор.', imgDone:'Готово', walk:'Прогулятися', walkHelp:'WASD — йти, подвійне W або Shift — біг, пробіл — стрибок, миша — дивитися, Esc — вийти', pb:'Ставити / Ламати', ori:'Орієнтація: ', ori_portrait:'вертикально', ori_landscape:'горизонтально', oriFail:'Телефон не дав повернути екран', oriTap:'Екран ляже після першого дотику', save:'Зберегти проєкт', projs:'Проєкти', pname:'Назва проєкту', none:'Немає збережених проєктів', psaved:'Проєкт збережено', lose:'Незбережені зміни зникнуть. Відкрити?', delq:'Видалити проєкт «%»?', untitled:'Будівля', themeL:'Тема: світла', cut:'Шар', all:'усі', q:'Пошук блоку…', n:'блоків', hint:'Тап по сітці — поставити блок. Один палець — обертати, два — зум і зсув. Блок стає за напрямком камери, як у грі.', sure:'Очистити будівлю?', bad:'Не вдалося прочитати файл', loaded:'Завантажено блоків: ', saved:'Файл збережено', loading:'Завантажую ресурси Minecraft ', fail:'Не вдалося завантажити ресурси. Потрібен інтернет.', recent:'Нещодавні', every:'Усі блоки' },
+  en: { use:'Use', pasted:'Pasted:', ruler:'Ruler', select:'Select', copy:'Copy', cutSel:'Cut', del:'Delete', paste:'Paste', firstCorner:'Tap the first corner', icons:'Preparing blocks', stick:'Debug', tapBlock:'Hold a block and slide to a side', brush:'Brush', line:'Line', box:'Box', second:'Tap the second point', rmb:'Right-click — second point', grow:'Scroll over a face to grow or shrink', big:'Area too large', place:'Place', break:'Break', pick:'Pick', paint:'Replace', new:'New build', imp:'Open .schem', exp:'Save .schem', ver:'Version: ', lang:'Language: English', themeD:'Theme: dark', tplTitle:'New build', tplHeavy:'256×256 — up to 150k blocks: may lag on a weak phone', k_empty:'Empty', k_grass:'Meadow', k_river:'River', k_desert:'Desert', k_island:'Island', k_mountains:'Mountains', k_forest:'Forest', reroll:'Another variant', tplMine:'My templates', tplFromScene:'this scene', tplName:'Template name', tplDelQ:'Delete template “%”?', genTerrain:'Generating terrain…', genPlace:'Placing blocks…', genTex:'Loading textures…', genReady:'World ready!', genGo:'Enter', genTap:'Tap — jump, hold — higher', close:'Close', image:'Image', imgPickUrl:'Link', imgPickFile:'Files', imgUrlHint:'Link or image from clipboard', imgClip:'Paste from clipboard', clipEmpty:'No image in the clipboard — copy a photo first', clipDenied:"Browser didn't allow clipboard access — allow it when asked, or add the image via Files", imgPage:'This is a page link, not an image. Copy the photo itself and tap Paste from clipboard', imgAdd:'Add', imgFile:'Image from device', imgUrl:'Image from link', imgAsk:'Image link', imgFail:"Image didn't load: the site doesn't share it. Download it and add from device", imgHint:'Edit the image later: Select → tap it', imgMove:'Move', imgRot:'Rotate', imgSize:'Size', imgOp:'Opacity', imgDone:'Done', walk:'Walk around', walkHelp:'WASD — move, double W or Shift — sprint, Space — jump, mouse — look, Esc — exit', pb:'Place / Break', ori:'Orientation: ', ori_portrait:'portrait', ori_landscape:'landscape', oriFail:"Phone didn't allow rotation", oriTap:'Screen will turn on your first touch', save:'Save project', projs:'Projects', pname:'Project name', none:'No saved projects', psaved:'Project saved', lose:'Unsaved changes will be lost. Open?', delq:'Delete project “%”?', untitled:'Build', themeL:'Theme: light', cut:'Layer', all:'all', q:'Search block…', n:'blocks', hint:'Tap the grid to place a block. One finger rotates, two zoom and pan. Blocks face the camera like in game.', sure:'Clear the build?', bad:"Couldn't read the file", loaded:'Loaded blocks: ', saved:'File saved', loading:'Loading Minecraft assets ', fail:"Couldn't load assets. Internet needed.", recent:'Recent', every:'All blocks' },
 };
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 const nav = (navigator.language || 'en').slice(0,2);
@@ -76,7 +78,19 @@ addEventListener('resize', resize); resize();
 renderer.setAnimationLoop(() => { if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
-const world = new Map(); // "x,y,z" -> "minecraft:oak_stairs[facing=east,...]"
+// мир делится на куски 64×64 (по x,z): после правки пересобираются только задетые куски,
+// а куски вне кадра не рисуются (на 256×256 — 100+ тыс. блоков: полная пересборка на каждый блок тормозила)
+const CH = 64;
+const chunkOf = (k: string) => { const i = k.indexOf(','), j = k.lastIndexOf(','); return Math.floor(+k.slice(0, i) / CH) + ',' + Math.floor(+k.slice(j + 1) / CH); };
+class World extends Map<string, string> {
+  idx = new Map<string, Set<string>>(); touched = new Set<string>(); // кусок -> ключи; куски, изменённые с прошлой пересборки
+  set(k: string, v: string) {
+    if (this.idx) { const c = chunkOf(k); if (!super.has(k)) { let b = this.idx.get(c); if (!b) this.idx.set(c, b = new Set()); b.add(k); } this.touched.add(c); }
+    return super.set(k, v);
+  }
+  delete(k: string) { if (super.has(k)) { const c = chunkOf(k); this.idx.get(c)?.delete(k); this.touched.add(c); } return super.delete(k); }
+}
+const world = new World(); // "x,y,z" -> "minecraft:oak_stairs[facing=east,...]"
 const K = (x,y,z) => x+','+y+','+z;
 const P = k => k.split(',').map(Number);
 let hist = [], fut = [], tool = 'place', cutY = Infinity, rep = false; // rep — режим «Заменить» вместе с другими инструментами
@@ -96,9 +110,9 @@ function redo() { const c = fut.pop(); if (c) { run(c); hist.push(c); } }
 
 // list: [[key, state|null]] — плюс пересчёт соединений заборов/стен у соседей
 const SIDES = { north:[0,-1], south:[0,1], west:[-1,0], east:[1,0] };
-function edit(list, raw?) { // raw — без пересчёта соединений (палочка отладки)
-  const over = new Map(list), get = k => over.has(k) ? over.get(k) : world.get(k);
-  const touched = new Set();
+function edit(list: any[], raw?) { // raw — без пересчёта соединений (палочка отладки)
+  const over = new Map<string, any>(list), get = (k: string) => over.has(k) ? over.get(k) : world.get(k);
+  const touched = new Set<string>();
   for (const [k] of list) { touched.add(k); const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0]+d[0], p[1], p[2]+d[1])); }
   if (!raw) for (const k of touched) {
     const s = get(k); if (!s) continue;
@@ -118,40 +132,57 @@ function edit(list, raw?) { // raw — без пересчёта соедине�
   apply(ch);
 }
 
-let meshes = [], queued = false;
+let meshes = [], queued = false, allDirty = true, maxY = 0, shadowsOn = true;
+const chunkMeshes = new Map<string, THREE.InstancedMesh[]>();
 const M4 = new THREE.Matrix4();
 function dirty() { if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
+function dirtyAll() { allDirty = true; dirty(); } // всё заново: слой, тени
 function rebuild() {
   queued = false;
+  const todo = allDirty ? new Set([...world.idx.keys(), ...chunkMeshes.keys()]) : new Set(world.touched);
   { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
-    const miss = [...new Set(world.values())].filter(s => !mc.READY.has(s));
+    const st = new Set<string>(); for (const c of todo) for (const k of world.idx.get(c) || []) st.add(world.get(k));
+    const miss = [...st].filter(s => !mc.READY.has(s));
     if (miss.length) { Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], full: false })))).then(dirty); return; }
   }
-  for (const m of meshes) { scene.remove(m); m.dispose(); }
-  meshes = [];
-  const groups = new Map(); let maxY = 0; const mn = new THREE.Vector3(Infinity, 0, Infinity), mx = new THREE.Vector3(-Infinity, 0, -Infinity);
-  for (const [k, s] of world) {
-    const p = P(k); maxY = Math.max(maxY, p[1]); mn.min(new THREE.Vector3(...p)); mx.max(new THREE.Vector3(...p));
-    if (p[1] > cutY) continue;
-    let g = groups.get(s); if (!g) groups.set(s, g = []); g.push(k);
-  }
-  for (const [s, keys] of groups) {
-    const tpl = mc.READY.get(s);
-    if (!tpl) continue;
-    for (const part of tpl.parts) {
-      const m = new THREE.InstancedMesh(part.geo, part.mat, keys.length);
-      keys.forEach((k, i) => { const p = P(k); m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2])); });
-      m.userData.keys = keys; m.computeBoundingSphere();
-      m.castShadow = !part.mat.transparent; m.receiveShadow = true;
-      scene.add(m); meshes.push(m);
-    }
-  }
+  const sh = world.size < 60000; if (sh !== shadowsOn) { shadowsOn = sh; for (const c of [...world.idx.keys(), ...chunkMeshes.keys()]) todo.add(c); } // огромный мир — без теней: вдвое легче видеокарте
+  world.touched.clear(); allDirty = false;
+  for (const c of todo) buildChunk(c);
+  meshes = [...chunkMeshes.values()].flat();
+  // высота для «Слоя» и тень: на небольших — точно, на огромных — по кускам (без обхода 100 тыс. блоков)
+  let x0 = Infinity, y0 = 0, z0 = Infinity, x1 = -Infinity, y1 = 0, z1 = -Infinity;
+  if (world.size < 20000) { maxY = 0; for (const k of world.keys()) { const p = P(k); if (p[1] > maxY) maxY = p[1]; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[2] < z0) z0 = p[2]; if (p[2] > z1) z1 = p[2]; } y1 = maxY; }
+  else { for (const c of todo) for (const k of world.idx.get(c) || []) { const y = +k.slice(k.indexOf(',') + 1, k.lastIndexOf(',')); if (y > maxY) maxY = y; }
+    for (const [c, b] of world.idx) if (b.size) { const [cx, cz] = c.split(',').map(Number); x0 = Math.min(x0, cx * CH); z0 = Math.min(z0, cz * CH); x1 = Math.max(x1, cx * CH + CH - 1); z1 = Math.max(z1, cz * CH + CH - 1); } y1 = maxY; }
   const cut = $<HTMLInputElement>('cut');
   cut.max = String(maxY); if (cutY === Infinity) cut.value = String(maxY);
-  if (world.size) fitSun(mn, mx);
+  if (world.size) fitSun(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
   ui();
-  store.set('mfb-world', JSON.stringify([...world]));
+  saveWorld();
 }
+function buildChunk(c: string) {
+  for (const m of chunkMeshes.get(c) || []) { scene.remove(m); m.dispose(); }
+  chunkMeshes.delete(c);
+  const keys = world.idx.get(c); if (!keys?.size) return;
+  const groups = new Map<string, string[]>();
+  for (const k of keys) { if (cutY !== Infinity && +k.slice(k.indexOf(',') + 1, k.lastIndexOf(',')) > cutY) continue; const s = world.get(k); let g = groups.get(s); if (!g) groups.set(s, g = []); g.push(k); }
+  const list: THREE.InstancedMesh[] = [];
+  for (const [s, ks] of groups) {
+    const tpl = mc.READY.get(s); if (!tpl) continue;
+    for (const part of tpl.parts) {
+      const m = new THREE.InstancedMesh(part.geo, part.mat, ks.length);
+      ks.forEach((k, i) => { const p = P(k); m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2])); });
+      m.userData.keys = ks; m.computeBoundingSphere(); // по сфере куска — вне кадра не рисуется
+      m.castShadow = shadowsOn && !part.mat.transparent; m.receiveShadow = true;
+      scene.add(m); list.push(m);
+    }
+  }
+  chunkMeshes.set(c, list);
+}
+// постройка — в большом хранилище браузера (localStorage ~5 МБ: мир 256×256 туда не влезал и пропадал); пишем не чаще раза в полсекунды
+let wSaveT: ReturnType<typeof setTimeout>;
+const WKEY = 'https://mfb.local/world';
+function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(async () => { const s = JSON.stringify([...world]); if (await dPut(WKEY, s)) store.set('mfb-world', ''); else store.set('mfb-world', s); }, 500); }
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -462,7 +493,7 @@ function ui() {
   $('hint').textContent = world.size ? '' : t('hint');
   $('cutB').textContent = t('cut') + ': ' + (cutY === Infinity ? t('all') : cutY); $('cutB').classList.toggle('on', cutY !== Infinity);
   $('newB').textContent = t('new'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
-  $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('walkB').title = t('walk'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('themeB').textContent = t(dark ? 'themeD' : 'themeL'); $('oriB').textContent = t('ori') + t('ori_' + ori);
+  $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('genGo').textContent = t('genGo'); $('genHint').textContent = t('genTap'); $('genReadyT').textContent = t('genReady'); $('walkB').title = t('walk'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('themeB').textContent = t(dark ? 'themeD' : 'themeL'); $('oriB').textContent = t('ori') + t('ori_' + ori);
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? hist : fut).length ? '1' : '.4';
   document.documentElement.lang = lang;
 }
@@ -831,7 +862,7 @@ canvas.addEventListener('pointercancel', () => { clearTimeout(holdT); if (rad) c
 canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; closeTools(); });
 $('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; };
 $('undo').onclick = undo; $('redo').onclick = redo;
-$('cut').oninput = e => { const v = +(e.target as HTMLInputElement).value; cutY = v >= +(e.target as HTMLInputElement).max ? Infinity : v; dirty(); };
+$('cut').oninput = e => { const v = +(e.target as HTMLInputElement).value; cutY = v >= +(e.target as HTMLInputElement).max ? Infinity : v; dirtyAll(); };
 $('langB').onclick = async () => { lang = { ru:'uk', uk:'en', en:'ru' }[lang]; store.set('mfb-lang', lang); await mc.loadNames(lang).catch(() => {}); ui(); };
 // ─── ОРИЕНТАЦИЯ ──────────────────────────────────────────────────────────
 // вертикально — как при входе (загрузка всегда вертикальная, манифест: portrait); горизонтально — после загрузки экран ложится.
@@ -861,7 +892,7 @@ addEventListener('pointerdown', () => { if (ori === 'landscape' && !oriOk && !or
 $('oriB').onclick = () => { ori = ORI[(ORI.indexOf(ori) + 1) % ORI.length]; store.set('mfb-ori', ori); menu.hidden = true; ui(); applyOri(true); };
 $('themeB').onclick = () => { dark = !dark; store.set('mfb-theme', dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !dark); ui(); };
 $('verB').onclick = () => { store.set('mfb-ver', mc.VERSIONS[(mc.VERSIONS.indexOf(version) + 1) % mc.VERSIONS.length]); location.reload(); };
-$('newB').onclick = () => { menu.hidden = true; if (world.size && confirm(t('sure'))) { apply([...world].map(([k,s]) => [k, s, null])); setProj(null); setImages([]); } };
+$('newB').onclick = () => { menu.hidden = true; showTpl(); };
 
 // ─── ПРОЕКТЫ ─────────────────────────────────────────────────────────────
 // список (название, дата, блоки, миниатюра) — в localStorage, сами блоки — в хранилище браузера (Cache API)
@@ -919,15 +950,20 @@ function showProjs() {
       : `<p>${esc(t('none'))}</p>`) + '</div>';
   $('proj').hidden = false;
 }
+async function readSchem(f: Blob) { // .schem → блоки с центром в (0,0)
+  let buf = await f.arrayBuffer(); const u = new Uint8Array(buf);
+  if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const { W, H, L, blocks } = parseSchem(readNBT(buf));
+  const list: [number, number, number, string][] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s); return [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; });
+  return { W, H, L, list };
+}
 $('impB').onclick = () => { menu.hidden = true; $('file').click(); };
 $('file').onchange = async e => {
   const f = (e.target as HTMLInputElement).files[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
   try {
-    let buf = await f.arrayBuffer(); const u = new Uint8Array(buf);
-    if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    const { W, H, L, blocks } = parseSchem(readNBT(buf));
+    const { W, H, L, list: blocks } = await readSchem(f);
     const ch = [...world].map(([k,s]) => [k, s, null]);
-    for (const [x,y,z,s] of blocks) { const { name, props } = mc.parse(s); ch.push([K(x - (W>>1), y, z - (L>>1)), null, mc.str(name, props)]); }
+    for (const [x,y,z,s] of blocks) ch.push([K(x, y, z), null, s]);
     apply(ch);
     controls.target.set(0, H/3, 0); cam.position.set(W*.9 + 6, H*.9 + 6, L*.9 + 6);
     toast(t('loaded') + blocks.length);
@@ -947,7 +983,7 @@ async function start() {
   $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; ($('prog').firstChild as HTMLElement).style.width = '0';
   try { await mc.load(version, lang); }
   catch (err) { console.error(err); $('loadT').textContent = t('fail'); $('retry').hidden = false; return; }
-  try { for (const [k,s] of JSON.parse(store.get('mfb-world') || '[]')) world.set(k, s); } catch {}
+  try { for (const [k,s] of JSON.parse(store.get('mfb-world') || (await dGet(WKEY)) || '[]')) world.set(k, s); } catch {} // старое (localStorage) — если есть, оно новее
   hotbar = hotbar.map(n => n && mc.BLOCKS[n] ? n : ''); cur = hotbar[slot];
   // всё сразу: иконки всех блоков (из хранилища — мгновенно), модели блоков постройки, текстуры интерфейса
   const all = [...new Set([...mc.PALETTE, ...mc.TABS.map(tb => tb.icon)])];
@@ -1165,6 +1201,96 @@ addEventListener('paste', e => { // запасной путь: «Вставит�
   e.preventDefault(); closePick(); closeTools(); addImageBlob(f);
 });
 try { setImages(JSON.parse(store.get('mfb-images') || '[]')); } catch {}
+
+// ─── ШАБЛОНЫ МИРА ────────────────────────────────────────────────────────
+// «Новая постройка» — галерея: встроенные (рельеф из шума, размер 32…256, 🎲 — другой вариант) и свои (из .schem или текущей сцены)
+const SIZES = [32, 64, 128, 256];
+let tplSize = SIZES.includes(+store.get('mfb-tsize')) ? +store.get('mfb-tsize') : 64;
+const tplSeeds = new Map<string, number>(), seedOf = (k: string) => { if (!tplSeeds.has(k)) tplSeeds.set(k, Math.floor(Math.random() * 1e9)); return tplSeeds.get(k); };
+type Tpl = { id: string, name: string, img: string, n: number };
+const tplList = (): Tpl[] => { try { return JSON.parse(store.get('mfb-tpls')) || []; } catch { return []; } };
+const tplSave = (l: Tpl[]) => store.set('mfb-tpls', JSON.stringify(l));
+const tkey = (id: string) => 'https://mfb.local/tpl/' + id;
+const tplEl = $('tpl');
+function showTpl() {
+  tplEl.innerHTML = `<div id="tplBox"><div class="ph"><b>${esc(t('tplTitle'))}</b><button data-x aria-label="close">✕</button></div>
+    <div class="sizes">${SIZES.map(n => `<button data-size="${n}"${n === tplSize ? ' class="on"' : ''}>${n}×${n}</button>`).join('')}</div>
+    ${tplSize === 256 ? `<p class="warn">${esc(t('tplHeavy'))}</p>` : ''}
+    <div class="cards">${KINDS.map(k => `<div class="card" data-kind="${k}"><canvas></canvas><b>${esc(t('k_' + k))}</b>${k !== 'empty' ? `<button class="dice" data-reroll="${k}" aria-label="${esc(t('reroll'))}">🎲</button>` : ''}</div>`).join('')}</div>
+    <div class="sec">${esc(t('tplMine'))}</div>
+    <div class="cards">${tplList().map(p => `<div class="card" data-tpl="${p.id}"><img src="${p.img}" alt=""><b>${esc(p.name)}</b><small>${p.n} ${t('n')}</small><button class="dice" data-tdel="${p.id}" aria-label="delete">🗑</button></div>`).join('')}
+      <button class="card add" data-add="schem">＋ .schem</button><button class="card add" data-add="scene">＋ ${esc(t('tplFromScene'))}</button></div></div>`;
+  tplEl.hidden = false;
+  const cards = [...tplEl.querySelectorAll<HTMLElement>('[data-kind]')]; let i = 0;
+  const step = () => { const c = cards[i++]; if (!c || tplEl.hidden) return; drawPrev(c); setTimeout(step, 0); }; step(); // превью по одному — окно не подвисает
+}
+function drawPrev(card: HTMLElement) { const k = card.dataset.kind as any; card.querySelector('canvas').replaceWith(preview(k, tplSize, seedOf(k), 96)); }
+tplEl.onclick = async e => {
+  const el = e.target as HTMLElement, c = el.closest<HTMLElement>('[data-size],[data-reroll],[data-tdel],[data-kind],[data-tpl],[data-add],[data-x]');
+  if (el === tplEl || c?.hasAttribute('data-x')) { tplEl.hidden = true; return; }
+  if (!c) return;
+  if (c.dataset.size) { tplSize = +c.dataset.size; store.set('mfb-tsize', String(tplSize)); return showTpl(); }
+  if (c.dataset.reroll) { tplSeeds.set(c.dataset.reroll, Math.floor(Math.random() * 1e9)); return drawPrev(c.closest<HTMLElement>('[data-kind]')); }
+  if (c.dataset.tdel) { const p = tplList().find(x => x.id === c.dataset.tdel); if (p && confirm(t('tplDelQ').replace('%', p.name))) { tplSave(tplList().filter(x => x.id !== p.id)); dataBox.then(b => b?.delete(tkey(p.id))); showTpl(); } return; }
+  if (c.dataset.add === 'schem') return $<HTMLInputElement>('tplFile').click();
+  if (c.dataset.add === 'scene') {
+    if (!world.size) return; const name = prompt(t('tplName'), proj?.name || t('untitled'))?.trim(); if (!name) return;
+    await saveTpl(name, [...world].map(([k, s]) => [...P(k), s] as [number, number, number, string])); return showTpl();
+  }
+  if (world.size && !confirm(t('sure'))) return;
+  if (c.dataset.kind) { const k = c.dataset.kind as any, N = tplSize, seed = seedOf(k); return newWorld(() => genAsync(k, N, seed), `${t('k_' + k)} · ${N}×${N}`); }
+  if (c.dataset.tpl) { const p = tplList().find(x => x.id === c.dataset.tpl); return newWorld(async () => JSON.parse(await dGet(tkey(p.id)) || '[]'), p.name); }
+};
+async function saveTpl(name: string, list: [number, number, number, string][]) {
+  const id = Date.now().toString(36); await dPut(tkey(id), JSON.stringify(list));
+  tplSave([{ id, name, img: thumb(), n: list.length }, ...tplList()]);
+}
+$<HTMLInputElement>('tplFile').onchange = async e => {
+  const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
+  try {
+    const { list } = await readSchem(f), name = prompt(t('tplName'), f.name.replace(/\.schem$/i, ''))?.trim() || f.name;
+    if (world.size && !confirm(t('sure'))) return;
+    newWorld(async () => list, name, () => saveTpl(name, list)); // показываем — и сразу снимаем миниатюру для галереи
+  } catch (err) { console.error(err); toast(t('bad')); }
+};
+function genAsync(kind: any, N: number, seed: number): Promise<any[]> { // в отдельном потоке — мини-игра не подвисает
+  return new Promise(ok => {
+    try {
+      const w = new Worker(new URL('./genWorker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = e => { ok(e.data); w.terminate(); }; w.onerror = () => { ok(generate(kind, N, seed)); w.terminate(); };
+      w.postMessage({ kind, N, seed });
+    } catch { ok(generate(kind, N, seed)); }
+  });
+}
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+async function worldReady() { // все модели загружены и сцена перестроена
+  for (;;) { await new Promise(r => setTimeout(r, 120)); if (!queued && [...new Set(world.values())].every(s => mc.READY.has(s))) break; }
+  await nextFrame();
+}
+// экран загрузки с мини-игрой: мир готов — сверху уведомление; если не играл или проиграл — сразу в мир
+const runner = new Runner($<HTMLCanvasElement>('runner'));
+let genFinish: (() => void) | null = null;
+$('genGo').onclick = () => genFinish?.();
+async function newWorld(get: () => Promise<any[]>, label: string, after?: () => any) {
+  tplEl.hidden = true; menu.hidden = true; if (walker) exitWalk(); if (imgEdit) editImg(null);
+  const gen = $('gen'), stage = (k: string) => $('genStage').textContent = t(k);
+  $('genTitle').textContent = label; $('genReady').hidden = true; gen.hidden = false; stage('genTerrain');
+  let ready = false;
+  genFinish = () => { genFinish = null; runner.stop(); runner.onDeath = null; gen.hidden = true; };
+  runner.onDeath = () => { if (ready) setTimeout(() => genFinish?.(), 700); };
+  runner.start();
+  const blocks = await get();
+  stage('genPlace'); await nextFrame();
+  const ch: any[] = [...world].map(([k, s]) => [k, s, null]);
+  for (const [x, y, z, n] of blocks) { const st = n.includes(':') ? n : mc.BLOCKS[n] ? mc.defaultState(n) : null; if (st) ch.push([K(x, y, z), null, st]); }
+  if (ch.length) apply(ch);
+  setProj(null); setImages([]); sel = null; showSel();
+  stage('genTex'); await worldReady(); frameAll(); await nextFrame();
+  await after?.();
+  ready = true; stage('genReady');
+  if (!runner.played || runner.dead) return genFinish?.();
+  $('genReady').hidden = false;
+}
 
 $('retry').onclick = start;
 start();
