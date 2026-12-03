@@ -2,7 +2,7 @@ import './text.ts'; // сначала выполняется предыдущи�
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { $ } from './text.ts';
-import { store } from './state.ts';
+import { st, store } from './state.ts';
 import { world } from './edit.ts';
 import { applyShadows, lod, shadowsOn } from './chunks.ts';
 import { placeRulerLabel } from '../ui/ruler.ts';
@@ -12,7 +12,7 @@ import { walkFrame, walker } from '../modes/walk.ts';
 export const canvas = $('c');
 // на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
-export const MAXR = Math.min(devicePixelRatio, 3); export let pr = MAXR, prGood = 0;
+export const MAXR = Math.min(devicePixelRatio, 3); export let pr = MAXR, prGood = 0, prBad = 0;
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
 export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean };
@@ -36,7 +36,9 @@ sun.castShadow = true; sun.shadow.mapSize.set(DESK.matches ? 4096 : 2048, DESK.m
 scene.add(sun, sun.target);
 export const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.ShadowMaterial({ opacity:.35 }));
 shadowFloor.position.y = -.5; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
+let sunKey = '';
 export function fitSun(mn, mx) { // тень покрывает всю постройку
+  const k = mn.toArray() + ',' + mx.toArray(); if (k === sunKey) return; sunKey = k;
   const c = new THREE.Vector3().addVectors(mn, mx).multiplyScalar(.5), R = Math.max(8, mn.distanceTo(mx) / 2 + 3);
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(SUN, R * 2);
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: .1, far: R * 4 });
@@ -80,9 +82,11 @@ renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экра�
   fpsN++; const now = performance.now(); if (now - fpsT >= 1000) { // кадров за последнюю секунду
     const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
     // тяжело (меньше 30) — рисуем чуть меньше точек (не ниже 1.5×); 5 с подряд легко — возвращаем чёткость
-    const npr = gfx.res ? pr : fps < 30 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
+    // тяжело 3 с подряд (меньше 30) — меньше точек; секунда с пересборкой (поставил блок) не в счёт — иначе от одной заминки мигала вся картинка
+    if (st.rebuilt) prBad = 0; else prBad = fps < 30 ? prBad + 1 : 0; st.rebuilt = false;
+    const npr = gfx.res ? pr : prBad >= 3 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
     if (fps < 55) prGood = 0;
-    if (npr !== pr) { pr = npr; prGood = 0; renderer.setPixelRatio(pr); resize(); }
+    if (npr !== pr) { pr = npr; prGood = prBad = 0; renderer.setPixelRatio(pr); resize(); }
     fpsEl.textContent = fps + ' FPS' + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '');
   }
   lod();

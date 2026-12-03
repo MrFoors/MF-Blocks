@@ -35,15 +35,18 @@ export function rebuild() {
   if (st.allDirty) { for (const c of world.chunks.keys()) pending.add(c); for (const c of chunkMeshes.keys()) pending.add(c); st.allDirty = false; }
   for (const c of world.touched) pending.add(c); world.touched.clear();
   const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), t0 = performance.now();
+  st.rebuilt = true;
   for (const c of pending) { pending.delete(c); buildChunk(c, T, O, C); if (performance.now() - t0 > 8) break; }
   if (pending.size) return dirty();
   tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();
   maxY = world.maxY();
-  const bb = world.bounds(world.size < 20000); // высота для «Слоя» и тень: на небольших — точно, на огромных — по кускам
   const cut = $<HTMLInputElement>('cut');
   cut.max = String(maxY); if (st.cutY === Infinity) cut.value = String(maxY);
-  if (bb) fitSun(new THREE.Vector3(bb[0], 0, bb[2]), new THREE.Vector3(bb[3], bb[4], bb[5]));
+  // область тени — с шагом 16 блоков: от правки она не сдвигается, и карта тени перерисовывается точь-в-точь,
+  // кроме места правки (раньше каждый блок с краю двигал всю тень — и мигало всё вокруг). Огромный мир — по кускам, без обхода блоков
+  const bb = world.bounds(world.size < 20000), q = (v: number, up: boolean) => (up ? Math.ceil((v + 1) / 16) : Math.floor(v / 16)) * 16;
+  if (bb) fitSun(new THREE.Vector3(q(bb[0], false), 0, q(bb[2], false)), new THREE.Vector3(q(bb[3], true), q(bb[4], true), q(bb[5], true)));
   ui();
   saveWorld();
 }
@@ -107,7 +110,8 @@ export function lod() {
   for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !far(k, 16)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
-    const d = chunkDist(k), on = d < (gfx.dist || Infinity), deco = on && (gfx.deco === 'all' || d < 100);
+    // трава появляется ближе 100, а прячется дальше 120 блоков — на границе она не мигает от малейшего поворота камеры
+    const d = chunkDist(k), on = d < (gfx.dist || Infinity), was = l.find(m => m.userData.deco)?.visible, deco = on && (gfx.deco === 'all' || d < (was ? 120 : 100));
     for (const m of l) m.visible = m.userData.deco ? deco : on;
   }
 }
