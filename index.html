@@ -59,7 +59,10 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 .sl.hl{background:#ffffff70}
 #invTitle{position:absolute;left:8px;top:6px;color:#e0e0e0;white-space:nowrap;pointer-events:none}
 .light #invTitle{color:#404040}
-#proj{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden]{display:none}
+#proj,#set{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden],#set[hidden]{display:none}
+#setBox{width:min(100%,420px);max-height:86vh;overflow:auto;overscroll-behavior:contain;background:var(--panel);border-radius:14px;padding:8px 10px 12px;display:grid;gap:10px}
+#setBox .row{display:grid;gap:5px}#setBox .row>span{font-size:13px;color:var(--dim);padding-left:2px}#setBox small{color:var(--dim);font-size:11px;padding-left:2px}
+#setBox .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}#setBox .seg button{min-height:36px;min-width:0;padding:0 4px;border-radius:10px;background:#ffffff0f;font-size:13px}#setBox .seg button.on{background:var(--acc);color:#10140e;font-weight:600}
 #projBox{width:min(100%,460px);max-height:80vh;overflow:auto;background:var(--panel);border-radius:14px;padding:8px;display:grid;gap:6px}
 .ph{display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 8px}
 .pr{display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;background:#ffffff0d;cursor:pointer}.pr.on{outline:2px solid var(--acc)}
@@ -181,7 +184,7 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 <canvas id="c"></canvas>
 <header><b id="title">MF-Blocks</b><span id="stat"><span id="cnt"></span><span id="fps"></span></span><span class="sp"></span><button id="walkB" aria-label="walk"><svg viewBox="0 0 24 24"><path d="M2 8h13v9H2z"/><path d="M15 11l6-3v9l-6-3"/></svg></button><button id="cutB" aria-label="layer"></button>
 <button id="menuB" aria-label="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
-<div id="menu" hidden><button id="newB"></button><button id="saveB"></button><button id="projB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="themeB"></button><button id="oriB"></button></div>
+<div id="menu" hidden><button id="newB"></button><button id="saveB"></button><button id="projB"></button><button id="impB"></button><button id="expB"></button><button id="verB"></button><button id="langB"></button><button id="setB"></button><button id="oriB"></button></div>
 <input type="file" id="file" accept=".schem" hidden>
 <input type="file" id="imgFile" accept="image/*" hidden>
 <div id="hint"></div>
@@ -190,7 +193,7 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 <div id="act"><div id="toolW"><button id="toolB" aria-label="tools"><svg viewBox="0 0 24 24"></svg></button><div id="chips"></div></div><span class="sp"></span><button id="undo" aria-label="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button><button id="redo" aria-label="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button><button id="modeB" aria-label="place / break"><svg viewBox="0 0 24 24"></svg></button></div>
 <footer><div id="bar"><div id="hudW"><div id="hud"></div></div><button id="more" aria-label="inventory"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button></div></footer>
 <div id="tools"></div>
-<div id="proj" hidden></div>
+<div id="proj" hidden></div><div id="set" hidden><div id="setBox"></div></div>
 <div id="tpl" hidden></div>
 <div id="gen" hidden><div id="genTop"><b id="genTitle"></b><span id="genStage"></span></div><canvas id="runner"></canvas><div id="genHint"></div><div id="genReady" hidden><span id="genReadyT"></span><button id="genGo"></button></div></div>
 <input type="file" id="tplFile" accept=".schem" hidden>
