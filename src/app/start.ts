@@ -10,10 +10,11 @@ import { G, sizeHud } from '../ui/hotbar.ts';
 import { oriStartup } from '../ui/orientation.ts';
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
+addEventListener('error', e => mc.noteErr(e.error || e.message)); addEventListener('unhandledrejection', e => mc.noteErr(e.reason));
 export async function start() {
   $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; ($('prog').firstChild as HTMLElement).style.width = '0';
   // зависло — показываем, на каком шаге, и кнопку «Повторить» (а не вечную загрузку)
-  let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + ']'; $('retry').hidden = false; }, 40000);
+  let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + (mc.lastErr ? ': ' + mc.lastErr : '') + ']'; $('retry').hidden = false; }, 40000);
   try { await mc.load(version, st.lang); }
   catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
   stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); }
@@ -26,7 +27,8 @@ export async function start() {
   const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; ($('prog').firstChild as HTMLElement).style.width = done / all.length * 100 + '%'; };
   step();
   for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) { new Image().src = G(g); new Image().src = mc.texUrl('gui/' + g); } // обе темы — переключение мгновенное
-  await Promise.all(world.states().map(s => mc.template(s).catch(() => {})));
+  stage = 'models'; await Promise.all(world.states().map(s => mc.template(s).catch(mc.noteErr)));
+  stage = 'icons';
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   clearTimeout(dog); $('load').hidden = true;
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран

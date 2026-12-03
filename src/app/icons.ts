@@ -16,11 +16,12 @@ export function icon(n) {
 }
 export function drawIcon(n) {
   const src = mc.iconSource(n);
-  return (iq = iq.then(async () => {
+  // одна иконка зависла — пропускаем её через 15 с, остальные не ждут (иконки рисуются по очереди)
+  return (iq = iq.then(() => mc.timed((async () => {
     const s = await src;
     if (s.flat) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(s.flat, 0, 0, s.flat.width, s.flat.width, 0, 0, 128, 128); return c.toDataURL(); }
     const g = new THREE.Group(); for (const p of s.tpl.parts) g.add(new THREE.Mesh(p.geo, p.mat));
     iscene.add(g); ir.render(iscene, icam); iscene.remove(g);
     return ir.domElement.toDataURL();
-  }).catch(() => '')).then(u => { ready.set(n, u); if (u) mc.cachePut(iconKey(n), u); return u; });
+  })().catch(e => { mc.noteErr(e); return ''; }), 15000, () => mc.noteErr('icon ' + n)))).then(u => { u = u || ''; ready.set(n, u); if (u) mc.cachePut(iconKey(n), u); return u; });
 }
