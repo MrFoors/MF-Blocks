@@ -2,6 +2,7 @@
 // Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
 import * as THREE from 'three';
 import { cutoutMips } from './mips.ts';
+import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
 
 export const VERSIONS = ['26.3', '1.21.11'];
@@ -154,10 +155,14 @@ function missing() {
   const g = cv.getContext('2d'); g.fillStyle = '#f0f'; g.fillRect(0, 0, 2, 2); g.fillStyle = '#000'; g.fillRect(0, 0, 1, 1); g.fillRect(1, 1, 1, 1);
   return cv;
 }
+// последняя ошибка — показывается на экране загрузки, если она встала (в телефонном Firefox консоли не видно)
+export let lastErr = '';
+export const noteErr = (e: any) => { lastErr = String(e?.message || e).slice(0, 160); console.error(e); };
 export function texture(path) {
   return once('t' + path, () => new Promise(ok => {
-    const done = cv => {
-      const g = cv.getContext('2d'), px = g.getImageData(0, 0, cv.width, cv.height).data;
+    // любая ошибка — розово-чёрная клетка, но не вечное ожидание (раньше одна сломанная текстура вешала все иконки)
+    const done = (cv, px?) => { try { make(cv, px); } catch (e) { noteErr(e); const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 255, 0, 255, 255, 255, 0, 255, 255, 0, 0, 0, 255]), 2, 2); t.needsUpdate = true; t.userData = { canvas: missing(), alpha: 0 }; ok(t); } };
+    const make = (cv, px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data) => {
       let cut = false, mid = 0;
       for (let i = 3; i < px.length; i += 4) { if (px[i] < 250) cut = true; if (px[i] > 10 && px[i] < 245) mid++; }
       // пиксели — в обычной памяти: Android, уводя приложение в фон, может стереть холсты, и блоки после возврата были чёрными
@@ -170,11 +175,19 @@ export function texture(path) {
       t.mipmaps = cutoutMips(data, w, h, t.userData.alpha === 1) as any; t.generateMipmaps = false; // свои мип-карты: трава вдали не мерцает, Firefox не рисует чёрным (mips.ts)
       ok(t);
     };
-    cfetch(BASE + 'textures/' + path + '.png').then(r => r.ok ? r.blob() : null).then(b => b && createImageBitmap(b)).then(img => {
-      if (!img) return done(missing());
-      const s = img.width, cv = document.createElement('canvas'); cv.width = cv.height = s; // анимированные — первый кадр
+    cfetch(BASE + 'textures/' + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
+      if (!buf) return done(missing());
+      // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
+      const im = await decodePNG(buf).catch(() => null);
+      if (im) {
+        const s = im.w, px = new Uint8ClampedArray(s * s * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр
+        const cv = document.createElement('canvas'); cv.width = cv.height = s; cv.getContext('2d').putImageData(new ImageData(px, s, s), 0, 0);
+        return done(cv, px);
+      }
+      const img = await createImageBitmap(new Blob([buf])); // редкий PNG (16 бит, чересстрочный) — как раньше, через холст
+      const s = img.width, cv = document.createElement('canvas'); cv.width = cv.height = s;
       cv.getContext('2d').drawImage(img, 0, 0); done(cv);
-    }).catch(() => done(missing()));
+    }).catch(e => { noteErr(e); done(missing()); });
   }));
 }
 const mats = new Map();
