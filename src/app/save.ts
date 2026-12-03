@@ -1,0 +1,32 @@
+import './chunks.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import * as mc from '../engine/mc.ts';
+import { World, type Dump } from '../engine/world.ts';
+import { st, store } from './state.ts';
+import { world } from './edit.ts';
+import { dirty } from './chunks.ts';
+import { dGet, dPut, dataBox } from '../ui/projects.ts';
+
+// постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
+export let wSaveT: ReturnType<typeof setTimeout>;
+export const WKEY = 'https://mfb.local/world';
+export function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(async () => {
+  const cs = [...world.unsaved]; world.unsaved.clear();
+  for (const c of cs) { const d = world.chunkData(c); if (d) await dPut(WKEY + '/' + c, JSON.stringify(d)); }
+  if (await dPut(WKEY + '/i', JSON.stringify({ pal: world.pal, c: [...world.chunks.keys()] }))) { store.set('mfb-world', ''); dataBox.then(b => b?.delete(WKEY)); } // старая запись одним списком больше не нужна
+  else store.set('mfb-world', JSON.stringify(world.dump()));
+}, 500); }
+export async function loadWorld() {
+  const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
+  if (old) return world.load(toDump(JSON.parse(old)));
+  if (i) { const { pal, c } = JSON.parse(i), cs = await Promise.all(c.map((k: number) => dGet(WKEY + '/' + k))); world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)) }); world.unsaved.clear(); return; }
+  world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
+}
+// старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию
+export const norm = (n: string) => !n ? '' : n.includes(':') ? n : mc.BLOCKS[n] ? mc.defaultState(n) : '';
+export function toDump(d: any): Dump {
+  if (!Array.isArray(d)) return { ...d, pal: d.pal.map(norm) };
+  const w = new World(); for (const e of d) if (e.length === 4) w.setId(e[0], e[1], e[2], w.id(norm(e[3]))); else w.set(e[0], norm(e[1]));
+  return w.dump();
+}
+// мир целиком заменяется (новый, проект, импорт) — без отмены: история на миллион блоков не влезла бы в память
+export function replaceWorld(d: any) { world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); }

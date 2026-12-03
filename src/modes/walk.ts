@@ -1,0 +1,94 @@
+import '../app/start.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import * as mc from '../engine/mc.ts';
+import { Walker, TICK } from '../engine/physics.ts';
+import { $, t } from '../app/text.ts';
+import { DESK, cam, controls, ghost } from '../app/scene.ts';
+import { world } from '../app/edit.ts';
+import { closeTools, menu } from '../ui/tools.ts';
+import { editImg, imgEdit } from './images.ts';
+
+// ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
+// от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
+export let walker: Walker | null = null, walkAcc = 0, walkLast = 0, walkSaved = null, lastW = 0, wLatch = false;
+export const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sprint: false }, stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }, looks = new Map<number, [number, number]>();
+export const FULL_BOX = [[-.5, -.5, -.5, .5, .5, .5]];
+export function boxesAt(x: number, y: number, z: number) {
+  const st = world.at(x, y, z); if (!st) return null;
+  const bs = (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // модель ещё не готова — как целый блок
+  return bs.map(b => [b[0] + x, b[1] + y, b[2] + z, b[3] + x, b[4] + y, b[5] + z]);
+}
+export function enterWalk() {
+  if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
+  walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
+  const w = new Walker(boxesAt), tx = Math.round(controls.target.x), tz = Math.round(controls.target.z);
+  let top = -.5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
+  for (let y = world.top(tx, tz); y >= 0 && top < 0; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
+  w.place(tx, top, tz);
+  const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
+  walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
+  wKeys.clear(); stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false });
+  document.body.classList.add('walking'); $('walkUI').hidden = false; $('stick').hidden = true;
+  $('walkHelp').textContent = DESK.matches ? t('walkHelp') : '';
+  if (DESK.matches) $('walkUI').requestPointerLock?.();
+}
+export function exitWalk() {
+  if (!walker) return; walker = null;
+  cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
+  controls.enabled = true; controls.update();
+  document.body.classList.remove('walking'); $('walkUI').hidden = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+export function walkInput() {
+  const k = (c: string) => wKeys.has(c) ? 1 : 0;
+  let fwd = k('KeyW') - k('KeyS'), side = k('KeyA') - k('KeyD'), sprint = k('ShiftLeft') || k('ShiftRight') || (wLatch && k('KeyW'));
+  if (stick.id >= 0) { fwd = -stick.dy; side = -stick.dx; sprint = Math.hypot(stick.dx, stick.dy) > .95 && fwd > .8 ? 1 : 0; } // стик до края — бег
+  wIn.fwd = fwd; wIn.side = side; wIn.sprint = !!sprint; wIn.jump = k('Space') === 1 || $('jumpB').classList.contains('on');
+  $('knob').classList.toggle('run', !!(stick.id >= 0 && sprint));
+  return wIn;
+}
+export function walkFrame() {
+  const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
+  while (walkAcc >= TICK) { walker.tick(walkInput()); walkAcc -= TICK; } // 20 тиков в секунду, как в игре
+  const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
+  cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
+  cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, v.bobRoll * R);
+  cam.translateX(v.bobX); cam.translateY(v.bobY);
+  const fov = 70 * v.fov; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+}
+export const look = (dx: number, dy: number, k: number) => { walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
+$('walkB').onclick = enterWalk;
+$('walkX').onclick = exitWalk;
+addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
+  if (!walker) return; e.stopImmediatePropagation();
+  if (e.code === 'Escape') return exitWalk();
+  if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
+  wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
+}, { capture: true });
+addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; }, { capture: true });
+document.addEventListener('pointerlockchange', () => { if (walker && DESK.matches && !document.pointerLockElement) exitWalk(); }); // Esc снял захват мыши — выходим
+document.addEventListener('mousemove', e => { if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
+export const wui = $('walkUI');
+wui.addEventListener('pointerdown', e => {
+  const tg = e.target as HTMLElement;
+  if (tg.closest('#walkX')) return;
+  e.preventDefault();
+  if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); $('jumpB').dataset.id = String(e.pointerId); return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); return; }
+  if (stick.id < 0 && e.clientX < innerWidth * .45 && e.clientY > innerHeight * .35) { // левая нижняя часть — джойстик там, где коснулся
+    Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
+    const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.hidden = false; $('knob').style.transform = '';
+  } else looks.set(e.pointerId, [e.clientX, e.clientY]);                // остальное — смотреть
+  wui.setPointerCapture(e.pointerId);
+});
+wui.addEventListener('pointermove', e => {
+  if (e.pointerId === stick.id) {
+    const R = 52; let dx = (e.clientX - stick.x) / R, dy = (e.clientY - stick.y) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    stick.dx = dx; stick.dy = dy; $('knob').style.transform = `translate(${dx * R}px,${dy * R}px)`;
+  } else if (looks.has(e.pointerId)) { const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
+});
+export const wEnd = (e: PointerEvent) => {
+  if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; $('stick').hidden = true; }
+  looks.delete(e.pointerId);
+  if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
+};
+wui.addEventListener('pointerup', wEnd); wui.addEventListener('pointercancel', wEnd);

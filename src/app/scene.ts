@@ -1,0 +1,88 @@
+import './text.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { $ } from './text.ts';
+import { store } from './state.ts';
+import { applyShadows, lod } from './chunks.ts';
+import { placeRulerLabel } from '../ui/ruler.ts';
+import { walkFrame, walker } from '../modes/walk.ts';
+
+// ─── СЦЕНА ───────────────────────────────────────────────────────────────
+export const canvas = $('c');
+// на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
+export const MAXR = Math.min(devicePixelRatio, 3); export let pr = MAXR, prGood = 0;
+renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
+// графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
+export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean };
+export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
+// тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
+// ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
+export const cam = new THREE.PerspectiveCamera(55, 1, .15, 2000); cam.position.set(9, 8, 12);
+export const controls = new OrbitControls(cam, canvas);
+controls.enableDamping = true;
+// мышь как в Blender: колёсико зажать — вращать, Shift+колёсико — сдвиг, крутить — зум; левая/правая — инструменты
+controls.mouseButtons = { LEFT:-1 as THREE.MOUSE, MIDDLE:THREE.MOUSE.ROTATE, RIGHT:-1 as THREE.MOUSE };
+// солнце с тенями + мягкий свет неба (без пересвета: верх ≈ 1, бока темнее, тень ≈ 0.4)
+// в three.js яркость = сила / π, поэтому всё × PI
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI));
+export const SUN = new THREE.Vector3(0.55, 1, 0.35).normalize();
+export const sun = new THREE.DirectionalLight(0xfff4e0, 0.55 * Math.PI);
+export const DESK = matchMedia('(min-width:900px) and (pointer:fine)'); export const LAND = matchMedia('(orientation:landscape) and (max-height:560px) and (pointer:coarse)'); // телефон лёжа // ПК: целый масштаб интерфейса, тени детальнее
+sun.castShadow = true; sun.shadow.mapSize.set(DESK.matches ? 4096 : 2048, DESK.matches ? 4096 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+export const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.ShadowMaterial({ opacity:.35 }));
+shadowFloor.position.y = -.5; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
+export function fitSun(mn, mx) { // тень покрывает всю постройку
+  const c = new THREE.Vector3().addVectors(mn, mx).multiplyScalar(.5), R = Math.max(8, mn.distanceTo(mx) / 2 + 3);
+  sun.target.position.copy(c); sun.position.copy(c).addScaledVector(SUN, R * 2);
+  Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: .1, far: R * 4 });
+  sun.shadow.camera.updateProjectionMatrix();
+}
+// сетка шейдером: линии со сглаживанием (не рябят), вдали плавно исчезают, а не сливаются в «песок»
+export const gridMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { c: { value: new THREE.Color(0x3a404a) }, ax: { value: new THREE.Color(0x5d6878) }, R: { value: 60 } },
+  vertexShader: 'varying vec3 wp; void main(){ vec4 w = modelMatrix * vec4(position, 1.); wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `varying vec3 wp; uniform vec3 c, ax; uniform float R;
+    void main(){
+      vec2 q = wp.xz - .5, fw = fwidth(q);
+      vec2 g = abs(fract(q + .5) - .5) / fw;          // расстояние до линии в пикселях экрана
+      float l = 1. - min(min(g.x, g.y), 1.);
+      vec2 ga = abs(q) / fw; float a = 1. - min(min(ga.x, ga.y), 1.); // оси через начало
+      float dens = 1. - smoothstep(.25, .6, max(fw.x, fw.y)); // клетки мельче ~3 px — гасим, иначе муар
+      float fade = 1. - smoothstep(R * .45, R, distance(wp, cameraPosition));
+      float k = max(l * dens, a) * fade;
+      if (k < .01) discard;
+      gl_FragColor = vec4(mix(c, ax, a), k);
+      #include <colorspace_fragment>
+    }`,
+});
+export const grid = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI/2), gridMat);
+grid.position.y = -.499; grid.renderOrder = -1; scene.add(grid);
+export const ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02,1.02,1.02)), new THREE.LineBasicMaterial({ color:0xffffff }));
+ghost.visible = false; scene.add(ghost);
+export const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial({ color:0x7fd36a })); mark.visible = false; scene.add(mark);
+export function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+export function applyGfx() {
+  if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < 1.5) pr = MAXR;
+  renderer.setPixelRatio(pr); resize();
+  scene.fog = gfx.dist ? new THREE.Fog(scene.background as THREE.Color, gfx.dist * .6, gfx.dist) : null; // край дальности — в дымку, а не обрывом
+  $('fps').hidden = !gfx.fps; applyShadows();
+}
+export const genEl = $('gen');
+export const fpsEl = $('fps'); export let fpsN = 0, fpsT = performance.now();
+renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
+  fpsN++; const now = performance.now(); if (now - fpsT >= 1000) { // кадров за последнюю секунду
+    const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
+    // тяжело (меньше 30) — рисуем чуть меньше точек (не ниже 1.5×); 5 с подряд легко — возвращаем чёткость
+    const npr = gfx.res ? pr : fps < 30 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
+    if (fps < 55) prGood = 0;
+    if (npr !== pr) { pr = npr; prGood = 0; renderer.setPixelRatio(pr); resize(); }
+    fpsEl.textContent = fps + ' FPS' + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '');
+  }
+  lod();
+  if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });

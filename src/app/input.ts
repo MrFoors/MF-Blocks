@@ -1,0 +1,206 @@
+import './save.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import * as THREE from 'three';
+import * as mc from '../engine/mc.ts';
+import { st } from './state.ts';
+import { $, t } from './text.ts';
+import { cam, canvas, controls, gfx, ghost, mark } from './scene.ts';
+import { K, P, choose, edit, redo, undo, world } from './edit.ts';
+import { dirty } from './chunks.ts';
+import { menu, setTool, toast, ui, used } from '../ui/tools.ts';
+import { closeInv, inv, openInv } from '../ui/inventory.ts';
+import { rulerLine, showRuler } from '../ui/ruler.ts';
+import { holo, showSel } from '../ui/selection.ts';
+import { editImg, imgEdit, imgMeshes } from '../modes/images.ts';
+
+// ─── ВВОД ────────────────────────────────────────────────────────────────
+export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+export function aim(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); }
+// луч по сетке блоков (шагами от клетки к клетке) — быстро на любом размере мира; у неполных блоков — точно по модели
+export const probe = new THREE.Mesh();
+export function cast(e) {
+  aim(e);
+  const o = ray.ray.origin, d = ray.ray.direction, tg = d.y < 0 && o.y > -.5 ? (-.5 - o.y) / d.y : Infinity, maxT = Math.min(tg, 1500);
+  let x = Math.round(o.x), y = Math.round(o.y), z = Math.round(o.z), t = 0, f = null;
+  const s = [Math.sign(d.x), Math.sign(d.y), Math.sign(d.z)], dt = [Math.abs(1 / d.x), Math.abs(1 / d.y), Math.abs(1 / d.z)];
+  const tm = [d.x ? (x + s[0] * .5 - o.x) / d.x : Infinity, d.y ? (y + s[1] * .5 - o.y) / d.y : Infinity, d.z ? (z + s[2] * .5 - o.z) / d.z : Infinity];
+  while (t <= maxT) {
+    const id = f && y >= 0 && y <= st.cutY ? world.idAt(x, y, z) : 0;
+    if (id) {
+      const tp = mc.READY.get(world.pal[id]);
+      if (!tp || tp.cube) { const point = o.clone().addScaledVector(d, t); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: f, point, dist: t }; }
+      let best = null; probe.position.set(x, y, z); probe.updateMatrixWorld();
+      for (const p of tp.parts) { probe.geometry = p.geo; probe.material = p.mat; const h = ray.intersectObject(probe, false)[0]; if (h && (!best || h.distance < best.distance)) best = h; }
+      if (best) { const n = best.face.normal; return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf([n.x, n.y, n.z])], point: best.point, dist: best.distance }; }
+    }
+    const a = tm[0] < tm[1] ? (tm[0] < tm[2] ? 0 : 2) : (tm[1] < tm[2] ? 1 : 2);
+    t = tm[a]; tm[a] += dt[a]; if (a === 0) x += s[0]; else if (a === 1) y += s[1]; else z += s[2];
+    f = [0, 0, 0]; f[a] = -s[a];
+  }
+  if (tg === Infinity) return null;
+  const p = o.clone().addScaledVector(d, tg);
+  return { pos: new THREE.Vector3(Math.round(p.x), 0, Math.round(p.z)), normal: [0, 1, 0], point: p, dist: tg };
+}
+export const target = h => h.key ? h.pos.clone().add(new THREE.Vector3(...h.normal)) : h.pos;
+export const ctx = h => ({ normal:h.normal, look:cam.getWorldDirection(new THREE.Vector3()).toArray(), hitY:h.point.y - h.pos.y + .5 });
+export function partner(k) { // вторая половина двери / кровати / высокого цветка
+  const { props } = mc.parse(world.get(k)), p = P(k);
+  if (props.half === 'lower' || props.half === 'upper') return K(p[0], p[1] + (props.half === 'lower' ? 1 : -1), p[2]);
+  if (props.part) { const d = mc.DIR[props.facing], s = props.part === 'foot' ? 1 : -1; return K(p[0]+d[0]*s, p[1], p[2]+d[2]*s); }
+}
+export function pickBlock(k) { // как средняя кнопка мыши: блок с постройки — в текущий слот
+  let n = mc.parse(world.get(k)).name; if (!mc.PALETTE.includes(n)) n = n.replace('wall_', '');
+  choose(n);
+}
+export function act(e, tl) {
+  if (holo) return; // пока висит голограмма — тапы не ставят блоки
+  if (tl === 'select' || imgEdit) { // картинки выбираются только «Выделить» (или пока одну правим) — строить сквозь них не мешают
+    aim(e); const hi = ray.intersectObjects(imgMeshes(), false)[0], hb = cast(e); aim(e);
+    if (hi && (!hb || hi.distance < hb.dist)) return editImg(hi.object as THREE.Mesh);
+    if (imgEdit) return;
+  }
+  if (!st.cur && /place|line|box|paint/.test(tl)) return;
+  const h = cast(e); if (!h) return;
+  if (tl === 'ruler') { // линейка: два блока → длины по осям (с обоими крайними блоками) и расстояние
+    const b = h.key ? h.pos : target(h);
+    if (!st.ruler || st.ruler.b) { st.ruler = { a: b.clone(), b: null }; mark.position.copy(b); mark.visible = true; rulerLine.visible = false; $('rulerL').hidden = true; toast(t('second')); }
+    else { st.ruler.b = b.clone(); mark.visible = false; showRuler(); }
+    return;
+  }
+  if (tl === 'select' || tl === 'sel2') { // два угла области
+    const b = h.key ? h.pos : target(h);
+    if (e.pointerType === 'mouse') { // как в Axiom: ЛКМ — первая точка, ПКМ — вторая
+      if (tl === 'sel2') st.sel = { a: st.sel?.a ?? b.clone(), b: b.clone() };
+      else st.sel = { a: b.clone(), b: st.sel?.b ?? null };
+      mark.position.copy(st.sel.a); mark.visible = !st.sel.b;
+      toast(t(st.sel.b ? 'grow' : 'rmb'));
+    } else if (!st.sel || st.sel.b) { st.sel = { a: b.clone(), b: null }; mark.position.copy(b); mark.visible = true; toast(t('second')); }
+    else { st.sel.b = b.clone(); mark.visible = false; }
+    showSel(); return ui();
+  }
+  if (tl === 'place' && st.rep) tl = 'paint'; // режим «Заменить»
+  if (tl === 'place') {
+    if (h.key) { // плита на плиту — двойная
+      const { name, props } = mc.parse(world.get(h.key)), up = h.normal[1];
+      if (name === st.cur && mc.BLOCKS[name]?.props.type?.includes('double') && ((props.type === 'bottom' && up > 0) || (props.type === 'top' && up < 0)))
+        return edit([[h.key, mc.str(name, { ...props, type:'double' })]]);
+    }
+    const b = target(h); if (b.y < 0) return;
+    const list = mc.place(st.cur, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), s]);
+    if (list.some(([k]) => world.has(k) || P(k)[1] < 0)) return;
+    edit(list); used(st.cur); return;
+  }
+  if (tl === 'line' || tl === 'box') {
+    const b = st.rep ? (h.key ? h.pos : null) : target(h); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
+    if (!mark.visible) { mark.position.copy(b); mark.visible = true; toast(t('second')); return; }
+    mark.visible = false;
+    const a = mark.position, s = mc.place(st.cur, ctx(h))[0][3];
+    if (tl === 'box' && (Math.abs(a.x-b.x)+1) * (Math.abs(a.y-b.y)+1) * (Math.abs(a.z-b.z)+1) > 200000) return toast(t('big'));
+    const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= 0 && world.has(K(x,y,z)) === st.rep).map(([x,y,z]) => [K(x,y,z), s]);
+    if (list.length) { edit(list); used(st.cur); }
+    return;
+  }
+  if (!h.key) return;
+  if (tl === 'use') { // как правая кнопка: дверь — обе половины
+    const ns = mc.use(world.get(h.key)); if (!ns) return;
+    const list = [[h.key, ns]], o = partner(h.key);
+    if (o && world.has(o) && 'open' in mc.parse(ns).props) { const os = mc.use(world.get(o)); if (os) list.push([o, os]); }
+    return edit(list, true);
+  }
+  if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
+  if (tl === 'paint') edit([[h.key, mc.place(st.cur, ctx(h))[0][3]]]);
+  if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('place'); }
+}
+export function line(a, b) {
+  const n = Math.max(Math.abs(b.x-a.x), Math.abs(b.y-a.y), Math.abs(b.z-a.z)), out = [];
+  for (let i = 0; i <= n; i++) { const f = n ? i/n : 0; out.push([Math.round(a.x+(b.x-a.x)*f), Math.round(a.y+(b.y-a.y)*f), Math.round(a.z+(b.z-a.z)*f)]); }
+  return out;
+}
+export function cube(a, b) {
+  const out = [], [x0,x1] = [a.x,b.x].sort((p,q)=>p-q), [y0,y1] = [a.y,b.y].sort((p,q)=>p-q), [z0,z1] = [a.z,b.z].sort((p,q)=>p-q);
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) out.push([x,y,z]);
+  return out;
+}
+// кисть: ведёшь пальцем — блоки ставятся по слою, где начал
+export let stroke = null;
+export const plane = new THREE.Plane(), hitP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+export function brushAt(e) {
+  if (stroke.rep) { // кисть + замена: меняем блоки под пальцем
+    const h = cast(e); if (!h?.key) return;
+    stroke.s ||= mc.place(st.cur, ctx(h))[0][3];
+    if (!stroke.orig.has(h.key)) { stroke.orig.set(h.key, world.get(h.key)); world.set(h.key, stroke.s); dirty(); }
+    return;
+  }
+  let c;
+  if (!stroke.s) {
+    const h = cast(e); if (!h) return;
+    c = target(h); if (c.y < 0) return;
+    stroke.y = c.y; stroke.s = mc.place(st.cur, ctx(h))[0][3];
+  } else {
+    aim(e); plane.set(UP, -stroke.y);
+    if (!ray.ray.intersectPlane(plane, hitP)) return;
+    c = new THREE.Vector3(Math.round(hitP.x), stroke.y, Math.round(hitP.z));
+  }
+  for (const [x,y,z] of stroke.last ? line(stroke.last, c) : [[c.x,c.y,c.z]]) {
+    const k = K(x,y,z); if (!world.has(k)) { world.set(k, stroke.s); stroke.cells.push([k, stroke.s]); }
+  }
+  stroke.last = c; dirty();
+}
+export function endStroke() { // одним шагом в историю
+  if (stroke.rep) { const o = stroke.orig, s0 = stroke.s; stroke = null; for (const [k, v] of o) world.set(k, v); if (o.size) { edit([...o.keys()].map(k => [k, s0])); used(st.cur); } else dirty(); return; }
+  const cells = stroke.cells; stroke = null;
+  for (const [k] of cells) world.delete(k);
+  if (cells.length) { edit(cells); used(st.cur); } else dirty();
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.isPrimary) st.down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (st.down) st.down.n++;
+  if (stroke && !e.isPrimary) endStroke();
+  else if (e.isPrimary && st.tool === 'brush' && e.button === 0 && st.cur) { stroke = { cells:[], rep: st.rep, orig:new Map() }; brushAt(e); }
+});
+canvas.addEventListener('pointercancel', e => { if (stroke && e.isPrimary) endStroke(); });
+canvas.addEventListener('pointerup', e => {
+  if (stroke && e.isPrimary) { endStroke(); st.down = null; return; }
+  if (!e.isPrimary || !st.down) return;
+  const d = st.down; st.down = null;
+  if (d.n > 1 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
+  act(e, d.b === 2 ? (st.tool === 'select' ? 'sel2' : 'break') : d.b === 1 ? 'pick' : st.tool);
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointermove', e => {
+  if (stroke && e.isPrimary) return brushAt(e);
+  if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = false; return; }
+  const h = cast(e); ghost.visible = !!h;
+  if (h) ghost.position.copy(/place|brush|line|box/.test(st.tool) && !st.rep ? target(h) : h.pos);
+});
+// виды с цифрового блока как в Blender
+export let mouseAt = null;
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') mouseAt = e; });
+export function viewFrom(dir) { const d = cam.position.distanceTo(controls.target); cam.position.copy(controls.target).addScaledVector(dir.normalize(), d); controls.update(); }
+export function orbit(yaw, pitch) {
+  const o = cam.position.clone().sub(controls.target), s = new THREE.Spherical().setFromVector3(o);
+  s.theta += yaw; s.phi = Math.min(Math.PI - .01, Math.max(.01, s.phi + pitch));
+  cam.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(s)); controls.update();
+}
+export function frameAll() {
+  const b = world.bounds(); if (!b) return;
+  const mn = new THREE.Vector3(b[0], b[1], b[2]), mx = new THREE.Vector3(b[3], b[4], b[5]);
+  const c = mn.clone().add(mx).multiplyScalar(.5), R = mn.distanceTo(mx) / 2 + 2, dir = cam.position.clone().sub(controls.target).normalize();
+  controls.target.copy(c); cam.position.copy(c).addScaledVector(dir, Math.min(R / Math.tan(cam.fov * Math.PI / 360), gfx.dist ? gfx.dist * .6 : Infinity)); controls.update(); // с ограниченной дальностью — не дальше её
+}
+export const typing = (e: Event) => { const el = e.target as HTMLElement; return el?.tagName === 'INPUT' || el?.isContentEditable; }; // печатают в поле — горячие клавиши молчат
+addEventListener('keydown', e => {
+  if (typing(e)) return;
+  if (e.code.startsWith('Numpad') || e.code === 'Home') {
+    const back = e.ctrlKey ? -1 : 1, st = Math.PI / 12;
+    ({ Numpad1: () => viewFrom(new THREE.Vector3(0, 0, back)), Numpad3: () => viewFrom(new THREE.Vector3(back, 0, 0)), Numpad7: () => viewFrom(new THREE.Vector3(0, back, back * .0001)),
+       Numpad4: () => orbit(-st, 0), Numpad6: () => orbit(st, 0), Numpad8: () => orbit(0, -st), Numpad2: () => orbit(0, st),
+       NumpadDecimal: () => { const h = mouseAt && cast(mouseAt); if (h) { controls.target.copy(h.key ? h.pos : h.point); controls.update(); } },
+       Home: frameAll })[e.code]?.(); // по code: при выключенном NumLock Numpad7 приходит как key=Home
+    e.preventDefault(); return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); }
+  else if (/^[0-9]$/.test(e.key) && $('tools').children[(+e.key + 9) % 10]) ($('tools').children[(+e.key + 9) % 10] as HTMLElement).click();
+  else if (e.key === 'Escape') { menu.hidden = true; $('proj').hidden = true; if (!inv.hidden) closeInv(); }
+  else if (e.key === 'e' || e.key === 'у') inv.hidden ? openInv() : closeInv();
+});
