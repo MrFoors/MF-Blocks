@@ -17,9 +17,9 @@ export const projList = (): Proj[] => { try { return JSON.parse(store.get('mfb-p
 export const projSave = (l: Proj[]) => store.set('mfb-projects', JSON.stringify(l));
 export const pkey = (id: string) => 'https://mfb.local/project/' + id;
 // проекты и картинки — в своём хранилище браузера, общем для всех версий игры (раньше проекты лежали в кэше версии и «пропадали» при её смене)
-export const dataBox: Promise<Cache | null> = globalThis.caches?.open('mfb-data').catch(() => null) ?? Promise.resolve(null);
-export const dPut = async (k: string, v: string) => { const c = await dataBox; return !!c && c.put(k, new Response(v)).then(() => true, () => false); }; // false — не записалось (нет места и т.п.)
-export const dGet = async (k: string) => { const c = await dataBox, r = c && await c.match(k).catch(() => null); return r ? r.text() : null; };
+export const dataBox = mc.cacheOpen('mfb-data');
+export const dPut = async (k: string, v: string) => { const c = await dataBox; return !!c && !!await mc.timed(c.put(k, new Response(v)).then(() => true), 10000); }; // false — не записалось (нет места, зависло…)
+export const dGet = async (k: string) => { const c = await dataBox, r = c && await mc.timed(c.match(k)); return r ? r.text() : null; };
 export const pPut = async (id: string, s: string) => { if (!await dPut(pkey(id), s)) store.set('mfb-p-' + id, s); };
 export const pGet = async (id: string) => (await dGet(pkey(id))) ?? (await mc.cacheGet(pkey(id))) ?? store.get('mfb-p-' + id); // старые — в кэше версии
 export let proj: Proj | null = projList().find(p => p.id === store.get('mfb-proj')) || null;
