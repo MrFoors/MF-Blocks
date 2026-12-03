@@ -25,7 +25,7 @@ const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const canvas = $('c');
 // на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
-const MAXR = Math.min(devicePixelRatio, 3); let pr = MAXR, prGood = 0;
+const MAXR = Math.min(devicePixelRatio, 3); let pr = MAXR, prGood = 0, prBad = 0, rebuilt = false;
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
 type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean };
@@ -49,7 +49,9 @@ sun.castShadow = true; sun.shadow.mapSize.set(DESK.matches ? 4096 : 2048, DESK.m
 scene.add(sun, sun.target);
 const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.ShadowMaterial({ opacity:.35 }));
 shadowFloor.position.y = -.5; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
+let sunKey = '';
 function fitSun(mn, mx) { // тень покрывает всю постройку
+  const k = mn.toArray() + ',' + mx.toArray(); if (k === sunKey) return; sunKey = k;
   const c = new THREE.Vector3().addVectors(mn, mx).multiplyScalar(.5), R = Math.max(8, mn.distanceTo(mx) / 2 + 3);
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(SUN, R * 2);
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: .1, far: R * 4 });
@@ -92,10 +94,12 @@ const fpsEl = $('fps'); let fpsN = 0, fpsT = performance.now();
 renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   fpsN++; const now = performance.now(); if (now - fpsT >= 1000) { // кадров за последнюю секунду
     const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
-    // тяжело (меньше 30) — рисуем чуть меньше точек (не ниже 1.5×); 5 с подряд легко — возвращаем чёткость
-    const npr = gfx.res ? pr : fps < 30 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
+    // тяжело 3 с подряд (меньше 30) — рисуем чуть меньше точек (не ниже 1.5×); 5 с подряд легко — возвращаем чёткость.
+    // Секунда с пересборкой (поставил блок) не в счёт — иначе от одной заминки менялась чёткость и мигала вся картинка
+    if (rebuilt) prBad = 0; else prBad = fps < 30 ? prBad + 1 : 0; rebuilt = false;
+    const npr = gfx.res ? pr : prBad >= 3 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
     if (fps < 55) prGood = 0;
-    if (npr !== pr) { pr = npr; prGood = 0; renderer.setPixelRatio(pr); resize(); }
+    if (npr !== pr) { pr = npr; prGood = prBad = 0; renderer.setPixelRatio(pr); resize(); }
     fpsEl.textContent = fps + ' FPS' + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '');
   }
   lod();
@@ -170,15 +174,18 @@ function rebuild() {
   if (allDirty) { for (const c of world.chunks.keys()) pending.add(c); for (const c of chunkMeshes.keys()) pending.add(c); allDirty = false; }
   for (const c of world.touched) pending.add(c); world.touched.clear();
   const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), t0 = performance.now();
+  rebuilt = true;
   for (const c of pending) { pending.delete(c); buildChunk(c, T, O, C); if (performance.now() - t0 > 8) break; }
   if (pending.size) return dirty();
   tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();
   maxY = world.maxY();
-  const bb = world.bounds(world.size < 20000); // высота для «Слоя» и тень: на небольших — точно, на огромных — по кускам
   const cut = $<HTMLInputElement>('cut');
   cut.max = String(maxY); if (cutY === Infinity) cut.value = String(maxY);
-  if (bb) fitSun(new THREE.Vector3(bb[0], 0, bb[2]), new THREE.Vector3(bb[3], bb[4], bb[5]));
+  // область тени — с шагом 16 блоков: от правки она не сдвигается, и карта тени перерисовывается точь-в-точь,
+  // кроме места правки (раньше каждый блок с краю двигал всю тень — и мигало всё вокруг). Огромный мир — по кускам, без обхода блоков
+  const bb = world.bounds(world.size < 20000), q = (v: number, up: boolean) => (up ? Math.ceil((v + 1) / 16) : Math.floor(v / 16)) * 16;
+  if (bb) fitSun(new THREE.Vector3(q(bb[0], false), 0, q(bb[2], false)), new THREE.Vector3(q(bb[3], true), q(bb[4], true), q(bb[5], true)));
   ui();
   saveWorld();
 }
@@ -242,7 +249,8 @@ function lod() {
   for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !far(k, 16)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
-    const d = chunkDist(k), on = d < (gfx.dist || Infinity), deco = on && (gfx.deco === 'all' || d < 100);
+    // трава появляется ближе 100, а прячется дальше 120 блоков — на границе она не мигает от малейшего поворота камеры
+    const d = chunkDist(k), on = d < (gfx.dist || Infinity), was = l.find(m => m.userData.deco)?.visible, deco = on && (gfx.deco === 'all' || d < (was ? 120 : 100));
     for (const m of l) m.visible = m.userData.deco ? deco : on;
   }
 }
