@@ -113,7 +113,7 @@ export function selBar() {
     : holo ? ib('rotl', IMG_I.rotl, '90°') + ib('rotr', IMG_I.rotr, '90°') + ib('put', IMG_I.paste, t('paste'), 'ok') + ib('close', IMG_I.x, t('close'))
     : st.tool === 'select' && st.sel?.b ? ib('copy', IMG_I.copy, t('copy')) + ib('cut', IMG_I.cut, t('cutSel')) + ib('del', IMG_I.del, t('del'), 'del') + (clip ? ib('paste', IMG_I.paste, t('paste')) : '') + ib('close', IMG_I.x, t('close'))
     : st.tool === 'select' && clip ? ib('paste', IMG_I.paste, t('paste'), 'ok')
-    : st.tool === 'brush' ? ib('brush', TI.brush, brushName(st.brush) + ' · ' + st.brush.size, 'on') : ''; // кисть: тап — форма, размер, свои кисти
+    : st.tool === 'brush' ? ib('brush', TI.brush, brushName(st.brush) + (st.brush.mode === 'stamp' ? '' : ' · ' + st.brush.size), 'on') : ''; // кисть: тап — форма, размер, свои кисти
   $('selBar').innerHTML = html; $('selBar').hidden = !html; $('selBar').classList.add('img'); // все панели действий — одной капсулой с иконками
 }
 $('selBar').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (b) b.dataset.a === 'brush' ? showBrush() : selAction(b.dataset.a); };

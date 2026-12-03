@@ -4,7 +4,8 @@ import { st, store } from '../app/state.ts';
 import { $, T, t, version } from '../app/text.ts';
 import { Gfx, applyGfx, gfx } from '../app/scene.ts';
 import { esc, menu, toast, ui } from './tools.ts';
-import { PRESETS as BRUSHES, type Brush } from '../engine/brush.ts';
+import { PRESETS as BRUSHES, fixBrush, type Brush } from '../engine/brush.ts';
+import { dGet, dPut, readSchem } from './projects.ts';
 import { showTpl } from '../modes/templates.ts';
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
@@ -48,33 +49,72 @@ $('packFile').onchange = async e => { // ресурспак: сохраняет�
 };
 
 // ─── КИСТЬ ───────────────────────────────────────────────────────────────
-// готовые формы (engine/brush.ts) + свои: подкрутил размер/размах/шаг/высоту — «Сохранить как свою»
-export let myBrushes: Brush[] = (() => { try { return JSON.parse(store.get('mfb-brushes')) || []; } catch { return []; } })();
+// готовые кисти (engine/brush.ts) + свои: подкрутил режим/форму/размер/смесь — «Сохранить как свою»
+export let myBrushes: Brush[] = (() => { try { return (JSON.parse(store.get('mfb-brushes')) || []).map(fixBrush); } catch { return []; } })();
 export const brushName = (b: Brush) => b.name || t('b_' + b.id);
-const BROWS: [string, keyof Brush, any[]][] = [
-  ['bShape', 'shape', ['line', 'wave', 'bolt', 'river']], ['bSize', 'size', [1, 3, 5, 7, 9]], ['bAmp', 'amp', [0, 2, 3, 5, 8]],
-  ['bPeriod', 'period', [6, 12, 24, 40]], ['bHeight', 'height', [1, 2, 3, 5, 8]],
-];
-const SHAPE_L = { line: 'b_plain', wave: 'b_wave', bolt: 'b_bolt', river: 'b_river' };
-export function showBrush() {
-  const b = st.brush, all = [...BRUSHES, ...myBrushes], mine = myBrushes.some(m => m.id === b.id);
-  $('setBox').innerHTML = `<div class="ph"><b>${esc(t('brush'))}</b><button data-x aria-label="close">✕</button></div>
-    <div class="row"><div class="seg wrap">${all.map((x, i) => `<button data-bk="pick" data-i="${i}"${x.id === b.id ? ' class="on"' : ''}>${esc(brushName(x))}</button>`).join('')}</div></div>` +
-    BROWS.filter(([, k]) => !(k === 'amp' || k === 'period') || b.shape !== 'line').map(([name, k, vals], r) => `<div class="row"><span>${esc(t(k === 'height' && b.shape === 'river' ? 'bDepth' : name))}</span><div class="seg">${vals.map(v =>
-      `<button data-bk="set" data-r="${r}" data-v="${v}"${b[k] === v ? ' class="on"' : ''}>${esc(k === 'shape' ? t(SHAPE_L[v]) : String(v))}</button>`).join('')}</div></div>`).join('') +
-    `<div class="row"><div class="seg"><button data-bk="save">${esc(t('bSave'))}</button>${mine ? `<button data-bk="del">${esc(t('bDel'))}</button>` : ''}</div><small>${esc(t('bH'))}</small></div>`;
-  $('set').hidden = false;
+const MODES = ['add', 'erase', 'paint', 'raise', 'lower', 'smooth', 'flatten', 'path', 'stamp'];
+const SHAPED = /add|erase|paint/, TERR = /raise|lower|smooth|flatten/;
+// штампы — постройки из .schem (дерево, камень…): список в localStorage, блоки — в хранилище браузера
+type Stamp = { id: string, name: string, n: number };
+const stamps = (): Stamp[] => { try { return JSON.parse(store.get('mfb-stamps')) || []; } catch { return []; } };
+const skey = (id: string) => 'https://mfb.local/stamp/' + id, scache = new Map<string, any[]>();
+export async function stampBlocks(id: string) {
+  if (!id) return null; if (!scache.has(id)) { const d = await dGet(skey(id)); if (!d) return null; scache.set(id, JSON.parse(d)); }
+  return scache.get(id);
 }
-function brushClick(el: HTMLElement) {
-  const k = el.dataset.bk;
-  if (k === 'pick') st.brush = { ...[...BRUSHES, ...myBrushes][+el.dataset.i] };
-  if (k === 'set') { const [, key, vals] = BROWS[+el.dataset.r]; (st.brush as any)[key] = vals.find(v => String(v) === el.dataset.v); }
-  if (k === 'save') { const name = prompt(t('bName'), brushName(st.brush))?.trim(); if (!name) return; st.brush = { ...st.brush, id: 'my' + Date.now(), name }; myBrushes.push({ ...st.brush }); }
-  if (k === 'del') { myBrushes = myBrushes.filter(m => m.id !== st.brush.id); st.brush = { ...BRUSHES[0] }; }
-  if (k === 'set') myBrushes = myBrushes.map(m => m.id === st.brush.id ? { ...st.brush } : m); // своя кисть запоминает правки сразу
+$('stampFile').onchange = async e => {
+  const f = (e.target as HTMLInputElement).files[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
+  try {
+    const { list } = await readSchem(f), id = Date.now().toString(36);
+    if (!await dPut(skey(id), JSON.stringify(list))) throw new Error('storage');
+    store.set('mfb-stamps', JSON.stringify([...stamps(), { id, name: f.name.replace(/\.schem$/i, ''), n: list.length }]));
+    st.brush.stamp = id; saveBrush();
+  } catch (err) { console.error(err); toast(t('bad')); }
+};
+const rng = (k: keyof Brush, label: string, min: number, max: number, step = 1, show = (v: number) => String(v)) =>
+  `<div class="row"><span>${esc(t(label))}: <b data-out="${k}">${show(st.brush[k] as number)}</b></span><input type="range" data-rk="${k}" min="${min}" max="${max}" step="${step}" value="${st.brush[k]}"></div>`;
+const segRow = (label: string, k: keyof Brush, opts: [any, string][]) =>
+  `<div class="row"><span>${esc(t(label))}</span><div class="seg">${opts.map(([v, l]) => `<button data-bk="set" data-k="${k}" data-v="${v}"${st.brush[k] === v ? ' class="on"' : ''}>${esc(t(l))}</button>`).join('')}</div></div>`;
+export function showBrush() {
+  const b = st.brush, all = [...BRUSHES, ...myBrushes], mine = myBrushes.some(m => m.id === b.id), m = b.mode, box = $('setBox'), top = box.scrollTop;
+  const usesBlocks = /add|paint/.test(m) || (m === 'path' && b.style !== 'river');
+  box.innerHTML = `<div class="ph"><b>${esc(t('brush'))}</b><button data-x aria-label="close">✕</button></div>
+    <div class="row"><div class="seg wrap">${all.map((x, i) => `<button data-bk="pick" data-i="${i}"${x.id === b.id ? ' class="on"' : ''}>${esc(brushName(x))}</button>`).join('')}</div></div>
+    <div class="row"><span>${esc(t('bMode'))}</span><div class="seg wrap g3">${MODES.map(v => `<button data-bk="set" data-k="mode" data-v="${v}"${m === v ? ' class="on"' : ''}>${esc(t('m_' + v))}</button>`).join('')}</div></div>` +
+    (SHAPED.test(m) ? segRow('bShape', 'shape', [['sphere', 'sh_sphere'], ['cube', 'sh_cube'], ['cylinder', 'sh_cylinder']]) : '') +
+    (m === 'path' ? segRow('bStyle', 'style', [['line', 'b_plain'], ['wave', 'b_wave'], ['bolt', 'b_bolt'], ['river', 'b_river']]) : '') +
+    (m !== 'stamp' ? rng('size', 'bSize', 1, 31, m === 'path' ? 1 : 2) : '') +
+    ((SHAPED.test(m) && b.shape === 'cylinder') || m === 'path' ? rng('height', m === 'path' && b.style === 'river' ? 'bDepth' : 'bHeight', 1, 16) : '') +
+    (SHAPED.test(m) ? rng('noise', 'bNoise', 0, 1, .1, v => Math.round(v * 100) + '%') : '') +
+    (TERR.test(m) ? rng('strength', 'bStrength', 1, 10) : '') +
+    (m === 'path' && b.style !== 'line' ? rng('amp', 'bAmp', 0, 12) + rng('period', 'bPeriod', 4, 48, 2) : '') +
+    (m === 'stamp' ? `<div class="row"><span>${esc(t('bStamps'))}</span><div class="seg wrap">${stamps().map(x => `<button data-bk="stamp" data-id="${x.id}"${b.stamp === x.id ? ' class="on"' : ''}>${esc(x.name)}</button>`).join('')}<button data-bk="load">${esc(t('bLoad'))}</button></div></div>`
+      + segRow('bRot', 'rot', [[true, 'on'], [false, 'off']]) + rng('gap', 'bGap', 2, 32) : '') +
+    (usesBlocks ? `<div class="row"><span>${esc(t('bMix'))}</span><div class="seg wrap">${b.mix.map(([n, w], i) => `<button data-bk="w" data-i="${i}">${esc(mc.nameOf(n))} ×${w}</button><button data-bk="rm" data-i="${i}" aria-label="remove">✕</button>`).join('')}<button data-bk="addmix"${st.cur ? '' : ' disabled'}>＋ ${esc(st.cur ? mc.nameOf(st.cur) : t('bHand'))}</button></div><small>${esc(t('bMixH'))}</small></div>` : '') +
+    `<div class="row"><div class="seg"><button data-bk="save">${esc(t('bSave'))}</button>${mine ? `<button data-bk="del">${esc(t('bDel'))}</button>` : ''}</div><small>${esc(t('bH'))}</small></div>`;
+  box.scrollTop = top; $('set').hidden = false;
+}
+function saveBrush() {
+  myBrushes = myBrushes.map(m => m.id === st.brush.id ? { ...st.brush, mix: [...st.brush.mix] } : m); // своя кисть запоминает правки сразу
   store.set('mfb-brushes', JSON.stringify(myBrushes)); store.set('mfb-brush', JSON.stringify(st.brush));
   showBrush(); ui();
 }
+function brushClick(el: HTMLElement) {
+  const k = el.dataset.bk, b = st.brush;
+  if (k === 'pick') st.brush = { ...[...BRUSHES, ...myBrushes][+el.dataset.i] }, st.brush.mix = [...st.brush.mix];
+  if (k === 'set') { const v = el.dataset.v; (b as any)[el.dataset.k] = v === 'true' ? true : v === 'false' ? false : v; }
+  if (k === 'stamp') b.stamp = el.dataset.id;
+  if (k === 'load') return $('stampFile').click();
+  if (k === 'addmix' && st.cur) { const i = b.mix.findIndex(m => m[0] === st.cur); if (i < 0) b.mix = [...b.mix, [st.cur, 1]]; else b.mix[i] = [st.cur, b.mix[i][1] + 1]; }
+  if (k === 'w') { const i = +el.dataset.i, ws = [1, 2, 3, 5, 10]; b.mix[i] = [b.mix[i][0], ws[(ws.indexOf(b.mix[i][1]) + 1) % ws.length]]; } // доля: 1→2→3→5→10→1
+  if (k === 'rm') b.mix = b.mix.filter((_, i) => i !== +el.dataset.i);
+  if (k === 'save') { const name = prompt(t('bName'), brushName(b))?.trim(); if (!name) return; st.brush = { ...b, mix: [...b.mix], id: 'my' + Date.now(), name }; myBrushes.push({ ...st.brush, mix: [...st.brush.mix] }); }
+  if (k === 'del') { myBrushes = myBrushes.filter(m => m.id !== b.id); st.brush = { ...BRUSHES[0], mix: [] }; }
+  saveBrush();
+}
+// ползунки: число меняется сразу, кисть запоминается, когда отпустил
+$('setBox').addEventListener('input', e => { const r = e.target as HTMLInputElement; if (!r.dataset.rk) return; (st.brush as any)[r.dataset.rk] = +r.value; const o = $('setBox').querySelector(`[data-out="${r.dataset.rk}"]`); if (o) o.textContent = r.dataset.rk === 'noise' ? Math.round(+r.value * 100) + '%' : r.value; });
+$('setBox').addEventListener('change', e => { if ((e.target as HTMLInputElement).dataset.rk) saveBrush(); });
 
 $('verB').onclick = () => { store.set('mfb-ver', mc.VERSIONS[(mc.VERSIONS.indexOf(version) + 1) % mc.VERSIONS.length]); location.reload(); };
 $('newB').onclick = () => { menu.hidden = true; showTpl(); };
