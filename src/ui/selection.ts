@@ -8,7 +8,8 @@ import { cam, canvas, controls, mark, renderer, scene } from '../app/scene.ts';
 import { K, P, edit, world } from '../app/edit.ts';
 import { M4 } from '../app/chunks.ts';
 import { aim, ray, typing } from '../app/input.ts';
-import { esc, setTool, toast, ui } from './tools.ts';
+import { TI, esc, setTool, toast, ui } from './tools.ts';
+import { brushName, showBrush } from './settings.ts';
 import { g, list, pos } from './inventory.ts';
 import { imgAction, imgEdit } from '../modes/images.ts';
 
@@ -111,10 +112,11 @@ export function selBar() {
       + ib('iop', IMG_I.op, Math.round(imgEdit.userData.img.op * 100) + '%') + ib('idel', IMG_I.del, t('del'), 'del') + ib('idone', IMG_I.ok, t('imgDone'), 'ok')
     : holo ? ib('rotl', IMG_I.rotl, '90°') + ib('rotr', IMG_I.rotr, '90°') + ib('put', IMG_I.paste, t('paste'), 'ok') + ib('close', IMG_I.x, t('close'))
     : st.tool === 'select' && st.sel?.b ? ib('copy', IMG_I.copy, t('copy')) + ib('cut', IMG_I.cut, t('cutSel')) + ib('del', IMG_I.del, t('del'), 'del') + (clip ? ib('paste', IMG_I.paste, t('paste')) : '') + ib('close', IMG_I.x, t('close'))
-    : st.tool === 'select' && clip ? ib('paste', IMG_I.paste, t('paste'), 'ok') : '';
+    : st.tool === 'select' && clip ? ib('paste', IMG_I.paste, t('paste'), 'ok')
+    : st.tool === 'brush' ? ib('brush', TI.brush, brushName(st.brush) + ' · ' + st.brush.size, 'on') : ''; // кисть: тап — форма, размер, свои кисти
   $('selBar').innerHTML = html; $('selBar').hidden = !html; $('selBar').classList.add('img'); // все панели действий — одной капсулой с иконками
 }
-$('selBar').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (b) selAction(b.dataset.a); };
+$('selBar').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (b) b.dataset.a === 'brush' ? showBrush() : selAction(b.dataset.a); };
 addEventListener('keydown', e => {
   if (typing(e) || !(e.ctrlKey || e.metaKey || e.key === 'Delete' || e.key === 'Enter')) return;
   if (e.code === 'KeyC' && st.sel?.b) selAction('copy');

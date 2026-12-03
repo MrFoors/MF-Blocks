@@ -6,7 +6,8 @@ import { $ } from '../app/text.ts';
 import { cam, canvas, controls } from '../app/scene.ts';
 import { P, edit, redo, undo, world } from '../app/edit.ts';
 import { dirtyAll } from '../app/chunks.ts';
-import { cast, pickBlock } from '../app/input.ts';
+import { cast, imgAt, pickBlock } from '../app/input.ts';
+import { editImg, imgEdit } from '../modes/images.ts';
 import { closeTools, esc, menu, ui } from './tools.ts';
 import { holo, tc } from './selection.ts';
 
@@ -78,6 +79,7 @@ canvas.addEventListener('pointerdown', e => {
   holdE = e;
   holdT = setTimeout(() => { // палочка — радиальное меню; остальные инструменты — зажал блок = скопировать в слот
     if (!st.down || st.down.n > 1 || holo || tc.dragging) return;
+    const im = !imgEdit && imgAt(holdE); if (im) { editImg(im); navigator.vibrate?.(15); st.down = null; return; } // зажал картинку — правка (с любым инструментом)
     const h = cast(holdE); if (!h?.key) return;
     if (st.tool === 'stick') return openRadial(h.key, st.down.x, st.down.y);
     pickBlock(h.key); navigator.vibrate?.(15); st.down = null;

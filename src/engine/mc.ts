@@ -2,6 +2,7 @@
 // Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
 import * as THREE from 'three';
 import { cutoutMips } from './mips.ts';
+import { unzip } from './zip.ts';
 
 export const VERSIONS = ['26.3', '1.21.11'];
 const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
@@ -17,6 +18,7 @@ const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k);
 // всё скачанное кладётся в хранилище браузера (Cache API): второй заход — без сети
 let cbox = null;
 async function cfetch(u) {
+  const own = PACK && u.startsWith(BASE) && PACK.get(u.slice(BASE.length)); if (own) return new Response(await own()); // файл из ресурспака игрока — поверх ванильного
   if (cbox) { const hit = await cbox.match(u).catch(() => null); if (hit) return hit; }
   const r = await fetch(u);
   if (r.ok && cbox) await cbox.put(u, r.clone()).catch(() => {});
@@ -27,8 +29,27 @@ export const cachePut = (k, v) => cbox?.put(k, new Response(v)).catch(() => {});
 const json = u => once(u, () => cfetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }));
 const rid = s => String(s).replace('minecraft:', '');
 
+// ресурспак игрока (.zip из Minecraft): текстуры, модели, состояния блоков из assets/minecraft/ заменяют ванильные
+const PACK_URL = 'https://mfb.local/pack';
+let PACK: Map<string, () => Promise<Blob>> | null = null;
+export let packName = '', packId = '';
+async function readPack(f: Blob) {
+  const z = await unzip(f), m = new Map();
+  for (const [n, get] of z) { const i = n.indexOf('assets/minecraft/'); if (i >= 0 && !n.endsWith('/')) m.set(n.slice(i + 17), get); } // пак бывает вложен в папку
+  if (!m.size) throw new Error('no assets/minecraft');
+  return m;
+}
+// f — файл пака или null (ванильные); после — перезагрузить страницу
+export async function setPack(f: File | null) {
+  const c = await caches.open('mfb-pack');
+  if (!f) return c.delete(PACK_URL);
+  await readPack(f); // не пак — ошибка, старый остаётся
+  await c.put(PACK_URL, new Response(f, { headers: { 'x-name': encodeURIComponent(f.name), 'x-id': f.size + '-' + f.lastModified } }));
+}
 export async function load(version, lang) {
   BASE = `${RAW}${version}-assets/assets/minecraft/`;
+  const pk = await (await globalThis.caches?.open('mfb-pack').catch(() => null))?.match(PACK_URL).catch(() => null);
+  if (pk) try { PACK = await readPack(await pk.blob()); packName = decodeURIComponent(pk.headers.get('x-name') || ''); packId = pk.headers.get('x-id') || packName; } catch (e) { console.error(e); }
   cbox = await globalThis.caches?.open('mfb-' + version).catch(() => null) ?? null;
   const [blocks, items, ver] = await Promise.all([
     json(`${RAW}${version}-summary/blocks/data.min.json`),
