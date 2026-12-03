@@ -1,6 +1,6 @@
 import '../ui/projects.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../engine/mc.ts';
-import { st } from './state.ts';
+import { st, store } from './state.ts';
 import { $, t, version } from './text.ts';
 import { world } from './edit.ts';
 import { rebuild } from './chunks.ts';
@@ -10,6 +10,9 @@ import { G, sizeHud } from '../ui/hotbar.ts';
 import { oriStartup } from '../ui/orientation.ts';
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
+// не Chromium (Firefox, Safari…) — внизу предупреждение: проверяем и отлаживаем под Chrome; ✕ — больше не показывать
+const chromium = (navigator as any).userAgentData?.brands?.some(b => /Chromium/.test(b.brand)) || (/Chrome\/\d/.test(navigator.userAgent) && !/Firefox|FxiOS|CriOS/.test(navigator.userAgent));
+if (!chromium && !store.get('mfb-browser-ok')) { const b = $('browser'); b.querySelector('span').textContent = t('browser'); b.hidden = false; b.querySelector('button').onclick = () => { b.hidden = true; store.set('mfb-browser-ok', '1'); }; }
 addEventListener('error', e => mc.noteErr(e.error || e.message)); addEventListener('unhandledrejection', e => mc.noteErr(e.reason));
 export async function start() {
   $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; ($('prog').firstChild as HTMLElement).style.width = '0';
