@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { $ } from './text.ts';
 import { store } from './state.ts';
-import { applyShadows, lod } from './chunks.ts';
+import { world } from './edit.ts';
+import { applyShadows, lod, shadowsOn } from './chunks.ts';
 import { placeRulerLabel } from '../ui/ruler.ts';
 import { walkFrame, walker } from '../modes/walk.ts';
 
@@ -85,4 +86,7 @@ renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экра�
     fpsEl.textContent = fps + ' FPS' + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '');
   }
   lod();
-  if (walker) walkFrame(); else controls.update(); gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
+  if (walker) walkFrame(); else controls.update();
+  // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
+  const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
+  gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); renderer.render(scene, cam); });
