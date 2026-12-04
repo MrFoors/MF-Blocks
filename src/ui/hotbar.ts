@@ -18,7 +18,7 @@ export function makeDark() { // один раз при загрузке; не в
   return Promise.all([...DARK].map(async p => {
     const r = await mc.cfetch(mc.texUrl('gui/' + p)); if (!r.ok) return;
     const im = await decodePNG(await r.arrayBuffer()), k = p.endsWith('selection') ? .55 : .24, d = new Uint8ClampedArray(im.data.subarray(0, im.w * im.h * 4));
-    for (let i = 0; i < d.length; i += 4) { d[i] = darkTone(d[i], k); d[i + 1] = darkTone(d[i + 1], k); d[i + 2] = darkTone(d[i + 2], k); // рамка выбора — светлее, чтобы читалась }
+    for (let i = 0; i < d.length; i += 4) { d[i] = darkTone(d[i], k); d[i + 1] = darkTone(d[i + 1], k); d[i + 2] = darkTone(d[i + 2], k); } // рамка выбора — светлее, чтобы читалась
     const c = document.createElement('canvas'); c.width = im.w; c.height = im.h; c.getContext('2d').putImageData(new ImageData(d, im.w, im.h), 0, 0);
     darkUrl.set(p, c.toDataURL());
   }).map(x => x.catch(mc.noteErr)));
