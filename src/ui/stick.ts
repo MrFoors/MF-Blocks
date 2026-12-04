@@ -5,7 +5,7 @@ import { st, store } from '../app/state.ts';
 import { $ } from '../app/text.ts';
 import { cam, canvas, controls } from '../app/scene.ts';
 import { P, edit, redo, undo, world } from '../app/edit.ts';
-import { dirtyAll } from '../app/chunks.ts';
+import { dirtyAll, maxY } from '../app/chunks.ts';
 import { cast, imgAt, pickBlock } from '../app/input.ts';
 import { editImg, imgEdit } from '../modes/images.ts';
 import { closeTools, esc, menu, ui } from './tools.ts';
@@ -94,5 +94,10 @@ canvas.addEventListener('pointercancel', () => { clearTimeout(holdT); if (rad) c
 canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; closeTools(); });
 $('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; };
 $('undo').onclick = undo; $('redo').onclick = redo;
-$('cut').oninput = e => { const v = +(e.target as HTMLInputElement).value; st.cutY = v >= +(e.target as HTMLInputElement).max ? Infinity : v; dirtyAll(); };
+// слои: тянешь ручку в колбе (или тапаешь по колбе) — верх = все слои, ниже — срезано сверху; стрелки ↑↓ — по одному
+const cutW = $('cutW'), setCut = (v: number) => { const n = v >= maxY ? Infinity : Math.max(0, v); if (n !== st.cutY) { st.cutY = n; dirtyAll(); ui(); } };
+const cutAt = (e: PointerEvent) => { const r = $('cutT').getBoundingClientRect(); setCut(Math.round(Math.min(1, Math.max(0, (r.bottom - e.clientY) / r.height)) * maxY)); };
+cutW.onpointerdown = e => { cutW.setPointerCapture(e.pointerId); cutAt(e); };
+cutW.onpointermove = e => { if (cutW.hasPointerCapture(e.pointerId)) cutAt(e); };
+cutW.onkeydown = e => { const d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0; if (d) { e.preventDefault(); setCut((st.cutY === Infinity ? maxY : st.cutY) + d); } };
 $('langB').onclick = async () => { st.lang = { ru:'uk', uk:'en', en:'ru' }[st.lang]; store.set('mfb-lang', st.lang); await mc.loadNames(st.lang).catch(() => {}); ui(); };
