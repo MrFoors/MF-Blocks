@@ -27,7 +27,8 @@ export async function start() {
   // обычно ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса —
   // остальные ~1000 иконок уже лежат в хранилище. Новый ресурспак / версия / отрисовка иконок — рисуем ВСЕ сразу здесь,
   // с полосой: потом инвентарь открывается готовым, а не пустыми клетками
-  const ikey = iconKey(''), full = store.get('mfb-icons') !== ikey;
+  // готовые наборы иконок (ваниль, каждый набор паков…) — список: вернулся к прежнему набору — иконки уже в хранилище, полной перерисовки нет
+  const ikey = iconKey(''), done0: string[] = (() => { try { const v = JSON.parse(store.get('mfb-icons')); return Array.isArray(v) ? v : []; } catch { return []; } })(), full = !done0.includes(ikey);
   const all = [...new Set([...st.hotbar.filter(Boolean), ...mc.TABS.map(tb => tb.icon), ...(full ? mc.PALETTE : [])])];
   let done = 0;
   const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; ($('prog').firstChild as HTMLElement).style.width = done / all.length * 100 + '%'; };
@@ -38,7 +39,7 @@ export async function start() {
   stage = 'icons';
   if (full) clearTimeout(dog); // все иконки — дольше минуты на слабом телефоне, а полоса и так видна (зависшая иконка пропускается через 15 с)
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
-  if (full) store.set('mfb-icons', ikey);
+  if (full) store.set('mfb-icons', JSON.stringify([ikey, ...done0].slice(0, 8)));
   // всё, что раньше догружалось после входа (рывки при полёте), — здесь, на экране загрузки:
   // модели блоков хотбара и тех, что меняют вид от соседей (заборы, стены, панели, провод…), и весь мир в пределах дальности
   stage = 'warm'; $('loadT').textContent = t('icons') + '…';
