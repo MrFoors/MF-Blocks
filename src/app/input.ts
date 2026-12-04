@@ -134,6 +134,9 @@ const put = (k, v) => { stroke.over.set(k, v); };
 const at = (x: number, y: number, z: number) => { if (y < 0) return world.at(x, y, z); const k = K(x, y, z); return stroke.over.has(k) ? stroke.over.get(k) : world.at(x, y, z); };
 export const sHolo = new THREE.Group(); scene.add(sHolo);
 const rmMat = new THREE.MeshBasicMaterial({ color: 0xff5050, transparent: true, opacity: .35, depthWrite: false }), rmGeo = new THREE.BoxGeometry(1.02, 1.02, 1.02);
+// сначала вся голограмма пишет только глубину, потом цвет — виден один внешний слой, а не стопка граней каждого блока (иначе мутнеет)
+const depthMats = new Map();
+const depthMat = m => { if (!depthMats.has(m)) { const d = m.clone(); d.colorWrite = false; d.depthWrite = true; d.transparent = true; depthMats.set(m, d); } return depthMats.get(m); };
 const clearHolo = () => { for (const o of [...sHolo.children]) { sHolo.remove(o); (o as THREE.InstancedMesh).dispose(); } };
 let holoQ = 0;
 function drawHolo() { // раз в кадр: блоки штриха — полупрозрачные, сломанные — красной дымкой
@@ -149,8 +152,11 @@ function drawHolo() { // раз в кадр: блоки штриха — пол�
     holoQ = 0; if (stroke !== s) return;
     clearHolo();
     for (const [v, l] of groups) for (const part of v ? tpls.get(v).parts : [{ geo: rmGeo, mat: null }]) {
-      const m = new THREE.InstancedMesh(part.geo, v ? ghostMat(part.mat) : rmMat, l.length);
-      l.forEach((p, i) => m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2]))); m.computeBoundingSphere(); sHolo.add(m);
+      const mat = v ? ghostMat(part.mat) : rmMat;
+      for (const [mt, ro] of [[depthMat(mat), 1], [mat, 2]]) {
+        const m = new THREE.InstancedMesh(part.geo, mt, l.length); m.renderOrder = ro;
+        l.forEach((p, i) => m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2]))); m.computeBoundingSphere(); sHolo.add(m);
+      }
     }
     if (s && s.over.size !== n) drawHolo(); // пока грузились модели, штрих вырос
   });
