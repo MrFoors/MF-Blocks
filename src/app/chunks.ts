@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { CH } from '../engine/world.ts';
 import { pick } from '../engine/ctm.ts';
+import { arrMat, layerOf } from './texarr.ts';
 import { st } from './state.ts';
 import { cam, fitSun, gfx, renderer, scene, shadowFloor, sun } from './scene.ts';
 import { world } from './edit.ts';
@@ -23,6 +24,13 @@ export function applyShadows() {
 export function casts(m: THREE.Mesh) { return shadowsOn && !(m.material as THREE.Material).transparent && !m.userData.deco;
 }
 export const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
+// материал модели (текстура, тон, прозрачность) → материал массива, слой и тон для вершин
+const infos = new WeakMap<THREE.Material, { mat: THREE.Material, layer: number, r: number, g: number, b: number }>();
+function info(m: any) {
+  let i = infos.get(m);
+  if (!i) { const [a, layer] = layerOf(m.map); i = { mat: arrMat(a, m), layer, r: m.color.r, g: m.color.g, b: m.color.b }; infos.set(m, i); }
+  return i;
+}
 export const M4 = new THREE.Matrix4();
 export function dirty() { if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
 export function dirtyAll() { st.allDirty = true; dirty(); } // всё заново: слой
@@ -54,23 +62,24 @@ export function rebuild() {
 export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
   drop(k);
   const c = world.chunks.get(k); if (!c || far(k, 48)) return; // за дальностью — не собираем: соберётся, когда подлетишь
-  type G = { p: Float32Array, n: Float32Array, u: Float32Array, v: number }; // v — вершин записано; массивы растут вдвое
-  const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0], runs = new Map<number, any>();
+  // группа — материал массива текстур (класс прозрачности); у вершины — слой текстуры (l) и тон (c)
+  type G = { p: Float32Array, n: Float32Array, u: Float32Array, c: Float32Array, l: Float32Array, v: number }; // v — вершин записано; массивы растут вдвое
+  const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2], ['c', 3], ['l', 1]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0], runs = new Map<number, any>();
   const emit = (q: any, x: number, y: number, z: number, lift: boolean, len: number, az: boolean) => { // грань (или полоса из len граней вдоль x или z)
-    let g = groups.get(q.mat); if (!g) groups.set(q.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), v: 0 });
+    const f = info(q.mat);
+    let g = groups.get(f.mat); if (!g) groups.set(f.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), c: new Float32Array(0), l: new Float32Array(0), v: 0 });
     if ((g.v + 4) * 3 > g.p.length) grow(g);
     for (let v = 0, j = g.v * 3, w = g.v * 2; v < 4; v++, j += 3, w += 2) {
+      g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; g.l[g.v + v] = f.layer;
       const px = q.p[v * 3], py = q.p[v * 3 + 1], pz = q.p[v * 3 + 2], e = len > 1 && (az ? pz : px) > 0 ? len - 1 : 0, gr = az ? q.gz : q.gx;
       g.p[j] = px + x + (az ? 0 : e); g.p[j + 1] = (lift && py > .3 ? .5 : py) + y; g.p[j + 2] = pz + z + (az ? e : 0); g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2];
       g.u[w] = q.u[v * 2] + (e && gr[0] * e); g.u[w + 1] = q.u[v * 2 + 1] + (e && gr[1] * e);
     }
     g.v += 4;
   };
-  const cq = { mat: null, p: null, n: null, u: new Float32Array(8) }; // грань с CTM: та же грань, но клетка атласа по месту блока
+  const cq = { mat: null, p: null, n: null, u: null }; // грань с CTM: та же грань, но плитка (свой слой) по месту блока
   const emitCtm = (q: any, x: number, y: number, z: number, lift: boolean) => {
-    const c = q.ctm, i = pick(c.rule, x, y, z, q.d) * 2, cx = c.cells[i], cy = c.cells[i + 1];
-    for (let v = 0; v < 8; v += 2) { cq.u[v] = (cx + q.u[v]) / c.cols; cq.u[v + 1] = (cy + q.u[v + 1]) / c.rows; }
-    cq.mat = c.mat; cq.p = q.p; cq.n = q.n; emit(cq, x, y, z, lift, 1, false);
+    cq.mat = q.ctm.mats[pick(q.ctm.rule, x, y, z, q.d)]; cq.p = q.p; cq.n = q.n; cq.u = q.u; emit(cq, x, y, z, lift, 1, false);
   };
   for (const [y, l] of c.layers) {
     if (y > st.cutY) continue;
@@ -107,7 +116,8 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
     for (let q = 0, v = 0; v < n; v += 4) { idx[q++] = v; idx[q++] = v + 3; idx[q++] = v + 2; idx[q++] = v; idx[q++] = v + 2; idx[q++] = v + 1; }
     geo.setAttribute('position', new THREE.BufferAttribute(g.p.slice(0, n * 3), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.n.slice(0, n * 3), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(g.u.slice(0, n * 2), 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = casts(m); scene.add(m); list.push(m);
+    geo.setAttribute('color', new THREE.BufferAttribute(g.c.slice(0, n * 3), 3)); geo.setAttribute('layer', new THREE.BufferAttribute(g.l.slice(0, n), 1));
+    const m = new THREE.Mesh(geo, mat); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true; m.castShadow = casts(m); scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of T[id]?.parts || []) {
     const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = !T[id].boxes?.length; // трава, цветы, факелы
