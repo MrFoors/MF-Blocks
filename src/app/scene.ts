@@ -7,6 +7,7 @@ import { world } from './edit.ts';
 import { applyShadows, lod, shadowsOn } from './chunks.ts';
 import { placeRulerLabel } from '../ui/ruler.ts';
 import { flushArr } from './texarr.ts';
+import { took, worst } from './prof.ts';
 import { walkFrame, walker } from '../modes/walk.ts';
 
 // ─── СЦЕНА ───────────────────────────────────────────────────────────────
@@ -90,10 +91,11 @@ renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экра�
     const npr = gfx.res ? pr : prBad >= 3 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
     if (fps < 55) prGood = 0;
     if (npr !== pr) { pr = npr; prGood = prBad = 0; renderer.setPixelRatio(pr); resize(); }
-    fpsEl.textContent = fps + ' FPS' + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' : ''); fpsMax = 0;
+    fpsEl.textContent = fps + ' FPS' + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0;
   }
-  lod();
+  let t0 = performance.now(); lod(); took('lod', t0);
   if (walker) walkFrame(); else controls.update();
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
-  gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); flushArr(renderer); renderer.render(scene, cam); });
+  gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); flushArr(renderer); took('текстуры', t0);
+  const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); });

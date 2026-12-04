@@ -4,6 +4,7 @@ import * as mc from '../engine/mc.ts';
 import { CH } from '../engine/world.ts';
 import { pick } from '../engine/ctm.ts';
 import { arrMat, layerOf } from './texarr.ts';
+import { took } from './prof.ts';
 import { st } from './state.ts';
 import { cam, fitSun, gfx, renderer, scene, shadowFloor, sun } from './scene.ts';
 import { world } from './edit.ts';
@@ -45,9 +46,9 @@ export function rebuild() {
   for (const c of world.touched) pending.add(c); world.touched.clear();
   const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), t0 = performance.now();
   st.rebuilt = true;
-  for (const c of pending) { pending.delete(c); buildChunk(c, T, O, C); if (performance.now() - t0 > budget) break; }
+  for (const c of pending) { pending.delete(c); const t1 = performance.now(); buildChunk(c, T, O, C); took('сборка', t1); if (performance.now() - t0 > budget) break; }
   if (pending.size) return dirty();
-  tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
+  const t2 = performance.now(); tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();
   maxY = world.maxY();
   // область тени — с шагом 16 блоков: от правки она не сдвигается, и карта тени перерисовывается точь-в-точь,
@@ -55,7 +56,7 @@ export function rebuild() {
   const bb = world.bounds(world.size < 20000), q = (v: number, up: boolean) => (up ? Math.ceil((v + 1) / 16) : Math.floor(v / 16)) * 16;
   if (bb) fitSun(new THREE.Vector3(q(bb[0], false), 0, q(bb[2], false)), new THREE.Vector3(q(bb[3], true), q(bb[4], true), q(bb[5], true)));
   ui();
-  saveWorld();
+  saveWorld(); took('после сборки', t2);
 }
 // сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна

@@ -1,4 +1,5 @@
 import './templates.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import { took } from '../app/prof.ts';
 import * as mc from '../engine/mc.ts';
 import { CH, ckXZ, ck } from '../engine/world.ts';
 import { pathsOf } from '../engine/anvil.ts';
@@ -42,7 +43,7 @@ export async function openStream(files: File[], name: string, y0: number, spawn:
     inflight--;
     if (m.error) { console.error(m.error); const n = (tries.get(m.k) || 0) + 1; tries.set(m.k, n); if (n < 3) loaded.delete(m.k); else if (!errShown) { errShown = true; toast(t('streamErr') + ' ' + m.error.slice(0, 80)); } return; }
     if (!st.stream || st.stream.edited.includes(m.k) || world.unsaved.has(m.k)) return;
-    if (m.data) { world.putChunk(m.pal.map(norm), m.data); dirty(); }
+    if (m.data) { const t0 = performance.now(); world.putChunk(m.pal.map(norm), m.data); took('поток', t0); dirty(); }
   };
   worker.onerror = e => { console.error(e); toast(t('bad')); };
   worker.postMessage({ type: 'open', files, paths: pathsOf(files) });
