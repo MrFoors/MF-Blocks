@@ -186,7 +186,7 @@ body.bpOpen #selBar{visibility:hidden}
 #bp button{background:#ffffff0d;transition:background .18s,color .18s,transform .12s}#bp button:active{transform:scale(.92)}
 #bp svg{width:22px;height:22px}
 .bpHead{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;padding:14px 0 8px;background:linear-gradient(#23262d 80%,#23262d00)}
-.bpHead .bpGrab{position:absolute;left:50%;top:5px;width:40px;min-width:0;height:4px;min-height:0;padding:0;margin-left:-20px;border-radius:2px;background:#ffffff33}
+.bpHead{touch-action:none;cursor:grab}.bpHead .bpGrab{position:absolute;left:50%;top:0;width:80px;min-width:0;height:16px;min-height:0;padding:0;margin-left:-40px;border-radius:0;background:transparent!important}.bpGrab::after{content:'';position:absolute;left:20px;right:20px;top:6px;height:5px;border-radius:3px;background:#ffffff40}
 .bpHead i{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--acc);color:#10140e}
 .bpHead b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bpHead em{font-style:normal;font-size:12px;font-weight:700;color:var(--acc);background:#7fd36a22;border-radius:8px;padding:2px 7px}
