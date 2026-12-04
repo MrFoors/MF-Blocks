@@ -42,6 +42,6 @@ export async function start() {
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран
-  rebuild(); sizeHud();
+  rebuild(); sizeHud(); st.hotbar.forEach(n => n && mc.warm(n)); // модели блоков хотбара — заранее, ставятся без паузы
   for (let i = 0; i < mc.PALETTE.length; i += 32) await Promise.all(mc.PALETTE.slice(i, i + 32).map(icon));
 }
