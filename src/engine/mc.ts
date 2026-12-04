@@ -166,9 +166,7 @@ function missing() {
 // последняя ошибка — показывается на экране загрузки, если она встала (в телефонном Firefox консоли не видно)
 export let lastErr = '';
 export const noteErr = (e: any) => { lastErr = String(e?.message || e).slice(0, 160); if (diag.errs.length < 3 && !diag.errs.includes(lastErr.slice(0, 60))) diag.errs.push(lastErr.slice(0, 60)); console.error(e); };
-// холст → текстура как у блоков (пиксели в памяти, мип-карты, прозрачность)
-export function canvasTex(cv: HTMLCanvasElement) { return new Promise<THREE.DataTexture>(r => texture('\u0000' + Math.random(), cv).then(r)); }
-export function texture(path, cvIn?: HTMLCanvasElement) {
+export function texture(path) {
   return once('t' + path, () => new Promise(r => {
     diag.tex++; let fin = false; const ok = t => { if (!fin) { fin = true; diag.texOk++; r(t); } };
     setTimeout(() => { if (!fin) { noteErr('slow texture ' + path); done(missing()); } }, 45000); // совсем не дождались — клетка-заглушка, загрузка идёт дальше
@@ -187,7 +185,6 @@ export function texture(path, cvIn?: HTMLCanvasElement) {
       t.mipmaps = cutoutMips(data, w, h, t.userData.alpha === 1) as any; t.generateMipmaps = false; // свои мип-карты: трава вдали не мерцает, Firefox не рисует чёрным (mips.ts)
       ok(t);
     };
-    if (cvIn) return done(cvIn);
     cfetch(BASE + (path.startsWith('optifine/') || path[0] === '@' ? '' : 'textures/') + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
       if (!buf) return done(missing());
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
@@ -393,22 +390,15 @@ const ctmRules = () => CTM ||= (async () => {
   }
   return out;
 })();
-export type Ctm = { rule: Rule, mat: any, cells: number[], cols: number, rows: number };
-const atlases = new Map<string, Promise<Ctm | null>>();
+export type Ctm = { rule: Rule, mats: any[] }; // материал на каждую плитку правила (в куске — свой слой массива текстур, chunks.ts)
+const ctms = new Map<string, Promise<Ctm | null>>();
 async function ctmFor(tex: string, name: string, props: Record<string, string>, face: string, tint: number, two: boolean): Promise<Ctm | null> {
   const own = OWNER.get('textures/' + tex + '.png');
   const rule = (await ctmRules()).find(r => (!own || r.pack === own) && matches(r, tex, name, props, face)); if (!rule) return null;
   const key = (await ctmRules()).indexOf(rule) + '|' + tex + '|' + tint + two;
-  if (!atlases.has(key)) atlases.set(key, (async () => {
-    const uniq = [...new Set(rule.tiles.map(t => t === '<default>' || t === '<skip>' ? tex : t))];
-    const ts = await Promise.all(uniq.map(t => texture(t))), cv0 = ts[0].userData.canvas, s = cv0.width;
-    const cols = Math.ceil(Math.sqrt(uniq.length)), rows = Math.ceil(uniq.length / cols), cv = document.createElement('canvas');
-    cv.width = cols * s; cv.height = rows * s; const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
-    ts.forEach((t, i) => g.drawImage(t.userData.canvas, (i % cols) * s, Math.floor(i / cols) * s, s, s)); // разный размер плиток — подгоняем
-    const at = await canvasTex(cv), cell = uniq.map((_, i) => [i % cols, rows - 1 - Math.floor(i / cols)]); // строки атласа снизу вверх, как у текстур
-    return { rule, mat: material(at, tint, two), cells: rule.tiles.map(t => cell[uniq.indexOf(t === '<default>' || t === '<skip>' ? tex : t)]).flat(), cols, rows };
-  })().catch(e => { noteErr(e); return null; }));
-  return atlases.get(key);
+  if (!ctms.has(key)) ctms.set(key, Promise.all(rule.tiles.map(async t => material(await texture(t === '<default>' || t === '<skip>' ? tex : t), tint, two)))
+    .then(mats => ({ rule, mats })).catch(e => { noteErr(e); return null; }));
+  return ctms.get(key);
 }
 // из случайных вариантов — первый. Если среди них есть «пусто» (block/air с весом) — это случайное украшение ресурспака
 // (травинки поверх травы и т.п.): одно на все блоки выглядело бы узором, поэтому не рисуем его вовсе (и не розовую коробку)
