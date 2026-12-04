@@ -26,7 +26,7 @@ public class MFTabDump implements ClientModInitializer {
 			if (mc.player == null || mc.level == null) { done = false; return; } // вышел из мира — при следующем входе снова
 			if (done) return;
 			done = true;
-			try { dump(mc); } catch (Exception e) { mc.gui.getChat().addMessage(Component.literal("MF-TabDump: " + e)); e.printStackTrace(); }
+			try { dump(mc); } catch (Exception e) { mc.player.displayClientMessage(Component.literal("MF-TabDump: " + e), false); e.printStackTrace(); }
 		});
 	}
 
@@ -48,6 +48,6 @@ public class MFTabDump implements ClientModInitializer {
 		root.add("tabs", tabs);
 		Path out = FabricLoader.getInstance().getGameDir().resolve("mf-tabdump.json");
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().create().toJson(root));
-		mc.gui.getChat().addMessage(Component.translatable("mf_tabdump.done", tabs.size(), out.toString()));
+		mc.player.displayClientMessage(Component.translatable("mf_tabdump.done", tabs.size(), out.toString()), false);
 	}
 }
