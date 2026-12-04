@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { CH } from '../engine/world.ts';
 import { st } from './state.ts';
-import { $ } from './text.ts';
 import { cam, fitSun, gfx, renderer, scene, shadowFloor, sun } from './scene.ts';
 import { world } from './edit.ts';
 import { saveWorld } from './save.ts';
@@ -41,8 +40,6 @@ export function rebuild() {
   tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();
   maxY = world.maxY();
-  const cut = $<HTMLInputElement>('cut');
-  cut.max = String(maxY); if (st.cutY === Infinity) cut.value = String(maxY);
   // область тени — с шагом 16 блоков: от правки она не сдвигается, и карта тени перерисовывается точь-в-точь,
   // кроме места правки (раньше каждый блок с краю двигал всю тень — и мигало всё вокруг). Огромный мир — по кускам, без обхода блоков
   const bb = world.bounds(world.size < 20000), q = (v: number, up: boolean) => (up ? Math.ceil((v + 1) / 16) : Math.floor(v / 16)) * 16;

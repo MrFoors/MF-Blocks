@@ -5,6 +5,7 @@ import { st, store } from '../app/state.ts';
 import { $, t, version } from '../app/text.ts';
 import { controls, ghost, mark } from '../app/scene.ts';
 import { world } from '../app/edit.ts';
+import { maxY } from '../app/chunks.ts';
 import { hud } from './hotbar.ts';
 import { rulerLine } from './ruler.ts';
 import { endHolo, holo, selBar, showSel } from './selection.ts';
@@ -100,7 +101,9 @@ addEventListener('pointerdown', e => {
   addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 600);
 }, { capture: true });
 $('modeB').onclick = () => setTool(st.tool === 'break' ? lastBuild : 'break');
-$('cutB').onclick = () => { $('cutW').hidden = !$('cutW').hidden; menu.hidden = true; };
+$('cutB').onclick = () => { // колба выпадает прямо под кнопкой
+  const w = $('cutW'), r = $('cutB').getBoundingClientRect(); w.style.left = r.left + r.width / 2 - 24 + 'px'; w.style.top = r.bottom + 8 + 'px'; w.hidden = !w.hidden; menu.hidden = true;
+};
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
   if (b.dataset.t === 'image') return openPick(b); // картинка — не инструмент: из кнопки растекается окошко «Ссылка / Файлы»
   if (b.dataset.t === 'paint') { st.rep = !st.rep; toast(t('paint') + (st.rep ? ' ✓' : ' ✗')); mark.visible = false; if (st.rep && /break|pick|stick/.test(st.tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) st.rep = false; setTool(b.dataset.t); } closeTools(); };
@@ -119,7 +122,9 @@ export function ui() {
   }
   $('cnt').textContent = world.size + ' ' + t('n');
   $('hint').textContent = world.size ? '' : t('hint');
-  $('cutB').textContent = t('cut') + ': ' + (st.cutY === Infinity ? t('all') : st.cutY); $('cutB').classList.toggle('on', st.cutY !== Infinity);
+  { const all = st.cutY === Infinity, f = all || !maxY ? 1 : Math.min(1, st.cutY / maxY), v = all ? t('all') : String(st.cutY);
+    $('cutB').title = t('cut') + ': ' + v; $('cutB').classList.toggle('on', !all); $('cutV').textContent = v; $('cutW').setAttribute('aria-valuenow', v);
+    $('cutK').style.top = (1 - f) * 100 + '%'; $('cutF').style.height = f * 100 + '%'; }
   $('newB').textContent = t('new'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
   $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('genGo').textContent = t('genGo'); $('genHint').textContent = t('genTap'); $('genReadyT').textContent = t('genReady'); $('walkB').title = t('walk'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('setB').textContent = t('set'); $('oriB').textContent = t('ori') + t('ori_' + ori);
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? st.hist : st.fut).length ? '1' : '.4';
