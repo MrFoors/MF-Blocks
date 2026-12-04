@@ -245,7 +245,7 @@ html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!importan
 .bpV:first-child{margin-left:auto}
 .bpV{position:relative;flex:none;display:grid;justify-items:center;align-content:center;gap:0;min-width:40px;height:36px;min-height:0;padding:0 7px;border-radius:9px;background:transparent!important;line-height:1.1}
 .bpV+.bpV::before{content:'';position:absolute;left:0;top:7px;bottom:7px;width:1px;background:#ffffff26}
-.bpV b{font-size:14px;color:var(--ink)}.bpV small{order:2;font-size:8.5px;color:var(--dim);white-space:nowrap;max-width:52px;overflow:hidden;text-overflow:ellipsis}
+.bpV b{font-size:14px;color:var(--ink)}.bpV small{order:2;font-size:8.5px;color:var(--dim);max-width:64px;text-align:center;line-height:1.05} /* длинная подпись — в две строки, без «…» */
 .bpV.on{background:#7fd36a26!important}.bpV.on b{color:var(--acc)}
 .bpIn{width:44px;height:20px;padding:0;margin:0;text-align:center;font:600 14px system-ui,sans-serif;color:var(--ink);background:#10140e;border:2px solid var(--acc);border-radius:6px;-moz-appearance:textfield}.bpIn::-webkit-inner-spin-button{-webkit-appearance:none}
 /* ползунок над полосой */
