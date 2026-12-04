@@ -209,6 +209,13 @@ function pathStamp(px: number, pz: number) { // путь: отпечатки в�
 export const bGhost = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9be38a, transparent: true, opacity: .7, depthTest: false }));
 bGhost.renderOrder = 9; bGhost.visible = false; scene.add(bGhost);
 let bgKey = '';
+// шар — редкой сеткой: 3 параллели и 4 меридиана, без диагоналей треугольников (иначе выглядит сплошным)
+function sphereLines(r: number) {
+  const v: number[] = [], N = 48, seg = (f: (a: number) => number[]) => { for (let i = 0; i < N; i++) v.push(...f(i / N * Math.PI * 2), ...f((i + 1) / N * Math.PI * 2)); };
+  for (const lat of [-Math.PI / 4, 0, Math.PI / 4]) { const y = r * Math.sin(lat), rr = r * Math.cos(lat); seg(a => [rr * Math.cos(a), y, rr * Math.sin(a)]); }
+  for (let m = 0; m < 4; m++) { const lo = m * Math.PI / 4; seg(a => [r * Math.cos(a) * Math.cos(lo), r * Math.sin(a), r * Math.cos(a) * Math.sin(lo)]); }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+}
 export function showBGhost(h) {
   const b = st.brush, shaped = /add|erase|paint/.test(b.mode); bGhost.visible = !!h && b.mode !== 'stamp'; if (!bGhost.visible) return;
   const r = Math.max(.5, b.size / 2), key = [b.mode, b.shape, b.size, b.height].join();
@@ -217,7 +224,7 @@ export function showBGhost(h) {
     bGhost.geometry = !shaped ? new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, .05, 32), 1)
       : b.shape === 'cube' ? new THREE.EdgesGeometry(new THREE.BoxGeometry(b.size, b.size, b.size))
       : b.shape === 'cylinder' ? new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, b.height, 24), 1)
-      : new THREE.WireframeGeometry(new THREE.SphereGeometry(r, 12, 8));
+      : sphereLines(r);
   }
   if (shaped) bGhost.position.copy(h.pos); else bGhost.position.set(h.point.x, h.pos.y + .55, h.point.z);
 }
