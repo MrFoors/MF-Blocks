@@ -330,7 +330,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
         const f = e.faces[dir], tp = resolve(m.textures, f.texture);
         if (!tp) continue;
         n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
-        const tc = f.tintindex != null ? tint(name) : 0xffffff, two = liquid || !!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99; // two: вода — видна и снизу
+        const tc = f.tintindex != null ? tint(name) : 0xffffff, two = liquid || (!!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99) && !e.faces[OPP[dir]]; // two: вода — видна и снизу; у плоскости с гранями с обеих сторон каждая рисуется одной стороной — иначе вдвое больше работы (веточки листвы)
         const ctm = PACK && await ctmFor(rid(tp), name, props, dirOf([n.x, n.y, n.z]), tc, two); // CTM: в куске — своя плитка по месту блока
         const mt = material(await texture(ctm ? (t0 => t0 === '<default>' || t0 === '<skip>' ? tp : t0)(ctm.rule.tiles[0]) : tp), tc, two); // иконка и одиночная модель — первая плитка (у базовой бывает надпись «включи CTM»)
         let g = by.get(mt); if (!g) by.set(mt, g = { p: [], n: [], u: [], i: [] });
