@@ -182,7 +182,6 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 #bp[hidden]{display:none}#bp.out{animation:bpOut .2s ease-in forwards;pointer-events:none}
 @keyframes bpIn{from{transform:translate(-50%,40px) scale(.94);opacity:0}}
 @keyframes bpOut{to{transform:translate(-50%,30px) scale(.96);opacity:0}}
-body.bpOpen #selBar{visibility:hidden}
 #bp button{background:#ffffff0d;transition:background .18s,color .18s,transform .12s}#bp button:active{transform:scale(.92)}
 #bp svg{width:22px;height:22px}
 .bpHead{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;padding:14px 0 8px;background:linear-gradient(#23262d 80%,#23262d00)}
@@ -253,3 +252,8 @@ html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!importan
 .bpSl{position:absolute;left:0;right:0;bottom:calc(100% + 8px);background:#23262dF2;backdrop-filter:blur(8px);border-radius:18px;box-shadow:0 6px 20px #000a;padding:10px 14px 6px;animation:slIn .25s cubic-bezier(.3,1.4,.5,1)}.bpSl[hidden]{display:none}
 @keyframes slIn{from{transform:translateY(10px) scale(.96);opacity:0}}
 body.kbEdit #act,body.kbEdit footer{visibility:hidden}
+/* телефон стоя: полоса кисти — сразу над хотбаром, кнопки (🔧 ↶ ↷ ＋) — над ней */
+@media (orientation:portrait) and (pointer:coarse){
+  #bp{bottom:calc(var(--fh) + 4px)}
+  #act,#tools{transition:bottom .25s}body.bpOn #act,body.bpOn #tools{bottom:calc(var(--fh) + 64px)}
+}
