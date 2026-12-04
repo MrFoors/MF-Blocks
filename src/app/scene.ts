@@ -17,8 +17,8 @@ export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixel
 export const MAXR = Math.min(devicePixelRatio, 3); export let pr = MAXR, prGood = 0, prBad = 0;
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
-export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string };
-export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
+export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean };
+export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
@@ -81,17 +81,25 @@ export function applyGfx() {
 }
 export const genEl = $('gen');
 export const fpsEl = $('fps'); export let fpsN = 0, fpsT = performance.now(); let fpsMax = 0, fpsLast = performance.now();
+// динамический FPS (как мод Dynamic FPS): 2 с ничего не трогаешь и сцена не меняется — 10 кадров в секунду вместо 60+
+// (телефон не греется и не садится). Любое касание, колёсико, клавиша, движение камеры или пересборка — снова полный FPS
+let active = performance.now(), idleSec = false, idleLast = 0;
+export const wake = () => { active = performance.now(); };
+for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
+controls.addEventListener('change', wake);
 renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
-  fpsN++; const now = performance.now(); fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
+  const now = performance.now();
+  if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
+  fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
   if (now - fpsT >= 1000) { // кадров за последнюю секунду
     const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
     // тяжело (меньше 30) — рисуем чуть меньше точек (не ниже 1.5×); 5 с подряд легко — возвращаем чёткость
     // тяжело 3 с подряд (меньше 30) — меньше точек; секунда с пересборкой (поставил блок) не в счёт — иначе от одной заминки мигала вся картинка
-    if (st.rebuilt) prBad = 0; else prBad = fps < 30 ? prBad + 1 : 0; st.rebuilt = false;
+    if (st.rebuilt || idleSec) prBad = 0; else prBad = fps < 30 ? prBad + 1 : 0; st.rebuilt = false;
     const npr = gfx.res ? pr : prBad >= 3 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
-    if (fps < 55) prGood = 0;
+    if (fps < 55 || idleSec) prGood = 0;
     if (npr !== pr) { pr = npr; prGood = prBad = 0; renderer.setPixelRatio(pr); resize(); }
-    fpsEl.textContent = fps + ' FPS' + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0;
+    fpsEl.textContent = fps + ' FPS' + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
   }
   let t0 = performance.now(); lod(); took('lod', t0);
   if (walker) walkFrame(); else controls.update();
