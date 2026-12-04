@@ -464,6 +464,7 @@ export function place(name, c) {
 }
 
 // заборы, стены, панели соединяются с соседями
+export const CONNECTS = /fence|_wall$|pane$|iron_bars|redstone_wire|chain|stairs|_door$|chest$|tripwire|vine|glow_lichen|sculk_vein|grass_block|podzol|mycelium/; // вид зависит от соседей
 const fam = n => /_wall$/.test(n) ? 'wall' : /fence/.test(n) ? 'fence' : /pane$|iron_bars/.test(n) ? 'pane' : null;
 export function connect(state, nb) { // nb: dir -> state соседа или undefined
   const { name, props } = parse(state), V = BLOCKS[name]?.props, f = fam(name);
