@@ -167,10 +167,10 @@ export function texture(path) {
   }));
 }
 const mats = new Map();
-function material(t, tint) {
-  const k = t.uuid + tint;
+function material(t, tint, two = true) { // two: полупрозрачное и тонкое (растения) — с двух сторон; у кубов (цветное стекло) задние грани не видны, как в игре
+  const k = t.uuid + tint + two;
   if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({
-    map: t, color: tint, side: t.userData.alpha === 2 ? THREE.DoubleSide : THREE.FrontSide, // у травы и цветов в модели две грани спина к спине: с двусторонними они спорили за одну глубину и мерцали вблизи
+    map: t, color: tint, side: t.userData.alpha === 2 && two ? THREE.DoubleSide : THREE.FrontSide, // у травы и цветов в модели две грани спина к спине: с двусторонними они спорили за одну глубину и мерцали вблизи
     transparent: t.userData.alpha === 2, depthWrite: t.userData.alpha !== 2, alphaTest: t.userData.alpha === 1 ? .5 : 0,
     polygonOffset: t.userData.alpha === 1, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // накладка (трава сбоку) лежит прямо на грани — без сдвига они мерцают, споря за глубину
   }));
@@ -221,12 +221,14 @@ const BELL = { textures: { all: 'entity/bell/bell_body' }, elements: [
   box([4, 4, 4], [12, 6, 12], { up: [4,6.5,8,10.5], down: [8,6.5,12,10.5], north: [4,10.5,8,11.5], south: [12,10.5,16,11.5], east: [0,10.5,4,11.5], west: [8,10.5,12,11.5] }),
 ] };
 // сундуки — тоже сущности (ChestModel, текстура 64×64): дно 14×10×14, крышка 14×5×14, замок 2×4×1
-function ebox(from, to, u, v, w, h, d) { // развёртка куба сущности → грани модели, перед смотрит на север
-  const q = a => a.map(x => x / 4), side = (x1, x2) => q([x1, v + d + h, x2, v + d]); // бока перевёрнуты: у сущностей ось Y вниз
+function ebox(from, to, u, v, w, h, d, flip = true) { // развёртка куба сущности → грани модели, перед смотрит на север
+  // flip — сущность рисуется перевёрнутой (сундук, колокол): бока вверх ногами, верх и низ меняются местами; шалкер — без переворота
+  const q = a => a.map(x => x / 4), side = (x1, x2) => q(flip ? [x1, v + d + h, x2, v + d] : [x1, v + d, x2, v + d + h]);
+  const top = q([u + d, v, u + d + w, v + d]), bottom = q([u + d + w, v, u + d + 2 * w, v + d]);
   return { from, to, faces: Object.fromEntries(Object.entries({
     north: side(u + d + w, u + d), south: side(u + 2 * d + 2 * w, u + 2 * d + w),
     west: side(u, u + d), east: side(u + d + w, u + 2 * d + w),
-    up: q([u + d + w, v, u + d + 2 * w, v + d]), down: q([u + d, v, u + d + w, v + d]),
+    up: flip ? bottom : top, down: flip ? top : bottom,
   }).map(([f, uv]) => [f, { texture: '#all', uv }])) };
 }
 const chestTex = n => n === 'chest' ? 'normal' : n === 'trapped_chest' ? 'trapped' : n === 'ender_chest' ? 'ender'
@@ -246,6 +248,10 @@ const BANNER = (wall: boolean) => {
     : [ebox([7.33, 0, 7.33], [8.67, 28, 8.67], 44, 0, 2, 42, 2), ebox([1.33, 26.67, 7.33], [14.67, 28, 8.67], 0, 42, 20, 2, 2)];
   return [{ textures: { all: 'entity/banner/banner_base' }, elements: wood }, { textures: { all: 'entity/banner/base' }, elements: [flag] }];
 };
+// шалкер — сущность (ShulkerModel, 64×64): крышка 16×12×16 над основанием 16×8×16
+const SHULKER = (n: string) => { const c = n.replace(/_?shulker_box$/, ''); return { textures: { all: 'entity/shulker/shulker' + (c ? '_' + c : '') },
+  elements: [ebox([0, 0, 0], [16, 8, 16], 0, 28, 16, 8, 16, false), ebox([0, 4, 0], [16, 16, 16], 0, 0, 16, 12, 16, false)] }; };
+const FACING_XY = { up: {}, down: { x: 180 }, north: { x: 90 }, south: { x: 90, y: 180 }, east: { x: 90, y: 90 }, west: { x: 90, y: 270 } }; // как у стержня Края
 const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };
 // сундук рядом с одиночным сундуком так же повёрнутым — соединяются; без пары — снова одиночный
 export function chestPair(state, nb) { // nb: dir -> состояние соседа
@@ -289,7 +295,7 @@ async function build(applies, name) {
         if (!FACE[dir]) continue;
         const f = e.faces[dir], tp = resolve(m.textures, f.texture);
         if (!tp) continue;
-        const mt = material(await texture(tp), f.tintindex != null ? tint(name) : 0xffffff);
+        const mt = material(await texture(tp), f.tintindex != null ? tint(name) : 0xffffff, liquid || !!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99); // вода — видна и снизу
         let g = by.get(mt); if (!g) by.set(mt, g = { p: [], n: [], u: [], i: [] });
         const uv = f.uv || UV[dir](b), k = ((f.rotation || 0) / 90) | 0;
         const cs = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
@@ -339,7 +345,8 @@ export function template(state) {
   return once('s' + state, async () => {
     const { name, props } = parse(state);
     let applies = [];
-    if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name, props.type), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
+    if (/(^|_)shulker_box$/.test(name)) applies = [{ fake: SHULKER(name), ...FACING_XY[props.facing || 'up'] }];
+    else if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name, props.type), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
     else if (/_banner$/.test(name)) { const wall = name.includes('_wall_'), y = wall ? { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 : (+props.rotation || 0) * 22.5 + 180; applies = BANNER(wall).map(f => ({ fake: f, y })); }
     else if (name === 'water' || name === 'lava') applies = [{ fake: fake(`block/${name}_still`, [0, 0, 0], [16, 14, 16], name === 'water' ? 0 : undefined) }];
     else {
@@ -364,7 +371,7 @@ export async function iconSource(name) {
   try {
     const it = await json(BASE + 'items/' + name + '.json');
     if (it.model?.type === 'minecraft:composite' && it.model.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье
-      return { tpl: await build(it.model.models.map(m => ({ model: m.model, t: m.transformation?.translation })), name) };
+      return { tpl: await build(it.model.models.map(m => { const t = m.transformation?.translation; return { model: m.model, y: 180, t: t && [-t[0], t[1], -t[2]] }; }), name) }; // развёрнута, как в инвентаре игры: подушка дальше от глаз
     if (it.model?.type === 'minecraft:model') {
       const m = await model(it.model.model);
       const l0 = resolve(m.textures, '#layer0');
