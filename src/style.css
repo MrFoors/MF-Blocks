@@ -31,8 +31,15 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #selBar.img button.del svg{color:#ff8a7a}
 #selBar.img button.ok{background:var(--acc);color:#10140e}#selBar.img button.ok svg{color:#10140e}#selBar button.p{background:var(--acc);color:#10140e;font-weight:600}
 #curName{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 8px);max-width:calc(100% - 120px);transition:opacity .4s;background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-#menu{position:fixed;right:8px;top:calc(50px + env(safe-area-inset-top));display:grid;gap:6px;padding:8px;background:var(--panel);border-radius:14px;z-index:5;max-height:calc(100vh - 58px - env(safe-area-inset-top));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
-#menu button{text-align:left}
+/* меню и настройки — панели, выезжающие с правого края */
+#menu,#set{position:fixed;inset:0;z-index:11;background:#0008;animation:dimIn .2s}#menu[hidden],#set[hidden]{display:none}
+#menuP,#setBox{position:absolute;top:0;right:0;bottom:0;width:min(340px,88vw);background:var(--panel);border-radius:20px 0 0 20px;box-shadow:-8px 0 28px #000a;padding:calc(10px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 12px;overflow-y:auto;overscroll-behavior:contain;animation:slideIn .28s cubic-bezier(.2,.9,.3,1)}
+@keyframes slideIn{from{transform:translateX(100%)}}@keyframes dimIn{from{background:#0000}}
+#menuP .ph{margin-bottom:10px}#menuP .ph b{font-size:17px}
+.mg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mg button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:84px;padding:8px 6px;border-radius:16px;background:#ffffff0d;font-size:12.5px;line-height:1.2;text-align:center}
+.mg button svg{width:28px;height:28px;color:var(--acc)}
+#setB{grid-column:1/-1;min-height:56px!important;grid-auto-flow:column;justify-content:center}#setB svg{width:24px;height:24px}
 #hint{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);width:min(90vw,420px);text-align:center;color:var(--dim);font-size:14px;pointer-events:none}
 /* слои: колба под кнопкой, выпадает с пружинкой; ручку тянешь вверх-вниз */
 #cutW{position:fixed;z-index:5;width:34px;height:min(34vh,210px);padding:6px 0 8px;display:flex;flex-direction:column;align-items:center;gap:4px;background:#23262d;border-radius:17px;box-shadow:0 4px 14px #0008;transform-origin:50% 0;touch-action:none;cursor:ns-resize}
@@ -55,8 +62,9 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 .sl.hl{background:#ffffff70}
 #invTitle{position:absolute;left:8px;top:6px;color:#e0e0e0;white-space:nowrap;pointer-events:none}
 .light #invTitle{color:#404040}
-#proj,#set{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden],#set[hidden]{display:none}
-#setBox{width:min(100%,420px);max-height:86vh;overflow:auto;overscroll-behavior:contain;background:var(--panel);border-radius:14px;padding:8px 10px 12px;display:grid;gap:10px}
+#proj{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden]{display:none}
+#setBox{display:grid;align-content:start;gap:14px}#setBox .ph{gap:6px}#setBox .ph b{flex:1;font-size:17px}#setBox .ph button[data-back]{font-size:24px;line-height:1}
+.sg{display:grid;gap:10px;padding:12px 10px;background:#ffffff08;border-radius:16px}.sg h4{margin:0 0 2px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
 #setBox .row{display:grid;gap:5px}#setBox .row>span{font-size:13px;color:var(--dim);padding-left:2px}#setBox small{color:var(--dim);font-size:11px;padding-left:2px}
 #setBox .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}#setBox .seg button{min-height:36px;min-width:0;padding:0 4px;border-radius:10px;background:#ffffff0f;font-size:13px}#setBox .seg.wrap{grid-auto-flow:row;grid-template-columns:repeat(4,1fr)}#setBox .seg button.on{background:var(--acc);color:#10140e;font-weight:600}
 #projBox{width:min(100%,460px);max-height:80vh;overflow:auto;background:var(--panel);border-radius:14px;padding:8px;display:grid;gap:6px}
@@ -258,3 +266,4 @@ body.kbEdit #act,body.kbEdit footer{visibility:hidden}
   #act,#tools{transition:bottom .25s}body.bpOn #act,body.bpOn #tools{bottom:calc(var(--fh) + 64px)}
 }
 img:not([src]),img[src=""]{visibility:hidden} /* пустой слот (хотбар, инвентарь) — пусто, а не рамка/значок «нет картинки» от Chrome */
+#setBox .seg button::first-letter{text-transform:uppercase}
