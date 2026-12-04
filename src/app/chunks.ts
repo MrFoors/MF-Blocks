@@ -6,7 +6,7 @@ import { pick } from '../engine/ctm.ts';
 import { arrMat, layerOf } from './texarr.ts';
 import { took } from './prof.ts';
 import { st } from './state.ts';
-import { cam, fitSun, gfx, renderer, scene, shadowFloor, sun } from './scene.ts';
+import { cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun } from './scene.ts';
 import { world } from './edit.ts';
 import { saveWorld } from './save.ts';
 import { ui } from '../ui/tools.ts';
@@ -34,7 +34,7 @@ function info(m: any) {
   return i;
 }
 export const M4 = new THREE.Matrix4();
-export function dirty() { if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
+export function dirty() { wake(); if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
 export function dirtyAll() { st.allDirty = true; dirty(); } // всё заново: слой
 // куски собираются по нескольку за кадр (≈8 мс) — большой мир не замораживает экран и мини-игру
 export function rebuild() {
