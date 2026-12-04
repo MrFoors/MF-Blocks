@@ -4,6 +4,7 @@ import { st, store } from '../app/state.ts';
 import { $, T, t, version } from '../app/text.ts';
 import { Gfx, applyGfx, gfx } from '../app/scene.ts';
 import { esc, menu, toast, ui } from './tools.ts';
+import { icon } from '../app/icons.ts';
 import { PRESETS as BRUSHES, fixBrush, type Brush } from '../engine/brush.ts';
 import { dGet, dPut, readSchem } from './projects.ts';
 import { showTpl } from '../modes/templates.ts';
@@ -18,6 +19,7 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sShadow', 'shadow', [['auto', 'auto'], ['on', 'on'], ['off', 'off']]],
   ['sDeco', 'deco', [['near', 'hide'], ['all', 'show']]],
   ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
+  ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
 ];
 export function showSet() {
   const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
@@ -33,7 +35,6 @@ $('set').onclick = e => {
   const el = e.target as HTMLElement, b = el.closest<HTMLElement>('button');
   if (el === $('set') || b?.hasAttribute('data-x')) { $('set').hidden = true; return; }
   if (!b) return;
-  if (b.dataset.bk) return brushClick(b);
   if (b.dataset.pk === 'load') return $('packFile').click();
   if (b.dataset.pk === 'off') { if (mc.packName) mc.setPack(null).then(() => location.reload()); return; }
   if (b.dataset.pre) Object.assign(gfx, PRESETS[b.dataset.pre]);
@@ -71,50 +72,95 @@ $('stampFile').onchange = async e => {
     st.brush.stamp = id; saveBrush();
   } catch (err) { console.error(err); toast(t('bad')); }
 };
-const rng = (k: keyof Brush, label: string, min: number, max: number, step = 1, show = (v: number) => String(v)) =>
-  `<div class="row"><span>${esc(t(label))}: <b data-out="${k}">${show(st.brush[k] as number)}</b></span><input type="range" data-rk="${k}" min="${min}" max="${max}" step="${step}" value="${st.brush[k]}"></div>`;
-const segRow = (label: string, k: keyof Brush, opts: [any, string][]) =>
-  `<div class="row"><span>${esc(t(label))}</span><div class="seg">${opts.map(([v, l]) => `<button data-bk="set" data-k="${k}" data-v="${v}"${st.brush[k] === v ? ' class="on"' : ''}>${esc(t(l))}</button>`).join('')}</div></div>`;
-export function showBrush() {
-  const b = st.brush, all = [...BRUSHES, ...myBrushes], mine = myBrushes.some(m => m.id === b.id), m = b.mode, box = $('setBox'), top = box.scrollTop;
-  const usesBlocks = /add|paint/.test(m) || (m === 'path' && b.style !== 'river');
-  box.innerHTML = `<div class="ph"><b>${esc(t('brush'))}</b><button data-x aria-label="close">✕</button></div>
-    <div class="row"><div class="seg wrap">${all.map((x, i) => `<button data-bk="pick" data-i="${i}"${x.id === b.id ? ' class="on"' : ''}>${esc(brushName(x))}</button>`).join('')}</div></div>
-    <div class="row"><span>${esc(t('bMode'))}</span><div class="seg wrap g3">${MODES.map(v => `<button data-bk="set" data-k="mode" data-v="${v}"${m === v ? ' class="on"' : ''}>${esc(t('m_' + v))}</button>`).join('')}</div></div>` +
-    (SHAPED.test(m) ? segRow('bShape', 'shape', [['sphere', 'sh_sphere'], ['cube', 'sh_cube'], ['cylinder', 'sh_cylinder']]) : '') +
-    (m === 'path' ? segRow('bStyle', 'style', [['line', 'b_plain'], ['wave', 'b_wave'], ['bolt', 'b_bolt'], ['river', 'b_river']]) : '') +
-    (m !== 'stamp' ? rng('size', 'bSize', 1, 31, m === 'path' ? 1 : 2) : '') +
-    ((SHAPED.test(m) && b.shape === 'cylinder') || m === 'path' ? rng('height', m === 'path' && b.style === 'river' ? 'bDepth' : 'bHeight', 1, 16) : '') +
-    (SHAPED.test(m) ? rng('noise', 'bNoise', 0, 1, .1, v => Math.round(v * 100) + '%') : '') +
-    (TERR.test(m) ? rng('strength', 'bStrength', 1, 10) : '') +
-    (m === 'path' && b.style !== 'line' ? rng('amp', 'bAmp', 0, 12) + rng('period', 'bPeriod', 4, 48, 2) : '') +
-    (m === 'stamp' ? `<div class="row"><span>${esc(t('bStamps'))}</span><div class="seg wrap">${stamps().map(x => `<button data-bk="stamp" data-id="${x.id}"${b.stamp === x.id ? ' class="on"' : ''}>${esc(x.name)}</button>`).join('')}<button data-bk="load">${esc(t('bLoad'))}</button></div></div>`
-      + segRow('bRot', 'rot', [[true, 'on'], [false, 'off']]) + rng('gap', 'bGap', 2, 32) : '') +
-    (usesBlocks ? `<div class="row"><span>${esc(t('bMix'))}</span><div class="seg wrap">${b.mix.map(([n, w], i) => `<button data-bk="w" data-i="${i}">${esc(mc.nameOf(n))} ×${w}</button><button data-bk="rm" data-i="${i}" aria-label="remove">✕</button>`).join('')}<button data-bk="addmix"${st.cur ? '' : ' disabled'}>＋ ${esc(st.cur ? mc.nameOf(st.cur) : t('bHand'))}</button></div><small>${esc(t('bMixH'))}</small></div>` : '') +
-    `<div class="row"><div class="seg"><button data-bk="save">${esc(t('bSave'))}</button>${mine ? `<button data-bk="del">${esc(t('bDel'))}</button>` : ''}</div><small>${esc(t('bH'))}</small></div>`;
-  box.scrollTop = top; $('set').hidden = false;
+// ─── ПАНЕЛЬ КИСТИ ─────────────────────────────────────────────────────────
+// выезжает снизу над хотбаром (сцена и хотбар доступны — подкрутил и сразу рисуешь); иконки вместо слов, ползунки с заливкой
+const I = (d: string) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+const MI: Record<string, string> = {
+  add: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 9v6M9 12h6"/>',
+  erase: '<path d="M4 16l9-9 6 6-6 6H8z"/><path d="M10 10l6 6M13 21h8"/>',
+  paint: '<rect x="4" y="3" width="14" height="6" rx="1.5"/><path d="M18 6h2v5h-8v3"/><rect x="10.5" y="14" width="3" height="7" rx="1"/>',
+  raise: '<path d="M3 20l6-8 4 5 3-4 5 7z"/><path d="M12 9V3M9 6l3-3 3 3"/>',
+  lower: '<path d="M3 14l5 6h8l5-6"/><path d="M12 3v10M9 10l3 3 3-3"/>',
+  smooth: '<path d="M3 15c3-6 6-6 9 0s6 6 9 0"/><path d="M3 20h18"/>',
+  flatten: '<path d="M3 12h18"/><path d="M12 3v5M9 6l3 2 3-2M12 21v-5M9 18l3-2 3 2"/>',
+  path: '<path d="M4 20c4 0 4-6 8-6s4-6 8-6"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="8" r="1.5"/>',
+  stamp: '<path d="M9 3h6v5l3 3H6l3-3z"/><path d="M5 15h14v3H5zM4 21h16"/>',
+  sphere: '<circle cx="12" cy="12" r="8"/><path d="M4 12c3 3 13 3 16 0"/>',
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/>',
+  cylinder: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>',
+  line: '<path d="M4 18L20 6"/>', wave: '<path d="M3 12c3-6 6-6 9 0s6 6 9 0"/>', bolt: '<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+  river: '<path d="M3 8c3 2 6 2 9 0s6-2 9 0M3 15c3 2 6 2 9 0s6-2 9 0"/>',
+  save: '<path d="M6 3h12v18l-6-4-6 4z"/><path d="M12 7v6M9 10h6"/>', del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  down: '<path d="M6 9l6 6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>', load: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M4 15v5h16v-5"/>',
+};
+const iconOf = (b: Brush) => MI[b.mode === 'path' ? b.style : b.mode];
+const bp = $('bp');
+let lastMode = '', pop = '';
+const seg = (k: keyof Brush, opts: [any, string, string?][]) => `<div class="bpSeg">${opts.map(([v, l, ic]) =>
+  `<button data-bk="set" data-k="${k}" data-v="${v}"${st.brush[k] === v ? ' class="on"' : ''}>${ic ? I(MI[ic]) : ''}<span>${esc(t(l))}</span></button>`).join('')}</div>`;
+const rng = (k: keyof Brush, label: string, min: number, max: number, step = 1) =>
+  `<label class="bpR"><span>${esc(t(label))}</span><b data-out="${k}">${show(k, st.brush[k] as number)}</b><input type="range" data-rk="${k}" min="${min}" max="${max}" step="${step}" value="${st.brush[k]}" style="--p:${((st.brush[k] as number) - min) / (max - min) * 100}%"></label>`;
+const show = (k: string, v: number) => k === 'noise' ? Math.round(v * 100) + '%' : String(v);
+const sec = (title: string, body: string) => `<section><h4>${esc(t(title))}</h4>${body}</section>`;
+export function showBrush(open = true) {
+  const b = st.brush, all = [...BRUSHES, ...myBrushes], mine = myBrushes.some(m => m.id === b.id), m = b.mode, top = bp.scrollTop;
+  const usesBlocks = /add|paint/.test(m) || (m === 'path' && b.style !== 'river'), enter = open && (bp.hidden || m !== lastMode);
+  if (!open && bp.hidden) return; lastMode = m;
+  bp.innerHTML = `<div class="bpHead"><button class="bpGrab" data-bk="close" aria-label="close"></button><i>${I(iconOf(b))}</i><b>${esc(brushName(b))}</b>${m !== 'stamp' ? `<em>${b.size}</em>` : ''}<span class="sp"></span>
+      <button data-bk="save" aria-label="${esc(t('bSave'))}" title="${esc(t('bSave'))}">${I(MI.save)}</button>${mine ? `<button data-bk="del" class="del" aria-label="${esc(t('bDel'))}">${I(MI.del)}</button>` : ''}<button data-bk="close" aria-label="close">${I(MI.down)}</button></div>
+    <div class="bpBody${enter ? ' in' : ''}">` +
+    sec('bPresets', `<div class="bpPre">${all.map((x, i) => `<button data-bk="pick" data-i="${i}"${x.id === b.id ? ' class="on"' : ''}>${I(iconOf(x))}<span>${esc(brushName(x))}</span></button>`).join('')}</div>`) +
+    sec('bMode', `<div class="bpModes">${MODES.map(v => `<button data-bk="set" data-k="mode" data-v="${v}"${m === v ? ' class="on"' : ''}>${I(MI[v])}<span>${esc(t('m_' + v))}</span></button>`).join('')}</div>`) +
+    (SHAPED.test(m) ? sec('bShape', seg('shape', [['sphere', 'sh_sphere', 'sphere'], ['cube', 'sh_cube', 'cube'], ['cylinder', 'sh_cylinder', 'cylinder']])) : '') +
+    (m === 'path' ? sec('bStyle', seg('style', [['line', 'b_plain', 'line'], ['wave', 'b_wave', 'wave'], ['bolt', 'b_bolt', 'bolt'], ['river', 'b_river', 'river']])) : '') +
+    (m === 'stamp' ? sec('bStamps', `<div class="bpSeg wrap">${stamps().map(x => `<button data-bk="stamp" data-id="${x.id}"${b.stamp === x.id ? ' class="on"' : ''}><span>${esc(x.name)}</span></button>`).join('')}<button data-bk="load">${I(MI.load)}<span>${esc(t('bLoad'))}</span></button></div>`)
+      + `<section>${seg('rot', [[true, 'on'], [false, 'off']]).replace('<div class="bpSeg">', `<div class="bpSeg"><span class="lbl">${esc(t('bRot'))}</span>`)}</section>` : '') +
+    `<section class="bpRs">` +
+      (m !== 'stamp' ? rng('size', 'bSize', 1, 31, m === 'path' ? 1 : 2) : '') +
+      ((SHAPED.test(m) && b.shape === 'cylinder') || m === 'path' ? rng('height', m === 'path' && b.style === 'river' ? 'bDepth' : 'bHeight', 1, 16) : '') +
+      (SHAPED.test(m) ? rng('noise', 'bNoise', 0, 1, .1) : '') +
+      (TERR.test(m) ? rng('strength', 'bStrength', 1, 10) : '') +
+      (m === 'path' && b.style !== 'line' ? rng('amp', 'bAmp', 0, 12) + rng('period', 'bPeriod', 4, 48, 2) : '') +
+      (m === 'stamp' ? rng('gap', 'bGap', 2, 32) : '') + `</section>` +
+    (usesBlocks ? sec('bMix', `<div class="bpMix">${b.mix.map(([n, w], i) => `<div class="bpBlk" data-n="${esc(n)}"><button data-bk="w" data-i="${i}" title="${esc(mc.nameOf(n))}"><img alt=""><em>×${w}</em></button><button class="x" data-bk="rm" data-i="${i}" aria-label="remove">✕</button></div>`).join('')}<button class="bpAdd" data-bk="addmix"${st.cur ? '' : ' disabled'} title="${esc(st.cur ? mc.nameOf(st.cur) : t('bHand'))}">${st.cur ? `<img alt="" data-n="${esc(st.cur)}">` : ''}${I(MI.plus)}</button></div><small>${esc(t('bMixH'))}</small>`) : '') +
+    `<small class="bpTip">${esc(t('bH'))}</small></div>`;
+  for (const im of bp.querySelectorAll<HTMLImageElement>('.bpBlk img, .bpAdd img')) { const n = im.dataset.n || im.closest<HTMLElement>('.bpBlk').dataset.n; icon(n).then(u => im.src = u); }
+  if (pop) bp.querySelector(pop)?.classList.add('pop'); pop = '';
+  bp.scrollTop = top;
+  if (open && bp.hidden) { bp.hidden = false; bp.classList.remove('out'); document.body.classList.add('bpOpen'); }
 }
-function saveBrush() {
+export function closeBrush() {
+  if (bp.hidden || bp.classList.contains('out')) return;
+  bp.classList.add('out'); document.body.classList.remove('bpOpen');
+  setTimeout(() => { if (bp.classList.contains('out')) bp.hidden = true; }, document.documentElement.classList.contains('noanim') ? 0 : 220);
+}
+function saveBrush(render = true) {
   myBrushes = myBrushes.map(m => m.id === st.brush.id ? { ...st.brush, mix: [...st.brush.mix] } : m); // своя кисть запоминает правки сразу
   store.set('mfb-brushes', JSON.stringify(myBrushes)); store.set('mfb-brush', JSON.stringify(st.brush));
-  showBrush(); ui();
+  if (render) showBrush(false); ui();
 }
-function brushClick(el: HTMLElement) {
+bp.onclick = e => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!el) return;
   const k = el.dataset.bk, b = st.brush;
-  if (k === 'pick') st.brush = { ...[...BRUSHES, ...myBrushes][+el.dataset.i] }, st.brush.mix = [...st.brush.mix];
-  if (k === 'set') { const v = el.dataset.v; (b as any)[el.dataset.k] = v === 'true' ? true : v === 'false' ? false : v; }
+  if (k === 'close') return closeBrush();
+  if (k === 'pick') { st.brush = { ...[...BRUSHES, ...myBrushes][+el.dataset.i] }; st.brush.mix = [...st.brush.mix]; pop = `[data-bk="pick"][data-i="${el.dataset.i}"]`; }
+  if (k === 'set') { const v = el.dataset.v; (b as any)[el.dataset.k] = v === 'true' ? true : v === 'false' ? false : v; pop = `[data-k="${el.dataset.k}"][data-v="${v}"]`; }
   if (k === 'stamp') b.stamp = el.dataset.id;
   if (k === 'load') return $('stampFile').click();
-  if (k === 'addmix' && st.cur) { const i = b.mix.findIndex(m => m[0] === st.cur); if (i < 0) b.mix = [...b.mix, [st.cur, 1]]; else b.mix[i] = [st.cur, b.mix[i][1] + 1]; }
-  if (k === 'w') { const i = +el.dataset.i, ws = [1, 2, 3, 5, 10]; b.mix[i] = [b.mix[i][0], ws[(ws.indexOf(b.mix[i][1]) + 1) % ws.length]]; } // доля: 1→2→3→5→10→1
+  if (k === 'addmix' && st.cur) { const i = b.mix.findIndex(m => m[0] === st.cur); if (i < 0) b.mix = [...b.mix, [st.cur, 1]]; else b.mix[i] = [st.cur, b.mix[i][1] + 1]; pop = `.bpBlk[data-n="${CSS.escape(st.cur)}"] em`; }
+  if (k === 'w') { const i = +el.dataset.i, ws = [1, 2, 3, 5, 10]; b.mix[i] = [b.mix[i][0], ws[(ws.indexOf(b.mix[i][1]) + 1) % ws.length]]; pop = `[data-bk="w"][data-i="${i}"] em`; } // доля: 1→2→3→5→10→1
   if (k === 'rm') b.mix = b.mix.filter((_, i) => i !== +el.dataset.i);
   if (k === 'save') { const name = prompt(t('bName'), brushName(b))?.trim(); if (!name) return; st.brush = { ...b, mix: [...b.mix], id: 'my' + Date.now(), name }; myBrushes.push({ ...st.brush, mix: [...st.brush.mix] }); }
   if (k === 'del') { myBrushes = myBrushes.filter(m => m.id !== b.id); st.brush = { ...BRUSHES[0], mix: [] }; }
   saveBrush();
-}
-// ползунки: число меняется сразу, кисть запоминается, когда отпустил
-$('setBox').addEventListener('input', e => { const r = e.target as HTMLInputElement; if (!r.dataset.rk) return; (st.brush as any)[r.dataset.rk] = +r.value; const o = $('setBox').querySelector(`[data-out="${r.dataset.rk}"]`); if (o) o.textContent = r.dataset.rk === 'noise' ? Math.round(+r.value * 100) + '%' : r.value; });
-$('setBox').addEventListener('change', e => { if ((e.target as HTMLInputElement).dataset.rk) saveBrush(); });
+};
+// ползунки: число и заливка — сразу, кисть запоминается, когда отпустил
+bp.addEventListener('input', e => {
+  const r = e.target as HTMLInputElement, k = r.dataset.rk; if (!k) return;
+  (st.brush as any)[k] = +r.value; r.style.setProperty('--p', (+r.value - +r.min) / (+r.max - +r.min) * 100 + '%');
+  bp.querySelector(`[data-out="${k}"]`).textContent = show(k, +r.value); if (k === 'size') { const em = bp.querySelector('.bpHead em'); if (em) em.textContent = r.value; }
+});
+bp.addEventListener('change', e => { if ((e.target as HTMLInputElement).dataset.rk) saveBrush(false); });
 
 $('verB').onclick = () => { store.set('mfb-ver', mc.VERSIONS[(mc.VERSIONS.indexOf(version) + 1) % mc.VERSIONS.length]); location.reload(); };
 $('newB').onclick = () => { menu.hidden = true; showTpl(); };

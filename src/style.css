@@ -177,3 +177,58 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 #setBox .seg.g3{grid-template-columns:repeat(3,1fr)}#setBox input[type=range]{width:100%;accent-color:var(--acc);height:28px}#setBox .row>span b{color:var(--ink);font-weight:600}#setBox .seg button:disabled{opacity:.4}
 #tplBox .hint{margin:0;font-size:12px;color:var(--dim)}#tplBox .mapf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#tplBox .mapf label{display:grid;gap:4px;font-size:13px;color:var(--dim)}#tplBox .mapf input{background:#ffffff0f;border:0;border-radius:10px;padding:10px;color:var(--ink);font:inherit;width:100%;min-width:0}#tplBox .go{min-height:44px;border-radius:12px;background:var(--acc);color:#10140e;font-weight:600}#tplBox .sizes.s3{grid-template-columns:repeat(3,1fr)}
 #tplBox .go.alt{background:#ffffff14;color:var(--ink)}
+/* ─── панель кисти: выезжает снизу над хотбаром, сцена видна и рисуется ─── */
+#bp{position:fixed;left:50%;bottom:calc(var(--fh) + 76px);z-index:9;width:min(calc(100% - 16px),440px);max-height:min(50vh,calc(100vh - var(--fh) - 150px));overflow:auto;overscroll-behavior:contain;transform:translateX(-50%);background:#23262dF2;backdrop-filter:blur(8px);border-radius:22px;box-shadow:0 8px 28px #000a;padding:0 10px 12px;animation:bpIn .38s cubic-bezier(.25,1.35,.5,1)}
+#bp[hidden]{display:none}#bp.out{animation:bpOut .2s ease-in forwards;pointer-events:none}
+@keyframes bpIn{from{transform:translate(-50%,40px) scale(.94);opacity:0}}
+@keyframes bpOut{to{transform:translate(-50%,30px) scale(.96);opacity:0}}
+body.bpOpen #selBar{visibility:hidden}
+#bp button{background:#ffffff0d;transition:background .18s,color .18s,transform .12s}#bp button:active{transform:scale(.92)}
+#bp svg{width:22px;height:22px}
+.bpHead{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;padding:14px 0 8px;background:linear-gradient(#23262d 80%,#23262d00)}
+.bpHead .bpGrab{position:absolute;left:50%;top:5px;width:40px;min-width:0;height:4px;min-height:0;padding:0;margin-left:-20px;border-radius:2px;background:#ffffff33}
+.bpHead i{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--acc);color:#10140e}
+.bpHead b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpHead em{font-style:normal;font-size:12px;font-weight:700;color:var(--acc);background:#7fd36a22;border-radius:8px;padding:2px 7px}
+.bpHead button{width:40px;min-width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;border-radius:13px}.bpHead button.del{color:#ff8a7a}
+#bp section{margin-top:12px}#bp h4{margin:0 0 6px 2px;font-size:12px;font-weight:600;color:var(--dim);letter-spacing:.02em}
+#bp small{display:block;margin-top:6px;color:var(--dim);font-size:11px;padding-left:2px}.bpTip{margin-top:12px!important;opacity:.8}
+/* кисти: лента карточек вбок */
+.bpPre{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px 2px;scroll-snap-type:x proximity}.bpPre::-webkit-scrollbar{display:none}
+.bpPre button,.bpModes button{flex:none;display:grid;justify-items:center;align-content:center;gap:4px;width:68px;height:66px;padding:0 2px;border-radius:16px;scroll-snap-align:start;color:var(--dim);font-size:10.5px;line-height:1.1}
+.bpPre button svg,.bpModes button svg{color:#e8eaee}
+.bpPre button span,.bpModes button span{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bp button.on{background:var(--acc);color:#10140e;font-weight:600}#bp button.on svg{color:#10140e}
+.bpModes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.bpModes button{width:auto;height:60px}
+/* форма / стиль — кнопки с иконкой и подписью */
+.bpSeg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;align-items:center}.bpSeg.wrap{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
+.bpSeg button{display:grid;justify-items:center;align-content:center;gap:3px;min-height:54px;min-width:0;padding:0 4px;border-radius:14px;font-size:11px;color:var(--dim)}.bpSeg button svg{color:#e8eaee}.bpSeg button:not(:has(svg)){min-height:40px;font-size:12.5px;color:var(--ink)}.bpSeg button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bpSeg .lbl{font-size:12px;color:var(--dim);font-weight:600}
+/* ползунки: подпись слева, число справа, дорожка с заливкой */
+.bpRs{display:grid;gap:10px}
+.bpR{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 8px}.bpR span{font-size:13px;color:var(--dim)}
+.bpR b{font-size:12px;min-width:34px;text-align:center;padding:2px 8px;border-radius:9px;background:#ffffff14;color:var(--ink)}
+.bpR input{grid-column:1/-1;-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;background:transparent;touch-action:pan-y}
+.bpR input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--acc) var(--p),#ffffff1c var(--p))}
+.bpR input::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--acc) var(--p),#ffffff1c var(--p))}
+.bpR input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-8px;border-radius:50%;background:#f2f4f6;border:4px solid var(--acc);box-shadow:0 2px 8px #0009;transition:transform .15s}
+.bpR input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#f2f4f6;border:4px solid var(--acc);box-shadow:0 2px 8px #0009}
+.bpR input:active::-webkit-slider-thumb{transform:scale(1.2)}
+/* блоки смеси: иконка + доля, крестик в углу; «+» — блок в руке */
+.bpMix{display:flex;flex-wrap:wrap;gap:8px}
+.bpBlk{position:relative;animation:popIn .3s cubic-bezier(.3,1.6,.5,1)}
+.bpBlk button,.bpAdd{position:relative;width:54px;height:54px;min-width:0;padding:0;border-radius:14px;display:grid;place-items:center}
+.bpBlk img,.bpAdd img{width:38px;height:38px;image-rendering:pixelated}
+.bpBlk em{position:absolute;right:2px;bottom:2px;font-style:normal;font-size:10.5px;font-weight:700;background:#10140ecc;color:var(--acc);border-radius:7px;padding:0 4px}
+.bpBlk .x{position:absolute;right:-6px;top:-6px;width:20px;height:20px;min-width:0;min-height:0;border-radius:50%;font-size:10px;padding:0;background:#3a3e47!important;color:#ff8a7a}
+.bpAdd{border:2px dashed #ffffff33;background:transparent!important}.bpAdd img{opacity:.45;position:absolute}.bpAdd svg{position:relative;color:var(--acc)}.bpAdd:disabled{opacity:.4}
+/* анимации: разделы въезжают лесенкой (открыл / сменил режим), выбранная кнопка «подпрыгивает» */
+.bpBody.in>*{animation:rowIn .34s cubic-bezier(.25,1.2,.5,1) both}
+.bpBody.in>:nth-child(2){animation-delay:.04s}.bpBody.in>:nth-child(3){animation-delay:.08s}.bpBody.in>:nth-child(4){animation-delay:.12s}.bpBody.in>:nth-child(5){animation-delay:.16s}.bpBody.in>:nth-child(n+6){animation-delay:.2s}
+@keyframes rowIn{from{transform:translateY(12px);opacity:0}}
+#bp .pop{animation:pop .35s cubic-bezier(.3,1.8,.5,1)}
+@keyframes pop{40%{transform:scale(1.12)}}
+@keyframes popIn{from{transform:scale(.4);opacity:0}}
+/* «Анимации: выкл» в настройках */
+html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!important;transition:none!important}
+@media (min-width:900px) and (pointer:fine){#bp{bottom:calc(var(--fh) + 8px)}} /* ПК: кнопки действий — в шапке, панель ниже */
