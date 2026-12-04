@@ -153,12 +153,12 @@ function render(enter = false) {
 // кисть выбрана — мини-полоса на месте капсулы; другой инструмент — прячется
 export function syncBrush() {
   if (st.tool !== 'brush') return closeBrush();
-  if (bp.hidden || bp.classList.contains('out')) { full = false; bp.classList.remove('out'); bp.style.height = ''; render(); bp.hidden = false; return; }
+  if (bp.hidden || bp.classList.contains('out')) { full = false; bp.classList.remove('out'); bp.style.height = ''; render(); bp.hidden = false; document.body.classList.add('bpOn'); return; }
   if (!anim && sig !== JSON.stringify(st.brush) + full + st.cur) render();
 }
 export function closeBrush() {
   if (bp.hidden || bp.classList.contains('out')) return;
-  endEdit(); bp.classList.add('out');
+  endEdit(); bp.classList.add('out'); document.body.classList.remove('bpOn');
   later(220, () => { if (bp.classList.contains('out')) { bp.hidden = true; bp.style.height = ''; } });
 }
 // плавно сменить высоту (полный ⇄ мини): from → to, потом done
