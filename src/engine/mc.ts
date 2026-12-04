@@ -5,6 +5,7 @@ import { TAB_ORDER } from './tabs.ts';
 import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
+import { matches, parseRule, type Rule } from './ctm.ts';
 
 export const VERSIONS = ['26.3', '1.21.11'];
 const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
@@ -132,7 +133,9 @@ function missing() {
 // последняя ошибка — показывается на экране загрузки, если она встала (в телефонном Firefox консоли не видно)
 export let lastErr = '';
 export const noteErr = (e: any) => { lastErr = String(e?.message || e).slice(0, 160); if (diag.errs.length < 3 && !diag.errs.includes(lastErr.slice(0, 60))) diag.errs.push(lastErr.slice(0, 60)); console.error(e); };
-export function texture(path) {
+// холст → текстура как у блоков (пиксели в памяти, мип-карты, прозрачность)
+export function canvasTex(cv: HTMLCanvasElement) { return new Promise<THREE.DataTexture>(r => texture('\u0000' + Math.random(), cv).then(r)); }
+export function texture(path, cvIn?: HTMLCanvasElement) {
   return once('t' + path, () => new Promise(r => {
     diag.tex++; let fin = false; const ok = t => { if (!fin) { fin = true; diag.texOk++; r(t); } };
     setTimeout(() => { if (!fin) { noteErr('slow texture ' + path); done(missing()); } }, 45000); // совсем не дождались — клетка-заглушка, загрузка идёт дальше
@@ -151,7 +154,8 @@ export function texture(path) {
       t.mipmaps = cutoutMips(data, w, h, t.userData.alpha === 1) as any; t.generateMipmaps = false; // свои мип-карты: трава вдали не мерцает, Firefox не рисует чёрным (mips.ts)
       ok(t);
     };
-    cfetch(BASE + 'textures/' + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
+    if (cvIn) return done(cvIn);
+    cfetch(BASE + (path.startsWith('optifine/') ? '' : 'textures/') + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
       if (!buf) return done(missing());
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
       diag.png++; const im = await decodePNG(buf).catch(e => { noteErr(e); return null; }); if (im) diag.pngOk++;
@@ -268,7 +272,7 @@ const fake = (tx, from, to, tintindex?) => ({ textures: { all: tx }, elements: [
 
 // сквозь это ходят (как в игре): растения, факелы, таблички, кнопки, рельсы, жидкости…
 const NO_COLLIDE = /(^|_)(torch|sapling|flower|tulip|orchid|allium|bluet|daisy|poppy|dandelion|cornflower|lily_of_the_valley|grass|fern|bush|roots|vine|vines|button|pressure_plate|rail|sign|banner|lever|tripwire|fire|cobweb|wire|sprouts|seagrass|kelp|coral|fan|mushroom|wheat|carrots|potatoes|beetroots|stem|cane|sugar_cane|water|lava|air|light|structure_void|pink_petals|leaf_litter|wildflowers)$/;
-async function build(applies, name) {
+async function build(applies, name, props: Record<string, string> = {}) {
   const by = new Map(); let full = false; const boxes: number[][] = [], quads: any[] = [], liquid = name === 'water' || name === 'lava'; // boxes — для столкновений: [x0,y0,z0,x1,y1,z1] в блоке (-.5….5)
   const solid = !NO_COLLIDE.test(name);
   const v = new THREE.Vector3(), n = new THREE.Vector3();
@@ -276,7 +280,7 @@ async function build(applies, name) {
     let m = a.fake || await model(a.model).catch(() => null);
     if (!m) continue;
     if (!m.elements?.length) { // сундуки, флаги и т.п. рисуются сущностью — заменяем коробкой с их текстурой
-      const p = resolve(m.textures, '#particle'); if (!p) continue;
+      const p = resolve(m.textures, '#particle'); if (!p || /missingno$/.test(p)) continue; // «пусто» — ничего не рисуем
       m = fake(p, [1, 0, 1], [15, 14, 15]);
     }
     const rot = new THREE.Matrix4().makeRotationY(-(a.y || 0) * D).multiply(new THREE.Matrix4().makeRotationX(-(a.x || 0) * D));
@@ -295,12 +299,14 @@ async function build(applies, name) {
         if (!FACE[dir]) continue;
         const f = e.faces[dir], tp = resolve(m.textures, f.texture);
         if (!tp) continue;
-        const mt = material(await texture(tp), f.tintindex != null ? tint(name) : 0xffffff, liquid || !!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99); // вода — видна и снизу
+        n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
+        const tc = f.tintindex != null ? tint(name) : 0xffffff, two = liquid || !!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99; // two: вода — видна и снизу
+        const ctm = PACK && await ctmFor(rid(tp), name, props, dirOf([n.x, n.y, n.z]), tc, two); // CTM: в куске — своя плитка по месту блока
+        const mt = material(await texture(ctm ? (t0 => t0 === '<default>' || t0 === '<skip>' ? tp : t0)(ctm.rule.tiles[0]) : tp), tc, two); // иконка и одиночная модель — первая плитка (у базовой бывает надпись «включи CTM»)
         let g = by.get(mt); if (!g) by.set(mt, g = { p: [], n: [], u: [], i: [] });
         const uv = f.uv || UV[dir](b), k = ((f.rotation || 0) / 90) | 0;
         const cs = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
         const base = g.p.length / 3;
-        n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
         // uvlock (ступеньки, заборы, стены…): текстура привязана к миру, а не крутится вместе с моделью
         const lock = a.uvlock && (a.x || a.y) && !e.rotation, wd = lock && dirOf([n.x, n.y, n.z]);
         FACE[dir].forEach((c, i) => {
@@ -319,7 +325,7 @@ async function build(applies, name) {
         // gx/gz — как меняется текстура вдоль x/z (на блок); целая плитка — такие грани соседних блоков склеиваются в одну полосу
         const grad = (ax: number) => { for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if ([0, 1, 2].every(k => k === ax ? Math.abs(p[b * 3 + k] - p[a * 3 + k]) > .99 : Math.abs(p[b * 3 + k] - p[a * 3 + k]) < 1e-4)) {
           const d = p[b * 3 + ax] - p[a * 3 + ax], du = (u[b * 2] - u[a * 2]) / d, dv = (u[b * 2 + 1] - u[a * 2 + 1]) / d; return Math.abs(Math.abs(du) + Math.abs(dv) - 1) < 1e-4 ? [du, dv] : null; } return null; };
-        quads.push({ mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u, gx: edge && grad(0), gz: edge && grad(2) });
+        quads.push({ mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u, gx: edge && grad(0), gz: edge && grad(2), d: dn, ctm });
       }
     }
   }
@@ -341,6 +347,34 @@ function test(when, props) {
   return Object.entries(when).every(([k, v]) => String(v).split('|').includes(String(props[k])));
 }
 export const READY = new Map(); // state -> шаблон, когда уже загружен
+// ─── CTM (соединённые текстуры OptiFine) ─────────────────────────────────
+// правила из ресурспака; для правила — атлас: все его плитки одной текстурой, грань в куске берёт свою клетку (chunks.ts)
+let CTM: Promise<Rule[]> | null = null;
+const ctmRules = () => CTM ||= (async () => {
+  if (!PACK) return [];
+  const files = [...PACK].filter(([n]) => n.startsWith('optifine/ctm/') && n.endsWith('.properties')).sort((a, b) => a[0] < b[0] ? -1 : 1); // порядок — по пути, как у OptiFine
+  const rs = await Promise.all(files.map(([n, get]) => get().then(b => b.text()).then(t => parseRule(t, n.slice(0, n.lastIndexOf('/')))).catch(e => { noteErr(e); return null; })));
+  return rs.filter(Boolean);
+})();
+export type Ctm = { rule: Rule, mat: any, cells: number[], cols: number, rows: number };
+const atlases = new Map<string, Promise<Ctm | null>>();
+async function ctmFor(tex: string, name: string, props: Record<string, string>, face: string, tint: number, two: boolean): Promise<Ctm | null> {
+  const rule = (await ctmRules()).find(r => matches(r, tex, name, props, face)); if (!rule) return null;
+  const key = (await ctmRules()).indexOf(rule) + '|' + tex + '|' + tint + two;
+  if (!atlases.has(key)) atlases.set(key, (async () => {
+    const uniq = [...new Set(rule.tiles.map(t => t === '<default>' || t === '<skip>' ? tex : t))];
+    const ts = await Promise.all(uniq.map(t => texture(t))), cv0 = ts[0].userData.canvas, s = cv0.width;
+    const cols = Math.ceil(Math.sqrt(uniq.length)), rows = Math.ceil(uniq.length / cols), cv = document.createElement('canvas');
+    cv.width = cols * s; cv.height = rows * s; const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+    ts.forEach((t, i) => g.drawImage(t.userData.canvas, (i % cols) * s, Math.floor(i / cols) * s, s, s)); // разный размер плиток — подгоняем
+    const at = await canvasTex(cv), cell = uniq.map((_, i) => [i % cols, rows - 1 - Math.floor(i / cols)]); // строки атласа снизу вверх, как у текстур
+    return { rule, mat: material(at, tint, two), cells: rule.tiles.map(t => cell[uniq.indexOf(t === '<default>' || t === '<skip>' ? tex : t)]).flat(), cols, rows };
+  })().catch(e => { noteErr(e); return null; }));
+  return atlases.get(key);
+}
+// из случайных вариантов — первый. Если среди них есть «пусто» (block/air с весом) — это случайное украшение ресурспака
+// (травинки поверх травы и т.п.): одно на все блоки выглядело бы узором, поэтому не рисуем его вовсе (и не розовую коробку)
+const pickVar = v => { const l = [].concat(v); return l.some(a => /(^|[:/])air$/.test(a.model || '')) ? null : l[0]; };
 export function template(state) {
   return once('s' + state, async () => {
     const { name, props } = parse(state);
@@ -353,12 +387,12 @@ export function template(state) {
       const bs = await json(BASE + 'blockstates/' + name + '.json').catch(() => null);
       if (bs?.variants) {
         const key = Object.keys(bs.variants).find(k => k === '' || k.split(',').every(kv => { const [a, b] = kv.split('='); return String(props[a]) === b; }));
-        if (key !== undefined) applies.push([].concat(bs.variants[key])[0]);
+        if (key !== undefined) { const a = pickVar(bs.variants[key]); if (a) applies.push(a); }
       }
-      for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) applies.push([].concat(p.apply)[0]);
+      for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) { const a = pickVar(p.apply); if (a) applies.push(a); }
       if (name === 'bell') applies.push({ fake: BELL });
     }
-    let t = await build(applies, name);
+    let t = await build(applies, name, props);
     if (!t.parts.length) t = await build([{ fake: fake('missing', [0, 0, 0], [16, 16, 16]) }], name);
     READY.set(state, t);
     return t;
