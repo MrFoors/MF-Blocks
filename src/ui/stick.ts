@@ -92,7 +92,8 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdT = null; if (rad && e.isPrimary) closeRadial(true); });
 canvas.addEventListener('pointercancel', () => { clearTimeout(holdT); if (rad) closeRadial(false); });
 canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; closeTools(); });
-$('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; };
+$('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; $('menuP').style.top = document.querySelector('header').getBoundingClientRect().bottom + 8 + 'px'; }; // полоска — сразу под шапкой
+menu.onclick = e => { if (e.target === menu) menu.hidden = true; }; // тап мимо полоски — закрыть
 $('undo').onclick = undo; $('redo').onclick = redo;
 // слои: тянешь ручку в колбе (или тапаешь по колбе) — верх = все слои, ниже — срезано сверху; стрелки ↑↓ — по одному
 const cutW = $('cutW'), setCut = (v: number) => { const n = v >= maxY ? Infinity : Math.max(0, v); if (n !== st.cutY) { st.cutY = n; dirtyAll(); ui(); } };
@@ -100,4 +101,3 @@ const cutAt = (e: PointerEvent) => { const r = $('cutT').getBoundingClientRect()
 cutW.onpointerdown = e => { cutW.setPointerCapture(e.pointerId); cutAt(e); };
 cutW.onpointermove = e => { if (cutW.hasPointerCapture(e.pointerId)) cutAt(e); };
 cutW.onkeydown = e => { const d = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0; if (d) { e.preventDefault(); setCut((st.cutY === Infinity ? maxY : st.cutY) + d); } };
-$('langB').onclick = async () => { st.lang = { ru:'uk', uk:'en', en:'ru' }[st.lang]; store.set('mfb-lang', st.lang); await mc.loadNames(st.lang).catch(() => {}); ui(); };

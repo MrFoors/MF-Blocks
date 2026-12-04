@@ -29,4 +29,4 @@ export async function oriStartup() {
 export let oriTapTried = false;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { oriOk = oriTapTried = false; oriStartup(); } });
 addEventListener('pointerdown', () => { if (ori === 'landscape' && !oriOk && !oriTapTried && !DESK.matches) { oriTapTried = true; applyOri(true, true); } }, { capture: true }); // запасной путь — с первого касания, в момент нажатия
-$('oriB').onclick = () => { ori = ORI[(ORI.indexOf(ori) + 1) % ORI.length]; store.set('mfb-ori', ori); menu.hidden = true; ui(); applyOri(true); };
+export function setOri(v: string) { ori = v; store.set('mfb-ori', ori); ui(); applyOri(true); }
