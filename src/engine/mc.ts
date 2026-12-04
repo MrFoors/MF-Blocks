@@ -6,6 +6,7 @@ import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
 import { matches, parseRule, type Rule } from './ctm.ts';
+import { merge, touchesBlocks, type Files, type PackInfo } from './packs.ts';
 
 export const VERSIONS = ['26.3', '1.21.11'];
 const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
@@ -28,7 +29,11 @@ let cbox: Cache | null = null;
 export const diag = { net: 0, netOk: 0, png: 0, pngOk: 0, tex: 0, texOk: 0, errs: [] as string[] };
 export const diagText = () => `net ${diag.netOk}/${diag.net} png ${diag.pngOk}/${diag.png} tex ${diag.texOk}/${diag.tex}` + (diag.errs.length ? ' | ' + diag.errs.join(' | ') : '');
 export async function cfetch(u) {
-  const own = PACK && u.startsWith(BASE) && PACK.get(u.slice(BASE.length)); if (own) return new Response(await own()); // файл из ресурспака игрока — поверх ванильного
+  if (PACK && u.startsWith(BASE)) { // файл из ресурспаков игрока — поверх ванильного; '@id/путь' — именно из этого пака (плитки CTM)
+    const rel = u.slice(BASE.length), at = rel[0] === '@' ? rel.indexOf('/') : -1;
+    const own = at > 0 ? PACKS.find(p => p.id === rel.slice(1, at))?.files.get(rel.slice(at + 1)) : PACK.get(rel);
+    if (own) return new Response(await own()); if (at > 0) return new Response(null, { status: 404 });
+  }
   if (cbox) { // зависло — дальше без хранилища, не ждём на каждом файле; тело читаем тоже с ожиданием не дольше 3 с
     const hit = await timed(cbox.match(u), 3000, () => { cbox = null; }), b = hit && await timed(hit.arrayBuffer(), 3000, () => { cbox = null; });
     if (b) return new Response(b);
@@ -47,27 +52,55 @@ export const cachePut = (k, v) => cbox?.put(k, new Response(v)).catch(() => {});
 const json = u => once(u, () => cfetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }));
 const rid = s => String(s).replace('minecraft:', '');
 
-// ресурспак игрока (.zip из Minecraft): текстуры, модели, состояния блоков из assets/minecraft/ заменяют ванильные
-const PACK_URL = 'https://mfb.local/pack';
-let PACK: Map<string, () => Promise<Blob>> | null = null;
+// ресурспаки игрока (.zip из Minecraft), как в игре: несколько, каждый вкл/выкл, порядок (верхний главный), ручной выбор
+// спорных текстур — packs.ts. Сами паки — в хранилище браузера, список и выбор — в localStorage
+const PACK_URL = 'https://mfb.local/pack', pkey = (id: string) => PACK_URL + '/' + encodeURIComponent(id);
+let PACK: Map<string, () => Promise<Blob>> | null = null, OWNER = new Map<string, string>(), PACKS: { id: string, name: string, files: Files }[] = [];
 export let packName = '', packId = '';
-async function readPack(f: Blob) {
+async function readPack(f: Blob): Promise<Files> {
   const z = await unzip(f), m = new Map();
   for (const [n, get] of z) { const i = n.indexOf('assets/minecraft/'); if (i >= 0 && !n.endsWith('/')) m.set(n.slice(i + 17), get); } // пак бывает вложен в папку
   if (!m.size) throw new Error('no assets/minecraft');
   return m;
 }
-// f — файл пака или null (ванильные); после — перезагрузить страницу
-export async function setPack(f: File | null) {
-  const c = await caches.open('mfb-pack');
-  if (!f) return c.delete(PACK_URL);
-  await readPack(f); // не пак — ошибка, старый остаётся
-  await c.put(PACK_URL, new Response(f, { headers: { 'x-name': encodeURIComponent(f.name), 'x-id': f.size + '-' + f.lastModified } }));
+const lsGet = (k: string, d: any) => { try { return JSON.parse(localStorage.getItem(k) || '') ?? d; } catch { return d; } };
+export const packList = (): PackInfo[] => lsGet('mfb-packs', []);
+export const savePacks = (l: PackInfo[]) => { try { localStorage.setItem('mfb-packs', JSON.stringify(l)); } catch {} };
+export const packPicks = (): Record<string, string> => lsGet('mfb-pack-picks', {});
+export const savePicks = (p: Record<string, string>) => { try { localStorage.setItem('mfb-pack-picks', JSON.stringify(p)); } catch {} };
+// новый пак — наверх списка и включён. Не пак или не меняет ни одного блока — ошибка ('nopack' / 'noblocks'), ничего не сохраняется
+export async function addPack(f: File) {
+  let files: Files; try { files = await readPack(f); } catch { throw new Error('nopack'); }
+  if (!touchesBlocks(files.keys())) throw new Error('noblocks');
+  const id = f.size + '-' + f.lastModified, c = await caches.open('mfb-pack');
+  await c.put(pkey(id), new Response(f));
+  savePacks([{ id, name: f.name, on: true }, ...packList().filter(p => p.id !== id)]);
+}
+export async function delPack(id: string) {
+  await (await caches.open('mfb-pack')).delete(pkey(id)); savePacks(packList().filter(p => p.id !== id));
+  const pk = packPicks(); for (const k in pk) if (pk[k] === id) delete pk[k]; savePicks(pk);
+}
+// текстура пака для экрана конфликтов (пак должен быть включён)
+export const packFile = (id: string, path: string) => PACKS.find(p => p.id === id)?.files.get(path)?.();
+export const packOwner = (path: string) => OWNER.get(path);
+export const loadedPacks = () => PACKS; // включённые паки, как загружены сейчас (порядок — сверху вниз)
+async function loadPacks() {
+  const c = await cacheOpen('mfb-pack'); if (!c) return;
+  const old = await timed(c.match(PACK_URL)); // один пак старой версии — в список
+  if (old) { const id = old.headers.get('x-id') || 'old', name = decodeURIComponent(old.headers.get('x-name') || 'pack.zip');
+    await c.put(pkey(id), new Response(await old.blob())); await c.delete(PACK_URL); savePacks([{ id, name, on: true }, ...packList().filter(p => p.id !== id)]); }
+  for (const p of packList().filter(p => p.on)) {
+    try { const r = await timed(c.match(pkey(p.id)), 10000); if (r) PACKS.push({ id: p.id, name: p.name, files: await readPack(await r.blob()) }); } catch (e) { console.error(e); }
+  }
+  if (!PACKS.length) return;
+  const picks = packPicks(), m = merge(PACKS, picks);
+  PACK = new Map([...m].map(([k, [get]]) => [k, get])); OWNER = new Map([...m].map(([k, [, id]]) => [k, id]));
+  packName = PACKS.map(p => p.name).join(' + ');
+  packId = PACKS.map(p => p.id).join('+') + (Object.keys(picks).length ? '#' + [...JSON.stringify(picks)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0) : ''); // иконки — свои на каждый набор
 }
 export async function load(version, lang) {
   BASE = `${RAW}${version}-assets/assets/minecraft/`;
-  const pk = await timed((await cacheOpen('mfb-pack'))?.match(PACK_URL));
-  if (pk) try { PACK = await readPack(await pk.blob()); packName = decodeURIComponent(pk.headers.get('x-name') || ''); packId = pk.headers.get('x-id') || packName; } catch (e) { console.error(e); }
+  await loadPacks().catch(e => console.error(e));
   cbox = await cacheOpen('mfb-' + version);
   const [blocks, items, ver] = await Promise.all([
     json(`${RAW}${version}-summary/blocks/data.min.json`),
@@ -155,7 +188,7 @@ export function texture(path, cvIn?: HTMLCanvasElement) {
       ok(t);
     };
     if (cvIn) return done(cvIn);
-    cfetch(BASE + (path.startsWith('optifine/') ? '' : 'textures/') + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
+    cfetch(BASE + (path.startsWith('optifine/') || path[0] === '@' ? '' : 'textures/') + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
       if (!buf) return done(missing());
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
       diag.png++; const im = await decodePNG(buf).catch(e => { noteErr(e); return null; }); if (im) diag.pngOk++;
@@ -349,17 +382,22 @@ function test(when, props) {
 export const READY = new Map(); // state -> шаблон, когда уже загружен
 // ─── CTM (соединённые текстуры OptiFine) ─────────────────────────────────
 // правила из ресурспака; для правила — атлас: все его плитки одной текстурой, грань в куске берёт свою клетку (chunks.ts)
-let CTM: Promise<Rule[]> | null = null;
+let CTM: Promise<(Rule & { pack: string })[]> | null = null;
+// правила каждого пака — отдельно (плитки читаются из своего пака: '@id/…'); правило действует, если текстура — от этого пака (или ванильная)
 const ctmRules = () => CTM ||= (async () => {
-  if (!PACK) return [];
-  const files = [...PACK].filter(([n]) => n.startsWith('optifine/ctm/') && n.endsWith('.properties')).sort((a, b) => a[0] < b[0] ? -1 : 1); // порядок — по пути, как у OptiFine
-  const rs = await Promise.all(files.map(([n, get]) => get().then(b => b.text()).then(t => parseRule(t, n.slice(0, n.lastIndexOf('/')))).catch(e => { noteErr(e); return null; })));
-  return rs.filter(Boolean);
+  const out: (Rule & { pack: string })[] = [];
+  for (const pk of PACKS) {
+    const files = [...pk.files].filter(([n]) => n.startsWith('optifine/ctm/') && n.endsWith('.properties')).sort((a, b) => a[0] < b[0] ? -1 : 1); // порядок — по пути, как у OptiFine
+    const rs = await Promise.all(files.map(([n, get]) => get().then(b => b.text()).then(t => parseRule(t, '@' + pk.id + '/' + n.slice(0, n.lastIndexOf('/')))).catch(e => { noteErr(e); return null; })));
+    for (const r of rs) if (r) out.push({ ...r, pack: pk.id });
+  }
+  return out;
 })();
 export type Ctm = { rule: Rule, mat: any, cells: number[], cols: number, rows: number };
 const atlases = new Map<string, Promise<Ctm | null>>();
 async function ctmFor(tex: string, name: string, props: Record<string, string>, face: string, tint: number, two: boolean): Promise<Ctm | null> {
-  const rule = (await ctmRules()).find(r => matches(r, tex, name, props, face)); if (!rule) return null;
+  const own = OWNER.get('textures/' + tex + '.png');
+  const rule = (await ctmRules()).find(r => (!own || r.pack === own) && matches(r, tex, name, props, face)); if (!rule) return null;
   const key = (await ctmRules()).indexOf(rule) + '|' + tex + '|' + tint + two;
   if (!atlases.has(key)) atlases.set(key, (async () => {
     const uniq = [...new Set(rule.tiles.map(t => t === '<default>' || t === '<skip>' ? tex : t))];
