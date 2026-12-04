@@ -268,6 +268,7 @@ export function zoomAt(x: number, y: number, s: number) { // s < 1 — ближ�
   if (h) zp.copy(h.point); else { aim(e); zp.copy(ray.ray.origin).addScaledVector(ray.ray.direction, cam.position.distanceTo(controls.target)); } // небо — на прежнюю глубину
   zv.subVectors(zp, cam.position); const d = zv.length();
   if (s < 1 && d * s < .8) s = Math.min(1, .8 / d); // у самой поверхности — стоп, сквозь блоки не пролетаем
+  if (s > 1 && d < 12) zv.setLength(12); // отдаление внутри блоков/у стены: точка в упор — шаг как с 12 блоков, а не по полблока
   cam.position.addScaledVector(zv, 1 - s);
   cam.getWorldDirection(zd); controls.target.copy(cam.position).addScaledVector(zd, Math.max(1, zv.dot(zd) * s)); // ось — на глубине точки, по центру экрана
   controls.update();
