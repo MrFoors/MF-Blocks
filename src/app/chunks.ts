@@ -2,6 +2,7 @@ import './edit.ts'; // сначала выполняется предыдущи�
 import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { CH } from '../engine/world.ts';
+import { pick } from '../engine/ctm.ts';
 import { st } from './state.ts';
 import { cam, fitSun, gfx, renderer, scene, shadowFloor, sun } from './scene.ts';
 import { world } from './edit.ts';
@@ -64,6 +65,12 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
     }
     g.v += 4;
   };
+  const cq = { mat: null, p: null, n: null, u: new Float32Array(8) }; // грань с CTM: та же грань, но клетка атласа по месту блока
+  const emitCtm = (q: any, x: number, y: number, z: number, lift: boolean) => {
+    const c = q.ctm, i = pick(c.rule, x, y, z, q.d) * 2, cx = c.cells[i], cy = c.cells[i + 1];
+    for (let v = 0; v < 8; v += 2) { cq.u[v] = (cx + q.u[v]) / c.cols; cq.u[v + 1] = (cy + q.u[v + 1]) / c.rows; }
+    cq.mat = c.mat; cq.p = q.p; cq.n = q.n; emit(cq, x, y, z, lift, 1, false);
+  };
   for (const [y, l] of c.layers) {
     if (y > st.cutY) continue;
     const up = y + 1 > st.cutY ? null : c.layers.get(y + 1), dn = c.layers.get(y - 1);
@@ -82,6 +89,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
       for (let qi = 0; qi < t.quads.length; qi++) {
         const q = t.quads[qi];
         if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; }
+        if (q.ctm) { emitCtm(q, x, y, z, lift); continue; } // у каждого блока своя плитка — полосой не склеить
         // одинаковые грани подряд — одной полосой (текстура повторяется): по x, а боковые east/west — по z. Детали те же, треугольников в разы меньше
         const az = !q.gx && q.gz; if (!q.gx && !az) { emit(q, x, y, z, lift, 1, false); continue; }
         const key = (((id * 64 + qi) * 2 + (lift ? 1 : 0)) * 65) + (az ? lx + 1 : 0), r = runs.get(key), at = az ? lz : lx; // по z — своя полоса на каждый столбец x
