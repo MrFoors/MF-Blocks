@@ -97,7 +97,7 @@ const iconOf = (b: Brush) => MI[b.mode === 'path' ? b.style : b.mode];
 const bp = $('bp'), noanim = () => document.documentElement.classList.contains('noanim'), later = (ms: number, f: () => void) => setTimeout(f, noanim() ? 0 : ms);
 // два вида: полный (всё) и мини-полоса (кисть, режим и числа — их можно менять, не открывая полный)
 let full = false, lastMode = '', pop = '', sig = '', anim = false;
-const MINI_H = 72;
+const MINI_H = 54;
 // числа кисти: [поле, подпись, мин, макс, шаг] — какие есть у этого режима
 const ranges = (b: Brush): [keyof Brush, string, number, number, number][] => {
   const m = b.mode, r: [keyof Brush, string, number, number, number][] = [];
@@ -219,12 +219,12 @@ function chip(el: HTMLElement) {
 function startEdit(k: string) {
   closeSl(); commitEdit();
   const r = rangeOf(k), b = bp.querySelector(`.bpV[data-v="${k}"] b`); if (!r || !b) return;
-  editK = k; bp.classList.add('kb');
+  editK = k; bp.classList.add('kb'); document.body.classList.add('kbEdit'); kbMove();
   const noise = k === 'noise', inp = document.createElement('input');
   Object.assign(inp, { type: 'number', inputMode: noise ? 'numeric' : 'decimal', enterKeyHint: 'done', min: String(noise ? 0 : r[2]), max: String(noise ? 100 : r[3]), step: String(noise ? 10 : r[4]), value: String(noise ? Math.round((st.brush[k] as number) * 100) : st.brush[k]) });
   inp.className = 'bpIn'; b.replaceWith(inp); inp.focus(); inp.select();
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); endEdit(); } };
-  inp.onblur = () => { if (editK !== k) return; commitEdit(); editEnd = Date.now() + 350; later(0, () => setTimeout(() => { if (!editK) { bp.classList.remove('kb'); bp.style.bottom = ''; render(); } }, 350)); };
+  inp.onblur = () => { if (editK !== k) return; commitEdit(); editEnd = Date.now() + 350; later(0, () => setTimeout(() => { if (!editK) { bp.classList.remove('kb'); document.body.classList.remove('kbEdit'); bp.style.bottom = ''; render(); } }, 350)); };
 }
 function commitEdit() {
   const inp = bp.querySelector<HTMLInputElement>('.bpIn'); if (!inp || !editK) return;
@@ -235,11 +235,12 @@ function commitEdit() {
   }
   const b = document.createElement('b'); b.dataset.out = k; b.textContent = show(k, st.brush[k] as number); inp.replaceWith(b);
 }
-function endEdit() { if (!editK) return; commitEdit(); editEnd = 0; (document.activeElement as HTMLElement)?.blur?.(); bp.classList.remove('kb'); bp.style.bottom = ''; render(); }
+function endEdit() { if (!editK) return; commitEdit(); editEnd = 0; (document.activeElement as HTMLElement)?.blur?.(); bp.classList.remove('kb'); document.body.classList.remove('kbEdit'); bp.style.bottom = ''; render(); }
 // клавиатура телефона закрывает пол-экрана: полоса едет над ней (visualViewport — видимая часть экрана)
 const vv = window.visualViewport;
 vv?.addEventListener('resize', kbMove); vv?.addEventListener('scroll', kbMove);
-function kbMove() { if (!bp.classList.contains('kb')) return; const kb = innerHeight - vv.height - vv.offsetTop; bp.style.bottom = kb > 40 ? kb + 8 + 'px' : ''; }
+// вплотную к клавиатуре: кнопки и хотбар под полосой на это время прячутся (иначе между полосой и клавиатурой — пустое место)
+function kbMove() { if (!bp.classList.contains('kb')) return; const kb = vv ? innerHeight - vv.height - vv.offsetTop : 0; bp.style.bottom = (kb > 40 ? kb : 0) + 6 + 'px'; }
 // тап мимо полосы — ползунок над ней закрывается
 addEventListener('pointerdown', e => { if (slK && !bp.contains(e.target as Node)) closeSl(); }, true);
 
@@ -248,11 +249,12 @@ let drag: { id: number, y0: number, t0: number, h0: number, to: number, dy: numb
 bp.addEventListener('pointerdown', e => {
   const tg = e.target as HTMLElement, b = tg.closest('button');
   if (anim || editK) return;
-  if (full ? !tg.closest('.bpHead') || (b && !b.classList.contains('bpGrab')) : b && !b.classList.contains('bpGrab')) return;
-  if (!full && tg.closest('.bpVals, .bpSl')) return;
+  // полный — тянешь за шапку; мини — только за полоску сверху
+  if (full ? !tg.closest('.bpHead') || (b && !b.classList.contains('bpGrab')) : !b?.classList.contains('bpGrab')) return;
+  e.preventDefault(); bp.setPointerCapture(e.pointerId); // захват до перерисовки: полоска из мини сейчас пропадёт, а палец должен остаться «на панели»
   const h0 = bp.offsetHeight; let to = MINI_H;
   if (!full) { closeSl(); full = true; render(false); to = fullHeight(); bp.style.height = h0 + 'px'; }
-  drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), h0, to, dy: 0, grab: !!b, up: h0 < to }; bp.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), h0, to, dy: 0, grab: !!b, up: h0 < to };
   bp.style.height = h0 + 'px'; bp.classList.add('shrink');
 });
 bp.addEventListener('pointermove', e => {
