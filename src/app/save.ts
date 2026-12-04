@@ -5,6 +5,7 @@ import { st, store } from './state.ts';
 import { world } from './edit.ts';
 import { dirty } from './chunks.ts';
 import { dGet, dPut, dataBox } from '../ui/projects.ts';
+import { cam, controls } from './scene.ts';
 
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 export let wSaveT: ReturnType<typeof setTimeout>;
@@ -22,6 +23,12 @@ async function flushWorld() {
   if (await dPut(WKEY + '/i', JSON.stringify(idx))) { store.set('mfb-world', ''); dataBox.then(b => b?.delete(WKEY)); } // старая запись одним списком больше не нужна
   else store.set('mfb-world', JSON.stringify(world.dump()));
 }
+// камера: где была при выходе — там и откроется (позиция + точка, вокруг которой крутится)
+const camNow = () => JSON.stringify([...cam.position.toArray(), ...controls.target.toArray()].map(v => Math.round(v * 100) / 100));
+let camLast = '';
+export function saveCam() { if (document.body.classList.contains('walking')) return; const c = camNow(); if (c !== camLast) { camLast = c; store.set('mfb-cam', c); } } // на прогулке камера — у игрока, не сохраняем
+export function loadCam() { try { const c = JSON.parse(store.get('mfb-cam')); if (c?.length === 6) { cam.position.fromArray(c); controls.target.fromArray(c, 3); controls.update(); camLast = camNow(); } } catch {} }
+addEventListener('pagehide', saveCam); document.addEventListener('visibilitychange', () => document.hidden && saveCam()); setInterval(saveCam, 3000); // телефон может убить вкладку и без событий
 export async function loadWorld() {
   const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
