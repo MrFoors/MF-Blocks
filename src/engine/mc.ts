@@ -276,7 +276,7 @@ async function build(applies, name) {
     let m = a.fake || await model(a.model).catch(() => null);
     if (!m) continue;
     if (!m.elements?.length) { // сундуки, флаги и т.п. рисуются сущностью — заменяем коробкой с их текстурой
-      const p = resolve(m.textures, '#particle'); if (!p) continue;
+      const p = resolve(m.textures, '#particle'); if (!p || /missingno$/.test(p)) continue; // «пусто» — ничего не рисуем
       m = fake(p, [1, 0, 1], [15, 14, 15]);
     }
     const rot = new THREE.Matrix4().makeRotationY(-(a.y || 0) * D).multiply(new THREE.Matrix4().makeRotationX(-(a.x || 0) * D));
@@ -341,6 +341,9 @@ function test(when, props) {
   return Object.entries(when).every(([k, v]) => String(v).split('|').includes(String(props[k])));
 }
 export const READY = new Map(); // state -> шаблон, когда уже загружен
+// из случайных вариантов — первый. Если среди них есть «пусто» (block/air с весом) — это случайное украшение ресурспака
+// (травинки поверх травы и т.п.): одно на все блоки выглядело бы узором, поэтому не рисуем его вовсе (и не розовую коробку)
+const pickVar = v => { const l = [].concat(v); return l.some(a => /(^|[:/])air$/.test(a.model || '')) ? null : l[0]; };
 export function template(state) {
   return once('s' + state, async () => {
     const { name, props } = parse(state);
@@ -353,9 +356,9 @@ export function template(state) {
       const bs = await json(BASE + 'blockstates/' + name + '.json').catch(() => null);
       if (bs?.variants) {
         const key = Object.keys(bs.variants).find(k => k === '' || k.split(',').every(kv => { const [a, b] = kv.split('='); return String(props[a]) === b; }));
-        if (key !== undefined) applies.push([].concat(bs.variants[key])[0]);
+        if (key !== undefined) { const a = pickVar(bs.variants[key]); if (a) applies.push(a); }
       }
-      for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) applies.push([].concat(p.apply)[0]);
+      for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) { const a = pickVar(p.apply); if (a) applies.push(a); }
       if (name === 'bell') applies.push({ fake: BELL });
     }
     let t = await build(applies, name);
