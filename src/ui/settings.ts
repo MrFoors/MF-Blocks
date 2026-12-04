@@ -132,7 +132,7 @@ export function showBrush(open = true) {
 export function closeBrush() {
   if (bp.hidden || bp.classList.contains('out')) return;
   bp.classList.add('out'); document.body.classList.remove('bpOpen');
-  setTimeout(() => { if (bp.classList.contains('out')) bp.hidden = true; }, document.documentElement.classList.contains('noanim') ? 0 : 220);
+  setTimeout(() => { if (bp.classList.contains('out')) { bp.hidden = true; bp.style.transform = ''; } }, document.documentElement.classList.contains('noanim') ? 0 : 220);
 }
 function saveBrush(render = true) {
   myBrushes = myBrushes.map(m => m.id === st.brush.id ? { ...st.brush, mix: [...st.brush.mix] } : m); // своя кисть запоминает правки сразу
@@ -154,6 +154,23 @@ bp.onclick = e => {
   if (k === 'del') { myBrushes = myBrushes.filter(m => m.id !== b.id); st.brush = { ...BRUSHES[0], mix: [] }; }
   saveBrush();
 };
+// шапку (с полоской) тянешь вниз — панель едет за пальцем; дальше 70 px или резкий взмах — прячется, иначе пружинит обратно
+let drag: { id: number, y0: number, t0: number, dy: number, grab: boolean } | null = null;
+bp.addEventListener('pointerdown', e => {
+  const h = (e.target as HTMLElement).closest('.bpHead'), b = (e.target as HTMLElement).closest('button');
+  if (!h || (b && !b.classList.contains('bpGrab'))) return;
+  drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, grab: !!b }; bp.setPointerCapture(e.pointerId); bp.style.transition = 'none';
+});
+bp.addEventListener('pointermove', e => {
+  if (drag?.id !== e.pointerId) return;
+  drag.dy = Math.max(0, e.clientY - drag.y0); bp.style.transform = `translate(-50%, ${drag.dy}px)`;
+});
+const endDrag = (e: PointerEvent) => {
+  if (drag?.id !== e.pointerId) return; const { dy, t0, grab } = drag; drag = null;
+  if (dy > 70 || (grab && dy <= 4) || dy / (performance.now() - t0) > .6) { bp.style.transition = ''; return closeBrush(); }
+  bp.style.transition = 'transform .25s cubic-bezier(.3,1.4,.5,1)'; bp.style.transform = '';
+};
+bp.addEventListener('pointerup', endDrag); bp.addEventListener('pointercancel', endDrag);
 // ползунки: число и заливка — сразу, кисть запоминается, когда отпустил
 bp.addEventListener('input', e => {
   const r = e.target as HTMLInputElement, k = r.dataset.rk; if (!k) return;
