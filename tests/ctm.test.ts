@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matches, parseRule, pick } from '../src/engine/ctm.ts';
+import { compact, matches, overlayTiles, parseRule, pick } from '../src/engine/ctm.ts';
 
 test('CTM: repeat — большая картинка по миру, random — варианты', () => {
   const rep = parseRule('method=repeat\nwidth=6\nheight=6\ntiles=1-36\nmatchTiles=grass_block_top\n', 'optifine/ctm/p/grass')!;
@@ -16,7 +16,7 @@ test('CTM: repeat — большая картинка по миру, random — 
   assert.equal(seen.size, 4); // все варианты встречаются
   assert.equal(pick(rnd, 5, 3, 7, 'up'), pick(rnd, 5, 3, 7, 'up')); // одно место — один вариант
   assert.equal(parseRule('method=ctm\ntiles=0-10\nmatchTiles=glass', 'x'), null); // ctm без 47 плиток — не применяем
-  assert.equal(parseRule('method=compact\ntiles=0-4\nmatchTiles=glass', 'x'), null);
+  assert.equal(parseRule('method=compact\ntiles=0-4\nmatchTiles=glass', 'x'), null); // нет такого метода
 });
 
 test('CTM: horizontal / vertical / ctm — по соседям', () => {
@@ -40,4 +40,29 @@ test('CTM: цепочка — matchTiles=./13.png рядом с .properties', ()
   const r = parseRule('method=repeat\nwidth=2\nheight=1\ntiles=1 2\nmatchTiles=./13.png', 'optifine/ctm/p/bookshelf')!;
   assert.ok(matches(r, 'optifine/ctm/p/bookshelf/13', 'bookshelf', {}, 'north'));
   assert.ok(!matches(r, 'block/bookshelf', 'bookshelf', {}, 'north'));
+});
+
+test('CTM: остальные методы', () => {
+  const at = (set: string[]) => (dx: number, dy: number, dz: number) => set.includes(dx + ',' + dy + ',' + dz);
+  const R = (t: string) => parseRule(t + '\nmatchBlocks=stone', 'd')!;
+  // веса: плитка с весом 0 не выпадает никогда
+  const w = R('method=random\ntiles=1 2 3\nweights=1 0 1'); for (let x = 0; x < 40; x++) assert.notEqual(pick(w, x, 0, 0, 'up'), 1);
+  // top: боковая грань — плитка, если сверху такой же; сверху/без соседа — своя текстура (-1)
+  const tp = R('method=top\ntiles=1');
+  assert.equal(pick(tp, 0, 0, 0, 'north', at(['0,1,0'])), 0); assert.equal(pick(tp, 0, 0, 0, 'north', at([])), -1); assert.equal(pick(tp, 0, 0, 0, 'up', at(['0,1,0'])), -1);
+  assert.equal(pick(tp, 0, 0, 0, 'north', at(['1,0,0']), 'x'), 0); // бревно вдоль x
+  // horizontal+vertical: по горизонтали — как horizontal, иначе по вертикали
+  const hv = R('method=horizontal+vertical\ntiles=0-6');
+  assert.equal(pick(hv, 0, 0, 0, 'south', at(['1,0,0'])), 0); assert.equal(pick(hv, 0, 0, 0, 'south', at([])), 3);
+  assert.equal(pick(hv, 0, 0, 0, 'south', at(['0,1,0', '0,-1,0'])), 5); assert.equal(pick(hv, 0, 0, 0, 'south', at(['0,1,0'])), 4); assert.equal(pick(hv, 0, 0, 0, 'south', at(['0,-1,0'])), 6);
+  // compact: одиночный — все четверти 0; в середине стены — все 1
+  assert.deepEqual(compact('south', at([])), [0, 0, 0, 0]);
+  assert.deepEqual(compact('south', at(['-1,0,0', '1,0,0', '0,1,0', '0,-1,0', '-1,1,0', '1,1,0', '-1,-1,0', '1,-1,0'])), [1, 1, 1, 1]);
+  assert.deepEqual(compact('south', at(['-1,0,0', '1,0,0'])), [3, 3, 3, 3]); // ряд по горизонтали
+  // overlay: сосед слева (сплошной, другой) — край слева (плитка 9); со всех сторон — 8
+  const all = () => true, no = () => false;
+  assert.deepEqual(overlayTiles('south', v => v.join() === '-1,0,0', no, all), [9]);
+  assert.deepEqual(overlayTiles('south', v => Math.abs(v[0]) + Math.abs(v[1]) === 1 && v[2] === 0, no, all), [8]);
+  assert.deepEqual(overlayTiles('south', all, all, no), []); // перед соседями — стена: края не видно
+  assert.ok(parseRule('method=overlay_random\ntiles=1-4\nmatchTiles=x', 'd')!.overlay);
 });

@@ -22,4 +22,4 @@ export function conflicts(packs: { id: string, files: Files }[]) {
 }
 
 // меняет ли пак хоть один блок: текстуры, модели или состояния блоков (иначе в редакторе от него нет толку)
-export const touchesBlocks = (files: Iterable<string>) => { for (const p of files) if (/^(textures\/block\/|models\/block\/|blockstates\/)/.test(p)) return true; return false; };
+export const touchesBlocks = (files: Iterable<string>) => { for (const p of files) if (/^(textures\/block\/|models\/block\/|blockstates\/|optifine\/ctm\/)/.test(p)) return true; return false; };
