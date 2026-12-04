@@ -10,6 +10,7 @@ import { PRESETS as BRUSHES, fixBrush, type Brush } from '../engine/brush.ts';
 import { dGet, dPut, readSchem } from './projects.ts';
 import { showTpl } from '../modes/templates.ts';
 import { conflicts } from '../engine/packs.ts';
+import { dirtyAll } from '../app/chunks.ts';
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
 // тема и графика: каждый подстраивает под своё устройство (слабый телефон — быстрее, ПК — качество)
@@ -23,12 +24,13 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sRes', 'res', [[0, 'auto'], [1, '100%'], [.75, '75%'], [.5, '50%']]],
   ['sShadow', 'shadow', [['auto', 'auto'], ['on', 'on'], ['off', 'off']]],
   ['sDeco', 'deco', [['near', 'hide'], ['all', 'show']]],
+  ['sLeaves', 'leaves', [['fancy', 'on'], ['fast', 'off']]],
   ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco']], ['pkTitle', ['pack']], ['gUi', ['fps', 'anim']]];
-const HINT = { dist: 'sDistH', ver: 'sVerH' };
+const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves']], ['pkTitle', ['pack']], ['gUi', ['fps', 'anim']]];
+const HINT = { dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH' };
 const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ori' ? ori : key === 'ver' ? version : gfx[key];
 function rowHTML(key: string) {
   if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
@@ -105,7 +107,7 @@ $('set').onclick = async e => {
     else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(() => {}); ui(); }
     else if (key === 'ori') setOri(v);
     else if (key === 'ver') { if (v !== version) { store.set('mfb-ver', v); location.reload(); } return; }
-    else gfx[key] = v; }
+    else { gfx[key] = v; if (key === 'leaves') dirtyAll(); } }
   store.set('mfb-gfx', JSON.stringify(gfx)); applyGfx(); showSet();
 };
 applyGfx();
