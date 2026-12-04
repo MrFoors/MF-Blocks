@@ -264,13 +264,14 @@ controls.enableZoom = false;
 const zp = new THREE.Vector3(), zv = new THREE.Vector3(), zd = new THREE.Vector3();
 export function zoomAt(x: number, y: number, s: number) { // s < 1 — ближе, > 1 — дальше
   if (!controls.enabled || s === 1) return;
-  const e = { clientX: x, clientY: y }, h = cast(e);
+  // камера внутри блоков: изнутри их грани не видны — для зума их нет, луч проходит сплошную толщу до воздуха
+  // и цепляется за первую видимую грань дальше. Внутри летаешь так же, как снаружи
+  const full = (x: number, y: number, z: number) => { const b = world.at(x, y, z); return !!b && solid(b); };
+  let inside = full(Math.round(cam.position.x), Math.round(cam.position.y), Math.round(cam.position.z));
+  const e = { clientX: x, clientY: y }, h = cast(e, inside ? (x, y, z) => inside && (inside = full(x, y, z)) : undefined);
   if (h) zp.copy(h.point); else { aim(e); zp.copy(ray.ray.origin).addScaledVector(ray.ray.direction, cam.position.distanceTo(controls.target)); } // небо — на прежнюю глубину
   zv.subVectors(zp, cam.position); const d = zv.length();
   if (s < 1 && d * s < .8) s = Math.min(1, .8 / d); // у самой поверхности — стоп, сквозь блоки не пролетаем
-  // камера застряла в сплошном блоке: точка в упор — отдаляемся шагом как с 12 блоков. В пещере (камера в воздухе) — как обычно, точно
-  const inRock = () => { const b = world.at(Math.round(cam.position.x), Math.round(cam.position.y), Math.round(cam.position.z)); return !!b && solid(b); };
-  if (s > 1 && d < 12 && inRock()) zv.setLength(12);
   cam.position.addScaledVector(zv, 1 - s);
   cam.getWorldDirection(zd); controls.target.copy(cam.position).addScaledVector(zd, Math.max(1, zv.dot(zd) * s)); // ось — на глубине точки, по центру экрана
   controls.update();
