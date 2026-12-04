@@ -5,7 +5,7 @@ import { $, t, version } from './text.ts';
 import { world } from './edit.ts';
 import { rebuild } from './chunks.ts';
 import { loadCam, loadWorld } from './save.ts';
-import { icon } from './icons.ts';
+import { icon, iconKey } from './icons.ts';
 import { G, makeDark, sizeHud } from '../ui/hotbar.ts';
 import { oriStartup } from '../ui/orientation.ts';
 import { toast } from '../ui/tools.ts';
@@ -24,9 +24,11 @@ export async function start() {
   stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); } loadCam();
   stage = 'icons';
   st.hotbar = st.hotbar.map(n => n && mc.BLOCKS[n] ? n : ''); st.cur = st.hotbar[st.slot];
-  // ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса;
-  // остальные ~1000 иконок рисуются уже в фоне (инвентарь сам дождётся нужной)
-  const all = [...new Set([...st.hotbar.filter(Boolean), ...mc.TABS.map(tb => tb.icon)])];
+  // обычно ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса —
+  // остальные ~1000 иконок уже лежат в хранилище. Новый ресурспак / версия / отрисовка иконок — рисуем ВСЕ сразу здесь,
+  // с полосой: потом инвентарь открывается готовым, а не пустыми клетками
+  const ikey = iconKey(''), full = store.get('mfb-icons') !== ikey;
+  const all = [...new Set([...st.hotbar.filter(Boolean), ...mc.TABS.map(tb => tb.icon), ...(full ? mc.PALETTE : [])])];
   let done = 0;
   const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; ($('prog').firstChild as HTMLElement).style.width = done / all.length * 100 + '%'; };
   step();
@@ -34,7 +36,9 @@ export async function start() {
   for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) { new Image().src = G(g); new Image().src = mc.texUrl('gui/' + g); } // обе темы — переключение мгновенное
   stage = 'models'; await Promise.all(world.states().map(s => mc.template(s).catch(mc.noteErr)));
   stage = 'icons';
+  if (full) clearTimeout(dog); // все иконки — дольше минуты на слабом телефоне, а полоса и так видна (зависшая иконка пропускается через 15 с)
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
+  if (full) store.set('mfb-icons', ikey);
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран
