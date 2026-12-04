@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "mf_tabdump",
+	"version": "${version}",
+	"name": "MF-TabDump",
+	"description": "Saves the contents of every creative tab, in order, to mf-tabdump.json (for MF-Blocks).",
+	"authors": ["MFoors"],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": { "client": ["mf.tabdump.MFTabDump"] },
+	"depends": { "fabricloader": ">=0.20.1", "minecraft": "26.3", "java": ">=25", "fabric-api": "*" }
+}
