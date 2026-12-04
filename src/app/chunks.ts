@@ -10,7 +10,8 @@ import { saveWorld } from './save.ts';
 import { ui } from '../ui/tools.ts';
 import { g, list } from '../ui/inventory.ts';
 
-export let queued = false, maxY = 0, shadowsOn = true, tris = 0;
+export let queued = false, maxY = 0, shadowsOn = true, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
+export const setBudget = (ms: number) => { budget = ms; };
 // тень — это вся сцена ещё раз (и расчёт тени на каждой точке): «Авто» — только у небольших построек
 export function applyShadows() {
   const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && tris < 600000);
@@ -36,7 +37,7 @@ export function rebuild() {
   for (const c of world.touched) pending.add(c); world.touched.clear();
   const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), t0 = performance.now();
   st.rebuilt = true;
-  for (const c of pending) { pending.delete(c); buildChunk(c, T, O, C); if (performance.now() - t0 > 8) break; }
+  for (const c of pending) { pending.delete(c); buildChunk(c, T, O, C); if (performance.now() - t0 > budget) break; }
   if (pending.size) return dirty();
   tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();

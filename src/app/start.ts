@@ -3,7 +3,7 @@ import * as mc from '../engine/mc.ts';
 import { st, store } from './state.ts';
 import { $, t, version } from './text.ts';
 import { world } from './edit.ts';
-import { rebuild } from './chunks.ts';
+import { pending, rebuild, setBudget } from './chunks.ts';
 import { loadCam, loadWorld } from './save.ts';
 import { icon, iconKey } from './icons.ts';
 import { G, makeDark, sizeHud } from '../ui/hotbar.ts';
@@ -39,12 +39,18 @@ export async function start() {
   if (full) clearTimeout(dog); // все иконки — дольше минуты на слабом телефоне, а полоса и так видна (зависшая иконка пропускается через 15 с)
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   if (full) store.set('mfb-icons', ikey);
+  // всё, что раньше догружалось после входа (рывки при полёте), — здесь, на экране загрузки:
+  // модели блоков хотбара и тех, что меняют вид от соседей (заборы, стены, панели, провод…), и весь мир в пределах дальности
+  stage = 'warm'; $('loadT').textContent = t('icons') + '…';
+  const conn = [...new Set(world.states().map(s => mc.parse(s).name))].filter(n => mc.CONNECTS.test(n));
+  await Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(n)));
+  stage = 'world'; clearTimeout(dog); setBudget(60); rebuild();
+  const total = Math.max(1, pending.size);
+  await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - pending.size} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - pending.size / total) * 100 + '%'; pending.size ? requestAnimationFrame(chk) : r(); }; chk(); });
+  setBudget(8);
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран
-  rebuild(); sizeHud(); st.hotbar.forEach(n => n && mc.warm(n)); // модели блоков хотбара — заранее, ставятся без паузы
-  // блоки мира, которые меняют вид от соседа (заборы, стены, панели, прутья, провод, цепи, ступеньки, двери…):
-  // поставил рядом другой блок — их новый вид уже готов, картинка не ждёт загрузки
-  for (const n of new Set(world.states().map(s => mc.parse(s).name))) if (mc.CONNECTS.test(n)) mc.warm(n);
+  sizeHud();
   for (let i = 0; i < mc.PALETTE.length; i += 32) await Promise.all(mc.PALETTE.slice(i, i + 32).map(icon));
 }
