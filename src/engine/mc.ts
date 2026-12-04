@@ -392,7 +392,7 @@ const ctmRules = () => CTM ||= (async () => {
 })();
 // mats — материал на каждую плитку (в куске — свой слой массива текстур, chunks.ts). big/n — у repeat: вся картинка правила одной
 // текстурой n×n плиток (6×3 → 6×6 повтором): тогда грани по месту берут кусок по координатам и снова склеиваются в полосы
-export type Ctm = { rule: Rule, mats: any[], big?: any, n?: number };
+export type Ctm = { rule: Rule, mats: any[], big?: any, n?: number, subs?: (Ctm | null)[] }; // subs[i] — плитка i сама подменяется другим правилом (цепочка)
 const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
 function bigTex(ts: any[], w: number, h: number, n: number) { // плитки (ряды картинки сверху вниз) → одна текстура n×n плиток; строки пикселей снизу вверх, как у texture()
   const s = ts[0].image.width, S = n * s, data = new Uint8Array(S * S * 4);
@@ -403,12 +403,15 @@ function bigTex(ts: any[], w: number, h: number, n: number) { // плитки (�
   const t = new THREE.DataTexture(data, S, S); t.userData = { alpha: ts[0].userData.alpha, canvas: ts[0].userData.canvas }; return t;
 }
 const ctms = new Map<string, Promise<Ctm | null>>();
-async function ctmFor(tex: string, name: string, props: Record<string, string>, face: string, tint: number, two: boolean): Promise<Ctm | null> {
+async function ctmFor(tex: string, name: string, props: Record<string, string>, face: string, tint: number, two: boolean, depth = 0): Promise<Ctm | null> {
   const own = OWNER.get('textures/' + tex + '.png');
   const rule = (await ctmRules()).find(r => (!own || r.pack === own) && matches(r, tex, name, props, face)); if (!rule) return null;
   const key = (await ctmRules()).indexOf(rule) + '|' + tex + '|' + tint + two;
   if (!ctms.has(key)) ctms.set(key, (async () => {
     const ts = await Promise.all(rule.tiles.map(t => texture(t === '<default>' || t === '<skip>' ? tex : t))), mats = ts.map(t => material(t, tint, two));
+    // плитка, которая подменяется своим правилом (цепочка); сама на себя (1 → 1 3 5 7) — не цепочка: иначе ждала бы саму себя
+    const subs = depth < 3 ? await Promise.all(rule.tiles.map(t => t === '<default>' || t === '<skip>' || t === tex ? null : ctmFor(t, name, props, face, tint, two, depth + 1))) : [];
+    if (subs.some(Boolean)) return { rule, mats, subs };
     const s = ts[0].image.width, n = rule.w * rule.h / gcd(rule.w, rule.h); // n — наименьшее общее кратное ширины и высоты
     if (rule.method === 'repeat' && n * s <= 512 && ts.every(t => t.image.width === s)) return { rule, mats, big: material(bigTex(ts, rule.w, rule.h, n), tint, two), n };
     return { rule, mats };

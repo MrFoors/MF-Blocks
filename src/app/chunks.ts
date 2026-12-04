@@ -88,7 +88,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   };
   const cq = { mat: null, p: null, n: null, u: null }; // грань с CTM: та же грань, но плитка (свой слой) по месту блока
   const emitCtm = (q: any, x: number, y: number, z: number, lift: boolean) => {
-    cq.mat = q.ctm.mats[pick(q.ctm.rule, x, y, z, q.d, (dx, dy, dz) => Nm[world.idAt(x + dx, y + dy, z + dz)] === Nm[cid])]; cq.p = q.p; cq.n = q.n; cq.u = q.u; emit(cq, x, y, z, lift, 1, 1);
+    const same = (dx: number, dy: number, dz: number) => Nm[world.idAt(x + dx, y + dy, z + dz)] === Nm[cid];
+    let c = q.ctm, i = pick(c.rule, x, y, z, q.d, same);
+    while (c.subs?.[i]) { c = c.subs[i]; i = pick(c.rule, x, y, z, q.d, same); } // плитка-заглушка — подменяется своим правилом
+    cq.mat = c.mats[i]; cq.p = q.p; cq.n = q.n; cq.u = q.u; emit(cq, x, y, z, lift, 1, 1);
   };
   // полоса вдоль x, у которой текстура повторяется и по z (верх/низ блоков), склеивается с такой же в следующем ряду z —
   // прямоугольник вместо десятков полос: на ровной земле треугольников в разы меньше
