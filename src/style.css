@@ -193,7 +193,7 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 #bp section{margin-top:12px}#bp h4{margin:0 0 6px 2px;font-size:12px;font-weight:600;color:var(--dim);letter-spacing:.02em}
 #bp small{display:block;margin-top:6px;color:var(--dim);font-size:11px;padding-left:2px}.bpTip{margin-top:12px!important;opacity:.8}
 /* кисти: лента карточек вбок */
-.bpPre{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px 2px;scroll-snap-type:x proximity}.bpPre::-webkit-scrollbar{display:none}
+.bpPre{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px 2px;scroll-padding:0 10px;scroll-snap-type:x proximity}.bpPre::-webkit-scrollbar{display:none}
 .bpPre button,.bpModes button{flex:none;display:grid;justify-items:center;align-content:center;gap:4px;width:68px;height:66px;padding:0 2px;border-radius:16px;scroll-snap-align:start;color:var(--dim);font-size:10.5px;line-height:1.1}
 .bpPre button svg,.bpModes button svg{color:#e8eaee}
 .bpPre button span,.bpModes button span{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
