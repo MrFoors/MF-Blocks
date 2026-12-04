@@ -5,13 +5,13 @@ import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from './scene.ts';
 import { K, P, choose, edit, redo, undo, world } from './edit.ts';
-import { dirty } from './chunks.ts';
+import { M4 } from './chunks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../engine/brush.ts';
 import { stampBlocks } from '../ui/settings.ts';
 import { menu, setTool, toast, ui, used } from '../ui/tools.ts';
 import { closeInv, inv, openInv } from '../ui/inventory.ts';
 import { rulerLine, showRuler } from '../ui/ruler.ts';
-import { holo, showSel } from '../ui/selection.ts';
+import { ghostMat, holo, showSel } from '../ui/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../modes/images.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
@@ -129,12 +129,34 @@ export function cube(a, b) {
 // кисть как в Axiom / WorldPainter: ложится по поверхности под пальцем; режимы и формы — engine/brush.ts, настройки — ui/settings.ts
 export let stroke = null;
 export const plane = new THREE.Plane(), hitP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-function put(k, v) { // правка прямо в мире; в историю — одним шагом в endStroke
-  if (!stroke.orig.has(k)) stroke.orig.set(k, world.get(k) ?? null);
-  v ? world.set(k, v) : world.delete(k);
+// пока ведёшь — правки копятся в stroke.over и видны голограммой (как в Axiom); отпустил — встают в мир одним шагом
+const put = (k, v) => { stroke.over.set(k, v); };
+const at = (x: number, y: number, z: number) => { if (y < 0) return world.at(x, y, z); const k = K(x, y, z); return stroke.over.has(k) ? stroke.over.get(k) : world.at(x, y, z); };
+export const sHolo = new THREE.Group(); scene.add(sHolo);
+const rmMat = new THREE.MeshBasicMaterial({ color: 0xff5050, transparent: true, opacity: .35, depthWrite: false }), rmGeo = new THREE.BoxGeometry(1.02, 1.02, 1.02);
+const clearHolo = () => { for (const o of [...sHolo.children]) { sHolo.remove(o); (o as THREE.InstancedMesh).dispose(); } };
+let holoQ = 0;
+function drawHolo() { // раз в кадр: блоки штриха — полупрозрачные, сломанные — красной дымкой
+  if (holoQ) return;
+  holoQ = requestAnimationFrame(async () => {
+    const s = stroke, groups = new Map<string, number[][]>();
+    for (const [k, v] of s?.over || []) {
+      const was = world.get(k) ?? null; if (v === was || (!v && !was)) continue;
+      const key = v || ''; let l = groups.get(key); if (!l) groups.set(key, l = []); l.push(P(k));
+    }
+    const n = s?.over.size, tpls = new Map();
+    for (const v of groups.keys()) if (v) tpls.set(v, mc.READY.get(v) || await mc.template(v));
+    holoQ = 0; if (stroke !== s) return;
+    clearHolo();
+    for (const [v, l] of groups) for (const part of v ? tpls.get(v).parts : [{ geo: rmGeo, mat: null }]) {
+      const m = new THREE.InstancedMesh(part.geo, v ? ghostMat(part.mat) : rmMat, l.length);
+      l.forEach((p, i) => m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2]))); m.computeBoundingSphere(); sHolo.add(m);
+    }
+    if (s && s.over.size !== n) drawHolo(); // пока грузились модели, штрих вырос
+  });
 }
 const solid = (s: string) => !!mc.READY.get(s)?.full;
-const W_: W = { get: (x, y, z) => world.at(x, y, z), solid, set: (x, y, z, v) => { if (y >= 0) put(K(x, y, z), v); } };
+const W_: W = { get: at, solid, set: (x, y, z, v) => { if (y >= 0) put(K(x, y, z), v); } };
 let rnd = 1; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647; // свой генератор — штрих повторяемый
 // блок из смеси (или в руке); состояние — по умолчанию (бревно стоя и т.п.)
 const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur; return n ? (n.includes(':') ? n : mc.defaultState(n)) : null; };
@@ -147,17 +169,17 @@ function stamp(cx: number, cy: number, cz: number) {
     const y0 = surface(W_, cx, cz, cy + 8, Math.max(0, cy - 16)) + 1, k = b.rot ? Math.floor(rand() * 4) : 0;
     for (const [x, y, z, s] of list) {
       let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx];
-      const at = world.at(cx + rx, y0 + y, cz + rz); if (!at || !solid(at)) W_.set(cx + rx, y0 + y, cz + rz, mc.rotate(s, k));
+      const a = at(cx + rx, y0 + y, cz + rz); if (!a || !solid(a)) W_.set(cx + rx, y0 + y, cz + rz, mc.rotate(s, k));
     }
     return;
   }
   for (const [x, y, z] of shapeCells(b, cx, cy, cz, stroke.seed)) {
     if (y < 0) continue;
-    const cur = world.at(x, y, z);
+    const cur = at(x, y, z);
     if (mode === 'add') { if (!cur || !solid(cur)) { const v = block(); if (v) W_.set(x, y, z, v); } }
     else if (mode === 'erase') { if (cur) W_.set(x, y, z, null); }
     else if (cur && solid(cur)) { // покрасить: только блоки, которые видно (рядом пусто или не сплошное)
-      for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) { const n = world.at(x + dx, y + dy, z + dz); if (!n || !solid(n)) { const v = block(); if (v && v !== cur) W_.set(x, y, z, v); break; } }
+      for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) { const n = at(x + dx, y + dy, z + dz); if (!n || !solid(n)) { const v = block(); if (v && v !== cur) W_.set(x, y, z, v); break; } }
     }
   }
 }
@@ -169,12 +191,12 @@ function pathStamp(px: number, pz: number) { // путь: отпечатки в�
     const top = stroke.tops.get(ck);
     if (b.style === 'river') { // русло: верх — пусто (берег-ступенька), ниже — вода; к берегу мельче; трава над руслом — долой
       if (top < 0) continue;
-      for (let y = top + 1; y <= top + 2; y++) { const a = world.at(x, y, z); if (a && !solid(a)) W_.set(x, y, z, null); }
+      for (let y = top + 1; y <= top + 2; y++) { const a = at(x, y, z); if (a && !solid(a)) W_.set(x, y, z, null); }
       const dep = riverDepth(b, d);
-      for (let i = 0; i < dep && top - i >= 0; i++) { if (i === 0) { if (world.at(x, top, z)) W_.set(x, top, z, null); } else if (world.at(x, top - i, z) !== stroke.water) W_.set(x, top - i, z, stroke.water); }
+      for (let i = 0; i < dep && top - i >= 0; i++) { if (i === 0) { if (at(x, top, z)) W_.set(x, top, z, null); } else if (at(x, top - i, z) !== stroke.water) W_.set(x, top - i, z, stroke.water); }
       continue;
     }
-    for (let y = top + 1; y <= top + b.height; y++) { const a = world.at(x, y, z); if (!a || !solid(a)) { const v = block(); if (v) W_.set(x, y, z, v); } }
+    for (let y = top + 1; y <= top + b.height; y++) { const a = at(x, y, z); if (!a || !solid(a)) { const v = block(); if (v) W_.set(x, y, z, v); } }
   }
 }
 // контур кисти (как в Axiom): шар/куб/цилиндр — каркасом, рельеф и путь — кругом на земле
@@ -195,26 +217,25 @@ export function showBGhost(h) {
 }
 export function brushAt(e) {
   // луч проходит сквозь то, что поставил этот же штрих: кисть идёт по исходной земле, а не лезет по своим блокам в камеру (как в Axiom)
-  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.orig.has(k) && !stroke.orig.get(k); }); showBGhost(h); if (!h) return;
+  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.over.get(k) === null; }); showBGhost(h); if (!h) return;
   stroke.lastE = e;
   const c = h.pos;
   if (b.mode === 'path') { // путь: высоту берём под пальцем, а линия — плавная, через каждые полблока
     stroke.y = c.y; stroke.path ||= path(b);
     for (const [x, z] of stroke.path(h.point.x, h.point.z)) pathStamp(x, z);
-    return dirty();
+    return drawHolo();
   }
   if (stroke.flatY == null) stroke.flatY = c.y; // «выровнять» — к высоте, где начал вести
   const gap = b.mode === 'stamp' ? b.gap : Math.max(1, b.size * .25); // отпечатки внахлёст, без дыр
   if (stroke.last && stroke.last.distanceTo(c) < gap && !stroke.hold) return;
   stroke.hold = false; stroke.last = c.clone();
-  stamp(c.x, c.y, c.z); dirty();
+  stamp(c.x, c.y, c.z); drawHolo();
 }
 export function endStroke() { // одним шагом в историю
   clearInterval(stroke.timer);
-  const o = stroke.orig, list = [...o.keys()].map(k => [k, world.get(k) ?? null]).filter(([k, v]) => v !== o.get(k));
-  stroke = null; controls.enabled = true; bGhost.visible = false;
-  for (const [k, v] of o) v ? world.set(k, v) : world.delete(k);
-  if (list.length) { edit(list); used(st.cur); } else dirty();
+  const list = [...stroke.over].filter(([k, v]) => v !== (world.get(k) ?? null));
+  stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo();
+  if (list.length) { edit(list); used(st.cur); }
 }
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
 export let brushT = null;
@@ -222,7 +243,7 @@ const startStroke = async e => {
   brushT = null; const b = st.brush, mode = st.rep && b.mode === 'add' ? 'paint' : b.mode; // режим «Заменить» + кисть = покрасить
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
   if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
-  stroke = { b, mode, orig: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null };
+  stroke = { b, mode, over: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null };
   rnd = 1 + stroke.seed; controls.enabled = false;
   if (mode === 'stamp') { const s = stroke; s.stamp = await stampBlocks(b.stamp); if (!s.stamp) { toast(t('bNoStamp')); stroke = null; controls.enabled = true; return; } if (stroke !== s) return; }
   // рельеф растёт, пока держишь палец (как в WorldPainter): повтор на месте
