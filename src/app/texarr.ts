@@ -50,7 +50,12 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute float layer; varying float vLayer;')
     .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLayer = layer;');
   s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr; varying float vLayer;')
-    .replace('#include <map_fragment>', 'diffuseColor *= texture(mapArr, vec3(vMapUv, vLayer));');
+    .replace('#include <map_fragment>', `vec4 tc = texture(mapArr, vec3(vMapUv, vLayer));
+#ifdef USE_ALPHATEST
+  vec2 tp = vMapUv * vec2(textureSize(mapArr, 0).xy); // вдали мип-карты усредняют прозрачность — листва тает и мерцает; поднимаем её по уровню мипа
+  tc.a *= 1. + .25 * max(0., .5 * log2(max(dot(dFdx(tp), dFdx(tp)), dot(dFdy(tp), dFdy(tp)))));
+#endif
+  diffuseColor *= tc;`);
 };
 const mats = new Map<string, THREE.Material>();
 export function arrMat(a: Arr, src: THREE.MeshLambertMaterial) {
