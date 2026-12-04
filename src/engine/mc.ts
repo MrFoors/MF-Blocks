@@ -390,14 +390,29 @@ const ctmRules = () => CTM ||= (async () => {
   }
   return out;
 })();
-export type Ctm = { rule: Rule, mats: any[] }; // материал на каждую плитку правила (в куске — свой слой массива текстур, chunks.ts)
+// mats — материал на каждую плитку (в куске — свой слой массива текстур, chunks.ts). big/n — у repeat: вся картинка правила одной
+// текстурой n×n плиток (6×3 → 6×6 повтором): тогда грани по месту берут кусок по координатам и снова склеиваются в полосы
+export type Ctm = { rule: Rule, mats: any[], big?: any, n?: number };
+const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
+function bigTex(ts: any[], w: number, h: number, n: number) { // плитки (ряды картинки сверху вниз) → одна текстура n×n плиток; строки пикселей снизу вверх, как у texture()
+  const s = ts[0].image.width, S = n * s, data = new Uint8Array(S * S * 4);
+  for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
+    const src = ts[(ty % h) * w + (tx % w)].image, row0 = (n - 1 - ty) * s; // верхний ряд плиток — в конце строк
+    for (let y = 0; y < s; y++) data.set(src.data.subarray(y * s * 4, (y + 1) * s * 4), ((row0 + y) * S + tx * s) * 4);
+  }
+  const t = new THREE.DataTexture(data, S, S); t.userData = { alpha: ts[0].userData.alpha, canvas: ts[0].userData.canvas }; return t;
+}
 const ctms = new Map<string, Promise<Ctm | null>>();
 async function ctmFor(tex: string, name: string, props: Record<string, string>, face: string, tint: number, two: boolean): Promise<Ctm | null> {
   const own = OWNER.get('textures/' + tex + '.png');
   const rule = (await ctmRules()).find(r => (!own || r.pack === own) && matches(r, tex, name, props, face)); if (!rule) return null;
   const key = (await ctmRules()).indexOf(rule) + '|' + tex + '|' + tint + two;
-  if (!ctms.has(key)) ctms.set(key, Promise.all(rule.tiles.map(async t => material(await texture(t === '<default>' || t === '<skip>' ? tex : t), tint, two)))
-    .then(mats => ({ rule, mats })).catch(e => { noteErr(e); return null; }));
+  if (!ctms.has(key)) ctms.set(key, (async () => {
+    const ts = await Promise.all(rule.tiles.map(t => texture(t === '<default>' || t === '<skip>' ? tex : t))), mats = ts.map(t => material(t, tint, two));
+    const s = ts[0].image.width, n = rule.w * rule.h / gcd(rule.w, rule.h); // n — наименьшее общее кратное ширины и высоты
+    if (rule.method === 'repeat' && n * s <= 512 && ts.every(t => t.image.width === s)) return { rule, mats, big: material(bigTex(ts, rule.w, rule.h, n), tint, two), n };
+    return { rule, mats };
+  })().catch(e => { noteErr(e); return null; }));
   return ctms.get(key);
 }
 // из случайных вариантов — первый. Если среди них есть «пусто» (block/air с весом) — это случайное украшение ресурспака

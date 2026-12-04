@@ -74,7 +74,11 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
       g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; g.l[g.v + v] = f.layer;
       const px = q.p[v * 3], py = q.p[v * 3 + 1], pz = q.p[v * 3 + 2], dx = ex > 1 && px > 0 ? ex - 1 : 0, dz = ez > 1 && pz > 0 ? ez - 1 : 0;
       g.p[j] = px + x + dx; g.p[j + 1] = (lift && py > .3 ? .5 : py) + y; g.p[j + 2] = pz + z + dz; g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2];
-      g.u[w] = q.u[v * 2] + (dx && q.gx[0] * dx) + (dz && q.gz[0] * dz); g.u[w + 1] = q.u[v * 2 + 1] + (dx && q.gx[1] * dx) + (dz && q.gz[1] * dz);
+      if (q.big) { // CTM repeat одной картинкой: кусок — по месту в мире (как pick() в ctm.ts: верх картинки — север / сверху)
+        const n = q.big, wx = g.p[j] + .5, wy = g.p[j + 1] + .5, wz = g.p[j + 2] + .5, d = q.d;
+        g.u[w] = (d === 'north' ? 1 - wx : d === 'west' ? wz : d === 'east' ? 1 - wz : wx) / n;
+        g.u[w + 1] = d === 'up' ? -wz / n : d === 'down' ? wz / n : wy / n;
+      } else { g.u[w] = q.u[v * 2] + (dx && q.gx[0] * dx) + (dz && q.gz[0] * dz); g.u[w + 1] = q.u[v * 2 + 1] + (dx && q.gx[1] * dx) + (dz && q.gz[1] * dz); }
     }
     g.v += 4;
   };
@@ -108,9 +112,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
       if (O[nb[0]] && O[nb[1]] && O[nb[2]] && O[nb[3]] && O[nb[4]] && O[nb[5]]) continue;
       const lift = t.liquid && nb[2] === id; // вода под водой — до самого верха, без щелей
       for (let qi = 0; qi < t.quads.length; qi++) {
-        const q = t.quads[qi];
+        let q = t.quads[qi];
         if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; }
-        if (q.ctm) { emitCtm(q, x, y, z, lift); continue; } // у каждого блока своя плитка — полосой не склеить
+        if (q.ctm?.big) q = q.bigQ ||= { ...q, mat: q.ctm.big, big: q.ctm.n, ctm: null }; // repeat — тоже полосами: картинка привязана к миру
+        else if (q.ctm) { emitCtm(q, x, y, z, lift); continue; } // random: у каждого блока своя плитка — полосой не склеить
         // одинаковые грани подряд — одной полосой (текстура повторяется): по x, а боковые east/west — по z. Детали те же, треугольников в разы меньше
         const az = !q.gx && q.gz; if (!q.gx && !az) { emit(q, x, y, z, lift, 1, 1); continue; }
         const key = (((id * 64 + qi) * 2 + (lift ? 1 : 0)) * 65) + (az ? lx + 1 : 0), r = runs.get(key), at = az ? lz : lx; // по z — своя полоса на каждый столбец x

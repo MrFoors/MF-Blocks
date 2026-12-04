@@ -17,7 +17,7 @@ function make(size: number, cap: number, data: Uint8Array) {
 export function layerOf(t: THREE.Texture): [Arr, number] {
   const img = (t as any).image as { data: Uint8Array, width: number, height: number }, size = img.width;
   let a = arrs.get(size);
-  if (!a) { const cap = size <= 32 ? 1024 : 256, data = new Uint8Array(size * size * 4 * cap); a = { size, n: 0, cap, data, tex: make(size, cap, data), uni: null, layers: new Map(), todo: [] }; a.uni = { value: a.tex }; arrs.set(size, a); } // с запасом: расширение — полная перезаливка
+  if (!a) { const cap = Math.max(8, Math.min(1024, (4 << 20) / (size * size * 4) | 0)), data = new Uint8Array(size * size * 4 * cap); a = { size, n: 0, cap, data, tex: make(size, cap, data), uni: null, layers: new Map(), todo: [] }; a.uni = { value: a.tex }; arrs.set(size, a); } // с запасом: расширение — полная перезаливка
   let l = a.layers.get(t); if (l !== undefined) return [a, l];
   if (a.n === a.cap) { // места нет — вдвое больше (раз за всю загрузку обычно 3–5 раз)
     const cap = a.cap * 2, data = new Uint8Array(size * size * 4 * cap); data.set(a.data);
