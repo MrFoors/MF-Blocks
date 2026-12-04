@@ -125,7 +125,7 @@ export function ui() {
   { const all = st.cutY === Infinity, f = all || !maxY ? 1 : Math.min(1, st.cutY / maxY), v = all ? t('all') : String(st.cutY);
     $('cutB').title = t('cut') + ': ' + v; $('cutB').classList.toggle('on', !all); $('cutV').textContent = v; $('cutW').setAttribute('aria-valuenow', v);
     $('cutF').style.height = f * 100 + '%'; }
-  for (const [id, k] of [['newB', 'new'], ['saveB', 'save'], ['projB', 'projs'], ['impB', 'imp'], ['expB', 'exp'], ['setB', 'set']]) $(id).lastElementChild.textContent = t(k); // меню: иконка + подпись
+  for (const [id, k] of [['newB', 'new'], ['saveB', 'save'], ['projB', 'projs'], ['impB', 'imp'], ['expB', 'exp'], ['setB', 'set']]) { $(id).title = t(k); $(id).setAttribute('aria-label', t(k)); } // меню — только иконки, название — подсказкой
   $('genGo').textContent = t('genGo'); $('genHint').textContent = t('genTap'); $('genReadyT').textContent = t('genReady'); $('walkB').title = t('walk'); $('title').textContent = proj?.name || 'MF-Blocks'; 
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? st.hist : st.fut).length ? '1' : '.4';
   document.documentElement.lang = st.lang;

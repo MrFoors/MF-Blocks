@@ -92,8 +92,8 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerup', e => { clearTimeout(holdT); holdT = null; if (rad && e.isPrimary) closeRadial(true); });
 canvas.addEventListener('pointercancel', () => { clearTimeout(holdT); if (rad) closeRadial(false); });
 canvas.addEventListener('pointerdown', () => { menu.hidden = true; $('cutW').hidden = true; closeTools(); });
-$('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; };
-menu.onclick = e => { if (e.target === menu || (e.target as HTMLElement).closest('#menuX')) menu.hidden = true; }; // тап мимо панели или ✕ — закрыть
+$('menuB').onclick = () => { menu.hidden = !menu.hidden; $('cutW').hidden = true; $('menuP').style.top = document.querySelector('header').getBoundingClientRect().bottom + 8 + 'px'; }; // полоска — сразу под шапкой
+menu.onclick = e => { if (e.target === menu) menu.hidden = true; }; // тап мимо полоски — закрыть
 $('undo').onclick = undo; $('redo').onclick = redo;
 // слои: тянешь ручку в колбе (или тапаешь по колбе) — верх = все слои, ниже — срезано сверху; стрелки ↑↓ — по одному
 const cutW = $('cutW'), setCut = (v: number) => { const n = v >= maxY ? Infinity : Math.max(0, v); if (n !== st.cutY) { st.cutY = n; dirtyAll(); ui(); } };
