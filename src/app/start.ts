@@ -4,7 +4,7 @@ import { st, store } from './state.ts';
 import { $, t, version } from './text.ts';
 import { world } from './edit.ts';
 import { rebuild } from './chunks.ts';
-import { loadWorld } from './save.ts';
+import { loadCam, loadWorld } from './save.ts';
 import { icon } from './icons.ts';
 import { G, makeDark, sizeHud } from '../ui/hotbar.ts';
 import { oriStartup } from '../ui/orientation.ts';
@@ -21,7 +21,7 @@ export async function start() {
   let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + '] ' + mc.diagText(); $('retry').hidden = false; }, 60000);
   try { await mc.load(version, st.lang); }
   catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
-  stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); }
+  stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); } loadCam();
   stage = 'icons';
   st.hotbar = st.hotbar.map(n => n && mc.BLOCKS[n] ? n : ''); st.cur = st.hotbar[st.slot];
   // ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса;
