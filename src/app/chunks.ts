@@ -44,9 +44,9 @@ export function rebuild() {
   }
   if (st.allDirty) { for (const c of world.chunks.keys()) pending.add(c); for (const c of chunkMeshes.keys()) pending.add(c); st.allDirty = false; }
   for (const c of world.touched) pending.add(c); world.touched.clear();
-  const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), t0 = performance.now();
+  const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), Lv = Uint8Array.from(world.pal, s => /_leaves\b/.test(s) ? 1 : 0), t0 = performance.now();
   st.rebuilt = true;
-  for (const c of pending) { pending.delete(c); const t1 = performance.now(); buildChunk(c, T, O, C); took('сборка', t1); if (performance.now() - t0 > budget) break; }
+  for (const c of pending) { pending.delete(c); const t1 = performance.now(); buildChunk(c, T, O, C, Lv); took('сборка', t1); if (performance.now() - t0 > budget) break; }
   if (pending.size) return dirty();
   const t2 = performance.now(); tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();
@@ -60,7 +60,7 @@ export function rebuild() {
 }
 // сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
-export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
+export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv?: Uint8Array) {
   drop(k);
   const c = world.chunks.get(k); if (!c || far(k, 48)) return; // за дальностью — не собираем: соберётся, когда подлетишь
   // группа — материал массива текстур (класс прозрачности); у вершины — слой текстуры (l) и тон (c)
@@ -111,9 +111,13 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
       nb[4] = a4 < 0 ? world.idAt(x, y, z + 1) : a4; nb[5] = a5 < 0 ? world.idAt(x, y, z - 1) : a5;
       if (O[nb[0]] && O[nb[1]] && O[nb[2]] && O[nb[3]] && O[nb[4]] && O[nb[5]]) continue;
       const lift = t.liquid && nb[2] === id; // вода под водой — до самого верха, без щелей
+      // украшения внутри модели (пышная листва ресурспака — плоскости наискосок): у блока, со всех сторон закрытого такими же
+      // или сплошными, их не видно — не рисуем (в кроне — тысячи); «Пышная листва: выкл» — у листвы не рисуем вовсе
+      let inner = true; for (let d = 0; d < 6; d++) if (!(O[nb[d]] || nb[d] === id)) { inner = false; break; }
+      const noDeco = inner || (Lv?.[id] && gfx.leaves === 'fast');
       for (let qi = 0; qi < t.quads.length; qi++) {
         let q = t.quads[qi];
-        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; }
+        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; } else if (noDeco) continue;
         if (q.ctm?.big) q = q.bigQ ||= { ...q, mat: q.ctm.big, big: q.ctm.n, ctm: null }; // repeat — тоже полосами: картинка привязана к миру
         else if (q.ctm) { emitCtm(q, x, y, z, lift); continue; } // random: у каждого блока своя плитка — полосой не склеить
         // одинаковые грани подряд — одной полосой (текстура повторяется): по x, а боковые east/west — по z. Детали те же, треугольников в разы меньше
