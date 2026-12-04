@@ -16,3 +16,8 @@ jobs:
       - run: gradle build --no-daemon
       - uses: actions/upload-artifact@v4
         with: { name: MF-TabDump, path: 'tools/MF-TabDump/build/libs/*.jar' }
+      - name: API hints
+        if: failure()
+        run: |
+          J=$(find ~/.gradle .gradle -name '*.jar' -path '*minecraft*' 2>/dev/null | grep -iE 'client|merged|common' | head -5); echo "$J"
+          for j in $J; do for c in net.minecraft.client.gui.Gui net.minecraft.client.player.LocalPlayer net.minecraft.client.Minecraft; do javap -cp $j $c 2>/dev/null | grep -iE 'chat|message|hud' ; done; done
