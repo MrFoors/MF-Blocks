@@ -232,7 +232,7 @@ body.walking header,body.walking footer,body.walking #act,body.walking #hint,bod
 html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!important;transition:none!important}
 @media (min-width:900px) and (pointer:fine){#bp{bottom:calc(var(--fh) + 8px)}} /* ПК: кнопки действий — в шапке, панель ниже */
 /* полный вид листается внутри; при сворачивании/раскрытии высота меняется, лишнее обрезается — шапка «втягивает» всё в полосу */
-.bpScroll{flex:1;min-height:0;max-height:min(50vh,calc(100vh - var(--fh) - 150px));overflow:auto;overscroll-behavior:contain;padding:0 10px 12px;border-radius:22px}
+.bpScroll{flex:1;min-height:0;max-height:min(50vh,calc(100vh - var(--fh) - 150px));overflow:auto;overscroll-behavior:contain;padding:0 10px 12px;border-radius:22px;scrollbar-width:none}.bpScroll::-webkit-scrollbar{display:none} /* без серой полосы прокрутки */
 #bp.shrink{overflow:hidden}#bp.shrink .bpScroll{max-height:none;overflow:hidden}
 /* мини-полоса: кисть, режим, числа — тонкая, числа через черту */
 #bp.mini{height:54px;border-radius:18px}#bp .bpGrab{touch-action:none}
