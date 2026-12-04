@@ -49,7 +49,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #invBox img{position:absolute;pointer-events:none}
 .bgw{position:absolute;left:0;top:0;width:195px;height:136px;overflow:hidden}.bgw img{left:0;top:0;width:256px;height:256px}
 .tab{position:absolute;width:26px;height:32px}.tab .t{left:0;top:0;width:26px;height:32px}.tab .i{left:5px;top:9px;width:16px;height:16px}
-.sl{position:absolute;width:16px;height:16px}.sl img{left:0;top:0;width:16px;height:16px}
+.sl{position:absolute;width:16px;height:16px}.sl img{left:0;top:0;width:16px;height:16px}.sl img:not([src]),.sl img[src=""]{visibility:hidden} /* пустой слот — пусто, а не значок «нет картинки» */
 #gclip{position:absolute;left:8px;top:17px;width:162px;height:90px;overflow:hidden}#gin{position:absolute;inset:0;animation:fin .15s ease-out}@keyframes fin{from{opacity:0}}
 #gin .sl{width:18px;height:18px;background:var(--slot) -8px -17px/256px 256px;image-rendering:pixelated}#gin .sl img{left:1px;top:1px}
 .sl.hl{background:#ffffff70}
