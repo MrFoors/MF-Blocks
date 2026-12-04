@@ -103,7 +103,9 @@ export const TABS = [
 ];
 // порядок внутри вкладки: по материалу, а у материала — бревно, доски, ступеньки, плита, стена…
 const SHAPES = ['log','stem','bamboo_block','wood','hyphae','stripped_log','stripped_stem','stripped_wood','stripped_hyphae','planks','mosaic','','block','stairs','slab','wall','fence','fence_gate','door','trapdoor','pressure_plate','button','sign','hanging_sign','shelf','leaves','sapling'];
+const PLAIN = { terracotta: 'terracotta', glass: 'stained_glass', tinted_glass: 'stained_glass', glass_pane: 'stained_glass_pane', shulker_box: 'shulker_box', candle: 'candle' }; // бесцветный — перед цветными своего вида, как в игре
 function sortKey(n) {
+  if (PLAIN[n]) return ['~' + String(KINDS.indexOf(PLAIN[n])).padStart(2, '0'), n === 'glass' ? -2 : -1];
   const c = colorRe.exec(n);
   if (c) return ['~' + String(KINDS.indexOf(c[2])).padStart(2, '0'), COLORS.indexOf(c[1])];
   const st = n.startsWith('stripped_'), m = n.replace(/^stripped_/, '');
@@ -213,7 +215,10 @@ function material(t, tint) {
   }));
   return mats.get(k);
 }
+// цвета красителей игры (DyeColor) — для полотна флага
+const DYE = { white: 0xf9fffe, orange: 0xf9801d, magenta: 0xc74ebd, light_blue: 0x3ab3da, yellow: 0xfed83d, lime: 0x80c71f, pink: 0xf38baa, gray: 0x474f52, light_gray: 0x9d9d97, cyan: 0x169c9c, purple: 0x8932b8, blue: 0x3c44aa, brown: 0x835432, green: 0x5e7c16, red: 0xb02e26, black: 0x1d1d21 };
 function tint(n) {
+  const dye = /^(\w+?)_(wall_)?banner$/.exec(n); if (dye && DYE[dye[1]]) return DYE[dye[1]];
   if (/water|bubble_column/.test(n)) return 0x3f76e4;
   if (n === 'spruce_leaves') return 0x619961;
   if (n === 'birch_leaves') return 0x80a755;
@@ -272,6 +277,14 @@ const CHEST = (n, type) => {
   if (type === 'right') return { textures: { all: t }, elements: [ebox([0, 0, 1], [15, 10, 15], 0, 19, 15, 10, 14), ebox([0, 9, 1], [15, 14, 15], 0, 0, 15, 5, 14), ebox([0, 7, 0], [1, 11, 1], 0, 0, 1, 4, 1)] };
   return { textures: { all: t }, elements: [ebox([1, 0, 1], [15, 10, 15], 0, 19, 14, 10, 14), ebox([1, 9, 1], [15, 14, 15], 0, 0, 14, 5, 14), ebox([7, 7, 0], [9, 11, 1], 0, 0, 2, 4, 1)] };
 };
+// флаги — тоже сущности (BannerRenderer, 64×64, масштаб 2/3): древко 2×42×2, перекладина 20×2×2, полотно 20×40×1 — цвет красителем
+const BANNER = (wall: boolean) => {
+  const flag = wall ? ebox([1.33, -12, 14], [14.67, 14.67, 14.67], 0, 0, 20, 40, 1) : ebox([1.33, 0, 6.33], [14.67, 26.67, 7], 0, 0, 20, 40, 1);
+  for (const f of Object.values(flag.faces)) (f as any).tintindex = 0;
+  const wood = wall ? [ebox([1.33, 14.67, 14.67], [14.67, 16, 16], 0, 42, 20, 2, 2)]
+    : [ebox([7.33, 0, 7.33], [8.67, 28, 8.67], 44, 0, 2, 42, 2), ebox([1.33, 26.67, 7.33], [14.67, 28, 8.67], 0, 42, 20, 2, 2)];
+  return [{ textures: { all: 'entity/banner/banner_base' }, elements: wood }, { textures: { all: 'entity/banner/base' }, elements: [flag] }];
+};
 const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };
 // сундук рядом с одиночным сундуком так же повёрнутым — соединяются; без пары — снова одиночный
 export function chestPair(state, nb) { // nb: dir -> состояние соседа
@@ -300,6 +313,7 @@ async function build(applies, name) {
       m = fake(p, [1, 0, 1], [15, 14, 15]);
     }
     const rot = new THREE.Matrix4().makeRotationY(-(a.y || 0) * D).multiply(new THREE.Matrix4().makeRotationX(-(a.x || 0) * D));
+    if (a.t) rot.premultiply(new THREE.Matrix4().makeTranslation(a.t[0], a.t[1], a.t[2])); // сдвиг части составной модели предмета (кровать — две половины), в блоках
     for (const e of m.elements) {
       const b = [...e.from, ...e.to];
       if (b[0] <= 0 && b[1] <= 0 && b[2] <= 0 && b[3] >= 16 && b[4] >= 16 && b[5] >= 16) full = true;
@@ -365,6 +379,7 @@ export function template(state) {
     const { name, props } = parse(state);
     let applies = [];
     if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name, props.type), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
+    else if (/_banner$/.test(name)) { const wall = name.includes('_wall_'), y = wall ? { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 : (+props.rotation || 0) * 22.5 + 180; applies = BANNER(wall).map(f => ({ fake: f, y })); }
     else if (name === 'water' || name === 'lava') applies = [{ fake: fake(`block/${name}_still`, [0, 0, 0], [16, 14, 16], name === 'water' ? 0 : undefined) }];
     else {
       const bs = await json(BASE + 'blockstates/' + name + '.json').catch(() => null);
@@ -387,6 +402,8 @@ export const defaultState = n => str(n, BLOCKS[n]?.def || {});
 export async function iconSource(name) {
   try {
     const it = await json(BASE + 'items/' + name + '.json');
+    if (it.model?.type === 'minecraft:composite' && it.model.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье
+      return { tpl: await build(it.model.models.map(m => ({ model: m.model, t: m.transformation?.translation })), name) };
     if (it.model?.type === 'minecraft:model') {
       const m = await model(it.model.model);
       const l0 = resolve(m.textures, '#layer0');
@@ -394,7 +411,7 @@ export async function iconSource(name) {
       if (m.elements) return { tpl: await build([{ model: it.model.model }], name) };
     }
   } catch {}
-  return { tpl: await template(defaultState(name)) };
+  return { tpl: await template(/_banner$/.test(name) ? str(name, { rotation: '6' }) : defaultState(name)) }; // флаг — лицом к зрителю, как в инвентаре
 }
 
 // ─── УСТАНОВКА КАК В ИГРЕ ────────────────────────────────────────────────
