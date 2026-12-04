@@ -15,8 +15,8 @@ export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixel
 export const MAXR = Math.min(devicePixelRatio, 3); export let pr = MAXR, prGood = 0, prBad = 0;
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
-export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean };
-export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
+export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean };
+export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
@@ -75,6 +75,7 @@ export function applyGfx() {
   renderer.setPixelRatio(pr); resize();
   scene.fog = gfx.dist ? new THREE.Fog(scene.background as THREE.Color, gfx.dist * .6, gfx.dist) : null; // край дальности — в дымку, а не обрывом
   $('fps').hidden = !gfx.fps; applyShadows();
+  document.documentElement.classList.toggle('noanim', !gfx.anim); // анимации интерфейса выключены
 }
 export const genEl = $('gen');
 export const fpsEl = $('fps'); export let fpsN = 0, fpsT = performance.now();
