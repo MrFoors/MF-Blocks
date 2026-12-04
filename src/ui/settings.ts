@@ -134,7 +134,7 @@ function fullHTML(enter: boolean) {
 }
 function miniHTML() {
   const b = st.brush;
-  return `<button class="bpGrab" data-bk="expand" aria-label="expand"></button><div class="bpMini"><button class="bpIco" data-bk="expand" aria-label="expand">${I(iconOf(b))}</button>
+  return `<button class="bpGrab" data-bk="kexpand" aria-label="expand"></button><div class="bpMini"><button class="bpIco" data-bk="expand" aria-label="expand">${I(iconOf(b))}</button>
     <div class="bpNm"><b>${esc(brushName(b))}</b><span>${esc(modeName(b))}</span></div>
     <div class="bpVals">${ranges(b).map(([k, l]) => `<button class="bpV" data-v="${k}"><small>${esc(t(l))}</small><b data-out="${k}">${show(k, b[k] as number)}</b></button>`).join('')}</div></div>
     <div class="bpSl" hidden></div>`;
@@ -188,7 +188,7 @@ bp.onclick = e => {
   if (el.classList.contains('bpV')) return chip(el);
   const k = el.dataset.bk, b = st.brush;
   if (k === 'collapse') return collapse();
-  if (k === 'expand') return expand();
+  if (k === 'expand' || (k === 'kexpand' && !e.detail)) return expand(); // полоску мини раскрывают жестом вверх; тап — ничего, Enter с клавиатуры — раскрыть
   if (k === 'pick') { st.brush = { ...[...BRUSHES, ...myBrushes][+el.dataset.i] }; st.brush.mix = [...st.brush.mix]; pop = `[data-bk="pick"][data-i="${el.dataset.i}"]`; }
   if (k === 'set') { const v = el.getAttribute('data-v'); (b as any)[el.dataset.k] = v === 'true' ? true : v === 'false' ? false : v; pop = `[data-k="${el.dataset.k}"][data-v="${v}"]`; }
   if (k === 'stamp') b.stamp = el.dataset.id;
@@ -245,28 +245,31 @@ function kbMove() { if (!bp.classList.contains('kb')) return; const kb = vv ? in
 addEventListener('pointerdown', e => { if (slK && !bp.contains(e.target as Node)) closeSl(); }, true);
 
 // ─── жесты: полный тянешь за шапку вниз — он «втягивается» сверху в мини-полосу; мини тянешь за полоску вверх — раскрывается
-let drag: { id: number, y0: number, t0: number, h0: number, to: number, dy: number, grab: boolean, up: boolean } | null = null, noClick = 0;
+let drag: { id: number, y0: number, t0: number, h0: number, to: number, dy: number, grab: boolean, up: boolean, wait: boolean } | null = null, noClick = 0;
 bp.addEventListener('pointerdown', e => {
   const tg = e.target as HTMLElement, b = tg.closest('button');
   if (anim || editK) return;
   // полный — тянешь за шапку; мини — только за полоску сверху
   if (full ? !tg.closest('.bpHead') || (b && !b.classList.contains('bpGrab')) : !b?.classList.contains('bpGrab')) return;
   e.preventDefault(); bp.setPointerCapture(e.pointerId); // захват до перерисовки: полоска из мини сейчас пропадёт, а палец должен остаться «на панели»
-  const h0 = bp.offsetHeight; let to = MINI_H;
-  if (!full) { closeSl(); full = true; render(false); to = fullHeight(); bp.style.height = h0 + 'px'; }
-  drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), h0, to, dy: 0, grab: !!b, up: h0 < to };
-  bp.style.height = h0 + 'px'; bp.classList.add('shrink');
+  const h0 = bp.offsetHeight;
+  // мини: полный вид подставляем, только когда палец реально пошёл вверх — просто нажал полоску, ничего не мигает
+  drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), h0, to: MINI_H, dy: 0, grab: !!b, up: !full, wait: !full };
+  if (full) { bp.style.height = h0 + 'px'; bp.classList.add('shrink'); }
 });
 bp.addEventListener('pointermove', e => {
   if (drag?.id !== e.pointerId) return;
-  drag.dy = e.clientY - drag.y0; const { h0, to, up } = drag;
+  drag.dy = e.clientY - drag.y0;
+  if (drag.wait) { if (drag.dy > -6) return; drag.wait = false; closeSl(); full = true; render(false); drag.to = fullHeight(); bp.style.height = drag.h0 + 'px'; bp.classList.add('shrink'); }
+  const { h0, to, up } = drag;
   bp.style.height = (up ? Math.min(to, Math.max(h0, h0 - drag.dy)) : Math.max(MINI_H, Math.min(h0, h0 - drag.dy))) + 'px';
 });
 const endDrag = (e: PointerEvent) => {
-  if (drag?.id !== e.pointerId) return; const { dy, t0, h0, to, grab, up } = drag; drag = null; bp.classList.remove('shrink');
+  if (drag?.id !== e.pointerId) return; const { dy, t0, h0, to, grab, up, wait } = drag; drag = null; bp.classList.remove('shrink');
+  if (wait) { if (Math.abs(dy) > 4) noClick = Date.now() + 300; return; } // так и не потянул вверх — мини остаётся как была
   const moved = Math.abs(dy) > 4, v = -dy / Math.max(1, performance.now() - t0); if (moved) noClick = Date.now() + 300;
   if (up) { // из мини: потянул вверх (или тапнул полоску) — раскрыть; мало — обратно в мини
-    if ((grab && !moved) || -dy > 50 || v > .5) morph(to, () => bp.style.height = '');
+    if (-dy > 50 || v > .5) morph(to, () => bp.style.height = '');
     else { bp.classList.add('shrink'); morph(MINI_H, () => { full = false; bp.classList.remove('shrink'); render(); bp.style.height = ''; }); }
     return;
   }
