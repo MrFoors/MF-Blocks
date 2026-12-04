@@ -2,19 +2,31 @@ import './tools.ts'; // сначала выполняется предыдущи
 import * as mc from '../engine/mc.ts';
 import { st } from '../app/state.ts';
 import { $ } from '../app/text.ts';
+import { decodePNG } from '../engine/png.ts';
 import { LAND } from '../app/scene.ts';
 import { icon } from '../app/icons.ts';
 import { lastBuild, setTool, ui } from './tools.ts';
 import { inv, openInv } from './inventory.ts';
 
 // ─── ХОТБАР НА ЭКРАНЕ (текстуры игры) ────────────────────────────────────
-// тёмный интерфейс: текстуры из Default Dark Mode (nebulr, CC BY-NC-SA 4.0) лежат в public/ddm, остальное — из игры
-export const DARK = new Set(['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]);
- document.documentElement.classList.toggle('light', !st.dark);
-export const G = p => st.dark && DARK.has(p) ? './ddm/' + p + '.png' : mc.texUrl('gui/' + p);
+// тёмный интерфейс — свой: те же текстуры игры, перекрашенные прямо в браузере (в репозитории чужих картинок нет)
+export const DARK = new Set(['sprites/hud/hotbar', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]);
+document.documentElement.classList.toggle('light', !st.dark);
+const darkUrl = new Map<string, string>();
+export const darkTone = (v: number) => Math.round(22 + v * .24); // светло-серое окно игры → тёмно-серое, объём (свет/тень) сохраняется
+export function makeDark() { // один раз при загрузке; не вышло — тёмная тема берёт обычные текстуры
+  return Promise.all([...DARK].map(async p => {
+    const r = await mc.cfetch(mc.texUrl('gui/' + p)); if (!r.ok) return;
+    const im = await decodePNG(await r.arrayBuffer()), d = new Uint8ClampedArray(im.data.subarray(0, im.w * im.h * 4));
+    for (let i = 0; i < d.length; i += 4) { d[i] = darkTone(d[i]); d[i + 1] = darkTone(d[i + 1]); d[i + 2] = darkTone(d[i + 2]); }
+    const c = document.createElement('canvas'); c.width = im.w; c.height = im.h; c.getContext('2d').putImageData(new ImageData(d, im.w, im.h), 0, 0);
+    darkUrl.set(p, c.toDataURL());
+  }).map(x => x.catch(mc.noteErr)));
+}
+export const G = p => (st.dark && darkUrl.get(p)) || mc.texUrl('gui/' + p);
 export let hudKey = '';
 export function hud() {
-  const k = st.hotbar.join() + st.slot; if (k === hudKey) return; hudKey = k;
+  const k = st.hotbar.join() + st.slot + st.dark; if (k === hudKey) return; hudKey = k;
   $('hud').innerHTML = `<img class="bg px" src="${G('sprites/hud/hotbar')}" alt=""><img class="sel px" style="left:${20 * st.slot - 1}px" src="${G('sprites/hud/hotbar_selection')}" alt="">` +
     st.hotbar.map((n, i) => `<img class="it" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('');
   st.hotbar.forEach((n, i) => n && icon(n).then(u => { const im = $('hud').querySelector<HTMLImageElement>(`[data-i="${i}"]`); if (im && st.hotbar[i] === n) im.src = u; }));

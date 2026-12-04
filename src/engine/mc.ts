@@ -25,7 +25,7 @@ let cbox: Cache | null = null;
 // счётчики для экрана загрузки: если встанет — видно, на чём (сеть, разбор PNG, текстуры) и первые ошибки
 export const diag = { net: 0, netOk: 0, png: 0, pngOk: 0, tex: 0, texOk: 0, errs: [] as string[] };
 export const diagText = () => `net ${diag.netOk}/${diag.net} png ${diag.pngOk}/${diag.png} tex ${diag.texOk}/${diag.tex}` + (diag.errs.length ? ' | ' + diag.errs.join(' | ') : '');
-async function cfetch(u) {
+export async function cfetch(u) {
   const own = PACK && u.startsWith(BASE) && PACK.get(u.slice(BASE.length)); if (own) return new Response(await own()); // файл из ресурспака игрока — поверх ванильного
   if (cbox) { // зависло — дальше без хранилища, не ждём на каждом файле; тело читаем тоже с ожиданием не дольше 3 с
     const hit = await timed(cbox.match(u), 3000, () => { cbox = null; }), b = hit && await timed(hit.arrayBuffer(), 3000, () => { cbox = null; });
