@@ -33,7 +33,13 @@ export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
       if (!tp || tp.cube) { const point = o.clone().addScaledVector(d, t); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: f, point, dist: t }; }
       let best = null; probe.position.set(x, y, z); probe.updateMatrixWorld();
       for (const p of tp.parts) { probe.geometry = p.geo; probe.material = p.mat; const h = ray.intersectObject(probe, false)[0]; if (h && (!best || h.distance < best.distance)) best = h; }
-      if (best) { const n = best.face.normal; return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf([n.x, n.y, n.z])], point: best.point, dist: best.distance }; }
+      if (best) { // сторона — по рамке модели, как в игре: у цепи и крестиков грани наискосок, по ним сторона выходила вбок
+        const bb = tp.bb ||= tp.parts.reduce((b: THREE.Box3, p) => { p.geo.boundingBox || p.geo.computeBoundingBox(); return b.union(p.geo.boundingBox); }, new THREE.Box3());
+        const box = bb.clone().translate(probe.position), q = ray.ray.intersectBox(box, new THREE.Vector3());
+        let n = best.face.normal.toArray();
+        if (q) { const lo = box.min.toArray(), hi = box.max.toArray(), qa = q.toArray(); let m = Infinity;
+          for (let i = 0; i < 3; i++) for (const [v, s] of [[lo[i], -1], [hi[i], 1]]) { const dd = Math.abs(qa[i] - v); if (dd < m) { m = dd; n = [0, 0, 0]; n[i] = s; } } }
+        return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf(n)], point: q || best.point, dist: best.distance }; }
     }
     const a = tm[0] < tm[1] ? (tm[0] < tm[2] ? 0 : 2) : (tm[1] < tm[2] ? 1 : 2);
     t = tm[a]; tm[a] += dt[a]; if (a === 0) x += s[0]; else if (a === 1) y += s[1]; else z += s[2];
