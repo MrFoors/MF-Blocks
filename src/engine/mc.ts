@@ -167,10 +167,10 @@ export function texture(path) {
   }));
 }
 const mats = new Map();
-function material(t, tint) {
-  const k = t.uuid + tint;
+function material(t, tint, two = true) { // two: полупрозрачное и тонкое (растения) — с двух сторон; у кубов (цветное стекло) задние грани не видны, как в игре
+  const k = t.uuid + tint + two;
   if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({
-    map: t, color: tint, side: t.userData.alpha === 2 ? THREE.DoubleSide : THREE.FrontSide, // у травы и цветов в модели две грани спина к спине: с двусторонними они спорили за одну глубину и мерцали вблизи
+    map: t, color: tint, side: t.userData.alpha === 2 && two ? THREE.DoubleSide : THREE.FrontSide, // у травы и цветов в модели две грани спина к спине: с двусторонними они спорили за одну глубину и мерцали вблизи
     transparent: t.userData.alpha === 2, depthWrite: t.userData.alpha !== 2, alphaTest: t.userData.alpha === 1 ? .5 : 0,
     polygonOffset: t.userData.alpha === 1, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // накладка (трава сбоку) лежит прямо на грани — без сдвига они мерцают, споря за глубину
   }));
@@ -289,7 +289,7 @@ async function build(applies, name) {
         if (!FACE[dir]) continue;
         const f = e.faces[dir], tp = resolve(m.textures, f.texture);
         if (!tp) continue;
-        const mt = material(await texture(tp), f.tintindex != null ? tint(name) : 0xffffff);
+        const mt = material(await texture(tp), f.tintindex != null ? tint(name) : 0xffffff, liquid || !!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99); // вода — видна и снизу
         let g = by.get(mt); if (!g) by.set(mt, g = { p: [], n: [], u: [], i: [] });
         const uv = f.uv || UV[dir](b), k = ((f.rotation || 0) / 90) | 0;
         const cs = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
