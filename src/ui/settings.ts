@@ -9,6 +9,7 @@ import { icon } from '../app/icons.ts';
 import { PRESETS as BRUSHES, fixBrush, type Brush } from '../engine/brush.ts';
 import { dGet, dPut, readSchem } from './projects.ts';
 import { showTpl } from '../modes/templates.ts';
+import { conflicts } from '../engine/packs.ts';
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
 // тема и графика: каждый подстраивает под своё устройство (слабый телефон — быстрее, ПК — качество)
@@ -26,19 +27,48 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'pack']], ['gUi', ['fps', 'anim']]];
+const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco']], ['pkTitle', ['pack']], ['gUi', ['fps', 'anim']]];
 const HINT = { dist: 'sDistH', ver: 'sVerH' };
 const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ori' ? ori : key === 'ver' ? version : gfx[key];
 function rowHTML(key: string) {
   if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
     return `<div class="row"><span>${esc(t('sPreset'))}</span><div class="seg">${Object.keys(PRESETS).map(k => `<button data-pre="${k}"${k === pre ? ' class="on"' : ''}>${esc(t(k))}</button>`).join('')}</div></div>`; }
-  if (key === 'pack') return `<div class="row"><span>${esc(t('sPack'))}</span><div class="seg"><button data-pk="off"${mc.packName ? '' : ' class="on"'}>${esc(t('packOff'))}</button><button data-pk="load"${mc.packName ? ' class="on"' : ''}>${esc(mc.packName || t('packLoad'))}</button></div><small>${esc(t('packH'))}</small></div>`;
+  if (key === 'pack') return `<div class="row"><button class="pkOpen" data-pk="open"><span>${esc(mc.packName || t('packOff'))}</span><b>›</b></button><small>${esc(t('packH'))}</small></div>`;
   if (key === 'ori' && DESK.matches) return ''; // на ПК экран не поворачивают
   const r = ROWS.findIndex(x => x[1] === key), [name, , opts] = ROWS[r];
   return `<div class="row"><span>${esc(t(name))}</span><div class="seg">${opts.map(([v, l], i) =>
     `<button data-r="${r}" data-i="${i}"${cur(key) === v ? ' class="on"' : ''}>${esc(T[st.lang][l] ?? l)}</button>`).join('')}</div>${HINT[key] ? `<small>${esc(t(HINT[key]))}</small>` : ''}</div>`;
 }
+// ─── РЕСУРСПАКИ ──────────────────────────────────────────────────────────
+// как в игре: список паков (вкл/выкл, ↑↓ — порядок, верхний главный, ✕ — удалить) и «Конфликты» — спорные текстуры,
+// у каждой выбираешь пак. Меняется сразу в списке, в мире — после «Применить» (страница перезапускается)
+let view: 'set' | 'packs' | 'conf' = 'set', pkDirty = false, urls: string[] = [];
+const head = (title: string) => `<div class="ph"><button data-back aria-label="${esc(t('back'))}">‹</button><b>${esc(title)}</b><button data-x aria-label="close">✕</button></div>`;
+const applyBtn = () => pkDirty ? `<button class="pkApply" data-pk="apply">${esc(t('pkApply'))}</button>` : '';
+function packsHTML() {
+  const l = mc.packList(), nc = conflicts(mc.loadedPacks()).length;
+  return head(t('pkTitle')) + `<section class="sg"><small>${esc(t('pkHint'))}</small>` +
+    (l.length ? l.map((p, i) => `<div class="pkRow${p.on ? '' : ' off'}"><button class="pkOn${p.on ? ' on' : ''}" data-pk="on" data-i="${i}" aria-label="on">${p.on ? '✓' : ''}</button><span>${esc(p.name)}</span>` +
+      `<button data-pk="up" data-i="${i}"${i ? '' : ' disabled'} aria-label="up">↑</button><button data-pk="down" data-i="${i}"${i < l.length - 1 ? '' : ' disabled'} aria-label="down">↓</button><button class="del" data-pk="del" data-i="${i}" aria-label="delete">✕</button></div>`).join('')
+      : `<small>${esc(t('pkNone'))}</small>`) +
+    `<button data-pk="load">${esc(t('pkAdd'))}</button>` + (nc ? `<button data-pk="conf">${esc(t('pkConf'))} — ${nc}</button>` : '') + applyBtn() + `</section>`;
+}
+function confHTML() {
+  for (const u of urls) URL.revokeObjectURL(u); urls = [];
+  const ps = mc.loadedPacks(), picks = mc.packPicks(), cs = conflicts(ps);
+  return head(t('pkConf')) + `<section class="sg"><small>${esc(t('pkConfH'))}</small><div class="seg">${ps.map(p => `<button data-pk="all" data-id="${esc(p.id)}">${esc(t('pkAll').replace('%', p.name))}</button>`).join('')}</div>${applyBtn()}</section>` +
+    (cs.length ? `<section class="sg">${cs.map(([path, ids]) => { const win = picks[path] && ids.includes(picks[path]) ? picks[path] : ids[0];
+      return `<div class="pkConf"><span>${esc(path.replace(/^textures\/block\/|\.png$/g, ''))}</span>${ids.map(id => `<button data-pk="pick" data-path="${esc(path)}" data-id="${esc(id)}"${id === win ? ' class="on"' : ''} title="${esc(ps.find(p => p.id === id)?.name || id)}"><img data-tex="${esc(path)}" data-id="${esc(id)}" alt="" loading="lazy"></button>`).join('')}</div>`; }).join('')}</section>`
+      : `<section class="sg"><small>${esc(t('pkConfNone'))}</small></section>`);
+}
+async function fillTex() { // картинки текстур — из самих паков
+  for (const im of $('setBox').querySelectorAll<HTMLImageElement>('img[data-tex]')) {
+    const b = await mc.packFile(im.dataset.id, im.dataset.tex); if (!b || !im.isConnected) continue;
+    const u = URL.createObjectURL(b); urls.push(u); im.src = u;
+  }
+}
 export function showSet() {
+  if (view !== 'set') { $('setBox').innerHTML = view === 'packs' ? packsHTML() : confHTML(); $('set').hidden = false; if (view === 'conf') fillTex(); return; }
   $('setBox').innerHTML = `<div class="ph"><button data-back aria-label="${esc(t('back'))}">‹</button><b>${esc(t('set'))}</b><button data-x aria-label="close">✕</button></div>` +
     GROUPS.map(([g, keys]) => `<section class="sg"><h4>${esc(t(g))}</h4>${keys.map(rowHTML).join('')}</section>`).join('');
   $('set').hidden = false;
@@ -46,11 +76,29 @@ export function showSet() {
 $('setB').onclick = () => { menu.hidden = true; showSet(); };
 $('set').onclick = async e => {
   const el = e.target as HTMLElement, b = el.closest<HTMLElement>('button');
-  if (el === $('set') || b?.hasAttribute('data-x')) { $('set').hidden = true; return; }
-  if (b?.hasAttribute('data-back')) { $('set').hidden = true; menu.hidden = false; return; } // назад — в меню
+  if (el === $('set') || b?.hasAttribute('data-x')) { $('set').hidden = true; view = 'set'; return; }
+  if (b?.hasAttribute('data-back')) { if (view === 'set') { $('set').hidden = true; menu.hidden = false; } else { view = view === 'conf' ? 'packs' : 'set'; showSet(); } return; } // назад — на уровень выше
   if (!b) return;
-  if (b.dataset.pk === 'load') return $('packFile').click();
-  if (b.dataset.pk === 'off') { if (mc.packName) mc.setPack(null).then(() => location.reload()); return; }
+  const pk = b.dataset.pk;
+  if (pk) {
+    const l = mc.packList(), i = +b.dataset.i;
+    if (pk === 'open') view = 'packs';
+    else if (pk === 'load') return $('packFile').click();
+    else if (pk === 'apply') return location.reload();
+    else if (pk === 'conf') view = 'conf';
+    else if (pk === 'on') { l[i].on = !l[i].on; mc.savePacks(l); pkDirty = true; }
+    else if (pk === 'up' || pk === 'down') { const j = pk === 'up' ? i - 1 : i + 1; [l[i], l[j]] = [l[j], l[i]]; mc.savePacks(l); pkDirty = true; }
+    else if (pk === 'del') { if (!confirm(t('pkDel').replace('%', l[i].name))) return; await mc.delPack(l[i].id); pkDirty = true; }
+    else if (pk === 'pick' || pk === 'all') { // выбор пака для текстуры; совпал с порядком — выбор не нужен
+      const picks = mc.packPicks(), cs = conflicts(mc.loadedPacks());
+      for (const [path, ids] of pk === 'all' ? cs : cs.filter(([p]) => p === b.dataset.path)) {
+        if (!ids.includes(b.dataset.id)) continue;
+        if (ids[0] === b.dataset.id) delete picks[path]; else picks[path] = b.dataset.id;
+      }
+      mc.savePicks(picks); pkDirty = true;
+    }
+    return showSet();
+  }
   if (b.dataset.pre) Object.assign(gfx, PRESETS[b.dataset.pre]);
   else { const [, key, opts] = ROWS[+b.dataset.r], v = opts[+b.dataset.i][0];
     if (key === 'theme') { st.dark = v; store.set('mfb-theme', st.dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !st.dark); ui(); }
@@ -61,9 +109,9 @@ $('set').onclick = async e => {
   store.set('mfb-gfx', JSON.stringify(gfx)); applyGfx(); showSet();
 };
 applyGfx();
-$('packFile').onchange = async e => { // ресурспак: сохраняется в браузере, страница перезапускается с ним
+$('packFile').onchange = async e => { // новый пак — наверх списка; пак без блоков не добавляется (в редакторе от него толку нет)
   const f = (e.target as HTMLInputElement).files[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
-  try { await mc.setPack(f); location.reload(); } catch (err) { console.error(err); toast(t('packBad')); }
+  try { await mc.addPack(f); pkDirty = true; view = 'packs'; showSet(); } catch (err) { console.error(err); toast(t(err?.message === 'noblocks' ? 'pkNoBlocks' : 'packBad')); }
 };
 
 // ─── КИСТЬ ───────────────────────────────────────────────────────────────
