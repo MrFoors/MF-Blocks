@@ -94,20 +94,33 @@ const MI: Record<string, string> = {
   down: '<path d="M6 9l6 6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>', load: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M4 15v5h16v-5"/>',
 };
 const iconOf = (b: Brush) => MI[b.mode === 'path' ? b.style : b.mode];
-const bp = $('bp');
-let lastMode = '', pop = '';
+const bp = $('bp'), noanim = () => document.documentElement.classList.contains('noanim'), later = (ms: number, f: () => void) => setTimeout(f, noanim() ? 0 : ms);
+// два вида: полный (всё) и мини-полоса (кисть, режим и числа — их можно менять, не открывая полный)
+let full = false, lastMode = '', pop = '', sig = '', anim = false;
+const MINI_H = 72;
+// числа кисти: [поле, подпись, мин, макс, шаг] — какие есть у этого режима
+const ranges = (b: Brush): [keyof Brush, string, number, number, number][] => {
+  const m = b.mode, r: [keyof Brush, string, number, number, number][] = [];
+  if (m !== 'stamp') r.push(['size', 'bSize', 1, 31, m === 'path' ? 1 : 2]);
+  if ((SHAPED.test(m) && b.shape === 'cylinder') || m === 'path') r.push(['height', m === 'path' && b.style === 'river' ? 'bDepth' : 'bHeight', 1, 16, 1]);
+  if (SHAPED.test(m)) r.push(['noise', 'bNoise', 0, 1, .1]);
+  if (TERR.test(m)) r.push(['strength', 'bStrength', 1, 10, 1]);
+  if (m === 'path' && b.style !== 'line') r.push(['amp', 'bAmp', 0, 12, 1], ['period', 'bPeriod', 4, 48, 2]);
+  if (m === 'stamp') r.push(['gap', 'bGap', 2, 32, 1]);
+  return r;
+};
 const seg = (k: keyof Brush, opts: [any, string, string?][]) => `<div class="bpSeg">${opts.map(([v, l, ic]) =>
   `<button data-bk="set" data-k="${k}" data-v="${v}"${st.brush[k] === v ? ' class="on"' : ''}>${ic ? I(MI[ic]) : ''}<span>${esc(t(l))}</span></button>`).join('')}</div>`;
-const rng = (k: keyof Brush, label: string, min: number, max: number, step = 1) =>
+const rng = ([k, label, min, max, step]: [keyof Brush, string, number, number, number]) =>
   `<label class="bpR"><span>${esc(t(label))}</span><b data-out="${k}">${show(k, st.brush[k] as number)}</b><input type="range" data-rk="${k}" min="${min}" max="${max}" step="${step}" value="${st.brush[k]}" style="--p:${((st.brush[k] as number) - min) / (max - min) * 100}%"></label>`;
 const show = (k: string, v: number) => k === 'noise' ? Math.round(v * 100) + '%' : String(v);
 const sec = (title: string, body: string) => `<section><h4>${esc(t(title))}</h4>${body}</section>`;
-export function showBrush(open = true) {
-  const b = st.brush, all = [...BRUSHES, ...myBrushes], mine = myBrushes.some(m => m.id === b.id), m = b.mode, top = bp.scrollTop;
-  const usesBlocks = /add|paint/.test(m) || (m === 'path' && b.style !== 'river'), enter = open && (bp.hidden || m !== lastMode);
-  if (!open && bp.hidden) return; lastMode = m;
-  bp.innerHTML = `<div class="bpHead"><button class="bpGrab" data-bk="close" aria-label="close"></button><i>${I(iconOf(b))}</i><b>${esc(brushName(b))}</b>${m !== 'stamp' ? `<em>${b.size}</em>` : ''}<span class="sp"></span>
-      <button data-bk="save" aria-label="${esc(t('bSave'))}" title="${esc(t('bSave'))}">${I(MI.save)}</button>${mine ? `<button data-bk="del" class="del" aria-label="${esc(t('bDel'))}">${I(MI.del)}</button>` : ''}<button data-bk="close" aria-label="close">${I(MI.down)}</button></div>
+const modeName = (b: Brush) => t('m_' + b.mode) + (b.mode === 'path' ? ' · ' + t({ line: 'b_plain', wave: 'b_wave', bolt: 'b_bolt', river: 'b_river' }[b.style]) : '');
+function fullHTML(enter: boolean) {
+  const b = st.brush, all = [...BRUSHES, ...myBrushes], mine = myBrushes.some(m => m.id === b.id), m = b.mode;
+  const usesBlocks = /add|paint/.test(m) || (m === 'path' && b.style !== 'river');
+  return `<div class="bpHead"><button class="bpGrab" data-bk="collapse" aria-label="collapse"></button><i>${I(iconOf(b))}</i><b>${esc(brushName(b))}</b>${m !== 'stamp' ? `<em data-out="size">${b.size}</em>` : ''}<span class="sp"></span>
+      <button data-bk="save" aria-label="${esc(t('bSave'))}" title="${esc(t('bSave'))}">${I(MI.save)}</button>${mine ? `<button data-bk="del" class="del" aria-label="${esc(t('bDel'))}">${I(MI.del)}</button>` : ''}<button data-bk="collapse" aria-label="collapse">${I(MI.down)}</button></div>
     <div class="bpBody${enter ? ' in' : ''}">` +
     sec('bPresets', `<div class="bpPre">${all.map((x, i) => `<button data-bk="pick" data-i="${i}"${x.id === b.id ? ' class="on"' : ''}>${I(iconOf(x))}<span>${esc(brushName(x))}</span></button>`).join('')}</div>`) +
     sec('bMode', `<div class="bpModes">${MODES.map(v => `<button data-bk="set" data-k="mode" data-v="${v}"${m === v ? ' class="on"' : ''}>${I(MI[v])}<span>${esc(t('m_' + v))}</span></button>`).join('')}</div>`) +
@@ -115,36 +128,69 @@ export function showBrush(open = true) {
     (m === 'path' ? sec('bStyle', seg('style', [['line', 'b_plain', 'line'], ['wave', 'b_wave', 'wave'], ['bolt', 'b_bolt', 'bolt'], ['river', 'b_river', 'river']])) : '') +
     (m === 'stamp' ? sec('bStamps', `<div class="bpSeg wrap">${stamps().map(x => `<button data-bk="stamp" data-id="${x.id}"${b.stamp === x.id ? ' class="on"' : ''}><span>${esc(x.name)}</span></button>`).join('')}<button data-bk="load">${I(MI.load)}<span>${esc(t('bLoad'))}</span></button></div>`)
       + `<section>${seg('rot', [[true, 'on'], [false, 'off']]).replace('<div class="bpSeg">', `<div class="bpSeg"><span class="lbl">${esc(t('bRot'))}</span>`)}</section>` : '') +
-    `<section class="bpRs">` +
-      (m !== 'stamp' ? rng('size', 'bSize', 1, 31, m === 'path' ? 1 : 2) : '') +
-      ((SHAPED.test(m) && b.shape === 'cylinder') || m === 'path' ? rng('height', m === 'path' && b.style === 'river' ? 'bDepth' : 'bHeight', 1, 16) : '') +
-      (SHAPED.test(m) ? rng('noise', 'bNoise', 0, 1, .1) : '') +
-      (TERR.test(m) ? rng('strength', 'bStrength', 1, 10) : '') +
-      (m === 'path' && b.style !== 'line' ? rng('amp', 'bAmp', 0, 12) + rng('period', 'bPeriod', 4, 48, 2) : '') +
-      (m === 'stamp' ? rng('gap', 'bGap', 2, 32) : '') + `</section>` +
+    `<section class="bpRs">${ranges(b).map(rng).join('')}</section>` +
     (usesBlocks ? sec('bMix', `<div class="bpMix">${b.mix.map(([n, w], i) => `<div class="bpBlk" data-n="${esc(n)}"><button data-bk="w" data-i="${i}" title="${esc(mc.nameOf(n))}"><img alt=""><em>×${w}</em></button><button class="x" data-bk="rm" data-i="${i}" aria-label="remove">✕</button></div>`).join('')}<button class="bpAdd" data-bk="addmix"${st.cur ? '' : ' disabled'} title="${esc(st.cur ? mc.nameOf(st.cur) : t('bHand'))}">${st.cur ? `<img alt="" data-n="${esc(st.cur)}">` : ''}${I(MI.plus)}</button></div><small>${esc(t('bMixH'))}</small>`) : '') +
     `<small class="bpTip">${esc(t('bH'))}</small></div>`;
+}
+function miniHTML() {
+  const b = st.brush;
+  return `<button class="bpGrab" data-bk="expand" aria-label="expand"></button><div class="bpMini"><button class="bpIco" data-bk="expand" aria-label="expand">${I(iconOf(b))}</button>
+    <div class="bpNm"><b>${esc(brushName(b))}</b><span>${esc(modeName(b))}</span></div>
+    <div class="bpVals">${ranges(b).map(([k, l]) => `<button class="bpV" data-v="${k}"><small>${esc(t(l))}</small><b data-out="${k}">${show(k, b[k] as number)}</b></button>`).join('')}</div></div>
+    <div class="bpSl" hidden></div>`;
+}
+// перерисовать то, что сейчас открыто (полный или мини); ввод с клавиатуры не трогаем
+function render(enter = false) {
+  if (editK) return;
+  const top = full ? bp.querySelector('.bpScroll')?.scrollTop || 0 : 0;
+  sig = JSON.stringify(st.brush) + full + st.cur; lastMode = st.brush.mode;
+  bp.classList.toggle('mini', !full);
+  bp.innerHTML = full ? `<div class="bpScroll">${fullHTML(enter)}</div>` : miniHTML();
   for (const im of bp.querySelectorAll<HTMLImageElement>('.bpBlk img, .bpAdd img')) { const n = im.dataset.n || im.closest<HTMLElement>('.bpBlk').dataset.n; icon(n).then(u => im.src = u); }
   if (pop) bp.querySelector(pop)?.classList.add('pop'); pop = '';
-  bp.scrollTop = top;
-  if (open && bp.hidden) { bp.hidden = false; bp.classList.remove('out'); document.body.classList.add('bpOpen'); }
+  if (full) bp.querySelector('.bpScroll').scrollTop = top;
+}
+// кисть выбрана — мини-полоса на месте капсулы; другой инструмент — прячется
+export function syncBrush() {
+  if (st.tool !== 'brush') return closeBrush();
+  if (bp.hidden || bp.classList.contains('out')) { full = false; bp.classList.remove('out'); bp.style.height = ''; render(); bp.hidden = false; return; }
+  if (!anim && sig !== JSON.stringify(st.brush) + full + st.cur) render();
 }
 export function closeBrush() {
   if (bp.hidden || bp.classList.contains('out')) return;
-  bp.classList.add('out'); document.body.classList.remove('bpOpen');
-  setTimeout(() => { if (bp.classList.contains('out')) { bp.hidden = true; bp.style.transform = ''; } }, document.documentElement.classList.contains('noanim') ? 0 : 220);
+  endEdit(); bp.classList.add('out');
+  later(220, () => { if (bp.classList.contains('out')) { bp.hidden = true; bp.style.height = ''; } });
 }
-function saveBrush(render = true) {
+// плавно сменить высоту (полный ⇄ мини): from → to, потом done
+function morph(to: number, done?: () => void) {
+  anim = true; bp.style.transition = 'height .3s cubic-bezier(.3,1.15,.5,1)'; bp.style.height = to + 'px';
+  later(300, () => { bp.style.transition = ''; anim = false; done?.(); });
+}
+function collapse() {
+  closeSl(); bp.style.height = bp.offsetHeight + 'px'; bp.classList.add('shrink'); void bp.offsetHeight;
+  morph(MINI_H, () => { full = false; bp.classList.remove('shrink'); render(); bp.style.height = ''; bp.querySelector('.bpMini')?.classList.add('fade'); });
+}
+// высота полного вида (как он встанет сам, не больше max-height)
+function fullHeight() { const h = bp.style.height; bp.style.height = ''; const r = bp.offsetHeight; bp.style.height = h; return r; }
+function expand(enter = true) {
+  closeSl(); const h0 = bp.offsetHeight; full = true; render(enter); const to = fullHeight();
+  bp.style.height = h0 + 'px'; void bp.offsetHeight; morph(to, () => bp.style.height = '');
+}
+function saveBrush(again = true) {
   myBrushes = myBrushes.map(m => m.id === st.brush.id ? { ...st.brush, mix: [...st.brush.mix] } : m); // своя кисть запоминает правки сразу
   store.set('mfb-brushes', JSON.stringify(myBrushes)); store.set('mfb-brush', JSON.stringify(st.brush));
-  if (render) showBrush(false); ui();
+  if (again) render(st.brush.mode !== lastMode); else sig = JSON.stringify(st.brush) + full + st.cur;
+  ui();
 }
 bp.onclick = e => {
+  if (Date.now() < noClick) return;
   const el = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!el) return;
+  if (el.classList.contains('bpV')) return chip(el);
   const k = el.dataset.bk, b = st.brush;
-  if (k === 'close') return closeBrush();
+  if (k === 'collapse') return collapse();
+  if (k === 'expand') return expand();
   if (k === 'pick') { st.brush = { ...[...BRUSHES, ...myBrushes][+el.dataset.i] }; st.brush.mix = [...st.brush.mix]; pop = `[data-bk="pick"][data-i="${el.dataset.i}"]`; }
-  if (k === 'set') { const v = el.dataset.v; (b as any)[el.dataset.k] = v === 'true' ? true : v === 'false' ? false : v; pop = `[data-k="${el.dataset.k}"][data-v="${v}"]`; }
+  if (k === 'set') { const v = el.getAttribute('data-v'); (b as any)[el.dataset.k] = v === 'true' ? true : v === 'false' ? false : v; pop = `[data-k="${el.dataset.k}"][data-v="${v}"]`; }
   if (k === 'stamp') b.stamp = el.dataset.id;
   if (k === 'load') return $('stampFile').click();
   if (k === 'addmix' && st.cur) { const i = b.mix.findIndex(m => m[0] === st.cur); if (i < 0) b.mix = [...b.mix, [st.cur, 1]]; else b.mix[i] = [st.cur, b.mix[i][1] + 1]; pop = `.bpBlk[data-n="${CSS.escape(st.cur)}"] em`; }
@@ -154,28 +200,83 @@ bp.onclick = e => {
   if (k === 'del') { myBrushes = myBrushes.filter(m => m.id !== b.id); st.brush = { ...BRUSHES[0], mix: [] }; }
   saveBrush();
 };
-// шапку (с полоской) тянешь вниз — панель едет за пальцем; дальше 70 px или резкий взмах — прячется, иначе пружинит обратно
-let drag: { id: number, y0: number, t0: number, dy: number, grab: boolean } | null = null;
+
+// ─── мини: числа ─────────────────────────────────────────────────────────
+// тап по числу — над полосой ползунок; двойной тап — ввод с клавиатуры (полоса поднимается над ней);
+// пока клавиатура открыта, тап по другому числу — сразу его ввод; Enter — всё прячется, полоса на место
+let slK = '', lastTap = { k: '', t: 0 }, editK = '', editEnd = 0;
+const rangeOf = (k: string) => ranges(st.brush).find(r => r[0] === k);
+function closeSl() { slK = ''; const s = bp.querySelector<HTMLElement>('.bpSl'); if (s) s.hidden = true; bp.querySelectorAll('.bpV.on').forEach(x => x.classList.remove('on')); }
+function chip(el: HTMLElement) {
+  const k = el.dataset.v, now = Date.now();
+  if (editK || now < editEnd) return startEdit(k); // клавиатура открыта (или только что закрылась от этого же тапа) — сразу ввод
+  if (lastTap.k === k && now - lastTap.t < 350) { lastTap.k = ''; return startEdit(k); }
+  lastTap = { k, t: now };
+  if (slK === k) return closeSl();
+  closeSl(); slK = k; el.classList.add('on');
+  const s = bp.querySelector<HTMLElement>('.bpSl'); s.innerHTML = rng(rangeOf(k)); s.hidden = false;
+}
+function startEdit(k: string) {
+  closeSl(); commitEdit();
+  const r = rangeOf(k), b = bp.querySelector(`.bpV[data-v="${k}"] b`); if (!r || !b) return;
+  editK = k; bp.classList.add('kb');
+  const noise = k === 'noise', inp = document.createElement('input');
+  Object.assign(inp, { type: 'number', inputMode: noise ? 'numeric' : 'decimal', enterKeyHint: 'done', min: String(noise ? 0 : r[2]), max: String(noise ? 100 : r[3]), step: String(noise ? 10 : r[4]), value: String(noise ? Math.round((st.brush[k] as number) * 100) : st.brush[k]) });
+  inp.className = 'bpIn'; b.replaceWith(inp); inp.focus(); inp.select();
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); endEdit(); } };
+  inp.onblur = () => { if (editK !== k) return; commitEdit(); editEnd = Date.now() + 350; later(0, () => setTimeout(() => { if (!editK) { bp.classList.remove('kb'); bp.style.bottom = ''; render(); } }, 350)); };
+}
+function commitEdit() {
+  const inp = bp.querySelector<HTMLInputElement>('.bpIn'); if (!inp || !editK) return;
+  const k = editK, r = rangeOf(k), n = parseFloat(inp.value.replace(',', '.')); editK = ''; // до замены: убранное поле «теряет фокус» — второй раз не сохранять
+  if (r && isFinite(n)) {
+    let v = k === 'noise' ? n / 100 : n; v = Math.min(r[3], Math.max(r[2], v)); v = +(r[2] + Math.round((v - r[2]) / r[4]) * r[4]).toFixed(2);
+    (st.brush as any)[k] = v; saveBrush(false);
+  }
+  const b = document.createElement('b'); b.dataset.out = k; b.textContent = show(k, st.brush[k] as number); inp.replaceWith(b);
+}
+function endEdit() { if (!editK) return; commitEdit(); editEnd = 0; (document.activeElement as HTMLElement)?.blur?.(); bp.classList.remove('kb'); bp.style.bottom = ''; render(); }
+// клавиатура телефона закрывает пол-экрана: полоса едет над ней (visualViewport — видимая часть экрана)
+const vv = window.visualViewport;
+vv?.addEventListener('resize', kbMove); vv?.addEventListener('scroll', kbMove);
+function kbMove() { if (!bp.classList.contains('kb')) return; const kb = innerHeight - vv.height - vv.offsetTop; bp.style.bottom = kb > 40 ? kb + 8 + 'px' : ''; }
+// тап мимо полосы — ползунок над ней закрывается
+addEventListener('pointerdown', e => { if (slK && !bp.contains(e.target as Node)) closeSl(); }, true);
+
+// ─── жесты: полный тянешь за шапку вниз — он «втягивается» сверху в мини-полосу; мини тянешь за полоску вверх — раскрывается
+let drag: { id: number, y0: number, t0: number, h0: number, to: number, dy: number, grab: boolean, up: boolean } | null = null, noClick = 0;
 bp.addEventListener('pointerdown', e => {
-  const h = (e.target as HTMLElement).closest('.bpHead'), b = (e.target as HTMLElement).closest('button');
-  if (!h || (b && !b.classList.contains('bpGrab'))) return;
-  drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), dy: 0, grab: !!b }; bp.setPointerCapture(e.pointerId); bp.style.transition = 'none';
+  const tg = e.target as HTMLElement, b = tg.closest('button');
+  if (anim || editK) return;
+  if (full ? !tg.closest('.bpHead') || (b && !b.classList.contains('bpGrab')) : b && !b.classList.contains('bpGrab')) return;
+  if (!full && tg.closest('.bpVals, .bpSl')) return;
+  const h0 = bp.offsetHeight; let to = MINI_H;
+  if (!full) { closeSl(); full = true; render(false); to = fullHeight(); bp.style.height = h0 + 'px'; }
+  drag = { id: e.pointerId, y0: e.clientY, t0: performance.now(), h0, to, dy: 0, grab: !!b, up: h0 < to }; bp.setPointerCapture(e.pointerId);
+  bp.style.height = h0 + 'px'; bp.classList.add('shrink');
 });
 bp.addEventListener('pointermove', e => {
   if (drag?.id !== e.pointerId) return;
-  drag.dy = Math.max(0, e.clientY - drag.y0); bp.style.transform = `translate(-50%, ${drag.dy}px)`;
+  drag.dy = e.clientY - drag.y0; const { h0, to, up } = drag;
+  bp.style.height = (up ? Math.min(to, Math.max(h0, h0 - drag.dy)) : Math.max(MINI_H, Math.min(h0, h0 - drag.dy))) + 'px';
 });
 const endDrag = (e: PointerEvent) => {
-  if (drag?.id !== e.pointerId) return; const { dy, t0, grab } = drag; drag = null;
-  if (dy > 70 || (grab && dy <= 4) || dy / (performance.now() - t0) > .6) { bp.style.transition = ''; return closeBrush(); }
-  bp.style.transition = 'transform .25s cubic-bezier(.3,1.4,.5,1)'; bp.style.transform = '';
+  if (drag?.id !== e.pointerId) return; const { dy, t0, h0, to, grab, up } = drag; drag = null; bp.classList.remove('shrink');
+  const moved = Math.abs(dy) > 4, v = -dy / Math.max(1, performance.now() - t0); if (moved) noClick = Date.now() + 300;
+  if (up) { // из мини: потянул вверх (или тапнул полоску) — раскрыть; мало — обратно в мини
+    if ((grab && !moved) || -dy > 50 || v > .5) morph(to, () => bp.style.height = '');
+    else { bp.classList.add('shrink'); morph(MINI_H, () => { full = false; bp.classList.remove('shrink'); render(); bp.style.height = ''; }); }
+    return;
+  }
+  if ((grab && !moved) || dy > 90 || v < -.6) return collapse();
+  morph(h0, () => bp.style.height = '');
 };
 bp.addEventListener('pointerup', endDrag); bp.addEventListener('pointercancel', endDrag);
 // ползунки: число и заливка — сразу, кисть запоминается, когда отпустил
 bp.addEventListener('input', e => {
   const r = e.target as HTMLInputElement, k = r.dataset.rk; if (!k) return;
   (st.brush as any)[k] = +r.value; r.style.setProperty('--p', (+r.value - +r.min) / (+r.max - +r.min) * 100 + '%');
-  bp.querySelector(`[data-out="${k}"]`).textContent = show(k, +r.value); if (k === 'size') { const em = bp.querySelector('.bpHead em'); if (em) em.textContent = r.value; }
+  bp.querySelectorAll(`[data-out="${k}"]`).forEach(o => o.textContent = show(k, +r.value));
 });
 bp.addEventListener('change', e => { if ((e.target as HTMLInputElement).dataset.rk) saveBrush(false); });
 
