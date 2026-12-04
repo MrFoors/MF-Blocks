@@ -65,31 +65,21 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
   // группа — материал массива текстур (класс прозрачности); у вершины — слой текстуры (l) и тон (c)
   type G = { p: Float32Array, n: Float32Array, u: Float32Array, c: Float32Array, l: Float32Array, v: number }; // v — вершин записано; массивы растут вдвое
   const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2], ['c', 3], ['l', 1]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0], runs = new Map<number, any>();
-  const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => { // грань или прямоугольник ex×ez одинаковых граней (вдоль x и z)
+  const emit = (q: any, x: number, y: number, z: number, lift: boolean, len: number, az: boolean) => { // грань (или полоса из len граней вдоль x или z)
     const f = info(q.mat);
     let g = groups.get(f.mat); if (!g) groups.set(f.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), c: new Float32Array(0), l: new Float32Array(0), v: 0 });
     if ((g.v + 4) * 3 > g.p.length) grow(g);
     for (let v = 0, j = g.v * 3, w = g.v * 2; v < 4; v++, j += 3, w += 2) {
       g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; g.l[g.v + v] = f.layer;
-      const px = q.p[v * 3], py = q.p[v * 3 + 1], pz = q.p[v * 3 + 2], dx = ex > 1 && px > 0 ? ex - 1 : 0, dz = ez > 1 && pz > 0 ? ez - 1 : 0;
-      g.p[j] = px + x + dx; g.p[j + 1] = (lift && py > .3 ? .5 : py) + y; g.p[j + 2] = pz + z + dz; g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2];
-      g.u[w] = q.u[v * 2] + (dx && q.gx[0] * dx) + (dz && q.gz[0] * dz); g.u[w + 1] = q.u[v * 2 + 1] + (dx && q.gx[1] * dx) + (dz && q.gz[1] * dz);
+      const px = q.p[v * 3], py = q.p[v * 3 + 1], pz = q.p[v * 3 + 2], e = len > 1 && (az ? pz : px) > 0 ? len - 1 : 0, gr = az ? q.gz : q.gx;
+      g.p[j] = px + x + (az ? 0 : e); g.p[j + 1] = (lift && py > .3 ? .5 : py) + y; g.p[j + 2] = pz + z + (az ? e : 0); g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2];
+      g.u[w] = q.u[v * 2] + (e && gr[0] * e); g.u[w + 1] = q.u[v * 2 + 1] + (e && gr[1] * e);
     }
     g.v += 4;
   };
   const cq = { mat: null, p: null, n: null, u: null }; // грань с CTM: та же грань, но плитка (свой слой) по месту блока
   const emitCtm = (q: any, x: number, y: number, z: number, lift: boolean) => {
-    cq.mat = q.ctm.mats[pick(q.ctm.rule, x, y, z, q.d)]; cq.p = q.p; cq.n = q.n; cq.u = q.u; emit(cq, x, y, z, lift, 1, 1);
-  };
-  // полоса вдоль x, у которой текстура повторяется и по z (верх/низ блоков), склеивается с такой же в следующем ряду z —
-  // прямоугольник вместо десятков полос: на ровной земле треугольников в разы меньше
-  const rects = new Map<string, any>();
-  const flush = (r: any) => {
-    if (r.az || !r.q.gz) return emit(r.q, r.x, r.y, r.z, r.lift, r.az ? 1 : r.len, r.az ? r.len : 1);
-    const k = r.key + '|' + r.x + '|' + r.len + '|' + r.y, o = rects.get(k);
-    if (o && o.z + o.zl === r.z) { o.zl++; return; }
-    if (o) emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl);
-    rects.set(k, { ...r, zl: 1 });
+    cq.mat = q.ctm.mats[pick(q.ctm.rule, x, y, z, q.d)]; cq.p = q.p; cq.n = q.n; cq.u = q.u; emit(cq, x, y, z, lift, 1, false);
   };
   for (const [y, l] of c.layers) {
     if (y > st.cutY) continue;
@@ -111,16 +101,15 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array) {
         if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; }
         if (q.ctm) { emitCtm(q, x, y, z, lift); continue; } // у каждого блока своя плитка — полосой не склеить
         // одинаковые грани подряд — одной полосой (текстура повторяется): по x, а боковые east/west — по z. Детали те же, треугольников в разы меньше
-        const az = !q.gx && q.gz; if (!q.gx && !az) { emit(q, x, y, z, lift, 1, 1); continue; }
+        const az = !q.gx && q.gz; if (!q.gx && !az) { emit(q, x, y, z, lift, 1, false); continue; }
         const key = (((id * 64 + qi) * 2 + (lift ? 1 : 0)) * 65) + (az ? lx + 1 : 0), r = runs.get(key), at = az ? lz : lx; // по z — своя полоса на каждый столбец x
         if (r && r.nx === at && r.y === y && (az ? r.x === x : r.z === z)) { r.len++; r.nx++; continue; }
-        if (r) flush(r);
-        runs.set(key, { q, x, y, z, lift, len: 1, nx: at + 1, az, key });
+        if (r) emit(r.q, r.x, r.y, r.z, r.lift, r.len, r.az);
+        runs.set(key, { q, x, y, z, lift, len: 1, nx: at + 1, az });
       }
     }
   }
-  for (const r of runs.values()) flush(r);
-  for (const o of rects.values()) emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl);
+  for (const r of runs.values()) emit(r.q, r.x, r.y, r.z, r.lift, r.len, r.az);
   const list: THREE.Mesh[] = [];
   for (const [mat, g] of groups) {
     const geo = new THREE.BufferGeometry(), n = g.v, idx = new Uint32Array(n / 4 * 6);
