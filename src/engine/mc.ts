@@ -399,6 +399,14 @@ export function template(state) {
   });
 }
 export const defaultState = n => str(n, BLOCKS[n]?.def || {});
+// блок взяли в руку — заранее собрать модели всех его состояний (дверь: сторона, петли, верх/низ…): иначе первая постановка
+// ждёт загрузки модели, и блок появляется с паузой. Больше 256 состояний (провод, нотный блок) — не трогаем
+export function warm(n) {
+  const props = Object.entries<string[]>(BLOCKS[n]?.props || {}); if (props.reduce((a, [, v]) => a * v.length, 1) > 256) return;
+  let combos: Record<string, string>[] = [{}];
+  for (const [k, vs] of props) combos = combos.flatMap(c => vs.map(v => ({ ...c, [k]: v })));
+  for (const c of combos) template(str(n, c)).catch(() => {});
+}
 
 // иконка как в инвентаре: плоская картинка предмета или сама модель
 export async function iconSource(name) {
