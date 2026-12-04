@@ -124,7 +124,7 @@ export function ui() {
   $('hint').textContent = world.size ? '' : t('hint');
   { const all = st.cutY === Infinity, f = all || !maxY ? 1 : Math.min(1, st.cutY / maxY), v = all ? t('all') : String(st.cutY);
     $('cutB').title = t('cut') + ': ' + v; $('cutB').classList.toggle('on', !all); $('cutV').textContent = v; $('cutW').setAttribute('aria-valuenow', v);
-    $('cutK').style.top = (1 - f) * 100 + '%'; $('cutF').style.height = f * 100 + '%'; }
+    $('cutF').style.height = f * 100 + '%'; }
   $('newB').textContent = t('new'); $('impB').textContent = t('imp'); $('expB').textContent = t('exp');
   $('verB').textContent = t('ver') + version; $('langB').textContent = t('lang'); $('genGo').textContent = t('genGo'); $('genHint').textContent = t('genTap'); $('genReadyT').textContent = t('genReady'); $('walkB').title = t('walk'); $('saveB').textContent = t('save'); $('projB').textContent = t('projs'); $('title').textContent = proj?.name || 'MF-Blocks'; $('setB').textContent = t('set'); $('oriB').textContent = t('ori') + t('ori_' + ori);
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? st.hist : st.fut).length ? '1' : '.4';
