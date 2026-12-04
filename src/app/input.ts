@@ -268,25 +268,13 @@ export function zoomAt(x: number, y: number, s: number) { // s < 1 — ближ�
   if (h) zp.copy(h.point); else { aim(e); zp.copy(ray.ray.origin).addScaledVector(ray.ray.direction, cam.position.distanceTo(controls.target)); } // небо — на прежнюю глубину
   zv.subVectors(zp, cam.position); const d = zv.length();
   if (s < 1 && d * s < .8) s = Math.min(1, .8 / d); // у самой поверхности — стоп, сквозь блоки не пролетаем
+  // камера застряла в сплошном блоке: точка в упор — отдаляемся шагом как с 12 блоков. В пещере (камера в воздухе) — как обычно, точно
+  const inRock = () => { const b = world.at(Math.round(cam.position.x), Math.round(cam.position.y), Math.round(cam.position.z)); return !!b && solid(b); };
+  if (s > 1 && d < 12 && inRock()) zv.setLength(12);
   cam.position.addScaledVector(zv, 1 - s);
   cam.getWorldDirection(zd); controls.target.copy(cam.position).addScaledVector(zd, Math.max(1, zv.dot(zd) * s)); // ось — на глубине точки, по центру экрана
   controls.update();
 }
-// ─── КАМЕРА НЕ ЛЕЗЕТ В БЛОКИ ─────────────────────────────────────────────
-// Сдвиг/поворот/зум упёрся в блок — камера остаётся, где была. Попала в блок скачком (открыт проект, подгрузился мир) — поднимаем до воздуха.
-// В пещерах камера в воздухе — летай сколько хочешь. Блоки выше «Слоя» не мешают.
-const okCam = new THREE.Vector3(), okTg = new THREE.Vector3(); let okHas = false;
-const inBlock = (p: THREE.Vector3) => [[0, 0, 0], [.2, 0, 0], [-.2, 0, 0], [0, .2, 0], [0, -.2, 0], [0, 0, .2], [0, 0, -.2]].some(([dx, dy, dz]) => {
-  const y = Math.round(p.y + dy), b = y <= st.cutY && world.at(Math.round(p.x + dx), y, Math.round(p.z + dz)); return !!b && solid(b);
-});
-controls.addEventListener('change', () => {
-  const p = cam.position, tg = controls.target;
-  if (inBlock(p)) {
-    if (okHas && p.distanceTo(okCam) < 8) { p.copy(okCam); tg.copy(okTg); }
-    for (let n = 0; inBlock(p) && n < 512; n++) { p.y++; tg.y++; }
-  }
-  okCam.copy(p); okTg.copy(tg); okHas = true;
-});
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(Math.max(-1, Math.min(1, e.deltaY * (e.deltaMode ? .05 : .0015))))); }, { passive: false });
 // щипок двумя пальцами: зум к точке между пальцами (сдвиг двумя пальцами — как был)
 const tp = new Map<number, number[]>(); let pinch = 0;
