@@ -53,7 +53,6 @@ $('packFile').onchange = async e => { // ресурспак: сохраняет�
 // готовые кисти (engine/brush.ts) + свои: подкрутил режим/форму/размер/смесь — «Сохранить как свою»
 export let myBrushes: Brush[] = (() => { try { return (JSON.parse(store.get('mfb-brushes')) || []).map(fixBrush); } catch { return []; } })();
 export const brushName = (b: Brush) => b.name || t('b_' + b.id);
-const MODES = ['add', 'erase', 'paint', 'raise', 'lower', 'smooth', 'flatten', 'path', 'stamp'];
 const SHAPED = /add|erase|paint/, TERR = /raise|lower|smooth|flatten/;
 // штампы — постройки из .schem (дерево, камень…): список в localStorage, блоки — в хранилище браузера
 type Stamp = { id: string, name: string, n: number };
@@ -123,7 +122,6 @@ function fullHTML(enter: boolean) {
       <button data-bk="save" aria-label="${esc(t('bSave'))}" title="${esc(t('bSave'))}">${I(MI.save)}</button>${mine ? `<button data-bk="del" class="del" aria-label="${esc(t('bDel'))}">${I(MI.del)}</button>` : ''}<button data-bk="collapse" aria-label="collapse">${I(MI.down)}</button></div>
     <div class="bpBody${enter ? ' in' : ''}">` +
     sec('bPresets', `<div class="bpPre">${all.map((x, i) => `<button data-bk="pick" data-i="${i}"${x.id === b.id ? ' class="on"' : ''}>${I(iconOf(x))}<span>${esc(brushName(x))}</span></button>`).join('')}</div>`) +
-    sec('bMode', `<div class="bpModes">${MODES.map(v => `<button data-bk="set" data-k="mode" data-v="${v}"${m === v ? ' class="on"' : ''}>${I(MI[v])}<span>${esc(t('m_' + v))}</span></button>`).join('')}</div>`) +
     (SHAPED.test(m) ? sec('bShape', seg('shape', [['sphere', 'sh_sphere', 'sphere'], ['cube', 'sh_cube', 'cube'], ['cylinder', 'sh_cylinder', 'cylinder']])) : '') +
     (m === 'path' ? sec('bStyle', seg('style', [['line', 'b_plain', 'line'], ['wave', 'b_wave', 'wave'], ['bolt', 'b_bolt', 'bolt'], ['river', 'b_river', 'river']])) : '') +
     (m === 'stamp' ? sec('bStamps', `<div class="bpSeg wrap">${stamps().map(x => `<button data-bk="stamp" data-id="${x.id}"${b.stamp === x.id ? ' class="on"' : ''}><span>${esc(x.name)}</span></button>`).join('')}<button data-bk="load">${I(MI.load)}<span>${esc(t('bLoad'))}</span></button></div>`)
