@@ -22,7 +22,8 @@ export function applyShadows() {
   renderer.shadowMap.needsUpdate = true;
 }
 // трава и цветы тень не бросают: от них только рябь, а это тысячи вырезанных картинок в карте тени
-export function casts(m: THREE.Mesh) { return shadowsOn && !(m.material as THREE.Material).transparent && !m.userData.deco;
+// веточки пышной листвы тоже: тень и так бросает сам блок листвы
+export function casts(m: THREE.Mesh) { return shadowsOn && !(m.material as THREE.Material).transparent && !m.userData.deco && !m.userData.twig;
 }
 export const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
 // материал модели (текстура, тон, прозрачность) → материал массива, слой и тон для вершин
@@ -65,10 +66,12 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   const c = world.chunks.get(k); if (!c || far(k, 48)) return; // за дальностью — не собираем: соберётся, когда подлетишь
   // группа — материал массива текстур (класс прозрачности); у вершины — слой текстуры (l) и тон (c)
   type G = { p: Float32Array, n: Float32Array, u: Float32Array, c: Float32Array, l: Float32Array, v: number }; // v — вершин записано; массивы растут вдвое
-  const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2], ['c', 3], ['l', 1]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), nb = [0, 0, 0, 0, 0, 0], runs = new Map<number, any>();
+  const groups = new Map<THREE.Material, G>(), grow = (g: G) => { for (const [a, w] of [['p', 3], ['n', 3], ['u', 2], ['c', 3], ['l', 1]] as const) { const b = new Float32Array(g[a].length * 2 || 4096 * w); b.set(g[a]); g[a] = b; } }, inst = new Map<number, number[]>(), twigs = [0, 1, 2, 3].map(() => new Map<THREE.Material, G>()), nb = [0, 0, 0, 0, 0, 0], runs = new Map<number, any>();
+  // веточки листвы — отдельными сетками по четвертям куска (32×32): «Пышная листва: рядом» показывает только ближние
+  let into = groups;
   const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => { // грань или прямоугольник ex×ez одинаковых граней (вдоль x и z)
     const f = info(q.mat);
-    let g = groups.get(f.mat); if (!g) groups.set(f.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), c: new Float32Array(0), l: new Float32Array(0), v: 0 });
+    let g = into.get(f.mat); if (!g) into.set(f.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), c: new Float32Array(0), l: new Float32Array(0), v: 0 });
     if ((g.v + 4) * 3 > g.p.length) grow(g);
     for (let v = 0, j = g.v * 3, w = g.v * 2; v < 4; v++, j += 3, w += 2) {
       g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; g.l[g.v + v] = f.layer;
@@ -114,10 +117,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       // украшения внутри модели (пышная листва ресурспака — плоскости наискосок): у блока, со всех сторон закрытого такими же
       // или сплошными, их не видно — не рисуем (в кроне — тысячи); «Пышная листва: выкл» — у листвы не рисуем вовсе
       let inner = true; for (let d = 0; d < 6; d++) if (!(O[nb[d]] || nb[d] === id)) { inner = false; break; }
-      const noDeco = inner || (Lv?.[id] && gfx.leaves === 'fast');
+      const noDeco = inner || (Lv?.[id] && gfx.leaves === 'fast'), tw = Lv?.[id] ? twigs[(lx >> 5) + (lz >> 5) * 2] : groups;
       for (let qi = 0; qi < t.quads.length; qi++) {
         let q = t.quads[qi];
-        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; } else if (noDeco) continue;
+        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id)) continue; } else if (noDeco) continue; else { into = tw; q.ctm ? emitCtm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; continue; } // внутренняя часть модели — всегда по одной
         if (q.ctm?.big) q = q.bigQ ||= { ...q, mat: q.ctm.big, big: q.ctm.n, ctm: null }; // repeat — тоже полосами: картинка привязана к миру
         else if (q.ctm) { emitCtm(q, x, y, z, lift); continue; } // random: у каждого блока своя плитка — полосой не склеить
         // одинаковые грани подряд — одной полосой (текстура повторяется): по x, а боковые east/west — по z. Детали те же, треугольников в разы меньше
@@ -132,16 +135,21 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   for (const r of runs.values()) flush(r);
   for (const o of rects.values()) emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl);
   const list: THREE.Mesh[] = [];
-  for (const [mat, g] of groups) {
+  for (const [gi, gs] of [groups, ...twigs].entries()) for (const [mat, g] of gs) {
     const geo = new THREE.BufferGeometry(), n = g.v, idx = new Uint32Array(n / 4 * 6);
     for (let q = 0, v = 0; v < n; v += 4) { idx[q++] = v; idx[q++] = v + 3; idx[q++] = v + 2; idx[q++] = v; idx[q++] = v + 2; idx[q++] = v + 1; }
     geo.setAttribute('position', new THREE.BufferAttribute(g.p.slice(0, n * 3), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(g.n.slice(0, n * 3), 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(g.u.slice(0, n * 2), 2)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
     geo.setAttribute('color', new THREE.BufferAttribute(g.c.slice(0, n * 3), 3)); geo.setAttribute('layer', new THREE.BufferAttribute(g.l.slice(0, n), 1));
-    const m = new THREE.Mesh(geo, mat); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true; m.castShadow = casts(m); scene.add(m); list.push(m);
+    const m = new THREE.Mesh(geo, mat); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
+    if (gi) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = false; } // угол четверти; показ — в lod()
+    // сначала непрозрачное, потом вырезанное (листва): стволы и земля заранее закрывают часть листвы — её не считают (на телефоне это главное)
+    m.renderOrder = (mat as THREE.Material).alphaTest > 0 ? 1 : 0;
+    m.castShadow = casts(m); scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of T[id]?.parts || []) {
     const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = !T[id].boxes?.length; // трава, цветы, факелы
+    m.renderOrder = (part.mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
     m.computeBoundingSphere(); m.castShadow = casts(m); m.receiveShadow = true;
     scene.add(m); list.push(m);
@@ -151,9 +159,9 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
 // мелочь (трава, цветы, факелы) в дальних кусках не рисуется: издалека её не видно, а это тысячи вырезанных картинок
 export function drop(k: number) { for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); } // модель блока общая — её не трогаем
 // от камеры до коробки куска (по высоте — от земли до верха мира)
-export function chunkDist(k: number) {
-  const x0 = (Math.floor(k / 65536) - 32768) * CH, z0 = (k % 65536 - 32768) * CH, p = cam.position;
-  return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - CH), Math.max(-p.y, 0, p.y - maxY), Math.max(z0 - p.z, 0, p.z - z0 - CH));
+export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
+function boxDist(x0: number, z0: number, s: number) { const p = cam.position;
+  return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - s), Math.max(-p.y, 0, p.y - maxY), Math.max(z0 - p.z, 0, p.z - z0 - s));
 }
 export const far = (k: number, pad: number) => gfx.dist > 0 && chunkDist(k) > gfx.dist + pad;
 // дальность: подлетел — кусок собирается, улетел — убирается из памяти (с запасом, чтобы не мигал на границе)
@@ -163,6 +171,8 @@ export function lod() {
     if (far(k, 64)) { drop(k); continue; }
     // трава появляется ближе 100, а прячется дальше 120 блоков — на границе она не мигает от малейшего поворота камеры
     const d = chunkDist(k), on = d < (gfx.dist || Infinity), was = l.find(m => m.userData.deco)?.visible, deco = on && (gfx.deco === 'all' || d < (was ? 120 : 100));
-    for (const m of l) m.visible = m.userData.deco ? deco : on;
+    for (const m of l) { const tw = m.userData.twig;
+      // веточки «рядом»: четверть куска ближе 40 блоков — видны, дальше 48 — нет (между — как было, чтобы не мигали)
+      m.visible = m.userData.deco ? deco : tw && on && gfx.leaves === 'near' ? (d => d < 40 || d < 48 && m.visible)(boxDist(tw[0], tw[1], 32)) : on; }
   }
 }

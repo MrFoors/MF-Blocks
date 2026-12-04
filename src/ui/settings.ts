@@ -24,7 +24,7 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sRes', 'res', [[0, 'auto'], [1, '100%'], [.75, '75%'], [.5, '50%']]],
   ['sShadow', 'shadow', [['auto', 'auto'], ['on', 'on'], ['off', 'off']]],
   ['sDeco', 'deco', [['near', 'hide'], ['all', 'show']]],
-  ['sLeaves', 'leaves', [['fancy', 'on'], ['fast', 'off']]],
+  ['sLeaves', 'leaves', [['fancy', 'on'], ['near', 'lNear'], ['fast', 'off']]],
   ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
 ];
