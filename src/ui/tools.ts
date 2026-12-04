@@ -102,7 +102,7 @@ addEventListener('pointerdown', e => {
 }, { capture: true });
 $('modeB').onclick = () => setTool(st.tool === 'break' ? lastBuild : 'break');
 $('cutB').onclick = () => { // колба выпадает прямо под кнопкой
-  const w = $('cutW'), r = $('cutB').getBoundingClientRect(); w.style.left = r.left + r.width / 2 - 24 + 'px'; w.style.top = r.bottom + 8 + 'px'; w.hidden = !w.hidden; menu.hidden = true;
+  const w = $('cutW'), r = $('cutB').getBoundingClientRect(); w.style.left = r.left + r.width / 2 - 17 + 'px'; w.style.top = r.bottom + 8 + 'px'; w.hidden = !w.hidden; menu.hidden = true;
 };
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
   if (b.dataset.t === 'image') return openPick(b); // картинка — не инструмент: из кнопки растекается окошко «Ссылка / Файлы»
