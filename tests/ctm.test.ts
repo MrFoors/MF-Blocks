@@ -35,3 +35,9 @@ test('CTM: horizontal / vertical / ctm — по соседям', () => {
   assert.equal(pick(ct, 0, 0, 0, 'south', all), 26); // в середине стены — без рамки
   assert.equal(pick(parseRule('method=fixed\ntiles=5\nmatchBlocks=ice', 'd')!, 3, 4, 5, 'up'), 0);
 });
+
+test('CTM: цепочка — matchTiles=./13.png рядом с .properties', () => {
+  const r = parseRule('method=repeat\nwidth=2\nheight=1\ntiles=1 2\nmatchTiles=./13.png', 'optifine/ctm/p/bookshelf')!;
+  assert.ok(matches(r, 'optifine/ctm/p/bookshelf/13', 'bookshelf', {}, 'north'));
+  assert.ok(!matches(r, 'block/bookshelf', 'bookshelf', {}, 'north'));
+});

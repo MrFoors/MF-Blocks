@@ -17,7 +17,8 @@ const FACE_SETS: Record<string, string[]> = {
   top: ['up'], bottom: ['down'], sides: ['north', 'south', 'east', 'west'], all: ['up', 'down', 'north', 'south', 'east', 'west'],
   up: ['up'], down: ['down'], north: ['north'], south: ['south'], east: ['east'], west: ['west'],
 };
-const texName = (t: string) => { t = t.replace(/^minecraft:/, '').replace(/\.png$/, ''); return t.includes('/') ? t : 'block/' + t; };
+// './13.png' — плитка рядом с .properties: цепочка (плитка одного правила подменяется другим, как у полок Patrix)
+const texName = (t: string, dir = '') => { t = t.replace(/^minecraft:/, '').replace(/\.png$/, ''); return t.startsWith('./') ? dir + t.slice(1) : t.includes('/') ? t : 'block/' + t; };
 function tilePath(t: string, dir: string) {
   if (t === '<default>' || t === '<skip>') return t;
   t = t.replace(/^minecraft:/, '').replace(/\.png$/, '');
@@ -42,7 +43,7 @@ export function parseRule(text: string, dir: string): Rule | null {
   const w = +p.width || 1, h = +p.height || 1;
   if (tiles.length < (p.method === 'repeat' ? w * h : NEED[p.method])) return null;
   const faces = p.faces ? new Set(p.faces.split(/\s+/).flatMap(f => FACE_SETS[f] || [])) : null;
-  const tex = p.matchTiles ? new Set(p.matchTiles.split(/\s+/).filter(Boolean).map(texName)) : null;
+  const tex = p.matchTiles ? new Set(p.matchTiles.split(/\s+/).filter(Boolean).map(t => texName(t, dir))) : null;
   const blocks = p.matchBlocks ? p.matchBlocks.split(/\s+/).filter(Boolean).map(b => {
     const parts = b.replace(/^minecraft:/, '').split(':'), props: Record<string, string> = {};
     for (const kv of parts.slice(1)) { const [k, v] = kv.split('='); if (v !== undefined) props[k] = v; }
