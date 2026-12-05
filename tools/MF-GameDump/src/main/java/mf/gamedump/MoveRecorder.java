@@ -49,7 +49,7 @@ public final class MoveRecorder {
 		if (mc.player == null || mc.level == null) { rec = false; return; }
 		long w = window(mc);
 		boolean k = w != 0 && f8Down(w);
-		if (k && !f8 && mc.screen == null) { if (rec) stop(mc); else begin(mc); }
+		if (k && !f8) { if (rec) stop(mc); else begin(mc); }
 		f8 = k;
 		if (!rec) return;
 		var o = mc.options; var p = mc.player;
