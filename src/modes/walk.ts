@@ -1,7 +1,7 @@
 import '../app/start.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
-import { Walker, TICK } from '../engine/physics.ts';
+import { Walker, TICK, H } from '../engine/physics.ts';
 import { $, t } from '../app/text.ts';
 import { DESK, cam, controls, ghost } from '../app/scene.ts';
 import { world } from '../app/edit.ts';
@@ -15,7 +15,10 @@ import { ui } from '../ui/tools.ts';
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
 // от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
 export let walker: Walker | null = null, walkAcc = 0, walkLast = 0, walkSaved = null, lastW = 0, wLatch = false;
-export const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sprint: false }, stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }, looks = new Map<number, [number, number]>();
+export const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sprint: false, down: false }, stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }, looks = new Map<number, [number, number]>();
+// нажатия с прошлого тика: короткий тап (быстрее тика, 50 мс) всё равно засчитывается — иначе двойной прыжок (полёт) терялся.
+// Прыжки — очередью: каждый нажатый — свой тик «нажат», между ними тик «отпущен» (два тапа в одном кадре — всё равно двойной прыжок)
+export const wPress = new Set<string>(); let jumpQ = 0, jumpGap = false;
 export const FULL_BOX = [[-.5, -.5, -.5, .5, .5, .5]];
 export function boxesAt(x: number, y: number, z: number) {
   const st = world.at(x, y, z); if (!st) return null;
@@ -31,13 +34,13 @@ export function enterWalk() {
   w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
   walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
-  wKeys.clear(); stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false });
+  wKeys.clear(); wPress.clear(); jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
   document.body.classList.add('walking'); $('walkUI').hidden = false; $('stick').hidden = true;
   $('walkHelp').textContent = DESK.matches ? t('walkHelp') : '';
   if (DESK.matches) $('walkUI').requestPointerLock?.();
 }
 export function exitWalk() {
-  if (!walker) return; walker = null; breakOff();
+  if (!walker) return; walker = null; breakOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
@@ -45,15 +48,19 @@ export function exitWalk() {
 }
 export function walkInput() {
   const k = (c: string) => wKeys.has(c) ? 1 : 0;
-  let fwd = k('KeyW') - k('KeyS'), side = k('KeyA') - k('KeyD'), sprint = k('ShiftLeft') || k('ShiftRight') || (wLatch && k('KeyW'));
+  const shift = k('ShiftLeft') || k('ShiftRight'), fly = walker?.flying; // в полёте Shift — вниз (как в игре), бег — Ctrl или двойное W
+  let fwd = k('KeyW') - k('KeyS'), side = k('KeyA') - k('KeyD'), sprint = (!fly && shift) || k('ControlLeft') || (wLatch && k('KeyW'));
   if (stick.id >= 0) { fwd = -stick.dy; side = -stick.dx; sprint = Math.hypot(stick.dx, stick.dy) > .95 && fwd > .8 ? 1 : 0; } // стик до края — бег
-  wIn.fwd = fwd; wIn.side = side; wIn.sprint = !!sprint; wIn.jump = k('Space') === 1 || $('jumpB').classList.contains('on');
+  wIn.fwd = fwd; wIn.side = side; wIn.sprint = !!sprint; const held = k('Space') === 1 || $('jumpB').classList.contains('on'), queued = jumpQ > 0 && !jumpGap;
+  if (queued) jumpQ--; jumpGap = queued; // после нажатия из очереди — тик «отпущен»
+  wIn.jump = queued || (held && !jumpQ && !jumpGap); wIn.down = !!(fly && shift) || $('downB').classList.contains('on') || wPress.has('downB');
   $('knob').classList.toggle('run', !!(stick.id >= 0 && sprint));
   return wIn;
 }
 export function walkFrame() {
   const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
-  while (walkAcc >= TICK) { walker.tick(walkInput()); walkAcc -= TICK; } // 20 тиков в секунду, как в игре
+  while (walkAcc >= TICK) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; } // 20 тиков в секунду, как в игре
+  if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); $('downB').classList.remove('on'); } // кнопка «вниз» — только в полёте
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
   cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, v.bobRoll * R);
@@ -67,7 +74,7 @@ const center = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
 const REACH = 6; // от глаз; на полу перед собой это ~5 блоков
 const reach = () => { const h = cast(center()); return h && h.dist <= REACH ? h : null; };
 function inBody(b: THREE.Vector3) { // поставить в себя нельзя
-  const w = walker!; return Math.abs(b.x - w.x) < .8 && Math.abs(b.z - w.z) < .8 && b.y + .5 > w.y && b.y - .5 < w.y + 1.8;
+  const w = walker!; return Math.abs(b.x - w.x) < .8 && Math.abs(b.z - w.z) < .8 && b.y + .5 > w.y && b.y - .5 < w.y + H;
 }
 export function wUse() {
   const h = reach(); if (!h) return;
@@ -90,7 +97,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
   if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
-  wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
+  if (!e.repeat) { wPress.add(e.code); if (e.code === 'Space') jumpQ++; } wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
 }, { capture: true });
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; }, { capture: true });
 document.addEventListener('pointerlockchange', () => { if (walker && DESK.matches && !document.pointerLockElement && inv.hidden) exitWalk(); }); // для инвентаря мышь отпускаем сами
@@ -104,7 +111,7 @@ wui.addEventListener('pointerdown', e => {
   const tg = e.target as HTMLElement;
   if (tg.closest('#walkX')) return;
   e.preventDefault();
-  if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); $('jumpB').dataset.id = String(e.pointerId); return; }
+  for (const id of ['jumpB', 'downB']) if (tg.closest('#' + id)) { $(id).classList.add('on'); wPress.add(id); if (id === 'jumpB') jumpQ++; $(id).dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт) / вниз в полёте
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); else if (e.button === 0) breakOn(); else if (e.button === 2) wUse(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара
   if (stick.id < 0 && e.clientX < innerWidth * .6 && e.clientY > innerHeight - foot - 170) { // полоса над хотбаром слева — джойстик там, где коснулся
@@ -125,6 +132,6 @@ export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; $('stick').hidden = true; }
   looks.delete(e.pointerId);
   const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
-  if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
+  for (const id of ['jumpB', 'downB']) if ($(id).dataset.id === String(e.pointerId)) $(id).classList.remove('on');
 };
 wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) breakOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);

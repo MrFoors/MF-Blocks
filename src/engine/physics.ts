@@ -1,21 +1,24 @@
 // Ходьба от первого лица — физика как в Minecraft Java (её же повторяет Horizon один в один):
-// 20 тиков в секунду, картинка между тиками сглаживается. Хитбокс 0.6×1.8, глаза на 1.62, шаг вверх до 0.6.
+// 20 тиков в секунду, картинка между тиками сглаживается. Хитбокс 0.6×2 (персонаж ровно в 2 блока; в игре 1.8), глаза на 1.8, шаг вверх до 0.6.
+// Полёт как в творческом: двойной прыжок — вкл/выкл, прыжок — вверх, «вниз» (Shift) — вниз, коснулся земли — полёт выключается.
 // Блок с центром (x,y,z) занимает [x-.5, x+.5]; пол (сетка) — на y = -.5.
 
 export const TICK = 50;           // мс
-const HW = .3, H = 1.8, EYE = 1.62, STEP = .6;
+export const HW = .3, H = 2, EYE = 1.8, STEP = .6;
 const GRAVITY = .08, AIR_DRAG = .98, BLOCK_FRICTION = .6;
 const WALK = .1, SPRINT = 1.3, JUMP = .42, SPRINT_JUMP = .2;
 const FLOOR = -.5;
+const FLY = .05, FLY_V = .15, DOUBLE = 7; // скорость полёта (бег — ×2), толчок вверх/вниз за тик, окно двойного прыжка (тики) — как в игре
 
 export type Box = number[]; // [x0,y0,z0,x1,y1,z1] в мире
-export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean }; // fwd/side: -1…1, side>0 — влево (как в игре)
+export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean, down?: boolean }; // fwd/side: -1…1, side>0 — влево (как в игре); down — вниз в полёте
 
 export class Walker {
   x = 0; y = 0; z = 0; px = 0; py = 0; pz = 0;   // ноги (центр низа хитбокса); p* — прошлый тик
   vx = 0; vy = 0; vz = 0;
   yaw = 0; pitch = 0;                            // градусы, как в игре: yaw 0 — смотрим на +Z, pitch > 0 — вниз
   onGround = false; sprinting = false; noJumpDelay = 0;
+  flying = false; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
   walkDist = 0; oWalkDist = 0; bob = 0; oBob = 0; fov = 1; oFov = 1;
   boxesAt: (x: number, y: number, z: number) => Box[] | null;
   constructor(boxesAt: (x: number, y: number, z: number) => Box[] | null) { this.boxesAt = boxesAt; }
@@ -80,6 +83,11 @@ export class Walker {
     if (Math.abs(this.vy) < .003) this.vy = 0;
     const fwd = i.fwd * .98, side = i.side * .98;
     this.sprinting = i.sprint && i.fwd >= .8; // бег только вперёд
+    // двойной прыжок — полёт вкл/выкл (как в творческом)
+    if (this.jumpTrigger > 0) this.jumpTrigger--;
+    if (i.jump && !this.lastJump) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; }
+    this.lastJump = i.jump;
+    if (this.flying) return this.fly(i, fwd, side);
     if (i.jump) {
       if (this.onGround && this.noJumpDelay === 0) {
         this.vy = JUMP; this.noJumpDelay = 10;
@@ -104,6 +112,25 @@ export class Walker {
     const hs = Math.hypot(this.x - this.px, this.z - this.pz);
     this.bob += ((this.onGround ? Math.min(.1, hs) : 0) - this.bob) * .4;
     this.fov += ((this.sprinting ? 1.15 : 1) - this.fov) * .5;
+  }
+
+  // полёт (LocalPlayer.aiStep + Player.travel в игре): вверх/вниз — толчок 0.15 за тик, по вертикали затухание 0.6;
+  // по горизонтали — как в воздухе, ускорение 0.05 (бег — 0.1): ~10.9 блока/с, с бегом ~21.8
+  private fly(i: Input, fwd: number, side: number) {
+    this.vy += ((i.jump ? 1 : 0) - (i.down ? 1 : 0)) * FLY_V;
+    let ix = side, iz = fwd; const l2 = ix * ix + iz * iz, speed = FLY * (this.sprinting ? 2 : 1);
+    if (l2 > 1e-7) {
+      if (l2 > 1) { const l = Math.sqrt(l2); ix /= l; iz /= l; }
+      ix *= speed; iz *= speed;
+      const r = this.yaw * Math.PI / 180, s = Math.sin(r), c = Math.cos(r);
+      this.vx += ix * c - iz * s; this.vz += iz * c + ix * s;
+    }
+    const vy = this.vy;
+    if (this.move([this.vx, this.vy, this.vz])) this.sprinting = false;
+    if (this.onGround) this.flying = false; // приземлился — полёт выключается, как в игре
+    this.vy = vy * .6; this.vx *= .91; this.vz *= .91;
+    this.bob += (0 - this.bob) * .4;
+    this.fov += ((this.sprinting ? 1.15 : 1) * 1.1 - this.fov) * .5; // в полёте обзор чуть шире, как в игре
   }
 
   // положение камеры между тиками (t: 0…1) + покачивание
