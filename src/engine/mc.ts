@@ -118,7 +118,7 @@ export async function load(version, lang) {
   BLOCKS = {};
   for (const n in blocks) BLOCKS[n] = { props: blocks[n][0], def: blocks[n][1] };
   const it = new Set(items);
-  PALETTE = [...Object.keys(BLOCKS).filter(n => it.has(n) && !/^(air|cave_air|void_air)$/.test(n)), ...ENT_ITEMS.filter(n => it.has(n))]; // + сущности, которые уже умеем (рамки, картины)
+  PALETTE = [...Object.keys(BLOCKS).filter(n => it.has(n) && !/^(air|cave_air|void_air)$/.test(n)), ...items.filter(n => !BLOCKS[n] && n !== 'air')]; // все предметы игры: блоки, потом остальные (как в поиске творческого)
   VER = version; PAINTINGS = null;
   DATA_VERSION = ver.data_version;
 }
@@ -126,15 +126,28 @@ export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[
 export const nameOf = n => NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
 
 // ─── ВКЛАДКИ КАК В ТВОРЧЕСКОМ ────────────────────────────────────────────
-// Mojang задаёт вкладки в коде, а не в ресурсах — состав и порядок выгружены из игры (tabs.ts); не блоки (предметы) не берём.
-// Блоки, которых нет ни в одной вкладке блоков (команды, спавнер, торт…), — только в поиске, как в игре.
+// Mojang задаёт вкладки в коде, а не в ресурсах — состав и порядок выгружены из игры (tabs.ts, мод MF-GameDump).
+// Как в игре: 5 вкладок сверху, 6 снизу; key — название из файлов языка (itemGroup.<key>)
 export const TABS = [
-  { id: 'buildingBlocks', icon: 'bricks' },
-  { id: 'coloredBlocks', icon: 'cyan_wool' },
-  { id: 'natural', icon: 'grass_block' },
-  { id: 'functional', icon: 'crafting_table' },
-  { id: 'redstone', icon: 'redstone_torch' },
+  { id: 'buildingBlocks', icon: 'bricks', key: 'buildingBlocks' },
+  { id: 'coloredBlocks', icon: 'cyan_wool', key: 'coloredBlocks' },
+  { id: 'natural', icon: 'grass_block', key: 'natural' },
+  { id: 'functional', icon: 'crafting_table', key: 'functional' },
+  { id: 'redstone', icon: 'redstone_torch', key: 'redstone' },
+  { id: 'tools', icon: 'diamond_pickaxe', key: 'tools', bottom: true },
+  { id: 'combat', icon: 'netherite_sword', key: 'combat', bottom: true },
+  { id: 'food', icon: 'golden_apple', key: 'foodAndDrink', bottom: true },
+  { id: 'ingredients', icon: 'iron_ingot', key: 'ingredients', bottom: true },
+  { id: 'spawnEggs', icon: 'pig_spawn_egg', key: 'spawnEggs', bottom: true },
+  { id: 'op', icon: 'command_block', key: 'op', bottom: true },
 ];
+// предмет, который ставит блок под другим именем (как BlockItem в игре): пыль → провод, семена → росток, ведро → жидкость
+export const ITEM_BLOCK: Record<string, string> = { redstone: 'redstone_wire', string: 'tripwire', wheat_seeds: 'wheat', carrot: 'carrots', potato: 'potatoes', beetroot_seeds: 'beetroots',
+  pumpkin_seeds: 'pumpkin_stem', melon_seeds: 'melon_stem', sweet_berries: 'sweet_berry_bush', glow_berries: 'cave_vines', cocoa_beans: 'cocoa', torchflower_seeds: 'torchflower_crop',
+  pitcher_pod: 'pitcher_crop', water_bucket: 'water', lava_bucket: 'lava', powder_snow_bucket: 'powder_snow' };
+const BLOCK_ITEM = Object.fromEntries(Object.entries(ITEM_BLOCK).map(([i, b]) => [b, i]));
+export const blockOf = (n: string) => { const b = n && (ITEM_BLOCK[n] || n); return b && BLOCKS[b] ? b : null; }; // что ставит предмет (null — не блок: меч, яблоко…)
+export const itemOf = (b: string) => BLOCK_ITEM[b] || b; // блок в мире → предмет (пипетка)
 export function tabItems(tab) { const has = new Set(PALETTE); return [...new Set(TAB_ORDER[tab.id].filter(n => has.has(n)))]; } // картина в игре — 48 раз (по варианту), у нас — одна
 
 // ─── СОСТОЯНИЯ ──────────────────────────────────────────────────────────
@@ -526,16 +539,28 @@ export async function itemFixed(name: string): Promise<{ rotation?: number[], tr
   return { rotation: [0, 180, 0] };
 }
 // иконка как в инвентаре: плоская картинка предмета или сама модель
+// описание модели предмета (items/*.json) → обычная модель по умолчанию: условие — «нет», выбор — запасной/первый, шкала — первый
+function pickModel(d: any, n = 0): any {
+  if (!d || n > 8) return null;
+  const t = String(d.type || '').replace('minecraft:', '');
+  if (t === 'model') return d;
+  if (t === 'condition') return pickModel(d.on_false, n + 1);
+  if (t === 'select') return pickModel(d.fallback || d.cases?.[0]?.model, n + 1);
+  if (t === 'range_dispatch') return pickModel(d.fallback || d.entries?.[0]?.model, n + 1);
+  if (t === 'composite') return pickModel(d.models?.[0], n + 1);
+  return null; // special (сундук, флаг, голова, щит…) — рисуется блоком ниже
+}
 export async function iconSource(name) {
   try {
     const it = await json(BASE + 'items/' + name + '.json');
     if (it.model?.type === 'minecraft:composite' && it.model.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье
       return { tpl: await build(it.model.models.map(m => { const t = m.transformation?.translation; return { model: m.model, y: 180, t: t && [-t[0], t[1], -t[2]] }; }), name) }; // развёрнута, как в инвентаре игры: подушка дальше от глаз
-    if (it.model?.type === 'minecraft:model') {
-      const m = await model(it.model.model);
+    const def = pickModel(it.model); // свёрток, компас, часы, лук, броня с отделкой… — модель по условию: берём ту, что в инвентаре по умолчанию
+    if (def?.type === 'minecraft:model') {
+      const m = await model(def.model);
       const l0 = resolve(m.textures, '#layer0');
       if (l0 && !m.elements) return { flat: (await texture(l0)).userData.canvas };
-      if (m.elements) return { tpl: await build([{ model: it.model.model }], name) };
+      if (m.elements) return { tpl: await build([{ model: def.model }], name) };
     }
   } catch {}
   return { tpl: await template(/_banner$/.test(name) ? str(name, { rotation: '6' }) : defaultState(name)) }; // флаг — лицом к зрителю, как в инвентаре
