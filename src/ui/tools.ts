@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { st, store } from '../app/state.ts';
 import { $, t, version } from '../app/text.ts';
-import { controls, ghost, mark, tk } from '../app/scene.ts';
+import { controls, ghost, mark } from '../app/scene.ts';
 import { world } from '../app/edit.ts';
 import { maxY } from '../app/chunks.ts';
 import { hud } from './hotbar.ts';
@@ -107,7 +107,7 @@ $('cutB').onclick = () => { // колба выпадает прямо под к�
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
   if (b.dataset.t === 'image') return openPick(b); // картинка — не инструмент: из кнопки растекается окошко «Ссылка / Файлы»
   if (b.dataset.t === 'paint') { st.rep = !st.rep; toast(t('paint') + (st.rep ? ' ✓' : ' ✗')); mark.visible = false; if (st.rep && /break|pick|tinker/.test(st.tool)) setTool('brush'); else ui(); } else { if (/break|pick|tinker/.test(b.dataset.t)) st.rep = false; setTool(b.dataset.t); } closeTools(); };
-export function setTool(k) { st.tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = tk.visible = false; toast(t(k)); if (k === 'tinker') toast(t(k) + ' — ' + t('tinkerH')); if (k !== 'select') { st.sel = null; showSel(); endHolo(); } if (k !== 'ruler') { st.ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); ui(); }
+export function setTool(k) { st.tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'tinker') toast(t(k) + ' — ' + t('tinkerH')); if (k !== 'select') { st.sel = null; showSel(); endHolo(); } if (k !== 'ruler') { st.ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); ui(); }
 export function used(n) { st.recent = [n, ...st.recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(st.recent)); }
 export let toastT, uiT;
 export function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = '1'; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = '0', 2200); }
