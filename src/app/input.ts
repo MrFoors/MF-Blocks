@@ -100,7 +100,7 @@ export function act(e, tl) {
     const b = target(h); if (b.y < 0) return;
     const list = mc.place(st.cur, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), s]);
     if (list.some(([k]) => world.has(k) || P(k)[1] < 0)) return;
-    if (mc.needsFloor(st.cur) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return toast(t('noFloor')); // как в игре: дверь — только на блок (или на пол)
+    if (mc.needsFloor(st.cur) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
     edit(list); used(st.cur); return;
   }
   if (tl === 'line' || tl === 'box') {
