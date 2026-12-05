@@ -218,7 +218,7 @@ function render(enter = false) {
 }
 // кисть выбрана — мини-полоса на месте капсулы; другой инструмент — прячется
 export function syncBrush() {
-  if (st.tool !== 'brush') return closeBrush();
+  if (!/brush|break/.test(st.tool)) return closeBrush(); // «Ломать» — та же кисть: размер и форма нужны и там
   if (bp.hidden || bp.classList.contains('out')) { full = false; bp.classList.remove('out'); bp.style.height = ''; render(); bp.hidden = false; document.body.classList.add('bpOn'); return; }
   if (!anim && sig !== JSON.stringify(st.brush) + full + st.cur) render();
 }
