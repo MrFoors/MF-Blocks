@@ -238,10 +238,14 @@ function tint(n) {
   if (/water|bubble_column/.test(n)) return 0x3f76e4;
   if (n === 'spruce_leaves') return 0x619961;
   if (n === 'birch_leaves') return 0x80a755;
-  if (/leaves|vine|lily_pad/.test(n)) return 0x77ab2f;
+  if (n === 'mangrove_leaves') return 0x92c648;
+  if (n === 'lily_pad') return 0x208030;
+  if (/^(oak|jungle|acacia|dark_oak)_leaves$|^vine$/.test(n)) return 0x77ab2f;
   if (n === 'redstone_wire') return 0x9b0000;
-  if (/stem/.test(n)) return 0xe0c71c;
-  return 0x91bd59; // трава
+  if (/^(attached_)?(pumpkin|melon)_stem$/.test(n)) return 0xe0c71c;
+  if (n === 'leaf_litter') return 0x5c3c32; // сухая листва
+  if (/^(grass_block|short_grass|tall_grass|fern|large_fern|potted_fern|bush|sugar_cane|pink_petals|wildflowers)$/.test(n)) return 0x91bd59; // трава
+  return 0xffffff; // как в игре: окраска только у блоков, для которых она задана (пила камнереза, листва вишни и бледного дуба, бамбук — без неё)
 }
 
 // ─── ГЕОМЕТРИЯ ───────────────────────────────────────────────────────────
@@ -558,7 +562,7 @@ function pickModel(d: any, ctx = 'gui', n = 0): any {
 }
 // плоский предмет: слои layer0, layer1… друг на друга; слой с окраской (tints[i]: кожаная броня, зелье, стрела с эффектом…) —
 // умножен на цвет, как в игре. tint — цвет варианта (зелье «Скорость»…), иначе цвет по умолчанию из описания
-const tintRGB = (t: any, over?: number) => { const c = over ?? (t?.type === 'minecraft:constant' ? t.value : t?.default ?? t?.value); return c == null ? null : [c >> 16 & 255, c >> 8 & 255, c & 255]; };
+const tintRGB = (t: any, over?: number) => { const c = over ?? (t?.type === 'minecraft:constant' ? t.value : t?.type === 'minecraft:grass' ? 0x7cbd6b /* трава по карте цветов: тепло 0.5, влажность 1 */ : t?.default ?? t?.value); return c == null ? null : [c >> 16 & 255, c >> 8 & 255, c & 255]; };
 async function flatLayers(m: any, tints: any[], over?: number) {
   const base: HTMLCanvasElement = (await texture(resolve(m.textures, '#layer0'))).userData.canvas, w = base.width, h = Math.min(base.height, base.width); // анимация — первый кадр
   const out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!;
