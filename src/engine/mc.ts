@@ -534,32 +534,81 @@ export function warm(n): Promise<unknown> {
 
 // как предмет стоит в рамке (display.fixed его модели): у блоков — уменьшен вдвое, у плоских — развёрнут на 180°
 export async function itemFixed(name: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
-  try { const it = await json(BASE + 'items/' + name + '.json'), m = it.model?.model && await model(it.model.model); if (m?.display?.fixed) return m.display.fixed; } catch {}
+  try { const it = await json(BASE + 'items/' + name + '.json'), d = pickModel(it.model, 'fixed'), m = d?.type?.endsWith('model') && await model(d.model); if (m?.display?.fixed) return m.display.fixed; } catch {}
   try { if (BLOCKS[name]) return (await model('block/block')).display.fixed || { scale: [.5, .5, .5] }; } catch {}
   return { rotation: [0, 180, 0] };
 }
 // иконка как в инвентаре: плоская картинка предмета или сама модель
-// описание модели предмета (items/*.json) → обычная модель по умолчанию: условие — «нет», выбор — запасной/первый, шкала — первый
-function pickModel(d: any, n = 0): any {
+// описание модели предмета (items/*.json) → обычная модель там, где предмет показывают (ctx: gui — инвентарь, fixed — рамка):
+// выбор по месту показа — тот случай, где он есть (трезубец, копья: короткая модель, а не «в руке»); условие — «нет»,
+// выбор по другому — запасной/первый, шкала — первый
+function pickModel(d: any, ctx = 'gui', n = 0): any {
   if (!d || n > 8) return null;
   const t = String(d.type || '').replace('minecraft:', '');
   if (t === 'model') return d;
-  if (t === 'condition') return pickModel(d.on_false, n + 1);
-  if (t === 'select') return pickModel(d.fallback || d.cases?.[0]?.model, n + 1);
-  if (t === 'range_dispatch') return pickModel(d.fallback || d.entries?.[0]?.model, n + 1);
-  if (t === 'composite') return pickModel(d.models?.[0], n + 1);
+  if (t === 'condition') return pickModel(d.on_false, ctx, n + 1);
+  if (t === 'select') {
+    const c = /display_context/.test(d.property) && d.cases?.find(c => [].concat(c.when).includes(ctx));
+    return pickModel(c ? c.model : d.fallback || d.cases?.[0]?.model, ctx, n + 1);
+  }
+  if (t === 'range_dispatch') return pickModel(d.fallback || d.entries?.[0]?.model, ctx, n + 1);
+  if (t === 'composite') return pickModel(d.models?.[0], ctx, n + 1);
+  if (t === 'special') return d; // сундук, флаг, щит… — рисуется отдельно
   return null; // special (сундук, флаг, голова, щит…) — рисуется блоком ниже
 }
-export async function iconSource(name) {
+// плоский предмет: слои layer0, layer1… друг на друга; слой с окраской (tints[i]: кожаная броня, зелье, стрела с эффектом…) —
+// умножен на цвет, как в игре. tint — цвет варианта (зелье «Скорость»…), иначе цвет по умолчанию из описания
+const tintRGB = (t: any, over?: number) => { const c = over ?? (t?.type === 'minecraft:constant' ? t.value : t?.default ?? t?.value); return c == null ? null : [c >> 16 & 255, c >> 8 & 255, c & 255]; };
+async function flatLayers(m: any, tints: any[], over?: number) {
+  const base: HTMLCanvasElement = (await texture(resolve(m.textures, '#layer0'))).userData.canvas, w = base.width, h = Math.min(base.height, base.width); // анимация — первый кадр
+  const out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!;
+  for (let i = 0; ; i++) {
+    const p = resolve(m.textures, '#layer' + i); if (!p) break;
+    const cv: HTMLCanvasElement = (await texture(p)).userData.canvas, c = tintRGB(tints[i], i === 0 || tints[i]?.type === 'minecraft:potion' ? over : undefined);
+    if (!c) { g.drawImage(cv, 0, 0, w, h, 0, 0, w, h); continue; }
+    const t = document.createElement('canvas'); t.width = w; t.height = h; const tg = t.getContext('2d')!; tg.drawImage(cv, 0, 0, w, h, 0, 0, w, h);
+    const im = tg.getImageData(0, 0, w, h); for (let k = 0; k < im.data.length; k += 4) { im.data[k] = im.data[k] * c[0] / 255; im.data[k + 1] = im.data[k + 1] * c[1] / 255; im.data[k + 2] = im.data[k + 2] * c[2] / 255; }
+    tg.putImageData(im, 0, 0); g.drawImage(t, 0, 0);
+  }
+  return out;
+}
+// особые модели (в игре — код, геометрия из выгрузки MF-GameDump: public/models/*.json)
+const SPECIAL: Record<string, () => Promise<any>> = {
+  'minecraft:shield': () => entityTpl('shield', 'entity/shield/shield_base_nopattern', { flip: true, gui: [15, -25, -5], scale: .9 }),
+};
+// модель из выгрузки: части с многоугольниками [x,y,z,u,v]×4 (точки — в пикселях модели, u/v — доли текстуры) → шаблон, как у блоков
+export const entityTpl = (file: string, tex: string, o: { flip?: boolean, gui?: number[], scale?: number } = {}) => once('et' + file + tex, async () => {
+  const [d, t] = await Promise.all([json('models/' + file + '.json'), texture(tex)]);
+  const pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [];
+  const M = new THREE.Matrix4(), walk = (p: any, parent: THREE.Matrix4) => {
+    const m = parent.clone().multiply(new THREE.Matrix4().makeTranslation(p.x || 0, p.y || 0, p.z || 0))
+      .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(p.xRot || 0, p.yRot || 0, p.zRot || 0, 'ZYX')));
+    for (const q of p.polys || []) {
+      const b = pos.length / 3, v = new THREE.Vector3(), n = new THREE.Vector3(q[20], q[21], q[22]).transformDirection(m);
+      for (let i = 0; i < 4; i++) { v.set(q[i * 5], q[i * 5 + 1], q[i * 5 + 2]).applyMatrix4(m); pos.push(v.x, v.y, v.z); uv.push(q[i * 5 + 3], 1 - q[i * 5 + 4]); nrm.push(n.x, n.y, n.z); }
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    for (const c of p.children || []) walk(c, m);
+  };
+  walk(d, M);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); geo.setIndex(idx);
+  // пиксели модели → блок; в игре модель рисуется вверх ногами (scale 1, -1, -1)
+  const s = (o.scale || 1) / 16; geo.applyMatrix4(new THREE.Matrix4().makeScale(s, o.flip ? -s : s, o.flip ? -s : s));
+  if (o.gui) geo.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.gui[0] * Math.PI / 180, o.gui[1] * Math.PI / 180, o.gui[2] * Math.PI / 180)));
+  geo.computeBoundingBox(); const c = geo.boundingBox!.getCenter(new THREE.Vector3()); geo.translate(-c.x, -c.y, -c.z);
+  return { parts: [{ geo, mat: new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }) }], gui: true };
+});
+export async function iconSource(name, tint?: number) {
   try {
     const it = await json(BASE + 'items/' + name + '.json');
     if (it.model?.type === 'minecraft:composite' && it.model.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье
       return { tpl: await build(it.model.models.map(m => { const t = m.transformation?.translation; return { model: m.model, y: 180, t: t && [-t[0], t[1], -t[2]] }; }), name) }; // развёрнута, как в инвентаре игры: подушка дальше от глаз
     const def = pickModel(it.model); // свёрток, компас, часы, лук, броня с отделкой… — модель по условию: берём ту, что в инвентаре по умолчанию
+    if (def?.type === 'minecraft:special' && SPECIAL[def.model?.type]) return { tpl: await SPECIAL[def.model.type]() }; // щит — по модели из кода игры
     if (def?.type === 'minecraft:model') {
       const m = await model(def.model);
       const l0 = resolve(m.textures, '#layer0');
-      if (l0 && !m.elements) return { flat: (await texture(l0)).userData.canvas };
+      if (l0 && !m.elements) return { flat: await flatLayers(m, def.tints || [], tint) };
       if (m.elements) return { tpl: await build([{ model: def.model }], name) };
     }
   } catch {}
