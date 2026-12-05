@@ -37,14 +37,23 @@ export function enterWalk() {
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
   document.body.classList.add('walking'); $('walkUI').hidden = false; $('stick').hidden = true;
   $('walkHelp').textContent = DESK.matches ? t('walkHelp') : '';
-  if (DESK.matches) $('walkUI').requestPointerLock?.();
+  if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
+    $('walkUI').requestPointerLock?.(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; if (walker && !document.pointerLockElement) ($('walkUI').requestPointerLock?.() as any)?.catch?.(() => {}); return (navigator as any).keyboard?.lock?.(); }).catch(() => {});
+    else (navigator as any).keyboard?.lock?.().catch(() => {});
+  }
 }
+let ourFull = false; // полный экран включила прогулка — она и выключит
+// Ctrl в прогулке — быстрый полёт; Ctrl+W браузер даёт перехватить только во весь экран — иначе (не дал полный экран) он спросит «Покинуть сайт?»
+addEventListener('beforeunload', e => { if (walker) { e.preventDefault(); e.returnValue = ''; } });
 export function exitWalk() {
   if (!walker) return; walker = null; breakOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
+  (navigator as any).keyboard?.unlock?.();
+  if (ourFull && document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); ourFull = false;
 }
 export function walkInput() {
   const k = (c: string) => wKeys.has(c) ? 1 : 0;
@@ -92,7 +101,7 @@ $('walkX').onclick = exitWalk;
 addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
   if (!walker) return;
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
-  e.stopImmediatePropagation();
+  e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'Escape') return exitWalk();
   if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
