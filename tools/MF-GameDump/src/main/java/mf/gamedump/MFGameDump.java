@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Map;
 
 // MF-GameDump — выгрузка того, как устроена игра, для MF-Blocks. Зашёл в мир — в папке игры появляется mf-gamedump/:
-//   tabs.json   — все вкладки творческого (содержимое по порядку, как в игре);
+//   tabs.json   — все вкладки творческого (содержимое по порядку, как в игре; stacks — с содержимым предмета: зелье, чары, цвет, название);
 //   models.json — модели сущностей из кода игры: все LayerDefinitions и для каждого типа сущности — модель его рендерера
 //                 и текстура (части, позы, кубики с точками и развёрткой текстуры).
 // Имена, которые часто меняются между версиями, берутся через отражение (reflection): мод не должен ломаться от переименований.
@@ -68,8 +68,18 @@ public class MFGameDump implements ClientModInitializer {
 				t.addProperty("id", String.valueOf(BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab)));
 				t.addProperty("name", tab.getDisplayName().getString());
 				JsonArray items = new JsonArray();
-				for (ItemStack s : tab.getDisplayItems()) items.add(String.valueOf(BuiltInRegistries.ITEM.getKey(s.getItem())));
+				JsonArray stacks = new JsonArray(); // каждый предмет с содержимым: зелье «Скорость», книга «Острота V», свет 15…
+				var ops = mc.level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+				for (ItemStack s : tab.getDisplayItems()) {
+					items.add(String.valueOf(BuiltInRegistries.ITEM.getKey(s.getItem())));
+					JsonObject o = new JsonObject(); o.addProperty("id", String.valueOf(BuiltInRegistries.ITEM.getKey(s.getItem())));
+					try { o.addProperty("name", s.getHoverName().getString()); } catch (Throwable e) { err("name", e); }
+					try { if (!s.getComponentsPatch().isEmpty()) net.minecraft.core.component.DataComponentPatch.CODEC.encodeStart(ops, s.getComponentsPatch()).result().ifPresent(j -> o.add("components", j)); } catch (Throwable e) { err("components", e); }
+					try { var pc = s.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS); if (pc != null) o.addProperty("color", pc.getColor()); } catch (Throwable e) { err("color", e); }
+					stacks.add(o);
+				}
 				t.add("items", items);
+				t.add("stacks", stacks);
 				tabs.add(t);
 			}
 		} catch (Throwable e) { err("tabs", e); }

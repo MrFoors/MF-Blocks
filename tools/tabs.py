@@ -1,12 +1,47 @@
 # Порядок вкладок творческого из выгрузки MF-GameDump → src/engine/tabs.ts
 # python3 tools/tabs.py mf-gamedump/tabs.json > src/engine/tabs.ts   (или старый mf-tabdump.json — формат тот же)
+# Новая выгрузка (stacks) — с содержимым предметов: каждое зелье, стрела с эффектом, зачарованная книга, свет 0…15 — отдельно,
+# имя предмета-варианта «potion#swiftness», «enchanted_book#sharpness.5», «light#15»; названия (на языке игры), цвета зелий
+# и компоненты (для рамок и экспорта схем) — VNAME, VCOLOR, VCOMP
 import json, sys
 d = json.load(open(sys.argv[1]))
 ids = {'building_blocks': 'buildingBlocks', 'colored_blocks': 'coloredBlocks', 'natural_blocks': 'natural', 'functional_blocks': 'functional', 'redstone_blocks': 'redstone',
        'tools_and_utilities': 'tools', 'combat': 'combat', 'food_and_drinks': 'food', 'ingredients': 'ingredients', 'spawn_eggs': 'spawnEggs', 'op_blocks': 'op'}
+rid = lambda s: str(s).removeprefix('minecraft:')
+vname, vcolor, vcomp = {}, {}, {}
+def variant(st):
+    c = st.get('components') or {}
+    if not c: return None
+    c = {rid(k): v for k, v in c.items()}
+    if 'potion_contents' in c:
+        p = c['potion_contents']; p = p if isinstance(p, str) else p.get('potion')
+        if p: return rid(p)
+    for k in ('stored_enchantments', 'enchantments'):
+        if k in c:
+            e = c[k]; e = e.get('levels', e) if isinstance(e, dict) else e
+            return '.'.join(f'{rid(n)}.{l}' for n, l in e.items())
+    if 'block_state' in c: return '.'.join(str(v) for v in c['block_state'].values())
+    if 'painting/variant' in c: return rid(c['painting/variant'])
+    if 'instrument' in c: return rid(c['instrument'])
+    if 'fireworks' in c: return str(c['fireworks'].get('flight_duration', 1))
+    if 'ominous_bottle_amplifier' in c: return str(c['ominous_bottle_amplifier'])
+    return None
 print(f"// Порядок вкладок творческого — выгружен из игры {d['minecraft']} модом MF-GameDump (tools/tabs.py). Руками не править.")
 print('export const TAB_ORDER: Record<string, string[]> = {')
 for t in d['tabs']:
-    k = ids.get(t['id'].removeprefix('minecraft:'))
-    if k: print(f"  {k}: '{' '.join(x.removeprefix('minecraft:') for x in t['items'])}'.split(' '),")
+    k = ids.get(rid(t['id']))
+    if not k: continue
+    out = []
+    for i, x in enumerate(t['items']):
+        st = (t.get('stacks') or [None] * len(t['items']))[i] or {}
+        v = variant(st); n = rid(x) + ('#' + v if v else '')
+        if v:
+            vname[n] = st.get('name', n); vcomp[n] = st['components']
+            if 'color' in st: vcolor[v] = st['color'] & 0xffffff
+        out.append(n)
+    print(f"  {k}: '{' '.join(out)}'.split(' '),")
 print('};')
+print('// названия вариантов (как в игре, на языке выгрузки), цвета зелий по зелью, компоненты предмета')
+print('export const VNAME: Record<string, string> = ' + json.dumps(vname, ensure_ascii=False) + ';')
+print('export const VCOLOR: Record<string, number> = ' + json.dumps(vcolor) + ';')
+print('export const VCOMP: Record<string, any> = ' + json.dumps(vcomp, ensure_ascii=False) + ';')

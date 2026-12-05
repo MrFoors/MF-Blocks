@@ -76,9 +76,9 @@ export function act(e, tl) {
   }
   { aim(e); const eh = entAt(ray); if (eh) { const hb = cast(e); if ((!hb || eh.dist <= hb.dist + .02) && entAct(eh.e, tl)) return; } } // рамка или картина ближе блока
   const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)
-  if (!cb && !(tl === 'place' && isEntItem(st.cur)) && /place|line|box|paint/.test(tl)) return;
+  if (!cb && !(tl === 'place' && isEntItem(mc.baseOf(st.cur))) && /place|line|box|paint/.test(tl)) return;
   const h = cast(e); if (!h) return;
-  if (tl === 'place' && isEntItem(st.cur)) return placeEnt(h);
+  if (tl === 'place' && isEntItem(mc.baseOf(st.cur))) return placeEnt(h);
   if (tl === 'ruler') { // линейка: два блока → длины по осям (с обоими крайними блоками) и расстояние
     const b = h.key ? h.pos : target(h);
     if (!st.ruler || st.ruler.b) { st.ruler = { a: b.clone(), b: null }; mark.position.copy(b); mark.visible = true; rulerLine.visible = false; $('rulerL').hidden = true; toast(t('second')); }
@@ -104,7 +104,7 @@ export function act(e, tl) {
         return edit([[h.key, mc.str(name, { ...props, type:'double' })]]);
     }
     const b = target(h); if (b.y < 0) return;
-    const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), s]);
+    const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
     if (list.some(([k]) => world.has(k) || P(k)[1] < 0)) return;
     if (mc.needsFloor(cb) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
     edit(list); used(st.cur); return;
@@ -113,7 +113,7 @@ export function act(e, tl) {
     const b = st.rep ? (h.key ? h.pos : null) : target(h); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
     if (!mark.visible) { mark.position.copy(b); mark.visible = true; toast(t('second')); return; }
     mark.visible = false;
-    const a = mark.position, s = mc.place(cb, ctx(h))[0][3];
+    const a = mark.position, s = mc.vary(st.cur, mc.place(cb, ctx(h))[0][3]);
     if (tl === 'box' && (Math.abs(a.x-b.x)+1) * (Math.abs(a.y-b.y)+1) * (Math.abs(a.z-b.z)+1) > 200000) return toast(t('big'));
     const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= 0 && world.has(K(x,y,z)) === st.rep).map(([x,y,z]) => [K(x,y,z), s]);
     if (list.length) { edit(list); used(st.cur); }
@@ -134,7 +134,7 @@ export function act(e, tl) {
     return edit(list, !/chest$/.test(mc.parse(ns).name)); // без пересчёта соседей — иначе забор тут же соединился бы обратно; сундук — пару соберёт заново
   }
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
-  if (tl === 'paint') edit([[h.key, mc.place(cb, ctx(h))[0][3]]]);
+  if (tl === 'paint') edit([[h.key, mc.vary(st.cur, mc.place(cb, ctx(h))[0][3])]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
 }
 // ─── РАМКИ И КАРТИНЫ ─────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ function entAct(e: Ent, tl: string) {
   if (tl === 'place' || tl === 'use') {
     if (!frame) return tl === 'use';
     if (e.item) return entEdit(e.id, e, { ...e, rot: ((e.rot || 0) + 1) % 8 }), true;
-    if (st.cur && !isEntItem(st.cur)) return entEdit(e.id, e, { ...e, item: st.cur, rot: 0 }), true;
+    if (st.cur && !isEntItem(mc.baseOf(st.cur))) return entEdit(e.id, e, { ...e, item: st.cur, rot: 0 }), true;
     return true;
   }
   return false;
@@ -160,8 +160,10 @@ async function placeEnt(h) {
   const facing = mc.dirOf(h.normal), c = target(h), busy = taken(), vs = vmap();
   const ok = (e: Ent) => survives(e, solidAt, emptyAt, vs) && cells(e, vs).every(q => !busy.has(q.join(',')));
   let e: Ent | null;
-  if (st.cur === 'painting') { await mc.loadPaintings(); e = fitPainting([c.x, c.y, c.z], facing, mc.PAINTINGS!, ok); }
-  else { e = { id: 0, type: st.cur, pos: [c.x, c.y, c.z], facing }; if (!ok(e)) e = null; }
+  const type = mc.baseOf(st.cur), v = mc.varOf(st.cur);
+  // картина: выбранная — именно она; просто «картина» — как в игре, самая большая из тех, что ставятся случайно (не «операторские»)
+  if (type === 'painting') { await mc.loadPaintings(); e = fitPainting([c.x, c.y, c.z], facing, mc.PAINTINGS!.filter(p => v ? p.id === v : p.placeable !== false), ok); }
+  else { e = { id: 0, type, pos: [c.x, c.y, c.z], facing }; if (!ok(e)) e = null; }
   if (!e) return;
   e.id = newId(); entEdit(e.id, null, e); used(st.cur);
 }
@@ -217,7 +219,7 @@ const solid = (s: string) => !!mc.READY.get(s)?.full;
 const W_: W = { get: at, solid, set: (x, y, z, v) => { if (y >= 0) put(K(x, y, z), v); } };
 let rnd = 1; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647; // свой генератор — штрих повторяемый
 // блок из смеси (или в руке); состояние — по умолчанию (бревно стоя и т.п.)
-const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur, b = n && (n.includes(':') ? n : mc.blockOf(n)); return b ? (b.includes(':') ? b : mc.defaultState(b)) : null; }; // рамки кистью не рисуем
+const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur, b = n && (n.includes(':') ? n : mc.blockOf(n)); return b ? (b.includes(':') ? b : mc.vary(n, mc.defaultState(b))) : null; }; // рамки кистью не рисуем
 const TERRAIN = /raise|lower|smooth|flatten/;
 // блок из нескольких частей (дверь, кровать, высокий цветок) кистью — целиком, как при установке рукой, и только если все части
 // встают на пустое (дверь — ещё и на целый верх или пол); иначе пропускаем — половинок не бывает. true — блок уже обработан
