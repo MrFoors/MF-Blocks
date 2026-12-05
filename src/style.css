@@ -145,7 +145,7 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 #walkX{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
 #stick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff30;pointer-events:none}
 #knob{position:absolute;left:33px;top:33px;width:54px;height:54px;border-radius:50%;background:#ffffffb0;transition:background .15s}#knob.run{background:var(--acc)}
-#jumpB{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:calc(28px + env(safe-area-inset-bottom));width:74px;height:74px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff30}
+#jumpB{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));width:74px;height:74px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff30}
 #jumpB svg{width:32px;height:32px}#jumpB.on{background:var(--acc);color:#10140e}
 #walkHelp{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
 @media (min-width:900px) and (pointer:fine){#jumpB{display:none}}

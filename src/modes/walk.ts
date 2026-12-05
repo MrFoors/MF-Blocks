@@ -37,7 +37,7 @@ export function enterWalk() {
   if (DESK.matches) $('walkUI').requestPointerLock?.();
 }
 export function exitWalk() {
-  if (!walker) return; walker = null;
+  if (!walker) return; walker = null; breakOff();
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
@@ -64,7 +64,8 @@ export function walkFrame() {
 // как в игре: по перекрестию, рука — 5 блоков. Телефон: тап — нажать (дверь, рычаг…) или поставить, зажал — сломать.
 // ПК: ЛКМ — сломать, ПКМ — нажать/поставить, колёсико — блок с полки, СКМ — взять блок, E — инвентарь
 const center = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
-const reach = () => { const h = cast(center()); return h && h.dist <= 5 ? h : null; };
+const REACH = 6; // от глаз; на полу перед собой это ~5 блоков
+const reach = () => { const h = cast(center()); return h && h.dist <= REACH ? h : null; };
 function inBody(b: THREE.Vector3) { // поставить в себя нельзя
   const w = walker!; return Math.abs(b.x - w.x) < .8 && Math.abs(b.z - w.z) < .8 && b.y + .5 > w.y && b.y - .5 < w.y + 1.8;
 }
@@ -74,6 +75,9 @@ export function wUse() {
   if (!inBody(target(h))) act(center(), 'place');
 }
 export const wBreak = () => { if (reach()?.key) act(center(), 'break'); };
+// зажал — ломает, пока держишь: водишь взглядом — ломает то, что под перекрестием (как в игре, ~4 блока в секунду)
+let brk: ReturnType<typeof setInterval> | null = null;
+const breakOn = () => { breakOff(); wBreak(); brk = setInterval(wBreak, 250); }, breakOff = () => { if (brk) clearInterval(brk); brk = null; };
 const slot = (i: number) => { st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
 export const look = (dx: number, dy: number, k: number) => { walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
 $('walkB').onclick = enterWalk;
@@ -101,12 +105,14 @@ wui.addEventListener('pointerdown', e => {
   if (tg.closest('#walkX')) return;
   e.preventDefault();
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); $('jumpB').dataset.id = String(e.pointerId); return; }
-  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); else if (e.button === 0) wBreak(); else if (e.button === 2) wUse(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
-  if (stick.id < 0 && e.clientX < innerWidth * .45 && e.clientY > innerHeight * .35) { // левая нижняя часть — джойстик там, где коснулся
-    Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
-    const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.hidden = false; $('knob').style.transform = '';
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); else if (e.button === 0) breakOn(); else if (e.button === 2) wUse(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
+  const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара
+  if (stick.id < 0 && e.clientX < innerWidth * .6 && e.clientY > innerHeight - foot - 170) { // полоса над хотбаром слева — джойстик там, где коснулся
+    const y = Math.min(e.clientY, innerHeight - foot - 64); // круг не залезает на хотбар
+    Object.assign(stick, { id: e.pointerId, x: e.clientX, y, dx: 0, dy: 0 });
+    const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = y + 'px'; s.hidden = false; $('knob').style.transform = '';
   } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
-    const id = e.pointerId; taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; wBreak(); navigator.vibrate?.(10); } }, 400) }); }
+    const id = e.pointerId; taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; breakOn(); navigator.vibrate?.(10); } }, 400) }); }
   wui.setPointerCapture(e.pointerId);
 });
 wui.addEventListener('pointermove', e => {
@@ -118,7 +124,7 @@ wui.addEventListener('pointermove', e => {
 export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; $('stick').hidden = true; }
   looks.delete(e.pointerId);
-  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (!tp.done && e.type === 'pointerup') wUse(); }
+  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
 };
-wui.addEventListener('pointerup', wEnd); wui.addEventListener('pointercancel', wEnd);
+wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) breakOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
