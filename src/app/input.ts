@@ -100,6 +100,7 @@ export function act(e, tl) {
     const b = target(h); if (b.y < 0) return;
     const list = mc.place(st.cur, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), s]);
     if (list.some(([k]) => world.has(k) || P(k)[1] < 0)) return;
+    if (mc.needsFloor(st.cur) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return toast(t('noFloor')); // как в игре: дверь — только на блок (или на пол)
     edit(list); used(st.cur); return;
   }
   if (tl === 'line' || tl === 'box') {
@@ -184,6 +185,19 @@ let rnd = 1; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
 // блок из смеси (или в руке); состояние — по умолчанию (бревно стоя и т.п.)
 const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur; return n ? (n.includes(':') ? n : mc.defaultState(n)) : null; };
 const TERRAIN = /raise|lower|smooth|flatten/;
+// блок из нескольких частей (дверь, кровать, высокий цветок) кистью — целиком, как при установке рукой, и только если все части
+// встают на пустое (дверь — ещё и на целый верх или пол); иначе пропускаем — половинок не бывает. true — блок уже обработан
+const parts = new Map<string, boolean>();
+function whole(v: string, x: number, y: number, z: number, cur: string | undefined) {
+  const n = mc.parse(v).name; let multi = parts.get(n);
+  if (multi === undefined) parts.set(n, multi = mc.place(n, { normal: [0, 1, 0], look: [0, 0, 1], hitY: 0 }).length > 1);
+  if (!multi) return false;
+  const list = mc.place(n, { normal: [0, 1, 0], look: cam.getWorldDirection(new THREE.Vector3()).toArray(), hitY: 0 });
+  if (cur || list.some(([dx, dy, dz]) => y + dy < 0 || at(x + dx, y + dy, z + dz))) return true;
+  if (mc.needsFloor(n) && y > 0 && !mc.sturdyTop(at(x, y - 1, z))) return true;
+  for (const [dx, dy, dz, s] of list) W_.set(x + dx, y + dy, z + dz, s);
+  return true;
+}
 function stamp(cx: number, cy: number, cz: number) {
   const b = stroke.b, mode = stroke.mode;
   if (TERRAIN.test(mode)) return terrainStamp(b, W_, cx, cy, cz, stroke.acc, stroke.flatY);
@@ -199,7 +213,7 @@ function stamp(cx: number, cy: number, cz: number) {
   for (const [x, y, z] of shapeCells(b, cx, cy, cz, stroke.seed)) {
     if (y < 0) continue;
     const cur = at(x, y, z);
-    if (mode === 'add') { if (!cur || !solid(cur)) { const v = block(); if (v) W_.set(x, y, z, v); } }
+    if (mode === 'add') { if (!cur || !solid(cur)) { const v = block(); if (v && !whole(v, x, y, z, cur)) W_.set(x, y, z, v); } }
     else if (mode === 'erase') { if (cur) W_.set(x, y, z, null); }
     else if (cur && solid(cur)) { // покрасить: только блоки, которые видно (рядом пусто или не сплошное)
       for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) { const n = at(x + dx, y + dy, z + dz); if (!n || !solid(n)) { const v = block(); if (v && v !== cur) W_.set(x, y, z, v); break; } }
