@@ -4,6 +4,7 @@ import { World } from '../engine/world.ts';
 import { st, store } from './state.ts';
 import { dirty } from './chunks.ts';
 import { ui } from '../ui/tools.ts';
+import { tk } from './scene.ts';
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
 // мир — куски 64×64 (world.ts): после правки пересобираются только задетые куски, куски вне кадра не рисуются
@@ -22,8 +23,8 @@ export function run(ch, back?) {
   dirty();
 }
 export function apply(ch) { if (!ch.length) return; run(ch); st.hist.push(ch); if (st.hist.length > 300) st.hist.shift(); st.fut = []; }
-export function undo() { const c = st.hist.pop(); if (c) { run(c, true); st.fut.push(c); } }
-export function redo() { const c = st.fut.pop(); if (c) { run(c); st.hist.push(c); } }
+export function undo() { const c = st.hist.pop(); if (c) { run(c, true); st.fut.push(c); tk.visible = false; } } // обводка подгонки устарела
+export function redo() { const c = st.fut.pop(); if (c) { run(c); st.hist.push(c); tk.visible = false; } }
 
 // list: [[key, state|null]] — плюс пересчёт соединений заборов/стен у соседей
 export const SIDES = { north:[0,-1], south:[0,1], west:[-1,0], east:[1,0] };
