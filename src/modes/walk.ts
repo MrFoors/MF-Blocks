@@ -38,13 +38,17 @@ export function enterWalk() {
   document.body.classList.add('walking'); $('walkUI').hidden = false; $('stick').hidden = true;
   $('walkHelp').textContent = DESK.matches ? t('walkHelp') : '';
   if (DESK.matches) $('walkUI').requestPointerLock?.();
+  (navigator as any).keyboard?.lock?.().catch(() => {}); // во весь экран браузер отдаёт и Ctrl+W, Ctrl+T… — не закроют вкладку
 }
+// Ctrl в прогулке — быстрый полёт; Ctrl+W браузер не даёт перехватить (кроме полноэкранного режима) — тогда он спросит «Покинуть сайт?»
+addEventListener('beforeunload', e => { if (walker) { e.preventDefault(); e.returnValue = ''; } });
 export function exitWalk() {
   if (!walker) return; walker = null; breakOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
+  (navigator as any).keyboard?.unlock?.();
 }
 export function walkInput() {
   const k = (c: string) => wKeys.has(c) ? 1 : 0;
@@ -92,7 +96,7 @@ $('walkX').onclick = exitWalk;
 addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
   if (!walker) return;
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
-  e.stopImmediatePropagation();
+  e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'Escape') return exitWalk();
   if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
