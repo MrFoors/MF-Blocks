@@ -6,16 +6,19 @@ import { world } from './edit.ts';
 import { dirty } from './chunks.ts';
 import { dGet, dPut, dataBox } from '../ui/projects.ts';
 import { cam, controls } from './scene.ts';
+import { dumpEnts, hooks, loadEnts } from './ents.ts';
+let entsDirty = false; hooks.change = () => { entsDirty = true; saveWorld(); }; // рамки, картины — отдельной записью
 
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 export let wSaveT: ReturnType<typeof setTimeout>;
 export const WKEY = 'https://mfb.local/world';
 export function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, 500); }
 // свернул или закрыл приложение — пишем сразу, не дожидаясь паузы (иначе последние блоки могли не сохраниться)
-addEventListener('pagehide', () => world.unsaved.size && flushWorld());
-document.addEventListener('visibilitychange', () => document.hidden && world.unsaved.size && flushWorld());
+addEventListener('pagehide', () => (world.unsaved.size || entsDirty) && flushWorld());
+document.addEventListener('visibilitychange', () => document.hidden && (world.unsaved.size || entsDirty) && flushWorld());
 async function flushWorld() {
   clearTimeout(wSaveT);
+  if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
   const cs = [...world.unsaved]; world.unsaved.clear();
   if (st.stream) for (const c of cs) if (!st.stream.edited.includes(c)) st.stream.edited.push(c); // весь мир: храним только правленые куски
   for (const c of cs) { const d = world.chunkData(c); if (d && !await dPut(WKEY + '/' + c, JSON.stringify(d))) world.unsaved.add(c); } // не записалось — попробуем в следующий раз
@@ -30,6 +33,7 @@ export function saveCam() { if (document.body.classList.contains('walking')) ret
 export function loadCam() { try { const c = JSON.parse(store.get('mfb-cam')); if (c?.length === 6) { cam.position.fromArray(c); controls.target.fromArray(c, 3); controls.update(); camLast = camNow(); } } catch {} }
 addEventListener('pagehide', saveCam); document.addEventListener('visibilitychange', () => document.hidden && saveCam()); setInterval(saveCam, 3000); // телефон может убить вкладку и без событий
 export async function loadWorld() {
+  try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); }
   const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
   if (i) { const { pal, c, stream } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => dGet(WKEY + '/' + k))); world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)) }); world.unsaved.clear(); return; }
@@ -43,4 +47,4 @@ export function toDump(d: any): Dump {
   return w.dump();
 }
 // мир целиком заменяется (новый, проект, импорт) — без отмены: история на миллион блоков не влезла бы в память
-export function replaceWorld(d: any) { st.stream = null; world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); }
+export function replaceWorld(d: any, es: any[] = []) { st.stream = null; loadEnts(es); entsDirty = true; world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); }
