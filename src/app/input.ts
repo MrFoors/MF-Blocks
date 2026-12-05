@@ -31,9 +31,11 @@ export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
   const s = [Math.sign(d.x), Math.sign(d.y), Math.sign(d.z)], dt = [Math.abs(1 / d.x), Math.abs(1 / d.y), Math.abs(1 / d.z)];
   const tm = [d.x ? (x + s[0] * .5 - o.x) / d.x : Infinity, d.y ? (y + s[1] * .5 - o.y) / d.y : Infinity, d.z ? (z + s[2] * .5 - o.z) / d.z : Infinity];
   while (t <= maxT) {
-    const id = f && y >= 0 && y <= st.cutY && !skip?.(x, y, z) ? world.idAt(x, y, z) : 0;
+    // клетка, где стоит камера (глаз в проёме двери, у люка): как в игре, луч задевает и её — но только неполные блоки, по их форме
+    const id0 = y >= 0 && y <= st.cutY && !skip?.(x, y, z) ? world.idAt(x, y, z) : 0, tp0 = id0 ? mc.READY.get(world.pal[id0]) : null;
+    const id = f || (tp0 && !tp0.cube) ? id0 : 0;
     if (id) {
-      const tp = mc.READY.get(world.pal[id]);
+      const tp = tp0;
       if (!tp || tp.cube) { const point = o.clone().addScaledVector(d, t); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: f, point, dist: t, hp: point, hf: mc.dirOf(f) }; }
       let best = null; probe.position.set(x, y, z); probe.updateMatrixWorld();
       for (const p of tp.parts) { probe.geometry = p.geo; probe.material = p.mat; const h = ray.intersectObject(probe, false)[0]; if (h && (!best || h.distance < best.distance)) best = h; }
