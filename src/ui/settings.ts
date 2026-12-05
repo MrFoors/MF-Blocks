@@ -30,7 +30,8 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
   ['sGrav', 'grav', [[true, 'on'], [false, 'off']]],
 ];
-// разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак
+// разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак.
+// Окно настроек — список разделов (с тем, что сейчас выбрано), тап — страница раздела, ‹ — обратно к списку
 const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver', 'grav']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['fps', 'anim']]];
 const HINT = { dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH' };
 const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ori' ? ori : key === 'ver' ? version : gfx[key];
@@ -46,7 +47,8 @@ function rowHTML(key: string) {
 // ─── РЕСУРСПАКИ ──────────────────────────────────────────────────────────
 // как в игре: список паков (вкл/выкл, ↑↓ — порядок, верхний главный, ✕ — удалить) и «Конфликты» — спорные текстуры,
 // у каждой выбираешь пак. Меняется сразу в списке, в мире — после «Применить» (страница перезапускается)
-let view: 'set' | 'packs' | 'conf' = 'set', pkDirty = false, urls: string[] = [];
+let view: string = 'set', // set — список разделов, cat:<раздел> — страница раздела, packs / conf — ресурспаки
+   pkDirty = false, urls: string[] = [];
 const head = (title: string) => `<div class="ph"><button data-back aria-label="${esc(t('back'))}">‹</button><b>${esc(title)}</b><button data-x aria-label="close">✕</button></div>`;
 const applyBtn = () => pkDirty ? `<button class="pkApply" data-pk="apply">${esc(t('pkApply'))}</button>` : '';
 function packsHTML() {
@@ -72,17 +74,38 @@ async function fillTex() { // картинки текстур — из сами�
   }
 }
 export function showSet() {
-  if (view !== 'set') { $('setBox').innerHTML = view === 'packs' ? packsHTML() : confHTML(); $('set').hidden = false; if (view === 'conf') fillTex(); return; }
-  $('setBox').innerHTML = `<div class="ph"><button data-back aria-label="${esc(t('back'))}">‹</button><b>${esc(t('set'))}</b><button data-x aria-label="close">✕</button></div>` +
-    GROUPS.map(([g, keys]) => `<section class="sg"><h4>${esc(t(g))}</h4>${keys.map(rowHTML).join('')}</section>`).join('');
+  if (view === 'packs' || view === 'conf') { $('setBox').innerHTML = view === 'packs' ? packsHTML() : confHTML(); $('set').hidden = false; if (view === 'conf') fillTex(); return; }
+  const g = view.startsWith('cat:') && GROUPS.find(([k]) => k === view.slice(4));
+  $('setBox').innerHTML = g // страница раздела
+    ? head(t(g[0])) + `<section class="sg">${g[1].map(rowHTML).join('')}</section>`
+    : head(t('set')) + `<section class="cats">${GROUPS.map(([k]) => `<button class="catB" data-cat="${k}"><svg viewBox="0 0 24 24">${CAT_ICON[k]}</svg><span><b>${esc(t(k))}</b><small>${esc(catNow(k))}</small></span><i>›</i></button>`).join('')}</section>`;
   $('set').hidden = false;
 }
-$('setB').onclick = () => { menu.hidden = true; showSet(); };
+// подпись под разделом в списке — что сейчас выбрано (коротко)
+const CAT_ICON = {
+  gGen: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  gGfx: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  pkTitle: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  gUi: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>',
+};
+function catNow(g: string) {
+  if (g === 'pkTitle') return mc.packName || t('packOff');
+  const keys = GROUPS.find(([k]) => k === g)![1], out: string[] = [];
+  for (const key of keys) {
+    if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0]; if (pre) out.push(t(pre)); continue; }
+    const r = ROWS.find(x => x[1] === key); if (!r || key === 'ori' && DESK.matches) continue;
+    const o = r[2].find(([v]) => v === cur(key)); if (!o) continue;
+    out.push(o[1] === 'on' || o[1] === 'off' ? t(r[0]) + (o[0] ? ' ✓' : ' ✗') : T[st.lang][o[1]] ?? o[1]); // вкл/выкл — «Счётчик FPS ✓», остальное — само значение
+  }
+  return out.slice(0, 4).join(' · ');
+}
+$('setB').onclick = () => { menu.hidden = true; view = 'set'; showSet(); };
 $('set').onclick = async e => {
   const el = e.target as HTMLElement, b = el.closest<HTMLElement>('button');
   if (el === $('set') || b?.hasAttribute('data-x')) { $('set').hidden = true; view = 'set'; return; }
   if (b?.hasAttribute('data-back')) { if (view === 'set') { $('set').hidden = true; menu.hidden = false; } else { view = view === 'conf' ? 'packs' : 'set'; showSet(); } return; } // назад — на уровень выше
   if (!b) return;
+  if (b.dataset.cat) { view = b.dataset.cat === 'pkTitle' ? 'packs' : 'cat:' + b.dataset.cat; return showSet(); } // раздел (ресурспаки — сразу их список)
   const pk = b.dataset.pk;
   if (pk) {
     const l = mc.packList(), i = +b.dataset.i;
