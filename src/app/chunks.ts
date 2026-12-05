@@ -47,7 +47,8 @@ export function rebuild() {
   for (const c of world.touched) pending.add(c); world.touched.clear();
   const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), Lv = Uint8Array.from(world.pal, s => /_leaves\b/.test(s) ? 1 : 0); Nm = world.pal.map(s => s.split('[')[0]); Pp = world.pal.map(s => s ? mc.parse(s) : null); const t0 = performance.now();
   st.rebuilt = true;
-  for (const c of pending) { pending.delete(c); const t1 = performance.now(); buildChunk(c, T, O, C, Lv); took('сборка', t1); if (performance.now() - t0 > budget) break; }
+  // try: один кривой кусок не должен ронять всю отрисовку каждый кадр
+  for (const c of pending) { pending.delete(c); const t1 = performance.now(); try { buildChunk(c, T, O, C, Lv); } catch (e) { mc.noteErr(e); } took('сборка', t1); if (performance.now() - t0 > budget) break; }
   if (pending.size) return dirty();
   const t2 = performance.now(); tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();
@@ -61,7 +62,7 @@ export function rebuild() {
 }
 // сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
-let Nm: string[] = [], Pp: any[] = [], cid = 0; // имя блока по номеру палитры (без свойств) — соединённые текстуры (CTM) тянутся к таким же; cid — текущий блок
+let Nm: string[] = [], Pp: any[] = [], cid = 0; const badCtm = new WeakSet(); // имя блока по номеру палитры (без свойств) — соединённые текстуры (CTM) тянутся к таким же; cid — текущий блок
 export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv?: Uint8Array) {
   drop(k);
   const c = world.chunks.get(k); if (!c || far(k, 48)) return; // за дальностью — не собираем: соберётся, когда подлетишь
@@ -108,8 +109,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   const emitCtm = (q: any, x: number, y: number, z: number, lift: boolean) => {
     let c = q.ctm, same = joins(c.rule, q, x, y, z), i = pick(c.rule, x, y, z, q.d, same, c.axis);
     while (c.subs?.[i]) { c = c.subs[i]; same = joins(c.rule, q, x, y, z); i = pick(c.rule, x, y, z, q.d, same, c.axis); } // плитка-заглушка — подменяется своим правилом
-    if (i < 0) return emit(q, x, y, z, lift, 1, 1); // top без соседа сверху — исходная текстура
-    cq.mat = c.comp ? c.comp(compact(q.d, same)) : c.mats[i]; cq.p = q.p; cq.n = q.n; cq.u = q.u; emit(cq, x, y, z, lift, 1, 1);
+    const m = c.comp ? c.comp(compact(q.d, same)) : c.mats[i];
+    // top без соседа сверху — исходная текстура; плитки с таким номером нет (кривое правило в паке) — тоже, а не падение каждый кадр
+    if (i < 0 || !m) { if (!m && i >= 0 && !badCtm.has(c.rule)) { badCtm.add(c.rule); mc.noteErr('ctm ' + c.rule.method + ' ' + i + '/' + c.mats.length); } return emit(q, x, y, z, lift, 1, 1); }
+    cq.mat = m; cq.p = q.p; cq.n = q.n; cq.u = q.u; emit(cq, x, y, z, lift, 1, 1);
   };
   // полоса вдоль x, у которой текстура повторяется и по z (верх/низ блоков), склеивается с такой же в следующем ряду z —
   // прямоугольник вместо десятков полос: на ровной земле треугольников в разы меньше

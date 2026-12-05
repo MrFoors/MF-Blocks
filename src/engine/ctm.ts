@@ -122,7 +122,7 @@ export function pick(r: Rule, x: number, y: number, z: number, face: string, sam
       return same(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0) ? 0 : -1; }
     case 'horizontal': case 'vertical': case 'horizontal+vertical': case 'vertical+horizontal': {
       const o = r.method[0] === 'h' ? 0 : 1, c = (s(o) ? 1 : 0) | (s(o + 2) ? 2 : 0);
-      if (c || r.method.length < 10) return ENDS[c];
+      if (c || !r.method.includes('+')) return ENDS[c]; // только horizontal+vertical и vertical+horizontal смотрят дальше
       let b = 0; // вторичные связи: другая ось и её углы
       if (o === 0) for (let i = 0; i < 2; i++) { const d = D[i * 2 + 1]; if (same(d[0], d[1], d[2])) { b |= 1 << i * 3 + 1;
         for (let j = 0; j < 2; j++) { const v = add(d, D[((i + j) % 2) * 2]); if (same(v[0], v[1], v[2])) b |= 1 << i * 3 + j * 2; } } }

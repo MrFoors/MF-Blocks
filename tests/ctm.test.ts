@@ -66,3 +66,8 @@ test('CTM: остальные методы', () => {
   assert.deepEqual(overlayTiles('south', all, all, no), []); // перед соседями — стена: края не видно
   assert.ok(parseRule('method=overlay_random\ntiles=1-4\nmatchTiles=x', 'd')!.overlay);
 });
+
+test('CTM: horizontal без соседей по горизонтали — «один» (3), не уходит в horizontal+vertical', () => {
+  const hz = parseRule('method=horizontal\ntiles=0-3\nmatchBlocks=bookshelf', 'd')!;
+  for (const f of ['up', 'down', 'north']) assert.equal(pick(hz, 0, 0, 0, f, (dx, dy, dz) => dy !== 0 || dz !== 0), 3);
+});
