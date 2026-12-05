@@ -138,7 +138,7 @@ header .sp,header b,#stat{pointer-events:none}
   #act button{width:38px;height:38px;border-radius:10px;background:#ffffff14;box-shadow:none}
 }
 /* прогулка от первого лица */
-body.walking header,body.walking footer,body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,body.walking #tools,body.walking #menu{display:none!important}
+body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,body.walking #tools,body.walking #menu{display:none!important}
 #walkUI{position:fixed;inset:0;z-index:20;touch-action:none;user-select:none;-webkit-user-select:none}
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
@@ -277,3 +277,6 @@ img:not([src]),img[src=""]{visibility:hidden} /* пустой слот (хотб
 .pkConf{display:flex;align-items:center;gap:6px}.pkConf span{flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pkConf button{width:52px;min-width:52px;height:52px;min-height:0;padding:3px;border-radius:10px;background:#ffffff0f;border:2px solid transparent}.pkConf button.on{border-color:var(--acc);background:#7fd36a22}
 .pkConf img{width:100%;height:100%;image-rendering:pixelated;display:block}
+
+/* прогулка: хотбар и инвентарь поверх управления; подсказка — над хотбаром */
+body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walking #inv{z-index:22}body.walking #walkHelp{bottom:calc(84px + env(safe-area-inset-bottom))}
