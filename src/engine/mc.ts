@@ -245,12 +245,12 @@ export function texture(path) {
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
       diag.png++; const im = await decodePNG(buf).catch(e => { noteErr(e); return null; }); if (im) diag.pngOk++;
       if (im) {
-        const s = im.w, px = new Uint8ClampedArray(s * s * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр
-        const cv = document.createElement('canvas'); cv.width = cv.height = s; cv.getContext('2d').putImageData(new ImageData(px, s, s), 0, 0);
+        const s = im.w, h = Math.min(im.h, s), px = new Uint8ClampedArray(s * h * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр; шире, чем выше (сущности 64×32) — как есть
+        const cv = document.createElement('canvas'); cv.width = s; cv.height = h; cv.getContext('2d').putImageData(new ImageData(px, s, h), 0, 0);
         return done(cv, px);
       }
       const img = await createImageBitmap(new Blob([buf])); // редкий PNG (16 бит, чересстрочный) — как раньше, через холст
-      const s = img.width, cv = document.createElement('canvas'); cv.width = cv.height = s;
+      const s = img.width, cv = document.createElement('canvas'); cv.width = s; cv.height = Math.min(img.height, s);
       cv.getContext('2d').drawImage(img, 0, 0); done(cv);
     }).catch(e => { noteErr(e); done(missing()); });
   }));
@@ -613,11 +613,18 @@ async function flatLayers(m: any, tints: any[], over?: number) {
   return out;
 }
 // особые модели (в игре — код, геометрия из выгрузки MF-GameDump: public/models/*.json)
-const SPECIAL: Record<string, () => Promise<any>> = {
+// головы и статуи — как блоки: камера иконок та же; голова в инвентаре игры повёрнута на 45° (блоки — на 225°), отсюда поворот 180°, статуя — переворотом по z;
+// размер — по display.gui их шаблона относительно блока (0.625)
+const HEADS: Record<string, [string, string, number?]> = { skeleton: ['skeleton_skull', 'entity/skeleton/skeleton'], wither_skeleton: ['wither_skeleton_skull', 'entity/skeleton/wither_skeleton'],
+  zombie: ['zombie_head', 'entity/zombie/zombie'], creeper: ['creeper_head', 'entity/creeper/creeper'], piglin: ['piglin_head', 'entity/piglin/piglin'], dragon: ['dragon_head', 'entity/enderdragon/dragon', .96] };
+const SPECIAL: Record<string, (m: any) => Promise<any>> = {
   'minecraft:shield': () => entityTpl('shield', 'entity/shield/shield_base_nopattern', { flip: true, gui: [15, -25, -5], scale: .9 }),
+  'minecraft:head': m => HEADS[m.kind] ? entityTpl(HEADS[m.kind][0], HEADS[m.kind][1], { flip: true, world: true, gui: [0, 180, 0], scale: HEADS[m.kind][2] ?? 1.6 }) : Promise.reject('head ' + m.kind),
+  'minecraft:player_head': () => entityTpl('player_head', 'entity/player/wide/steve', { flip: true, world: true, gui: [0, 180, 0], scale: 1.6 }),
+  'minecraft:copper_golem_statue': m => entityTpl('copper_golem' + (m.pose && m.pose !== 'standing' ? '_' + m.pose : ''), rid(m.texture).replace(/^textures\//, '').replace(/\.png$/, ''), { flip: true, world: true, scale: .88 }),
 };
 // модель из выгрузки: части с многоугольниками [x,y,z,u,v]×4 (точки — в пикселях модели, u/v — доли текстуры) → шаблон, как у блоков
-export const entityTpl = (file: string, tex: string, o: { flip?: boolean, gui?: number[], scale?: number } = {}) => once('et' + file + tex, async () => {
+export const entityTpl = (file: string, tex: string, o: { flip?: boolean, gui?: number[], scale?: number, world?: boolean } = {}) => once('et' + file + tex, async () => {
   const [d, t] = await Promise.all([json('models/' + file + '.json'), texture(tex)]);
   const pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [];
   const M = new THREE.Matrix4(), walk = (p: any, parent: THREE.Matrix4) => {
@@ -636,7 +643,7 @@ export const entityTpl = (file: string, tex: string, o: { flip?: boolean, gui?: 
   const s = (o.scale || 1) / 16; geo.applyMatrix4(new THREE.Matrix4().makeScale(s, o.flip ? -s : s, o.flip ? -s : s));
   if (o.gui) geo.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.gui[0] * Math.PI / 180, o.gui[1] * Math.PI / 180, o.gui[2] * Math.PI / 180)));
   geo.computeBoundingBox(); const c = geo.boundingBox!.getCenter(new THREE.Vector3()); geo.translate(-c.x, -c.y, -c.z);
-  return { parts: [{ geo, mat: new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }) }], gui: true };
+  return { parts: [{ geo, mat: new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }) }], gui: !o.world }; // world — как блок (голова, статуя), иначе — прямо в камеру (щит)
 });
 export async function iconSource(name, tint?: number) {
   const v = varOf(name); name = baseOf(name); if (v != null && VCOLOR[v] != null) tint ??= VCOLOR[v]; // зелье, стрела с эффектом — цветом своего зелья
@@ -646,7 +653,7 @@ export async function iconSource(name, tint?: number) {
     if (it.model?.type === 'minecraft:composite' && it.model.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье
       return { tpl: await build(it.model.models.map(m => { const t = m.transformation?.translation; return { model: m.model, y: 180, t: t && [-t[0], t[1], -t[2]] }; }), name) }; // развёрнута, как в инвентаре игры: подушка дальше от глаз
     const def = pickModel(it.model); // свёрток, компас, часы, лук, броня с отделкой… — модель по условию: берём ту, что в инвентаре по умолчанию
-    if (def?.type === 'minecraft:special' && SPECIAL[def.model?.type]) return { tpl: await SPECIAL[def.model.type]() }; // щит — по модели из кода игры
+    if (def?.type === 'minecraft:special' && SPECIAL[def.model?.type]) return { tpl: await SPECIAL[def.model.type](def.model) }; // щит — по модели из кода игры
     if (def?.type === 'minecraft:model') {
       const m = await model(def.model);
       const l0 = resolve(m.textures, '#layer0');
@@ -654,7 +661,7 @@ export async function iconSource(name, tint?: number) {
       if (m.elements) return { tpl: await build([{ model: def.model }], name) };
     }
   } catch {}
-  return { tpl: await template(/_banner$/.test(name) ? str(name, { rotation: '6' }) : defaultState(name)) }; // флаг — лицом к зрителю, как в инвентаре
+  return { tpl: await template(/_banner$/.test(name) ? str(name, { rotation: '10' }) : defaultState(name)) }; // флаг — лицом к зрителю, как в инвентаре
 }
 
 // ─── УСТАНОВКА КАК В ИГРЕ ────────────────────────────────────────────────
