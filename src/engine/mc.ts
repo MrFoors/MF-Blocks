@@ -671,7 +671,7 @@ async function guiLayer(name: string): Promise<IconLayer | null> {
     const t = await texture(tex), pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i + 20 <= d.v.length; i += 20) { const b = pos.length / 3; for (let k = 0; k < 4; k++) { pos.push(d.v[i + k * 5], d.v[i + k * 5 + 1], d.v[i + k * 5 + 2]); uv.push(d.v[i + k * 5 + 3], 1 - d.v[i + k * 5 + 4]); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-    const c = d.tint != null && d.tint !== -1 ? d.tint & 0xffffff : 0xffffff;
+    const c = d.tint && d.tint !== -1 ? d.tint & 0xffffff : 0xffffff; // 0 и -1 — без окраски; флаг — цвет красителя
     parts.push({ geo, mat: new THREE.MeshLambertMaterial({ map: t, color: c, alphaTest: .1, transparent: t.userData.alpha === 2, side: THREE.DoubleSide }) });
   }
   return parts.length ? { tpl: { parts }, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: true } : null;
