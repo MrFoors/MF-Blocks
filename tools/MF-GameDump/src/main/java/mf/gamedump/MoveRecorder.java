@@ -11,7 +11,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -40,12 +39,16 @@ public final class MoveRecorder {
 		for (String n : new String[] { "handle", "getWindow" }) try { Method m = w.getClass().getMethod(n); Object r = m.invoke(w); if (r instanceof Long l) return l; } catch (Throwable ignored) {}
 		return 0;
 	}
+	private static Method getKey;
+	private static boolean f8Down(long w) { // GLFW — через отражение (LWJGL в сборке мода не виден), F8 = 297, нажата = 1
+		try { if (getKey == null) getKey = Class.forName("org.lwjgl.glfw.GLFW").getMethod("glfwGetKey", long.class, int.class); return (Integer) getKey.invoke(null, w, 297) == 1; } catch (Throwable e) { return false; }
+	}
 	private static void say(Minecraft mc, String s) { if (mc.player != null) mc.player.sendSystemMessage(Component.literal("MF-GameDump: " + s)); }
 
 	private void start(Minecraft mc) {
 		if (mc.player == null || mc.level == null) { rec = false; return; }
 		long w = window(mc);
-		boolean k = w != 0 && GLFW.glfwGetKey(w, GLFW.GLFW_KEY_F8) == GLFW.GLFW_PRESS;
+		boolean k = w != 0 && f8Down(w);
 		if (k && !f8 && mc.screen == null) { if (rec) stop(mc); else begin(mc); }
 		f8 = k;
 		if (!rec) return;
