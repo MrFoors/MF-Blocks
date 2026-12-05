@@ -61,7 +61,8 @@ export async function renderInv() { // собираем окно в сторон
   await Promise.all([...tpl.querySelectorAll('img')].map(im => im.getAttribute('src') ? im.decode().catch(() => {}) : null));
   if (my !== renderTok) return; // пока ждали — уже переключили вкладку
   box.replaceChildren(...tpl.childNodes);
-  if (search) { const qi = $('q'); qi.oninput = () => { stopScroll(); pos = 0; list = invList(); fillInv(); }; }
+  if (search) { const qi = $<HTMLInputElement>('q'); qi.oninput = () => { stopScroll(); pos = 0; list = invList(); fillInv(); };
+    qi.onkeydown = e => { if (e.key === 'Enter') qi.blur(); }; } // Enter («→» на клавиатуре) — готово: курсор убираем
 }
 export function setIcon(im, n) { // готовая иконка — сразу, иначе слот пуст, пока грузится (раньше висела старая)
   n = n || ''; if (im.dataset.n === n && (!n || im.getAttribute('src'))) return; // уже стоит — не трогаем (прокрутка 60 раз в секунду)
@@ -83,6 +84,7 @@ export const itemOf = el => el?.dataset.g != null ? list[Math.floor(pos) * 9 + +
 inv.addEventListener('pointerdown', e => {
   if (!box.contains(e.target as Node) && e.target === inv) { g = { out: true }; return; }
   if ((e.target as HTMLInputElement).id === 'q') return;
+  ($('q') as HTMLInputElement)?.blur(); // тап мимо поля — закончил писать (иначе фокус остаётся, и клавиатура выскакивает снова)
   stopScroll(); // тап во время инерции — остановить, как в телефоне
   const t = (e.target as HTMLInputElement).closest<HTMLElement>('[data-g],[data-h],[data-tab]') || ((e.target as HTMLInputElement).id === 'scroller' ? e.target as HTMLElement : null);
   g = { x: e.clientX, y: e.clientY, t, pos0: pos, mode: null, lt: performance.now(), v: 0 };
