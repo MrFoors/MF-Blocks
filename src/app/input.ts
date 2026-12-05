@@ -261,7 +261,7 @@ export function endStroke() { // одним шагом в историю
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
 export let brushT = null;
 const startStroke = async e => {
-  brushT = null; const b = st.brush, mode = st.tool === 'break' ? 'erase' : st.rep && b.mode === 'add' ? 'paint' : b.mode; // «Ломать» + кисть = стереть // режим «Заменить» + кисть = покрасить
+  brushT = null; const b = st.brush, mode = st.tool === 'break' && /add|paint/.test(b.mode) ? 'erase' : st.rep && b.mode === 'add' ? 'paint' : b.mode; // «Ломать» + кисть = стереть, остальные режимы (сгладить, рельеф…) — как есть // режим «Заменить» + кисть = покрасить
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
   if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
   stroke = { b, mode, over: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null };
