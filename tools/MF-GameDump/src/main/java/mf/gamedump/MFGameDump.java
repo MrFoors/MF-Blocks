@@ -32,7 +32,8 @@ import java.util.List;
 import java.util.Map;
 
 // MF-GameDump — выгрузка того, как устроена игра, для MF-Blocks. Зашёл в мир — в папке игры появляется mf-gamedump/:
-//   tabs.json   — все вкладки творческого (содержимое по порядку, как в игре; stacks — с содержимым предмета: зелье, чары, цвет, название);
+//   tabs.json   — все вкладки творческого (содержимое по порядку, как в игре; stacks — с содержимым предмета: зелье, чары, цвет, название;
+//                 gui — для особых моделей (флаги, головы, статуи, сундуки…) точки так, как игра рисует их в слоте инвентаря);
 //   models.json — модели сущностей из кода игры: все LayerDefinitions и для каждого типа сущности — модель его рендерера
 //                 и текстура (части, позы, кубики с точками и развёрткой текстуры).
 // Имена, которые часто меняются между версиями, берутся через отражение (reflection): мод не должен ломаться от переименований.
@@ -76,6 +77,7 @@ public class MFGameDump implements ClientModInitializer {
 					try { o.addProperty("name", s.getHoverName().getString()); } catch (Throwable e) { err("name", e); }
 					try { if (!s.getComponentsPatch().isEmpty()) net.minecraft.core.component.DataComponentPatch.CODEC.encodeStart(ops, s.getComponentsPatch()).result().ifPresent(j -> o.add("components", j)); } catch (Throwable e) { err("components", e); }
 					try { var pc = s.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS); if (pc != null) o.addProperty("color", pc.getColor()); } catch (Throwable e) { err("color", e); }
+					try { JsonArray g = guiDraws(mc, s); if (g != null && g.size() > 0) o.add("gui", g); } catch (Throwable e) { err("gui " + o.get("id"), e); }
 					stacks.add(o);
 				}
 				t.add("items", items);
@@ -138,6 +140,81 @@ public class MFGameDump implements ClientModInitializer {
 	}
 
 	private void err(String where, Throwable e) { errors.add(where + ": " + e); }
+
+	// ─── как игра рисует предмет в инвентаре (особые модели: флаги, головы, статуи, сундуки, щит…) ───
+	// Предмет «рисуется» в свой сборщик (SubmitNodeCollector — через Proxy): модели и их части прогоняем через запись вершин
+	// (VertexConsumer — тоже Proxy). Точки — уже после всех поворотов игры: место в слоте, -0.5…0.5, y вверх; u/v — доли текстуры.
+	// Обычные модели (блоки, кровати) — не пишем: их MF-Blocks строит из ресурс-пака сам.
+	private static Object GUI_CTX;
+	private JsonArray guiDraws(Minecraft mc, ItemStack stack) throws Exception {
+		Class<?> stC = Class.forName("net.minecraft.client.renderer.item.ItemStackRenderState");
+		Class<?> ctxC = Class.forName("net.minecraft.world.item.ItemDisplayContext");
+		if (GUI_CTX == null) for (Object c : ctxC.getEnumConstants()) if (c.toString().equals("GUI") || c.toString().equals("gui")) GUI_CTX = c;
+		Object st = stC.getConstructor().newInstance();
+		Object resolver = call(mc, "getItemModelResolver");
+		Method upd = null;
+		for (Method m : resolver.getClass().getMethods()) if (m.getName().equals("updateForTopItem")) upd = m;
+		if (upd == null) throw new IllegalStateException("updateForTopItem");
+		Object[] ua = new Object[upd.getParameterCount()];
+		Class<?>[] up = upd.getParameterTypes();
+		for (int i = 0; i < ua.length; i++) ua[i] = up[i].isInstance(st) ? st : up[i].isInstance(stack) ? stack : up[i] == ctxC ? GUI_CTX
+			: up[i].isInstance(mc.level) ? mc.level : up[i].isInstance(mc.player) ? mc.player : up[i] == int.class ? 0 : null;
+		upd.invoke(resolver, ua);
+		Class<?> collC = Class.forName("net.minecraft.client.renderer.SubmitNodeCollector");
+		Class<?> vcC = Class.forName("com.mojang.blaze3d.vertex.VertexConsumer");
+		Class<?> psC = Class.forName("com.mojang.blaze3d.vertex.PoseStack");
+		JsonArray draws = new JsonArray();
+		Object[] coll = new Object[1];
+		coll[0] = java.lang.reflect.Proxy.newProxyInstance(collC.getClassLoader(), new Class<?>[] { collC }, (proxy, m, args) -> {
+			if (m.getDeclaringClass() == Object.class) return m.getName().equals("hashCode") ? 0 : m.getName().equals("equals") ? proxy == args[0] : "MFCollector";
+			try {
+				Object ps = null, model = null, part = null, state = null, rt = null, sprite = null; List<Integer> ints = new ArrayList<>();
+				if (args != null) for (int i = 0; i < args.length; i++) {
+					Object a = args[i]; if (a == null) continue;
+					String cn = a.getClass().getName();
+					if (psC.isInstance(a)) ps = a;
+					else if (isModel(a)) { model = a; if (i + 1 < args.length) state = args[i + 1]; }
+					else if (cn.endsWith("ModelPart")) part = a;
+					else if (cn.contains("RenderType") || cn.contains("RenderPipeline")) rt = a;
+					else if (cn.endsWith("TextureAtlasSprite")) sprite = a;
+					else if (a instanceof Integer n) ints.add(n);
+				}
+				if (ps != null && (model != null || part != null)) {
+					List<float[]> vs = new ArrayList<>(); float[][] cur = new float[1][];
+					Object vc = java.lang.reflect.Proxy.newProxyInstance(vcC.getClassLoader(), new Class<?>[] { vcC }, (p2, m2, a2) -> {
+						if (m2.getDeclaringClass() == Object.class) return m2.getName().equals("hashCode") ? 1 : m2.getName().equals("equals") ? p2 == a2[0] : "MFVertex";
+						if (m2.isDefault()) return java.lang.reflect.InvocationHandler.invokeDefault(p2, m2, a2);
+						if (m2.getName().equals("addVertex") && a2 != null && a2.length == 3 && a2[0] instanceof Float) { cur[0] = new float[] { (Float) a2[0], (Float) a2[1], (Float) a2[2], 0, 0 }; vs.add(cur[0]); }
+						else if (m2.getName().equals("setUv") && a2 != null && a2.length == 2 && cur[0] != null) { cur[0][3] = (Float) a2[0]; cur[0][4] = (Float) a2[1]; }
+						return m2.getReturnType().isInstance(p2) ? p2 : m2.getReturnType() == boolean.class ? false : m2.getReturnType().isPrimitive() ? 0 : null;
+					});
+					if (model != null) { if (state != null) callAny(model, "setupAnim", state); part = callAny(model, "root"); }
+					callAny(part, "render", ps, vc, 15728880, 655360);
+					JsonObject d = new JsonObject();
+					String tex = null;
+					if (sprite != null) try { tex = String.valueOf(callAny(callAny(sprite, "contents"), "name")); } catch (Throwable e) { tex = String.valueOf(sprite); }
+					if (tex == null && rt != null) { java.util.regex.Matcher mm = java.util.regex.Pattern.compile("([a-z0-9_.-]+:textures/[a-z0-9_./-]+\\.png)").matcher(rt.toString()); if (mm.find()) tex = mm.group(1); }
+					d.addProperty("tex", tex); d.addProperty("rt", rt == null ? null : rt.toString().length() > 200 ? rt.toString().substring(0, 200) : rt.toString());
+					if (ints.size() >= 3) d.addProperty("tint", ints.get(2));
+					d.addProperty("call", m.getName());
+					JsonArray v = new JsonArray(); for (float[] q : vs) for (float f : q) v.add(Math.round(f * 100000f) / 100000f);
+					d.add("v", v);
+					if (vs.size() > 0) draws.add(d);
+				} else if (m.getName().toLowerCase().contains("item")) { JsonObject d = new JsonObject(); d.addProperty("call", m.getName()); draws.add(d); }
+			} catch (Throwable e) { err("gui draw " + m.getName(), e); }
+			Class<?> r = m.getReturnType();
+			return r.isInstance(proxy) ? proxy : r == boolean.class ? false : r == void.class ? null : r.isPrimitive() ? 0 : null;
+		});
+		Object ps = psC.getConstructor().newInstance();
+		Method sub = null;
+		for (Method m : stC.getMethods()) if ((m.getName().equals("submit") || m.getName().equals("render")) && m.getParameterCount() > 1 && m.getParameterTypes()[0] == psC) sub = m;
+		if (sub == null) throw new IllegalStateException("ItemStackRenderState.submit");
+		Object[] sa = new Object[sub.getParameterCount()]; Class<?>[] sp = sub.getParameterTypes();
+		for (int i = 0; i < sa.length; i++) sa[i] = i == 0 ? ps : sp[i].isInstance(coll[0]) ? coll[0] : sp[i] == int.class ? (i == 2 ? 15728880 : i == 3 ? 655360 : 0) : null;
+		sub.invoke(st, sa);
+		boolean special = false; for (JsonElement e : draws) if (e.getAsJsonObject().has("v")) special = true;
+		return special ? draws : null;
+	}
 
 	private static boolean isModel(Object v) {
 		for (Class<?> c = v.getClass(); c != null; c = c.getSuperclass()) if (c.getName().endsWith(".Model") || c.getName().endsWith(".EntityModel")) return true;
