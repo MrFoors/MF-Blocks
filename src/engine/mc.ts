@@ -780,7 +780,8 @@ export function rotate(state, k) {
 }
 
 // «нажать» как правой кнопкой в игре; null — блок не реагирует
-export function use(state) {
+// real — как на настоящем сервере (прогулка): железные двери и люки рукой не открыть, печь и свеча от клика не зажигаются
+export function use(state, real = false) {
   const { name, props } = parse(state), p = { ...props }, V = BLOCKS[name]?.props || {};
   const flip = k => { p[k] = String(p[k] !== 'true'); };
   if ('open' in p && !/iron_(door|trapdoor)/.test(name)) flip('open');
@@ -789,8 +790,8 @@ export function use(state) {
   else if (name === 'comparator') p.mode = p.mode === 'compare' ? 'subtract' : 'compare';
   else if (name === 'daylight_detector') flip('inverted');
   else if (name === 'note_block') p.note = String((+p.note + 1) % 25);
-  else if ('lit' in p) flip('lit');
-  else if ('open' in p) flip('open'); // железные двери/люки — в игре от редстоуна, здесь можно и рукой
+  else if ('lit' in p && !real) flip('lit');
+  else if ('open' in p && !real) flip('open'); // железные двери/люки — в игре от редстоуна, в редакторе можно и рукой
   else return null;
   for (const k in p) if (V[k] && !V[k].includes(p[k])) return null;
   return str(name, p);
