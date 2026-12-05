@@ -238,7 +238,7 @@ export function showBGhost(h) {
 }
 export function brushAt(e) {
   // луч проходит сквозь то, что поставил этот же штрих: кисть идёт по исходной земле, а не лезет по своим блокам в камеру (как в Axiom)
-  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.over.get(k) === null; }); showBGhost(h); if (!h) return;
+  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.over.get(k) === null; }); if (!stroke.quiet) showBGhost(h); if (!h) return;
   stroke.lastE = e;
   const c = h.pos;
   if (b.mode === 'path') { // путь: высоту берём под пальцем, а линия — плавная, через каждые полблока
@@ -250,10 +250,10 @@ export function brushAt(e) {
   const gap = b.mode === 'stamp' ? b.gap : Math.max(1, b.size * .25); // отпечатки внахлёст, без дыр
   if (stroke.last && stroke.last.distanceTo(c) < gap && !stroke.hold) return;
   stroke.hold = false; stroke.last = c.clone();
-  stamp(c.x, c.y, c.z); drawHolo();
+  stamp(c.x, c.y, c.z); if (!stroke.quiet) drawHolo();
 }
 export function endStroke() { // одним шагом в историю
-  clearInterval(stroke.timer);
+  clearInterval(stroke.timer); clearTimeout(stroke.loud);
   const list = [...stroke.over].filter(([k, v]) => v !== (world.get(k) ?? null));
   stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo();
   if (list.length) { edit(list); used(st.cur); }
@@ -269,8 +269,11 @@ const startStroke = async e => {
   if (mode === 'stamp') { const s = stroke; s.stamp = await stampBlocks(b.stamp); if (!s.stamp) { toast(t('bNoStamp')); stroke = null; controls.enabled = true; return; } if (stroke !== s) return; }
   // рельеф растёт, пока держишь палец (как в WorldPainter): повтор на месте
   if (TERRAIN.test(mode)) stroke.timer = setInterval(() => { if (stroke?.lastE) { stroke.hold = true; brushAt(stroke.lastE); } }, 120);
+  // мышь: первые 0,25 с мазок рисуется молча — короткий клик (один блок) не мигает сферой и голограммой
+  if (e.pointerType === 'mouse') { const s = stroke; s.quiet = true; s.loud = setTimeout(() => loud(s), 250); }
   brushAt(e);
 };
+const loud = (s: any) => { if (stroke !== s || !s.quiet) return; s.quiet = false; clearTimeout(s.loud); drawHolo(); if (s.lastE) showBGhost(cast(s.lastE)); };
 
 canvas.addEventListener('pointerdown', e => {
   if (e.isPrimary) st.down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (st.down) st.down.n++;
@@ -291,7 +294,7 @@ canvas.addEventListener('pointerup', e => {
   if (stroke && e.isPrimary) {
     const d = st.down; st.down = null;
     if (e.pointerType === 'mouse' && d && stroke.mode !== 'stamp' && performance.now() - d.t < 250 && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 4) { // это был клик
-      clearInterval(stroke.timer); stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo(); // мазок — не в мир
+      clearInterval(stroke.timer); clearTimeout(stroke.loud); stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo(); // мазок — не в мир
       return act(e, st.tool === 'break' || st.brush.mode === 'erase' ? 'break' : 'place');
     }
     endStroke(); return;
@@ -304,7 +307,7 @@ canvas.addEventListener('pointerup', e => {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
   if (brushT && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 8) { clearTimeout(brushT); brushT = null; } // палец повёл сразу — это камера
-  if (stroke && e.isPrimary) return brushAt(e);
+  if (stroke && e.isPrimary) { if (stroke.quiet && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 4) loud(stroke); return brushAt(e); } // повёл — рисуешь
   if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = bGhost.visible = false; return; }
   const h = cast(e);
   // кисть: просто наведение — кубик одного блока (клик ставит один); сфера кисти — только пока зажата кнопка и рисуешь
