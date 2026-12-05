@@ -152,11 +152,11 @@ export function str(name, props) {
 // ─── МОДЕЛИ И ТЕКСТУРЫ ───────────────────────────────────────────────────
 async function model(id) {
   id = rid(id);
-  if (id.startsWith('builtin/')) return { textures: {}, elements: null };
+  if (id.startsWith('builtin/')) return { textures: {}, elements: null, display: {} };
   return once('m' + id, async () => {
     const m = await json(BASE + 'models/' + id + '.json');
-    const p = m.parent ? await model(m.parent) : { textures: {}, elements: null };
-    return { textures: { ...p.textures, ...m.textures }, elements: m.elements || p.elements };
+    const p = m.parent ? await model(m.parent) : { textures: {}, elements: null, display: {} };
+    return { textures: { ...p.textures, ...m.textures }, elements: m.elements || p.elements, display: { ...p.display, ...m.display } }; // display — как держать предмет: в руке, в рамке (fixed)…
   });
 }
 function resolve(tx, ref) {
@@ -519,6 +519,12 @@ export function warm(n): Promise<unknown> {
   return Promise.all(combos.map(c => template(str(n, c)).catch(() => {})));
 }
 
+// как предмет стоит в рамке (display.fixed его модели): у блоков — уменьшен вдвое, у плоских — развёрнут на 180°
+export async function itemFixed(name: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
+  try { const it = await json(BASE + 'items/' + name + '.json'), m = it.model?.model && await model(it.model.model); if (m?.display?.fixed) return m.display.fixed; } catch {}
+  try { if (BLOCKS[name]) return (await model('block/block')).display.fixed || { scale: [.5, .5, .5] }; } catch {}
+  return { rotation: [0, 180, 0] };
+}
 // иконка как в инвентаре: плоская картинка предмета или сама модель
 export async function iconSource(name) {
   try {
