@@ -35,7 +35,7 @@ export function invList() {
   const q = ($<HTMLInputElement>('q')?.value || '').trim().toLowerCase();
   return mc.PALETTE.filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q));
 }
-export function openInv() { menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
+export function openInv() { if (!Object.keys(mc.TIPS).length) mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
 export function layoutInv() {
   S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
@@ -89,7 +89,8 @@ const tip = $('tip');
 export const hideTip = () => { tip.hidden = true; };
 function showTip(el: HTMLElement | null, x?: number, y?: number) {
   const n = itemOf(el); if (!n) return hideTip();
-  tip.textContent = mc.nameOf(n);
+  const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), lines = mc.TIPS[n] || mc.TIPS[mc.baseOf(n)] || []; // как в игре: под названием — отделка, «Применяется к», эффекты, чары…
+  tip.innerHTML = (lines.length ? '' : `<div>${esc(mc.nameOf(n))}</div>`) + lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('');
   Object.assign(tip.style, { fontSize: 8 * S + 'px', lineHeight: 9 * S + 'px', padding: `${2 * S}px ${3 * S}px`, borderWidth: S + 'px' });
   const r = el.getBoundingClientRect();
   tip.style.left = Math.min(innerWidth - 4, Math.max(4, x ?? r.left + r.width / 2)) + 'px'; tip.style.top = (y ?? r.top) - 4 * S + 'px';

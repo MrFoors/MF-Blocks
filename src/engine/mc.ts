@@ -661,6 +661,9 @@ const localM = (tr: any) => { const m = new THREE.Matrix4(); if (!tr) return m;
   return new THREE.Matrix4().makeTranslation(-.5, -.5, -.5).multiply(m).multiply(new THREE.Matrix4().makeTranslation(.5, .5, .5)); };
 export type IconLayer = { tpl: any, gui: THREE.Matrix4, local: THREE.Matrix4, slot?: boolean, front?: boolean };
 let GUI: Promise<Record<string, any[]>> | null = null;
+// подсказки предметов, как в игре (выгрузка MF-GameDump → public/tips.json): строки из кусков {t, c — цвет, i — курсив}
+export let TIPS: Record<string, { t: string, c?: number, i?: boolean }[][]> = {};
+export const loadTips = () => fetch('tips.json').then(r => r.ok ? r.json() : {}).then(j => TIPS = j).catch(() => {});
 const guiDump = () => GUI ??= fetch('gui.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
 async function guiLayer(name: string): Promise<IconLayer | null> {
   const ds = (await guiDump())[name]; if (!ds?.length) return null;
