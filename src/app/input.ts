@@ -265,7 +265,7 @@ const startStroke = async e => {
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
   if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
   stroke = { b, mode, over: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null };
-  rnd = 1 + stroke.seed; controls.enabled = false;
+  rnd = 1 + stroke.seed; controls.enabled = false; ghost.visible = false; // рисуешь — вместо кубика сфера кисти
   if (mode === 'stamp') { const s = stroke; s.stamp = await stampBlocks(b.stamp); if (!s.stamp) { toast(t('bNoStamp')); stroke = null; controls.enabled = true; return; } if (stroke !== s) return; }
   // рельеф растёт, пока держишь палец (как в WorldPainter): повтор на месте
   if (TERRAIN.test(mode)) stroke.timer = setInterval(() => { if (stroke?.lastE) { stroke.hold = true; brushAt(stroke.lastE); } }, 120);
@@ -299,9 +299,10 @@ canvas.addEventListener('pointermove', e => {
   if (stroke && e.isPrimary) return brushAt(e);
   if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = bGhost.visible = false; return; }
   const h = cast(e);
-  if (st.tool === 'brush') { ghost.visible = false; return showBGhost(h); } // кисть — свой контур вместо кубика
+  // кисть: просто наведение — кубик одного блока (клик ставит один); сфера кисти — только пока зажата кнопка и рисуешь
+  if (st.tool === 'brush' && st.brush.mode === 'stamp') { ghost.visible = false; return showBGhost(h); }
   bGhost.visible = false; ghost.visible = !!h;
-  if (h) ghost.position.copy(/place|brush|line|box/.test(st.tool) && !st.rep ? target(h) : h.pos);
+  if (h) ghost.position.copy(/place|brush|line|box/.test(st.tool) && !st.rep && !(st.tool === 'brush' && st.brush.mode === 'erase') ? target(h) : h.pos);
 });
 // зум к точке под пальцами / курсором (как в картах): камера летит к тому, что под ними, без «центра», к которому всё сжимается.
 // Ось вращения встаёт на глубину этой точки посреди экрана — крутиться вокруг того, куда смотришь, взгляд не дёргается
