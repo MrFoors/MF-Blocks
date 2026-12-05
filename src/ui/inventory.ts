@@ -89,7 +89,7 @@ export const hideTip = () => { tip.hidden = true; };
 function showTip(el: HTMLElement | null, x?: number, y?: number) {
   const n = itemOf(el); if (!n) return hideTip();
   const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), lines = mc.TIPS[n] || mc.TIPS[mc.baseOf(n)] || []; // как в игре: под названием — отделка, «Применяется к», эффекты, чары…
-  tip.innerHTML = `<div>${esc(mc.nameOf(n))}</div>` + lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('');
+  tip.innerHTML = (lines.length ? '' : `<div>${esc(mc.nameOf(n))}</div>`) + lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('');
   Object.assign(tip.style, { fontSize: 8 * S + 'px', lineHeight: 9 * S + 'px', padding: `${2 * S}px ${3 * S}px`, borderWidth: S + 'px' });
   const r = el.getBoundingClientRect();
   tip.style.left = Math.min(innerWidth - 4, Math.max(4, x ?? r.left + r.width / 2)) + 'px'; tip.style.top = (y ?? r.top) - 4 * S + 'px';

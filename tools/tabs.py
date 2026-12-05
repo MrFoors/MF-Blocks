@@ -54,7 +54,8 @@ for t in d['tabs']:
             if st.get('name') and st['name'] != base_name and len({x.get('name') for x in t['stacks'] if x.get('id') == st.get('id')}) > 1: vname[n] = st['name']
             vcomp[n] = st['components']
             if 'color' in st: vcolor[v] = st['color'] & 0xffffff
-        if len(st.get('tip') or []) > 1: tips[n] = st['tip'][1:] # подсказка без первой строки (название — своё)
+        tp = st.get('tip') or []
+        if len(tp) > 1 or (tp and tp[0] and tp[0][0].get('c', 0xffffff) != 0xffffff): tips[n] = tp # подсказка целиком: название (цветом редкости, «Незеритовое улучшение») и строки под ним
         if st.get('gui'): gui[n] = [{**{k: d[k] for k in ('tex', 'tint', 'v') if k in d}, 'tex': d.get('tex') or tex_of(rid(x))} for d in st['gui'] if d.get('v')]
         out.append(n)
     print(f"  {k}: '{' '.join(out)}'.split(' '),")
