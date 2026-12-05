@@ -1,4 +1,5 @@
 import '../app/start.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { Walker, TICK } from '../engine/physics.ts';
 import { $, t } from '../app/text.ts';
@@ -6,6 +7,10 @@ import { DESK, cam, controls, ghost } from '../app/scene.ts';
 import { world } from '../app/edit.ts';
 import { closeTools, menu } from '../ui/tools.ts';
 import { editImg, imgEdit } from './images.ts';
+import { act, cast, target } from '../app/input.ts';
+import { st } from '../app/state.ts';
+import { inv, openInv, closeInv } from '../ui/inventory.ts';
+import { ui } from '../ui/tools.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
 // от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
@@ -55,40 +60,65 @@ export function walkFrame() {
   cam.translateX(v.bobX); cam.translateY(v.bobY);
   const fov = 70 * v.fov; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
 }
+// ─── СТРОИТЬ ИЗ ПРОГУЛКИ ─────────────────────────────────────────────────
+// как в игре: по перекрестию, рука — 5 блоков. Телефон: тап — нажать (дверь, рычаг…) или поставить, зажал — сломать.
+// ПК: ЛКМ — сломать, ПКМ — нажать/поставить, колёсико — блок с полки, СКМ — взять блок, E — инвентарь
+const center = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
+const reach = () => { const h = cast(center()); return h && h.dist <= 5 ? h : null; };
+function inBody(b: THREE.Vector3) { // поставить в себя нельзя
+  const w = walker!; return Math.abs(b.x - w.x) < .8 && Math.abs(b.z - w.z) < .8 && b.y + .5 > w.y && b.y - .5 < w.y + 1.8;
+}
+export function wUse() {
+  const h = reach(); if (!h) return;
+  if (h.key && mc.use(world.get(h.key))) return act(center(), 'use');
+  if (!inBody(target(h))) act(center(), 'place');
+}
+export const wBreak = () => { if (reach()?.key) act(center(), 'break'); };
+const slot = (i: number) => { st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
 export const look = (dx: number, dy: number, k: number) => { walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
 $('walkB').onclick = enterWalk;
 $('walkX').onclick = exitWalk;
 addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
-  if (!walker) return; e.stopImmediatePropagation();
+  if (!walker) return;
+  if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
+  e.stopImmediatePropagation();
   if (e.code === 'Escape') return exitWalk();
+  if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }
+  if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
   if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
   wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
 }, { capture: true });
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; }, { capture: true });
-document.addEventListener('pointerlockchange', () => { if (walker && DESK.matches && !document.pointerLockElement) exitWalk(); }); // Esc снял захват мыши — выходим
+document.addEventListener('pointerlockchange', () => { if (walker && DESK.matches && !document.pointerLockElement && inv.hidden) exitWalk(); }); // для инвентаря мышь отпускаем сами
+// закрыл инвентарь — мышь снова в игре
+new MutationObserver(() => { if (walker && DESK.matches && inv.hidden) wui.requestPointerLock?.(); }).observe(inv, { attributes: true, attributeFilter: ['hidden'] }); // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
-export const wui = $('walkUI');
+export const wui = $('walkUI'), taps = new Map<number, any>();
+wui.addEventListener('contextmenu', e => e.preventDefault());
+wui.addEventListener('wheel', e => { if (walker) slot(st.slot + Math.sign(e.deltaY)); }, { passive: true });
 wui.addEventListener('pointerdown', e => {
   const tg = e.target as HTMLElement;
   if (tg.closest('#walkX')) return;
   e.preventDefault();
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); $('jumpB').dataset.id = String(e.pointerId); return; }
-  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); else if (e.button === 0) wBreak(); else if (e.button === 2) wUse(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   if (stick.id < 0 && e.clientX < innerWidth * .45 && e.clientY > innerHeight * .35) { // левая нижняя часть — джойстик там, где коснулся
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
     const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.hidden = false; $('knob').style.transform = '';
-  } else looks.set(e.pointerId, [e.clientX, e.clientY]);                // остальное — смотреть
+  } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
+    const id = e.pointerId; taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; wBreak(); navigator.vibrate?.(10); } }, 400) }); }
   wui.setPointerCapture(e.pointerId);
 });
 wui.addEventListener('pointermove', e => {
   if (e.pointerId === stick.id) {
     const R = 52; let dx = (e.clientX - stick.x) / R, dy = (e.clientY - stick.y) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     stick.dx = dx; stick.dy = dy; $('knob').style.transform = `translate(${dx * R}px,${dy * R}px)`;
-  } else if (looks.has(e.pointerId)) { const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
+  } else if (looks.has(e.pointerId)) { const tp = taps.get(e.pointerId); if (tp && !tp.done && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) { clearTimeout(tp.t); taps.delete(e.pointerId); } const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
 });
 export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; $('stick').hidden = true; }
   looks.delete(e.pointerId);
+  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (!tp.done && e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
 };
 wui.addEventListener('pointerup', wEnd); wui.addEventListener('pointercancel', wEnd);
