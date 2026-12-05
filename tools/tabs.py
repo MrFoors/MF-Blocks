@@ -8,7 +8,7 @@ d = json.load(open(sys.argv[1]))
 ids = {'building_blocks': 'buildingBlocks', 'colored_blocks': 'coloredBlocks', 'natural_blocks': 'natural', 'functional_blocks': 'functional', 'redstone_blocks': 'redstone',
        'tools_and_utilities': 'tools', 'combat': 'combat', 'food_and_drinks': 'food', 'ingredients': 'ingredients', 'spawn_eggs': 'spawnEggs', 'op_blocks': 'op'}
 rid = lambda s: str(s).removeprefix('minecraft:')
-vname, vcolor, vcomp, gui = {}, {}, {}, {}
+vname, vcolor, vcomp, gui, tips = {}, {}, {}, {}, {}
 def variant(st):
     c = st.get('components') or {}
     if not c: return None
@@ -54,6 +54,7 @@ for t in d['tabs']:
             if st.get('name') and st['name'] != base_name and len({x.get('name') for x in t['stacks'] if x.get('id') == st.get('id')}) > 1: vname[n] = st['name']
             vcomp[n] = st['components']
             if 'color' in st: vcolor[v] = st['color'] & 0xffffff
+        if len(st.get('tip') or []) > 1: tips[n] = st['tip'][1:] # подсказка без первой строки (название — своё)
         if st.get('gui'): gui[n] = [{**{k: d[k] for k in ('tex', 'tint', 'v') if k in d}, 'tex': d.get('tex') or tex_of(rid(x))} for d in st['gui'] if d.get('v')]
         out.append(n)
     print(f"  {k}: '{' '.join(out)}'.split(' '),")
@@ -62,6 +63,10 @@ print('// названия вариантов (как в игре, на язык
 print('export const VNAME: Record<string, string> = ' + json.dumps(vname, ensure_ascii=False) + ';')
 print('export const VCOLOR: Record<string, number> = ' + json.dumps(vcolor) + ';')
 print('export const VCOMP: Record<string, any> = ' + json.dumps(vcomp, ensure_ascii=False) + ';')
+# подсказки предметов, как в игре (строки после названия: отделка шаблона, эффекты, чары…) → public/tips.json
+if tips:
+    import os
+    json.dump(tips, open(os.path.join(os.path.dirname(__file__), '..', 'public', 'tips.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 # особые модели (флаги, головы, статуи, сундуки, щит) — как их рисует игра в слоте → public/gui.json
 if gui:
     import os

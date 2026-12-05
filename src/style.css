@@ -75,7 +75,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #scroller{left:175px;width:12px;height:15px}
 #drag{position:fixed;z-index:14;pointer-events:none;transform:translate(-50%,-50%)}
 /* подсказка с названием блока — как в игре: тёмная плашка с фиолетовой рамкой */
-#tip{position:fixed;z-index:15;pointer-events:none;white-space:nowrap;color:#fff;background:#100010f0;border:solid #5000ff80;font-family:'Pixelify Sans',monospace;transform:translate(-50%,-100%)}
+#tip{text-align:left;position:fixed;z-index:15;pointer-events:none;white-space:nowrap;color:#fff;background:#100010f0;border:solid #5000ff80;font-family:'Pixelify Sans',monospace;transform:translate(-50%,-100%)}
 #prog{width:min(70vw,320px);height:8px;border-radius:4px;background:#ffffff1a;overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 #tools kbd{display:none}
 /* ПК: инструменты — панель слева с названиями и клавишами, хотбар по центру */
