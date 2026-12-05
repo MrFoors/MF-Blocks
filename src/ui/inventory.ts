@@ -6,6 +6,7 @@ import { saveBar } from '../app/edit.ts';
 import { icon, ready } from '../app/icons.ts';
 import { esc, menu, ui } from './tools.ts';
 import { G } from './hotbar.ts';
+import { gfx } from '../app/scene.ts';
 
 // ─── ИНВЕНТАРЬ КАК В ТВОРЧЕСКОМ ─────────────────────────────────────────
 // окно 195×136, сетка 9×5 с шагом 18 от (9,18), хотбар на y=112, полоса прокрутки x=175.
@@ -38,7 +39,7 @@ export function invList() {
 export function openInv() { if (!Object.keys(mc.TIPS).length) mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
 export function layoutInv() {
-  S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
+  S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S))); // масштаб интерфейса, как в игре: не больше, чем влезает // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
   box.style.transform = `scale(${S})`;
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2);
@@ -110,13 +111,32 @@ inv.addEventListener('pointerdown', e => {
   if (t?.dataset.g != null || t?.dataset.h != null) showTip(t); else hideTip();
   const bx = box.getBoundingClientRect(), nx = (e.clientX - bx.left) / S, ny = (e.clientY - bx.top) / S;
   if (nx > 172 && ny > 16 && ny < 132) g.mode = 'bar';
+  if (e.pointerType === 'mouse' && e.button === 0 && (t?.dataset.g != null || t?.dataset.h != null)) mouseDown(e, t); // мышью — как в игре: взять при нажатии
   if (t?.dataset.g != null || t?.dataset.h != null) g.timer = setTimeout(() => { // долгое нажатие — тащить предмет
     const n = itemOf(t); if (g && !g.mode && n) { g.mode = 'drag'; g.item = n; showDrag(n, g.lx ?? g.x, g.ly ?? g.y); navigator.vibrate?.(10); }
   }, 280);
   inv.setPointerCapture(e.pointerId); e.preventDefault();
 });
+// мышь, как в игре: нажал — взял (из хотбара — снял со слота), нажал на слот хотбара со взятым — положил (там что-то было — оно теперь в руке),
+// во вкладку — выбросил; отпустил над другим слотом — сразу туда (перетаскивание); Shift — из вкладки в свободный слот / убрать из хотбара
+const key = (t: HTMLElement) => t.dataset.h != null ? 'h' + t.dataset.h : 'g' + (Math.floor(pos) * 9 + +t.dataset.g);
+function mouseDown(e: PointerEvent, t: HTMLElement) {
+  g.mode = 'mouse'; hideTip();
+  const h = t.dataset.h != null ? +t.dataset.h : null;
+  if (e.shiftKey && !carried) { if (h != null) st.hotbar[h] = ''; else { const n = itemOf(t), i = st.hotbar.findIndex(x => !x); if (n && i >= 0) st.hotbar[i] = n; else carried = n; } }
+  else if (carried) { if (h != null) { const old = st.hotbar[h]; st.hotbar[h] = carried; carried = old || null; } else carried = null; }
+  else { carried = itemOf(t) || null; if (h != null) st.hotbar[h] = ''; g.from = key(t); g.fromH = h; }
+  saveBar(); showDrag(carried, e.clientX, e.clientY); fillInv();
+}
+function mouseUp(e: PointerEvent, G0: any) {
+  const to = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-g],[data-h]');
+  if (!G0.from || !carried || !to || key(to) === G0.from) return; // отпустил там же — предмет остаётся в руке
+  if (to.dataset.h != null) { const i = +to.dataset.h, old = st.hotbar[i]; st.hotbar[i] = carried; carried = null; if (old && G0.fromH != null) st.hotbar[G0.fromH] = old; else if (old) carried = old; } // хотбар ↔ хотбар — поменять местами
+  else carried = null; // во вкладку — выбросить
+  saveBar(); showDrag(carried, e.clientX, e.clientY); fillInv();
+}
 inv.addEventListener('pointermove', e => {
-  if (carried && !g?.mode) showDrag(carried, e.clientX, e.clientY);
+  if (carried && (!g?.mode || g.mode === 'mouse')) showDrag(carried, e.clientX, e.clientY);
   if (!g && e.pointerType === 'mouse') { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-g],[data-h]'); el ? showTip(el, e.clientX, e.clientY - 8) : hideTip(); } // мышь — наведение
   if (!g || g.out) return;
   g.lx = e.clientX; g.ly = e.clientY;
@@ -143,6 +163,7 @@ inv.addEventListener('pointerup', e => {
   }
   if (G0.mode === 'scroll') { vel = performance.now() - G0.lt > 80 ? 0 : G0.v; return scrollAnim(); } // палец остановился перед отпусканием — без инерции
   if (G0.mode === 'bar') return scrollAnim();
+  if (G0.mode === 'mouse') return mouseUp(e, G0);
   if (G0.mode) return;
   const t = G0.t;
   if (t?.dataset.tab != null) { if (+t.dataset.tab === invTab) return; invTab = +t.dataset.tab; store.set('mfb-tab', invTab); stopScroll(); pos = 0; return renderInv(); }
