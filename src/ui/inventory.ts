@@ -14,7 +14,8 @@ export const inv = $('inv'), box = $('invBox'), SEARCH = mc.TABS.length;
 export let invTab = Math.min(+store.get('mfb-tab') || 0, SEARCH), pos = 0, list = [], carried = null, S = 2, g = null;
 const TOP = mc.TABS.filter(t => !t.bottom).length; // вкладок сверху
 export const bottom = (i: number) => i < SEARCH && !!mc.TABS[i].bottom;
-export const tabX = i => i === SEARCH ? 195 - 27 + 1 : 27 * (bottom(i) ? i - TOP : i);
+// как в игре: поиск — у правого края сверху; «Инструменты оператора» прижаты вправо снизу (правее в игре — инвентарь выживания), с зазором после яиц призыва
+export const tabX = i => i === SEARCH ? 195 - 27 + 1 : mc.TABS[i]?.id === 'op' ? 195 - 27 * 2 + 1 : 27 * (bottom(i) ? i - TOP : i);
 const tabNo = (i: number) => i === SEARCH ? 7 : (bottom(i) ? i - TOP : i) + 1; // номер картинки вкладки (tab_top_/tab_bottom_N)
 export const rows = () => Math.max(0, Math.ceil(list.length / 9) - 5);
 export const clampPos = v => Math.min(rows(), Math.max(0, v));
