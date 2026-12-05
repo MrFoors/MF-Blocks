@@ -1,4 +1,4 @@
-import './stick.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import './hold.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import { $, t } from '../app/text.ts';
 import { store } from '../app/state.ts';
 import { DESK } from '../app/scene.ts';
