@@ -29,7 +29,7 @@ export async function start() {
   // с полосой: потом инвентарь открывается готовым, а не пустыми клетками
   // готовые наборы иконок (ваниль, каждый набор паков…) — список: вернулся к прежнему набору — иконки уже в хранилище, полной перерисовки нет
   const ikey = iconKey(''), done0: string[] = (() => { try { const v = JSON.parse(store.get('mfb-icons')); return Array.isArray(v) ? v : []; } catch { return []; } })(), full = !done0.includes(ikey);
-  const all = [...new Set([...st.hotbar.filter(Boolean), ...mc.TABS.map(tb => tb.icon), ...(full ? mc.PALETTE : [])])];
+  const all = [...new Set([...st.hotbar.filter(Boolean), ...mc.TABS.map(tb => tb.icon), ...mc.PALETTE])]; // все иконки — до входа: из кэша это быстро, а инвентарь потом открывается сразу целиком
   let done = 0;
   const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; ($('prog').firstChild as HTMLElement).style.width = done / all.length * 100 + '%'; };
   step();
@@ -37,7 +37,7 @@ export async function start() {
   for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`))]) { new Image().src = G(g); new Image().src = mc.texUrl('gui/' + g); } // обе темы — переключение мгновенное
   stage = 'models'; await Promise.all(world.states().map(s => mc.template(s).catch(mc.noteErr)));
   stage = 'icons';
-  if (full) clearTimeout(dog); // все иконки — дольше минуты на слабом телефоне, а полоса и так видна (зависшая иконка пропускается через 15 с)
+  clearTimeout(dog); // все иконки — дольше минуты на слабом телефоне, а полоса и так видна (зависшая иконка пропускается через 15 с)
   for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
   if (full) store.set('mfb-icons', JSON.stringify([ikey, ...done0].slice(0, 8)));
   // всё, что раньше догружалось после входа (рывки при полёте), — здесь, на экране загрузки:
@@ -53,5 +53,4 @@ export async function start() {
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран
   sizeHud();
-  for (let i = 0; i < mc.PALETTE.length; i += 32) await Promise.all(mc.PALETTE.slice(i, i + 32).map(icon));
 }

@@ -39,7 +39,8 @@ export function sizeHud() {
   $('hud').style.transform = `scale(${S})`; $('hudW').style.width = 182 * S + 'px'; $('hudW').style.height = 22 * S + 'px';
   document.documentElement.style.setProperty('--fh', document.querySelector('footer').offsetHeight + 'px');
 }
-addEventListener('resize', () => { sizeHud(); if (!inv.hidden) openInv(); });
+// в поиске инвентаря клавиатура телефона меняет высоту окна — тогда окно не пересобираем (иначе поле пропадает и клавиатура закрывается)
+addEventListener('resize', () => { sizeHud(); if (!inv.hidden && document.activeElement?.id !== 'q') openInv(); });
 $('hud').addEventListener('pointerdown', e => {
   const r = $('hud').getBoundingClientRect(), i = Math.min(8, Math.max(0, Math.floor(((e.clientX - r.left) / r.width * 182 - 1) / 20)));
   st.slot = i; st.cur = st.hotbar[i]; if (/break|pick/.test(st.tool)) setTool(lastBuild); else ui();
