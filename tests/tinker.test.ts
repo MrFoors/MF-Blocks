@@ -1,5 +1,5 @@
 // Проверка: npm test — «Подгонка» (как Tinker в Axiom)
-import { tinker, family, mask, fromMask, type Blocks } from '../src/engine/tinker.ts';
+import { tinker, family, mask, fromMask, parts, type Blocks } from '../src/engine/tinker.ts';
 
 const fail = (...m) => { console.error('FAIL', ...m); process.exit(1); };
 const eq = (a, b, what) => { if (a !== b) fail(what, a, '≠', b); };
@@ -69,4 +69,14 @@ eq(tinker(blocks, s('oak_trapdoor'), { face: 'up', p: [0, -.3, 0] }), s('oak_tra
 eq(tinker(blocks, s('red_bed'), { face: 'east', p: [.5, 0, 0] }), null, 'кровать не крутим');
 eq(tinker(blocks, s('candle', 'candles=4'), { face: 'up', p: [0, 0, 0] }), s('candle', 'candles=1,lit=false'), 'свечи по кругу');
 eq(tinker(blocks, s('stone'), { face: 'up', p: [0, .5, 0] }), null, 'камень не меняется');
+// обводка: у ступеньки 6 кубиков; тап сверху по высокой части — красным тот кубик, по нижней ступени — зелёным кубик над ней
+const ps = parts(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=straight'), { face: 'up', p: [.25, .5, -.25] });
+eq(ps.on.length, 6, 'обводка: 6 кубиков'); eq(ps.del?.join(), '0,0,-0.5,0.5,0.5,0', 'обводка: убрать');
+eq(parts(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=straight'), { face: 'up', p: [.25, 0, .25] }).add?.join(), '0,0,0,0.5,0.5,0.5', 'обводка: добавить');
+eq(parts(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=inner_right'), { face: 'up', p: [.25, .5, -.25] }).del, undefined, 'обводка: диагональ не подсвечиваем');
+// забор: столб + ветка на восток; нажал на запад — зелёная ветка на запад
+const pf = parts(blocks, s('oak_fence', 'east=true'), { face: 'west', p: [-.125, 0, 0] });
+eq(pf.on.length, 2, 'забор: столб и ветка'); eq(pf.add?.join(), '-0.5,-0.5,-0.125,-0.125,0.5,0.125', 'забор: ветка на запад');
+eq(parts(blocks, s('furnace'), { face: 'west', p: [-.5, 0, 0] }).add?.join(), '-0.5,-0.5,-0.5,-0.44,0.5,0.5', 'печь: новое лицо');
+eq(parts(blocks, s('stone'), null), null, 'камень: без частей');
 console.log('tinker ok');
