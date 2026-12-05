@@ -14,6 +14,11 @@ export function icon(n) {
   if (!icons.has(n)) icons.set(n, mc.cacheGet(iconKey(n)).then(hit => hit ? (ready.set(n, hit), hit) : drawIcon(n)));
   return icons.get(n);
 }
+// все иконки набора — одной записью в хранилище: ~1100 отдельных чтений на телефоне — секунды, одно — мгновенно
+export async function loadIcons() {
+  try { const m = JSON.parse(await mc.cacheGet(iconKey('*')) || '{}'); for (const n in m) if (m[n] && !ready.has(n)) { ready.set(n, m[n]); icons.set(n, Promise.resolve(m[n])); } } catch {}
+}
+export const saveIcons = () => mc.cachePut(iconKey('*'), JSON.stringify(Object.fromEntries([...ready].filter(([, u]) => u))));
 export function drawIcon(n) {
   const src = mc.iconSource(n);
   // одна иконка зависла — пропускаем её через 15 с, остальные не ждут (иконки рисуются по очереди)

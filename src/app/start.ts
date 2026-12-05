@@ -5,7 +5,7 @@ import { $, t, version } from './text.ts';
 import { world } from './edit.ts';
 import { pending, rebuild, setBudget } from './chunks.ts';
 import { loadCam, loadWorld } from './save.ts';
-import { icon, iconKey } from './icons.ts';
+import { icon, iconKey, loadIcons, ready, saveIcons } from './icons.ts';
 import { G, makeDark, sizeHud } from '../ui/hotbar.ts';
 import { oriStartup } from '../ui/orientation.ts';
 import { toast } from '../ui/tools.ts';
@@ -38,7 +38,10 @@ export async function start() {
   stage = 'models'; await Promise.all(world.states().map(s => mc.template(s).catch(mc.noteErr)));
   stage = 'icons';
   clearTimeout(dog); // все иконки — дольше минуты на слабом телефоне, а полоса и так видна (зависшая иконка пропускается через 15 с)
-  for (let i = 0; i < all.length; i += 32) { await Promise.all(all.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
+  await loadIcons(); const had = ready.size; done = all.filter(n => ready.has(n)).length; step();
+  const left = all.filter(n => !ready.has(n));
+  for (let i = 0; i < left.length; i += 32) { await Promise.all(left.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
+  if (ready.size > had) saveIcons(); // появились новые (первый запуск, новый пак) — обновляем общую запись
   if (full) store.set('mfb-icons', JSON.stringify([ikey, ...done0].slice(0, 8)));
   // всё, что раньше догружалось после входа (рывки при полёте), — здесь, на экране загрузки:
   // модели блоков хотбара и тех, что меняют вид от соседей (заборы, стены, панели, провод…), и весь мир в пределах дальности

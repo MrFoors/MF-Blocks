@@ -35,8 +35,10 @@ export async function cfetch(u) {
     const own = at > 0 ? PACKS.find(p => p.id === rel.slice(1, at))?.files.get(rel.slice(at + 1)) : PACK.get(rel);
     if (own) return new Response(await own()); if (at > 0) return new Response(null, { status: 404 });
   }
-  if (cbox) { // зависло — дальше без хранилища, не ждём на каждом файле; тело читаем тоже с ожиданием не дольше 3 с
-    const hit = await timed(cbox.match(u), 3000, () => { cbox = null; }), b = hit && await timed(hit.arrayBuffer(), 3000, () => { cbox = null; });
+  if (cbox) { // тело читаем тоже с ожиданием не дольше 3 с; не дождались — этот файл из сети. Хранилище НЕ выключаем: под нагрузкой
+    // (сотни файлов разом) оно отвечает медленно, и раньше после первого же такого раза отключалось до конца — ничего не сохранялось
+    // (иконки, файлы игры), и каждый запуск грузил и рисовал всё заново
+    const hit = await timed(cbox.match(u), 3000), b = hit && await timed(hit.arrayBuffer(), 3000);
     if (b) return new Response(b);
   }
   // тело читаем целиком сами, а в хранилище кладём копию байтов — без clone(): в Firefox «раздвоенный» ответ мог встать,
