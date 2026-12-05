@@ -39,8 +39,16 @@ assert(Math.abs(fly1 - 10.92) < .3, 'полёт ' + fly1.toFixed(2)); assert(Mat
 for (let i = 0; i < 200 && fl.flying; i++) T({ down: true });
 assert(!fl.flying && fl.onGround, 'сел на землю — полёт выключен');
 T({}); T({ jump: true }); for (let i = 0; i < 20; i++) T({}); T({ jump: true }); assert(!fl.flying, 'два прыжка с паузой — не полёт');
-// рост — 2 блока: в проём высотой 2 проходит, в 1.9 — нет
+// рост — 1.8, как в игре: в проём высотой 1.8 проходит, в 1.7 — нет
 const gap = (h: number) => { const g = new Walker((x, y, z) => z === 2 && y >= 1 ? [[x - .5, h - .5, z - .5, x + .5, h + 9.5, z + .5]] : null); g.place(0, -.5, 0); for (let i = 0; i < 40; i++) g.tick({ fwd: 1, side: 0, jump: false, sprint: false }); return g.z; };
-assert(gap(2) > 3, 'проём 2 — прошёл'); assert(gap(1.9) < 1.3, 'проём 1.9 — упёрся');
+assert(gap(1.8) > 3, 'проём 1.8 — прошёл'); assert(gap(1.7) < 1.3, 'проём 1.7 — упёрся');
+// красться: с края не падает; в проём 1.5 пролезает
+{ const e = new Walker((x, y, z) => y === 0 && z <= 0 ? [[x - .5, -.5, z - .5, x + .5, .5, z + .5]] : null); e.place(0, .5, 0); for (let i = 0; i < 60; i++) e.tick({ fwd: 1, side: 0, jump: false, sprint: false, sneak: true }); assert(e.y > .49 && e.z < .85, 'крадётся — у края остался: ' + e.z.toFixed(2) + ' ' + e.y.toFixed(2)); }
+{ const g = new Walker((x, y, z) => z === 2 && y >= 1 ? [[x - .5, 1, z - .5, x + .5, 9, z + .5]] : null); g.place(0, -.5, 0); for (let i = 0; i < 120; i++) g.tick({ fwd: 1, side: 0, jump: false, sprint: false, sneak: true }); assert(g.z > 3, 'крадучись — под плитой (1.5) прошёл'); }
+// лестница: упёрся — лезешь вверх
+{ const lad = new Walker((x, y, z) => z === 1 && y < 6 ? [[x - .5, y - .5, 1.3125, x + .5, y + .5, 1.5]] : null, (x, y, z) => z === 1 && y < 6 ? 'minecraft:ladder[facing=north]' : null);
+  lad.place(0, -.5, .2); for (let i = 0; i < 20; i++) lad.tick({ fwd: 1, side: 0, jump: false, sprint: false }); for (let i = 0; i < 20; i++) lad.tick({ fwd: 1, side: 0, jump: false, sprint: false }); assert(lad.y > 2.5, 'по лестнице вверх: ' + lad.y.toFixed(2)); }
+// вода: тонет медленно
+{ const sw = new Walker(() => null, (x, y, z) => y >= 0 && y < 5 ? 'minecraft:water[level=0]' : null); sw.place(0, 3, 0); for (let i = 0; i < 20; i++) sw.tick({ fwd: 0, side: 0, jump: false, sprint: false }); assert(sw.y > 2, 'в воде тонет медленно: ' + sw.y.toFixed(2)); }
 console.log(`ok: полёт ${fly1.toFixed(2)} / ${fly2.toFixed(2)} б/с`);
 console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б/с, прыжок ${top.toFixed(4)}`);
