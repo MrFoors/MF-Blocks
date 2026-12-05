@@ -6,6 +6,7 @@ import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
 import { matches, parseRule, type Rule } from './ctm.ts';
+export { inBlocks } from './ctm.ts';
 import { merge, touchesBlocks, type Files, type PackInfo } from './packs.ts';
 
 export const VERSIONS = ['26.3', '1.21.11'];
@@ -331,8 +332,10 @@ async function build(applies, name, props: Record<string, string> = {}) {
         if (!tp) continue;
         n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
         const tc = f.tintindex != null ? tint(name) : 0xffffff, two = liquid || (!!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99) && !e.faces[OPP[dir]]; // two: вода — видна и снизу; у плоскости с гранями с обеих сторон каждая рисуется одной стороной — иначе вдвое больше работы (веточки листвы)
-        const ctm = PACK && await ctmFor(rid(tp), name, props, dirOf([n.x, n.y, n.z]), tc, two); // CTM: в куске — своя плитка по месту блока
-        const mt = material(await texture(ctm ? (t0 => t0 === '<default>' || t0 === '<skip>' ? tp : t0)(ctm.rule.tiles[/^(horizontal|vertical)$/.test(ctm.rule.method) ? 3 : 0]) : tp), tc, two); // иконка и одиночная модель — первая плитка (у базовой бывает надпись «включи CTM»)
+        const fd = dirOf([n.x, n.y, n.z]), ctm = PACK && await ctmFor(rid(tp), name, props, fd, tc, two); // CTM: в куске — своя плитка по месту блока
+        const ov = PACK ? await ovFor(rid(tp), name, props, fd) : null; // слои поверх грани (overlay)
+        const it = ctm ? /^(horizontal|vertical)/.test(ctm.rule.method) ? 3 : ctm.rule.method === 'top' ? -1 : 0 : -1; // плитка «один, без соседей»
+        const mt = material(await texture(it >= 0 ? (t0 => t0 === '<default>' || t0 === '<skip>' ? tp : t0)(ctm.rule.tiles[it]) : tp), tc, two); // иконка и одиночная модель — первая плитка (у базовой бывает надпись «включи CTM»)
         let g = by.get(mt); if (!g) by.set(mt, g = { p: [], n: [], u: [], i: [] });
         const uv = f.uv || UV[dir](b), k = ((f.rotation || 0) / 90) | 0;
         const cs = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
@@ -355,7 +358,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
         // gx/gz — как меняется текстура вдоль x/z (на блок); целая плитка — такие грани соседних блоков склеиваются в одну полосу
         const grad = (ax: number) => { for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if ([0, 1, 2].every(k => k === ax ? Math.abs(p[b * 3 + k] - p[a * 3 + k]) > .99 : Math.abs(p[b * 3 + k] - p[a * 3 + k]) < 1e-4)) {
           const d = p[b * 3 + ax] - p[a * 3 + ax], du = (u[b * 2] - u[a * 2]) / d, dv = (u[b * 2 + 1] - u[a * 2 + 1]) / d; return Math.abs(Math.abs(du) + Math.abs(dv) - 1) < 1e-4 ? [du, dv] : null; } return null; };
-        quads.push({ mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u, gx: edge && grad(0), gz: edge && grad(2), d: dn, ctm });
+        quads.push({ tex: rid(tp), ov, mat: mt, di: edge ? ['east', 'west', 'up', 'down', 'south', 'north'].indexOf(dn) : -1, p, n: [n.x, n.y, n.z], u, gx: edge && grad(0), gz: edge && grad(2), d: dn, ctm });
       }
     }
   }
@@ -392,7 +395,7 @@ const ctmRules = () => CTM ||= (async () => {
 })();
 // mats — материал на каждую плитку (в куске — свой слой массива текстур, chunks.ts). big/n — у repeat: вся картинка правила одной
 // текстурой n×n плиток (6×3 → 6×6 повтором): тогда грани по месту берут кусок по координатам и снова склеиваются в полосы
-export type Ctm = { rule: Rule, mats: any[], big?: any, n?: number, subs?: (Ctm | null)[] }; // subs[i] — плитка i сама подменяется другим правилом (цепочка)
+export type Ctm = { rule: Rule, mats: any[], big?: any, n?: number, subs?: (Ctm | null)[], axis?: string, comp?: (q: number[]) => any }; // subs[i] — плитка i сама подменяется другим правилом (цепочка)
 const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
 function bigTex(ts: any[], w: number, h: number, n: number) { // плитки (ряды картинки сверху вниз) → одна текстура n×n плиток; строки пикселей снизу вверх, как у texture()
   const s = ts[0].image.width, S = n * s, data = new Uint8Array(S * S * 4);
@@ -402,19 +405,46 @@ function bigTex(ts: any[], w: number, h: number, n: number) { // плитки (�
   }
   const t = new THREE.DataTexture(data, S, S); t.userData = { alpha: ts[0].userData.alpha, canvas: ts[0].userData.canvas }; return t;
 }
+// ctm_compact: четверть q (0 — левый верх, 1 — левый низ, 2 — правый низ, 3 — правый верх) — из плитки t[q]; строки пикселей снизу вверх
+function quarters(ts: any[], q: number[]) {
+  const s = ts[0].image.width, h = s >> 1, data = new Uint8Array(s * s * 4);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const top = y >= h, left = x < h, src = ts[q[left ? (top ? 0 : 1) : (top ? 3 : 2)]].image, o = (y * s + x) * 4;
+    if (src.width === s) data.set(src.data.subarray(o, o + 4), o);
+  }
+  const t = new THREE.DataTexture(data, s, s); t.userData = { alpha: ts.some(t => t.userData.alpha), canvas: ts[0].userData.canvas }; return t;
+}
+// overlay: все правила-слои этой грани (у каждого свои плитки и тон)
+const ovs = new Map<string, Promise<Ctm[] | null>>();
+async function ovFor(tex: string, name: string, props: Record<string, string>, face: string): Promise<Ctm[] | null> {
+  const rules = (await ctmRules()).filter(r => r.overlay && matches(r, tex, name, props, face)); if (!rules.length) return null;
+  const all = await ctmRules(), key = rules.map(r => all.indexOf(r)).join() + '|' + tex;
+  if (!ovs.has(key)) ovs.set(key, Promise.all(rules.map(async rule => {
+    const tc = rule.tintBlock ? tint(rule.tintBlock) : rule.tintIndex >= 0 ? tint(name) : 0xffffff;
+    const ts = await Promise.all(rule.tiles.map(t => t === '<default>' || t === '<skip>' ? null : texture(t)));
+    return { rule, mats: ts.map(t => t && material(t, tc, false)), axis: props.axis };
+  })).catch(e => { noteErr(e); return null; }));
+  return ovs.get(key);
+}
 const ctms = new Map<string, Promise<Ctm | null>>();
-async function ctmFor(tex: string, name: string, props: Record<string, string>, face: string, tint: number, two: boolean, depth = 0): Promise<Ctm | null> {
+// seen — ключи правил выше по цепочке: цепочка по кругу (A → B → A) иначе ждала бы саму себя
+async function ctmFor(tex: string, name: string, props: Record<string, string>, face: string, tint: number, two: boolean, seen: string[] = []): Promise<Ctm | null> {
   const own = OWNER.get('textures/' + tex + '.png');
-  const rule = (await ctmRules()).find(r => (!own || r.pack === own) && matches(r, tex, name, props, face)); if (!rule) return null;
-  const key = (await ctmRules()).indexOf(rule) + '|' + tex + '|' + tint + two;
+  // в цепочке плитку подменяет только правило по самой плитке (matchTiles), а не любое правило этого блока
+  const rule = (await ctmRules()).find(r => !r.overlay && (!own || r.pack === own) && (!seen.length || r.tex?.has(tex)) && matches(r, tex, name, props, face)); if (!rule) return null;
+  const key = (await ctmRules()).indexOf(rule) + '|' + tex + '|' + tint + two + (props.axis || ''); if (seen.includes(key)) return null;
   if (!ctms.has(key)) ctms.set(key, (async () => {
     const ts = await Promise.all(rule.tiles.map(t => texture(t === '<default>' || t === '<skip>' ? tex : t))), mats = ts.map(t => material(t, tint, two));
     // плитка, которая подменяется своим правилом (цепочка); сама на себя (1 → 1 3 5 7) — не цепочка: иначе ждала бы саму себя
-    const subs = depth < 3 ? await Promise.all(rule.tiles.map(t => t === '<default>' || t === '<skip>' || t === tex ? null : ctmFor(t, name, props, face, tint, two, depth + 1))) : [];
-    if (subs.some(Boolean)) return { rule, mats, subs };
+    const subs = seen.length < 3 ? await Promise.all(rule.tiles.map(t => t === '<default>' || t === '<skip>' || t === tex ? null : ctmFor(t, name, props, face, tint, two, [...seen, key]))) : [];
+    if (subs.some(Boolean)) return { rule, mats, subs, axis: props.axis };
+    if (rule.method === 'ctm_compact') { // четверти из 5 плиток — своя текстура на каждое сочетание (их немного), по запросу
+      const cache = new Map<string, any>();
+      return { rule, mats, axis: props.axis, comp: (q: number[]) => { const k = q.join(); let m = cache.get(k); if (!m) cache.set(k, m = material(quarters(ts, q), tint, two)); return m; } };
+    }
     const s = ts[0].image.width, n = rule.w * rule.h / gcd(rule.w, rule.h); // n — наименьшее общее кратное ширины и высоты
     if (rule.method === 'repeat' && n * s <= 512 && ts.every(t => t.image.width === s)) return { rule, mats, big: material(bigTex(ts, rule.w, rule.h, n), tint, two), n };
-    return { rule, mats };
+    return { rule, mats, axis: props.axis };
   })().catch(e => { noteErr(e); return null; }));
   return ctms.get(key);
 }
