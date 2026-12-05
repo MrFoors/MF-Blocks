@@ -277,7 +277,8 @@ canvas.addEventListener('pointerdown', e => {
   clearTimeout(brushT); if (!e.isPrimary) brushT = null;
   if (stroke && !e.isPrimary) endStroke();
   // кисть (она же «Ставить»/«Ломать»): короткий тап — один блок, подержал ~0,2 с (мышь — повёл) — кисть своим размером
-  else if (e.isPrimary && /brush|break/.test(st.tool) && e.button === 0) brushT = setTimeout(startStroke, e.pointerType === 'mouse' ? 250 : 180, e);
+  // мышь — кисть сразу (камера на колёсике и других кнопках); короткий клик на месте потом отменяет мазок и ставит один блок
+  else if (e.isPrimary && /brush|break/.test(st.tool) && e.button === 0) { if (e.pointerType === 'mouse') startStroke(e); else brushT = setTimeout(startStroke, 180, e); }
 });
 canvas.addEventListener('pointercancel', e => { clearTimeout(brushT); brushT = null; if (stroke && e.isPrimary) endStroke(); });
 canvas.addEventListener('pointerup', e => {
@@ -287,7 +288,14 @@ canvas.addEventListener('pointerup', e => {
       else act(e, st.tool === 'break' || st.brush.mode === 'erase' ? 'break' : 'place');
     }
     st.down = null; return; } // короткий тап кистью — один отпечаток
-  if (stroke && e.isPrimary) { endStroke(); st.down = null; return; }
+  if (stroke && e.isPrimary) {
+    const d = st.down; st.down = null;
+    if (e.pointerType === 'mouse' && d && stroke.mode !== 'stamp' && performance.now() - d.t < 250 && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 4) { // это был клик
+      clearInterval(stroke.timer); stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo(); // мазок — не в мир
+      return act(e, st.tool === 'break' || st.brush.mode === 'erase' ? 'break' : 'place');
+    }
+    endStroke(); return;
+  }
   if (!e.isPrimary || !st.down) return;
   const d = st.down; st.down = null;
   if (d.n > 1 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
@@ -295,7 +303,7 @@ canvas.addEventListener('pointerup', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
-  if (brushT && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > (e.pointerType === 'mouse' ? 4 : 8)) { clearTimeout(brushT); brushT = null; if (e.pointerType === 'mouse') startStroke(e); } // палец повёл сразу — это камера; мышь повела — кисть
+  if (brushT && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 8) { clearTimeout(brushT); brushT = null; } // палец повёл сразу — это камера
   if (stroke && e.isPrimary) return brushAt(e);
   if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = bGhost.visible = false; return; }
   const h = cast(e);
