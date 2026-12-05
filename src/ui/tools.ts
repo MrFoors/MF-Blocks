@@ -117,7 +117,7 @@ export function ui() {
   $('toolB').firstElementChild.innerHTML = TOOLS_ICON; showChips();
   $('modeB').firstElementChild.innerHTML = st.tool === 'break' ? TI.break : TI.place; $('modeB').classList.toggle('brk', st.tool === 'break');
   if ($('curName').dataset.n !== st.cur) { // название над хотбаром на 2 секунды, как в игре
-    if (st.cur) mc.warm(st.cur);
+    if (mc.blockOf(st.cur)) mc.warm(mc.blockOf(st.cur));
     const el = $('curName'); el.dataset.n = st.cur; el.textContent = st.cur ? mc.nameOf(st.cur) : ''; el.style.opacity = st.cur ? '1' : '0';
     clearTimeout(uiT); uiT = setTimeout(() => el.style.opacity = '0', 2000);
   }

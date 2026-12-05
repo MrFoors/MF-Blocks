@@ -8,10 +8,14 @@ import { esc, menu, ui } from './tools.ts';
 import { G } from './hotbar.ts';
 
 // ─── ИНВЕНТАРЬ КАК В ТВОРЧЕСКОМ ─────────────────────────────────────────
-// окно 195×136, сетка 9×5 с шагом 18 от (9,18), хотбар на y=112, полоса прокрутки x=175
-export const inv = $('inv'), box = $('invBox'), SEARCH = 5;
+// окно 195×136, сетка 9×5 с шагом 18 от (9,18), хотбар на y=112, полоса прокрутки x=175.
+// Вкладки как в игре: сверху 5 (блоки) и поиск справа, снизу 6 (инструменты, бой, еда, ингредиенты, яйца призыва, оператор)
+export const inv = $('inv'), box = $('invBox'), SEARCH = mc.TABS.length;
 export let invTab = Math.min(+store.get('mfb-tab') || 0, SEARCH), pos = 0, list = [], carried = null, S = 2, g = null;
-export const tabX = i => i < SEARCH ? 27 * i : 195 - 27 + 1;
+const TOP = mc.TABS.filter(t => !t.bottom).length; // вкладок сверху
+export const bottom = (i: number) => i < SEARCH && !!mc.TABS[i].bottom;
+export const tabX = i => i === SEARCH ? 195 - 27 + 1 : 27 * (bottom(i) ? i - TOP : i);
+const tabNo = (i: number) => i === SEARCH ? 7 : (bottom(i) ? i - TOP : i) + 1; // номер картинки вкладки (tab_top_/tab_bottom_N)
 export const rows = () => Math.max(0, Math.ceil(list.length / 9) - 5);
 export const clampPos = v => Math.min(rows(), Math.max(0, v));
 // плавная прокрутка: pos — в рядах (дробный); после свайпа — инерция, в конце — доводка до целого ряда
@@ -33,17 +37,17 @@ export function invList() {
 export function openInv() { menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); }
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
 export function layoutInv() {
-  S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 168); // окно 136 + вкладки 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
+  S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
   box.style.transform = `scale(${S})`;
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
-  box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2 + 14 * S);
+  box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2);
 }
 export function closeInv() { hideTip(); inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
 export let renderTok = 0;
 export async function renderInv() { // собираем окно в стороне, ждём картинки и только потом показываем — без мигания
   const my = ++renderTok;
-  const tabs = [...mc.TABS.map(tb => ({ title: mc.NAMES['itemGroup.' + tb.id] || tb.id, icon: tb.icon })), { title: mc.NAMES['itemGroup.search'] || 'Search', icon: null }];
-  const tabHtml = (tb, i) => `<div class="tab" data-tab="${i}" style="left:${tabX(i)}px;top:-28px"><img class="t px" src="${G(`sprites/container/creative_inventory/tab_top_${i === invTab ? '' : 'un'}selected_${i < SEARCH ? i + 1 : 7}`)}" alt="">` +
+  const tabs = [...mc.TABS.map(tb => ({ title: mc.NAMES['itemGroup.' + tb.key] || tb.id, icon: tb.icon })), { title: mc.NAMES['itemGroup.search'] || 'Search', icon: null }];
+  const tabHtml = (tb, i) => `<div class="tab${bottom(i) ? ' bot' : ''}" data-tab="${i}" style="left:${tabX(i)}px;top:${bottom(i) ? 132 : -28}px"><img class="t px" src="${G(`sprites/container/creative_inventory/tab_${bottom(i) ? 'bottom' : 'top'}_${i === invTab ? '' : 'un'}selected_${tabNo(i)}`)}" alt="">` +
     (tb.icon ? `<img class="i" data-icon="${tb.icon}" alt="">` : `<img class="i px" style="left:7px;top:11px;width:12px;height:12px" src="${G('sprites/icon/search')}" alt="">`) + '</div>';
   const search = invTab === SEARCH, q = $<HTMLInputElement>('q')?.value || '';
   const bg = G('container/creative_inventory/tab_' + (search ? 'item_search' : 'items'));

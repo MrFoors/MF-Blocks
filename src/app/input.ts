@@ -61,7 +61,7 @@ export function partner(k) { // вторая половина двери / кр�
   if (props.part) { const d = mc.DIR[props.facing], s = props.part === 'foot' ? 1 : -1; return K(p[0]+d[0]*s, p[1], p[2]+d[2]*s); }
 }
 export function pickBlock(k) { // как средняя кнопка мыши: блок с постройки — в текущий слот
-  let n = mc.parse(world.get(k)).name; if (!mc.PALETTE.includes(n)) n = n.replace('wall_', '');
+  let n = mc.itemOf(mc.parse(world.get(k)).name); if (!mc.PALETTE.includes(n)) n = n.replace('wall_', ''); // провод → пыль редстоуна
   choose(n);
 }
 export function imgAt(e) { // картинка-образец под пальцем, если она ближе блока
@@ -75,8 +75,8 @@ export function act(e, tl) {
     if (imgEdit) return;
   }
   { aim(e); const eh = entAt(ray); if (eh) { const hb = cast(e); if ((!hb || eh.dist <= hb.dist + .02) && entAct(eh.e, tl)) return; } } // рамка или картина ближе блока
-  if (!st.cur && /place|line|box|paint/.test(tl)) return;
-  if (isEntItem(st.cur) && /line|box|paint/.test(tl)) return; // рамку линией/кубом не ставим
+  const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)
+  if (!cb && !(tl === 'place' && isEntItem(st.cur)) && /place|line|box|paint/.test(tl)) return;
   const h = cast(e); if (!h) return;
   if (tl === 'place' && isEntItem(st.cur)) return placeEnt(h);
   if (tl === 'ruler') { // линейка: два блока → длины по осям (с обоими крайними блоками) и расстояние
@@ -100,20 +100,20 @@ export function act(e, tl) {
   if (tl === 'place') {
     if (h.key) { // плита на плиту — двойная
       const { name, props } = mc.parse(world.get(h.key)), up = h.normal[1];
-      if (name === st.cur && mc.BLOCKS[name]?.props.type?.includes('double') && ((props.type === 'bottom' && up > 0) || (props.type === 'top' && up < 0)))
+      if (name === cb && mc.BLOCKS[name]?.props.type?.includes('double') && ((props.type === 'bottom' && up > 0) || (props.type === 'top' && up < 0)))
         return edit([[h.key, mc.str(name, { ...props, type:'double' })]]);
     }
     const b = target(h); if (b.y < 0) return;
-    const list = mc.place(st.cur, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), s]);
+    const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), s]);
     if (list.some(([k]) => world.has(k) || P(k)[1] < 0)) return;
-    if (mc.needsFloor(st.cur) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
+    if (mc.needsFloor(cb) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
     edit(list); used(st.cur); return;
   }
   if (tl === 'line' || tl === 'box') {
     const b = st.rep ? (h.key ? h.pos : null) : target(h); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
     if (!mark.visible) { mark.position.copy(b); mark.visible = true; toast(t('second')); return; }
     mark.visible = false;
-    const a = mark.position, s = mc.place(st.cur, ctx(h))[0][3];
+    const a = mark.position, s = mc.place(cb, ctx(h))[0][3];
     if (tl === 'box' && (Math.abs(a.x-b.x)+1) * (Math.abs(a.y-b.y)+1) * (Math.abs(a.z-b.z)+1) > 200000) return toast(t('big'));
     const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= 0 && world.has(K(x,y,z)) === st.rep).map(([x,y,z]) => [K(x,y,z), s]);
     if (list.length) { edit(list); used(st.cur); }
@@ -134,7 +134,7 @@ export function act(e, tl) {
     return edit(list, !/chest$/.test(mc.parse(ns).name)); // без пересчёта соседей — иначе забор тут же соединился бы обратно; сундук — пару соберёт заново
   }
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
-  if (tl === 'paint') edit([[h.key, mc.place(st.cur, ctx(h))[0][3]]]);
+  if (tl === 'paint') edit([[h.key, mc.place(cb, ctx(h))[0][3]]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
 }
 // ─── РАМКИ И КАРТИНЫ ─────────────────────────────────────────────────────
@@ -217,7 +217,7 @@ const solid = (s: string) => !!mc.READY.get(s)?.full;
 const W_: W = { get: at, solid, set: (x, y, z, v) => { if (y >= 0) put(K(x, y, z), v); } };
 let rnd = 1; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647; // свой генератор — штрих повторяемый
 // блок из смеси (или в руке); состояние — по умолчанию (бревно стоя и т.п.)
-const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur; return n && !isEntItem(n) ? (n.includes(':') ? n : mc.defaultState(n)) : null; }; // рамки кистью не рисуем
+const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur, b = n && (n.includes(':') ? n : mc.blockOf(n)); return b ? (b.includes(':') ? b : mc.defaultState(b)) : null; }; // рамки кистью не рисуем
 const TERRAIN = /raise|lower|smooth|flatten/;
 // блок из нескольких частей (дверь, кровать, высокий цветок) кистью — целиком, как при установке рукой, и только если все части
 // встают на пустое (дверь — ещё и на целый верх или пол); иначе пропускаем — половинок не бывает. true — блок уже обработан
