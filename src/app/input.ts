@@ -230,7 +230,7 @@ export function showBGhost(h) {
   if (key !== bgKey) {
     bgKey = key; bGhost.geometry.dispose();
     bGhost.geometry = !shaped ? new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, .05, 32), 1)
-      : b.shape === 'cube' ? new THREE.EdgesGeometry(new THREE.BoxGeometry(b.size, b.size, b.size))
+      : b.shape === 'cube' || b.size <= 1 ? new THREE.EdgesGeometry(new THREE.BoxGeometry(...Array(3).fill(Math.max(1.02, b.size)))) // размер 1 — кубик блока, не шарик
       : b.shape === 'cylinder' ? new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, b.height, 24), 1)
       : sphereLines(r);
   }
@@ -261,7 +261,7 @@ export function endStroke() { // одним шагом в историю
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
 export let brushT = null;
 const startStroke = async e => {
-  brushT = null; const b = st.brush, mode = st.tool === 'break' && /add|paint/.test(b.mode) ? 'erase' : st.rep && b.mode === 'add' ? 'paint' : b.mode; // «Ломать» + кисть = стереть, остальные режимы (сгладить, рельеф…) — как есть // режим «Заменить» + кисть = покрасить
+  brushT = null; const b = st.brush, mode = (st.tool === 'break' || e.button === 2) && /add|paint/.test(b.mode) ? 'erase' : st.rep && b.mode === 'add' ? 'paint' : b.mode; // «Ломать» + кисть = стереть, остальные режимы (сгладить, рельеф…) — как есть // режим «Заменить» + кисть = покрасить
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
   if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
   stroke = { b, mode, over: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null };
@@ -281,7 +281,8 @@ canvas.addEventListener('pointerdown', e => {
   if (stroke && !e.isPrimary) endStroke();
   // кисть (она же «Ставить»/«Ломать»): короткий тап — один блок, подержал ~0,2 с (мышь — повёл) — кисть своим размером
   // мышь — кисть сразу (камера на колёсике и других кнопках); короткий клик на месте потом отменяет мазок и ставит один блок
-  else if (e.isPrimary && /brush|break/.test(st.tool) && e.button === 0) { if (e.pointerType === 'mouse') startStroke(e); else brushT = setTimeout(startStroke, 180, e); }
+  // ПКМ мышью — та же кисть, но стирает (клик — сломать один блок)
+  else if (e.isPrimary && /brush|break/.test(st.tool) && (e.button === 0 || e.button === 2 && e.pointerType === 'mouse')) { if (e.pointerType === 'mouse') startStroke(e); else brushT = setTimeout(startStroke, 180, e); }
 });
 canvas.addEventListener('pointercancel', e => { clearTimeout(brushT); brushT = null; if (stroke && e.isPrimary) endStroke(); });
 canvas.addEventListener('pointerup', e => {
@@ -295,7 +296,7 @@ canvas.addEventListener('pointerup', e => {
     const d = st.down; st.down = null;
     if (e.pointerType === 'mouse' && d && stroke.mode !== 'stamp' && performance.now() - d.t < 250 && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 4) { // это был клик
       clearInterval(stroke.timer); clearTimeout(stroke.loud); stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo(); // мазок — не в мир
-      return act(e, st.tool === 'break' || st.brush.mode === 'erase' ? 'break' : 'place');
+      return act(e, d.b === 2 || st.tool === 'break' || st.brush.mode === 'erase' ? 'break' : 'place');
     }
     endStroke(); return;
   }
