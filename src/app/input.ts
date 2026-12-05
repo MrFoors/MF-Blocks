@@ -121,11 +121,11 @@ export function act(e, tl) {
   }
   if (tl === 'tinker') { // «Подгонка» (как Tinker в Axiom): меняет блок по тому, куда нажал (engine/tinker.ts)
     const s0 = world.get(h.key), ns = tinker(mc.BLOCKS, s0, { face: h.hf, p: h.hp.clone().sub(h.pos).toArray() });
-    if (!ns || ns === s0) return toast(t('tinkerNo'));
+    if (!ns || ns === s0) { tkPrev = undefined; return toast(t('tinkerNo')); }
     const list = [[h.key, ns]], o = partner(h.key), a = mc.parse(s0).props, b = mc.parse(ns).props; // дверь: вторая половина — так же
     if (o && world.has(o)) { const op = mc.parse(world.get(o)); for (const k in b) if (a[k] !== b[k] && k !== 'half' && k in op.props) op.props[k] = b[k]; list.push([o, mc.str(op.name, op.props)]); }
     edit(list, !/chest$/.test(mc.parse(ns).name)); // без пересчёта соседей — иначе забор тут же соединился бы обратно; сундук — пару соберёт заново
-    showTinker(cast(e)); return; // обводка — уже нового вида блока
+    tkPrev = undefined; showTinker(cast(e)); return; // обводка — уже нового вида блока
   }
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
   if (tl === 'paint') edit([[h.key, mc.place(st.cur, ctx(h))[0][3]]]);
@@ -133,11 +133,24 @@ export function act(e, tl) {
 }
 // ─── ОБВОДКА «ПОДГОНКИ» ──────────────────────────────────────────────────
 // части блока (кубики ступеньки, столб и ветки забора, лицо печки) — белым; что сделает тап сюда — красным (убрать) / зелёным (добавить).
-// ПК — при наведении, телефон — при касании и после тапа (на последнем блоке). Выключается в Настройках
+// Обводка держится на выбранном блоке (камеру крути, зумь — она на месте), пока не выберешь другой блок или не сменишь инструмент.
+// ПК — блок под курсором (над пустотой — остаётся прежний), телефон — блок под пальцем: при касании видно, что будет;
+// повёл палец (камера) — обводка возвращается на прежний блок. После правки / отмены — пересчёт под новый вид. Выключается в Настройках
 const TK_ON = [1, 1, 1], TK_DEL = [1, .36, .36], TK_ADD = [.5, .83, .42];
-export function showTinker(h) {
-  const ps = gfx.tink && st.tool === 'tinker' && h?.key && world.get(h.key) ? parts(mc.BLOCKS, world.get(h.key), h.hp ? { face: h.hf, p: h.hp.clone().sub(h.pos).toArray() } : null) : null;
+let tkSel: { key: string, pos: THREE.Vector3, hit: { face: string, p: number[] } | null } | null = null, tkPrev: typeof tkSel | undefined;
+export function showTinker(h) { // выбрать блок h (без блока — выбор не меняется); true — у блока есть части
+  if (h?.key) tkSel = { key: h.key, pos: h.pos.clone(), hit: h.hp ? { face: h.hf, p: h.hp.clone().sub(h.pos).toArray() } : null };
+  return drawTinker();
+}
+export function tinkerBack() { if (tkPrev !== undefined) { tkSel = tkPrev; tkPrev = undefined; drawTinker(); } } // жест камеры — вернуть прежний блок
+st.tkRefresh = () => drawTinker(); // мир изменился / сменился инструмент
+function drawTinker() {
+  if (st.tool !== 'tinker') tkSel = null;
+  const s = tkSel && world.get(tkSel.key);
+  if (tkSel && !s) tkSel = null; // блок сломали
+  const ps = gfx.tink && s ? parts(mc.BLOCKS, s, tkSel.hit) : null;
   if (!ps) { tk.visible = false; return false; }
+  const h = tkSel;
   const pos: number[] = [], col: number[] = [];
   const box = (b: number[], c: number[], g: number) => { // 12 рёбер, чуть шире блока — не тонет в гранях
     const [x0, y0, z0, x1, y1, z1] = [b[0] - g, b[1] - g, b[2] - g, b[3] + g, b[4] + g, b[5] + g], v = [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
@@ -322,7 +335,8 @@ const loud = (s: any) => { if (stroke !== s || !s.quiet) return; s.quiet = false
 
 canvas.addEventListener('pointerdown', e => {
   if (e.isPrimary) st.down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (st.down) st.down.n++;
-  if (e.isPrimary && e.pointerType !== 'mouse' && st.tool === 'tinker') showTinker(cast(e)); // палец коснулся — видно, что будет
+  if (e.isPrimary && e.pointerType !== 'mouse' && st.tool === 'tinker') { tkPrev = tkSel; showTinker(cast(e)); } // палец коснулся — видно, что будет
+  else if (!e.isPrimary) tinkerBack(); // второй палец — это зум
   clearTimeout(brushT); if (!e.isPrimary) brushT = null;
   if (stroke && !e.isPrimary) endStroke();
   // кисть (она же «Ставить»/«Ломать»): короткий тап — один блок, подержал ~0,2 с (мышь — повёл) — кисть своим размером
@@ -354,10 +368,11 @@ canvas.addEventListener('pointerup', e => {
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
   if (brushT && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 8) { clearTimeout(brushT); brushT = null; } // палец повёл сразу — это камера
+  if (tkPrev !== undefined && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 8) tinkerBack(); // повёл — камера, обводка остаётся на прежнем блоке
   if (stroke && e.isPrimary) { if (stroke.quiet && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 4) loud(stroke); return brushAt(e); } // повёл — рисуешь
   if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = bGhost.visible = false; return; }
   const h = cast(e);
-  if (st.tool === 'tinker' && showTinker(h)) { ghost.visible = bGhost.visible = false; return; } // у блока есть части — вместо кубика их обводка
+  if (st.tool === 'tinker') { const on = showTinker(h); ghost.visible = !on && !!h?.key; if (h?.key) ghost.position.copy(h.pos); bGhost.visible = false; return; } // у блока есть части — их обводка, нет — кубик
   // кисть: просто наведение — кубик одного блока (клик ставит один); сфера кисти — только пока зажата кнопка и рисуешь
   if (st.tool === 'brush' && st.brush.mode === 'stamp') { ghost.visible = false; return; }
   bGhost.visible = false; ghost.visible = !!h;

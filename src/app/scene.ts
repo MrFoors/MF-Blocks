@@ -81,7 +81,7 @@ export function applyGfx() {
   if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < 1.5) pr = MAXR;
   renderer.setPixelRatio(pr); resize();
   scene.fog = gfx.dist ? new THREE.Fog(scene.background as THREE.Color, gfx.dist * .6, gfx.dist) : null; // край дальности — в дымку, а не обрывом
-  $('fps').hidden = !gfx.fps; applyShadows(); if (!gfx.tink) tk.visible = false;
+  $('fps').hidden = !gfx.fps; applyShadows(); st.tkRefresh?.();
   document.documentElement.classList.toggle('noanim', !gfx.anim); // анимации интерфейса выключены
 }
 export const genEl = $('gen');
