@@ -37,10 +37,14 @@ export function enterWalk() {
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
   document.body.classList.add('walking'); $('walkUI').hidden = false; $('stick').hidden = true;
   $('walkHelp').textContent = DESK.matches ? t('walkHelp') : '';
-  if (DESK.matches) $('walkUI').requestPointerLock?.();
-  (navigator as any).keyboard?.lock?.().catch(() => {}); // во весь экран браузер отдаёт и Ctrl+W, Ctrl+T… — не закроют вкладку
+  if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
+    $('walkUI').requestPointerLock?.(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; if (walker && !document.pointerLockElement) ($('walkUI').requestPointerLock?.() as any)?.catch?.(() => {}); return (navigator as any).keyboard?.lock?.(); }).catch(() => {});
+    else (navigator as any).keyboard?.lock?.().catch(() => {});
+  }
 }
-// Ctrl в прогулке — быстрый полёт; Ctrl+W браузер не даёт перехватить (кроме полноэкранного режима) — тогда он спросит «Покинуть сайт?»
+let ourFull = false; // полный экран включила прогулка — она и выключит
+// Ctrl в прогулке — быстрый полёт; Ctrl+W браузер даёт перехватить только во весь экран — иначе (не дал полный экран) он спросит «Покинуть сайт?»
 addEventListener('beforeunload', e => { if (walker) { e.preventDefault(); e.returnValue = ''; } });
 export function exitWalk() {
   if (!walker) return; walker = null; breakOff(); document.body.classList.remove('flying');
@@ -49,6 +53,7 @@ export function exitWalk() {
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
   if (document.pointerLockElement) document.exitPointerLock();
   (navigator as any).keyboard?.unlock?.();
+  if (ourFull && document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); ourFull = false;
 }
 export function walkInput() {
   const k = (c: string) => wKeys.has(c) ? 1 : 0;
