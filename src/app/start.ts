@@ -23,7 +23,7 @@ export async function start() {
   catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
   stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); } loadCam();
   stage = 'icons';
-  st.hotbar = st.hotbar.map(n => n && mc.BLOCKS[n] ? n : ''); st.cur = st.hotbar[st.slot];
+  st.hotbar = st.hotbar.map(n => n && (mc.BLOCKS[n] || mc.PALETTE.includes(n)) ? n : ''); // и рамки, картины st.cur = st.hotbar[st.slot];
   // обычно ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса —
   // остальные ~1000 иконок уже лежат в хранилище. Новый ресурспак / версия / отрисовка иконок — рисуем ВСЕ сразу здесь,
   // с полосой: потом инвентарь открывается готовым, а не пустыми клетками

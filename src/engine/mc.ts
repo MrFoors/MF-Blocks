@@ -1,6 +1,7 @@
 // Ресурсы Minecraft (misode/mcmeta через raw.githubusercontent) → геометрия three.js.
 // Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
 import * as THREE from 'three';
+import { ENT_ITEMS } from './entities.ts';
 import { TAB_ORDER } from './tabs.ts';
 import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
@@ -12,7 +13,7 @@ import { merge, touchesBlocks, type Files, type PackInfo } from './packs.ts';
 export const VERSIONS = ['26.3', '1.21.11'];
 const RAW = 'https://raw.githubusercontent.com/misode/mcmeta/';
 const LANGF = { ru: 'ru_ru', uk: 'uk_ua', en: 'en_us' };
-let BASE = '';
+let BASE = '', VER = '';
 export let BLOCKS: Record<string, { props: Record<string, string[]>, def: Record<string, string> }> = {};   // name -> {props:{k:[v]}, def:{k:v}}
 export let PALETTE = [];  // блоки, у которых есть предмет (как в творческом)
 export let NAMES = {};
@@ -117,7 +118,8 @@ export async function load(version, lang) {
   BLOCKS = {};
   for (const n in blocks) BLOCKS[n] = { props: blocks[n][0], def: blocks[n][1] };
   const it = new Set(items);
-  PALETTE = Object.keys(BLOCKS).filter(n => it.has(n) && !/^(air|cave_air|void_air)$/.test(n));
+  PALETTE = [...Object.keys(BLOCKS).filter(n => it.has(n) && !/^(air|cave_air|void_air)$/.test(n)), ...ENT_ITEMS.filter(n => it.has(n))]; // + сущности, которые уже умеем (рамки, картины)
+  VER = version; PAINTINGS = null;
   DATA_VERSION = ver.data_version;
 }
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
@@ -133,7 +135,7 @@ export const TABS = [
   { id: 'functional', icon: 'crafting_table' },
   { id: 'redstone', icon: 'redstone_torch' },
 ];
-export function tabItems(tab) { const has = new Set(PALETTE); return TAB_ORDER[tab.id].filter(n => has.has(n)); }
+export function tabItems(tab) { const has = new Set(PALETTE); return [...new Set(TAB_ORDER[tab.id].filter(n => has.has(n)))]; } // картина в игре — 48 раз (по варианту), у нас — одна
 
 // ─── СОСТОЯНИЯ ──────────────────────────────────────────────────────────
 export function parse(state) {
@@ -464,6 +466,22 @@ async function ctmFor(tex: string, name: string, props: Record<string, string>, 
 // из случайных вариантов — первый. Если среди них есть «пусто» (block/air с весом) — это случайное украшение ресурспака
 // (травинки поверх травы и т.п.): одно на все блоки выглядело бы узором, поэтому не рисуем его вовсе (и не розовую коробку)
 const pickVar = v => { const l = [].concat(v); return l.some(a => /(^|[:/])air$/.test(a.model || '')) ? null : l[0]; };
+// ─── СУЩНОСТИ: МОДЕЛИ ────────────────────────────────────────────────────
+// модель из файла (рамка) с поворотом под сторону
+export const modelTpl = (model: string, r: { x?: number, y?: number }) => once('mt' + model + (r.x || 0) + ',' + (r.y || 0), () => build([{ model, ...r }], model));
+// картина w×h: лицо — её картинка, остальное — оборот (painting/back); тонкая (1/16) у стены, лицом на север, тянется на восток и вверх
+export const paintTpl = (asset: string, w: number, h: number, r: { x?: number, y?: number }) => once(`pt${asset}${r.y || 0}`, () => {
+  const back = { texture: '#back', uv: [0, 0, 16, 1] };
+  return build([{ fake: { textures: { front: 'painting/' + asset, back: 'painting/back' }, elements: [{ from: [0, 0, 15], to: [16 * w, 16 * h, 16],
+    faces: { north: { texture: '#front', uv: [0, 0, 16, 16] }, south: { texture: '#back', uv: [0, 0, 16, 16] }, east: back, west: back, up: back, down: back } }] }, ...r }], 'painting');
+});
+// варианты картин этой версии (размеры — из данных игры)
+export let PAINTINGS: { id: string, w: number, h: number, asset: string }[] | null = null;
+export const loadPaintings = () => PAINTINGS ? Promise.resolve(PAINTINGS) : once('paint' + VER, async () => {
+  const names: string[] = await json(`${RAW}${VER}-registries/painting_variant/data.min.json`);
+  const vs = await Promise.all(names.map(n => json(`${RAW}${VER}-data/data/minecraft/painting_variant/${n}.json`).then(d => ({ id: n, w: d.width, h: d.height, asset: rid(d.asset_id) })).catch(() => null)));
+  return PAINTINGS = vs.filter(Boolean);
+});
 export function template(state) {
   return once('s' + state, async () => {
     const { name, props } = parse(state);

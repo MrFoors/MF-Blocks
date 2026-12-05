@@ -2,10 +2,13 @@ import './save.ts'; // сначала выполняется предыдущи�
 import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { tinker } from '../engine/tinker.ts';
+import { entAt, ents, newId, vmap } from './ents.ts';
+import { cells, survives, fitPainting, isEntItem, type Ent } from '../engine/entities.ts';
+import { free } from '../engine/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from './scene.ts';
-import { K, P, choose, edit, redo, undo, world } from './edit.ts';
+import { K, P, choose, edit, entEdit, redo, undo, world } from './edit.ts';
 import { M4 } from './chunks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../engine/brush.ts';
 import { stampBlocks } from '../ui/settings.ts';
@@ -71,8 +74,11 @@ export function act(e, tl) {
     const im = imgAt(e); if (im) return editImg(im);
     if (imgEdit) return;
   }
+  { aim(e); const eh = entAt(ray); if (eh) { const hb = cast(e); if ((!hb || eh.dist <= hb.dist + .02) && entAct(eh.e, tl)) return; } } // рамка или картина ближе блока
   if (!st.cur && /place|line|box|paint/.test(tl)) return;
+  if (isEntItem(st.cur) && /line|box|paint/.test(tl)) return; // рамку линией/кубом не ставим
   const h = cast(e); if (!h) return;
+  if (tl === 'place' && isEntItem(st.cur)) return placeEnt(h);
   if (tl === 'ruler') { // линейка: два блока → длины по осям (с обоими крайними блоками) и расстояние
     const b = h.key ? h.pos : target(h);
     if (!st.ruler || st.ruler.b) { st.ruler = { a: b.clone(), b: null }; mark.position.copy(b); mark.visible = true; rulerLine.visible = false; $('rulerL').hidden = true; toast(t('second')); }
@@ -131,6 +137,34 @@ export function act(e, tl) {
   if (tl === 'paint') edit([[h.key, mc.place(st.cur, ctx(h))[0][3]]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
 }
+// ─── РАМКИ И КАРТИНЫ ─────────────────────────────────────────────────────
+// как в игре: с предметом в руке тап по пустой рамке — положить, по рамке с предметом — повернуть на 45°;
+// сломать — сначала предмет, потом рамку; средняя кнопка / пипетка — предмет из рамки (или саму рамку). true — тап обработан
+function entAct(e: Ent, tl: string) {
+  const frame = e.type !== 'painting';
+  if (tl === 'break') return entEdit(e.id, e, frame && e.item ? { ...e, item: undefined, rot: 0 } : null), true;
+  if (tl === 'pick') return choose(e.item || e.type), true;
+  if (tl === 'place' || tl === 'use') {
+    if (!frame) return tl === 'use';
+    if (e.item) return entEdit(e.id, e, { ...e, rot: ((e.rot || 0) + 1) % 8 }), true;
+    if (st.cur && !isEntItem(st.cur)) return entEdit(e.id, e, { ...e, item: st.cur, rot: 0 }), true;
+    return true;
+  }
+  return false;
+}
+const taken = () => { const s = new Set<string>(), vs = vmap(); for (const e of ents.values()) for (const c of cells(e, vs)) s.add(c.join(',')); return s; };
+const solidAt = (c: number[]) => { const s = world.get(c.join(',')); return !!s && !free(s); };
+const emptyAt = (c: number[]) => { const s = world.get(c.join(',')); return !s || free(s); };
+async function placeEnt(h) {
+  if (!h.key) return; // только на блок
+  const facing = mc.dirOf(h.normal), c = target(h), busy = taken(), vs = vmap();
+  const ok = (e: Ent) => survives(e, solidAt, emptyAt, vs) && cells(e, vs).every(q => !busy.has(q.join(',')));
+  let e: Ent | null;
+  if (st.cur === 'painting') { await mc.loadPaintings(); e = fitPainting([c.x, c.y, c.z], facing, mc.PAINTINGS!, ok); }
+  else { e = { id: 0, type: st.cur, pos: [c.x, c.y, c.z], facing }; if (!ok(e)) e = null; }
+  if (!e) return;
+  e.id = newId(); entEdit(e.id, null, e); used(st.cur);
+}
 export function line(a, b) {
   const n = Math.max(Math.abs(b.x-a.x), Math.abs(b.y-a.y), Math.abs(b.z-a.z)), out = [];
   for (let i = 0; i <= n; i++) { const f = n ? i/n : 0; out.push([Math.round(a.x+(b.x-a.x)*f), Math.round(a.y+(b.y-a.y)*f), Math.round(a.z+(b.z-a.z)*f)]); }
@@ -183,7 +217,7 @@ const solid = (s: string) => !!mc.READY.get(s)?.full;
 const W_: W = { get: at, solid, set: (x, y, z, v) => { if (y >= 0) put(K(x, y, z), v); } };
 let rnd = 1; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647; // свой генератор — штрих повторяемый
 // блок из смеси (или в руке); состояние — по умолчанию (бревно стоя и т.п.)
-const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur; return n ? (n.includes(':') ? n : mc.defaultState(n)) : null; };
+const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur; return n && !isEntItem(n) ? (n.includes(':') ? n : mc.defaultState(n)) : null; }; // рамки кистью не рисуем
 const TERRAIN = /raise|lower|smooth|flatten/;
 // блок из нескольких частей (дверь, кровать, высокий цветок) кистью — целиком, как при установке рукой, и только если все части
 // встают на пустое (дверь — ещё и на целый верх или пол); иначе пропускаем — половинок не бывает. true — блок уже обработан

@@ -12,6 +12,9 @@ export function writeNBT(name, obj) {
       case 1: u8(v); break;
       case 2: i16(v); break;
       case 3: i32(v); break;
+      case 4: { const x = BigInt(v); i32(Number(BigInt.asIntN(32, x >> 32n))); i32(Number(BigInt.asIntN(32, x))); break; }
+      case 5: { const d = new DataView(new ArrayBuffer(4)); d.setFloat32(0, v); for (let i = 0; i < 4; i++) u8(d.getUint8(i)); break; }
+      case 6: { const d = new DataView(new ArrayBuffer(8)); d.setFloat64(0, v); for (let i = 0; i < 8; i++) u8(d.getUint8(i)); break; }
       case 7: i32(v.length); for (const x of v) u8(x); break;
       case 8: str(v); break;
       case 9: { const [et, arr] = v; u8(et); i32(arr.length); for (const x of arr) pay(et, x); break; }
@@ -52,9 +55,10 @@ export function readNBT(buf) {
 }
 
 // blocks: [[x,y,z,"minecraft:stone"], ...] -> несжатый NBT (Sponge v2, читает WorldEdit/FAWE)
-export function buildSchem(blocks, dataVersion = 3955) {
+// ents(угол) → сущности в NBT (engine/entities.ts toNBT); cellsExtra — их клетки: схема должна их вместить
+export function buildSchem(blocks, dataVersion = 3955, ents?: (o: number[]) => any[], cellsExtra: number[][] = []) {
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
-  for (const b of blocks) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], b[i]); mx[i] = Math.max(mx[i], b[i]); }
+  for (const b of [...blocks, ...cellsExtra]) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], b[i]); mx[i] = Math.max(mx[i], b[i]); }
   const W = mx[0] - mn[0] + 1, H = mx[1] - mn[1] + 1, L = mx[2] - mn[2] + 1;
   const pal = { 'minecraft:air': 0 };
   let n = 1;
@@ -68,7 +72,7 @@ export function buildSchem(blocks, dataVersion = 3955) {
     Version: [3, 2], DataVersion: [3, dataVersion],
     Width: [2, W], Height: [2, H], Length: [2, L],
     Offset: [11, [0, 0, 0]], PaletteMax: [3, n], Palette: [10, palC],
-    BlockData: [7, data], BlockEntities: [9, [10, []]],
+    BlockData: [7, data], BlockEntities: [9, [10, []]], Entities: [9, [10, ents ? ents(mn) : []]],
   });
 }
 
@@ -92,7 +96,7 @@ export function parseSchem(root) {
     }
     i++;
   }
-  return { W, H, L, blocks };
+  return { W, H, L, blocks, entities: s.Entities || [] };
 }
 
 // ─── ДРУГИЕ ФОРМАТЫ ──────────────────────────────────────────────────────

@@ -9,6 +9,8 @@ import { replaceWorld } from '../app/save.ts';
 import { frameAll } from '../app/input.ts';
 import { esc, menu, toast, ui } from './tools.ts';
 import { images, projData, setImages } from '../modes/images.ts';
+import { dumpEnts, ents, vmap } from '../app/ents.ts';
+import { cells, fromNBT, toNBT } from '../engine/entities.ts';
 
 // ─── ПРОЕКТЫ ─────────────────────────────────────────────────────────────
 // список (название, дата, блоки, миниатюра) — в localStorage, сами блоки — в хранилище браузера (Cache API)
@@ -53,8 +55,8 @@ $('proj').onclick = async e => {
     return showProjs();
   }
   if ((world.size || images.length) && projData() !== (proj ? await pGet(proj.id) : '[]') && !confirm(t('lose'))) return;
-  let data: any = [], imgs = []; try { const d = JSON.parse(await pGet(p.id) || '[]'); if (Array.isArray(d) || d.pal) data = d; else { data = d.w; imgs = d.img || []; } } catch {} // старые проекты — просто список блоков
-  setImages(imgs); replaceWorld(data);
+  let data: any = [], imgs = [], es = []; try { const d = JSON.parse(await pGet(p.id) || '[]'); if (Array.isArray(d) || d.pal) data = d; else { data = d.w; imgs = d.img || []; es = d.e || []; } } catch {} // старые проекты — просто список блоков
+  setImages(imgs); replaceWorld(data, es);
   setProj(p); $('proj').hidden = true;
   if (p.cam) { cam.position.fromArray(p.cam); controls.target.fromArray(p.cam, 3); controls.update(); } else frameAll(); // камера — как была при сохранении
 };
@@ -68,23 +70,27 @@ export function showProjs() {
 export async function readSchem(f: Blob) { // .schem / .litematic / .nbt / старый .schematic → блоки с центром в (0,0)
   let buf = await f.arrayBuffer(); const u = new Uint8Array(buf);
   if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const { W, H, L, blocks } = parseAny(readNBT(buf));
+  const { W, H, L, blocks, entities } = parseAny(readNBT(buf)) as any;
   const list: [number, number, number, string][] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s); return [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; });
-  return { W, H, L, list };
+  if (entities?.length) await mc.loadPaintings().catch(() => {});
+  const vs = vmap(), ents = (entities || []).map((n: any) => fromNBT(n, vs, [-(W >> 1), 0, -(L >> 1)])).filter(Boolean).map((e: any, i: number) => ({ ...e, id: i + 1 })); // рамки, картины
+  return { W, H, L, list, ents };
 }
 $('impB').onclick = () => { menu.hidden = true; $('file').click(); };
 $('file').onchange = async e => {
   const f = (e.target as HTMLInputElement).files[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
   try {
-    const { W, H, L, list: blocks } = await readSchem(f);
-    replaceWorld(blocks);
+    const { W, H, L, list: blocks, ents } = await readSchem(f);
+    replaceWorld(blocks, ents);
     controls.target.set(0, H/3, 0); cam.position.set(W*.9 + 6, H*.9 + 6, L*.9 + 6);
     toast(t('loaded') + blocks.length);
   } catch (err) { console.error(err); toast(t('bad')); }
 };
 $('expB').onclick = async () => {
-  menu.hidden = true; if (!world.size) return;
-  const nbt = buildSchem([...world].map(([k,s]) => [...P(k), s]), mc.DATA_VERSION);
+  menu.hidden = true; if (!world.size && !ents.size) return;
+  if (ents.size) await mc.loadPaintings().catch(() => {});
+  const vs = vmap(), es = dumpEnts();
+  const nbt = buildSchem([...world].map(([k,s]) => [...P(k), s]), mc.DATA_VERSION, o => es.map(e => toNBT(e, vs, o)), es.flatMap(e => cells(e, vs))); // + рамки, картины
   const gz = await new Response(new Blob([nbt]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   const a = document.createElement('a'); a.href = URL.createObjectURL(gz); a.download = 'mf-build.schem';
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
