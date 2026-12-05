@@ -6,7 +6,7 @@ import { dirty, pending, queued } from './chunks.ts';
 import { ui } from '../ui/tools.ts';
 import * as THREE from 'three';
 import { scene, wake, gfx } from './scene.ts';
-import { settle, type Move } from '../engine/gravity.ts';
+import { settle, free, type Move } from '../engine/gravity.ts';
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
 // мир — куски 64×64 (world.ts): после правки пересобираются только задетые куски, куски вне кадра не рисуются
@@ -21,7 +21,7 @@ export function choose(n) { const i = st.hotbar.indexOf(n); if (i >= 0) st.slot 
 
 
 export function run(ch, back?) {
-  if (ch.some(([k]) => aimed(k))) land(); // правка задевает клетку, куда что-то летит, — тот сразу на место (история знает его уже лежащим)
+  if (!steer && ch.some(([k]) => aimed(k))) land(); // правка задевает клетку, куда что-то летит, — тот сразу на место (история знает его уже лежащим)
   for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; v ? world.set(k, v) : world.delete(k); }
   dirty();
 }
@@ -80,13 +80,38 @@ function step(now: number) {
   wake(); if (flying.length) requestAnimationFrame(step); else fallT = 0;
 }
 function put(f: Fly) { f.done = true; f.wait = 2; f.obj.position.y = f.to; if (!world.get(f.key)) world.set(f.key, f.state); dirty(); }
+// клетки, куда сейчас ставить нельзя (как в игре — там сущность падающего блока): те, что задевает летящая модель (две по высоте)
+function flyBusy() {
+  const b = new Set<string>();
+  for (const f of flying) if (!f.done) { const [x, , z] = P(f.key); b.add(K(x, Math.floor(f.y), z)); b.add(K(x, Math.ceil(f.y), z)); }
+  return b;
+}
+// правка в полосе, где что-то летит: поставили блок ниже летящего — он ляжет на него; убрали опору — полетит дальше.
+// Летящие этой полосы снизу вверх: каждый ложится на первое занятое под ним (с учётом правки и тех, кто ниже). Возвращает
+// перенаправления и дописывает в list: старое место — пусто (если правка его не занимает), новое — блок
+let steer = false; // во время такой правки run() не ставит летящих на место — они летят дальше, к новому месту
+function reroute(list: any[]) {
+  const over = new Map<string, any>(list), out: { f: Fly, key: string, to: number }[] = [], claimed = new Set<string>();
+  const occ = (k: string) => claimed.has(k) || (over.has(k) ? !!over.get(k) && !free(over.get(k)) : !free(world.get(k)));
+  for (const f of flying.filter(f => !f.done).sort((a, b) => a.y - b.y)) {
+    const [x, , z] = P(f.key); let y = Math.floor(f.y - .5);
+    while (y >= 0 && !occ(K(x, y, z))) y--;
+    const to = y + 1, key = K(x, to, z); claimed.add(key);
+    if (key === f.key) continue;
+    out.push({ f, key, to });
+    if (!over.has(f.key)) { list.push([f.key, null]); over.set(f.key, null); }
+    list.push([key, f.state]); over.set(key, f.state);
+  }
+  return out;
+}
 const aimed = (k: string) => flying.find(f => !f.done && f.key === k)?.state; // в клетку k летит блок (ещё не долетел)
 export function land() { let any = false; for (const f of flying) if (!f.done) { put(f); any = true; } if (any) loop(); } // все — на место (модели уберутся после перестройки)
 
 // list: [[key, state|null]] — плюс пересчёт соединений заборов/стен у соседей
 export const SIDES = { north:[0,-1], south:[0,1], west:[-1,0], east:[1,0] };
 export function edit(list: any[], raw?) { // raw — без пересчёта соединений (палочка отладки)
-  if (list.some(([k]) => aimed(k))) land(); // правка в клетку, куда что-то летит, — тот сразу на место
+  const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return; } // как в игре: в падающий блок не поставить
+  const turns = flying.length ? reroute(list = [...list]) : [];
   const over = new Map<string, any>(list), get = (k: string) => over.has(k) ? over.get(k) : world.get(k);
   const touched = new Set<string>();
   for (const [k] of list) { touched.add(k); const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0]+d[0], p[1], p[2]+d[1])); }
@@ -104,6 +129,8 @@ export function edit(list: any[], raw?) { // raw — без пересчёта �
     if (c !== s) over.set(k, c);
   }
   const ch = [];
-  for (const k of touched) { const b = world.get(k) || null, a = get(k) || null; if (a !== b) ch.push([k, b, a]); }
-  apply(ch);
+  for (const k of touched) { const b = world.get(k) || aimed(k) || null, a = get(k) || null; if (a !== b) ch.push([k, b, a]); } // куда блок летит — в истории он уже там
+  steer = turns.length > 0; try { apply(ch); } finally { steer = false; }
+  for (const r of turns) { r.f.key = r.key; r.f.to = r.to; world.delete(r.key); } // летят дальше — к новому месту (пока летят, клетка пустая)
+  if (turns.length) dirty();
 }
