@@ -73,7 +73,7 @@ export async function readSchem(f: Blob) { // .schem / .litematic / .nbt / ст�
   const { W, H, L, blocks, entities } = parseAny(readNBT(buf)) as any;
   const list: [number, number, number, string][] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s); return [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; });
   if (entities?.length) await mc.loadPaintings().catch(() => {});
-  const vs = vmap(), ents = (entities || []).map((n: any) => fromNBT(n, vs, [-(W >> 1), 0, -(L >> 1)])).filter(Boolean).map((e: any, i: number) => ({ ...e, id: i + 1 })); // рамки, картины
+  const vs = vmap(), ents = (entities || []).map((n: any) => fromNBT(n, vs, [-(W >> 1), 0, -(L >> 1)], mc.fromComp)).filter(Boolean).map((e: any, i: number) => ({ ...e, id: i + 1 })); // рамки, картины
   return { W, H, L, list, ents };
 }
 $('impB').onclick = () => { menu.hidden = true; $('file').click(); };
@@ -90,7 +90,7 @@ $('expB').onclick = async () => {
   menu.hidden = true; if (!world.size && !ents.size) return;
   if (ents.size) await mc.loadPaintings().catch(() => {});
   const vs = vmap(), es = dumpEnts();
-  const nbt = buildSchem([...world].map(([k,s]) => [...P(k), s]), mc.DATA_VERSION, o => es.map(e => toNBT(e, vs, o)), es.flatMap(e => cells(e, vs))); // + рамки, картины
+  const nbt = buildSchem([...world].map(([k,s]) => [...P(k), s]), mc.DATA_VERSION, o => es.map(e => toNBT(e, vs, o, mc.compOf)), es.flatMap(e => cells(e, vs))); // + рамки, картины
   const gz = await new Response(new Blob([nbt]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   const a = document.createElement('a'); a.href = URL.createObjectURL(gz); a.download = 'mf-build.schem';
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);

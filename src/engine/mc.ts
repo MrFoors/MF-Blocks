@@ -2,7 +2,7 @@
 // Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
 import * as THREE from 'three';
 import { ENT_ITEMS } from './entities.ts';
-import { TAB_ORDER } from './tabs.ts';
+import { TAB_ORDER, VNAME, VCOLOR, VCOMP } from './tabs.ts';
 import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
@@ -123,7 +123,8 @@ export async function load(version, lang) {
   DATA_VERSION = ver.data_version;
 }
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
-export const nameOf = n => NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
+export const nameOf = n => { if (VNAME[n]) return VNAME[n]; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
+  return v == null ? s : n === 'painting' ? s + ': ' + (NAMES['painting.minecraft.' + v + '.title'] || v) : n === 'light' ? s + ' ' + v : s + ': ' + (NAMES['test_block.mode.' + v] || v); };
 
 // ─── ВКЛАДКИ КАК В ТВОРЧЕСКОМ ────────────────────────────────────────────
 // Mojang задаёт вкладки в коде, а не в ресурсах — состав и порядок выгружены из игры (tabs.ts, мод MF-GameDump).
@@ -146,9 +147,36 @@ export const ITEM_BLOCK: Record<string, string> = { redstone: 'redstone_wire', s
   pumpkin_seeds: 'pumpkin_stem', melon_seeds: 'melon_stem', sweet_berries: 'sweet_berry_bush', glow_berries: 'cave_vines', cocoa_beans: 'cocoa', torchflower_seeds: 'torchflower_crop',
   pitcher_pod: 'pitcher_crop', water_bucket: 'water', lava_bucket: 'lava', powder_snow_bucket: 'powder_snow' };
 const BLOCK_ITEM = Object.fromEntries(Object.entries(ITEM_BLOCK).map(([i, b]) => [b, i]));
-export const blockOf = (n: string) => { const b = n && (ITEM_BLOCK[n] || n); return b && BLOCKS[b] ? b : null; }; // что ставит предмет (null — не блок: меч, яблоко…)
+// варианты предмета — как в игре, один предмет с разным содержимым: «light#15» (свет уровня 15), «test_block#log», «painting#earth»
+export const baseOf = (n: string) => n && n.split('#')[0];
+export const varOf = (n: string) => n?.split('#')[1];
+const VAR_PROP: Record<string, string> = { light: 'level', test_block: 'mode' }; // вариант — свойство блока
+export const varProps = (n: string) => { const b = baseOf(n), v = varOf(n); return v != null && VAR_PROP[b] ? { [VAR_PROP[b]]: v } : null; };
+// компоненты предмета (для рамки в схеме): из выгрузки; свет и тестовый блок — состояние блока
+export const compOf = (n: string): any => VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
+export const fromComp = (id: string, c: any): string => { const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
+  const bs = c?.['minecraft:block_state'], p = VAR_PROP[id]; return bs && p && bs[p] != null ? id + '#' + bs[p] : id; };
+export const vary = (n: string, s: string) => { const o = varProps(n); if (!o || !s) return s; const { name, props } = parse(s); return str(name, { ...props, ...o }); }; // состояние блока с вариантом предмета
+export const blockOf = (n: string) => { n = baseOf(n); const b = n && (ITEM_BLOCK[n] || n); return b && BLOCKS[b] ? b : null; }; // что ставит предмет (null — не блок: меч, яблоко…)
 export const itemOf = (b: string) => BLOCK_ITEM[b] || b; // блок в мире → предмет (пипетка)
-export function tabItems(tab) { const has = new Set(PALETTE); return [...new Set(TAB_ORDER[tab.id].filter(n => has.has(n)))]; } // картина в игре — 48 раз (по варианту), у нас — одна
+// вкладка как в игре: свет — 16 уровней, тестовый блок — 4 режима, картины — каждая отдельно (в «Инструментах оператора» — те,
+// что не появляются при установке: Земля, Вода, Огонь, Ветер). Зелья, стрелы с эффектом… — пока по одному (нужна выгрузка содержимого)
+const TEST_MODES = ['start', 'log', 'fail', 'accept'];
+export function tabItems(tab) {
+  const has = new Set(PALETTE), seen: Record<string, number> = {}, out: string[] = [];
+  for (const n of TAB_ORDER[tab.id]) {
+    if (!has.has(baseOf(n))) continue;
+    if (n.includes('#')) { out.push(n); continue; } // новая выгрузка MF-GameDump — варианты уже с содержимым
+    const k = seen[n] = (seen[n] ?? -1) + 1;
+    if (n === 'light') out.push('light#' + (15 - k));
+    else if (n === 'test_block') out.push('test_block#' + TEST_MODES[k]);
+    else if (n === 'painting' && PAINTINGS) { if (!k) out.push(...paintingsSorted(tab.id !== 'op').map(v => 'painting#' + v.id)); }
+    else if (!k) out.push(n);
+  }
+  return [...new Set(out)];
+}
+// порядок картин во вкладке — как в игре: по площади, потом по ширине
+const paintingsSorted = (placeable: boolean) => PAINTINGS!.filter(v => !!v.placeable === placeable).sort((a, b) => a.w * a.h - b.w * b.h || a.w - b.w);
 
 // ─── СОСТОЯНИЯ ──────────────────────────────────────────────────────────
 export function parse(state) {
@@ -493,10 +521,11 @@ export const paintTpl = (asset: string, w: number, h: number, r: { x?: number, y
     faces: { north: { texture: '#front', uv: [0, 0, 16, 16] }, south: { texture: '#back', uv: [0, 0, 16, 16] }, east: back, west: back, up: back, down: back } }] }, ...r }], 'painting');
 });
 // варианты картин этой версии (размеры — из данных игры)
-export let PAINTINGS: { id: string, w: number, h: number, asset: string }[] | null = null;
+export let PAINTINGS: { id: string, w: number, h: number, asset: string, placeable?: boolean }[] | null = null;
 export const loadPaintings = () => PAINTINGS ? Promise.resolve(PAINTINGS) : once('paint' + VER, async () => {
   const names: string[] = await json(`${RAW}${VER}-registries/painting_variant/data.min.json`);
-  const vs = await Promise.all(names.map(n => json(`${RAW}${VER}-data/data/minecraft/painting_variant/${n}.json`).then(d => ({ id: n, w: d.width, h: d.height, asset: rid(d.asset_id) })).catch(() => null)));
+  const tag: string[] = await json(`${RAW}${VER}-data/data/minecraft/tags/painting_variant/placeable.json`).then(d => d.values.map(rid)).catch(() => names); // ставятся случайно; остальные — только командой (вкладка оператора)
+  const vs = await Promise.all(names.map(n => json(`${RAW}${VER}-data/data/minecraft/painting_variant/${n}.json`).then(d => ({ id: n, w: d.width, h: d.height, asset: rid(d.asset_id), placeable: tag.includes(n) })).catch(() => null)));
   return PAINTINGS = vs.filter(Boolean);
 });
 export function template(state) {
@@ -538,6 +567,7 @@ export function warm(n): Promise<unknown> {
 
 // как предмет стоит в рамке (display.fixed его модели): у блоков — уменьшен вдвое, у плоских — развёрнут на 180°
 export async function itemFixed(name: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
+  name = baseOf(name);
   try { const it = await json(BASE + 'items/' + name + '.json'), d = pickModel(it.model, 'fixed'), m = d?.type?.endsWith('model') && await model(d.model); if (m?.display?.fixed) return m.display.fixed; } catch {}
   try { if (BLOCKS[name]) return (await model('block/block')).display.fixed || { scale: [.5, .5, .5] }; } catch {}
   return { rotation: [0, 180, 0] };
@@ -568,7 +598,7 @@ async function flatLayers(m: any, tints: any[], over?: number) {
   const out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!;
   for (let i = 0; ; i++) {
     const p = resolve(m.textures, '#layer' + i); if (!p) break;
-    const cv: HTMLCanvasElement = (await texture(p)).userData.canvas, c = tintRGB(tints[i], i === 0 || tints[i]?.type === 'minecraft:potion' ? over : undefined);
+    const cv: HTMLCanvasElement = (await texture(p)).userData.canvas, c = tintRGB(tints[i], tints[i]?.type === 'minecraft:potion' ? over : undefined);
     if (!c) { g.drawImage(cv, 0, 0, w, h, 0, 0, w, h); continue; }
     const t = document.createElement('canvas'); t.width = w; t.height = h; const tg = t.getContext('2d')!; tg.drawImage(cv, 0, 0, w, h, 0, 0, w, h);
     const im = tg.getImageData(0, 0, w, h); for (let k = 0; k < im.data.length; k += 4) { im.data[k] = im.data[k] * c[0] / 255; im.data[k + 1] = im.data[k + 1] * c[1] / 255; im.data[k + 2] = im.data[k + 2] * c[2] / 255; }
@@ -603,8 +633,10 @@ export const entityTpl = (file: string, tex: string, o: { flip?: boolean, gui?: 
   return { parts: [{ geo, mat: new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }) }], gui: true };
 });
 export async function iconSource(name, tint?: number) {
+  const v = varOf(name); name = baseOf(name); if (v != null && VCOLOR[v] != null) tint ??= VCOLOR[v]; // зелье, стрела с эффектом — цветом своего зелья
   try {
-    const it = await json(BASE + 'items/' + name + '.json');
+    let it = await json(BASE + 'items/' + name + '.json'); // описание — общее (в кэше), не менять: вариант — копией
+    if (v != null && it.model?.block_state_property) { const c = it.model.cases?.find(c => [].concat(c.when).includes(v)); if (c) it = { ...it, model: c.model }; } // свет 0…15, режим тестового блока
     if (it.model?.type === 'minecraft:composite' && it.model.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье
       return { tpl: await build(it.model.models.map(m => { const t = m.transformation?.translation; return { model: m.model, y: 180, t: t && [-t[0], t[1], -t[2]] }; }), name) }; // развёрнута, как в инвентаре игры: подушка дальше от глаз
     const def = pickModel(it.model); // свёрток, компас, часы, лук, броня с отделкой… — модель по условию: берём ту, что в инвентаре по умолчанию

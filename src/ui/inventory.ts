@@ -34,7 +34,7 @@ export function invList() {
   const q = ($<HTMLInputElement>('q')?.value || '').trim().toLowerCase();
   return mc.PALETTE.filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q));
 }
-export function openInv() { menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); }
+export function openInv() { menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
 export function layoutInv() {
   S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
@@ -144,6 +144,11 @@ inv.addEventListener('pointerup', e => {
   if (G0.mode) return;
   const t = G0.t;
   if (t?.dataset.tab != null) { if (+t.dataset.tab === invTab) return; invTab = +t.dataset.tab; store.set('mfb-tab', invTab); stopScroll(); pos = 0; return renderInv(); }
+  if (e.shiftKey && !carried && (t?.dataset.g != null || t?.dataset.h != null)) { // Shift + клик, как в игре: из хотбара — убрать; из вкладки — в свободный слот хотбара (нет свободного — в руку, как обычно)
+    if (t.dataset.h != null) { st.hotbar[+t.dataset.h] = ''; saveBar(); return fillInv(); }
+    const n = itemOf(t), i = st.hotbar.findIndex(x => !x);
+    if (n && i >= 0) { st.hotbar[i] = n; saveBar(); return fillInv(); }
+  }
   if (t?.dataset.g != null) carried = carried ? null : itemOf(t) || null; // взять / выбросить взятое
   else if (t?.dataset.h != null) { const i = +t.dataset.h, old = st.hotbar[i]; st.hotbar[i] = carried || ''; carried = old || null; saveBar(); }
   showDrag(carried, e.clientX, e.clientY); fillInv();

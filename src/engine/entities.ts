@@ -62,17 +62,21 @@ export function anchor(e: Ent, vs: Map<string, Variant>) { // клетка, ко
   const v = vs.get(e.variant!) || { w: 1, h: 1 }, r = along(e.facing), i = v.w - 1 - Math.floor((v.w - 1) / 2), j = Math.floor((v.h - 1) / 2);
   return [e.pos[0] + r[0] * i, e.pos[1] + j, e.pos[2] + r[2] * i];
 }
-export function toNBT(e: Ent, vs: Map<string, Variant>, o: number[]) { // o — угол схемы (координаты в ней — от него)
+// JSON компонентов предмета (как их выгрузил MF-GameDump) → NBT: строки, числа, списки, вложенные
+const tag = (j: any): any[] => typeof j === 'string' ? [8, j] : typeof j === 'boolean' ? [1, +j] : typeof j === 'number' ? (Number.isInteger(j) ? [3, j] : [6, j])
+  : Array.isArray(j) ? (j.length ? [9, [tag(j[0])[0], j.map(x => tag(x)[1])]] : [9, [1, []]]) : [10, Object.fromEntries(Object.entries(j).map(([k, v]) => [k, tag(v)]))];
+// предмет в рамке: «potion#swiftness» → id + компоненты (comp — по имени варианта, из MF-GameDump); обратно — unComp
+export function toNBT(e: Ent, vs: Map<string, Variant>, o: number[], comp: (n: string) => any = () => null) { // o — угол схемы (координаты в ней — от него)
   const a = anchor(e, vs), t = [a[0] - o[0], a[1] - o[1], a[2] - o[2]], d = DIR[e.facing];
   const p = [t[0] + .5 - d[0] * .46875, t[1] + .5 - d[1] * .46875, t[2] + .5 - d[2] * .46875];
   if (e.type === 'painting') { const v = vs.get(e.variant!) || { w: 1, h: 1 }, c = DIR[CCW[e.facing]], ow = v.w % 2 ? 0 : .5, oh = v.h % 2 ? 0 : .5; p[0] += c[0] * ow; p[2] += c[2] * ow; p[1] += oh; }
   const nbt: any = { Id: [8, 'minecraft:' + e.type], id: [8, 'minecraft:' + e.type], Pos: [9, [6, p]], TileX: [3, t[0]], TileY: [3, t[1]], TileZ: [3, t[2]], block_pos: [11, t] };
   if (e.type === 'painting') { nbt.facing = [1, F2.indexOf(e.facing)]; nbt.variant = [8, 'minecraft:' + e.variant]; }
-  else { nbt.Facing = [1, F3.indexOf(e.facing)]; nbt.ItemRotation = [1, e.rot || 0]; if (e.item) nbt.Item = [10, { id: [8, 'minecraft:' + e.item], count: [3, 1] }]; }
+  else { nbt.Facing = [1, F3.indexOf(e.facing)]; nbt.ItemRotation = [1, e.rot || 0]; if (e.item) { const c = comp(e.item); nbt.Item = [10, { id: [8, 'minecraft:' + e.item.split('#')[0]], count: [3, 1], ...(c ? { components: tag(c) } : {}) }]; } }
   return nbt;
 }
 // из NBT схемы (v2 — поля прямо в сущности, v3 — в Data) → Ent; o — куда класть угол схемы. Чужие сущности — null
-export function fromNBT(n: any, vs: Map<string, Variant>, o: number[]): Ent | null {
+export function fromNBT(n: any, vs: Map<string, Variant>, o: number[], unComp: (id: string, c: any) => string = id => id): Ent | null {
   const d = n.Data || n, type = String(n.Id || n.id || d.id || '').replace('minecraft:', '');
   if (!isEntItem(type)) return null;
   const bp = d.block_pos || (d.TileX != null ? [d.TileX, d.TileY, d.TileZ] : null) || (n.Pos || d.Pos)?.map(Math.floor); if (!bp) return null;
@@ -82,7 +86,7 @@ export function fromNBT(n: any, vs: Map<string, Variant>, o: number[]): Ent | nu
     const v = vs.get(variant) || { w: 1, h: 1 }, r = along(facing), i = v.w - 1 - Math.floor((v.w - 1) / 2), j = Math.floor((v.h - 1) / 2);
     return { id: 0, type, facing, variant, pos: [a[0] - r[0] * i, a[1] - j, a[2] - r[2] * i] };
   }
-  const item = d.Item?.id ? String(d.Item.id).replace('minecraft:', '') : undefined;
+  const id = d.Item?.id ? String(d.Item.id).replace('minecraft:', '') : undefined, item = id && d.Item.components ? unComp(id, d.Item.components) : id;
   return { id: 0, type, facing: F3[d.Facing ?? 2] || 'north', pos: a, item, rot: (d.ItemRotation || 0) & 7 };
 }
 export { K as cellKey };
