@@ -61,17 +61,30 @@ export function fromMask(fam: Fam, m: number, keep: Record<string, string>): str
   for (const facing of H4) for (const shape of SHAPES) if (partial(facing, shape) === part) return str(fam.stairs, { ...wl, facing, half, shape });
   return null; // два кубика по диагонали — такого блока в игре нет
 }
-// куда нажали и что будет: кубик убрать (del) или добавить за гранью (add)
-function octAct(m: number, hit: Hit) {
+// куда нажали и что будет: по порядку первое, из чего выходит настоящий блок —
+// 1) за гранью внутри блока пусто — кубик туда (верх нижней ступени);
+// 2) убрать кубик, в который нажали;
+// 3) нельзя (из плиты/ступеньки так не выйдет) — кубик над / под ним (тап по боку нижней ступени ставит сверху)
+function octAct(fam: Fam, m: number, hit: Hit, props: Record<string, string>) {
   const n = N[hit.face], q = hit.p.map((v, i) => v - n[i] * .02), b = q.map(v => v > 0 ? 1 : 0); // кубик, в который нажали (чуть внутрь от грани)
   if (!(m & obit(b))) return null; // мимо (неточность на краю)
   const a = n.findIndex(v => v), nb = [...b]; nb[a] += n[a]; // кубик за гранью
-  return (nb[a] === 0 || nb[a] === 1) && !(m & obit(nb)) ? { add: true, c: nb } : { add: false, c: b };
+  const col = [b[0], 1 - b[1], b[2]], tries: { add: boolean, c: number[][] }[] = [];
+  if ((nb[a] === 0 || nb[a] === 1) && !(m & obit(nb))) tries.push({ add: true, c: [nb] });
+  tries.push({ add: false, c: [b] }, { add: !(m & obit(col)), c: [col] });
+  // 4) над нажатым по диагонали от верхнего кубика — одним не выйти: ещё и соседний, ближе к пальцу (получится внутренний угол)
+  if (!(m & obit(col))) for (const sd of [[1 - col[0], col[1], col[2]], [col[0], col[1], 1 - col[2]]].sort((u, v) => dist(u, hit.p) - dist(v, hit.p)))
+    if (!(m & obit(sd))) tries.push({ add: true, c: [col, sd] });
+  return tries.find(t => fromMask(fam, apply(m, t), props)) || null;
 }
+const dist = (c: number[], p: number[]) => Math.hypot((c[0] ? .25 : -.25) - p[0], (c[2] ? .25 : -.25) - p[2]); // от центра кубика (по горизонтали) до точки нажатия
+const apply = (m: number, t: { add: boolean, c: number[][] }) => t.c.reduce((r, c) => t.add ? r | obit(c) : r & ~obit(c), m);
+// коробка вокруг кубиков (один или два соседних)
+const octsBox = (cs: number[][]): Box => { const bs = cs.map(octBox); return [0, 1, 2].map(i => Math.min(...bs.map(b => b[i]))).concat([3, 4, 5].map(i => Math.max(...bs.map(b => b[i])))); };
 const obit = (c: number[]) => 1 << (c[1] << 2 | c[2] << 1 | c[0]);
 function octants(blocks: Blocks, fam: Fam, name: string, props: Record<string, string>, hit: Hit): string | null {
-  const m = mask(fam, name, props), a = octAct(m, hit); if (!a) return null;
-  const r = fromMask(fam, a.add ? m | obit(a.c) : m & ~obit(a.c), props);
+  const m = mask(fam, name, props), a = octAct(fam, m, hit, props); if (!a) return null;
+  const r = fromMask(fam, apply(m, a), props);
   if (!r) return null;
   const o = parse(blocks, r); return str(o.name, o.props); // недостающие свойства — по умолчанию (из досок в ступеньки — без воды)
 }
@@ -134,8 +147,8 @@ export function parts(blocks: Blocks, state: string, hit: Hit | null): Parts | n
   if (fam) {
     const m = mask(fam, name, props), r: Parts = { on: [] };
     for (let i = 0; i < 8; i++) if (m & 1 << i) r.on.push(octBox([i & 1, i >> 2 & 1, i >> 1 & 1]));
-    const a = hit && octAct(m, hit);
-    if (a && fromMask(fam, a.add ? m | obit(a.c) : m & ~obit(a.c), props)) r[a.add ? 'add' : 'del'] = octBox(a.c); // невозможное (диагональ) не подсвечиваем
+    const a = hit && octAct(fam, m, hit, props);
+    if (a) r[a.add ? 'add' : 'del'] = octsBox(a.c); // невозможное не подсвечиваем
     return r;
   }
   if (V.facing && !V.part && props.facing) { // лицо — тонкой пластиной; куда повернётся — зелёным
