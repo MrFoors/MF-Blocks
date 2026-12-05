@@ -19,7 +19,7 @@ export function choose(n) { const i = st.hotbar.indexOf(n); if (i >= 0) st.slot 
 
 export function run(ch, back?) {
   for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; v ? world.set(k, v) : world.delete(k); }
-  dirty(); st.tkRefresh?.(); // обводка подгонки — под новый вид блока
+  dirty();
 }
 export function apply(ch) { if (!ch.length) return; run(ch); st.hist.push(ch); if (st.hist.length > 300) st.hist.shift(); st.fut = []; }
 export function undo() { const c = st.hist.pop(); if (c) { run(c, true); st.fut.push(c); } }

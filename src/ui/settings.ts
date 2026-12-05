@@ -28,11 +28,10 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sLeaves', 'leaves', [['fancy', 'on'], ['near', 'lNear'], ['fast', 'off']]],
   ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
-  ['sTink', 'tink', [[true, 'on'], [false, 'off']]],
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['fps', 'anim', 'tink']]];
-const HINT = { dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', tink: 'sTinkH' };
+const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['fps', 'anim']]];
+const HINT = { dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH' };
 const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ori' ? ori : key === 'ver' ? version : gfx[key];
 function rowHTML(key: string) {
   if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
