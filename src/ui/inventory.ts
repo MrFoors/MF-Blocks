@@ -38,7 +38,7 @@ export function layoutInv() {
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2 + 14 * S);
 }
-export function closeInv() { inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
+export function closeInv() { hideTip(); inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
 export let renderTok = 0;
 export async function renderInv() { // собираем окно в стороне, ждём картинки и только потом показываем — без мигания
   const my = ++renderTok;
@@ -79,6 +79,19 @@ export function fillInv(root: HTMLElement = box) {
   if (sc.getAttribute('src') !== src) sc.src = src;
   sc.style.top = 18 + (m ? (112 - 15) * pos / m : 0) + 'px';
 }
+// название блока: палец — над слотом (иначе палец закрывает), мышь — над курсором
+const tip = $('tip');
+export const hideTip = () => { tip.hidden = true; };
+function showTip(el: HTMLElement | null, x?: number, y?: number) {
+  const n = itemOf(el); if (!n) return hideTip();
+  tip.textContent = mc.nameOf(n);
+  Object.assign(tip.style, { fontSize: 8 * S + 'px', lineHeight: 9 * S + 'px', padding: `${2 * S}px ${3 * S}px`, borderWidth: S + 'px' });
+  const r = el.getBoundingClientRect();
+  tip.style.left = Math.min(innerWidth - 4, Math.max(4, x ?? r.left + r.width / 2)) + 'px'; tip.style.top = (y ?? r.top) - 4 * S + 'px';
+  tip.hidden = false;
+  const w = tip.offsetWidth / 2, l = parseFloat(tip.style.left); // не за краем экрана
+  if (l - w < 4) tip.style.left = 4 + w + 'px'; else if (l + w > innerWidth - 4) tip.style.left = innerWidth - 4 - w + 'px';
+}
 export function showDrag(n, x, y) { const d = $('drag'); if (!n) { d.hidden = true; return; } setIcon(d, n); d.style.width = d.style.height = 16 * S + 'px'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.hidden = false; }
 export const itemOf = el => el?.dataset.g != null ? list[Math.floor(pos) * 9 + +el.dataset.g] : el?.dataset.h != null ? st.hotbar[+el.dataset.h] : null;
 inv.addEventListener('pointerdown', e => {
@@ -88,6 +101,7 @@ inv.addEventListener('pointerdown', e => {
   stopScroll(); // тап во время инерции — остановить, как в телефоне
   const t = (e.target as HTMLInputElement).closest<HTMLElement>('[data-g],[data-h],[data-tab]') || ((e.target as HTMLInputElement).id === 'scroller' ? e.target as HTMLElement : null);
   g = { x: e.clientX, y: e.clientY, t, pos0: pos, mode: null, lt: performance.now(), v: 0 };
+  if (t?.dataset.g != null || t?.dataset.h != null) showTip(t); else hideTip();
   const bx = box.getBoundingClientRect(), nx = (e.clientX - bx.left) / S, ny = (e.clientY - bx.top) / S;
   if (nx > 172 && ny > 16 && ny < 132) g.mode = 'bar';
   if (t?.dataset.g != null || t?.dataset.h != null) g.timer = setTimeout(() => { // долгое нажатие — тащить предмет
@@ -97,9 +111,11 @@ inv.addEventListener('pointerdown', e => {
 });
 inv.addEventListener('pointermove', e => {
   if (carried && !g?.mode) showDrag(carried, e.clientX, e.clientY);
+  if (!g && e.pointerType === 'mouse') { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-g],[data-h]'); el ? showTip(el, e.clientX, e.clientY - 8) : hideTip(); } // мышь — наведение
   if (!g || g.out) return;
   g.lx = e.clientX; g.ly = e.clientY;
   const dy = e.clientY - g.y;
+  if (g.mode) hideTip(); // прокрутка или перетаскивание — подсказка мешает
   if (g.mode === 'drag') return showDrag(g.item, e.clientX, e.clientY);
   if (g.mode === 'bar') { const r = box.getBoundingClientRect(); pos = Math.min(1, Math.max(0, ((e.clientY - r.top) / S - 18 - 7.5) / 97)) * rows(); return fillInv(); }
   if (!g.mode && Math.hypot(e.clientX - g.x, dy) > 8) { clearTimeout(g.timer); g.mode = 'scroll'; g.y = e.clientY; g.pos0 = pos; return; }
@@ -110,7 +126,7 @@ inv.addEventListener('pointermove', e => {
 });
 inv.addEventListener('pointerup', e => {
   if (!g) return; clearTimeout(g.timer);
-  const G0 = g; g = null;
+  const G0 = g; g = null; if (e.pointerType !== 'mouse') hideTip(); // палец отпустил — убрать
   if (G0.out) return e.target === inv && closeInv();
   if (G0.mode === 'drag') { // отпустил над слотом хотбара — кладём; вынес из хотбара — убираем
     const to = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-h]');
