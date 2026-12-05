@@ -30,13 +30,13 @@ export function invList() {
   const q = ($<HTMLInputElement>('q')?.value || '').trim().toLowerCase();
   return mc.PALETTE.filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q));
 }
-export function openInv() {
-  menu.hidden = true; inv.hidden = false;
+export function openInv() { menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); }
+// размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
+export function layoutInv() {
   S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 168); // окно 136 + вкладки 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
   box.style.transform = `scale(${S})`;
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2 + 14 * S);
-  renderInv();
 }
 export function closeInv() { inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
 export let renderTok = 0;
