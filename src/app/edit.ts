@@ -2,7 +2,7 @@ import './scene.ts'; // сначала выполняется предыдущи
 import * as mc from '../engine/mc.ts';
 import { World } from '../engine/world.ts';
 import { st, store } from './state.ts';
-import { dirty } from './chunks.ts';
+import { dirty, pending, queued } from './chunks.ts';
 import { ui } from '../ui/tools.ts';
 import * as THREE from 'three';
 import { scene, wake, gfx } from './scene.ts';
@@ -21,7 +21,7 @@ export function choose(n) { const i = st.hotbar.indexOf(n); if (i >= 0) st.slot 
 
 
 export function run(ch, back?) {
-  land(); // падающие — сразу на место: история знает их уже лежащими
+  if (ch.some(([k]) => aimed(k))) land(); // правка задевает клетку, куда что-то летит, — тот сразу на место (история знает его уже лежащим)
   for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; v ? world.set(k, v) : world.delete(k); }
   dirty();
 }
@@ -40,7 +40,10 @@ export function redo() { const c = st.fut.pop(); if (c) { run(c); st.hist.push(c
 // правка ch ([ключ, было, стало]) + то, что после неё упало
 function fall(ch: any[]): [any[], Move[]] {
   const after = new Map<string, string | null>(ch.map(([k, , a]) => [k, a]));
-  const { set, moves } = settle((x, y, z) => { const k = K(x, y, z); return after.has(k) ? after.get(k) || undefined : world.at(x, y, z); }, [...after.keys()]);
+  // клетка, куда блок ещё летит, — уже занята: второй песок в ту же полосу ляжет сверху, а первый долетит своей анимацией
+  const go = () => settle((x, y, z) => { const k = K(x, y, z); return after.has(k) ? after.get(k) || undefined : world.at(x, y, z) || aimed(k); }, [...after.keys()]);
+  let { set, moves } = go();
+  if ([...set.keys()].some(aimed)) { land(); ({ set, moves } = go()); } // летящему придётся лететь дальше (сломали опору под ним) — сначала на место, потом заново
   if (!set.size) return [ch, moves];
   const out = ch.map(([k, b, a]) => [k, b, set.has(k) ? set.get(k) : a]);
   for (const [k, v] of set) if (!after.has(k)) out.push([k, world.get(k) || null, v]);
@@ -48,34 +51,42 @@ function fall(ch: any[]): [any[], Move[]] {
 }
 // падение видно: блок летит отдельной моделью с ускорением как в игре (0.04 за тик, сопротивление 0.98),
 // в мир встаёт, когда долетел. Пока летит, клетка приземления пустая (в истории он уже лежит)
-const flying: { key: string, state: string, obj: THREE.Object3D, y: number, to: number, v: number }[] = [];
+// Чтобы не мигало при касании: долетевший блок сразу встаёт в мир, а модель остаётся на месте, пока кусок мира не перестроится
+// (перестройка — в следующих кадрах), и только потом убирается. Модель чуть меньше блока — не спорит с ним за глубину
+type Fly = { key: string, state: string, obj: THREE.Object3D, y: number, to: number, v: number, done?: boolean, wait?: number };
+const flying: Fly[] = [];
 let fallT = 0; const sent = new WeakSet<THREE.Texture>();
 function animate(moves: Move[]) {
   if (!moves.length || moves.length > 400) return; // огромная кисть — без анимации
   for (const m of moves) {
     const tpl = mc.READY.get(m.state) as any; if (!tpl?.parts) continue;
     const obj = new THREE.Group(); for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } obj.add(new THREE.Mesh(p.geo, p.mat)); } // текстура модели в основной сцене ещё не была (куски — из массива текстур): загрузить
-    obj.position.set(m.from[0], m.from[1], m.from[2]); scene.add(obj);
+    obj.position.set(m.from[0], m.from[1], m.from[2]); obj.scale.setScalar(.998); scene.add(obj);
     const key = K(m.to[0], m.to[1], m.to[2]); world.delete(key);
     flying.push({ key, state: m.state, obj, y: m.from[1], to: m.to[1], v: 0 });
   }
-  dirty(); if (!fallT) { fallT = performance.now(); requestAnimationFrame(step); }
+  dirty(); loop();
 }
+const loop = () => { if (!fallT) { fallT = performance.now(); requestAnimationFrame(step); } };
 function step(now: number) {
   const dt = Math.min(5, (now - fallT) / 50); fallT = now; // в тиках
+  const built = !queued && !pending.size && !world.touched.size; // куски уже перестроены
   for (let i = flying.length - 1; i >= 0; i--) {
-    const f = flying[i]; f.v = (f.v + .04 * dt) * Math.pow(.98, dt); f.y -= f.v * dt;
-    if (f.y <= f.to) { put(f); flying.splice(i, 1); } else f.obj.position.y = f.y;
+    const f = flying[i];
+    if (f.done) { if (built && --f.wait! <= 0) { scene.remove(f.obj); flying.splice(i, 1); } continue; } // ждём перестройку
+    f.v = (f.v + .04 * dt) * Math.pow(.98, dt); f.y -= f.v * dt;
+    if (f.y <= f.to) put(f); else f.obj.position.y = f.y;
   }
-  wake(); if (flying.length) requestAnimationFrame(step); else { fallT = 0; dirty(); }
+  wake(); if (flying.length) requestAnimationFrame(step); else fallT = 0;
 }
-function put(f: typeof flying[number]) { scene.remove(f.obj); if (!world.get(f.key)) world.set(f.key, f.state); }
-export function land() { if (!flying.length) return; for (const f of flying) put(f); flying.length = 0; dirty(); }
+function put(f: Fly) { f.done = true; f.wait = 2; f.obj.position.y = f.to; if (!world.get(f.key)) world.set(f.key, f.state); dirty(); }
+const aimed = (k: string) => flying.find(f => !f.done && f.key === k)?.state; // в клетку k летит блок (ещё не долетел)
+export function land() { let any = false; for (const f of flying) if (!f.done) { put(f); any = true; } if (any) loop(); } // все — на место (модели уберутся после перестройки)
 
 // list: [[key, state|null]] — плюс пересчёт соединений заборов/стен у соседей
 export const SIDES = { north:[0,-1], south:[0,1], west:[-1,0], east:[1,0] };
 export function edit(list: any[], raw?) { // raw — без пересчёта соединений (палочка отладки)
-  land(); // падающие — на место до того, как смотреть на мир
+  if (list.some(([k]) => aimed(k))) land(); // правка в клетку, куда что-то летит, — тот сразу на место
   const over = new Map<string, any>(list), get = (k: string) => over.has(k) ? over.get(k) : world.get(k);
   const touched = new Set<string>();
   for (const [k] of list) { touched.add(k); const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0]+d[0], p[1], p[2]+d[1])); }
