@@ -6,7 +6,7 @@ import { decodePNG } from '../engine/png.ts';
 import { LAND } from '../app/scene.ts';
 import { icon } from '../app/icons.ts';
 import { lastBuild, setTool, ui } from './tools.ts';
-import { inv, openInv } from './inventory.ts';
+import { inv, layoutInv } from './inventory.ts';
 
 // ─── ХОТБАР НА ЭКРАНЕ (текстуры игры) ────────────────────────────────────
 // тёмный интерфейс — свой: те же текстуры игры, перекрашенные прямо в браузере (в репозитории чужих картинок нет)
@@ -43,7 +43,7 @@ export function sizeHud() {
 let kbH = innerHeight; // клавиатуру спрятали (стрелкой «вниз») — окно снова высокое: поле поиска больше не активно
 addEventListener('resize', () => { sizeHud(); const q = document.activeElement?.id === 'q';
   if (q && innerHeight > kbH + 100) (document.activeElement as HTMLElement).blur(); else if (!inv.hidden && q) { kbH = innerHeight; return; }
-  kbH = innerHeight; if (!inv.hidden) openInv(); });
+  kbH = innerHeight; if (!inv.hidden) layoutInv(); });
 // на части телефонов клавиатура меняет только видимую часть окна (visualViewport) — смотрим и её
 let vvH = visualViewport?.height || 0;
 visualViewport?.addEventListener('resize', () => { const h = visualViewport!.height;
