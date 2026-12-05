@@ -47,7 +47,10 @@ eq(o, s('oak_stairs', 'facing=north,half=bottom,shape=outer_left,waterlogged=fal
 eq(tinker(blocks, o, { face: 'up', p: [-.25, .5, -.25] }), s('oak_slab', 'type=bottom,waterlogged=false'), 'угол → плита');
 // плита: на верх — кубик сверху → внешний угол; бок плиты — убрать нельзя (3 кубика внизу — не блок)
 eq(tinker(blocks, s('oak_slab', 'type=bottom'), { face: 'up', p: [.25, 0, .25] }), s('oak_stairs', 'facing=east,half=bottom,shape=outer_right,waterlogged=false'), 'плита → угол');
-eq(tinker(blocks, s('oak_slab', 'type=bottom'), { face: 'east', p: [.5, -.25, .25] }), null, 'плита без кубика — нельзя');
+eq(tinker(blocks, s('oak_slab', 'type=bottom'), { face: 'east', p: [.5, -.25, .25] }), s('oak_stairs', 'facing=east,half=bottom,shape=outer_right,waterlogged=false'), 'бок плиты — кубик сверху');
+// внешний угол (как на скрине): бок нижнего кубика — сверху ставится кубик, а не «нельзя»
+eq(tinker(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=outer_left'), { face: 'south', p: [-.25, -.25, .5] }), s('oak_stairs', 'facing=west,half=bottom,shape=straight,waterlogged=false'), 'бок нижнего — кубик сверху');
+eq(parts(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=outer_left'), { face: 'east', p: [.5, -.25, -.25] }).add?.join(), '0,0,-0.5,0.5,0.5,0', 'обводка: зелёный кубик сверху');
 // вода сохраняется
 eq(tinker(blocks, s('oak_slab', 'type=bottom,waterlogged=true'), { face: 'up', p: [.25, 0, .25] })?.includes('waterlogged=true'), true, 'вода');
 
@@ -73,10 +76,13 @@ eq(tinker(blocks, s('stone'), { face: 'up', p: [0, .5, 0] }), null, 'камен�
 const ps = parts(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=straight'), { face: 'up', p: [.25, .5, -.25] });
 eq(ps.on.length, 6, 'обводка: 6 кубиков'); eq(ps.del?.join(), '0,0,-0.5,0.5,0.5,0', 'обводка: убрать');
 eq(parts(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=straight'), { face: 'up', p: [.25, 0, .25] }).add?.join(), '0,0,0,0.5,0.5,0.5', 'обводка: добавить');
-eq(parts(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=inner_right'), { face: 'up', p: [.25, .5, -.25] }).del, undefined, 'обводка: диагональ не подсвечиваем');
+
 // забор: столб + ветка на восток; нажал на запад — зелёная ветка на запад
 const pf = parts(blocks, s('oak_fence', 'east=true'), { face: 'west', p: [-.125, 0, 0] });
 eq(pf.on.length, 2, 'забор: столб и ветка'); eq(pf.add?.join(), '-0.5,-0.5,-0.125,-0.125,0.5,0.125', 'забор: ветка на запад');
 eq(parts(blocks, s('furnace'), { face: 'west', p: [-.5, 0, 0] }).add?.join(), '-0.5,-0.5,-0.5,-0.44,0.5,0.5', 'печь: новое лицо');
 eq(parts(blocks, s('stone'), null), null, 'камень: без частей');
+// внешний угол (верх — северо-запад): бок нижнего юго-восточного по диагонали — сверху два кубика → внутренний угол; на восточный бок — к северу ближе
+eq(tinker(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=outer_left'), { face: 'east', p: [.5, -.25, .05] }), s('oak_stairs', 'facing=north,half=bottom,shape=inner_right,waterlogged=false'), 'диагональ → внутренний угол');
+eq(parts(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=outer_left'), { face: 'east', p: [.5, -.25, .05] }).add?.join(), '0,0,-0.5,0.5,0.5,0.5', 'обводка: два кубика');
 console.log('tinker ok');
