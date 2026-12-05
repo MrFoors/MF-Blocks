@@ -145,7 +145,7 @@ const holoMats = new Map(); // голограмма кисти плотнее в
 const holoMat = m => { if (!holoMats.has(m)) { const g = m.clone(); g.transparent = true; g.opacity = .8; g.depthWrite = false; holoMats.set(m, g); } return holoMats.get(m); };
 const depthMats = new Map();
 const depthMat = m => { if (!depthMats.has(m)) { const d = m.clone(); d.colorWrite = false; d.depthWrite = true; d.transparent = true; depthMats.set(m, d); } return depthMats.get(m); };
-const clearHolo = () => { for (const o of [...sHolo.children]) { sHolo.remove(o); (o as THREE.InstancedMesh).dispose(); } };
+const clearHolo = () => { for (const o of [...sHolo.children]) { sHolo.remove(o); (o as THREE.InstancedMesh).dispose(); } bGhost.visible = false; };
 let holoQ = 0;
 function drawHolo() { // раз в кадр: блоки штриха — полупрозрачные, сломанные — красной дымкой
   if (holoQ) return;
@@ -159,6 +159,7 @@ function drawHolo() { // раз в кадр: блоки штриха — пол�
     for (const v of groups.keys()) if (v) tpls.set(v, mc.READY.get(v) || await mc.template(v));
     holoQ = 0; if (stroke !== s) return;
     clearHolo();
+    const cells = [...groups.values()].flat(); outline(cells, [...groups].flatMap(([v, l]) => l.map(() => !v)));
     for (const [v, l] of groups) for (const part of v ? tpls.get(v).parts : [{ geo: rmGeo, mat: null }]) {
       const mat = v ? holoMat(part.mat) : rmMat;
       for (const [mt, ro] of [[depthMat(mat), 1], [mat, 2]]) {
@@ -213,32 +214,45 @@ function pathStamp(px: number, pz: number) { // путь: отпечатки в�
     for (let y = top + 1; y <= top + b.height; y++) { const a = at(x, y, z); if (!a || !solid(a)) { const v = block(); if (v) W_.set(x, y, z, v); } }
   }
 }
-// контур кисти (как в Axiom): шар/куб/цилиндр — каркасом, рельеф и путь — кругом на земле
-export const bGhost = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x9be38a, transparent: true, opacity: .7, depthTest: false }));
+// контур кисти как в Axiom: обводка по внешним краям голограммы (рёбра, где сходятся открытые грани), а не шар/куб.
+// Ребро между двумя открытыми гранями одной плоскости — внутреннее, не рисуем. Только грани, повёрнутые к камере, —
+// видно то, на что смотришь, без каши из задних рёбер. Сломанное — красным
+export const bGhost = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .9, depthTest: false }));
 bGhost.renderOrder = 9; bGhost.visible = false; scene.add(bGhost);
-let bgKey = '';
-// шар — редкой сеткой: 3 параллели и 4 меридиана, без диагоналей треугольников (иначе выглядит сплошным)
-function sphereLines(r: number) {
-  const v: number[] = [], N = 48, seg = (f: (a: number) => number[]) => { for (let i = 0; i < N; i++) v.push(...f(i / N * Math.PI * 2), ...f((i + 1) / N * Math.PI * 2)); };
-  for (const lat of [-Math.PI / 4, 0, Math.PI / 4]) { const y = r * Math.sin(lat), rr = r * Math.cos(lat); seg(a => [rr * Math.cos(a), y, rr * Math.sin(a)]); }
-  for (let m = 0; m < 4; m++) { const lo = m * Math.PI / 4; seg(a => [r * Math.cos(a) * Math.cos(lo), r * Math.sin(a), r * Math.cos(a) * Math.sin(lo)]); }
-  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-}
-export function showBGhost(h) {
-  const b = st.brush, shaped = /add|erase|paint/.test(b.mode); bGhost.visible = !!h && b.mode !== 'stamp'; if (!bGhost.visible) return;
-  const r = Math.max(.5, b.size / 2), key = [b.mode, b.shape, b.size, b.height].join();
-  if (key !== bgKey) {
-    bgKey = key; bGhost.geometry.dispose();
-    bGhost.geometry = !shaped ? new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, .05, 32), 1)
-      : b.shape === 'cube' || b.size <= 1 ? new THREE.EdgesGeometry(new THREE.BoxGeometry(...Array(3).fill(Math.max(1.02, b.size)))) // размер 1 — кубик блока, не шарик
-      : b.shape === 'cylinder' ? new THREE.EdgesGeometry(new THREE.CylinderGeometry(r, r, b.height, 24), 1)
-      : sphereLines(r);
+// луч от точки к камере по клеткам (DDA): упирается в блок голограммы — точку не видно
+function hidden(o: number[], has: Set<string>) {
+  const d = [0, 1, 2].map(i => cam.position.getComponent(i) - o[i]), c = o.map(Math.round), st = d.map(Math.sign);
+  const tD = d.map(v => v ? Math.abs(1 / v) : Infinity), tM = d.map((v, i) => v ? ((st[i] > 0 ? c[i] + .5 - o[i] : o[i] - (c[i] - .5)) / Math.abs(v)) : Infinity);
+  for (let n = 0; n < 96; n++) {
+    const i = tM[0] < tM[1] ? (tM[0] < tM[2] ? 0 : 2) : (tM[1] < tM[2] ? 1 : 2); if (tM[i] > 1) return false; // дошли до камеры
+    c[i] += st[i]; tM[i] += tD[i]; if (has.has(c.join())) return true;
   }
-  if (shaped) bGhost.position.copy(h.pos); else bGhost.position.set(h.point.x, h.pos.y + .55, h.point.z);
+  return false;
+}
+export function outline(cells: number[][], red: boolean[]) {
+  const has = new Set(cells.map(p => p.join())), cnt = new Map<string, number>(), seg = new Map<string, [number[], number[], boolean]>();
+  cells.forEach((p, ci) => {
+    for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
+      const q = [...p]; q[a] += sg; if (has.has(q.join())) continue; // грань закрыта своим же блоком
+      if ((cam.position.getComponent(a) - (p[a] + sg * .5)) * sg <= 0) continue; // грань спиной к камере
+      const f = [...p]; f[a] += sg * .51; if (hidden(f, has)) continue; // грань закрыта другими блоками голограммы
+      const b = (a + 1) % 3, c = (a + 2) % 3, corner = (u: number, v: number) => { const r = [...p]; r[a] += sg * .5; r[b] += u * .5; r[c] += v * .5; return r; };
+      for (const [u0, v0, u1, v1] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
+        const e0 = corner(u0, v0), e1 = corner(u1, v1), ek = [e0, e1].map(e => e.join()).sort().join('|'), k = ek + '|' + a + sg;
+        cnt.set(k, (cnt.get(k) || 0) + 1); if (!seg.has(ek)) seg.set(ek, [e0, e1, red[ci]]);
+      }
+    }
+  });
+  const keep = new Set([...cnt].filter(([, n]) => n === 1).map(([k]) => k.slice(0, k.lastIndexOf('|'))));
+  const v: number[] = [], col: number[] = [];
+  for (const ek of keep) { const [e0, e1, r] = seg.get(ek)!; v.push(...e0, ...e1); const c = r ? [1, .35, .3] : [1, 1, 1]; col.push(...c, ...c); }
+  bGhost.geometry.dispose();
+  bGhost.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  bGhost.visible = v.length > 0;
 }
 export function brushAt(e) {
   // луч проходит сквозь то, что поставил этот же штрих: кисть идёт по исходной земле, а не лезет по своим блокам в камеру (как в Axiom)
-  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.over.get(k) === null; }); if (!stroke.quiet) showBGhost(h); if (!h) return;
+  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.over.get(k) === null; }); if (!h) return;
   stroke.lastE = e;
   const c = h.pos;
   if (b.mode === 'path') { // путь: высоту берём под пальцем, а линия — плавная, через каждые полблока
@@ -273,7 +287,7 @@ const startStroke = async e => {
   if (e.pointerType === 'mouse') { const s = stroke; s.quiet = true; s.loud = setTimeout(() => loud(s), 250); }
   brushAt(e);
 };
-const loud = (s: any) => { if (stroke !== s || !s.quiet) return; s.quiet = false; clearTimeout(s.loud); drawHolo(); if (s.lastE) showBGhost(cast(s.lastE)); };
+const loud = (s: any) => { if (stroke !== s || !s.quiet) return; s.quiet = false; clearTimeout(s.loud); drawHolo(); };
 
 canvas.addEventListener('pointerdown', e => {
   if (e.isPrimary) st.down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (st.down) st.down.n++;
@@ -312,7 +326,7 @@ canvas.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = bGhost.visible = false; return; }
   const h = cast(e);
   // кисть: просто наведение — кубик одного блока (клик ставит один); сфера кисти — только пока зажата кнопка и рисуешь
-  if (st.tool === 'brush' && st.brush.mode === 'stamp') { ghost.visible = false; return showBGhost(h); }
+  if (st.tool === 'brush' && st.brush.mode === 'stamp') { ghost.visible = false; return; }
   bGhost.visible = false; ghost.visible = !!h;
   if (h) ghost.position.copy(/place|brush|line|box/.test(st.tool) && !st.rep && !(st.tool === 'brush' && st.brush.mode === 'erase') ? target(h) : h.pos);
 });
