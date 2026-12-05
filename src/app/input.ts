@@ -249,7 +249,7 @@ function stamp(cx: number, cy: number, cz: number) {
   for (const [x, y, z] of shapeCells(b, cx, cy, cz, stroke.seed)) {
     if (y < 0) continue;
     const cur = at(x, y, z);
-    if (mode === 'add') { if (!cur || !solid(cur)) { const v = block(); if (v && !whole(v, x, y, z, cur)) W_.set(x, y, z, v); } }
+    if (mode === 'add') { if (!cur || free(cur)) { const v = block(); if (v && !whole(v, x, y, z, cur)) W_.set(x, y, z, v); } } // как в игре: только в пустое (и траву, воду…) — плиты, люки, стекло под кистью не заменяет
     else if (mode === 'erase') { if (cur) W_.set(x, y, z, null); }
     else if (cur && solid(cur)) { // покрасить: только блоки, которые видно (рядом пусто или не сплошное)
       for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) { const n = at(x + dx, y + dy, z + dz); if (!n || !solid(n)) { const v = block(); if (v && v !== cur) W_.set(x, y, z, v); break; } }
@@ -310,7 +310,7 @@ export function outline(cells: number[][], red: boolean[]) {
 }
 export function brushAt(e) {
   // луч проходит сквозь то, что поставил этот же штрих: кисть идёт по исходной земле, а не лезет по своим блокам в камеру (как в Axiom)
-  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.over.get(k) === null; }); if (!h) return;
+  const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.over.has(k) && (stroke.over.get(k) === null || stroke.mode === 'add'); }); if (!h) return;
   stroke.lastE = e;
   const c = h.pos;
   if (b.mode === 'path') { // путь: высоту берём под пальцем, а линия — плавная, через каждые полблока
@@ -318,6 +318,7 @@ export function brushAt(e) {
     for (const [x, z] of stroke.path(h.point.x, h.point.z)) pathStamp(x, z);
     return drawHolo();
   }
+  if (stroke.mode === 'add' && h.key) c.add(new THREE.Vector3(...h.normal)); // ставить — от грани, куда попал: кисть растёт поверх блока, а не из него (размер 1 — блок сверху, как в игре)
   if (stroke.flatY == null) stroke.flatY = c.y; // «выровнять» — к высоте, где начал вести
   const gap = b.mode === 'stamp' ? b.gap : Math.max(1, b.size * .25); // отпечатки внахлёст, без дыр
   if (stroke.last && stroke.last.distanceTo(c) < gap && !stroke.hold) return;
