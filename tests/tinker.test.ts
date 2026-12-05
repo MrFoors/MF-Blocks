@@ -76,4 +76,6 @@ eq(tinker(blocks, s('stone'), { face: 'up', p: [0, .5, 0] }), null, 'камен�
 eq(tinker(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=outer_left'), { face: 'up', p: [.25, 0, .05] }), s('oak_stairs', 'facing=north,half=bottom,shape=inner_right,waterlogged=false'), 'диагональ → внутренний угол');
 // внешний угол: верх нижнего кубика рядом с верхним — один кубик сверху → прямая ступенька
 eq(tinker(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=outer_left'), { face: 'up', p: [.25, 0, -.25] }), s('oak_stairs', 'facing=north,half=bottom,shape=straight,waterlogged=false'), 'верх нижнего — кубик сверху');
+// стенка ступени (вертикальная грань высокой части, к нижней ступени) — убирает кубик, а не ставит перед собой
+eq(tinker(blocks, s('oak_stairs', 'facing=north,half=bottom,shape=straight'), { face: 'south', p: [.25, .25, 0] }), s('oak_stairs', 'facing=north,half=bottom,shape=outer_left,waterlogged=false'), 'стенка ступени — убрать');
 console.log('tinker ok');
