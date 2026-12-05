@@ -1,0 +1,39 @@
+// Сыпучие блоки как в Minecraft (FallingBlock): песок, красный песок, гравий, сухой бетон, наковальни, яйцо дракона.
+// Падают, пока под ними «свободно»: воздух, вода, лава, огонь и то, что заменяется (трава, цветы-однодневки, лозы…) — заменяемое
+// при этом пропадает. На полублок, факел, забор — не падают (стоят, как в игре). Пол сцены — y = 0.
+// Сухой бетон в воде или рядом с водой (кроме воды снизу) — застывает в бетон; падая в воду, останавливается в ней.
+// Без интерфейса — проверка: npm test (tests/gravity.test.ts).
+
+const nm = (s: string | undefined) => s ? s.replace('minecraft:', '').split('[')[0] : '';
+export const FALLS = /^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg)$/;
+const FREE = /^(air|cave_air|void_air|water|lava|fire|soul_fire|bubble_column|short_grass|grass|tall_grass|fern|large_fern|dead_bush|bush|short_dry_grass|tall_dry_grass|seagrass|tall_seagrass|vine|glow_lichen|crimson_roots|warped_roots|nether_sprouts|hanging_roots|structure_void|light)$/;
+export const falls = (s: string | undefined) => FALLS.test(nm(s));
+export const free = (s: string | undefined) => !s || FREE.test(nm(s)) || (nm(s) === 'snow' && /layers=1\b/.test(s));
+const water = (s: string | undefined) => nm(s) === 'water' || /waterlogged=true/.test(s || '');
+const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
+
+export type Move = { from: number[], to: number[], state: string };
+// get — состояние клетки (мир с уже сделанной правкой); keys — клетки, которые поменялись.
+// Ответ: что поменять ещё (клетка → состояние или null) и какие блоки упали (для анимации)
+export function settle(get: (x: number, y: number, z: number) => string | undefined, keys: string[], limit = 200000) {
+  const set = new Map<string, string | null>(), moves: Move[] = [];
+  const g = (x: number, y: number, z: number) => { const k = K(x, y, z); return set.has(k) ? set.get(k) || undefined : get(x, y, z); };
+  const touches = (x: number, y: number, z: number) => [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([dx, dy, dz]) => water(g(x + dx, y + dy, z + dz)));
+  const harden = (s: string) => s.replace(/_concrete_powder\b/, '_concrete');
+  const work: number[][] = [];
+  for (const k of keys) { const [x, y, z] = k.split(',').map(Number); work.push([x, y, z], [x, y + 1, z]); }
+  let n = 0;
+  while (work.length && n++ < limit) {
+    const [x, y, z] = work.pop()!, s = g(x, y, z);
+    if (!s || !falls(s)) continue;
+    const powder = /_concrete_powder$/.test(nm(s));
+    let ty = y;
+    if (!(powder && water(s))) while (ty - 1 >= 0 && free(g(x, ty - 1, z))) { ty--; if (powder && water(g(x, ty, z))) break; } // сухой бетон в воде — стоп
+    let to = s;
+    if (powder && touches(x, ty, z) || powder && water(g(x, ty, z))) to = harden(s); // застыл
+    if (ty === y && to === s) continue;
+    set.set(K(x, y, z), null); set.set(K(x, ty, z), to);
+    if (ty !== y) { moves.push({ from: [x, y, z], to: [x, ty, z], state: to }); work.push([x, y + 1, z]); } // над ним — тоже может падать
+  }
+  return { set, moves };
+}
