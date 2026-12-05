@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "mf_gamedump",
+	"version": "${version}",
+	"name": "MF-GameDump",
+	"description": "Dumps how the game is built for MF-Blocks: every creative tab in order (tabs.json) and entity models from the game code (models.json), into mf-gamedump/.",
+	"authors": [
+		"MFoors"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"mf.gamedump.MFGameDump"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
