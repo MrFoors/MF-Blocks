@@ -124,7 +124,13 @@ export async function load(version, lang) {
 }
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
 export const nameOf = n => { if (VNAME[n]) return VNAME[n]; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
-  return v == null ? s : n === 'painting' ? s + ': ' + (NAMES['painting.minecraft.' + v + '.title'] || v) : n === 'light' ? s + ' ' + v : s + ': ' + (NAMES['test_block.mode.' + v] || v); };
+  if (v == null) return s;
+  const L = (k: string, d = k) => NAMES[k] || d, lvl = (x: number) => L('enchantment.level.' + x, String(x)); // уровень — римскими, как в игре
+  const what = n === 'painting' ? L('painting.minecraft.' + v + '.title', v) : n === 'light' ? v : n === 'test_block' ? L('test_block.mode.' + v, v)
+    : n === 'enchanted_book' ? v.split('.').reduce((a: string[], x, i, A) => i % 2 ? a : [...a, L('enchantment.minecraft.' + x, x) + ' ' + lvl(+A[i + 1])], []).join(', ')
+    : n === 'goat_horn' ? L('instrument.minecraft.' + v, v) : n === 'suspicious_stew' ? v.split('.').map(x => L('effect.minecraft.' + x, x)).join(', ')
+    : n === 'firework_rocket' ? L('item.minecraft.firework_rocket.flight', '') + ' ' + v : n === 'ominous_bottle' ? lvl(+v + 1) : v;
+  return n === 'firework_rocket' ? s + ' (' + what.trim() + ')' : s + (n === 'light' ? ' ' : ': ') + what; };
 
 // ─── ВКЛАДКИ КАК В ТВОРЧЕСКОМ ────────────────────────────────────────────
 // Mojang задаёт вкладки в коде, а не в ресурсах — состав и порядок выгружены из игры (tabs.ts, мод MF-GameDump).

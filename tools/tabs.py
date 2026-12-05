@@ -25,6 +25,8 @@ def variant(st):
     if 'instrument' in c: return rid(c['instrument'])
     if 'fireworks' in c: return str(c['fireworks'].get('flight_duration', 1))
     if 'ominous_bottle_amplifier' in c: return str(c['ominous_bottle_amplifier'])
+    if 'suspicious_stew_effects' in c: return '.'.join(rid(e['id']) for e in c['suspicious_stew_effects'])
+    if 'banner_patterns' in c: return 'ominous' if st.get('name', '').lower() != '' and len(c['banner_patterns']) == 8 else str(abs(hash(json.dumps(c))) % 10**6)
     return None
 print(f"// Порядок вкладок творческого — выгружен из игры {d['minecraft']} модом MF-GameDump (tools/tabs.py). Руками не править.")
 print('export const TAB_ORDER: Record<string, string[]> = {')
@@ -36,7 +38,9 @@ for t in d['tabs']:
         st = (t.get('stacks') or [None] * len(t['items']))[i] or {}
         v = variant(st); n = rid(x) + ('#' + v if v else '')
         if v:
-            vname[n] = st.get('name', n); vcomp[n] = st['components']
+            base_name = next((x.get('name') for x in (t.get('stacks') or []) if x.get('id') == st.get('id') and not x.get('components')), None)
+            if st.get('name') and st['name'] != base_name and len({x.get('name') for x in t['stacks'] if x.get('id') == st.get('id')}) > 1: vname[n] = st['name']
+            vcomp[n] = st['components']
             if 'color' in st: vcolor[v] = st['color'] & 0xffffff
         out.append(n)
     print(f"  {k}: '{' '.join(out)}'.split(' '),")
