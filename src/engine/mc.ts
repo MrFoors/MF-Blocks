@@ -385,6 +385,14 @@ function test(when, props) {
   return Object.entries(when).every(([k, v]) => String(v).split('|').includes(String(props[k])));
 }
 export const READY = new Map(); // state -> шаблон, когда уже загружен
+// у блока целый верх (как isFaceSturdy(UP) в игре): полный блок, верхняя/двойная плита, перевёрнутая ступенька… — на него можно поставить дверь.
+// Модель ещё не загружена — считаем целым (не мешаем строить)
+export function sturdyTop(state: string | undefined) {
+  if (!state) return false;
+  const t = READY.get(state); if (!t) return true;
+  return t.boxes.some((b: number[]) => b[4] >= .4999 && b[0] <= -.4999 && b[2] <= -.4999 && b[3] >= .4999 && b[5] >= .4999);
+}
+export const needsFloor = (n: string) => /_door$/.test(n); // ставится только на целый верх (в игре — дверь)
 // ─── CTM (соединённые текстуры OptiFine) ─────────────────────────────────
 // правила из ресурспака; для правила — атлас: все его плитки одной текстурой, грань в куске берёт свою клетку (chunks.ts)
 let CTM: Promise<(Rule & { pack: string })[]> | null = null;
