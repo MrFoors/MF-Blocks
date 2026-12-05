@@ -6,10 +6,10 @@ import { version } from './text.ts';
 // ─── ИКОНКИ ──────────────────────────────────────────────────────────────
 export const ir = new THREE.WebGLRenderer({ alpha:true, antialias:true, preserveDrawingBuffer:true }); ir.setSize(128, 128);
 export const iscene = new THREE.Scene(); // свет иконок как в инвентаре игры: верх 1, левый бок ~0.8, правый ~0.6
-iscene.add(new THREE.AmbientLight(0xffffff, .43 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .66 * Math.PI); l.position.set(-.5, 1, -.3); iscene.add(l); }
-export const icam = new THREE.OrthographicCamera(-.9, .9, .9, -.9, .1, 10); icam.position.set(-2, 1.7, -2); icam.lookAt(0, 0, 0);
+iscene.add(new THREE.AmbientLight(0xffffff, .43 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .66 * Math.PI); l.position.set(.5, 1, -.3); iscene.add(l); }
+export const icam = new THREE.OrthographicCamera(-.9, .9, .9, -.9, .1, 10); icam.position.set(2, 1.7, -2); icam.lookAt(0, 0, 0);
 export const icons = new Map(), ready = new Map(); export let iq: Promise<unknown> = Promise.resolve();
-export const ICON_V = 16, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${mc.packId}/${encodeURIComponent(n)}`; // «light#15»: «#» в адресе — якорь, без кодирования все уровни делили одну иконку // ICON_V менять, когда меняется отрисовка иконок; свой ресурспак — свои иконки (ponytail: иконки старого пака остаются в кэше)
+export const ICON_V = 17, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${mc.packId}/${encodeURIComponent(n)}`; // «light#15»: «#» в адресе — якорь, без кодирования все уровни делили одну иконку // ICON_V менять, когда меняется отрисовка иконок; свой ресурспак — свои иконки (ponytail: иконки старого пака остаются в кэше)
 export function icon(n) {
   if (!icons.has(n)) icons.set(n, mc.cacheGet(iconKey(n)).then(hit => hit ? (ready.set(n, hit), hit) : drawIcon(n)));
   return icons.get(n);
