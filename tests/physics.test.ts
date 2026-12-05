@@ -27,4 +27,20 @@ assert(Math.abs(maxY - 0) < 1e-6, 'зашёл на полублок: y=' + maxY)
 const f = new Walker((x, y, z) => x === -2 && y === 0 && z === 0 ? [[-2.5, -.5, -.5, -1.5, .5, .5]] : null);
 f.place(-1.19, -.5, 0); f.yaw = 90; let fy = -1; for (let i = 0; i < 20; i++) { f.tick({ fwd: 1, side: 0, jump: false, sprint: false }); fy = Math.max(fy, f.y); }
 assert(fy < -.49 && f.x > -1.21, 'на целый блок не залез: y=' + fy);
+// полёт: двойной прыжок — взлетел; скорость ≈ 10.9 б/с, с бегом ≈ 21.8; вверх/вниз; коснулся земли — полёт выключился
+const fl = new Walker(() => null); fl.place(0, -.5, 0); const T = (o: any) => fl.tick({ fwd: 0, side: 0, jump: false, sprint: false, ...o });
+for (let i = 0; i < 3; i++) T({}); T({ jump: true }); T({}); T({ jump: true });
+assert(fl.flying, 'двойной прыжок — полёт');
+for (let i = 0; i < 10; i++) T({ jump: true }); const up = fl.y; assert(up > 1.5, 'летит вверх: y=' + up.toFixed(2)); for (let i = 0; i < 20; i++) T({}); const hang = fl.y; assert(hang - up < .8, 'отпустил — останавливается: ' + (hang - up).toFixed(2));
+for (let i = 0; i < 40; i++) T({}); assert(fl.flying && Math.abs(fl.y - hang) < 1e-3, 'висит в воздухе: y=' + fl.y.toFixed(2));
+const fs = (sprint: boolean) => { for (let i = 0; i < 60; i++) T({ fwd: 1, sprint }); const z0 = fl.z; for (let i = 0; i < 20; i++) T({ fwd: 1, sprint }); return fl.z - z0; };
+const fly1 = fs(false), fly2 = fs(true);
+assert(Math.abs(fly1 - 10.92) < .3, 'полёт ' + fly1.toFixed(2)); assert(Math.abs(fly2 - 21.6) < .6, 'полёт с бегом ' + fly2.toFixed(2));
+for (let i = 0; i < 200 && fl.flying; i++) T({ down: true });
+assert(!fl.flying && fl.onGround, 'сел на землю — полёт выключен');
+T({}); T({ jump: true }); for (let i = 0; i < 20; i++) T({}); T({ jump: true }); assert(!fl.flying, 'два прыжка с паузой — не полёт');
+// рост — 2 блока: в проём высотой 2 проходит, в 1.9 — нет
+const gap = (h: number) => { const g = new Walker((x, y, z) => z === 2 && y >= 1 ? [[x - .5, h - .5, z - .5, x + .5, h + 9.5, z + .5]] : null); g.place(0, -.5, 0); for (let i = 0; i < 40; i++) g.tick({ fwd: 1, side: 0, jump: false, sprint: false }); return g.z; };
+assert(gap(2) > 3, 'проём 2 — прошёл'); assert(gap(1.9) < 1.3, 'проём 1.9 — упёрся');
+console.log(`ok: полёт ${fly1.toFixed(2)} / ${fly2.toFixed(2)} б/с`);
 console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б/с, прыжок ${top.toFixed(4)}`);
