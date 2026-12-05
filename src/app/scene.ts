@@ -26,9 +26,14 @@ export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x161
 export const cam = new THREE.PerspectiveCamera(55, 1, .15, 2000); cam.position.set(9, 8, 12);
 export const controls = new OrbitControls(cam, canvas);
 controls.enableDamping = true;
-controls.maxPolarAngle = Math.PI * .47; // снизу под пол не заглянуть: камера не опускается ниже точки, вокруг которой крутится
+controls.maxPolarAngle = Math.PI * .65; // можно опуститься к самому полу и смотреть на постройку снизу вверх; под пол не пускает keepAbove
 // пол сцены (y = -0.5): ни камера, ни ось вращения под него не уходят — сдвиг двумя пальцами вниз упирается, а не проваливается
-export function keepAbove() { const lo = Math.max(-.5 - controls.target.y, -.2 - cam.position.y); if (lo > 0) { controls.target.y += lo; cam.position.y += lo; } }
+// точка вращения — не ниже пола (тогда поднимаем и камеру); сама камера — не ниже пола (чуть выше: ближняя плоскость не режет пол), точку не трогаем.
+// Раньше камера не могла быть ниже точки вращения: при далёкой точке она «упиралась» высоко над полом
+export function keepAbove() {
+  const lt = -.5 - controls.target.y; if (lt > 0) { controls.target.y += lt; cam.position.y += lt; }
+  const lc = -.3 - cam.position.y; if (lc > 0) cam.position.y += lc;
+}
 // мышь как в Blender: колёсико зажать — вращать, Shift+колёсико — сдвиг, крутить — зум; левая/правая — инструменты
 controls.mouseButtons = { LEFT:-1 as THREE.MOUSE, MIDDLE:THREE.MOUSE.ROTATE, RIGHT:-1 as THREE.MOUSE };
 // солнце с тенями + мягкий свет неба (без пересвета: верх ≈ 1, бока темнее, тень ≈ 0.4)
