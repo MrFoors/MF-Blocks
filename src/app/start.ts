@@ -47,7 +47,8 @@ export async function start() {
   // модели блоков хотбара и тех, что меняют вид от соседей (заборы, стены, панели, провод…), и весь мир в пределах дальности
   stage = 'warm'; $('loadT').textContent = t('icons') + '…';
   const conn = [...new Set(world.states().map(s => mc.parse(s).name))].filter(n => mc.CONNECTS.test(n));
-  await Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(n)));
+  // не дольше 20 с: что не успело — догрузится при постройке (раньше здесь можно было зависнуть навсегда)
+  await mc.timed(Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(n))), 20000, () => mc.noteErr('warm'));
   stage = 'world'; clearTimeout(dog); setBudget(60); rebuild();
   const total = Math.max(1, pending.size);
   await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - pending.size} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - pending.size / total) * 100 + '%'; pending.size ? requestAnimationFrame(chk) : r(); }; chk(); });
