@@ -547,8 +547,20 @@ export function place(name, c) {
 // заборы, стены, панели соединяются с соседями
 export const CONNECTS = /fence|_wall$|pane$|iron_bars|redstone_wire|chain|stairs|_door$|chest$|tripwire|vine|glow_lichen|sculk_vein|grass_block|podzol|mycelium/; // вид зависит от соседей
 const fam = n => /_wall$/.test(n) ? 'wall' : /fence/.test(n) ? 'fence' : /pane$|iron_bars/.test(n) ? 'pane' : null;
+// угол ступенек — как StairBlock.getStairsShape в игре: ступенька спереди повёрнута боком — внешний угол, сзади — внутренний
+// (если сбоку не стоит такая же ступенька, смотрящая туда же: тогда это прямой ряд)
+function stairShape(p, nb) {
+  const st = (d: string) => { const o = nb[d] && parse(nb[d]); return o && /stairs$/.test(o.name) && o.props.half === p.half ? o.props : null; };
+  const free = (d: string) => { const o = st(d); return !o || o.facing !== p.facing; };
+  const f = st(p.facing);
+  if (f && f.facing !== p.facing && f.facing !== OPP[p.facing] && free(OPP[f.facing])) return f.facing === CCW[p.facing] ? 'outer_left' : 'outer_right';
+  const b = st(OPP[p.facing]);
+  if (b && b.facing !== p.facing && b.facing !== OPP[p.facing] && free(b.facing)) return b.facing === CCW[p.facing] ? 'inner_left' : 'inner_right';
+  return 'straight';
+}
 export function connect(state, nb) { // nb: dir -> state соседа или undefined
   const { name, props } = parse(state), V = BLOCKS[name]?.props, f = fam(name);
+  if (/stairs$/.test(name) && props.facing in CW) return str(name, { ...props, shape: stairShape(props, nb) });
   if (!f || !V?.north) return state;
   for (const d of ['north', 'south', 'east', 'west']) {
     const o = nb[d], on = o && (fam(parse(o).name) === f || READY.get(o)?.full);
