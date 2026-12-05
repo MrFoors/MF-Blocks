@@ -40,7 +40,14 @@ export function sizeHud() {
   document.documentElement.style.setProperty('--fh', document.querySelector('footer').offsetHeight + 'px');
 }
 // в поиске инвентаря клавиатура телефона меняет высоту окна — тогда окно не пересобираем (иначе поле пропадает и клавиатура закрывается)
-addEventListener('resize', () => { sizeHud(); if (!inv.hidden && document.activeElement?.id !== 'q') openInv(); });
+let kbH = innerHeight; // клавиатуру спрятали (стрелкой «вниз») — окно снова высокое: поле поиска больше не активно
+addEventListener('resize', () => { sizeHud(); const q = document.activeElement?.id === 'q';
+  if (q && innerHeight > kbH + 100) (document.activeElement as HTMLElement).blur(); else if (!inv.hidden && q) { kbH = innerHeight; return; }
+  kbH = innerHeight; if (!inv.hidden) openInv(); });
+// на части телефонов клавиатура меняет только видимую часть окна (visualViewport) — смотрим и её
+let vvH = visualViewport?.height || 0;
+visualViewport?.addEventListener('resize', () => { const h = visualViewport!.height;
+  if (h > vvH + 100 && document.activeElement?.id === 'q') (document.activeElement as HTMLElement).blur(); vvH = h; });
 $('hud').addEventListener('pointerdown', e => {
   const r = $('hud').getBoundingClientRect(), i = Math.min(8, Math.max(0, Math.floor(((e.clientX - r.left) / r.width * 182 - 1) / 20)));
   st.slot = i; st.cur = st.hotbar[i]; if (/break|pick/.test(st.tool)) setTool(lastBuild); else ui();
