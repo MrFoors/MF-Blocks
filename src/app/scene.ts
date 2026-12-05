@@ -17,8 +17,8 @@ export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixel
 export const MAXR = Math.min(devicePixelRatio, 3); export let pr = MAXR, prGood = 0, prBad = 0;
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
-export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean };
-export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
+export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, tink: boolean };
+export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, tink: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
@@ -69,6 +69,11 @@ export const grid = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-
 grid.position.y = -.499; grid.renderOrder = -1; scene.add(grid);
 export const ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02,1.02,1.02)), new THREE.LineBasicMaterial({ color:0xffffff }));
 ghost.visible = false; scene.add(ghost);
+// обводка «Подгонки»: части блока белым, что сделает тап — красным (убрать) / зелёным (добавить); строит input.ts
+export const tk = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .95 }));
+tk.visible = false; tk.renderOrder = 3; scene.add(tk);
+export const tkFill = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: .3, depthWrite: false })); // цель тапа — заливкой
+tkFill.renderOrder = 4; tk.add(tkFill);
 export const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial({ color:0x7fd36a })); mark.visible = false; scene.add(mark);
 export function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
@@ -76,7 +81,7 @@ export function applyGfx() {
   if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < 1.5) pr = MAXR;
   renderer.setPixelRatio(pr); resize();
   scene.fog = gfx.dist ? new THREE.Fog(scene.background as THREE.Color, gfx.dist * .6, gfx.dist) : null; // край дальности — в дымку, а не обрывом
-  $('fps').hidden = !gfx.fps; applyShadows();
+  $('fps').hidden = !gfx.fps; applyShadows(); if (!gfx.tink) tk.visible = false;
   document.documentElement.classList.toggle('noanim', !gfx.anim); // анимации интерфейса выключены
 }
 export const genEl = $('gen');

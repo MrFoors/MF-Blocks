@@ -61,14 +61,17 @@ export function fromMask(fam: Fam, m: number, keep: Record<string, string>): str
   for (const facing of H4) for (const shape of SHAPES) if (partial(facing, shape) === part) return str(fam.stairs, { ...wl, facing, half, shape });
   return null; // два кубика по диагонали — такого блока в игре нет
 }
-function octants(blocks: Blocks, fam: Fam, name: string, props: Record<string, string>, hit: Hit): string | null {
-  const m = mask(fam, name, props), n = N[hit.face];
-  const q = hit.p.map((v, i) => v - n[i] * .02), b = q.map(v => v > 0 ? 1 : 0); // кубик, в который нажали (чуть внутрь от грани)
-  const bit = (c: number[]) => 1 << (c[1] << 2 | c[2] << 1 | c[0]);
-  if (!(m & bit(b))) return null; // мимо (неточность на краю)
+// куда нажали и что будет: кубик убрать (del) или добавить за гранью (add)
+function octAct(m: number, hit: Hit) {
+  const n = N[hit.face], q = hit.p.map((v, i) => v - n[i] * .02), b = q.map(v => v > 0 ? 1 : 0); // кубик, в который нажали (чуть внутрь от грани)
+  if (!(m & obit(b))) return null; // мимо (неточность на краю)
   const a = n.findIndex(v => v), nb = [...b]; nb[a] += n[a]; // кубик за гранью
-  const inside = nb[a] === 0 || nb[a] === 1;
-  const r = fromMask(fam, inside && !(m & bit(nb)) ? m | bit(nb) : m & ~bit(b), props);
+  return (nb[a] === 0 || nb[a] === 1) && !(m & obit(nb)) ? { add: true, c: nb } : { add: false, c: b };
+}
+const obit = (c: number[]) => 1 << (c[1] << 2 | c[2] << 1 | c[0]);
+function octants(blocks: Blocks, fam: Fam, name: string, props: Record<string, string>, hit: Hit): string | null {
+  const m = mask(fam, name, props), a = octAct(m, hit); if (!a) return null;
+  const r = fromMask(fam, a.add ? m | obit(a.c) : m & ~obit(a.c), props);
   if (!r) return null;
   const o = parse(blocks, r); return str(o.name, o.props); // недостающие свойства — по умолчанию (из досок в ступеньки — без воды)
 }
@@ -106,5 +109,39 @@ export function tinker(blocks: Blocks, state: string, hit: Hit): string | null {
     if (V[k]?.length > 1) { p[k] = nextOf(V[k], p[k]); return str(name, p); }
   for (const k of ['lit', 'hanging', 'powered', 'berries', 'eye', 'has_book', 'bottom', 'signal_fire'])
     if (V[k]) { p[k] = String(p[k] !== 'true'); return str(name, p); }
+  return null;
+}
+
+// ─── ОБВОДКА ─────────────────────────────────────────────────────────────
+// что обвести у блока (коробки в блоке, −0.5…0.5): on — части, которые есть; add / del — что сделает тап в это место.
+// null — у блока нет частей (обычная обводка всего блока)
+export type Box = number[];
+export type Parts = { on: Box[], add?: Box, del?: Box };
+const octBox = (c: number[]): Box => [c[0] ? 0 : -.5, c[1] ? 0 : -.5, c[2] ? 0 : -.5, c[0] ? .5 : 0, c[1] ? .5 : 0, c[2] ? .5 : 0];
+const faceBox = (f: string): Box => { const n = N[f], b = [-.5, -.5, -.5, .5, .5, .5], a = n.findIndex(v => v); if (n[a] > 0) b[a] = .44; else b[a + 3] = -.44; return b; };
+export function parts(blocks: Blocks, state: string, hit: Hit | null): Parts | null {
+  const { name, props } = parse(blocks, state), V = blocks[name]?.props || {};
+  if (V.north && V.east && !V.facing) { // столб и ветки
+    const w = /_wall$/.test(name) ? .25 : /fence/.test(name) ? .125 : .0625, top = (v: string) => v === 'low' ? .375 : .5;
+    const arm = (d: string, h = .5): Box => { const b = [-w, -.5, -w, w, h, w], n = N[d], a = n.findIndex(v => v); if (n[a] > 0) { b[a] = w; b[a + 3] = .5; } else { b[a] = -.5; b[a + 3] = -w; } return b; };
+    const has = (d: string) => props[d] === 'true' || props[d] === 'low' || props[d] === 'tall';
+    const r: Parts = { on: [] }; if (!V.up || props.up === 'true') r.on.push([-w, -.5, -w, w, .5, w]);
+    for (const d of H4) if (has(d)) r.on.push(arm(d, top(props[d])));
+    if (hit) { const s = side(hit); if (s) r[has(s) ? 'del' : 'add'] = arm(s, has(s) ? top(props[s]) : .5); else if (V.up) r[props.up === 'true' ? 'del' : 'add'] = [-w, -.5, -w, w, .5, w]; }
+    return r;
+  }
+  const fam = family(blocks, name);
+  if (fam) {
+    const m = mask(fam, name, props), r: Parts = { on: [] };
+    for (let i = 0; i < 8; i++) if (m & 1 << i) r.on.push(octBox([i & 1, i >> 2 & 1, i >> 1 & 1]));
+    const a = hit && octAct(m, hit);
+    if (a && fromMask(fam, a.add ? m | obit(a.c) : m & ~obit(a.c), props)) r[a.add ? 'add' : 'del'] = octBox(a.c); // невозможное (диагональ) не подсвечиваем
+    return r;
+  }
+  if (V.facing && !V.part && props.facing) { // лицо — тонкой пластиной; куда повернётся — зелёным
+    const r: Parts = { on: [faceBox(props.facing)] }, ns = hit && tinker(blocks, state, hit), nf = ns && parse(blocks, ns).props.facing;
+    if (nf && nf !== props.facing) r.add = faceBox(nf);
+    return r;
+  }
   return null;
 }
