@@ -399,12 +399,14 @@ export function zoomAt(x: number, y: number, s: number) { // s < 1 — ближ�
   const e = { clientX: x, clientY: y }, h = cast(e, inside ? (x, y, z) => inside && (inside = full(x, y, z)) : undefined);
   // точка зума слишком далеко (пол у горизонта — сотни блоков) — как небо: на прежнюю глубину. Иначе один щипок уносил камеру
   // на десятки блоков, а ось вращения уезжала вдаль — дальше любое движение пальцем крутило и двигало камеру рывками
-  const far = Math.max(48, cam.position.distanceTo(controls.target) * 3);
-  if (h && h.dist <= far) zp.copy(h.point); else { aim(e); zp.copy(ray.ray.origin).addScaledVector(ray.ray.direction, Math.min(far, cam.position.distanceTo(controls.target))); } // небо — на прежнюю глубину
+  // В пустоте (небо, далёкий пол) — точка не ближе AIR блоков: иначе после нескольких приближений она оказывалась вплотную
+  // к камере, упор «у поверхности» срабатывал в воздухе — камера застревала, и приблизиться было нельзя
+  const AIR = 6, far = Math.max(48, cam.position.distanceTo(controls.target) * 3), surf = !!h && h.dist <= far;
+  if (surf) zp.copy(h.point); else { aim(e); zp.copy(ray.ray.origin).addScaledVector(ray.ray.direction, Math.min(far, Math.max(AIR, cam.position.distanceTo(controls.target)))); } // небо — на прежнюю глубину
   zv.subVectors(zp, cam.position); const d = zv.length();
-  if (s < 1 && d * s < .8) s = Math.min(1, .8 / d); // у самой поверхности — стоп, сквозь блоки не пролетаем
+  if (surf && s < 1 && d * s < .8) s = Math.min(1, .8 / d); // у самой поверхности — стоп, сквозь блоки не пролетаем (в воздухе упора нет)
   cam.position.addScaledVector(zv, 1 - s);
-  cam.getWorldDirection(zd); let depth = Math.max(1, zv.dot(zd) * s);
+  cam.getWorldDirection(zd); let depth = Math.max(surf ? 1 : AIR, zv.dot(zd) * s); // в воздухе ось — не вплотную
   if (zd.y < -1e-3) depth = Math.min(depth, Math.max(1, (cam.position.y + .5) / -zd.y)); // ось не под полом
   controls.target.copy(cam.position).addScaledVector(zd, depth); // ось — на глубине точки, по центру экрана
   controls.update();
