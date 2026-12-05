@@ -9,7 +9,7 @@ export const st = {
   lang: store.get('mfb-lang') || (nav === 'uk' ? 'uk' : nav === 'ru' ? 'ru' : 'en'),
   hist: [],
   fut: [],
-  tool: 'place',
+  tool: 'brush',
   cutY: Infinity,
   rep: false,
   hotbar: (() => { try { const h = JSON.parse(store.get('mfb-hotbar')); if (h?.length === 9) return h; if (h?.length === 8) return [...h, '']; } catch {} return ['stone_bricks','oak_planks','oak_log','glass','oak_stairs','oak_slab','oak_fence','torch','lantern']; })(),

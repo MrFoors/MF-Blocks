@@ -120,7 +120,7 @@ export function act(e, tl) {
   }
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
   if (tl === 'paint') edit([[h.key, mc.place(st.cur, ctx(h))[0][3]]]);
-  if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('place'); }
+  if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
 }
 export function line(a, b) {
   const n = Math.max(Math.abs(b.x-a.x), Math.abs(b.y-a.y), Math.abs(b.z-a.z)), out = [];
@@ -261,7 +261,7 @@ export function endStroke() { // одним шагом в историю
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
 export let brushT = null;
 const startStroke = async e => {
-  brushT = null; const b = st.brush, mode = st.rep && b.mode === 'add' ? 'paint' : b.mode; // режим «Заменить» + кисть = покрасить
+  brushT = null; const b = st.brush, mode = st.tool === 'break' ? 'erase' : st.rep && b.mode === 'add' ? 'paint' : b.mode; // «Ломать» + кисть = стереть // режим «Заменить» + кисть = покрасить
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
   if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
   stroke = { b, mode, over: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null };
@@ -276,14 +276,17 @@ canvas.addEventListener('pointerdown', e => {
   if (e.isPrimary) st.down = { x:e.clientX, y:e.clientY, t:performance.now(), n:1, b:e.button }; else if (st.down) st.down.n++;
   clearTimeout(brushT); if (!e.isPrimary) brushT = null;
   if (stroke && !e.isPrimary) endStroke();
-  else if (e.isPrimary && st.tool === 'brush' && e.button === 0) {
-    if (e.pointerType === 'mouse') startStroke(e); // мышью камера крутится колёсиком — ждать незачем
-    else { brushT = setTimeout(startStroke, 180, e); }
-  }
+  // кисть (она же «Ставить»/«Ломать»): короткий тап — один блок, подержал ~0,2 с (мышь — повёл) — кисть своим размером
+  else if (e.isPrimary && /brush|break/.test(st.tool) && e.button === 0) brushT = setTimeout(startStroke, e.pointerType === 'mouse' ? 250 : 180, e);
 });
 canvas.addEventListener('pointercancel', e => { clearTimeout(brushT); brushT = null; if (stroke && e.isPrimary) endStroke(); });
 canvas.addEventListener('pointerup', e => {
-  if (brushT && e.isPrimary) { clearTimeout(brushT); if (st.down?.n === 1 && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) <= 8) { startStroke(e).then(() => { if (stroke) endStroke(); }); } brushT = null; st.down = null; return; } // короткий тап кистью — один отпечаток
+  if (brushT && e.isPrimary) { clearTimeout(brushT); brushT = null; // короткий тап — один блок, как в игре (с поворотом ступенек, дверей…)
+    if (st.down?.n === 1 && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) <= 8) {
+      if (st.tool === 'brush' && st.brush.mode === 'stamp') startStroke(e).then(() => { if (stroke) endStroke(); }); // штамп — тапом, как раньше
+      else act(e, st.tool === 'break' || st.brush.mode === 'erase' ? 'break' : 'place');
+    }
+    st.down = null; return; } // короткий тап кистью — один отпечаток
   if (stroke && e.isPrimary) { endStroke(); st.down = null; return; }
   if (!e.isPrimary || !st.down) return;
   const d = st.down; st.down = null;
@@ -292,7 +295,7 @@ canvas.addEventListener('pointerup', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {
-  if (brushT && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > 8) { clearTimeout(brushT); brushT = null; } // повёл сразу — это камера
+  if (brushT && e.isPrimary && st.down && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) > (e.pointerType === 'mouse' ? 4 : 8)) { clearTimeout(brushT); brushT = null; if (e.pointerType === 'mouse') startStroke(e); } // палец повёл сразу — это камера; мышь повела — кисть
   if (stroke && e.isPrimary) return brushAt(e);
   if (e.pointerType !== 'mouse' || e.buttons) { ghost.visible = bGhost.visible = false; return; }
   const h = cast(e);

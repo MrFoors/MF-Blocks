@@ -75,7 +75,7 @@ export function closeRadial(apply) {
 export let holdT = null, holdE = null;
 canvas.addEventListener('pointerdown', e => {
   clearTimeout(holdT);
-  if (st.tool === 'brush' || !e.isPrimary || e.button !== 0) return;
+  if (/brush|break/.test(st.tool) || !e.isPrimary || e.button !== 0) return;
   holdE = e;
   holdT = setTimeout(() => { // палочка — радиальное меню; остальные инструменты — зажал блок = скопировать в слот
     if (!st.down || st.down.n > 1 || holo || tc.dragging) return;

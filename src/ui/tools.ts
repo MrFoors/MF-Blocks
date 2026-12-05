@@ -14,7 +14,7 @@ import { proj } from './projects.ts';
 import { closePick, openPick } from '../modes/images.ts';
 
 // ─── ИНТЕРФЕЙС ───────────────────────────────────────────────────────────
-export const menu = $('menu'), TOOLS = ['place','brush','line','box','select','ruler','use','stick','paint','image']; // «Ломать» — та же кнопка, что «Ставить»: переключение большой кнопкой / ПКМ
+export const menu = $('menu'), TOOLS = ['brush','line','box','select','ruler','use','stick','paint','image']; // «Ставить» — это кисть (тап — один блок, провёл — кисть); «Ломать» — большая кнопка: переключение большой кнопкой / ПКМ
 export const TI = {
   place:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 9v6M9 12h6"/>',
   brush:'<path d="M4 20c3 0 5-2 5-4.5 0-1.4-1.1-2.5-2.5-2.5S4 14 4 15.5z"/><path d="M8.5 13.5L19 3l2 2-10.5 10.5"/>',
@@ -33,7 +33,7 @@ export const TI = {
 };
 $('tools').innerHTML = TOOLS.map((k, i) => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span><kbd>${(i + 1) % 10}</kbd></button>`).join('');
 export const TOOLS_ICON = '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'; // гаечный ключ
-export let lastBuild = 'place'; // к чему вернуться из «Ломать»
+export let lastBuild = 'brush'; // к чему вернуться из «Ломать»
 // окно инструментов растекается из 🔧 волнами и стекает обратно: форма — clip-path polygon, считается каждый кадр
 export const toolsEl = $('tools');
 export const morphSt = new WeakMap<HTMLElement, { p: number, raf: number }>(); // ход анимации каждого окна
@@ -75,7 +75,7 @@ export function closeTools() {
 export let chipKey = '', chipT: ReturnType<typeof setTimeout>, chipPending = false;
 export function showChips() {
   if (toolsEl.classList.contains('open') || toolsEl.classList.contains('closing')) { chipPending = true; return; } // сперва окно втянется в 🔧
-  const list = [...(lastBuild !== 'place' ? [['tool', lastBuild]] : []), ...(st.rep ? [['rep', 'paint']] : [])], key = list.map(c => c[1]).join();
+  const list = [...(lastBuild !== 'brush' ? [['tool', lastBuild]] : []), ...(st.rep ? [['rep', 'paint']] : [])], key = list.map(c => c[1]).join();
   if (key === chipKey) return; chipKey = key;
   const el = $('chips'), want = new Set(list.map(([k, ic]) => k + ':' + ic)); clearTimeout(chipT);
   const gone = [...el.children as HTMLCollectionOf<HTMLElement>].filter(b => !want.has(b.dataset.id));
@@ -89,7 +89,7 @@ export function showChips() {
 }
 $('chips').onclick = e => {
   const c = (e.target as HTMLElement).closest<HTMLElement>('[data-c]'); if (!c) return;
-  if (c.dataset.c === 'tool') setTool('place'); else { st.rep = false; toast(t('paint') + ' ✗'); ui(); }
+  if (c.dataset.c === 'tool') setTool('brush'); else { st.rep = false; toast(t('paint') + ' ✗'); ui(); }
 };
 $('toolB').onclick = () => toolsEl.classList.contains('open') ? closeTools() : openTools();
 // любое касание вне окна только закрывает его — блок не ставится, кнопка не нажимается
@@ -106,13 +106,13 @@ $('cutB').onclick = () => { // колба выпадает прямо под к�
 };
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
   if (b.dataset.t === 'image') return openPick(b); // картинка — не инструмент: из кнопки растекается окошко «Ссылка / Файлы»
-  if (b.dataset.t === 'paint') { st.rep = !st.rep; toast(t('paint') + (st.rep ? ' ✓' : ' ✗')); mark.visible = false; if (st.rep && /break|pick|stick/.test(st.tool)) setTool('place'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) st.rep = false; setTool(b.dataset.t); } closeTools(); };
+  if (b.dataset.t === 'paint') { st.rep = !st.rep; toast(t('paint') + (st.rep ? ' ✓' : ' ✗')); mark.visible = false; if (st.rep && /break|pick|stick/.test(st.tool)) setTool('brush'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) st.rep = false; setTool(b.dataset.t); } closeTools(); };
 export function setTool(k) { st.tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { st.sel = null; showSel(); endHolo(); } if (k !== 'ruler') { st.ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); ui(); }
 export function used(n) { st.recent = [n, ...st.recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(st.recent)); }
 export let toastT, uiT;
 export function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = '1'; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = '0', 2200); }
 export function ui() {
-  for (const b of $('tools').children as HTMLCollectionOf<HTMLElement>) { b.querySelector('span').textContent = b.title = t(b.dataset.t === 'place' ? 'pb' : b.dataset.t); b.setAttribute('aria-label', b.title); b.classList.toggle('on', b.dataset.t === 'paint' ? st.rep : b.dataset.t === 'place' ? /place|break/.test(st.tool) : b.dataset.t === st.tool); }
+  for (const b of $('tools').children as HTMLCollectionOf<HTMLElement>) { b.querySelector('span').textContent = b.title = t(b.dataset.t); b.setAttribute('aria-label', b.title); b.classList.toggle('on', b.dataset.t === 'paint' ? st.rep : b.dataset.t === 'brush' ? /brush|break/.test(st.tool) : b.dataset.t === st.tool); }
   hud(); selBar();
   $('toolB').firstElementChild.innerHTML = TOOLS_ICON; showChips();
   $('modeB').firstElementChild.innerHTML = st.tool === 'break' ? TI.break : TI.place; $('modeB').classList.toggle('brk', st.tool === 'break');
