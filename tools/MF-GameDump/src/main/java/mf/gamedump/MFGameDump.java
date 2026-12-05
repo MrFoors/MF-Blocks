@@ -77,6 +77,15 @@ public class MFGameDump implements ClientModInitializer {
 					try { o.addProperty("name", s.getHoverName().getString()); } catch (Throwable e) { err("name", e); }
 					try { if (!s.getComponentsPatch().isEmpty()) net.minecraft.core.component.DataComponentPatch.CODEC.encodeStart(ops, s.getComponentsPatch()).result().ifPresent(j -> o.add("components", j)); } catch (Throwable e) { err("components", e); }
 					try { var pc = s.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS); if (pc != null) o.addProperty("color", pc.getColor()); } catch (Throwable e) { err("color", e); }
+					try { // подсказка, как в игре (название, отделка шаблона, эффекты зелья, чары…): строки из кусков {t: текст, c: цвет, i: курсив}
+						JsonArray tip = new JsonArray();
+						for (Component line : s.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(mc.level), mc.player, net.minecraft.world.item.TooltipFlag.NORMAL)) {
+							JsonArray ln = new JsonArray();
+							line.visit((style, text) -> { if (!text.isEmpty()) { JsonObject p = new JsonObject(); p.addProperty("t", text); if (style.getColor() != null) p.addProperty("c", style.getColor().getValue()); if (style.isItalic()) p.addProperty("i", true); ln.add(p); } return java.util.Optional.empty(); }, net.minecraft.network.chat.Style.EMPTY);
+							tip.add(ln);
+						}
+						o.add("tip", tip);
+					} catch (Throwable e) { err("tip " + o.get("id"), e); }
 					try { JsonArray g = guiDraws(mc, s); if (g != null && g.size() > 0) o.add("gui", g); } catch (Throwable e) { err("gui " + o.get("id"), e); }
 					stacks.add(o);
 				}
