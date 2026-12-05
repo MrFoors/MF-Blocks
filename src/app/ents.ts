@@ -57,7 +57,7 @@ async function itemObj(name: string, rot: number, r: { x?: number, y?: number })
   if (s.flat) {
     const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
     m.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide })));
-  } else m.add(meshes(s.tpl));
+  } else for (const L of s.layers!) { const o = meshes(L.tpl); if (!L.slot) { o.matrixAutoUpdate = false; o.matrix.copy(L.local); } else o.scale.setScalar(1.6); m.add(o); } // в рамке — своя «fixed»; нарисованное игрой для слота — как есть
   const ro = fx.rotation || [0, 0, 0], sc = fx.scale || [1, 1, 1], tr = fx.translation || [0, 0, 0];
   m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16, tr[2] / 16);
   const g = new THREE.Group(); g.add(m); g.scale.setScalar(.5); // как рамка в игре: × 0.5

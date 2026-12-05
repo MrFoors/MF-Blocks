@@ -203,7 +203,7 @@ async function model(id) {
   return once('m' + id, async () => {
     const m = await json(BASE + 'models/' + id + '.json');
     const p = m.parent ? await model(m.parent) : { textures: {}, elements: null, display: {} };
-    return { textures: { ...p.textures, ...m.textures }, elements: m.elements || p.elements, display: { ...p.display, ...m.display } }; // display — как держать предмет: в руке, в рамке (fixed)…
+    return { textures: { ...p.textures, ...m.textures }, elements: m.elements || p.elements, display: { ...p.display, ...m.display }, gui_light: m.gui_light || p.gui_light }; // display — как держать предмет: в руке, в рамке (fixed)…
   });
 }
 function resolve(tx, ref) {
@@ -645,23 +645,60 @@ export const entityTpl = (file: string, tex: string, o: { flip?: boolean, gui?: 
   geo.computeBoundingBox(); const c = geo.boundingBox!.getCenter(new THREE.Vector3()); geo.translate(-c.x, -c.y, -c.z);
   return { parts: [{ geo, mat: new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }) }], gui: !o.world }; // world — как блок (голова, статуя), иначе — прямо в камеру (щит)
 });
-export async function iconSource(name, tint?: number) {
-  const v = varOf(name); name = baseOf(name); if (v != null && VCOLOR[v] != null) tint ??= VCOLOR[v]; // зелье, стрела с эффектом — цветом своего зелья
+// ─── ИКОНКА КАК В ИНВЕНТАРЕ ИГРЫ ─────────────────────────────────────────
+// Игра рисует предмет в слоте так: точки модели (0…16 → 0…1) сдвигает на -0.5, применяет «transformation» из описания предмета,
+// потом display.gui его модели (сдвиг, поворот XYZ, размер) — и смотрит спереди (вдоль -z), слот — от -0.5 до 0.5.
+// Здесь так же: слой = шаблон (наши шаблоны уже сдвинуты на -0.5) + матрица gui (до слота) и local (только transformation — для рамок).
+// Особые модели (флаги, головы, статуи, сундуки, щит — в игре кодом): точки в слоте, как их нарисовала сама игра (выгрузка MF-GameDump → public/gui.json)
+const D2R = Math.PI / 180;
+export const dispM = (d: any) => { const m = new THREE.Matrix4(); if (!d) return m; const t = d.translation || [0, 0, 0], r = d.rotation || [0, 0, 0], sc = d.scale || [1, 1, 1];
+  return m.makeTranslation(t[0] / 16, t[1] / 16, t[2] / 16).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r[0] * D2R, r[1] * D2R, r[2] * D2R, 'XYZ'))).multiply(new THREE.Matrix4().makeScale(sc[0], sc[1], sc[2])); };
+// «transformation» описания предмета (сдвиг, поворот слева, размер, поворот справа) в наших координатах (центр блока — 0)
+const localM = (tr: any) => { const m = new THREE.Matrix4(); if (!tr) return m;
+  if (Array.isArray(tr)) m.fromArray(tr).transpose(); else { const t = tr.translation || [0, 0, 0], l = tr.left_rotation || [0, 0, 0, 1], sc = tr.scale || [1, 1, 1], r = tr.right_rotation || [0, 0, 0, 1];
+    const q = (a: any) => Array.isArray(a) ? new THREE.Quaternion(a[0], a[1], a[2], a[3]) : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...(a.axis === 'x' ? [1, 0, 0] : a.axis === 'y' ? [0, 1, 0] : [0, 0, 1])), (a.angle || 0) * D2R);
+    m.compose(new THREE.Vector3(t[0], t[1], t[2]), q(l), new THREE.Vector3(sc[0], sc[1], sc[2])).multiply(new THREE.Matrix4().makeRotationFromQuaternion(q(r))); }
+  return new THREE.Matrix4().makeTranslation(-.5, -.5, -.5).multiply(m).multiply(new THREE.Matrix4().makeTranslation(.5, .5, .5)); };
+export type IconLayer = { tpl: any, gui: THREE.Matrix4, local: THREE.Matrix4, slot?: boolean, front?: boolean };
+let GUI: Promise<Record<string, any[]>> | null = null;
+const guiDump = () => GUI ??= fetch('gui.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+async function guiLayer(name: string): Promise<IconLayer | null> {
+  const ds = (await guiDump())[name]; if (!ds?.length) return null;
+  const parts: any[] = [];
+  for (const d of ds) {
+    if (!d.v?.length || !d.tex) continue;
+    const tex = String(d.tex).replace(/^minecraft:/, '').replace(/^textures\//, '').replace(/\.png$/, '');
+    const t = await texture(tex), pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let i = 0; i + 20 <= d.v.length; i += 20) { const b = pos.length / 3; for (let k = 0; k < 4; k++) { pos.push(d.v[i + k * 5], d.v[i + k * 5 + 1], d.v[i + k * 5 + 2]); uv.push(d.v[i + k * 5 + 3], 1 - d.v[i + k * 5 + 4]); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    const c = d.tint && d.tint !== -1 ? d.tint & 0xffffff : 0xffffff; // 0 и -1 — без окраски; флаг — цвет красителя
+    parts.push({ geo, mat: new THREE.MeshLambertMaterial({ map: t, color: c, alphaTest: .1, transparent: t.userData.alpha === 2, side: THREE.DoubleSide }) });
+  }
+  return parts.length ? { tpl: { parts }, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: true } : null;
+}
+export async function iconSource(name, tint?: number): Promise<{ flat?: HTMLCanvasElement, layers?: IconLayer[] }> {
+  const full = name, v = varOf(name); name = baseOf(name); if (v != null && VCOLOR[v] != null) tint ??= VCOLOR[v]; // зелье, стрела с эффектом — цветом своего зелья
+  const layer = async (tpl: any, disp: any, tr?: any, front = false): Promise<IconLayer> => { const local = localM(tr); return { tpl, local, gui: dispM(disp).multiply(local), front }; };
   try {
     let it = await json(BASE + 'items/' + name + '.json'); // описание — общее (в кэше), не менять: вариант — копией
     if (v != null && it.model?.block_state_property) { const c = it.model.cases?.find(c => [].concat(c.when).includes(v)); if (c) it = { ...it, model: c.model }; } // свет 0…15, режим тестового блока
-    if (it.model?.type === 'minecraft:composite' && it.model.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье
-      return { tpl: await build(it.model.models.map(m => { const t = m.transformation?.translation; return { model: m.model, y: 180, t: t && [-t[0], t[1], -t[2]] }; }), name) }; // развёрнута, как в инвентаре игры: подушка дальше от глаз
-    const def = pickModel(it.model); // свёрток, компас, часы, лук, броня с отделкой… — модель по условию: берём ту, что в инвентаре по умолчанию
-    if (def?.type === 'minecraft:special' && SPECIAL[def.model?.type]) return { tpl: await SPECIAL[def.model.type](def.model) }; // щит — по модели из кода игры
+    const top = it.model;
+    if (top?.type === 'minecraft:composite' && top.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье — у каждого свои display и сдвиг
+      return { layers: await Promise.all(top.models.map(async m => layer(await build([{ model: m.model }], name), (await model(m.model)).display?.gui, m.transformation))) };
+    const def = pickModel(top);
+    if (def?.type === 'minecraft:special') {
+      const g = await guiLayer(full) || await guiLayer(name); if (g) return { layers: [g] }; // как нарисовала игра
+      if (SPECIAL[def.model?.type]) { const tpl = await SPECIAL[def.model.type](def.model); return { layers: [{ tpl, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: false }] }; } // без выгрузки — примерно
+    }
     if (def?.type === 'minecraft:model') {
       const m = await model(def.model);
       const l0 = resolve(m.textures, '#layer0');
       if (l0 && !m.elements) return { flat: await flatLayers(m, def.tints || [], tint) };
-      if (m.elements) return { tpl: await build([{ model: def.model }], name) };
+      if (m.elements) return { layers: [await layer(await build([{ model: def.model }], name), m.display?.gui, def.transformation || top?.transformation, m.gui_light === 'front')] };
     }
   } catch {}
-  return { tpl: await template(/_banner$/.test(name) ? str(name, { rotation: '10' }) : defaultState(name)) }; // флаг — лицом к зрителю, как в инвентаре
+  const st = /_banner$/.test(name) ? str(name, { rotation: '8' }) : defaultState(name);
+  return { layers: [await layer(await template(st), (await model('block/block').catch(() => ({ display: {} }))).display?.gui)] };
 }
 
 // ─── УСТАНОВКА КАК В ИГРЕ ────────────────────────────────────────────────
