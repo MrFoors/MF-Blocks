@@ -14,14 +14,14 @@ import { proj } from './projects.ts';
 import { closePick, openPick } from '../modes/images.ts';
 
 // ─── ИНТЕРФЕЙС ───────────────────────────────────────────────────────────
-export const menu = $('menu'), TOOLS = ['brush','line','box','select','ruler','use','stick','paint','image']; // «Ставить» — это кисть (тап — один блок, провёл — кисть); «Ломать» — большая кнопка: переключение большой кнопкой / ПКМ
+export const menu = $('menu'), TOOLS = ['brush','line','box','select','ruler','use','tinker','paint','image']; // «Ставить» — это кисть (тап — один блок, провёл — кисть); «Ломать» — большая кнопка: переключение большой кнопкой / ПКМ
 export const TI = {
   place:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 9v6M9 12h6"/>',
   brush:'<path d="M4 20c3 0 5-2 5-4.5 0-1.4-1.1-2.5-2.5-2.5S4 14 4 15.5z"/><path d="M8.5 13.5L19 3l2 2-10.5 10.5"/>',
   line:'<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M6.5 17.5l11-11"/>',
   box:'<path d="M4 7.5L12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   break:'<path d="M4 9a12 12 0 0 1 16 0"/><path d="M12 6.5V21"/>',
-  stick:'<path d="M4 20L16 8"/><path d="M18 2v3M22 6h-3M20.5 3.5l-1.5 1.5M14 6l4 4"/>',
+  tinker:'<path d="M14 4l6 6-3 3-6-6z"/><path d="M12.5 8.5L4 17l3 3 8.5-8.5"/><path d="M18 15v4M16 17h4"/>', // молоток с «+»: подогнать блок
   ruler:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
   use:'<path d="M9 11V5a1.5 1.5 0 0 1 3 0v5"/><path d="M12 10V8.5a1.5 1.5 0 0 1 3 0V11"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L4 15.5a1.5 1.5 0 0 1 2.5-1.7L9 16"/>',
   select:'<rect x="4" y="4" width="16" height="16" stroke-dasharray="3 3"/>',
@@ -106,8 +106,8 @@ $('cutB').onclick = () => { // колба выпадает прямо под к�
 };
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
   if (b.dataset.t === 'image') return openPick(b); // картинка — не инструмент: из кнопки растекается окошко «Ссылка / Файлы»
-  if (b.dataset.t === 'paint') { st.rep = !st.rep; toast(t('paint') + (st.rep ? ' ✓' : ' ✗')); mark.visible = false; if (st.rep && /break|pick|stick/.test(st.tool)) setTool('brush'); else ui(); } else { if (/break|pick|stick/.test(b.dataset.t)) st.rep = false; setTool(b.dataset.t); } closeTools(); };
-export function setTool(k) { st.tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'stick') toast(t(k) + ' — ' + t('tapBlock')); if (k !== 'select') { st.sel = null; showSel(); endHolo(); } if (k !== 'ruler') { st.ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); ui(); }
+  if (b.dataset.t === 'paint') { st.rep = !st.rep; toast(t('paint') + (st.rep ? ' ✓' : ' ✗')); mark.visible = false; if (st.rep && /break|pick|tinker/.test(st.tool)) setTool('brush'); else ui(); } else { if (/break|pick|tinker/.test(b.dataset.t)) st.rep = false; setTool(b.dataset.t); } closeTools(); };
+export function setTool(k) { st.tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'tinker') toast(t(k) + ' — ' + t('tinkerH')); if (k !== 'select') { st.sel = null; showSel(); endHolo(); } if (k !== 'ruler') { st.ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); ui(); }
 export function used(n) { st.recent = [n, ...st.recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(st.recent)); }
 export let toastT, uiT;
 export function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = '1'; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = '0', 2200); }

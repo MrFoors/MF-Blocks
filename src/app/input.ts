@@ -1,6 +1,7 @@
 import './save.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
+import { tinker } from '../engine/tinker.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from './scene.ts';
@@ -30,7 +31,7 @@ export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
     const id = f && y >= 0 && y <= st.cutY && !skip?.(x, y, z) ? world.idAt(x, y, z) : 0;
     if (id) {
       const tp = mc.READY.get(world.pal[id]);
-      if (!tp || tp.cube) { const point = o.clone().addScaledVector(d, t); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: f, point, dist: t }; }
+      if (!tp || tp.cube) { const point = o.clone().addScaledVector(d, t); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: f, point, dist: t, hp: point, hf: mc.dirOf(f) }; }
       let best = null; probe.position.set(x, y, z); probe.updateMatrixWorld();
       for (const p of tp.parts) { probe.geometry = p.geo; probe.material = p.mat; const h = ray.intersectObject(probe, false)[0]; if (h && (!best || h.distance < best.distance)) best = h; }
       if (best) { // сторона — по рамке модели, как в игре: у цепи и крестиков грани наискосок, по ним сторона выходила вбок
@@ -39,7 +40,7 @@ export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
         let n = best.face.normal.toArray();
         if (q) { const lo = box.min.toArray(), hi = box.max.toArray(), qa = q.toArray(); let m = Infinity;
           for (let i = 0; i < 3; i++) for (const [v, s] of [[lo[i], -1], [hi[i], 1]]) { const dd = Math.abs(qa[i] - v); if (dd < m) { m = dd; n = [0, 0, 0]; n[i] = s; } } }
-        return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf(n)], point: q || best.point, dist: best.distance }; }
+        return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf(n)], point: q || best.point, dist: best.distance, hp: best.point, hf: mc.dirOf(best.face.normal.toArray()) }; } // hp/hf — куда именно попал палец (по самой модели, а не по рамке): для «Подгонки»
     }
     const a = tm[0] < tm[1] ? (tm[0] < tm[2] ? 0 : 2) : (tm[1] < tm[2] ? 1 : 2);
     t = tm[a]; tm[a] += dt[a]; if (a === 0) x += s[0]; else if (a === 1) y += s[1]; else z += s[2];
@@ -117,6 +118,13 @@ export function act(e, tl) {
     const list = [[h.key, ns]], o = partner(h.key);
     if (o && world.has(o) && 'open' in mc.parse(ns).props) { const os = mc.use(world.get(o)); if (os) list.push([o, os]); }
     return edit(list, true);
+  }
+  if (tl === 'tinker') { // «Подгонка» (как Tinker в Axiom): меняет блок по тому, куда нажал (engine/tinker.ts)
+    const s0 = world.get(h.key), ns = tinker(mc.BLOCKS, s0, { face: h.hf, p: h.hp.clone().sub(h.pos).toArray() });
+    if (!ns || ns === s0) return toast(t('tinkerNo'));
+    const list = [[h.key, ns]], o = partner(h.key), a = mc.parse(s0).props, b = mc.parse(ns).props; // дверь: вторая половина — так же
+    if (o && world.has(o)) { const op = mc.parse(world.get(o)); for (const k in b) if (a[k] !== b[k] && k !== 'half' && k in op.props) op.props[k] = b[k]; list.push([o, mc.str(op.name, op.props)]); }
+    return edit(list, !/chest$/.test(mc.parse(ns).name)); // без пересчёта соседей — иначе забор тут же соединился бы обратно; сундук — пару соберёт заново
   }
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
   if (tl === 'paint') edit([[h.key, mc.place(st.cur, ctx(h))[0][3]]]);
