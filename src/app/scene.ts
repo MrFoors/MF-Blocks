@@ -26,6 +26,9 @@ export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x161
 export const cam = new THREE.PerspectiveCamera(55, 1, .15, 2000); cam.position.set(9, 8, 12);
 export const controls = new OrbitControls(cam, canvas);
 controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * .47; // снизу под пол не заглянуть: камера не опускается ниже точки, вокруг которой крутится
+// пол сцены (y = -0.5): ни камера, ни ось вращения под него не уходят — сдвиг двумя пальцами вниз упирается, а не проваливается
+export function keepAbove() { const lo = Math.max(-.5 - controls.target.y, -.2 - cam.position.y); if (lo > 0) { controls.target.y += lo; cam.position.y += lo; } }
 // мышь как в Blender: колёсико зажать — вращать, Shift+колёсико — сдвиг, крутить — зум; левая/правая — инструменты
 controls.mouseButtons = { LEFT:-1 as THREE.MOUSE, MIDDLE:THREE.MOUSE.ROTATE, RIGHT:-1 as THREE.MOUSE };
 // солнце с тенями + мягкий свет неба (без пересвета: верх ≈ 1, бока темнее, тень ≈ 0.4)
@@ -102,7 +105,7 @@ renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экра�
     fpsEl.textContent = fps + ' FPS' + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
   }
   let t0 = performance.now(); lod(); took('lod', t0);
-  if (walker) walkFrame(); else controls.update();
+  if (walker) walkFrame(); else { controls.update(); keepAbove(); }
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); flushArr(renderer); took('текстуры', t0);

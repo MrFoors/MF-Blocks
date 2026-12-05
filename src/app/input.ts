@@ -349,23 +349,30 @@ export function zoomAt(x: number, y: number, s: number) { // s < 1 — ближ�
   const full = (x: number, y: number, z: number) => { const b = world.at(x, y, z); return !!b && solid(b); };
   let inside = full(Math.round(cam.position.x), Math.round(cam.position.y), Math.round(cam.position.z));
   const e = { clientX: x, clientY: y }, h = cast(e, inside ? (x, y, z) => inside && (inside = full(x, y, z)) : undefined);
-  if (h) zp.copy(h.point); else { aim(e); zp.copy(ray.ray.origin).addScaledVector(ray.ray.direction, cam.position.distanceTo(controls.target)); } // небо — на прежнюю глубину
+  // точка зума слишком далеко (пол у горизонта — сотни блоков) — как небо: на прежнюю глубину. Иначе один щипок уносил камеру
+  // на десятки блоков, а ось вращения уезжала вдаль — дальше любое движение пальцем крутило и двигало камеру рывками
+  const far = Math.max(48, cam.position.distanceTo(controls.target) * 3);
+  if (h && h.dist <= far) zp.copy(h.point); else { aim(e); zp.copy(ray.ray.origin).addScaledVector(ray.ray.direction, Math.min(far, cam.position.distanceTo(controls.target))); } // небо — на прежнюю глубину
   zv.subVectors(zp, cam.position); const d = zv.length();
   if (s < 1 && d * s < .8) s = Math.min(1, .8 / d); // у самой поверхности — стоп, сквозь блоки не пролетаем
   cam.position.addScaledVector(zv, 1 - s);
-  cam.getWorldDirection(zd); controls.target.copy(cam.position).addScaledVector(zd, Math.max(1, zv.dot(zd) * s)); // ось — на глубине точки, по центру экрана
+  cam.getWorldDirection(zd); let depth = Math.max(1, zv.dot(zd) * s);
+  if (zd.y < -1e-3) depth = Math.min(depth, Math.max(1, (cam.position.y + .5) / -zd.y)); // ось не под полом
+  controls.target.copy(cam.position).addScaledVector(zd, depth); // ось — на глубине точки, по центру экрана
   controls.update();
 }
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(Math.max(-1, Math.min(1, e.deltaY * (e.deltaMode ? .05 : .0015))))); }, { passive: false });
 // щипок двумя пальцами: зум к точке между пальцами (сдвиг двумя пальцами — как был)
 const tp = new Map<number, number[]>(); let pinch = 0;
-canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { tp.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; } });
+// первый палец — значит, других на экране нет: забываем «застрявшие» (палец ушёл с экрана над кнопкой, и отпускание не дошло) —
+// иначе один палец считался щипком со старой точкой, и камера дёргалась на ровном месте
+canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { if (e.isPrimary) tp.clear(); tp.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; } });
 const tpEnd = e => { tp.delete(e.pointerId); pinch = 0; };
-canvas.addEventListener('pointerup', tpEnd); canvas.addEventListener('pointercancel', tpEnd);
+addEventListener('pointerup', tpEnd, true); addEventListener('pointercancel', tpEnd, true); // где бы палец ни отпустили
 canvas.addEventListener('pointermove', e => {
   if (!tp.has(e.pointerId)) return; tp.set(e.pointerId, [e.clientX, e.clientY]); if (tp.size !== 2) return;
   const [a, b] = [...tp.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-  if (pinch && d > 0) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pinch / d);
+  if (pinch && d > 0) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.min(1.25, Math.max(.8, pinch / d))); // за одно движение — не больше ±25%, без рывков
   pinch = d;
 });
 // виды с цифрового блока как в Blender
