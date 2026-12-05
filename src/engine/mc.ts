@@ -25,7 +25,10 @@ const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k);
 // ждём не дольше 3 с, дальше работаем без него
 export const timed = <T>(p: Promise<T> | undefined, ms = 3000, late?: () => void): Promise<T | null> => Promise.race([Promise.resolve(p).then(v => v ?? null, () => null), new Promise<null>(r => setTimeout(() => { late?.(); r(null); }, ms))]);
 export const cacheOpen = (n: string): Promise<Cache | null> => { try { return timed(globalThis.caches?.open(n)); } catch { return Promise.resolve(null); } }; // в приватном окне caches может бросить сразу
-let cbox: Cache | null = null;
+let cbox: Cache | null = null, slow = 0, boxOk = false;
+// хранилище не ответило ни разу и уже 5 раз молчит — оно зависло (бывает в Firefox): дальше без него, иначе каждый файл ждёт 3 с.
+// Хоть раз ответило — значит, живое, просто медленное под нагрузкой (Chrome): не отключаем, иначе ничего не сохраняется
+const slowBox = () => { if (!boxOk && ++slow >= 5) cbox = null; };
 // счётчики для экрана загрузки: если встанет — видно, на чём (сеть, разбор PNG, текстуры) и первые ошибки
 export const diag = { net: 0, netOk: 0, png: 0, pngOk: 0, tex: 0, texOk: 0, errs: [] as string[] };
 export const diagText = () => `net ${diag.netOk}/${diag.net} png ${diag.pngOk}/${diag.png} tex ${diag.texOk}/${diag.tex}` + (diag.errs.length ? ' | ' + diag.errs.join(' | ') : '');
@@ -38,7 +41,7 @@ export async function cfetch(u) {
   if (cbox) { // тело читаем тоже с ожиданием не дольше 3 с; не дождались — этот файл из сети. Хранилище НЕ выключаем: под нагрузкой
     // (сотни файлов разом) оно отвечает медленно, и раньше после первого же такого раза отключалось до конца — ничего не сохранялось
     // (иконки, файлы игры), и каждый запуск грузил и рисовал всё заново
-    const hit = await timed(cbox.match(u), 3000), b = hit && await timed(hit.arrayBuffer(), 3000);
+    const hit = await timed(cbox.match(u).then(r => (boxOk = true, r)), 3000, slowBox), b = hit && await timed(hit.arrayBuffer(), 3000, slowBox);
     if (b) return new Response(b);
   }
   // тело читаем целиком сами, а в хранилище кладём копию байтов — без clone(): в Firefox «раздвоенный» ответ мог встать,
@@ -50,7 +53,7 @@ export async function cfetch(u) {
     return new Response(b, { status: r.status });
   } finally { clearTimeout(tm); }
 }
-export const cacheGet = async k => cbox ? (await timed(cbox.match(k)))?.text() ?? null : null;
+export const cacheGet = async k => { const r = cbox && await timed(cbox.match(k).then(r => (boxOk = true, r)), 3000, slowBox); return r ? timed(r.text(), 3000, slowBox) : null; };
 export const cachePut = (k, v) => cbox?.put(k, new Response(v)).catch(() => {});
 const json = u => once(u, () => cfetch(u).then(r => { if (!r.ok) throw new Error(r.status + ' ' + u); return r.json(); }));
 const rid = s => String(s).replace('minecraft:', '');
