@@ -32,7 +32,7 @@ export class Walker {
   speedAttr = WALK; // скорость игрока (атрибут movement_speed; зелье скорости — +20% за уровень)
   sneakAttr = SNEAK; // скорость крадучись (атрибут sneaking_speed: 0.3, проворство +0.15 за уровень)
   floor = true; // бесконечный пол редактора
-  stuck = false;
+  stuck = false; lastMove = [0, 0, 0]; hcol = false; minor = false; // столкновение вбок на прошлом шаге и «вскользь» ли оно (< 8°)
   onGround = false; sprinting = false; noJumpDelay = 0; sneaking = false; eye = EYE; oEye = EYE; inWater = false; inLava = false; climbing = false;
   flying = false; mayfly = true; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
   walkDist = 0; oWalkDist = 0; bob = 0; oBob = 0; fov = 1; oFov = 1;
@@ -134,7 +134,7 @@ export class Walker {
     // песок душ, мёд — скорость гаснет уже после шага (Entity.move → getBlockSpeedFactor); в полёте — нет; скорость души — без замедления
     if (!this.flying) { const fe = this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z)), soul = this.ench.soulSpeed > 0 && /^soul_(sand|soil)$/.test(this.below());
       const f = soul ? 1 : fe === 'water' || fe === 'bubble_column' ? 1 : SPEED[fe] ?? SPEED[this.below()] ?? 1; this.vx *= f; this.vz *= f; }
-    const hd = Math.hypot(r[0], r[2]); this.walkDist += hd * .6;
+    const hd = Math.hypot(r[0], r[2]); this.walkDist += hd * .6; this.lastMove = r; this.hcol = r[0] !== m[0] || r[2] !== m[2];
     return r[0] !== m[0] || r[2] !== m[2];
   }
 
@@ -149,7 +149,8 @@ export class Walker {
     if (!want && hw) { this.sneaking = false; if (this.gather(this.aabb()).some(c => this.overlaps(c))) this.sneaking = true; } else this.sneaking = want;
     this.oEye = this.eye; this.eye += ((this.sneaking ? EYE_SNEAK : EYE) - this.eye) * .5;
     const k = (this.sneaking ? Math.min(1, Math.max(this.sneakAttr, SNEAK + .15 * this.ench.swiftSneak)) : 1) * (i.using ? .2 : 1), fwd = i.fwd * .98 * k, side = i.side * .98 * k; // проворство: +0.15 за уровень
-    this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking && !i.using; // бег только вперёд, не крадучись и не с предметом в деле
+    // бег только вперёд, не крадучись, не с предметом в деле; упёрся в стену не вскользь — бега нет (LocalPlayer.aiStep: начать и сразу остановить)
+    this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking && !i.using && !(this.hcol && !this.minor);
     // двойной прыжок — полёт вкл/выкл (как в творческом)
     if (this.jumpTrigger > 0) this.jumpTrigger--;
     if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
@@ -183,7 +184,10 @@ export class Walker {
       this.vy = Math.max(this.vy, -.15); if (this.vy < 0 && this.sneaking && this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z)) !== 'scaffolding') this.vy = 0; // в лесах Shift — спуск
     }
     const wall = this.move([this.vx, this.vy, this.vz]);
-    if (wall) this.sprinting = false; // упёрся в стену — бег прекращается
+    { // столкновение «вскользь» (isHorizontalCollisionMinor): угол между вводом и тем, куда реально сдвинулся, меньше 8°
+      const s = msin(this.yaw), c = mcos(this.yaw), d0 = side * c - fwd * s, d1 = fwd * c + side * s, d2 = d0 * d0 + d1 * d1, mv = this.lastMove, d3 = mv[0] * mv[0] + mv[2] * mv[2];
+      this.minor = this.hcol && d2 >= 1e-5 && d3 >= 1e-5 && Math.acos(Math.max(-1, Math.min(1, (d0 * mv[0] + d1 * mv[2]) / Math.sqrt(d2 * d3)))) < .13962634; }
+    if (wall && !this.minor) this.sprinting = false; // упёрся в стену — бег прекращается
     if ((wall || i.jump) && onClimb()) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх; как в игре, лестница проверяется уже после шага (вылез наверх — не толкает)
     this.vy = (this.vy - GRAVITY) * AIR_DRAG;
     this.vx *= fr; this.vz *= fr;
