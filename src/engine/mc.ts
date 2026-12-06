@@ -570,6 +570,7 @@ export function template(state) {
       for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) { const a = pickVar(p.apply); if (a) applies.push(a); }
       if (name === 'bell') applies.push({ fake: BELL });
     }
+    if (name === 'bubble_column') { const t = { parts: [], quads: [], boxes: [], full: false, cube: false }; READY.set(state, t); return t; } // сам столб не виден — видна вода в нём (рисует кусок) и пузырьки
     let t = await build(applies, name, props);
     if (!t.parts.length) t = await build([{ fake: fake('missing', [0, 0, 0], [16, 16, 16]) }], name);
     if (name === 'water') (t as any).overlay = await texture('block/water_overlay').then(x => material(x, tint(name), true)).catch(() => null); // бок воды у стекла и листвы (как в игре)

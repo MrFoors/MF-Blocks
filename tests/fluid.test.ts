@@ -145,5 +145,17 @@ for (const [hx, only] of [[5, true], [6, false]] as const) {
   eq(Object.keys(w).length, 2, 'без течения не течёт');
   w['0,0,0'] = 'minecraft:sponge'; f.touch(['0,0,0']); eq([w['0,0,0'], w['1,0,0']], ['minecraft:wet_sponge', undefined], 'губка без течения');
 }
+
+// пузырьковые столбы: вода над песком душ — вверх до поверхности, над магмой — вниз; убрали основание — снова вода
+{
+  const w: Record<string, string> = {}; for (let y = 1; y <= 4; y++) w['0,' + y + ',0'] = W; // столб воды 4 блока (стенки не нужны: источники не текут сквозь себя)
+  sim(w, { '0,0,0': 'minecraft:soul_sand' }, 30);
+  eq([w['0,1,0'], w['0,4,0']], ['minecraft:bubble_column[drag=false]', 'minecraft:bubble_column[drag=false]'], 'столб вверх');
+  sim(w, { '0,0,0': 'minecraft:magma_block' }, 30);
+  eq(w['0,3,0'], 'minecraft:bubble_column[drag=true]', 'столб вниз');
+  sim(w, { '0,0,0': 'minecraft:stone' }, 30);
+  eq([w['0,1,0'], w['0,4,0']], [W, W], 'основание убрали — вода');
+  const r = sim({ '0,0,0': 'minecraft:soul_sand' }, { '0,1,0': W }, 19).w; eq(r['0,1,0'], W, 'столб появляется через 20 тиков');
+}
 eq([fluidOf('minecraft:kelp')?.src, fluidOf(W)?.a, fluidOf('minecraft:water[level=8]')?.fall], [true, 8, true], 'жидкость в клетке');
 console.log('# ok: вода и лава');
