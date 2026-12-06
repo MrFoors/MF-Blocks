@@ -141,7 +141,18 @@ export class Walker {
     return r[0] !== m[0] || r[2] !== m[2];
   }
 
-  tick(i: Input) {
+  tick(i: Input) { this.step(i); this.bubbles(); }
+  // пузырьковый столб (BubbleColumnBlock.entityInside, после движения): внутри — вверх до 0.7 (+0.06 за тик) или вниз до −0.3 (−0.03);
+  // у поверхности (над клеткой ни воды, ни твёрдого) — подбрасывает до 1.8 (+0.1) или тянет до −0.9 (−0.03). Для каждой задетой клетки столба
+  private bubbles() {
+    const a = this.aabb();
+    for (let x = Math.round(a[0] + 1e-5); x <= Math.round(a[3] - 1e-5); x++) for (let y = Math.round(a[1] + 1e-5); y <= Math.round(a[4] - 1e-5); y++) for (let z = Math.round(a[2] + 1e-5); z <= Math.round(a[5] - 1e-5); z++) {
+      const s = this.blockAt(x, y, z); if (!s || !/^minecraft:bubble_column\b/.test(s)) continue;
+      const down = /drag=true/.test(s), up = this.blockAt(x, y + 1, z), open = !fluidOf(up ?? undefined) && !this.boxesAt(x, y + 1, z)?.length;
+      this.vy = open ? (down ? Math.max(-.9, this.vy - .03) : Math.min(1.8, this.vy + .1)) : (down ? Math.max(-.3, this.vy - .03) : Math.min(.7, this.vy + .06));
+    }
+  }
+  private step(i: Input) {
     this.px = this.x; this.py = this.y; this.pz = this.z;
     this.oWalkDist = this.walkDist; this.oBob = this.bob; this.oFov = this.fov;
     this.wet = this.fluidPush('water', .014); this.hot = this.fluidPush('lava', .0023333333333333335) > 0; // Entity.baseTick — до движения

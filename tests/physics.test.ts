@@ -93,3 +93,13 @@ console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б
   assert(collisionOf('minecraft:chain[axis=x,waterlogged=false]')![0][3] === .5, 'старое имя цепи, вдоль x');
   console.log('# ok: цепь');
 }
+
+// пузырьковый столб: над песком душ выносит вверх, над магмой — тянет вниз
+{
+  const col = (drag: boolean) => (x: number, y: number, z: number) => x === 0 && z === 0 && y >= 0 && y <= 6 ? 'minecraft:bubble_column[drag=' + drag + ']' : null;
+  const up = new Walker(() => null, col(false)); up.place(0, 0, 0); for (let i = 0; i < 20; i++) up.tick({ fwd: 0, side: 0, jump: false, sprint: false });
+  assert(up.y > 3, 'столб вверх: y = ' + up.y.toFixed(2));
+  const dn = new Walker(() => null, col(true)); dn.floor = true; dn.place(0, 4, 0); for (let i = 0; i < 40; i++) dn.tick({ fwd: 0, side: 0, jump: true, sprint: false });
+  assert(dn.y < 1, 'столб вниз, даже с прыжком: y = ' + dn.y.toFixed(2));
+  console.log('# ok: пузырьковый столб');
+}

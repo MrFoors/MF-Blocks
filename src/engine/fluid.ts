@@ -8,7 +8,8 @@
 // · течение смывает траву, цветы, саженцы, посевы, факелы, редстоун, паутину, снег; в двери, таблички, лестницы, тростник не заходит;
 //   в блок, который можно залить (ступеньки, плиты…), течение не входит — его заливает только источник;
 // · сухой бетон, которого коснулась вода, застывает;
-// · губка впитывает воду вокруг (до 6 шагов, до 64 клеток) и становится мокрой.
+// · губка впитывает воду вокруг (до 6 шагов, до 64 клеток) и становится мокрой;
+// · пузырьковые столбы: вода над песком душ тянет вверх, над магмой — вниз.
 // Высота поверхности и направление течения — для отрисовки (как LiquidBlockRenderer) и для игрока (вода сносит).
 // Без интерфейса — проверка: npm test (tests/fluid.test.ts). Клетки — целые x,y,z; ниже y = 0 — пол (твёрдый).
 
@@ -69,6 +70,10 @@ const WASHED = new Set((
   'waxed_oxidized_copper_golem_statue waxed_weathered_copper_golem_statue weathered_copper_golem_statue weeping_vines ' +
   'weeping_vines_plant wheat white_candle white_carpet white_tulip wildflowers wither_rose wither_skeleton_skull ' +
   'wither_skeleton_wall_skull yellow_candle yellow_carpet zombie_head zombie_wall_head grass').trim().split(' '));
+const WSRC = 'minecraft:water[level=0]';
+/** во что превращается вода над этим блоком: песок душ — столб вверх, магма — вниз, столб — продолжается, иначе — вода */
+const columnOf = (below: string | undefined) => { const n = below ? nm(below) : ''; return n === 'soul_sand' ? 'minecraft:bubble_column[drag=false]' : n === 'magma_block' ? 'minecraft:bubble_column[drag=true]' : n === 'bubble_column' ? below! : WSRC; };
+const canColumn = (s: string | undefined) => s === WSRC || !!s && nm(s) === 'bubble_column'; // BubbleColumnBlock.canExistIn
 const box = (s: string) => /waterlogged=/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(nm(s)); // LiquidBlockContainer
 const isLiquid = (s: string | undefined) => !!s && /^(water|lava)$/.test(nm(s));
 /** твёрдое (isSolid, тег blocks_fluid_flow): на нём бесконечный источник, к нему вода не течёт, у отрисовки — не в счёт */
@@ -112,6 +117,7 @@ export class Fluids {
     for (const k of list) {
       if (this.due.get(k) !== this.time) continue; this.due.delete(k);
       if (n++ >= limit) { this.schedule(k, 1); continue; } // слишком много за тик — остаток на следующий
+      if (k.startsWith('b|')) { const [x, y, z] = k.slice(2).split(',').map(Number); this.bubbleTick(x, y, z); continue; }
       const [x, y, z] = k.split(',').map(Number); this.tick(x, y, z);
     }
   }
@@ -125,6 +131,7 @@ export class Fluids {
     const s = this.get(x, y, z);
     if (s === 'minecraft:sponge') this.sponge(x, y, z); // SpongeBlock.onPlace
     if (!this.enabled) { this.spongesNear(x, y, z, s); return; }
+    this.bubbleCheck(x, y, z); this.bubbleCheck(x, y + 1, z); // пузырьковый столб: основание или вода над ним поменялись
     if (isLiquid(s)) this.liquidChanged(x, y, z); else if (s && box(s) && fluidOf(s)) this.schedule(K(x, y, z), DELAY.water); // залили водой — тик воды
     else if (s && /_concrete_powder$/.test(nm(s)) && this.wet(x, y, z)) { this.set(x, y, z, s.replace(/_concrete_powder\b/, '_concrete')); return; } // поставили сухой бетон у воды
     for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d], Y = y + dy; if (Y < 0) continue; const n = this.get(x + dx, Y, z + dz);
@@ -145,6 +152,19 @@ export class Fluids {
   private spongesNear(x: number, y: number, z: number, s: string | undefined) { // без течения — только губки (поставили или рядом что-то поменялось)
     if (s === 'minecraft:sponge') this.sponge(x, y, z);
     for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d]; if (y + dy >= 0 && this.get(x + dx, y + dy, z + dz) === 'minecraft:sponge') this.sponge(x + dx, y + dy, z + dz); }
+  }
+  // ─── ПУЗЫРЬКОВЫЙ СТОЛБ (BubbleColumnBlock) ───
+  // вода-источник над песком душ — столб вверх (drag=false), над магмой — вниз (drag=true), до самой поверхности; основание убрали — снова вода.
+  // Поставили основание или воду над ним — столб через 20 тиков; пропала опора под столбом — через 5
+  private bubbleCheck(x: number, y: number, z: number) {
+    if (y < 0) return; const s = this.get(x, y, z); if (!canColumn(s)) return;
+    const want = columnOf(this.g(x, y - 1, z)), col = nm(s!) === 'bubble_column';
+    if (col ? want !== s : want !== WSRC) this.schedule('b|' + K(x, y, z), col ? 5 : 20);
+  }
+  private bubbleTick(x: number, y: number, z: number) {
+    if (!canColumn(this.get(x, y, z))) return;
+    const col = columnOf(this.g(x, y - 1, z));
+    for (let Y = y; canColumn(this.get(x, Y, z)); Y++) if (this.get(x, Y, z) !== col) this.set(x, Y, z, col); // вверх, пока вода или столб
   }
   private absorbing = false;
   private sponge(x: number, y: number, z: number) {
