@@ -8,7 +8,7 @@ import { DESK, cam, controls, ghost } from '../app/scene.ts';
 import { world } from '../app/edit.ts';
 import { closeTools, menu } from '../ui/tools.ts';
 import { editImg, imgEdit } from './images.ts';
-import { act, cast, target } from '../app/input.ts';
+import { act, cast, target, thruFluid } from '../app/input.ts';
 import { st } from '../app/state.ts';
 import { inv, openInv, closeInv } from '../ui/inventory.ts';
 import { ui } from '../ui/tools.ts';
@@ -83,7 +83,7 @@ export function walkFrame() {
 // колёсико — блок с полки, СКМ — взять блок, E — инвентарь
 const center = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
 const REACH = 5; // от глаз, как у творческого игрока
-const reach = () => { const h = cast(center()); return h && h.dist <= REACH ? h : null; };
+const reach = () => { const h = cast(center(), thruFluid); return h && h.dist <= REACH ? h : null; }; // сквозь воду и лаву, как в игре
 function inBody(b: THREE.Vector3) { // поставить в себя нельзя (хитбокс 0.6 × рост)
   const w = walker!; return Math.abs(b.x - w.x) < .8 && Math.abs(b.z - w.z) < .8 && b.y + .5 > w.y + 1e-4 && b.y - .5 < w.y + w.height() - 1e-4;
 }

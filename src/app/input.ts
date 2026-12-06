@@ -55,6 +55,12 @@ export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
   const p = o.clone().addScaledVector(d, tg);
   return { pos: new THREE.Vector3(Math.round(p.x), 0, Math.round(p.z)), normal: [0, 1, 0], point: p, dist: tg };
 }
+export const walking = () => document.body.classList.contains('walking');
+export const thruFluid = (x: number, y: number, z: number) => /^minecraft:(water|lava)\[/.test(world.at(x, y, z) || ''); // клетка жидкости — луч мимо
+// в клетку можно ставить: пусто или заменяемое (вода, лава, трава, огонь… — как тег replaceable)
+const room = (k: string) => !world.has(k) || free(world.get(k));
+// поставили в воду-источник блок, который можно залить, — он залит (как getStateForPlacement в игре)
+const soak = (k: string, s: string) => world.get(k) === 'minecraft:water[level=0]' && /waterlogged=false/.test(s) ? s.replace('waterlogged=false', 'waterlogged=true') : s;
 export const target = h => h.key ? h.pos.clone().add(new THREE.Vector3(...h.normal)) : h.pos;
 export const ctx = h => ({ normal:h.normal, look:cam.getWorldDirection(new THREE.Vector3()).toArray(), hitY:h.point.y - h.pos.y + .5 });
 export function partner(k) { // вторая половина двери / кровати / высокого цветка
@@ -79,7 +85,8 @@ export function act(e, tl) {
   { aim(e); const eh = entAt(ray); if (eh) { const hb = cast(e); if ((!hb || eh.dist <= hb.dist + .02) && entAct(eh.e, tl)) return; } } // рамка или картина ближе блока
   const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)
   if (!cb && !(tl === 'place' && isEntItem(mc.baseOf(st.cur))) && /place|line|box|paint/.test(tl)) return;
-  const h = cast(e); if (!h) return;
+  // как в игре, луч проходит сквозь воду и лаву (ClipContext.Fluid.NONE): ставишь в воду, а не на неё. В редакторе «Сломать» воду задевает (убрать руками)
+  const h = cast(e, tl === 'break' && !walking() || tl === 'ruler' ? undefined : thruFluid); if (!h) return;
   if (tl === 'place' && isEntItem(mc.baseOf(st.cur))) return placeEnt(h);
   if (tl === 'ruler') { // линейка: два блока → длины по осям (с обоими крайними блоками) и расстояние
     const b = h.key ? h.pos : target(h);
@@ -107,7 +114,8 @@ export function act(e, tl) {
     }
     const b = target(h); if (b.y < 0) return;
     const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
-    if (list.some(([k]) => world.has(k) || P(k)[1] < 0)) return;
+    if (list.some(([k]) => !room(k) || P(k)[1] < 0)) return;
+    for (const it of list) it[1] = soak(it[0], it[1]);
     if (mc.needsFloor(cb) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
     if (mc.isLantern(cb)) { // как LanternBlock.getStateForPlacement: смотришь вверх — сначала висеть, иначе — сначала стоять; не держится никак — не ставится
       const below = world.get(K(b.x, b.y - 1, b.z)), above = world.get(K(b.x, b.y + 1, b.z)), { name, props } = mc.parse(list[0][1]);
@@ -122,7 +130,7 @@ export function act(e, tl) {
     mark.visible = false;
     const a = mark.position, s = mc.vary(st.cur, mc.place(cb, ctx(h))[0][3]);
     if (tl === 'box' && (Math.abs(a.x-b.x)+1) * (Math.abs(a.y-b.y)+1) * (Math.abs(a.z-b.z)+1) > 200000) return toast(t('big'));
-    const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= 0 && world.has(K(x,y,z)) === st.rep).map(([x,y,z]) => [K(x,y,z), s]);
+    const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= 0 && (st.rep ? world.has(K(x,y,z)) : room(K(x,y,z)))).map(([x,y,z]) => [K(x,y,z), soak(K(x,y,z), s)]);
     if (list.length) { edit(list); used(st.cur); }
     return;
   }
