@@ -32,13 +32,13 @@ public final class MoveRecorder {
 	private JsonArray ticks;
 	private JsonObject pending, root;
 	// блоки вокруг: палитра состояний (с формами столкновений) и клетки; дополняются по ходу — куда пошёл, там и снимаются
-	private Map<BlockState, Integer> idx; private JsonArray pal; private Map<Long, int[]> cells;
+	// первое, что увидели в клетке, — в cells (так было с начала); потом изменилось (поставил/сломал во время записи) — в changes [тик, x, y, z, номер или -1]
+	private Map<BlockState, Integer> idx; private JsonArray pal; private Map<Long, int[]> cells; private Map<Long, Integer> seen; private JsonArray changes;
 	private void snap(Minecraft mc, int r, int y0, int y1) {
 		var lv = mc.level; var p = mc.player; int px = (int) Math.floor(p.getX()), py = (int) Math.floor(p.getY()), pz = (int) Math.floor(p.getZ());
 		for (int x = px - r; x <= px + r; x++) for (int y = py + y0; y <= py + y1; y++) for (int z = pz - r; z <= pz + r; z++) {
 			BlockPos bp = new BlockPos(x, y, z); BlockState s = lv.getBlockState(bp); long k = bp.asLong();
-			if (s.isAir()) { cells.remove(k); continue; }
-			Integer i = idx.get(s);
+			Integer i = s.isAir() ? Integer.valueOf(-1) : idx.get(s);
 			if (i == null) {
 				i = pal.size(); idx.put(s, i);
 				JsonObject e = new JsonObject();
@@ -47,7 +47,9 @@ public final class MoveRecorder {
 				for (AABB a : s.getCollisionShape(lv, bp).toAabbs()) { JsonArray b = new JsonArray(); b.add(a.minX); b.add(a.minY); b.add(a.minZ); b.add(a.maxX); b.add(a.maxY); b.add(a.maxZ); bx.add(b); }
 				e.add("boxes", bx); pal.add(e);
 			}
-			cells.put(k, new int[] { x - ox, y - oy, z - oz, i });
+			Integer was = seen.put(k, i);
+			if (was == null) { if (i >= 0) cells.put(k, new int[] { x - ox, y - oy, z - oz, i }); }
+			else if (!was.equals(i)) { JsonArray c = new JsonArray(); c.add(ticks == null ? 0 : ticks.size()); c.add(x - ox); c.add(y - oy); c.add(z - oz); c.add(i); changes.add(c); }
 		}
 	}
 
@@ -78,7 +80,7 @@ public final class MoveRecorder {
 		at.addProperty("sneak", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SNEAKING_SPEED));
 		at.addProperty("water", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.WATER_MOVEMENT_EFFICIENCY));
 		at.addProperty("fly", p.getAbilities().getFlyingSpeed()); at.addProperty("mayfly", p.getAbilities().mayfly);
-		pending.add("attr", at); pending.addProperty("using", p.isUsingItem()); // ест, лук, щит — шаг ×0.2
+		pending.add("attr", at); pending.addProperty("paused", mc.isPaused()); // пауза (меню в одиночной игре) — игрок стоит pending.addProperty("using", p.isUsingItem()); // ест, лук, щит — шаг ×0.2
 		pending.addProperty("food", p.getFoodData().getFoodLevel()); pending.addProperty("hurt", p.hurtTime); // голод (≤ 6 — бежать нельзя), урон (сервер сам меняет скорость)
 	}
 
@@ -103,7 +105,7 @@ public final class MoveRecorder {
 		root = new JsonObject(); ticks = new JsonArray();
 		root.addProperty("minecraft", net.minecraft.SharedConstants.getCurrentVersion().name());
 		JsonArray origin = new JsonArray(); origin.add(ox); origin.add(oy); origin.add(oz); root.add("origin", origin);
-		idx = new HashMap<>(); pal = new JsonArray(); cells = new HashMap<>();
+		idx = new HashMap<>(); pal = new JsonArray(); cells = new HashMap<>(); seen = new HashMap<>(); changes = new JsonArray();
 		snap(mc, 32, -6, 24);
 		rec = true; say(mc, "запись движения… (F8 — стоп)");
 	}
@@ -112,7 +114,7 @@ public final class MoveRecorder {
 		rec = false;
 		try {
 			JsonArray cs = new JsonArray(); for (int[] c : cells.values()) { JsonArray a = new JsonArray(); for (int v : c) a.add(v); cs.add(a); }
-			root.add("palette", pal); root.add("cells", cs);
+			root.add("palette", pal); root.add("cells", cs); root.add("changes", changes);
 			root.add("ticks", ticks);
 			Path dir = FabricLoader.getInstance().getGameDir().resolve("mf-gamedump"); Files.createDirectories(dir);
 			Path f = dir.resolve("moves-" + System.currentTimeMillis() + ".json");

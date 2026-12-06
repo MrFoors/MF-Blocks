@@ -8,6 +8,7 @@ import { Walker } from '../src/engine/physics.ts';
 export function replay(rec: any, log = true) {
   const pal = rec.palette, cells = new Map<string, number>();
   for (const [x, y, z, i] of rec.cells) cells.set(x + ',' + y + ',' + z, i);
+  const changes: number[][] = rec.changes ?? []; let ci = 0; // поставил/сломал во время записи — блок меняется с этого тика
   const boxesAt = (x: number, y: number, z: number) => { const i = cells.get(x + ',' + y + ',' + z); if (i == null) return null;
     return pal[i].boxes.map((b: number[]) => [x + b[0] - .5, y + b[1] - .5, z + b[2] - .5, x + b[3] - .5, y + b[4] - .5, z + b[5] - .5]); };
   const blockAt = (x: number, y: number, z: number) => { const i = cells.get(x + ',' + y + ',' + z); return i == null ? null : pal[i].state; };
@@ -19,6 +20,8 @@ export function replay(rec: any, log = true) {
   let max = 0, first = -1, bad = 0; const list: any[] = [];
   for (let i = 1; i < T.length; i++) {
     const t = T[i], k = t.in; w.yaw = t.yaw; w.pitch = t.pitch;
+    for (; ci < changes.length && changes[ci][0] <= i; ci++) { const [, x, y, z, b] = changes[ci]; if (b < 0) cells.delete(x + ',' + y + ',' + z); else cells.set(x + ',' + y + ',' + z, b); }
+    const pr = T[i - 1]; if (t.paused || (pr.pos.every((v: number, j: number) => v === t.pos[j]) && pr.vel.every((v: number, j: number) => v === t.vel[j]) && t.vel.some((v: number) => v !== 0))) continue; // пауза — игра стоит
     if (t.attr) { w.speedAttr = t.attr.speed / (T[i - 1].sprinting ? 1.3 : 1); /* в атрибуте игры уже +30% бега, у нас бег — отдельно */ w.sneakAttr = t.attr.sneak; if (t.attr.mayfly != null) w.mayfly = t.attr.mayfly; } // скорость и «крадучись» игрока — как в игре (зелья, проворство)
     w.tick({ fwd: +k.w - +k.s, side: +k.a - +k.d, jump: k.jump, sprint: (k.sprint || T[i - 1].sprinting) && !(t.food != null && t.food <= 6 && !T[i - 1].sprinting) /* голодный (≤ 6) — бег не начать */, sneak: k.sneak, down: k.sneak && w.flying, using: !!t.using });
     const [x, y, z] = P(t), hurt = t.hurt > 0 && !(T[i - 1].hurt > 0); // только что получил урон: скорость меняет сервер — не сравниваем, а берём из игры
