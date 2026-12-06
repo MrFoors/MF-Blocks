@@ -143,16 +143,22 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
 #walkX{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
-#stick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff30;pointer-events:none}
+/* раскладка прогулки на сенсорном экране — по устройству и повороту (разметка пользователя). j — прыжок, s — «красться» (r — от правого края,
+   b — от низа, s — размер); джойстик: st — размер, kn — ручка, sx/sy — центр «на месте» от левого края и от низа. Планшет — обе стороны от 600 px */
+#walkUI{--js:80px;--jr:61px;--jb:12px;--ss:44px;--sr:20px;--sb:82px;--st:120px;--kn:54px;--sx:107px;--sy:88px}
+@media (orientation:portrait){#walkUI{--jr:62px;--jb:78px;--sr:17px;--sb:150px;--sx:80px;--sy:145px}}
+@media (min-width:600px) and (min-height:600px){#walkUI{--js:96px;--jr:80px;--jb:24px;--ss:52px;--sr:28px;--sb:110px;--st:150px;--kn:66px;--sx:140px;--sy:120px}}
+@media (min-width:600px) and (min-height:600px) and (orientation:portrait){#walkUI{--jr:72px;--jb:110px;--sr:24px;--sb:200px;--sx:120px;--sy:180px}}
+#stick{position:absolute;width:var(--st);height:var(--st);margin:calc(var(--st) / -2) 0 0 calc(var(--st) / -2);border-radius:50%;background:#ffffff14;border:2px solid #ffffff30;pointer-events:none}
 #stick.home{opacity:.55} /* не трогаешь — джойстик ждёт на своём месте слева внизу */
-#knob{position:absolute;left:33px;top:33px;width:54px;height:54px;border-radius:50%;background:#ffffffb0;transition:background .15s}#knob.run{background:var(--acc)}
-#jumpB{position:absolute;right:calc(max(61px,env(safe-area-inset-right) + 41px));bottom:calc(12px + env(safe-area-inset-bottom));width:80px;height:80px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff30}
+#knob{position:absolute;left:calc(50% - var(--kn) / 2);top:calc(50% - var(--kn) / 2);width:var(--kn);height:var(--kn);border-radius:50%;background:#ffffffb0;transition:background .15s}#knob.run{background:var(--acc)}
+#jumpB{position:absolute;right:calc(max(var(--jr),env(safe-area-inset-right) + var(--jr) - 20px));bottom:calc(var(--jb) + env(safe-area-inset-bottom));width:var(--js);height:var(--js);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff30}
 #jumpB svg{width:34px;height:34px}#jumpB.on{background:var(--acc);color:#10140e}
 /* в полёте прыжок — вверх (обводка), «красться» — вниз */
 body.flying #jumpB{border-color:var(--acc)}
 #walkHelp{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
 /* прыжок — в правом нижнем углу; красться (телефон): маленькая, выше и правее прыжка, у края (по наброску); нажал — присел, ещё раз — встал; в полёте — держишь — вниз */
-#sneakB{position:absolute;right:calc(max(20px,env(safe-area-inset-right)));bottom:calc(82px + env(safe-area-inset-bottom));width:44px;height:44px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
+#sneakB{position:absolute;right:max(var(--sr),env(safe-area-inset-right));bottom:calc(var(--sb) + env(safe-area-inset-bottom));width:var(--ss);height:var(--ss);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
 #sneakB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#sneakB.on{background:var(--acc);color:#10140e;border-color:var(--acc)}
 @media (min-width:900px) and (pointer:fine){#jumpB,#sneakB{display:none}}
 /* окошко «Ссылка / Файлы» — растекается из кнопки «Картинка» (форму считает JS) */

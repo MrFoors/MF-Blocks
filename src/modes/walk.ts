@@ -48,11 +48,11 @@ let ourFull = false; // полный экран включила прогулк�
 // Ctrl в прогулке — быстрый полёт; Ctrl+W браузер даёт перехватить только во весь экран — иначе (не дал полный экран) он спросит «Покинуть сайт?»
 addEventListener('beforeunload', e => { if (walker) { e.preventDefault(); e.returnValue = ''; } });
 let sneakOn = false, sneakHeld = false; // кнопка «красться» (телефон): включена (на земле) / держишь (в полёте — вниз)
-// джойстик на месте (телефон): слева внизу, центр — 107 px от левого края и 88 px от низа; на ПК с мышью его нет
+// джойстик на месте (сенсорный экран): слева внизу, центр — --sx / --sy из раскладки (style.css: телефон/планшет, поворот); на ПК с мышью его нет
 function stickHome() {
   const s = $('stick'), touch = !matchMedia('(min-width:900px) and (pointer:fine)').matches;
   s.hidden = !touch; s.classList.add('home'); $('knob').style.transform = '';
-  s.style.left = 'calc(107px + env(safe-area-inset-left))'; s.style.top = 'calc(100% - 88px - env(safe-area-inset-bottom))';
+  s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
 export function exitWalk() {
   if (!walker) return; walker = null; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
@@ -168,7 +168,7 @@ wui.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара
   if (stick.id < 0 && e.clientX < innerWidth * .6 && e.clientY > innerHeight - foot - 170) { // полоса над хотбаром слева — джойстик там, где коснулся
-    const hb = document.querySelector('footer')!.getBoundingClientRect(), y = e.clientX + 64 < hb.left ? Math.min(e.clientY, innerHeight - 64) : Math.min(e.clientY, innerHeight - foot - 64); // круг не залезает на хотбар (левее него — можно ниже)
+    const hb = document.querySelector('footer')!.getBoundingClientRect(), r = $('stick').offsetWidth / 2 + 4, y = e.clientX + r < hb.left ? Math.min(e.clientY, innerHeight - r) : Math.min(e.clientY, innerHeight - foot - r); // круг не залезает на хотбар (левее него — можно ниже)
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y, dx: 0, dy: 0 });
     const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = y + 'px'; s.hidden = false; s.classList.remove('home'); $('knob').style.transform = '';
   } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
@@ -177,7 +177,7 @@ wui.addEventListener('pointerdown', e => {
 });
 wui.addEventListener('pointermove', e => {
   if (e.pointerId === stick.id) {
-    const R = 52; let dx = (e.clientX - stick.x) / R, dy = (e.clientY - stick.y) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    const R = $('stick').offsetWidth * .43 || 52; let dx = (e.clientX - stick.x) / R, dy = (e.clientY - stick.y) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     stick.dx = dx; stick.dy = dy; $('knob').style.transform = `translate(${dx * R}px,${dy * R}px)`; stickFwd();
   } else if (looks.has(e.pointerId)) { const tp = taps.get(e.pointerId); if (tp && !tp.done && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) { clearTimeout(tp.t); taps.delete(e.pointerId); } const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
 });
