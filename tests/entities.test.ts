@@ -1,6 +1,6 @@
 // Проверка: npm test — сущности: рамки и картины (клетки, опора, подбор картины, NBT для .schem)
-import { cells, supports, survives, fitPainting, toNBT, fromNBT, anchor, type Ent, type Variant } from '../src/engine/entities.ts';
-import { writeNBT, readNBT, buildSchem, parseSchem } from '../src/engine/nbt.ts';
+import { cells, supports, survives, fitPainting, toNBT, fromNBT, anchor, type Ent, type Variant } from '../src/core/world/entities.ts';
+import { writeNBT, readNBT, buildSchem, parseSchem } from '../src/formats/nbt.ts';
 
 const fail = (...m) => { console.error('FAIL', ...m); process.exit(1); };
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(what, JSON.stringify(a), '≠', JSON.stringify(b)); };

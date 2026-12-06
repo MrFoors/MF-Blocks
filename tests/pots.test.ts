@@ -1,9 +1,9 @@
 // Горшки (код игры 26.3: FlowerPotBlock, DecoratedPotBlock) и содержимое расписного горшка в экспорте. Проверка: npm test
 import assert from 'node:assert';
-import * as mc from '../src/engine/mc.ts';
-import { flowerPotUse, potInsert, pottedOf } from '../src/engine/pots.ts';
-import { exportAs } from '../src/engine/export.ts';
-import { readNBT } from '../src/engine/nbt.ts';
+import * as mc from '../src/core/assets/mc.ts';
+import { flowerPotUse, potInsert, pottedOf } from '../src/core/world/pots.ts';
+import { exportAs } from '../src/formats/export.ts';
+import { readNBT } from '../src/formats/nbt.ts';
 
 for (const n of ['flower_pot', 'potted_poppy', 'potted_oak_sapling', 'potted_azalea_bush', 'potted_bamboo', 'poppy', 'oak_sapling', 'azalea', 'bamboo', 'stone'])
   (mc.BLOCKS as any)[n] = { props: {}, def: {} };

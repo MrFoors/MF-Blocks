@@ -1,5 +1,5 @@
-# Порядок вкладок творческого из выгрузки MF-GameDump → src/engine/tabs.ts
-# python3 tools/tabs.py mf-gamedump/tabs.json > src/engine/tabs.ts   (или старый mf-tabdump.json — формат тот же)
+# Порядок вкладок творческого из выгрузки MF-GameDump → src/core/assets/tabs.ts
+# python3 tools/tabs.py mf-gamedump/tabs.json > src/core/assets/tabs.ts   (или старый mf-tabdump.json — формат тот же)
 # Новая выгрузка (stacks) — с содержимым предметов: каждое зелье, стрела с эффектом, зачарованная книга, свет 0…15 — отдельно,
 # имя предмета-варианта «potion#swiftness», «enchanted_book#sharpness.5», «light#15»; названия (на языке игры), цвета зелий
 # и компоненты (для рамок и экспорта схем) — VNAME, VCOLOR, VCOMP; точки особых моделей в слоте — public/gui.json

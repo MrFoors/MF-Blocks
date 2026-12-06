@@ -1,9 +1,9 @@
 // Проверка: npm test — чанки мира Minecraft: 1.18+ (block_states), 1.13–1.15 (сплошной поток бит), до 1.13 (номера блоков), файл региона
 import assert from 'node:assert';
 import { deflateSync } from 'node:zlib';
-import { writeNBT, readNBT } from '../src/engine/nbt.ts';
-import { readChunk, chunkInto } from '../src/engine/anvil.ts';
-import { World } from '../src/engine/world.ts';
+import { writeNBT, readNBT } from '../src/formats/nbt.ts';
+import { readChunk, chunkInto } from '../src/formats/anvil.ts';
+import { World } from '../src/core/world/world.ts';
 
 const pack = (vals: number[], bits: number, span: boolean) => { // как пишет игра
   const per = Math.floor(64 / bits), out: bigint[] = [];
@@ -36,26 +36,26 @@ const i = 4 * (1 + 0 * 32); region[i + 2] = 2; region[i + 3] = 1; new DataView(r
 assert.strictEqual(readChunk(region, 1, 0).xPos, 1); assert.strictEqual(readChunk(region, 0, 0), null);
 console.log('anvil ok');
 // вся папка мира: берём только World/region, а не Нижний мир (DIM-1) и не entities/ с теми же именами; level.dat — корневой
-{ const { openWorld } = await import('../src/engine/anvil.ts');
+{ const { openWorld } = await import('../src/formats/anvil.ts');
   const f = (path: string, body: string) => { const x = new File([body], path.split('/').pop()); Object.defineProperty(x, 'webkitRelativePath', { value: path }); return x; };
   const src = await openWorld([f('World/DIM-1/region/r.0.0.mca', 'nether'), f('World/entities/r.0.0.mca', 'mobs'), f('World/region/r.0.0.mca', 'overworld'), f('World/region/r.-1.2.mca', 'b'), f('World/datapacks/p/level.dat', 'no'), f('World/level.dat', 'yes'), f('World/playerdata/x.dat', '')]);
   assert.deepStrictEqual([...src.regions.keys()].sort(), ['-1,2', '0,0']);
   assert.strictEqual(new TextDecoder().decode(await src.regions.get('0,0')()), 'overworld');
   assert.strictEqual(new TextDecoder().decode(await src.level()), 'yes'); }
 // 26.1+: обычный мир — в dimensions/minecraft/overworld, Нижний мир — в dimensions/minecraft/the_nether
-{ const { openWorld } = await import('../src/engine/anvil.ts');
+{ const { openWorld } = await import('../src/formats/anvil.ts');
   const f = (path: string, body: string) => { const x = new File([body], path.split('/').pop()); Object.defineProperty(x, 'webkitRelativePath', { value: path }); return x; };
   const src = await openWorld([f('W/dimensions/minecraft/the_nether/region/r.0.0.mca', 'nether'), f('W/dimensions/minecraft/overworld/region/r.0.0.mca', 'overworld'), f('W/dimensions/minecraft/overworld/entities/r.0.0.mca', 'mobs'), f('W/level.dat', 'yes')]);
   assert.deepStrictEqual([...src.regions.keys()], ['0,0']); assert.strictEqual(new TextDecoder().decode(await src.regions.get('0,0')()), 'overworld'); }
 // папка с несколькими мирами (saves в Prism): берём мир с самым верхним level.dat, другие не подмешиваем
-{ const { openWorld } = await import('../src/engine/anvil.ts');
+{ const { openWorld } = await import('../src/formats/anvil.ts');
   const f = (path: string, body: string) => { const x = new File([body], path.split('/').pop()); Object.defineProperty(x, 'webkitRelativePath', { value: path }); return x; };
   const src = await openWorld([f('saves/B/region/r.5.5.mca', 'b'), f('saves/A/level.dat', 'a'), f('saves/A/region/r.0.0.mca', 'a'), f('saves/B/level.dat', 'b')]);
   assert.deepStrictEqual([...src.regions.keys()], ['0,0']); }
 console.log('folder ok');
 
 // в поток File уходит без webkitRelativePath (структурное клонирование) — пути передаются отдельно
-{ const { openWorld, pathsOf } = await import('../src/engine/anvil.ts');
+{ const { openWorld, pathsOf } = await import('../src/formats/anvil.ts');
   const f = (path: string, body: string) => { const x = new File([body], path.split('/').pop()); Object.defineProperty(x, 'webkitRelativePath', { value: path }); return x; };
   const files = [f('W/DIM-1/region/r.0.0.mca', 'nether'), f('W/region/r.0.0.mca', 'overworld'), f('W/entities/r.0.0.mca', 'mobs'), f('W/level.dat', 'x')];
   const cloned = structuredClone(files);

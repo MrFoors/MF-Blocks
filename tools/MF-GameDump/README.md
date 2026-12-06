@@ -19,4 +19,4 @@
 - `npx tsx tools/replay-debug.ts moves-….json тик` — тики вокруг и блоки под ногами/над головой;
 - записи в `tests/moves/*.json.gz` — постоянные тесты (`npm test`); сколько тиков каждая расходится — `tests/moves/baseline.json` (меньше стало — `UPDATE_BASELINE=1 node --experimental-strip-types tests/replay.test.ts`).
 
-Вкладки → MF-Blocks: `python3 tools/tabs.py mf-gamedump/tabs.json > src/engine/tabs.ts`.
+Вкладки → MF-Blocks: `python3 tools/tabs.py mf-gamedump/tabs.json > src/core/assets/tabs.ts`.

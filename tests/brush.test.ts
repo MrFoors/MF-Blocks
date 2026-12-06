@@ -1,5 +1,5 @@
 // Проверка: npm test — формы, смесь, рельеф (поднять/опустить/сгладить/выровнять), пути
-import { PRESETS, fixBrush, shapeCells, pick, terrainStamp, surface, path, disk, riverDepth, offset, type W } from '../src/engine/brush.ts';
+import { PRESETS, fixBrush, shapeCells, pick, terrainStamp, surface, path, disk, riverDepth, offset, type W } from '../src/editor/brush.ts';
 
 const fail = (...m) => { console.error('FAIL', ...m); process.exit(1); };
 const P = (id: string) => ({ ...PRESETS.find(p => p.id === id)! });

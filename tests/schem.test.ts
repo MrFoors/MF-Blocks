@@ -1,6 +1,6 @@
 // Проверка: npm test — запись/чтение .schem
 import assert from 'node:assert';
-import { buildSchem, readNBT, parseSchem } from '../src/engine/nbt.ts';
+import { buildSchem, readNBT, parseSchem } from '../src/formats/nbt.ts';
 
 const src: [number, number, number, string][] = [[0, 0, 0, 'minecraft:stone'], [5, 3, -2, 'minecraft:oak_stairs[facing=east]'], [200, 1, 7, 'minecraft:glass']];
 const u = buildSchem(src);

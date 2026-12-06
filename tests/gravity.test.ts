@@ -1,5 +1,5 @@
 // Проверка: npm test — сыпучие блоки (песок, гравий, сухой бетон…) как в Minecraft
-import { settle, falls, free } from '../src/engine/gravity.ts';
+import { settle, falls, free } from '../src/core/world/gravity.ts';
 
 const fail = (...m) => { console.error('FAIL', ...m); process.exit(1); };
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(what, JSON.stringify(a), '≠', JSON.stringify(b)); };

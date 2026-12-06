@@ -1,0 +1,61 @@
+import './ui/projects.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import * as mc from '../core/assets/mc.ts';
+import { st, store } from './state.ts';
+import { $, t, version } from './text.ts';
+import { world } from '../editor/edit.ts';
+import { pending, rebuild, setBudget, warmUp } from '../render/chunks.ts';
+import { loadCam, loadWorld } from './save.ts';
+import { icon, iconKey, loadIcons, ready, saveIcons } from '../render/icons.ts';
+import { G, makeDark, sizeHud } from './ui/hotbar.ts';
+import { oriStartup } from './ui/orientation.ts';
+import { toast } from '../editor/tools.ts';
+
+// ─── СТАРТ ───────────────────────────────────────────────────────────────
+// не Chromium (Firefox, Safari…) — внизу предупреждение: проверяем и отлаживаем под Chrome; ✕ — больше не показывать
+const chromium = (navigator as any).userAgentData?.brands?.some(b => /Chromium/.test(b.brand)) || (/Chrome\/\d/.test(navigator.userAgent) && !/Firefox|FxiOS|CriOS/.test(navigator.userAgent));
+if (!chromium && !store.get('mfb-browser-ok')) { const b = $('browser'); b.querySelector('span').textContent = t('browser'); b.hidden = false; b.querySelector('button').onclick = () => { b.hidden = true; store.set('mfb-browser-ok', '1'); }; }
+addEventListener('error', e => mc.noteErr(e.error || e.message)); addEventListener('unhandledrejection', e => mc.noteErr(e.reason));
+export async function start() {
+  $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; ($('prog').firstChild as HTMLElement).style.width = '0';
+  // зависло — показываем, на каком шаге, и кнопку «Повторить» (а не вечную загрузку)
+  let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + '] ' + mc.diagText(); $('retry').hidden = false; }, 60000);
+  try { await mc.load(version, st.lang); }
+  catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
+  stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); } loadCam();
+  stage = 'icons';
+  st.hotbar = st.hotbar.map(n => n && (mc.BLOCKS[mc.baseOf(n)] || mc.PALETTE.includes(mc.baseOf(n))) ? n : ''); // и рамки, картины st.cur = st.hotbar[st.slot];
+  // обычно ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса —
+  // остальные ~1000 иконок уже лежат в хранилище. Новый ресурспак / версия / отрисовка иконок — рисуем ВСЕ сразу здесь,
+  // с полосой: потом инвентарь открывается готовым, а не пустыми клетками
+  // готовые наборы иконок (ваниль, каждый набор паков…) — список: вернулся к прежнему набору — иконки уже в хранилище, полной перерисовки нет
+  const ikey = iconKey(''), done0: string[] = (() => { try { const v = JSON.parse(store.get('mfb-icons')); return Array.isArray(v) ? v : []; } catch { return []; } })(), full = !done0.includes(ikey);
+  const all = [...new Set([...st.hotbar.filter(Boolean), ...mc.TABS.map(tb => tb.icon), ...mc.PALETTE])]; // все иконки — до входа: из кэша это быстро, а инвентарь потом открывается сразу целиком
+  let done = 0;
+  const step = () => { $('loadT').textContent = `${t('icons')} ${done} / ${all.length}`; ($('prog').firstChild as HTMLElement).style.width = done / all.length * 100 + '%'; };
+  step();
+  await makeDark();
+  for (const g of ['sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', 'sprites/icon/search', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`)), ...[1,2,3,4,5,6].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_bottom_${k}${i}`))]) { new Image().src = G(g); new Image().src = mc.texUrl('gui/' + g); } // обе темы — переключение мгновенное
+  stage = 'models'; await Promise.all(world.states().map(s => mc.template(s).catch(mc.noteErr)));
+  stage = 'icons';
+  clearTimeout(dog); // все иконки — дольше минуты на слабом телефоне, а полоса и так видна (зависшая иконка пропускается через 15 с)
+  await loadIcons(); const had = ready.size; done = all.filter(n => ready.has(n)).length; step();
+  const left = all.filter(n => !ready.has(n));
+  for (let i = 0; i < left.length; i += 32) { await Promise.all(left.slice(i, i + 32).map(n => icon(n).then(() => { done++; }))); step(); }
+  if (ready.size > had) saveIcons(); // появились новые (первый запуск, новый пак) — обновляем общую запись
+  if (full) store.set('mfb-icons', JSON.stringify([ikey, ...done0].slice(0, 8)));
+  // всё, что раньше догружалось после входа (рывки при полёте), — здесь, на экране загрузки:
+  // модели блоков хотбара и тех, что меняют вид от соседей (заборы, стены, панели, провод…), и весь мир в пределах дальности
+  stage = 'warm'; $('loadT').textContent = t('icons') + '…';
+  const conn = [...new Set(world.states().map(s => mc.parse(s).name))].filter(n => mc.CONNECTS.test(n));
+  // не дольше 20 с: что не успело — догрузится при постройке (раньше здесь можно было зависнуть навсегда)
+  await mc.timed(Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(mc.blockOf(n) || n))), 20000, () => mc.noteErr('warm'));
+  await mc.timed(warmUp(), 20000, () => mc.noteErr('warm-up')); // вода, лава, огонь и программы шейдеров — без рывка при первой воде
+  stage = 'world'; clearTimeout(dog); setBudget(60); rebuild();
+  const total = Math.max(1, pending.size);
+  await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - pending.size} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - pending.size / total) * 100 + '%'; pending.size ? requestAnimationFrame(chk) : r(); }; chk(); });
+  setBudget(8);
+  clearTimeout(dog); $('load').hidden = true;
+  if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
+  oriStartup(); // загрузка прошла вертикально — теперь кладём экран
+  sizeHud();
+}

@@ -1,7 +1,7 @@
 // Редстоун (код игры 26.3). Проверка: npm test
 import assert from 'node:assert';
-import { Redstone } from '../src/engine/redstone.ts';
-import { parse, str } from '../src/engine/mc.ts';
+import { Redstone } from '../src/core/world/redstone.ts';
+import { parse, str } from '../src/core/assets/mc.ts';
 
 function make(blocks: Record<string, string>) {
   const w = new Map(Object.entries(blocks));

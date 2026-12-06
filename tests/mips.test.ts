@@ -1,5 +1,5 @@
 // Проверка: npm test
-import { cutoutMips, type Mip } from '../src/engine/mips.ts';
+import { cutoutMips, type Mip } from '../src/core/assets/mips.ts';
 
 const w = 16, d = new Uint8Array(w * w * 4); // разбросанные травинки, ~30% закрыто
 for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) if ((x * 7 + y * 3 + (x * y) % 5) % 10 < 3) d.set([60, 160, 40, 255], (y * w + x) * 4);

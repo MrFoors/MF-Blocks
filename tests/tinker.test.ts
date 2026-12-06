@@ -1,5 +1,5 @@
 // Проверка: npm test — «Подгонка» (как Tinker в Axiom)
-import { tinker, family, mask, fromMask, type Blocks } from '../src/engine/tinker.ts';
+import { tinker, family, mask, fromMask, type Blocks } from '../src/editor/tinker.ts';
 
 const fail = (...m) => { console.error('FAIL', ...m); process.exit(1); };
 const eq = (a, b, what) => { if (a !== b) fail(what, a, '≠', b); };
