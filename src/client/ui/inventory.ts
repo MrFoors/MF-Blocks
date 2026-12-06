@@ -3,8 +3,9 @@ import * as mc from '../../core/assets/mc.ts';
 import { st, store } from '../state.ts';
 import { $ } from '../text.ts';
 import { saveBar } from '../../editor/edit.ts';
-import { icon, ready } from '../../render/icons.ts';
-import { esc, menu, ui } from '../../editor/tools.ts';
+import { setIcon } from '../../render/icons.ts';
+export { setIcon };
+import { menu, ui } from '../../editor/tools.ts';
 import { G } from './hotbar.ts';
 import { gfx } from '../../render/scene.ts';
 
@@ -44,36 +45,58 @@ export function layoutInv() {
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2);
 }
-export function closeInv() { hideTip(); inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
+export function closeInv() { hover = null; hideTip(); inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
 export let renderTok = 0;
-export async function renderInv() { // собираем окно в стороне, ждём картинки и только потом показываем — без мигания
+// окно собирается один раз (и заново — при смене темы, языка, ресурспака): в стороне, ждём все картинки, включая картинки
+// выбранных вкладок и оба фона, и только потом показываем — без мигания. Дальше смена вкладки и открытие — в том же кадре,
+// как в игре: меняются только картинки вкладок, фон и предметы (раньше окно пересобиралось и ждало картинки — до 0,1 с)
+let built = '';
+const tabSprite = (i: number, sel: boolean) => G(`sprites/container/creative_inventory/tab_${bottom(i) ? 'bottom' : 'top'}_${sel ? '' : 'un'}selected_${tabNo(i)}`);
+const bgOf = (search: boolean) => G('container/creative_inventory/tab_' + (search ? 'item_search' : 'items'));
+const tabTitle = (i: number) => i === SEARCH ? mc.NAMES['itemGroup.search'] || 'Search' : mc.NAMES['itemGroup.' + mc.TABS[i].key] || mc.TABS[i].id;
+const searchIcon = () => `<img class="i px" style="left:7px;top:11px;width:12px;height:12px" src="${G('sprites/icon/search')}" alt="">`;
+export async function renderInv() {
+  const key = st.dark + '|' + tabTitle(SEARCH) + '|' + mc.packId;
+  if (built === key && box.querySelector('#gin')) { applyTab(); list = invList(); pos = clampPos(pos); return fillInv(); }
   const my = ++renderTok;
-  const tabs = [...mc.TABS.map(tb => ({ title: mc.NAMES['itemGroup.' + tb.key] || tb.id, icon: tb.icon })), { title: mc.NAMES['itemGroup.search'] || 'Search', icon: null }];
-  const tabHtml = (tb, i) => `<div class="tab${bottom(i) ? ' bot' : ''}" data-tab="${i}" style="left:${tabX(i)}px;top:${bottom(i) ? 132 : -28}px"><img class="t px" src="${G(`sprites/container/creative_inventory/tab_${bottom(i) ? 'bottom' : 'top'}_${i === invTab ? '' : 'un'}selected_${tabNo(i)}`)}" alt="">` +
-    (tb.icon ? `<img class="i" data-icon="${tb.icon}" alt="">` : `<img class="i px" style="left:7px;top:11px;width:12px;height:12px" src="${G('sprites/icon/search')}" alt="">`) + '</div>';
-  const search = invTab === SEARCH, q = $<HTMLInputElement>('q')?.value || '';
-  const bg = G('container/creative_inventory/tab_' + (search ? 'item_search' : 'items'));
+  // невыбранные вкладки — под фоном окна, выбранная (#tabSel) — над ним, как в игре
+  const tabHtml = (i: number) => `<div class="tab${bottom(i) ? ' bot' : ''}" data-tab="${i}" style="left:${tabX(i)}px;top:${bottom(i) ? 132 : -28}px"><img class="t px" src="${tabSprite(i, false)}" alt="">` +
+    (i < SEARCH ? `<img class="i" data-icon="${mc.TABS[i].icon}" alt="">` : searchIcon()) + '</div>';
   const tpl = document.createElement('div');
-  tpl.innerHTML = tabs.map((tb, i) => i === invTab ? '' : tabHtml(tb, i)).join('') +
-    `<div class="bgw"><img class="px" src="${bg}" alt=""></div>` + tabHtml(tabs[invTab], invTab) +
-    (search ? `<input id="q" autocomplete="off" spellcheck="false" value="${esc(q)}">` : `<div id="invTitle">${esc(tabs[invTab].title)}</div>`) +
+  tpl.innerHTML = Array.from({ length: SEARCH + 1 }, (_, i) => tabHtml(i)).join('') +
+    `<div class="bgw"><img class="px" alt=""></div><div class="tab" id="tabSel"><img class="t px" alt=""><img class="i" alt=""></div>` +
+    `<input id="q" autocomplete="off" spellcheck="false" hidden><div id="invTitle"></div>` +
     // 6 рядов ячеек (5 видно + 1 при прокрутке); рамка ячейки вырезана из той же текстуры окна — едет вместе с блоком
-    `<div id="gclip"><div id="gin" style="--slot:url('${bg}')">` +
+    `<div id="gclip"><div id="gin">` +
     Array.from({ length: 54 }, (_, i) => `<div class="sl" data-g="${i}" style="left:${i % 9 * 18}px;top:${(i / 9 | 0) * 18}px"><img alt=""></div>`).join('') + '</div></div>' +
     Array.from({ length: 9 }, (_, i) => `<div class="sl" data-h="${i}" style="left:${9 + i * 18}px;top:112px"><img alt=""></div>`).join('') +
     `<img id="scroller" class="px" alt="">`;
   for (const im of tpl.querySelectorAll<HTMLImageElement>('[data-icon]')) setIcon(im, im.dataset.icon);
-  list = invList(); pos = clampPos(pos); fillInv(tpl);
-  await Promise.all([...tpl.querySelectorAll('img')].map(im => im.getAttribute('src') ? im.decode().catch(() => {}) : null));
-  if (my !== renderTok) return; // пока ждали — уже переключили вкладку
-  box.replaceChildren(...tpl.childNodes);
-  if (search) { const qi = $<HTMLInputElement>('q'); qi.oninput = () => { stopScroll(); pos = 0; list = invList(); fillInv(); };
-    qi.onkeydown = e => { if (e.key === 'Enter') qi.blur(); }; } // Enter («→» на клавиатуре) — готово: курсор убираем
+  const q = $<HTMLInputElement>('q'); if (q) tpl.querySelector<HTMLInputElement>('#q').value = q.value; // текст поиска — как был
+  applyTab(tpl); list = invList(); pos = clampPos(pos); fillInv(tpl);
+  const pre = [...Array.from({ length: SEARCH + 1 }, (_, i) => tabSprite(i, true)), bgOf(true), bgOf(false), G('sprites/icon/search'),
+    G('sprites/container/creative_inventory/scroller'), G('sprites/container/creative_inventory/scroller_disabled')].map(u => { const im = new Image(); im.src = u; return im; });
+  await Promise.all([...tpl.querySelectorAll('img'), ...pre].map(im => im.getAttribute('src') ? im.decode().catch(() => {}) : null));
+  if (my !== renderTok) return; // пока ждали — уже собрали заново
+  box.replaceChildren(...tpl.childNodes); built = key;
+  const qi = $<HTMLInputElement>('q'); qi.oninput = () => { stopScroll(); pos = 0; list = invList(); fillInv(); };
+  qi.onkeydown = e => { if (e.key === 'Enter') qi.blur(); }; // Enter («→» на клавиатуре) — готово: курсор убираем
 }
-export function setIcon(im, n) { // готовая иконка — сразу, иначе слот пуст, пока грузится (раньше висела старая)
-  n = n || ''; if (im.dataset.n === n && (!n || im.getAttribute('src'))) return; // уже стоит — не трогаем (прокрутка 60 раз в секунду)
-  im.dataset.n = n; if (!n) return im.removeAttribute('src');
-  if (ready.has(n)) im.src = ready.get(n); else { im.removeAttribute('src'); icon(n).then(u => { if (im.dataset.n === n) im.src = u; }); }
+/** вкладка invTab: выбранная — поверх фона, остальные — под ним; фон и заголовок — её */
+function applyTab(root: ParentNode = box) {
+  const search = invTab === SEARCH, r = (sel: string) => root.querySelector<HTMLElement>(sel);
+  for (const el of root.querySelectorAll<HTMLElement>('.tab[data-tab]')) el.hidden = +el.dataset.tab === invTab;
+  const ts = r('#tabSel'), [t, ic] = ts.children as unknown as HTMLImageElement[];
+  ts.className = 'tab' + (bottom(invTab) ? ' bot' : ''); ts.dataset.tab = String(invTab);
+  ts.style.left = tabX(invTab) + 'px'; ts.style.top = (bottom(invTab) ? 132 : -28) + 'px';
+  const ts2 = tabSprite(invTab, true); if (t.getAttribute('src') !== ts2) t.src = ts2;
+  if (search) { if (!ic.classList.contains('px')) ic.outerHTML = searchIcon(); }
+  else { if (ic.classList.contains('px')) { const n = document.createElement('img'); n.className = 'i'; n.alt = ''; ic.replaceWith(n); } setIcon(ts.children[1], mc.TABS[invTab].icon); }
+  const bg = r('.bgw img') as HTMLImageElement, b = bgOf(search); if (bg.getAttribute('src') !== b) bg.src = b;
+  r('#gin').style.setProperty('--slot', `url('${b}')`);
+  const q = r('#q') as HTMLInputElement, ti = r('#invTitle');
+  q.hidden = !search; ti.hidden = search; ti.textContent = tabTitle(invTab);
+  if (!search && document.activeElement === q) q.blur();
 }
 export function fillInv(root: HTMLElement = box) {
   const gin = root.querySelector<HTMLElement>('#gin'); if (!gin) return;
@@ -137,7 +160,8 @@ function mouseUp(e: PointerEvent, G0: any) {
 }
 inv.addEventListener('pointermove', e => {
   if (carried && (!g?.mode || g.mode === 'mouse')) showDrag(carried, e.clientX, e.clientY);
-  if (!g && e.pointerType === 'mouse') { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-g],[data-h]'); el ? showTip(el, e.clientX, e.clientY - 8) : hideTip(); } // мышь — наведение
+  if (e.pointerType === 'mouse') hover = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-g],[data-h]') || null;
+  if (!g && e.pointerType === 'mouse') hover ? showTip(hover, e.clientX, e.clientY - 8) : hideTip(); // мышь — наведение
   if (!g || g.out) return;
   g.lx = e.clientX; g.ly = e.clientY;
   const dy = e.clientY - g.y;
@@ -166,7 +190,8 @@ inv.addEventListener('pointerup', e => {
   if (G0.mode === 'mouse') return mouseUp(e, G0);
   if (G0.mode) return;
   const t = G0.t;
-  if (t?.dataset.tab != null) { if (+t.dataset.tab === invTab) return; invTab = +t.dataset.tab; store.set('mfb-tab', invTab); stopScroll(); pos = 0; return renderInv(); }
+  if (t?.dataset.tab != null) { if (+t.dataset.tab === invTab) return; invTab = +t.dataset.tab; store.set('mfb-tab', invTab); stopScroll(); pos = 0; renderInv(); // уже собрано — в этом же кадре
+    if (invTab === SEARCH && e.pointerType === 'mouse') $<HTMLInputElement>('q')?.focus(); return; } // на ПК, как в игре: сразу печатать в поиск (на телефоне клавиатура не выскакивает сама)
   if (e.shiftKey && !carried && (t?.dataset.g != null || t?.dataset.h != null)) { // Shift + клик, как в игре: из хотбара — убрать; из вкладки — в свободный слот хотбара (нет свободного — в руку, как обычно)
     if (t.dataset.h != null) { st.hotbar[+t.dataset.h] = ''; saveBar(); return fillInv(); }
     const n = itemOf(t), i = st.hotbar.findIndex(x => !x);
@@ -178,3 +203,14 @@ inv.addEventListener('pointerup', e => {
 });
 inv.addEventListener('wheel', e => { goal = clampPos(Math.round(goal ?? pos) + Math.sign(e.deltaY)); vel = 0; scrollAnim(); }, { passive: true });
 $('more').onclick = openInv;
+// клавиши 1–9 при открытом инвентаре — как в игре: предмет под курсором в этот слот хотбара (над хотбаром — поменять слоты местами).
+// Раньше цифры при открытом инвентаре переключали инструменты редактора
+let hover: HTMLElement | null = null;
+addEventListener('keydown', e => {
+  if (inv.hidden || !/^Digit[1-9]$/.test(e.code) || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const i = +e.code[5] - 1; if (!hover) return;
+  if (hover.dataset.h != null) { const h = +hover.dataset.h; [st.hotbar[i], st.hotbar[h]] = [st.hotbar[h], st.hotbar[i]]; }
+  else { const n = itemOf(hover); if (!n) return; st.hotbar[i] = n; }
+  saveBar(); fillInv();
+}, { capture: true });
