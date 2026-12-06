@@ -40,7 +40,22 @@ export class Walker {
   constructor(boxesAt: (x: number, y: number, z: number) => Box[] | null, blockAt: (x: number, y: number, z: number) => string | null = () => null) { this.boxesAt = boxesAt; this.blockAt = blockAt; }
   height() { return this.sneaking && !this.flying ? H_SNEAK : H; }
   private nameAt(x: number, y: number, z: number) { const s = this.blockAt(x, y, z); return s ? s.replace(/^minecraft:/, '').replace(/\[.*$/, '') : ''; }
-  private below() { return this.nameAt(Math.round(this.x), Math.floor(this.y - 1e-4), Math.round(this.z)); } // блок под ногами (центр блока — целые координаты)
+  // блок под ногами (центр блока — целые координаты). Как в игре: если стоишь на краю, это блок, на который реально опираешься (mainSupportingBlockPos), —
+  // по нему скольжение льда и т.п., даже если под центром игрока пусто
+  support: [number, number] | null = null;
+  private below() { const [x, z] = this.support ?? [Math.round(this.x), Math.round(this.z)]; return this.nameAt(x, Math.floor(this.y - 1e-6), z); }
+  // Entity.checkSupportingBlock: блоки, чьи формы задевает тонкий слой под ногами; из них — ближайший центром к игроку; не нашёлся — то же на прошлом месте
+  private findSupport(dx: number, dz: number): [number, number] | null {
+    const find = (ox: number, oz: number) => {
+      const a = this.aabb(), b: Box = [a[0] - ox, a[1] - 1e-6, a[2] - oz, a[3] - ox, a[1], a[5] - oz]; let best: [number, number] | null = null, bd = Infinity;
+      for (let x = Math.round(b[0]) ; x <= Math.round(b[3]); x++) for (let y = Math.round(b[1]) - 1; y <= Math.round(b[4]); y++) for (let z = Math.round(b[2]); z <= Math.round(b[5]); z++) {
+        const bs = this.boxesAt(x, y, z); if (!bs?.some(c => c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1] && c[2] < b[5] && c[5] > b[2])) continue;
+        const d = (x - this.x) ** 2 + (y - this.y) ** 2 + (z - this.z) ** 2; if (d < bd) { bd = d; best = [x, z]; }
+      }
+      return best;
+    };
+    return find(0, 0) ?? find(dx, dz);
+  }
   // клетки, которые задевает хитбокс: есть ли среди них такой блок (вода — и залитые водой)
   private touches(test: (n: string, s: string) => boolean, a = this.aabb()) {
     for (let x = Math.round(a[0]); x <= Math.round(a[3]); x++) for (let y = Math.round(a[1]); y <= Math.round(a[4] - 1e-4); y++) for (let z = Math.round(a[2]); z <= Math.round(a[5]); z++) {
@@ -108,6 +123,7 @@ export class Walker {
     }
     this.x += r[0]; this.y += r[1]; this.z += r[2];
     this.onGround = r[1] !== m[1] && m[1] < 0; // как в игре: упёрлись вниз
+    this.support = this.onGround ? this.findSupport(r[0], r[2]) : null;
     const bounce = this.onGround && !this.sneaking && this.below() === 'slime_block' && m[1] < -.1; // слизь: отскок (крадёшься — нет)
     if (r[0] !== m[0]) this.vx = 0;
     if (r[2] !== m[2]) this.vz = 0;
