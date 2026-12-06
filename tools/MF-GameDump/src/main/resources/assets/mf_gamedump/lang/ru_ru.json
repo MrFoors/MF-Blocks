@@ -1,1 +1,4 @@
-{"mf_gamedump.done": "MF-GameDump: вкладок — %s, наборов моделей — %s, сущностей — %s. Папка: %s"}
+{
+  "key.mf_gamedump.record": "Запись движения (F8 — начать/стоп)",
+  "key.category.mf_gamedump.main": "MF-GameDump"
+}
