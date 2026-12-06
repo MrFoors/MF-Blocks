@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { $ } from '../client/text.ts';
 import { st, store } from '../client/state.ts';
 import { world } from '../editor/edit.ts';
-import { applyShadows, lod, shadowsOn } from './chunks.ts';
+import { applyShadows, lod, shadowsOn, sortTranslucent } from './chunks.ts';
 import { placeRulerLabel } from '../editor/ruler.ts';
 import { flushArr } from './texarr.ts';
 import { tickAnims } from './anim.ts';
@@ -118,4 +118,5 @@ renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экра�
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);
+  t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
   const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); });
