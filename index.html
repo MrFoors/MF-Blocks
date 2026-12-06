@@ -43,5 +43,6 @@
 <!-- старые/урезанные браузеры (Opera Mini в режиме «Максимальная экономия», старый Android) модули не понимают — говорим, что делать -->
 <script nomodule>document.getElementById('loadT').textContent = { ru: 'Этот браузер не поддерживается. Откройте в Google Chrome (в Opera Mini — выключите «Максимальную экономию»).', uk: 'Цей браузер не підтримується. Відкрийте в Google Chrome (в Opera Mini — вимкніть «Максимальну економію»).' }[(navigator.language || '').slice(0, 2)] || 'This browser is not supported. Open it in Google Chrome (in Opera Mini, turn off Extreme savings).';</script>
 <noscript><p style="position:fixed;bottom:20%;left:0;right:0;text-align:center">MF-Blocks: включите JavaScript или откройте в Google Chrome · Turn on JavaScript or open in Google Chrome</p></noscript>
+<div id="bench" hidden></div>
 </body>
 </html>
