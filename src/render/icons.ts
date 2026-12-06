@@ -41,3 +41,9 @@ export function drawIcon(n) {
   })().catch(e => { mc.noteErr(e); return ''; }), 15000, () => mc.noteErr('icon ' + n)))).then(u => { u = u || ''; ready.set(n, u); if (!u) icons.delete(n); // не нарисовалась (зависла, ошибка) — в следующий раз попробуем снова, а не пустая навсегда
     if (u) mc.cachePut(iconKey(n), u); return u; });
 }
+// иконка в <img>: готовая — сразу, в этом же кадре; иначе слот пуст, пока рисуется (раньше висела старая)
+export function setIcon(im, n) {
+  n = n || ''; if (im.dataset.n === n && (!n || im.getAttribute('src'))) return; // уже стоит — не трогаем (прокрутка 60 раз в секунду)
+  im.dataset.n = n; if (!n) return im.removeAttribute('src');
+  if (ready.has(n)) im.src = ready.get(n); else { im.removeAttribute('src'); icon(n).then(u => { if (im.dataset.n === n) im.src = u; }); }
+}

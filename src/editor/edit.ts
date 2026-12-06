@@ -24,7 +24,9 @@ export const P = k => k.split(',').map(Number);
  // rep — режим «Заменить» вместе с другими инструментами
 
 
-export function saveBar() { store.set('mfb-hotbar', JSON.stringify(st.hotbar)); st.cur = st.hotbar[st.slot]; ui(); }
+// модели блоков хотбара — заранее (warm запоминает): первая постановка сразу, без ожидания загрузки модели
+export function saveBar() { store.set('mfb-hotbar', JSON.stringify(st.hotbar)); st.cur = st.hotbar[st.slot]; for (const n of st.hotbar) { const b = mc.blockOf(n); if (b && !warmed.has(b)) { warmed.add(b); mc.warm(b); } } ui(); }
+const warmed = new Set<string>();
 export function choose(n) { const i = st.hotbar.indexOf(n); if (i >= 0) st.slot = i; else st.hotbar[st.slot] = n; saveBar(); }
 
 

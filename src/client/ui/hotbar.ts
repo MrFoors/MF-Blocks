@@ -4,7 +4,7 @@ import { st } from '../state.ts';
 import { $ } from '../text.ts';
 import { decodePNG } from '../../core/assets/png.ts';
 import { LAND, gfx } from '../../render/scene.ts';
-import { icon } from '../../render/icons.ts';
+import { setIcon } from '../../render/icons.ts';
 import { lastBuild, setTool, ui } from '../../editor/tools.ts';
 import { inv, layoutInv } from './inventory.ts';
 
@@ -24,12 +24,18 @@ export function makeDark() { // один раз при загрузке; не в
   }).map(x => x.catch(mc.noteErr)));
 }
 export const G = p => (st.dark && darkUrl.get(p)) || mc.texUrl('gui/' + p);
-export let hudKey = '';
+// хотбар собирается один раз (и при смене темы); выбор слота — только сдвиг рамки, смена предмета — только его иконка.
+// Как в игре: всё меняется в том же кадре, без пересборки картинок (раньше каждый выбор слота пересобирал хотбар — до 0,1–0,15 с)
+let hudDark: boolean | null = null;
 export function hud() {
-  const k = st.hotbar.join() + st.slot + st.dark; if (k === hudKey) return; hudKey = k;
-  $('hud').innerHTML = `<img class="bg px" src="${G('sprites/hud/hotbar')}" alt=""><img class="sel px" style="left:${20 * st.slot - 1}px" src="${G('sprites/hud/hotbar_selection')}" alt="">` +
-    st.hotbar.map((n, i) => `<img class="it" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('');
-  st.hotbar.forEach((n, i) => n && icon(n).then(u => { const im = $('hud').querySelector<HTMLImageElement>(`[data-i="${i}"]`); if (im && st.hotbar[i] === n) im.src = u; }));
+  const h = $('hud');
+  if (hudDark !== st.dark || !h.firstChild) {
+    hudDark = st.dark;
+    h.innerHTML = `<img class="bg px" src="${G('sprites/hud/hotbar')}" alt=""><img class="sel px" src="${G('sprites/hud/hotbar_selection')}" alt="">` +
+      st.hotbar.map((_, i) => `<img class="it" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('');
+  }
+  (h.children[1] as HTMLElement).style.left = 20 * st.slot - 1 + 'px';
+  for (let i = 0; i < st.hotbar.length; i++) setIcon(h.children[2 + i], st.hotbar[i]);
 }
 export function sizeHud() {
   // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку
