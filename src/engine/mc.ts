@@ -462,6 +462,56 @@ export function centerSupport(state: string | undefined, dir: 'up' | 'down') {
 export function lanternHolds(state: string, below: string | undefined, above: string | undefined, y: number) {
   return parse(state).props.hanging === 'true' ? centerSupport(above, 'down') : y === 0 || centerSupport(below, 'up');
 }
+// ─── ОПОРА БЛОКОВ (canSurvive в коде игры) ──────────────────────────────
+// факел, кнопка, рычаг, табличка, рельсы, провод, ковёр, лестница, растения… держатся на соседнем блоке: без опоры не ставятся,
+// убрали опору — ломаются (edit.ts). Пол сцены (y = 0) держит всё
+const FV: Record<string, number[]> = { north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
+const shapeOf = (state: string) => { const c = collisionOf(state), t = READY.get(state); return c ?? t?.boxes ?? null; };
+/** грань dir блока целая (isFaceSturdy): коробки закрывают её всю; модель не загружена — да */
+export function faceFull(state: string | undefined, dir: string) {
+  if (!state) return false; const bs = shapeOf(state); if (!bs) return true;
+  const v = FV[dir], ax = v.findIndex(c => c !== 0), u = (ax + 1) % 3, w = (ax + 2) % 3, pos = v[ax] > 0;
+  const f = bs.filter((b: number[]) => pos ? b[ax + 3] >= .4999 : b[ax] <= -.4999); if (!f.length) return false;
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const p = -.5 + (i + .5) / 8, q = -.5 + (j + .5) / 8; if (!f.some((b: number[]) => b[u] <= p && p <= b[u + 3] && b[w] <= q && q <= b[w + 3])) return false; }
+  return true;
+}
+const solidB = (state: string | undefined) => { if (!state) return false; const bs = shapeOf(state); return !bs || bs.length > 0; }; // твёрдый (isSolid): есть столкновение
+const OPPD: Record<string, string> = { north: 'south', south: 'north', west: 'east', east: 'west', up: 'down', down: 'up' };
+const DIRT = /^(grass_block|dirt|coarse_dirt|podzol|rooted_dirt|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots|farmland)$/;
+const SANDY = /^(sand|red_sand|suspicious_sand|terracotta|[a-z_]+_terracotta)$/;
+const PLANT = /^(short_grass|grass|fern|tall_grass|large_fern|dandelion|golden_dandelion|poppy|blue_orchid|allium|azure_bluet|[a-z]+_tulip|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|torchflower|sunflower|lilac|rose_bush|peony|pitcher_plant|[a-z_]+_sapling|sweet_berry_bush|bush|firefly_bush|pink_petals|wildflowers|open_eyeblossom|closed_eyeblossom|azalea|flowering_azalea|red_shrub)$/;
+const CROP = /^(wheat|carrots|potatoes|beetroots|torchflower_crop|pitcher_crop|melon_stem|pumpkin_stem|attached_melon_stem|attached_pumpkin_stem)$/;
+const NEEDS = /lantern$|torch$|_button$|^lever$|^ladder$|_sign$|(^|_)rail$|^(repeater|comparator|redstone_wire|nether_wart|sugar_cane|cactus|dead_bush|short_dry_grass|tall_dry_grass|nether_sprouts)$|_pressure_plate$|_carpet$|^(crimson|warped)_(fungus|roots)$/;
+const needC = new Map<string, boolean>();
+/** у блока есть правило опоры (быстро, по имени — для больших правок) */
+export function needsSupport(state: string) { let r = needC.get(state); if (r === undefined) { const n = parse(state).name; r = NEEDS.test(n) && n !== 'sea_lantern' && n !== 'jack_o_lantern' || PLANT.test(n) || CROP.test(n); needC.set(state, r); } return r; }
+/** блок держится на месте (nb(dx,dy,dz) — соседи; y — высота: 0 — на полу сцены). Блоки без такого правила — всегда да */
+export function survives(state: string, nb: (dx: number, dy: number, dz: number) => string | undefined, y: number): boolean {
+  const { name: n, props: p } = parse(state), at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
+  const floor = y === 0, below = at('down'), bn = below ? parse(below).name : '', top = () => floor || faceFull(below, 'up');
+  if (isLantern(n)) return p.hanging === 'true' ? centerSupport(at('up'), 'down') : floor || centerSupport(below, 'up');
+  if (/^(torch|soul_torch|redstone_torch|copper_torch)$/.test(n)) return floor || centerSupport(below, 'up'); // TorchBlock: середина верха
+  if (/_wall_torch$|^wall_torch$/.test(n)) return faceFull(at(OPPD[p.facing]), p.facing); // WallTorchBlock: целая грань стены
+  if (/_button$|^lever$/.test(n)) { const d = p.face === 'floor' ? 'down' : p.face === 'ceiling' ? 'up' : OPPD[p.facing]; return d === 'down' && floor || faceFull(at(d), OPPD[d]); }
+  if (n === 'ladder') return faceFull(at(OPPD[p.facing]), p.facing);
+  if (/_wall_sign$/.test(n)) return solidB(at(OPPD[p.facing]));
+  if (/_sign$/.test(n) && !/hanging/.test(n)) return floor || solidB(below);
+  if (/_hanging_sign$/.test(n) && !/_wall_/.test(n)) return centerSupport(at('up'), 'down') || faceFull(at('up'), 'down');
+  if (/(^|_)rail$/.test(n) || /^(repeater|comparator)$/.test(n)) return top(); // canSupportRigidBlock
+  if (n === 'redstone_wire') return top() || bn === 'hopper';
+  if (/_pressure_plate$/.test(n)) return floor || faceFull(below, 'up') || centerSupport(below, 'up');
+  if (/_carpet$/.test(n)) return floor || !!below; // ковёр — на чём угодно
+  if (p.half === 'upper' && (PLANT.test(n) || n === 'pitcher_crop')) return !!below && parse(below).name === n && parse(below).props.half === 'lower'; // верх высокого растения — на своём низе
+  if (CROP.test(n)) return floor || bn === 'farmland';
+  if (PLANT.test(n)) return floor || DIRT.test(bn) || n === 'wither_rose' && /^(netherrack|soul_sand|soul_soil)$/.test(bn);
+  if (/^(dead_bush|short_dry_grass|tall_dry_grass)$/.test(n)) return floor || DIRT.test(bn) || SANDY.test(bn);
+  if (n === 'nether_wart') return floor || bn === 'soul_sand';
+  if (/^(crimson|warped)_(fungus|roots)$|^nether_sprouts$/.test(n)) return floor || /nylium$|^soul_soil$/.test(bn) || DIRT.test(bn);
+  if (n === 'sugar_cane') { if (floor || bn === 'sugar_cane') return true; if (!DIRT.test(bn) && !SANDY.test(bn)) return false; // у воды
+    return ['north', 'south', 'west', 'east'].some(d => { const w = nb(FV[d][0], -1, FV[d][2]); return !!w && (/^minecraft:(water|frosted_ice)\b/.test(w) || /waterlogged=true/.test(w)); }); }
+  if (n === 'cactus') return (floor || /^(cactus|sand|red_sand|suspicious_sand)$/.test(bn)) && ['north', 'south', 'west', 'east'].every(d => { const o = at(d); return !o || !solidB(o) || /^minecraft:(water|lava)\b/.test(o); });
+  return true;
+}
 // ─── CTM (соединённые текстуры OptiFine) ─────────────────────────────────
 // правила из ресурспака; для правила — атлас: все его плитки одной текстурой, грань в куске берёт свою клетку (chunks.ts)
 let CTM: Promise<(Rule & { pack: string })[]> | null = null;

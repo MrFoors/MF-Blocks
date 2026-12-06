@@ -95,16 +95,22 @@ function unhinge(ch: any[]) {
     if (!d || !mc.needsFloor(mc.parse(d).name) || mc.parse(d).props.half !== 'lower' || mc.sturdyTop(get(k))) continue;
     for (const q of [up, K(x, y + 2, z)]) { const s = get(q); if (s && mc.needsFloor(mc.parse(s).name) && !(after.has(q) && !after.get(q))) { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], null]; else out.push([q, world.get(q) || null, null]); after.set(q, null); } }
   }
-  // фонарь без опоры ломается (и не ставится — линией, кистью): тот, что в правке, и над / под изменёнными клетками
-  const seen = new Set<string>();
-  for (const [k] of [...out]) { const [x, y, z] = P(k);
-    for (const q of [k, K(x, y + 1, z), K(x, y - 1, z)]) {
-      if (seen.has(q)) continue; seen.add(q);
-      const s = get(q); if (!s || !mc.isLantern(mc.parse(s).name)) continue;
-      const [qx, qy, qz] = P(q);
-      if (mc.lanternHolds(s, get(K(qx, qy - 1, qz)), get(K(qx, qy + 1, qz)), qy)) continue;
-      const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], null]; else out.push([q, world.get(q) || null, null]); after.set(q, null);
-    } }
+  // без опоры ломается (фонарь, факел, кнопка, табличка, рельсы, растения… — mc.survives) и не ставится линией, кистью:
+  // то, что в правке, и соседи изменённых клеток; сломалось — проверяем и его соседей (с земли — цветок, с цветка — его верх)
+  let front = out.map(([k]) => k);
+  for (let round = 0; front.length && round < 64; round++) {
+    const next: string[] = [], seen = new Set<string>();
+    for (const k of front) { const [x, y, z] = P(k);
+      for (const q of [k, K(x, y + 1, z), K(x, y - 1, z), K(x + 1, y, z), K(x - 1, y, z), K(x, y, z + 1), K(x, y, z - 1)]) {
+        if (seen.has(q)) continue; seen.add(q);
+        const s = get(q); if (!s || !mc.needsSupport(s)) continue;
+        const [qx, qy, qz] = P(q);
+        if (mc.survives(s, (dx, dy, dz) => get(K(qx + dx, qy + dy, qz + dz)), qy)) continue;
+        const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], null]; else out.push([q, world.get(q) || null, null]); after.set(q, null);
+        next.push(q); // убрали — на следующем круге проверим тех, кто держался на нём
+      } }
+    front = next;
+  }
   return out.filter(([, b, a]) => (b || null) !== (a || null));
 }
 // ─── ФИЗИКА СЫПУЧИХ (engine/gravity.ts) ─────────────────────────────────
