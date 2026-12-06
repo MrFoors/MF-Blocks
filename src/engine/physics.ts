@@ -206,7 +206,7 @@ export class Walker {
   private swim(i: Input, fwd: number, side: number) {
     const isWater = (s: string | null) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s));
     const eyesIn = isWater(this.blockAt(Math.round(this.x), Math.round(this.y + (this.swimming ? .4 : EYE)), Math.round(this.z)));
-    if (this.inLava || !eyesIn) this.sprinting = this.sprinting && this.inWater && eyesIn; // в воде бег — только под водой
+    if (this.swimming ? !this.inWater : (this.inLava || !eyesIn)) this.sprinting = false; // в воде бег начинается только под водой; уже плывёшь — до выхода из воды
     this.swimming = this.inWater && this.sprinting && (this.swimming || eyesIn);
     if (i.jump) this.vy += .04; else if (i.sneak) this.vy -= .04;
     if (this.swimming) { // плывёшь — вверх-вниз туда, куда смотришь
