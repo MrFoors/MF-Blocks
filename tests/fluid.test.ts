@@ -128,5 +128,22 @@ for (const [hx, only] of [[5, true], [6, false]] as const) {
   eq([/waterlogged=false/.test(r['1,0,0']), r['-1,0,0']], [true, undefined], 'осушила ступеньку');
   const r2 = sim({ '1,0,0': W }, { '0,0,0': 'minecraft:wet_sponge' }, 0).w; eq(r2['1,0,0'], W, 'мокрая не пьёт');
 }
+
+// сохранение течения: снимок запланированного — продолжаем с того же места, итог тот же
+{
+  const a = sim({}, { '0,0,0': W }, 12), snap = a.f.dump(), w2 = { ...a.w };
+  eq(snap.length > 0, true, 'есть что сохранять');
+  const f2 = new Fluids((x, y, z) => w2[x + ',' + y + ',' + z], (x, y, z, s) => { const k = x + ',' + y + ',' + z; if (s) w2[k] = s; else delete w2[k]; }, () => 0);
+  f2.restore(snap); for (let i = 0; i < 400; i++) f2.step();
+  eq(Object.keys(w2).length, 113, 'после восстановления — тот же ромб');
+}
+// течение выключено: вода стоит, губка всё равно впитывает
+{
+  const w: Record<string, string> = { '1,0,0': W };
+  const f = new Fluids((x, y, z) => w[x + ',' + y + ',' + z], (x, y, z, s) => { const k = x + ',' + y + ',' + z; if (s) w[k] = s; else delete w[k]; }, () => 0);
+  f.enabled = false; w['5,0,0'] = W; f.touch(['5,0,0']); for (let i = 0; i < 50; i++) f.step();
+  eq(Object.keys(w).length, 2, 'без течения не течёт');
+  w['0,0,0'] = 'minecraft:sponge'; f.touch(['0,0,0']); eq([w['0,0,0'], w['1,0,0']], ['minecraft:wet_sponge', undefined], 'губка без течения');
+}
 eq([fluidOf('minecraft:kelp')?.src, fluidOf(W)?.a, fluidOf('minecraft:water[level=8]')?.fall], [true, 8, true], 'жидкость в клетке');
 console.log('# ok: вода и лава');
