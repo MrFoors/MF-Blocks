@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { scene, wake, gfx } from './scene.ts';
 import { settle, free, type Move } from '../engine/gravity.ts';
 import { Fluids } from '../engine/fluid.ts';
+import { Redstone } from '../engine/redstone.ts';
 import { collisionOf } from '../engine/collision.ts';
 import { ents, setEnt, vmap } from './ents.ts';
 import { bes, keepsData, setBe, type BlockData } from './bes.ts';
@@ -32,6 +33,32 @@ export function run(ch, back?) {
   for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isE(k)) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (isB(k)) setBe(k.slice(2), v ? JSON.parse(v) : null); else v ? world.set(k, v) : world.delete(k); }
   dirty();
   fluids.enabled = gfx.flow !== false; fluids.fireOn = gfx.fire !== false; fluids.touch(ch.filter(([k]) => !isX(k)).map(([k]) => k)); flow(); // вода и лава рядом с правкой — потекут (губка — и без течения)
+  red.touch(ch.filter(([k]) => !isX(k)).map(([k]) => k)); red.take(); redLoop(); // сигнал от правки — сразу (провод, лампа, дверь); задержки — тиками
+}
+// ─── РЕДСТОУН (engine/redstone.ts) ───────────────────────────────────────
+// как вода: в историю не пишется — отменил рычаг, сигнал пересчитался сам. Тики — 20 в секунду, пока что-то ждёт (факел, повторитель, кнопка…)
+// целая ли форма столкновения (проводит ли сигнал). Нового состояния (провод с другой силой) в моделях ещё может не быть —
+// тогда по любому уже готовому состоянию того же блока: форма от силы сигнала не зависит (иначе провод на миг «проводил», как камень)
+const shapeByName = new Map<string, boolean>();
+const fullShape = (s: string) => {
+  const isFull = (bs: number[][]) => bs.some(b => b[0] <= -.4999 && b[1] <= -.4999 && b[2] <= -.4999 && b[3] >= .4999 && b[4] >= .4999 && b[5] >= .4999);
+  const own: number[][] | null = collisionOf(s) ?? (mc.READY.get(s) as any)?.boxes ?? null; if (own) return isFull(own);
+  const n = s.replace(/\[.*$/, ''); if (shapeByName.has(n)) return shapeByName.get(n)!;
+  for (const [k, t] of mc.READY as Map<string, any>) if ((k === n || k.startsWith(n + '[')) && t?.boxes) { const f = isFull(t.boxes); shapeByName.set(n, f); return f; }
+  return !/^minecraft:(redstone_wire|lever|repeater|comparator|.*_(button|door|trapdoor|fence_gate|torch|pressure_plate))\b/.test(s); // совсем неизвестный — целый, кроме редстоуна и тонкого
+};
+export const red = new Redstone((x, y, z) => world.at(x, y, z), (x, y, z, s) => world.set(K(x, y, z), s), fullShape);
+let redT: any = 0, redLast = 0;
+function redLoop() {
+  if (redT || !red.busy) return;
+  redLast = performance.now();
+  redT = setInterval(() => {
+    const now = performance.now(), n = Math.min(20, Math.floor((now - redLast) / 50)); if (!n) return;
+    redLast = n === 20 ? now : redLast + n * 50;
+    for (let i = 0; i < n && red.busy; i++) red.tick();
+    const rc = red.take(); if (rc.length) { fluids.touch(rc); flow(); dirty(); } // открылась дверь, люк — вода может потечь
+    if (!red.busy) { clearInterval(redT); redT = 0; }
+  }, 50);
 }
 // ─── ВОДА И ЛАВА (engine/fluid.ts) ───────────────────────────────────────
 // текут сами, 20 тиков в секунду, пока есть что течь. В историю не пишутся: отменил источник — течение высохнет само, как в игре
@@ -48,7 +75,7 @@ export function flow() {
     flowLast = n === 20 ? now : flowLast + n * 50;
     fluids.fireOn = gfx.fire !== false;
     if (gfx.flow === false && gfx.fire === false) fluids.clear(); else for (let i = 0; i < n && fluids.busy; i++) fluids.step();
-    const fc = fluids.take(); if (fc.length) { looseAfterFluids(fc); dirty(); }
+    const fc = fluids.take(); if (fc.length) { looseAfterFluids(fc); red.touch(fc); red.take(); redLoop(); dirty(); } // смыло провод — сигнал пропал
     if (!fluids.busy) { clearInterval(flowT); flowT = 0; }
   }, 50);
 }
@@ -226,4 +253,4 @@ export function edit(list: any[], raw?) { // raw — без пересчёта �
   for (const r of turns) { r.f.key = r.key; r.f.to = r.to; world.delete(r.key); } // летят дальше — к новому месту (пока летят, клетка пустая)
   if (turns.length) dirty();
 }
-if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)
+if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)

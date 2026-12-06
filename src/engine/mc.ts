@@ -292,7 +292,7 @@ function material(t, tint, two = true) { // two: полупрозрачное и
 }
 // цвета красителей игры (DyeColor) — для полотна флага
 const DYE = { white: 0xf9fffe, orange: 0xf9801d, magenta: 0xc74ebd, light_blue: 0x3ab3da, yellow: 0xfed83d, lime: 0x80c71f, pink: 0xf38baa, gray: 0x474f52, light_gray: 0x9d9d97, cyan: 0x169c9c, purple: 0x8932b8, blue: 0x3c44aa, brown: 0x835432, green: 0x5e7c16, red: 0xb02e26, black: 0x1d1d21 };
-function tint(n) {
+function tint(n, props?: Record<string, string>) {
   const dye = /^(\w+?)_(wall_)?banner$/.exec(n); if (dye && DYE[dye[1]]) return DYE[dye[1]];
   if (/water|bubble_column/.test(n)) return 0x3f76e4;
   if (n === 'spruce_leaves') return 0x619961;
@@ -300,7 +300,9 @@ function tint(n) {
   if (n === 'mangrove_leaves') return 0x92c648;
   if (n === 'lily_pad') return 0x208030;
   if (/^(oak|jungle|acacia|dark_oak)_leaves$|^vine$/.test(n)) return 0x77ab2f;
-  if (n === 'redstone_wire') return 0x9b0000;
+  if (n === 'redstone_wire') { // RedstoneWireBlock.COLORS: цвет по силе сигнала
+    const f = (+(props?.power ?? 0)) / 15, cl = (v: number) => Math.min(1, Math.max(0, v)), b = (v: number) => Math.round(v * 255);
+    return b(f * .6 + (f > 0 ? .4 : .3)) << 16 | b(cl(f * f * .7 - .5)) << 8 | b(cl(f * f * .6 - .7)); }
   if (/^(attached_)?(pumpkin|melon)_stem$/.test(n)) return 0xe0c71c;
   if (n === 'leaf_litter') return 0x5c3c32; // сухая листва
   if (/^(grass_block|short_grass|tall_grass|fern|large_fern|potted_fern|bush|sugar_cane|pink_petals|wildflowers)$/.test(n)) return 0x91bd59; // трава
@@ -422,7 +424,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
         const f = e.faces[dir], tp = resolve(m.textures, f.texture);
         if (!tp) continue;
         n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
-        const tc = f.tintindex != null ? tint(name) : 0xffffff, two = liquid || (!!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99) && !e.faces[OPP[dir]]; // two: вода — видна и снизу; у плоскости с гранями с обеих сторон каждая рисуется одной стороной — иначе вдвое больше работы (веточки листвы)
+        const tc = f.tintindex != null ? tint(name, props) : 0xffffff, two = liquid || (!!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99) && !e.faces[OPP[dir]]; // two: вода — видна и снизу; у плоскости с гранями с обеих сторон каждая рисуется одной стороной — иначе вдвое больше работы (веточки листвы)
         const fd = dirOf([n.x, n.y, n.z]), ctm = PACK && await ctmFor(rid(tp), name, props, fd, tc, two); // CTM: в куске — своя плитка по месту блока
         const ov = PACK ? await ovFor(rid(tp), name, props, fd) : null; // слои поверх грани (overlay)
         const it = ctm ? /^(horizontal|vertical)/.test(ctm.rule.method) ? 3 : ctm.rule.method === 'top' ? -1 : 0 : -1; // плитка «один, без соседей»
