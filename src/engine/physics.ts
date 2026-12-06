@@ -141,7 +141,12 @@ export class Walker {
     const want = !!i.sneak && !this.flying, hw = this.sneaking;
     if (!want && hw) { this.sneaking = false; if (this.gather(this.aabb()).some(c => this.overlaps(c))) this.sneaking = true; } else this.sneaking = want;
     this.oEye = this.eye; this.eye += ((this.sneaking ? EYE_SNEAK : EYE) - this.eye) * .5;
-    const k = this.sneaking ? Math.min(1, Math.max(this.sneakAttr, SNEAK + .15 * this.ench.swiftSneak)) : 1, fwd = i.fwd * .98 * k, side = i.side * .98 * k; // проворство: +0.15 за уровень
+    // ввод как в игре 26.x (KeyboardInput + LocalPlayer.modifyInput): направление клавиш → длина 1; крадучись — × скорость крадучись;
+    // «квадратное» движение (по диагонали крадучись не медленнее, чем по прямой); потом × 0.98
+    const k = this.sneaking ? Math.min(1, Math.max(this.sneakAttr, SNEAK + .15 * this.ench.swiftSneak)) : 1; // проворство: +0.15 за уровень
+    let vx = i.side, vz = i.fwd; const L = Math.hypot(vx, vz);
+    if (L > 0) { vx = Math.fround(vx / L * k); vz = Math.fround(vz / L * k); const l = Math.hypot(vx, vz), ax = Math.abs(vx / l), az = Math.abs(vz / l), r = az > ax ? ax / az : az / ax, f2 = Math.min(l * Math.sqrt(1 + r * r), 1); vx = vx / l * f2; vz = vz / l * f2; }
+    const fwd = Math.fround(vz * .98), side = Math.fround(vx * .98);
     this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking; // бег только вперёд
     // двойной прыжок — полёт вкл/выкл (как в творческом)
     if (this.jumpTrigger > 0) this.jumpTrigger--;
