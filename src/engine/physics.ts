@@ -39,7 +39,8 @@ export class Walker {
   boxesAt: (x: number, y: number, z: number) => Box[] | null;
   blockAt: (x: number, y: number, z: number) => string | null; // состояние блока (minecraft:имя[свойства]) — лестницы, вода, лёд…
   constructor(boxesAt: (x: number, y: number, z: number) => Box[] | null, blockAt: (x: number, y: number, z: number) => string | null = () => null) { this.boxesAt = boxesAt; this.blockAt = blockAt; }
-  height() { return this.sneaking && !this.flying ? H_SNEAK : H; }
+  swimming = false;
+  height() { return this.swimming ? .6 : this.sneaking && !this.flying ? H_SNEAK : H; }
   private nameAt(x: number, y: number, z: number) { const s = this.blockAt(x, y, z); return s ? s.replace(/^minecraft:/, '').replace(/\[.*$/, '') : ''; }
   // блок под ногами (центр блока — целые координаты). Как в игре: если стоишь на краю, это блок, на который реально опираешься (mainSupportingBlockPos), —
   // по нему скольжение льда и т.п., даже если под центром игрока пусто
@@ -159,6 +160,7 @@ export class Walker {
     this.inWater = this.touches((n, s) => n === 'water' || n === 'bubble_column' || /waterlogged=true/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(n));
     this.inLava = !this.inWater && this.touches(n => n === 'lava');
     if (this.inWater || this.inLava) return this.swim(i, fwd, side);
+    this.swimming = false;
     const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
     this.climbing = onClimb();
     if (i.jump) {
@@ -199,16 +201,33 @@ export class Walker {
 
   private overlaps(c: Box) { const a = this.aabb(); return c[0] < a[3] - 1e-7 && c[3] > a[0] + 1e-7 && c[1] < a[4] - 1e-7 && c[4] > a[1] + 1e-7 && c[2] < a[5] - 1e-7 && c[5] > a[2] + 1e-7; }
   // вода и лава (Player.travel → в жидкости): ускорение 0.02, затухание 0.8 (лава 0.5), тонешь медленно; прыжок — всплывать
+  // вода и лава (Player.travel → travelInWater/Lava, как в игре): ускорение 0.02, затухание 0.8 (с бегом 0.9, лава 0.5), тонешь медленно (с бегом — нет);
+  // прыжок — всплывать, Shift — вниз; бег под водой — плывёшь (рост 0.6, вверх-вниз — куда смотришь)
   private swim(i: Input, fwd: number, side: number) {
+    const isWater = (s: string | null) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s));
+    const eyesIn = isWater(this.blockAt(Math.round(this.x), Math.round(this.y + (this.swimming ? .4 : EYE)), Math.round(this.z)));
+    if (this.inLava || !eyesIn) this.sprinting = this.sprinting && this.inWater && eyesIn; // в воде бег — только под водой
+    this.swimming = this.inWater && this.sprinting && (this.swimming || eyesIn);
     if (i.jump) this.vy += .04; else if (i.sneak) this.vy -= .04;
+    if (this.swimming) { // плывёшь — вверх-вниз туда, куда смотришь
+      const ly = -Math.sin(this.pitch * Math.PI / 180), headWet = isWater(this.blockAt(Math.round(this.x), Math.round(this.y + .9), Math.round(this.z)));
+      if (ly <= 0 || i.jump || headWet) this.vy += (ly - this.vy) * (ly < -.2 ? .085 : .06);
+    }
+    const falling = this.vy <= 0;
     let ix = side, iz = fwd; const l2 = ix * ix + iz * iz;
     // подводная ходьба: сопротивление воды меньше, разгон — ближе к суше (на дне — полностью, в толще — наполовину)
-    const eff = this.inWater ? Math.min(1, this.ench.depthStrider / 3) * (this.onGround ? 1 : .5) : 0, acc = .02 + (this.speedAttr - .02) * eff;
+    const eff = this.inWater ? Math.min(1, this.ench.depthStrider / 3) * (this.onGround ? 1 : .5) : 0;
+    let f = this.inLava ? .5 : this.sprinting ? .9 : .8, acc = .02; if (eff > 0) { f += (.54600006 - f) * eff; acc += (this.speedAttr - acc) * eff; }
     if (l2 > 1e-7) { if (l2 > 1) { const l = Math.sqrt(l2); ix /= l; iz /= l; } ix *= acc; iz *= acc;
       const s = msin(this.yaw), c = mcos(this.yaw); this.vx += ix * c - iz * s; this.vz += iz * c + ix * s; }
-    const wall = this.move([this.vx, this.vy, this.vz]), d = this.inLava ? .5 : .8, dh = d + (.54600006 - d) * eff;
-    this.vx *= dh; this.vz *= dh; this.vy = this.vy * d - GRAVITY / (this.inLava ? 4 : 16);
-    if (wall && this.inWater) this.vy = Math.max(this.vy, .3 * (i.jump ? 1 : 0)); // у берега с прыжком — вылезаешь
+    const y0 = this.y, wall = this.move([this.vx, this.vy, this.vz]);
+    if (this.inLava) { this.vx *= .5; this.vz *= .5; this.vy = this.vy * .5 - GRAVITY / 4; }
+    else {
+      this.vx *= f; this.vz *= f; this.vy *= .8;
+      if (!this.sprinting) this.vy = falling && Math.abs(this.vy - .005) >= .003 && Math.abs(this.vy - GRAVITY / 16) < .003 ? -.003 : this.vy - GRAVITY / 16;
+    }
+    if (wall) { const b = this.aabb(), dy = this.vy + .6 - this.y + y0, t: Box = [b[0] + this.vx, b[1] + dy, b[2] + this.vz, b[3] + this.vx, b[4] + dy, b[5] + this.vz];
+      if (!this.gather(t).some(c => c[0] < t[3] && c[3] > t[0] && c[1] < t[4] && c[4] > t[1] && c[2] < t[5] && c[5] > t[2])) this.vy = .3; } // у берега — выбираешься
     this.bob += (0 - this.bob) * .4; this.fov += (1 - this.fov) * .5;
   }
 
