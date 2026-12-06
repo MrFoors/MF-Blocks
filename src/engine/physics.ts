@@ -146,7 +146,7 @@ export class Walker {
     this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking; // бег только вперёд
     // двойной прыжок — полёт вкл/выкл (как в творческом)
     if (this.jumpTrigger > 0) this.jumpTrigger--;
-    if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { // летать можно — творческий (в выживании двойной прыжок ничего не делает) this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; }
+    if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
     this.lastJump = i.jump;
     if (this.flying) return this.fly(i, fwd, side);
     this.inWater = this.touches((n, s) => n === 'water' || n === 'bubble_column' || /waterlogged=true/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(n));
