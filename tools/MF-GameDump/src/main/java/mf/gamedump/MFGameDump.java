@@ -43,6 +43,7 @@ public class MFGameDump implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		new MoveRecorder().register(); // F8 — запись движения
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			if (mc.player == null || mc.level == null) { done = false; return; } // вышел из мира — при следующем входе снова
 			if (done) return;
