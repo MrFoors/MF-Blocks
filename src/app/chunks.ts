@@ -155,6 +155,9 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       for (let v = 0; v < 4; v++) { for (let i = 0; i < 3; i++) fq.p[v * 3 + i] = p[o[v] * 3 + i]; fq.u[v * 2] = u[o[v] * 2]; fq.u[v * 2 + 1] = u[o[v] * 2 + 1]; }
       emit(fq, x, y, z, false, 1, 1); };
     const [nw, ne, sw, se] = cs.map(v => v - .5);
+    // как FluidRenderer: бока — на 0.001 внутрь клетки, низ (если рисуется) — на 0.001 выше: иначе грань воды лежит в одной плоскости
+    // с гранью соседа (дверь, люк, забор, стекло) и они мерцают, споря за глубину
+    const E = .001, dn = !self?.[3] && !(nb[3] && (O[nb[3]] || Ft[nb[3]] === lq)), bo = dn ? -.5 + E : -.5;
     if (Ft[nb[2]] !== lq) { // верх
       const top = [-.5, nw - .001, -.5, -.5, sw - .001, .5, .5, se - .001, .5, .5, ne - .001, -.5];
       const own = (X: number, Y: number, Z: number) => { const o = world.idAt(X, Y, Z); return Ft[o] === lq ? Fa[o] / 9 : Ft[o] ? -1 : 0; };
@@ -165,12 +168,12 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
         quad(m.side, [0, 1, 0], top, [.5 - cn - sn, 1 - (.5 - cn + sn), .5 - cn + sn, 1 - (.5 + cn + sn), .5 + cn + sn, 1 - (.5 + cn - sn), .5 + cn - sn, 1 - (.5 - cn - sn)]); }
     }
     // бока: [сосед, нормаль, углы (x,z) слева и справа, их высоты]
-    const sides: [number, number[], number[], number, number][] = [[5, [0, 0, -1], [-.5, -.5, .5, -.5], nw, ne], [4, [0, 0, 1], [.5, .5, -.5, .5], se, sw], [1, [-1, 0, 0], [-.5, .5, -.5, -.5], sw, nw], [0, [1, 0, 0], [.5, -.5, .5, .5], ne, se]];
+    const a = .5 - E, sides: [number, number[], number[], number, number][] = [[5, [0, 0, -1], [-.5, -a, .5, -a], nw, ne], [4, [0, 0, 1], [.5, a, -.5, a], se, sw], [1, [-1, 0, 0], [-a, .5, -a, -.5], sw, nw], [0, [1, 0, 0], [a, -.5, a, .5], ne, se]];
     for (const [d, n, c, h1, h2] of sides) {
       const o = nb[d]; if (self?.[d] || o && (O[o] || Ft[o] === lq)) continue;
-      quad(ov && Ov[o] ? t.overlay : m.side, n, [c[0], h1, c[1], c[2], h2, c[3], c[2], -.5, c[3], c[0], -.5, c[1]], [0, 1 - (.5 - h1) * .5, .5, 1 - (.5 - h2) * .5, .5, .5, 0, .5]);
+      quad(ov && Ov[o] ? t.overlay : m.side, n, [c[0], h1, c[1], c[2], h2, c[3], c[2], bo, c[3], c[0], bo, c[1]], [0, 1 - (.5 - h1) * .5, .5, 1 - (.5 - h2) * .5, .5, .5, 0, .5]);
     }
-    { const o = nb[3]; if (!self?.[3] && !(o && (O[o] || Ft[o] === lq))) quad(m.down, [0, -1, 0], [-.5, -.5, .5, .5, -.5, .5, .5, -.5, -.5, -.5, -.5, -.5], [0, 1, 1, 1, 1, 0, 0, 0]); }
+    if (dn) quad(m.down, [0, -1, 0], [-.5, bo, .5, .5, bo, .5, .5, bo, -.5, -.5, bo, -.5], [0, 1, 1, 1, 1, 0, 0, 0]);
     return true;
   };
   for (const [y, l] of c.layers) {
@@ -201,6 +204,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
         let q = t.quads[qi];
         if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id || lq && Ft[o] === lq)) continue; } else if (noDeco) continue; else { into = tw; off = ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % 7 * .003; q.ctm ? emitCtm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; off = 0; continue; } // внутренняя часть модели — всегда по одной
         if (q.ov) emitOv(q, x, y, z, lift);
+        if (lq && q.n[1] <= 0) q = q.wq ||= { ...q, p: q.p.map((v: number, i: number) => v - q.n[i % 3] * .001) }; // ровная вода: бока и низ — на 0.001 внутрь (как FluidRenderer), не мерцают с соседом
         if (q.ctm?.big) q = q.bigQ ||= { ...q, mat: q.ctm.big, big: q.ctm.n, ctm: null }; // repeat — тоже полосами: картинка привязана к миру
         else if (q.ctm) { emitCtm(q, x, y, z, lift); continue; } // random: у каждого блока своя плитка — полосой не склеить
         // одинаковые грани подряд — одной полосой (текстура повторяется): по x, а боковые east/west — по z. Детали те же, треугольников в разы меньше
