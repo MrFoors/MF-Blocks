@@ -64,6 +64,7 @@ export function buildSchem(blocks, dataVersion = 3955, ents?: (o: number[]) => a
   let n = 1;
   const idx = new Int32Array(W * H * L);
   for (const [x, y, z, s] of blocks) idx[(x - mn[0]) + (z - mn[2]) * W + (y - mn[1]) * W * L] = pal[s] ??= n++;
+  const id = (s: string) => [8, s.replace(/\[.*$/, '')], bes = blocks.filter(b => b[4]).map(([x, y, z, s, d]) => ({ Pos: [11, [x - mn[0], y - mn[1], z - mn[2]]], Id: id(s), id: id(s), ...d })); // Sponge v2: поля — прямо в записи
   const data = [];
   for (let v of idx) { while (v & ~127) { data.push((v & 127) | 128); v >>>= 7; } data.push(v); }
   const palC = {};
@@ -72,7 +73,7 @@ export function buildSchem(blocks, dataVersion = 3955, ents?: (o: number[]) => a
     Version: [3, 2], DataVersion: [3, dataVersion],
     Width: [2, W], Height: [2, H], Length: [2, L],
     Offset: [11, [0, 0, 0]], PaletteMax: [3, n], Palette: [10, palC],
-    BlockData: [7, data], BlockEntities: [9, [10, []]], Entities: [9, [10, ents ? ents(mn) : []]],
+    BlockData: [7, data], BlockEntities: [9, [10, bes]], Entities: [9, [10, ents ? ents(mn) : []]],
   });
 }
 

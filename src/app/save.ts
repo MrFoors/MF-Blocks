@@ -7,18 +7,21 @@ import { dirty } from './chunks.ts';
 import { dGet, dPut, dataBox } from '../ui/projects.ts';
 import { cam, controls } from './scene.ts';
 import { dumpEnts, hooks, loadEnts } from './ents.ts';
+import { beHooks, dumpBes, loadBes } from './bes.ts';
 let entsDirty = false; hooks.change = () => { entsDirty = true; saveWorld(); }; // рамки, картины — отдельной записью
+let besDirty = false; beHooks.change = () => { besDirty = true; saveWorld(); }; // содержимое горшков — тоже
 
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 export let wSaveT: ReturnType<typeof setTimeout>;
 export const WKEY = 'https://mfb.local/world';
 export function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, 500); }
 // свернул или закрыл приложение — пишем сразу, не дожидаясь паузы (иначе последние блоки могли не сохраниться)
-addEventListener('pagehide', () => (world.unsaved.size || entsDirty) && flushWorld());
-document.addEventListener('visibilitychange', () => document.hidden && (world.unsaved.size || entsDirty) && flushWorld());
+addEventListener('pagehide', () => (world.unsaved.size || entsDirty || besDirty) && flushWorld());
+document.addEventListener('visibilitychange', () => document.hidden && (world.unsaved.size || entsDirty || besDirty) && flushWorld());
 async function flushWorld() {
   clearTimeout(wSaveT);
   if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
+  if (besDirty) { besDirty = false; if (!await dPut(WKEY + '/b', JSON.stringify(dumpBes()))) besDirty = true; }
   store.set('mfb-flow', fluids.busy ? JSON.stringify(fluids.dump()) : ''); // течение, которое ещё идёт
   const cs = [...world.unsaved]; world.unsaved.clear();
   if (st.stream) for (const c of cs) if (!st.stream.edited.includes(c)) st.stream.edited.push(c); // весь мир: храним только правленые куски
@@ -36,6 +39,7 @@ addEventListener('pagehide', saveCam); document.addEventListener('visibilitychan
 export async function loadWorld() { await loadWorld0(); try { fluids.restore(JSON.parse(store.get('mfb-flow') || '[]')); flow(); } catch {} seedLava(); } // течение — с того же места; лава может поджигать
 async function loadWorld0() {
   try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); }
+  try { loadBes(JSON.parse(await dGet(WKEY + '/b') || '{}')); } catch { loadBes({}); }
   const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
   if (i) { const { pal, c, stream } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => dGet(WKEY + '/' + k))); world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)) }); world.unsaved.clear(); return; }
@@ -49,4 +53,4 @@ export function toDump(d: any): Dump {
   return w.dump();
 }
 // мир целиком заменяется (новый, проект, импорт) — без отмены: история на миллион блоков не влезла бы в память
-export function replaceWorld(d: any, es: any[] = []) { fluids.clear(); st.stream = null; loadEnts(es); entsDirty = true; world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); seedLava(); }
+export function replaceWorld(d: any, es: any[] = [], bs: any = {}) { fluids.clear(); st.stream = null; loadEnts(es); entsDirty = true; loadBes(bs); besDirty = true; world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); seedLava(); }

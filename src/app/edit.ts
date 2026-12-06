@@ -10,8 +10,10 @@ import { settle, free, type Move } from '../engine/gravity.ts';
 import { Fluids } from '../engine/fluid.ts';
 import { collisionOf } from '../engine/collision.ts';
 import { ents, setEnt, vmap } from './ents.ts';
+import { bes, keepsData, setBe, type BlockData } from './bes.ts';
 import { cells, supports, survives, type Ent } from '../engine/entities.ts';
 const isE = (k: string) => k.startsWith('e:'); // ключ сущности в истории: «e:<id>», было/стало — JSON сущности или null
+const isB = (k: string) => k.startsWith('b:'), isX = (k: string) => isE(k) || isB(k); // «b:x,y,z» — данные блока (содержимое горшка)
 
 // ─── ДАННЫЕ, ОТМЕНА ──────────────────────────────────────────────────────
 // мир — куски 64×64 (world.ts): после правки пересобираются только задетые куски, куски вне кадра не рисуются
@@ -27,9 +29,9 @@ export function choose(n) { const i = st.hotbar.indexOf(n); if (i >= 0) st.slot 
 
 export function run(ch, back?) {
   if (!steer && ch.some(([k]) => aimed(k))) land(); // правка задевает клетку, куда что-то летит, — тот сразу на место (история знает его уже лежащим)
-  for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isE(k)) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else v ? world.set(k, v) : world.delete(k); }
+  for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isE(k)) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (isB(k)) setBe(k.slice(2), v ? JSON.parse(v) : null); else v ? world.set(k, v) : world.delete(k); }
   dirty();
-  fluids.enabled = gfx.flow !== false; fluids.fireOn = gfx.fire !== false; fluids.touch(ch.filter(([k]) => !isE(k)).map(([k]) => k)); flow(); // вода и лава рядом с правкой — потекут (губка — и без течения)
+  fluids.enabled = gfx.flow !== false; fluids.fireOn = gfx.fire !== false; fluids.touch(ch.filter(([k]) => !isX(k)).map(([k]) => k)); flow(); // вода и лава рядом с правкой — потекут (губка — и без течения)
 }
 // ─── ВОДА И ЛАВА (engine/fluid.ts) ───────────────────────────────────────
 // текут сами, 20 тиков в секунду, пока есть что течь. В историю не пишутся: отменил источник — течение высохнет само, как в игре
@@ -60,10 +62,11 @@ export function seedLava() {
 export function apply(ch) {
   if (!ch.length) return;
   let moves: Move[] = [];
-  const es = ch.filter(([k]) => isE(k)); ch = ch.filter(([k]) => !isE(k)); // сущности — отдельно: физика блоков их не касается
+  const es = ch.filter(([k]) => isX(k)); ch = ch.filter(([k]) => !isX(k)); // сущности и данные блоков — отдельно: физика блоков их не касается
   ch = unhinge(ch); // дверь без опоры ломается (как в игре)
   if (gfx.grav !== false) [ch, moves] = fall(ch); // песок, гравий… падают — тем же шагом отмены
   ch = [...ch, ...es]; ch.push(...unhang(ch));
+  for (const [k, , a] of ch) if (!isX(k) && bes.has(k) && !keepsData(a) && !ch.some(([q]) => q === 'b:' + k)) ch.push(['b:' + k, JSON.stringify(bes.get(k)), null]); // горшок сломали — содержимое пропало
   if (!ch.length) return;
   run(ch); st.hist.push(ch); if (st.hist.length > 300) st.hist.shift(); st.fut = [];
   animate(moves);
@@ -74,7 +77,7 @@ export function redo() { const c = st.fut.pop(); if (c) { run(c); st.hist.push(c
 // рамки и картины, у которых пропала стена или в чью клетку поставили блок, отваливаются (как HangingEntity.survives)
 function unhang(ch: any[]) {
   if (!ents.size) return [];
-  const after = new Map<string, string | null>(ch.filter(([k]) => !isE(k)).map(([k, , a]) => [k, a]));
+  const after = new Map<string, string | null>(ch.filter(([k]) => !isX(k)).map(([k, , a]) => [k, a]));
   if (!after.size) return [];
   const get = (c: number[]) => { const k = c.join(','); return after.has(k) ? after.get(k) || undefined : world.get(k); }, vs = vmap(), out = [];
   const gone = new Set(ch.filter(([k, , a]) => isE(k) && !a).map(([k]) => k));
@@ -86,6 +89,8 @@ function unhang(ch: any[]) {
 }
 // сущность: было → стало (null — нет) одним шагом истории
 export const entEdit = (id: number, b: Ent | null, a: Ent | null) => apply([['e:' + id, b && JSON.stringify(b), a && JSON.stringify(a)]]);
+// данные блока (содержимое горшка): было → стало одним шагом истории
+export const beEdit = (k: string, b: BlockData | null, a: BlockData | null) => apply([['b:' + k, b && JSON.stringify(b), a && JSON.stringify(a)]]);
 // дверь, под которой больше нет целого верха (сломали, заменили на полублок…), ломается целиком — обе половины
 function unhinge(ch: any[]) {
   const after = new Map<string, string | null>(ch.map(([k, , a]) => [k, a])), get = (k: string) => after.has(k) ? after.get(k) || undefined : world.get(k);
@@ -211,3 +216,4 @@ export function edit(list: any[], raw?) { // raw — без пересчёта �
   for (const r of turns) { r.f.key = r.key; r.f.to = r.to; world.delete(r.key); } // летят дальше — к новому месту (пока летят, клетка пустая)
   if (turns.length) dirty();
 }
+if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)

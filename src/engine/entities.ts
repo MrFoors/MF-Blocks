@@ -63,7 +63,7 @@ export function anchor(e: Ent, vs: Map<string, Variant>) { // клетка, ко
   return [e.pos[0] + r[0] * i, e.pos[1] + j, e.pos[2] + r[2] * i];
 }
 // JSON компонентов предмета (как их выгрузил MF-GameDump) → NBT: строки, числа, списки, вложенные
-const tag = (j: any): any[] => typeof j === 'string' ? [8, j] : typeof j === 'boolean' ? [1, +j] : typeof j === 'number' ? (Number.isInteger(j) ? [3, j] : [6, j])
+export const tag = (j: any): any[] => typeof j === 'string' ? [8, j] : typeof j === 'boolean' ? [1, +j] : typeof j === 'number' ? (Number.isInteger(j) ? [3, j] : [6, j])
   : Array.isArray(j) ? (j.length ? [9, [tag(j[0])[0], j.map(x => tag(x)[1])]] : [9, [1, []]]) : [10, Object.fromEntries(Object.entries(j).map(([k, v]) => [k, tag(v)]))];
 // предмет в рамке: «potion#swiftness» → id + компоненты (comp — по имени варианта, из MF-GameDump); обратно — unComp
 export function toNBT(e: Ent, vs: Map<string, Variant>, o: number[], comp: (n: string) => any = () => null) { // o — угол схемы (координаты в ней — от него)
