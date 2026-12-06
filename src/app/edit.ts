@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { scene, wake, gfx } from './scene.ts';
 import { settle, free, type Move } from '../engine/gravity.ts';
 import { Fluids } from '../engine/fluid.ts';
+import { collisionOf } from '../engine/collision.ts';
 import { ents, setEnt, vmap } from './ents.ts';
 import { cells, supports, survives, type Ent } from '../engine/entities.ts';
 const isE = (k: string) => k.startsWith('e:'); // ключ сущности в истории: «e:<id>», было/стало — JSON сущности или null
@@ -32,7 +33,9 @@ export function run(ch, back?) {
 }
 // ─── ВОДА И ЛАВА (engine/fluid.ts) ───────────────────────────────────────
 // текут сами, 20 тиков в секунду, пока есть что течь. В историю не пишутся: отменил источник — течение высохнет само, как в игре
-export const fluids = new Fluids((x, y, z) => world.at(x, y, z), (x, y, z, s) => { const k = K(x, y, z); if (s) world.set(k, s); else world.delete(k); });
+// формы блоков — как столкновения в игре (забор и стена — 1.5): сквозь ступеньку и плиту вода идёт только через открытую грань
+export const fluids = new Fluids((x, y, z) => world.at(x, y, z), (x, y, z, s) => { const k = K(x, y, z); if (s) world.set(k, s); else world.delete(k); }, Math.random,
+  (_x, _y, _z, s) => !s ? [] : collisionOf(s) ?? (mc.READY.get(s) as any)?.boxes ?? null);
 let flowT: any = 0;
 function flow() {
   if (flowT || !fluids.busy) return;

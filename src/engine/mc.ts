@@ -556,6 +556,7 @@ export function template(state) {
     }
     let t = await build(applies, name, props);
     if (!t.parts.length) t = await build([{ fake: fake('missing', [0, 0, 0], [16, 16, 16]) }], name);
+    if (name === 'water') (t as any).overlay = await texture('block/water_overlay').then(x => material(x, tint(name), true)).catch(() => null); // бок воды у стекла и листвы (как в игре)
     READY.set(state, t);
     return t;
   });

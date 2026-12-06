@@ -6,7 +6,7 @@
 // Полёт как в творческом: двойной прыжок — вкл/выкл, прыжок — вверх, «вниз» (Shift) — вниз, коснулся земли — полёт выключается.
 // Блок с центром (x,y,z) занимает [x-.5, x+.5]; пол (сетка) — на y = -.5.
 
-import { fluidOf, flowVec } from './fluid.ts';
+import { fluidOf, flowVec, solid } from './fluid.ts';
 
 export const TICK = 50;           // мс
 export const HW = .3, H = 1.8, EYE = 1.62, H_SNEAK = 1.5, EYE_SNEAK = 1.27, STEP = .6;
@@ -207,7 +207,7 @@ export class Walker {
   private fluidPush(t: 'water' | 'lava', scale: number) {
     const a = this.aabb().map((v, i) => v + (i < 3 ? .001 : -.001)), fl = (x: number, y: number, z: number) => fluidOf(this.blockAt(x, y, z) ?? undefined);
     const own = (x: number, y: number, z: number) => { const f = fl(x, y, z); return f ? f.t === t ? f.a / 9 : -1 : 0; };
-    const blocks = (x: number, y: number, z: number) => fl(x, y, z)?.t !== t && !!this.boxesAt(x, y, z)?.length;
+    const blocks = (x: number, y: number, z: number) => fl(x, y, z)?.t !== t && solid(this.blockAt(x, y, z) ?? undefined); // тег blocks_fluid_flow
     let depth = 0, inF = false, vx = 0, vy = 0, vz = 0, k = 0;
     for (let x = Math.floor(a[0] + .5); x < Math.ceil(a[3] + .5); x++) for (let y = Math.floor(a[1] + .5); y < Math.ceil(a[4] + .5); y++) for (let z = Math.floor(a[2] + .5); z < Math.ceil(a[5] + .5); z++) {
       const f = fl(x, y, z); if (!f || f.t !== t) continue;

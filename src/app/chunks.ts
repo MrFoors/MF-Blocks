@@ -64,9 +64,9 @@ export function rebuild() {
 // сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
 // жидкости по номеру палитры: Lq — блок воды (1) / лавы (2); Ft — жидкость в клетке (и залитые водой блоки); Fa — количество (падающая — 8); Sd — твёрдое
-let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0);
+let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0), Ov = new Uint8Array(0); // Ov — стекло, лёд, слизь, мёд, листва (HalfTransparentBlock, LeavesBlock)
 function fluidTables() {
-  const n = world.pal.length; Lq = new Uint8Array(n); Ft = new Uint8Array(n); Fa = new Uint8Array(n); Sd = new Uint8Array(n);
+  const n = world.pal.length; Lq = new Uint8Array(n); Ft = new Uint8Array(n); Fa = new Uint8Array(n); Sd = new Uint8Array(n); Ov = Uint8Array.from(world.pal, s => /^minecraft:([a-z_]*glass|ice|frosted_ice|slime_block|honey_block|[a-z_]+_leaves)(\[|$)/.test(s || '') ? 1 : 0);
   world.pal.forEach((s, i) => { const f = fluidOf(s); if (f) { Ft[i] = f.t === 'water' ? 1 : 2; Fa[i] = f.a; if (!f.box) Lq[i] = Ft[i]; } Sd[i] = fSolid(s) ? 1 : 0; });
 }
 let Nm: string[] = [], Pp: any[] = [], cid = 0; const badCtm = new WeakSet(); // имя блока по номеру палитры (без свойств) — соединённые текстуры (CTM) тянутся к таким же; cid — текущий блок
@@ -136,7 +136,8 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   const fq = { mat: null as any, p: new Array(12), n: [0, 0, 0], u: new Array(8) };
   const liquid = (t: any, x: number, y: number, z: number, lq: number) => {
     const h = (X: number, Y: number, Z: number) => { const o = world.idAt(X, Y, Z); return Ft[o] === lq ? (Ft[world.idAt(X, Y + 1, Z)] === lq ? 1 : Fa[o] / 9) : Sd[o] ? -1 : 0; };
-    const cs = corners(h, x, y, z); if (cs.every(v => Math.abs(v - 8 / 9) < 1e-4)) return false;
+    const ov = t.overlay && [0, 1, 4, 5].some(d => Ov[nb[d]]); // у стекла и листвы бок воды — другой текстурой
+    const cs = corners(h, x, y, z); if (!ov && cs.every(v => Math.abs(v - 8 / 9) < 1e-4)) return false;
     const m = t.fq ||= { up: t.quads.find((q: any) => q.d === 'up')?.mat, side: t.quads.find((q: any) => q.d === 'north')?.mat, down: t.quads.find((q: any) => q.d === 'down')?.mat };
     const quad = (mat: any, n: number[], p: number[], u: number[]) => { if (!mat) return; fq.mat = mat; fq.n = n;
       // треугольники (0,3,2) и (0,2,1) должны смотреть по нормали (у непрозрачной лавы грань односторонняя) — иначе вершины 1 и 3 местами
@@ -158,7 +159,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     const sides: [number, number[], number[], number, number][] = [[5, [0, 0, -1], [-.5, -.5, .5, -.5], nw, ne], [4, [0, 0, 1], [.5, .5, -.5, .5], se, sw], [1, [-1, 0, 0], [-.5, .5, -.5, -.5], sw, nw], [0, [1, 0, 0], [.5, -.5, .5, .5], ne, se]];
     for (const [d, n, c, h1, h2] of sides) {
       const o = nb[d]; if (o && (O[o] || Lq[o] === lq)) continue;
-      quad(m.side, n, [c[0], h1, c[1], c[2], h2, c[3], c[2], -.5, c[3], c[0], -.5, c[1]], [0, 1 - (.5 - h1) * .5, .5, 1 - (.5 - h2) * .5, .5, .5, 0, .5]);
+      quad(ov && Ov[o] ? t.overlay : m.side, n, [c[0], h1, c[1], c[2], h2, c[3], c[2], -.5, c[3], c[0], -.5, c[1]], [0, 1 - (.5 - h1) * .5, .5, 1 - (.5 - h2) * .5, .5, .5, 0, .5]);
     }
     { const o = nb[3]; if (!(o && (O[o] || Lq[o] === lq))) quad(m.down, [0, -1, 0], [-.5, -.5, .5, .5, -.5, .5, .5, -.5, -.5, -.5, -.5, -.5], [0, 1, 1, 1, 1, 0, 0, 0]); }
     return true;
