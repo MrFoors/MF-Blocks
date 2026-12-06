@@ -9,7 +9,7 @@ import { dirtyAll, maxY } from '../app/chunks.ts';
 import { cancelBrush, cast, imgAt, pickBlock } from '../app/input.ts';
 import { editImg, imgEdit } from '../modes/images.ts';
 import { closeTools, esc, menu, ui } from './tools.ts';
-import { holo, tc } from './selection.ts';
+import { holo, selRange, showSel, tc } from './selection.ts';
 
 // ─── ЗАЖАТИЕ ─────────────────────────────────────────────────────────────
 // зажал блок (кроме кисти) — скопировать его в слот, как средняя кнопка мыши; зажал картинку — правка (с любым инструментом, и с кистью)
@@ -24,6 +24,8 @@ canvas.addEventListener('pointerdown', e => {
     const im = !imgEdit && imgAt(holdE); if (im) { cancelBrush(); editImg(im); navigator.vibrate?.(15); st.down = null; return; } // зажал картинку — правка (с любым инструментом)
     if (brushy) return;
     const h = cast(holdE); if (!h?.key) return;
+    if ((st.tool === 'select' || st.tool === 'exp') && st.sel?.b) { // выделение дотягивается до зажатого блока (как колёсико по грани на ПК)
+      const [mn, mx] = selRange(); st.sel = { a: mn.min(h.pos), b: mx.max(h.pos) }; showSel(); ui(); navigator.vibrate?.(15); st.down = null; return; }
     pickBlock(h.key); navigator.vibrate?.(15); st.down = null;
   }, 550);
 });

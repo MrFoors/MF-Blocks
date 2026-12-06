@@ -78,6 +78,7 @@ export function imgAt(e) { // картинка-образец под пальц�
 }
 export function act(e, tl) {
   if (holo) return; // пока висит голограмма — тапы не ставят блоки
+  if (tl === 'exp') tl = 'select'; else if (tl === 'exp2') tl = 'sel2'; // экспорт выделяет так же, как «Выделить»
   if (tl === 'select' || imgEdit) { // картинки выбираются только «Выделить» (или пока одну правим) — строить сквозь них не мешают
     const im = imgAt(e); if (im) return editImg(im);
     if (imgEdit) return;
@@ -405,7 +406,7 @@ canvas.addEventListener('pointerup', e => {
   if (!e.isPrimary || !st.down) return;
   const d = st.down; st.down = null;
   if (d.n > 1 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
-  act(e, d.b === 2 ? (st.tool === 'select' ? 'sel2' : 'break') : d.b === 1 ? 'pick' : st.tool);
+  act(e, d.b === 2 ? (st.tool === 'select' || st.tool === 'exp' ? 'sel2' : 'break') : d.b === 1 ? 'pick' : st.tool);
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('pointermove', e => {

@@ -14,7 +14,7 @@ import { proj } from './projects.ts';
 import { closePick, openPick } from '../modes/images.ts';
 
 // ─── ИНТЕРФЕЙС ───────────────────────────────────────────────────────────
-export const menu = $('menu'), TOOLS = ['brush','line','box','select','ruler','use','tinker','paint','image']; // «Ставить» — это кисть (тап — один блок, провёл — кисть); «Ломать» — большая кнопка: переключение большой кнопкой / ПКМ
+export const menu = $('menu'), TOOLS = ['brush','line','box','select','ruler','use','tinker','paint','image','imp','exp']; // «Ставить» — это кисть (тап — один блок, провёл — кисть); «Ломать» — большая кнопка: переключение большой кнопкой / ПКМ
 export const TI = {
   place:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 9v6M9 12h6"/>',
   brush:'<path d="M4 20c3 0 5-2 5-4.5 0-1.4-1.1-2.5-2.5-2.5S4 14 4 15.5z"/><path d="M8.5 13.5L19 3l2 2-10.5 10.5"/>',
@@ -30,8 +30,10 @@ export const TI = {
   image:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 3 3 3-4 5 6"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  imp:'<path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', // импорт схемы: в постройку
+  exp:'<path d="M12 14V3M7.5 7.5L12 3l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', // экспорт выделенного
 };
-$('tools').innerHTML = TOOLS.map((k, i) => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span><kbd>${(i + 1) % 10}</kbd></button>`).join('');
+$('tools').innerHTML = TOOLS.map((k, i) => `<button data-t="${k}"><svg viewBox="0 0 24 24">${TI[k]}</svg><span></span><kbd>${i < 10 ? (i + 1) % 10 : ''}</kbd></button>`).join('');
 export const TOOLS_ICON = '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'; // гаечный ключ
 export let lastBuild = 'brush'; // к чему вернуться из «Ломать»
 // окно инструментов растекается из 🔧 волнами и стекает обратно: форма — clip-path polygon, считается каждый кадр
@@ -106,8 +108,9 @@ $('cutB').onclick = () => { // колба выпадает прямо под к�
 };
 $('tools').onclick = e => { const b = (e.target as HTMLInputElement).closest('button'); if (!b) return;
   if (b.dataset.t === 'image') return openPick(b); // картинка — не инструмент: из кнопки растекается окошко «Ссылка / Файлы»
+  if (b.dataset.t === 'imp') { closeTools(); $('file').click(); return; } // импорт — сразу к файлу: схема встанет голограммой
   if (b.dataset.t === 'paint') { st.rep = !st.rep; toast(t('paint') + (st.rep ? ' ✓' : ' ✗')); mark.visible = false; if (st.rep && /break|pick|tinker/.test(st.tool)) setTool('brush'); else ui(); } else { if (/break|pick|tinker/.test(b.dataset.t)) st.rep = false; setTool(b.dataset.t); } closeTools(); };
-export function setTool(k) { st.tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'tinker') toast(t(k) + ' — ' + t('tinkerH')); if (k !== 'select') { st.sel = null; showSel(); endHolo(); } if (k !== 'ruler') { st.ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); ui(); }
+export function setTool(k) { st.tool = k; if (!/break|pick/.test(k)) lastBuild = k; ghost.visible = mark.visible = false; toast(t(k)); if (k === 'tinker') toast(t(k) + ' — ' + t('tinkerH')); if (k !== 'select' && k !== 'exp') { st.sel = null; showSel(); } if (k !== 'select') endHolo(); if (k === 'exp' && !st.sel?.b) toast(t('exp') + ' — ' + t('firstCorner')); if (k !== 'ruler') { st.ruler = null; rulerLine.visible = false; $('rulerL').hidden = true; } else if (!holo) toast(t(k) + ' — ' + t('firstCorner')); ui(); }
 export function used(n) { st.recent = [n, ...st.recent.filter(x => x !== n)].slice(0, 12); store.set('mfb-recent', JSON.stringify(st.recent)); }
 export let toastT, uiT;
 export function toast(s) { const el = $('toast'); el.textContent = s; el.style.opacity = '1'; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = '0', 2200); }
@@ -126,7 +129,7 @@ export function ui() {
   { const all = st.cutY === Infinity, f = all || !maxY ? 1 : Math.min(1, st.cutY / maxY), v = all ? t('all') : String(st.cutY);
     $('cutB').title = t('cut') + ': ' + v; $('cutB').classList.toggle('on', !all); $('cutV').textContent = v; $('cutW').setAttribute('aria-valuenow', v);
     $('cutF').style.height = f * 100 + '%'; }
-  for (const [id, k] of [['newB', 'new'], ['saveB', 'save'], ['projB', 'projs'], ['impB', 'imp'], ['expB', 'exp'], ['setB', 'set']]) { $(id).title = t(k); $(id).setAttribute('aria-label', t(k)); } // меню — только иконки, название — подсказкой
+  for (const [id, k] of [['newB', 'new'], ['saveB', 'save'], ['projB', 'projs'], ['setB', 'set']]) { $(id).title = t(k); $(id).setAttribute('aria-label', t(k)); } // меню — только иконки, название — подсказкой
   $('genGo').textContent = t('genGo'); $('genHint').textContent = t('genTap'); $('genReadyT').textContent = t('genReady'); $('walkB').title = t('walk'); $('title').textContent = proj?.name || 'MF-Blocks'; 
   for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? st.hist : st.fut).length ? '1' : '.4';
   document.documentElement.lang = st.lang;
