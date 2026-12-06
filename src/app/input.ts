@@ -122,6 +122,16 @@ export function act(e, tl) {
       const hg = (ctx(h).look[1] > 0 ? ['true', 'false'] : ['false', 'true']).find(v => mc.lanternHolds(mc.str(name, { ...props, hanging: v }), below, above, b.y));
       if (!hg) return; list[0][1] = mc.str(name, { ...props, hanging: hg });
     }
+    { // не держится (факел, кнопка, табличка, рельсы, растение…) — настенный пробуем стоячим; никак — не ставим (как canSurvive в игре)
+      const over = new Map<string, string>(list.map(([k, s]) => [k, s] as [string, string])), nbOf = (k: string) => { const [x, y, z] = P(k); return (dx: number, dy: number, dz: number) => { const q = K(x + dx, y + dy, z + dz); return over.get(q) ?? world.get(q); }; };
+      const ok = () => list.every(([k, s]) => mc.survives(s, nbOf(k), P(k)[1]));
+      if (!ok()) {
+        const up = mc.place(cb, { ...ctx(h), normal: [0, 1, 0] });
+        if (up.length !== list.length || mc.parse(up[0][3]).name === mc.parse(list[0][1]).name) return;
+        for (let i = 0; i < list.length; i++) { list[i][1] = soak(list[i][0], mc.vary(st.cur, up[i][3])); over.set(list[i][0], list[i][1]); }
+        if (!ok()) return;
+      }
+    }
     edit(list); used(st.cur); return;
   }
   if (tl === 'line' || tl === 'box') {
