@@ -48,7 +48,7 @@ export function flow() {
     flowLast = n === 20 ? now : flowLast + n * 50;
     fluids.fireOn = gfx.fire !== false;
     if (gfx.flow === false && gfx.fire === false) fluids.clear(); else for (let i = 0; i < n && fluids.busy; i++) fluids.step();
-    if (fluids.take().length) dirty();
+    const fc = fluids.take(); if (fc.length) { looseAfterFluids(fc); dirty(); }
     if (!fluids.busy) { clearInterval(flowT); flowT = 0; }
   }, 50);
 }
@@ -92,6 +92,29 @@ export const entEdit = (id: number, b: Ent | null, a: Ent | null) => apply([['e:
 // данные блока (содержимое горшка): было → стало одним шагом истории
 export const beEdit = (k: string, b: BlockData | null, a: BlockData | null) => apply([['b:' + k, b && JSON.stringify(b), a && JSON.stringify(a)]]);
 // дверь, под которой больше нет целого верха (сломали, заменили на полублок…), ломается целиком — обе половины
+// опора (mc.settle): от изменённых клеток — они сами и соседи; сломалось или поменялось (у лианы отпала грань) — проверяем и его соседей
+// (с земли — цветок, с цветка — его верх, с лианы — лиана под ней). put(клетка, новое состояние или null)
+function loose(keys: string[], get: (k: string) => string | undefined, put: (k: string, s: string | null) => void) {
+  let front = keys, top = -1;
+  for (let round = 0; front.length && round < 64; round++) {
+    const next: string[] = [], seen = new Set<string>();
+    for (const k of front) { const [x, y, z] = P(k);
+      for (const q of [k, K(x, y + 1, z), K(x, y - 1, z), K(x + 1, y, z), K(x - 1, y, z), K(x, y, z + 1), K(x, y, z - 1)]) {
+        if (seen.has(q)) continue; seen.add(q);
+        const s = get(q); if (!s || !mc.needsSupport(s)) continue;
+        const [qx, qy, qz] = P(q); if (top < 0) top = world.maxY() + 1; // грибам — до какой высоты смотреть небо
+        const ns = mc.settle(s, (dx, dy, dz) => get(K(qx + dx, qy + dy, qz + dz)), qy, top); if (ns === s) continue;
+        put(q, ns); next.push(q);
+      } }
+    front = next;
+  }
+}
+// течение и огонь меняют мир сами (без истории) — то, что держалось на смытом или сгоревшем, ломается так же (сгорело бревно — факел падает)
+function looseAfterFluids(keys: string[]) {
+  const ch: string[] = [];
+  loose(keys, k => world.get(k), (k, s) => { if (s) world.set(k, s); else world.delete(k); ch.push(k); });
+  if (ch.length) fluids.touch(ch); // освободилось место — жидкость может туда потечь
+}
 function unhinge(ch: any[]) {
   const after = new Map<string, string | null>(ch.map(([k, , a]) => [k, a])), get = (k: string) => after.has(k) ? after.get(k) || undefined : world.get(k);
   const out = [...ch];
@@ -102,20 +125,7 @@ function unhinge(ch: any[]) {
   }
   // без опоры ломается (фонарь, факел, кнопка, табличка, рельсы, растения… — mc.survives) и не ставится линией, кистью:
   // то, что в правке, и соседи изменённых клеток; сломалось — проверяем и его соседей (с земли — цветок, с цветка — его верх)
-  let front = out.map(([k]) => k);
-  for (let round = 0; front.length && round < 64; round++) {
-    const next: string[] = [], seen = new Set<string>();
-    for (const k of front) { const [x, y, z] = P(k);
-      for (const q of [k, K(x, y + 1, z), K(x, y - 1, z), K(x + 1, y, z), K(x - 1, y, z), K(x, y, z + 1), K(x, y, z - 1)]) {
-        if (seen.has(q)) continue; seen.add(q);
-        const s = get(q); if (!s || !mc.needsSupport(s)) continue;
-        const [qx, qy, qz] = P(q);
-        if (mc.survives(s, (dx, dy, dz) => get(K(qx + dx, qy + dy, qz + dz)), qy)) continue;
-        const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], null]; else out.push([q, world.get(q) || null, null]); after.set(q, null);
-        next.push(q); // убрали — на следующем круге проверим тех, кто держался на нём
-      } }
-    front = next;
-  }
+  loose(out.map(([k]) => k), get, (q, ns) => { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], ns]; else out.push([q, world.get(q) || null, ns]); after.set(q, ns); });
   return out.filter(([, b, a]) => (b || null) !== (a || null));
 }
 // ─── ФИЗИКА СЫПУЧИХ (engine/gravity.ts) ─────────────────────────────────
