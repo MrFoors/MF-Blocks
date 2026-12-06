@@ -96,6 +96,7 @@ public final class MoveRecorder {
 		try { pending.addProperty("water", p.isInWater()); pending.addProperty("climb", p.onClimbable()); } catch (Throwable ignored) {}
 		ticks.add(pending); pending = null;
 		if (ticks.size() % 10 == 0) snap(mc, 10, -4, 6); // ушёл дальше — снимаем и там
+		else if (ticks.size() % 2 == 0) snap(mc, 5, -2, 4); // рядом — чаще: поставил/сломал блок — видно сразу
 		if (ticks.size() >= 20 * 60 * 5) stop(mc); // не больше 5 минут
 	}
 
