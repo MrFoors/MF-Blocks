@@ -2,7 +2,7 @@ import './chunks.ts'; // сначала выполняется предыдущ�
 import * as mc from '../engine/mc.ts';
 import { World, type Dump } from '../engine/world.ts';
 import { st, store } from './state.ts';
-import { flow, fluids, world } from './edit.ts';
+import { flow, fluids, seedLava, world } from './edit.ts';
 import { dirty } from './chunks.ts';
 import { dGet, dPut, dataBox } from '../ui/projects.ts';
 import { cam, controls } from './scene.ts';
@@ -33,7 +33,7 @@ let camLast = '';
 export function saveCam() { if (document.body.classList.contains('walking')) return; const c = camNow(); if (c !== camLast) { camLast = c; store.set('mfb-cam', c); } } // на прогулке камера — у игрока, не сохраняем
 export function loadCam() { try { const c = JSON.parse(store.get('mfb-cam')); if (c?.length === 6) { cam.position.fromArray(c); controls.target.fromArray(c, 3); controls.update(); camLast = camNow(); } } catch {} }
 addEventListener('pagehide', saveCam); document.addEventListener('visibilitychange', () => document.hidden && saveCam()); setInterval(saveCam, 3000); // телефон может убить вкладку и без событий
-export async function loadWorld() { await loadWorld0(); try { fluids.restore(JSON.parse(store.get('mfb-flow') || '[]')); flow(); } catch {} } // течение — с того же места
+export async function loadWorld() { await loadWorld0(); try { fluids.restore(JSON.parse(store.get('mfb-flow') || '[]')); flow(); } catch {} seedLava(); } // течение — с того же места; лава может поджигать
 async function loadWorld0() {
   try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); }
   const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
@@ -49,4 +49,4 @@ export function toDump(d: any): Dump {
   return w.dump();
 }
 // мир целиком заменяется (новый, проект, импорт) — без отмены: история на миллион блоков не влезла бы в память
-export function replaceWorld(d: any, es: any[] = []) { fluids.clear(); st.stream = null; loadEnts(es); entsDirty = true; world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); }
+export function replaceWorld(d: any, es: any[] = []) { fluids.clear(); st.stream = null; loadEnts(es); entsDirty = true; world.load(toDump(d)); st.hist = []; st.fut = []; st.allDirty = true; dirty(); seedLava(); }

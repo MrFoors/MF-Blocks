@@ -9,9 +9,12 @@
 //   в блок, который можно залить (ступеньки, плиты…), течение не входит — его заливает только источник;
 // · сухой бетон, которого коснулась вода, застывает;
 // · губка впитывает воду вокруг (до 6 шагов, до 64 клеток) и становится мокрой;
-// · пузырьковые столбы: вода над песком душ тянет вверх, над магмой — вниз.
+// · пузырьковые столбы: вода над песком душ тянет вверх, над магмой — вниз;
+// · огонь горит, выжигает и перекидывается (FireBlock), лава поджигает горючее рядом (горючесть — engine/fire.ts).
 // Высота поверхности и направление течения — для отрисовки (как LiquidBlockRenderer) и для игрока (вода сносит).
 // Без интерфейса — проверка: npm test (tests/fluid.test.ts). Клетки — целые x,y,z; ниже y = 0 — пол (твёрдый).
+
+import { flammable } from './fire.ts';
 
 export type Get = (x: number, y: number, z: number) => string | undefined;
 export type Fl = { t: 'water' | 'lava', a: number, fall: boolean, src: boolean, box: boolean }; // a — количество 1…8; box — блок, залитый водой (ступенька…, ламинария)
@@ -97,13 +100,17 @@ export class Fluids {
   get: Get; put: (x: number, y: number, z: number, s: string | null) => void; rnd: () => number; shape: Shape;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd = Math.random, shape: Shape = defShape) { this.get = get; this.put = put; this.rnd = rnd; this.shape = shape; }
   private g(x: number, y: number, z: number) { return y < 0 ? 'minecraft:bedrock' : this.get(x, y, z); } // ниже нуля — пол
-  get busy() { return this.due.size > 0; }
+  get busy() { return this.due.size > 0 || this.fireOn && this.lava.size > 0; } // лава ждёт случайных тиков (может поджечь)
+  fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
+  lava = new Set<string>(); // клетки лавы, которые видел движок, — им случайные тики
+  /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */
+  seed(keys: Iterable<string>) { for (const k of keys) this.lava.add(k); }
   enabled = true; // выключено течение (настройка) — жидкость стоит, губка всё равно впитывает
   /** что запланировано: [клетка, через сколько тиков] — по порядку; сохраняется с постройкой, чтобы течение не замирало после перезагрузки */
   dump(): [string, number][] { const out: [string, number][] = []; for (const t of [...this.q.keys()].sort((a, b) => a - b)) for (const k of this.q.get(t)!) if (this.due.get(k) === t) out.push([k, t - this.time]); return out; }
   restore(list: [string, number][]) { this.clear(); for (const [k, d] of list) this.schedule(k, Math.max(1, d)); }
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
-  clear() { this.due.clear(); this.q.clear(); }
+  clear() { this.due.clear(); this.q.clear(); this.lava.clear(); }
 
   /** клетки поменяли снаружи (правка, отмена) — как setBlock в игре: сама клетка (onPlace) и соседи */
   touch(keys: Iterable<string>) { for (const k of keys) { const [x, y, z] = k.split(',').map(Number); this.update(x, y, z); } }
@@ -111,12 +118,14 @@ export class Fluids {
   /** один тик мира: запланированное на этот тик — в том порядке, в каком планировалось */
   step(limit = 65536) {
     this.time++;
+    if (this.fireOn && this.lava.size) this.lavaTicks();
     const list = this.q.get(this.time); if (!list) return;
     this.q.delete(this.time);
     let n = 0;
     for (const k of list) {
       if (this.due.get(k) !== this.time) continue; this.due.delete(k);
       if (n++ >= limit) { this.schedule(k, 1); continue; } // слишком много за тик — остаток на следующий
+      if (k.startsWith('f|')) { const [x, y, z] = k.slice(2).split(',').map(Number); this.fireTick(x, y, z); continue; }
       if (k.startsWith('b|')) { const [x, y, z] = k.slice(2).split(',').map(Number); this.bubbleTick(x, y, z); continue; }
       const [x, y, z] = k.split(',').map(Number); this.tick(x, y, z);
     }
@@ -130,6 +139,7 @@ export class Fluids {
   private update(x: number, y: number, z: number) {
     const s = this.get(x, y, z);
     if (s === 'minecraft:sponge') this.sponge(x, y, z); // SpongeBlock.onPlace
+    this.fireUpdate(x, y, z, s);
     if (!this.enabled) { this.spongesNear(x, y, z, s); return; }
     this.bubbleCheck(x, y, z); this.bubbleCheck(x, y + 1, z); // пузырьковый столб: основание или вода над ним поменялись
     if (isLiquid(s)) this.liquidChanged(x, y, z); else if (s && box(s) && fluidOf(s)) this.schedule(K(x, y, z), DELAY.water); // залили водой — тик воды
@@ -165,6 +175,89 @@ export class Fluids {
     if (!canColumn(this.get(x, y, z))) return;
     const col = columnOf(this.g(x, y - 1, z));
     for (let Y = y; canColumn(this.get(x, Y, z)); Y++) if (this.get(x, Y, z) !== col) this.set(x, Y, z, col); // вверх, пока вода или столб
+  }
+  // ─── ОГОНЬ (FireBlock, BaseFireBlock) и ЛАВА ПОДЖИГАЕТ (LavaFluid.randomTick) ───
+  private rint(n: number) { return Math.floor(this.rnd() * n); }
+  private canBurn(s: string | undefined) { return flammable(s)[0] > 0; }
+  // верх блока целый (isFaceSturdy UP): на нём стоит огонь; ниже нуля — пол сцены
+  private sturdyUp(x: number, y: number, z: number) {
+    if (y < 0) return true; const s = this.get(x, y, z), b = this.shape(x, y, z, s) ?? defShape(x, y, z, s); if (FULL(b)) return true;
+    const f = b.filter(c => c[4] >= .5 - 1e-6);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const p = -.5 + (i + .5) / 8, q = -.5 + (j + .5) / 8; if (!f.some(c => c[0] <= p && p <= c[3] && c[2] <= q && q <= c[5])) return false; }
+    return f.length > 0;
+  }
+  private validFire(x: number, y: number, z: number) { for (const v of Object.values(V)) if (this.canBurn(this.get(x + v[0], y + v[1], z + v[2]))) return true; return false; }
+  private fireSurvives(x: number, y: number, z: number) { return this.sturdyUp(x, y - 1, z) || this.validFire(x, y, z); }
+  private soulBase(s: string | undefined) { return !!s && /^minecraft:soul_(sand|soil)$/.test(s); }
+  /** какой огонь встаёт в клетку (BaseFireBlock.getState): на песке/почве душ — огонь душ; висит на горючих стенах — со сторонами */
+  fireState(x: number, y: number, z: number, age: number) {
+    if (this.soulBase(this.g(x, y - 1, z))) return 'minecraft:soul_fire';
+    const side = (dx: number, dy: number, dz: number) => this.canBurn(this.get(x + dx, y + dy, z + dz));
+    const hang = !this.canBurn(this.g(x, y - 1, z)) && !this.sturdyUp(x, y - 1, z);
+    return `minecraft:fire[age=${age},east=${hang && side(1, 0, 0)},north=${hang && side(0, 0, -1)},south=${hang && side(0, 0, 1)},up=${hang && side(0, 1, 0)},west=${hang && side(-1, 0, 0)}]`;
+  }
+  private fireUpdate(x: number, y: number, z: number, s: string | undefined) {
+    if (s && /^minecraft:lava\[/.test(s)) this.lava.add(K(x, y, z));
+    const n0 = s ? nm(s) : '';
+    if (n0 === 'fire') { if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; } if (this.fireOn) this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); } // onPlace
+    if (n0 === 'soul_fire' && !this.soulBase(this.g(x, y - 1, z))) { this.set(x, y, z, null); return; }
+    for (const d of SHAPE_ORDER) { // updateShape соседнего огня: опора пропала — гаснет, иначе — стороны заново
+      const [dx, dy, dz] = V[d], X = x + dx, Y = y + dy, Z = z + dz; if (Y < 0) continue;
+      const n = this.get(X, Y, Z); if (!n) continue; const nn = nm(n);
+      if (nn === 'soul_fire' && !this.soulBase(this.g(X, Y - 1, Z))) this.set(X, Y, Z, null);
+      if (nn !== 'fire') continue;
+      if (!this.fireSurvives(X, Y, Z)) { this.set(X, Y, Z, null); continue; }
+      const ns = this.fireState(X, Y, Z, +(/age=(\d+)/.exec(n) || [0, 0])[1]); if (ns !== n) this.set(X, Y, Z, ns);
+    }
+  }
+  private fireTick(x: number, y: number, z: number) {
+    const s = this.get(x, y, z); if (!s || nm(s) !== 'fire') return;
+    this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); if (!this.fireOn) return;
+    if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; }
+    const infini = /^minecraft:(netherrack|magma_block)$/.test(this.g(x, y - 1, z) || ''); // горит вечно
+    const age = +(/age=(\d+)/.exec(s) || [0, 0])[1], na = Math.min(15, age + (this.rint(3) >> 1));
+    if (na !== age) { this.put(x, y, z, s.replace(/age=\d+/, 'age=' + na)); this.changed.add(K(x, y, z)); } // без обновления соседей (флаг 260)
+    if (!infini) {
+      if (!this.validFire(x, y, z)) { if (!this.sturdyUp(x, y - 1, z) || age > 3) this.set(x, y, z, null); return; } // гореть нечему — гаснет
+      if (age === 15 && this.rint(4) === 0 && !this.canBurn(this.g(x, y - 1, z))) { this.set(x, y, z, null); return; }
+    }
+    for (const [dx, dy, dz, c] of [[1, 0, 0, 300], [-1, 0, 0, 300], [0, -1, 0, 250], [0, 1, 0, 250], [0, 0, -1, 300], [0, 0, 1, 300]]) this.burnOut(x + dx, y + dy, z + dz, c, age);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 4; dy++) { // перекидывается: до 1 в стороны, до 4 вверх
+      if (!dx && !dy && !dz) continue;
+      const X = x + dx, Y = y + dy, Z = z + dz, rate = 100 + (dy > 1 ? (dy - 1) * 100 : 0), io = this.igniteAt(X, Y, Z);
+      if (io <= 0) continue;
+      const odds = Math.floor((io + 40 + 2 * 7) / (age + 30)); // сложность «нормальная»
+      if (odds > 0 && this.rint(rate) <= odds) this.set(X, Y, Z, this.fireState(X, Y, Z, Math.min(15, age + (this.rint(5) >> 2))));
+    }
+  }
+  private igniteAt(x: number, y: number, z: number) { if (y < 0 || this.get(x, y, z)) return 0; let o = 0; for (const v of Object.values(V)) o = Math.max(o, flammable(this.get(x + v[0], y + v[1], z + v[2]))[0]); return o; }
+  private burnOut(x: number, y: number, z: number, chance: number, age: number) { // сосед выгорает: иногда сам становится огнём, чаще — пропадает
+    if (y < 0) return; const odds = flammable(this.get(x, y, z))[1];
+    if (this.rint(chance) < odds) this.set(x, y, z, this.rint(age + 10) < 5 ? this.fireState(x, y, z, Math.min(age + (this.rint(5) >> 2), 15)) : null);
+  }
+  // случайные тики: в игре — 3 на секцию 16³ за тик, то есть каждой клетке лавы шанс 3/4096 за тик
+  private lavaTicks() {
+    for (const k of this.lava) {
+      const [x, y, z] = k.split(',').map(Number), s = this.get(x, y, z);
+      if (!s || !/^minecraft:lava\[/.test(s)) { this.lava.delete(k); continue; }
+      if (this.rnd() < 3 / 4096) this.lavaTick(x, y, z);
+    }
+  }
+  /** LavaFluid.randomTick: вверх на 1–2 блока наискосок — в воздух с горючим рядом; или рядом на уровне лавы — поджечь горючий блок сверху */
+  lavaTick(x: number, y: number, z: number) {
+    const passes = this.rint(3);
+    if (passes > 0) {
+      let X = x, Y = y, Z = z;
+      for (let i = 0; i < passes; i++) {
+        X += this.rint(3) - 1; Y++; Z += this.rint(3) - 1;
+        const s = this.get(X, Y, Z);
+        if (!s) { if (Object.values(V).some(v => this.canBurn(this.get(X + v[0], Y + v[1], Z + v[2])))) { this.set(X, Y, Z, this.fireState(X, Y, Z, 0)); return; } }
+        else if (solid(s)) return;
+      }
+    } else for (let i = 0; i < 3; i++) {
+      const X = x + this.rint(3) - 1, Z = z + this.rint(3) - 1;
+      if (!this.get(X, y + 1, Z) && this.canBurn(this.get(X, y, Z))) this.set(X, y + 1, Z, this.fireState(X, y + 1, Z, 0));
+    }
   }
   private absorbing = false;
   private sponge(x: number, y: number, z: number) {

@@ -157,5 +157,34 @@ for (const [hx, only] of [[5, true], [6, false]] as const) {
   eq([w['0,1,0'], w['0,4,0']], [W, W], 'основание убрали — вода');
   const r = sim({ '0,0,0': 'minecraft:soul_sand' }, { '0,1,0': W }, 19).w; eq(r['0,1,0'], W, 'столб появляется через 20 тиков');
 }
+
+// огонь и лава (FireBlock, LavaFluid.randomTick)
+{
+  const { flammable } = await import('../src/engine/fire.ts');
+  eq([flammable('minecraft:oak_planks'), flammable('minecraft:crimson_planks'), flammable('minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]'), flammable('minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]')],
+    [[5, 20], [0, 0], [30, 60], [0, 0]], 'горючесть');
+  // огонь на камне без горючего — гаснет
+  const st: Record<string, string> = { '0,0,0': STONE, '0,1,0': 'minecraft:fire[age=0,east=false,north=false,south=false,up=false,west=false]' };
+  const sf = new Fluids((x, y, z) => st[x + ',' + y + ',' + z], (x, y, z, s) => { const k = x + ',' + y + ',' + z; if (s) st[k] = s; else delete st[k]; });
+  sf.touch(['0,1,0']); for (let i = 0; i < 1200; i++) sf.step();
+  eq(st['0,1,0'], undefined, 'огонь на камне погас');
+  // огонь на дереве: дом из досок 5×5×3 сгорает почти целиком (случайность — настоящая)
+  const w: Record<string, string> = {}; for (let x = 0; x < 5; x++) for (let z = 0; z < 5; z++) for (let y = 0; y < 3; y++) w[x + ',' + y + ',' + z] = 'minecraft:oak_planks';
+  const rng = (a: number) => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; // повторяемая случайность
+  const f = new Fluids((x, y, z) => w[x + ',' + y + ',' + z], (x, y, z, s) => { const k = x + ',' + y + ',' + z; if (s) w[k] = s; else delete w[k]; }, rng(1));
+  w['2,3,2'] = f.fireState(2, 3, 2, 0); f.touch(['2,3,2']); for (let i = 0; i < 20 * 60 * 5; i++) f.step();
+  const left = Object.values(w).filter(v => /planks/.test(v)).length;
+  eq(left < 40, true, 'дом сгорел: досок осталось ' + left + ' из 75');
+  eq(Object.values(w).some(v => /fire/.test(v)), false, 'и огонь потом погас');
+  // висящий огонь — со стороной к горючей стене; на песке душ — огонь душ
+  const h = new Fluids(k => undefined, () => {}); h.get = (x, y, z) => x === 1 && y === 5 && z === 0 ? 'minecraft:oak_planks' : undefined;
+  eq(h.fireState(0, 5, 0, 0), 'minecraft:fire[age=0,east=true,north=false,south=false,up=false,west=false]', 'огонь на стене');
+  h.get = (x, y, z) => y === 0 ? 'minecraft:soul_sand' : undefined; eq(h.fireState(0, 1, 0, 0), 'minecraft:soul_fire', 'огонь душ');
+  // лава поджигает доски рядом (в среднем через минуты — тут тики лавы подряд)
+  const lw: Record<string, string> = { '0,0,0': L, '1,0,0': STONE, '1,1,0': 'minecraft:oak_planks' };
+  const lf = new Fluids((x, y, z) => lw[x + ',' + y + ',' + z], (x, y, z, s) => { const k = x + ',' + y + ',' + z; if (s) lw[k] = s; else delete lw[k]; });
+  for (let i = 0; i < 300 && !Object.values(lw).some(v => /fire/.test(v)); i++) lf.lavaTick(0, 0, 0);
+  eq(Object.values(lw).some(v => /fire/.test(v)), true, 'лава подожгла');
+}
 eq([fluidOf('minecraft:kelp')?.src, fluidOf(W)?.a, fluidOf('minecraft:water[level=8]')?.fall], [true, 8, true], 'жидкость в клетке');
 console.log('# ok: вода и лава');

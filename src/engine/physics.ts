@@ -141,7 +141,15 @@ export class Walker {
     return r[0] !== m[0] || r[2] !== m[2];
   }
 
-  tick(i: Input) { this.step(i); this.bubbles(); }
+  tick(i: Input) { this.step(i); this.bubbles(); this.burn(); }
+  // горишь (Entity: remainingFireTicks): лава — 15 с, огонь — +1–2 тика и не меньше 8 с; вода гасит; каждый тик −1. Урона пока нет — только огонь на экране
+  fire = 0;
+  private burn() {
+    if (this.fire > 0) this.fire--;
+    if (this.touches(n => n === 'lava')) this.fire = Math.max(this.fire, 300);
+    if (this.touches(n => n === 'fire' || n === 'soul_fire')) { this.fire += 1 + Math.floor(Math.random() * 2); this.fire = Math.max(this.fire, 160); }
+    if (this.wet >= 0 || this.touches((n, s) => fluidOf(s)?.t === 'water')) this.fire = 0;
+  }
   // пузырьковый столб (BubbleColumnBlock.entityInside, после движения): внутри — вверх до 0.7 (+0.06 за тик) или вниз до −0.3 (−0.03);
   // у поверхности (над клеткой ни воды, ни твёрдого) — подбрасывает до 1.8 (+0.1) или тянет до −0.9 (−0.03). Для каждой задетой клетки столба
   private bubbles() {
