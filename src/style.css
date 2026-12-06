@@ -323,4 +323,13 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 #deathOv p { margin: 0 0 18px; font-size: 16px; text-shadow: 2px 2px 0 #3f3f3f; }
 #deathOv button { min-width: 240px; padding: 12px 18px; font-size: 16px; border-radius: 10px; background: #23262dee; color: #e8eaee; border: 2px solid #ffffff30; }
 #deathOv button:disabled { opacity: .45; }
-body.walking.surv #walkHelp { bottom: calc(118px + env(safe-area-inset-bottom)); }
+/* выбор режима F3+F4 — как GameModeSwitcherScreen: фон 125×75, ячейки 26 через 31, в масштабе интерфейса */
+#gmSw { position: absolute; inset: 0; z-index: 25; pointer-events: none; display: grid; place-items: center; }
+#gmSw .gm { position: relative; width: 125px; height: 75px; transform: translateY(calc(-20.5px * var(--s))) scale(var(--s)); transform-origin: 50% 50%; color: #fff; font-size: 8px; line-height: 9px; text-shadow: 1px 1px 0 #3f3f3f; }
+#gmSw .bg { position: absolute; left: 0; top: 0; width: 128px; height: 128px; clip-path: inset(0 3px 53px 0); }
+#gmSw b { position: absolute; left: -60px; right: -60px; top: 7px; text-align: center; font-weight: 400; }
+#gmSw i { position: absolute; top: 27px; width: 26px; height: 26px; }
+#gmSw i img { position: absolute; left: 0; top: 0; width: 26px; height: 26px; }
+#gmSw i img.it { left: 5px; top: 5px; width: 16px; height: 16px; }
+#gmSw u { position: absolute; left: -80px; right: -80px; top: 63px; text-align: center; text-decoration: none; }
+#gmSw em { font-style: normal; color: #5ff; }

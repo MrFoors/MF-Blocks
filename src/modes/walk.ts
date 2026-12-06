@@ -7,7 +7,9 @@ import { $, t } from '../app/text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../app/scene.ts';
 import { Life, MAX_AIR, type Src } from '../engine/life.ts';
 import { world } from '../app/edit.ts';
-import { closeTools, menu } from '../ui/tools.ts';
+import { closeTools, menu, toast } from '../ui/tools.ts';
+import { icon } from '../app/icons.ts';
+import { store } from '../app/state.ts';
 import { editImg, imgEdit } from './images.ts';
 import { act, cast, target, thruFluid } from '../app/input.ts';
 import { st } from '../app/state.ts';
@@ -35,8 +37,7 @@ export function enterWalk() {
   for (let y = world.top(tx, tz); y >= 0 && top < 0; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
-  if (gfx.mode === 'survival') { w.life = new Life(); w.mayfly = false; } // выживание: здоровье и урон, летать нельзя
-  document.body.classList.toggle('surv', !!w.life); // подсказка клавиш — выше сердец
+  walker = w; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false);
   spawn = [tx, top, tz, w.yaw];
   walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
@@ -60,7 +61,7 @@ function stickHome() {
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
 export function exitWalk() {
-  if (!walker) return; walker = null; lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; gmClose(false); walker = null; $('walkHelp').style.bottom = ''; lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
@@ -107,7 +108,7 @@ let lastHp = 20, shownHp = 20, blinkT = 0, lastHpT = 0, lifeKey = '';
 function rnd(seed: number) { let x = (seed ^ 0x5DEECE66D) >>> 0; return () => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return x >>> 16; }; }
 function lifeHud() {
   const L = walker?.life; if (!L) { lifeEl.hidden = true; return; }
-  lifeEl.hidden = false; lifeEl.style.transform = $('hud').style.transform;
+  lifeEl.hidden = false; if (lifeEl.style.transform !== $('hud').style.transform) { lifeEl.style.transform = $('hud').style.transform; helpUp(); }
   const hp = Math.ceil(L.hp), now = performance.now(), tc = L.ticks;
   if (hp < lastHp && L.cooldown > 0) { lastHpT = now; blinkT = tc + 20; } else if (hp > lastHp && L.cooldown > 0) { lastHpT = now; blinkT = tc + 10; }
   if (now - lastHpT > 1000) { shownHp = hp; lastHpT = now; }
@@ -132,6 +133,43 @@ function lifeHud() {
   }
   lifeEl.innerHTML = h;
   if (L.dead && deathEl.hidden) showDeath(L.last);
+}
+// подсказка клавиш (ПК) — над сердцами и пузырями воздуха (27 пикселей интерфейса над хотбаром)
+function helpUp() {
+  const S = parseFloat(/scale\(([\d.]+)\)/.exec($('hud').style.transform)?.[1] ?? '2') || 2, f = document.querySelector('footer')!.getBoundingClientRect();
+  $('walkHelp').style.bottom = walker?.life ? `${innerHeight - f.top + (30 + 3) * S}px` : '';
+}
+// ─── РЕЖИМ ИГРЫ: F3+F4 (GameModeSwitcherScreen) ─────────────────────────
+// держишь F3, жмёшь F4 — окно выбора (сначала — прошлый режим), F4 ещё раз — следующий, отпустил F3 — режим меняется.
+// В прогулке два режима: творческий (летать, неуязвим) и выживание (здоровье и урон)
+type Mode = 'creative' | 'survival';
+const GM: [Mode, string, string][] = [['creative', 'gameMode.creative', 'grass_block'], ['survival', 'gameMode.survival', 'iron_sword']];
+let prevMode: Mode | null = null, gmSel: Mode | null = null;
+const gmEl = document.createElement('div'); gmEl.id = 'gmSw'; gmEl.hidden = true; $('walkUI').append(gmEl);
+function setMode(m: Mode, say = true) {
+  const w = walker; if (!w) return; const was: Mode = w.life ? 'survival' : 'creative';
+  if (say && m !== was) prevMode = was;
+  if (m === 'survival' && !w.life) { w.life = new Life(); w.mayfly = false; w.flying = false; } // в выживании не летают: падаешь
+  if (m === 'creative') { w.life = null; w.mayfly = true; deathEl.hidden = true; }
+  document.body.classList.toggle('surv', !!w.life); lifeKey = ''; // подсказка клавиш — выше сердец
+  if (gfx.mode !== m) { gfx.mode = m; store.set('mfb-gfx', JSON.stringify(gfx)); }
+  if (say && m !== was) { const n = N(GM.find(g => g[0] === m)![1], m), f = N('commands.gamemode.success.self', ''); toast(f ? f.replace(/%(1\$)?s/, n) : t('gmNow').replace('%', n)); } // строка игры: «режим изменён на …»
+  helpUp();
+}
+function gmKey() {
+  const cur: Mode = walker!.life ? 'survival' : 'creative';
+  if (!gmSel) gmSel = prevMode ?? (cur === 'creative' ? 'survival' : 'creative'); // getDefaultSelected
+  else gmSel = GM[(GM.findIndex(g => g[0] === gmSel) + 1) % GM.length][0]; // getNext
+  gmDraw();
+}
+function gmClose(apply: boolean) { const m = gmSel; gmSel = null; gmEl.hidden = true; if (apply && m && walker) setMode(m); }
+function gmDraw() {
+  const S = parseFloat(/scale\(([\d.]+)\)/.exec($('hud').style.transform)?.[1] ?? '2') || 2, W = GM.length * 31 - 5, name = GM.find(g => g[0] === gmSel)!;
+  gmEl.hidden = false; gmEl.style.setProperty('--s', String(S));
+  gmEl.innerHTML = `<div class="gm"><img class="px bg" src="${mc.texUrl('gui/container/gamemode_switcher')}" alt=""><b>${N(name[1], name[0])}</b>` +
+    GM.map(([m], i) => `<i style="left:${62 - W / 2 + i * 31}px"><img class="px" src="${mc.texUrl('gui/sprites/gamemode_switcher/slot')}" alt="">${m === gmSel ? `<img class="px" src="${mc.texUrl('gui/sprites/gamemode_switcher/selection')}" alt="">` : ''}<img class="it" data-m="${m}" alt=""></i>`).join('') +
+    `<u>${N('debug.gamemodes.select_next', '%s Next').replace(/%(1\$)?s/, '<em>[ F4 ]</em>')}</u></div>`;
+  GM.forEach(([m, , it]) => icon(it).then((u: string) => { const im = gmEl.querySelector<HTMLImageElement>(`[data-m="${m}"]`); if (im) im.src = u; }));
 }
 // экран смерти (DeathScreen): красный фон, «Вы умерли!», причина (строки игры), «Возродиться» — через секунду
 const deathEl = document.createElement('div'); deathEl.id = 'deathOv'; deathEl.hidden = true; $('walkUI').append(deathEl);
@@ -199,13 +237,15 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (!walker) return;
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
-  if (e.code === 'Escape') return exitWalk();
+  if (e.code === 'F3' || e.code === 'F4') e.preventDefault(); // F3 в браузере — поиск
+  if (e.code === 'F4' && wKeys.has('F3') && !walker.life?.dead) { if (!e.repeat) gmKey(); return; }
+  if (e.code === 'Escape') { if (gmSel) return gmClose(false); return exitWalk(); }
   if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
   if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
   if (!e.repeat) { wPress.add(e.code); if (e.code === 'Space') jumpQ++; } wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
 }, { capture: true });
-addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; }, { capture: true });
+addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3' && gmSel) gmClose(true); }, { capture: true });
 document.addEventListener('pointerlockchange', () => { if (walker && DESK.matches && !document.pointerLockElement && inv.hidden && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
 new MutationObserver(() => { if (walker && DESK.matches && inv.hidden) wui.requestPointerLock?.(); }).observe(inv, { attributes: true, attributeFilter: ['hidden'] }); // Esc снял захват мыши — выходим
