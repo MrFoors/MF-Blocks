@@ -3,7 +3,11 @@ package mf.gamedump;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -12,70 +16,57 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
 // ─── ЗАПИСЬ ДВИЖЕНИЯ (для сверки физики MF-Blocks с игрой) ───
-// /mfrec в чате (или F8) — начать / закончить. Каждый тик: нажатые клавиши и поворот (в начале тика — с ними игра двигает игрока),
+// F8 (своя клавиша в «Управление» → MF-GameDump) — начать / закончить; вышел из мира — запись сохраняется. Каждый тик: нажатые клавиши и поворот (в начале тика — с ними игра двигает игрока),
 // позиция, скорость, на земле ли, полёт, крадётся, бег (в конце тика). В начале записи — блоки вокруг и их формы столкновений.
 // Координаты — от точки (ox, oy, oz): oy на 8 блоков ниже ног, чтобы бесконечный пол MF-Blocks (y = 0 здесь) не мешал.
 // Файл: mf-gamedump/moves-<время>.json
 public final class MoveRecorder {
-	private boolean rec, f8;
+	private boolean rec;
 	private int ox, oy, oz;
 	private JsonArray ticks;
 	private JsonObject pending, root;
+	// блоки вокруг: палитра состояний (с формами столкновений) и клетки; дополняются по ходу — куда пошёл, там и снимаются
+	// первое, что увидели в клетке, — в cells (так было с начала); потом изменилось (поставил/сломал во время записи) — в changes [тик, x, y, z, номер или -1]
+	private Map<BlockState, Integer> idx; private JsonArray pal; private Map<Long, int[]> cells; private Map<Long, Integer> seen; private JsonArray changes;
+	private void snap(Minecraft mc, int r, int y0, int y1) {
+		var lv = mc.level; var p = mc.player; int px = (int) Math.floor(p.getX()), py = (int) Math.floor(p.getY()), pz = (int) Math.floor(p.getZ());
+		for (int x = px - r; x <= px + r; x++) for (int y = py + y0; y <= py + y1; y++) for (int z = pz - r; z <= pz + r; z++) {
+			BlockPos bp = new BlockPos(x, y, z); BlockState s = lv.getBlockState(bp); long k = bp.asLong();
+			Integer i = s.isAir() ? Integer.valueOf(-1) : idx.get(s);
+			if (i == null) {
+				i = pal.size(); idx.put(s, i);
+				JsonObject e = new JsonObject();
+				e.addProperty("state", net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(s));
+				JsonArray bx = new JsonArray();
+				for (AABB a : s.getCollisionShape(lv, bp).toAabbs()) { JsonArray b = new JsonArray(); b.add(a.minX); b.add(a.minY); b.add(a.minZ); b.add(a.maxX); b.add(a.maxY); b.add(a.maxZ); bx.add(b); }
+				e.add("boxes", bx); pal.add(e);
+			}
+			Integer was = seen.put(k, i);
+			if (was == null) { if (i >= 0) cells.put(k, new int[] { x - ox, y - oy, z - oz, i }); }
+			else if (!was.equals(i)) { JsonArray c = new JsonArray(); c.add(ticks == null ? 0 : ticks.size()); c.add(x - ox); c.add(y - oy); c.add(z - oz); c.add(i); changes.add(c); }
+		}
+	}
 
-	private boolean toggle, told, cmdOk; private String cmdErr;
+	private KeyMapping key;
 	public void register() {
+		// клавиша — своя в «Управление» (по умолчанию F8), как у других модов MF на 26.3
+		KeyMapping.Category cat = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("mf_gamedump", "main"));
+		key = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.mf_gamedump.record", InputConstants.Type.KEYBOARD, InputConstants.KEY_F8, cat));
 		ClientTickEvents.START_CLIENT_TICK.register(this::start);
 		ClientTickEvents.END_CLIENT_TICK.register(this::end);
-		// команда /mfrec — перехват отправки команды (Fabric message API, через отражение: имена в 26.x могли поменяться)
-		try {
-			Class<?> ev = Class.forName("net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents");
-			Object e = ev.getField("ALLOW_COMMAND").get(null);
-			Method reg = null; for (Method m : e.getClass().getMethods()) if (m.getName().equals("register") && m.getParameterCount() == 1) reg = m;
-			Class<?> fi = reg.getParameterTypes()[0];
-			Object l = java.lang.reflect.Proxy.newProxyInstance(fi.getClassLoader(), new Class<?>[] { fi }, (pr, m, a) -> {
-				if (m.getDeclaringClass() == Object.class) return m.getName().equals("hashCode") ? 7 : m.getName().equals("equals") ? pr == a[0] : "mfrec";
-				if (a != null && a.length > 0 && "mfrec".equals(String.valueOf(a[0]).trim())) { toggle = true; return false; } // своя команда — серверу не уходит
-				return true;
-			});
-			reg.invoke(e, l); cmdOk = true;
-		} catch (Throwable t) { cmdErr = String.valueOf(t); }
 	}
 
-	private static long window(Minecraft mc) {
-		Object w = mc.getWindow();
-		for (Method m : w.getClass().getMethods()) if (m.getParameterCount() == 0 && m.getReturnType() == long.class && (m.getName().equals("handle") || m.getName().equals("getWindow") || m.getName().equals("getHandle")))
-			try { return (Long) m.invoke(w); } catch (Throwable ignored) {}
-		return 0;
-	}
-	private static String keyErr;
-	// F8 = 297: сначала — как сама игра (InputConstants.isKeyDown(окно, клавиша)), потом — GLFW напрямую
-	private static boolean f8Down(Minecraft mc) {
-		Object win = mc.getWindow(); String err = null;
-		try { Class<?> ic = Class.forName("com.mojang.blaze3d.platform.InputConstants");
-			for (Method m : ic.getMethods()) if (m.getName().equals("isKeyDown") && m.getParameterCount() == 2) {
-				Object a0 = m.getParameterTypes()[0].isInstance(win) ? win : m.getParameterTypes()[0] == long.class ? window(mc) : null;
-				if (a0 != null) { keyErr = null; return (Boolean) m.invoke(null, a0, 297); } }
-			err = "isKeyDown не найден";
-		} catch (Throwable e) { err = String.valueOf(e); }
-		try { long w = window(mc); if (w == 0) throw new IllegalStateException("нет окна");
-			Method g = Class.forName("org.lwjgl.glfw.GLFW").getMethod("glfwGetKey", long.class, int.class); keyErr = null; return ((Number) g.invoke(null, w, 297)).intValue() == 1;
-		} catch (Throwable e) { keyErr = err + "; " + e; return false; }
-	}
 	private static void say(Minecraft mc, String s) { if (mc.player != null) mc.player.sendSystemMessage(Component.literal("MF-GameDump: " + s)); }
 
 	private void start(Minecraft mc) {
-		if (mc.player == null || mc.level == null) { rec = false; return; }
-		boolean k = f8Down(mc);
-		if (!told) { told = true; say(mc, "запись движения: " + (keyErr == null ? "F8" : "F8 недоступна (" + keyErr + ")") + (cmdOk ? ", /mfrec" : ", /mfrec недоступна (" + cmdErr + ")")); }
-		if ((k && !f8) || toggle) { toggle = false; if (rec) stop(mc); else begin(mc); }
-		f8 = k;
+		if (mc.player == null || mc.level == null) { if (rec) stop(mc); return; }
+		while (key.consumeClick()) { if (rec) stop(mc); else begin(mc); }
 		if (!rec) return;
 		var o = mc.options; var p = mc.player;
 		pending = new JsonObject();
@@ -84,6 +75,13 @@ public final class MoveRecorder {
 		in.addProperty("jump", o.keyJump.isDown()); in.addProperty("sneak", o.keyShift.isDown()); in.addProperty("sprint", o.keySprint.isDown());
 		pending.add("in", in);
 		pending.addProperty("yaw", p.getYRot()); pending.addProperty("pitch", p.getXRot());
+		JsonObject at = new JsonObject(); // атрибуты игрока: скорость (зелья), крадучись (проворство), в воде (подводная ходьба), полёт
+		at.addProperty("speed", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED));
+		at.addProperty("sneak", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SNEAKING_SPEED));
+		at.addProperty("water", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.WATER_MOVEMENT_EFFICIENCY));
+		at.addProperty("fly", p.getAbilities().getFlyingSpeed()); at.addProperty("mayfly", p.getAbilities().mayfly);
+		pending.add("attr", at); pending.addProperty("paused", mc.isPaused()); // пауза (меню в одиночной игре) — игрок стоит pending.addProperty("using", p.isUsingItem()); // ест, лук, щит — шаг ×0.2
+		pending.addProperty("food", p.getFoodData().getFoodLevel()); pending.addProperty("hurt", p.hurtTime); // голод (≤ 6 — бежать нельзя), урон (сервер сам меняет скорость)
 	}
 
 	private void end(Minecraft mc) {
@@ -97,6 +95,8 @@ public final class MoveRecorder {
 		pending.addProperty("h", p.getBbHeight()); pending.addProperty("eye", p.getEyeHeight());
 		try { pending.addProperty("water", p.isInWater()); pending.addProperty("climb", p.onClimbable()); } catch (Throwable ignored) {}
 		ticks.add(pending); pending = null;
+		if (ticks.size() % 10 == 0) snap(mc, 10, -4, 6); // ушёл дальше — снимаем и там
+		else if (ticks.size() % 2 == 0) snap(mc, 5, -2, 4); // рядом — чаще: поставил/сломал блок — видно сразу
 		if (ticks.size() >= 20 * 60 * 5) stop(mc); // не больше 5 минут
 	}
 
@@ -106,30 +106,16 @@ public final class MoveRecorder {
 		root = new JsonObject(); ticks = new JsonArray();
 		root.addProperty("minecraft", net.minecraft.SharedConstants.getCurrentVersion().name());
 		JsonArray origin = new JsonArray(); origin.add(ox); origin.add(oy); origin.add(oz); root.add("origin", origin);
-		// блоки вокруг: палитра состояний (с формами столкновений) и клетки [x, y, z, номер]
-		Map<BlockState, Integer> idx = new HashMap<>(); JsonArray pal = new JsonArray(), cells = new JsonArray();
-		int R = 32;
-		for (int x = -R; x <= R; x++) for (int y = 2; y <= 8 + 24; y++) for (int z = -R; z <= R; z++) {
-			BlockPos bp = new BlockPos(ox + x, oy + y, oz + z); BlockState s = lv.getBlockState(bp);
-			if (s.isAir()) continue;
-			Integer i = idx.get(s);
-			if (i == null) {
-				i = pal.size(); idx.put(s, i);
-				JsonObject e = new JsonObject();
-				e.addProperty("state", net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(s));
-				JsonArray bx = new JsonArray();
-				for (AABB a : s.getCollisionShape(lv, bp).toAabbs()) { JsonArray b = new JsonArray(); b.add(a.minX); b.add(a.minY); b.add(a.minZ); b.add(a.maxX); b.add(a.maxY); b.add(a.maxZ); bx.add(b); }
-				e.add("boxes", bx); pal.add(e);
-			}
-			JsonArray c = new JsonArray(); c.add(x); c.add(y); c.add(z); c.add(i); cells.add(c);
-		}
-		root.add("palette", pal); root.add("cells", cells);
+		idx = new HashMap<>(); pal = new JsonArray(); cells = new HashMap<>(); seen = new HashMap<>(); changes = new JsonArray();
+		snap(mc, 32, -6, 24);
 		rec = true; say(mc, "запись движения… (F8 — стоп)");
 	}
 
 	private void stop(Minecraft mc) {
 		rec = false;
 		try {
+			JsonArray cs = new JsonArray(); for (int[] c : cells.values()) { JsonArray a = new JsonArray(); for (int v : c) a.add(v); cs.add(a); }
+			root.add("palette", pal); root.add("cells", cs); root.add("changes", changes);
 			root.add("ticks", ticks);
 			Path dir = FabricLoader.getInstance().getGameDir().resolve("mf-gamedump"); Files.createDirectories(dir);
 			Path f = dir.resolve("moves-" + System.currentTimeMillis() + ".json");

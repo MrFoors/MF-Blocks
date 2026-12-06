@@ -15,10 +15,13 @@ const SPEED: Record<string, number> = { soul_sand: .4, honey_block: .4 };
 const CLIMB = /^(ladder|vine|scaffolding|twisting_vines(_plant)?|weeping_vines(_plant)?|cave_vines(_plant)?)$/;
 const WALK = .1, SPRINT = 1.3, JUMP = .42, SPRINT_JUMP = .2;
 const FLOOR = -.5;
+// синус как в игре (Mth.sin): таблица на 65536 значений во float — иначе за десятки тиков набегает разница в тысячные блока
+const SIN = new Float32Array(65536); for (let i = 0; i < 65536; i++) SIN[i] = Math.sin(i * Math.PI * 2 / 65536);
+const RAD = Math.fround(Math.PI / 180), msin = (deg: number) => SIN[Math.trunc(Math.fround(deg * RAD) * 10430.378350470453) & 65535], mcos = (deg: number) => SIN[Math.trunc(Math.fround(deg * RAD) * 10430.378350470453 + 16384) & 65535];
 const FLY = .05, FLY_V = .15, DOUBLE = 7; // скорость полёта (бег — ×2), толчок вверх/вниз за тик, окно двойного прыжка (тики) — как в игре
 
 export type Box = number[]; // [x0,y0,z0,x1,y1,z1] в мире
-export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean, down?: boolean, sneak?: boolean }; // fwd/side: -1…1, side>0 — влево (как в игре); down — вниз в полёте; sneak — красться
+export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean, down?: boolean, sneak?: boolean, using?: boolean }; // using — ест, натягивает лук, держит щит: шаг ×0.2 // fwd/side: -1…1, side>0 — влево (как в игре); down — вниз в полёте; sneak — красться
 
 export class Walker {
   x = 0; y = 0; z = 0; px = 0; py = 0; pz = 0;   // ноги (центр низа хитбокса); p* — прошлый тик
@@ -27,15 +30,34 @@ export class Walker {
   // снаряжение (потом — с сервера): уровни чар как в игре
   ench = { swiftSneak: 0, soulSpeed: 0, depthStrider: 0 }; // проворство (поножи), скорость души и подводная ходьба (ботинки)
   speedAttr = WALK; // скорость игрока (атрибут movement_speed; зелье скорости — +20% за уровень)
+  sneakAttr = SNEAK; // скорость крадучись (атрибут sneaking_speed: 0.3, проворство +0.15 за уровень)
+  floor = true; // бесконечный пол редактора
+  stuck = false; lastMove = [0, 0, 0]; hcol = false; minor = false; // столкновение вбок на прошлом шаге и «вскользь» ли оно (< 8°)
   onGround = false; sprinting = false; noJumpDelay = 0; sneaking = false; eye = EYE; oEye = EYE; inWater = false; inLava = false; climbing = false;
-  flying = false; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
+  flying = false; mayfly = true; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
   walkDist = 0; oWalkDist = 0; bob = 0; oBob = 0; fov = 1; oFov = 1;
   boxesAt: (x: number, y: number, z: number) => Box[] | null;
   blockAt: (x: number, y: number, z: number) => string | null; // состояние блока (minecraft:имя[свойства]) — лестницы, вода, лёд…
   constructor(boxesAt: (x: number, y: number, z: number) => Box[] | null, blockAt: (x: number, y: number, z: number) => string | null = () => null) { this.boxesAt = boxesAt; this.blockAt = blockAt; }
-  height() { return this.sneaking && !this.flying ? H_SNEAK : H; }
+  swimming = false;
+  height() { return this.swimming ? .6 : this.sneaking && !this.flying ? H_SNEAK : H; }
   private nameAt(x: number, y: number, z: number) { const s = this.blockAt(x, y, z); return s ? s.replace(/^minecraft:/, '').replace(/\[.*$/, '') : ''; }
-  private below() { return this.nameAt(Math.round(this.x), Math.floor(this.y - 1e-4), Math.round(this.z)); } // блок под ногами (центр блока — целые координаты)
+  // блок под ногами (центр блока — целые координаты). Как в игре: если стоишь на краю, это блок, на который реально опираешься (mainSupportingBlockPos), —
+  // по нему скольжение льда и т.п., даже если под центром игрока пусто
+  support: [number, number] | null = null;
+  private below() { const [x, z] = this.support ?? [Math.round(this.x), Math.round(this.z)]; return this.nameAt(x, Math.floor(this.y - 1e-6), z); }
+  // Entity.checkSupportingBlock: блоки, чьи формы задевает тонкий слой под ногами; из них — ближайший центром к игроку; не нашёлся — то же на прошлом месте
+  private findSupport(dx: number, dz: number): [number, number] | null {
+    const find = (ox: number, oz: number) => {
+      const a = this.aabb(), b: Box = [a[0] - ox, a[1] - 1e-6, a[2] - oz, a[3] - ox, a[1], a[5] - oz]; let best: [number, number] | null = null, bd = Infinity;
+      for (let x = Math.round(b[0]) ; x <= Math.round(b[3]); x++) for (let y = Math.round(b[1]) - 1; y <= Math.round(b[4]); y++) for (let z = Math.round(b[2]); z <= Math.round(b[5]); z++) {
+        const bs = this.boxesAt(x, y, z); if (!bs?.some(c => c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1] && c[2] < b[5] && c[5] > b[2])) continue;
+        const d = (x - this.x) ** 2 + (y - this.y) ** 2 + (z - this.z) ** 2; if (d < bd) { bd = d; best = [x, z]; }
+      }
+      return best;
+    };
+    return find(0, 0) ?? find(dx, dz);
+  }
   // клетки, которые задевает хитбокс: есть ли среди них такой блок (вода — и залитые водой)
   private touches(test: (n: string, s: string) => boolean, a = this.aabb()) {
     for (let x = Math.round(a[0]); x <= Math.round(a[3]); x++) for (let y = Math.round(a[1]); y <= Math.round(a[4] - 1e-4); y++) for (let z = Math.round(a[2]); z <= Math.round(a[5]); z++) {
@@ -46,7 +68,7 @@ export class Walker {
   place(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = 0; }
 
   private gather(a: Box): Box[] {
-    const out: Box[] = [[a[0] - 2, FLOOR - 100, a[2] - 2, a[3] + 2, FLOOR, a[5] + 2]]; // бесконечный пол
+    const out: Box[] = this.floor ? [[a[0] - 2, FLOOR - 100, a[2] - 2, a[3] + 2, FLOOR, a[5] + 2]] : []; // бесконечный пол (в сверке с записью игры — без него)
     for (let x = Math.round(a[0]) - 1; x <= Math.round(a[3]) + 1; x++)
       for (let y = Math.round(a[1]) - 1; y <= Math.round(a[4]) + 1; y++)
         for (let z = Math.round(a[2]) - 1; z <= Math.round(a[5]) + 1; z++) {
@@ -76,20 +98,19 @@ export class Walker {
   }
   private aabb(): Box { return [this.x - HW, this.y, this.z - HW, this.x + HW, this.y + this.height(), this.z + HW]; }
   // крадёшься по краю — не падаешь (maybeBackOffFromEdge в игре): шаг укорачивается, пока под хитбоксом есть опора
-  private backOff(m: number[]) {
-    const a = this.aabb(), free = (dx: number, dz: number) => { const b = [a[0] + dx, a[1] - STEP, a[2] + dz, a[3] + dx, a[4] - STEP, a[5] + dz];
-      return !this.gather(b).some(c => c[0] < b[3] - 1e-7 && c[3] > b[0] + 1e-7 && c[1] < b[4] - 1e-7 && c[4] > b[1] + 1e-7 && c[2] < b[5] - 1e-7 && c[5] > b[2] + 1e-7); };
-    const S = .05, st = (v: number) => v < S && v >= -S ? 0 : v > 0 ? v - S : v + S;
-    let dx = m[0], dz = m[2];
-    while (dx !== 0 && free(dx, 0)) dx = st(dx);
-    while (dz !== 0 && free(0, dz)) dz = st(dz);
-    while (dx !== 0 && dz !== 0 && free(dx, dz)) { dx = st(dx); dz = st(dz); }
+  private backOff(m: number[]) { // Player.maybeBackOffFromEdge / canFallAtLeast — как в игре
+    const a = this.aabb(), E = 1e-7, free = (dx: number, dz: number) => { const b: Box = [a[0] + E + dx, a[1] - STEP - E, a[2] + E + dz, a[3] - E + dx, a[1], a[5] - E + dz]; // слой высотой в шаг под ногами
+      return !this.gather(b).some(c => c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1] && c[2] < b[5] && c[5] > b[2]); };
+    let dx = m[0], dz = m[2]; const sx = Math.sign(dx) * .05, sz = Math.sign(dz) * .05;
+    while (dx !== 0 && free(dx, 0)) { if (Math.abs(dx) <= .05) { dx = 0; break; } dx -= sx; }
+    while (dz !== 0 && free(0, dz)) { if (Math.abs(dz) <= .05) { dz = 0; break; } dz -= sz; }
+    while (dx !== 0 && dz !== 0 && free(dx, dz)) { if (Math.abs(dx) <= .05) dx = 0; else dx -= sx; if (Math.abs(dz) <= .05) dz = 0; else dz -= sz; }
     return [dx, m[1], dz];
   }
 
   private move(m: number[]) {
     if (this.sneaking && this.onGround && !this.flying && m[1] <= 0) m = this.backOff(m);
-    if (this.touches(n => n === 'cobweb')) { m = [m[0] * .25, m[1] * .05, m[2] * .25]; this.vx = this.vy = this.vz = 0; } // паутина: вязнешь, скорость гаснет
+    if (this.stuck) { m = [m[0] * .25, m[1] * .05, m[2] * .25]; this.vx = this.vy = this.vz = 0; this.stuck = false; } // паутина (задета прошлым шагом): вязнешь, скорость гаснет
     const a = this.aabb(), boxes = this.gather([a[0] + Math.min(0, m[0]), a[1] + Math.min(0, m[1]) - STEP, a[2] + Math.min(0, m[2]), a[3] + Math.max(0, m[0]), a[4] + Math.max(0, m[1]) + STEP, a[5] + Math.max(0, m[2])]);
     let r = Walker.collide(boxes, a, m);
     const hitX = r[0] !== m[0], hitZ = r[2] !== m[2], hitY = r[1] !== m[1];
@@ -103,11 +124,18 @@ export class Walker {
     }
     this.x += r[0]; this.y += r[1]; this.z += r[2];
     this.onGround = r[1] !== m[1] && m[1] < 0; // как в игре: упёрлись вниз
+    this.support = this.onGround ? this.findSupport(r[0], r[2]) : null;
     const bounce = this.onGround && !this.sneaking && this.below() === 'slime_block' && m[1] < -.1; // слизь: отскок (крадёшься — нет)
     if (r[0] !== m[0]) this.vx = 0;
     if (r[2] !== m[2]) this.vz = 0;
     if (r[1] !== m[1]) this.vy = bounce ? -m[1] : 0;
-    const hd = Math.hypot(r[0], r[2]); this.walkDist += hd * .6;
+    // слизь под ногами (не крадучись): шаг вязнет — SlimeBlock.stepOn
+    if (this.onGround && !this.sneaking && this.below() === 'slime_block' && Math.abs(this.vy) < .1) { const d = .4 + Math.abs(this.vy) * .2; this.vx *= d; this.vz *= d; }
+    this.stuck = this.touches(n => n === 'cobweb'); // как в игре: паутина действует со следующего шага
+    // песок душ, мёд — скорость гаснет уже после шага (Entity.move → getBlockSpeedFactor); в полёте — нет; скорость души — без замедления
+    if (!this.flying) { const fe = this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z)), soul = this.ench.soulSpeed > 0 && /^soul_(sand|soil)$/.test(this.below());
+      const f = soul ? 1 : fe === 'water' || fe === 'bubble_column' ? 1 : SPEED[fe] ?? SPEED[this.below()] ?? 1; this.vx *= f; this.vz *= f; }
+    const hd = Math.hypot(r[0], r[2]); this.walkDist += hd * .6; this.lastMove = r; this.hcol = r[0] !== m[0] || r[2] !== m[2];
     return r[0] !== m[0] || r[2] !== m[2];
   }
 
@@ -121,21 +149,24 @@ export class Walker {
     const want = !!i.sneak && !this.flying, hw = this.sneaking;
     if (!want && hw) { this.sneaking = false; if (this.gather(this.aabb()).some(c => this.overlaps(c))) this.sneaking = true; } else this.sneaking = want;
     this.oEye = this.eye; this.eye += ((this.sneaking ? EYE_SNEAK : EYE) - this.eye) * .5;
-    const k = this.sneaking ? Math.min(1, SNEAK + .15 * this.ench.swiftSneak) : 1, fwd = i.fwd * .98 * k, side = i.side * .98 * k; // проворство: +0.15 за уровень
-    this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking; // бег только вперёд
+    const k = (this.sneaking ? Math.min(1, Math.max(this.sneakAttr, SNEAK + .15 * this.ench.swiftSneak)) : 1) * (i.using ? .2 : 1), fwd = i.fwd * .98 * k, side = i.side * .98 * k; // проворство: +0.15 за уровень
+    // бег только вперёд, не крадучись, не с предметом в деле; упёрся в стену не вскользь — бега нет (LocalPlayer.aiStep: начать и сразу остановить)
+    this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking && !i.using && !(this.hcol && !this.minor);
     // двойной прыжок — полёт вкл/выкл (как в творческом)
     if (this.jumpTrigger > 0) this.jumpTrigger--;
-    if (i.jump && !this.lastJump) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; }
+    if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
     this.lastJump = i.jump;
     if (this.flying) return this.fly(i, fwd, side);
     this.inWater = this.touches((n, s) => n === 'water' || n === 'bubble_column' || /waterlogged=true/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(n));
     this.inLava = !this.inWater && this.touches(n => n === 'lava');
     if (this.inWater || this.inLava) return this.swim(i, fwd, side);
-    this.climbing = this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
+    this.swimming = false;
+    const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
+    this.climbing = onClimb();
     if (i.jump) {
       if (this.onGround && this.noJumpDelay === 0) {
         this.vy = JUMP * (this.below() === 'honey_block' ? .5 : 1); this.noJumpDelay = 10;
-        if (this.sprinting) { const r = this.yaw * Math.PI / 180; this.vx += -Math.sin(r) * SPRINT_JUMP; this.vz += Math.cos(r) * SPRINT_JUMP; } // рывок с бега
+        if (this.sprinting) { this.vx += -msin(this.yaw) * SPRINT_JUMP; this.vz += mcos(this.yaw) * SPRINT_JUMP; } // рывок с бега
       }
     } else this.noJumpDelay = 0;
     // travel: ускорение по земле зависит от скольжения блока, в воздухе — фиксированное
@@ -147,17 +178,19 @@ export class Walker {
     if (l2 > 1e-7) {
       if (l2 > 1) { const l = Math.sqrt(l2); ix /= l; iz /= l; }
       ix *= speed; iz *= speed;
-      const r = this.yaw * Math.PI / 180, s = Math.sin(r), c = Math.cos(r);
+      const s = msin(this.yaw), c = mcos(this.yaw);
       this.vx += ix * c - iz * s; this.vz += iz * c + ix * s;
     }
     if (this.climbing) { // лестница: вбок и вниз не быстрее 0.15; крадёшься — висишь
       this.vx = Math.max(-.15, Math.min(.15, this.vx)); this.vz = Math.max(-.15, Math.min(.15, this.vz));
       this.vy = Math.max(this.vy, -.15); if (this.vy < 0 && this.sneaking && this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z)) !== 'scaffolding') this.vy = 0; // в лесах Shift — спуск
     }
-    const sf = soul ? 1 : SPEED[this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z))] ?? SPEED[this.below()] ?? 1; // песок душ, мёд — медленнее
-    const wall = this.move([this.vx * sf, this.vy, this.vz * sf]);
-    if (wall) this.sprinting = false; // упёрся в стену — бег прекращается
-    if (this.climbing && (wall || i.jump)) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх
+    const wall = this.move([this.vx, this.vy, this.vz]);
+    { // столкновение «вскользь» (isHorizontalCollisionMinor): угол между вводом и тем, куда реально сдвинулся, меньше 8°
+      const s = msin(this.yaw), c = mcos(this.yaw), d0 = side * c - fwd * s, d1 = fwd * c + side * s, d2 = d0 * d0 + d1 * d1, mv = this.lastMove, d3 = mv[0] * mv[0] + mv[2] * mv[2];
+      this.minor = this.hcol && d2 >= 1e-5 && d3 >= 1e-5 && Math.acos(Math.max(-1, Math.min(1, (d0 * mv[0] + d1 * mv[2]) / Math.sqrt(d2 * d3)))) < .13962634; }
+    if (wall && !this.minor) this.sprinting = false; // упёрся в стену — бег прекращается
+    if ((wall || i.jump) && onClimb()) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх; как в игре, лестница проверяется уже после шага (вылез наверх — не толкает)
     this.vy = (this.vy - GRAVITY) * AIR_DRAG;
     this.vx *= fr; this.vz *= fr;
     // покачивание камеры и поле зрения при беге — как в игре
@@ -168,16 +201,33 @@ export class Walker {
 
   private overlaps(c: Box) { const a = this.aabb(); return c[0] < a[3] - 1e-7 && c[3] > a[0] + 1e-7 && c[1] < a[4] - 1e-7 && c[4] > a[1] + 1e-7 && c[2] < a[5] - 1e-7 && c[5] > a[2] + 1e-7; }
   // вода и лава (Player.travel → в жидкости): ускорение 0.02, затухание 0.8 (лава 0.5), тонешь медленно; прыжок — всплывать
+  // вода и лава (Player.travel → travelInWater/Lava, как в игре): ускорение 0.02, затухание 0.8 (с бегом 0.9, лава 0.5), тонешь медленно (с бегом — нет);
+  // прыжок — всплывать, Shift — вниз; бег под водой — плывёшь (рост 0.6, вверх-вниз — куда смотришь)
   private swim(i: Input, fwd: number, side: number) {
+    const isWater = (s: string | null) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s));
+    const eyesIn = isWater(this.blockAt(Math.round(this.x), Math.round(this.y + (this.swimming ? .4 : EYE)), Math.round(this.z)));
+    if (this.swimming ? !this.inWater : (this.inLava || !eyesIn)) this.sprinting = false; // в воде бег начинается только под водой; уже плывёшь — до выхода из воды
+    this.swimming = this.inWater && this.sprinting && (this.swimming || eyesIn);
     if (i.jump) this.vy += .04; else if (i.sneak) this.vy -= .04;
+    if (this.swimming) { // плывёшь — вверх-вниз туда, куда смотришь
+      const ly = -Math.sin(this.pitch * Math.PI / 180), headWet = isWater(this.blockAt(Math.round(this.x), Math.round(this.y + .9), Math.round(this.z)));
+      if (ly <= 0 || i.jump || headWet) this.vy += (ly - this.vy) * (ly < -.2 ? .085 : .06);
+    }
+    const falling = this.vy <= 0;
     let ix = side, iz = fwd; const l2 = ix * ix + iz * iz;
     // подводная ходьба: сопротивление воды меньше, разгон — ближе к суше (на дне — полностью, в толще — наполовину)
-    const eff = this.inWater ? Math.min(1, this.ench.depthStrider / 3) * (this.onGround ? 1 : .5) : 0, acc = .02 + (this.speedAttr - .02) * eff;
+    const eff = this.inWater ? Math.min(1, this.ench.depthStrider / 3) * (this.onGround ? 1 : .5) : 0;
+    let f = this.inLava ? .5 : this.sprinting ? .9 : .8, acc = .02; if (eff > 0) { f += (.54600006 - f) * eff; acc += (this.speedAttr - acc) * eff; }
     if (l2 > 1e-7) { if (l2 > 1) { const l = Math.sqrt(l2); ix /= l; iz /= l; } ix *= acc; iz *= acc;
-      const r = this.yaw * Math.PI / 180, s = Math.sin(r), c = Math.cos(r); this.vx += ix * c - iz * s; this.vz += iz * c + ix * s; }
-    const wall = this.move([this.vx, this.vy, this.vz]), d = this.inLava ? .5 : .8, dh = d + (.54600006 - d) * eff;
-    this.vx *= dh; this.vz *= dh; this.vy = this.vy * d - GRAVITY / (this.inLava ? 4 : 16);
-    if (wall && this.inWater) this.vy = Math.max(this.vy, .3 * (i.jump ? 1 : 0)); // у берега с прыжком — вылезаешь
+      const s = msin(this.yaw), c = mcos(this.yaw); this.vx += ix * c - iz * s; this.vz += iz * c + ix * s; }
+    const y0 = this.y, wall = this.move([this.vx, this.vy, this.vz]);
+    if (this.inLava) { this.vx *= .5; this.vz *= .5; this.vy = this.vy * .5 - GRAVITY / 4; }
+    else {
+      this.vx *= f; this.vz *= f; this.vy *= .8;
+      if (!this.sprinting) this.vy = falling && Math.abs(this.vy - .005) >= .003 && Math.abs(this.vy - GRAVITY / 16) < .003 ? -.003 : this.vy - GRAVITY / 16;
+    }
+    if (wall) { const b = this.aabb(), dy = this.vy + .6 - this.y + y0, t: Box = [b[0] + this.vx, b[1] + dy, b[2] + this.vz, b[3] + this.vx, b[4] + dy, b[5] + this.vz];
+      if (!this.gather(t).some(c => c[0] < t[3] && c[3] > t[0] && c[1] < t[4] && c[4] > t[1] && c[2] < t[5] && c[5] > t[2])) this.vy = .3; } // у берега — выбираешься
     this.bob += (0 - this.bob) * .4; this.fov += (1 - this.fov) * .5;
   }
 
@@ -189,7 +239,7 @@ export class Walker {
     if (l2 > 1e-7) {
       if (l2 > 1) { const l = Math.sqrt(l2); ix /= l; iz /= l; }
       ix *= speed; iz *= speed;
-      const r = this.yaw * Math.PI / 180, s = Math.sin(r), c = Math.cos(r);
+      const s = msin(this.yaw), c = mcos(this.yaw);
       this.vx += ix * c - iz * s; this.vz += iz * c + ix * s;
     }
     const vy = this.vy;
