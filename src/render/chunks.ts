@@ -298,12 +298,13 @@ function boxDist(x0: number, z0: number, s: number) { const p = cam.position;
 }
 export const far = (k: number, pad: number) => gfx.dist > 0 && chunkDist(k) > gfx.dist + pad;
 // дальность: подлетел — кусок собирается, улетел — убирается из памяти (с запасом, чтобы не мигал на границе)
+export let noDecoTest = false; export const setNoDecoTest = (v: boolean) => { noDecoTest = v; }; // замер скорости: без травы и цветов
 export function lod() {
   for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !far(k, 16)) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
     // трава появляется ближе 100, а прячется дальше 120 блоков — на границе она не мигает от малейшего поворота камеры
-    const d = chunkDist(k), on = d < (gfx.dist || Infinity), was = l.find(m => m.userData.deco)?.visible, deco = on && (gfx.deco === 'all' || d < (was ? 120 : 100));
+    const d = chunkDist(k), on = d < (gfx.dist || Infinity), was = l.find(m => m.userData.deco)?.visible, deco = on && !noDecoTest && (gfx.deco === 'all' || d < (was ? 120 : 100));
     for (const m of l) { const tw = m.userData.twig;
       // веточки «рядом»: четверть куска ближе 40 блоков — видны, дальше 48 — нет (между — как было, чтобы не мигали)
       m.visible = m.userData.deco ? deco : tw && on && gfx.leaves === 'near' ? (d => d < 40 || d < 48 && m.visible)(boxDist(tw[0], tw[1], 32)) : on; }
