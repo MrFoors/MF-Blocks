@@ -1,5 +1,6 @@
 // Ресурсы Minecraft (misode/mcmeta через raw.githubusercontent) → геометрия three.js.
 // Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
+import { collisionOf } from './collision.ts';
 import * as THREE from 'three';
 import { ENT_ITEMS } from './entities.ts';
 import { TAB_ORDER, VNAME, VCOLOR, VCOMP } from './tabs.ts';
@@ -446,6 +447,21 @@ export function sturdyTop(state: string | undefined) {
   return t.boxes.some((b: number[]) => b[4] >= .4999 && b[0] <= -.4999 && b[2] <= -.4999 && b[3] >= .4999 && b[5] >= .4999);
 }
 export const needsFloor = (n: string) => /_door$/.test(n); // ставится только на целый верх (в игре — дверь)
+// ─── ФОНАРЬ (LanternBlock) ───────────────────────────────────────────────
+// фонарь (обычный, душ, медные): стоит на блоке или висит под ним — только если грань опоры закрывает середину
+// (Block.canSupportCenter, середина 2×2 пикселя): забор, стена, панель, цепь — да; нижняя плита, воздух, вода — нет. Убрали опору — ломается
+export const isLantern = (n: string) => /^(soul_|(waxed_)?((exposed|weathered|oxidized)_)?copper_)?lantern$/.test(n);
+/** грань dir ('up' — верх, 'down' — низ) блока закрывает середину; модель ещё не загружена — считаем, что да */
+export function centerSupport(state: string | undefined, dir: 'up' | 'down') {
+  if (!state) return false;
+  const c = collisionOf(state), t = READY.get(state); if (!c && !t) return true;
+  const e = 1 / 16;
+  return (c ?? t.boxes).some((b: number[]) => (dir === 'up' ? b[4] >= .4999 : b[1] <= -.4999) && b[0] <= -e && b[3] >= e && b[2] <= -e && b[5] >= e);
+}
+/** фонарь держится: висящий — на низе блока сверху, стоящий — на верхе блока снизу (y = 0 — на полу сцены) */
+export function lanternHolds(state: string, below: string | undefined, above: string | undefined, y: number) {
+  return parse(state).props.hanging === 'true' ? centerSupport(above, 'down') : y === 0 || centerSupport(below, 'up');
+}
 // ─── CTM (соединённые текстуры OptiFine) ─────────────────────────────────
 // правила из ресурспака; для правила — атлас: все его плитки одной текстурой, грань в куске берёт свою клетку (chunks.ts)
 let CTM: Promise<(Rule & { pack: string })[]> | null = null;

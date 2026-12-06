@@ -84,3 +84,12 @@ console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б
   assert(k.z > 1, 'блок перепрыгивает: z = ' + k.z.toFixed(2));
   console.log('# ok: забор, калитка, ограда — 1.5');
 }
+
+// цепь: столбик 3×3 px вдоль оси (на ней держится фонарь, сквозь неё не пройти)
+{
+  const { collisionOf } = await import('../src/engine/collision.ts');
+  const c = collisionOf('minecraft:iron_chain[axis=y,waterlogged=false]')!;
+  assert(c.length === 1 && Math.abs(c[0][0] + 1.5 / 16) < 1e-9 && c[0][1] === -.5 && c[0][4] === .5, 'цепь вертикальная');
+  assert(collisionOf('minecraft:chain[axis=x,waterlogged=false]')![0][3] === .5, 'старое имя цепи, вдоль x');
+  console.log('# ok: цепь');
+}

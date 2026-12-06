@@ -1,5 +1,5 @@
 // Формы столкновений, которые в игре отличаются от того, как блок выглядит (VoxelShape в коде блока).
-// Забор, калитка, ограда (стена) — на вид в блок, а столкновение высотой 1.5 (24 px): перепрыгнуть нельзя.
+// Забор, калитка, ограда (стена) — на вид в блок, а столкновение высотой 1.5 (24 px): перепрыгнуть нельзя. Цепь — столбик 3×3 px.
 // Остальные блоки — по своей модели (форма для столкновений = как нарисован).
 // Точки — в пикселях блока (0…16), как в коде игры; наружу — в координатах MF-Blocks (центр блока — 0, от -0.5 до 0.5)
 // состояние «minecraft:oak_fence[east=true,north=false]» → имя и свойства (свой разбор — модуль без three.js, проверяется тестами)
@@ -32,9 +32,13 @@ const wall = (p: Record<string, string>): Px[] => {
 const gate = (p: Record<string, string>): Px[] =>
   p.open === 'true' ? [] : p.facing === 'north' || p.facing === 'south' ? [[0, 0, 6, 16, 24, 10]] : [[6, 0, 0, 10, 24, 16]];
 
+// ChainBlock: столбик 3×3 px вдоль оси (модель — скрещённые плоскости, у неё объёма нет)
+const chain = (p: Record<string, string>): Px[] => p.axis === 'x' ? [[0, 6.5, 6.5, 16, 9.5, 9.5]] : p.axis === 'z' ? [[6.5, 6.5, 0, 9.5, 9.5, 16]] : [[6.5, 0, 6.5, 9.5, 16, 9.5]];
+
 /** Форма столкновений блока, если она не совпадает с моделью; иначе null (брать из модели) */
 export function collisionOf(state: string): number[][] | null {
   const { name, props } = parse(state), n = name.replace(/^minecraft:/, '');
+  if (/(^|_)chain$/.test(n)) return chain(props).map(toBlock);
   if (/_fence_gate$/.test(n)) return gate(props).map(toBlock);
   if (/_fence$/.test(n)) return fence(props).map(toBlock);
   if (/_wall$/.test(n) && 'up' in props) return wall(props).map(toBlock);
