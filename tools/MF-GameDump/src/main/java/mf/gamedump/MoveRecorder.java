@@ -29,13 +29,23 @@ public final class MoveRecorder {
 	private JsonArray ticks;
 	private JsonObject pending, root;
 
-	private boolean toggle, told;
+	private boolean toggle, told, cmdOk; private String cmdErr;
 	public void register() {
 		ClientTickEvents.START_CLIENT_TICK.register(this::start);
 		ClientTickEvents.END_CLIENT_TICK.register(this::end);
-		// команда — надёжнее клавиши (F8 читается напрямую из GLFW и где-то может не сработать)
-		net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) ->
-			d.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("mfrec").executes(c -> { toggle = true; return 1; })));
+		// команда /mfrec — перехват отправки команды (Fabric message API, через отражение: имена в 26.x могли поменяться)
+		try {
+			Class<?> ev = Class.forName("net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents");
+			Object e = ev.getField("ALLOW_COMMAND").get(null);
+			Method reg = null; for (Method m : e.getClass().getMethods()) if (m.getName().equals("register") && m.getParameterCount() == 1) reg = m;
+			Class<?> fi = reg.getParameterTypes()[0];
+			Object l = java.lang.reflect.Proxy.newProxyInstance(fi.getClassLoader(), new Class<?>[] { fi }, (pr, m, a) -> {
+				if (m.getDeclaringClass() == Object.class) return m.getName().equals("hashCode") ? 7 : m.getName().equals("equals") ? pr == a[0] : "mfrec";
+				if (a != null && a.length > 0 && "mfrec".equals(String.valueOf(a[0]).trim())) { toggle = true; return false; } // своя команда — серверу не уходит
+				return true;
+			});
+			reg.invoke(e, l); cmdOk = true;
+		} catch (Throwable t) { cmdErr = String.valueOf(t); }
 	}
 
 	private static long window(Minecraft mc) {
@@ -44,18 +54,26 @@ public final class MoveRecorder {
 			try { return (Long) m.invoke(w); } catch (Throwable ignored) {}
 		return 0;
 	}
-	private static Method getKey; private static String keyErr;
-	private static boolean f8Down(long w) { // GLFW — через отражение (LWJGL в сборке мода не виден), F8 = 297, нажата = 1
-		try { if (getKey == null) getKey = Class.forName("org.lwjgl.glfw.GLFW", true, MoveRecorder.class.getClassLoader().getParent() != null ? Thread.currentThread().getContextClassLoader() : MoveRecorder.class.getClassLoader()).getMethod("glfwGetKey", long.class, int.class);
-			return ((Number) getKey.invoke(null, w, 297)).intValue() == 1; } catch (Throwable e) { keyErr = String.valueOf(e); return false; }
+	private static String keyErr;
+	// F8 = 297: сначала — как сама игра (InputConstants.isKeyDown(окно, клавиша)), потом — GLFW напрямую
+	private static boolean f8Down(Minecraft mc) {
+		Object win = mc.getWindow(); String err = null;
+		try { Class<?> ic = Class.forName("com.mojang.blaze3d.platform.InputConstants");
+			for (Method m : ic.getMethods()) if (m.getName().equals("isKeyDown") && m.getParameterCount() == 2) {
+				Object a0 = m.getParameterTypes()[0].isInstance(win) ? win : m.getParameterTypes()[0] == long.class ? window(mc) : null;
+				if (a0 != null) { keyErr = null; return (Boolean) m.invoke(null, a0, 297); } }
+			err = "isKeyDown не найден";
+		} catch (Throwable e) { err = String.valueOf(e); }
+		try { long w = window(mc); if (w == 0) throw new IllegalStateException("нет окна");
+			Method g = Class.forName("org.lwjgl.glfw.GLFW").getMethod("glfwGetKey", long.class, int.class); keyErr = null; return ((Number) g.invoke(null, w, 297)).intValue() == 1;
+		} catch (Throwable e) { keyErr = err + "; " + e; return false; }
 	}
 	private static void say(Minecraft mc, String s) { if (mc.player != null) mc.player.sendSystemMessage(Component.literal("MF-GameDump: " + s)); }
 
 	private void start(Minecraft mc) {
 		if (mc.player == null || mc.level == null) { rec = false; return; }
-		long w = window(mc);
-		boolean k = w != 0 && f8Down(w);
-		if (!told) { told = true; say(mc, w == 0 || getKey == null && keyErr != null ? "запись движения — /mfrec (F8 недоступна: " + (w == 0 ? "нет окна" : keyErr) + ")" : "запись движения — F8 или /mfrec"); }
+		boolean k = f8Down(mc);
+		if (!told) { told = true; say(mc, "запись движения: " + (keyErr == null ? "F8" : "F8 недоступна (" + keyErr + ")") + (cmdOk ? ", /mfrec" : ", /mfrec недоступна (" + cmdErr + ")")); }
 		if ((k && !f8) || toggle) { toggle = false; if (rec) stop(mc); else begin(mc); }
 		f8 = k;
 		if (!rec) return;
