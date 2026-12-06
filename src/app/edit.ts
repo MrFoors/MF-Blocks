@@ -29,18 +29,22 @@ export function run(ch, back?) {
   if (!steer && ch.some(([k]) => aimed(k))) land(); // правка задевает клетку, куда что-то летит, — тот сразу на место (история знает его уже лежащим)
   for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isE(k)) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else v ? world.set(k, v) : world.delete(k); }
   dirty();
-  if (gfx.flow !== false) { fluids.touch(ch.filter(([k]) => !isE(k)).map(([k]) => k)); flow(); } // вода и лава рядом с правкой — потекут
+  fluids.enabled = gfx.flow !== false; fluids.touch(ch.filter(([k]) => !isE(k)).map(([k]) => k)); flow(); // вода и лава рядом с правкой — потекут (губка — и без течения)
 }
 // ─── ВОДА И ЛАВА (engine/fluid.ts) ───────────────────────────────────────
 // текут сами, 20 тиков в секунду, пока есть что течь. В историю не пишутся: отменил источник — течение высохнет само, как в игре
 // формы блоков — как столкновения в игре (забор и стена — 1.5): сквозь ступеньку и плиту вода идёт только через открытую грань
 export const fluids = new Fluids((x, y, z) => world.at(x, y, z), (x, y, z, s) => { const k = K(x, y, z); if (s) world.set(k, s); else world.delete(k); }, Math.random,
   (_x, _y, _z, s) => !s ? [] : collisionOf(s) ?? (mc.READY.get(s) as any)?.boxes ?? null);
-let flowT: any = 0;
-function flow() {
+let flowT: any = 0, flowLast = 0;
+// тики — по часам: страница тормозит (слабый телефон, тяжёлая сборка кусков) — пропущенные догоняем, до 20 за раз (1 с игры)
+export function flow() {
   if (flowT || !fluids.busy) return;
+  flowLast = performance.now();
   flowT = setInterval(() => {
-    if (gfx.flow === false) fluids.clear(); else fluids.step();
+    const now = performance.now(), n = Math.min(20, Math.floor((now - flowLast) / 50)); if (!n) return;
+    flowLast = n === 20 ? now : flowLast + n * 50;
+    if (gfx.flow === false) fluids.clear(); else for (let i = 0; i < n && fluids.busy; i++) fluids.step();
     if (fluids.take().length) dirty();
     if (!fluids.busy) { clearInterval(flowT); flowT = 0; }
   }, 50);

@@ -93,6 +93,10 @@ export class Fluids {
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd = Math.random, shape: Shape = defShape) { this.get = get; this.put = put; this.rnd = rnd; this.shape = shape; }
   private g(x: number, y: number, z: number) { return y < 0 ? 'minecraft:bedrock' : this.get(x, y, z); } // ниже нуля — пол
   get busy() { return this.due.size > 0; }
+  enabled = true; // выключено течение (настройка) — жидкость стоит, губка всё равно впитывает
+  /** что запланировано: [клетка, через сколько тиков] — по порядку; сохраняется с постройкой, чтобы течение не замирало после перезагрузки */
+  dump(): [string, number][] { const out: [string, number][] = []; for (const t of [...this.q.keys()].sort((a, b) => a - b)) for (const k of this.q.get(t)!) if (this.due.get(k) === t) out.push([k, t - this.time]); return out; }
+  restore(list: [string, number][]) { this.clear(); for (const [k, d] of list) this.schedule(k, Math.max(1, d)); }
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   clear() { this.due.clear(); this.q.clear(); }
 
@@ -120,6 +124,7 @@ export class Fluids {
   private update(x: number, y: number, z: number) {
     const s = this.get(x, y, z);
     if (s === 'minecraft:sponge') this.sponge(x, y, z); // SpongeBlock.onPlace
+    if (!this.enabled) { this.spongesNear(x, y, z, s); return; }
     if (isLiquid(s)) this.liquidChanged(x, y, z); else if (s && box(s) && fluidOf(s)) this.schedule(K(x, y, z), DELAY.water); // залили водой — тик воды
     else if (s && /_concrete_powder$/.test(nm(s)) && this.wet(x, y, z)) { this.set(x, y, z, s.replace(/_concrete_powder\b/, '_concrete')); return; } // поставили сухой бетон у воды
     for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d], Y = y + dy; if (Y < 0) continue; const n = this.get(x + dx, Y, z + dz);
@@ -137,6 +142,10 @@ export class Fluids {
   private liquidChanged(x: number, y: number, z: number) { const f = fluidOf(this.get(x, y, z))!; if (f.t === 'lava' && this.react(x, y, z, f)) return; this.schedule(K(x, y, z), DELAY[f.t]); }
   // SpongeBlock.tryAbsorbWater: обход в ширину от губки (вниз, вверх, север, юг, запад, восток) на 6 шагов, всего до 65 клеток с самой губкой:
   // вода — убрать, залитый блок — осушить, ламинария, водоросли, пузыри — убрать. Что-то впитала — мокрая губка
+  private spongesNear(x: number, y: number, z: number, s: string | undefined) { // без течения — только губки (поставили или рядом что-то поменялось)
+    if (s === 'minecraft:sponge') this.sponge(x, y, z);
+    for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d]; if (y + dy >= 0 && this.get(x + dx, y + dy, z + dz) === 'minecraft:sponge') this.sponge(x + dx, y + dy, z + dz); }
+  }
   private absorbing = false;
   private sponge(x: number, y: number, z: number) {
     if (this.absorbing) return; this.absorbing = true;

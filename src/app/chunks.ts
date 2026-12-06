@@ -41,7 +41,7 @@ export function dirtyAll() { st.allDirty = true; dirty(); } // всё занов
 export function rebuild() {
   queued = false;
   { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
-    const miss = world.states().filter(s => !mc.READY.has(s));
+    const miss = [...world.states(), WATER].filter(s => !mc.READY.has(s)); // вода — и для залитых блоков
     if (miss.length) { queued = true; Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], quads: [], full: false })))).then(() => { queued = false; dirty(); }); return; }
   }
   if (st.allDirty) { for (const c of world.chunks.keys()) pending.add(c); for (const c of chunkMeshes.keys()) pending.add(c); st.allDirty = false; }
@@ -64,6 +64,15 @@ export function rebuild() {
 // сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
 // жидкости по номеру палитры: Lq — блок воды (1) / лавы (2); Ft — жидкость в клетке (и залитые водой блоки); Fa — количество (падающая — 8); Sd — твёрдое
+const WATER = 'minecraft:water[level=0]';
+// грань блока закрыта его же формой целиком (ступенька сзади, плита снизу) — воду в нём с этой стороны не рисуем (isFaceOccludedBySelf)
+const DIRV = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; // как nb: восток, запад, верх, низ, юг, север
+function selfFaces(t: any): boolean[] {
+  return t.selfF ||= DIRV.map(v => { const ax = v.findIndex(c => c !== 0), u = (ax + 1) % 3, w = (ax + 2) % 3, pos = v[ax] > 0;
+    const f = (t.boxes || []).filter((b: number[]) => pos ? b[ax + 3] >= .4999 : b[ax] <= -.4999);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const p = -.5 + (i + .5) / 8, q = -.5 + (j + .5) / 8; if (!f.some((b: number[]) => b[u] <= p && p <= b[u + 3] && b[w] <= q && q <= b[w + 3])) return false; }
+    return true; });
+}
 let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0), Ov = new Uint8Array(0); // Ov — стекло, лёд, слизь, мёд, листва (HalfTransparentBlock, LeavesBlock)
 function fluidTables() {
   const n = world.pal.length; Lq = new Uint8Array(n); Ft = new Uint8Array(n); Fa = new Uint8Array(n); Sd = new Uint8Array(n); Ov = Uint8Array.from(world.pal, s => /^minecraft:([a-z_]*glass|ice|frosted_ice|slime_block|honey_block|[a-z_]+_leaves)(\[|$)/.test(s || '') ? 1 : 0);
@@ -134,10 +143,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   // жидкость с неровной поверхностью — как LiquidBlockRenderer: углы по соседям, верх — «текущая» текстура по направлению течения,
   // бока — от низа до углов; грань к той же жидкости и к сплошному блоку не рисуется. Ровная (озеро из источников) — false: обычными гранями (склеиваются)
   const fq = { mat: null as any, p: new Array(12), n: [0, 0, 0], u: new Array(8) };
-  const liquid = (t: any, x: number, y: number, z: number, lq: number) => {
+  const liquid = (t: any, x: number, y: number, z: number, lq: number, force = false, self?: boolean[]) => { // force — всегда своими гранями (вода в залитом блоке); self — грани, закрытые самим блоком
     const h = (X: number, Y: number, Z: number) => { const o = world.idAt(X, Y, Z); return Ft[o] === lq ? (Ft[world.idAt(X, Y + 1, Z)] === lq ? 1 : Fa[o] / 9) : Sd[o] ? -1 : 0; };
     const ov = t.overlay && [0, 1, 4, 5].some(d => Ov[nb[d]]); // у стекла и листвы бок воды — другой текстурой
-    const cs = corners(h, x, y, z); if (!ov && cs.every(v => Math.abs(v - 8 / 9) < 1e-4)) return false;
+    const cs = corners(h, x, y, z); if (!force && !ov && cs.every(v => Math.abs(v - 8 / 9) < 1e-4)) return false;
     const m = t.fq ||= { up: t.quads.find((q: any) => q.d === 'up')?.mat, side: t.quads.find((q: any) => q.d === 'north')?.mat, down: t.quads.find((q: any) => q.d === 'down')?.mat };
     const quad = (mat: any, n: number[], p: number[], u: number[]) => { if (!mat) return; fq.mat = mat; fq.n = n;
       // треугольники (0,3,2) и (0,2,1) должны смотреть по нормали (у непрозрачной лавы грань односторонняя) — иначе вершины 1 и 3 местами
@@ -146,7 +155,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       for (let v = 0; v < 4; v++) { for (let i = 0; i < 3; i++) fq.p[v * 3 + i] = p[o[v] * 3 + i]; fq.u[v * 2] = u[o[v] * 2]; fq.u[v * 2 + 1] = u[o[v] * 2 + 1]; }
       emit(fq, x, y, z, false, 1, 1); };
     const [nw, ne, sw, se] = cs.map(v => v - .5);
-    if (Lq[nb[2]] !== lq) { // верх
+    if (Ft[nb[2]] !== lq) { // верх
       const top = [-.5, nw - .001, -.5, -.5, sw - .001, .5, .5, se - .001, .5, .5, ne - .001, -.5];
       const own = (X: number, Y: number, Z: number) => { const o = world.idAt(X, Y, Z); return Ft[o] === lq ? Fa[o] / 9 : Ft[o] ? -1 : 0; };
       const fall = Fa[world.idAt(x, y, z)] === 8 && /level=(8|9|1\d)/.test(world.at(x, y, z) || '');
@@ -158,10 +167,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     // бока: [сосед, нормаль, углы (x,z) слева и справа, их высоты]
     const sides: [number, number[], number[], number, number][] = [[5, [0, 0, -1], [-.5, -.5, .5, -.5], nw, ne], [4, [0, 0, 1], [.5, .5, -.5, .5], se, sw], [1, [-1, 0, 0], [-.5, .5, -.5, -.5], sw, nw], [0, [1, 0, 0], [.5, -.5, .5, .5], ne, se]];
     for (const [d, n, c, h1, h2] of sides) {
-      const o = nb[d]; if (o && (O[o] || Lq[o] === lq)) continue;
+      const o = nb[d]; if (self?.[d] || o && (O[o] || Ft[o] === lq)) continue;
       quad(ov && Ov[o] ? t.overlay : m.side, n, [c[0], h1, c[1], c[2], h2, c[3], c[2], -.5, c[3], c[0], -.5, c[1]], [0, 1 - (.5 - h1) * .5, .5, 1 - (.5 - h2) * .5, .5, .5, 0, .5]);
     }
-    { const o = nb[3]; if (!(o && (O[o] || Lq[o] === lq))) quad(m.down, [0, -1, 0], [-.5, -.5, .5, .5, -.5, .5, .5, -.5, -.5, -.5, -.5, -.5], [0, 1, 1, 1, 1, 0, 0, 0]); }
+    { const o = nb[3]; if (!self?.[3] && !(o && (O[o] || Ft[o] === lq))) quad(m.down, [0, -1, 0], [-.5, -.5, .5, .5, -.5, .5, .5, -.5, -.5, -.5, -.5, -.5], [0, 1, 1, 1, 1, 0, 0, 0]); }
     return true;
   };
   for (const [y, l] of c.layers) {
@@ -170,6 +179,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     for (let i = 0; i < l.length; i++) {
       const id = l[i]; if (!id) continue; cid = id;
       const lx = i & 63, lz = i >> 6;
+      if (Ft[id] === 1 && !Lq[id]) { // залит водой (ступенька, плита, ламинария…): вода внутри — как источник
+        const x = c.x * CH + lx, z = c.z * CH + lz, W = mc.READY.get(WATER);
+        if (W) { for (let d = 0; d < 6; d++) nb[d] = world.idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (y + 1 > st.cutY) nb[2] = 0; liquid(W, x, y, z, 1, true, selfFaces(T[id] || {})); }
+      }
       if (!C[id]) { let a = inst.get(id); if (!a) inst.set(id, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
       // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
       const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;
@@ -178,7 +191,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       nb[0] = a0 < 0 ? world.idAt(x + 1, y, z) : a0; nb[1] = a1 < 0 ? world.idAt(x - 1, y, z) : a1; nb[2] = a2; nb[3] = a3;
       nb[4] = a4 < 0 ? world.idAt(x, y, z + 1) : a4; nb[5] = a5 < 0 ? world.idAt(x, y, z - 1) : a5;
       if (O[nb[0]] && O[nb[1]] && O[nb[2]] && O[nb[3]] && O[nb[4]] && O[nb[5]]) continue;
-      const lq = Lq[id], lift = !!lq && Lq[nb[2]] === lq; // вода под водой — до самого верха, без щелей
+      const lq = Lq[id], lift = !!lq && Ft[nb[2]] === lq; // вода под водой (и под залитым блоком) — до самого верха, без щелей
       if (lq && !lift && liquid(t, x, y, z, lq)) continue; // поверхность неровная (течение, край) — своими гранями
       // украшения внутри модели (пышная листва ресурспака — плоскости наискосок): у блока, со всех сторон закрытого такими же
       // или сплошными, их не видно — не рисуем (в кроне — тысячи); «Пышная листва: выкл» — у листвы не рисуем вовсе
@@ -186,7 +199,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       const noDeco = inner || (Lv?.[id] && gfx.leaves === 'fast'), tw = Lv?.[id] ? twigs[(lx >> 5) + (lz >> 5) * 2] : groups;
       for (let qi = 0; qi < t.quads.length; qi++) {
         let q = t.quads[qi];
-        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id || lq && Lq[o] === lq)) continue; } else if (noDeco) continue; else { into = tw; off = ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % 7 * .003; q.ctm ? emitCtm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; off = 0; continue; } // внутренняя часть модели — всегда по одной
+        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id || lq && Ft[o] === lq)) continue; } else if (noDeco) continue; else { into = tw; off = ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % 7 * .003; q.ctm ? emitCtm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; off = 0; continue; } // внутренняя часть модели — всегда по одной
         if (q.ov) emitOv(q, x, y, z, lift);
         if (q.ctm?.big) q = q.bigQ ||= { ...q, mat: q.ctm.big, big: q.ctm.n, ctm: null }; // repeat — тоже полосами: картинка привязана к миру
         else if (q.ctm) { emitCtm(q, x, y, z, lift); continue; } // random: у каждого блока своя плитка — полосой не склеить
