@@ -7,6 +7,16 @@
 
 В чат пишет, что сохранено и куда. Делать в игре ничего не нужно — только зайти в мир (одиночный подойдёт).
 
-Нужен Fabric API. Собирается GitHub Action'ом «MF-GameDump» (вкладка Actions → последний запуск → артефакт `MF-GameDump`).
+- `moves-*.json` — **запись движения**: клавиша «Запись движения» (по умолчанию F8, «Управление» → MF-GameDump) — начать/закончить; вышел из мира — запись сохраняется. Каждый тик: клавиши, поворот, позиция, скорость, на земле, полёт, крадётся, бег, вода, лестница, атрибуты игрока (скорость, крадучись, можно ли летать), предмет в деле, голод, урон, пауза. Блоки вокруг и их формы столкновений — по ходу записи, с изменениями (поставил/сломал).
+
+Нужен Fabric API.
+
+**Собрать**: `./gradlew build` (Java 25) — `build/libs/MF-GameDump-*.jar`. Или GitHub Action «MF-GameDump» (Actions → последний запуск → артефакт `MF-GameDump`, внутри zip — jar).
+
+**Сверка физики MF-Blocks с игрой** (из корня репозитория):
+- `npx tsx tools/replay.ts moves-….json` — тик в тик, где и почему расходится;
+- `npx tsx tools/replay-stats.ts moves-*.json` — сводка по состояниям (земля, вода, лестница, бег, блок под ногами);
+- `npx tsx tools/replay-debug.ts moves-….json тик` — тики вокруг и блоки под ногами/над головой;
+- записи в `tests/moves/*.json.gz` — постоянные тесты (`npm test`); сколько тиков каждая расходится — `tests/moves/baseline.json` (меньше стало — `UPDATE_BASELINE=1 node --experimental-strip-types tests/replay.test.ts`).
 
 Вкладки → MF-Blocks: `python3 tools/tabs.py mf-gamedump/tabs.json > src/engine/tabs.ts`.

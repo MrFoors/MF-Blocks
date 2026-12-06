@@ -1,2 +1,4 @@
 node_modules/
 dist/
+tools/MF-GameDump/build/
+tools/MF-GameDump/.gradle/
