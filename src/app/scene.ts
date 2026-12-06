@@ -94,6 +94,9 @@ export const fpsEl = $('fps'); export let fpsN = 0, fpsT = performance.now(); le
 let active = performance.now(), idleSec = false, idleLast = 0;
 export const wake = () => { active = performance.now(); };
 for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
+// Ctrl + колёсико браузер понимает как «масштаб страницы» — на ПК бежишь (Ctrl) и листаешь предметы, а экран то больше, то меньше. Запрещаем
+// (само колёсико работает как обычно: предметы, приближение камеры; щипок на тачпаде тоже приходит так — тоже без масштаба страницы)
+addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { capture: true, passive: false });
 controls.addEventListener('change', wake);
 renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now();

@@ -35,8 +35,9 @@ export function sizeHud() {
   // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку
   const land = LAND.matches, avail = innerWidth - (land ? 2 * 96 : 8) - $('more').offsetWidth - 4, dpr = devicePixelRatio; // целый масштаб в точках экрана — все пиксели одного размера
   const want = Math.min(avail / 182, land ? 50 / 22 : 3); // вверх, если влезает и не выше предела
-  let S = Math.max(1, Math.ceil(want * dpr)) / dpr; if (182 * S > avail || (land && 22 * S > 50)) S = Math.max(1, Math.floor(want * dpr)) / dpr;
-  if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(avail / 182))); // масштаб интерфейса из настроек — не больше, чем влезает
+  // шаг — четверть точки экрана: раньше масштаб округлялся до целой точки, и на узком телефоне стоя (и при dpr 1) хотбар выходил ×1 — крошечный
+  let S = Math.max(1, Math.floor(want * dpr * 4) / 4) / dpr;
+  if (gfx.gui) S = Math.max(1 / dpr, Math.min(gfx.gui, Math.floor(avail / 182 * dpr * 4) / 4 / dpr)); // масштаб интерфейса из настроек — не больше, чем влезает (тоже без округления до целого)
   $('hud').style.transform = `scale(${S})`; $('hudW').style.width = 182 * S + 'px'; $('hudW').style.height = 22 * S + 'px';
   document.documentElement.style.setProperty('--fh', document.querySelector('footer').offsetHeight + 'px');
 }
