@@ -332,4 +332,3 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 #gmSw i img { position: absolute; left: 0; top: 0; width: 26px; height: 26px; }
 #gmSw i img.it { left: 5px; top: 5px; width: 16px; height: 16px; }
 #bench{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#0b0c0fee;color:#fff;padding:14px 16px;border-radius:14px;white-space:pre-line;font-size:14px;line-height:1.5;max-width:calc(100% - 32px);box-shadow:0 8px 24px #000a}
-#stat #fps{cursor:pointer;pointer-events:auto;padding:4px 8px 4px 0;margin:-4px 0} /* тап по FPS — замер скорости */

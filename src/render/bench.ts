@@ -49,4 +49,5 @@ export async function runBench() {
   box.textContent = t('bDone') + '\n' + rows.join('\n') + '\n' + t('bHint') + '\n\n' + gpuName() + ' · ' + innerWidth + '×' + innerHeight + ' ×' + Math.round(pr0 * 100) / 100 + '\n' + t('bClose');
   box.onclick = () => { box.hidden = true; };
 }
+{ const f = $('fps'); Object.assign(f.style, { pointerEvents: 'auto', cursor: 'pointer' }); } // в сайте счётчик не нажимается (замер — только при разработке)
 $('fps').addEventListener('click', () => { if (!bench.on && !document.body.classList.contains('walking')) runBench(); }); // в прогулке камерой управляет игрок
