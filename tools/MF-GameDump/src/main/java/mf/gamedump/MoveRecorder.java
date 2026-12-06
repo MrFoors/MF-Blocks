@@ -38,7 +38,7 @@ public final class MoveRecorder {
 			Class<?> ev = Class.forName("net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents");
 			Object e = ev.getField("ALLOW_COMMAND").get(null);
 			Method reg = null; for (Method m : e.getClass().getMethods()) if (m.getName().equals("register") && m.getParameterCount() == 1) reg = m;
-			Class<?> fi = reg.getParameterTypes()[0];
+			Class<?> fi = null; for (Class<?> c : ev.getDeclaredClasses()) if (c.getSimpleName().equals("AllowCommand")) fi = c; // register(T) после стирания типов — Object, интерфейс берём сам
 			Object l = java.lang.reflect.Proxy.newProxyInstance(fi.getClassLoader(), new Class<?>[] { fi }, (pr, m, a) -> {
 				if (m.getDeclaringClass() == Object.class) return m.getName().equals("hashCode") ? 7 : m.getName().equals("equals") ? pr == a[0] : "mfrec";
 				if (a != null && a.length > 0 && "mfrec".equals(String.valueOf(a[0]).trim())) { toggle = true; return false; } // своя команда — серверу не уходит
@@ -54,19 +54,25 @@ public final class MoveRecorder {
 			try { return (Long) m.invoke(w); } catch (Throwable ignored) {}
 		return 0;
 	}
-	private static String keyErr;
+	private static String keyErr; private static Method keyM; private static boolean keyStatic; private static Object[] keyA;
 	// F8 = 297: сначала — как сама игра (InputConstants.isKeyDown(окно, клавиша)), потом — GLFW напрямую
 	private static boolean f8Down(Minecraft mc) {
 		Object win = mc.getWindow(); String err = null;
-		try { Class<?> ic = Class.forName("com.mojang.blaze3d.platform.InputConstants");
-			for (Method m : ic.getMethods()) if (m.getName().equals("isKeyDown") && m.getParameterCount() == 2) {
-				Object a0 = m.getParameterTypes()[0].isInstance(win) ? win : m.getParameterTypes()[0] == long.class ? window(mc) : null;
-				if (a0 != null) { keyErr = null; return (Boolean) m.invoke(null, a0, 297); } }
-			err = "isKeyDown не найден";
+		if (keyM != null) try { keyErr = null; Object r = keyM.invoke(keyStatic ? null : win, keyA); return r instanceof Boolean bo ? bo : ((Number) r).intValue() == 1; } catch (Throwable e) { keyM = null; }
+		// ищем, чем игра проверяет клавишу: статический (окно или его номер, int) → boolean в InputConstants / у окна (int) → boolean
+		try { Class<?> ic = Class.forName("com.mojang.blaze3d.platform.InputConstants", true, Minecraft.class.getClassLoader());
+			for (Method m : ic.getMethods()) if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) && m.getReturnType() == boolean.class && m.getParameterCount() == 2 && m.getParameterTypes()[1] == int.class && m.getName().toLowerCase().contains("down")) {
+				Object a0 = m.getParameterTypes()[0].isInstance(win) ? win : m.getParameterTypes()[0] == long.class ? (Object) window(mc) : null;
+				if (a0 != null) { keyM = m; keyStatic = true; keyA = new Object[] { a0, 297 }; keyErr = null; return (Boolean) m.invoke(null, keyA); } }
+			for (Method m : win.getClass().getMethods()) if (m.getReturnType() == boolean.class && m.getParameterCount() == 1 && m.getParameterTypes()[0] == int.class && m.getName().toLowerCase().contains("key")) {
+				keyM = m; keyStatic = false; keyA = new Object[] { 297 }; keyErr = null; return (Boolean) m.invoke(win, keyA); }
+			err = "проверка клавиши не найдена";
 		} catch (Throwable e) { err = String.valueOf(e); }
-		try { long w = window(mc); if (w == 0) throw new IllegalStateException("нет окна");
-			Method g = Class.forName("org.lwjgl.glfw.GLFW").getMethod("glfwGetKey", long.class, int.class); keyErr = null; return ((Number) g.invoke(null, w, 297)).intValue() == 1;
-		} catch (Throwable e) { keyErr = err + "; " + e; return false; }
+		long w = window(mc);
+		for (ClassLoader cl : new ClassLoader[] { Minecraft.class.getClassLoader(), win.getClass().getClassLoader(), Thread.currentThread().getContextClassLoader(), ClassLoader.getSystemClassLoader() })
+			try { if (w == 0) break; Method g = Class.forName("org.lwjgl.glfw.GLFW", true, cl).getMethod("glfwGetKey", long.class, int.class);
+				keyM = g; keyStatic = true; keyA = new Object[] { w, 297 }; keyErr = null; return ((Number) g.invoke(null, keyA)).intValue() == 1; } catch (Throwable e) { err += "; " + e.getClass().getSimpleName(); }
+		keyErr = err + (w == 0 ? "; нет окна" : ""); return false;
 	}
 	private static void say(Minecraft mc, String s) { if (mc.player != null) mc.player.sendSystemMessage(Component.literal("MF-GameDump: " + s)); }
 
