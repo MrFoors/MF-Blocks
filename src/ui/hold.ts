@@ -6,21 +6,23 @@ import { $ } from '../app/text.ts';
 import { cam, canvas, controls } from '../app/scene.ts';
 import { P, edit, redo, undo, world } from '../app/edit.ts';
 import { dirtyAll, maxY } from '../app/chunks.ts';
-import { cast, imgAt, pickBlock } from '../app/input.ts';
+import { cancelBrush, cast, imgAt, pickBlock } from '../app/input.ts';
 import { editImg, imgEdit } from '../modes/images.ts';
 import { closeTools, esc, menu, ui } from './tools.ts';
 import { holo, tc } from './selection.ts';
 
 // ─── ЗАЖАТИЕ ─────────────────────────────────────────────────────────────
-// зажал блок (кроме кисти) — скопировать его в слот, как средняя кнопка мыши; зажал картинку — правка
+// зажал блок (кроме кисти) — скопировать его в слот, как средняя кнопка мыши; зажал картинку — правка (с любым инструментом, и с кистью)
 export let holdT = null, holdE = null;
 canvas.addEventListener('pointerdown', e => {
   clearTimeout(holdT);
-  if (/brush|break/.test(st.tool) || !e.isPrimary || e.button !== 0) return;
+  if (!e.isPrimary || e.button !== 0) return;
+  const brushy = /brush|break/.test(st.tool); // у кисти зажатие — сама кисть; картинку зажать можно и с ней
   holdE = e;
   holdT = setTimeout(() => {
     if (!st.down || st.down.n > 1 || holo || tc.dragging) return;
-    const im = !imgEdit && imgAt(holdE); if (im) { editImg(im); navigator.vibrate?.(15); st.down = null; return; } // зажал картинку — правка (с любым инструментом)
+    const im = !imgEdit && imgAt(holdE); if (im) { cancelBrush(); editImg(im); navigator.vibrate?.(15); st.down = null; return; } // зажал картинку — правка (с любым инструментом)
+    if (brushy) return;
     const h = cast(holdE); if (!h?.key) return;
     pickBlock(h.key); navigator.vibrate?.(15); st.down = null;
   }, 550);

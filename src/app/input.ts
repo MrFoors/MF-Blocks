@@ -348,6 +348,7 @@ export function endStroke() { // одним шагом в историю
 }
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
 export let brushT = null;
+export function cancelBrush() { clearTimeout(brushT); brushT = null; } // зажатие картинки — мазок не начинать
 const startStroke = async e => {
   brushT = null; const b = st.brush, mode = (st.tool === 'break' || e.pointerType === 'mouse' && e.button === 0) && /add|paint/.test(b.mode) ? 'erase' : st.rep && b.mode === 'add' ? 'paint' : b.mode; // «Ломать» + кисть = стереть, остальные режимы (сгладить, рельеф…) — как есть // режим «Заменить» + кисть = покрасить
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
@@ -370,14 +371,17 @@ canvas.addEventListener('pointerdown', e => {
   // кисть (она же «Ставить»/«Ломать»): короткий тап — один блок, подержал ~0,2 с (мышь — повёл) — кисть своим размером
   // мышь — кисть сразу (камера на колёсике и других кнопках); короткий клик на месте потом отменяет мазок и ставит один блок
   // мышью как в игре: ЛКМ — ломать (кисть стирает, клик — один блок), ПКМ — ставить; пальцем — ставит
-  else if (e.isPrimary && /brush|break/.test(st.tool) && (e.button === 0 || e.button === 2 && e.pointerType === 'mouse')) { if (e.pointerType === 'mouse') startStroke(e); else brushT = setTimeout(startStroke, 180, e); }
+  // на картинке-образце мазок ждёт дольше зажатия (0,55 с): зажал — правишь картинку, а не рисуешь кистью
+  else if (e.isPrimary && /brush|break/.test(st.tool) && (e.button === 0 || e.button === 2 && e.pointerType === 'mouse')) {
+    if (!imgEdit && imgMeshes().length && imgAt(e)) brushT = setTimeout(startStroke, 700, e);
+    else if (e.pointerType === 'mouse') startStroke(e); else brushT = setTimeout(startStroke, 180, e); }
 });
 canvas.addEventListener('pointercancel', e => { clearTimeout(brushT); brushT = null; if (stroke && e.isPrimary) endStroke(); });
 canvas.addEventListener('pointerup', e => {
   if (brushT && e.isPrimary) { clearTimeout(brushT); brushT = null; // короткий тап — один блок, как в игре (с поворотом ступенек, дверей…)
     if (st.down?.n === 1 && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) <= 8) {
       if (st.tool === 'brush' && st.brush.mode === 'stamp') startStroke(e).then(() => { if (stroke) endStroke(); }); // штамп — тапом, как раньше
-      else act(e, st.tool === 'break' || st.brush.mode === 'erase' ? 'break' : 'place');
+      else act(e, st.tool === 'break' || st.brush.mode === 'erase' || e.pointerType === 'mouse' && st.down.b === 0 ? 'break' : 'place'); // мышь: ЛКМ — сломать
     }
     st.down = null; return; } // короткий тап кистью — один отпечаток
   if (stroke && e.isPrimary) {
