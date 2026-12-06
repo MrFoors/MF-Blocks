@@ -19,7 +19,7 @@ export function replay(rec: any, log = true) {
   w.onGround = t0.ground; w.flying = t0.fly; w.sprinting = t0.sprinting; w.sneaking = t0.sneaking;
   let max = 0, first = -1, bad = 0; const list: any[] = [];
   for (let i = 1; i < T.length; i++) {
-    const t = T[i], k = t.in; w.yaw = t.yaw; w.pitch = t.pitch;
+    const t = T[i], k = t.in, YS = +(process.env.YAW_SHIFT ?? 0); w.yaw = (T[i + YS] ?? t).yaw; w.pitch = t.pitch; // YAW_SHIFT — опыт: поворот с соседнего тика
     for (; ci < changes.length && changes[ci][0] <= i; ci++) { const [, x, y, z, b] = changes[ci]; if (b < 0) cells.delete(x + ',' + y + ',' + z); else cells.set(x + ',' + y + ',' + z, b); }
     const pr = T[i - 1]; if (t.paused || (pr.pos.every((v: number, j: number) => v === t.pos[j]) && pr.vel.every((v: number, j: number) => v === t.vel[j]) && t.vel.some((v: number) => v !== 0))) continue; // пауза — игра стоит
     if (t.attr) { w.speedAttr = t.attr.speed / (T[i - 1].sprinting ? 1.3 : 1); /* в атрибуте игры уже +30% бега, у нас бег — отдельно */ w.sneakAttr = t.attr.sneak; if (t.attr.mayfly != null) w.mayfly = t.attr.mayfly; } // скорость и «крадучись» игрока — как в игре (зелья, проворство)
