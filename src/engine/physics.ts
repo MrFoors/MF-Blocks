@@ -96,14 +96,13 @@ export class Walker {
   }
   private aabb(): Box { return [this.x - HW, this.y, this.z - HW, this.x + HW, this.y + this.height(), this.z + HW]; }
   // крадёшься по краю — не падаешь (maybeBackOffFromEdge в игре): шаг укорачивается, пока под хитбоксом есть опора
-  private backOff(m: number[]) {
-    const a = this.aabb(), free = (dx: number, dz: number) => { const b = [a[0] + dx, a[1] - STEP, a[2] + dz, a[3] + dx, a[4] - STEP, a[5] + dz];
-      return !this.gather(b).some(c => c[0] < b[3] - 1e-7 && c[3] > b[0] + 1e-7 && c[1] < b[4] - 1e-7 && c[4] > b[1] + 1e-7 && c[2] < b[5] - 1e-7 && c[5] > b[2] + 1e-7); };
-    const S = .05, st = (v: number) => v < S && v >= -S ? 0 : v > 0 ? v - S : v + S;
-    let dx = m[0], dz = m[2];
-    while (dx !== 0 && free(dx, 0)) dx = st(dx);
-    while (dz !== 0 && free(0, dz)) dz = st(dz);
-    while (dx !== 0 && dz !== 0 && free(dx, dz)) { dx = st(dx); dz = st(dz); }
+  private backOff(m: number[]) { // Player.maybeBackOffFromEdge / canFallAtLeast — как в игре
+    const a = this.aabb(), E = 1e-7, free = (dx: number, dz: number) => { const b: Box = [a[0] + E + dx, a[1] - STEP - E, a[2] + E + dz, a[3] - E + dx, a[1], a[5] - E + dz]; // слой высотой в шаг под ногами
+      return !this.gather(b).some(c => c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1] && c[2] < b[5] && c[5] > b[2]); };
+    let dx = m[0], dz = m[2]; const sx = Math.sign(dx) * .05, sz = Math.sign(dz) * .05;
+    while (dx !== 0 && free(dx, 0)) { if (Math.abs(dx) <= .05) { dx = 0; break; } dx -= sx; }
+    while (dz !== 0 && free(0, dz)) { if (Math.abs(dz) <= .05) { dz = 0; break; } dz -= sz; }
+    while (dx !== 0 && dz !== 0 && free(dx, dz)) { if (Math.abs(dx) <= .05) dx = 0; else dx -= sx; if (Math.abs(dz) <= .05) dz = 0; else dz -= sz; }
     return [dx, m[1], dz];
   }
 
