@@ -36,7 +36,7 @@ export function enterWalk() {
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
   walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
-  document.body.classList.add('walking'); $('walkUI').hidden = false; $('stick').hidden = true;
+  document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome();
   $('walkHelp').textContent = DESK.matches ? t('walkHelp') : '';
   if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
     $('walkUI').requestPointerLock?.(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
@@ -48,6 +48,12 @@ let ourFull = false; // полный экран включила прогулк�
 // Ctrl в прогулке — быстрый полёт; Ctrl+W браузер даёт перехватить только во весь экран — иначе (не дал полный экран) он спросит «Покинуть сайт?»
 addEventListener('beforeunload', e => { if (walker) { e.preventDefault(); e.returnValue = ''; } });
 let sneakOn = false, sneakHeld = false; // кнопка «красться» (телефон): включена (на земле) / держишь (в полёте — вниз)
+// джойстик на месте (телефон): слева внизу, центр — 107 px от левого края и 88 px от низа; на ПК с мышью его нет
+function stickHome() {
+  const s = $('stick'), touch = !matchMedia('(min-width:900px) and (pointer:fine)').matches;
+  s.hidden = !touch; s.classList.add('home'); $('knob').style.transform = '';
+  s.style.left = 'calc(107px + env(safe-area-inset-left))'; s.style.top = 'calc(100% - 88px - env(safe-area-inset-bottom))';
+}
 export function exitWalk() {
   if (!walker) return; walker = null; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
@@ -162,9 +168,9 @@ wui.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара
   if (stick.id < 0 && e.clientX < innerWidth * .6 && e.clientY > innerHeight - foot - 170) { // полоса над хотбаром слева — джойстик там, где коснулся
-    const y = Math.min(e.clientY, innerHeight - foot - 64); // круг не залезает на хотбар
+    const hb = document.querySelector('footer')!.getBoundingClientRect(), y = e.clientX + 64 < hb.left ? Math.min(e.clientY, innerHeight - 64) : Math.min(e.clientY, innerHeight - foot - 64); // круг не залезает на хотбар (левее него — можно ниже)
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y, dx: 0, dy: 0 });
-    const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = y + 'px'; s.hidden = false; $('knob').style.transform = '';
+    const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = y + 'px'; s.hidden = false; s.classList.remove('home'); $('knob').style.transform = '';
   } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
     const id = e.pointerId; taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; breakOn(); navigator.vibrate?.(10); } }, 400) }); }
   wui.setPointerCapture(e.pointerId);
@@ -176,7 +182,7 @@ wui.addEventListener('pointermove', e => {
   } else if (looks.has(e.pointerId)) { const tp = taps.get(e.pointerId); if (tp && !tp.done && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) { clearTimeout(tp.t); taps.delete(e.pointerId); } const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
 });
 export const wEnd = (e: PointerEvent) => {
-  if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; $('stick').hidden = true; stickFwd(); }
+  if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; stickHome(); stickFwd(); } // отпустил — джойстик обратно на место
   looks.delete(e.pointerId);
   const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
