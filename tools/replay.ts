@@ -16,7 +16,7 @@ export function replay(rec: any, log = true) {
   w.mayfly = T.some((t: any) => t.fly); // старые записи без mayfly: летал — значит творческий
   const t0 = T[0]; [w.x, w.y, w.z] = P(t0); w.px = w.x; w.py = w.y; w.pz = w.z; [w.vx, w.vy, w.vz] = t0.vel;
   w.onGround = t0.ground; w.flying = t0.fly; w.sprinting = t0.sprinting; w.sneaking = t0.sneaking;
-  let max = 0, first = -1, bad = 0;
+  let max = 0, first = -1, bad = 0; const list: any[] = [];
   for (let i = 1; i < T.length; i++) {
     const t = T[i], k = t.in; w.yaw = t.yaw; w.pitch = t.pitch;
     if (t.attr) { w.speedAttr = t.attr.speed; w.sneakAttr = t.attr.sneak; if (t.attr.mayfly != null) w.mayfly = t.attr.mayfly; } // скорость и «крадучись» игрока — как в игре (зелья, проворство)
@@ -25,7 +25,7 @@ export function replay(rec: any, log = true) {
     const d = hurt ? 0 : Math.hypot(w.x - x, w.y - y, w.z - z);
     if (hurt) { [w.x, w.y, w.z] = [x, y, z]; [w.vx, w.vy, w.vz] = t.vel; }
     if (d > max) max = d;
-    if (d > 1e-3) bad++;
+    if (d > 1e-3) { bad++; list.push({ i, d, dx: w.x - x, dy: w.y - y, dz: w.z - z, k: Object.entries(k).filter(([, v]) => v).map(([n]) => n).join('+') || '—', ground: t.ground, wg: w.onGround, fly: t.fly, water: t.water, climb: t.climb, sneaking: t.sneaking, sprinting: t.sprinting, wsprint: w.sprinting, using: t.using, below: blockAt(Math.round(x), Math.floor(y - 1e-6), Math.round(z)), feet: blockAt(Math.round(x), Math.round(y + .01), Math.round(z)) }); }
     if (d > 1e-3 && first < 0) first = i;
     if (d > 1e-3 && bad <= 12) {
       if (log) console.log(`расхождение с тика ${i}: MF-Blocks (${w.x.toFixed(4)}, ${w.y.toFixed(4)}, ${w.z.toFixed(4)}) игра (${x.toFixed(4)}, ${y.toFixed(4)}, ${z.toFixed(4)}); ` +
@@ -34,6 +34,6 @@ export function replay(rec: any, log = true) {
     if (d > 1e-3) { [w.x, w.y, w.z] = [x, y, z]; [w.vx, w.vy, w.vz] = t.vel; w.onGround = t.ground; w.flying = t.fly; } // дальше — снова от игры, чтобы найти и следующие расхождения
   }
   if (log) console.log(`${T.length} тиков, расходится ${bad}, наибольшее расхождение ${max.toFixed(5)} блока` + (first < 0 ? ' — совпадает с игрой' : ''));
-  return { max, first };
+  return { max, first, list };
 }
 if (import.meta.url === 'file://' + process.argv[1]) for (const f of process.argv.slice(2)) { console.log('— ' + f); replay(JSON.parse(readFileSync(f, 'utf8'))); }
