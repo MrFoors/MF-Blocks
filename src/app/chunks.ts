@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { CH } from '../engine/world.ts';
 import { compact, overlayTiles, pick } from '../engine/ctm.ts';
-import { arrMat, layerOf } from './texarr.ts';
+import { arrMat, flushArr, layerOf } from './texarr.ts';
 import { took } from './prof.ts';
 import { st } from './state.ts';
 import { cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun } from './scene.ts';
@@ -60,6 +60,26 @@ export function rebuild() {
   if (bb) fitSun(new THREE.Vector3(q(bb[0], false), 0, q(bb[2], false)), new THREE.Vector3(q(bb[3], true), q(bb[4], true), q(bb[5], true)));
   ui();
   saveWorld(); took('после сборки', t2);
+}
+// ─── ЗАРАНЕЕ, НА ЭКРАНЕ ЗАГРУЗКИ ─────────────────────────────────────────
+// раньше первая вода (лава, огонь) давала рывок: модели каждого уровня течения строились по ходу, массив текстур нужного размера
+// создавался на лету, а видеокарта впервые собирала программу шейдера для полупрозрачного материала (на телефоне — сотни мс).
+// Теперь всё это — до входа: модели всех уровней жидкостей и того, что из них получается, слои текстур и программы шейдеров
+// для каждого класса материала (сплошной, вырезанный, полупрозрачный, с двух сторон) — и для граней кусков, и для моделей-копий
+const WARM = ['water', 'lava', 'bubble_column', 'fire', 'soul_fire', 'cobblestone', 'obsidian', 'stone', 'basalt', 'sponge', 'wet_sponge', 'ice', 'glass', 'oak_leaves', 'short_grass', 'torch'];
+export async function warmUp() {
+  await Promise.all(WARM.map(n => mc.warm(n)));
+  const arrM = new Set<THREE.Material>(), partM = new Map<THREE.Material, any>();
+  for (const t of mc.READY.values() as any) { for (const q of t?.quads || []) if (q.mat?.map) { try { arrM.add(info(q.mat).mat); } catch {} } for (const p of t?.parts || []) if (p.mat && !partM.has(p.mat)) partM.set(p.mat, p.geo); }
+  const g = new THREE.Group(), tri = new THREE.BufferGeometry(), A = (n: number, k: number) => new THREE.BufferAttribute(new Float32Array(n * k), k);
+  tri.setAttribute('position', A(3, 3)); tri.setAttribute('normal', A(3, 3)); tri.setAttribute('uv', A(3, 2)); tri.setAttribute('color', A(3, 3)); tri.setAttribute('layer', A(3, 1));
+  for (const m of arrM) { const o = new THREE.Mesh(tri, m); o.customDepthMaterial = m.userData.depth; o.castShadow = !(m as any).transparent; o.frustumCulled = false; g.add(o); }
+  for (const [m, geo] of partM) { const o = new THREE.InstancedMesh(geo, m, 1); o.setMatrixAt(0, M4.identity()); o.castShadow = casts(o); o.frustumCulled = false; g.add(o); }
+  scene.add(g);
+  try { flushArr(renderer); await (renderer as any).compileAsync?.(scene, cam); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); } // тени — тоже: их программы собираются при первой отрисовке карты тени
+  catch (e) { mc.noteErr(e); }
+  scene.remove(g); tri.dispose(); for (const o of g.children) if ((o as any).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+  renderer.shadowMap.needsUpdate = true;
 }
 // сплошные блоки (и вода) — одна сетка на материал, только грани, которые видно; остальное (ступеньки, цветы…) — копиями модели
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна

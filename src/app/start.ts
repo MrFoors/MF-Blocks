@@ -3,7 +3,7 @@ import * as mc from '../engine/mc.ts';
 import { st, store } from './state.ts';
 import { $, t, version } from './text.ts';
 import { world } from './edit.ts';
-import { pending, rebuild, setBudget } from './chunks.ts';
+import { pending, rebuild, setBudget, warmUp } from './chunks.ts';
 import { loadCam, loadWorld } from './save.ts';
 import { icon, iconKey, loadIcons, ready, saveIcons } from './icons.ts';
 import { G, makeDark, sizeHud } from '../ui/hotbar.ts';
@@ -48,7 +48,8 @@ export async function start() {
   stage = 'warm'; $('loadT').textContent = t('icons') + '…';
   const conn = [...new Set(world.states().map(s => mc.parse(s).name))].filter(n => mc.CONNECTS.test(n));
   // не дольше 20 с: что не успело — догрузится при постройке (раньше здесь можно было зависнуть навсегда)
-  await mc.timed(Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(n))), 20000, () => mc.noteErr('warm'));
+  await mc.timed(Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(mc.blockOf(n) || n))), 20000, () => mc.noteErr('warm'));
+  await mc.timed(warmUp(), 20000, () => mc.noteErr('warm-up')); // вода, лава, огонь и программы шейдеров — без рывка при первой воде
   stage = 'world'; clearTimeout(dog); setBudget(60); rebuild();
   const total = Math.max(1, pending.size);
   await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - pending.size} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - pending.size / total) * 100 + '%'; pending.size ? requestAnimationFrame(chk) : r(); }; chk(); });
