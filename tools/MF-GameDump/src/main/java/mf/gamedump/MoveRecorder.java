@@ -78,7 +78,7 @@ public final class MoveRecorder {
 		at.addProperty("sneak", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SNEAKING_SPEED));
 		at.addProperty("water", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.WATER_MOVEMENT_EFFICIENCY));
 		at.addProperty("fly", p.getAbilities().getFlyingSpeed()); at.addProperty("mayfly", p.getAbilities().mayfly);
-		pending.add("attr", at);
+		pending.add("attr", at); pending.addProperty("using", p.isUsingItem()); // ест, лук, щит — шаг ×0.2
 	}
 
 	private void end(Minecraft mc) {
