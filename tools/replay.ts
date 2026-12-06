@@ -13,6 +13,7 @@ export function replay(rec: any, log = true) {
   const blockAt = (x: number, y: number, z: number) => { const i = cells.get(x + ',' + y + ',' + z); return i == null ? null : pal[i].state; };
   const T = rec.ticks, w = new Walker(boxesAt, blockAt), P = (t: any) => t.pos.map((v: number) => v - .5);
   w.floor = false; // в записи — настоящая земля
+  w.mayfly = T.some((t: any) => t.fly); // старые записи без mayfly: летал — значит творческий
   const t0 = T[0]; [w.x, w.y, w.z] = P(t0); w.px = w.x; w.py = w.y; w.pz = w.z; [w.vx, w.vy, w.vz] = t0.vel;
   w.onGround = t0.ground; w.flying = t0.fly; w.sprinting = t0.sprinting; w.sneaking = t0.sneaking;
   let max = 0, first = -1, bad = 0;
