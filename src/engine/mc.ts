@@ -541,7 +541,10 @@ export function template(state) {
     if (/(^|_)shulker_box$/.test(name)) applies = [{ fake: SHULKER(name), ...FACING_XY[props.facing || 'up'] }];
     else if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name, props.type), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
     else if (/_banner$/.test(name)) { const wall = name.includes('_wall_'), y = wall ? { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 : (+props.rotation || 0) * 22.5 + 180; applies = BANNER(wall).map(f => ({ fake: f, y })); }
-    else if (name === 'water' || name === 'lava') applies = [{ fake: fake(`block/${name}_still`, [0, 0, 0], [16, 14, 16], name === 'water' ? 0 : undefined) }];
+    else if (name === 'water' || name === 'lava') { // как LiquidBlockRenderer: верх и низ — «стоячая» текстура, бока — «текущая» (её левая верхняя четверть), высота 8/9
+      const ti = name === 'water' ? 0 : undefined, side = { texture: '#flow', tintindex: ti, uv: [0, 16 / 18, 8, 8] };
+      applies = [{ fake: { textures: { still: `block/${name}_still`, flow: `block/${name}_flow` }, elements: [{ from: [0, 0, 0], to: [16, 128 / 9, 16],
+        faces: { up: { texture: '#still', tintindex: ti }, down: { texture: '#still', tintindex: ti }, north: side, south: side, east: side, west: side } }] } }]; }
     else {
       const bs = await json(BASE + 'blockstates/' + name + '.json').catch(() => null);
       if (bs?.variants) {

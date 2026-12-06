@@ -6,6 +6,8 @@
 // Полёт как в творческом: двойной прыжок — вкл/выкл, прыжок — вверх, «вниз» (Shift) — вниз, коснулся земли — полёт выключается.
 // Блок с центром (x,y,z) занимает [x-.5, x+.5]; пол (сетка) — на y = -.5.
 
+import { fluidOf, flowVec } from './fluid.ts';
+
 export const TICK = 50;           // мс
 export const HW = .3, H = 1.8, EYE = 1.62, H_SNEAK = 1.5, EYE_SNEAK = 1.27, STEP = .6;
 const GRAVITY = .08, AIR_DRAG = .98, BLOCK_FRICTION = .6, SNEAK = .3;
@@ -142,6 +144,7 @@ export class Walker {
   tick(i: Input) {
     this.px = this.x; this.py = this.y; this.pz = this.z;
     this.oWalkDist = this.walkDist; this.oBob = this.bob; this.oFov = this.fov;
+    this.wet = this.fluidPush('water', .014); this.hot = this.fluidPush('lava', .0023333333333333335) > 0; // Entity.baseTick — до движения
     if (this.noJumpDelay > 0) this.noJumpDelay--;
     if (this.vx * this.vx + this.vz * this.vz < 9e-6) this.vx = this.vz = 0; // как в игре: мелочь гасится
     if (Math.abs(this.vy) < .003) this.vy = 0;
@@ -157,8 +160,7 @@ export class Walker {
     if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
     this.lastJump = i.jump;
     if (this.flying) return this.fly(i, fwd, side);
-    this.inWater = this.touches((n, s) => n === 'water' || n === 'bubble_column' || /waterlogged=true/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(n));
-    this.inLava = !this.inWater && this.touches(n => n === 'lava');
+    this.inWater = this.wet >= 0; this.inLava = !this.inWater && this.hot;
     if (this.inWater || this.inLava) return this.swim(i, fwd, side);
     this.swimming = false;
     const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
@@ -199,13 +201,38 @@ export class Walker {
     this.fov += ((this.sprinting ? 1.15 : 1) - this.fov) * .5;
   }
 
+  // Entity.updateFluidHeightAndDoFluidPushing: в жидкости — если её поверхность (с учётом уровня) выше ног; течение сносит
+  // (среднее по задетым клеткам, у самой поверхности слабее); ответ — глубина у ног (−1 — не в ней)
+  wet = -1; hot = false;
+  private fluidPush(t: 'water' | 'lava', scale: number) {
+    const a = this.aabb().map((v, i) => v + (i < 3 ? .001 : -.001)), fl = (x: number, y: number, z: number) => fluidOf(this.blockAt(x, y, z) ?? undefined);
+    const own = (x: number, y: number, z: number) => { const f = fl(x, y, z); return f ? f.t === t ? f.a / 9 : -1 : 0; };
+    const blocks = (x: number, y: number, z: number) => fl(x, y, z)?.t !== t && !!this.boxesAt(x, y, z)?.length;
+    let depth = 0, inF = false, vx = 0, vy = 0, vz = 0, k = 0;
+    for (let x = Math.floor(a[0] + .5); x < Math.ceil(a[3] + .5); x++) for (let y = Math.floor(a[1] + .5); y < Math.ceil(a[4] + .5); y++) for (let z = Math.floor(a[2] + .5); z < Math.ceil(a[5] + .5); z++) {
+      const f = fl(x, y, z); if (!f || f.t !== t) continue;
+      const top = y - .5 + (fl(x, y + 1, z)?.t === t ? 1 : f.a / 9); if (top < a[1]) continue;
+      inF = true; depth = Math.max(top - a[1], depth);
+      if (this.flying) continue; // в полёте не сносит
+      let v = flowVec(own, blocks, x, y, z, f.fall); if (depth < .4) v = v.map(c => c * depth);
+      vx += v[0]; vy += v[1]; vz += v[2]; k++;
+    }
+    if (k && (vx || vy || vz)) {
+      vx = vx / k * scale; vy = vy / k * scale; vz = vz / k * scale;
+      const l = Math.hypot(vx, vy, vz);
+      if (Math.abs(this.vx) < .003 && Math.abs(this.vz) < .003 && l < .0045000000000000005) { vx *= .0045000000000000005 / l; vy *= .0045000000000000005 / l; vz *= .0045000000000000005 / l; }
+      this.vx += vx; this.vy += vy; this.vz += vz;
+    }
+    return inF ? depth : -1;
+  }
   private overlaps(c: Box) { const a = this.aabb(); return c[0] < a[3] - 1e-7 && c[3] > a[0] + 1e-7 && c[1] < a[4] - 1e-7 && c[4] > a[1] + 1e-7 && c[2] < a[5] - 1e-7 && c[5] > a[2] + 1e-7; }
   // вода и лава (Player.travel → в жидкости): ускорение 0.02, затухание 0.8 (лава 0.5), тонешь медленно; прыжок — всплывать
   // вода и лава (Player.travel → travelInWater/Lava, как в игре): ускорение 0.02, затухание 0.8 (с бегом 0.9, лава 0.5), тонешь медленно (с бегом — нет);
   // прыжок — всплывать, Shift — вниз; бег под водой — плывёшь (рост 0.6, вверх-вниз — куда смотришь)
   private swim(i: Input, fwd: number, side: number) {
     const isWater = (s: string | null) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s));
-    const eyesIn = isWater(this.blockAt(Math.round(this.x), Math.round(this.y + (this.swimming ? .4 : EYE)), Math.round(this.z)));
+    const ey = this.y + (this.swimming ? .4 : EYE) - .11111111, cy = Math.round(ey), ef = fluidOf(this.blockAt(Math.round(this.x), cy, Math.round(this.z)) ?? undefined);
+    const eyesIn = ef?.t === 'water' && cy - .5 + (fluidOf(this.blockAt(Math.round(this.x), cy + 1, Math.round(this.z)) ?? undefined)?.t === 'water' ? 1 : ef.a / 9) > ey; // глаза под поверхностью (Entity.updateFluidOnEyes)
     if (this.swimming ? !this.inWater : (this.inLava || !eyesIn)) this.sprinting = false; // в воде бег начинается только под водой; уже плывёшь — до выхода из воды
     this.swimming = this.inWater && this.sprinting && (this.swimming || eyesIn);
     if (i.jump) this.vy += .04; else if (i.sneak) this.vy -= .04;
