@@ -312,3 +312,24 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 #fmtPick button{display:grid;gap:2px;text-align:left;padding:10px 14px;border-radius:12px;background:#ffffff0f;min-height:48px}
 #fmtPick button span{font-size:15px;font-weight:600}#fmtPick button small{font-size:12px;color:var(--dim)}
 #fmtPick button.x{text-align:center;background:none;color:var(--dim)}
+
+/* здоровье, сытость и воздух над хотбаром (выживание) — масштаб как у хотбара */
+#life { position: absolute; left: 0; top: 0; width: 182px; height: 22px; transform-origin: 0 0; pointer-events: none; }
+#life img { position: absolute; width: 9px; height: 9px; image-rendering: pixelated; }
+/* экран смерти — как в игре: красная заливка сверху вниз */
+#deathOv { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  background: linear-gradient(#50000060, #803030a0); color: #fff; text-align: center; padding: 20px; }
+#deathOv h1 { margin: 0 0 4px; font-size: clamp(28px, 7vw, 48px); text-shadow: 3px 3px 0 #3f3f3f; font-weight: 600; }
+#deathOv p { margin: 0 0 18px; font-size: 16px; text-shadow: 2px 2px 0 #3f3f3f; }
+#deathOv button { min-width: 240px; padding: 12px 18px; font-size: 16px; border-radius: 10px; background: #23262dee; color: #e8eaee; border: 2px solid #ffffff30; }
+#deathOv button:disabled { opacity: .45; }
+/* выбор режима F3+F4 — как GameModeSwitcherScreen: фон 125×75, ячейки 26 через 31, в масштабе интерфейса */
+#gmSw { position: absolute; inset: 0; z-index: 25; pointer-events: none; display: grid; place-items: center; }
+#gmSw .gm { position: relative; width: 125px; height: 75px; transform: translateY(calc(-20.5px * var(--s))) scale(var(--s)); transform-origin: 50% 50%; color: #fff; font-size: 8px; line-height: 9px; text-shadow: 1px 1px 0 #3f3f3f; }
+#gmSw .bg { position: absolute; left: 0; top: 0; width: 128px; height: 128px; clip-path: inset(0 3px 53px 0); }
+#gmSw b { position: absolute; left: -60px; right: -60px; top: 7px; text-align: center; font-weight: 400; }
+#gmSw i { position: absolute; top: 27px; width: 26px; height: 26px; }
+#gmSw i img { position: absolute; left: 0; top: 0; width: 26px; height: 26px; }
+#gmSw i img.it { left: 5px; top: 5px; width: 16px; height: 16px; }
+#gmSw u { position: absolute; left: -80px; right: -80px; top: 63px; text-align: center; text-decoration: none; }
+#gmSw em { font-style: normal; color: #5ff; }
