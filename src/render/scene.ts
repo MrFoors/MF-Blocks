@@ -22,6 +22,17 @@ renderer.setPixelRatio(pr); // полная чёткость экрана, бе�
 export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, fire: boolean, gui: number, mode: string }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
 export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, gui: 0, mode: 'creative', ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
+// сглаженная тень в three.js r160 (PCF) читает карту теней 17 раз на каждую точку экрана — на телефоне это половина кадра
+// (замер: лес на Mali-G57 — 29 FPS с тенями, 55 без). Как в играх: 4 соседних текселя с плавным смешиванием (билинейно) —
+// края такие же мягкие, а чтений вчетверо меньше
+{ const c = THREE.ShaderChunk as any, src: string = c.shadowmap_pars_fragment, a = src.indexOf('#if defined( SHADOWMAP_TYPE_PCF )'), b = src.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', a);
+  if (a >= 0 && b > a) c.shadowmap_pars_fragment = src.slice(0, a) + `#if defined( SHADOWMAP_TYPE_PCF )
+			vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+			vec2 st = shadowCoord.xy * shadowMapSize - 0.5, f = fract( st ), b0 = ( floor( st ) + 0.5 ) * texelSize;
+			float s00 = texture2DCompare( shadowMap, b0, shadowCoord.z ), s10 = texture2DCompare( shadowMap, b0 + vec2( texelSize.x, 0.0 ), shadowCoord.z );
+			float s01 = texture2DCompare( shadowMap, b0 + vec2( 0.0, texelSize.y ), shadowCoord.z ), s11 = texture2DCompare( shadowMap, b0 + texelSize, shadowCoord.z );
+			shadow = mix( mix( s00, s10, f.x ), mix( s01, s11, f.x ), f.y );
+		` + src.slice(b); }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
 // ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
