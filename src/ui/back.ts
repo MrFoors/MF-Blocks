@@ -8,9 +8,11 @@ import { endHolo, holo, showSel } from './selection.ts';
 import { exitWalk, walker } from '../modes/walk.ts';
 
 // ─── КНОПКА «НАЗАД» (Android, браузер) ───────────────────────────────────
-// В истории браузера всегда лежит лишняя запись-«сторож»: «Назад» снимает её, и мы сами решаем, что делать, —
-// закрываем верхнее окно (раздел настроек → список разделов → закрыть настройки; инвентарь, меню, проекты…, прогулку)
-// и кладём сторожа обратно. Если закрывать нечего — «Нажми ещё раз, чтобы выйти»; второе «Назад» за 2 с — выход.
+// В истории браузера лежат записи-«сторожа» (до пяти): «Назад» снимает одну, и мы сами решаем, что делать, —
+// закрываем верхнее окно (раздел настроек → список разделов → закрыть настройки; инвентарь, меню, проекты…, прогулку).
+// Закрывать нечего (в самом редакторе) — «Нажми ещё раз, чтобы выйти»; второе «Назад» за 2 с — выход.
+// Сторожей кладём только при касании или клавише: запись, добавленную без действия человека, Chrome при «Назад» пропускает
+// (защита от сайтов, не дающих уйти) — раньше сторож ставился сразу после «Назад», и быстрое двойное «Назад» в настройках закрывало приложение
 const shown = (id: string) => !$(id).hidden;
 function closeTop(): boolean {
   if (!inv.hidden) { closeInv(); return true; }
@@ -28,12 +30,14 @@ function closeTop(): boolean {
   if (walker) { exitWalk(); return true; }
   return false;
 }
-const guard = () => history.pushState({ mfb: 1 }, '', location.href);
-let lastBack = 0;
-addEventListener('popstate', () => {
-  if (closeTop()) return guard();
+const MAX = 5; // окон друг над другом без касаний между «Назад» больше не бывает
+let depth = history.state?.mfb ?? 0, lastBack = 0; // номер текущей записи-сторожа (0 — сама страница)
+function topUp() { while (depth < MAX) history.pushState({ mfb: ++depth }, '', location.href); }
+for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, topUp, true); // в этих событиях браузер считает запись делом человека
+addEventListener('popstate', e => {
+  depth = e.state?.mfb ?? 0;
+  if (closeTop()) return;
   const now = performance.now();
-  if (now - lastBack < 2000) return history.back(); // второй раз подряд — выходим
-  lastBack = now; toast(t('backExit')); guard();
+  if (now - lastBack < 2000) return history.go(-(depth + 1)); // второй раз подряд в редакторе — выходим (мимо оставшихся сторожей)
+  lastBack = now; toast(t('backExit'));
 });
-guard();
