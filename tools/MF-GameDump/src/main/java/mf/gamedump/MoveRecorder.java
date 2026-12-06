@@ -73,6 +73,12 @@ public final class MoveRecorder {
 		in.addProperty("jump", o.keyJump.isDown()); in.addProperty("sneak", o.keyShift.isDown()); in.addProperty("sprint", o.keySprint.isDown());
 		pending.add("in", in);
 		pending.addProperty("yaw", p.getYRot()); pending.addProperty("pitch", p.getXRot());
+		JsonObject at = new JsonObject(); // атрибуты игрока: скорость (зелья), крадучись (проворство), в воде (подводная ходьба), полёт
+		at.addProperty("speed", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED));
+		at.addProperty("sneak", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SNEAKING_SPEED));
+		at.addProperty("water", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.WATER_MOVEMENT_EFFICIENCY));
+		at.addProperty("fly", p.getAbilities().getFlyingSpeed());
+		pending.add("attr", at);
 	}
 
 	private void end(Minecraft mc) {

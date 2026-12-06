@@ -12,11 +12,13 @@ export function replay(rec: any, log = true) {
     return pal[i].boxes.map((b: number[]) => [x + b[0] - .5, y + b[1] - .5, z + b[2] - .5, x + b[3] - .5, y + b[4] - .5, z + b[5] - .5]); };
   const blockAt = (x: number, y: number, z: number) => { const i = cells.get(x + ',' + y + ',' + z); return i == null ? null : pal[i].state; };
   const T = rec.ticks, w = new Walker(boxesAt, blockAt), P = (t: any) => t.pos.map((v: number) => v - .5);
+  w.floor = false; // в записи — настоящая земля
   const t0 = T[0]; [w.x, w.y, w.z] = P(t0); w.px = w.x; w.py = w.y; w.pz = w.z; [w.vx, w.vy, w.vz] = t0.vel;
   w.onGround = t0.ground; w.flying = t0.fly; w.sprinting = t0.sprinting; w.sneaking = t0.sneaking;
   let max = 0, first = -1, bad = 0;
   for (let i = 1; i < T.length; i++) {
     const t = T[i], k = t.in; w.yaw = t.yaw; w.pitch = t.pitch;
+    if (t.attr) { w.speedAttr = t.attr.speed; w.sneakAttr = t.attr.sneak; } // скорость и «крадучись» игрока — как в игре (зелья, проворство)
     w.tick({ fwd: +k.w - +k.s, side: +k.a - +k.d, jump: k.jump, sprint: k.sprint || T[i - 1].sprinting, sneak: k.sneak, down: k.sneak && w.flying });
     const [x, y, z] = P(t), d = Math.hypot(w.x - x, w.y - y, w.z - z);
     if (d > max) max = d;
