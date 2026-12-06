@@ -1,1 +1,5 @@
-{"mf_gamedump.done": "MF-GameDump: вкладок — %s, наборів моделей — %s, сутностей — %s. Тека: %s"}
+{
+ "mf_gamedump.done": "MF-GameDump: вкладок — %s, наборів моделей — %s, сутностей — %s. Тека: %s",
+ "key.mf_gamedump.record": "Запис руху",
+ "key.category.mf_gamedump.main": "MF-GameDump"
+}

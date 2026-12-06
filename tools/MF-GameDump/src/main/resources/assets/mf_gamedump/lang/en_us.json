@@ -1,4 +1,5 @@
 {
-  "key.mf_gamedump.record": "Record movement",
-  "key.category.mf_gamedump.main": "MF-GameDump"
+ "mf_gamedump.done": "MF-GameDump: %s tabs, %s model layers, %s entities. Folder: %s",
+ "key.mf_gamedump.record": "Record movement",
+ "key.category.mf_gamedump.main": "MF-GameDump"
 }
