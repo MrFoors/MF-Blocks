@@ -152,7 +152,8 @@ export class Walker {
     this.inWater = this.touches((n, s) => n === 'water' || n === 'bubble_column' || /waterlogged=true/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(n));
     this.inLava = !this.inWater && this.touches(n => n === 'lava');
     if (this.inWater || this.inLava) return this.swim(i, fwd, side);
-    this.climbing = this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
+    const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
+    this.climbing = onClimb();
     if (i.jump) {
       if (this.onGround && this.noJumpDelay === 0) {
         this.vy = JUMP * (this.below() === 'honey_block' ? .5 : 1); this.noJumpDelay = 10;
@@ -178,7 +179,7 @@ export class Walker {
     const sf = soul ? 1 : SPEED[this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z))] ?? SPEED[this.below()] ?? 1; // песок душ, мёд — медленнее
     const wall = this.move([this.vx * sf, this.vy, this.vz * sf]);
     if (wall) this.sprinting = false; // упёрся в стену — бег прекращается
-    if (this.climbing && (wall || i.jump)) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх
+    if ((wall || i.jump) && onClimb()) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх; как в игре, лестница проверяется уже после шага (вылез наверх — не толкает)
     this.vy = (this.vy - GRAVITY) * AIR_DRAG;
     this.vx *= fr; this.vz *= fr;
     // покачивание камеры и поле зрения при беге — как в игре
