@@ -18,7 +18,7 @@ export function replay(rec: any, log = true) {
   let max = 0, first = -1, bad = 0;
   for (let i = 1; i < T.length; i++) {
     const t = T[i], k = t.in; w.yaw = t.yaw; w.pitch = t.pitch;
-    if (t.attr) { w.speedAttr = t.attr.speed; w.sneakAttr = t.attr.sneak; } // скорость и «крадучись» игрока — как в игре (зелья, проворство)
+    if (t.attr) { w.speedAttr = t.attr.speed; w.sneakAttr = t.attr.sneak; if (t.attr.mayfly != null) w.mayfly = t.attr.mayfly; } // скорость и «крадучись» игрока — как в игре (зелья, проворство)
     w.tick({ fwd: +k.w - +k.s, side: +k.a - +k.d, jump: k.jump, sprint: k.sprint || T[i - 1].sprinting, sneak: k.sneak, down: k.sneak && w.flying });
     const [x, y, z] = P(t), d = Math.hypot(w.x - x, w.y - y, w.z - z);
     if (d > max) max = d;

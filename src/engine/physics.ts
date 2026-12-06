@@ -33,7 +33,7 @@ export class Walker {
   sneakAttr = SNEAK; // скорость крадучись (атрибут sneaking_speed: 0.3, проворство +0.15 за уровень)
   floor = true; // бесконечный пол редактора
   onGround = false; sprinting = false; noJumpDelay = 0; sneaking = false; eye = EYE; oEye = EYE; inWater = false; inLava = false; climbing = false;
-  flying = false; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
+  flying = false; mayfly = true; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
   walkDist = 0; oWalkDist = 0; bob = 0; oBob = 0; fov = 1; oFov = 1;
   boxesAt: (x: number, y: number, z: number) => Box[] | null;
   blockAt: (x: number, y: number, z: number) => string | null; // состояние блока (minecraft:имя[свойства]) — лестницы, вода, лёд…
@@ -146,7 +146,7 @@ export class Walker {
     this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking; // бег только вперёд
     // двойной прыжок — полёт вкл/выкл (как в творческом)
     if (this.jumpTrigger > 0) this.jumpTrigger--;
-    if (i.jump && !this.lastJump) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; }
+    if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { // летать можно — творческий (в выживании двойной прыжок ничего не делает) this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; }
     this.lastJump = i.jump;
     if (this.flying) return this.fly(i, fwd, side);
     this.inWater = this.touches((n, s) => n === 'water' || n === 'bubble_column' || /waterlogged=true/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(n));
