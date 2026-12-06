@@ -122,7 +122,7 @@ export async function load(version, lang) {
   const bl: typeof BLOCKS = {};
   for (const n in blocks) bl[n] = { props: blocks[n][0], def: blocks[n][1] };
   const it = new Set(items);
-  setBlocks(bl, [...Object.keys(BLOCKS).filter(n => it.has(n) && !/^(air|cave_air|void_air)$/.test(n)), ...items.filter(n => !bl[n] && n !== 'air')], ver.data_version); // все предметы игры: блоки, потом остальные (как в поиске творческого)
+  setBlocks(bl, [...Object.keys(bl).filter(n => it.has(n) && !/^(air|cave_air|void_air)$/.test(n)), ...items.filter(n => !bl[n] && n !== 'air')], ver.data_version); // все предметы игры: блоки, потом остальные (как в поиске творческого)
   VER = version; PAINTINGS = null;
 }
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }

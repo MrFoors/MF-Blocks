@@ -85,7 +85,7 @@ export async function renderInv() {
 /** вкладка invTab: выбранная — поверх фона, остальные — под ним; фон и заголовок — её */
 function applyTab(root: ParentNode = box) {
   const search = invTab === SEARCH, r = (sel: string) => root.querySelector<HTMLElement>(sel);
-  for (const el of root.querySelectorAll<HTMLElement>('.tab[data-tab]')) el.hidden = +el.dataset.tab === invTab;
+  for (const el of root.querySelectorAll<HTMLElement>('.tab[data-tab]:not(#tabSel)')) el.hidden = +el.dataset.tab === invTab;
   const ts = r('#tabSel'), [t, ic] = ts.children as unknown as HTMLImageElement[];
   ts.className = 'tab' + (bottom(invTab) ? ' bot' : ''); ts.dataset.tab = String(invTab);
   ts.style.left = tabX(invTab) + 'px'; ts.style.top = (bottom(invTab) ? 132 : -28) + 'px';
