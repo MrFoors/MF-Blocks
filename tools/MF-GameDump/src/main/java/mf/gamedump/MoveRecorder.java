@@ -19,7 +19,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 // ─── ЗАПИСЬ ДВИЖЕНИЯ (для сверки физики MF-Blocks с игрой) ───
-// F8 — начать / закончить. Каждый тик: нажатые клавиши и поворот (в начале тика — с ними игра двигает игрока),
+// /mfrec в чате (или F8) — начать / закончить. Каждый тик: нажатые клавиши и поворот (в начале тика — с ними игра двигает игрока),
 // позиция, скорость, на земле ли, полёт, крадётся, бег (в конце тика). В начале записи — блоки вокруг и их формы столкновений.
 // Координаты — от точки (ox, oy, oz): oy на 8 блоков ниже ног, чтобы бесконечный пол MF-Blocks (y = 0 здесь) не мешал.
 // Файл: mf-gamedump/moves-<время>.json
@@ -29,19 +29,25 @@ public final class MoveRecorder {
 	private JsonArray ticks;
 	private JsonObject pending, root;
 
+	private boolean toggle, told;
 	public void register() {
 		ClientTickEvents.START_CLIENT_TICK.register(this::start);
 		ClientTickEvents.END_CLIENT_TICK.register(this::end);
+		// команда — надёжнее клавиши (F8 читается напрямую из GLFW и где-то может не сработать)
+		net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) ->
+			d.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("mfrec").executes(c -> { toggle = true; return 1; })));
 	}
 
 	private static long window(Minecraft mc) {
 		Object w = mc.getWindow();
-		for (String n : new String[] { "handle", "getWindow" }) try { Method m = w.getClass().getMethod(n); Object r = m.invoke(w); if (r instanceof Long l) return l; } catch (Throwable ignored) {}
+		for (Method m : w.getClass().getMethods()) if (m.getParameterCount() == 0 && m.getReturnType() == long.class && (m.getName().equals("handle") || m.getName().equals("getWindow") || m.getName().equals("getHandle")))
+			try { return (Long) m.invoke(w); } catch (Throwable ignored) {}
 		return 0;
 	}
-	private static Method getKey;
+	private static Method getKey; private static String keyErr;
 	private static boolean f8Down(long w) { // GLFW — через отражение (LWJGL в сборке мода не виден), F8 = 297, нажата = 1
-		try { if (getKey == null) getKey = Class.forName("org.lwjgl.glfw.GLFW").getMethod("glfwGetKey", long.class, int.class); return (Integer) getKey.invoke(null, w, 297) == 1; } catch (Throwable e) { return false; }
+		try { if (getKey == null) getKey = Class.forName("org.lwjgl.glfw.GLFW", true, MoveRecorder.class.getClassLoader().getParent() != null ? Thread.currentThread().getContextClassLoader() : MoveRecorder.class.getClassLoader()).getMethod("glfwGetKey", long.class, int.class);
+			return ((Number) getKey.invoke(null, w, 297)).intValue() == 1; } catch (Throwable e) { keyErr = String.valueOf(e); return false; }
 	}
 	private static void say(Minecraft mc, String s) { if (mc.player != null) mc.player.sendSystemMessage(Component.literal("MF-GameDump: " + s)); }
 
@@ -49,7 +55,8 @@ public final class MoveRecorder {
 		if (mc.player == null || mc.level == null) { rec = false; return; }
 		long w = window(mc);
 		boolean k = w != 0 && f8Down(w);
-		if (k && !f8) { if (rec) stop(mc); else begin(mc); }
+		if (!told) { told = true; say(mc, w == 0 || getKey == null && keyErr != null ? "запись движения — /mfrec (F8 недоступна: " + (w == 0 ? "нет окна" : keyErr) + ")" : "запись движения — F8 или /mfrec"); }
+		if ((k && !f8) || toggle) { toggle = false; if (rec) stop(mc); else begin(mc); }
 		f8 = k;
 		if (!rec) return;
 		var o = mc.options; var p = mc.player;
