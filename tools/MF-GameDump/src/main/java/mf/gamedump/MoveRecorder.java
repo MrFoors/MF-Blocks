@@ -31,6 +31,25 @@ public final class MoveRecorder {
 	private int ox, oy, oz;
 	private JsonArray ticks;
 	private JsonObject pending, root;
+	// блоки вокруг: палитра состояний (с формами столкновений) и клетки; дополняются по ходу — куда пошёл, там и снимаются
+	private Map<BlockState, Integer> idx; private JsonArray pal; private Map<Long, int[]> cells;
+	private void snap(Minecraft mc, int r, int y0, int y1) {
+		var lv = mc.level; var p = mc.player; int px = (int) Math.floor(p.getX()), py = (int) Math.floor(p.getY()), pz = (int) Math.floor(p.getZ());
+		for (int x = px - r; x <= px + r; x++) for (int y = py + y0; y <= py + y1; y++) for (int z = pz - r; z <= pz + r; z++) {
+			BlockPos bp = new BlockPos(x, y, z); BlockState s = lv.getBlockState(bp); long k = bp.asLong();
+			if (s.isAir()) { cells.remove(k); continue; }
+			Integer i = idx.get(s);
+			if (i == null) {
+				i = pal.size(); idx.put(s, i);
+				JsonObject e = new JsonObject();
+				e.addProperty("state", net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(s));
+				JsonArray bx = new JsonArray();
+				for (AABB a : s.getCollisionShape(lv, bp).toAabbs()) { JsonArray b = new JsonArray(); b.add(a.minX); b.add(a.minY); b.add(a.minZ); b.add(a.maxX); b.add(a.maxY); b.add(a.maxZ); bx.add(b); }
+				e.add("boxes", bx); pal.add(e);
+			}
+			cells.put(k, new int[] { x - ox, y - oy, z - oz, i });
+		}
+	}
 
 	private KeyMapping key;
 	public void register() {
@@ -67,6 +86,7 @@ public final class MoveRecorder {
 		pending.addProperty("h", p.getBbHeight()); pending.addProperty("eye", p.getEyeHeight());
 		try { pending.addProperty("water", p.isInWater()); pending.addProperty("climb", p.onClimbable()); } catch (Throwable ignored) {}
 		ticks.add(pending); pending = null;
+		if (ticks.size() % 10 == 0) snap(mc, 10, -4, 6); // ушёл дальше — снимаем и там
 		if (ticks.size() >= 20 * 60 * 5) stop(mc); // не больше 5 минут
 	}
 
@@ -76,30 +96,16 @@ public final class MoveRecorder {
 		root = new JsonObject(); ticks = new JsonArray();
 		root.addProperty("minecraft", net.minecraft.SharedConstants.getCurrentVersion().name());
 		JsonArray origin = new JsonArray(); origin.add(ox); origin.add(oy); origin.add(oz); root.add("origin", origin);
-		// блоки вокруг: палитра состояний (с формами столкновений) и клетки [x, y, z, номер]
-		Map<BlockState, Integer> idx = new HashMap<>(); JsonArray pal = new JsonArray(), cells = new JsonArray();
-		int R = 32;
-		for (int x = -R; x <= R; x++) for (int y = 2; y <= 8 + 24; y++) for (int z = -R; z <= R; z++) {
-			BlockPos bp = new BlockPos(ox + x, oy + y, oz + z); BlockState s = lv.getBlockState(bp);
-			if (s.isAir()) continue;
-			Integer i = idx.get(s);
-			if (i == null) {
-				i = pal.size(); idx.put(s, i);
-				JsonObject e = new JsonObject();
-				e.addProperty("state", net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(s));
-				JsonArray bx = new JsonArray();
-				for (AABB a : s.getCollisionShape(lv, bp).toAabbs()) { JsonArray b = new JsonArray(); b.add(a.minX); b.add(a.minY); b.add(a.minZ); b.add(a.maxX); b.add(a.maxY); b.add(a.maxZ); bx.add(b); }
-				e.add("boxes", bx); pal.add(e);
-			}
-			JsonArray c = new JsonArray(); c.add(x); c.add(y); c.add(z); c.add(i); cells.add(c);
-		}
-		root.add("palette", pal); root.add("cells", cells);
+		idx = new HashMap<>(); pal = new JsonArray(); cells = new HashMap<>();
+		snap(mc, 32, -6, 24);
 		rec = true; say(mc, "запись движения… (F8 — стоп)");
 	}
 
 	private void stop(Minecraft mc) {
 		rec = false;
 		try {
+			JsonArray cs = new JsonArray(); for (int[] c : cells.values()) { JsonArray a = new JsonArray(); for (int v : c) a.add(v); cs.add(a); }
+			root.add("palette", pal); root.add("cells", cs);
 			root.add("ticks", ticks);
 			Path dir = FabricLoader.getInstance().getGameDir().resolve("mf-gamedump"); Files.createDirectories(dir);
 			Path f = dir.resolve("moves-" + System.currentTimeMillis() + ".json");

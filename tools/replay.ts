@@ -14,20 +14,21 @@ export function replay(rec: any, log = true) {
   const T = rec.ticks, w = new Walker(boxesAt, blockAt), P = (t: any) => t.pos.map((v: number) => v - .5);
   const t0 = T[0]; [w.x, w.y, w.z] = P(t0); w.px = w.x; w.py = w.y; w.pz = w.z; [w.vx, w.vy, w.vz] = t0.vel;
   w.onGround = t0.ground; w.flying = t0.fly; w.sprinting = t0.sprinting; w.sneaking = t0.sneaking;
-  let max = 0, first = -1;
+  let max = 0, first = -1, bad = 0;
   for (let i = 1; i < T.length; i++) {
     const t = T[i], k = t.in; w.yaw = t.yaw; w.pitch = t.pitch;
     w.tick({ fwd: +k.w - +k.s, side: +k.a - +k.d, jump: k.jump, sprint: k.sprint || T[i - 1].sprinting, sneak: k.sneak, down: k.sneak && w.flying });
     const [x, y, z] = P(t), d = Math.hypot(w.x - x, w.y - y, w.z - z);
     if (d > max) max = d;
-    if (d > 1e-3 && first < 0) {
-      first = i;
+    if (d > 1e-3) bad++;
+    if (d > 1e-3 && first < 0) first = i;
+    if (d > 1e-3 && bad <= 12) {
       if (log) console.log(`расхождение с тика ${i}: MF-Blocks (${w.x.toFixed(4)}, ${w.y.toFixed(4)}, ${w.z.toFixed(4)}) игра (${x.toFixed(4)}, ${y.toFixed(4)}, ${z.toFixed(4)}); ` +
         `клавиши ${Object.entries(k).filter(([, v]) => v).map(([n]) => n).join('+') || '—'}, на земле: мы ${w.onGround} / игра ${t.ground}, бег: ${w.sprinting} / ${t.sprinting}`);
     }
     if (d > 1e-3) { [w.x, w.y, w.z] = [x, y, z]; [w.vx, w.vy, w.vz] = t.vel; w.onGround = t.ground; w.flying = t.fly; } // дальше — снова от игры, чтобы найти и следующие расхождения
   }
-  if (log) console.log(`${T.length} тиков, наибольшее расхождение ${max.toFixed(5)} блока` + (first < 0 ? ' — совпадает с игрой' : ''));
+  if (log) console.log(`${T.length} тиков, расходится ${bad}, наибольшее расхождение ${max.toFixed(5)} блока` + (first < 0 ? ' — совпадает с игрой' : ''));
   return { max, first };
 }
 if (import.meta.url === 'file://' + process.argv[1]) for (const f of process.argv.slice(2)) { console.log('— ' + f); replay(JSON.parse(readFileSync(f, 'utf8'))); }
