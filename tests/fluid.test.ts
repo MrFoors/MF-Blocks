@@ -1,0 +1,80 @@
+// Проверка: npm test — вода и лава как в Minecraft (течение, бесконечный источник, лава с водой)
+import { Fluids, fluidOf, corners } from '../src/engine/fluid.ts';
+
+const fail = (...m) => { console.error('FAIL', ...m); process.exit(1); };
+const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(what, JSON.stringify(a), '≠', JSON.stringify(b)); };
+const W = 'minecraft:water[level=0]', L = 'minecraft:lava[level=0]', STONE = 'minecraft:stone';
+// мир — словарь; place — поставили блоки (как правка); ticks — сколько тиков прошло
+function sim(w: Record<string, string>, place: Record<string, string | null> = {}, ticks = 400) {
+  const f = new Fluids((x, y, z) => w[x + ',' + y + ',' + z], (x, y, z, s) => { const k = x + ',' + y + ',' + z; if (s) w[k] = s; else delete w[k]; }, () => 0);
+  for (const [k, v] of Object.entries(place)) if (v) w[k] = v; else delete w[k];
+  f.touch(Object.keys(place));
+  for (let i = 0; i < ticks; i++) f.step();
+  return { w, f };
+}
+const lv = (s?: string) => s ? (/level=(\d+)/.exec(s) || [])[1] : '-';
+
+// источник на полу — ромб на 7 клеток: уровень = расстояние
+{
+  const { w } = sim({}, { '0,0,0': W });
+  eq([lv(w['0,0,0']), lv(w['1,0,0']), lv(w['3,0,0']), lv(w['0,0,-7']), lv(w['4,0,3']), lv(w['8,0,0'])], ['0', '1', '3', '7', '7', '-'], 'ромб течения');
+  eq(Object.keys(w).length, 113, 'клеток воды');
+  // убрали источник — высохло
+  sim(w, { '0,0,0': null }, 400); eq(Object.keys(w).length, 0, 'высохло без источника');
+}
+// бесконечный источник: между двумя источниками на полу — третий
+{
+  const { w } = sim({}, { '0,0,0': W, '2,0,0': W });
+  eq(lv(w['1,0,0']), '0', 'бесконечный источник');
+  // над воздухом (не на твёрдом) — не источник
+  const r = sim({ '0,4,0': STONE, '2,4,0': STONE }, { '0,5,0': W, '2,5,0': W }, 400).w;
+  eq(lv(r['1,5,0']), '1', 'над пустотой — не источник');
+  eq(lv(r['1,4,0']), '8', 'а вниз — падающая');
+}
+// водопад: с уступа — столб падающей воды, внизу снова растекается
+{
+  const { w } = sim({ '0,4,0': STONE }, { '0,5,0': W });
+  eq([lv(w['1,5,0']), lv(w['1,4,0']), lv(w['1,0,0']), lv(w['2,0,0'])], ['1', '8', '8', '1'], 'водопад');
+}
+// течёт к ямке (ищет на 4 клетки), а не во все стороны
+{
+  const w: Record<string, string> = {};
+  for (let x = -6; x <= 6; x++) for (let z = -6; z <= 6; z++) if (!(x === 2 && z === 0)) w[x + ',0,' + z] = STONE;
+  sim(w, { '0,1,0': W });
+  eq([lv(w['1,1,0']), lv(w['-1,1,0']), lv(w['0,1,1']), lv(w['2,0,0'])], ['1', '-', '-', '8'], 'к ямке');
+}
+// смывает факел, траву; в дверь и ступеньку течение не заходит
+{
+  const { w } = sim({ '1,0,0': 'minecraft:torch', '0,0,1': 'minecraft:short_grass', '-1,0,0': 'minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]',
+    '0,0,-1': 'minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]' }, { '0,0,0': W });
+  eq([lv(w['1,0,0']), lv(w['0,0,1'])], ['1', '1'], 'смыло');
+  eq([/door/.test(w['-1,0,0']), /waterlogged=false/.test(w['0,0,-1'])], [true, true], 'дверь и ступенька целы');
+}
+// залитый блок течёт как источник
+{
+  const { w } = sim({}, { '0,0,0': 'minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]' });
+  eq(lv(w['1,0,0']), '1', 'из залитой ступеньки');
+}
+// лава: медленнее и на 3 клетки (уровни 2, 4, 6)
+{
+  const { w } = sim({}, { '0,0,0': L }, 4000);
+  eq([lv(w['1,0,0']), lv(w['2,0,0']), lv(w['3,0,0']), lv(w['4,0,0'])], ['2', '4', '6', '-'], 'лава растекается');
+  const s = sim({}, { '0,0,0': L }, 25).w; eq(Object.keys(s).length, 1, 'лава за 25 тиков ещё не потекла');
+}
+// лава и вода
+{
+  eq(sim({ '0,0,0': L }, { '1,0,0': W }, 1).w['0,0,0'], 'minecraft:obsidian', 'источник лавы у воды — обсидиан');
+  eq(sim({ '0,0,0': 'minecraft:lava[level=2]' }, { '1,0,0': W }, 1).w['0,0,0'], 'minecraft:cobblestone', 'течение лавы у воды — булыжник');
+  const { w } = sim({ '1,0,0': W, '1,1,-1': STONE }, { '1,2,0': L }, 400);
+  eq(w['1,0,0'], STONE, 'лава стекла в воду — камень');
+  eq(sim({ '0,0,0': 'minecraft:soul_soil', '1,1,0': 'minecraft:blue_ice' }, { '0,1,0': L }, 1).w['0,1,0'], 'minecraft:basalt[axis=y]', 'базальт');
+  eq(sim({ '1,0,0': W }, { '0,0,0': 'minecraft:red_concrete_powder' }, 1).w['0,0,0'], 'minecraft:red_concrete', 'бетон застыл');
+}
+// высоты углов: озеро из источников — ровно 8/9, у края ниже
+{
+  const h = (x, y, z) => Math.abs(x) <= 1 && Math.abs(z) <= 1 ? 8 / 9 : 0;
+  eq(corners(h, 0, 0, 0).map(v => +v.toFixed(3)), [.889, .889, .889, .889], 'середина озера');
+  eq(corners(h, 1, 0, 0).map(v => +v.toFixed(3)), [.889, +((8/9*20)/22).toFixed(3), .889, +((8/9*20)/22).toFixed(3)], 'край озера');
+}
+eq([fluidOf('minecraft:kelp')?.src, fluidOf(W)?.a, fluidOf('minecraft:water[level=8]')?.fall], [true, 8, true], 'жидкость в клетке');
+console.log('# ok: вода и лава');

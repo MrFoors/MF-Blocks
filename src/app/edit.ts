@@ -7,6 +7,7 @@ import { ui } from '../ui/tools.ts';
 import * as THREE from 'three';
 import { scene, wake, gfx } from './scene.ts';
 import { settle, free, type Move } from '../engine/gravity.ts';
+import { Fluids } from '../engine/fluid.ts';
 import { ents, setEnt, vmap } from './ents.ts';
 import { cells, supports, survives, type Ent } from '../engine/entities.ts';
 const isE = (k: string) => k.startsWith('e:'); // ключ сущности в истории: «e:<id>», было/стало — JSON сущности или null
@@ -27,6 +28,19 @@ export function run(ch, back?) {
   if (!steer && ch.some(([k]) => aimed(k))) land(); // правка задевает клетку, куда что-то летит, — тот сразу на место (история знает его уже лежащим)
   for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isE(k)) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else v ? world.set(k, v) : world.delete(k); }
   dirty();
+  if (gfx.flow !== false) { fluids.touch(ch.filter(([k]) => !isE(k)).map(([k]) => k)); flow(); } // вода и лава рядом с правкой — потекут
+}
+// ─── ВОДА И ЛАВА (engine/fluid.ts) ───────────────────────────────────────
+// текут сами, 20 тиков в секунду, пока есть что течь. В историю не пишутся: отменил источник — течение высохнет само, как в игре
+export const fluids = new Fluids((x, y, z) => world.at(x, y, z), (x, y, z, s) => { const k = K(x, y, z); if (s) world.set(k, s); else world.delete(k); });
+let flowT: any = 0;
+function flow() {
+  if (flowT || !fluids.busy) return;
+  flowT = setInterval(() => {
+    if (gfx.flow === false) fluids.clear(); else fluids.step();
+    if (fluids.take().length) dirty();
+    if (!fluids.busy) { clearInterval(flowT); flowT = 0; }
+  }, 50);
 }
 export function apply(ch) {
   if (!ch.length) return;
