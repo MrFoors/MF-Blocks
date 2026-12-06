@@ -1,6 +1,6 @@
 // Проверка: npm test
 import { deflateSync } from 'node:zlib';
-import { decodePNG } from '../src/engine/png.ts';
+import { decodePNG } from '../src/core/assets/png.ts';
 
 const crc = (b: Buffer) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } return ~c >>> 0; };
 const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]), c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };

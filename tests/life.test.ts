@@ -1,6 +1,6 @@
 // Здоровье и урон в прогулке (выживание) — числа из кода игры 26.3. Проверка: npm test
-import { Walker } from '../src/engine/physics.ts';
-import { Life } from '../src/engine/life.ts';
+import { Walker } from '../src/core/player/physics.ts';
+import { Life } from '../src/core/player/life.ts';
 
 const assert = (c: boolean, m: string) => { if (!c) { console.error('FAIL', m); process.exit(1); } };
 const idle = { fwd: 0, side: 0, jump: false, sprint: false };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compact, matches, overlayTiles, parseRule, pick } from '../src/engine/ctm.ts';
+import { compact, matches, overlayTiles, parseRule, pick } from '../src/core/assets/ctm.ts';
 
 test('CTM: repeat — большая картинка по миру, random — варианты', () => {
   const rep = parseRule('method=repeat\nwidth=6\nheight=6\ntiles=1-36\nmatchTiles=grass_block_top\n', 'optifine/ctm/p/grass')!;

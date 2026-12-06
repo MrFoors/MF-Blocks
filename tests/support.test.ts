@@ -1,6 +1,6 @@
 // Опора блоков (код игры 26.3: VineBlock, MultifaceBlock, GrowingPlantBlock, BambooStalkBlock, BaseCoral*, MushroomBlock, SnowLayerBlock…). Проверка: npm test
 import assert from 'node:assert';
-import * as mc from '../src/engine/mc.ts';
+import * as mc from '../src/core/assets/mc.ts';
 
 const FULL = [[-.5, -.5, -.5, .5, .5, .5]];
 for (const n of ['stone', 'ice', 'sand', 'mycelium', 'glass']) mc.READY.set('minecraft:' + n, { boxes: FULL });

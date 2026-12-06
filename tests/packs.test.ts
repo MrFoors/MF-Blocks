@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { conflicts, merge, touchesBlocks } from '../src/engine/packs.ts';
+import { conflicts, merge, touchesBlocks } from '../src/core/assets/packs.ts';
 
 const f = (...ps: string[]) => new Map(ps.map(p => [p, async () => new Blob([p])]));
 test('паки: верхний главный, ручной выбор, конфликты, «нет блоков»', () => {

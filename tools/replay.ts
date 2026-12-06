@@ -3,7 +3,7 @@
 //   node --experimental-strip-types tools/replay.ts moves-….json [ещё файлы]
 // Координаты записи — от точки origin, блок (x,y,z) занимает [x, x+1]; у MF-Blocks блок с центром (x,y,z) — [x-.5, x+.5], поэтому всё − 0.5
 import { readFileSync } from 'node:fs';
-import { Walker } from '../src/engine/physics.ts';
+import { Walker } from '../src/core/player/physics.ts';
 
 export function replay(rec: any, log = true) {
   const pal = rec.palette, cells = new Map<string, number>();

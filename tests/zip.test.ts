@@ -1,6 +1,6 @@
 // Проверка: npm test — ресурспак: файл без сжатия и сжатый deflate
 import { readFileSync } from 'node:fs';
-import { unzip } from '../src/engine/zip.ts';
+import { unzip } from '../src/core/assets/zip.ts';
 
 const z = await unzip(new Blob([readFileSync(new URL('./pack.zip', import.meta.url))]));
 const a = await (await z.get('pack.mcmeta')()).text(), b = await (await z.get('MyPack/assets/minecraft/textures/block/stone.png')()).text();

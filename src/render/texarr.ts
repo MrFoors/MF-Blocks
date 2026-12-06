@@ -1,0 +1,84 @@
+import * as THREE from 'three';
+
+// ─── МАССИВ ТЕКСТУР ──────────────────────────────────────────────────────
+// Куски мира рисуются не «по материалу на каждую текстуру» (сотни команд видеокарте на кусок), а из массивов текстур:
+// все текстуры одного размера — слои одной DataArrayTexture, слой — у каждой вершины. Повтор текстуры на склеенной полосе
+// работает сам (у каждого слоя свой wrap), мип-карты — свои у слоя, без кровотечения соседей, как в атласе.
+// Тон (трава, листва, вода, флаги) — цветом вершин. Итог: на кусок — по команде на класс прозрачности, а не на текстуру.
+type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, todo: number[], anim: Map<number, { data: Uint8Array }[]> };
+const arrs = new Map<number, Arr>();
+function make(size: number, cap: number, data: Uint8Array) {
+  const t = new THREE.DataArrayTexture(data as any, size, size, cap);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+  return t;
+}
+// слой текстуры (пиксели — строки снизу вверх, как у texture() в mc.ts); новая — копируется в массив своего размера
+export function layerOf(t: THREE.Texture): [Arr, number] {
+  const img = (t as any).image as { data: Uint8Array, width: number, height: number }, size = img.width;
+  let a = arrs.get(size);
+  if (!a) { const cap = Math.max(8, Math.min(1024, (4 << 20) / (size * size * 4) | 0)), data = new Uint8Array(size * size * 4 * cap); a = { size, n: 0, cap, data, tex: make(size, cap, data), uni: null, layers: new Map(), todo: [], anim: new Map() }; a.uni = { value: a.tex }; arrs.set(size, a); } // с запасом: расширение — полная перезаливка
+  let l = a.layers.get(t); if (l !== undefined) return [a, l];
+  if (a.n === a.cap) { // места нет — вдвое больше (раз за всю загрузку обычно 3–5 раз)
+    const cap = a.cap * 2, data = new Uint8Array(size * size * 4 * cap); data.set(a.data);
+    a.tex.dispose(); a.cap = cap; a.data = data; a.tex = make(size, cap, data); a.uni.value = a.tex;
+  }
+  l = a.n++; a.layers.set(t, l);
+  const px = size * size * 4; a.data.set(img.data.subarray(0, px), l * px); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
+  return [a, l];
+}
+
+// анимированная текстура сменила кадр (render/anim.ts): её слой со всеми мип-картами — в видеокарту перед кадром
+export function animLayer(t: THREE.Texture, levels: { data: Uint8Array }[]) {
+  const a = arrs.get((t as any).image.width); const l = a?.layers.get(t); if (!a || l === undefined) return;
+  const px = a.size * a.size * 4; a.data.set(levels[0].data.subarray(0, px), l * px); a.anim.set(l, levels);
+}
+// перед кадром: новые слои — только их (texSubImage3D), а не весь массив заново (раньше каждый новый блок в кадре
+// перезаливал все текстуры и пересчитывал мип-карты — на телефоне это рывок). Массив ещё не в видеокарте — целиком
+export function flushArr(r: THREE.WebGLRenderer) {
+  const gl = r.getContext() as WebGL2RenderingContext;
+  for (const a of arrs.values()) {
+    if (!a.todo.length && !a.anim.size) continue;
+    const p: any = r.properties.get(a.tex);
+    if (!p.__webglTexture || a.tex.needsUpdate) { a.tex.needsUpdate = true; a.todo.length = 0; a.anim.clear(); continue; } // массив зальётся целиком — с текущими кадрами
+    r.state.bindTexture(gl.TEXTURE_2D_ARRAY, p.__webglTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    const px = a.size * a.size * 4;
+    if (a.todo.length) {
+      for (const l of a.todo) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, a.size, a.size, 1, gl.RGBA, gl.UNSIGNED_BYTE, a.data.subarray(l * px, (l + 1) * px));
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY); a.todo.length = 0;
+    }
+    // кадры анимации: слой и его мип-карты — только этот слой, без пересчёта всего массива
+    for (const [l, lv] of a.anim) for (let m = 0, s = a.size; m < lv.length && s >= 1; m++, s >>= 1)
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, lv[m].data.subarray(0, s * s * 4));
+    a.anim.clear();
+  }
+}
+// материалы: на массив × класс (непрозрачный / вырезанный / полупрозрачный × одна или две стороны) — как material() в mc.ts
+const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); WHITE.needsUpdate = true; // карта-заглушка: чтобы шейдер считал uv
+const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
+  s.uniforms.mapArr = uni;
+  s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute float layer; varying float vLayer;')
+    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLayer = layer;');
+  s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr; varying float vLayer;')
+    .replace('#include <map_fragment>', `vec4 tc = texture(mapArr, vec3(vMapUv, vLayer));
+#ifdef USE_ALPHATEST
+  vec2 tp = vMapUv * vec2(textureSize(mapArr, 0).xy); // вдали мип-карты усредняют прозрачность — листва тает и мерцает; поднимаем её по уровню мипа
+  tc.a *= 1. + .25 * max(0., .5 * log2(max(dot(dFdx(tp), dFdx(tp)), dot(dFdy(tp), dFdy(tp)))));
+#endif
+  diffuseColor *= tc;`);
+};
+const mats = new Map<string, THREE.Material>();
+export function arrMat(a: Arr, src: THREE.MeshLambertMaterial) {
+  const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two;
+  let m = mats.get(k) as THREE.MeshLambertMaterial;
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
+      polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
+    m.onBeforeCompile = patch(a.uni); m.customProgramCacheKey = () => 'texarr';
+    m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
+    m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
+    mats.set(k, m);
+  }
+  return m;
+}

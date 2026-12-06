@@ -1,6 +1,6 @@
 // Проверка: npm test — .litematic (плотная упаковка, отрицательный размер), .nbt структура, старый .schematic
 import assert from 'node:assert';
-import { writeNBT, readNBT, parseAny, legacyName } from '../src/engine/nbt.ts';
+import { writeNBT, readNBT, parseAny, legacyName } from '../src/formats/nbt.ts';
 
 const sorted = (b: any[]) => b.map(x => x.join()).sort();
 // Litematica: регион 3×2×2 с отрицательным x-размером, палитра из 5 (3 бита) — числа переходят через границу long
@@ -35,7 +35,7 @@ console.log('formats ok');
 
 // экспорт: каждый формат читается обратно в те же блоки
 {
-  const { exportAs, FORMATS } = await import('../src/engine/export.ts');
+  const { exportAs, FORMATS } = await import('../src/formats/export.ts');
   const src: [number, number, number, string][] = [];
   const states = ['minecraft:stone', 'minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]', 'minecraft:glass', 'minecraft:red_wool', 'minecraft:oak_planks'];
   for (let x = 0; x < 7; x++) for (let y = 0; y < 3; y++) for (let z = 0; z < 5; z++) if ((x * 7 + y * 3 + z) % 3) src.push([x + 10, y + 2, z - 4, states[(x + y + z) % states.length]]);

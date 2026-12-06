@@ -1,5 +1,5 @@
 // Проверка: npm test
-import { World } from '../src/engine/world.ts';
+import { World } from '../src/core/world/world.ts';
 
 const ok = (c: any, m: string) => { if (!c) { console.error('FAIL', m); process.exit(1); } };
 const w = new World();
@@ -13,7 +13,7 @@ ok(JSON.stringify(w2.dump()) === d && w2.size === 3 && w2.states().sort().join()
 w.delete('-1,5,-70'); ok(w.size === 2 && w.maxY() === 2 && w.top(63, 64) === 2, 'delete');
 console.log('world ok');
 // подгрузка по кускам: кусок приходит со своей палитрой и не считается несохранённым; выгрузка возвращает счётчики
-{ const { World, ck } = await import('../src/engine/world.ts');
+{ const { World, ck } = await import('../src/core/world/world.ts');
   const src = new World(); for (let x = 64; x < 70; x++) src.set(x + ',0,5', 'stone'); src.set('65,1,5', 'dirt');
   const w = new World(); w.set('0,0,0', 'glass'); w.unsaved.clear(); w.touched.clear();
   w.putChunk(src.pal, src.chunkData(ck(1, 0)));

@@ -1,5 +1,5 @@
 // Проверка: npm test
-import { Walker } from '../src/engine/physics.ts';
+import { Walker } from '../src/core/player/physics.ts';
 
 const assert = (c: boolean, m: string) => { if (!c) { console.error('FAIL', m); process.exit(1); } };
 const solid = new Set(['0,0,3', '0,1,3', '2,0,0']); // стена из двух блоков впереди и один блок сбоку
@@ -68,7 +68,7 @@ console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б
 
 // забор, калитка, ограда: на вид блок, столкновение 1.5 — не перепрыгнуть; открытая калитка — проход
 {
-  const { collisionOf } = await import('../src/engine/collision.ts');
+  const { collisionOf } = await import('../src/core/world/collision.ts');
   const top = (s: string) => Math.max(...(collisionOf(s) || [[0, 0, 0, 0, -9, 0]]).map(b => b[4]));
   assert(Math.abs(top('minecraft:oak_fence[east=false,north=true,south=false,waterlogged=false,west=false]') - 1) < 1e-9, 'забор — до 1.5 от низа блока');
   assert(collisionOf('minecraft:oak_fence_gate[facing=north,in_wall=false,open=true,powered=false]')!.length === 0, 'открытая калитка — сквозь');
@@ -87,7 +87,7 @@ console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б
 
 // цепь: столбик 3×3 px вдоль оси (на ней держится фонарь, сквозь неё не пройти)
 {
-  const { collisionOf } = await import('../src/engine/collision.ts');
+  const { collisionOf } = await import('../src/core/world/collision.ts');
   const c = collisionOf('minecraft:iron_chain[axis=y,waterlogged=false]')!;
   assert(c.length === 1 && Math.abs(c[0][0] + 1.5 / 16) < 1e-9 && c[0][1] === -.5 && c[0][4] === .5, 'цепь вертикальная');
   assert(collisionOf('minecraft:chain[axis=x,waterlogged=false]')![0][3] === .5, 'старое имя цепи, вдоль x');

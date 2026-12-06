@@ -1,5 +1,5 @@
 // Проверка: npm test — вода и лава как в Minecraft (течение, бесконечный источник, лава с водой)
-import { Fluids, fluidOf, corners } from '../src/engine/fluid.ts';
+import { Fluids, fluidOf, corners } from '../src/core/world/fluid.ts';
 
 const fail = (...m) => { console.error('FAIL', ...m); process.exit(1); };
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(what, JSON.stringify(a), '≠', JSON.stringify(b)); };
@@ -160,7 +160,7 @@ for (const [hx, only] of [[5, true], [6, false]] as const) {
 
 // огонь и лава (FireBlock, LavaFluid.randomTick)
 {
-  const { flammable } = await import('../src/engine/fire.ts');
+  const { flammable } = await import('../src/core/world/fire.ts');
   eq([flammable('minecraft:oak_planks'), flammable('minecraft:crimson_planks'), flammable('minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]'), flammable('minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]')],
     [[5, 20], [0, 0], [30, 60], [0, 0]], 'горючесть');
   // огонь на камне без горючего — гаснет
