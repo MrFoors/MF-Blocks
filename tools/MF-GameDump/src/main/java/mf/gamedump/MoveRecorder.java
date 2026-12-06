@@ -79,6 +79,7 @@ public final class MoveRecorder {
 		at.addProperty("water", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.WATER_MOVEMENT_EFFICIENCY));
 		at.addProperty("fly", p.getAbilities().getFlyingSpeed()); at.addProperty("mayfly", p.getAbilities().mayfly);
 		pending.add("attr", at); pending.addProperty("using", p.isUsingItem()); // ест, лук, щит — шаг ×0.2
+		pending.addProperty("food", p.getFoodData().getFoodLevel()); pending.addProperty("hurt", p.hurtTime); // голод (≤ 6 — бежать нельзя), урон (сервер сам меняет скорость)
 	}
 
 	private void end(Minecraft mc) {
