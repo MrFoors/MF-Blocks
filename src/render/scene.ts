@@ -15,7 +15,7 @@ import { walkFrame, walker } from '../client/walk.ts';
 export const canvas = $('c');
 // на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
-export const MAXR = Math.min(devicePixelRatio, 3); export let pr = MAXR, prGood = 0, prBad = 0;
+export const MAXR = Math.min(devicePixelRatio, 3), PRMIN = Math.min(MAXR, 1.5); export let pr = MAXR, prGood = 0, prBad = 0, prCap = MAXR, prCalm = 0;
 export const bench = { on: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
@@ -107,11 +107,17 @@ renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экра�
   fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
   if (now - fpsT >= 1000) { // кадров за последнюю секунду
     const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
-    // тяжело (меньше 30) — рисуем чуть меньше точек (не ниже 1.5×); 5 с подряд легко — возвращаем чёткость
-    // тяжело 3 с подряд (меньше 30) — меньше точек; секунда с пересборкой (поставил блок) не в счёт — иначе от одной заминки мигала вся картинка
-    if (st.rebuilt || idleSec) prBad = 0; else prBad = fps < 30 ? prBad + 1 : 0; st.rebuilt = false;
-    const npr = gfx.res || bench.on ? pr : prBad >= 3 && pr > 1.5 ? Math.max(1.5, pr - .5) : fps >= 55 && pr < MAXR && ++prGood >= 5 ? Math.min(MAXR, pr + .5) : pr;
-    if (fps < 55 || idleSec) prGood = 0;
+    // чёткость под 60 кадров: 2 с подряд меньше 50 FPS — на ступень (0.25) ниже, но не ниже 1.5; 6 с подряд 58+ — на ступень выше, но не выше
+    // «потолка»: чёткости, на которой уже не тянуло (иначе качели: поднял — упало — опустил). Потолок раз в 30 спокойных секунд — на ступень выше.
+    // Раньше снижали только ниже 30 FPS — а телефон, которому чуть не хватает на 60, показывает ровно 30 (экран берёт каждый второй кадр) и так и оставался
+    if (st.rebuilt || idleSec) prBad = 0; else prBad = fps < 50 ? prBad + 1 : 0; st.rebuilt = false;
+    if (fps >= 58 && !idleSec && ++prCalm >= 30) { prCalm = 0; prCap = Math.min(MAXR, prCap + .25); } else if (fps < 58) prCalm = 0;
+    let npr = pr;
+    if (!gfx.res && !bench.on) {
+      if (prBad >= 2 && pr > PRMIN) { npr = Math.max(PRMIN, pr - .25); prCap = npr; }
+      else if (fps >= 58 && pr < Math.min(MAXR, prCap) && ++prGood >= 6) npr = Math.min(MAXR, prCap, pr + .25);
+    }
+    if (fps < 58 || idleSec) prGood = 0;
     if (npr !== pr) { pr = npr; prGood = prBad = 0; renderer.setPixelRatio(pr); resize(); }
     fpsEl.textContent = fps + ' FPS' + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
   }
