@@ -32,3 +32,25 @@ assert.strictEqual(legacyName(169, 0), 'minecraft:sea_lantern'); assert.strictEq
 const old = parseAny(readNBT(writeNBT('Schematic', { Width: [2, 2], Height: [2, 1], Length: [2, 1], Materials: [8, 'Alpha'], Blocks: [7, [1, 35]], Data: [7, [0, 4]] }).buffer));
 assert.deepStrictEqual(sorted(old.blocks), sorted([[0, 0, 0, 'minecraft:stone'], [1, 0, 0, 'minecraft:yellow_wool']]));
 console.log('formats ok');
+
+// экспорт: каждый формат читается обратно в те же блоки
+{
+  const { exportAs, FORMATS } = await import('../src/engine/export.ts');
+  const src: [number, number, number, string][] = [];
+  const states = ['minecraft:stone', 'minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]', 'minecraft:glass', 'minecraft:red_wool', 'minecraft:oak_planks'];
+  for (let x = 0; x < 7; x++) for (let y = 0; y < 3; y++) for (let z = 0; z < 5; z++) if ((x * 7 + y * 3 + z) % 3) src.push([x + 10, y + 2, z - 4, states[(x + y + z) % states.length]]);
+  const norm = (b: any[]) => { const mn = [0, 1, 2].map(i => Math.min(...b.map(q => q[i]))); return b.map(q => [q[0] - mn[0], q[1] - mn[1], q[2] - mn[2], q[3]].join()).sort(); };
+  for (const f of FORMATS) {
+    if (f === 'mcfunction') continue;
+    const { bytes } = exportAs(f, src, 3955), back = parseAny(readNBT(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)));
+    const want = f === 'schematic' ? src.map(([x, y, z, s]) => [x, y, z, s.split('[')[0]]) : src; // старый формат — без свойств
+    assert.deepStrictEqual(norm(back.blocks), norm(want), 'формат ' + f);
+  }
+  const fn = new TextDecoder().decode(exportAs('mcfunction', src, 3955).bytes);
+  assert.ok(fn.includes('setblock ~0 ~0 ~1 ') && fn.split('\n').filter(l => l.startsWith('setblock')).length === src.length, 'mcfunction');
+  // литематика с большой палитрой (через границу long)
+  const many: [number, number, number, string][] = Array.from({ length: 300 }, (_, i) => [i % 17, Math.floor(i / 289), Math.floor(i / 17) % 17, 'minecraft:' + ['stone', 'dirt', 'glass', 'sand', 'gravel', 'oak_log[axis=y]', 'birch_planks'][i % 7]]);
+  const lb = exportAs('litematic', many, 3955).bytes;
+  assert.deepStrictEqual(norm(parseAny(readNBT(lb.buffer.slice(lb.byteOffset, lb.byteOffset + lb.byteLength))).blocks), norm(many), 'litematic: много блоков');
+  console.log('# ok: экспорт во все форматы читается обратно');
+}

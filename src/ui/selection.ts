@@ -15,6 +15,8 @@ import { imgAction, imgEdit } from '../modes/images.ts';
 
 // ─── ВЫДЕЛЕНИЕ, БУФЕР, ГОЛОГРАММА (как Axiom) ────────────────────────────
 export let clip = null, holo = null;
+export const hooks: { exportSel?: () => void } = {};
+export const setClip = (c: any) => { clip = c; };
 export const selBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color:0x4fc3ff }));
 selBox.visible = false; scene.add(selBox);
 export const tc = new TransformControls(cam, renderer.domElement);
@@ -28,7 +30,7 @@ export function showSel() {
 }
 // колёсико над гранью выделения: вверх — грань наружу, вниз — внутрь (раньше зума камеры)
 canvas.addEventListener('wheel', e => {
-  if (st.tool !== 'select' || !st.sel?.b || holo || e.shiftKey) return;
+  if (st.tool !== 'select' && st.tool !== 'exp' || !st.sel?.b || holo || e.shiftKey) return;
   const [mn, mx] = selRange();
   aim(e);
   const p = ray.ray.intersectBox(new THREE.Box3(mn.clone().subScalar(.5), mx.clone().addScalar(.5)), new THREE.Vector3());
@@ -89,6 +91,7 @@ export function selAction(a) {
   if (a === 'rotr') holo.g.rotation.y -= Math.PI / 2;
   if (a === 'put') pasteHolo();
   if (a === 'close') { endHolo(); st.sel = null; showSel(); mark.visible = false; }
+  if (a === 'expok') hooks.exportSel?.(); // выбрать формат (ui/projects.ts)
   ui();
 }
 export const IMG_I = {
@@ -111,6 +114,7 @@ export function selBar() {
   const html = imgEdit ? ib('imove', IMG_I.move, t('imgMove'), tc.mode === 'translate' ? 'on' : '') + ib('irot', IMG_I.rot, t('imgRot'), tc.mode === 'rotate' ? 'on' : '') + ib('isize', IMG_I.size, t('imgSize'), tc.mode === 'scale' ? 'on' : '')
       + ib('iop', IMG_I.op, Math.round(imgEdit.userData.img.op * 100) + '%') + ib('idel', IMG_I.del, t('del'), 'del') + ib('idone', IMG_I.ok, t('imgDone'), 'ok')
     : holo ? ib('rotl', IMG_I.rotl, '90°') + ib('rotr', IMG_I.rotr, '90°') + ib('put', IMG_I.paste, t('paste'), 'ok') + ib('close', IMG_I.x, t('close'))
+    : st.tool === 'exp' && st.sel?.b ? ib('expok', IMG_I.ok, t('expGo'), 'ok') + ib('close', IMG_I.x, t('close'))
     : st.tool === 'select' && st.sel?.b ? ib('copy', IMG_I.copy, t('copy')) + ib('cut', IMG_I.cut, t('cutSel')) + ib('del', IMG_I.del, t('del'), 'del') + (clip ? ib('paste', IMG_I.paste, t('paste')) : '') + ib('close', IMG_I.x, t('close'))
     : st.tool === 'select' && clip ? ib('paste', IMG_I.paste, t('paste'), 'ok')
     : '';

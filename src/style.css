@@ -304,3 +304,11 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 #fireOv i:first-child { left: calc(50% - 62vh + 6vh); transform: rotate(-10deg); }
 #fireOv i:last-child { left: calc(50% - 6vh); transform: rotate(10deg) scaleX(-1); }
 @keyframes fireAnim { to { background-position-y: 100%; } }
+
+/* выбор формата экспорта — окошко внизу посередине */
+#fmtPick{position:fixed;z-index:20;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:6px;padding:10px;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;background:#23262d;border-radius:18px;box-shadow:0 8px 30px #0008}
+#fmtPick[hidden]{display:none}
+#fmtPick b{padding:4px 8px 2px;font-size:14px;color:var(--dim);font-weight:600}
+#fmtPick button{display:grid;gap:2px;text-align:left;padding:10px 14px;border-radius:12px;background:#ffffff0f;min-height:48px}
+#fmtPick button span{font-size:15px;font-weight:600}#fmtPick button small{font-size:12px;color:var(--dim)}
+#fmtPick button.x{text-align:center;background:none;color:var(--dim)}
