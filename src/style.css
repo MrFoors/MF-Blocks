@@ -147,11 +147,13 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 #knob{position:absolute;left:33px;top:33px;width:54px;height:54px;border-radius:50%;background:#ffffffb0;transition:background .15s}#knob.run{background:var(--acc)}
 #jumpB{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));width:74px;height:74px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff30}
 #jumpB svg{width:32px;height:32px}#jumpB.on{background:var(--acc);color:#10140e}
-/* в полёте: «вниз» слева от прыжка (прыжок — вверх) */
-#downB{display:none;position:absolute;right:calc(max(20px,env(safe-area-inset-right)) + 86px);bottom:calc(76px + env(safe-area-inset-bottom));width:74px;height:74px;min-width:0;padding:0;border-radius:50%;place-items:center;background:#23262dcc;border:2px solid #ffffff40;color:#fff}
-#downB svg{width:32px;height:32px}#downB.on{background:var(--acc);color:#10140e}body.flying #downB{display:grid}body.flying #jumpB{border-color:var(--acc)}
+/* в полёте прыжок — вверх (обводка), «красться» — вниз */
+body.flying #jumpB{border-color:var(--acc)}
 #walkHelp{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
-@media (min-width:900px) and (pointer:fine){#jumpB,body.flying #downB{display:none}}
+/* красться (телефон): маленькая кнопка в углу, выше и правее прыжка; нажал — присел, ещё раз — встал; в полёте — держишь — вниз */
+#sneakB{position:absolute;right:max(6px,env(safe-area-inset-right));bottom:calc(158px + env(safe-area-inset-bottom));width:56px;height:56px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
+#sneakB svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#sneakB.on{background:var(--acc);color:#10140e;border-color:var(--acc)}
+@media (min-width:900px) and (pointer:fine){#jumpB,#sneakB{display:none}}
 /* окошко «Ссылка / Файлы» — растекается из кнопки «Картинка» (форму считает JS) */
 #imgPick{position:fixed;z-index:9;display:grid;gap:6px;padding:8px;min-width:190px;background:#23262d;border-radius:18px;visibility:hidden;pointer-events:none}
 #imgPick.open,#imgPick.closing{visibility:visible}#imgPick.open{pointer-events:auto}

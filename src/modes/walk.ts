@@ -47,8 +47,9 @@ export function enterWalk() {
 let ourFull = false; // полный экран включила прогулка — она и выключит
 // Ctrl в прогулке — быстрый полёт; Ctrl+W браузер даёт перехватить только во весь экран — иначе (не дал полный экран) он спросит «Покинуть сайт?»
 addEventListener('beforeunload', e => { if (walker) { e.preventDefault(); e.returnValue = ''; } });
+let sneakOn = false, sneakHeld = false; // кнопка «красться» (телефон): включена (на земле) / держишь (в полёте — вниз)
 export function exitWalk() {
-  if (!walker) return; walker = null; breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; walker = null; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
@@ -63,14 +64,14 @@ export function walkInput() {
   if (stick.id >= 0) { fwd = -stick.dy; side = -stick.dx; sprint = stick.run ? 1 : 0; } // бег — двойным толчком вперёд (stickFwd)
   wIn.fwd = fwd; wIn.side = side; wIn.sprint = !!sprint; const held = k('Space') === 1 || $('jumpB').classList.contains('on'), queued = jumpQ > 0 && !jumpGap;
   if (queued) jumpQ--; jumpGap = queued; // после нажатия из очереди — тик «отпущен»
-  wIn.jump = queued || (held && !jumpQ && !jumpGap); wIn.down = !!(fly && shift) || $('downB').classList.contains('on') || wPress.has('downB'); (wIn as any).sneak = !!shift;
+  wIn.jump = queued || (held && !jumpQ && !jumpGap); wIn.down = !!(fly && (shift || sneakHeld)); (wIn as any).sneak = !!shift || sneakOn && !fly;
   $('knob').classList.toggle('run', !!(stick.id >= 0 && sprint));
   return wIn;
 }
 export function walkFrame() {
   const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
   while (walkAcc >= TICK) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; } // 20 тиков в секунду, как в игре
-  if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); $('downB').classList.remove('on'); } // кнопка «вниз» — только в полёте
+  if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); sneakHeld = false; $('sneakB').classList.toggle('on', sneakOn && !walker.flying); } // взлетел / сел — кнопка «красться» показывает своё
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
   cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, v.bobRoll * R);
@@ -154,7 +155,10 @@ wui.addEventListener('pointerdown', e => {
   const tg = e.target as HTMLElement;
   if (tg.closest('#walkX')) return;
   e.preventDefault();
-  for (const id of ['jumpB', 'downB']) if (tg.closest('#' + id)) { $(id).classList.add('on'); wPress.add(id); if (id === 'jumpB') jumpQ++; $(id).dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт) / вниз в полёте
+  if (tg.closest('#sneakB')) { // красться — переключателем; в полёте — держишь — вниз
+    if (walker?.flying) { sneakHeld = true; $('sneakB').classList.add('on'); $('sneakB').dataset.id = String(e.pointerId); return; }
+    sneakOn = !sneakOn; $('sneakB').classList.toggle('on', sneakOn); navigator.vibrate?.(10); return; }
+  if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара
   if (stick.id < 0 && e.clientX < innerWidth * .6 && e.clientY > innerHeight - foot - 170) { // полоса над хотбаром слева — джойстик там, где коснулся
@@ -175,6 +179,7 @@ export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; $('stick').hidden = true; stickFwd(); }
   looks.delete(e.pointerId);
   const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
-  for (const id of ['jumpB', 'downB']) if ($(id).dataset.id === String(e.pointerId)) $(id).classList.remove('on');
+  if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
+  if (sneakHeld && $('sneakB').dataset.id === String(e.pointerId)) { sneakHeld = false; $('sneakB').classList.remove('on'); } // в полёте отпустил — не спускаешься
 };
 wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) breakOff(); if (e.pointerType === 'mouse' && e.button === 2) useOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
