@@ -50,5 +50,18 @@ assert(gap(1.8) > 3, 'проём 1.8 — прошёл'); assert(gap(1.7) < 1.3, 
   lad.place(0, -.5, .2); for (let i = 0; i < 20; i++) lad.tick({ fwd: 1, side: 0, jump: false, sprint: false }); for (let i = 0; i < 20; i++) lad.tick({ fwd: 1, side: 0, jump: false, sprint: false }); assert(lad.y > 2.5, 'по лестнице вверх: ' + lad.y.toFixed(2)); }
 // вода: тонет медленно
 { const sw = new Walker(() => null, (x, y, z) => y >= 0 && y < 5 ? 'minecraft:water[level=0]' : null); sw.place(0, 3, 0); for (let i = 0; i < 20; i++) sw.tick({ fwd: 0, side: 0, jump: false, sprint: false }); assert(sw.y > 2, 'в воде тонет медленно: ' + sw.y.toFixed(2)); }
+// чары: проворство III — крадёшься со скоростью 0.75 от ходьбы
+{ const sp = (lvl: number) => { const v = new Walker(() => null); v.ench.swiftSneak = lvl; v.place(0, -.5, 0); for (let i = 0; i < 40; i++) v.tick({ fwd: 1, side: 0, jump: false, sprint: false, sneak: true }); const z0 = v.z; for (let i = 0; i < 20; i++) v.tick({ fwd: 1, side: 0, jump: false, sprint: false, sneak: true }); return v.z - z0; };
+  const r = sp(3) / sp(0); assert(Math.abs(r - 2.5) < .05, 'проворство III: ×2.5 к скорости крадучись: ' + r.toFixed(3)); }
+// строительные леса: внутри — сквозь; прыжок — вверх; сверху стоишь; Shift — вниз
+{ const sc = (x: number, y: number, z: number) => x === 0 && z === 0 && y >= 0 && y < 5 ? 'minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]' : null;
+  const g = new Walker(() => [[-9, -9, -9, -8, -8, -8]], sc); g.place(0, -.5, 0);
+  for (let i = 0; i < 60; i++) g.tick({ fwd: 0, side: 0, jump: true, sprint: false }); assert(g.y > 4.3, 'по лесам вверх до верха: ' + g.y.toFixed(2));
+  for (let i = 0; i < 20; i++) g.tick({ fwd: 0, side: 0, jump: false, sprint: false }); assert(Math.abs(g.y - 4.5) < .01, 'стоит на лесах: ' + g.y.toFixed(2));
+  for (let i = 0; i < 60; i++) g.tick({ fwd: 0, side: 0, jump: false, sprint: false, sneak: true }); assert(g.y < 0, 'Shift — спустился: ' + g.y.toFixed(2)); }
+// подводная ходьба III по дну — как по суше
+{ const wat = (x: number, y: number, z: number) => y >= 0 && y < 3 ? 'minecraft:water[level=0]' : null;
+  const sp = (lvl: number) => { const v = new Walker(() => null, wat); v.ench.depthStrider = lvl; v.place(0, -.5, 0); for (let i = 0; i < 40; i++) v.tick({ fwd: 1, side: 0, jump: false, sprint: false }); const z0 = v.z; for (let i = 0; i < 20; i++) v.tick({ fwd: 1, side: 0, jump: false, sprint: false }); return v.z - z0; };
+  const a = sp(0), b = sp(3); assert(a < 2.1 && b > 4.2, 'подводная ходьба: ' + a.toFixed(2) + ' → ' + b.toFixed(2)); }
 console.log(`ok: полёт ${fly1.toFixed(2)} / ${fly2.toFixed(2)} б/с`);
 console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б/с, прыжок ${top.toFixed(4)}`);
