@@ -150,9 +150,9 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 /* в полёте прыжок — вверх (обводка), «красться» — вниз */
 body.flying #jumpB{border-color:var(--acc)}
 #walkHelp{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
-/* красться (телефон): ¾ прыжка, центр — выше и правее центра прыжка (как на наброске), с зазором; нажал — присел, ещё раз — встал; в полёте — держишь — вниз */
-#sneakB{position:absolute;right:calc(max(56px,env(safe-area-inset-right) + 36px) + 40px - 52px - 31px);bottom:calc(116px + env(safe-area-inset-bottom) + 64px - 31px);width:62px;height:62px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
-#sneakB svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#sneakB.on{background:var(--acc);color:#10140e;border-color:var(--acc)}
+/* красться (телефон): 52 px, центр — выше и правее центра прыжка (как на наброске), с зазором; нажал — присел, ещё раз — встал; в полёте — держишь — вниз */
+#sneakB{position:absolute;right:calc(max(56px,env(safe-area-inset-right) + 36px) + 40px - 52px - 26px);bottom:calc(116px + env(safe-area-inset-bottom) + 64px - 26px);width:52px;height:52px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
+#sneakB svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#sneakB.on{background:var(--acc);color:#10140e;border-color:var(--acc)}
 @media (min-width:900px) and (pointer:fine){#jumpB,#sneakB{display:none}}
 /* окошко «Ссылка / Файлы» — растекается из кнопки «Картинка» (форму считает JS) */
 #imgPick{position:fixed;z-index:9;display:grid;gap:6px;padding:8px;min-width:190px;background:#23262d;border-radius:18px;visibility:hidden;pointer-events:none}
