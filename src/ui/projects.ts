@@ -55,8 +55,8 @@ $('proj').onclick = async e => {
     return showProjs();
   }
   if ((world.size || images.length) && projData() !== (proj ? await pGet(proj.id) : '[]') && !confirm(t('lose'))) return;
-  let data: any = [], imgs = [], es = []; try { const d = JSON.parse(await pGet(p.id) || '[]'); if (Array.isArray(d) || d.pal) data = d; else { data = d.w; imgs = d.img || []; es = d.e || []; } } catch {} // старые проекты — просто список блоков
-  setImages(imgs); replaceWorld(data, es);
+  let data: any = [], imgs = [], es = [], bs = {}; try { const d = JSON.parse(await pGet(p.id) || '[]'); if (Array.isArray(d) || d.pal) data = d; else { data = d.w; imgs = d.img || []; es = d.e || []; bs = d.b || {}; } } catch {} // старые проекты — просто список блоков
+  setImages(imgs); replaceWorld(data, es, bs);
   setProj(p); $('proj').hidden = true;
   if (p.cam) { cam.position.fromArray(p.cam); controls.target.fromArray(p.cam, 3); controls.update(); } else frameAll(); // камера — как была при сохранении
 };

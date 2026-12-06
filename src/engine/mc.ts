@@ -185,6 +185,12 @@ export function tabItems(tab) {
 // порядок картин во вкладке — как в игре: по площади, потом по ширине
 const paintingsSorted = (placeable: boolean) => PAINTINGS!.filter(v => !!v.placeable === placeable).sort((a, b) => a.w * a.h - b.w * b.h || a.w - b.w);
 
+// сколько предметов в стопке (компонент max_stack_size, по всем предметам игры) — грузится при первом вопросе
+let STACK: Record<string, number> | null = null;
+export async function maxStack(n: string) {
+  if (!STACK) STACK = await json(`${RAW}${VER}-summary/item_components/data.min.json`).then(d => Object.fromEntries(Object.entries(d).map(([k, v]: any) => [k, v['minecraft:max_stack_size'] ?? 64]))).catch(() => null);
+  return STACK?.[baseOf(n)] ?? 64;
+}
 // ─── СОСТОЯНИЯ ──────────────────────────────────────────────────────────
 export function parse(state) {
   const m = /^(?:minecraft:)?([^\[]+)(?:\[(.*)\])?$/.exec(state);
@@ -342,6 +348,14 @@ const BANNER = (wall: boolean) => {
     : [ebox([7.33, 0, 7.33], [8.67, 28, 8.67], 44, 0, 2, 42, 2), ebox([1.33, 26.67, 7.33], [14.67, 28, 8.67], 0, 42, 20, 2, 2)];
   return [{ textures: { all: 'entity/banner/banner_base' }, elements: wood }, { textures: { all: 'entity/banner/base' }, elements: [flag] }];
 };
+// расписной горшок — рисуется кодом (DecoratedPotRenderer): горлышко 8×3×8 и венчик 6×1×6 (текстура основы 32×32),
+// верх и низ — плоскости 14×14, четыре бока — плоскости 14×16 (текстура боков 16×16, своя на каждом черепке; пустой — decorated_pot_side)
+const POT = (() => { const b2 = (from, to, u, v, w, h, d) => ebox(from, to, u * 2, v * 2, w * 2, h * 2, d * 2); // ebox считает развёртку 64×64 — у нас 32×32
+  const side = (from, to, f) => ({ from, to, faces: { [f]: { texture: '#side', uv: [1, 0, 15, 16] } } }), sq = { texture: '#base', uv: [0, 6.5, 7, 13.5] };
+  return { textures: { all: 'entity/decorated_pot/decorated_pot_base', base: 'entity/decorated_pot/decorated_pot_base', side: 'entity/decorated_pot/decorated_pot_side', particle: 'entity/decorated_pot/decorated_pot_side' },
+    elements: [b2([4.1, 17.1, 4.1], [11.9, 19.9, 11.9], 0, 0, 8, 3, 8), b2([4.8, 15.8, 4.8], [11.2, 17.2, 11.2], 0, 5, 6, 1, 6),
+      { from: [1, 16, 1], to: [15, 16, 15], faces: { up: sq } }, { from: [1, 0, 1], to: [15, 0, 15], faces: { down: sq } },
+      side([1, 0, 1], [15, 16, 1], 'north'), side([1, 0, 15], [15, 16, 15], 'south'), side([1, 0, 1], [1, 16, 15], 'west'), side([15, 0, 1], [15, 16, 15], 'east')] }; })();
 // шалкер — сущность (ShulkerModel, 64×64): крышка 16×12×16 над основанием 16×8×16
 const SHULKER = (n: string) => { const c = n.replace(/_?shulker_box$/, ''); return { textures: { all: 'entity/shulker/shulker' + (c ? '_' + c : '') },
   elements: [ebox([0, 0, 0], [16, 8, 16], 0, 28, 16, 8, 16, false), ebox([0, 4, 0], [16, 16, 16], 0, 0, 16, 12, 16, false)] }; };
@@ -606,6 +620,7 @@ export function template(state) {
     let applies = [];
     if (/(^|_)shulker_box$/.test(name)) applies = [{ fake: SHULKER(name), ...FACING_XY[props.facing || 'up'] }];
     else if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name, props.type), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
+    else if (name === 'decorated_pot') applies = [{ fake: POT, y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
     else if (/_banner$/.test(name)) { const wall = name.includes('_wall_'), y = wall ? { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 : (+props.rotation || 0) * 22.5 + 180; applies = BANNER(wall).map(f => ({ fake: f, y })); }
     else if (name === 'water' || name === 'lava') { // как LiquidBlockRenderer: верх и низ — «стоячая» текстура, бока — «текущая» (её левая верхняя четверть), высота 8/9
       const ti = name === 'water' ? 0 : undefined, side = { texture: '#flow', tintindex: ti, uv: [0, 16 / 18, 8, 8] };

@@ -1,5 +1,6 @@
 import './walk.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import { dumpEnts, ents } from '../app/ents.ts';
+import { bes, dumpBes } from '../app/bes.ts';
 import * as THREE from 'three';
 import { $, t } from '../app/text.ts';
 import { store } from '../app/state.ts';
@@ -110,7 +111,7 @@ export function addFromPick() {
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
   closePick(); closeTools(); addImage(u);
 }
-export const projData = () => JSON.stringify(images.length || ents.size ? { w: world.dump(), img: images, e: dumpEnts() } : world.dump()); // проект: блоки + картинки + сущности
+export const projData = () => JSON.stringify(images.length || ents.size || bes.size ? { w: world.dump(), img: images, e: dumpEnts(), ...(bes.size ? { b: dumpBes() } : {}) } : world.dump()); // проект: блоки + картинки + сущности + содержимое горшков
 export async function addImageBlob(f: Blob) {
   const bmp = await createImageBitmap(f).catch(() => null); if (!bmp) return toast(t('imgFail'));
   const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); // до 1600 px — чтобы проект не раздувался

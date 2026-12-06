@@ -8,7 +8,9 @@ import { free } from '../engine/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from './scene.ts';
-import { K, P, choose, edit, entEdit, redo, undo, world } from './edit.ts';
+import { K, P, beEdit, choose, edit, entEdit, redo, undo, world } from './edit.ts';
+import { flowerPotUse, potInsert } from '../engine/pots.ts';
+import { bes } from './bes.ts';
 import { M4 } from './chunks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../engine/brush.ts';
 import { stampBlocks } from '../ui/settings.ts';
@@ -108,6 +110,7 @@ export function act(e, tl) {
   }
   if (tl === 'place' && st.rep) tl = 'paint'; // режим «Заменить»
   if (tl === 'place') {
+    if (h.key && mc.parse(world.get(h.key)).name === 'flower_pot') { const f = flowerPotUse(world.get(h.key), st.cur); if (f) return edit([[h.key, f]]); } // растение в пустой горшок — посадить
     if (h.key) { // плита на плиту — двойная
       const { name, props } = mc.parse(world.get(h.key)), up = h.normal[1];
       if (name === cb && mc.BLOCKS[name]?.props.type?.includes('double') && ((props.type === 'bottom' && up > 0) || (props.type === 'top' && up < 0)))
@@ -147,6 +150,7 @@ export function act(e, tl) {
   }
   if (!h.key) return;
   if (tl === 'use') { // как правая кнопка: дверь — обе половины
+    if (potUse(h.key)) return;
     const ns = mc.use(world.get(h.key)); if (!ns) return;
     const list = [[h.key, ns]], o = partner(h.key);
     if (o && world.has(o) && 'open' in mc.parse(ns).props) { const os = mc.use(world.get(o)); if (os) list.push([o, os]); }
@@ -162,6 +166,21 @@ export function act(e, tl) {
   if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
   if (tl === 'paint') edit([[h.key, mc.vary(st.cur, mc.place(cb, ctx(h))[0][3])]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
+}
+// ─── ГОРШКИ (engine/pots.ts) ─────────────────────────────────────────────
+// ПКМ / «Нажать» по горшку предметом из руки: цветочный — посадить или вынуть растение; расписной — положить один предмет
+// (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
+export function potUse(k: string) {
+  const s = world.get(k); if (!s) return false;
+  const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) edit([[k, f]]); return true; }
+  if (mc.parse(s).name !== 'decorated_pot') return false;
+  const cur = st.cur;
+  mc.maxStack(cur || 'air').then(max => {
+    if (world.get(k) !== s) return; // пока грузилось — горшок убрали
+    const be = bes.get(k) ?? null, nb = potInsert(be, cur, max); if (nb) beEdit(k, be, nb);
+    const now = nb ?? be; toast(now ? t('potIn').replace('%', mc.nameOf(now.item) + ' × ' + now.count) : t('potEmpty'));
+  });
+  return true;
 }
 // ─── РАМКИ И КАРТИНЫ ─────────────────────────────────────────────────────
 // как в игре: с предметом в руке тап по пустой рамке — положить, по рамке с предметом — повернуть на 45°;

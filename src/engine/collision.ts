@@ -39,6 +39,7 @@ const chain = (p: Record<string, string>): Px[] => p.axis === 'x' ? [[0, 6.5, 6.
 export function collisionOf(state: string): number[][] | null {
   const { name, props } = parse(state), n = name.replace(/^minecraft:/, '');
   if (/(^|_)chain$/.test(n)) return chain(props).map(toBlock);
+  if (n === 'decorated_pot') return [[1, 0, 1, 15, 16, 15]].map(toBlock); // DecoratedPotBlock.SHAPE: горлышко сверху без столкновения
   if (/_fence_gate$/.test(n)) return gate(props).map(toBlock);
   if (/_fence$/.test(n)) return fence(props).map(toBlock);
   if (/_wall$/.test(n) && 'up' in props) return wall(props).map(toBlock);

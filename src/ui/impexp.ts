@@ -8,8 +8,9 @@ import { st } from '../app/state.ts';
 import { controls } from '../app/scene.ts';
 import { P, world } from '../app/edit.ts';
 import { dumpEnts, ents, vmap } from '../app/ents.ts';
-import { cells, toNBT } from '../engine/entities.ts';
-import { exportAs, EXT, FORMATS, GZ, type Fmt } from '../engine/export.ts';
+import { bes, type BlockData } from '../app/bes.ts';
+import { cells, tag, toNBT } from '../engine/entities.ts';
+import { exportAs, EXT, FORMATS, GZ, type B, type Fmt } from '../engine/export.ts';
 import { esc, setTool, toast } from './tools.ts';
 import { hooks, selKeys, selRange, setClip, startHolo } from './selection.ts';
 import { readSchem } from './projects.ts';
@@ -34,9 +35,11 @@ hooks.exportSel = () => {
   pick.hidden = false;
 };
 pick.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; pick.hidden = true; if (b.dataset.f) exportSel(b.dataset.f as Fmt); };
+// содержимое горшка → поля блок-сущности (ItemStack: id, count, компоненты варианта)
+const potNBT = (d?: BlockData) => { if (!d) return undefined; const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };
 async function exportSel(f: Fmt) {
   const [mn, mx] = selRange(), keys = selKeys(); if (!keys.length) return toast(t('expEmpty'));
-  const blocks = keys.map(k => [...P(k), world.get(k)!] as [number, number, number, string]);
+  const blocks = keys.map(k => { const [x, y, z] = P(k); return [x, y, z, world.get(k)!, potNBT(bes.get(k))] as B; });
   let es: any[] = [], vs: any = null;
   if (f === 'schem2' && ents.size) { // рамки и картины внутри выделения — в .schem v2
     await mc.loadPaintings().catch(() => {}); vs = vmap();

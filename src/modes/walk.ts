@@ -11,7 +11,7 @@ import { closeTools, menu, toast } from '../ui/tools.ts';
 import { icon } from '../app/icons.ts';
 import { store } from '../app/state.ts';
 import { editImg, imgEdit } from './images.ts';
-import { act, cast, target, thruFluid } from '../app/input.ts';
+import { act, cast, potUse, target, thruFluid } from '../app/input.ts';
 import { st } from '../app/state.ts';
 import { inv, openInv, closeInv } from '../ui/inventory.ts';
 import { ui } from '../ui/tools.ts';
@@ -210,6 +210,7 @@ export function wUse() {
   const h = reach(); if (!h) return;
   const sneak = wKeys.has('ShiftLeft') || wKeys.has('ShiftRight'), s = h.key ? world.get(h.key) : null;
   if (s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
+    if (potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
