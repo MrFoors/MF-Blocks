@@ -5,8 +5,8 @@ const fail = (...m) => { console.error('FAIL', ...m); process.exit(1); };
 const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fail(what, JSON.stringify(a), '≠', JSON.stringify(b)); };
 const W = 'minecraft:water[level=0]', L = 'minecraft:lava[level=0]', STONE = 'minecraft:stone';
 // мир — словарь; place — поставили блоки (как правка); ticks — сколько тиков прошло
-function sim(w: Record<string, string>, place: Record<string, string | null> = {}, ticks = 400) {
-  const f = new Fluids((x, y, z) => w[x + ',' + y + ',' + z], (x, y, z, s) => { const k = x + ',' + y + ',' + z; if (s) w[k] = s; else delete w[k]; }, () => 0);
+function sim(w: Record<string, string>, place: Record<string, string | null> = {}, ticks = 400, shape?) {
+  const f = new Fluids((x, y, z) => w[x + ',' + y + ',' + z], (x, y, z, s) => { const k = x + ',' + y + ',' + z; if (s) w[k] = s; else delete w[k]; }, () => 0, shape);
   for (const [k, v] of Object.entries(place)) if (v) w[k] = v; else delete w[k];
   f.touch(Object.keys(place));
   for (let i = 0; i < ticks; i++) f.step();
@@ -75,6 +75,43 @@ const lv = (s?: string) => s ? (/level=(\d+)/.exec(s) || [])[1] : '-';
   const h = (x, y, z) => Math.abs(x) <= 1 && Math.abs(z) <= 1 ? 8 / 9 : 0;
   eq(corners(h, 0, 0, 0).map(v => +v.toFixed(3)), [.889, .889, .889, .889], 'середина озера');
   eq(corners(h, 1, 0, 0).map(v => +v.toFixed(3)), [.889, +((8/9*20)/22).toFixed(3), .889, +((8/9*20)/22).toFixed(3)], 'край озера');
+}
+
+// ровный пол без ямок — полный ромб, и по диагоналям тоже
+{
+  const { w } = sim({}, { '0,0,0': W });
+  eq([lv(w['1,0,1']), lv(w['2,0,2']), lv(w['-3,0,4']), lv(w['4,0,4'])], ['2', '4', '7', '-'], 'ромб по диагоналям');
+}
+// ямка в 5 блоках — течёт только к ней; в 6 — уже не видит её и течёт во все стороны
+for (const [hx, only] of [[5, true], [6, false]] as const) {
+  const w: Record<string, string> = {};
+  for (let x = -9; x <= 9; x++) for (let z = -9; z <= 9; z++) if (!(x === hx && z === 0)) w[x + ',0,' + z] = STONE;
+  sim(w, { '0,1,0': W });
+  eq([!!w['-1,1,0'], !!w['0,1,1'], !!w['1,1,0']], only ? [false, false, true] : [true, true, true], 'ямка в ' + hx + ' блоках');
+}
+// на столбе 5×5 — к краям крестом (ближайшие ямки прямо), углы сухие
+{
+  const w: Record<string, string> = {}; for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) w[x + ',3,' + z] = STONE;
+  sim(w, { '0,4,0': W });
+  eq([lv(w['2,4,0']), lv(w['1,4,1']), lv(w['2,4,2'])], ['2', '-', '-'], 'столб — крестом');
+}
+// смывает кнопку, рычаг, ковёр; нажимная плита, тростник, табличка — держат
+{
+  const { w } = sim({ '1,0,0': 'minecraft:stone_button[face=floor,facing=north,powered=false]', '-1,0,0': 'minecraft:lever[face=floor,facing=north,powered=false]', '0,0,1': 'minecraft:white_carpet',
+    '0,0,-1': 'minecraft:stone_pressure_plate[powered=false]' }, { '0,0,0': W });
+  eq([lv(w['1,0,0']), lv(w['-1,0,0']), lv(w['0,0,1']), /plate/.test(w['0,0,-1'])], ['1', '1', '1', true], 'смывает / держит');
+}
+// лава на ровном полу — полный ромб на 3 (25 клеток)
+{
+  const { w } = sim({}, { '0,0,0': L }, 400);
+  eq([Object.keys(w).length, lv(w['1,0,1']), lv(w['2,0,1'])], [25, '4', '6'], 'ромб лавы');
+}
+// ступенька (залитая): вода выходит только через неполную грань — высокая часть на востоке закрывает восток
+{
+  const stair = 'minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=true]';
+  const shape = (x, y, z, s) => s === stair ? [[-.5, -.5, -.5, .5, 0, .5], [0, 0, -.5, .5, .5, .5]] : !s || /water/.test(s) ? [] : [[-.5, -.5, -.5, .5, .5, .5]];
+  const { w } = sim({}, { '0,0,0': stair }, 400, shape);
+  eq([lv(w['1,0,0']), lv(w['-1,0,0']), lv(w['0,0,-1'])], ['3', '1', '1'], 'ступенька: восток закрыт — туда только в обход');
 }
 eq([fluidOf('minecraft:kelp')?.src, fluidOf(W)?.a, fluidOf('minecraft:water[level=8]')?.fall], [true, 8, true], 'жидкость в клетке');
 console.log('# ok: вода и лава');
