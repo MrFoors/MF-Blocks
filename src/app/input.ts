@@ -109,6 +109,11 @@ export function act(e, tl) {
     const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
     if (list.some(([k]) => world.has(k) || P(k)[1] < 0)) return;
     if (mc.needsFloor(cb) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
+    if (mc.isLantern(cb)) { // как LanternBlock.getStateForPlacement: смотришь вверх — сначала висеть, иначе — сначала стоять; не держится никак — не ставится
+      const below = world.get(K(b.x, b.y - 1, b.z)), above = world.get(K(b.x, b.y + 1, b.z)), { name, props } = mc.parse(list[0][1]);
+      const hg = (ctx(h).look[1] > 0 ? ['true', 'false'] : ['false', 'true']).find(v => mc.lanternHolds(mc.str(name, { ...props, hanging: v }), below, above, b.y));
+      if (!hg) return; list[0][1] = mc.str(name, { ...props, hanging: hg });
+    }
     edit(list); used(st.cur); return;
   }
   if (tl === 'line' || tl === 'box') {
