@@ -32,6 +32,7 @@ export class Walker {
   speedAttr = WALK; // скорость игрока (атрибут movement_speed; зелье скорости — +20% за уровень)
   sneakAttr = SNEAK; // скорость крадучись (атрибут sneaking_speed: 0.3, проворство +0.15 за уровень)
   floor = true; // бесконечный пол редактора
+  stuck = false;
   onGround = false; sprinting = false; noJumpDelay = 0; sneaking = false; eye = EYE; oEye = EYE; inWater = false; inLava = false; climbing = false;
   flying = false; mayfly = true; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
   walkDist = 0; oWalkDist = 0; bob = 0; oBob = 0; fov = 1; oFov = 1;
@@ -108,7 +109,7 @@ export class Walker {
 
   private move(m: number[]) {
     if (this.sneaking && this.onGround && !this.flying && m[1] <= 0) m = this.backOff(m);
-    if (this.touches(n => n === 'cobweb')) { m = [m[0] * .25, m[1] * .05, m[2] * .25]; this.vx = this.vy = this.vz = 0; } // паутина: вязнешь, скорость гаснет
+    if (this.stuck) { m = [m[0] * .25, m[1] * .05, m[2] * .25]; this.vx = this.vy = this.vz = 0; this.stuck = false; } // паутина (задета прошлым шагом): вязнешь, скорость гаснет
     const a = this.aabb(), boxes = this.gather([a[0] + Math.min(0, m[0]), a[1] + Math.min(0, m[1]) - STEP, a[2] + Math.min(0, m[2]), a[3] + Math.max(0, m[0]), a[4] + Math.max(0, m[1]) + STEP, a[5] + Math.max(0, m[2])]);
     let r = Walker.collide(boxes, a, m);
     const hitX = r[0] !== m[0], hitZ = r[2] !== m[2], hitY = r[1] !== m[1];
@@ -127,6 +128,12 @@ export class Walker {
     if (r[0] !== m[0]) this.vx = 0;
     if (r[2] !== m[2]) this.vz = 0;
     if (r[1] !== m[1]) this.vy = bounce ? -m[1] : 0;
+    // слизь под ногами (не крадучись): шаг вязнет — SlimeBlock.stepOn
+    if (this.onGround && !this.sneaking && this.below() === 'slime_block' && Math.abs(this.vy) < .1) { const d = .4 + Math.abs(this.vy) * .2; this.vx *= d; this.vz *= d; }
+    this.stuck = this.touches(n => n === 'cobweb'); // как в игре: паутина действует со следующего шага
+    // песок душ, мёд — скорость гаснет уже после шага (Entity.move → getBlockSpeedFactor); в полёте — нет; скорость души — без замедления
+    if (!this.flying) { const fe = this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z)), soul = this.ench.soulSpeed > 0 && /^soul_(sand|soil)$/.test(this.below());
+      const f = soul ? 1 : fe === 'water' || fe === 'bubble_column' ? 1 : SPEED[fe] ?? SPEED[this.below()] ?? 1; this.vx *= f; this.vz *= f; }
     const hd = Math.hypot(r[0], r[2]); this.walkDist += hd * .6;
     return r[0] !== m[0] || r[2] !== m[2];
   }
@@ -175,8 +182,7 @@ export class Walker {
       this.vx = Math.max(-.15, Math.min(.15, this.vx)); this.vz = Math.max(-.15, Math.min(.15, this.vz));
       this.vy = Math.max(this.vy, -.15); if (this.vy < 0 && this.sneaking && this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z)) !== 'scaffolding') this.vy = 0; // в лесах Shift — спуск
     }
-    const sf = soul ? 1 : SPEED[this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z))] ?? SPEED[this.below()] ?? 1; // песок душ, мёд — медленнее
-    const wall = this.move([this.vx * sf, this.vy, this.vz * sf]);
+    const wall = this.move([this.vx, this.vy, this.vz]);
     if (wall) this.sprinting = false; // упёрся в стену — бег прекращается
     if ((wall || i.jump) && onClimb()) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх; как в игре, лестница проверяется уже после шага (вылез наверх — не толкает)
     this.vy = (this.vy - GRAVITY) * AIR_DRAG;
