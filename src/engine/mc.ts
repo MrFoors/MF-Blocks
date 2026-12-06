@@ -228,13 +228,29 @@ function missing() {
 // последняя ошибка — показывается на экране загрузки, если она встала (в телефонном Firefox консоли не видно)
 export let lastErr = '';
 export const noteErr = (e: any) => { lastErr = String(e?.message || e).slice(0, 160); if (diag.errs.length < 3 && !diag.errs.includes(lastErr.slice(0, 60))) diag.errs.push(lastErr.slice(0, 60)); console.error(e); };
+// ─── АНИМИРОВАННЫЕ ТЕКСТУРЫ (вода, лава, огонь, портал…) ─────────────────
+// как SpriteContents в игре: картинка — кадры столбиком (или сеткой), описание — рядом в .png.mcmeta: frametime (тиков на кадр, по умолчанию 1),
+// frames (порядок, у кадра может быть своё время), interpolate (плавный переход), width/height кадра. Показ — app/anim.ts, 20 тиков в секунду
+export const ANIMS: THREE.Texture[] = [];
+async function animOf(path: string, im: { w: number, h: number, data: Uint8Array | Uint8ClampedArray }) {
+  const r = await cfetch(BASE + (path.startsWith('optifine/') || path[0] === '@' ? '' : 'textures/') + path + '.png.mcmeta'); if (!r.ok) return null;
+  const a = (await r.json())?.animation; if (!a) return null;
+  const fw = a.width ?? (a.height ? im.w : Math.min(im.w, im.h)), fh = a.height ?? (a.width ? im.h : Math.min(im.w, im.h));
+  if (fw !== im.w || fh !== im.w) return null; // кадры не квадратные по ширине картинки — не поддерживаем (в игре таких почти нет)
+  const cols = Math.floor(im.w / fw), total = cols * Math.floor(im.h / fh), def = a.frametime ?? 1;
+  const seq = (a.frames ?? [...Array(total).keys()]).map((f: any) => typeof f === 'number' ? { i: f, t: def } : { i: f.index, t: f.time ?? def }).filter((f: any) => f.t > 0 && f.i >= 0 && f.i < total);
+  if (seq.length <= 1) return null;
+  const frame = (i: number) => { const d = new Uint8Array(fw * fh * 4), x0 = i % cols * fw, y0 = Math.floor(i / cols) * fh; // строки снизу вверх, как ждёт WebGL
+    for (let y = 0; y < fh; y++) d.set(im.data.subarray(((y0 + fh - 1 - y) * im.w + x0) * 4, ((y0 + fh - 1 - y) * im.w + x0 + fw) * 4), y * fw * 4); return d; };
+  return { seq, interp: !!a.interpolate, frame };
+}
 export function texture(path) {
   return once('t' + path, () => new Promise(r => {
     diag.tex++; let fin = false; const ok = t => { if (!fin) { fin = true; diag.texOk++; r(t); } };
     setTimeout(() => { if (!fin) { noteErr('slow texture ' + path); done(missing()); } }, 45000); // совсем не дождались — клетка-заглушка, загрузка идёт дальше
     // любая ошибка — розово-чёрная клетка, но не вечное ожидание (раньше одна сломанная текстура вешала все иконки)
-    const done = (cv, px?) => { try { make(cv, px); } catch (e) { noteErr(e); const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 255, 0, 255, 255, 255, 0, 255, 255, 0, 0, 0, 255]), 2, 2); t.needsUpdate = true; t.userData = { canvas: missing(), alpha: 0 }; ok(t); } };
-    const make = (cv, px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data) => {
+    const done = (cv, px?, anim?) => { try { make(cv, px, anim); } catch (e) { noteErr(e); const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 255, 0, 255, 255, 255, 0, 255, 255, 0, 0, 0, 255]), 2, 2); t.needsUpdate = true; t.userData = { canvas: missing(), alpha: 0 }; ok(t); } };
+    const make = (cv, px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, anim?: any) => {
       let cut = false, mid = 0;
       for (let i = 3; i < px.length; i += 4) { if (px[i] < 250) cut = true; if (px[i] > 10 && px[i] < 245) mid++; }
       // пиксели — в обычной памяти: Android, уводя приложение в фон, может стереть холсты, и блоки после возврата были чёрными
@@ -245,6 +261,8 @@ export function texture(path) {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
       t.userData.alpha = mid > px.length / 64 ? 2 : cut ? 1 : 0; // 2 полупрозрачная, 1 вырезанная
       t.mipmaps = cutoutMips(data, w, h, t.userData.alpha === 1) as any; t.generateMipmaps = false; // свои мип-карты: трава вдали не мерцает, Firefox не рисует чёрным (mips.ts)
+      if (anim) { anim.frames = new Map([...new Set(anim.seq.map(f => f.i))].map(i => [i, cutoutMips(anim.frame(i), w, h, t.userData.alpha === 1)])); delete anim.frame;
+        anim.at = 0; anim.sub = 0; t.userData.anim = anim; ANIMS.push(t); } // кадр показывает app/anim.ts
       ok(t);
     };
     cfetch(BASE + (path.startsWith('optifine/') || path[0] === '@' ? '' : 'textures/') + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
@@ -252,9 +270,9 @@ export function texture(path) {
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
       diag.png++; const im = await decodePNG(buf).catch(e => { noteErr(e); return null; }); if (im) diag.pngOk++;
       if (im) {
-        const s = im.w, h = Math.min(im.h, s), px = new Uint8ClampedArray(s * h * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр; шире, чем выше (сущности 64×32) — как есть
+        const s = im.w, h = Math.min(im.h, s), px = new Uint8ClampedArray(s * h * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр (дальше — anim); шире, чем выше (сущности 64×32) — как есть
         const cv = document.createElement('canvas'); cv.width = s; cv.height = h; cv.getContext('2d').putImageData(new ImageData(px, s, h), 0, 0);
-        return done(cv, px);
+        return done(cv, px, im.h > im.w ? await animOf(path, im).catch(() => null) : undefined);
       }
       const img = await createImageBitmap(new Blob([buf])); // редкий PNG (16 бит, чересстрочный) — как раньше, через холст
       const s = img.width, cv = document.createElement('canvas'); cv.width = s; cv.height = Math.min(img.height, s);

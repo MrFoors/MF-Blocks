@@ -7,6 +7,7 @@ import { world } from './edit.ts';
 import { applyShadows, lod, shadowsOn } from './chunks.ts';
 import { placeRulerLabel } from '../ui/ruler.ts';
 import { flushArr } from './texarr.ts';
+import { tickAnims } from './anim.ts';
 import { took, worst } from './prof.ts';
 import { walkFrame, walker } from '../modes/walk.ts';
 
@@ -116,5 +117,5 @@ renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экра�
   if (walker) walkFrame(); else { controls.update(); keepAbove(); }
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
-  gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); flushArr(renderer); took('текстуры', t0);
+  gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);
   const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); });
