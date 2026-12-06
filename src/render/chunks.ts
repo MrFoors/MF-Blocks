@@ -249,6 +249,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     if (gi) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = false; } // угол четверти; показ — в lod()
     // сначала непрозрачное, потом вырезанное (листва): стволы и земля заранее закрывают часть листвы — её не считают (на телефоне это главное)
     m.renderOrder = (mat as THREE.Material).alphaTest > 0 ? 1 : 0;
+    if ((mat as THREE.Material).transparent) prepSort(m, n); // вода, цветное стекло — грани по удалённости (sortTranslucent)
     m.castShadow = casts(m); scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of T[id]?.parts || []) {
@@ -261,6 +262,34 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   chunkMeshes.set(k, list);
 }
 // мелочь (трава, цветы, факелы) в дальних кусках не рисуется: издалека её не видно, а это тысячи вырезанных картинок
+// ─── ПОЛУПРОЗРАЧНОЕ ПО УДАЛЁННОСТИ (как в игре) ──────────────────────────
+// Вода и цветное стекло рисуются без записи глубины: грань, нарисованная позже, ложится поверх. Без сортировки дальняя грань
+// (растёкшаяся вода внизу) могла лечь поверх ближней (стенки столба) — сквозь воду чётко видно, как она растекается.
+// Как в игре (VertexSorting.byDistance, LevelRenderer.scheduleTranslucentSectionResort): грани куска — от дальних к ближним по центру грани;
+// пересортировка, когда камера перешла в другой блок: ближние куски — сразу, остальные — понемногу (1/8 за кадр, не меньше 4)
+function prepSort(m: THREE.Mesh, n: number) {
+  const p = m.geometry.getAttribute('position').array as Float32Array, q = n / 4, c = new Float32Array(q * 3);
+  for (let i = 0; i < q; i++) for (let k = 0; k < 3; k++) c[i * 3 + k] = (p[i * 12 + k] + p[i * 12 + 3 + k] + p[i * 12 + 6 + k] + p[i * 12 + 9 + k]) / 4;
+  m.userData.tc = c;
+}
+function sortMesh(m: THREE.Mesh, P: THREE.Vector3) {
+  const c = m.userData.tc as Float32Array, q = c.length / 3, d = new Float32Array(q), o = new Uint32Array(q);
+  for (let i = 0; i < q; i++) { const x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; d[i] = x * x + y * y + z * z; o[i] = i; }
+  o.sort((a, b) => d[b] - d[a] || a - b);
+  const ix = m.geometry.index!, a = ix.array as Uint32Array;
+  for (let j = 0; j < q; j++) { const v = o[j] * 4, t = j * 6; a[t] = v; a[t + 1] = v + 3; a[t + 2] = v + 2; a[t + 3] = v; a[t + 4] = v + 2; a[t + 5] = v + 1; }
+  ix.needsUpdate = true; m.userData.stale = false; m.userData.sorted = true;
+}
+let sortBlock = '';
+export function sortTranslucent() {
+  const P = cam.position, b = Math.floor(P.x) + ',' + Math.floor(P.y) + ',' + Math.floor(P.z), moved = b !== sortBlock; sortBlock = b;
+  let n = 0; for (const l of chunkMeshes.values()) for (const m of l) if (m.userData.tc) { n++; if (moved) m.userData.stale = true; }
+  let budget = Math.max(4, Math.ceil(n / 8));
+  for (const [k, l] of chunkMeshes) for (const m of l) {
+    if (!m.userData.tc || m.userData.sorted && !m.userData.stale) continue;
+    if (!m.userData.sorted || chunkDist(k) < 16 || budget-- > 0) sortMesh(m, P);
+  }
+}
 export function drop(k: number) { for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); } // модель блока общая — её не трогаем
 // от камеры до коробки куска (по высоте — от земли до верха мира)
 export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
