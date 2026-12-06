@@ -177,7 +177,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     const [nw, ne, sw, se] = cs.map(v => v - .5);
     // как FluidRenderer: бока — на 0.001 внутрь клетки, низ (если рисуется) — на 0.001 выше: иначе грань воды лежит в одной плоскости
     // с гранью соседа (дверь, люк, забор, стекло) и они мерцают, споря за глубину
-    const E = .001, dn = !self?.[3] && !(nb[3] && (O[nb[3]] || Ft[nb[3]] === lq)), bo = dn ? -.5 + E : -.5;
+    const E = .001, dn = y > 0 && !self?.[3] && !(nb[3] && (O[nb[3]] || Ft[nb[3]] === lq)), bo = dn ? -.5 + E : -.5; // пол сцены (y = 0) — как земля: низа нет
     if (Ft[nb[2]] !== lq) { // верх
       const top = [-.5, nw - .001, -.5, -.5, sw - .001, .5, .5, se - .001, .5, .5, ne - .001, -.5];
       const own = (X: number, Y: number, Z: number) => { const o = world.idAt(X, Y, Z); return Ft[o] === lq ? Fa[o] / 9 : Ft[o] ? -1 : 0; };
@@ -222,7 +222,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       const noDeco = inner || (Lv?.[id] && gfx.leaves === 'fast'), tw = Lv?.[id] ? twigs[(lx >> 5) + (lz >> 5) * 2] : groups;
       for (let qi = 0; qi < t.quads.length; qi++) {
         let q = t.quads[qi];
-        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id || lq && Ft[o] === lq)) continue; } else if (noDeco) continue; else { into = tw; off = ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % 7 * .003; q.ctm ? emitCtm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; off = 0; continue; } // внутренняя часть модели — всегда по одной
+        if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id || lq && Ft[o] === lq) || lq && q.di === 3 && y === 0) continue; } // вода на полу сцены — без низа, как на земле в игре else if (noDeco) continue; else { into = tw; off = ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % 7 * .003; q.ctm ? emitCtm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; off = 0; continue; } // внутренняя часть модели — всегда по одной
         if (q.ov) emitOv(q, x, y, z, lift);
         if (lq && q.n[1] <= 0) q = q.wq ||= { ...q, p: q.p.map((v: number, i: number) => v - q.n[i % 3] * .001) }; // ровная вода: бока и низ — на 0.001 внутрь (как FluidRenderer), не мерцают с соседом
         if (q.ctm?.big) q = q.bigQ ||= { ...q, mat: q.ctm.big, big: q.ctm.n, ctm: null }; // repeat — тоже полосами: картинка привязана к миру
