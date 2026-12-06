@@ -113,5 +113,20 @@ for (const [hx, only] of [[5, true], [6, false]] as const) {
   const { w } = sim({}, { '0,0,0': stair }, 400, shape);
   eq([lv(w['1,0,0']), lv(w['-1,0,0']), lv(w['0,0,-1'])], ['3', '1', '1'], 'ступенька: восток закрыт — туда только в обход');
 }
+
+// губка: впитывает воду вокруг и мокнет; течение потом не возвращается, пока нет источника рядом
+{
+  const { w } = sim({}, { '0,0,0': W });
+  sim(w, { '0,0,0': 'minecraft:sponge' }, 400);
+  eq([w['0,0,0'], Object.keys(w).filter(k => /water/.test(w[k])).length], ['minecraft:wet_sponge', 0], 'губка выпила ромб');
+  // озеро 11×11×2 из источников: за раз — 64 клетки, губка мокрая, остальное осталось
+  const lake: Record<string, string> = {}; for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) for (let y = 0; y < 2; y++) lake[x + ',' + y + ',' + z] = W;
+  sim(lake, { '0,1,0': 'minecraft:sponge' }, 0);
+  eq([lake['0,1,0'], 242 - 1 - Object.keys(lake).filter(k => /water/.test(lake[k])).length], ['minecraft:wet_sponge', 64], 'губка — 64 клетки');
+  // залитую ступеньку осушает; мокрая губка воду не трогает
+  const r = sim({ '1,0,0': 'minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]', '-1,0,0': W, '0,0,-1': 'minecraft:wet_sponge' }, { '0,0,0': 'minecraft:sponge' }, 0).w;
+  eq([/waterlogged=false/.test(r['1,0,0']), r['-1,0,0']], [true, undefined], 'осушила ступеньку');
+  const r2 = sim({ '1,0,0': W }, { '0,0,0': 'minecraft:wet_sponge' }, 0).w; eq(r2['1,0,0'], W, 'мокрая не пьёт');
+}
 eq([fluidOf('minecraft:kelp')?.src, fluidOf(W)?.a, fluidOf('minecraft:water[level=8]')?.fall], [true, 8, true], 'жидкость в клетке');
 console.log('# ok: вода и лава');

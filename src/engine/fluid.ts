@@ -7,7 +7,8 @@
 // · лава у воды: источник — обсидиан, течение — булыжник; лава, стекающая в воду, — камень; на почве душ у синего льда — базальт;
 // · течение смывает траву, цветы, саженцы, посевы, факелы, редстоун, паутину, снег; в двери, таблички, лестницы, тростник не заходит;
 //   в блок, который можно залить (ступеньки, плиты…), течение не входит — его заливает только источник;
-// · сухой бетон, которого коснулась вода, застывает.
+// · сухой бетон, которого коснулась вода, застывает;
+// · губка впитывает воду вокруг (до 6 шагов, до 64 клеток) и становится мокрой.
 // Высота поверхности и направление течения — для отрисовки (как LiquidBlockRenderer) и для игрока (вода сносит).
 // Без интерфейса — проверка: npm test (tests/fluid.test.ts). Клетки — целые x,y,z; ниже y = 0 — пол (твёрдый).
 
@@ -118,9 +119,11 @@ export class Fluids {
   // Level.setBlock: onPlace самой клетки → neighborChanged соседей (запад, восток, низ, верх, север, юг) → updateShape соседей
   private update(x: number, y: number, z: number) {
     const s = this.get(x, y, z);
+    if (s === 'minecraft:sponge') this.sponge(x, y, z); // SpongeBlock.onPlace
     if (isLiquid(s)) this.liquidChanged(x, y, z); else if (s && box(s) && fluidOf(s)) this.schedule(K(x, y, z), DELAY.water); // залили водой — тик воды
     else if (s && /_concrete_powder$/.test(nm(s)) && this.wet(x, y, z)) { this.set(x, y, z, s.replace(/_concrete_powder\b/, '_concrete')); return; } // поставили сухой бетон у воды
-    for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d], Y = y + dy; if (Y >= 0 && isLiquid(this.get(x + dx, Y, z + dz))) this.liquidChanged(x + dx, Y, z + dz); }
+    for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d], Y = y + dy; if (Y < 0) continue; const n = this.get(x + dx, Y, z + dz);
+      if (isLiquid(n)) this.liquidChanged(x + dx, Y, z + dz); else if (n === 'minecraft:sponge') this.sponge(x + dx, Y, z + dz); } // SpongeBlock.neighborChanged
     for (const d of SHAPE_ORDER) {
       const [dx, dy, dz] = V[d], X = x + dx, Y = y + dy, Z = z + dz; if (Y < 0) continue;
       const n = this.get(X, Y, Z); if (!n) continue;
@@ -132,6 +135,24 @@ export class Fluids {
   }
   // LiquidBlock.onPlace / neighborChanged: лава может застыть, иначе — тик через задержку жидкости
   private liquidChanged(x: number, y: number, z: number) { const f = fluidOf(this.get(x, y, z))!; if (f.t === 'lava' && this.react(x, y, z, f)) return; this.schedule(K(x, y, z), DELAY[f.t]); }
+  // SpongeBlock.tryAbsorbWater: обход в ширину от губки (вниз, вверх, север, юг, запад, восток) на 6 шагов, всего до 65 клеток с самой губкой:
+  // вода — убрать, залитый блок — осушить, ламинария, водоросли, пузыри — убрать. Что-то впитала — мокрая губка
+  private absorbing = false;
+  private sponge(x: number, y: number, z: number) {
+    if (this.absorbing) return; this.absorbing = true;
+    const q: number[][] = [[x, y, z, 0]], seen = new Set<string>(); let n = 0, i = 0;
+    while (i < q.length) {
+      const [X, Y, Z, d] = q[i++], k = K(X, Y, Z); if (seen.has(k)) continue; seen.add(k);
+      if (k !== K(x, y, z)) {
+        const s = Y < 0 ? undefined : this.get(X, Y, Z), f = fluidOf(s); if (!f || f.t !== 'water') continue;
+        this.set(X, Y, Z, /waterlogged=true/.test(s!) ? s!.replace('waterlogged=true', 'waterlogged=false') : null);
+      }
+      if (++n >= 65) break;
+      if (d < 6) for (const v of [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]) q.push([X + v[0], Y + v[1], Z + v[2], d + 1]);
+    }
+    this.absorbing = false;
+    if (n > 1) this.set(x, y, z, 'minecraft:wet_sponge');
+  }
   private wet(x: number, y: number, z: number) { return [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([dx, dy, dz]) => fluidOf(this.get(x + dx, y + dy, z + dz))?.t === 'water'); }
   // LiquidBlock.shouldSpreadLiquid: вода сверху или сбоку — обсидиан (источник) или булыжник; почва душ снизу и синий лёд рядом — базальт
   private react(x: number, y: number, z: number, f: Fl) {
