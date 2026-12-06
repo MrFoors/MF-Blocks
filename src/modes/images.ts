@@ -51,9 +51,14 @@ export function editImg(m: THREE.Mesh | null) {
   else if (!holo) { tc.detach(); tc.setTranslationSnap(1); tc.setRotationSnap(null); }
   ui();
 }
-tc.addEventListener('objectChange', () => { // размер — с сохранением пропорций; запоминаем положение
+// размер — с сохранением пропорций, сама картинка тянется за пальцем. Ручка гизмо каждый раз считает размер от начала растягивания
+// (по одной оси, другая — как в начале): берём ту ось, что изменилась сильнее, тоже от начала. Раньше сравнивали с прошлым шагом —
+// ширина и высота перебивали друг друга, картинка почти стояла, а после отпускания прыгала к размеру рамки
+tc.addEventListener('mouseDown', () => { if (imgEdit && tc.object === imgEdit) imgPrevS = imgEdit.scale.x; });
+tc.addEventListener('objectChange', () => { // запоминаем положение, поворот, размер
   const m = imgEdit; if (!m || tc.object !== m) return; const im = m.userData.img as Img;
-  if (tc.mode === 'scale') { const u = Math.max(.25, Math.abs(m.scale.x - imgPrevS) >= Math.abs(m.scale.y / im.ar - imgPrevS) ? m.scale.x : m.scale.y / im.ar); m.scale.set(u, u * im.ar, 1); imgPrevS = u; im.s = u; }
+  if (tc.mode === 'scale') { const kx = m.scale.x / imgPrevS, ky = m.scale.y / (imgPrevS * im.ar), k = Math.abs(kx - 1) >= Math.abs(ky - 1) ? kx : ky;
+    const u = Math.max(.25, imgPrevS * Math.abs(k)); m.scale.set(u, u * im.ar, 1); im.s = u; }
   im.pos = m.position.toArray(); im.rot = [m.rotation.x, m.rotation.y, m.rotation.z]; saveImages();
 });
 export function imgAction(a: string) {
