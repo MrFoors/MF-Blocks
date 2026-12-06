@@ -2,6 +2,7 @@ import '../app/start.ts'; // сначала выполняется предыд�
 import * as THREE from 'three';
 import * as mc from '../engine/mc.ts';
 import { Walker, TICK } from '../engine/physics.ts';
+import { collisionOf } from '../engine/collision.ts';
 import { $, t } from '../app/text.ts';
 import { DESK, cam, controls, ghost } from '../app/scene.ts';
 import { world } from '../app/edit.ts';
@@ -22,7 +23,7 @@ export const wPress = new Set<string>(); let jumpQ = 0, jumpGap = false;
 export const FULL_BOX = [[-.5, -.5, -.5, .5, .5, .5]];
 export function boxesAt(x: number, y: number, z: number) {
   const st = world.at(x, y, z); if (!st) return null;
-  const bs = (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // модель ещё не готова — как целый блок
+  const bs = collisionOf(st) ?? (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // забор, калитка, ограда — столкновение 1.5 (как в игре); модель ещё не готова — как целый блок
   return bs.map(b => [b[0] + x, b[1] + y, b[2] + z, b[3] + x, b[4] + y, b[5] + z]);
 }
 export function enterWalk() {

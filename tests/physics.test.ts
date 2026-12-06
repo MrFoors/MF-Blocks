@@ -65,3 +65,22 @@ assert(gap(1.8) > 3, 'проём 1.8 — прошёл'); assert(gap(1.7) < 1.3, 
   const a = sp(0), b = sp(3); assert(a < 2.1 && b > 4.2, 'подводная ходьба: ' + a.toFixed(2) + ' → ' + b.toFixed(2)); }
 console.log(`ok: полёт ${fly1.toFixed(2)} / ${fly2.toFixed(2)} б/с`);
 console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б/с, прыжок ${top.toFixed(4)}`);
+
+// забор, калитка, ограда: на вид блок, столкновение 1.5 — не перепрыгнуть; открытая калитка — проход
+{
+  const { collisionOf } = await import('../src/engine/collision.ts');
+  const top = (s: string) => Math.max(...(collisionOf(s) || [[0, 0, 0, 0, -9, 0]]).map(b => b[4]));
+  assert(Math.abs(top('minecraft:oak_fence[east=false,north=true,south=false,waterlogged=false,west=false]') - 1) < 1e-9, 'забор — до 1.5 от низа блока');
+  assert(collisionOf('minecraft:oak_fence_gate[facing=north,in_wall=false,open=true,powered=false]')!.length === 0, 'открытая калитка — сквозь');
+  assert(Math.abs(top('minecraft:cobblestone_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]') - 1) < 1e-9, 'ограда — 1.5');
+  assert(collisionOf('minecraft:stone') === null, 'обычный блок — по модели');
+  // прыжок на забор не выходит: стоит рядом, жмёт вперёд и прыжок — остаётся по эту сторону
+  const fz = (x: number, y: number, z: number) => y === 0 && z === 1 ? collisionOf('minecraft:oak_fence[east=true,north=false,south=false,waterlogged=false,west=true]')!.map(b => [b[0] + x, b[1], b[2] + z, b[3] + x, b[4], b[5] + z]) : null;
+  const j = new Walker(fz); j.place(0, -.5, 0); for (let i = 0; i < 80; i++) j.tick({ fwd: 1, side: 0, jump: true, sprint: true });
+  assert(j.z < 1, 'забор не перепрыгнуть: z = ' + j.z.toFixed(2));
+  // а через блок высотой 1 — перепрыгивает
+  const bz = (x: number, y: number, z: number) => y === 0 && z === 1 ? [[x - .5, -.5, z - .5, x + .5, .5, z + .5]] : null;
+  const k = new Walker(bz); k.place(0, -.5, 0); for (let i = 0; i < 80; i++) k.tick({ fwd: 1, side: 0, jump: true, sprint: true });
+  assert(k.z > 1, 'блок перепрыгивает: z = ' + k.z.toFixed(2));
+  console.log('# ok: забор, калитка, ограда — 1.5');
+}
