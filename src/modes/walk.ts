@@ -76,6 +76,20 @@ export function walkFrame() {
   cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, v.bobRoll * R);
   cam.translateX(v.bobX); cam.translateY(v.bobY);
   const fov = 70 * v.fov; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  fireOverlay(walker.fire > 0);
+}
+// горишь — огонь внизу экрана, как в игре (ScreenEffectRenderer.renderFire): текстура fire_1 дважды, слева и справа, чуть наклонена
+let fireEl: HTMLElement | null = null;
+function fireOverlay(on: boolean) {
+  if (!on) { if (fireEl) fireEl.hidden = true; return; }
+  if (!fireEl) {
+    fireEl = document.createElement('div'); fireEl.id = 'fireOv'; fireEl.innerHTML = '<i></i><i></i>'; wui.prepend(fireEl);
+    mc.cfetch(mc.texUrl('block/fire_1')).then(r => r.blob()).then(b => createImageBitmap(b).then(im => { // кадры анимации — столбиком
+      const n = Math.max(1, Math.round(im.height / im.width)), url = URL.createObjectURL(b);
+      fireEl!.style.setProperty('--fire', `url(${url})`); fireEl!.style.setProperty('--frames', String(n)); fireEl!.style.setProperty('--fdur', n * 50 + 'ms');
+    })).catch(() => {});
+  }
+  fireEl.hidden = false;
 }
 // ─── СТРОИТЬ ИЗ ПРОГУЛКИ ─────────────────────────────────────────────────
 // как в игре: по перекрестию, рука — 5 блоков от глаз (творческий). Телефон: тап — нажать (дверь, рычаг…) или поставить, зажал — сломать.

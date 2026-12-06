@@ -29,7 +29,7 @@ export function run(ch, back?) {
   if (!steer && ch.some(([k]) => aimed(k))) land(); // правка задевает клетку, куда что-то летит, — тот сразу на место (история знает его уже лежащим)
   for (const [k,b,a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isE(k)) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else v ? world.set(k, v) : world.delete(k); }
   dirty();
-  fluids.enabled = gfx.flow !== false; fluids.touch(ch.filter(([k]) => !isE(k)).map(([k]) => k)); flow(); // вода и лава рядом с правкой — потекут (губка — и без течения)
+  fluids.enabled = gfx.flow !== false; fluids.fireOn = gfx.fire !== false; fluids.touch(ch.filter(([k]) => !isE(k)).map(([k]) => k)); flow(); // вода и лава рядом с правкой — потекут (губка — и без течения)
 }
 // ─── ВОДА И ЛАВА (engine/fluid.ts) ───────────────────────────────────────
 // текут сами, 20 тиков в секунду, пока есть что течь. В историю не пишутся: отменил источник — течение высохнет само, как в игре
@@ -44,10 +44,18 @@ export function flow() {
   flowT = setInterval(() => {
     const now = performance.now(), n = Math.min(20, Math.floor((now - flowLast) / 50)); if (!n) return;
     flowLast = n === 20 ? now : flowLast + n * 50;
-    if (gfx.flow === false) fluids.clear(); else for (let i = 0; i < n && fluids.busy; i++) fluids.step();
+    fluids.fireOn = gfx.fire !== false;
+    if (gfx.flow === false && gfx.fire === false) fluids.clear(); else for (let i = 0; i < n && fluids.busy; i++) fluids.step();
     if (fluids.take().length) dirty();
     if (!fluids.busy) { clearInterval(flowT); flowT = 0; }
   }, 50);
+}
+// лава в загруженной постройке — движку: ей случайные тики (может поджечь горючее рядом)
+export function seedLava() {
+  const ids = new Set<number>(); world.pal.forEach((s, i) => { if (s?.startsWith('minecraft:lava[')) ids.add(i); }); if (!ids.size) return;
+  const keys: string[] = [];
+  for (const c of world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (ids.has(l[i])) keys.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)));
+  fluids.seed(keys); flow();
 }
 export function apply(ch) {
   if (!ch.length) return;
