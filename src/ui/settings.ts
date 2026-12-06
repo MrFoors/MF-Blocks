@@ -34,11 +34,12 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sGrav', 'grav', [[true, 'on'], [false, 'off']]],
   ['sFlow', 'flow', [[true, 'on'], [false, 'off']]],
   ['sFire', 'fire', [[true, 'on'], [false, 'off']]],
+  ['sMode', 'mode', [['creative', 'gmC'], ['survival', 'gmS']]],
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак.
 // Окно настроек — список разделов (с тем, что сейчас выбрано), тап — страница раздела, ‹ — обратно к списку
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver', 'grav', 'flow', 'fire']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
-const HINT = { gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', flow: 'sFlowH', fire: 'sFireH' };
+const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver', 'grav', 'flow', 'fire', 'mode']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
+const HINT = { gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', flow: 'sFlowH', fire: 'sFireH', mode: 'sModeH' };
 const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ori' ? ori : key === 'ver' ? version : gfx[key];
 function rowHTML(key: string) {
   if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
