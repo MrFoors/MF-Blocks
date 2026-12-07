@@ -4,7 +4,8 @@
 // Случайный тик: каждый тик в каждом куске 16×16×16 выбирается speed случайных клеток (по умолчанию 3) — значит, у каждого блока
 // шанс speed/4096 за тик. Здесь храним только блоки, которым тики нужны, и бросаем жребий для каждого — шансы те же.
 // Свет (растениям нужен ≥ 9) — как в support.ts: небо или источник рядом; погоды нет — дождь пашню не мочит.
-// Пока нет: саженцы → деревья, бамбук, трава и мицелий по земле, грибы, лозы, хорус, кувшинка (pitcher) — в TODO.
+// BambooStalkBlock, BambooSaplingBlock: бамбук до 16 блоков, листья и толщина — как в игре.
+// Пока нет: саженцы → деревья, трава и мицелий по земле, грибы, лозы, хорус, кувшинка (pitcher) — в TODO.
 import { parse, str } from './blocks.ts';
 import { bright } from './support.ts';
 
@@ -25,6 +26,8 @@ export function ticks(s: string | undefined) {
   if (n in HEADS) return age < 25;
   if (n === 'nether_wart' || n === 'sweet_berry_bush') return age < 3;
   if (n === 'cocoa') return age < 2;
+  if (n === 'bamboo') return p.stage !== '1';
+  if (n === 'bamboo_sapling') return true;
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
 
@@ -102,6 +105,16 @@ export class Growth {
       if (age < 15) this.set(x, y, z, str(n, { ...p, age: String(age + 1) }));
       return;
     }
+    if (n === 'bamboo_sapling') { // росток: сверху — бамбук с маленькими листьями, сам становится бамбуком
+      if (this.int(3) === 0 && !this.get(x, y + 1, z) && this.light(x, y + 1, z, 9)) { this.set(x, y + 1, z, 'minecraft:bamboo[age=0,leaves=small,stage=0]'); this.set(x, y, z, 'minecraft:bamboo[age=0,leaves=none,stage=0]'); }
+      return;
+    }
+    if (n === 'bamboo') {
+      if (p.stage === '1' || this.int(3) !== 0 || this.get(x, y + 1, z) || !this.light(x, y + 1, z, 9)) return;
+      let below = 0; while (below < 16 && this.isBamboo(x, y - below - 1, z)) below++;
+      if (below + 1 < 16) this.bamboo(x, y, z, below + 1);
+      return;
+    }
     if (n === 'nether_wart') { if (this.int(10) === 0) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
     if (n === 'sweet_berry_bush') { if (this.int(5) === 0 && this.light(x, y + 1, z, 9)) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
     if (n === 'cocoa') { if (this.int(5) === 0) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
@@ -113,6 +126,22 @@ export class Growth {
       this.set(x, y + dy, z, str(n, head));
       this.set(x, y, z, n === 'cave_vines' ? str('cave_vines_plant', { berries: p.berries || 'false' }) : 'minecraft:' + n + '_plant');
     }
+  }
+  private isBamboo(x: number, y: number, z: number) { const s = this.get(x, y, z); return !!s && parse(s).name === 'bamboo'; }
+  /** BambooStalkBlock.growBamboo: новый блок сверху; листья — маленькие, потом большие (ниже — меньше); толстый ствол после 2 блоков;
+   *  с высоты 11 может перестать расти (1 из 4), на 16 — перестаёт */
+  private bamboo(x: number, y: number, z: number, height: number) {
+    const s = parse(this.get(x, y, z)!), b = this.get(x, y - 1, z), bb = this.get(x, y - 2, z), bp = b && parse(b), bbp = bb && parse(bb);
+    let leaves = 'none';
+    if (height >= 1) {
+      if (!bp || bp.name !== 'bamboo' || bp.props.leaves === 'none') leaves = 'small';
+      else { leaves = 'large'; if (bbp && bbp.name === 'bamboo') { this.set(x, y - 1, z, str('bamboo', { ...bp.props, leaves: 'small' })); this.set(x, y - 2, z, str('bamboo', { ...bbp.props, leaves: 'none' })); } }
+    }
+    const age = s.props.age !== '1' && !(bbp && bbp.name === 'bamboo') ? 0 : 1;
+    const stage = (height < 11 || !(this.rnd() < .25)) && height !== 15 ? 0 : 1;
+    this.set(x, y + 1, z, `minecraft:bamboo[age=${age},leaves=${leaves},stage=${stage}]`);
+    // updateShape: ствол ниже толстеет вслед за верхом
+    for (let yy = y, a = age; ; yy--) { const c = this.get(x, yy, z); if (!c || parse(c).name !== 'bamboo') break; const cp = parse(c).props; if (a <= +cp.age) break; this.set(x, yy, z, str('bamboo', { ...cp, age: '1' })); a = 1; }
   }
   /** CactusBlock.canSurvive: рядом по сторонам ничего твёрдого и лавы, снизу кактус или песок, сверху не жидкость */
   private cactusOk(x: number, y: number, z: number) {

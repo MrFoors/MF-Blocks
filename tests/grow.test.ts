@@ -57,4 +57,14 @@ const box: [string, string][] = []; for (let a = -1; a <= 1; a++) for (let b = 0
   assert.ok(cuts >= 2, 'ферма срезала тростник несколько раз: ' + cuts);
   assert.equal(at(c, '0,1,0')?.replace(/\[.*/, ''), 'sugar_cane', 'нижний остаётся');
 }
+// бамбук: росток — бамбук, растёт до 12–16, толстеет, листья большие наверху
+{
+  const c = mk(300);
+  set(c, [['0,1,0', 'minecraft:grass_block[snowy=false]'], ['0,2,0', 'minecraft:bamboo_sapling[stage=0]']]);
+  c.tickGrow(30000);
+  let h = 0; while (at(c, `0,${2 + h},0`)?.startsWith('bamboo[')) h++;
+  assert.ok(h >= 12 && h <= 16, 'высота бамбука ' + h);
+  assert.match(at(c, '0,2,0')!, /age=1/, 'ствол толстый');
+  assert.match(at(c, `0,${1 + h},0`)!, /leaves=large/, 'наверху большие листья');
+}
 console.log('grow ok');
