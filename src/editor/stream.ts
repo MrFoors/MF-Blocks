@@ -43,7 +43,7 @@ export async function openStream(files: File[], name: string, y0: number, spawn:
     inflight--;
     if (m.error) { console.error(m.error); const n = (tries.get(m.k) || 0) + 1; tries.set(m.k, n); if (n < 3) loaded.delete(m.k); else if (!errShown) { errShown = true; toast(t('streamErr') + ' ' + m.error.slice(0, 80)); } return; }
     if (!st.stream || st.stream.edited.includes(m.k) || world.unsaved.has(m.k)) return;
-    if (m.data) { const t0 = performance.now(), pal = m.pal.map(norm); world.putChunk(pal, m.data); if (m.bio?.length) world.addBiomes(m.bio); chunkCore(pal, m.data); took('поток', t0); dirty(); } // и ядру — правки в этом куске считает оно
+    if (m.data) { const t0 = performance.now(), pal = m.pal.map(norm); world.putChunk(pal, m.data); chunkCore(pal, m.data); took('поток', t0); dirty(); } // и ядру — правки в этом куске считает оно
   };
   worker.onerror = e => { console.error(e); toast(t('bad')); };
   worker.postMessage({ type: 'open', files, paths: pathsOf(files) });

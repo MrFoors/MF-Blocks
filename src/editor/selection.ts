@@ -5,7 +5,7 @@ import * as mc from '../core/assets/mc.ts';
 import { st } from '../client/state.ts';
 import { $, t } from '../client/text.ts';
 import { cam, canvas, controls, mark, renderer, scene } from '../render/scene.ts';
-import { K, P, apply, edit, world } from './edit.ts';
+import { K, P, edit, world } from './edit.ts';
 import { M4 } from '../render/chunks.ts';
 import { aim, ray, typing } from '../client/input.ts';
 import { TI, esc, setTool, toast, ui } from './tools.ts';
@@ -15,10 +15,8 @@ import { imgAction, imgEdit } from './images.ts';
 
 // ─── ВЫДЕЛЕНИЕ, БУФЕР, ГОЛОГРАММА (как Axiom) ────────────────────────────
 export let clip = null, holo = null;
-// биомы буфера: точки [x, y, z, биом] относительно того же центра (по одной на клетку 4×4×4); null — не трогать биомы при вставке
-export let clipBio: [number, number, number, string][] | null = null;
 export const hooks: { exportSel?: () => void } = {};
-export const setClip = (c: any, bio: [number, number, number, string][] | null = null) => { clip = c; clipBio = bio?.length ? bio : null; };
+export const setClip = (c: any) => { clip = c; };
 export const selBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color:0x4fc3ff }));
 selBox.visible = false; scene.add(selBox);
 export const tc = new TransformControls(cam, renderer.domElement);
@@ -53,9 +51,6 @@ export function selKeys() {
 export function copySel() { // блоки относительно центра — чтобы вертеть вокруг середины
   const [mn, mx] = selRange(), c = mn.clone().add(mx).multiplyScalar(.5).round();
   clip = selKeys().map(k => { const p = P(k); return [p[0] - c.x, p[1] - c.y, p[2] - c.z, world.get(k)]; });
-  clipBio = null; // биомы — только если в мире они есть (иначе вставка не трогает биомы там, куда вставляешь)
-  if (world.bio.size || world.bioDef !== 'plains') { clipBio = []; for (let y = mn.y; y <= mx.y; y += 4) for (let z = mn.z; z <= mx.z; z += 4) for (let x = mn.x; x <= mx.x; x += 4) {
-    const px = Math.min(mx.x, x + 2), py = Math.min(mx.y, y + 2), pz = Math.min(mx.z, z + 2); clipBio.push([px - c.x, py - c.y, pz - c.z, world.biomeAt(px, py, pz)]); } }
   return c;
 }
 export const ghostMats = new Map();
@@ -85,13 +80,6 @@ export function pasteHolo() {
   const list = clip.map(([x, y, z, s]) => { let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx]; return [K(Math.round(p.x + rx), Math.round(p.y + y), Math.round(p.z + rz)), mc.rotate(s, k)]; })
     .filter(([key]) => P(key)[1] >= 0);
   edit(list); toast(t('pasted') + ' ' + list.length); // голограмма остаётся — можно вставлять дальше, закрыть — ✕
-  if (clipBio) { // биомы — следом (отдельный шаг истории): клетка 4×4×4 там, куда попала точка
-    const seen = new Map<string, string>();
-    for (const [x, y, z, b] of clipBio) { let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx]; const wy = Math.round(p.y + y); if (wy < 0) continue;
-      seen.set((Math.round(p.x + rx) >> 2) + ',' + (wy >> 2) + ',' + (Math.round(p.z + rz) >> 2), b); }
-    const ch = [...seen].map(([q, b]) => ['v:' + q, world.bio.get(q) ?? null, b === world.bioDef ? null : b]).filter(c => c[1] !== c[2]);
-    if (ch.length) apply(ch as any);
-  }
 }
 export function selAction(a) {
   if (a[0] === 'i' && imgAction(a)) return;

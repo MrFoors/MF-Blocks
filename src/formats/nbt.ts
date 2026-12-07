@@ -56,7 +56,7 @@ export function readNBT(buf) {
 
 // blocks: [[x,y,z,"minecraft:stone"], ...] -> несжатый NBT (Sponge v2, читает WorldEdit/FAWE)
 // ents(угол) → сущности в NBT (core/world/entities.ts toNBT); cellsExtra — их клетки: схема должна их вместить
-export function buildSchem(blocks, dataVersion = 3955, ents?: (o: number[]) => any[], cellsExtra: number[][] = [], bio?: (x: number, y: number, z: number) => string) {
+export function buildSchem(blocks, dataVersion = 3955, ents?: (o: number[]) => any[], cellsExtra: number[][] = []) {
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   for (const b of [...blocks, ...cellsExtra]) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], b[i]); mx[i] = Math.max(mx[i], b[i]); }
   const W = mx[0] - mn[0] + 1, H = mx[1] - mn[1] + 1, L = mx[2] - mn[2] + 1;
@@ -74,14 +74,7 @@ export function buildSchem(blocks, dataVersion = 3955, ents?: (o: number[]) => a
     Width: [2, W], Height: [2, H], Length: [2, L],
     Offset: [11, [0, 0, 0]], PaletteMax: [3, n], Palette: [10, palC],
     BlockData: [7, data], BlockEntities: [9, [10, bes]], Entities: [9, [10, ents ? ents(mn) : []]],
-    ...(bio ? biomes2(bio, W, H, L, mn) : {}),
   });
-}
-/** Sponge v2: биом у столбца (x, z) — берём середину высоты */
-function biomes2(bio: (x: number, y: number, z: number) => string, W: number, H: number, L: number, mn: number[]) {
-  const pal: Record<string, number> = {}; let n = 0; const data: number[] = [];
-  for (let z = 0; z < L; z++) for (let x = 0; x < W; x++) { let v = pal['minecraft:' + bio(mn[0] + x, mn[1] + (H >> 1), mn[2] + z)] ??= n++; while (v & ~127) { data.push((v & 127) | 128); v >>>= 7; } data.push(v); }
-  return { BiomePaletteMax: [3, n], BiomePalette: [10, Object.fromEntries(Object.entries(pal).map(([k, v]) => [k, [3, v]]))], BiomeData: [7, data] };
 }
 
 // разобранный NBT -> {W,H,L,blocks} (без воздуха)
@@ -104,38 +97,18 @@ export function parseSchem(root) {
     }
     i++;
   }
-  return { W, H, L, blocks, entities: s.Entities || [], bio: schemBiomes(s, W, H, L) ?? extBiomes(root) };
+  return { W, H, L, blocks, entities: s.Entities || [] };
 }
-const varints = (d: ArrayLike<number>) => { const out: number[] = []; for (let p = 0; p < d.length;) { let v = 0, sh = 0, b; do { b = d[p++] & 255; v |= (b & 127) << sh; sh += 7; } while (b & 128); out.push(v); } return out; };
-const bname = (n: string) => n.replace(/^minecraft:/, '');
-/** биомы Sponge: v3 — у каждого блока (Biomes: Palette + Data), v2 — у столбца (BiomePalette + BiomeData). Ответ — по точке на клетку 4×4×4 */
-function schemBiomes(s: any, W: number, H: number, L: number): Bio | undefined {
-  const v3 = s.Biomes?.Palette && s.Biomes?.Data, pal = v3 ? s.Biomes.Palette : s.BiomePalette, data = v3 ? s.Biomes.Data : s.BiomeData;
-  if (!pal || !data) return;
-  const rev: string[] = []; for (const k in pal) rev[pal[k]] = bname(k);
-  const ids = varints(data), out: Bio = [];
-  for (const [x, y, z] of quarts(W, H, L)) { const b = rev[ids[v3 ? x + z * W + y * W * L : x + z * W]]; if (b) out.push([x, y, z, b]); }
-  return out;
-}
-/** точки — середины клеток 4×4×4 коробки W×H×L (у края — последний блок) */
-function* quarts(W: number, H: number, L: number) { for (let y = 0; y < H; y += 4) for (let z = 0; z < L; z += 4) for (let x = 0; x < W; x += 4) yield [Math.min(W - 1, x + 2), Math.min(H - 1, y + 2), Math.min(L - 1, z + 2)]; }
-/** наше дополнение MFBlocks (в .litematic и .nbt биомов нет — другие программы его пропускают): палитра и [x, y, z, номер]… */
-export function extBiomes(root: any): Bio | undefined {
-  const b = root?.MFBlocks?.Biomes; if (!b?.Palette || !b.Cells) return;
-  const out: Bio = [], c = b.Cells; for (let i = 0; i + 3 < c.length; i += 4) out.push([c[i], c[i + 1], c[i + 2], b.Palette[c[i + 3]]]);
-  return out;
-}
-export type Bio = [number, number, number, string][];
 
 // ─── ДРУГИЕ ФОРМАТЫ ──────────────────────────────────────────────────────
 export const AIR = /^minecraft:(cave_|void_)?air$|^minecraft:structure_void$/;
 export const stateOf = (e: any) => { const p = e.Properties || {}, ks = Object.keys(p); return e.Name + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : ''); };
-type Out = { W: number, H: number, L: number, blocks: [number, number, number, string][], bio?: Bio }; // bio — биом в точках (по одной на клетку 4×4×4)
-const box = (blocks: Out['blocks'], bio?: Bio): Out => { // сдвиг к (0,0,0) и размеры (биомы — тем же сдвигом)
+type Out = { W: number, H: number, L: number, blocks: [number, number, number, string][] };
+const box = (blocks: Out['blocks']): Out => { // сдвиг к (0,0,0) и размеры
   if (!blocks.length) return { W: 0, H: 0, L: 0, blocks };
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity]; // циклом: в больших схемах миллионы блоков
   for (const b of blocks) for (let i = 0; i < 3; i++) { const v = b[i] as number; if (v < mn[i]) mn[i] = v; if (v > mx[i]) mx[i] = v; }
-  return { W: mx[0] - mn[0] + 1, H: mx[1] - mn[1] + 1, L: mx[2] - mn[2] + 1, blocks: blocks.map(([x, y, z, st]) => [x - mn[0], y - mn[1], z - mn[2], st]), bio: bio?.map(([x, y, z, b]) => [x - mn[0], y - mn[1], z - mn[2], b]) };
+  return { W: mx[0] - mn[0] + 1, H: mx[1] - mn[1] + 1, L: mx[2] - mn[2] + 1, blocks: blocks.map(([x, y, z, st]) => [x - mn[0], y - mn[1], z - mn[2], st]) };
 };
 // Litematica: регионы; номера в палитре плотно упакованы в long[] (число может переходить через границу long)
 export function parseLitematic(root): Out {
@@ -152,13 +125,13 @@ export function parseLitematic(root): Out {
       out.push([o[0] + x, o[1] + y, o[2] + z, st]);
     }
   }
-  return box(out, extBiomes(root));
+  return box(out);
 }
 // структура игры (.nbt из блока структур): палитра + список блоков с координатами
 export function parseStructure(root): Out {
   const pal = (root.palette || root.palettes[0]).map(stateOf), out: Out['blocks'] = [];
   for (const b of root.blocks) { const st = pal[b.state]; if (st && !AIR.test(st)) out.push([b.pos[0], b.pos[1], b.pos[2], st]); }
-  return box(out, extBiomes(root));
+  return box(out);
 }
 // старый MCEdit / WorldEdit .schematic (до 1.13): номера блоков → имена (без поворотов и половинок плит)
 const C16 = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
