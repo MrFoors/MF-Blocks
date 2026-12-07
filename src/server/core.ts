@@ -55,6 +55,7 @@ export class Core {
     switch (a.t) {
       case 'load': this.load(a); break;
       case 'edit': this.edit(a.cells, a.raw); break;
+      case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
       case 'apply': this.apply(a.changes); break;
       case 'undo': { const c = this.hist.pop(); if (c) { this.run(c, true); this.fut.push(c); } break; }
       case 'redo': { const c = this.fut.pop(); if (c) { this.run(c); this.hist.push(c); } break; }

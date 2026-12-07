@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, beEdit, choose, edit, entEdit, redo, undo, world } from '../editor/edit.ts';
+import { K, P, beEdit, boneMeal, choose, edit, entEdit, redo, undo, world } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes } from '../core/world/bes.ts';
 import { M4 } from '../render/chunks.ts';
@@ -86,6 +86,7 @@ export function act(e, tl) {
     if (imgEdit) return;
   }
   { aim(e); const eh = entAt(ray); if (eh) { const hb = cast(e); if ((!hb || eh.dist <= hb.dist + .02) && entAct(eh.e, tl)) return; } } // рамка или картина ближе блока
+  if (tl === 'place' && mc.baseOf(st.cur) === 'bone_meal') { const h = cast(e, thruFluid); if (h?.key) boneMeal(h.key); return; } // костная мука — растения подрастают
   if (tl === 'place' && /_(hoe|shovel|axe)$/.test(mc.baseOf(st.cur))) { // мотыга — пашня, лопата — тропинка (и гасит костёр), топор — снять кору, окисление, воск
     const h = cast(e, thruFluid); if (!h?.key) return;
     const p = h.pos, ns = mc.toolUse(mc.baseOf(st.cur), world.get(h.key), world.get(K(p.x, p.y + 1, p.z)), mc.dirOf(h.normal));

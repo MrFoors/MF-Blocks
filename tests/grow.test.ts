@@ -81,4 +81,16 @@ const box: [string, string][] = []; for (let a = -1; a <= 1; a++) for (let b = 0
   c.tickGrow(6000);
   assert.match(at(c, '0,2,0')!, /^oak_log/, 'дуб вырос');
 }
+// костная мука: пшеница подрастает на 2–5, саженец за несколько раз — дерево, бамбук +1–2, ягоды +1; камень — ничего; отмена возвращает
+{
+  const c = mk(0), meal = (k: string) => { c.handle({ t: 'bonemeal', k }); c.stop(); };
+  set(c, [['0,1,0', 'minecraft:farmland[moisture=7]'], ['0,2,0', 'minecraft:wheat[age=0]'], ['3,1,3', 'minecraft:grass_block[snowy=false]'], ['3,2,3', 'minecraft:birch_sapling[stage=0]'],
+    ['-3,1,-3', 'minecraft:grass_block[snowy=false]'], ['-3,2,-3', 'minecraft:sweet_berry_bush[age=0]']]);
+  meal('0,2,0'); const a = +/age=(\d)/.exec(at(c, '0,2,0')!)![1]; assert.ok(a >= 2 && a <= 5, 'пшеница +2…5: ' + a);
+  for (let i = 0; i < 4; i++) meal('0,2,0'); assert.equal(at(c, '0,2,0'), 'wheat[age=7]');
+  for (let i = 0; i < 40 && !at(c, '3,2,3')!.startsWith('birch_log'); i++) meal('3,2,3'); assert.match(at(c, '3,2,3')!, /^birch_log/, 'берёза выросла');
+  meal('-3,2,-3'); assert.equal(at(c, '-3,2,-3'), 'sweet_berry_bush[age=1]');
+  c.handle({ t: 'undo' }); c.stop(); assert.equal(at(c, '-3,2,-3'), 'sweet_berry_bush[age=0]', 'отмена');
+  const n = c.hist.length; meal('5,0,5'); assert.equal(c.hist.length, n, 'по камню — ничего');
+}
 console.log('grow ok');

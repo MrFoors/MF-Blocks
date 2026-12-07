@@ -152,6 +152,49 @@ export class Growth {
     // updateShape: ствол ниже толстеет вслед за верхом
     for (let yy = y, a = age; ; yy--) { const c = this.get(x, yy, z); if (!c || parse(c).name !== 'bamboo') break; const cp = parse(c).props; if (a <= +cp.age) break; this.set(x, yy, z, str('bamboo', { ...cp, age: '1' })); a = 1; }
   }
+  /** костная мука (BoneMealItem.growCrop → isValidBonemealTarget, isBonemealSuccess, performBonemeal): что поменять; null — не действует */
+  bonemeal(x: number, y: number, z: number): Map<string, string | null> | null {
+    const g = this.get, pt = this.put, ch = this.changed, over = new Map<string, string | null>();
+    this.get = (a, b, c) => { const k = K(a, b, c); return over.has(k) ? over.get(k) || undefined : g(a, b, c); };
+    this.put = (a, b, c, s) => { over.set(K(a, b, c), s); }; this.changed = new Set();
+    let ok = false; try { ok = this.meal(x, y, z); } finally { this.get = g; this.put = pt; this.changed = ch; }
+    return ok ? over : null;
+  }
+  private meal(x: number, y: number, z: number): boolean {
+    const s = this.get(x, y, z); if (!s) return false; const { name: n, props: p } = parse(s), age = +p.age || 0;
+    const bonus = () => 2 + this.int(4); // Mth.nextInt(2, 5)
+    if (n in CROPS) { if (age >= CROPS[n]) return false;
+      const na = Math.min(CROPS[n] + (n === 'torchflower_crop' ? 1 : 0), age + (n === 'torchflower_crop' ? 1 : n === 'beetroots' ? Math.floor(bonus() / 3) : bonus()));
+      this.set(x, y, z, n === 'torchflower_crop' && na === 2 ? 'minecraft:torchflower' : str(n, { ...p, age: String(na) })); return true; }
+    if (n === 'pumpkin_stem' || n === 'melon_stem') { if (age === 7) return false; const na = Math.min(7, age + bonus()); this.set(x, y, z, str(n, { ...p, age: String(na) })); if (na === 7) this.randomTick(x, y, z, this.get(x, y, z)!); return true; }
+    if (SAPLINGS.test(n)) { if (this.rnd() < .45) { // SaplingBlock.advanceTree
+        if (p.stage !== '1') this.set(x, y, z, str(n, { ...p, stage: '1' }));
+        else { const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256); if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); } } }
+      return true; }
+    if (n === 'sweet_berry_bush') { if (age >= 3) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
+    if (n === 'cocoa') { if (age >= 2) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
+    if (n === 'bamboo_sapling') { if (this.get(x, y + 1, z)) return false; this.set(x, y + 1, z, 'minecraft:bamboo[age=0,leaves=small,stage=0]'); this.set(x, y, z, 'minecraft:bamboo[age=0,leaves=none,stage=0]'); return true; }
+    if (n === 'bamboo') {
+      let above = 0; while (above < 16 && this.isBamboo(x, y + above + 1, z)) above++;
+      let below = 0; while (below < 16 && this.isBamboo(x, y - below - 1, z)) below++;
+      let total = above + below + 1; const top = () => parse(this.get(x, y + above, z)!).props.stage;
+      if (total >= 16 || top() === '1' || this.get(x, y + above + 1, z)) return false;
+      for (let i = 1 + this.int(2); i > 0; i--) { if (total >= 16 || top() === '1' || this.get(x, y + above + 1, z)) break; this.bamboo(x, y + above, z, total); above++; total++; }
+      return true;
+    }
+    if (n === 'cave_vines' || n === 'cave_vines_plant') { if (p.berries === 'true') return false; this.set(x, y, z, str(n, { ...p, berries: 'true' })); return true; }
+    { const body = /^(kelp|weeping_vines|twisting_vines)_plant$/.exec(n), head = body ? body[1] : n in HEADS ? n : null; // стебель — растит голову
+      if (head) {
+        const dy = HEADS[head][0]; let hy = y; if (body) { while (parse(this.get(x, hy, z) || 'minecraft:air').name === n) hy += dy; if (parse(this.get(x, hy, z) || 'minecraft:air').name !== head) return false; }
+        const can = (q: string | undefined) => head === 'kelp' ? !!q && parse(q).name === 'water' : !q;
+        if (!can(this.get(x, hy + dy, z))) return false;
+        const hp = parse(this.get(x, hy, z)!).props; let na = Math.min((+hp.age || 0) + 1, 25), fy = hy + dy;
+        let cnt = 1; if (head === 'weeping_vines' || head === 'twisting_vines') { cnt = 0; for (let pr = 1; this.rnd() < pr; cnt++) pr *= .826; }
+        for (let i = 0; i < cnt && can(this.get(x, fy, z)); i++) { this.set(x, fy - dy, z, 'minecraft:' + head + '_plant'); this.set(x, fy, z, str(head, { ...hp, age: String(na) })); fy += dy; na = Math.min(na + 1, 25); }
+        return true;
+      } }
+    return false;
+  }
   /** CactusBlock.canSurvive: рядом по сторонам ничего твёрдого и лавы, снизу кактус или песок, сверху не жидкость */
   private cactusOk(x: number, y: number, z: number) {
     for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const s = this.get(x + a, y, z + c); if (s && !/^minecraft:(air|water)\b/.test(s)) return false; }
