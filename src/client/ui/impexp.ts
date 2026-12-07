@@ -18,8 +18,8 @@ import { readSchem } from './projects.ts';
 $('file').onchange = async e => {
   const f = (e.target as HTMLInputElement).files![0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
   try {
-    const { list } = await readSchem(f); if (!list.length) return toast(t('bad'));
-    setTool('select'); setClip(list); // [x, y, z, состояние] относительно середины снизу — как буфер «Копировать»
+    const { list, bio } = await readSchem(f); if (!list.length) return toast(t('bad'));
+    setTool('select'); setClip(list, bio); // [x, y, z, состояние] относительно середины снизу — как буфер «Копировать»
     const tg = controls.target; await startHolo(tg.clone().round().setY(Math.max(0, Math.round(tg.y))));
     toast(t('loaded') + list.length + ' — ' + t('impPut'));
   } catch (err) { console.error(err); toast(t('bad')); }
@@ -45,7 +45,8 @@ async function exportSel(f: Fmt) {
     await mc.loadPaintings().catch(() => {}); vs = vmap();
     es = dumpEnts().filter(e => cells(e, vs).every(c => c.every((v, i) => v >= mn.getComponent(i) && v <= mx.getComponent(i))));
   }
-  const { bytes, lost } = exportAs(f, blocks, mc.DATA_VERSION, es.length ? o => es.map(e => toNBT(e, vs, o, mc.compOf)) : undefined, es.flatMap(e => cells(e, vs)));
+  const bio = world.bio.size || world.bioDef !== 'plains' ? (x: number, y: number, z: number) => world.biomeAt(x, y, z) : undefined; // биомы — если в мире они есть
+  const { bytes, lost } = exportAs(f, blocks, mc.DATA_VERSION, es.length ? o => es.map(e => toNBT(e, vs, o, mc.compOf)) : undefined, es.flatMap(e => cells(e, vs)), bio);
   const blob = GZ[f] ? await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'))).blob() : new Blob([bytes as BlobPart], { type: 'text/plain' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mf-build' + (f === 'schem2' ? '-v2' : '') + EXT[f];
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
