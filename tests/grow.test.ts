@@ -43,7 +43,8 @@ const box: [string, string][] = []; for (let a = -1; a <= 1; a++) for (let b = 0
   c.tickGrow(8000);
   assert.equal(at(c, '0,2,0')?.replace(/\[.*/, ''), 'sugar_cane'); assert.equal(at(c, '0,3,0')?.replace(/\[.*/, ''), 'sugar_cane'); assert.equal(at(c, '0,4,0'), undefined, 'не выше 3');
   assert.match(at(c, '4,2,4')!, /^attached_pumpkin_stem\[facing=/, 'стебель прицепился');
-  assert.equal([at(c, '3,2,4'), at(c, '5,2,4'), at(c, '4,2,3'), at(c, '4,2,5')].filter(s => s === 'pumpkin').length, 1, 'одна тыква');
+  const fk = ['3,2,4', '5,2,4', '4,2,3', '4,2,5'].filter(k => at(c, k) === 'pumpkin'); assert.equal(fk.length, 1, 'одна тыква');
+  set(c, [[fk[0], null]]); assert.equal(at(c, '4,2,4'), 'pumpkin_stem[age=7]', 'тыкву сломали — стебель выпрямился');
 }
 // тростниковая ферма целиком: тростник растёт сам, наблюдатель видит третий блок, поршень срезает
 {
