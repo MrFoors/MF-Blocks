@@ -86,6 +86,11 @@ export function act(e, tl) {
     if (imgEdit) return;
   }
   { aim(e); const eh = entAt(ray); if (eh) { const hb = cast(e); if ((!hb || eh.dist <= hb.dist + .02) && entAct(eh.e, tl)) return; } } // рамка или картина ближе блока
+  if (tl === 'place' && /_(hoe|shovel|axe)$/.test(mc.baseOf(st.cur))) { // мотыга — пашня, лопата — тропинка (и гасит костёр), топор — снять кору, окисление, воск
+    const h = cast(e, thruFluid); if (!h?.key) return;
+    const p = h.pos, ns = mc.toolUse(mc.baseOf(st.cur), world.get(h.key), world.get(K(p.x, p.y + 1, p.z)), mc.dirOf(h.normal));
+    if (ns) edit([[h.key, ns]]); return;
+  }
   const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)
   if (!cb && !(tl === 'place' && isEntItem(mc.baseOf(st.cur))) && /place|line|box|paint/.test(tl)) return;
   // как в игре, луч проходит сквозь воду и лаву (ClipContext.Fluid.NONE): ставишь в воду, а не на неё. В редакторе «Сломать» воду задевает (убрать руками)

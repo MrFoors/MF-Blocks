@@ -148,3 +148,26 @@ export function use(state, real = false) {
   for (const k in p) if (V[k] && !V[k].includes(p[k])) return null;
   return str(name, p);
 }
+
+// ─── МОТЫГА, ЛОПАТА, ТОПОР (BlockTransformers, CampfireBlock: как в игре 26.3) ─────────────
+const STRIP = /^((oak|dark_oak|pale_oak|poplar|acacia|cherry|birch|jungle|spruce|mangrove)_(log|wood)|(warped|crimson)_(stem|hyphae)|bamboo_block)$/;
+/** нажали инструментом item по блоку state (грань face — куда смотрит нажатая сторона; above — блок сверху): во что он превратится; null — ничего */
+export function toolUse(item: string, state: string | undefined, above: string | undefined, face: string) {
+  if (!state) return null; const { name: n, props: p } = parse(state), up = !above, kind = /_(hoe|shovel|axe)$/.exec(item)?.[1];
+  if (kind === 'shovel') {
+    if (/campfire$/.test(n) && p.lit === 'true') return str(n, { ...p, lit: 'false' }); // лопата гасит костёр
+    if (face !== 'down' && up && /^(grass_block|dirt|podzol|coarse_dirt|mycelium|rooted_dirt)$/.test(n)) return 'minecraft:dirt_path';
+  }
+  if (kind === 'hoe') {
+    if (face !== 'down' && up && /^(grass_block|dirt_path|dirt)$/.test(n)) return 'minecraft:farmland[moisture=0]';
+    if (face !== 'down' && up && n === 'coarse_dirt') return 'minecraft:dirt';
+    if (n === 'rooted_dirt') return 'minecraft:dirt';
+  }
+  if (kind === 'axe') {
+    if (STRIP.test(n)) return str('stripped_' + n, p); // кора — снять
+    const m = /^(waxed_)?(exposed|weathered|oxidized)_(.+)$/.exec(n);
+    if (m && !m[1]) { const prev = { exposed: '', weathered: 'exposed_', oxidized: 'weathered_' }[m[2]]!; const to = prev + m[3]; return str(to === 'copper' ? 'copper_block' : to, p); } // соскоблить окисление
+    if (n.startsWith('waxed_')) return str(n.slice(6), p); // снять воск
+  }
+  return null;
+}
