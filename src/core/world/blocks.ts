@@ -87,7 +87,7 @@ export function place(name, c) {
 }
 
 // заборы, стены, панели соединяются с соседями
-export const CONNECTS = /fence|_wall$|pane$|iron_bars|redstone_wire|chain|stairs|_door$|chest$|tripwire|vine|glow_lichen|sculk_vein|grass_block|podzol|mycelium/; // вид зависит от соседей
+export const CONNECTS = /attached_|fence|_wall$|pane$|iron_bars|redstone_wire|chain|stairs|_door$|chest$|tripwire|vine|glow_lichen|sculk_vein|grass_block|podzol|mycelium/; // вид зависит от соседей
 const fam = n => /_wall$/.test(n) ? 'wall' : /fence/.test(n) ? 'fence' : /pane$|iron_bars/.test(n) ? 'pane' : null;
 // угол ступенек — как StairBlock.getStairsShape в игре: ступенька спереди повёрнута боком — внешний угол, сзади — внутренний
 // (если сбоку не стоит такая же ступенька, смотрящая туда же: тогда это прямой ряд)
@@ -102,6 +102,8 @@ function stairShape(p, nb) {
 }
 export function connect(state, nb) { // nb: dir -> state соседа или undefined
   const { name, props } = parse(state), V = BLOCKS[name]?.props, f = fam(name);
+  { const m = /^attached_(melon|pumpkin)_stem$/.exec(name); // AttachedStemBlock.updateShape: плода сбоку нет — снова прямой стебель (возраст 7)
+    if (m) { const f = nb[props.facing]; return f && parse(f).name === m[1] ? state : `minecraft:${m[1]}_stem[age=7]`; } }
   if (/stairs$/.test(name) && props.facing in CW) return str(name, { ...props, shape: stairShape(props, nb) });
   if (!f || !V?.north) return state;
   for (const d of ['north', 'south', 'east', 'west']) {
