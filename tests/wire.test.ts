@@ -43,6 +43,10 @@ const nsew = ['north', 'south', 'east', 'west'];
 setBlocks({ repeater: { props: { facing: nsew, delay: ['1', '2', '3', '4'], locked: ['true', 'false'], powered: ['true', 'false'] }, def: { facing: 'north', delay: '1', locked: 'false', powered: 'false' } },
   comparator: { props: { facing: nsew, mode: ['compare', 'subtract'], powered: ['true', 'false'] }, def: { facing: 'north', mode: 'compare', powered: 'false' } } }, [], 1);
 for (const n of ['repeater', 'comparator']) assert.equal(parse(place(n, { normal: [0, 1, 0], look: [0, -.5, -1], hit: [0, 0, 0] })[0][3]).props.facing, 'south', n);
+setBlocks({ hopper: { props: { facing: ['down', ...nsew], enabled: ['true', 'false'] }, def: { facing: 'down', enabled: 'true' } } }, [], 1);
+const hop = (normal: number[]) => parse(place('hopper', { normal, look: [0, -.5, -1], hit: [0, 0, 0] })[0][3]).props.facing;
+assert.equal(hop([1, 0, 0]), 'west', 'нажал по восточной грани блока — носик на запад, в этот блок');
+assert.equal(hop([0, 0, -1]), 'south'); assert.equal(hop([0, 1, 0]), 'down'); assert.equal(hop([0, -1, 0]), 'down');
 // нажатие на провод: крест ↔ точка (одиночный); провод с соседями по кругу — остаётся крестом
 const tap = (k: string) => { const ns = use(core.world.get(k)!); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true }); };
 core.handle({ t: 'edit', cells: [['0,1,3', W]] });
