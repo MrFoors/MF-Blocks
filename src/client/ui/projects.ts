@@ -70,10 +70,11 @@ export function showProjs() {
 export async function readSchem(f: Blob) { // .schem / .litematic / .nbt / старый .schematic → блоки с центром в (0,0)
   let buf = await f.arrayBuffer(); const u = new Uint8Array(buf);
   if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const { W, H, L, blocks, entities } = parseAny(readNBT(buf)) as any;
+  const { W, H, L, blocks, entities, bio } = parseAny(readNBT(buf)) as any;
   const list: [number, number, number, string][] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s); return [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; });
   if (entities?.length) await mc.loadPaintings().catch(() => {});
   const vs = vmap(), ents = (entities || []).map((n: any) => fromNBT(n, vs, [-(W >> 1), 0, -(L >> 1)], mc.fromComp)).filter(Boolean).map((e: any, i: number) => ({ ...e, id: i + 1 })); // рамки, картины
-  return { W, H, L, list, ents };
+  const bioList: [number, number, number, string][] = (bio || []).map(([x, y, z, b]: any) => [x - (W >> 1), y, z - (L >> 1), b]); // биомы — тем же сдвигом
+  return { W, H, L, list, ents, bio: bioList };
 }
 // импорт и экспорт — инструменты (client/ui/impexp.ts)
