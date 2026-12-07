@@ -11,6 +11,7 @@
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
 import type { Dump } from '../core/world/world.ts';
 import type { Move } from '../core/world/gravity.ts';
+import type { Variant } from '../core/world/entities.ts';
 
 /** клетка «x,y,z» → состояние блока «minecraft:oak_stairs[facing=east,…]» или null (пусто) */
 export type Cell = [key: string, state: string | null];
@@ -40,7 +41,11 @@ export type Action =
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
   | { t: 'chunk', pal: string[], data: Dump['c'][number] } | { t: 'drop', k: number }
   /** сохранить: какое течение ещё идёт (ответ — flow) */
-  | { t: 'flowDump' };
+  | { t: 'flowDump' }
+  /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
+   *  [состояние, коробки, целый ли] — клиент шлёт форму каждой модели, как только её собрал, раньше действий, которым она нужна */
+  | { t: 'assets', blocks?: Record<string, { props: Record<string, string[]>, def: Record<string, string> }>, palette?: string[], dataVersion?: number,
+      variants?: Variant[], shapes?: [state: string, boxes: number[][], full: boolean][] };
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
 export type Event =

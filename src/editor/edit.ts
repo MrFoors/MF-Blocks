@@ -12,6 +12,7 @@ import { dumpEnts, setEnt, vmap } from '../render/ents.ts';
 import { bes, setBe, type BlockData } from '../core/world/bes.ts';
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
+import { makeEnv } from '../server/env.ts';
 import type { Action, Cell, Change, Event } from '../server/protocol.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
@@ -30,26 +31,33 @@ export function choose(n) { const i = st.hotbar.indexOf(n); if (i >= 0) st.slot 
 
 
 // ─── ЯДРО ────────────────────────────────────────────────────────────────
-// формы блоков для ядра: пока из моделей, уже собранных клиентом (шаг 3 темы — ядро прочитает их из файлов игры само).
-// Целая ли форма (проводит ли сигнал). Нового состояния (провод с другой силой) в моделях ещё может не быть —
-// тогда по любому уже готовому состоянию того же блока: форма от силы сигнала не зависит (иначе провод на миг «проводил», как камень)
-const shapeByName = new Map<string, boolean>();
-const fullShape = (s: string) => {
-  const isFull = (bs: number[][]) => bs.some(b => b[0] <= -.4999 && b[1] <= -.4999 && b[2] <= -.4999 && b[3] >= .4999 && b[4] >= .4999 && b[5] >= .4999);
-  const own: number[][] | null = collisionOf(s) ?? (mc.READY.get(s) as any)?.boxes ?? null; if (own) return isFull(own);
-  const n = s.replace(/\[.*$/, ''); if (shapeByName.has(n)) return shapeByName.get(n)!;
-  for (const [k, t] of mc.READY as Map<string, any>) if ((k === n || k.startsWith(n + '[')) && t?.boxes) { const f = isFull(t.boxes); shapeByName.set(n, f); return f; }
-  return !/^minecraft:(redstone_wire|lever|repeater|comparator|.*_(button|door|trapdoor|fence_gate|torch|pressure_plate))\b/.test(s); // совсем неизвестный — целый, кроме редстоуна и тонкого
-};
-// формы блоков — как столкновения в игре (забор и стена — 1.5): сквозь ступеньку и плиту вода идёт только через открытую грань
-export const core = new Core({ boxes: s => collisionOf(s) ?? (mc.READY.get(s) as any)?.boxes ?? null, full: fullShape, variants: vmap }, e => onEvent(e));
-const send = (a: Action) => { syncRules(a); core.handle(a); };
+// Ядро (src/server/core.ts) — в фоновом потоке браузера (server/worker.ts): правки, вода, редстоун, тики не мешают рисовать.
+// Нет потоков (или ?core=main в адресе — для проверки) — в этом же потоке. Говорим с ним только сообщениями (protocol.ts)
+const inThread = typeof Worker === 'undefined' || /[?&]core=main\b/.test(location.search);
+let worker: Worker | null = null;
+if (!inThread) try { worker = new Worker(new URL('../server/worker.ts', import.meta.url), { type: 'module' }); worker.onmessage = e => onEvent(e.data); worker.onerror = e => console.error('ядро', e); } catch (e) { console.error(e); worker = null; }
+/** ядро в этом же потоке (без фонового — нет потоков или ?core=main) */
+export const core: Core | null = worker ? null : new Core(makeEnv(s => mc.READY.get(s), () => mc.READY, vmap), e => onEvent(e));
+// данные игры — ядру в фоновом потоке: свойства блоков, размеры картин и форма каждой модели, как только её собрали (до действий)
+let sentBlocks: unknown = null, sentVar: unknown = null, shapeQ: [string, number[][], boolean][] = [];
+if (worker) { mc.readyHook.fn = (st, t) => shapeQ.push([st, t?.boxes || [], !!t?.full]); for (const [k, t] of mc.READY as Map<string, any>) shapeQ.push([k, t?.boxes || [], !!t?.full]); }
+function flushAssets() {
+  if (!worker) return;
+  const a: Extract<Action, { t: 'assets' }> = { t: 'assets' };
+  if (mc.BLOCKS !== sentBlocks && Object.keys(mc.BLOCKS).length) { sentBlocks = mc.BLOCKS; a.blocks = mc.BLOCKS; a.palette = mc.PALETTE; a.dataVersion = mc.DATA_VERSION; }
+  if (mc.PAINTINGS && mc.PAINTINGS !== sentVar) { sentVar = mc.PAINTINGS; a.variants = mc.PAINTINGS; }
+  if (shapeQ.length) { a.shapes = shapeQ; shapeQ = []; }
+  if (a.blocks || a.variants || a.shapes) worker.postMessage(a);
+}
+if (worker) setInterval(flushAssets, 250);
+const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); else core!.handle(a); };
+const send = (a: Action) => { syncRules(a); post(a); };
 // правила мира — из настроек (вода, огонь, падение); поменялись — ядру
 let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
   const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true }, k = JSON.stringify(rules);
-  if (k !== rulesKey) { rulesKey = k; core.handle({ t: 'rules', rules }); }
+  if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки
 let flowWait: ((d: [string, number][]) => void)[] = [];
@@ -58,9 +66,12 @@ export const flowDump = () => new Promise<[string, number][]>(r => { flowWait.pu
 // ответы ядра
 function onEvent(e: Event) {
   switch (e.t) {
-    case 'cells': // правка задевает клетку, куда что-то летит, — тот сразу на место (в ядре он уже лежит)
-      if (!steer && e.cells.some(([k]) => aimed(k))) land();
-      for (const [k, v] of e.cells) v ? world.set(k, v) : world.delete(k);
+    case 'cells':
+      for (const [k, v] of e.cells) {
+        const f = flying.find(f => !f.done && f.key === k);
+        if (f) { if (v === f.state) continue; put(f); } // туда летит этот же блок — пусть летит (клетка пустая, пока летит); правка задела — сразу на место
+        v ? world.set(k, v) : world.delete(k);
+      }
       dirty(); break;
     case 'data': for (const [k, v] of e.changes) { if (k.startsWith('e:')) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else setBe(k.slice(2), v ? JSON.parse(v) : null); } break;
     case 'moves': animate(e.moves); break;
@@ -125,7 +136,6 @@ function flyBusy() {
 // правка в полосе, где что-то летит: поставили блок ниже летящего — он ляжет на него; убрали опору — полетит дальше.
 // Летящие этой полосы снизу вверх: каждый ложится на первое занятое под ним (с учётом правки и тех, кто ниже). Возвращает
 // перенаправления и дописывает в list: старое место — пусто (если правка его не занимает), новое — блок
-let steer = false; // во время такой правки run() не ставит летящих на место — они летят дальше, к новому месту
 function reroute(list: any[]) {
   const over = new Map<string, any>(list), out: { f: Fly, key: string, to: number }[] = [], claimed = new Set<string>();
   const occ = (k: string) => claimed.has(k) || (over.has(k) ? !!over.get(k) && !free(over.get(k)) : !free(world.get(k)));
@@ -148,8 +158,8 @@ export { SIDES };
 export function edit(list: any[], raw?: boolean) { // raw — без пересчёта соединений (палочка отладки)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return; } // как в игре: в падающий блок не поставить
   const turns = flying.length ? reroute(list = [...list]) : [];
-  steer = turns.length > 0; try { send({ t: 'edit', cells: list, raw }); } finally { steer = false; }
-  for (const r of turns) { r.f.key = r.key; r.f.to = r.to; world.delete(r.key); } // летят дальше — к новому месту (пока летят, клетка пустая)
+  for (const r of turns) { r.f.key = r.key; r.f.to = r.to; world.delete(r.key); } // летят дальше — к новому месту (пока летят, клетка пустая; ответ ядра её не займёт)
+  send({ t: 'edit', cells: list, raw });
   if (turns.length) dirty();
 }
-if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core.red, core }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)
+if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core?.red, core }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)
