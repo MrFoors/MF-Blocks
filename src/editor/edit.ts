@@ -1,5 +1,6 @@
 import '../render/scene.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../core/assets/mc.ts';
+import { BIOMES } from '../core/world/biomes.ts';
 import { World } from '../core/world/world.ts';
 import { st, store } from '../client/state.ts';
 import { dirty, pending, queued } from '../render/chunks.ts';
@@ -39,7 +40,7 @@ if (!inThread) try { worker = new Worker(new URL('../server/worker.ts', import.m
 /** ядро в этом же потоке (без фонового — нет потоков или ?core=main) */
 export const core: Core | null = worker ? null : new Core(makeEnv(s => mc.READY.get(s), () => mc.READY, vmap), e => onEvent(e));
 // данные игры — ядру в фоновом потоке: свойства блоков, размеры картин и форма каждой модели, как только её собрали (до действий)
-let sentBlocks: unknown = null, sentVar: unknown = null, shapeQ: [string, number[][], boolean][] = [];
+let sentBlocks: unknown = null, sentVar: unknown = null, sentBio = 0, shapeQ: [string, number[][], boolean][] = [];
 if (worker) { mc.readyHook.fn = (st, t) => shapeQ.push([st, t?.boxes || [], !!t?.full]); for (const [k, t] of mc.READY as Map<string, any>) shapeQ.push([k, t?.boxes || [], !!t?.full]); }
 function flushAssets() {
   if (!worker) return;
@@ -47,7 +48,8 @@ function flushAssets() {
   if (mc.BLOCKS !== sentBlocks && Object.keys(mc.BLOCKS).length) { sentBlocks = mc.BLOCKS; a.blocks = mc.BLOCKS; a.palette = mc.PALETTE; a.dataVersion = mc.DATA_VERSION; }
   if (mc.PAINTINGS && mc.PAINTINGS !== sentVar) { sentVar = mc.PAINTINGS; a.variants = mc.PAINTINGS; }
   if (shapeQ.length) { a.shapes = shapeQ; shapeQ = []; }
-  if (a.blocks || a.variants || a.shapes) worker.postMessage(a);
+  if (BIOMES.size !== sentBio) { sentBio = BIOMES.size; a.biomes = [...BIOMES]; } // биомы: холодный ли (лёд, снег)
+  if (a.blocks || a.variants || a.shapes || a.biomes) worker.postMessage(a);
 }
 if (worker) setInterval(flushAssets, 250);
 const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); else core!.handle(a); };
@@ -56,7 +58,7 @@ const send = (a: Action) => { syncRules(a); post(a); };
 let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
-  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3 }, k = JSON.stringify(rules);
+  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather }, k = JSON.stringify(rules);
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки

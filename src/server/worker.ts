@@ -9,6 +9,7 @@ import type { Action } from './protocol.ts';
 
 const shapes = new Map<string, Shape>(); let variants = new Map<string, Variant>();
 setModels(s => shapes.get(s)); // опора, соединения — по тем же формам
+import { BIOMES } from '../core/world/biomes.ts';
 const core = new Core(makeEnv(s => shapes.get(s), () => shapes, () => variants), e => (self as any).postMessage(e));
 (self as any).onmessage = (m: { data: Action }) => {
   const a = m.data;
@@ -16,6 +17,7 @@ const core = new Core(makeEnv(s => shapes.get(s), () => shapes, () => variants),
     if (a.blocks) setBlocks(a.blocks as any, a.palette || [], a.dataVersion || 0);
     if (a.variants) variants = new Map(a.variants.map(v => [v.id, v]));
     for (const [s, boxes, full] of a.shapes || []) shapes.set(s, { boxes, full });
+    if (a.biomes) { BIOMES.clear(); for (const [k, v] of a.biomes) BIOMES.set(k, v); core.handle({ t: 'rules', rules: core.rules }); } // биомы пришли — проверить, пойдут ли лёд и снег
     return;
   }
   core.handle(a);

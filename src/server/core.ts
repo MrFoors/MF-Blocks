@@ -10,6 +10,8 @@ import { settle as settleFall, free, type Move } from '../core/world/gravity.ts'
 import { Fluids } from '../core/world/fluid.ts';
 import { Redstone, wireState } from '../core/world/redstone.ts';
 import { Growth, ticks as growTicks } from '../core/world/grow.ts';
+import { Weather } from '../core/world/weather.ts';
+import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import type { Action, Cell, Change, Event, Rules } from './protocol.ts';
@@ -36,7 +38,7 @@ export class Core {
   readonly ents = new Map<number, Ent>();
   hist: Change[][] = []; fut: Change[][] = [];
   rules: Rules = { flow: true, fire: true, gravity: true, redstone: true, grow: 3 };
-  readonly fluids: Fluids; readonly red: Redstone; readonly grow: Growth;
+  readonly fluids: Fluids; readonly red: Redstone; readonly grow: Growth; readonly weather: Weather; private coldVer = -1; private coldAny = false;
   private moves: Move[] = [];
   private out = new Map<string, string | null>(); private dataOut = new Map<string, string | null>();
   private flowT: any = 0; private flowLast = 0; private redT: any = 0; private redLast = 0; private growT: any = 0; private growLast = 0;
@@ -48,6 +50,8 @@ export class Core {
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
+    this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
+      areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY() });
   }
 
   // ─── ДЕЙСТВИЯ ──────────────────────────────────────────────────────────
@@ -59,7 +63,7 @@ export class Core {
       case 'apply': this.apply(a.changes); break;
       case 'undo': { const c = this.hist.pop(); if (c) { this.run(c, true); this.fut.push(c); } break; }
       case 'redo': { const c = this.fut.pop(); if (c) { this.run(c); this.hist.push(c); } break; }
-      case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.flow(); this.growLoop(); break;
+      case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.flow(); this.growLoop(); break;
       case 'chunk': this.world.putChunk(a.pal, a.data); break;
       case 'drop': this.world.dropChunk(a.k); break;
       case 'flowDump': this.send({ t: 'flow', dump: this.fluids.busy ? this.fluids.dump() : [] }); return;
@@ -74,7 +78,7 @@ export class Core {
   private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); }
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
-    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); }
+    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.growLoop(); } // холодный биом — пойдут лёд и снег
     else { const c = k.slice(2); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); }
     this.dataOut.set(k, v);
   }
@@ -105,7 +109,7 @@ export class Core {
   // ─── ПРАВКА И ИСТОРИЯ ──────────────────────────────────────────────────
   private run(ch: Change[], back?: boolean) {
     for (const [k, b, a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isX(k)) this.setData(k, v); else this.put(k, v); }
-    const keys = ch.filter(([k]) => !isX(k)).map(([k]) => k);
+    const keys = ch.filter(([k]) => !isX(k)).map(([k]) => k); this.snowy(keys);
     this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.flow(); // вода и лава рядом с правкой — потекут
     if (this.rules.redstone) { this.red.touch(keys); this.red.take(); this.redLoop(); } // сигнал от правки — сразу; задержки — тиками
     this.grow.touch(keys); this.growLoop(); // посадили — растёт
@@ -234,20 +238,37 @@ export class Core {
       this.tickRedstone(n); if (!this.red.busy) { clearInterval(this.redT); this.redT = 0; } this.flush(false);
     }, TICK);
   }
+  /** SnowyDirtBlock: трава, подзол, мицелий под снегом — «заснеженные» (снег, блок снега, рыхлый снег сверху) */
+  private snowy(keys: Iterable<string>) {
+    for (const k of keys) { const [x, y, z] = P(k), bk = K(x, y - 1, z), b = this.world.get(bk); if (!b || !b.includes('snowy=')) continue;
+      const want = /^minecraft:(snow|snow_block|powder_snow)\b/.test(this.world.get(k) || '') ? 'true' : 'false', now = b.replace(/snowy=(true|false)/, 'snowy=' + want);
+      if (now !== b) this.put(bk, now); }
+  }
+  /** участки 16×16 мира (для льда и снега) */
+  private *areas(): Generator<[number, number]> { for (const c of this.world.chunks.values()) for (let i = 0; i < 16; i++) yield [c.x * 64 + (i & 3) * 16, c.z * 64 + (i >> 2) * 16]; }
+  /** есть ли в мире холодный биом (тогда идут тики льда и снега) */
+  private cold() {
+    const ver = this.world.bioVer * 1024 + BIOMES.size; // данные биомов могли прийти позже
+    if (this.coldVer !== ver) { this.coldVer = ver; const c = (b: string) => (BIOMES.get(b)?.t ?? 1) < .15; this.coldAny = c(this.world.bioDef) || [...new Set(this.world.bio.values())].some(c); }
+    return this.coldAny && (this.rules.grow ?? 3) > 0;
+  }
+  private growBusy() { return this.grow.busy || this.cold(); }
   private growLoop() {
-    if (this.growT || !this.grow.busy) return;
+    if (this.growT || !this.growBusy()) return;
     this.growLast = Date.now();
     this.growT = setInterval(() => {
       const now = Date.now(), n = Math.min(20, Math.floor((now - this.growLast) / TICK)); if (!n) return;
       this.growLast = n === 20 ? now : this.growLast + n * TICK;
-      this.tickGrow(n); if (!this.grow.busy) { clearInterval(this.growT); this.growT = 0; } this.flush(false);
+      this.tickGrow(n); if (!this.growBusy()) { clearInterval(this.growT); this.growT = 0; } this.flush(false);
     }, TICK);
   }
   /** n тиков роста (тесты зовут напрямую): выросло — наблюдатели видят, вода и опора узнают */
   tickGrow(n = 1) {
     this.grow.speed = this.rules.grow ?? 3;
-    for (let i = 0; i < n && this.grow.busy; i++) this.grow.step();
-    const gc = this.grow.take(); if (!gc.length) return;
+    this.weather.speed = this.rules.grow ?? 3; const cold = this.cold();
+    for (let i = 0; i < n; i++) { if (this.grow.busy) this.grow.step(); if (cold) this.weather.step(); } // лёд и снег — теми же случайными тиками
+    const wc = this.weather.take(); if (wc.length) this.grow.touch(wc); // новый лёд и снег — в список (тают от света)
+    const gc = [...this.grow.take(), ...wc]; if (!gc.length) return; this.snowy(gc);
     this.looseAfterFluids(gc); this.fluids.touch(gc); this.flow();
     if (this.rules.redstone) { this.red.touch(gc); this.red.take(); this.redLoop(); }
   }
