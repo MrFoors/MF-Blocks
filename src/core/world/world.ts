@@ -3,6 +3,8 @@
 // Снаружи — как Map<'x,y,z', состояние>: get/set/delete/has/keys/…, чтобы правки постройки остались простыми.
 
 export const CH = 64;
+export const SLAB = 8; // высота клетки пересборки картинки (клетка — 16×16×SLAB, как секции 16×16×16 в игре)
+export const cellId = (b: number, qx: number, qz: number) => b * 16 + qz * 4 + qx; // b — слой по высоте (y / SLAB), qx, qz — 0…3
 export const ck = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 export const ckXZ = (k: number) => [Math.floor(k / 65536) - 32768, k % 65536 - 32768];
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
@@ -13,7 +15,19 @@ export class World {
   pal: string[] = ['']; cnt: number[] = [0]; private pid = new Map<string, number>();
   chunks = new Map<number, Chunk>(); size = 0; ver = 0;
   touched = new Set<number>(); unsaved = new Set<number>(); // куски для пересборки / для записи
-
+  // какие клетки куска задеты (16×16 по горизонтали, SLAB по высоте — как секции в игре): картинка пересобирает только их;
+  // null — весь кусок (загрузка, подгрузка). Номер клетки — cellId(слой, x/16, z/16)
+  touchedY = new Map<number, Set<number> | null>();
+  private touch(k: number, lx?: number, y?: number, lz?: number) {
+    this.touched.add(k);
+    if (y == null) { this.touchedY.set(k, null); return; }
+    let s = this.touchedY.get(k); if (s === null) return; if (!s) this.touchedY.set(k, s = new Set());
+    // блок и его соседи (грани, углы воды, соединённые текстуры смотрят на ±1): все клетки, куда они попадают
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const x = lx! + dx, z = lz! + dz; if (x < 0 || x > 63 || z < 0 || z > 63) continue;
+      s.add(cellId(Math.floor((y + dy) / SLAB), x >> 4, z >> 4));
+    }
+  }
   id(s: string) { if (!s) return 0; let i = this.pid.get(s); if (i == null) { this.pid.set(s, i = this.pal.length); this.pal.push(s); this.cnt.push(0); } return i; }
   idAt(x: number, y: number, z: number) { const l = this.chunks.get(ck(x >> 6, z >> 6))?.layers.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 0; }
   at(x: number, y: number, z: number) { return this.pal[this.idAt(x, y, z)] || undefined; }
@@ -25,10 +39,10 @@ export class World {
     l[i] = v; this.cnt[o]--; this.cnt[v]++;
     if (!o) { this.size++; c.ln.set(y, c.ln.get(y) + 1); }
     else if (!v) { this.size--; const n = c.ln.get(y) - 1; if (n) c.ln.set(y, n); else { c.layers.delete(y); c.ln.delete(y); } }
-    this.ver++; this.touched.add(k); this.unsaved.add(k);
-    // грань на краю куска видна (или нет) соседнему куску — его тоже пересобираем
-    if ((x & 63) === 0) this.touched.add(ck(cx - 1, cz)); else if ((x & 63) === 63) this.touched.add(ck(cx + 1, cz));
-    if ((z & 63) === 0) this.touched.add(ck(cx, cz - 1)); else if ((z & 63) === 63) this.touched.add(ck(cx, cz + 1));
+    const lx = x & 63, lz = z & 63; this.ver++; this.touch(k, lx, y, lz); this.unsaved.add(k);
+    // грань на краю куска видна (или нет) соседнему куску — его тоже пересобираем (там это его край: x 63 или 0)
+    if (lx === 0) this.touch(ck(cx - 1, cz), 64, y, lz); else if (lx === 63) this.touch(ck(cx + 1, cz), -1, y, lz);
+    if (lz === 0) this.touch(ck(cx, cz - 1), lx, y, 64); else if (lz === 63) this.touch(ck(cx, cz + 1), lx, y, -1);
   }
   // как у Map
   get(k: string) { const [x, y, z] = k.split(',').map(Number); return this.at(x, y, z); }
@@ -39,7 +53,7 @@ export class World {
   *keys() { for (const [k] of this.entries()) yield k; }
   [Symbol.iterator]() { return this.entries(); }
   states() { return this.pal.filter((s, i) => i && this.cnt[i] > 0); }
-  clear() { for (const k of this.chunks.keys()) { this.touched.add(k); this.unsaved.add(k); } this.chunks.clear(); this.size = 0; this.cnt.fill(0); this.ver++; }
+  clear() { for (const k of this.chunks.keys()) { this.touch(k); this.unsaved.add(k); } this.chunks.clear(); this.size = 0; this.cnt.fill(0); this.ver++; }
 
   // ключи в коробке — только по кускам и слоям, которые в неё попадают
   *keysIn(a: number[], b: number[]) {
@@ -86,11 +100,11 @@ export class World {
       for (let j = 0; j < r.length; j += 2) { const v = m[r[j + 1]]; if (v) { l.fill(v, i, i + r[j]); n += r[j]; this.cnt[v] += r[j]; } i += r[j]; }
       if (!n) continue;
       const k = ck(cx, cz); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() });
-      c.layers.set(y, l); c.ln.set(y, n); this.size += n; this.touched.add(k);
+      c.layers.set(y, l); c.ln.set(y, n); this.size += n; this.touch(k);
     }
   }
   // подгрузка мира по кускам: кусок приходит «чистым» (не несохранённым); соседи пересобираются — их грани на стыке теперь закрыты
-  private around(k: number) { const [x, z] = ckXZ(k); for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.touched.add(ck(x + dx, z + dz)); }
+  private around(k: number) { const [x, z] = ckXZ(k); for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.touch(ck(x + dx, z + dz)); }
   putChunk(pal: string[], c: Dump['c'][number]) { const k = ck(c[0], c[1]); this.dropChunk(k); this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; }
   dropChunk(k: number) {
     const c = this.chunks.get(k); if (!c) return;
