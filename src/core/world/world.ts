@@ -61,6 +61,8 @@ export class World {
     this.bioVer++; this.bioDirty = true; const [qx, , qz] = q.split(',').map(Number);
     for (const cx of new Set([(qx * 4 - 2) >> 6, (qx * 4 + 5) >> 6])) for (const cz of new Set([(qz * 4 - 2) >> 6, (qz * 4 + 5) >> 6])) if (this.chunks.has(ck(cx, cz))) this.touch(ck(cx, cz));
   }
+  /** биомы из файлов мира (подгрузка всего мира): разом, без сохранения в проект и без пересборки каждой клетки — кусок и так строится */
+  addBiomes(list: Iterable<[string, string]>) { let n = 0; for (const [q, b] of list) if (b !== this.bioDef && !this.bio.has(q)) { this.bio.set(q, b); n++; } if (n) this.bioVer++; }
   setBiomeDef(b: string) { if (b === this.bioDef) return; this.bioDef = b; for (const [q, v] of [...this.bio]) if (v === b) this.bio.delete(q); this.bioVer++; this.bioDirty = true; for (const k of this.chunks.keys()) this.touch(k); }
   states() { return this.pal.filter((s, i) => i && this.cnt[i] > 0); }
   clear() { for (const k of this.chunks.keys()) { this.touch(k); this.unsaved.add(k); } this.chunks.clear(); this.size = 0; this.cnt.fill(0); this.ver++; }
