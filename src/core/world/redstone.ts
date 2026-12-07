@@ -6,6 +6,7 @@
 // Сам мир не знает о редстоуне: get/put — клетки мира, full — целая ли у блока форма столкновения (как isCollisionShapeFullBlock).
 import { parse, str } from './blocks.ts';
 import { faceFull, sturdyTop } from './shapes.ts';
+import { pushReaction, hasEntity } from './push.ts';
 
 type Dir = 'down' | 'up' | 'north' | 'south' | 'west' | 'east';
 const D: Record<Dir, number[]> = { down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] };
@@ -20,6 +21,9 @@ const BUTTON_STONE = /^(stone|polished_blackstone)_button$/; // каменные
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P = (k: string) => k.split(',').map(Number);
 
 type Info = { n: string, p: Record<string, string> };
+// движущийся блок: что приедет (moved), куда толкает поршень (dir — FACING поршня), выдвигается ли, это ли сама голова или основание (source)
+type Moving = { view: string, moved: string, dir: Dir, extending: boolean, source: boolean, progress: number, progressO: number, last: number };
+type Ev = { k: string, n: string, type: number }; // blockEvent поршня: 0 — выдвинуть, 1 — втянуть, 2 — втянуть, бросив блок (короткий импульс)
 export class Redstone {
   time = 0;
   private sched = new Map<string, { t: number, pr: number, seq: number }>(); private seq = 0;
@@ -29,8 +33,14 @@ export class Redstone {
   private toggles: { k: string, t: number }[] = []; // факел: частые переключения — перегорает (8 за 60 тиков)
   private wireOff = false; // RedstoneWireBlock.shouldSignal: провод, считая свою силу, не слушает другие провода
   private info = new Map<string, Info>();
-  private get: (x: number, y: number, z: number) => string | undefined; private put: (x: number, y: number, z: number, s: string) => void; private full: (s: string) => boolean;
-  constructor(get: (x: number, y: number, z: number) => string | undefined, put: (x: number, y: number, z: number, s: string) => void, full: (s: string) => boolean) { this.get = get; this.put = put; this.full = full; }
+  private get: (x: number, y: number, z: number) => string | undefined; private put: (x: number, y: number, z: number, s: string | null) => void; private full: (s: string) => boolean;
+  // поршни: блоки в пути (в игре — moving_piston с PistonMovingBlockEntity); мир уже показывает, куда они едут, а редстоун видит «движущийся блок»
+  private moving = new Map<string, Moving>();
+  private events: Ev[] = []; private evKeys = new Set<string>(); private inTicks = false;
+  constructor(get: (x: number, y: number, z: number) => string | undefined, put: (x: number, y: number, z: number, s: string | null) => void, full: (s: string) => boolean) {
+    this.get = (x, y, z) => { if (this.moving.size) { const m = this.moving.get(K(x, y, z)); if (m) return m.view; } return get(x, y, z); };
+    this.put = put; this.full = full;
+  }
 
   private of(s: string | undefined): Info | null { if (!s) return null; let i = this.info.get(s); if (!i) { const q = parse(s); i = { n: q.name, p: q.props }; this.info.set(s, i); } return i; }
   private at(x: number, y: number, z: number, d?: Dir) { return d ? this.get(x + D[d][0], y + D[d][1], z + D[d][2]) : this.get(x, y, z); }
@@ -38,7 +48,7 @@ export class Redstone {
   private isDiode(i: Info | null) { return !!i && (i.n === 'repeater' || i.n === 'comparator'); }
   private source(i: Info | null) { // isSignalSource
     if (!i) return false; const n = i.n;
-    return n === 'redstone_wire' ? !this.wireOff : n === 'redstone_torch' || n === 'redstone_wall_torch' || n === 'lever' || /_button$/.test(n) || n === 'redstone_block' || this.isDiode(i);
+    return n === 'redstone_wire' ? !this.wireOff : n === 'redstone_torch' || n === 'redstone_wall_torch' || n === 'lever' || /_button$/.test(n) || n === 'redstone_block' || n === 'observer' || this.isDiode(i);
   }
   private attached(i: Info): Dir { return i.p.face === 'ceiling' ? 'down' : i.p.face === 'floor' ? 'up' : i.p.facing as Dir; } // FaceAttached…getConnectedDirection
   // state.getSignal: сила, которую блок даёт тому, кто смотрит на него в направлении dir
@@ -49,6 +59,7 @@ export class Redstone {
     if (n === 'redstone_wall_torch') return p.lit === 'true' && p.facing !== dir ? 15 : 0;
     if (n === 'lever' || /_button$/.test(n)) return p.powered === 'true' ? 15 : 0;
     if (n === 'redstone_block') return 15;
+    if (n === 'observer') return p.powered === 'true' && p.facing === dir ? 15 : 0; // ObserverBlock: выход — сзади
     if (n === 'repeater') return p.powered === 'true' && p.facing === dir ? 15 : 0;
     if (n === 'comparator') return p.powered === 'true' && p.facing === dir ? this.out.get(k) ?? 0 : 0;
     return 0;
@@ -59,7 +70,7 @@ export class Redstone {
     if (n === 'redstone_wire') return this.wireOff ? 0 : this.sig(i, k, dir);
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') return dir === 'down' ? this.sig(i, k, dir) : 0;
     if (n === 'lever' || /_button$/.test(n)) return i.p.powered === 'true' && this.attached(i) === dir ? 15 : 0;
-    if (this.isDiode(i)) return this.sig(i, k, dir);
+    if (this.isDiode(i) || n === 'observer') return this.sig(i, k, dir);
     return 0;
   }
   // SignalGetter
@@ -100,7 +111,18 @@ export class Redstone {
   private prioritize(x: number, y: number, z: number, i: Info) { const o = OPP[i.p.facing as Dir], s = this.of(this.at(x, y, z, o)); return this.isDiode(s) && s!.p.facing !== o; }
 
   // ─── мир
-  private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) { const s = str(i.n, { ...i.p, ...props }); this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.bump(x, y, z); }
+  private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) { const s = str(i.n, { ...i.p, ...props }); this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.bump(x, y, z); this.shape(K(x, y, z)); }
+  /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
+  private setQuiet(k: string, s: string | null) { const [x, y, z] = P(k); this.put(x, y, z, s); this.changed.add(k); this.shape(k); }
+  private queueAt(k: string) { if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } }
+  /** updateNeighborsAt: шесть соседей узнают о смене */
+  private updateAt(k: string) { const [x, y, z] = P(k); for (const d of DIRS) this.queueAt(K(x + D[d][0], y + D[d][1], z + D[d][2])); }
+  /** блок в клетке k сменился — наблюдатели, которые смотрят на неё, сработают (ObserverBlock.updateShape) */
+  private shape(k: string) {
+    const [x, y, z] = P(k);
+    for (const d of DIRS) { const ok = K(x - D[d][0], y - D[d][1], z - D[d][2]), i = this.of(this.get(x - D[d][0], y - D[d][1], z - D[d][2]));
+      if (i?.n === 'observer' && i.p.facing === d && i.p.powered !== 'true') this.schedule(ok, 2); }
+  }
   /** соседи соседей узнают о смене (updateNeighborsAt вокруг блока и вокруг того, что он заряжает) */
   private bump(x: number, y: number, z: number) {
     for (const d of [null, ...DIRS] as (Dir | null)[]) { const o = d ? D[d] : [0, 0, 0];
@@ -125,6 +147,20 @@ export class Redstone {
       const on = p.powered === 'true'; if (on !== this.shouldOn(x, y, z, i)) this.schedule(k, (+p.delay || 1) * 2, this.prioritize(x, y, z, i) ? -3 : on ? -2 : -1);
       return;
     }
+    if (n === 'piston' || n === 'sticky_piston') {
+      if (p.extended === 'true') { // голову сломали — основание ломается тоже (PistonHeadBlock.affectNeighborsAfterRemoval)
+        const f = p.facing as Dir, fk = K(x + D[f][0], y + D[f][1], z + D[f][2]), h = this.of(this.get(x + D[f][0], y + D[f][1], z + D[f][2]));
+        if (!this.moving.has(fk) && !(h?.n === 'piston_head' && h.p.facing === f && (h.p.type === 'sticky') === (n === 'sticky_piston'))) { this.setQuiet(k, null); this.updateAt(k); return; }
+      }
+      this.checkExtend(k, x, y, z, i); return;
+    }
+    if (n === 'piston_head') { // PistonHeadBlock: без основания ломается; с основанием — передаёт ему обновление
+      const f = p.facing as Dir, bk = K(x - D[f][0], y - D[f][1], z - D[f][2]), b = this.of(this.get(x - D[f][0], y - D[f][1], z - D[f][2]));
+      if (this.moving.has(bk)) return;
+      if (b && b.n === (p.type === 'sticky' ? 'sticky_piston' : 'piston') && b.p.facing === f && b.p.extended === 'true') this.neighborChanged(bk);
+      else { this.setQuiet(k, null); this.updateAt(k); }
+      return;
+    }
     if (n === 'comparator') { if (!this.sched.has(k) && (this.cmpOut(x, y, z, i) !== (this.out.get(k) ?? 0) || (p.powered === 'true') !== this.shouldOn(x, y, z, i))) this.schedule(k, 2, this.prioritize(x, y, z, i) ? -1 : 0); }
   }
   private torchIn(x: number, y: number, z: number, i: Info) { // факел гаснет, если заряжен блок, к которому он приделан
@@ -141,6 +177,10 @@ export class Redstone {
       else if (!sg && !often(false)) this.setState(x, y, z, i, { lit: 'true' });
     } else if (n === 'redstone_lamp') { if (p.lit === 'true' && !this.hasNeighborSignal(x, y, z)) this.setState(x, y, z, i, { lit: 'false' }); }
     else if (/_button$/.test(n)) { if (p.powered === 'true') this.setState(x, y, z, i, { powered: 'false' }); }
+    else if (n === 'observer') { // мигнул на 2 тика; обновляет только блок сзади и его соседей
+      if (p.powered === 'true') this.setQuiet(k, str(n, { ...p, powered: 'false' })); else { this.setQuiet(k, str(n, { ...p, powered: 'true' })); this.schedule(k, 2); }
+      const f = p.facing as Dir, back = K(x - D[f][0], y - D[f][1], z - D[f][2]); this.queueAt(back); this.updateAt(back);
+    }
     else if (n === 'repeater') {
       if (this.locked(x, y, z, i)) return;
       const on = p.powered === 'true', should = this.shouldOn(x, y, z, i);
@@ -166,21 +206,167 @@ export class Redstone {
       if (i && /_button$/.test(i.n) && i.p.powered === 'true') this.schedule(k, BUTTON_STONE.test(i.n) ? 20 : 30); // нажали — отожмётся сама
       if (i && i.n === 'repeater' || i?.n === 'comparator') this.out.delete(k);
       if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); }
-      this.bump(x, y, z);
+      this.bump(x, y, z); this.shape(k);
     }
     this.drain();
   }
   /** есть ли запланированное (тики нужны, только пока что-то ждёт) */
-  get busy() { return this.sched.size > 0; }
+  get busy() { return this.sched.size > 0 || this.events.length > 0 || this.moving.size > 0; }
   /** тик игры: запланированное на этот тик — по приоритету, потом по порядку постановки */
   tick() {
     this.time++;
     const due = [...this.sched].filter(([, v]) => v.t <= this.time).sort((a, b) => a[1].t - b[1].t || a[1].pr - b[1].pr || a[1].seq - b[1].seq);
+    this.inTicks = true;
     for (const [k] of due) { this.sched.delete(k); this.tickAt(k); this.drain(); }
+    this.inTicks = false;
+    // события блоков (поршни) — после запланированных тиков; новые события — в том же тике
+    for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (i?.n === e.n) this.trigger(e.k, i, e.type); this.drain(); }
+    // движущиеся блоки (PistonMovingBlockEntity.tick): +0,5 за тик; доехал — на следующем тике встаёт на место
+    for (const [k, m] of [...this.moving]) { if (this.moving.get(k) !== m) continue; m.last = this.time; m.progressO = m.progress;
+      if (m.progressO >= 1) { this.land(k, m, false); this.drain(); } else m.progress = Math.min(1, m.progress + .5); }
+  }
+
+  // ─── ПОРШНИ (PistonBaseBlock, PistonStructureResolver, PistonHeadBlock, PistonMovingBlockEntity) ──────────────
+  private event(k: string, n: string, type: number) { const id = k + '|' + type; if (this.evKeys.has(id)) return; this.evKeys.add(id); this.events.push({ k, n, type }); }
+  /** сигнал поршню: со всех сторон, кроме лицевой, и (квазисвязь) — как будто стоит на блок выше */
+  private pistonSignal(x: number, y: number, z: number, f: Dir) {
+    for (const d of DIRS) if (d !== f && this.hasSignal(x + D[d][0], y + D[d][1], z + D[d][2], d)) return true;
+    if (this.hasSignal(x, y, z, 'down')) return true;
+    for (const d of DIRS) if (d !== 'down' && this.hasSignal(x + D[d][0], y + 1 + D[d][1], z + D[d][2], d)) return true;
+    return false;
+  }
+  private checkExtend(k: string, x: number, y: number, z: number, i: Info) {
+    const f = i.p.facing as Dir, sg = this.pistonSignal(x, y, z, f), ext = i.p.extended === 'true';
+    if (sg && !ext) { if (this.resolve(x, y, z, f, true)) this.event(k, i.n, 0); }
+    else if (!sg && ext) {
+      const m = this.moving.get(K(x + 2 * D[f][0], y + 2 * D[f][1], z + 2 * D[f][2]));
+      this.event(k, i.n, m && m.dir === f && m.extending && (m.progress < .5 || m.last === this.time || this.inTicks) ? 2 : 1);
+    }
+  }
+  /** можно ли толкнуть блок s в клетке (x,y,z) в сторону dir (PistonBaseBlock.isPushable) */
+  private pushable(s: string | undefined, y: number, dir: Dir, destroy: boolean, conn: Dir) {
+    if (y < 0) return false; if (!s) return true; if (dir === 'down' && y === 0) return false;
+    const i = this.of(s)!;
+    if (i.n === 'piston' || i.n === 'sticky_piston') return i.p.extended !== 'true';
+    const r = pushReaction(i.n);
+    if (r === 'block') return false; if (r === 'destroy') return destroy; if (r === 'push_only') return dir === conn;
+    return !hasEntity(i.n);
+  }
+  private sticky(s: string | undefined) { const n = this.of(s)?.n; return n === 'slime_block' || n === 'honey_block'; }
+  private stick(a: string | undefined, b: string | undefined) { const x = this.of(a)?.n, y = this.of(b)?.n; if (x === 'honey_block' && y === 'slime_block' || x === 'slime_block' && y === 'honey_block') return false; return this.sticky(a) || this.sticky(b); }
+  /** что сдвинется и что сломается (PistonStructureResolver); null — не может */
+  private resolve(px: number, py: number, pz: number, f: Dir, extending: boolean): { push: number[][], destroy: number[][], dir: Dir } | null {
+    const dir = extending ? f : OPP[f], back = OPP[dir], dv = D[dir], bv = D[back], pk = K(px, py, pz);
+    const start = extending ? [px + D[f][0], py + D[f][1], pz + D[f][2]] : [px + 2 * D[f][0], py + 2 * D[f][1], pz + 2 * D[f][2]];
+    const push: number[][] = [], idx = new Map<string, number>(), destroy: number[][] = [];
+    const at = (c: number[]) => this.get(c[0], c[1], c[2]), key = (c: number[]) => K(c[0], c[1], c[2]), add = (c: number[]) => { push.push(c); };
+    const indexOf = (c: number[]) => { const k = key(c); for (let i = 0; i < push.length; i++) if (key(push[i]) === k) return i; return -1; };
+    const line = (st: number[], d: Dir): boolean => {
+      let ns = at(st);
+      if (!ns) return true;
+      if (!this.pushable(ns, st[1], dir, false, d)) return true;
+      if (key(st) === pk) return true;
+      if (indexOf(st) >= 0) return true;
+      let count = 1; if (count + push.length > 12) return false;
+      while (this.sticky(ns)) {
+        const c = [st[0] + bv[0] * count, st[1] + bv[1] * count, st[2] + bv[2] * count], prev = ns; ns = at(c);
+        if (!ns || !this.stick(prev, ns) || !this.pushable(ns, c[1], dir, false, back) || key(c) === pk) break;
+        if (++count + push.length > 12) return false;
+      }
+      let added = 0;
+      for (let i = count - 1; i >= 0; i--) { add([st[0] + bv[0] * i, st[1] + bv[1] * i, st[2] + bv[2] * i]); added++; }
+      for (let i = 1; ; i++) {
+        const c = [st[0] + dv[0] * i, st[1] + dv[1] * i, st[2] + dv[2] * i], col = indexOf(c);
+        if (col > -1) {
+          const head = push.slice(0, col), last = push.slice(push.length - added), mid = push.slice(col, push.length - added); push.length = 0; push.push(...head, ...last, ...mid);
+          for (let j = 0; j <= col + added; j++) if (this.sticky(at(push[j])) && !branch(push[j])) return false;
+          return true;
+        }
+        ns = at(c); if (!ns) return true;
+        if (!this.pushable(ns, c[1], dir, true, dir) || key(c) === pk) return false;
+        if (pushReaction(this.of(ns)!.n) === 'destroy') { destroy.push(c); return true; }
+        if (push.length >= 12) return false;
+        add(c); added++;
+      }
+    };
+    const branch = (c: number[]): boolean => {
+      const from = at(c);
+      for (const d of DIRS) { if (D[d][0] * dv[0] + D[d][1] * dv[1] + D[d][2] * dv[2] !== 0 || (d === dir || d === back)) continue;
+        const n = [c[0] + D[d][0], c[1] + D[d][1], c[2] + D[d][2]]; if (this.stick(at(n), from) && !line(n, d)) return false; }
+      return true;
+    };
+    void idx;
+    const first = at(start);
+    if (!this.pushable(first, start[1], dir, false, f)) { if (extending && first && pushReaction(this.of(first)!.n) === 'destroy') { destroy.push(start); return { push, destroy, dir }; } return null; }
+    if (!line(start, dir)) return null;
+    for (let i = 0; i < push.length; i++) if (this.sticky(at(push[i])) && !branch(push[i])) return null;
+    return { push, destroy, dir };
+  }
+  /** сдвинуть (moveBlocks): ломает, переносит в «движущиеся», голову — тоже движущаяся */
+  private moveBlocks(px: number, py: number, pz: number, f: Dir, extending: boolean, stickyHead: boolean) {
+    const arm = K(px + D[f][0], py + D[f][1], pz + D[f][2]);
+    if (!extending && this.of(this.get(...P(arm) as [number, number, number]))?.n === 'piston_head') { const [x, y, z] = P(arm); this.put(x, y, z, null); this.changed.add(arm); }
+    const r = this.resolve(px, py, pz, f, extending); if (!r) return false;
+    const pd = D[r.dir], keyOf = (c: number[]) => K(c[0], c[1], c[2]);
+    const del = new Map<string, string>(); const states = r.push.map(c => this.get(c[0], c[1], c[2])!);
+    r.push.forEach((c, i) => del.set(keyOf(c), states[i]));
+    for (let i = r.destroy.length - 1; i >= 0; i--) { const c = r.destroy[i]; this.put(c[0], c[1], c[2], null); this.changed.add(keyOf(c)); } // ломается (флаг 18 — без обновлений)
+    const view = str('moving_piston', { facing: f, type: stickyHead ? 'sticky' : 'normal' });
+    for (let i = r.push.length - 1; i >= 0; i--) {
+      const c = r.push[i], t = [c[0] + pd[0], c[1] + pd[1], c[2] + pd[2]], tk = keyOf(t); del.delete(tk);
+      this.put(t[0], t[1], t[2], states[i]); this.changed.add(tk);
+      this.moving.set(tk, { view, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shape(tk);
+    }
+    if (extending) {
+      const head = str('piston_head', { facing: f, short: 'false', type: stickyHead ? 'sticky' : 'normal' }), [x, y, z] = P(arm);
+      del.delete(arm); this.put(x, y, z, head); this.changed.add(arm);
+      this.moving.set(arm, { view, moved: head, dir: f, extending: true, source: true, progress: 0, progressO: 0, last: -1 }); this.shape(arm);
+    }
+    for (const k of del.keys()) { const [x, y, z] = P(k); this.put(x, y, z, null); this.changed.add(k); }
+    for (const k of del.keys()) this.shape(k);
+    for (let i = r.destroy.length - 1; i >= 0; i--) this.updateAt(keyOf(r.destroy[i]));
+    for (let i = r.push.length - 1; i >= 0; i--) this.updateAt(keyOf(r.push[i]));
+    if (extending) this.updateAt(arm);
+    return true;
+  }
+  /** движущийся блок встал на место (tick) или его остановили (finalTick: основание при втягивании — пусто) */
+  private land(k: string, m: Moving, final: boolean) {
+    this.moving.delete(k); const [x, y, z] = P(k);
+    let s: string | null = final && m.source ? null : m.moved;
+    if (s && !final) { const i = this.of(s)!; if (i.p.waterlogged === 'true') s = str(i.n, { ...i.p, waterlogged: 'false' }); }
+    this.put(x, y, z, s); this.changed.add(k); this.shape(k); this.updateAt(k); this.queueAt(k);
+  }
+  private finalTick(k: string) { const m = this.moving.get(k); if (m && m.progressO < 1) this.land(k, m, true); }
+  /** blockEvent поршня (triggerEvent) */
+  private trigger(k: string, i: Info, type: number) {
+    const [x, y, z] = P(k), f = i.p.facing as Dir, sticky = i.n === 'sticky_piston', sg = this.pistonSignal(x, y, z, f);
+    if (sg && type !== 0) { this.setQuiet(k, str(i.n, { ...i.p, extended: 'true' })); return; }
+    if (!sg && type === 0) return;
+    if (type === 0) {
+      if (!this.moveBlocks(x, y, z, f, true, sticky)) return;
+      this.put(x, y, z, str(i.n, { ...i.p, extended: 'true' })); this.changed.add(k); this.shape(k); this.updateAt(k);
+      return;
+    }
+    const arm = K(x + D[f][0], y + D[f][1], z + D[f][2]); this.finalTick(arm);
+    // основание само становится движущимся (втягивается 2 тика)
+    const base = str(i.n, { ...i.p, extended: 'false' });
+    this.put(x, y, z, base); this.changed.add(k);
+    this.moving.set(k, { view: str('moving_piston', { facing: f, type: sticky ? 'sticky' : 'normal' }), moved: base, dir: f, extending: false, source: true, progress: 0, progressO: 0, last: -1 });
+    this.updateAt(k); this.shape(k);
+    const removeArm = () => { const [ax, ay, az] = P(arm); this.put(ax, ay, az, null); this.changed.add(arm); this.shape(arm); this.updateAt(arm); };
+    if (sticky) {
+      const two = K(x + 2 * D[f][0], y + 2 * D[f][1], z + 2 * D[f][2]), tm = this.moving.get(two); let piece = false;
+      if (tm && tm.dir === f && tm.extending) { this.finalTick(two); piece = true; }
+      if (!piece) {
+        const ms = this.get(...P(two) as [number, number, number]), mi = this.of(ms);
+        if (type !== 1 || !ms || !this.pushable(ms, P(two)[1], OPP[f], false, f) || (pushReaction(mi!.n) !== 'normal' && mi!.n !== 'piston' && mi!.n !== 'sticky_piston')) removeArm();
+        else this.moveBlocks(x, y, z, f, false, true);
+      }
+    } else removeArm();
   }
   /** что поменялось с прошлого раза (перерисовать, сохранить) */
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
-  clear() { this.sched.clear(); this.out.clear(); this.toggles.length = 0; }
+  clear() { this.sched.clear(); this.out.clear(); this.toggles.length = 0; this.moving.clear(); this.events.length = 0; this.evKeys.clear(); }
 }
 
 // ─── СОЕДИНЕНИЕ ПРОВОДА (RedstoneWireBlock: getConnectionState, getConnectingSide, updateShape) ─────────
