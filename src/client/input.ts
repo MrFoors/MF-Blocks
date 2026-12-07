@@ -374,7 +374,11 @@ export function brushAt(e) {
   if (stroke.mode === 'add' && h.key) c.add(new THREE.Vector3(...h.normal)); // ставить — от грани, куда попал: кисть растёт поверх блока, а не из него (размер 1 — блок сверху, как в игре)
   if (stroke.flatY == null) stroke.flatY = c.y; // «выровнять» — к высоте, где начал вести
   const gap = b.mode === 'stamp' ? b.gap : Math.max(1, b.size * .25); // отпечатки внахлёст, без дыр
-  if (stroke.last && stroke.last.distanceTo(c) < gap && !stroke.hold) return;
+  const d = stroke.last ? stroke.last.distanceTo(c) : 0;
+  if (stroke.last && d < gap && !stroke.hold) return;
+  // быстро повёл — между событиями пальца/мыши большой шаг: отпечатки и по пути, через gap, чтобы линия шла без обрывов
+  if (stroke.last && !stroke.hold && d > gap * 1.5) { const n = Math.min(64, Math.floor(d / gap)), p = new THREE.Vector3();
+    for (let i = 1; i < n; i++) { p.lerpVectors(stroke.last, c, i / n).round(); stamp(p.x, p.y, p.z); } }
   stroke.hold = false; stroke.last = c.clone();
   stamp(c.x, c.y, c.z); if (!stroke.quiet) drawHolo();
 }
