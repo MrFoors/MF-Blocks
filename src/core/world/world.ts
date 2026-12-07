@@ -9,11 +9,13 @@ export const ck = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768
 export const ckXZ = (k: number) => [Math.floor(k / 65536) - 32768, k % 65536 - 32768];
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
 type Chunk = { x: number, z: number, layers: Map<number, Uint16Array>, ln: Map<number, number> }; // ln — блоков в слое (пустой слой удаляется)
-export type Dump = { pal: string[], c: [number, number, [number, number[]][]][] }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]
+export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
 
 export class World {
   pal: string[] = ['']; cnt: number[] = [0]; private pid = new Map<string, number>();
   chunks = new Map<number, Chunk>(); size = 0; ver = 0;
+  // биомы — клетками 4×4×4, как в игре (ключ «x/4,y/4,z/4»); нет записи — биом мира (bioDef). bioVer — менялись ли (кэш цветов картинки)
+  bio = new Map<string, string>(); bioDef = 'plains'; bioVer = 0; bioDirty = false;
   touched = new Set<number>(); unsaved = new Set<number>(); // куски для пересборки / для записи
   // какие клетки куска задеты (16×16 по горизонтали, SLAB по высоте — как секции в игре): картинка пересобирает только их;
   // null — весь кусок (загрузка, подгрузка). Номер клетки — cellId(слой, x/16, z/16)
@@ -52,6 +54,14 @@ export class World {
   *entries(): Generator<[string, string]> { for (const c of this.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) yield [K(c.x * CH + (i & 63), y, c.z * CH + (i >> 6)), this.pal[l[i]]]; }
   *keys() { for (const [k] of this.entries()) yield k; }
   [Symbol.iterator]() { return this.entries(); }
+  biomeAt(x: number, y: number, z: number) { return this.bio.size ? this.bio.get((x >> 2) + ',' + (y >> 2) + ',' + (z >> 2)) ?? this.bioDef : this.bioDef; }
+  /** клетка биома q («x/4,y/4,z/4»): b — биом (null или биом мира — как у мира); картинка кусков рядом пересоберётся (цвета смешиваются на 2 блока) */
+  setBiome(q: string, b: string | null) {
+    if (b && b !== this.bioDef) { if (this.bio.get(q) === b) return; this.bio.set(q, b); } else if (!this.bio.delete(q)) return;
+    this.bioVer++; this.bioDirty = true; const [qx, , qz] = q.split(',').map(Number);
+    for (const cx of new Set([(qx * 4 - 2) >> 6, (qx * 4 + 5) >> 6])) for (const cz of new Set([(qz * 4 - 2) >> 6, (qz * 4 + 5) >> 6])) if (this.chunks.has(ck(cx, cz))) this.touch(ck(cx, cz));
+  }
+  setBiomeDef(b: string) { if (b === this.bioDef) return; this.bioDef = b; for (const [q, v] of [...this.bio]) if (v === b) this.bio.delete(q); this.bioVer++; this.bioDirty = true; for (const k of this.chunks.keys()) this.touch(k); }
   states() { return this.pal.filter((s, i) => i && this.cnt[i] > 0); }
   clear() { for (const k of this.chunks.keys()) { this.touch(k); this.unsaved.add(k); } this.chunks.clear(); this.size = 0; this.cnt.fill(0); this.ver++; }
 
@@ -88,11 +98,13 @@ export class World {
   dump(): Dump {
     const map = new Map<number, number>(), pal = [''], m = (v: number) => { let r = map.get(v); if (r == null) { map.set(v, r = pal.length); pal.push(this.pal[v]); } return r; };
     const c = [...this.chunks].sort((a, b) => a[0] - b[0]).map(([, ch]) => [ch.x, ch.z, [...ch.layers].sort((a, b) => a[0] - b[0]).map(([y, l]) => [y, this.rle(l, m)])] as Dump['c'][number]);
-    return { pal, c };
+    const d: Dump = { pal, c }; if (this.bio.size) d.v = [...this.bio].sort((a, b) => a[0] < b[0] ? -1 : 1); if (this.bioDef !== 'plains') d.vd = this.bioDef;
+    return d;
   }
   load(d: Dump) { // заменяет мир; '' в палитре — пусто
     this.clear(); const m = d.pal.map(s => this.id(s));
     for (const c of d.c) { this.decode(m, c); this.unsaved.add(ck(c[0], c[1])); }
+    this.bio = new Map(d.v || []); this.bioDef = d.vd || 'plains'; this.bioVer++;
   }
   private decode(m: number[], [cx, cz, ls]: Dump['c'][number]) {
     for (const [y, r] of ls) {

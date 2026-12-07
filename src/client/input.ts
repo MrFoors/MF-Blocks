@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, beEdit, boneMeal, choose, edit, entEdit, redo, undo, world } from '../editor/edit.ts';
+import { K, P, apply, beEdit, boneMeal, choose, edit, entEdit, redo, undo, world } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes } from '../core/world/bes.ts';
 import { M4 } from '../render/chunks.ts';
@@ -288,6 +288,7 @@ function whole(v: string, x: number, y: number, z: number, cur: string | undefin
 }
 function stamp(cx: number, cy: number, cz: number) {
   const b = stroke.b, mode = stroke.mode;
+  if (mode === 'biome') { for (const [x, y, z] of shapeCells(b, cx, cy, cz, stroke.seed)) if (y >= 0) stroke.bio.add((x >> 2) + ',' + (y >> 2) + ',' + (z >> 2)); return; } // биом — клетками 4×4×4
   if (TERRAIN.test(mode)) return terrainStamp(b, W_, cx, cy, cz, stroke.acc, stroke.flatY);
   if (mode === 'stamp') { // штамп из .schem: на поверхность, со случайным поворотом
     const list = stroke.stamp; if (!list) return;
@@ -380,7 +381,8 @@ export function brushAt(e) {
 export function endStroke() { // одним шагом в историю
   clearInterval(stroke.timer); clearTimeout(stroke.loud);
   const list = [...stroke.over].filter(([k, v]) => v !== (world.get(k) ?? null));
-  stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo();
+  const bio = stroke.mode === 'biome' ? [...stroke.bio].map(q => ['v:' + q, world.bio.get(q) ?? null, stroke.b.biome === world.bioDef ? null : stroke.b.biome]).filter(c => c[1] !== c[2]) : [];
+  stroke = null; if (bio.length) apply(bio as any); // мазок биома — одним шагом истории controls.enabled = true; bGhost.visible = false; clearHolo();
   if (list.length) { edit(list); used(st.cur); }
 }
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
@@ -390,7 +392,7 @@ const startStroke = async e => {
   brushT = null; const b = st.brush, mode = (st.tool === 'break' || e.pointerType === 'mouse' && e.button === 0) && /add|paint/.test(b.mode) ? 'erase' : st.rep && b.mode === 'add' ? 'paint' : b.mode; // «Ломать» + кисть = стереть, остальные режимы (сгладить, рельеф…) — как есть // режим «Заменить» + кисть = покрасить
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
   if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
-  stroke = { b, mode, over: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null };
+  stroke = { b, mode, over: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null, bio: new Set<string>() };
   rnd = 1 + stroke.seed; controls.enabled = false; ghost.visible = false; // рисуешь — вместо кубика сфера кисти
   if (mode === 'stamp') { const s = stroke; s.stamp = await stampBlocks(b.stamp); if (!s.stamp) { toast(t('bNoStamp')); stroke = null; controls.enabled = true; return; } if (stroke !== s) return; }
   // рельеф растёт, пока держишь палец (как в WorldPainter): повтор на месте
@@ -417,7 +419,7 @@ canvas.addEventListener('pointercancel', e => { clearTimeout(brushT); brushT = n
 canvas.addEventListener('pointerup', e => {
   if (brushT && e.isPrimary) { clearTimeout(brushT); brushT = null; // короткий тап — один блок, как в игре (с поворотом ступенек, дверей…)
     if (st.down?.n === 1 && Math.hypot(e.clientX - st.down.x, e.clientY - st.down.y) <= 8) {
-      if (st.tool === 'brush' && st.brush.mode === 'stamp') startStroke(e).then(() => { if (stroke) endStroke(); }); // штамп — тапом, как раньше
+      if (st.tool === 'brush' && /stamp|biome/.test(st.brush.mode)) startStroke(e).then(() => { if (stroke) endStroke(); }); // штамп и биом — тапом тоже
       else act(e, st.tool === 'break' || st.brush.mode === 'erase' || e.pointerType === 'mouse' && st.down.b === 0 ? 'break' : 'place'); // мышь: ЛКМ — сломать
     }
     st.down = null; return; } // короткий тап кистью — один отпечаток

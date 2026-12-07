@@ -16,12 +16,13 @@ export let wSaveT: ReturnType<typeof setTimeout>;
 export const WKEY = 'https://mfb.local/world';
 export function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, 500); }
 // свернул или закрыл приложение — пишем сразу, не дожидаясь паузы (иначе последние блоки могли не сохраниться)
-addEventListener('pagehide', () => (world.unsaved.size || entsDirty || besDirty) && flushWorld());
-document.addEventListener('visibilitychange', () => document.hidden && (world.unsaved.size || entsDirty || besDirty) && flushWorld());
+addEventListener('pagehide', () => (world.unsaved.size || entsDirty || besDirty || world.bioDirty) && flushWorld());
+document.addEventListener('visibilitychange', () => document.hidden && (world.unsaved.size || entsDirty || besDirty || world.bioDirty) && flushWorld());
 async function flushWorld() {
   clearTimeout(wSaveT);
   if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
   if (besDirty) { besDirty = false; if (!await dPut(WKEY + '/b', JSON.stringify(dumpBes()))) besDirty = true; }
+  if (world.bioDirty) { world.bioDirty = false; if (!await dPut(WKEY + '/v', JSON.stringify({ v: [...world.bio], vd: world.bioDef }))) world.bioDirty = true; } // биомы — отдельной записью
   const fl = await flowDump(); store.set('mfb-flow', fl.length ? JSON.stringify(fl) : ''); // течение, которое ещё идёт
   const cs = [...world.unsaved]; world.unsaved.clear();
   if (st.stream) for (const c of cs) if (!st.stream.edited.includes(c)) st.stream.edited.push(c); // весь мир: храним только правленые куски
@@ -42,7 +43,8 @@ async function loadWorld0() {
   try { loadBes(JSON.parse(await dGet(WKEY + '/b') || '{}')); } catch { loadBes({}); }
   const old = store.get('mfb-world') || '', i = await dGet(WKEY + '/i'); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
-  if (i) { const { pal, c, stream } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => dGet(WKEY + '/' + k))); world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)) }); world.unsaved.clear(); return; }
+  if (i) { const { pal, c, stream } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => dGet(WKEY + '/' + k))); let bv: any = {}; try { bv = JSON.parse(await dGet(WKEY + '/v') || '{}'); } catch {}
+    world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)), v: bv.v, vd: bv.vd }); world.unsaved.clear(); world.bioDirty = false; return; }
   world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
 }
 // старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию
@@ -53,4 +55,4 @@ export function toDump(d: any): Dump {
   return w.dump();
 }
 // мир целиком заменяется (новый, проект, импорт) — без отмены: история на миллион блоков не влезла бы в память
-export function replaceWorld(d: any, es: any[] = [], bs: any = {}) { st.stream = null; loadEnts(es); entsDirty = true; loadBes(bs); besDirty = true; world.load(toDump(d)); loadCore(); st.allDirty = true; dirty(); } // история — с нуля (ядро)
+export function replaceWorld(d: any, es: any[] = [], bs: any = {}) { st.stream = null; loadEnts(es); entsDirty = true; loadBes(bs); besDirty = true; world.load(toDump(d)); world.bioDirty = true; loadCore(); st.allDirty = true; dirty(); } // история — с нуля (ядро)

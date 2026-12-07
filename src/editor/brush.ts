@@ -1,7 +1,7 @@
 // Кисти как в Axiom / WorldPainter. Без интерфейса и three.js — проверка: npm test (tests/brush.test.ts).
 // Режимы: строить / ломать / покрасить поверхность формой; рельеф (поднять, опустить, сгладить, выровнять);
 // путь (прямая, волна, молния, река) и штамп из .schem. Кисть ложится по поверхности под пальцем.
-export type Mode = 'add' | 'erase' | 'paint' | 'raise' | 'lower' | 'smooth' | 'flatten' | 'path' | 'stamp';
+export type Mode = 'add' | 'erase' | 'paint' | 'raise' | 'lower' | 'smooth' | 'flatten' | 'path' | 'stamp' | 'biome';
 export type Brush = {
   id: string, name?: string, mode: Mode,
   shape: 'sphere' | 'cube' | 'cylinder', size: number, height: number, noise: number, // noise 0…1 — рваный край
@@ -9,8 +9,9 @@ export type Brush = {
   mix: [string, number][],              // смесь блоков [имя, вес]; пусто — блок в руке
   style: 'line' | 'wave' | 'bolt' | 'river', amp: number, period: number, // путь
   stamp: string, rot: boolean, gap: number, // штамп: id из списка штампов, случайный поворот, шаг между штампами
+  biome: string, // кисть биомов: какой биом рисует
 };
-const BASE: Brush = { id: '', mode: 'add', shape: 'sphere', size: 5, height: 3, noise: 0, strength: 3, mix: [], style: 'line', amp: 3, period: 12, stamp: '', rot: true, gap: 8 };
+const BASE: Brush = { id: '', mode: 'add', shape: 'sphere', size: 5, height: 3, noise: 0, strength: 3, mix: [], style: 'line', amp: 3, period: 12, stamp: '', rot: true, gap: 8, biome: 'swamp' };
 export const PRESETS: Brush[] = [
   { ...BASE, id: 'ball', mode: 'add' },
   { ...BASE, id: 'rock', mode: 'add', size: 7, noise: .6 },
@@ -24,6 +25,7 @@ export const PRESETS: Brush[] = [
   { ...BASE, id: 'bolt', mode: 'path', style: 'bolt', size: 1, height: 1, amp: 4, period: 6 },
   { ...BASE, id: 'river', mode: 'path', style: 'river', size: 5, height: 3, amp: 2, period: 24 },
   { ...BASE, id: 'stamp', mode: 'stamp' },
+  { ...BASE, id: 'biome', mode: 'biome', size: 9 }, // кисть биомов: красит клетки 4×4×4 (как в игре), блоки не трогает
 ];
 // кисть из старой версии (shape: line/wave/bolt/river) или неполная — дополняется до нынешней
 export function fixBrush(b: any): Brush {

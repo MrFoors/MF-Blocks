@@ -12,6 +12,7 @@ export { inBlocks } from './ctm.ts';
 // блоки как данные, формы и опора — без браузера (core/world); отсюда — тем, кто берёт всё из mc.ts
 import { BLOCKS, PALETTE, setBlocks, parse, str, baseOf, varOf, VAR_PROP, varProps, defaultState, DIR, OPP, dirOf } from '../world/blocks.ts';
 import { setModels } from '../world/shapes.ts';
+import { setBiomeData, setColormap, type Tint } from '../world/biomes.ts';
 export * from '../world/blocks.ts';
 export * from '../world/shapes.ts';
 export * from '../world/support.ts';
@@ -118,12 +119,30 @@ export async function load(version, lang) {
     json(`${RAW}${version}-registries/item/data.min.json`),
     json(`${RAW}${version}-summary/version.json`),
     loadNames(lang),
+    json(`${RAW}${version}-summary/data/worldgen/biome/data.min.json`).then(setBiomeData).catch(e => console.error(e)), // биомы: температура, осадки, цвета
   ]);
   const bl: typeof BLOCKS = {};
   for (const n in blocks) bl[n] = { props: blocks[n][0], def: blocks[n][1] };
   const it = new Set(items);
   setBlocks(bl, [...Object.keys(bl).filter(n => it.has(n) && !/^(air|cave_air|void_air)$/.test(n)), ...items.filter(n => !bl[n] && n !== 'air')], ver.data_version); // все предметы игры: блоки, потом остальные (как в поиске творческого)
   VER = version; PAINTINGS = null;
+  await loadColormaps();
+}
+/** карты цветов травы и листвы (colormap/*.png) — для окраски по биому */
+async function loadColormaps() {
+  await Promise.all((['grass', 'foliage', 'dry'] as const).map(async k => { try {
+    const r = await cfetch(BASE + 'textures/colormap/' + (k === 'dry' ? 'dry_foliage' : k) + '.png'); if (!r.ok) return;
+    const bm = await createImageBitmap(await r.blob()), cv = new OffscreenCanvas(256, 256), g = cv.getContext('2d')!; g.drawImage(bm, 0, 0);
+    setColormap(k, g.getImageData(0, 0, 256, 256).data);
+  } catch (e) { console.error(e); } }));
+}
+/** чем окрашивается блок по биому (BlockColors игры): трава, листва, сухая листва, вода; null — не по биому */
+export function tintKind(n: string): Tint | null {
+  if (/^(water|bubble_column|water_cauldron)$/.test(n)) return 'water';
+  if (/^(oak|jungle|acacia|dark_oak|mangrove)_leaves$|^vine$/.test(n)) return 'foliage';
+  if (n === 'leaf_litter') return 'dry';
+  if (/^(grass_block|short_grass|tall_grass|fern|large_fern|potted_fern|bush|sugar_cane|pink_petals|wildflowers)$/.test(n)) return 'grass';
+  return null;
 }
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
 export const nameOf = n => { if (VNAME[n]) return VNAME[n]; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
@@ -259,13 +278,13 @@ export function texture(path) {
   }));
 }
 const mats = new Map();
-function material(t, tint, two = true) { // two: полупрозрачное и тонкое (растения) — с двух сторон; у кубов (цветное стекло) задние грани не видны, как в игре
-  const k = t.uuid + tint + two;
-  if (!mats.has(k)) mats.set(k, new THREE.MeshLambertMaterial({
+function material(t, tint, two = true, kind: Tint | null = null) { // kind — окраска по биому: цвет у вершин (картинка кусков), tint — запасной // two: полупрозрачное и тонкое (растения) — с двух сторон; у кубов (цветное стекло) задние грани не видны, как в игре
+  const k = t.uuid + tint + two + (kind || '');
+  if (!mats.has(k)) mats.set(k, Object.assign(new THREE.MeshLambertMaterial({
     map: t, color: tint, side: t.userData.alpha === 2 && two ? THREE.DoubleSide : THREE.FrontSide, // у травы и цветов в модели две грани спина к спине: с двусторонними они спорили за одну глубину и мерцали вблизи
     transparent: t.userData.alpha === 2, depthWrite: t.userData.alpha !== 2, alphaTest: t.userData.alpha === 1 ? .5 : 0,
     polygonOffset: t.userData.alpha === 1, polygonOffsetFactor: -1, polygonOffsetUnits: -4, // накладка (трава сбоку) лежит прямо на грани — без сдвига они мерцают, споря за глубину
-  }));
+  }), { userData: { kind } }));
   return mats.get(k);
 }
 // цвета красителей игры (DyeColor) — для полотна флага
@@ -394,7 +413,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
         const fd = dirOf([n.x, n.y, n.z]), ctm = PACK && await ctmFor(rid(tp), name, props, fd, tc, two); // CTM: в куске — своя плитка по месту блока
         const ov = PACK ? await ovFor(rid(tp), name, props, fd) : null; // слои поверх грани (overlay)
         const it = ctm ? /^(horizontal|vertical)/.test(ctm.rule.method) ? 3 : ctm.rule.method === 'top' ? -1 : 0 : -1; // плитка «один, без соседей»
-        const mt = material(await texture(it >= 0 ? (t0 => t0 === '<default>' || t0 === '<skip>' ? tp : t0)(ctm.rule.tiles[it]) : tp), tc, two); // иконка и одиночная модель — первая плитка (у базовой бывает надпись «включи CTM»)
+        const mt = material(await texture(it >= 0 ? (t0 => t0 === '<default>' || t0 === '<skip>' ? tp : t0)(ctm.rule.tiles[it]) : tp), tc, two, f.tintindex != null ? tintKind(name) : null); // иконка и одиночная модель — первая плитка (у базовой бывает надпись «включи CTM»)
         let g = by.get(mt); if (!g) by.set(mt, g = { p: [], n: [], u: [], i: [] });
         const uv = f.uv || UV[dir](b), k = ((f.rotation || 0) / 90) | 0;
         const cs = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
@@ -485,7 +504,8 @@ async function ovFor(tex: string, name: string, props: Record<string, string>, f
   if (!ovs.has(key)) ovs.set(key, Promise.all(rules.map(async rule => {
     const tc = rule.tintBlock ? tint(rule.tintBlock) : rule.tintIndex >= 0 ? tint(name) : 0xffffff;
     const ts = await Promise.all(rule.tiles.map(t => t === '<default>' || t === '<skip>' ? null : texture(t)));
-    return { rule, mats: ts.map(t => t && material(t, tc, false)), axis: props.axis };
+    const kd = tc !== 0xffffff ? tintKind(rule.tintBlock || name) : null;
+    return { rule, mats: ts.map(t => t && material(t, tc, false, kd)), axis: props.axis };
   })).catch(e => { noteErr(e); return null; }));
   return ovs.get(key);
 }
@@ -497,16 +517,16 @@ async function ctmFor(tex: string, name: string, props: Record<string, string>, 
   const rule = (await ctmRules()).find(r => !r.overlay && (!own || r.pack === own) && (!seen.length || r.tex?.has(tex)) && matches(r, tex, name, props, face)); if (!rule) return null;
   const key = (await ctmRules()).indexOf(rule) + '|' + tex + '|' + tint + two + (props.axis || ''); if (seen.includes(key)) return null;
   if (!ctms.has(key)) ctms.set(key, (async () => {
-    const ts = await Promise.all(rule.tiles.map(t => texture(t === '<default>' || t === '<skip>' ? tex : t))), mats = ts.map(t => material(t, tint, two));
+    const ts = await Promise.all(rule.tiles.map(t => texture(t === '<default>' || t === '<skip>' ? tex : t))), kd = tint !== 0xffffff ? tintKind(name) : null, mats = ts.map(t => material(t, tint, two, kd));
     // плитка, которая подменяется своим правилом (цепочка); сама на себя (1 → 1 3 5 7) — не цепочка: иначе ждала бы саму себя
     const subs = seen.length < 3 ? await Promise.all(rule.tiles.map(t => t === '<default>' || t === '<skip>' || t === tex ? null : ctmFor(t, name, props, face, tint, two, [...seen, key]))) : [];
     if (subs.some(Boolean)) return { rule, mats, subs, axis: props.axis };
     if (rule.method === 'ctm_compact') { // четверти из 5 плиток — своя текстура на каждое сочетание (их немного), по запросу
       const cache = new Map<string, any>();
-      return { rule, mats, axis: props.axis, comp: (q: number[]) => { const k = q.join(); let m = cache.get(k); if (!m) cache.set(k, m = material(quarters(ts, q), tint, two)); return m; } };
+      return { rule, mats, axis: props.axis, comp: (q: number[]) => { const k = q.join(); let m = cache.get(k); if (!m) cache.set(k, m = material(quarters(ts, q), tint, two, kd)); return m; } };
     }
     const s = ts[0].image.width, n = rule.w * rule.h / gcd(rule.w, rule.h); // n — наименьшее общее кратное ширины и высоты
-    if (rule.method === 'repeat' && n * s <= 512 && ts.every(t => t.image.width === s)) return { rule, mats, big: material(bigTex(ts, rule.w, rule.h, n), tint, two), n };
+    if (rule.method === 'repeat' && n * s <= 512 && ts.every(t => t.image.width === s)) return { rule, mats, big: material(bigTex(ts, rule.w, rule.h, n), tint, two, kd), n };
     return { rule, mats, axis: props.axis };
   })().catch(e => { noteErr(e); return null; }));
   return ctms.get(key);
@@ -555,7 +575,7 @@ export function template(state) {
     if (name === 'bubble_column') { const t = { parts: [], quads: [], boxes: [], full: false, cube: false }; ready(state, t); return t; } // сам столб не виден — видна вода в нём (рисует кусок) и пузырьки
     let t = await build(applies, name, props);
     if (!t.parts.length) t = await build([{ fake: fake('missing', [0, 0, 0], [16, 16, 16]) }], name);
-    if (name === 'water') (t as any).overlay = await texture('block/water_overlay').then(x => material(x, tint(name), true)).catch(() => null); // бок воды у стекла и листвы (как в игре)
+    if (name === 'water') (t as any).overlay = await texture('block/water_overlay').then(x => material(x, tint(name), true, 'water')).catch(() => null); // бок воды у стекла и листвы (как в игре)
     ready(state, t);
     return t;
   });

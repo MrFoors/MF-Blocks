@@ -26,7 +26,7 @@ export type Env = {
 };
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
 const P = (k: string) => k.split(',').map(Number);
-const isE = (k: string) => k.startsWith('e:'), isB = (k: string) => k.startsWith('b:'), isX = (k: string) => isE(k) || isB(k);
+const isE = (k: string) => k.startsWith('e:'), isB = (k: string) => k.startsWith('b:'), isV = (k: string) => k.startsWith('v:'), isX = (k: string) => isE(k) || isB(k) || isV(k); // v: — биом клетки 4×4×4 («v:x,y,z»), «v:*» — биом мира
 export const SIDES: Record<string, number[]> = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
 const TICK = 50; // мс — 20 тиков в секунду, как в игре
 
@@ -74,6 +74,7 @@ export class Core {
   private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); }
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
+    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); }
     else { const c = k.slice(2); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); }
     this.dataOut.set(k, v);
   }
