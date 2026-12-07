@@ -229,6 +229,27 @@ export class Core {
   /** n тиков редстоуна (тесты зовут напрямую) */
   tickRedstone(n = 1) {
     for (let i = 0; i < n && this.red.busy; i++) this.red.tick();
-    const rc = this.red.take(); if (rc.length) { this.fluids.touch(rc); this.flow(); } // открылась дверь, люк — вода может потечь
+    let rc = this.red.take(); const all = new Set(rc);
+    // поршень сдвинул блоки: заборы и провод пересоединяются, без опоры ломается, песок падает — и снова сигнал (несколько кругов)
+    for (let round = 0; rc.length && round < 4; round++) {
+      const ch = this.settle(rc); for (const k of ch) all.add(k);
+      if (!ch.length) break;
+      this.red.touch(ch); rc = this.red.take(); for (const k of rc) all.add(k);
+    }
+    if (all.size) { this.fluids.touch([...all]); this.flow(); } // открылась дверь, люк — вода может потечь
+  }
+  /** после правок редстоуна и поршней: вид от соседей (заборы, провод), опора, падение; что поменялось */
+  private settle(keys: string[]) {
+    const w = this.world, ch: string[] = [], set = (k: string, s: string | null) => { if ((w.get(k) || null) === s) return; this.put(k, s); ch.push(k); };
+    const near = new Set<string>(); for (const k of keys) { near.add(k); const p = P(k); for (const d of Object.values(SIDES)) near.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
+    for (const k of near) {
+      const s = w.get(k); if (!s) continue;
+      const p = P(k), nb: Record<string, string | undefined> = {}; for (const [n, d] of Object.entries(SIDES)) nb[n] = w.get(K(p[0] + d[0], p[1], p[2] + d[1]));
+      let c = B.connect(s, nb); if (c.startsWith('minecraft:redstone_wire')) c = wireState(c, (a, b, d) => w.get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, false);
+      set(k, c);
+    }
+    this.loose([...keys, ...ch], k => w.get(k), (k, s) => set(k, s));
+    if (this.rules.gravity) { const { set: fs, moves } = settleFall((x, y, z) => w.at(x, y, z), [...keys, ...ch]); for (const [k, v] of fs) set(k, v); this.moves.push(...moves); }
+    return ch;
   }
 }
