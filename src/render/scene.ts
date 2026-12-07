@@ -116,7 +116,16 @@ addEventListener('blur', () => held.clear());
 // (само колёсико работает как обычно: предметы, приближение камеры; щипок на тачпаде тоже приходит так — тоже без масштаба страницы)
 addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { capture: true, passive: false });
 controls.addEventListener('change', wake);
-renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
+// ошибка в кадре не должна останавливать сцену: three.js при исключении больше не зовёт следующий кадр (сцена замирает, а меню работает).
+// Ловим, пишем в консоль и один раз показываем текст ошибки внизу — чтобы прислать его разработчику
+let frameErr = '';
+renderer.setAnimationLoop(() => { try { frame(); } catch (e: any) {
+  console.error(e); const m = String(e?.message || e);
+  if (m !== frameErr) { frameErr = m; const el = document.createElement('div'); el.className = 'frameErr'; el.textContent = '⚠ ' + m + ' — ' + String(e?.stack || '').split('\n').slice(1, 3).map(l => l.trim()).join(' / ');
+    Object.assign(el.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', zIndex: '99', background: '#7a1f1f', color: '#fff', padding: '8px 10px', borderRadius: '8px', font: '12px system-ui', userSelect: 'text' });
+    el.onclick = () => el.remove(); document.body.append(el); }
+} });
+function frame() { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now();
   if (bench.on || held.size) active = now;
   if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
@@ -143,4 +152,4 @@ renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экра�
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);
   t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
-  const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); });
+  const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); }
