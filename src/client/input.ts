@@ -11,7 +11,7 @@ import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.
 import { K, P, apply, beEdit, boneMeal, choose, edit, entEdit, redo, undo, world } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes } from '../core/world/bes.ts';
-import { M4 } from '../render/chunks.ts';
+import { M4, pending, queued } from '../render/chunks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
 import { stampBlocks } from './ui/settings.ts';
 import { menu, setTool, toast, ui, used } from '../editor/tools.ts';
@@ -233,7 +233,7 @@ export function cube(a, b) {
 export let stroke = null;
 export const plane = new THREE.Plane(), hitP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 // пока ведёшь — правки копятся в stroke.over и видны голограммой (как в Axiom); отпустил — встают в мир одним шагом
-const put = (k, v) => { stroke.over.set(k, v); };
+const put = (k, v) => { stroke.over.set(k, v); stroke.fresh.push(k); }; // fresh — новые клетки для голограммы (дорисовываем только их)
 const at = (x: number, y: number, z: number) => { if (y < 0) return world.at(x, y, z); const k = K(x, y, z); return stroke.over.has(k) ? stroke.over.get(k) : world.at(x, y, z); };
 export const sHolo = new THREE.Group(); scene.add(sHolo);
 const rmMat = new THREE.MeshBasicMaterial({ color: 0xff5050, transparent: true, opacity: .5, depthWrite: false }), rmGeo = new THREE.BoxGeometry(1.02, 1.02, 1.02);
@@ -244,27 +244,52 @@ const depthMats = new Map();
 const depthMat = m => { if (!depthMats.has(m)) { const d = m.clone(); d.colorWrite = false; d.depthWrite = true; d.transparent = true; depthMats.set(m, d); } return depthMats.get(m); };
 const clearHolo = () => { for (const o of [...sHolo.children]) { sHolo.remove(o); (o as THREE.InstancedMesh).dispose(); } bGhost.visible = false; };
 let holoQ = 0;
+// голограмма штриха: каждый кадр дорисовываем только новые клетки (а не всю кисть заново — на телефоне это рывки).
+// Клетка поменялась (покраска смесью, рельеф) или кусочков набралось много — разок собираем целиком.
+// Контур — дорогой (грани каждого блока): реже, не чаще раза в 4 своих времени расчёта, а дольше 12 мс — для этого штриха не рисуем
+async function holoMeshes(groups: Map<string, number[][]>) {
+  const tpls = new Map();
+  for (const v of groups.keys()) if (v) tpls.set(v, mc.READY.get(v) || await mc.template(v));
+  const out: THREE.InstancedMesh[] = [];
+  for (const [v, l] of groups) for (const part of v ? tpls.get(v).parts : [{ geo: rmGeo, mat: null }]) {
+    const mat = v ? holoMat(part.mat) : rmMat;
+    for (const [mt, ro] of [[depthMat(mat), 1], [mat, 2]]) {
+      const m = new THREE.InstancedMesh(part.geo, mt, l.length); m.renderOrder = ro;
+      l.forEach((p, i) => m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2]))); m.computeBoundingSphere(); out.push(m);
+    }
+  }
+  return out;
+}
+function holoOutline(s: any, force = false) {
+  if (s.olCost > 12) { bGhost.visible = false; return; } // большой штрих: контур дольше кадра — без него (видно и так, по голограмме)
+  const now = performance.now(); if (!force && now - (s.olT || 0) < Math.max(120, 4 * (s.olCost || 0))) return;
+  const cells: number[][] = [], red: boolean[] = []; for (const [k, v] of s.drawn) { cells.push(P(k)); red.push(!v); }
+  outline(cells, red); s.olT = performance.now(); s.olCost = s.olT - now;
+}
 function drawHolo() { // раз в кадр: блоки штриха — полупрозрачные, сломанные — красной дымкой
   if (holoQ) return;
   holoQ = requestAnimationFrame(async () => {
-    const s = stroke, groups = new Map<string, number[][]>();
-    for (const [k, v] of s?.over || []) {
-      const was = world.get(k) ?? null; if (v === was || (!v && !was)) continue;
-      const key = v || ''; let l = groups.get(key); if (!l) groups.set(key, l = []); l.push(P(k));
+    const s = stroke; if (!s) { holoQ = 0; return; }
+    s.drawn ||= new Map(); s.parts ||= 0;
+    const fresh = s.fresh.splice(0), groups = new Map<string, number[][]>(); let full = s.parts > 40;
+    for (const k of fresh) {
+      if (full) break;
+      const v = s.over.get(k) ?? null, was = world.get(k) ?? null, prev = s.drawn.get(k);
+      if (prev !== undefined) { if (prev !== v) full = true; continue; } // уже нарисована по-другому — собрать заново
+      if (v === was) continue;
+      s.drawn.set(k, v); const key = v || ''; let l = groups.get(key); if (!l) groups.set(key, l = []); l.push(P(k));
     }
-    const n = s?.over.size, tpls = new Map();
-    for (const v of groups.keys()) if (v) tpls.set(v, mc.READY.get(v) || await mc.template(v));
-    holoQ = 0; if (stroke !== s) return;
-    clearHolo();
-    const cells = [...groups.values()].flat(); outline(cells, [...groups].flatMap(([v, l]) => l.map(() => !v)));
-    for (const [v, l] of groups) for (const part of v ? tpls.get(v).parts : [{ geo: rmGeo, mat: null }]) {
-      const mat = v ? holoMat(part.mat) : rmMat;
-      for (const [mt, ro] of [[depthMat(mat), 1], [mat, 2]]) {
-        const m = new THREE.InstancedMesh(part.geo, mt, l.length); m.renderOrder = ro;
-        l.forEach((p, i) => m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2]))); m.computeBoundingSphere(); sHolo.add(m);
-      }
+    if (full) { // целиком: все клетки штриха, которые отличаются от мира
+      groups.clear(); s.drawn.clear(); s.fresh.length = 0;
+      for (const [k, v] of s.over) { const was = world.get(k) ?? null; if (v === was || (!v && !was)) continue;
+        s.drawn.set(k, v); const key = v || ''; let l = groups.get(key); if (!l) groups.set(key, l = []); l.push(P(k)); }
     }
-    if (s && s.over.size !== n) drawHolo(); // пока грузились модели, штрих вырос
+    const ms = groups.size ? await holoMeshes(groups) : [];
+    holoQ = 0; if (stroke !== s) { for (const m of ms) m.dispose(); return; }
+    if (full) { clearHolo(); s.parts = 0; }
+    for (const m of ms) sHolo.add(m); if (ms.length) s.parts++;
+    if (groups.size || full) holoOutline(s, full);
+    if (s.fresh.length) drawHolo(); // пока грузились модели, штрих вырос
   });
 }
 const solid = (s: string) => !!mc.READY.get(s)?.full;
@@ -386,9 +411,20 @@ export function endStroke() { // одним шагом в историю
   clearInterval(stroke.timer); clearTimeout(stroke.loud);
   const list = [...stroke.over].filter(([k, v]) => v !== (world.get(k) ?? null));
   const bio = stroke.mode === 'biome' ? [...stroke.bio].map(q => ['v:' + q, world.bio.get(q) ?? null, stroke.b.biome === world.bioDef ? null : stroke.b.biome]).filter(c => c[1] !== c[2]) : [];
-  stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo();
+  stroke = null; controls.enabled = true; bGhost.visible = false;
   if (bio.length) apply(bio as any); // мазок биома — одним шагом истории
-  if (list.length) { edit(list); used(st.cur); }
+  if (list.length) { edit(list); used(st.cur); keepHolo(list); } else clearHolo();
+}
+// отпустил — голограмма остаётся, пока ядро не вернуло блоки и куски не пересобраны: без «пропало — через миг появилось»
+let holoWait = 0;
+function keepHolo(list: [string, string | null][]) {
+  cancelAnimationFrame(holoWait); const t0 = performance.now();
+  const check = () => {
+    holoWait = 0; if (stroke) return; // новый мазок — у него своя голограмма
+    const done = !queued && !pending.size && list.every(([k, v]) => (world.get(k) ?? null) === v);
+    if (done || performance.now() - t0 > 5000) clearHolo(); else holoWait = requestAnimationFrame(check);
+  };
+  holoWait = requestAnimationFrame(check);
 }
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
 export let brushT = null;
@@ -397,7 +433,8 @@ const startStroke = async e => {
   brushT = null; const b = st.brush, mode = (st.tool === 'break' || e.pointerType === 'mouse' && e.button === 0) && /add|paint/.test(b.mode) ? 'erase' : st.rep && b.mode === 'add' ? 'paint' : b.mode; // «Ломать» + кисть = стереть, остальные режимы (сгладить, рельеф…) — как есть // режим «Заменить» + кисть = покрасить
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
   if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
-  stroke = { b, mode, over: new Map(), acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null, bio: new Set<string>() };
+  stroke = { b, mode, over: new Map(), fresh: [] as string[], acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null, bio: new Set<string>() };
+  cancelAnimationFrame(holoWait); holoWait = 0; clearHolo(); // голограмма прошлого мазка (ещё ждала ядро) — долой
   rnd = 1 + stroke.seed; controls.enabled = false; ghost.visible = false; // рисуешь — вместо кубика сфера кисти
   if (mode === 'stamp') { const s = stroke; s.stamp = await stampBlocks(b.stamp); if (!s.stamp) { toast(t('bNoStamp')); stroke = null; controls.enabled = true; return; } if (stroke !== s) return; }
   // рельеф растёт, пока держишь палец (как в WorldPainter): повтор на месте
