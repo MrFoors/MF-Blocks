@@ -20,5 +20,5 @@ const core = new Core(makeEnv(s => shapes.get(s), () => shapes, () => variants),
     if (a.biomes) { BIOMES.clear(); for (const [k, v] of a.biomes) BIOMES.set(k, v); core.handle({ t: 'rules', rules: core.rules }); } // биомы пришли — проверить, пойдут ли лёд и снег
     return;
   }
-  core.handle(a);
+  try { core.handle(a); } catch (e: any) { console.error(e); (self as any).postMessage({ t: 'error', msg: String(e?.message || e) + ' — ' + String(e?.stack || '').split('\n').slice(1, 3).map((l: string) => l.trim()).join(' / ') }); } // ошибка ядра — не молча
 };

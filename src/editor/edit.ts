@@ -4,7 +4,7 @@ import { BIOMES } from '../core/world/biomes.ts';
 import { World } from '../core/world/world.ts';
 import { st, store } from '../client/state.ts';
 import { dirty, pending, queued } from '../render/chunks.ts';
-import { ui } from './tools.ts';
+import { toast, ui } from './tools.ts';
 import * as THREE from 'three';
 import { scene, wake, gfx } from '../render/scene.ts';
 import { free, type Move } from '../core/world/gravity.ts';
@@ -79,6 +79,7 @@ function onEvent(e: Event) {
     case 'moves': animate(e.moves); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
     case 'busy': if (e.busy) wake(); break;
+    case 'error': console.error('ядро:', e.msg); toast('⚠ ' + e.msg); break;
     case 'flow': flowWait.splice(0).forEach(f => f(e.dump)); break;
   }
 }

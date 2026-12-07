@@ -30,7 +30,8 @@ export class Weather {
   /** один тик игры: броски по участкам 16×16 */
   step() {
     if (this.speed <= 0) return;
-    for (const [ax, az] of this.areas()) for (let i = 0; i < this.speed; i++) if (Math.floor(this.rnd() * 48) === 0)
+    const ch = this.speed / 48, whole = Math.floor(ch), part = ch - whole; // speed бросков с шансом 1/48 — в среднем speed/48 столбцов (не крутим цикл speed раз: ×100 — это 300)
+    for (const [ax, az] of this.areas()) for (let n = whole + (this.rnd() < part ? 1 : 0); n > 0; n--)
       this.column(ax + Math.floor(this.rnd() * 16), az + Math.floor(this.rnd() * 16));
   }
   /** верх столбца (MOTION_BLOCKING): первый сверху блок, который мешает движению или с жидкостью; topY — клетка над ним */
