@@ -382,8 +382,7 @@ export function endStroke() { // одним шагом в историю
   clearInterval(stroke.timer); clearTimeout(stroke.loud);
   const list = [...stroke.over].filter(([k, v]) => v !== (world.get(k) ?? null));
   const bio = stroke.mode === 'biome' ? [...stroke.bio].map(q => ['v:' + q, world.bio.get(q) ?? null, stroke.b.biome === world.bioDef ? null : stroke.b.biome]).filter(c => c[1] !== c[2]) : [];
-  stroke = null; controls.enabled = true; bGhost.visible = false; clearHolo();
-  if (bio.length) apply(bio as any); // мазок биома — одним шагом истории
+  stroke = null; if (bio.length) apply(bio as any); // мазок биома — одним шагом истории controls.enabled = true; bGhost.visible = false; clearHolo();
   if (list.length) { edit(list); used(st.cur); }
 }
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера

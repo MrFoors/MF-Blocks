@@ -10,6 +10,6 @@ onmessage = async (e: MessageEvent) => {
     await ready;
     const w = new World(), x0 = m.cx * CH, z0 = m.cz * CH;
     await loadArea(src, { x0, z0, x1: x0 + CH - 1, z1: z0 + CH - 1, y0: m.y0, abs: true }, cache, w);
-    postMessage({ type: 'chunk', k: m.k, pal: w.pal, data: w.chunkData(ck(m.cx, m.cz)) || null, bio: [...w.bio] }); // и биомы куска
+    postMessage({ type: 'chunk', k: m.k, pal: w.pal, data: w.chunkData(ck(m.cx, m.cz)) || null });
   } catch (err) { postMessage({ type: 'chunk', k: m.k, pal: [''], data: null, error: String(err?.message || err) }); }
 };

@@ -49,8 +49,8 @@ const opaque = (state: string | undefined) => { if (!state) return false; const 
 const dims = (state: string | undefined) => !!state && (/^minecraft:(water|bubble_column)\b/.test(state) || /waterlogged=true|_leaves\b/.test(state)); // небо гасят на 1
 /** свет в клетке (getRawBrightness без смены дня) не меньше need: с неба или от блока; top — до какой высоты есть блоки.
  *  Источник дальше 15 − need клеток не дотянется — смотрим только эту окрестность (свет обходит непрозрачные блоки) */
-export function bright(nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top: number, need = 13, skyOn = true) { // skyOn: false — только свет блоков (LightLayer.BLOCK)
-  const sky = (dx: number, dy: number, dz: number) => { if (!skyOn) return 0; let l = 15; for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a)) return 0; if (dims(a)) l--; } return l; };
+export function bright(nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top: number, need = 13) {
+  const sky = (dx: number, dy: number, dz: number) => { let l = 15; for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a)) return 0; if (dims(a)) l--; } return l; };
   const seen = new Set(['0,0,0']); let front = [[0, 0, 0]];
   for (let d = 0; d <= 15 - need && front.length; d++) {
     const next: number[][] = [];

@@ -24,12 +24,10 @@ export type Rules = {
   fire: boolean,     // огонь горит и перекидывается
   gravity: boolean,  // песок, гравий, бетонный порошок, наковальни падают
   redstone: boolean, // редстоун работает
-  weather?: boolean, // осадки: в холодных биомах копится снег (лёд намерзает и без них)
   grow?: number,     // рост растений: случайных тиков на кусок 16³ за тик (правило игры randomTickSpeed, обычно 3); 0 — не растут
 };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
-import type { BiomeInfo } from '../core/world/biomes.ts';
 export type Action =
   /** загрузить мир целиком (новая постройка, шаблон, открыли проект). Историю — с нуля */
   | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][] }
@@ -50,12 +48,10 @@ export type Action =
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
    *  [состояние, коробки, целый ли] — клиент шлёт форму каждой модели, как только её собрал, раньше действий, которым она нужна */
   | { t: 'assets', blocks?: Record<string, { props: Record<string, string[]>, def: Record<string, string> }>, palette?: string[], dataVersion?: number,
-      variants?: Variant[], shapes?: [state: string, boxes: number[][], full: boolean][], biomes?: [string, BiomeInfo][] }; // biomes — данные биомов игры (температура, цвета)
+      variants?: Variant[], shapes?: [state: string, boxes: number[][], full: boolean][] };
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
 export type Event =
-  /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */
-  | { t: 'error', msg: string }
   /** мир поменялся — правка, отмена, течение, редстоун, огонь. Клиент меняет свою копию и перестраивает задетые куски */
   | { t: 'cells', cells: Cell[] }
   /** данные блоков и сущности поменялись (JSON или null) */

@@ -31,7 +31,6 @@ export function chunkInto(w: World, root: any, a: Area) {
       for (let i = 0; i < 4096; i++) { const n = legacyName(sec.Blocks[i], sec.Data ? sec.Data[i >> 1] >> ((i & 1) * 4) & 15 : 0); if (n) put(i, w.id(n)); }
       continue;
     }
-    biomesInto(w, sec, cx, base, cz, a);
     const pal = sec.block_states?.palette ?? sec.Palette, data = sec.block_states?.data ?? sec.BlockStates;
     if (!pal) continue;
     const ids = pal.map((e: any) => { const s = stateOf(e); return AIR.test(s) ? 0 : w.id(s); });
@@ -49,19 +48,6 @@ export function chunkInto(w: World, root: any, a: Area) {
       }
       put(i, ids[v]);
     }
-  }
-}
-
-/** биомы отрезка 16×16×16 (с 1.18: палитра имён и номера клеток 4×4×4 в long[], по x, потом z, потом y) → биомы мира редактора */
-function biomesInto(w: World, sec: any, cx: number, base: number, cz: number, a: Area) {
-  const pal: string[] | undefined = sec.biomes?.palette; if (!pal?.length) return;
-  const data: bigint[] | undefined = sec.biomes.data, bits = pal.length > 1 ? Math.ceil(Math.log2(pal.length)) : 0, per = bits ? Math.floor(64 / bits) : 1;
-  for (let i = 0; i < 64; i++) {
-    const v = bits && data?.length ? Number(BigInt.asUintN(bits, data[Math.floor(i / per)] >> BigInt((i % per) * bits))) : 0;
-    const x = cx + (i & 3) * 4 + 2, z = cz + (i >> 2 & 3) * 4 + 2, y = base + (i >> 4) * 4 + 2; // середина клетки
-    if (y < a.y0 || x < a.x0 || x > a.x1 || z < a.z0 || z > a.z1) continue;
-    const tx = a.abs ? x : x - a.x0, ty = y - a.y0, tz = a.abs ? z : z - a.z0;
-    w.setBiome((tx >> 2) + ',' + (ty >> 2) + ',' + (tz >> 2), (pal[v] || 'minecraft:plains').replace(/^minecraft:/, ''));
   }
 }
 
