@@ -5,6 +5,7 @@
 // факел 2, повторитель 2·задержка, компаратор 2, лампа гаснет через 4, кнопка отжимается через 20 (каменная) или 30 (деревянная).
 // Сам мир не знает о редстоуне: get/put — клетки мира, full — целая ли у блока форма столкновения (как isCollisionShapeFullBlock).
 import { parse, str } from './blocks.ts';
+import { faceFull, sturdyTop } from './shapes.ts';
 
 type Dir = 'down' | 'up' | 'north' | 'south' | 'west' | 'east';
 const D: Record<Dir, number[]> = { down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] };
@@ -180,4 +181,41 @@ export class Redstone {
   /** что поменялось с прошлого раза (перерисовать, сохранить) */
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   clear() { this.sched.clear(); this.out.clear(); this.toggles.length = 0; }
+}
+
+// ─── СОЕДИНЕНИЕ ПРОВОДА (RedstoneWireBlock: getConnectionState, getConnectingSide, updateShape) ─────────
+// источники сигнала (isSignalSource): к ним провод тянется с любой стороны; повторитель — только вдоль своей оси, наблюдатель — только сзади
+const SOURCE = /^(redstone_wire|redstone_torch|redstone_wall_torch|lever|[a-z_]+_button|[a-z_]+_pressure_plate|redstone_block|comparator|repeater|observer|target|daylight_detector|tripwire_hook|trapped_chest|detector_rail|lightning_rod|(waxed_)?((exposed|weathered|oxidized)_)?lightning_rod|lectern|sculk_sensor|calibrated_sculk_sensor)$/;
+/** провод тянется к блоку s (направление — от провода к нему; null — сверху или снизу: тогда только к проводу) */
+function wireTo(s: string | undefined, dir: Dir | null) {
+  if (!s) return false; const { name: n, props: p } = parse(s);
+  if (n === 'redstone_wire') return true;
+  if (!dir || !SOURCE.test(n)) return false;
+  if (n === 'repeater') return p.facing === dir || p.facing === OPP[dir];
+  if (n === 'observer') return p.facing === dir;
+  return true;
+}
+const conductorOf = (s: string | undefined, full: (s: string) => boolean) => { if (!s) return false; const n = parse(s).name; if (NEVER.test(n)) return false; return ALWAYS.test(n) || full(s); };
+/** провод в клетке: стороны north/east/south/west — none / side / up. get(dx,dy,dz) — соседи; placed — провод только что поставили */
+export function wireState(state: string, get: (dx: number, dy: number, dz: number) => string | undefined, full: (s: string) => boolean, placed: boolean) {
+  const { name, props } = parse(state); if (name !== 'redstone_wire') return state;
+  const canUp = !conductorOf(get(0, 1, 0), full);
+  const side = (d: Dir): string => {
+    const [a, , c] = D[d], rel = get(a, 0, c);
+    if (canUp) { // провод на соседнем блоке выше: по стене вверх
+      const placeable = !!rel && (/_trapdoor$/.test(parse(rel).name) || sturdyTop(rel) || parse(rel).name === 'hopper');
+      if (placeable && wireTo(get(a, 1, c), null)) return faceFull(rel, OPP[d]) ? 'up' : 'side';
+    }
+    return !wireTo(rel, d) && (conductorOf(rel, full) || !wireTo(get(a, -1, c), null)) ? 'none' : 'side';
+  };
+  const old = HORIZ.map(d => props[d] && props[d] !== 'none'), dot = (v: boolean[]) => !v.some(Boolean), cross = (v: boolean[]) => v.every(Boolean);
+  const now: Record<string, string> = {}; for (const d of HORIZ) now[d] = side(d);
+  const con = HORIZ.map(d => now[d] !== 'none');
+  if (!placed && dot(old) && dot(con)) return str(name, { ...props, ...now }); // точка остаётся точкой
+  if (!placed && !cross(old) && con.every((v, i) => v === old[i])) return str(name, { ...props, ...now }); // связи те же — только вверх/вбок
+  // getConnectionState: одна связь (или ни одной) — линия через клетку: нет north/south — east и west «вбок», и наоборот
+  const ns = !(now.north !== 'none') && !(now.south !== 'none'), ew = !(now.east !== 'none') && !(now.west !== 'none');
+  if (ns) { if (now.west === 'none') now.west = 'side'; if (now.east === 'none') now.east = 'side'; }
+  if (ew) { if (now.north === 'none') now.north = 'side'; if (now.south === 'none') now.south = 'side'; }
+  return str(name, { ...props, ...now });
 }
