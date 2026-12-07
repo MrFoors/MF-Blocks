@@ -60,6 +60,7 @@ export class Core {
       case 'chunk': this.world.putChunk(a.pal, a.data); break;
       case 'drop': this.world.dropChunk(a.k); break;
       case 'flowDump': this.send({ t: 'flow', dump: this.fluids.busy ? this.fluids.dump() : [] }); return;
+      case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
   }
