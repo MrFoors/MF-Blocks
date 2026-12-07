@@ -107,13 +107,18 @@ export const fpsEl = $('fps'); export let fpsN = 0, fpsT = performance.now(); le
 let active = performance.now(), idleSec = false, idleLast = 0;
 export const wake = () => { active = performance.now(); };
 for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(e, wake, { capture: true, passive: true });
+// палец (кнопка мыши) зажат — игрок действует, даже если не двигает: кисть рисует на месте, «держать — ломать подряд». Не засыпаем
+const held = new Set<number>();
+addEventListener('pointerdown', e => held.add(e.pointerId), { capture: true, passive: true });
+for (const e of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(e, (ev: Event) => held.delete((ev as PointerEvent).pointerId), { capture: true, passive: true });
+addEventListener('blur', () => held.clear());
 // Ctrl + колёсико браузер понимает как «масштаб страницы» — на ПК бежишь (Ctrl) и листаешь предметы, а экран то больше, то меньше. Запрещаем
 // (само колёсико работает как обычно: предметы, приближение камеры; щипок на тачпаде тоже приходит так — тоже без масштаба страницы)
 addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { capture: true, passive: false });
 controls.addEventListener('change', wake);
 renderer.setAnimationLoop(() => { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now();
-  if (bench.on) active = now;
+  if (bench.on || held.size) active = now;
   if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
   fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
   if (now - fpsT >= 1000) { // кадров за последнюю секунду
