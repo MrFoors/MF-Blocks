@@ -8,7 +8,7 @@ import { needsFloor, needsSupport, settle as settleSupport } from '../core/world
 import { sturdyTop } from '../core/world/shapes.ts';
 import { settle as settleFall, free, type Move } from '../core/world/gravity.ts';
 import { Fluids } from '../core/world/fluid.ts';
-import { Redstone } from '../core/world/redstone.ts';
+import { Redstone, wireState } from '../core/world/redstone.ts';
 import { keepsData } from '../core/world/bes.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import type { Action, Cell, Change, Event, Rules } from './protocol.ts';
@@ -119,6 +119,8 @@ export class Core {
     const w = this.world, over = new Map<string, string | null>(list), get = (k: string) => over.has(k) ? over.get(k) || undefined : w.get(k);
     const touched = new Set<string>();
     for (const [k] of list) { touched.add(k); const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
+    // провод по диагонали выше и ниже (поднимается по блоку) и под правкой (сверху появился блок — провод не идёт вверх) — тоже пересчитать
+    for (const [k] of list) { const p = P(k); for (const [a, b, c] of [[0, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1]]) { const q = K(p[0] + a, p[1] + b, p[2] + c); if (get(q)?.startsWith('minecraft:redstone_wire')) touched.add(q); } }
     if (!raw) for (const k of touched) {
       const s = get(k); if (!s) continue;
       const p = P(k), nb: Record<string, string | undefined> = {};
@@ -130,6 +132,7 @@ export class Core {
         if (pt !== 'single') { const d = SIDES[({ left: { north: 'east', east: 'south', south: 'west', west: 'north' }, right: { north: 'west', east: 'north', south: 'east', west: 'south' } } as any)[pt][B.parse(c).props.facing]];
           const pk = K(p[0] + d[0], p[1], p[2] + d[1]), ps = get(pk); if (ps) { const want = B.str(B.parse(ps).name, { ...B.parse(ps).props, type: pt === 'left' ? 'right' : 'left' }); if (want !== ps) { over.set(pk, want); touched.add(pk); } } }
       }
+      if (c.startsWith('minecraft:redstone_wire')) { const was = w.get(k); c = wireState(c, (a, b, d) => get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, !was?.startsWith('minecraft:redstone_wire')); } // провод: линии к соседям (как в игре)
       if (c !== s) over.set(k, c);
     }
     const ch: Change[] = [];

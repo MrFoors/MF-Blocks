@@ -69,7 +69,7 @@ export function place(name, c) {
   if (V.facing) {
     if (V.facing.includes('up')) p.facing = /piston|dispenser|dropper|crafter|barrel|command_block/.test(name) ? OPP[look3] : /observer/.test(name) ? look3 : n;
     else if (/wall|ladder|tripwire_hook|trapdoor/.test(name)) p.facing = side ? n : OPP[look]; // люк на стене — от стены, открывается к ней
-    else if (/stairs|door|fence_gate|_bed$|repeater|comparator/.test(name)) p.facing = look;
+    else if (/stairs|door|fence_gate|_bed$/.test(name)) p.facing = look; // повторитель и компаратор — как печь (DiodeBlock): развёрнуто, сигнал выходит туда, куда смотрит игрок
     else p.facing = OPP[look];
   }
   if (V.axis) p.axis = side ? (n === 'east' || n === 'west' ? 'x' : 'z') : 'y';
