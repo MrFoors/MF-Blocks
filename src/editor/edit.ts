@@ -88,6 +88,7 @@ export const dropCore = (k: number) => send({ t: 'drop', k });
 
 // ─── ПРАВКА И ОТМЕНА (считает ядро) ──────────────────────────────────────
 export function apply(ch: Change[]) { if (ch.length) send({ t: 'apply', changes: ch }); }
+export const boneMeal = (k: string) => send({ t: 'bonemeal', k }); // костная мука — рост считает ядро
 export function undo() { land(); send({ t: 'undo' }); }
 export function redo() { land(); send({ t: 'redo' }); }
 // сущность: было → стало (null — нет) одним шагом истории
