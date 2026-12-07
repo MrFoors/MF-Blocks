@@ -1,0 +1,122 @@
+// Рост растений — как в Minecraft Java 26.3 (случайные тики: ServerLevel.tickChunk, randomTickSpeed; CropBlock, BeetrootBlock,
+// TorchflowerCropBlock, StemBlock, FarmlandBlock, SugarCaneBlock, CactusBlock, NetherWartBlock, SweetBerryBushBlock, CocoaBlock,
+// GrowingPlantHeadBlock: ламинария, плачущие и вьющиеся лианы, пещерные лианы).
+// Случайный тик: каждый тик в каждом куске 16×16×16 выбирается speed случайных клеток (по умолчанию 3) — значит, у каждого блока
+// шанс speed/4096 за тик. Здесь храним только блоки, которым тики нужны, и бросаем жребий для каждого — шансы те же.
+// Свет (растениям нужен ≥ 9) — как в support.ts: небо или источник рядом; погоды нет — дождь пашню не мочит.
+// Пока нет: саженцы → деревья, бамбук, трава и мицелий по земле, грибы, лозы, хорус, кувшинка (pitcher) — в TODO.
+import { parse, str } from './blocks.ts';
+import { bright } from './support.ts';
+
+const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P = (k: string) => k.split(',').map(Number);
+type Get = (x: number, y: number, z: number) => string | undefined;
+const CROPS: Record<string, number> = { wheat: 7, carrots: 7, potatoes: 7, beetroots: 3, torchflower_crop: 1 }; // CropBlock: последний возраст
+const HEADS: Record<string, [number, number]> = { kelp: [1, .14], twisting_vines: [1, .1], weeping_vines: [-1, .1], cave_vines: [-1, .1] }; // куда растёт, шанс
+const SAND = /^(sand|red_sand|suspicious_sand|suspicious_red_sand)$/;
+const SUBSTRATE = /^(dirt|coarse_dirt|rooted_dirt|mud|muddy_mangrove_roots|moss_block|pale_moss_block|grass_block|podzol|mycelium)$/; // substrate_overworld
+const MAINTAINS = /^(wheat|carrots|potatoes|beetroots|torchflower_crop|torchflower|pitcher_crop|pumpkin_stem|melon_stem|attached_pumpkin_stem|attached_melon_stem|moving_piston|[a-z_]+_fence_gate)$/;
+/** вода в клетке (FluidState воды): вода, затопленный блок, водоросли, пузыри */
+export const wet = (s: string | undefined) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || s.includes('waterlogged=true'));
+
+/** нужен ли блоку случайный тик (isRandomlyTicking) */
+export function ticks(s: string | undefined) {
+  if (!s) return false; const { name: n, props: p } = parse(s), age = +p.age || 0;
+  if (n in CROPS) return age < CROPS[n];
+  if (n in HEADS) return age < 25;
+  if (n === 'nether_wart' || n === 'sweet_berry_bush') return age < 3;
+  if (n === 'cocoa') return age < 2;
+  return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
+}
+
+export class Growth {
+  speed = 3; // правило игры randomTickSpeed; 0 — растения не растут
+  private list = new Set<string>(); private changed = new Set<string>();
+  private get: Get; private put: (x: number, y: number, z: number, s: string | null) => void; private rnd: () => number; private top: () => number;
+  constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd: () => number, top: () => number) { this.get = get; this.put = put; this.rnd = rnd; this.top = top; }
+  get busy() { return this.speed > 0 && this.list.size > 0; }
+  /** клетки поменялись: тем, кому нужны тики, — в список */
+  touch(keys: Iterable<string>) { for (const k of keys) if (ticks(this.get(...P(k) as [number, number, number]))) this.list.add(k); }
+  clear() { this.list.clear(); this.changed.clear(); }
+  take() { const c = [...this.changed]; this.changed.clear(); return c; }
+  private set(x: number, y: number, z: number, s: string | null) { const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); if (ticks(s || undefined)) this.list.add(k); }
+  private int(n: number) { return Math.floor(this.rnd() * n); }
+  /** один тик игры */
+  step() {
+    const ch = this.speed / 4096, whole = Math.floor(ch), part = ch - whole;
+    for (const k of [...this.list]) {
+      const [x, y, z] = P(k), s = this.get(x, y, z);
+      if (!ticks(s)) { this.list.delete(k); continue; }
+      for (let n = whole + (this.rnd() < part ? 1 : 0); n > 0; n--) { const c = this.get(x, y, z); if (!ticks(c)) break; this.randomTick(x, y, z, c!); }
+    }
+  }
+  private light(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y, this.top(), need); }
+  /** CropBlock.getGrowthSpeed: пашня под ним (мокрая — втрое), такие же посевы рядом — вдвое медленнее (сажайте рядами) */
+  private speedOf(x: number, y: number, z: number, n: string) {
+    let sp = 1;
+    for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
+      const b = this.get(x + a, y - 1, z + c); let v = 0;
+      if (b && parse(b).name === 'farmland') v = (+parse(b).props.moisture || 0) > 0 ? 3 : 1;
+      if (a || c) v /= 4; sp += v;
+    }
+    const is = (a: number, c: number) => { const s = this.get(x + a, y, z + c); return !!s && parse(s).name === n; };
+    if ((is(-1, 0) || is(1, 0)) && (is(0, -1) || is(0, 1))) sp /= 2;
+    else if (is(-1, -1) || is(1, -1) || is(1, 1) || is(-1, 1)) sp /= 2;
+    return sp;
+  }
+  private randomTick(x: number, y: number, z: number, s: string) {
+    const { name: n, props: p } = parse(s), age = +p.age || 0;
+    if (n in CROPS) {
+      if ((n === 'beetroots' || n === 'torchflower_crop') && this.int(3) === 0) return; // свёкла и факельник растут медленнее
+      if (!this.light(x, y, z, 9)) return;
+      if (this.int(Math.floor(25 / this.speedOf(x, y, z, n)) + 1) === 0)
+        this.set(x, y, z, n === 'torchflower_crop' && age + 1 === 2 ? 'minecraft:torchflower' : str(n, { ...p, age: String(age + 1) }));
+      return;
+    }
+    if (n === 'pumpkin_stem' || n === 'melon_stem') {
+      if (!this.light(x, y, z, 9) || this.int(Math.floor(25 / this.speedOf(x, y, z, n)) + 1) !== 0) return;
+      if (age < 7) { this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
+      const d = [['north', 0, -1], ['east', 1, 0], ['south', 0, 1], ['west', -1, 0]][this.int(4)] as [string, number, number];
+      const below = this.get(x + d[1], y - 1, z + d[2]), bn = below ? parse(below).name : '';
+      if (!this.get(x + d[1], y, z + d[2]) && (SUBSTRATE.test(bn) || bn === 'farmland')) { // supports_stem_fruit
+        const fruit = n === 'pumpkin_stem' ? 'pumpkin' : 'melon';
+        this.set(x + d[1], y, z + d[2], 'minecraft:' + fruit); this.set(x, y, z, `minecraft:attached_${fruit}_stem[facing=${d[0]}]`);
+      }
+      return;
+    }
+    if (n === 'farmland') { // FarmlandBlock: вода в 4 клетках (на этом уровне и выше на 1) — мокрая; нет — сохнет, пустая сухая — в землю
+      let near = false;
+      for (let a = -4; a <= 4 && !near; a++) for (let b = 0; b <= 1 && !near; b++) for (let c = -4; c <= 4 && !near; c++) near = wet(this.get(x + a, y + b, z + c));
+      const m = +p.moisture || 0;
+      if (near) { if (m < 7) this.set(x, y, z, str(n, { ...p, moisture: '7' })); }
+      else if (m > 0) this.set(x, y, z, str(n, { ...p, moisture: String(m - 1) }));
+      else { const up = this.get(x, y + 1, z); if (!up || !MAINTAINS.test(parse(up).name)) this.set(x, y, z, 'minecraft:dirt'); }
+      return;
+    }
+    if (n === 'sugar_cane' || n === 'cactus') { // растут в пустоту над собой до 3 блоков; возраст 15 — новый блок сверху
+      if (this.get(x, y + 1, z)) return;
+      let h = 1; while (h < 3 && parse(this.get(x, y - h, z) || 'air').name === n) h++;
+      if (n === 'cactus' && h >= 3 && age === 15) return;
+      if (n === 'cactus' && age === 8 && this.cactusOk(x, y + 1, z)) { // CactusBlock: в возрасте 8 может зацвести
+        if (this.rnd() <= (h >= 3 ? .25 : .1)) this.set(x, y + 1, z, 'minecraft:cactus_flower');
+      } else if (age === 15 && h < 3) { this.set(x, y + 1, z, `minecraft:${n}[age=0]`); this.set(x, y, z, str(n, { ...p, age: '0' })); return; }
+      if (age < 15) this.set(x, y, z, str(n, { ...p, age: String(age + 1) }));
+      return;
+    }
+    if (n === 'nether_wart') { if (this.int(10) === 0) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
+    if (n === 'sweet_berry_bush') { if (this.int(5) === 0 && this.light(x, y + 1, z, 9)) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
+    if (n === 'cocoa') { if (this.int(5) === 0) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
+    if (n in HEADS) { // голова растёт на клетку дальше (возраст +1), старая голова становится стеблем
+      const [dy, chance] = HEADS[n]; if (this.rnd() >= chance) return;
+      const to = this.get(x, y + dy, z);
+      if (n === 'kelp' ? !to || parse(to).name !== 'water' : !!to) return;
+      const head: Record<string, string> = { ...p, age: String(age + 1) }; if (n === 'cave_vines') head.berries = String(this.rnd() < .11);
+      this.set(x, y + dy, z, str(n, head));
+      this.set(x, y, z, n === 'cave_vines' ? str('cave_vines_plant', { berries: p.berries || 'false' }) : 'minecraft:' + n + '_plant');
+    }
+  }
+  /** CactusBlock.canSurvive: рядом по сторонам ничего твёрдого и лавы, снизу кактус или песок, сверху не жидкость */
+  private cactusOk(x: number, y: number, z: number) {
+    for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const s = this.get(x + a, y, z + c); if (s && !/^minecraft:(air|water)\b/.test(s)) return false; }
+    const b = parse(this.get(x, y - 1, z) || 'minecraft:air').name; return b === 'cactus' || SAND.test(b);
+  }
+}

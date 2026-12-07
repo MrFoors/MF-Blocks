@@ -19,8 +19,8 @@ export const MAXR = Math.min(devicePixelRatio, 3), PRMIN = Math.min(MAXR, 1.5); 
 export const bench = { on: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
-export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, fire: boolean, gui: number, mode: string }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
-export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, gui: 0, mode: 'creative', ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
+export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, fire: boolean, grow: number, gui: number, mode: string }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
+export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, grow: 3, gui: 0, mode: 'creative', ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 // сглаженная тень в three.js r160 (PCF) читает карту теней 17 раз на каждую точку экрана — на телефоне это половина кадра
 // (замер: лес на Mali-G57 — 29 FPS с тенями, 55 без). Как в играх: 4 соседних текселя с плавным смешиванием (билинейно) —

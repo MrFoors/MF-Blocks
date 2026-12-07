@@ -1,0 +1,60 @@
+// Проверка: npm test — рост растений как в игре (26.3: случайные тики, CropBlock, FarmlandBlock, SugarCaneBlock, StemBlock…).
+import assert from 'node:assert/strict';
+import { Core } from '../src/server/core.ts';
+import { World } from '../src/core/world/world.ts';
+import { collisionOf } from '../src/core/world/collision.ts';
+
+let seed = 12345; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+const full = (s: string) => !/redstone_wire|torch|lever|piston_head|water|wheat|sugar_cane|stem|farmland/.test(s);
+const mk = (grow: number) => {
+  const c = new Core({ boxes: s => collisionOf(s) ?? null, full, variants: () => new Map(), random: rnd }, () => {});
+  c.handle({ t: 'load', world: new World().dump() });
+  c.handle({ t: 'rules', rules: { flow: false, fire: false, gravity: true, redstone: true, grow } });
+  const fl: [string, string][] = []; for (let x = -8; x <= 8; x++) for (let z = -8; z <= 8; z++) fl.push([`${x},0,${z}`, 'minecraft:stone']);
+  c.handle({ t: 'edit', cells: fl }); c.stop(); return c;
+};
+const at = (c: Core, k: string) => c.world.get(k)?.replace('minecraft:', '');
+const set = (c: Core, cells: [string, string | null][]) => { c.handle({ t: 'edit', cells }); c.stop(); };
+
+const box: [string, string][] = []; for (let a = -1; a <= 1; a++) for (let b = 0; b <= 2; b++) for (let d = -1; d <= 1; d++) if (a || d || b === 2) box.push([`${5 + a},${1 + b},${5 + d}`, 'minecraft:stone']); // закрытая коробка: света нет
+// пшеница на мокрой пашне у воды вырастает; под крышей без света — нет; пашня без воды и посевов сохнет в землю
+{
+  const c = mk(300);
+  set(c, [['0,1,0', 'minecraft:farmland[moisture=0]'], ['1,1,0', 'minecraft:water[level=0]'], ['0,2,0', 'minecraft:wheat[age=0]'],
+    ['5,1,5', 'minecraft:farmland[moisture=7]'], ['5,2,5', 'minecraft:wheat[age=0]'], ...box,
+    ['-5,1,-5', 'minecraft:farmland[moisture=7]']]);
+  c.tickGrow(3000);
+  assert.equal(at(c, '0,1,0'), 'farmland[moisture=7]', 'пашня у воды намокла');
+  assert.equal(at(c, '0,2,0'), 'wheat[age=7]', 'пшеница выросла');
+  assert.equal(at(c, '5,2,5'), 'wheat[age=0]', 'в закрытой коробке без света не растёт');
+  assert.equal(at(c, '-5,1,-5'), 'dirt', 'сухая пустая пашня — земля');
+}
+// выключено — не растёт
+{
+  const c = mk(0);
+  set(c, [['0,1,0', 'minecraft:farmland[moisture=7]'], ['1,1,0', 'minecraft:water[level=0]'], ['0,2,0', 'minecraft:wheat[age=0]']]);
+  c.tickGrow(3000); assert.equal(at(c, '0,2,0'), 'wheat[age=0]');
+}
+// тростник растёт до 3 блоков; стебель тыквы даёт тыкву рядом и цепляется к ней
+{
+  const c = mk(300);
+  set(c, [['0,0,0', 'minecraft:sand'], ['1,0,0', 'minecraft:water[level=0]'], ['0,1,0', 'minecraft:sugar_cane[age=0]'],
+    ['4,1,4', 'minecraft:farmland[moisture=7]'], ['4,2,4', 'minecraft:pumpkin_stem[age=0]'], ['3,1,4', 'minecraft:dirt'], ['5,1,4', 'minecraft:dirt'], ['4,1,3', 'minecraft:dirt'], ['4,1,5', 'minecraft:dirt'], ['3,0,3', 'minecraft:water[level=0]']]);
+  c.tickGrow(8000);
+  assert.equal(at(c, '0,2,0')?.replace(/\[.*/, ''), 'sugar_cane'); assert.equal(at(c, '0,3,0')?.replace(/\[.*/, ''), 'sugar_cane'); assert.equal(at(c, '0,4,0'), undefined, 'не выше 3');
+  assert.match(at(c, '4,2,4')!, /^attached_pumpkin_stem\[facing=/, 'стебель прицепился');
+  assert.equal([at(c, '3,2,4'), at(c, '5,2,4'), at(c, '4,2,3'), at(c, '4,2,5')].filter(s => s === 'pumpkin').length, 1, 'одна тыква');
+}
+// тростниковая ферма целиком: тростник растёт сам, наблюдатель видит третий блок, поршень срезает
+{
+  const c = mk(300);
+  set(c, [['0,0,0', 'minecraft:sand'], ['1,0,0', 'minecraft:water[level=0]'], ['0,1,0', 'minecraft:sugar_cane[age=0]'],
+    ['0,2,-1', 'minecraft:piston[extended=false,facing=south]'], ['0,3,-1', 'minecraft:observer[facing=south,powered=false]'],
+    ['0,2,-2', 'minecraft:stone'], ['0,3,-2', 'minecraft:redstone_wire[east=none,north=none,power=0,south=none,west=none]']]);
+  let cuts = 0, was = false;
+  for (let t = 0; t < 20000; t++) { c.tickGrow(1); c.tickRedstone(1); const ext = at(c, '0,2,-1')!.includes('extended=true'); if (ext && !was) cuts++; was = ext; }
+  c.stop();
+  assert.ok(cuts >= 2, 'ферма срезала тростник несколько раз: ' + cuts);
+  assert.equal(at(c, '0,1,0')?.replace(/\[.*/, ''), 'sugar_cane', 'нижний остаётся');
+}
+console.log('grow ok');
