@@ -29,6 +29,7 @@ export function ticks(s: string | undefined) {
   if (n === 'nether_wart' || n === 'sweet_berry_bush') return age < 3;
   if (n === 'cocoa') return age < 2;
   if (n === 'bamboo') return p.stage !== '1';
+  if (n === 'mangrove_propagule' && p.hanging === 'true') return age < 4; // висящий росток только взрослеет
   if (n === 'bamboo_sapling' || SAPLINGS.test(n)) return true;
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
@@ -107,8 +108,9 @@ export class Growth {
       if (age < 15) this.set(x, y, z, str(n, { ...p, age: String(age + 1) }));
       return;
     }
-    if (SAPLINGS.test(n)) { // SaplingBlock.randomTick → advanceTree
-      if (!this.light(x, y + 1, z, 9) || this.int(7) !== 0) return;
+    if (n === 'mangrove_propagule' && p.hanging === 'true') { if (age < 4) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; } // MangrovePropaguleBlock
+    if (SAPLINGS.test(n)) { // SaplingBlock.randomTick → advanceTree (росток мангра — без проверки света)
+      if (n !== 'mangrove_propagule' && !this.light(x, y + 1, z, 9) || this.int(7) !== 0) return;
       if (p.stage !== '1') { this.set(x, y, z, str(n, { ...p, stage: '1' })); return; }
       const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256);
       if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); }
@@ -167,6 +169,7 @@ export class Growth {
       const na = Math.min(CROPS[n] + (n === 'torchflower_crop' ? 1 : 0), age + (n === 'torchflower_crop' ? 1 : n === 'beetroots' ? Math.floor(bonus() / 3) : bonus()));
       this.set(x, y, z, n === 'torchflower_crop' && na === 2 ? 'minecraft:torchflower' : str(n, { ...p, age: String(na) })); return true; }
     if (n === 'pumpkin_stem' || n === 'melon_stem') { if (age === 7) return false; const na = Math.min(7, age + bonus()); this.set(x, y, z, str(n, { ...p, age: String(na) })); if (na === 7) this.randomTick(x, y, z, this.get(x, y, z)!); return true; }
+    if (n === 'mangrove_propagule' && p.hanging === 'true') { if (age >= 4) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
     if (SAPLINGS.test(n)) { if (this.rnd() < .45) { // SaplingBlock.advanceTree
         if (p.stage !== '1') this.set(x, y, z, str(n, { ...p, stage: '1' }));
         else { const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256); if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); } } }

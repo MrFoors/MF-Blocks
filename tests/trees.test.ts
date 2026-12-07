@@ -33,4 +33,11 @@ for (const [sp, log] of [['dark_oak', 'dark_oak_log'], ['pale_oak', 'pale_oak_lo
 // азалия (костной мукой) — дерево из дуба с листвой азалии, под ним корнистая земля
 { const w = ground(); w.set('0,1,0', 'minecraft:azalea'); const r = growTree((x, y, z) => w.get(`${x},${y},${z}`), rnd, 0, 1, 0)!;
   assert.equal(r.get('0,0,0'), 'minecraft:rooted_dirt'); assert.ok([...r.values()].some(v => /azalea_leaves/.test(v))); }
+// мангровое из ростка: ствол поднят на корнях, корни мангра, иногда висящие ростки на листве
+{ let grown = 0, props = 0;
+  for (let i = 0; i < 30; i++) { const w = ground(); w.set('0,1,0', 'minecraft:mangrove_propagule[age=0,hanging=false,stage=1,waterlogged=false]');
+    const r = growTree((x, y, z) => w.get(`${x},${y},${z}`), rnd, 0, 1, 0); if (!r) continue; grown++;
+    const v = [...r.values()]; assert.ok(v.some(s => s.startsWith('minecraft:mangrove_roots')), 'корни'); assert.ok(v.filter(s => s.startsWith('minecraft:mangrove_log')).length >= 3, 'ствол');
+    assert.ok(v.some(s => s.startsWith('minecraft:mangrove_leaves')), 'листва'); if (v.some(s => s.includes('hanging=true'))) props++; }
+  assert.ok(grown >= 15, 'мангровое растёт: ' + grown); assert.ok(props >= 1, 'висящие ростки'); }
 console.log('trees ok');

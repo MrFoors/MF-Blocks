@@ -3,7 +3,8 @@
 // TwoLayersFeatureSize; BeehiveDecorator, ShelfMushroomDecorator). Правила и числа — из кода игры, код написан заново.
 // Большие из 4 саженцев 2×2: DarkOakTrunkPlacer + DarkOakFoliagePlacer (тёмный и бледный дуб), GiantTrunkPlacer + MegaPineFoliagePlacer
 // (большая ель и сосна, подзол вокруг — AlterGroundDecorator), MegaJungleTrunkPlacer + MegaJungleFoliagePlacer (лианы — Trunk/LeaveVineDecorator);
-// азалия (костной мукой): BendingTrunkPlacer + RandomSpreadFoliagePlacer, под ней корнистая земля. Пока нет: мангровое (корни).
+// азалия (костной мукой): BendingTrunkPlacer + RandomSpreadFoliagePlacer, под ней корнистая земля. Мангровое: UpwardsBranchingTrunkPlacer, MangroveRootPlacer (корни до грязи, мох сверху), RandomSpreadFoliagePlacer,
+// Leave­Vine и AttachedToLeaves (свисающие ростки), улей 1 %; росток мангра растёт без света, висящий — только взрослеет.
 import { parse, str } from './blocks.ts';
 
 type V = [number, number, number];
@@ -21,7 +22,7 @@ type Tree = {
   log: string, leaves: () => string, trunk: [number, number, number], size: [number, number, number, number?], // TwoLayersFeatureSize(limit, lower, upper, minClipped)
   place: (t: Grow, h: number, o: V) => Attach[], foliageH: (t: Grow, h: number) => number, radius: (t: Grow, trunkH: number) => number,
   offset: (t: Grow) => number, foliage: (t: Grow, a: Attach, fh: number, r: number, off: number) => void, ignoreVines?: boolean, deco?: ((t: Grow) => void)[],
-  sizeAt?: (h: number, yo: number) => number, soil?: string, // ThreeLayersFeatureSize; что под стволом (азалия — корнистая земля)
+  sizeAt?: (h: number, yo: number) => number, soil?: string, through?: RegExp, roots?: [number, number], // ствол проходит сквозь (UpwardsBranching); корни: подъём ствола // ThreeLayersFeatureSize; что под стволом (азалия — корнистая земля)
 };
 
 /** одно выращивание дерева: что ставим (стволы, листва, украшения) — сначала в память, потом в мир */
@@ -35,9 +36,10 @@ class Grow {
   put(p: V, s: string) { this.set.set(p.join(','), s); }
   valid(p: V) { const s = this.at(p); return !s || REPL.test(nameOf(s)); } // TreeFeature.validTreePos
   airOrLeaves(p: V) { const s = this.at(p); return !s || /_leaves$/.test(nameOf(s)); }
-  free(p: V) { return this.valid(p) || LOGS.test(nameOf(this.at(p))); } // TrunkPlacer.isFree
+  free(p: V) { return this.trunkOk(p) || LOGS.test(nameOf(this.at(p))); } // TrunkPlacer.isFree
   below(p: V) { const s = this.at(p); if (this.tree.soil) this.put(p, this.tree.soil); else if (!SOILKEEP.test(nameOf(s))) this.put(p, 'minecraft:dirt'); } // SOIL_BENEATH_TREE: не земля — станет землёй
-  log(p: V, axis = 'y') { if (!this.valid(p)) return false; this.put(p, str(this.tree.log, { axis })); this.logs.push(p); return true; }
+  trunkOk(p: V) { return this.valid(p) || !!this.tree.through && this.tree.through.test(nameOf(this.at(p))); }
+  log(p: V, axis = 'y') { if (!this.trunkOk(p)) return false; this.put(p, str(this.tree.log, { axis })); this.logs.push(p); return true; }
   leaf(p: V) { // FoliagePlacer.tryPlaceLeaf
     const s = this.at(p); if (s && parse(s).props.persistent === 'true' || !this.valid(p)) return false;
     const n = this.tree.leaves(), w = /^minecraft:water\[level=0\]/.test(s || '') ? 'true' : 'false';
@@ -282,8 +284,65 @@ function bending(t: Grow, h: number, o: V): Attach[] {
   for (let i = 0; i <= len; i++) { if (t.valid(p)) t.log([...p] as V); out.push({ pos: [...p] as V, radiusOff: 0, heightOff: 0, double: false }); p[0] += dir[1]; p[2] += dir[2]; }
   return out;
 }
-function spreadLeaves(t: Grow, a: Attach, fh: number, r: number) {
-  for (let i = 0; i < 50; i++) t.leaf([a.pos[0] + t.int(r) - t.int(r), a.pos[1] + t.int(fh) - t.int(fh), a.pos[2] + t.int(r) - t.int(r)]);
+const spreadLeaves70 = (t: Grow, a: Attach, fh: number, r: number) => spread(t, a, fh, r, 70);
+const spreadLeaves = (t: Grow, a: Attach, fh: number, r: number) => spread(t, a, fh, r, 50); // RandomSpreadFoliagePlacer: попыток 50 (азалия), 70 (мангровое)
+function spread(t: Grow, a: Attach, fh: number, r: number, n: number) {
+  for (let i = 0; i < n; i++) t.leaf([a.pos[0] + t.int(r) - t.int(r), a.pos[1] + t.int(fh) - t.int(fh), a.pos[2] + t.int(r) - t.int(r)]);
+}
+// ─── мангровое (UpwardsBranchingTrunkPlacer + MangroveRootPlacer) ──────────
+const upwards = (steps: [number, number]) => (t: Grow, h: number, o: V): Attach[] => {
+  const out: Attach[] = [];
+  for (let hp = 0; hp < h; hp++) {
+    const cy = o[1] + hp;
+    if (t.log([o[0], cy, o[2]]) && hp < h - 1 && t.rnd() < .5) {
+      const dir = H4[t.int(4)], len = t.uni(0, 1), bpos = Math.max(0, len - t.uni(0, 1) - 1); let bs = t.uni(steps[0], steps[1]);
+      let along = cy + bpos, lx = o[0], lz = o[2];
+      for (let i = bpos; i < h && bs > 0; i++, bs--) if (i >= 1) {
+        const py = cy + i; lx += dir[1]; lz += dir[2]; along = py;
+        if (t.log([lx, py, lz])) along = py + 1;
+        out.push({ pos: [lx, py, lz], radiusOff: 0, heightOff: 0, double: false });
+      }
+      if (along - cy > 1) { out.push({ pos: [lx, along, lz], radiusOff: 0, heightOff: 0, double: false }); out.push({ pos: [lx, along - 2, lz], radiusOff: 0, heightOff: 0, double: false }); }
+    }
+    if (hp === h - 1) out.push({ pos: [o[0], cy + 1, o[2]], radiusOff: 0, heightOff: 0, double: false });
+  }
+  return out;
+};
+const ROOT_THRU = /^(mud|muddy_mangrove_roots|mangrove_roots|moss_carpet|vine|mangrove_propagule|snow)$/;
+/** MangroveRootPlacer: от саженца до низа ствола — корни; в 4 стороны отростки вниз и в сторону (до 15, шире 8 — только вниз); в грязи — грязные корни */
+function mangroveRoots(t: Grow, o: V, trunk: V) {
+  const can = (p: V) => t.valid(p) || ROOT_THRU.test(nameOf(t.at(p)));
+  for (let y = o[1]; y < trunk[1]; y++) if (!can([o[0], y, o[2]])) return false;
+  const all: V[] = [[trunk[0], trunk[1] - 1, trunk[2]]];
+  const sim = (p: V, d: [string, number, number], acc: V[], layer: number): boolean => {
+    if (layer === 15 || acc.length > 15) return false;
+    const below: V = [p[0], p[1] - 1, p[2]], next: V = [p[0] + d[1], p[1], p[2] + d[2]], w = Math.abs(p[0] - trunk[0]) + Math.abs(p[1] - trunk[1]) + Math.abs(p[2] - trunk[2]);
+    const opts: V[] = w > 5 && w <= 8 ? (t.rnd() < .2 ? [below, [next[0], next[1] - 1, next[2]]] : [below]) : w > 8 ? [below] : t.rnd() < .2 ? [below] : t.rnd() < .5 ? [next] : [below];
+    for (const q of opts) if (can(q)) { acc.push(q); if (!sim(q, d, acc, layer + 1)) return false; }
+    return true;
+  };
+  for (const d of H4) { const p: V = [trunk[0] + d[1], trunk[1], trunk[2] + d[2]], acc: V[] = []; if (!sim(p, d, acc, 0)) return false; all.push(...acc, p); }
+  for (const p of all) {
+    const s = t.at(p), wet = !!s && (/^minecraft:water\b/.test(s) || s.includes('waterlogged=true'));
+    if (/^(mud|muddy_mangrove_roots)$/.test(nameOf(s))) { t.put(p, 'minecraft:muddy_mangrove_roots[axis=y]'); continue; }
+    if (!can(p)) continue;
+    t.put(p, `minecraft:mangrove_roots[waterlogged=${wet}]`);
+    const up: V = [p[0], p[1] + 1, p[2]]; if (t.rnd() < .5 && !t.at(up)) t.put(up, 'minecraft:moss_carpet');
+  }
+  return true;
+}
+/** LeaveVineDecorator(0.125) + AttachedToLeavesDecorator: висящие ростки мангра под листвой (нужно 2 пустых, не ближе 1 друг к другу) */
+function mangroveDeco(t: Grow) {
+  const lv = [...t.leaves.values()];
+  for (const p of lv) for (const [, a, c, face] of VINE) if (t.rnd() < .125) { const q: V = [p[0] + a, p[1], p[2] + c];
+    if (!t.at(q)) { t.put(q, vine(face)); for (let n = 4, b: V = [q[0], q[1] - 1, q[2]]; !t.at(b) && n > 0; n--, b = [b[0], b[1] - 1, b[2]]) t.put(b, vine(face)); } }
+  const ban = new Set<string>();
+  for (let i = lv.length - 1; i > 0; i--) { const j = t.int(i + 1); [lv[i], lv[j]] = [lv[j], lv[i]]; }
+  for (const p of lv) { const q: V = [p[0], p[1] - 1, p[2]];
+    if (ban.has(q.join()) || !(t.rnd() < .14) || t.at(q) || t.at([p[0], p[1] - 2, p[2]])) continue;
+    for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) ban.add([q[0] + a, q[1], q[2] + c].join());
+    t.put(q, `minecraft:mangrove_propagule[age=${t.uni(0, 4)},hanging=true,stage=0,waterlogged=false]`); }
+  if (t.rnd() < .01) beehive(t);
 }
 // ─── породы (TreeFeatures) ─────────────────────────────────────────────────
 const blobTree = (log: string, leaves: string, a: number, b: number, c: number, r: number): Tree => ({ log, leaves: leavesOf(leaves), trunk: [a, b, c], size: [1, 0, 1], place: straight, radius: () => r, offset: () => 0, ...blob(3) });
@@ -306,6 +365,9 @@ for (const n of ['dark_oak', 'pale_oak']) TREES[n] = { log: n + '_log', leaves: 
 const megaPine = (a: number, b: number): Tree => ({ log: 'spruce_log', leaves: leavesOf('spruce_leaves'), trunk: [13, 2, 14], size: [1, 1, 2], place: giantTrunk, radius: () => 0, offset: () => 0, foliageH: t => t.uni(a, b), foliage: megaPineLeaves, deco: [podzol] });
 TREES.mega_spruce = megaPine(13, 17); TREES.mega_pine = megaPine(3, 7);
 TREES.mega_jungle = { log: 'jungle_log', leaves: leavesOf('jungle_leaves'), trunk: [10, 2, 19], size: [1, 1, 2], place: megaJungleTrunk, radius: () => 2, offset: () => 0, foliageH: () => 2, foliage: megaJungleLeaves, deco: [jungleVines] };
+const mangrove = (trunk: [number, number, number], steps: [number, number], roots: [number, number], limit: number): Tree => ({ log: 'mangrove_log', leaves: leavesOf('mangrove_leaves'), trunk, size: [limit, 0, 2],
+  place: upwards(steps), radius: () => 3, offset: () => 0, foliageH: () => 2, foliage: spreadLeaves70, ignoreVines: true, through: /^(mud|muddy_mangrove_roots|mangrove_roots|mangrove_leaves|mangrove_log|mangrove_propagule|moss_carpet|vine)$/, roots, deco: [mangroveDeco] });
+TREES.mangrove = mangrove([2, 1, 4], [1, 4], [1, 3], 2); TREES.tall_mangrove = mangrove([4, 1, 9], [1, 6], [3, 7], 3);
 TREES.azalea = { log: 'oak_log', leaves: () => leavesOf(rnd4() ? 'flowering_azalea_leaves' : 'azalea_leaves')(), trunk: [4, 2, 0], size: [1, 0, 1], place: bending, radius: () => 3, offset: () => 0, foliageH: () => 2, foliage: spreadLeaves, soil: 'minecraft:rooted_dirt' };
 let rnd4 = () => false; // азалия: цветущая листва 1 из 4 (WeightedStateProvider) — жребий от того же rnd, что и у дерева
 
@@ -320,11 +382,12 @@ function pick(sapling: string, rnd: () => number): [string, number] | null {
     case 'cherry_sapling': return ['cherry', .05];
     case 'poplar_sapling': return [['red', 'orange', 'yellow'][Math.floor(rnd() * 3)] + '_poplar', 0];
     case 'azalea': case 'flowering_azalea': return ['azalea', 0];
+    case 'mangrove_propagule': return [rnd() < .15 ? 'mangrove' : 'tall_mangrove', 0];
   }
   return null;
 }
 const MEGA: Record<string, (rnd: () => number) => string> = { spruce_sapling: r => r() < .5 ? 'mega_spruce' : 'mega_pine', jungle_sapling: () => 'mega_jungle', dark_oak_sapling: () => 'dark_oak', pale_oak_sapling: () => 'pale_oak' };
-export const SAPLINGS = /^(oak|birch|spruce|jungle|acacia|cherry|poplar|dark_oak|pale_oak)_sapling$/;
+export const SAPLINGS = /^((oak|birch|spruce|jungle|acacia|cherry|poplar|dark_oak|pale_oak)_sapling|mangrove_propagule)$/;
 
 /** вырастить дерево из саженца (или азалии) в (x,y,z): что поставить (клетка → состояние, '' — пусто); null — не выросло */
 export function growTree(get: Get, rnd: () => number, x: number, y: number, z: number, top = 4000): Map<string, string> | null {
@@ -344,14 +407,16 @@ export function growTree(get: Get, rnd: () => number, x: number, y: number, z: n
 function place(get: Get, rnd: () => number, tree: Tree, o: V, saplings: V[], bees: number, flowers: boolean, top: number, kind = ''): Map<string, string> | null {
   const t = new Grow(get, rnd, tree); rnd4 = () => rnd() < .25;
   for (const p of saplings) t.put(p, ''); // саженцы убраны (removeSapling)
-  const [x, y, z] = o, h = tree.trunk[0] + t.int(tree.trunk[1] + 1) + t.int(tree.trunk[2] + 1), fh = tree.foliageH(t, h), r = tree.radius(t, h - fh);
+  const h = tree.trunk[0] + t.int(tree.trunk[1] + 1) + t.int(tree.trunk[2] + 1), fh = tree.foliageH(t, h), r = tree.radius(t, h - fh);
+  const trunk: V = tree.roots ? [o[0], o[1] + t.uni(tree.roots[0], tree.roots[1]), o[2]] : o, [x, y, z] = trunk; // RootPlacer.getTrunkOrigin
   if (y + h + 1 > top) return null;
   // getMaxFreeTreeHeight: место над саженцем (FeatureSize — ширина проверки по высоте)
   let clipped = h;
   for (let yy = 0; yy <= h + 1 && clipped === h; yy++) { const s = tree.sizeAt ? tree.sizeAt(h, yy) : yy < tree.size[0] ? tree.size[1] : tree.size[2];
     for (let a = -s; a <= s && clipped === h; a++) for (let c = -s; c <= s && clipped === h; c++) { const p: V = [x + a, y + yy, z + c]; if (!t.free(p) || !tree.ignoreVines && nameOf(t.at(p)) === 'vine') clipped = yy - 2; } }
   if (clipped < h && !(tree.size[3] !== undefined && clipped >= tree.size[3])) return null;
-  for (const a of tree.place(t, clipped, o)) tree.foliage(t, a, fh, r, tree.offset(t)); // смещение — заново для каждой кроны (FoliagePlacer.createFoliage)
+  if (tree.roots && !mangroveRoots(t, o, trunk)) return null;
+  for (const a of tree.place(t, clipped, trunk)) tree.foliage(t, a, fh, r, tree.offset(t)); // смещение — заново для каждой кроны (FoliagePlacer.createFoliage)
   if (!t.logs.length && !t.leaves.size) return null;
   for (const d of tree.deco || []) d(t);
   if (flowers && bees && rnd() < bees) beehive(t);
