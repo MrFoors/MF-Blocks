@@ -7,6 +7,7 @@ import { ori, setOri } from './orientation.ts';
 import { esc, menu, toast, ui } from '../../editor/tools.ts';
 import { icon } from '../../render/icons.ts';
 import { PRESETS as BRUSHES, fixBrush, type Brush } from '../../editor/brush.ts';
+import { BIOMES } from '../../core/world/biomes.ts';
 import { dGet, dPut, readSchem } from './projects.ts';
 import { showTpl } from '../../editor/templates.ts';
 import { conflicts } from '../../core/assets/packs.ts';
@@ -152,7 +153,7 @@ $('packFile').onchange = async e => { // новый пак — наверх сп
 // готовые кисти (editor/brush.ts) + свои: подкрутил режим/форму/размер/смесь — «Сохранить как свою»
 export let myBrushes: Brush[] = (() => { try { return (JSON.parse(store.get('mfb-brushes')) || []).map(fixBrush); } catch { return []; } })();
 export const brushName = (b: Brush) => b.name || t('b_' + b.id);
-const SHAPED = /add|erase|paint/, TERR = /raise|lower|smooth|flatten/;
+const SHAPED = /add|erase|paint|biome/, TERR = /raise|lower|smooth|flatten/;
 // штампы — постройки из .schem (дерево, камень…): список в localStorage, блоки — в хранилище браузера
 type Stamp = { id: string, name: string, n: number };
 const stamps = (): Stamp[] => { try { return JSON.parse(store.get('mfb-stamps')) || []; } catch { return []; } };
@@ -183,6 +184,7 @@ const MI: Record<string, string> = {
   flatten: '<path d="M3 12h18"/><path d="M12 3v5M9 6l3 2 3-2M12 21v-5M9 18l3-2 3 2"/>',
   path: '<path d="M4 20c4 0 4-6 8-6s4-6 8-6"/><circle cx="4" cy="20" r="1.5"/><circle cx="20" cy="8" r="1.5"/>',
   stamp: '<path d="M9 3h6v5l3 3H6l3-3z"/><path d="M5 15h14v3H5zM4 21h16"/>',
+  biome: '<path d="M3 20h18"/><path d="M6 20c0-5 2-9 6-9s6 4 6 9"/><path d="M12 11V4M12 7l3-2M12 9l-3-2"/>',
   sphere: '<circle cx="12" cy="12" r="8"/><path d="M4 12c3 3 13 3 16 0"/>',
   cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/>',
   cylinder: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>',
@@ -213,7 +215,11 @@ const rng = ([k, label, min, max, step]: [keyof Brush, string, number, number, n
   `<label class="bpR"><span>${esc(t(label))}</span><b data-out="${k}">${show(k, st.brush[k] as number)}</b><input type="range" data-rk="${k}" min="${min}" max="${max}" step="${step}" value="${st.brush[k]}" style="--p:${((st.brush[k] as number) - min) / (max - min) * 100}%"></label>`;
 const show = (k: string, v: number) => k === 'noise' ? Math.round(v * 100) + '%' : String(v);
 const sec = (title: string, body: string) => `<section><h4>${esc(t(title))}</h4>${body}</section>`;
-const modeName = (b: Brush) => t('m_' + b.mode) + (b.mode === 'path' ? ' · ' + t({ line: 'b_plain', wave: 'b_wave', bolt: 'b_bolt', river: 'b_river' }[b.style]) : '');
+// биомы: сначала обычного мира (по имени), потом Незер и Энд
+const NETHER = /^(nether_wastes|soul_sand_valley|crimson_forest|warped_forest|basalt_deltas)$/, END = /^(the_end|small_end_islands|end_midlands|end_highlands|end_barrens|the_void)$/;
+export const biomeName = (id: string) => mc.NAMES['biome.minecraft.' + id] || id.replace(/_/g, ' ');
+const biomeList = () => [...BIOMES.keys()].sort((a, c) => (+NETHER.test(a) + 2 * +END.test(a)) - (+NETHER.test(c) + 2 * +END.test(c)) || biomeName(a).localeCompare(biomeName(c)));
+const modeName = (b: Brush) => (b.mode === 'biome' ? biomeName(b.biome) + ' · ' : '') + t('m_' + b.mode) + (b.mode === 'path' ? ' · ' + t({ line: 'b_plain', wave: 'b_wave', bolt: 'b_bolt', river: 'b_river' }[b.style]) : '');
 function fullHTML(enter: boolean) {
   const b = st.brush, all = [...BRUSHES, ...myBrushes], mine = myBrushes.some(m => m.id === b.id), m = b.mode;
   const usesBlocks = /add|paint/.test(m) || (m === 'path' && b.style !== 'river');
@@ -225,6 +231,7 @@ function fullHTML(enter: boolean) {
     (m === 'path' ? sec('bStyle', seg('style', [['line', 'b_plain', 'line'], ['wave', 'b_wave', 'wave'], ['bolt', 'b_bolt', 'bolt'], ['river', 'b_river', 'river']])) : '') +
     (m === 'stamp' ? sec('bStamps', `<div class="bpSeg wrap">${stamps().map(x => `<button data-bk="stamp" data-id="${x.id}"${b.stamp === x.id ? ' class="on"' : ''}><span>${esc(x.name)}</span></button>`).join('')}<button data-bk="load">${I(MI.load)}<span>${esc(t('bLoad'))}</span></button></div>`)
       + `<section>${seg('rot', [[true, 'on'], [false, 'off']]).replace('<div class="bpSeg">', `<div class="bpSeg"><span class="lbl">${esc(t('bRot'))}</span>`)}</section>` : '') +
+    (m === 'biome' ? sec('bBiome', `<div class="bpSeg wrap bio">${biomeList().map(id => `<button data-bk="biome" data-id="${id}"${b.biome === id ? ' class="on"' : ''}><span>${esc(biomeName(id))}</span></button>`).join('')}</div>`) : '') +
     `<section class="bpRs">${ranges(b).map(rng).join('')}</section>` +
     (usesBlocks ? sec('bMix', `<div class="bpMix">${b.mix.map(([n, w], i) => `<div class="bpBlk" data-n="${esc(n)}"><button data-bk="w" data-i="${i}" title="${esc(mc.nameOf(n))}"><img alt=""><em>×${w}</em></button><button class="x" data-bk="rm" data-i="${i}" aria-label="remove">✕</button></div>`).join('')}<button class="bpAdd" data-bk="addmix"${st.cur ? '' : ' disabled'} title="${esc(st.cur ? mc.nameOf(st.cur) : t('bHand'))}">${st.cur ? `<img alt="" data-n="${esc(st.cur)}">` : ''}${I(MI.plus)}</button></div><small>${esc(t('bMixH'))}</small>`) : '') +
     `<small class="bpTip">${esc(t('bH'))}</small></div>`;
@@ -289,6 +296,7 @@ bp.onclick = e => {
   if (k === 'pick') { st.brush = { ...[...BRUSHES, ...myBrushes][+el.dataset.i] }; st.brush.mix = [...st.brush.mix]; pop = `[data-bk="pick"][data-i="${el.dataset.i}"]`; }
   if (k === 'set') { const v = el.getAttribute('data-v'); (b as any)[el.dataset.k] = v === 'true' ? true : v === 'false' ? false : v; pop = `[data-k="${el.dataset.k}"][data-v="${v}"]`; }
   if (k === 'stamp') b.stamp = el.dataset.id;
+  if (k === 'biome') b.biome = el.dataset.id;
   if (k === 'load') return $('stampFile').click();
   if (k === 'addmix' && st.cur) { const i = b.mix.findIndex(m => m[0] === st.cur); if (i < 0) b.mix = [...b.mix, [st.cur, 1]]; else b.mix[i] = [st.cur, b.mix[i][1] + 1]; pop = `.bpBlk[data-n="${CSS.escape(st.cur)}"] em`; }
   if (k === 'w') { const i = +el.dataset.i, ws = [1, 2, 3, 5, 10]; b.mix[i] = [b.mix[i][0], ws[(ws.indexOf(b.mix[i][1]) + 1) % ws.length]]; pop = `[data-bk="w"][data-i="${i}"] em`; } // доля: 1→2→3→5→10→1

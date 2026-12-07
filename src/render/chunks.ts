@@ -1,5 +1,6 @@
 import '../editor/edit.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as THREE from 'three';
+import { BIOMES, biomeColor, blendColor, type Tint } from '../core/world/biomes.ts';
 import * as mc from '../core/assets/mc.ts';
 import { CH, SLAB, cellId } from '../core/world/world.ts';
 import { compact, overlayTiles, pick } from '../core/assets/ctm.ts';
@@ -31,13 +32,22 @@ export const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<nu
 const pendingY = new Map<number, Set<number> | null>();
 const addPending = (k: number, ys: Set<number> | null | undefined) => { pending.add(k); const o = pendingY.get(k); if (o === null) return; if (!ys) { pendingY.set(k, null); return; } if (!o) pendingY.set(k, new Set(ys)); else for (const y of ys) o.add(y); };
 // материал модели (текстура, тон, прозрачность) → материал массива, слой и тон для вершин
-const infos = new WeakMap<THREE.Material, { mat: THREE.Material, layer: number, r: number, g: number, b: number }>();
+const infos = new WeakMap<THREE.Material, { mat: THREE.Material, layer: number, r: number, g: number, b: number, kind: Tint | null }>();
 function info(m: any) {
   let i = infos.get(m);
-  if (!i) { const [a, layer] = layerOf(m.map); i = { mat: arrMat(a, m), layer, r: m.color.r, g: m.color.g, b: m.color.b }; infos.set(m, i); }
+  if (!i) { const [a, layer] = layerOf(m.map); i = { mat: arrMat(a, m), layer, r: m.color.r, g: m.color.g, b: m.color.b, kind: m.userData.kind || null }; infos.set(m, i); }
   return i;
 }
 export const M4 = new THREE.Matrix4();
+// цвет по биому (трава, листва, сухая листва, вода) в блоке: среднее 5×5, как в игре; кэш — пока биомы не меняли
+const bcol = new Map<string, number[]>(), tcol = new THREE.Color(); let bcolVer = -1;
+function biomeRGB(kind: Tint, x: number, y: number, z: number) {
+  if (bcolVer !== world.bioVer) { bcol.clear(); bcolVer = world.bioVer; }
+  const flat = !world.bio.size && !BIOMES.get(world.bioDef)?.mod, key = flat ? kind : kind + x + ',' + (y >> 2) + ',' + z; // весь мир — один биом без пятен: один цвет
+  let c = bcol.get(key);
+  if (!c) { if (bcol.size > 300000) bcol.clear(); tcol.setHex(flat ? biomeColor(kind, world.bioDef, x, z) : blendColor(kind, (a, b, d) => world.biomeAt(a, b, d), x, y, z)); bcol.set(key, c = [tcol.r, tcol.g, tcol.b]); }
+  return c;
+}
 export function dirty() { wake(); if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
 export function dirtyAll() { st.allDirty = true; dirty(); } // всё заново: слой
 // куски собираются по нескольку за кадр (≈8 мс) — большой мир не замораживает экран и мини-игру
@@ -120,8 +130,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     let g = into.get(f.mat); if (!g) into.set(f.mat, g = { p: new Float32Array(0), n: new Float32Array(0), u: new Float32Array(0), c: new Float32Array(0), l: new Float32Array(0), v: 0 });
     if ((g.v + 4) * 3 > g.p.length) grow(g);
     for (let v = 0, j = g.v * 3, w = g.v * 2; v < 4; v++, j += 3, w += 2) {
-      g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; g.l[g.v + v] = f.layer;
       const px = q.p[v * 3], py = q.p[v * 3 + 1], pz = q.p[v * 3 + 2], dx = ex > 1 && px > 0 ? ex - 1 : 0, dz = ez > 1 && pz > 0 ? ez - 1 : 0;
+      if (f.kind) { const bc = biomeRGB(f.kind, x + dx, y, z + dz); g.c[j] = bc[0]; g.c[j + 1] = bc[1]; g.c[j + 2] = bc[2]; } // по биому: полоса граней — цвет своего края
+      else { g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; }
+      g.l[g.v + v] = f.layer;
       g.p[j] = px + x + dx + q.n[0] * off; g.p[j + 1] = (lift && py > .3 ? .5 : py) + y + q.n[1] * off; g.p[j + 2] = pz + z + dz + q.n[2] * off; g.n[j] = q.n[0]; g.n[j + 1] = q.n[1]; g.n[j + 2] = q.n[2];
       if (q.big) { // CTM repeat одной картинкой: кусок — по месту в мире (как pick() в ctm.ts: верх картинки — север / сверху)
         const n = q.big, wx = g.p[j] + .5, wy = g.p[j + 1] + .5, wz = g.p[j + 2] + .5, d = q.d;
@@ -281,6 +293,8 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = !T[id].boxes?.length; // трава, цветы, факелы
     m.renderOrder = (part.mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
+    const kd = (part.mat as any).userData?.kind as Tint | null, mcl = (part.mat as any).color as THREE.Color;
+    if (kd) for (let j = 0; j < ps.length; j += 3) { const bc = biomeRGB(kd, ps[j], ps[j + 1], ps[j + 2]); m.setColorAt(j / 3, tcol.setRGB(bc[0] / (mcl.r || 1), bc[1] / (mcl.g || 1), bc[2] / (mcl.b || 1))); } // трава и папоротник — множитель к цвету материала
     m.computeBoundingSphere(); m.castShadow = casts(m); m.receiveShadow = true;
     scene.add(m); list.push(m);
   }
