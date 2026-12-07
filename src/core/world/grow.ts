@@ -31,6 +31,7 @@ export function ticks(s: string | undefined) {
   if (n === 'bamboo') return p.stage !== '1';
   if (n === 'mangrove_propagule' && p.hanging === 'true') return age < 4; // висящий росток только взрослеет
   if (n === 'bamboo_sapling' || SAPLINGS.test(n)) return true;
+  if (n === 'ice' || n === 'snow') return true; // тают от света (IceBlock, SnowLayerBlock)
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
 
@@ -71,6 +72,10 @@ export class Growth {
   }
   private randomTick(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = parse(s), age = +p.age || 0;
+    if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
+      if (bright((a, b, c) => this.get(x + a, y + b, z + c), y, this.top(), n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
+      return;
+    }
     if (n in CROPS) {
       if ((n === 'beetroots' || n === 'torchflower_crop') && this.int(3) === 0) return; // свёкла и факельник растут медленнее
       if (!this.light(x, y, z, 9)) return;
