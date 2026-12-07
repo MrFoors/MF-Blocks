@@ -1,0 +1,228 @@
+// Ядро редактора — «встроенный сервер» (как в самом Minecraft). Хранит мир, данные блоков, сущности и историю отмены;
+// считает правила игры: соединения заборов и стен, пары сундуков, опору, падение, воду и лаву, огонь, редстоун.
+// С клиентом говорит только сообщениями (protocol.ts): получает действия, отдаёт изменения. Без three.js и браузера —
+// поэтому одно и то же ядро работает в фоновом потоке браузера и в облаке. Перенесено из editor/edit.ts без изменения правил.
+import { World } from '../core/world/world.ts';
+import * as B from '../core/world/blocks.ts';
+import { needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
+import { sturdyTop } from '../core/world/shapes.ts';
+import { settle as settleFall, free, type Move } from '../core/world/gravity.ts';
+import { Fluids } from '../core/world/fluid.ts';
+import { Redstone } from '../core/world/redstone.ts';
+import { keepsData } from '../core/world/bes.ts';
+import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
+import type { Action, Cell, Change, Event, Rules } from './protocol.ts';
+
+/** что ядру даёт хозяин: формы блоков (пока — из моделей клиента; позже ядро прочитает их из файлов игры само) */
+export type Env = {
+  /** коробки формы блока для воды (столкновения как в игре; [] — пусто; null — форма неизвестна) */
+  boxes: (state: string) => number[][] | null;
+  /** целая ли форма (проводит ли сигнал редстоуна) */
+  full: (state: string) => boolean;
+  /** размеры картин по вариантам (рамки и картины отваливаются без стены) */
+  variants: () => Map<string, Variant>;
+  random?: () => number;
+};
+const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
+const P = (k: string) => k.split(',').map(Number);
+const isE = (k: string) => k.startsWith('e:'), isB = (k: string) => k.startsWith('b:'), isX = (k: string) => isE(k) || isB(k);
+export const SIDES: Record<string, number[]> = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
+const TICK = 50; // мс — 20 тиков в секунду, как в игре
+
+export class Core {
+  readonly world = new World();
+  readonly bes = new Map<string, unknown>();
+  readonly ents = new Map<number, Ent>();
+  hist: Change[][] = []; fut: Change[][] = [];
+  rules: Rules = { flow: true, fire: true, gravity: true, redstone: true };
+  readonly fluids: Fluids; readonly red: Redstone;
+  private moves: Move[] = [];
+  private out = new Map<string, string | null>(); private dataOut = new Map<string, string | null>();
+  private flowT: any = 0; private flowLast = 0; private redT: any = 0; private redLast = 0;
+
+  private env: Env; private send: (e: Event) => void;
+  constructor(env: Env, send: (e: Event) => void) {
+    this.env = env; this.send = send;
+    const w = this.world;
+    this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
+    this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
+  }
+
+  // ─── ДЕЙСТВИЯ ──────────────────────────────────────────────────────────
+  handle(a: Action) {
+    switch (a.t) {
+      case 'load': this.load(a); break;
+      case 'edit': this.edit(a.cells, a.raw); break;
+      case 'apply': this.apply(a.changes); break;
+      case 'undo': { const c = this.hist.pop(); if (c) { this.run(c, true); this.fut.push(c); } break; }
+      case 'redo': { const c = this.fut.pop(); if (c) { this.run(c); this.hist.push(c); } break; }
+      case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.flow(); break;
+      case 'chunk': this.world.putChunk(a.pal, a.data); break;
+      case 'drop': this.world.dropChunk(a.k); break;
+      case 'flowDump': this.send({ t: 'flow', dump: this.fluids.busy ? this.fluids.dump() : [] }); return;
+    }
+    this.flush();
+  }
+  /** остановить тики (тесты, выгрузка мира) */
+  stop() { clearInterval(this.flowT); clearInterval(this.redT); this.flowT = this.redT = 0; }
+
+  // ─── МИР ───────────────────────────────────────────────────────────────
+  private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); }
+  private setData(k: string, v: string | null) {
+    if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
+    else { const c = k.slice(2); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); }
+    this.dataOut.set(k, v);
+  }
+  /** отдать накопленное клиенту: клетки, данные, историю, занятость */
+  private flush(hist = true) {
+    if (this.out.size) { const cells: Cell[] = [...this.out]; this.out.clear(); this.send({ t: 'cells', cells }); }
+    if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
+    if (this.moves.length) { const moves = this.moves; this.moves = []; this.send({ t: 'moves', moves }); }
+    if (hist) this.send({ t: 'hist', undo: this.hist.length, redo: this.fut.length });
+    const busy = !!(this.flowT || this.redT); if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }
+  }
+  private wasBusy = false;
+  private load(a: Extract<Action, { t: 'load' }>) {
+    this.stop(); this.fluids.clear(); this.red.clear(); this.hist = []; this.fut = [];
+    this.world.load(a.world); this.world.unsaved.clear();
+    this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
+    this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
+    if (a.flow?.length) this.fluids.restore(a.flow); // течение — с того же места
+    // лава в загруженной постройке — ей случайные тики (может поджечь горючее рядом)
+    const ids = new Set<number>(); this.world.pal.forEach((s, i) => { if (s?.startsWith('minecraft:lava[')) ids.add(i); });
+    if (ids.size) { const keys: string[] = []; for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (ids.has(l[i])) keys.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6))); this.fluids.seed(keys); }
+    this.flow();
+  }
+
+  // ─── ПРАВКА И ИСТОРИЯ ──────────────────────────────────────────────────
+  private run(ch: Change[], back?: boolean) {
+    for (const [k, b, a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isX(k)) this.setData(k, v); else this.put(k, v); }
+    const keys = ch.filter(([k]) => !isX(k)).map(([k]) => k);
+    this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.flow(); // вода и лава рядом с правкой — потекут
+    if (this.rules.redstone) { this.red.touch(keys); this.red.take(); this.redLoop(); } // сигнал от правки — сразу; задержки — тиками
+  }
+  apply(ch: Change[]) {
+    if (!ch.length) return;
+    let moves: Move[] = [];
+    const es = ch.filter(([k]) => isX(k)); ch = ch.filter(([k]) => !isX(k)); // сущности и данные блоков — отдельно: физика блоков их не касается
+    ch = this.unhinge(ch); // дверь без опоры ломается (как в игре)
+    if (this.rules.gravity) [ch, moves] = this.fall(ch); // песок, гравий… падают — тем же шагом отмены
+    ch = [...ch, ...es]; ch.push(...this.unhang(ch));
+    for (const [k, , a] of ch) if (!isX(k) && this.bes.has(k) && !keepsData(a) && !ch.some(([q]) => q === 'b:' + k)) ch.push(['b:' + k, JSON.stringify(this.bes.get(k)), null]); // горшок сломали — содержимое пропало
+    if (!ch.length) return;
+    this.run(ch); this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = [];
+    this.moves.push(...moves); // после клеток (flush): клиент убирает блок на время полёта уже из обновлённой копии
+  }
+  /** list: [ключ, состояние | null] — плюс пересчёт соединений заборов, стен, панелей, пар сундуков у соседей */
+  edit(list: Cell[], raw?: boolean) {
+    const w = this.world, over = new Map<string, string | null>(list), get = (k: string) => over.has(k) ? over.get(k) || undefined : w.get(k);
+    const touched = new Set<string>();
+    for (const [k] of list) { touched.add(k); const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
+    if (!raw) for (const k of touched) {
+      const s = get(k); if (!s) continue;
+      const p = P(k), nb: Record<string, string | undefined> = {};
+      for (const [n, d] of Object.entries(SIDES)) nb[n] = get(K(p[0] + d[0], p[1], p[2] + d[1]));
+      let c = B.connect(s, nb);
+      if (/chest$/.test(c) || c.includes('chest[')) { // пара сундуков: смотрим и пару партнёра, чтобы третий сундук не цеплялся
+        c = B.chestPair(c, nb);
+        const pt = B.parse(c).props.type;
+        if (pt !== 'single') { const d = SIDES[({ left: { north: 'east', east: 'south', south: 'west', west: 'north' }, right: { north: 'west', east: 'north', south: 'east', west: 'south' } } as any)[pt][B.parse(c).props.facing]];
+          const pk = K(p[0] + d[0], p[1], p[2] + d[1]), ps = get(pk); if (ps) { const want = B.str(B.parse(ps).name, { ...B.parse(ps).props, type: pt === 'left' ? 'right' : 'left' }); if (want !== ps) { over.set(pk, want); touched.add(pk); } } }
+      }
+      if (c !== s) over.set(k, c);
+    }
+    const ch: Change[] = [];
+    for (const k of touched) { const b = w.get(k) || null, a = get(k) || null; if (a !== b) ch.push([k, b, a]); }
+    this.apply(ch);
+  }
+
+  // ─── ОПОРА (support.ts) ────────────────────────────────────────────────
+  // от изменённых клеток — они сами и соседи; сломалось или поменялось (у лианы отпала грань) — проверяем и его соседей
+  private loose(keys: string[], get: (k: string) => string | undefined, put: (k: string, s: string | null) => void) {
+    let front = keys, top = -1;
+    for (let round = 0; front.length && round < 64; round++) {
+      const next: string[] = [], seen = new Set<string>();
+      for (const k of front) { const [x, y, z] = P(k);
+        for (const q of [k, K(x, y + 1, z), K(x, y - 1, z), K(x + 1, y, z), K(x - 1, y, z), K(x, y, z + 1), K(x, y, z - 1)]) {
+          if (seen.has(q)) continue; seen.add(q);
+          const s = get(q); if (!s || !needsSupport(s)) continue;
+          const [qx, qy, qz] = P(q); if (top < 0) top = this.world.maxY() + 1; // грибам — до какой высоты смотреть небо
+          const ns = settleSupport(s, (dx, dy, dz) => get(K(qx + dx, qy + dy, qz + dz)), qy, top); if (ns === s) continue;
+          put(q, ns); next.push(q);
+        } }
+      front = next;
+    }
+  }
+  // течение и огонь меняют мир сами (без истории) — то, что держалось на смытом или сгоревшем, ломается так же
+  private looseAfterFluids(keys: string[]) {
+    const ch: string[] = [];
+    this.loose(keys, k => this.world.get(k), (k, s) => { this.put(k, s); ch.push(k); });
+    if (ch.length) this.fluids.touch(ch); // освободилось место — жидкость может туда потечь
+  }
+  private unhinge(ch: Change[]) {
+    const w = this.world, after = new Map<string, string | null>(ch.map(([k, , a]) => [k, a])), get = (k: string) => after.has(k) ? after.get(k) || undefined : w.get(k);
+    const out = [...ch];
+    for (const [k] of ch) {
+      const [x, y, z] = P(k), up = K(x, y + 1, z), d = get(up);
+      if (!d || !needsFloor(B.parse(d).name) || B.parse(d).props.half !== 'lower' || sturdyTop(get(k)!)) continue;
+      for (const q of [up, K(x, y + 2, z)]) { const s = get(q); if (s && needsFloor(B.parse(s).name) && !(after.has(q) && !after.get(q))) { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], null]; else out.push([q, w.get(q) || null, null]); after.set(q, null); } }
+    }
+    // без опоры ломается (фонарь, факел, кнопка, табличка, рельсы, растения…) и не ставится линией, кистью
+    this.loose(out.map(([k]) => k), get, (q, ns) => { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], ns]; else out.push([q, w.get(q) || null, ns]); after.set(q, ns); });
+    return out.filter(([, b, a]) => (b || null) !== (a || null));
+  }
+  // рамки и картины, у которых пропала стена или в чью клетку поставили блок, отваливаются (как HangingEntity.survives)
+  private unhang(ch: Change[]): Change[] {
+    if (!this.ents.size) return [];
+    const after = new Map<string, string | null>(ch.filter(([k]) => !isX(k)).map(([k, , a]) => [k, a]));
+    if (!after.size) return [];
+    const get = (c: number[]) => { const k = c.join(','); return after.has(k) ? after.get(k) || undefined : this.world.get(k); }, vs = this.env.variants(), out: Change[] = [];
+    const gone = new Set(ch.filter(([k, , a]) => isE(k) && !a).map(([k]) => k));
+    for (const [id, e] of this.ents) {
+      if (gone.has('e:' + id) || ![...cells(e, vs), ...supports(e, vs)].some(c => after.has(c.join(',')))) continue;
+      if (!survives(e, c => { const s = get(c); return !!s && !free(s); }, c => { const s = get(c); return !s || free(s); }, vs)) out.push(['e:' + id, JSON.stringify(e), null]);
+    }
+    return out;
+  }
+  // ─── ПАДЕНИЕ (gravity.ts) ──────────────────────────────────────────────
+  private fall(ch: Change[]): [Change[], Move[]] {
+    const after = new Map<string, string | null>(ch.map(([k, , a]) => [k, a]));
+    const { set, moves } = settleFall((x, y, z) => { const k = K(x, y, z); return after.has(k) ? after.get(k) || undefined : this.world.at(x, y, z); }, [...after.keys()]);
+    if (!set.size) return [ch, moves];
+    const out: Change[] = ch.map(([k, b, a]) => [k, b, set.has(k) ? set.get(k)! : a]);
+    for (const [k, v] of set) if (!after.has(k)) out.push([k, this.world.get(k) || null, v]);
+    return [out.filter(([, b, a]) => (b || null) !== (a || null)), moves];
+  }
+
+  // ─── ТИКИ: вода и лава, редстоун ───────────────────────────────────────
+  // по часам: страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
+  private flow() {
+    if (this.flowT || !this.fluids.busy) return;
+    this.flowLast = Date.now();
+    this.flowT = setInterval(() => {
+      const now = Date.now(), n = Math.min(20, Math.floor((now - this.flowLast) / TICK)); if (!n) return;
+      this.flowLast = n === 20 ? now : this.flowLast + n * TICK;
+      this.tickFluids(n); if (!this.fluids.busy) { clearInterval(this.flowT); this.flowT = 0; } this.flush(false);
+    }, TICK);
+  }
+  /** n тиков воды, лавы и огня (тесты зовут напрямую) */
+  tickFluids(n = 1) {
+    this.fluids.fireOn = this.rules.fire;
+    if (!this.rules.flow && !this.rules.fire) this.fluids.clear(); else for (let i = 0; i < n && this.fluids.busy; i++) this.fluids.step();
+    const fc = this.fluids.take(); if (fc.length) { this.looseAfterFluids(fc); if (this.rules.redstone) { this.red.touch(fc); this.red.take(); this.redLoop(); } } // смыло провод — сигнал пропал
+  }
+  private redLoop() {
+    if (this.redT || !this.red.busy) return;
+    this.redLast = Date.now();
+    this.redT = setInterval(() => {
+      const now = Date.now(), n = Math.min(20, Math.floor((now - this.redLast) / TICK)); if (!n) return;
+      this.redLast = n === 20 ? now : this.redLast + n * TICK;
+      this.tickRedstone(n); if (!this.red.busy) { clearInterval(this.redT); this.redT = 0; } this.flush(false);
+    }, TICK);
+  }
+  /** n тиков редстоуна (тесты зовут напрямую) */
+  tickRedstone(n = 1) {
+    for (let i = 0; i < n && this.red.busy; i++) this.red.tick();
+    const rc = this.red.take(); if (rc.length) { this.fluids.touch(rc); this.flow(); } // открылась дверь, люк — вода может потечь
+  }
+}
