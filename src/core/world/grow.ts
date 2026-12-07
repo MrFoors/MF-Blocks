@@ -171,6 +171,10 @@ export class Growth {
         if (p.stage !== '1') this.set(x, y, z, str(n, { ...p, stage: '1' }));
         else { const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256); if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); } } }
       return true; }
+    if (n === 'azalea' || n === 'flowering_azalea') { // AzaleaBlock: сверху не жидкость; 45 % — дерево
+      const up = this.get(x, y + 1, z); if (up && (/^minecraft:(water|lava)\b/.test(up) || up.includes('waterlogged=true'))) return false;
+      if (this.rnd() < .45) { const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256); if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); } }
+      return true; }
     if (n === 'sweet_berry_bush') { if (age >= 3) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
     if (n === 'cocoa') { if (age >= 2) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
     if (n === 'bamboo_sapling') { if (this.get(x, y + 1, z)) return false; this.set(x, y + 1, z, 'minecraft:bamboo[age=0,leaves=small,stage=0]'); this.set(x, y, z, 'minecraft:bamboo[age=0,leaves=none,stage=0]'); return true; }
