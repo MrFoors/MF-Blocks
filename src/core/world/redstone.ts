@@ -334,6 +334,8 @@ export class Redstone {
     this.moving.delete(k); const [x, y, z] = P(k);
     let s: string | null = final && m.source ? null : m.moved;
     if (s && !final) { const i = this.of(s)!; if (i.p.waterlogged === 'true') s = str(i.n, { ...i.p, waterlogged: 'false' }); }
+    // updateFromNeighbourShapes: приехавший блок заново смотрит на соседей — сдвинутый наблюдатель срабатывает (на этом летают машины)
+    if (s && !(final && m.source)) { const i = this.of(s)!; if (i.n === 'observer' && i.p.powered !== 'true') this.schedule(k, 2); }
     this.put(x, y, z, s); this.changed.add(k); this.shape(k); this.updateAt(k); this.queueAt(k);
   }
   private finalTick(k: string) { const m = this.moving.get(k); if (m && m.progressO < 1) this.land(k, m, true); }

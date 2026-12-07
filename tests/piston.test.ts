@@ -78,4 +78,15 @@ for (const kind of ['piston', 'sticky_piston']) {
   assert.equal(at(c, '0,2,-1'), 'piston[extended=false,facing=south]', 'поршень вернулся');
   c.stop();
 }
+// летающая машина (2 липких поршня, 2 наблюдателя, 4 слизи): сдвинутый наблюдатель срабатывает сам — машина летит дальше
+{
+  const c = mk(), Y = 5;
+  set(c, [[`0,${Y},0`, 'minecraft:slime_block'], [`0,${Y},1`, 'minecraft:slime_block'], [`0,${Y},2`, 'minecraft:sticky_piston[extended=false,facing=north]'], [`0,${Y},3`, 'minecraft:observer[facing=south,powered=false]'],
+    [`1,${Y},0`, 'minecraft:observer[facing=north,powered=false]'], [`1,${Y},1`, 'minecraft:sticky_piston[extended=false,facing=south]'], [`1,${Y},2`, 'minecraft:slime_block'], [`1,${Y},3`, 'minecraft:slime_block']]);
+  set(c, [[`0,${Y},4`, 'minecraft:stone']]); set(c, [[`0,${Y},4`, null]]); // толчок: блок перед наблюдателем
+  c.tickRedstone(100);
+  let minz = 1e9; for (const [k, s] of c.world.entries()) if (s.includes('slime')) minz = Math.min(minz, +k.split(',')[2]);
+  assert.ok(minz <= -8, 'машина улетела на север (сейчас z=' + minz + ')');
+  c.stop();
+}
 console.log('piston ok');
