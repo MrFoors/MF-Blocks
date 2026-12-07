@@ -7,8 +7,7 @@ export const st = {
   stream: null as null | { name: string, y0: number, edited: number[] }, // открыт весь мир Minecraft (editor/stream.ts)
   rebuilt: false, // была пересборка в эту секунду (для авто-чёткости)
   lang: store.get('mfb-lang') || (nav === 'uk' ? 'uk' : nav === 'ru' ? 'ru' : 'en'),
-  hist: [],
-  fut: [],
+  undoN: 0, redoN: 0, // сколько шагов отмены / возврата (историю хранит ядро, src/server/core.ts)
   tool: 'brush',
   cutY: Infinity,
   rep: false,

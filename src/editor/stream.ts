@@ -6,7 +6,7 @@ import { pathsOf } from '../formats/anvil.ts';
 import { st } from '../client/state.ts';
 import { t } from '../client/text.ts';
 import { cam, controls, gfx } from '../render/scene.ts';
-import { world } from './edit.ts';
+import { chunkCore, dropCore, world } from './edit.ts';
 import { dirty } from '../render/chunks.ts';
 import { replaceWorld, saveWorld } from '../client/save.ts';
 import { toast } from './tools.ts';
@@ -43,7 +43,7 @@ export async function openStream(files: File[], name: string, y0: number, spawn:
     inflight--;
     if (m.error) { console.error(m.error); const n = (tries.get(m.k) || 0) + 1; tries.set(m.k, n); if (n < 3) loaded.delete(m.k); else if (!errShown) { errShown = true; toast(t('streamErr') + ' ' + m.error.slice(0, 80)); } return; }
     if (!st.stream || st.stream.edited.includes(m.k) || world.unsaved.has(m.k)) return;
-    if (m.data) { const t0 = performance.now(); world.putChunk(m.pal.map(norm), m.data); took('поток', t0); dirty(); }
+    if (m.data) { const t0 = performance.now(), pal = m.pal.map(norm); world.putChunk(pal, m.data); chunkCore(pal, m.data); took('поток', t0); dirty(); } // и ядру — правки в этом куске считает оно
   };
   worker.onerror = e => { console.error(e); toast(t('bad')); };
   worker.postMessage({ type: 'open', files, paths: pathsOf(files) });
@@ -58,7 +58,7 @@ setInterval(() => {
   if (!s || !worker) return;
   const p = walker ? cam.position : controls.target, R = gfx.dist || 160;
   const dist = (k: number) => { const [cx, cz] = ckXZ(k), x0 = cx * CH, z0 = cz * CH; return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - CH), Math.max(z0 - p.z, 0, p.z - z0 - CH)); };
-  for (const k of loaded) if (dist(k) > R + 96 && !s.edited.includes(k) && !world.unsaved.has(k)) { loaded.delete(k); if (world.chunks.has(k)) { world.dropChunk(k); dirty(); } }
+  for (const k of loaded) if (dist(k) > R + 96 && !s.edited.includes(k) && !world.unsaved.has(k)) { loaded.delete(k); if (world.chunks.has(k)) { world.dropChunk(k); dropCore(k); dirty(); } }
   if (inflight >= 2) return;
   let best = -1, bd = Infinity;
   for (let cx = Math.floor((p.x - R) / CH); cx <= Math.floor((p.x + R) / CH); cx++) for (let cz = Math.floor((p.z - R) / CH); cz <= Math.floor((p.z + R) / CH); cz++) {

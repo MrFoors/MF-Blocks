@@ -131,7 +131,7 @@ export function ui() {
     $('cutF').style.height = f * 100 + '%'; }
   for (const [id, k] of [['newB', 'new'], ['saveB', 'save'], ['projB', 'projs'], ['setB', 'set']]) { $(id).title = t(k); $(id).setAttribute('aria-label', t(k)); } // меню — только иконки, название — подсказкой
   $('genGo').textContent = t('genGo'); $('genHint').textContent = t('genTap'); $('genReadyT').textContent = t('genReady'); $('walkB').title = t('walk'); $('title').textContent = proj?.name || 'MF-Blocks'; 
-  for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? st.hist : st.fut).length ? '1' : '.4';
+  for (const id of ['undo','redo']) $(id).style.opacity = (id === 'undo' ? st.undoN : st.redoN) ? '1' : '.4';
   document.documentElement.lang = st.lang;
 }
 export const esc = s => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
