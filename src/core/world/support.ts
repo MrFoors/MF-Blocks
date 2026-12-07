@@ -8,9 +8,11 @@ export const needsFloor = (n: string) => /_door$/.test(n); // ставится �
 // фонарь (обычный, душ, медные): стоит на блоке или висит под ним — только если грань опоры закрывает середину
 // (Block.canSupportCenter, середина 2×2 пикселя): забор, стена, панель, цепь — да; нижняя плита, воздух, вода — нет. Убрали опору — ломается
 export const isLantern = (n: string) => /^(soul_|(waxed_)?((exposed|weathered|oxidized)_)?copper_)?lantern$/.test(n);
-/** фонарь держится: висящий — на низе блока сверху, стоящий — на верхе блока снизу (y = 0 — на полу сцены) */
+// Пол сцены (сетка под y = 0) — не блок: как в игре, держаться на нём нельзя (решение пользователя 2026-12-07; раньше пол был «любой землёй»)
+const FLOOR = false;
+/** фонарь держится: висящий — на низе блока сверху, стоящий — на верхе блока снизу */
 export function lanternHolds(state: string, below: string | undefined, above: string | undefined, y: number) {
-  return parse(state).props.hanging === 'true' ? centerSupport(above, 'down') : y === 0 || centerSupport(below, 'up');
+  return parse(state).props.hanging === 'true' ? centerSupport(above, 'down') : FLOOR && y === 0 || centerSupport(below, 'up');
 }
 // ─── ОПОРА БЛОКОВ (canSurvive в коде игры) ──────────────────────────────
 // факел, кнопка, рычаг, табличка, рельсы, провод, ковёр, лестница, растения… держатся на соседнем блоке: без опоры не ставятся,
@@ -75,7 +77,7 @@ export function settle(state: string, nb: (dx: number, dy: number, dz: number) =
   }
   if (MULTIFACE.test(n)) {
     const q = { ...p }; let any = false;
-    for (const d of ['north', 'south', 'west', 'east', 'up', 'down']) if (q[d] === 'true') { if (d === 'down' && y === 0 || faceFull(at(d), OPPD[d])) any = true; else q[d] = 'false'; }
+    for (const d of ['north', 'south', 'west', 'east', 'up', 'down']) if (q[d] === 'true') { if (d === 'down' && FLOOR && y === 0 || faceFull(at(d), OPPD[d])) any = true; else q[d] = 'false'; }
     return any ? str(n, q) : null;
   }
   return survives(state, nb, y, top) ? state : null;
@@ -86,7 +88,7 @@ export function needsSupport(state: string) { let r = needC.get(state); if (r ==
 /** блок держится на месте (nb(dx,dy,dz) — соседи; y — высота: 0 — на полу сцены). Блоки без такого правила — всегда да */
 export function survives(state: string, nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, topY = y + 64): boolean {
   const { name: n, props: p } = parse(state), at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
-  const floor = y === 0, below = at('down'), bn = below ? parse(below).name : '', top = () => floor || faceFull(below, 'up');
+  const floor = FLOOR && y === 0, below = at('down'), bn = below ? parse(below).name : '', top = () => floor || faceFull(below, 'up');
   if (isLantern(n)) return p.hanging === 'true' ? centerSupport(at('up'), 'down') : floor || centerSupport(below, 'up');
   if (/^(torch|soul_torch|redstone_torch|copper_torch)$/.test(n)) return floor || centerSupport(below, 'up'); // TorchBlock: середина верха
   if (/_wall_torch$|^wall_torch$/.test(n)) return faceFull(at(OPPD[p.facing]), p.facing); // WallTorchBlock: целая грань стены
