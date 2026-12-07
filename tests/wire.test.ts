@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
 import { collisionOf } from '../src/core/world/collision.ts';
-import { parse, place, setBlocks } from '../src/core/world/blocks.ts';
+import { parse, place, setBlocks, use } from '../src/core/world/blocks.ts';
 
 const full = (s: string) => !/redstone_wire|torch|lever|button|repeater|comparator|lantern/.test(s);
 const core = new Core({ boxes: s => collisionOf(s) ?? null, full, variants: () => new Map() }, () => {});
@@ -43,5 +43,13 @@ const nsew = ['north', 'south', 'east', 'west'];
 setBlocks({ repeater: { props: { facing: nsew, delay: ['1', '2', '3', '4'], locked: ['true', 'false'], powered: ['true', 'false'] }, def: { facing: 'north', delay: '1', locked: 'false', powered: 'false' } },
   comparator: { props: { facing: nsew, mode: ['compare', 'subtract'], powered: ['true', 'false'] }, def: { facing: 'north', mode: 'compare', powered: 'false' } } }, [], 1);
 for (const n of ['repeater', 'comparator']) assert.equal(parse(place(n, { normal: [0, 1, 0], look: [0, -.5, -1], hit: [0, 0, 0] })[0][3]).props.facing, 'south', n);
+// нажатие на провод: крест ↔ точка (одиночный); провод с соседями по кругу — остаётся крестом
+const tap = (k: string) => { const ns = use(core.world.get(k)!); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true }); };
+core.handle({ t: 'edit', cells: [['0,1,3', W]] });
+tap('0,1,3'); assert.equal(sides('0,1,3'), 'none none none none', 'крест → точка');
+tap('0,1,3'); assert.equal(sides('0,1,3'), 'side side side side', 'точка → крест');
+core.handle({ t: 'edit', cells: [['-1,1,3', W], ['1,1,3', W], ['0,1,2', W], ['0,1,4', W]] });
+tap('0,1,3'); assert.equal(sides('0,1,3'), 'side side side side', 'с четырьмя соседями — крест');
+assert.equal(use(core.world.get('1,1,3')!), null, 'линия не переключается');
 core.stop();
 console.log('wire ok');

@@ -121,6 +121,8 @@ export class Core {
     for (const [k] of list) { touched.add(k); const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
     // провод по диагонали выше и ниже (поднимается по блоку) и под правкой (сверху появился блок — провод не идёт вверх) — тоже пересчитать
     for (const [k] of list) { const p = P(k); for (const [a, b, c] of [[0, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1]]) { const q = K(p[0] + a, p[1] + b, p[2] + c); if (get(q)?.startsWith('minecraft:redstone_wire')) touched.add(q); } }
+    // нажали на провод (без пересчёта соседей): крест → точка, но провод с соседями остаётся крестом (getConnectionState)
+    if (raw) for (const [k, s] of list) if (s?.startsWith('minecraft:redstone_wire')) { const p = P(k); over.set(k, wireState(s, (a, b, d) => get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, false)); }
     if (!raw) for (const k of touched) {
       const s = get(k); if (!s) continue;
       const p = P(k), nb: Record<string, string | undefined> = {};

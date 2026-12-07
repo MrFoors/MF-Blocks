@@ -131,6 +131,12 @@ export function use(state, real = false) {
   const flip = k => { p[k] = String(p[k] !== 'true'); };
   if ('open' in p && !/iron_(door|trapdoor)/.test(name)) flip('open');
   else if (/lever|_button$/.test(name)) flip('powered');
+  else if (name === 'redstone_wire') { // точка ↔ крест (RedstoneWireBlock.useWithoutItem); линии к соседям — не переключаются
+    const v = ['north', 'east', 'south', 'west'].map(d => p[d] || 'none');
+    if (v.every(x => x === 'none')) for (const d of ['north', 'east', 'south', 'west']) p[d] = 'side';
+    else if (v.every(x => x === 'side')) for (const d of ['north', 'east', 'south', 'west']) p[d] = 'none';
+    else return null;
+  }
   else if (name === 'repeater') p.delay = String(+p.delay % 4 + 1);
   else if (name === 'comparator') p.mode = p.mode === 'compare' ? 'subtract' : 'compare';
   else if (name === 'daylight_detector') flip('inverted');
