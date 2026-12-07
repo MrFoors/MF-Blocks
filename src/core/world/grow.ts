@@ -5,9 +5,11 @@
 // шанс speed/4096 за тик. Здесь храним только блоки, которым тики нужны, и бросаем жребий для каждого — шансы те же.
 // Свет (растениям нужен ≥ 9) — как в support.ts: небо или источник рядом; погоды нет — дождь пашню не мочит.
 // BambooStalkBlock, BambooSaplingBlock: бамбук до 16 блоков, листья и толщина — как в игре.
-// Пока нет: саженцы → деревья, трава и мицелий по земле, грибы, лозы, хорус, кувшинка (pitcher) — в TODO.
+// Саженцы → деревья (SaplingBlock: 1 из 7 при свете ≥ 9 — стадия, потом дерево; trees.ts).
+// Пока нет: трава и мицелий по земле, грибы, лозы, хорус, кувшинка (pitcher) — в TODO.
 import { parse, str } from './blocks.ts';
 import { bright } from './support.ts';
+import { growTree, SAPLINGS } from './trees.ts';
 
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P = (k: string) => k.split(',').map(Number);
 type Get = (x: number, y: number, z: number) => string | undefined;
@@ -27,7 +29,7 @@ export function ticks(s: string | undefined) {
   if (n === 'nether_wart' || n === 'sweet_berry_bush') return age < 3;
   if (n === 'cocoa') return age < 2;
   if (n === 'bamboo') return p.stage !== '1';
-  if (n === 'bamboo_sapling') return true;
+  if (n === 'bamboo_sapling' || SAPLINGS.test(n)) return true;
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
 
@@ -103,6 +105,13 @@ export class Growth {
         if (this.rnd() <= (h >= 3 ? .25 : .1)) this.set(x, y + 1, z, 'minecraft:cactus_flower');
       } else if (age === 15 && h < 3) { this.set(x, y + 1, z, `minecraft:${n}[age=0]`); this.set(x, y, z, str(n, { ...p, age: '0' })); return; }
       if (age < 15) this.set(x, y, z, str(n, { ...p, age: String(age + 1) }));
+      return;
+    }
+    if (SAPLINGS.test(n)) { // SaplingBlock.randomTick → advanceTree
+      if (!this.light(x, y + 1, z, 9) || this.int(7) !== 0) return;
+      if (p.stage !== '1') { this.set(x, y, z, str(n, { ...p, stage: '1' })); return; }
+      const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256);
+      if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); }
       return;
     }
     if (n === 'bamboo_sapling') { // росток: сверху — бамбук с маленькими листьями, сам становится бамбуком

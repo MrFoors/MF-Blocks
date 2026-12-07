@@ -74,4 +74,11 @@ const box: [string, string][] = []; for (let a = -1; a <= 1; a++) for (let b = 0
   set(c, [['20,0,20', 'minecraft:wheat[age=0]'], ['22,0,20', 'minecraft:poppy'], ['24,0,20', 'minecraft:torch']]);
   assert.equal(at(c, '20,0,20'), undefined, 'семена на полу'); assert.equal(at(c, '22,0,20'), undefined, 'цветок на полу'); assert.equal(at(c, '24,0,20'), undefined, 'факел на полу');
 }
+// саженец сам вырастает в дерево (стадия, потом дерево)
+{
+  const c = mk(300);
+  set(c, [['0,1,0', 'minecraft:grass_block[snowy=false]'], ['0,2,0', 'minecraft:oak_sapling[stage=0]']]);
+  c.tickGrow(6000);
+  assert.match(at(c, '0,2,0')!, /^oak_log/, 'дуб вырос');
+}
 console.log('grow ok');
