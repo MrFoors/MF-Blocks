@@ -45,14 +45,15 @@ const CLEAR = /glass|leaves|^ice$|slime_block|honey_block|barrier|spawner|copper
 const opaque = (state: string | undefined) => { if (!state) return false; const bs = shapeOf(state); if (CLEAR.test(parse(state).name)) return false; if (!bs) return !/^minecraft:(water|lava|air)\b/.test(state); // модель ещё не загружена — как целый (так же считает faceFull)
   return bs.some((b: number[]) => b[0] <= -.4999 && b[1] <= -.4999 && b[2] <= -.4999 && b[3] >= .4999 && b[4] >= .4999 && b[5] >= .4999); };
 const dims = (state: string | undefined) => !!state && (/^minecraft:(water|bubble_column)\b/.test(state) || /waterlogged=true|_leaves\b/.test(state)); // небо гасят на 1
-/** свет в клетке ≥ 13 (с неба или от блока); top — до какой высоты есть блоки */
-function bright13(nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top: number) {
+/** свет в клетке (getRawBrightness без смены дня) не меньше need: с неба или от блока; top — до какой высоты есть блоки.
+ *  Источник дальше 15 − need клеток не дотянется — смотрим только эту окрестность (свет обходит непрозрачные блоки) */
+export function bright(nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top: number, need = 13) {
   const sky = (dx: number, dy: number, dz: number) => { let l = 15; for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a)) return 0; if (dims(a)) l--; } return l; };
   const seen = new Set(['0,0,0']); let front = [[0, 0, 0]];
-  for (let d = 0; d <= 2 && front.length; d++) {
+  for (let d = 0; d <= 15 - need && front.length; d++) {
     const next: number[][] = [];
     for (const [x, yy, z] of front) {
-      if (emits(nb(x, yy, z)) - d >= 13 || sky(x, yy, z) - d >= 13) return true;
+      if (emits(nb(x, yy, z)) - d >= need || sky(x, yy, z) - d >= need) return true;
       for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const q = [x + a, yy + b, z + c], k = q.join(); if (seen.has(k)) continue; seen.add(k); const st = nb(q[0], q[1], q[2]); if (!opaque(st) || emits(st)) next.push(q); }
     }
     front = next;
@@ -110,7 +111,7 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (n === 'bamboo' || n === 'bamboo_sapling') return floor || BAMBOO_ON.test(bn) || SUBSTRATE.test(bn);
   if (/coral_wall_fan$/.test(n)) return faceFull(at(OPPD[p.facing]), p.facing); // BaseCoralWallFanBlock
   if (/coral(_fan)?$/.test(n)) return top(); // BaseCoralPlantTypeBlock: целый верх снизу
-  if (n === 'red_mushroom' || n === 'brown_mushroom') return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(bn) || !bright13(nb, y, topY) && (floor || opaque(below)); // MushroomBlock: при свете < 13 на целом непрозрачном
+  if (n === 'red_mushroom' || n === 'brown_mushroom') return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(bn) || !bright(nb, y, topY) && (floor || opaque(below)); // MushroomBlock: при свете < 13 на целом непрозрачном
   if (n === 'snow') { if (floor) return true; if (/^(ice|packed_ice|barrier)$/.test(bn)) return false; if (/^(honey_block|soul_sand|mud)$/.test(bn)) return true; // SnowLayerBlock
     return bn === 'snow' ? parse(below!).props.layers === '8' : faceFull(below, 'up'); }
   if (n === 'mangrove_propagule') return p.hanging === 'true' ? parse(at('up') || 'minecraft:air').name === 'mangrove_leaves' : floor || DIRT.test(bn) || bn === 'clay';
