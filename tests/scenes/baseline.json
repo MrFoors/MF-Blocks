@@ -1,4 +1,5 @@
 {
+ "concrete-powder": 0,
  "connect-variety": 0,
  "fence-connect": 0,
  "lava-spread": 0,
@@ -8,11 +9,14 @@
  "redstone-line": 0,
  "repeater-chain": 0,
  "sand-fall": 18,
+ "sponge": 0,
+ "support-drop": 0,
  "torch-burnout": 0,
  "torch-burnout-loop": 0,
  "torch-drop": 0,
  "torch-inverter": 0,
  "tripwire": 17,
  "water-fall": 0,
+ "water-lava": 0,
  "water-spread": 0
 }

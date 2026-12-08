@@ -121,6 +121,9 @@ export class Level {
   onBlockTicks: (() => void) | null = null;
   onFluidTicks: (() => void) | null = null;
   onChunks: (() => void) | null = null;
+  /** тик блока или жидкости без реакции в таблице — старым частям ядра (вода, огонь), пока не переехали в BEHAVIOUR */
+  onBlockTick: ((x: number, y: number, z: number, type: string) => void) | null = null;
+  onFluidTick: ((x: number, y: number, z: number, type: string) => void) | null = null;
   private ft: (string | null)[] = [];
 
   constructor(w: World) { this.w = w; w.countTicking(id => (this.flags(id) & FLAG.randomTick) !== 0); }
@@ -292,8 +295,14 @@ export class Level {
     this.onBlockEntities?.();
   }
   /** ServerLevel.tickBlock: только если в клетке всё ещё этот блок */
-  tickBlock(x: number, y: number, z: number, type: string) { const s = this.w.idAt(x, y, z); if (this.block(s) === type) this.beh(s)?.tick?.(this, x, y, z, s); }
-  tickFluid(x: number, y: number, z: number, type: string) { const s = this.w.idAt(x, y, z); if (this.fluidType(s) === type) FLUID_BEHAVIOUR.get(type)?.tick?.(this, x, y, z, s); }
+  tickBlock(x: number, y: number, z: number, type: string) {
+    const s = this.w.idAt(x, y, z); if (this.block(s) !== type) return; const t = this.beh(s)?.tick;
+    if (t) t(this, x, y, z, s); else this.onBlockTick?.(x, y, z, type);
+  }
+  tickFluid(x: number, y: number, z: number, type: string) {
+    const s = this.w.idAt(x, y, z); if (this.fluidType(s) !== type) return; const t = FLUID_BEHAVIOUR.get(type)?.tick;
+    if (t) t(this, x, y, z, s); else this.onFluidTick?.(x, y, z, type);
+  }
   /** участки 16×16 по очереди (ServerLevel.tickChunk): снег и лёд, потом случайные тики в секциях, где есть тикающие блоки */
   private tickChunks() {
     const n = this.randomTickSpeed; if (n <= 0) return;
