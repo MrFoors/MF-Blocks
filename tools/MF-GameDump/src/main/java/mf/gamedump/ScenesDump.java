@@ -92,6 +92,7 @@ public class ScenesDump {
 		r.add("start", start);
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
+		long t0 = level.getGameTime();
 		for (int t = 1; t <= n; t++) {
 			for (JsonElement el : acts) { JsonArray x = el.getAsJsonArray(); if (x.get(0).getAsInt() != t) continue;
 				String kind = x.get(1).getAsString(), cmd;
@@ -108,6 +109,10 @@ public class ScenesDump {
 			ticks.add(ch);
 		}
 		r.add("ticks", ticks);
+		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
+		r.addProperty("time", level.getGameTime() - t0);
+		r.addProperty("runs", level.tickRateManager().runsNormally());
+		r.addProperty("pending", level.getBlockTicks().count() + level.getFluidTicks().count());
 		return r;
 	}
 	private static String blockArg(String s) { return s.isEmpty() ? "minecraft:air" : s; }
