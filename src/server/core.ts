@@ -155,7 +155,7 @@ export class Core {
     for (const [k, b, a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isX(k)) this.setData(k, v); else this.put(k, v); }
     const all = ch.filter(([k]) => !isX(k)), inn = this.hint ?? this.quiet(all.map(([k, b, a]) => [k, back ? a : b]), null), keys = all.map(([k]) => k).filter(k => !inn.has(k)); this.snowy(keys);
     this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.wake(); // вода и лава рядом с правкой — потекут
-    if (this.rules.redstone) { this.red.touch(keys); this.red.take(); this.wake(); } // сигнал от правки — сразу; задержки — тиками
+    if (this.rules.redstone) { const old = new Map(all.map(([k, b, a]) => [k, back ? a : b] as [string, string | null])); this.red.touch(keys, old); this.red.take(); this.wake(); } // сигнал от правки — сразу; задержки — тиками
     this.grow.touch(all.map(([k]) => k)); this.wake(); // посадили — растёт (тихие клетки тоже: случайный тик не зависит от соседей)
   }
   apply(ch: Change[]) {
