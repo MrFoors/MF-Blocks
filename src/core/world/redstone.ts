@@ -258,7 +258,10 @@ export class Redstone {
     this.time++;
     const due = [...this.sched].filter(([, v]) => v.t <= this.time).sort((a, b) => a[1].t - b[1].t || a[1].pr - b[1].pr || a[1].seq - b[1].seq);
     this.inTicks = true;
-    for (const [k] of due) { this.sched.delete(k); this.tickAt(k); this.drain(); }
+    // как LevelTicks: все тики этого тика снимаются из очереди до выполнения — блок, чей тик уже собран, может получить новый
+    // (наблюдатель увидел смену перед своим тиком — ещё тик через 2 и раньше своего «погаснуть»; сверено журналом игры, door3-user)
+    for (const [k] of due) this.sched.delete(k);
+    for (const [k] of due) { this.tickAt(k); this.drain(); }
     this.inTicks = false;
     // события блоков (поршни) — после запланированных тиков; новые события — в том же тике
     for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (i?.n === e.n) this.trigger(e.k, i, e.type); this.drain(); }

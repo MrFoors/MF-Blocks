@@ -32,7 +32,8 @@ function norm(s: string | null | undefined) {
 type Scene = { ticks: number, area: number[], setup?: (number | string)[][], actions?: (number | string)[][], randomTickSpeed?: number };
 type Rec = { start: [number, number, number, string][], ticks: [number, number, number, string][][], ticking: boolean };
 
-function runCore(sc: Scene) {
+/** paste — постройка ставится вставкой (как Litematica, без обновлений), а не загрузкой мира: машина из схемы должна вести себя так же */
+function runCore(sc: Scene, paste = false) {
   const core = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {});
   const w = new World();
   for (const t of sc.setup || []) {
@@ -41,7 +42,9 @@ function runCore(sc: Scene) {
     const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }
-  core.handle({ t: 'load', world: w.dump() }); core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
+  if (paste) { core.handle({ t: 'load', world: new World().dump() }); core.stop(); const cells: [string, string | null][] = []; for (const k of w.keys()) cells.push([k, w.get(k)!]); core.handle({ t: 'edit', cells, quiet: true }); }
+  else core.handle({ t: 'load', world: w.dump() });
+  core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const out = [snap()];
   for (let t = 1; t <= sc.ticks; t++) {
@@ -81,6 +84,9 @@ for (const name of names) {
       if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, 3).join('; ')}${diff.length > 3 ? ` (+${diff.length - 3})` : ''}`); }
     }
     now[name] = bad;
+    // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама
+    const pa = runCore(sc, true); let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }
+    assert.equal(pbad, -1, `вставка постройки расходится с загрузкой: ` + notes.at(-1));
     if (verbose && bad) console.log(`— ${name}: расходится ${bad} из ${b.length} тиков\n  ` + notes.join('\n  '));
     if (!process.env.MF_SCENES_BASELINE) {
       assert.ok(name in base, `нет в baseline.json (расходится ${bad} тиков): MF_SCENES_BASELINE=1 npm test`);
