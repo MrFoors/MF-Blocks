@@ -1,0 +1,51 @@
+{
+ "_": "Убрали блок — факел на стене и факел сверху отваливаются",
+ "ticks": 5,
+ "area": [
+  -1,
+  100,
+  -1,
+  1,
+  102,
+  1
+ ],
+ "setup": [
+  [
+   -8,
+   99,
+   -8,
+   8,
+   99,
+   8,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   100,
+   0,
+   "minecraft:stone"
+  ],
+  [
+   1,
+   100,
+   0,
+   "minecraft:wall_torch[facing=east]"
+  ],
+  [
+   0,
+   101,
+   0,
+   "minecraft:torch"
+  ]
+ ],
+ "actions": [
+  [
+   1,
+   "setblock",
+   0,
+   100,
+   0,
+   "minecraft:air"
+  ]
+ ]
+}

@@ -1,0 +1,60 @@
+{
+ "_": "Блок редстоуна → провод на 8 клеток → лампа; убрали — гаснет (лампа через 4 тика)",
+ "ticks": 30,
+ "area": [
+  -1,
+  100,
+  -1,
+  10,
+  100,
+  1
+ ],
+ "setup": [
+  [
+   -8,
+   99,
+   -8,
+   8,
+   99,
+   8,
+   "minecraft:stone"
+  ]
+ ],
+ "actions": [
+  [
+   1,
+   "fill",
+   1,
+   100,
+   0,
+   8,
+   100,
+   0,
+   "minecraft:redstone_wire"
+  ],
+  [
+   1,
+   "setblock",
+   9,
+   100,
+   0,
+   "minecraft:redstone_lamp"
+  ],
+  [
+   3,
+   "setblock",
+   0,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ],
+  [
+   15,
+   "setblock",
+   0,
+   100,
+   0,
+   "minecraft:air"
+  ]
+ ]
+}

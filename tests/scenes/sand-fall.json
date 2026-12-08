@@ -1,0 +1,41 @@
+{
+ "_": "Песок падает на пол (FallingBlock: тик через 2, потом сущность)",
+ "ticks": 40,
+ "area": [
+  -1,
+  100,
+  -1,
+  1,
+  106,
+  1
+ ],
+ "setup": [
+  [
+   -8,
+   99,
+   -8,
+   8,
+   99,
+   8,
+   "minecraft:stone"
+  ]
+ ],
+ "actions": [
+  [
+   1,
+   "setblock",
+   0,
+   106,
+   0,
+   "minecraft:sand"
+  ],
+  [
+   1,
+   "setblock",
+   1,
+   103,
+   0,
+   "minecraft:gravel"
+  ]
+ ]
+}

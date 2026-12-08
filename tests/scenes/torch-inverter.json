@@ -1,0 +1,53 @@
+{
+ "_": "Блок под сигналом — факел на нём гаснет через 2 тика и снова горит",
+ "ticks": 20,
+ "area": [
+  -2,
+  100,
+  -1,
+  2,
+  100,
+  1
+ ],
+ "setup": [
+  [
+   -8,
+   99,
+   -8,
+   8,
+   99,
+   8,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   100,
+   0,
+   "minecraft:stone"
+  ],
+  [
+   1,
+   100,
+   0,
+   "minecraft:redstone_wall_torch[facing=east,lit=true]"
+  ]
+ ],
+ "actions": [
+  [
+   2,
+   "setblock",
+   -1,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ],
+  [
+   10,
+   "setblock",
+   -1,
+   100,
+   0,
+   "minecraft:air"
+  ]
+ ]
+}
