@@ -36,9 +36,10 @@ function runCore(sc: Scene) {
   const core = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {});
   const w = new World();
   for (const t of sc.setup || []) {
-    if (t.length === 4) { const s = norm(t[3] as string); if (s) w.set(`${t[0]},${t[1]},${t[2]}`, s); continue; }
+    const put = (k: string, s: string) => { if (s) w.set(k, s); else w.delete(k); }; // воздух в начальном мире — тоже (дырка в полу)
+    if (t.length === 4) { put(`${t[0]},${t[1]},${t[2]}`, norm(t[3] as string)); continue; }
     const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) if (s) w.set(`${x},${y},${z}`, s);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }
   core.handle({ t: 'load', world: w.dump() }); core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) m.set(`${x},${y},${z}`, norm(core.world.get(`${x},${y},${z}`))); return m; };
