@@ -42,3 +42,10 @@ test('часы: идут сами, пока течёт вода, и остана
   const t1 = c.level.time; await new Promise(r => setTimeout(r, 200)); assert.equal(c.level.time, t1, 'встали');
   c.stop();
 });
+test('часы: простой засчитывается — время мира и редстоуна шло, пока часы стояли (окно выгорания факела)', () => {
+  const { c } = mk(); const t0 = c.level.time, r0 = c.red.time;
+  (c as any).idleSince = Date.now() - 1000; // секунду назад всё замерло
+  c.handle({ t: 'edit', cells: [['0,1,0', 'minecraft:water[level=0]']] }); c.stop();
+  assert.ok(c.level.time - t0 >= 19 && c.level.time - t0 <= 21, 'время мира +20 тиков');
+  assert.ok(c.red.time - r0 >= 19, 'время редстоуна тоже');
+});

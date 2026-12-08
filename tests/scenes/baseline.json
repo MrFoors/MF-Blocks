@@ -4,11 +4,15 @@
  "lava-spread": 0,
  "observer-pulse": 0,
  "piston-push": 4,
+ "qc-piston": 22,
  "redstone-line": 0,
  "repeater-chain": 0,
  "sand-fall": 18,
+ "torch-burnout": 0,
+ "torch-burnout-loop": 0,
  "torch-drop": 0,
  "torch-inverter": 0,
+ "tripwire": 17,
  "water-fall": 0,
  "water-spread": 0
 }

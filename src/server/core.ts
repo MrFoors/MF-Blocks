@@ -49,7 +49,7 @@ export class Core {
   private moves: Move[] = [];
   private out = new Map<string, string | null>(); private dataOut = new Map<string, string | null>();
   // одни часы ядра (Э3, шаг 3): тик мира Level 20 раз в секунду, как ServerLevel.tick; старые части — в своих местах тика
-  readonly level: Level; private clock: any = 0; private clockLast = 0;
+  readonly level: Level; private clock: any = 0; private clockLast = 0; private idleSince = 0;
 
   private env: Env; private send: (e: Event) => void;
   constructor(env: Env, send: (e: Event) => void) {
@@ -60,7 +60,7 @@ export class Core {
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);
     this.level.randomTickSpeed = 0; // случайные тики пока у роста свои (grow.ts) — переедут в Э4
-    this.level.onBlockTicks = () => { if (this.red.busy) this.tickRedstone(1); };
+    this.level.onBlockTicks = () => { if (this.red.busy) this.tickRedstone(1); else this.red.skip(); }; // время редстоуна идёт всегда
     this.level.onFluidTicks = () => { if (this.fluids.busy) this.tickFluids(1); };
     this.level.onChunks = () => { if (this.growBusy()) this.tickGrow(1); };
     this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
@@ -260,11 +260,13 @@ export class Core {
   private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy(); }
   private wake() {
     if (this.clock || !this.busyAny()) return;
+    // часы стояли (нечего делать) — время мира всё равно шло, как в игре: догоняем его без тиков (выгорание факела, задержки)
+    if (this.idleSince) { const n = Math.floor((Date.now() - this.idleSince) / TICK); if (n > 0) { this.level.time += n; this.red.skip(n); } this.idleSince = 0; }
     this.clockLast = Date.now();
     this.clock = setInterval(() => {
       const now = Date.now(), n = Math.min(20, Math.floor((now - this.clockLast) / TICK)); if (!n) return;
       this.clockLast = n === 20 ? now : this.clockLast + n * TICK;
-      this.tick(n); if (!this.busyAny()) this.stop(); this.flush(false);
+      this.tick(n); if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false);
     }, TICK);
   }
   /** n тиков мира (тесты и замер зовут напрямую) */
