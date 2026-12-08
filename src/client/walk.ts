@@ -29,6 +29,16 @@ export function boxesAt(x: number, y: number, z: number) {
   const bs = collisionOf(st) ?? (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // забор, калитка, ограда — столкновение 1.5 (как в игре); модель ещё не готова — как целый блок
   return bs.map(b => [b[0] + x, b[1] + y, b[2] + z, b[3] + x, b[4] + y, b[5] + z]);
 }
+/** захватить мышь (Pointer Lock), как игра на ПК: курсор спрятан, камеру можно крутить без конца. Сначала — «сырые» движения мыши
+ *  (unadjustedMovement: данные прямо с мыши, без курсора системы и ускорения) — обычный захват на части систем (Linux, особенно
+ *  после повторного захвата, например после инвентаря) прячет курсор, но тот всё равно упирается в край окна, и камера встаёт.
+ *  Не дали «сырые» — обычный захват */
+function lockMouse() {
+  const el = $('walkUI') as any; if (!el.requestPointerLock) return;
+  let r: any; try { r = el.requestPointerLock({ unadjustedMovement: true }); } catch { r = null; }
+  if (r?.catch) r.catch(() => { if (walker && !document.pointerLockElement) (el.requestPointerLock() as any)?.catch?.(() => {}); });
+  else if (!r && !document.pointerLockElement) (el.requestPointerLock() as any)?.catch?.(() => {});
+}
 export function enterWalk() {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
   walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
@@ -43,8 +53,8 @@ export function enterWalk() {
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
   document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome();
   if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
-    $('walkUI').requestPointerLock?.(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; if (walker && !document.pointerLockElement) ($('walkUI').requestPointerLock?.() as any)?.catch?.(() => {}); return (navigator as any).keyboard?.lock?.(); }).catch(() => {});
+    lockMouse(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; if (walker && !document.pointerLockElement) lockMouse(); return (navigator as any).keyboard?.lock?.(); }).catch(() => {});
     else (navigator as any).keyboard?.lock?.().catch(() => {});
   }
 }
@@ -179,7 +189,7 @@ function respawn() {
   const w = walker; if (!w) return;
   w.place(spawn[0], spawn[1], spawn[2]); w.yaw = spawn[3]; w.pitch = 0; w.life = new Life(); w.fire = -20; w.fallDist = 0; w.flying = false;
   deathEl.hidden = true; lastHp = shownHp = 20; lifeKey = '';
-  if (DESK.matches) wui.requestPointerLock?.();
+  if (DESK.matches) lockMouse();
 }
 // горишь — огонь внизу экрана, как в игре (ScreenEffectRenderer.renderFire): текстура fire_1 дважды, слева и справа, чуть наклонена
 let fireEl: HTMLElement | null = null;
@@ -241,7 +251,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3' && gmSel) gmClose(true); }, { capture: true });
 document.addEventListener('pointerlockchange', () => { if (walker && DESK.matches && !document.pointerLockElement && inv.hidden && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
-new MutationObserver(() => { if (walker && DESK.matches && inv.hidden) wui.requestPointerLock?.(); }).observe(inv, { attributes: true, attributeFilter: ['hidden'] }); // Esc снял захват мыши — выходим
+new MutationObserver(() => { if (walker && DESK.matches && inv.hidden) lockMouse(); }).observe(inv, { attributes: true, attributeFilter: ['hidden'] }); // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
 // бег с джойстика — как двойное W (и как в Minecraft на телефоне): толкнул вперёд — идёшь (хоть до края);
 // отпустил (или вернул к центру) и быстро толкнул вперёд снова — бежишь, пока ведёшь вперёд
@@ -264,7 +274,7 @@ wui.addEventListener('pointerdown', e => {
     if (walker?.flying) { sneakHeld = true; $('sneakB').classList.add('on'); $('sneakB').dataset.id = String(e.pointerId); return; }
     sneakOn = !sneakOn; $('sneakB').classList.toggle('on', sneakOn); navigator.vibrate?.(10); return; }
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
-  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) wui.requestPointerLock?.(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) lockMouse(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара
   if (stick.id < 0 && e.clientX < innerWidth * .6 && e.clientY > innerHeight - foot - 170) { // полоса над хотбаром слева — джойстик там, где коснулся
     const hb = document.querySelector('footer')!.getBoundingClientRect(), r = $('stick').offsetWidth / 2 + 4, y = e.clientX + r < hb.left ? Math.min(e.clientY, innerHeight - r) : Math.min(e.clientY, innerHeight - foot - r); // круг не залезает на хотбар (левее него — можно ниже)
