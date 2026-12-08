@@ -49,3 +49,18 @@ test('часы: простой засчитывается — время мир�
   assert.ok(c.level.time - t0 >= 19 && c.level.time - t0 <= 21, 'время мира +20 тиков');
   assert.ok(c.red.time - r0 >= 19, 'время редстоуна тоже');
 });
+test('часы: простой засчитывается до нажатия — задержка повторителя не «съедается» (дверь пользователя открывается после паузы)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { use } = await import('../src/core/world/blocks.ts');
+  const sc = JSON.parse(readFileSync(new URL('./scenes/door-user.json', import.meta.url), 'utf8'));
+  const c = new Core(makeEnvLike(), () => {}); const w = new World();
+  for (const s of sc.setup) { if (s.length === 4) w.set(`${s[0]},${s[1]},${s[2]}`, s[3]); else for (let x = s[0]; x <= s[3]; x++) for (let z = s[2]; z <= s[5]; z++) w.set(`${x},${s[1]},${z}`, s[6]); }
+  c.handle({ t: 'load', world: w.dump() }); c.stop();
+  const press = () => { const k = '2,102,2'; c.handle({ t: 'edit', cells: [[k, use(c.world.get(k))!]], raw: true }); c.stop(); };
+  const settle = () => { for (let i = 0; i < 100 && (c as any).busyAny(); i++) c.tick(1); };
+  const doorway = () => ['2,100,1', '3,100,1', '2,101,1', '3,101,1'].map(k => c.world.get(k)?.replace(/\[.*/, '') || 'air');
+  press(); settle(); assert.deepEqual(doorway(), Array(4).fill('minecraft:piston_head'), 'закрылась');
+  (c as any).idleSince = Date.now() - 3000; // часы стояли 3 секунды
+  press(); settle(); assert.deepEqual(doorway(), Array(4).fill('air'), 'открылась после паузы');
+});
+function makeEnvLike() { return { boxes: (s: string) => collisionOf(s) ?? null, full: (s: string) => !/torch|wire|lever|button|door|repeater|comparator|piston_head|moving_piston/.test(s), variants: () => new Map() }; }
