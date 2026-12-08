@@ -82,12 +82,15 @@ async function fillTex() { // картинки текстур — из сами�
     const u = URL.createObjectURL(b); urls.push(u); im.src = u;
   }
 }
+// сборка сайта: дата и коммит (задаёт сборка на GitHub; локально — «разработка»)
+const BUILD = (import.meta as any).env?.VITE_BUILD || 'разработка';
 export function showSet() {
   if (view === 'packs' || view === 'conf') { $('setBox').innerHTML = view === 'packs' ? packsHTML() : confHTML(); $('set').hidden = false; if (view === 'conf') fillTex(); return; }
   const g = view.startsWith('cat:') && GROUPS.find(([k]) => k === view.slice(4));
   $('setBox').innerHTML = g // страница раздела
     ? head(t(g[0])) + `<section class="sg">${g[1].map(rowHTML).join('')}</section>`
-    : head(t('set')) + `<section class="cats">${GROUPS.map(([k]) => `<button class="catB" data-cat="${k}"><svg viewBox="0 0 24 24">${CAT_ICON[k]}</svg><span><b>${esc(t(k))}</b><small>${esc(catNow(k))}</small></span><i>›</i></button>`).join('')}</section>`;
+    : head(t('set')) + `<section class="cats">${GROUPS.map(([k]) => `<button class="catB" data-cat="${k}"><svg viewBox="0 0 24 24">${CAT_ICON[k]}</svg><span><b>${esc(t(k))}</b><small>${esc(catNow(k))}</small></span><i>›</i></button>`).join('')}</section>`
+      + `<p class="build">${esc(BUILD)}</p>`; // какая версия сайта открыта (проверить, что обновилась)
   $('set').hidden = false;
 }
 // подпись под разделом в списке — что сейчас выбрано (коротко)

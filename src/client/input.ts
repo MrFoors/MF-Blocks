@@ -382,7 +382,7 @@ function keepHolo(list: [string, string | null][]) {
   for (const o of sHolo.children as THREE.InstancedMesh[]) { if (o.renderOrder === 1 || !o.userData.solid) o.visible = false; else { o.material = o.userData.solid; o.renderOrder = 0; } }
   const check = () => {
     holoWait = 0; if (stroke) return; // новый мазок — у него своя голограмма
-    const done = !queued && !pending.size && list.every(([k, v]) => (world.get(k) ?? null) === v);
+    const done = !queued && !pending.size && !world.touched.size && list.every(([k, v]) => (world.get(k) ?? null) === v);
     if (done || performance.now() - t0 > 5000) clearHolo(); else holoWait = requestAnimationFrame(check);
   };
   holoWait = requestAnimationFrame(check);

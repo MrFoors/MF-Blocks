@@ -284,6 +284,7 @@ img:not([src]),img[src=""]{visibility:hidden} /* пустой слот (хотб
 /* ресурспаки: список (вкл, имя, ↑↓, ✕) и конфликты (текстура — по картинке из каждого пака) */
 /* настройки: список разделов */
 .cats{display:grid;gap:8px}.catB{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:60px;padding:8px 12px;border-radius:16px;background:#ffffff0a;text-align:left}
+.build{margin:14px 0 0;text-align:center;font-size:12px;opacity:.5}
 .catB svg{width:22px;height:22px;justify-self:center;stroke:var(--acc)}.catB span{display:grid;gap:2px;min-width:0}.catB b{font-size:15px;font-weight:600}
 .catB small{color:var(--dim);font-size:12px!important;padding:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.catB i{font-style:normal;font-size:20px;color:var(--dim)}
 .pkOpen{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;background:#ffffff0f;text-align:left}.pkOpen span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
