@@ -1,11 +1,13 @@
 // Фундамент ядра (Э3, docs/core-plan.md): мир, как его меняет игра — Level.setBlock с флагами, оповещения соседей
-// и обновления форм по стопке игры (CollectingNeighborUpdater), лимиты, правка как /fill. Всё на числах: состояние — номер
+// и обновления форм по стопке игры (CollectingNeighborUpdater), лимиты, правка как /fill; тики (запланированные, случайные),
+// события блоков и тик мира в порядке игры (ServerLevel.tick). Всё на числах: состояние — номер
 // в палитре мира (World.pal), клетка — x, y, z. Блок — набор реакций (Behaviour); у «камня» реакций нет — для него
 // оповещение — пустой вызов. Реакции блоков переезжают сюда в Э4–Э5; здесь — только устройство.
 // Правила и числа — из кода игры (Level, LevelChunk, NeighborUpdater, CollectingNeighborUpdater, Block, FillCommand); код не перенесён.
 import { World } from './world.ts';
 import { info, FLAG } from './game.ts';
 import { fluidOf, stateOf } from './fluid.ts';
+import { LevelTicks, type Saved } from './ticks.ts';
 
 /** флаги setBlock — как Block.UPDATE_* в игре */
 export const UPDATE = {
@@ -38,7 +40,24 @@ export interface Behaviour {
   onPlace?(L: Level, x: number, y: number, z: number, state: number, old: number, moved: boolean): void;
   affectNeighborsAfterRemoval?(L: Level, x: number, y: number, z: number, state: number, moved: boolean): void;
   updateIndirectNeighbourShapes?(L: Level, x: number, y: number, z: number, state: number, flags: number, limit: number): void;
+  /** запланированный тик (scheduleTick) */
+  tick?(L: Level, x: number, y: number, z: number, state: number): void;
+  /** случайный тик — только у состояний с флагом randomTick (из игры) */
+  randomTick?(L: Level, x: number, y: number, z: number, state: number): void;
+  /** событие блока (blockEvent → triggerEvent): поршень, сундук, нота */
+  triggerEvent?(L: Level, x: number, y: number, z: number, state: number, a: number, b: number): boolean;
 }
+/** реакции жидкости (Fluid): тип — 'water', 'flowing_water', 'lava', 'flowing_lava' */
+export interface FluidBehaviour {
+  tick?(L: Level, x: number, y: number, z: number, state: number): void;
+  randomTick?(L: Level, x: number, y: number, z: number, state: number): void;
+}
+export const FLUID_BEHAVIOUR = new Map<string, FluidBehaviour>();
+/** приоритеты тиков (TickPriority): меньше — раньше */
+export const PRIORITY = { EXTREMELY_HIGH: -3, VERY_HIGH: -2, HIGH: -1, NORMAL: 0, LOW: 1, VERY_LOW: 2, EXTREMELY_LOW: 3 } as const;
+/** тиков за тик мира — не больше (ServerLevel.tick: blockTicks.tick(…, 65536, …)) */
+export const MAX_TICKS = 65536;
+const RANDOM_FLUID = new Set(['lava', 'flowing_lava']); // LavaFluid.isRandomlyTicking
 /** реакции по имени блока (без minecraft:) — заполняются в Э4–Э5 */
 export const BEHAVIOUR = new Map<string, Behaviour>();
 
@@ -87,7 +106,20 @@ export class Level {
   private names: string[] = []; private behs: (Behaviour | null | undefined)[] = []; private fl: number[] = [];
 
   readonly w: World;
-  constructor(w: World) { this.w = w; }
+  // тики: время мира, очереди блоков и жидкостей, общий номер постановки (Level.subTickCount)
+  time = 0; private sub = 0;
+  readonly blockTicks = new LevelTicks(); readonly fluidTicks = new LevelTicks();
+  randomTickSpeed = 3; // правило игры random_tick_speed
+  private events = new Map<string, [number, number, number, string, number, number]>(); // события блоков: без повторов, по порядку
+  private randValue = 0x2545f491; private seed = 0x9e3779b9; // getBlockRandomPos (как Level.randValue) и простой случайный ряд
+  // то, что ещё не переехало в Level (Э4–Э8): погода, снег и лёд, сущности, блок-сущности — зовутся в своём месте тика
+  onWeather: (() => void) | null = null;
+  onPrecipitation: ((x: number, z: number) => void) | null = null;
+  onEntities: (() => void) | null = null;
+  onBlockEntities: (() => void) | null = null;
+  private ft: (string | null)[] = [];
+
+  constructor(w: World) { this.w = w; w.countTicking(id => (this.flags(id) & FLAG.randomTick) !== 0); }
 
   // ─── что за состояние ────────────────────────────────────────────────
   /** имя блока без minecraft: и свойств; 0 — air */
@@ -212,6 +244,73 @@ export class Level {
       }
     } finally { st.length = 0; ad.length = 0; this.count = 0; }
   }
+
+  // ─── тики ────────────────────────────────────────────────────────────
+  /** тип жидкости в состоянии (FluidState.getType): источник и течение — разные; нет жидкости — null */
+  fluidType(s: number) {
+    let t = this.ft[s];
+    if (t === undefined) { const f = s ? fluidOf(this.w.pal[s]) : null; t = this.ft[s] = f ? (f.src ? f.t : 'flowing_' + f.t) : null; }
+    return t;
+  }
+  /** тик блоку через delay тиков (Level.scheduleTick); блок — имя без minecraft: */
+  scheduleTick(x: number, y: number, z: number, block: string, delay: number, priority = 0) {
+    return this.blockTicks.schedule({ type: block, x, y, z, t: this.time + delay, p: priority, o: this.sub++ });
+  }
+  scheduleFluidTick(x: number, y: number, z: number, fluid: string, delay: number, priority = 0) {
+    return this.fluidTicks.schedule({ type: fluid, x, y, z, t: this.time + delay, p: priority, o: this.sub++ });
+  }
+  hasScheduledTick(x: number, y: number, z: number, block: string) { return this.blockTicks.has(x, y, z, block); }
+  willTickThisTick(x: number, y: number, z: number, block: string) { return this.blockTicks.willTickThisTick(x, y, z, block); }
+  /** событие блока (Level.blockEvent): выполнится после случайных тиков этого тика */
+  blockEvent(x: number, y: number, z: number, block: string, a: number, b: number) {
+    const k = x + ',' + y + ',' + z + ',' + block + ',' + a + ',' + b; if (!this.events.has(k)) this.events.set(k, [x, y, z, block, a, b]);
+  }
+  /** случайное число 0…n−1 */
+  nextInt(n: number) { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x >>> 0; return this.seed % n; }
+  /** случайная клетка участка (Level.getBlockRandomPos): x, z — 0…15 от xo, zo; y — от yo по маске */
+  blockRandomPos(xo: number, yo: number, zo: number, yMask: number): [number, number, number] {
+    this.randValue = (Math.imul(this.randValue, 3) + 1013904223) | 0; const v = this.randValue >> 2;
+    return [xo + (v & 15), yo + ((v >> 16) & yMask), zo + ((v >> 8) & 15)];
+  }
+
+  /** один тик мира — в порядке игры (ServerLevel.tick) */
+  tick() {
+    this.onWeather?.();
+    this.time++; // tickTime
+    this.blockTicks.tick(this.time, MAX_TICKS, (x, y, z, type) => this.tickBlock(x, y, z, type));
+    this.fluidTicks.tick(this.time, MAX_TICKS, (x, y, z, type) => this.tickFluid(x, y, z, type));
+    this.tickChunks();
+    this.runBlockEvents();
+    this.onEntities?.();
+    this.onBlockEntities?.();
+  }
+  /** ServerLevel.tickBlock: только если в клетке всё ещё этот блок */
+  tickBlock(x: number, y: number, z: number, type: string) { const s = this.w.idAt(x, y, z); if (this.block(s) === type) this.beh(s)?.tick?.(this, x, y, z, s); }
+  tickFluid(x: number, y: number, z: number, type: string) { const s = this.w.idAt(x, y, z); if (this.fluidType(s) === type) FLUID_BEHAVIOUR.get(type)?.tick?.(this, x, y, z, s); }
+  /** участки 16×16 по очереди (ServerLevel.tickChunk): снег и лёд, потом случайные тики в секциях, где есть тикающие блоки */
+  private tickChunks() {
+    const n = this.randomTickSpeed; if (n <= 0) return;
+    for (const c of this.w.chunks.values()) for (let qz = 0; qz < 4; qz++) for (let qx = 0; qx < 4; qx++) {
+      const x0 = c.x * 64 + qx * 16, z0 = c.z * 64 + qz * 16;
+      if (this.onPrecipitation) for (let i = 0; i < n; i++) if (this.nextInt(48) === 0) { const p = this.blockRandomPos(x0, 0, z0, 15); this.onPrecipitation(p[0], p[2]); }
+      const col = this.w.rtCols!.get(((x0 >> 4) + 65536) * 131072 + ((z0 >> 4) + 65536)); if (!col) continue;
+      for (let sy = 0; sy < 64; sy++) if (col[sy]) for (let i = 0; i < n; i++) {
+        const [x, y, z] = this.blockRandomPos(x0, sy * 16, z0, 15), s = this.w.idAt(x, y, z);
+        if (this.flags(s) & FLAG.randomTick) this.beh(s)?.randomTick?.(this, x, y, z, s);
+        const ft = this.fluidType(s); if (ft && RANDOM_FLUID.has(ft)) FLUID_BEHAVIOUR.get(ft)?.randomTick?.(this, x, y, z, s);
+      }
+    }
+  }
+  /** события блоков (ServerLevel.runBlockEvents): по порядку; добавленные во время разбора — в этот же тик */
+  private runBlockEvents() {
+    for (const [k, [x, y, z, block, a, b]] of this.events) {
+      this.events.delete(k);
+      const s = this.w.idAt(x, y, z); if (this.block(s) === block) this.beh(s)?.triggerEvent?.(this, x, y, z, s, a, b);
+    }
+  }
+  /** тики для сохранения с миром: [блоки, жидкости] — задержка от текущего времени */
+  saveTicks(): [Saved[], Saved[]] { return [this.blockTicks.pack(this.time), this.fluidTicks.pack(this.time)]; }
+  loadTicks([b, f]: [Saved[], Saved[]]) { this.blockTicks.unpack(b, this.time); this.fluidTicks.unpack(f, this.time); }
 
   // ─── большая правка ──────────────────────────────────────────────────
   /** как /fill (FillCommand): каждый блок — подогнан под соседей и поставлен без оповещений (флаг 2 и 256; strict — 816 и как есть),
