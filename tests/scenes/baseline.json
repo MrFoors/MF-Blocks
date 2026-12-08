@@ -1,5 +1,6 @@
 {
- "fence-connect": 2,
+ "connect-variety": 0,
+ "fence-connect": 0,
  "lava-spread": 0,
  "observer-pulse": 0,
  "piston-push": 4,

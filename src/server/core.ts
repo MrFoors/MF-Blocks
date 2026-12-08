@@ -187,7 +187,8 @@ export class Core {
           const pk = K(p[0] + d[0], p[1], p[2] + d[1]), ps = get(pk); if (ps) { const want = B.str(B.parse(ps).name, { ...B.parse(ps).props, type: pt === 'left' ? 'right' : 'left' }); if (want !== ps) { over.set(pk, want); touched.add(pk); } } }
       }
       if (c.startsWith('minecraft:redstone_wire')) { const was = w.get(k); c = wireState(c, (a, b, d) => get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, !was?.startsWith('minecraft:redstone_wire')); } // провод: линии к соседям (как в игре)
-      if (c !== s) over.set(k, c);
+      if (c !== s) { over.set(k, c); // поменялся — соседи узнают (форма передаётся дальше: стена над стеной, ряд заборов), не дальше 512 клеток
+        if (touched.size < 4096) { for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); const below = K(p[0], p[1] - 1, p[2]); if (/_wall\b/.test(get(below) || '')) touched.add(below); } }
     }
     const ch: Change[] = [];
     for (const k of touched) { const b = w.get(k) || null, a = get(k) || null; if (a !== b) ch.push([k, b, a]); }
