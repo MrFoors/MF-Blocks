@@ -119,11 +119,50 @@ ${lines.join('\n')}
 `;
 }
 
+/** соединения заборов, стен, панелей (FenceBlock, WallBlock, IronBarsBlock, Block.isExceptionForConnection): кто к кому цепляется */
+export function connect(g: Game) {
+  const out = { fence: [] as string[], wooden: [] as string[], wall: [] as string[], bars: [] as string[], gate: [] as string[], exception: [] as string[], postOverride: [] as string[] };
+  for (const b of g.blocks) {
+    const n = b.name.replace(/^minecraft:/, ''), tag = (t: string) => b.tags.includes('minecraft:' + t), cls = (c: string) => b.class.includes(c);
+    if (tag('fences')) out.fence.push(n);
+    if (tag('wooden_fences')) out.wooden.push(n);
+    if (tag('walls')) out.wall.push(n);
+    if (cls('IronBarsBlock')) out.bars.push(n);
+    if (cls('FenceGateBlock')) out.gate.push(n);
+    if (cls('LeavesBlock') || tag('shulker_boxes') || ['barrier', 'carved_pumpkin', 'jack_o_lantern', 'melon', 'pumpkin'].includes(n)) out.exception.push(n);
+    if (tag('wall_post_override')) out.postOverride.push(n);
+  }
+  for (const l of Object.values(out)) l.sort();
+  return out;
+}
+export function renderConnect(g: Game) {
+  const t = connect(g);
+  return `// СГЕНЕРИРОВАНО tools/gamedata.ts из данных игры ${g.version} (data/game/${VERSION}/states.json.gz) — не править руками.
+// Соединения заборов, стен и панелей — теги и классы блоков игры (FenceBlock, WallBlock, IronBarsBlock, FenceGateBlock).
+const set = (s: string) => new Set(s.split(/\\s+/));
+/** тег fences */
+export const FENCE = set(\`${words(t.fence)}\`);
+/** тег wooden_fences — деревянный забор не цепляется к незерскому кирпичному */
+export const WOODEN = set(\`${words(t.wooden)}\`);
+/** тег walls */
+export const WALL = set(\`${words(t.wall)}\`);
+/** IronBarsBlock: решётки и стеклянные панели */
+export const BARS = set(\`${words(t.bars)}\`);
+/** FenceGateBlock: калитки */
+export const GATE = set(\`${words(t.gate)}\`);
+/** Block.isExceptionForConnection: листва, барьер, тыквы, арбуз, шалкеры — к ним не цепляются, хоть грань и целая */
+export const EXCEPTION = set(\`${words(t.exception)}\`);
+/** тег wall_post_override — над ним столбик стены всегда высокий */
+export const POST_OVERRIDE = set(\`${words(t.postOverride)}\`);
+`;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const root = new URL('..', import.meta.url).pathname, g = load(root);
   mkdirSync(`${root}src/core/world/gen`, { recursive: true });
   writeFileSync(`${root}src/core/world/gen/inert.ts`, render(g));
   writeFileSync(`${root}src/core/world/gen/push.ts`, renderPush(g));
   writeFileSync(`${root}src/core/world/gen/states.ts`, renderStates(g));
+  writeFileSync(`${root}src/core/world/gen/connect.ts`, renderConnect(g));
   console.log('inert.ts:', Object.keys(inert(g)).length, 'блоков');
 }

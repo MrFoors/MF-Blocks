@@ -168,7 +168,8 @@ export class Core {
   edit(list: Cell[], raw?: boolean) {
     const w = this.world, over = new Map<string, string | null>(list), get = (k: string) => over.has(k) ? over.get(k) || undefined : w.get(k);
     const touched = new Set<string>(), inn = raw ? new Set<string>() : this.quiet(list.map(([k]) => [k, w.get(k)]), over);
-    for (const [k] of list) { touched.add(k); if (inn.has(k)) continue; const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
+    for (const [k] of list) { touched.add(k); if (inn.has(k)) continue; const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1]));
+      const below = K(p[0], p[1] - 1, p[2]); if (/_wall\b/.test(get(below) || '')) touched.add(below); } // стена под правкой: сверху сменился блок
     // провод по диагонали выше и ниже (поднимается по блоку) и под правкой (сверху появился блок — провод не идёт вверх) — тоже пересчитать
     for (const [k] of list) { if (inn.has(k)) continue; const p = P(k); for (const [a, b, c] of [[0, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1]]) { const q = K(p[0] + a, p[1] + b, p[2] + c); if (get(q)?.startsWith('minecraft:redstone_wire')) touched.add(q); } }
     // нажали на провод (без пересчёта соседей): крест → точка, но провод с соседями остаётся крестом (getConnectionState)
@@ -177,6 +178,7 @@ export class Core {
       const s = get(k); if (!s || inn.has(k)) continue;
       const p = P(k), nb: Record<string, string | undefined> = {};
       for (const [n, d] of Object.entries(SIDES)) nb[n] = get(K(p[0] + d[0], p[1], p[2] + d[1]));
+      nb.up = get(K(p[0], p[1] + 1, p[2])); // стене — блок сверху (высокая сторона, столбик)
       let c = B.connect(s, nb);
       if (/chest$/.test(c) || c.includes('chest[')) { // пара сундуков: смотрим и пару партнёра, чтобы третий сундук не цеплялся
         c = B.chestPair(c, nb);
@@ -185,7 +187,8 @@ export class Core {
           const pk = K(p[0] + d[0], p[1], p[2] + d[1]), ps = get(pk); if (ps) { const want = B.str(B.parse(ps).name, { ...B.parse(ps).props, type: pt === 'left' ? 'right' : 'left' }); if (want !== ps) { over.set(pk, want); touched.add(pk); } } }
       }
       if (c.startsWith('minecraft:redstone_wire')) { const was = w.get(k); c = wireState(c, (a, b, d) => get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, !was?.startsWith('minecraft:redstone_wire')); } // провод: линии к соседям (как в игре)
-      if (c !== s) over.set(k, c);
+      if (c !== s) { over.set(k, c); // поменялся — соседи узнают (форма передаётся дальше: стена над стеной, ряд заборов), не дальше 512 клеток
+        if (touched.size < 4096) { for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); const below = K(p[0], p[1] - 1, p[2]); if (/_wall\b/.test(get(below) || '')) touched.add(below); } }
     }
     const ch: Change[] = [];
     for (const k of touched) { const b = w.get(k) || null, a = get(k) || null; if (a !== b) ch.push([k, b, a]); }
@@ -316,6 +319,7 @@ export class Core {
     for (const k of near) {
       const s = w.get(k); if (!s) continue;
       const p = P(k), nb: Record<string, string | undefined> = {}; for (const [n, d] of Object.entries(SIDES)) nb[n] = w.get(K(p[0] + d[0], p[1], p[2] + d[1]));
+      nb.up = w.get(K(p[0], p[1] + 1, p[2]));
       let c = B.connect(s, nb); if (c.startsWith('minecraft:redstone_wire')) c = wireState(c, (a, b, d) => w.get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, false);
       set(k, c);
     }
