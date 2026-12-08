@@ -46,7 +46,7 @@ public class ScenesDump {
 		rules.set(GameRules.SPAWN_MOBS, false, server);
 		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) level.setChunkForced(cx, cz, true);
 		boolean ticking = false;
-		for (int i = 0; i < 100 && !(ticking = level.shouldTickBlocksAt(ChunkPos.pack(0, 0))); i++) level.tick(() -> true);
+		for (int i = 0; i < 100 && !(ticking = level.shouldTickBlocksAt(ChunkPos.pack(0, 0))); i++) { level.resetEmptyTime(); level.tick(() -> true); }
 		Files.createDirectories(out);
 		List<Path> files;
 		try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
@@ -100,6 +100,7 @@ public class ScenesDump {
 				else throw new IllegalArgumentException("действие " + kind);
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
 			}
+			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
 			level.tick(() -> true);
 			JsonArray ch = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
