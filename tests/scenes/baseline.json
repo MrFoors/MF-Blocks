@@ -11,7 +11,7 @@
  "torch-burnout": 0,
  "torch-drop": 0,
  "torch-inverter": 0,
- "tripwire": 29,
+ "tripwire": 17,
  "water-fall": 0,
  "water-spread": 0
 }
