@@ -19,12 +19,18 @@ import { flammable } from './fire.ts';
 export type Get = (x: number, y: number, z: number) => string | undefined;
 export type Fl = { t: 'water' | 'lava', a: number, fall: boolean, src: boolean, box: boolean }; // a — количество 1…8; box — блок, залитый водой (ступенька…, ламинария)
 
-const nm = (s: string) => s.replace(/^minecraft:/, '').replace(/\[.*$/, '');
-const lvl = (s: string) => { const m = /[[,]level=(\d+)/.exec(s); return m ? +m[1] : 0; };
+// имя и уровень — один раз на строку состояния (строки из палитры мира одни и те же; регулярки на каждый вызов — главная трата воды)
+const NM = new Map<string, string>(), LV = new Map<string, number>(), FL = new Map<string, Fl | null>();
+const nm = (s: string) => { let n = NM.get(s); if (n === undefined) { n = s.replace(/^minecraft:/, '').replace(/\[.*$/, ''); if (NM.size > 100000) NM.clear(); NM.set(s, n); } return n; };
+const lvl = (s: string) => { let l = LV.get(s); if (l === undefined) { const m = /[[,]level=(\d+)/.exec(s); l = m ? +m[1] : 0; if (LV.size > 100000) LV.clear(); LV.set(s, l); } return l; };
 const AQUA = /^(kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)$/; // в игре это вода-источник, в которой растение
 /** жидкость в клетке (null — нет) */
 export function fluidOf(s: string | undefined): Fl | null {
   if (!s) return null;
+  let f = FL.get(s); if (f === undefined) { f = fluidOf0(s); if (f) Object.freeze(f); if (FL.size > 100000) FL.clear(); FL.set(s, f); } // одна на строку, только для чтения
+  return f;
+}
+function fluidOf0(s: string): Fl | null {
   const n = nm(s);
   if (n === 'water' || n === 'lava') { const l = lvl(s); return l === 0 ? { t: n, a: 8, fall: false, src: true, box: false } : l >= 8 ? { t: n, a: 8, fall: true, src: false, box: false } : { t: n, a: 8 - l, fall: false, src: false, box: false }; }
   if (/waterlogged=true/.test(s) || AQUA.test(n)) return { t: 'water', a: 8, fall: false, src: true, box: true };
@@ -77,7 +83,8 @@ const WSRC = 'minecraft:water[level=0]';
 /** во что превращается вода над этим блоком: песок душ — столб вверх, магма — вниз, столб — продолжается, иначе — вода */
 const columnOf = (below: string | undefined) => { const n = below ? nm(below) : ''; return n === 'soul_sand' ? 'minecraft:bubble_column[drag=false]' : n === 'magma_block' ? 'minecraft:bubble_column[drag=true]' : n === 'bubble_column' ? below! : WSRC; };
 const canColumn = (s: string | undefined) => s === WSRC || !!s && nm(s) === 'bubble_column'; // BubbleColumnBlock.canExistIn
-const box = (s: string) => /waterlogged=/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(nm(s)); // LiquidBlockContainer
+const BX = new Map<string, boolean>();
+const box = (s: string) => { let b = BX.get(s); if (b === undefined) { b = /waterlogged=/.test(s) || /^(kelp|kelp_plant|seagrass|tall_seagrass)$/.test(nm(s)); BX.set(s, b); } return b; }; // LiquidBlockContainer
 const isLiquid = (s: string | undefined) => !!s && /^(water|lava)$/.test(nm(s));
 /** твёрдое (isSolid, тег blocks_fluid_flow): на нём бесконечный источник, к нему вода не течёт, у отрисовки — не в счёт */
 export const solid = (s: string | undefined) => !!s && !isLiquid(s) && !WASHED.has(nm(s));

@@ -4,7 +4,8 @@
 // Сухой бетон в воде или рядом с водой (кроме воды снизу) — застывает в бетон; падая в воду, останавливается в ней.
 // Без интерфейса — проверка: npm test (tests/gravity.test.ts).
 
-const nm = (s: string | undefined) => s ? s.replace('minecraft:', '').split('[')[0] : '';
+const NM = new Map<string, string>();
+const nm = (s: string | undefined) => { if (!s) return ''; let n = NM.get(s); if (n === undefined) { n = s.replace('minecraft:', '').split('[')[0]; if (NM.size > 100000) NM.clear(); NM.set(s, n); } return n; }; // один раз на строку
 export const FALLS = /^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg)$/;
 const FREE = /^(air|cave_air|void_air|water|lava|fire|soul_fire|bubble_column|short_grass|grass|tall_grass|fern|large_fern|dead_bush|bush|short_dry_grass|tall_dry_grass|seagrass|tall_seagrass|vine|glow_lichen|crimson_roots|warped_roots|nether_sprouts|hanging_roots|structure_void|light)$/;
 export const falls = (s: string | undefined) => FALLS.test(nm(s));
