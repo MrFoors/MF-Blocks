@@ -1,6 +1,8 @@
 // Блоки как данные: состояния, предмет ↔ блок, установка, соединение, поворот, «нажать». Без браузера и three.js —
 // этим пользуются и редактор, и будущий встроенный сервер (src/server). Данные блоков игры загружает core/assets/mc.ts (setBlocks).
 import { modelOf } from './shapes.ts';
+import { info, sturdy } from './game.ts';
+import { FENCE, WOODEN, WALL, BARS, GATE, EXCEPTION, POST_OVERRIDE } from './gen/connect.ts';
 
 export let BLOCKS: Record<string, { props: Record<string, string[]>, def: Record<string, string> }> = {};   // name -> {props:{k:[v]}, def:{k:v}}
 export let PALETTE = [];  // блоки, у которых есть предмет (как в творческом)
@@ -93,8 +95,30 @@ export function place(name, c) {
 }
 
 // заборы, стены, панели соединяются с соседями
-export const CONNECTS = /attached_|fence|_wall$|pane$|iron_bars|redstone_wire|chain|stairs|_door$|chest$|tripwire|vine|glow_lichen|sculk_vein|grass_block|podzol|mycelium/; // вид зависит от соседей
-const fam = n => /_wall$/.test(n) ? 'wall' : /fence/.test(n) ? 'fence' : /pane$|iron_bars/.test(n) ? 'pane' : null;
+export const CONNECTS = /attached_|fence|_wall$|pane$|_bars$|redstone_wire|chain|stairs|_door$|chest$|tripwire|vine|glow_lichen|sculk_vein|grass_block|podzol|mycelium/; // вид зависит от соседей
+const short = (n: string) => n.replace(/^minecraft:/, '');
+const fam = (n: string) => { n = short(n); return WALL.has(n) ? 'wall' : FENCE.has(n) ? 'fence' : BARS.has(n) ? 'pane' : null; };
+const OPPD = { north: 'south', south: 'north', east: 'west', west: 'east' }, CWD = { north: 'east', east: 'south', south: 'west', west: 'north' };
+const AXIS = (d: string) => d === 'east' || d === 'west' ? 'x' : 'z';
+/** грань соседа к нам целая (BlockState.isFaceSturdy, FULL) — по данным игры; чужой блок — по модели */
+function faceSolid(o: string, face: string) { const i = info(o); return i ? sturdy(i, face) : !!modelOf(o)?.full; }
+/** калитка цепляется, если повёрнута поперёк (FenceGateBlock.connectsToDirection: ось facing = ось direction.getClockWise()) */
+const gateTo = (o: { name: string, props: any }, dir: string) => GATE.has(short(o.name)) && AXIS(o.props.facing) === AXIS(CWD[dir]);
+/** цепляется ли блок name к соседу o со стороны d (o смотрит на нас гранью OPP[d]) — FenceBlock / WallBlock / IronBarsBlock.connectsTo */
+function connectsTo(name: string, f: string, o: string, d: string) {
+  const q = parse(o), n = short(q.name), dir = OPPD[d], solid = !EXCEPTION.has(n) && faceSolid(o, dir);
+  if (f === 'fence') return solid || (FENCE.has(n) && WOODEN.has(n) === WOODEN.has(short(name))) || gateTo(q, dir);
+  if (f === 'pane') return solid || BARS.has(n) || WALL.has(n);
+  return WALL.has(n) || solid || BARS.has(n) || gateTo(q, dir);
+}
+// стена: высокая сторона и столбик — по форме блока сверху (WallBlock.updateShape: нижняя грань его столкновения накрывает пробную форму)
+const POST = [7, 7, 9, 9], SIDE = { north: [7, 0, 9, 9], south: [7, 7, 9, 16], west: [0, 7, 9, 9], east: [7, 7, 16, 9] }; // x0, z0, x1, z1 в пикселях
+function covered(above: string | undefined, r: number[]) {
+  if (!above) return false; const i = info(above); if (!i) return !!modelOf(above)?.full;
+  const face = i.collision.filter(b => b[1] <= -0.5 + 1e-6).map(b => b.map(v => (v + .5) * 16)); // коробки, касающиеся низа
+  for (let x = r[0]; x < r[2]; x++) for (let z = r[1]; z < r[3]; z++) if (!face.some(b => b[0] <= x + .5 && x + .5 <= b[3] && b[2] <= z + .5 && z + .5 <= b[5])) return false;
+  return true;
+}
 // угол ступенек — как StairBlock.getStairsShape в игре: ступенька спереди повёрнута боком — внешний угол, сзади — внутренний
 // (если сбоку не стоит такая же ступенька, смотрящая туда же: тогда это прямой ряд)
 function stairShape(p, nb) {
@@ -106,16 +130,23 @@ function stairShape(p, nb) {
   if (b && b.facing !== p.facing && b.facing !== OPP[p.facing] && free(b.facing)) return b.facing === CCW[p.facing] ? 'inner_left' : 'inner_right';
   return 'straight';
 }
-export function connect(state, nb) { // nb: dir -> state соседа или undefined
+export function connect(state, nb) { // nb: dir -> state соседа или undefined (up — сверху, для стен)
   const { name, props } = parse(state), V = BLOCKS[name]?.props, f = fam(name);
   { const m = /^attached_(melon|pumpkin)_stem$/.exec(name); // AttachedStemBlock.updateShape: плода сбоку нет — снова прямой стебель (возраст 7)
     if (m) { const f = nb[props.facing]; return f && parse(f).name === m[1] ? state : `minecraft:${m[1]}_stem[age=7]`; } }
   if (/stairs$/.test(name) && props.facing in CW) return str(name, { ...props, shape: stairShape(props, nb) });
   if (!f || !V?.north) return state;
-  for (const d of ['north', 'south', 'east', 'west']) {
-    const o = nb[d], on = o && (fam(parse(o).name) === f || modelOf(o)?.full);
-    props[d] = V[d].includes('true') ? String(!!on) : on ? 'low' : 'none';
-  }
+  const on: Record<string, boolean> = {};
+  for (const d of ['north', 'south', 'east', 'west']) on[d] = !!nb[d] && connectsTo(name, f, nb[d], d);
+  if (f !== 'wall') { for (const d in on) props[d] = String(on[d]); return str(name, props); }
+  // стена: сторона высокая, если блок сверху накрывает её пробную форму; столбик (up) — WallBlock.shouldRaisePost
+  const up = nb.up;
+  for (const d in on) props[d] = !on[d] ? 'none' : covered(up, SIDE[d]) ? 'tall' : 'low';
+  const upQ = up && parse(up), none = (d: string) => props[d] === 'none';
+  if (upQ && WALL.has(short(upQ.name)) && upQ.props.up === 'true') props.up = 'true';
+  else if ((none('north') && none('south') && none('east') && none('west')) || none('north') !== none('south') || none('east') !== none('west')) props.up = 'true';
+  else if ((props.north === 'tall' && props.south === 'tall') || (props.east === 'tall' && props.west === 'tall')) props.up = 'false';
+  else props.up = String(!!upQ && (POST_OVERRIDE.has(short(upQ.name)) || covered(up, POST)));
   return str(name, props);
 }
 

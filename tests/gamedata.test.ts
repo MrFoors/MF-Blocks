@@ -2,7 +2,7 @@
 // (сервер без экрана в GitHub Actions, MF-GameDump); сгенерированные из неё таблицы ядра не устарели, и наши правила с ней сходятся.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { F, load, render, renderPush, renderStates } from '../tools/gamedata.ts';
+import { F, load, render, renderPush, renderStates, renderConnect } from '../tools/gamedata.ts';
 import { FLAG, info, sturdy } from '../src/core/world/game.ts';
 import { faceFull, sturdyTop, centerSupport } from '../src/core/world/shapes.ts';
 import { ticks } from '../src/core/world/grow.ts';
@@ -15,6 +15,7 @@ assert.ok(g.blocks.length > 1200 && s.block.length > 35000, 'вся таблиц
 // сгенерированное — из этой же таблицы (иначе: node tools/gamedata.ts)
 assert.equal(readFileSync(`${root}src/core/world/gen/inert.ts`, 'utf8'), render(g), 'gen/inert.ts устарел — node tools/gamedata.ts');
 assert.equal(readFileSync(`${root}src/core/world/gen/push.ts`, 'utf8'), renderPush(g), 'gen/push.ts устарел — node tools/gamedata.ts');
+assert.equal(readFileSync(`${root}src/core/world/gen/connect.ts`, 'utf8'), renderConnect(g), 'gen/connect.ts устарел — node tools/gamedata.ts');
 assert.equal(readFileSync(`${root}src/core/world/gen/states.ts`, 'utf8'), renderStates(g), 'gen/states.ts устарел — node tools/gamedata.ts');
 
 // формы и опора — по данным игры, для любого состояния по строке (свойства не указаны — как по умолчанию)
