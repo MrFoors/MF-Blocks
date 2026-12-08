@@ -19,6 +19,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm test
+      - run: echo "VITE_BUILD=$(TZ=Europe/Kiev date +'%d.%m %H:%M') · ${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
