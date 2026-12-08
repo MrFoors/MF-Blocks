@@ -33,11 +33,16 @@ export function boxesAt(x: number, y: number, z: number) {
  *  (unadjustedMovement: данные прямо с мыши, без курсора системы и ускорения) — обычный захват на части систем (Linux, особенно
  *  после повторного захвата, например после инвентаря) прячет курсор, но тот всё равно упирается в край окна, и камера встаёт.
  *  Не дали «сырые» — обычный захват */
+// «сырые» движения есть на Windows, macOS, ChromeOS; на Linux Chrome их не даёт (NotSupportedError) — там сразу обычный захват, пока жест
+// пользователя ещё действует (повтор после отказа уже без жеста — захвата не было, прогулка мигала и закрывалась). mouseHeld — мышь была захвачена
+let rawMouse = !/Linux/.test(navigator.userAgent) || /Android|CrOS/.test(navigator.userAgent), mouseHeld = false;
 function lockMouse() {
   const el = $('walkUI') as any; if (!el.requestPointerLock) return;
+  const plain = () => (el.requestPointerLock() as any)?.catch?.(() => {});
+  if (!rawMouse) { plain(); return; }
   let r: any; try { r = el.requestPointerLock({ unadjustedMovement: true }); } catch { r = null; }
-  if (r?.catch) r.catch(() => { if (walker && !document.pointerLockElement) (el.requestPointerLock() as any)?.catch?.(() => {}); });
-  else if (!r && !document.pointerLockElement) (el.requestPointerLock() as any)?.catch?.(() => {});
+  if (r?.catch) r.catch((e: any) => { if (e?.name === 'NotSupportedError') rawMouse = false; if (walker && !document.pointerLockElement) plain(); });
+  else if (!r && !document.pointerLockElement) { rawMouse = false; plain(); }
 }
 export function enterWalk() {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
@@ -249,7 +254,9 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (!e.repeat) { wPress.add(e.code); if (e.code === 'Space') jumpQ++; } wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
 }, { capture: true });
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3' && gmSel) gmClose(true); }, { capture: true });
-document.addEventListener('pointerlockchange', () => { if (walker && DESK.matches && !document.pointerLockElement && inv.hidden && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
+document.addEventListener('pointerlockchange', () => { // Esc снял захват — выходим; но только если мышь и правда была захвачена (неудачная попытка
+  const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
+  if (held && walker && DESK.matches && !document.pointerLockElement && inv.hidden && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
 new MutationObserver(() => { if (walker && DESK.matches && inv.hidden) lockMouse(); }).observe(inv, { attributes: true, attributeFilter: ['hidden'] }); // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
