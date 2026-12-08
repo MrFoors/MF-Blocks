@@ -90,6 +90,7 @@ export function showSet() {
   $('setBox').innerHTML = g // страница раздела
     ? head(t(g[0])) + `<section class="sg">${g[1].map(rowHTML).join('')}</section>`
     : head(t('set')) + `<section class="cats">${GROUPS.map(([k]) => `<button class="catB" data-cat="${k}"><svg viewBox="0 0 24 24">${CAT_ICON[k]}</svg><span><b>${esc(t(k))}</b><small>${esc(catNow(k))}</small></span><i>›</i></button>`).join('')}</section>`
+      + `<button class="benchB" data-bench><b>${esc(t('sBench'))}</b><small>${esc(t('sBenchH'))}</small></button>` // замер на этом телефоне: графика, сборка мира, ядро
       + `<p class="build">${esc(BUILD)}</p>`; // какая версия сайта открыта (проверить, что обновилась)
   $('set').hidden = false;
 }
@@ -117,6 +118,7 @@ $('set').onclick = async e => {
   if (el === $('set') || b?.hasAttribute('data-x')) { $('set').hidden = true; view = 'set'; return; }
   if (b?.hasAttribute('data-back')) { if (view === 'set') { $('set').hidden = true; menu.hidden = false; } else { view = view === 'conf' ? 'packs' : 'set'; showSet(); } return; } // назад — на уровень выше
   if (!b) return;
+  if (b.hasAttribute('data-bench')) { $('set').hidden = true; view = 'set'; (await import('../../render/bench.ts')).runBench(); return; }
   if (b.dataset.cat) { view = b.dataset.cat === 'pkTitle' ? 'packs' : 'cat:' + b.dataset.cat; return showSet(); } // раздел (ресурспаки — сразу их список)
   const pk = b.dataset.pk;
   if (pk) {
