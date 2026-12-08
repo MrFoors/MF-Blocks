@@ -54,6 +54,11 @@ public class ScenesDump {
 			try { Thread.sleep(5); } catch (InterruptedException e) { break; }
 		}
 		System.out.println("MF-GameDump: участки сцен готовы — " + ticking);
+		StringBuilder sb = new StringBuilder();
+		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) { ChunkPos c = new ChunkPos(cx, cz);
+			sb.append(cx).append(',').append(cz).append(':').append(level.shouldTickBlocksAt(c.pack()) ? 'B' : '-').append(level.areEntitiesActuallyLoadedAndTicking(c) ? 'E' : '-')
+				.append(level.getChunkSource().chunkMap.getDistanceManager().getChunkLevel(c.pack(), true)).append(' '); }
+		System.out.println("MF-GameDump: участки " + sb);
 		Files.createDirectories(out);
 		List<Path> files;
 		try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
