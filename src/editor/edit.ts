@@ -80,6 +80,7 @@ function onEvent(e: Event) {
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
     case 'busy': if (e.busy) wake(); break;
     case 'error': console.error('ядро:', e.msg); toast('⚠ ' + e.msg); break;
+    case 'ack': editAck = e.id; break;
     case 'flow': flowWait.splice(0).forEach(f => f(e.dump)); break;
   }
 }
@@ -159,11 +160,14 @@ export function land() { let any = false; for (const f of flying) if (!f.done) {
 
 export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
-export function edit(list: any[], raw?: boolean) { // raw — без пересчёта соединений (палочка отладки)
-  const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return; } // как в игре: в падающий блок не поставить
+// номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
+let editSeq = 0; export let editAck = 0;
+export function edit(list: any[], raw?: boolean): number { // raw — без пересчёта соединений (палочка отладки)
+  const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
   const turns = flying.length ? reroute(list = [...list]) : [];
   for (const r of turns) { r.f.key = r.key; r.f.to = r.to; world.delete(r.key); } // летят дальше — к новому месту (пока летят, клетка пустая; ответ ядра её не займёт)
-  send({ t: 'edit', cells: list, raw });
+  const id = ++editSeq; send({ t: 'edit', cells: list, raw, id });
   if (turns.length) dirty();
+  return id;
 }
 if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core?.red, core }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)
