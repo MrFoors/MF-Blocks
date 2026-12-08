@@ -28,6 +28,12 @@ export type Env = {
 };
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
 const P = (k: string) => k.split(',').map(Number);
+// ─── БОЛЬШАЯ ПРАВКА, КАК /fill ─────────────────────────────────────────
+// FillCommand: сначала ставит все блоки, потом один проход updateNeighboursOnBlockSet. Соседу-камню сигнал ничего не делает —
+// в Java это пустой вызов. У нас «проверка соседей» (вода, редстоун, опора, соединения) — настоящая работа, поэтому её не делаем там,
+// где ничего не случится: клетка «внутри» мазка (новое состояние инертное, все 6 соседей — тоже из этой правки и инертные).
+// Инертное — пусто или целый блок без своих реакций (камень, земля, трава, доски…). Края мазка и всё рядом с механизмами — как раньше
+const REACTIVE = /water|lava|fire|sponge|concrete_powder|redstone|observer|piston|note_block|dispenser|dropper|crafter|target|lamp|bulb|tnt|magma|soul_s|ice|snow|command_block|sculk|bubble|daylight|spawner|chest|barrel|hopper|furnace|smoker|leaves|slime|honey|_stem\b|farmland|mud\b|scaffolding|sand|gravel|anvil|powder|suspicious|pointed_dripstone|frogspawn|kelp|grass\b|seagrass|lily|vine|cactus|sugar_cane|bamboo|beehive|bee_nest|lectern|bell|jukebox|vault|trial_spawner/;
 const isE = (k: string) => k.startsWith('e:'), isB = (k: string) => k.startsWith('b:'), isV = (k: string) => k.startsWith('v:'), isX = (k: string) => isE(k) || isB(k) || isV(k); // v: — биом клетки 4×4×4 («v:x,y,z»), «v:*» — биом мира
 export const SIDES: Record<string, number[]> = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
 const TICK = 50; // мс — 20 тиков в секунду, как в игре
@@ -92,6 +98,25 @@ export class Core {
     const busy = !!(this.flowT || this.redT); if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }
   }
   private wasBusy = false;
+  private inertC = new Map<string, boolean>();
+  bulk = true; // большая правка как /fill (тест сверяет с bulk = false — по всем клеткам)
+  private hint: Set<string> | null = null; // тихие клетки, посчитанные в edit — unhinge и run не считают заново
+  private inert(s: string | null | undefined) {
+    if (!s) return true; let v = this.inertC.get(s);
+    if (v === undefined) { const n = B.parse(s).name; v = !REACTIVE.test(n) && !s.includes('waterlogged=true') && this.env.full(s) && !needsSupport(s) && B.connect(s, {}) === s && !growTicks(s); this.inertC.set(s, v); }
+    return v;
+  }
+  /** «тихие» клетки правки (см. REACTIVE): было и стало инертное, и все 6 соседей (после правки) инертные — сообщать некому */
+  private quiet(ch: Iterable<[string, string | null | undefined]>, get: (k: string) => string | null | undefined) {
+    const out = new Set<string>(); let n = 0;
+    for (const [k, was] of ch) {
+      n++; if (!this.inert(was) || !this.inert(get(k))) continue;
+      const [x, y, z] = P(k);
+      if (this.inert(get(K(x + 1, y, z))) && this.inert(get(K(x - 1, y, z))) && this.inert(get(K(x, y + 1, z))) && (y === 0 || this.inert(get(K(x, y - 1, z))))
+        && this.inert(get(K(x, y, z + 1))) && this.inert(get(K(x, y, z - 1)))) out.add(k);
+    }
+    return n < 64 || !this.bulk ? new Set<string>() : out; // маленькая правка — как раньше, по всем клеткам
+  }
   private load(a: Extract<Action, { t: 'load' }>) {
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hist = []; this.fut = [];
     this.world.load(a.world); this.world.unsaved.clear();
@@ -110,7 +135,7 @@ export class Core {
   // ─── ПРАВКА И ИСТОРИЯ ──────────────────────────────────────────────────
   private run(ch: Change[], back?: boolean) {
     for (const [k, b, a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isX(k)) this.setData(k, v); else this.put(k, v); }
-    const keys = ch.filter(([k]) => !isX(k)).map(([k]) => k); this.snowy(keys);
+    const all = ch.filter(([k]) => !isX(k)), inn = this.hint ?? this.quiet(all.map(([k, b, a]) => [k, back ? a : b]), k => this.world.get(k)), keys = all.map(([k]) => k).filter(k => !inn.has(k)); this.snowy(keys);
     this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.flow(); // вода и лава рядом с правкой — потекут
     if (this.rules.redstone) { this.red.touch(keys); this.red.take(); this.redLoop(); } // сигнал от правки — сразу; задержки — тиками
     this.grow.touch(keys); this.growLoop(); // посадили — растёт
@@ -130,14 +155,14 @@ export class Core {
   /** list: [ключ, состояние | null] — плюс пересчёт соединений заборов, стен, панелей, пар сундуков у соседей */
   edit(list: Cell[], raw?: boolean) {
     const w = this.world, over = new Map<string, string | null>(list), get = (k: string) => over.has(k) ? over.get(k) || undefined : w.get(k);
-    const touched = new Set<string>();
-    for (const [k] of list) { touched.add(k); const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
+    const touched = new Set<string>(), inn = raw ? new Set<string>() : this.quiet(list.map(([k]) => [k, w.get(k)]), get);
+    for (const [k] of list) { touched.add(k); if (inn.has(k)) continue; const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
     // провод по диагонали выше и ниже (поднимается по блоку) и под правкой (сверху появился блок — провод не идёт вверх) — тоже пересчитать
-    for (const [k] of list) { const p = P(k); for (const [a, b, c] of [[0, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1]]) { const q = K(p[0] + a, p[1] + b, p[2] + c); if (get(q)?.startsWith('minecraft:redstone_wire')) touched.add(q); } }
+    for (const [k] of list) { if (inn.has(k)) continue; const p = P(k); for (const [a, b, c] of [[0, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1]]) { const q = K(p[0] + a, p[1] + b, p[2] + c); if (get(q)?.startsWith('minecraft:redstone_wire')) touched.add(q); } }
     // нажали на провод (без пересчёта соседей): крест → точка, но провод с соседями остаётся крестом (getConnectionState)
     if (raw) for (const [k, s] of list) if (s?.startsWith('minecraft:redstone_wire')) { const p = P(k); over.set(k, wireState(s, (a, b, d) => get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, false)); }
     if (!raw) for (const k of touched) {
-      const s = get(k); if (!s) continue;
+      const s = get(k); if (!s || inn.has(k)) continue;
       const p = P(k), nb: Record<string, string | undefined> = {};
       for (const [n, d] of Object.entries(SIDES)) nb[n] = get(K(p[0] + d[0], p[1], p[2] + d[1]));
       let c = B.connect(s, nb);
@@ -152,7 +177,7 @@ export class Core {
     }
     const ch: Change[] = [];
     for (const k of touched) { const b = w.get(k) || null, a = get(k) || null; if (a !== b) ch.push([k, b, a]); }
-    this.apply(ch);
+    this.hint = inn.size ? inn : null; try { this.apply(ch); } finally { this.hint = null; }
   }
 
   // ─── ОПОРА (support.ts) ────────────────────────────────────────────────
@@ -187,7 +212,8 @@ export class Core {
       for (const q of [up, K(x, y + 2, z)]) { const s = get(q); if (s && needsFloor(B.parse(s).name) && !(after.has(q) && !after.get(q))) { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], null]; else out.push([q, w.get(q) || null, null]); after.set(q, null); } }
     }
     // без опоры ломается (фонарь, факел, кнопка, табличка, рельсы, растения…) и не ставится линией, кистью
-    this.loose(out.map(([k]) => k), get, (q, ns) => { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], ns]; else out.push([q, w.get(q) || null, ns]); after.set(q, ns); });
+    const ks = out.map(([k]) => k), inn = this.hint ?? this.quiet(out.map(([k, b]) => [k, b]), get);
+    this.loose(inn.size ? ks.filter(k => !inn.has(k)) : ks, get, (q, ns) => { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], ns]; else out.push([q, w.get(q) || null, ns]); after.set(q, ns); });
     return out.filter(([, b, a]) => (b || null) !== (a || null));
   }
   // рамки и картины, у которых пропала стена или в чью клетку поставили блок, отваливаются (как HangingEntity.survives)
