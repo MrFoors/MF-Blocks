@@ -112,6 +112,7 @@ public class ScenesDump {
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); now.put(p.asLong(), s);
 			if (!s.isEmpty()) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); start.add(c); } }
 		r.add("start", start);
+		JsonArray moving = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime();
@@ -130,7 +131,14 @@ public class ScenesDump {
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
 				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); ch.add(c); } }
 			ticks.add(ch);
+			// что везут движущиеся блоки (PistonMovingBlockEntity): [x,y,z, блок, куда едет, выдвижение, это рука поршня, прогресс]
+			JsonArray mv = new JsonArray();
+			for (BlockPos p : BlockPos.betweenClosed(a, b)) if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.piston.PistonMovingBlockEntity m) {
+				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(str(m.getMovedState())); c.add(m.getMovementDirection().getName());
+				c.add(m.isExtending()); c.add(m.isSourcePiston()); c.add(m.getProgress(0)); mv.add(c); }
+			moving.add(mv);
 		}
+		r.add("moving", moving);
 		r.add("ticks", ticks);
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
 		r.addProperty("time", level.getGameTime() - t0);
