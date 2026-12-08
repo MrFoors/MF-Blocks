@@ -14,6 +14,7 @@ import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
+import { INERT } from '../core/world/gen/inert.ts';
 import type { Action, Cell, Change, Event, Rules } from './protocol.ts';
 
 /** что ядру даёт хозяин: формы блоков (пока — из моделей клиента; позже ядро прочитает их из файлов игры само) */
@@ -29,11 +30,10 @@ export type Env = {
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
 const P = (k: string) => k.split(',').map(Number);
 // ─── БОЛЬШАЯ ПРАВКА, КАК /fill ─────────────────────────────────────────
-// FillCommand: сначала ставит все блоки, потом один проход updateNeighboursOnBlockSet. Соседу-камню сигнал ничего не делает —
-// в Java это пустой вызов. У нас «проверка соседей» (вода, редстоун, опора, соединения) — настоящая работа, поэтому её не делаем там,
-// где ничего не случится: клетка «внутри» мазка (новое состояние инертное, все 6 соседей — тоже из этой правки и инертные).
-// Инертное — пусто или целый блок без своих реакций (камень, земля, трава, доски…). Края мазка и всё рядом с механизмами — как раньше
-const REACTIVE = /water|lava|fire|sponge|concrete_powder|redstone|observer|piston|note_block|dispenser|dropper|crafter|target|lamp|bulb|tnt|magma|soul_s|ice|snow|command_block|sculk|bubble|daylight|spawner|chest|barrel|hopper|furnace|smoker|leaves|slime|honey|_stem\b|farmland|mud\b|scaffolding|sand|gravel|anvil|powder|suspicious|pointed_dripstone|frogspawn|kelp|grass\b|seagrass|lily|vine|cactus|sugar_cane|bamboo|beehive|bee_nest|lectern|bell|jukebox|vault|trial_spawner/;
+// FillCommand: сначала ставит все блоки, потом один проход updateNeighboursOnBlockSet. Соседу без своих реакций сигнал ничего
+// не делает — в Java это пустой вызов. У нас «проверка соседей» (вода, редстоун, опора, соединения) — настоящая работа, поэтому её
+// не делаем там, где ничего не случится: клетка правки «тихая» (было и стало тихое, все 6 соседей тихие).
+// Тихие состояния — из данных игры (gen/inert.ts, tools/gamedata.ts): целая коробка, без жидкости и сигналов, без реакций на соседей
 const isE = (k: string) => k.startsWith('e:'), isB = (k: string) => k.startsWith('b:'), isV = (k: string) => k.startsWith('v:'), isX = (k: string) => isE(k) || isB(k) || isV(k); // v: — биом клетки 4×4×4 («v:x,y,z»), «v:*» — биом мира
 export const SIDES: Record<string, number[]> = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
 const TICK = 50; // мс — 20 тиков в секунду, как в игре
@@ -103,10 +103,11 @@ export class Core {
   private hint: Set<string> | null = null; // тихие клетки, посчитанные в edit — unhinge и run не считают заново
   private inert(s: string | null | undefined) {
     if (!s) return true; let v = this.inertC.get(s);
-    if (v === undefined) { const n = B.parse(s).name; v = !REACTIVE.test(n) && !s.includes('waterlogged=true') && this.env.full(s) && !needsSupport(s) && B.connect(s, {}) === s && !growTicks(s); this.inertC.set(s, v); }
+    if (v === undefined) { const { name, props } = B.parse(s), e = INERT[name.replace(/^minecraft:/, '')];
+      v = e === 1 || (!!e && e.includes(Object.keys(props).sort().map(k => k + '=' + props[k]).join(','))); this.inertC.set(s, v); }
     return v;
   }
-  /** «тихие» клетки правки (см. REACTIVE): было и стало инертное, и все 6 соседей (после правки) инертные — сообщать некому */
+  /** «тихие» клетки правки: было и стало тихое (gen/inert.ts), и все 6 соседей после правки тихие — сообщать некому */
   private quiet(ch: Iterable<[string, string | null | undefined]>, get: (k: string) => string | null | undefined) {
     const out = new Set<string>(); let n = 0;
     for (const [k, was] of ch) {
@@ -138,7 +139,7 @@ export class Core {
     const all = ch.filter(([k]) => !isX(k)), inn = this.hint ?? this.quiet(all.map(([k, b, a]) => [k, back ? a : b]), k => this.world.get(k)), keys = all.map(([k]) => k).filter(k => !inn.has(k)); this.snowy(keys);
     this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.flow(); // вода и лава рядом с правкой — потекут
     if (this.rules.redstone) { this.red.touch(keys); this.red.take(); this.redLoop(); } // сигнал от правки — сразу; задержки — тиками
-    this.grow.touch(keys); this.growLoop(); // посадили — растёт
+    this.grow.touch(all.map(([k]) => k)); this.growLoop(); // посадили — растёт (тихие клетки тоже: случайный тик не зависит от соседей)
   }
   apply(ch: Change[]) {
     if (!ch.length) return;
