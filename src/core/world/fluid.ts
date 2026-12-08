@@ -15,6 +15,7 @@
 // Без интерфейса — проверка: npm test (tests/fluid.test.ts). Клетки — целые x,y,z; ниже y = 0 — пол (твёрдый).
 
 import { flammable } from './fire.ts';
+import { pack } from './world.ts';
 
 export type Get = (x: number, y: number, z: number) => string | undefined;
 export type Fl = { t: 'water' | 'lava', a: number, fall: boolean, src: boolean, box: boolean }; // a — количество 1…8; box — блок, залитый водой (ступенька…, ламинария)
@@ -349,7 +350,12 @@ export class Fluids {
   /** высота жидкости в клетке (0…1): над ней та же — до верха; иначе количество / 9 */
   height(x: number, y: number, z: number, f = fluidOf(this.get(x, y, z))) { if (!f) return 0; const u = fluidOf(this.get(x, y + 1, z)); return u && u.t === f.t ? 1 : f.a / 9; }
   // isWaterHole: под клеткой та же жидкость или туда можно течь
+  private holeC: Map<number, boolean> | null = null; // как SpreadContext.holeCache: в одном getSpread ямка в клетке считается один раз
   private hole(t: Fl['t'], x: number, y: number, z: number) {
+    if (!this.holeC) return this.hole0(t, x, y, z);
+    const k = pack(x, y, z); let v = this.holeC.get(k); if (v === undefined) { v = this.hole0(t, x, y, z); this.holeC.set(k, v); } return v;
+  }
+  private hole0(t: Fl['t'], x: number, y: number, z: number) {
     if (y - 1 < 0) return false;
     const b = this.get(x, y - 1, z); if (!this.wall('down', x, y, z, this.get(x, y, z), x, y - 1, z, b)) return false;
     const bf = fluidOf(b); return bf && bf.t === t ? true : this.canHoldAny(b) && this.canHoldSpecific(b, flowing(t, 1));
@@ -374,6 +380,9 @@ export class Fluids {
   }
   // FlowingFluid.getSpread: в какие стороны течь — к ближайшей ямке (поиск на SLOPE клеток); ямки нет — во все свободные стороны
   private getSpread(x: number, y: number, z: number, t: Fl['t']) {
+    this.holeC = new Map(); try { return this.getSpread0(x, y, z, t); } finally { this.holeC = null; }
+  }
+  private getSpread0(x: number, y: number, z: number, t: Fl['t']) {
     let best = 1000; let out: [number, number, Fl | null][] = [];
     for (const [d, dx, dz] of DIRS) {
       if (!this.canMaybePass(t, x, y, z, d)) continue;

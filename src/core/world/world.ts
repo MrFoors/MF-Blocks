@@ -8,6 +8,13 @@ export const cellId = (b: number, qx: number, qz: number) => b * 16 + qz * 4 + q
 export const ck = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 export const ckXZ = (k: number) => [Math.floor(k / 65536) - 32768, k % 65536 - 32768];
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
+/** «x,y,z» → [x, y, z] без split и map (горячее место: каждое обращение к миру по ключу) */
+export function P3(k: string): [number, number, number] {
+  const a = k.indexOf(','), b = k.indexOf(',', a + 1);
+  return [+k.slice(0, a), +k.slice(a + 1, b), +k.slice(b + 1)];
+}
+/** клетка одним числом (Э2): x, z — ±2^20, y — 0…1023; ключ Map без строк */
+export const pack = (x: number, y: number, z: number) => ((x + 1048576) * 1024 + y) * 2097152 + (z + 1048576);
 type Chunk = { x: number, z: number, layers: Map<number, Uint16Array>, ln: Map<number, number> }; // ln — блоков в слое (пустой слой удаляется)
 export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
 
@@ -47,10 +54,10 @@ export class World {
     if (lz === 0) this.touch(ck(cx, cz - 1), lx, y, 64); else if (lz === 63) this.touch(ck(cx, cz + 1), lx, y, -1);
   }
   // как у Map
-  get(k: string) { const [x, y, z] = k.split(',').map(Number); return this.at(x, y, z); }
+  get(k: string) { const [x, y, z] = P3(k); return this.at(x, y, z); }
   has(k: string) { return !!this.get(k); }
-  set(k: string, v: string) { const [x, y, z] = k.split(',').map(Number); this.setId(x, y, z, this.id(v)); return this; }
-  delete(k: string) { const [x, y, z] = k.split(',').map(Number), had = !!this.idAt(x, y, z); this.setId(x, y, z, 0); return had; }
+  set(k: string, v: string) { const [x, y, z] = P3(k); this.setId(x, y, z, this.id(v)); return this; }
+  delete(k: string) { const [x, y, z] = P3(k), had = !!this.idAt(x, y, z); this.setId(x, y, z, 0); return had; }
   *entries(): Generator<[string, string]> { for (const c of this.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) yield [K(c.x * CH + (i & 63), y, c.z * CH + (i >> 6)), this.pal[l[i]]]; }
   *keys() { for (const [k] of this.entries()) yield k; }
   [Symbol.iterator]() { return this.entries(); }

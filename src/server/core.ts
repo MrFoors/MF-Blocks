@@ -2,7 +2,7 @@
 // считает правила игры: соединения заборов и стен, пары сундуков, опору, падение, воду и лаву, огонь, редстоун.
 // С клиентом говорит только сообщениями (protocol.ts): получает действия, отдаёт изменения. Без three.js и браузера —
 // поэтому одно и то же ядро работает в фоновом потоке браузера и в облаке. Перенесено из editor/edit.ts без изменения правил.
-import { World } from '../core/world/world.ts';
+import { P3, World, pack } from '../core/world/world.ts';
 import * as B from '../core/world/blocks.ts';
 import { needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
@@ -28,7 +28,7 @@ export type Env = {
   random?: () => number;
 };
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
-const P = (k: string) => k.split(',').map(Number);
+const P = P3;
 // ─── БОЛЬШАЯ ПРАВКА, КАК /fill ─────────────────────────────────────────
 // FillCommand: сначала ставит все блоки, потом один проход updateNeighboursOnBlockSet. Соседу без своих реакций сигнал ничего
 // не делает — в Java это пустой вызов. У нас «проверка соседей» (вода, редстоун, опора, соединения) — настоящая работа, поэтому её
@@ -107,16 +107,20 @@ export class Core {
       v = e === 1 || (!!e && e.includes(Object.keys(props).sort().map(k => k + '=' + props[k]).join(','))); this.inertC.set(s, v); }
     return v;
   }
-  /** «тихие» клетки правки: было и стало тихое (gen/inert.ts), и все 6 соседей после правки тихие — сообщать некому */
-  private quiet(ch: Iterable<[string, string | null | undefined]>, get: (k: string) => string | null | undefined) {
-    const out = new Set<string>(); let n = 0;
+  /** «тихие» клетки правки: было и стало тихое (gen/inert.ts), и все 6 соседей после правки тихие — сообщать некому.
+   *  ch — [ключ, было]; after — что стало в правке (поверх мира); соседи — числом клетки (pack), без строк «x,y,z» */
+  private quiet(ch: [string, string | null | undefined][], after: Map<string, string | null> | null) {
+    const out = new Set<string>(); if (ch.length < 64 || !this.bulk) return out; // маленькая правка — как раньше, по всем клеткам
+    const w = this.world, ov = new Map<number, string | null>();
+    if (after) for (const [k, v] of after) { const [x, y, z] = P3(k); ov.set(pack(x, y, z), v); }
+    const at = (x: number, y: number, z: number) => { const n = pack(x, y, z), v = ov.get(n); return v !== undefined ? v : w.at(x, y, z); };
     for (const [k, was] of ch) {
-      n++; if (!this.inert(was) || !this.inert(get(k))) continue;
-      const [x, y, z] = P(k);
-      if (this.inert(get(K(x + 1, y, z))) && this.inert(get(K(x - 1, y, z))) && this.inert(get(K(x, y + 1, z))) && (y === 0 || this.inert(get(K(x, y - 1, z))))
-        && this.inert(get(K(x, y, z + 1))) && this.inert(get(K(x, y, z - 1)))) out.add(k);
+      if (!this.inert(was)) continue;
+      const [x, y, z] = P3(k);
+      if (this.inert(at(x, y, z)) && this.inert(at(x + 1, y, z)) && this.inert(at(x - 1, y, z)) && this.inert(at(x, y + 1, z)) && (y === 0 || this.inert(at(x, y - 1, z)))
+        && this.inert(at(x, y, z + 1)) && this.inert(at(x, y, z - 1))) out.add(k);
     }
-    return n < 64 || !this.bulk ? new Set<string>() : out; // маленькая правка — как раньше, по всем клеткам
+    return out;
   }
   private load(a: Extract<Action, { t: 'load' }>) {
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hist = []; this.fut = [];
@@ -136,7 +140,7 @@ export class Core {
   // ─── ПРАВКА И ИСТОРИЯ ──────────────────────────────────────────────────
   private run(ch: Change[], back?: boolean) {
     for (const [k, b, a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isX(k)) this.setData(k, v); else this.put(k, v); }
-    const all = ch.filter(([k]) => !isX(k)), inn = this.hint ?? this.quiet(all.map(([k, b, a]) => [k, back ? a : b]), k => this.world.get(k)), keys = all.map(([k]) => k).filter(k => !inn.has(k)); this.snowy(keys);
+    const all = ch.filter(([k]) => !isX(k)), inn = this.hint ?? this.quiet(all.map(([k, b, a]) => [k, back ? a : b]), null), keys = all.map(([k]) => k).filter(k => !inn.has(k)); this.snowy(keys);
     this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.flow(); // вода и лава рядом с правкой — потекут
     if (this.rules.redstone) { this.red.touch(keys); this.red.take(); this.redLoop(); } // сигнал от правки — сразу; задержки — тиками
     this.grow.touch(all.map(([k]) => k)); this.growLoop(); // посадили — растёт (тихие клетки тоже: случайный тик не зависит от соседей)
@@ -156,7 +160,7 @@ export class Core {
   /** list: [ключ, состояние | null] — плюс пересчёт соединений заборов, стен, панелей, пар сундуков у соседей */
   edit(list: Cell[], raw?: boolean) {
     const w = this.world, over = new Map<string, string | null>(list), get = (k: string) => over.has(k) ? over.get(k) || undefined : w.get(k);
-    const touched = new Set<string>(), inn = raw ? new Set<string>() : this.quiet(list.map(([k]) => [k, w.get(k)]), get);
+    const touched = new Set<string>(), inn = raw ? new Set<string>() : this.quiet(list.map(([k]) => [k, w.get(k)]), over);
     for (const [k] of list) { touched.add(k); if (inn.has(k)) continue; const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
     // провод по диагонали выше и ниже (поднимается по блоку) и под правкой (сверху появился блок — провод не идёт вверх) — тоже пересчитать
     for (const [k] of list) { if (inn.has(k)) continue; const p = P(k); for (const [a, b, c] of [[0, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1]]) { const q = K(p[0] + a, p[1] + b, p[2] + c); if (get(q)?.startsWith('minecraft:redstone_wire')) touched.add(q); } }
@@ -213,7 +217,7 @@ export class Core {
       for (const q of [up, K(x, y + 2, z)]) { const s = get(q); if (s && needsFloor(B.parse(s).name) && !(after.has(q) && !after.get(q))) { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], null]; else out.push([q, w.get(q) || null, null]); after.set(q, null); } }
     }
     // без опоры ломается (фонарь, факел, кнопка, табличка, рельсы, растения…) и не ставится линией, кистью
-    const ks = out.map(([k]) => k), inn = this.hint ?? this.quiet(out.map(([k, b]) => [k, b]), get);
+    const ks = out.map(([k]) => k), inn = this.hint ?? this.quiet(out.map(([k, b]) => [k, b]), after);
     this.loose(inn.size ? ks.filter(k => !inn.has(k)) : ks, get, (q, ns) => { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], ns]; else out.push([q, w.get(q) || null, ns]); after.set(q, ns); });
     return out.filter(([, b, a]) => (b || null) !== (a || null));
   }
