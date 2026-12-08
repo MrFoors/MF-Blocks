@@ -1,0 +1,75 @@
+{
+ "_": "Люк (techmcdocs): открывается сигналом без оповещения соседей (флаг 2) — наблюдатель видит, поршень рядом под квазисигналом не узнаёт",
+ "ticks": 60,
+ "area": [
+  -3,
+  99,
+  -2,
+  2,
+  103,
+  3
+ ],
+ "setup": [
+  [
+   -4,
+   99,
+   -4,
+   8,
+   99,
+   6,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   100,
+   0,
+   "minecraft:oak_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]"
+  ],
+  [
+   1,
+   100,
+   0,
+   "minecraft:lever[face=floor,facing=north,powered=false]"
+  ],
+  [
+   0,
+   100,
+   1,
+   "minecraft:observer[facing=north,powered=false]"
+  ],
+  [
+   0,
+   100,
+   2,
+   "minecraft:redstone_lamp[lit=false]"
+  ],
+  [
+   -1,
+   100,
+   0,
+   "minecraft:piston[extended=false,facing=west]"
+  ],
+  [
+   -1,
+   102,
+   0,
+   "minecraft:redstone_block"
+  ]
+ ],
+ "actions": [
+  [
+   3,
+   "use",
+   1,
+   100,
+   0
+  ],
+  [
+   30,
+   "use",
+   1,
+   100,
+   0
+  ]
+ ]
+}

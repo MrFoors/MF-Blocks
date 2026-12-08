@@ -1,0 +1,59 @@
+{
+ "_": "Детектор обновлений (techmcdocs): липкий поршень вверх, на нём слизь, на слизи блок редстоуна — поршень под квазисигналом; блок рядом поставили и убрали — срабатывает",
+ "ticks": 80,
+ "area": [
+  -2,
+  99,
+  -2,
+  2,
+  104,
+  2
+ ],
+ "setup": [
+  [
+   -4,
+   99,
+   -4,
+   8,
+   99,
+   6,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   100,
+   0,
+   "minecraft:sticky_piston[extended=false,facing=up]"
+  ],
+  [
+   0,
+   101,
+   0,
+   "minecraft:slime_block"
+  ],
+  [
+   0,
+   102,
+   0,
+   "minecraft:redstone_block"
+  ]
+ ],
+ "actions": [
+  [
+   10,
+   "setblock",
+   1,
+   100,
+   0,
+   "minecraft:stone"
+  ],
+  [
+   40,
+   "setblock",
+   1,
+   100,
+   0,
+   ""
+  ]
+ ]
+}
