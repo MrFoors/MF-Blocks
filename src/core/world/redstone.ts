@@ -111,7 +111,7 @@ export class Redstone {
   private prioritize(x: number, y: number, z: number, i: Info) { const o = OPP[i.p.facing as Dir], s = this.of(this.at(x, y, z, o)); return this.isDiode(s) && s!.p.facing !== o; }
 
   // ─── мир
-  private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) { const s = str(i.n, { ...i.p, ...props }); this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.bump(x, y, z); this.shape(K(x, y, z)); }
+  private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) { const s = str(i.n, { ...i.p, ...props }); this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.emit(x, y, z, s); this.shape(K(x, y, z)); }
   /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
   private setQuiet(k: string, s: string | null) { const [x, y, z] = P(k); this.put(x, y, z, s); this.changed.add(k); this.shape(k); }
   private queueAt(k: string) { if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } }
@@ -130,6 +130,22 @@ export class Redstone {
         if (!this.reacts(this.get(X, Y, Z))) continue; // соседу без реакции (камень, листва) сигнал — пустой вызов, как в игре: в очередь не ставим
         const k = K(X, Y, Z); if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } } }
   }
+  /** соседи узнают о смене блока s в клетке x,y,z — так, как его оповещает игра (не всегда «соседи соседей»):
+   *  обычный блок (блок редстоуна, лампа…) — 6 соседей (setBlock, флаг 1); провод и факел — соседи соседей
+   *  (RedStoneWireBlock, RedstoneTorchBlock.onPlace); рычаг, кнопка — соседи и соседи блока, к которому приделаны (updateNeighbours);
+   *  нажимная плита — соседи и соседи блока под ней; повторитель, компаратор, наблюдатель — клетка спереди и её соседи
+   *  (updateNeighborsInFront). Поэтому поршень, запитанный через блок сверху (квази-связь), узнаёт о сигнале не всегда — как в игре */
+  private emit(x: number, y: number, z: number, st: string | null | undefined) {
+    const i = st ? this.of(st) : null, n = i?.n || '';
+    const near = (X: number, Y: number, Z: number) => { for (const e of DIRS) this.queueReact(X + D[e][0], Y + D[e][1], Z + D[e][2]); };
+    if (n === 'redstone_wire' || n === 'redstone_torch' || n === 'redstone_wall_torch') { this.bump(x, y, z); return; }
+    if (n === 'repeater' || n === 'comparator' || n === 'observer') { const f = OPP[i!.p.facing as Dir] as Dir, X = x + D[f][0], Y = y + D[f][1], Z = z + D[f][2];
+      this.queueReact(X, Y, Z); near(X, Y, Z); return; }
+    near(x, y, z);
+    if (n === 'lever' || /_button$/.test(n)) { const a: Dir = i!.p.face === 'floor' ? 'down' : i!.p.face === 'ceiling' ? 'up' : OPP[i!.p.facing as Dir] as Dir; near(x + D[a][0], y + D[a][1], z + D[a][2]); }
+    else if (/_pressure_plate$/.test(n)) near(x, y - 1, z);
+  }
+  private queueReact(X: number, Y: number, Z: number) { if (!this.reacts(this.get(X, Y, Z))) return; const k = K(X, Y, Z); if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } }
   private reactC = new Map<string, boolean>();
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
@@ -201,7 +217,7 @@ export class Redstone {
       const o = this.cmpOut(x, y, z, i), old = this.out.get(k) ?? 0; this.out.set(k, o);
       if (old !== o || p.mode === 'compare') {
         const should = this.shouldOn(x, y, z, i), on = p.powered === 'true';
-        if (on !== should) this.setState(x, y, z, i, { powered: String(should) }); else { this.changed.add(k); this.bump(x, y, z); }
+        if (on !== should) this.setState(x, y, z, i, { powered: String(should) }); else { this.changed.add(k); this.emit(x, y, z, this.get(x, y, z)); }
       }
     }
   }
@@ -211,13 +227,16 @@ export class Redstone {
   }
 
   /** правка мира (игрок, вода, огонь): сами клетки и их соседи узнают о смене */
-  touch(keys: Iterable<string>) {
+  /** клетки сменились снаружи (правка, вода, рост); old — что было (правка): соседи узнают по правилу и старого, и нового блока
+   *  (affectNeighborsAfterRemoval у старого — провод и факел будят соседей соседей). Без old — с запасом: соседи соседей */
+  touch(keys: Iterable<string>, old?: Map<string, string | null>) {
     for (const k of keys) {
       const [x, y, z] = P(k), i = this.of(this.get(x, y, z));
       if (i && /_button$/.test(i.n) && i.p.powered === 'true') this.schedule(k, BUTTON_STONE.test(i.n) ? 20 : 30); // нажали — отожмётся сама
       if (i && i.n === 'repeater' || i?.n === 'comparator') this.out.delete(k);
       if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); }
-      this.bump(x, y, z); this.shape(k);
+      if (old) { this.emit(x, y, z, this.get(x, y, z)); const was = old.get(k); if (was) this.emit(x, y, z, was); } else this.bump(x, y, z);
+      this.shape(k);
     }
     this.drain();
   }
