@@ -61,7 +61,13 @@ export class Core {
     this.level = new Level(w);
     this.level.randomTickSpeed = 0; // случайные тики пока у роста свои (grow.ts) — переедут в Э4
     this.level.onBlockTicks = () => { if (this.red.busy) this.tickRedstone(1); else this.red.skip(); }; // время редстоуна идёт всегда
-    this.level.onFluidTicks = () => { if (this.fluids.busy) this.tickFluids(1); };
+    this.level.onFluidTicks = () => this.fluidsAfter();
+    // вода, лава, огонь, пузыри — на очередях тиков мира (порядок и «один тик на клетку и тип» — как в игре)
+    const L = this.level;
+    this.fluids.ext = { fluid: (x, y, z, t, d) => { L.scheduleFluidTick(x, y, z, t, d); }, block: (x, y, z, t, d) => { L.scheduleTick(x, y, z, t, d); },
+      pending: () => L.fluidTicks.count() > 0 || L.blockTicks.count() > 0, list: () => L.saveTicks()[1].map(([, x, y, z, d]) => [K(x, y, z), d] as [string, number]), clear: () => { L.fluidTicks.clear(); L.blockTicks.clear(); } };
+    L.onFluidTick = (x, y, z) => { if (this.rules.flow || this.rules.fire) this.fluids.runFluid(x, y, z); };
+    L.onBlockTick = (x, y, z, t) => this.fluids.runBlock(x, y, z, t);
     this.level.onChunks = () => { if (this.growBusy()) this.tickGrow(1); };
     this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
       areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY() });
@@ -272,9 +278,12 @@ export class Core {
   /** n тиков мира (тесты и замер зовут напрямую) */
   tick(n = 1) { for (let i = 0; i < n; i++) this.level.tick(); }
   /** n тиков воды, лавы и огня (тесты зовут напрямую) */
-  tickFluids(n = 1) {
+  /** n тиков мира, пока течёт вода (тесты и замер) — вода идёт тиками мира, вместе с остальным */
+  tickFluids(n = 1) { for (let i = 0; i < n && this.fluids.busy; i++) this.level.tick(); }
+  /** после тиков жидкостей этого тика: лава поджигает (случайные тики), смытое — соседям */
+  private fluidsAfter() {
     this.fluids.fireOn = this.rules.fire;
-    if (!this.rules.flow && !this.rules.fire) this.fluids.clear(); else for (let i = 0; i < n && this.fluids.busy; i++) this.fluids.step();
+    if (!this.rules.flow && !this.rules.fire) this.fluids.clear(); else this.fluids.step();
     const fc = this.fluids.take(); if (fc.length) { this.grow.touch(fc); this.looseAfterFluids(fc); if (this.rules.redstone) { this.red.touch(fc); this.red.take(); } } // смыло провод — сигнал пропал
   }
   /** SnowyDirtBlock: трава, подзол, мицелий под снегом — «заснеженные» (снег, блок снега, рыхлый снег сверху) */

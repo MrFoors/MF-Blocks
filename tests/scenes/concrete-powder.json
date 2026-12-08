@@ -1,0 +1,61 @@
+{
+ "_": "Сухой бетон рядом с водой застывает; падающий в воду — тоже (в игре — сущность)",
+ "ticks": 30,
+ "area": [
+  -2,
+  100,
+  -2,
+  3,
+  103,
+  2
+ ],
+ "setup": [
+  [
+   -8,
+   99,
+   -8,
+   8,
+   99,
+   8,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   100,
+   0,
+   "minecraft:water"
+  ],
+  [
+   2,
+   100,
+   0,
+   "minecraft:stone"
+  ]
+ ],
+ "actions": [
+  [
+   1,
+   "setblock",
+   1,
+   100,
+   0,
+   "minecraft:white_concrete_powder"
+  ],
+  [
+   1,
+   "setblock",
+   2,
+   101,
+   0,
+   "minecraft:red_concrete_powder"
+  ],
+  [
+   5,
+   "setblock",
+   2,
+   101,
+   1,
+   "minecraft:water"
+  ]
+ ]
+}

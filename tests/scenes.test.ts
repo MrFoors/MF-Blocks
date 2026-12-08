@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
-import { setBlocks } from '../src/core/world/blocks.ts';
+import { setBlocks, use } from '../src/core/world/blocks.ts';
 import { makeEnv } from '../src/server/env.ts';
 import { load } from '../tools/gamedata.ts';
 
@@ -36,12 +36,13 @@ function runCore(sc: Scene) {
   const core = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {});
   const w = new World();
   for (const t of sc.setup || []) {
-    if (t.length === 4) { const s = norm(t[3] as string); if (s) w.set(`${t[0]},${t[1]},${t[2]}`, s); continue; }
+    const put = (k: string, s: string) => { if (s) w.set(k, s); else w.delete(k); }; // воздух в начальном мире — тоже (дырка в полу)
+    if (t.length === 4) { put(`${t[0]},${t[1]},${t[2]}`, norm(t[3] as string)); continue; }
     const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) if (s) w.set(`${x},${y},${z}`, s);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }
   core.handle({ t: 'load', world: w.dump() }); core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
-  const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) m.set(`${x},${y},${z}`, norm(core.world.get(`${x},${y},${z}`))); return m; };
+  const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const out = [snap()];
   for (let t = 1; t <= sc.ticks; t++) {
     for (const a of sc.actions || []) {
@@ -50,6 +51,7 @@ function runCore(sc: Scene) {
       else if (a[1] === 'fill') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], s = norm(a[8] as string), cells: [string, string | null][] = [];
         for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([`${x},${y},${z}`, s || null]);
         core.handle({ t: 'edit', cells }); }
+      else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true }); } // как инструмент «Нажать»
       core.stop();
     }
     core.tick(1); core.stop(); out.push(snap());

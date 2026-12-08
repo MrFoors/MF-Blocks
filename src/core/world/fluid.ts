@@ -95,30 +95,41 @@ const defShape: Shape = (_x, _y, _z, s) => !s || isLiquid(s) || WASHED.has(nm(s)
 const FULL = (b: number[][]) => b.length === 1 && b[0][0] <= -.5 && b[0][1] <= -.5 && b[0][2] <= -.5 && b[0][3] >= .5 && b[0][4] >= .5 && b[0][5] >= .5;
 
 const DIRS: [string, number, number][] = [['north', 0, -1], ['east', 1, 0], ['south', 0, 1], ['west', -1, 0]]; // порядок как Direction.Plane.HORIZONTAL
+const ORD = (dx: number, dz: number) => dz < 0 ? 0 : dz > 0 ? 1 : dx < 0 ? 2 : 3; // Direction.ordinal(): север, юг, запад, восток
 const OPP: Record<string, string> = { north: 'south', south: 'north', east: 'west', west: 'east' };
 const V: Record<string, number[]> = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
 const NEIGHBOR = ['west', 'east', 'down', 'up', 'north', 'south'], SHAPE_ORDER = ['west', 'east', 'north', 'south', 'down', 'up']; // NeighborUpdater.UPDATE_ORDER, BlockBehaviour.UPDATE_SHAPE_ORDER
 export const DROP = { water: 1, lava: 2 }, SLOPE = { water: 4, lava: 2 }, DELAY = { water: 5, lava: 30 };
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
 
+/** очереди тиков мира (Level, Э4): тики жидкости — в fluidTicks по типу жидкости, огонь и пузыри — в blockTicks по блоку;
+ *  порядок, «один тик на клетку и тип», лимит — как в игре (LevelTicks). Без них — своя простая очередь (тесты Fluids) */
+export type FluidSched = {
+  fluid(x: number, y: number, z: number, type: string, delay: number): void;
+  block(x: number, y: number, z: number, type: string, delay: number): void;
+  pending(): boolean;
+  list(): [string, number][];
+  clear(): void;
+};
 export class Fluids {
   time = 0;
+  ext: FluidSched | null = null;
   private due = new Map<string, number>(); private q = new Map<number, string[]>();
   changed = new Set<string>(); // что поменяла жидкость с прошлого забора (take)
   get: Get; put: (x: number, y: number, z: number, s: string | null) => void; rnd: () => number; shape: Shape;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd = Math.random, shape: Shape = defShape) { this.get = get; this.put = put; this.rnd = rnd; this.shape = shape; }
   private g(x: number, y: number, z: number) { return y < 0 ? 'minecraft:bedrock' : this.get(x, y, z); } // ниже нуля — пол
-  get busy() { return this.due.size > 0 || this.fireOn && this.lava.size > 0; } // лава ждёт случайных тиков (может поджечь)
+  get busy() { return (this.ext ? this.ext.pending() : this.due.size > 0) || this.fireOn && this.lava.size > 0; } // лава ждёт случайных тиков (может поджечь)
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
   lava = new Set<string>(); // клетки лавы, которые видел движок, — им случайные тики
   /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */
   seed(keys: Iterable<string>) { for (const k of keys) this.lava.add(k); }
   enabled = true; // выключено течение (настройка) — жидкость стоит, губка всё равно впитывает
   /** что запланировано: [клетка, через сколько тиков] — по порядку; сохраняется с постройкой, чтобы течение не замирало после перезагрузки */
-  dump(): [string, number][] { const out: [string, number][] = []; for (const t of [...this.q.keys()].sort((a, b) => a - b)) for (const k of this.q.get(t)!) if (this.due.get(k) === t) out.push([k, t - this.time]); return out; }
+  dump(): [string, number][] { if (this.ext) return this.ext.list(); const out: [string, number][] = []; for (const t of [...this.q.keys()].sort((a, b) => a - b)) for (const k of this.q.get(t)!) if (this.due.get(k) === t) out.push([k, t - this.time]); return out; }
   restore(list: [string, number][]) { this.clear(); for (const [k, d] of list) this.schedule(k, Math.max(1, d)); }
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
-  clear() { this.due.clear(); this.q.clear(); this.lava.clear(); }
+  clear() { this.due.clear(); this.q.clear(); this.lava.clear(); this.ext?.clear(); }
 
   /** клетки поменяли снаружи (правка, отмена) — как setBlock в игре: сама клетка (onPlace) и соседи */
   touch(keys: Iterable<string>) { for (const k of keys) { const [x, y, z] = k.split(',').map(Number); this.update(x, y, z); } }
@@ -138,8 +149,16 @@ export class Fluids {
       const [x, y, z] = k.split(',').map(Number); this.tick(x, y, z);
     }
   }
+  /** тик из очереди мира (ext): тип уже сверен с клеткой (Level.tickFluid / tickBlock) */
+  runFluid(x: number, y: number, z: number) { this.tick(x, y, z); }
+  runBlock(x: number, y: number, z: number, type: string) { if (type === 'fire' || type === 'soul_fire') this.fireTick(x, y, z); else this.bubbleTick(x, y, z); }
   // уже запланирован тик в этой клетке — новый не ставится (как в игре)
-  private schedule(k: string, d: number) { if (this.due.has(k)) return; const t = this.time + d; this.due.set(k, t); let l = this.q.get(t); if (!l) this.q.set(t, l = []); l.push(k); }
+  private schedule(k: string, d: number) {
+    if (this.ext) {
+      if (k[1] === '|') { const [x, y, z] = k.slice(2).split(',').map(Number); this.ext.block(x, y, z, nm(this.get(x, y, z)), d); return; } // огонь, пузыри — тик блока
+      const [x, y, z] = k.split(',').map(Number), f = fluidOf(this.get(x, y, z)); if (f) this.ext.fluid(x, y, z, f.src ? f.t : 'flowing_' + f.t, d); return;
+    }
+    if (this.due.has(k)) return; const t = this.time + d; this.due.set(k, t); let l = this.q.get(t); if (!l) this.q.set(t, l = []); l.push(k); }
 
   private set(x: number, y: number, z: number, s: string | null) { if (y < 0) return; this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.update(x, y, z); }
 
@@ -392,7 +411,8 @@ export class Fluids {
       if (j < best) out = [];
       if (j <= best) { if (this.replaceable(X, y, Z, nf ? nf.t : t, false)) out.push([dx, dz, nf]); best = j; }
     }
-    return out;
+    // выбор — по кругу (С, В, Ю, З), а течь — в порядке номеров сторон (EnumMap: С, Ю, З, В): от этого зависит, чей тик раньше
+    return out.sort((a, b) => ORD(a[0], a[1]) - ORD(b[0], b[1]));
   }
   private slope(t: Fl['t'], x: number, y: number, z: number, depth: number, from: string): number {
     let best = 1000;
