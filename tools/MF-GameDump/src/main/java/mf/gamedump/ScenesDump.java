@@ -158,11 +158,12 @@ public class ScenesDump {
 		r.addProperty("pending", level.getBlockTicks().count() + level.getFluidTicks().count());
 		return r;
 	}
-	/** «нажать» как правая кнопка игрока: рычаг — LeverBlock.pull, кнопка — ButtonBlock.press (остальное — позже) */
+	/** «нажать» как правая кнопка игрока: рычаг — LeverBlock.pull, кнопка — ButtonBlock.press, нотный блок — следующая нота (остальное — позже) */
 	private static void use(ServerLevel level, BlockPos pos) {
 		BlockState st = level.getBlockState(pos);
 		if (st.getBlock() instanceof net.minecraft.world.level.block.LeverBlock lever) lever.pull(st, level, pos, null);
 		else if (st.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock button) { if (!st.getValue(net.minecraft.world.level.block.ButtonBlock.POWERED)) button.press(st, level, pos, null); }
+		else if (st.getBlock() instanceof net.minecraft.world.level.block.NoteBlock) level.setBlockAndUpdate(pos, st.cycle(net.minecraft.world.level.block.NoteBlock.NOTE)); // NoteBlock.useWithoutItem (без звука)
 		else throw new IllegalArgumentException("нажать: " + st);
 	}
 	private static String blockArg(String s) { return s.isEmpty() ? "minecraft:air" : s; }
