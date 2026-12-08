@@ -73,7 +73,7 @@ console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б
   assert(Math.abs(top('minecraft:oak_fence[east=false,north=true,south=false,waterlogged=false,west=false]') - 1) < 1e-9, 'забор — до 1.5 от низа блока');
   assert(collisionOf('minecraft:oak_fence_gate[facing=north,in_wall=false,open=true,powered=false]')!.length === 0, 'открытая калитка — сквозь');
   assert(Math.abs(top('minecraft:cobblestone_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]') - 1) < 1e-9, 'ограда — 1.5');
-  assert(collisionOf('minecraft:stone') === null, 'обычный блок — по модели');
+  assert(JSON.stringify(collisionOf('minecraft:stone')) === JSON.stringify([[-.5, -.5, -.5, .5, .5, .5]]), 'обычный блок — целая коробка (данные игры)');
   // прыжок на забор не выходит: стоит рядом, жмёт вперёд и прыжок — остаётся по эту сторону
   const fz = (x: number, y: number, z: number) => y === 0 && z === 1 ? collisionOf('minecraft:oak_fence[east=true,north=false,south=false,waterlogged=false,west=true]')!.map(b => [b[0] + x, b[1], b[2] + z, b[3] + x, b[4], b[5] + z]) : null;
   const j = new Walker(fz); j.place(0, -.5, 0); for (let i = 0; i < 80; i++) j.tick({ fwd: 1, side: 0, jump: true, sprint: true });

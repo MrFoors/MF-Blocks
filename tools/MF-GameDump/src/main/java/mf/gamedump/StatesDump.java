@@ -11,10 +11,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.lang.reflect.Method;
@@ -54,7 +56,8 @@ public class StatesDump implements ModInitializer {
 		root.addProperty("version", FabricLoader.getInstance().getModContainer("minecraft").get().getMetadata().getVersion().getFriendlyString());
 		root.addProperty("flags", "1 air, 2 randomTick, 4 signalSource, 8 analogOutput, 16 replaceable, 32 skylightDown, 64 canOcclude, "
 			+ "128 collisionFull, 256 redstoneConductor, 512 blockEntity, 1024 requiresTool, 2048 ignitedByLava, 4096 solid");
-		root.addProperty("sturdy", "биты по Direction: 1 down, 2 up, 4 north, 8 south, 16 west, 32 east");
+		root.addProperty("sturdy", "биты по Direction: 1 down, 2 up, 4 north, 8 south, 16 west, 32 east; sturdy — SupportType.FULL, center — CENTER, rigid — RIGID");
+		root.addProperty("offset", "формы без случайного сдвига (цветы, бамбук, капельник): сдвиг зависит от места — offset: 1, у кого он есть");
 
 		// блоки: имя, класс (с предками до Block), реакции, теги, свойства, номера состояний
 		JsonArray blocks = new JsonArray();
@@ -82,13 +85,13 @@ public class StatesDump implements ModInitializer {
 		// состояния — столбцами (номер = индекс): блок, свойства, флаги, свет, формы, опорные грани, жидкость, твёрдость, поршень
 		int n = Block.BLOCK_STATE_REGISTRY.size();
 		JsonArray sBlock = new JsonArray(), sProps = new JsonArray(), sFlags = new JsonArray(), sLight = new JsonArray(), sColl = new JsonArray(), sSupp = new JsonArray(),
-			sOccl = new JsonArray(), sShape = new JsonArray(), sSturdy = new JsonArray(), sFluid = new JsonArray(), sHard = new JsonArray(), sPush = new JsonArray();
+			sOccl = new JsonArray(), sShape = new JsonArray(), sSturdy = new JsonArray(), sCenter = new JsonArray(), sRigid = new JsonArray(), sOffset = new JsonArray(), sFluid = new JsonArray(), sHard = new JsonArray(), sPush = new JsonArray();
 		Map<String, Integer> shapeIdx = new LinkedHashMap<>(); List<JsonArray> shapes = new ArrayList<>();
 		Map<String, Integer> strIdx = new LinkedHashMap<>(); JsonArray strs = new JsonArray();
 		EmptyBlockGetter g = EmptyBlockGetter.INSTANCE; BlockPos o0 = BlockPos.ZERO;
 		for (int id = 0; id < n; id++) {
 			BlockState s = Block.BLOCK_STATE_REGISTRY.byId(id);
-			if (s == null) { sBlock.add(-1); sProps.add(""); sFlags.add(0); sLight.add(0); sColl.add(0); sSupp.add(0); sOccl.add(0); sShape.add(0); sSturdy.add(0); sFluid.add(0); sHard.add(0); sPush.add(0); continue; }
+			if (s == null) { sBlock.add(-1); sProps.add(""); sFlags.add(0); sLight.add(0); sColl.add(0); sSupp.add(0); sOccl.add(0); sShape.add(0); sSturdy.add(0); sCenter.add(0); sRigid.add(0); sOffset.add(0); sFluid.add(0); sHard.add(0); sPush.add(0); continue; }
 			sBlock.add(bidx.get(s.getBlock()));
 			StringBuilder pv = new StringBuilder();
 			for (Property<?> p : s.getProperties()) { if (pv.length() > 0) pv.append(','); pv.append(p.getName()).append('=').append(name(p, s.getValue(p))); }
@@ -100,10 +103,12 @@ public class StatesDump implements ModInitializer {
 			if (s.isSolid()) f |= 4096;
 			sFlags.add(f);
 			sLight.add(s.getLightEmission() | s.getLightDampening() << 4);
-			sColl.add(shape(s.getCollisionShape(g, o0), shapeIdx, shapes)); sSupp.add(shape(s.getBlockSupportShape(g, o0), shapeIdx, shapes));
-			sOccl.add(shape(s.getOcclusionShape(), shapeIdx, shapes)); sShape.add(shape(s.getShape(g, o0), shapeIdx, shapes));
-			int st = 0; for (Direction d : Direction.values()) if (s.isFaceSturdy(g, o0, d)) st |= 1 << d.ordinal();
-			sSturdy.add(st);
+			Vec3 off = s.hasOffsetFunction() ? s.getOffset(o0) : Vec3.ZERO; // сдвиг на месте 0,0,0 — убираем: на другом месте он другой
+			sColl.add(shape(s.getCollisionShape(g, o0).move(off.reverse()), shapeIdx, shapes)); sSupp.add(shape(s.getBlockSupportShape(g, o0), shapeIdx, shapes));
+			sOccl.add(shape(s.getOcclusionShape(), shapeIdx, shapes)); sShape.add(shape(s.getShape(g, o0).move(off.reverse()), shapeIdx, shapes));
+			int st = 0, ce = 0, ri = 0;
+			for (Direction d : Direction.values()) { int bit = 1 << d.ordinal(); if (s.isFaceSturdy(g, o0, d, SupportType.FULL)) st |= bit; if (s.isFaceSturdy(g, o0, d, SupportType.CENTER)) ce |= bit; if (s.isFaceSturdy(g, o0, d, SupportType.RIGID)) ri |= bit; }
+			sSturdy.add(st); sCenter.add(ce); sRigid.add(ri); sOffset.add(s.hasOffsetFunction() ? 1 : 0);
 			FluidState fl = s.getFluidState();
 			sFluid.add(fl.isEmpty() ? 0 : str(BuiltInRegistries.FLUID.getKey(fl.getType()) + "/" + fl.getAmount() + (fl.isSource() ? "/source" : ""), strIdx, strs));
 			sHard.add(s.getDestroySpeed(g, o0));
@@ -111,7 +116,7 @@ public class StatesDump implements ModInitializer {
 		}
 		JsonObject st = new JsonObject();
 		st.add("block", sBlock); st.add("props", sProps); st.add("flags", sFlags); st.add("light", sLight); st.add("collision", sColl); st.add("support", sSupp);
-		st.add("occlusion", sOccl); st.add("shape", sShape); st.add("sturdy", sSturdy); st.add("fluid", sFluid); st.add("hardness", sHard); st.add("push", sPush);
+		st.add("occlusion", sOccl); st.add("shape", sShape); st.add("sturdy", sSturdy); st.add("center", sCenter); st.add("rigid", sRigid); st.add("offset", sOffset); st.add("fluid", sFluid); st.add("hardness", sHard); st.add("push", sPush);
 		root.add("states", st);
 		JsonArray sh = new JsonArray(); shapes.forEach(sh::add); root.add("shapes", sh);
 		root.add("strings", strs);
