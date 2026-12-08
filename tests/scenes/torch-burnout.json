@@ -1,5 +1,5 @@
 {
- "_": "Выгорание факела (баг редстоунера): 8 гашений за 60 тиков — факел выгорает; снова загорается через 160 тиков, если был запланирован, или от обновления рядом",
+ "_": "Выгорание факела (баг редстоунера): импульсы по 3 тика каждые 6 (короче 2 тиков факел не замечает); 8 гашений за 60 тиков — выгорает; снова загорается через 160 тиков, если был запланирован, или от обновления рядом",
  "ticks": 260,
  "area": [
   -2,
@@ -48,20 +48,12 @@
    "minecraft:redstone_block"
   ],
   [
-   4,
+   5,
    "setblock",
    -2,
    100,
    0,
    "minecraft:air"
-  ],
-  [
-   6,
-   "setblock",
-   -2,
-   100,
-   0,
-   "minecraft:redstone_block"
   ],
   [
    8,
@@ -69,18 +61,10 @@
    -2,
    100,
    0,
-   "minecraft:air"
-  ],
-  [
-   10,
-   "setblock",
-   -2,
-   100,
-   0,
    "minecraft:redstone_block"
   ],
   [
-   12,
+   11,
    "setblock",
    -2,
    100,
@@ -96,20 +80,12 @@
    "minecraft:redstone_block"
   ],
   [
-   16,
+   17,
    "setblock",
    -2,
    100,
    0,
    "minecraft:air"
-  ],
-  [
-   18,
-   "setblock",
-   -2,
-   100,
-   0,
-   "minecraft:redstone_block"
   ],
   [
    20,
@@ -117,18 +93,10 @@
    -2,
    100,
    0,
-   "minecraft:air"
-  ],
-  [
-   22,
-   "setblock",
-   -2,
-   100,
-   0,
    "minecraft:redstone_block"
   ],
   [
-   24,
+   23,
    "setblock",
    -2,
    100,
@@ -144,20 +112,12 @@
    "minecraft:redstone_block"
   ],
   [
-   28,
+   29,
    "setblock",
    -2,
    100,
    0,
    "minecraft:air"
-  ],
-  [
-   30,
-   "setblock",
-   -2,
-   100,
-   0,
-   "minecraft:redstone_block"
   ],
   [
    32,
@@ -165,18 +125,10 @@
    -2,
    100,
    0,
-   "minecraft:air"
-  ],
-  [
-   34,
-   "setblock",
-   -2,
-   100,
-   0,
    "minecraft:redstone_block"
   ],
   [
-   36,
+   35,
    "setblock",
    -2,
    100,
@@ -192,7 +144,87 @@
    "minecraft:redstone_block"
   ],
   [
-   40,
+   41,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:air"
+  ],
+  [
+   44,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ],
+  [
+   47,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:air"
+  ],
+  [
+   50,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ],
+  [
+   53,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:air"
+  ],
+  [
+   56,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ],
+  [
+   59,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:air"
+  ],
+  [
+   62,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ],
+  [
+   65,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:air"
+  ],
+  [
+   68,
+   "setblock",
+   -2,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ],
+  [
+   71,
    "setblock",
    -2,
    100,

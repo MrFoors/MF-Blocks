@@ -135,6 +135,11 @@ export function connect(state, nb) { // nb: dir -> state соседа или und
   { const m = /^attached_(melon|pumpkin)_stem$/.exec(name); // AttachedStemBlock.updateShape: плода сбоку нет — снова прямой стебель (возраст 7)
     if (m) { const f = nb[props.facing]; return f && parse(f).name === m[1] ? state : `minecraft:${m[1]}_stem[age=7]`; } }
   if (/stairs$/.test(name) && props.facing in CW) return str(name, { ...props, shape: stairShape(props, nb) });
+  if (short(name) === 'tripwire') { // TripWireBlock.shouldConnectTo: к нити и к крюку, который смотрит на неё
+    for (const d of ['north', 'south', 'east', 'west']) { const o = nb[d] && parse(nb[d]), n = o && short(o.name);
+      props[d] = String(n === 'tripwire' || (n === 'tripwire_hook' && o.props.facing === OPPD[d])); }
+    return str(name, props);
+  }
   if (GATE.has(short(name)) && props.facing in CWD) { // FenceGateBlock.updateShape: в стене, если по бокам (поперёк facing) стена
     const a = CWD[props.facing], b = OPPD[a], isWall = (o?: string) => !!o && WALL.has(short(parse(o).name));
     return str(name, { ...props, in_wall: String(isWall(nb[a]) || isWall(nb[b])) });
