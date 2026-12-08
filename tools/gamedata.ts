@@ -80,7 +80,7 @@ export const ENTITY = set(\`${words(t.entity)}\`);
 
 /** формы и опора каждого состояния — компактно (gen/states.ts, читает core/world/game.ts).
  *  Блок → [свойства по порядку номеров (последнее меняется быстрее), набор значений-кортежей, номер кортежа у каждого состояния].
- *  Кортеж: [столкновение, опорная форма, грани FULL, CENTER, RIGID, флаги, свет (испускает | гасит << 4), форма затенения]. Формы — коробки в пикселях (0…16, как в коде игры) */
+ *  Кортеж: [столкновение, опорная форма, грани FULL, CENTER, RIGID, флаги, свет (испускает | гасит << 4), форма затенения, контур (getShape — куда попадает луч)]. Формы — коробки в пикселях (0…16, как в коде игры) */
 export function states(g: Game) {
   const s = g.states, blocks: Record<string, [string[][], number[][], string, number]> = {}, byBlock = new Map<number, number[]>();
   s.block.forEach((b, id) => { if (b >= 0) { let l = byBlock.get(b); if (!l) byBlock.set(b, l = []); l.push(id); } });
@@ -89,7 +89,7 @@ export function states(g: Game) {
   g.blocks.forEach((b, bi) => {
     const ids = byBlock.get(bi)!, tup: number[][] = [], key = new Map<string, number>(); let idx = '';
     for (const id of ids) {
-      const t = [sh(s.collision[id]), sh(s.support[id]), s.sturdy[id], s.center[id], s.rigid[id], s.flags[id], s.light[id], sh(s.occlusion[id])], k = t.join();
+      const t = [sh(s.collision[id]), sh(s.support[id]), s.sturdy[id], s.center[id], s.rigid[id], s.flags[id], s.light[id], sh(s.occlusion[id]), sh(s.shape[id])], k = t.join();
       let i = key.get(k); if (i === undefined) { key.set(k, i = tup.length); tup.push(t); } idx += String.fromCharCode(48 + i);
     }
     blocks[b.name.replace(/^minecraft:/, '')] = [Object.entries(b.props).map(([k, v]) => [k, ...v]), tup, tup.length > 1 ? idx : '', b.default - ids[0]];
@@ -100,7 +100,7 @@ export function renderStates(g: Game) {
   const { blocks, shapes } = states(g);
   return `// СГЕНЕРИРОВАНО tools/gamedata.ts из данных игры ${g.version} (data/game/${VERSION}/states.json.gz) — не править руками.
 // Формы и опора каждого состояния блока (читает core/world/game.ts). Блок → [свойства по порядку номеров состояний (последнее
-// меняется быстрее): [имя, значения…], кортежи [столкновение, опорная форма, грани FULL, CENTER, RIGID, флаги, свет, затенение],
+// меняется быстрее): [имя, значения…], кортежи [столкновение, опорная форма, грани FULL, CENTER, RIGID, флаги, свет, затенение, контур],
 // номер кортежа у каждого состояния — символ (код − 48), пусто — у всех один; номер состояния по умолчанию]. Формы — коробки подряд по 6 чисел в пикселях (0…16)
 export const SHAPES: number[][] = ${JSON.stringify(shapes)};
 export const BLOCKS: Record<string, [string[][], number[][], string, number]> = ${JSON.stringify(blocks)};

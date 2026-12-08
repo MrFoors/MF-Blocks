@@ -57,3 +57,10 @@ import { bright } from '../src/core/world/support.ts';
   assert.equal(bright(W(walls('minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]')), 0, 5, 15), false, 'листва гасит небо на 1');
   assert.equal(bright(W({ ...walls('minecraft:stone'), '1,0,0': 'minecraft:glowstone' }), 0, 5, 14, false), true, 'светокамень рядом: 14');
 }
+
+// контур (getShape) — по нему луч выбирает блок: молодая пшеница 2 пикселя, взрослая — 16; у пшеницы нет столкновения
+{
+  const top = (s: string) => Math.max(...info(s)!.outline.map(b => b[4]));
+  assert.equal(top('minecraft:wheat[age=0]'), -.5 + 2 / 16); assert.equal(top('minecraft:wheat[age=7]'), .5);
+  assert.equal(info('minecraft:wheat[age=7]')!.collision.length, 0);
+}

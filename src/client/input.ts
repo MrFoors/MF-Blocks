@@ -12,6 +12,7 @@ import { K, P, apply, beEdit, boneMeal, choose, edit, editAck, entEdit, redo, un
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes } from '../core/world/bes.ts';
 import { M4, pending, queued } from '../render/chunks.ts';
+import { info } from '../core/world/game.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
 import { stampBlocks } from './ui/settings.ts';
 import { menu, setTool, toast, ui, used } from '../editor/tools.ts';
@@ -39,6 +40,18 @@ export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
     if (id) {
       const tp = tp0;
       if (!tp || tp.cube) { const point = o.clone().addScaledVector(d, t); return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: f, point, dist: t, hp: point, hf: mc.dirOf(f) }; }
+      const g = info(world.pal[id]);
+      if (g) { // контур игры (getShape), как в игре: молодая пшеница — 2 пикселя, луч над ней уходит дальше; пусто — сквозь блок
+        let hit = null as null | { t: number, p: THREE.Vector3, n: number[] };
+        for (const b of g.outline) {
+          const box = new THREE.Box3(new THREE.Vector3(x + b[0], y + b[1], z + b[2]), new THREE.Vector3(x + b[3], y + b[4], z + b[5])), q = ray.ray.intersectBox(box, new THREE.Vector3());
+          if (!q) continue; const tq = q.distanceTo(o); if (hit && tq >= hit.t) continue;
+          const lo = box.min.toArray(), hi = box.max.toArray(), qa = q.toArray(); let m = Infinity, n = [0, 1, 0];
+          for (let i = 0; i < 3; i++) for (const [v, sg] of [[lo[i], -1], [hi[i], 1]]) { const dd = Math.abs(qa[i] - v); if (dd < m) { m = dd; n = [0, 0, 0]; n[i] = sg; } }
+          hit = { t: tq, p: q, n };
+        }
+        if (hit) return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf(hit.n)], point: hit.p, dist: hit.t, hp: hit.p, hf: mc.dirOf(hit.n) };
+      } else {
       let best = null; probe.position.set(x, y, z); probe.updateMatrixWorld();
       for (const p of tp.parts) { probe.geometry = p.geo; probe.material = p.mat; const h = ray.intersectObject(probe, false)[0]; if (h && (!best || h.distance < best.distance)) best = h; }
       if (best) { // сторона — по рамке модели, как в игре: у цепи и крестиков грани наискосок, по ним сторона выходила вбок
@@ -47,7 +60,8 @@ export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
         let n = best.face.normal.toArray();
         if (q) { const lo = box.min.toArray(), hi = box.max.toArray(), qa = q.toArray(); let m = Infinity;
           for (let i = 0; i < 3; i++) for (const [v, s] of [[lo[i], -1], [hi[i], 1]]) { const dd = Math.abs(qa[i] - v); if (dd < m) { m = dd; n = [0, 0, 0]; n[i] = s; } } }
-        return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf(n)], point: q || best.point, dist: best.distance, hp: best.point, hf: mc.dirOf(best.face.normal.toArray()) }; } // hp/hf — куда именно попал палец (по самой модели, а не по рамке): для «Подгонки»
+        return { key: K(x, y, z), pos: new THREE.Vector3(x, y, z), normal: mc.DIR[mc.dirOf(n)], point: q || best.point, dist: best.distance, hp: best.point, hf: mc.dirOf(best.face.normal.toArray()) }; }
+      } // чужой блок (нет в данных игры) — по модели, как раньше // hp/hf — куда именно попал палец (по самой модели, а не по рамке): для «Подгонки»
     }
     const a = tm[0] < tm[1] ? (tm[0] < tm[2] ? 0 : 2) : (tm[1] < tm[2] ? 1 : 2);
     t = tm[a]; tm[a] += dt[a]; if (a === 0) x += s[0]; else if (a === 1) y += s[1]; else z += s[2];
