@@ -1,0 +1,31 @@
+name: Данные игры
+# Сервер игры без экрана с MF-GameDump выгружает все состояния блоков (docs/core-plan.md, этап Э1).
+# Результат — артефакт states (data/states.json.gz); тесты MF-Blocks сверяют с ним формы и флаги ядра.
+on:
+  push:
+    paths: ['tools/MF-GameDump/**', '.github/workflows/game-data.yml']
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: tools/MF-GameDump } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.8.2' }
+      - name: Сервер — без мира и проверок
+        run: |
+          mkdir -p run
+          echo "eula=true" > run/eula.txt
+          printf 'level-type=minecraft\\:flat\ngenerate-structures=false\nonline-mode=false\nspawn-protection=0\nview-distance=2\nsimulation-distance=2\n' > run/server.properties
+      - name: Выгрузка
+        run: |
+          MF_GAMEDUMP_STATES="$GITHUB_WORKSPACE/data/states.json" timeout 1200 gradle runServer --no-daemon --args="nogui" || true
+          test -s "$GITHUB_WORKSPACE/data/states.json"
+          gzip -9 -n "$GITHUB_WORKSPACE/data/states.json"
+          ls -la "$GITHUB_WORKSPACE/data"
+      - uses: actions/upload-artifact@v4
+        with: { name: states, path: 'data/states.json.gz' }

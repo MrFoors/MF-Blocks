@@ -3,13 +3,16 @@
 	"id": "mf_gamedump",
 	"version": "${version}",
 	"name": "MF-GameDump",
-	"description": "Dumps how the game is built for MF-Blocks: every creative tab in order (tabs.json) and entity models from the game code (models.json), into mf-gamedump/.",
+	"description": "Dumps how the game is built for MF-Blocks: every creative tab in order (tabs.json) and entity models from the game code (models.json), into mf-gamedump/. On a headless server with MF_GAMEDUMP_STATES set: every block state (flags, shapes, hooks, tags) for the MF-Blocks core.",
 	"authors": [
 		"MFoors"
 	],
 	"license": "MIT",
-	"environment": "client",
+	"environment": "*",
 	"entrypoints": {
+		"main": [
+			"mf.gamedump.StatesDump"
+		],
 		"client": [
 			"mf.gamedump.MFGameDump"
 		]
