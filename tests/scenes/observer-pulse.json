@@ -1,0 +1,45 @@
+{
+ "_": "Наблюдатель видит смену блока — короткий сигнал в лампу",
+ "ticks": 12,
+ "area": [
+  -2,
+  100,
+  -1,
+  2,
+  100,
+  1
+ ],
+ "setup": [
+  [
+   -8,
+   99,
+   -8,
+   8,
+   99,
+   8,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   100,
+   0,
+   "minecraft:observer[facing=west]"
+  ],
+  [
+   1,
+   100,
+   0,
+   "minecraft:redstone_lamp"
+  ]
+ ],
+ "actions": [
+  [
+   2,
+   "setblock",
+   -1,
+   100,
+   0,
+   "minecraft:stone"
+  ]
+ ]
+}

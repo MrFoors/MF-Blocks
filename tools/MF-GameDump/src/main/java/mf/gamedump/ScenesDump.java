@@ -1,0 +1,140 @@
+package mf.gamedump;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.AABB;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+// Записыватель сцен (Э4, docs/core-plan.md): сцена — файл tests/scenes/<имя>.json; сервер игры строит её, прогоняет тики мира
+// и записывает каждую клетку сцены на каждом тике. Тест tests/scenes.test.ts прогоняет ту же сцену через ядро MF-Blocks и сравнивает.
+// Сцена: ticks — сколько тиков; area — записываемая коробка [x0,y0,z0,x1,y1,z1]; setup — мир до начала, как есть, без обновлений
+// ([x,y,z,состояние] или [x0,y0,z0,x1,y1,z1,состояние]); actions — [тик, "setblock", x,y,z, состояние] или
+// [тик, "fill", x0,y0,z0,x1,y1,z1, состояние] — как команды /setblock и /fill перед тиком мира номер «тик»; randomTickSpeed — 0 по умолчанию.
+// Запись: start — непустые клетки после setup (тик 0); ticks[i] — что поменялось за тик i+1 ([x,y,z,состояние], "" — воздух).
+public class ScenesDump {
+	static final int QUIET = 816 | 2;
+
+	static void dump(MinecraftServer server, Path in, Path out) throws Exception {
+		ServerLevel level = server.overworld();
+		GameRules rules = level.getGameRules();
+		rules.set(GameRules.ADVANCE_WEATHER, false, server);
+		rules.set(GameRules.ADVANCE_TIME, false, server);
+		rules.set(GameRules.BLOCK_DROPS, false, server);
+		rules.set(GameRules.SPAWN_MOBS, false, server);
+		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) level.setChunkForced(cx, cz, true);
+		// участки грузятся и «включаются» не сразу (в фоне): ждём, пока все 5×5 тикают блоками и сущностями. Запланированные тики в игре
+		// идут только в участках с загруженными сущностями (isPositionTickingWithEntitiesLoaded) — иначе вода дальше границы участка стоит.
+		// Сущности грузятся задачами сервера — мы внутри SERVER_STARTED, поэтому прокручиваем их сами (managedBlock)
+		boolean ticking = false;
+		for (int i = 0; i < 3000 && !(ticking = ready(level)); i++) {
+			level.resetEmptyTime(); level.tick(() -> true);
+			while (level.getChunkSource().pollTask()) { }
+			long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); // задачи сервера: загрузка сущностей участков
+		}
+		System.out.println("MF-GameDump: участки сцен готовы — " + ticking);
+		StringBuilder sb = new StringBuilder();
+		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) { ChunkPos c = new ChunkPos(cx, cz);
+			sb.append(cx).append(',').append(cz).append(':').append(level.shouldTickBlocksAt(c.pack()) ? 'B' : '-').append(level.areEntitiesActuallyLoadedAndTicking(c) ? 'E' : '-')
+				.append(level.getChunkSource().chunkMap.getDistanceManager().getChunkLevel(c.pack(), true)).append(' '); }
+		System.out.println("MF-GameDump: участки " + sb);
+		Files.createDirectories(out);
+		List<Path> files;
+		try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
+		for (Path f : files) {
+			String name = f.getFileName().toString().replaceAll("\\.json$", "");
+			try {
+				JsonObject sc = JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject();
+				JsonObject r = run(server, level, sc);
+				r.addProperty("ticking", ticking);
+				Files.writeString(out.resolve(name + ".json"), new GsonBuilder().disableHtmlEscaping().create().toJson(r), StandardCharsets.UTF_8);
+				System.out.println("MF-GameDump: сцена " + name);
+			} catch (Throwable e) { System.out.println("MF-GameDump: сцена " + name + " — ошибка " + e); e.printStackTrace(); }
+		}
+	}
+
+	private static boolean ready(ServerLevel level) {
+		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) {
+			ChunkPos c = new ChunkPos(cx, cz);
+			if (!level.shouldTickBlocksAt(c.pack()) || !level.areEntitiesActuallyLoadedAndTicking(c)) return false;
+		}
+		return true;
+	}
+
+	private static BlockState state(String s) throws Exception {
+		if (s.isEmpty() || s.equals("air") || s.equals("minecraft:air")) return Blocks.AIR.defaultBlockState();
+		return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, s, false).blockState();
+	}
+	private static String str(BlockState s) { return s.isAir() ? "" : BlockStateParser.serialize(s); }
+	private static int[] ints(JsonArray a, int from, int n) { int[] r = new int[n]; for (int i = 0; i < n; i++) r[i] = a.get(from + i).getAsInt(); return r; }
+
+	private static JsonObject run(MinecraftServer server, ServerLevel level, JsonObject sc) throws Exception {
+		int[] area = ints(sc.getAsJsonArray("area"), 0, 6);
+		BlockPos a = new BlockPos(area[0], area[1], area[2]), b = new BlockPos(area[3], area[4], area[5]);
+		BoundingBox wide = BoundingBox.fromCorners(a.offset(-8, -8, -8), b.offset(8, 8, 8));
+		// чистое место: воздух без обновлений, без запланированных тиков и сущностей (кроме игроков)
+		for (BlockPos p : BlockPos.betweenClosed(a.offset(-8, -8, -8), b.offset(8, 8, 8))) level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET);
+		level.getBlockTicks().clearArea(wide); level.getFluidTicks().clearArea(wide);
+		for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> !(e instanceof Player))) e.discard();
+		level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, sc.has("randomTickSpeed") ? sc.get("randomTickSpeed").getAsInt() : 0, server);
+		// мир до начала — как есть
+		if (sc.has("setup")) for (JsonElement el : sc.getAsJsonArray("setup")) {
+			JsonArray t = el.getAsJsonArray();
+			if (t.size() == 4) level.setBlock(new BlockPos(t.get(0).getAsInt(), t.get(1).getAsInt(), t.get(2).getAsInt()), state(t.get(3).getAsString()), QUIET);
+			else { int[] c = ints(t, 0, 6); BlockState s = state(t.get(6).getAsString());
+				for (BlockPos p : BlockPos.betweenClosed(c[0], c[1], c[2], c[3], c[4], c[5])) level.setBlock(p, s, QUIET); }
+		}
+		Map<Long, String> now = new HashMap<>();
+		JsonObject r = new JsonObject(); JsonArray start = new JsonArray();
+		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); now.put(p.asLong(), s);
+			if (!s.isEmpty()) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); start.add(c); } }
+		r.add("start", start);
+		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
+		int n = sc.get("ticks").getAsInt();
+		long t0 = level.getGameTime();
+		for (int t = 1; t <= n; t++) {
+			for (JsonElement el : acts) { JsonArray x = el.getAsJsonArray(); if (x.get(0).getAsInt() != t) continue;
+				String kind = x.get(1).getAsString(), cmd;
+				if (kind.equals("setblock")) cmd = "setblock " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + blockArg(x.get(5).getAsString());
+				else if (kind.equals("fill")) cmd = "fill " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + x.get(5) + " " + x.get(6) + " " + x.get(7) + " " + blockArg(x.get(8).getAsString());
+				else throw new IllegalArgumentException("действие " + kind);
+				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
+			}
+			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
+			level.tick(() -> true);
+			JsonArray ch = new JsonArray();
+			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
+				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); ch.add(c); } }
+			ticks.add(ch);
+		}
+		r.add("ticks", ticks);
+		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
+		r.addProperty("time", level.getGameTime() - t0);
+		r.addProperty("runs", level.tickRateManager().runsNormally());
+		r.addProperty("pending", level.getBlockTicks().count() + level.getFluidTicks().count());
+		return r;
+	}
+	private static String blockArg(String s) { return s.isEmpty() ? "minecraft:air" : s; }
+}

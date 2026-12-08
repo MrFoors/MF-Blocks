@@ -1,0 +1,65 @@
+{
+ "_": "Повторители (задержка 2 и 4) → лампа",
+ "ticks": 40,
+ "area": [
+  -1,
+  100,
+  -1,
+  5,
+  100,
+  1
+ ],
+ "setup": [
+  [
+   -8,
+   99,
+   -8,
+   8,
+   99,
+   8,
+   "minecraft:stone"
+  ],
+  [
+   1,
+   100,
+   0,
+   "minecraft:repeater[facing=west,delay=2]"
+  ],
+  [
+   2,
+   100,
+   0,
+   "minecraft:redstone_wire[east=side,west=side,north=none,south=none,power=0]"
+  ],
+  [
+   3,
+   100,
+   0,
+   "minecraft:repeater[facing=west,delay=4]"
+  ],
+  [
+   4,
+   100,
+   0,
+   "minecraft:redstone_lamp"
+  ]
+ ],
+ "actions": [
+  [
+   3,
+   "setblock",
+   0,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ],
+  [
+   20,
+   "setblock",
+   0,
+   100,
+   0,
+   "minecraft:air"
+  ]
+ ]
+}

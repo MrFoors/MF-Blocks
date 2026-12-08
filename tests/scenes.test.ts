@@ -1,0 +1,92 @@
+// Проверка: npm test — сцены (Э4, docs/core-plan.md): каждая сцена tests/scenes/<имя>.json записана самой игрой
+// (MF-GameDump, ScenesDump.java → data/game/<версия>/scenes/<имя>.json); здесь ядро прогоняет ту же сцену и сравнивает тик в тик.
+// Пока ядро не переехало на Level целиком, сцены расходятся — сколько тиков расходится, записано в tests/scenes/baseline.json:
+// больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
+// Обновить baseline: MF_SCENES_BASELINE=1 npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { Core } from '../src/server/core.ts';
+import { World } from '../src/core/world/world.ts';
+import { setBlocks } from '../src/core/world/blocks.ts';
+import { makeEnv } from '../src/server/env.ts';
+import { load } from '../tools/gamedata.ts';
+
+const root = new URL('..', import.meta.url).pathname, dir = root + 'tests/scenes/', rec = root + 'data/game/26.3/scenes/';
+// свойства блоков — из данных игры (как в браузере из файлов игры)
+const g = load(root), defs: Record<string, Record<string, string>> = {}, B: Record<string, { props: Record<string, string[]>, def: Record<string, string> }> = {};
+for (const b of g.blocks) {
+  const n = b.name.replace('minecraft:', ''), def: Record<string, string> = {};
+  for (const kv of (g.states.props[b.default] || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); def[k] = v; }
+  defs[n] = def; B[n] = { props: b.props || {}, def };
+}
+setBlocks(B, Object.keys(B), 4790);
+/** состояние как его пишет игра: minecraft:имя[свойства по алфавиту], недостающие — по умолчанию; воздух — '' */
+function norm(s: string | null | undefined) {
+  if (!s) return '';
+  const m = /^(?:minecraft:)?([^\[]+)(?:\[(.*)\])?$/.exec(s)!; const n = m[1]; if (n === 'air' || n === 'cave_air' || n === 'void_air') return '';
+  const p: Record<string, string> = { ...(defs[n] || {}) };
+  for (const kv of (m[2] || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); p[k] = v; }
+  const ks = Object.keys(p).sort(); return 'minecraft:' + n + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : '');
+}
+type Scene = { ticks: number, area: number[], setup?: (number | string)[][], actions?: (number | string)[][], randomTickSpeed?: number };
+type Rec = { start: [number, number, number, string][], ticks: [number, number, number, string][][], ticking: boolean };
+
+function runCore(sc: Scene) {
+  const core = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {});
+  const w = new World();
+  for (const t of sc.setup || []) {
+    if (t.length === 4) { const s = norm(t[3] as string); if (s) w.set(`${t[0]},${t[1]},${t[2]}`, s); continue; }
+    const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) if (s) w.set(`${x},${y},${z}`, s);
+  }
+  core.handle({ t: 'load', world: w.dump() }); core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
+  const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) m.set(`${x},${y},${z}`, norm(core.world.get(`${x},${y},${z}`))); return m; };
+  const out = [snap()];
+  for (let t = 1; t <= sc.ticks; t++) {
+    for (const a of sc.actions || []) {
+      if (a[0] !== t) continue;
+      if (a[1] === 'setblock') { const s = norm(a[5] as string); core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, s || null]] }); }
+      else if (a[1] === 'fill') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], s = norm(a[8] as string), cells: [string, string | null][] = [];
+        for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([`${x},${y},${z}`, s || null]);
+        core.handle({ t: 'edit', cells }); }
+      core.stop();
+    }
+    core.tick(1); core.stop(); out.push(snap());
+  }
+  return out;
+}
+function game(sc: Scene, r: Rec) {
+  const [ax, ay, az, bx, by, bz] = sc.area, m = new Map<string, string>();
+  for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) m.set(`${x},${y},${z}`, '');
+  for (const [x, y, z, s] of r.start) m.set(`${x},${y},${z}`, norm(s));
+  const out = [new Map(m)];
+  for (const ch of r.ticks) { for (const [x, y, z, s] of ch) m.set(`${x},${y},${z}`, norm(s)); out.push(new Map(m)); }
+  return out;
+}
+
+const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json').map(f => f.replace(/\.json$/, '')).sort();
+const basePath = dir + 'baseline.json', base: Record<string, number> = existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {};
+const now: Record<string, number> = {}, verbose = !!process.env.MF_SCENES;
+for (const name of names) {
+  const has = existsSync(rec + name + '.json');
+  test(`сцена ${name}: ядро как в игре`, { skip: !has && 'нет записи из игры — выгрузит MF-GameDump в Actions' }, () => {
+    const sc: Scene = JSON.parse(readFileSync(dir + name + '.json', 'utf8')), r: Rec = JSON.parse(readFileSync(rec + name + '.json', 'utf8'));
+    assert.ok(r.ticking, 'в игре участок сцены тикал');
+    const a = runCore(sc), b = game(sc, r); let bad = 0; const notes: string[] = [];
+    for (let t = 0; t < b.length; t++) {
+      const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
+      if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, 3).join('; ')}${diff.length > 3 ? ` (+${diff.length - 3})` : ''}`); }
+    }
+    now[name] = bad;
+    if (verbose && bad) console.log(`— ${name}: расходится ${bad} из ${b.length} тиков\n  ` + notes.join('\n  '));
+    if (!process.env.MF_SCENES_BASELINE) {
+      assert.ok(name in base, `нет в baseline.json (расходится ${bad} тиков): MF_SCENES_BASELINE=1 npm test`);
+      assert.ok(bad <= base[name], `стало хуже: ${bad} тиков расходится, было ${base[name]}\n  ` + notes.join('\n  '));
+      assert.ok(bad === base[name], `стало лучше: ${bad} вместо ${base[name]} — обнови baseline (MF_SCENES_BASELINE=1 npm test)`);
+    }
+  });
+}
+test('сцены: baseline', { skip: !process.env.MF_SCENES_BASELINE && 'обновить — MF_SCENES_BASELINE=1' }, () => {
+  writeFileSync(basePath, JSON.stringify({ ...base, ...now }, Object.keys({ ...base, ...now }).sort(), 1) + '\n');
+});

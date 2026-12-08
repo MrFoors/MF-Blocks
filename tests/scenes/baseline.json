@@ -1,0 +1,13 @@
+{
+ "fence-connect": 2,
+ "lava-spread": 0,
+ "observer-pulse": 0,
+ "piston-push": 4,
+ "redstone-line": 0,
+ "repeater-chain": 0,
+ "sand-fall": 18,
+ "torch-drop": 0,
+ "torch-inverter": 0,
+ "water-fall": 0,
+ "water-spread": 0
+}

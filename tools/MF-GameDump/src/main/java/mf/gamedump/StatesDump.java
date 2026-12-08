@@ -51,6 +51,11 @@ public class StatesDump implements ModInitializer {
 				try { UpdatesDump.dump(server, Path.of(upd)); System.out.println("MF-GameDump: порядок оповещений → " + upd); }
 				catch (Throwable e) { e.printStackTrace(); }
 			}
+			String scIn = System.getenv("MF_GAMEDUMP_SCENES"), scOut = System.getenv("MF_GAMEDUMP_SCENES_OUT");
+			if (scIn != null && !scIn.isEmpty() && scOut != null) {
+				try { ScenesDump.dump(server, Path.of(scIn), Path.of(scOut)); }
+				catch (Throwable e) { e.printStackTrace(); }
+			}
 			String tk = System.getenv("MF_GAMEDUMP_TICKS");
 			if (tk != null && !tk.isEmpty()) {
 				try { TicksDump.dump(Path.of(tk)); System.out.println("MF-GameDump: порядок тиков → " + tk); }
