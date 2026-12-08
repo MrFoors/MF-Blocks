@@ -6,8 +6,8 @@ import { BLOCKS, SHAPES } from './gen/states.ts';
 export const FLAG = { air: 1, randomTick: 2, signal: 4, analog: 8, replaceable: 16, skylight: 32, occlude: 64, collisionFull: 128, conductor: 256, blockEntity: 512, tool: 1024, lava: 2048, solid: 4096, lightShape: 8192 };
 // биты граней — как Direction.ordinal() в игре
 export const DIR_BIT: Record<string, number> = { down: 1, up: 2, north: 4, south: 8, west: 16, east: 32 };
-/** light: испускает (0…15) | гасит << 4 (getLightDampening); occlusion — форма, которой блок закрывает свет по граням (getOcclusionShape) */
-export type Info = { collision: number[][], support: number[][], sturdy: number, center: number, rigid: number, flags: number, light: number, occlusion: number[][] };
+/** outline — контур (getShape): по нему луч выбирает блок, как в игре; light: испускает (0…15) | гасит << 4 (getLightDampening); occlusion — форма, которой блок закрывает свет по граням (getOcclusionShape) */
+export type Info = { collision: number[][], support: number[][], sturdy: number, center: number, rigid: number, flags: number, light: number, occlusion: number[][], outline: number[][] };
 
 // коробки игры (пиксели 0…16) → координаты MF-Blocks (центр блока — 0, от −0,5 до 0,5); каждая форма — один раз
 const boxes: number[][][] = [];
@@ -26,7 +26,7 @@ export function info(state: string): Info | null {
     let n = 0, ok = true;
     props.forEach(([name, ...vals], i) => { const v = kv[name] === undefined ? dv[i] : vals.indexOf(kv[name]); if (v < 0) ok = false; n = n * vals.length + v; }); // не указано — как по умолчанию
     if (ok) { const t = tup[idx ? idx.charCodeAt(n) - 48 : 0];
-      if (t) r = { collision: shape(t[0]), support: shape(t[1]), sturdy: t[2], center: t[3], rigid: t[4], flags: t[5], light: t[6], occlusion: shape(t[7]) }; }
+      if (t) r = { collision: shape(t[0]), support: shape(t[1]), sturdy: t[2], center: t[3], rigid: t[4], flags: t[5], light: t[6], occlusion: shape(t[7]), outline: shape(t[8]) }; }
   }
   cache.set(state, r); return r;
 }
