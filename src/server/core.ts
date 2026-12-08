@@ -74,7 +74,14 @@ export class Core {
   }
 
   // ─── ДЕЙСТВИЯ ──────────────────────────────────────────────────────────
+  /** часы стояли (нечего делать) — время мира всё равно шло, как в игре: засчитываем простой без тиков (окно выгорания факела).
+   *  ДО действия: иначе задержка, поставленная этим действием (повторитель — 4 тика), «съедается» простоем и срабатывает сразу */
+  private catchUp() {
+    if (!this.idleSince) return;
+    const n = Math.floor((Date.now() - this.idleSince) / TICK); if (n > 0) { this.level.time += n; this.red.skip(n); } this.idleSince = 0;
+  }
   handle(a: Action) {
+    this.catchUp();
     switch (a.t) {
       case 'load': this.load(a); break;
       case 'edit': this.edit(a.cells, a.raw); break;
@@ -266,8 +273,6 @@ export class Core {
   private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy(); }
   private wake() {
     if (this.clock || !this.busyAny()) return;
-    // часы стояли (нечего делать) — время мира всё равно шло, как в игре: догоняем его без тиков (выгорание факела, задержки)
-    if (this.idleSince) { const n = Math.floor((Date.now() - this.idleSince) / TICK); if (n > 0) { this.level.time += n; this.red.skip(n); } this.idleSince = 0; }
     this.clockLast = Date.now();
     this.clock = setInterval(() => {
       const now = Date.now(), n = Math.min(20, Math.floor((now - this.clockLast) / TICK)); if (!n) return;
