@@ -6,6 +6,7 @@
 const parse = (s: string) => { const m = /^([^\[]+)(?:\[(.*)\])?$/.exec(s) || [s, s, '']; const props: Record<string, string> = {};
   for (const kv of (m[2] || '').split(',')) { const [k, v] = kv.split('='); if (k && v != null) props[k.trim()] = v.trim(); } return { name: m[1], props }; };
 
+import { info } from './game.ts';
 type Px = [number, number, number, number, number, number];
 const toBlock = (b: Px) => b.map(v => v / 16 - .5);
 
@@ -35,8 +36,10 @@ const gate = (p: Record<string, string>): Px[] =>
 // ChainBlock: столбик 3×3 px вдоль оси (модель — скрещённые плоскости, у неё объёма нет)
 const chain = (p: Record<string, string>): Px[] => p.axis === 'x' ? [[0, 6.5, 6.5, 16, 9.5, 9.5]] : p.axis === 'z' ? [[6.5, 6.5, 0, 9.5, 9.5, 16]] : [[6.5, 0, 6.5, 9.5, 16, 9.5]];
 
-/** Форма столкновений блока, если она не совпадает с моделью; иначе null (брать из модели) */
+/** Форма столкновений блока: из данных игры (game.ts, getCollisionShape) — для всех блоков игры; иначе — правила ниже,
+ *  если она не совпадает с моделью; null — брать из модели (чужой блок) */
 export function collisionOf(state: string): number[][] | null {
+  const g = info(state); if (g) return g.collision;
   const { name, props } = parse(state), n = name.replace(/^minecraft:/, '');
   if (/(^|_)chain$/.test(n)) return chain(props).map(toBlock);
   if (n === 'decorated_pot') return [[1, 0, 1, 15, 16, 15]].map(toBlock); // DecoratedPotBlock.SHAPE: горлышко сверху без столкновения
