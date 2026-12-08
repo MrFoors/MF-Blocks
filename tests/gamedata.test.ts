@@ -45,3 +45,15 @@ const bad: string[] = [];
 s.block.forEach((b, id) => { if (b < 0) return; const st = g.blocks[b].name + (s.props[id] ? `[${s.props[id]}]` : ''); if (ticks(st) && !(s.flags[id] & F.randomTick)) bad.push(st); });
 assert.deepEqual(bad, [], 'рост тикает там, где игра не тикает');
 console.log('данные игры', g.version + ':', g.blocks.length, 'блоков,', s.block.length, 'состояний; тихих блоков', Object.keys(INERT).length);
+
+// свет по данным игры (LightEngine): гасит getLightDampening, небо — propagatesSkylightDown, плиты закрывают формой затенения
+import { bright } from '../src/core/world/support.ts';
+{
+  const W = (m: Record<string, string>) => (x: number, y: number, z: number) => m[`${x},${y},${z}`];
+  const walls = (top: string) => ({ '1,0,0': 'minecraft:stone', '-1,0,0': 'minecraft:stone', '0,0,1': 'minecraft:stone', '0,0,-1': 'minecraft:stone', '0,-1,0': 'minecraft:stone', '0,1,0': top });
+  assert.equal(bright(W(walls('minecraft:oak_slab[type=bottom,waterlogged=false]')), 0, 5, 1), false, 'в коробке под нижней плитой темно: плита закрывает свет снизу');
+  assert.equal(bright(W(walls('minecraft:oak_slab[type=top,waterlogged=false]')), 0, 5, 13), true, 'под верхней — свет заходит сбоку в нижнюю пустую половину плиты (как в игре)');
+  assert.equal(bright(W(walls('minecraft:glass')), 0, 5, 15), true, 'под стеклом — полное небо');
+  assert.equal(bright(W(walls('minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]')), 0, 5, 15), false, 'листва гасит небо на 1');
+  assert.equal(bright(W({ ...walls('minecraft:stone'), '1,0,0': 'minecraft:glowstone' }), 0, 5, 14, false), true, 'светокамень рядом: 14');
+}

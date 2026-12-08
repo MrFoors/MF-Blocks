@@ -55,7 +55,7 @@ public class StatesDump implements ModInitializer {
 		JsonObject root = new JsonObject();
 		root.addProperty("version", FabricLoader.getInstance().getModContainer("minecraft").get().getMetadata().getVersion().getFriendlyString());
 		root.addProperty("flags", "1 air, 2 randomTick, 4 signalSource, 8 analogOutput, 16 replaceable, 32 skylightDown, 64 canOcclude, "
-			+ "128 collisionFull, 256 redstoneConductor, 512 blockEntity, 1024 requiresTool, 2048 ignitedByLava, 4096 solid");
+			+ "128 collisionFull, 256 redstoneConductor, 512 blockEntity, 1024 requiresTool, 2048 ignitedByLava, 4096 solid, 8192 useShapeForLightOcclusion");
 		root.addProperty("sturdy", "биты по Direction: 1 down, 2 up, 4 north, 8 south, 16 west, 32 east; sturdy — SupportType.FULL, center — CENTER, rigid — RIGID");
 		root.addProperty("offset", "формы без случайного сдвига (цветы, бамбук, капельник): сдвиг зависит от места — offset: 1, у кого он есть");
 
@@ -100,7 +100,7 @@ public class StatesDump implements ModInitializer {
 			if (s.isAir()) f |= 1; if (s.isRandomlyTicking()) f |= 2; if (s.isSignalSource()) f |= 4; if (s.hasAnalogOutputSignal()) f |= 8;
 			if (s.canBeReplaced()) f |= 16; if (s.propagatesSkylightDown()) f |= 32; if (s.canOcclude()) f |= 64; if (s.isCollisionShapeFullBlock(g, o0)) f |= 128;
 			if (s.isRedstoneConductor(g, o0)) f |= 256; if (s.hasBlockEntity()) f |= 512; if (s.requiresCorrectToolForDrops()) f |= 1024; if (s.ignitedByLava()) f |= 2048;
-			if (s.isSolid()) f |= 4096;
+			if (s.isSolid()) f |= 4096; if (s.useShapeForLightOcclusion()) f |= 8192;
 			sFlags.add(f);
 			sLight.add(s.getLightEmission() | s.getLightDampening() << 4);
 			Vec3 off = s.hasOffsetFunction() ? s.getOffset(o0) : Vec3.ZERO; // сдвиг на месте 0,0,0 — убираем: на другом месте он другой

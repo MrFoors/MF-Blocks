@@ -1,6 +1,7 @@
 // Опора блоков (canSurvive / updateShape в коде игры): что держится, что отпадает. Без браузера и three.js.
 import { parse, str } from './blocks.ts';
 import { FV, centerSupport, faceFull, shapeOf } from './shapes.ts';
+import { FLAG, info } from './game.ts';
 
 
 export const needsFloor = (n: string) => /_door$/.test(n); // ставится только на целый верх (в игре — дверь)
@@ -32,7 +33,7 @@ const MULTIFACE = /^(glow_lichen|sculk_vein|resin_clump)$/;
 // свет для грибов (MushroomBlock: getRawBrightness < 13): светит сам блок (Blocks: lightLevel ≥ 13) или небо. Важно только «≥ 13» —
 // значит, источник не дальше 2 клеток: проверяем соседей, а не считаем свет по всему миру
 function emits(state: string | undefined): number {
-  if (!state) return 0; const { name: n, props: p } = parse(state), lit = p.lit === 'true';
+  if (!state) return 0; const g = info(state); if (g) return g.light & 15; /* getLightEmission — данные игры; правила ниже — для чужих блоков */ const { name: n, props: p } = parse(state), lit = p.lit === 'true';
   if (/^(lava|fire|glowstone|jack_o_lantern|lava_cauldron|end_portal|end_gateway|beacon|sea_lantern|conduit|shroomlight|(ochre|verdant|pearlescent)_froglight)$/.test(n) || isLantern(n) && !/^soul_/.test(n)) return 15;
   if (/^(redstone_lamp|campfire|(waxed_)?copper_bulb)$/.test(n)) return lit ? 15 : 0;
   if (/^(torch|wall_torch|copper_torch|copper_wall_torch|end_rod)$/.test(n)) return 14;
@@ -44,19 +45,35 @@ function emits(state: string | undefined): number {
   return 0;
 }
 const CLEAR = /glass|leaves|^ice$|slime_block|honey_block|barrier|spawner|copper_grate|mangrove_roots/; // целые, но свет пропускают
-const opaque = (state: string | undefined) => { if (!state) return false; const bs = shapeOf(state); if (CLEAR.test(parse(state).name)) return false; if (!bs) return !/^minecraft:(water|lava|air)\b/.test(state); // модель ещё не загружена — как целый (так же считает faceFull)
+// свет — по данным игры (LightEngine): гасит getLightDampening (15 — не пропускает), небо идёт вниз без потерь через
+// propagatesSkylightDown, иначе −max(1, гасит); грани (плита, ступенька) закрывают свет формой затенения (shapeOccludes)
+const damp = (state: string | undefined) => { if (!state) return 0; const g = info(state); return g ? g.light >> 4 : opaqueOld(state) ? 15 : dimsOld(state) ? 1 : 0; };
+const opaque = (state: string | undefined) => damp(state) >= 15;
+const skyDown = (state: string | undefined) => { if (!state) return true; const g = info(state); return g ? !!(g.flags & FLAG.skylight) : !opaqueOld(state) && !dimsOld(state); };
+const OPP: Record<string, string> = { up: 'down', down: 'up', north: 'south', south: 'north', west: 'east', east: 'west' };
+/** грань dir формы затенения — только у блоков, что затеняют формой (LightEngine.isEmptyShape: canOcclude и useShapeForLightOcclusion — плиты, ступеньки…) */
+const occFace = (state: string | undefined, dir: string) => { const g = state ? info(state) : null; if (!g || !(g.flags & FLAG.occlude) || !(g.flags & FLAG.lightShape)) return []; const v = FV[dir], ax = v.findIndex(c => c !== 0); return g.occlusion.filter(b => v[ax] > 0 ? b[ax + 3] >= .4999 : b[ax] <= -.4999); };
+/** Shapes.faceShapeOccludes: две соприкасающиеся грани вместе закрывают всю сторону — свет не проходит */
+function occludes(from: string | undefined, to: string | undefined, dir: string) {
+  const f = [...occFace(from, dir), ...occFace(to, OPP[dir])]; if (!f.length) return false;
+  const ax = FV[dir].findIndex(c => c !== 0), u = (ax + 1) % 3, w = (ax + 2) % 3;
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const p = -.5 + (i + .5) / 8, q = -.5 + (j + .5) / 8; if (!f.some(b => b[u] <= p && p <= b[u + 3] && b[w] <= q && q <= b[w + 3])) return false; }
+  return true;
+}
+const opaqueOld = (state: string | undefined) => { if (!state) return false; const bs = shapeOf(state); if (CLEAR.test(parse(state).name)) return false; if (!bs) return !/^minecraft:(water|lava|air)\b/.test(state); // модель ещё не загружена — как целый (так же считает faceFull)
   return bs.some((b: number[]) => b[0] <= -.4999 && b[1] <= -.4999 && b[2] <= -.4999 && b[3] >= .4999 && b[4] >= .4999 && b[5] >= .4999); };
-const dims = (state: string | undefined) => !!state && (/^minecraft:(water|bubble_column)\b/.test(state) || /waterlogged=true|_leaves\b/.test(state)); // небо гасят на 1
+const dimsOld = (state: string | undefined) => !!state && (/^minecraft:(water|bubble_column)\b/.test(state) || /waterlogged=true|_leaves\b/.test(state)); // небо гасят на 1
 /** свет в клетке (getRawBrightness без смены дня) не меньше need: с неба или от блока; top — до какой высоты есть блоки.
  *  Источник дальше 15 − need клеток не дотянется — смотрим только эту окрестность (свет обходит непрозрачные блоки) */
+const DIR6: Record<string, string> = { '1,0,0': 'east', '-1,0,0': 'west', '0,1,0': 'up', '0,-1,0': 'down', '0,0,1': 'south', '0,0,-1': 'north' };
 export function bright(nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top: number, need = 13, skyOn = true) { // skyOn: false — только свет блоков (LightLayer.BLOCK)
-  const sky = (dx: number, dy: number, dz: number) => { if (!skyOn) return 0; let l = 15; for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a)) return 0; if (dims(a)) l--; } return l; };
+  const sky = (dx: number, dy: number, dz: number) => { if (!skyOn) return 0; let l = 15, below = nb(dx, dy, dz); for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a) || occludes(a, below, 'down')) return 0; if (!skyDown(a)) l -= Math.max(1, damp(a)); if (l <= 0) return 0; below = a; } return l; };
   const seen = new Set(['0,0,0']); let front = [[0, 0, 0]];
   for (let d = 0; d <= 15 - need && front.length; d++) {
     const next: number[][] = [];
     for (const [x, yy, z] of front) {
       if (emits(nb(x, yy, z)) - d >= need || sky(x, yy, z) - d >= need) return true;
-      for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const q = [x + a, yy + b, z + c], k = q.join(); if (seen.has(k)) continue; seen.add(k); const st = nb(q[0], q[1], q[2]); if (!opaque(st) || emits(st)) next.push(q); }
+      for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const q = [x + a, yy + b, z + c], k = q.join(); if (seen.has(k)) continue; seen.add(k); const st = nb(q[0], q[1], q[2]); if ((!opaque(st) || emits(st)) && !occludes(nb(x, yy, z), st, DIR6[a + ',' + b + ',' + c])) next.push(q); }
     }
     front = next;
   }
