@@ -45,8 +45,15 @@ public class ScenesDump {
 		rules.set(GameRules.BLOCK_DROPS, false, server);
 		rules.set(GameRules.SPAWN_MOBS, false, server);
 		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) level.setChunkForced(cx, cz, true);
+		// участки грузятся и «включаются» не сразу (в фоне): ждём, пока все 5×5 тикают блоками и сущностями — иначе запись зависит от того,
+		// какие участки успели (вода дальше границы участка стоит, падающий песок висит)
 		boolean ticking = false;
-		for (int i = 0; i < 100 && !(ticking = level.shouldTickBlocksAt(ChunkPos.pack(0, 0))); i++) { level.resetEmptyTime(); level.tick(() -> true); }
+		for (int i = 0; i < 3000 && !(ticking = ready(level)); i++) {
+			level.resetEmptyTime(); level.tick(() -> true);
+			while (level.getChunkSource().pollTask()) { }
+			try { Thread.sleep(5); } catch (InterruptedException e) { break; }
+		}
+		System.out.println("MF-GameDump: участки сцен готовы — " + ticking);
 		Files.createDirectories(out);
 		List<Path> files;
 		try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
@@ -60,6 +67,14 @@ public class ScenesDump {
 				System.out.println("MF-GameDump: сцена " + name);
 			} catch (Throwable e) { System.out.println("MF-GameDump: сцена " + name + " — ошибка " + e); e.printStackTrace(); }
 		}
+	}
+
+	private static boolean ready(ServerLevel level) {
+		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) {
+			ChunkPos c = new ChunkPos(cx, cz);
+			if (!level.shouldTickBlocksAt(c.pack()) || !level.areEntitiesActuallyLoadedAndTicking(c)) return false;
+		}
+		return true;
 	}
 
 	private static BlockState state(String s) throws Exception {
