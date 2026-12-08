@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { $, t } from '../client/text.ts';
 import { bench, cam, controls, gfx, pr, renderer, resize, scene, shadowFloor } from './scene.ts';
-import { applyShadows, chunkMeshes, setNoDecoTest } from './chunks.ts';
+import { applyShadows, chunkMeshes, dirtyAll, pending, queued, setNoDecoTest } from './chunks.ts';
+import { BLOCKS, DATA_VERSION, PALETTE } from '../core/world/blocks.ts';
 
 type Cfg = { k: string, shadow?: boolean, px1?: boolean, deco?: boolean, solidLeaves?: boolean, basic?: boolean, noFloor?: boolean };
 const CFGS: Cfg[] = [{ k: 'bNow' }, { k: 'bNoShadow', shadow: true }, { k: 'bNoFloor', noFloor: true }, { k: 'bBasic', basic: true }, { k: 'bPx1', px1: true }, { k: 'bNoDeco', deco: true }, { k: 'bLeaves', solidLeaves: true },
@@ -46,6 +47,19 @@ export async function runBench() {
     set({ k: '' }); renderer.shadowMap.type = type0; gfx.shadow = shadow0; applyShadows(); renderer.setPixelRatio(pr0); resize(); setNoDecoTest(false);
     cam.position.copy(tgt).add(off); controls.update(); bench.on = false;
   }
+  // картинка мира: все куски заново — сколько собираются (сборка идёт по кадрам, как обычно)
+  box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bMesh');
+  { const n = chunkMeshes.size, t0 = performance.now(); dirtyAll(); await frame(); while (queued || pending.size) await frame();
+    rows.push(`${t('bMesh')}: ${n} — ${Math.round(performance.now() - t0)} ${t('ms')}`); }
+  // ядро (Э2): кисть, вода, редстоун — в своём потоке, на своём мире (проект не трогает)
+  box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bCore');
+  try {
+    const w = new Worker(new URL('../server/benchWorker.ts', import.meta.url), { type: 'module' });
+    const r: any = await new Promise(res => { w.onmessage = e => res(e.data); w.onerror = e => res({ error: String(e.message) }); w.postMessage({ blocks: BLOCKS, palette: PALETTE, dataVersion: DATA_VERSION }); });
+    w.terminate();
+    if (r.error) rows.push(t('bCore') + ': ' + r.error);
+    else for (const x of r.rows) rows.push(`${t('bC_' + x.k)} — ${Math.round(x.per * 10) / 10} ${t('ms')}`);
+  } catch (e) { rows.push(t('bCore') + ': ' + e); }
   box.textContent = t('bDone') + '\n' + rows.join('\n') + '\n' + t('bHint') + '\n\n' + gpuName() + ' · ' + innerWidth + '×' + innerHeight + ' ×' + Math.round(pr0 * 100) / 100 + '\n' + t('bClose');
   box.onclick = () => { box.hidden = true; };
 }
