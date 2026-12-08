@@ -8,7 +8,7 @@ export const VERSION = '26.3';
 export type Game = {
   version: string,
   blocks: { name: string, class: string[], hooks: Record<string, string>, tags: string[], props: Record<string, string[]>, default: number }[],
-  states: { block: number[], props: string[], flags: number[], light: number[], collision: number[], support: number[], occlusion: number[], shape: number[], sturdy: number[], fluid: number[], hardness: number[], push: number[] },
+  states: { block: number[], props: string[], flags: number[], light: number[], collision: number[], support: number[], occlusion: number[], shape: number[], sturdy: number[], fluid: number[], hardness: number[], push: number[], center: number[], rigid: number[], offset: number[] },
   shapes: number[][][], strings: string[],
 };
 export const F = { air: 1, randomTick: 2, signal: 4, analog: 8, replaceable: 16, skylight: 32, occlude: 64, collisionFull: 128, conductor: 256, blockEntity: 512, tool: 1024, lava: 2048, solid: 4096 };
