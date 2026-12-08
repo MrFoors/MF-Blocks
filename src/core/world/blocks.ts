@@ -6,7 +6,7 @@ export let BLOCKS: Record<string, { props: Record<string, string[]>, def: Record
 export let PALETTE = [];  // блоки, у которых есть предмет (как в творческом)
 export let DATA_VERSION = 0;
 /** данные блоков версии игры (summary/blocks), список предметов и номер данных — при загрузке версии */
-export function setBlocks(b: typeof BLOCKS, palette: string[], dataVersion: number) { BLOCKS = b; PALETTE = palette; DATA_VERSION = dataVersion; }
+export function setBlocks(b: typeof BLOCKS, palette: string[], dataVersion: number) { BLOCKS = b; PALETTE = palette; DATA_VERSION = dataVersion; PARSED.clear(); }
 const D = Math.PI / 180;
 
 // предмет, который ставит блок под другим именем (как BlockItem в игре): пыль → провод, семена → росток, ведро → жидкость
@@ -24,11 +24,17 @@ export const blockOf = (n: string) => { n = baseOf(n); const b = n && (ITEM_BLOC
 export const itemOf = (b: string) => BLOCK_ITEM[b] || b; // блок в мире → предмет (пипетка)
 
 // ─── СОСТОЯНИЯ ──────────────────────────────────────────────────────────
+// разбор строки состояния — один раз на строку (строки состояний в мире одни и те же: палитра); наружу — копия свойств
+const PARSED = new Map<string, { name: string, props: Record<string, string> }>();
 export function parse(state) {
-  const m = /^(?:minecraft:)?([^\[]+)(?:\[(.*)\])?$/.exec(state);
-  const name = m[1], props = { ...(BLOCKS[name]?.def || {}) };
-  if (m[2]) for (const kv of m[2].split(',')) { const [k, v] = kv.split('='); props[k] = v; }
-  return { name, props };
+  let r = PARSED.get(state);
+  if (!r) {
+    const m = /^(?:minecraft:)?([^\[]+)(?:\[(.*)\])?$/.exec(state);
+    const name = m[1], props = { ...(BLOCKS[name]?.def || {}) };
+    if (m[2]) for (const kv of m[2].split(',')) { const [k, v] = kv.split('='); props[k] = v; }
+    r = { name, props }; if (PARSED.size > 200000) PARSED.clear(); PARSED.set(state, r);
+  }
+  return { name: r.name, props: { ...r.props } };
 }
 export function str(name, props) {
   const ks = Object.keys(props).sort();
