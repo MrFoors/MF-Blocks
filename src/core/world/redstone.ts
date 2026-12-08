@@ -36,6 +36,8 @@ export class Redstone {
   private get: (x: number, y: number, z: number) => string | undefined; private put: (x: number, y: number, z: number, s: string | null) => void; private full: (s: string) => boolean;
   // поршни: блоки в пути (в игре — moving_piston с PistonMovingBlockEntity); мир уже показывает, куда они едут, а редстоун видит «движущийся блок»
   private moving = new Map<string, Moving>();
+  /** что в клетке видит логика, пока блок едет (moving_piston, как в мире игры); не едет — undefined. Мир редактора уже показывает блок на месте */
+  viewAt(k: string) { return this.moving.get(k)?.view; }
   private events: Ev[] = []; private evKeys = new Set<string>(); private inTicks = false;
   constructor(get: (x: number, y: number, z: number) => string | undefined, put: (x: number, y: number, z: number, s: string | null) => void, full: (s: string) => boolean) {
     this.get = (x, y, z) => { if (this.moving.size) { const m = this.moving.get(K(x, y, z)); if (m) return m.view; } return get(x, y, z); };
@@ -343,11 +345,12 @@ export class Redstone {
     const del = new Map<string, string>(); const states = r.push.map(c => this.get(c[0], c[1], c[2])!);
     r.push.forEach((c, i) => del.set(keyOf(c), states[i]));
     for (let i = r.destroy.length - 1; i >= 0; i--) { const c = r.destroy[i]; this.put(c[0], c[1], c[2], null); this.changed.add(keyOf(c)); } // ломается (флаг 18 — без обновлений)
-    const view = str('moving_piston', { facing: f, type: stickyHead ? 'sticky' : 'normal' });
+    // сдвигаемые блоки — moving_piston обычного типа, рука — по поршню (PistonBaseBlock.moveBlocks)
+    const view = str('moving_piston', { facing: f, type: stickyHead ? 'sticky' : 'normal' }), viewMoved = str('moving_piston', { facing: f, type: 'normal' });
     for (let i = r.push.length - 1; i >= 0; i--) {
       const c = r.push[i], t = [c[0] + pd[0], c[1] + pd[1], c[2] + pd[2]], tk = keyOf(t); del.delete(tk);
       this.put(t[0], t[1], t[2], states[i]); this.changed.add(tk);
-      this.moving.set(tk, { view, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shape(tk);
+      this.moving.set(tk, { view: viewMoved, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shape(tk);
     }
     if (extending) {
       const head = str('piston_head', { facing: f, short: 'false', type: stickyHead ? 'sticky' : 'normal' }), [x, y, z] = P(arm);

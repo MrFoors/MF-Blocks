@@ -42,7 +42,7 @@ function runCore(sc: Scene) {
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }
   core.handle({ t: 'load', world: w.dump() }); core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
-  const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) m.set(`${x},${y},${z}`, norm(core.world.get(`${x},${y},${z}`))); return m; };
+  const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const out = [snap()];
   for (let t = 1; t <= sc.ticks; t++) {
     for (const a of sc.actions || []) {
