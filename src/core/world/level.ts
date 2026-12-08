@@ -117,6 +117,10 @@ export class Level {
   onPrecipitation: ((x: number, z: number) => void) | null = null;
   onEntities: (() => void) | null = null;
   onBlockEntities: (() => void) | null = null;
+  // старые части ядра (свои очереди редстоуна, воды, роста) — зовутся там, где в игре их тики, пока не переехали на тики Level (Э4–Э5)
+  onBlockTicks: (() => void) | null = null;
+  onFluidTicks: (() => void) | null = null;
+  onChunks: (() => void) | null = null;
   private ft: (string | null)[] = [];
 
   constructor(w: World) { this.w = w; w.countTicking(id => (this.flags(id) & FLAG.randomTick) !== 0); }
@@ -278,8 +282,11 @@ export class Level {
     this.onWeather?.();
     this.time++; // tickTime
     this.blockTicks.tick(this.time, MAX_TICKS, (x, y, z, type) => this.tickBlock(x, y, z, type));
+    this.onBlockTicks?.();
     this.fluidTicks.tick(this.time, MAX_TICKS, (x, y, z, type) => this.tickFluid(x, y, z, type));
+    this.onFluidTicks?.();
     this.tickChunks();
+    this.onChunks?.();
     this.runBlockEvents();
     this.onEntities?.();
     this.onBlockEntities?.();

@@ -3,6 +3,7 @@
 // С клиентом говорит только сообщениями (protocol.ts): получает действия, отдаёт изменения. Без three.js и браузера —
 // поэтому одно и то же ядро работает в фоновом потоке браузера и в облаке. Перенесено из editor/edit.ts без изменения правил.
 import { P3, World, pack } from '../core/world/world.ts';
+import { Level } from '../core/world/level.ts';
 import * as B from '../core/world/blocks.ts';
 import { needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
@@ -47,7 +48,8 @@ export class Core {
   readonly fluids: Fluids; readonly red: Redstone; readonly grow: Growth; readonly weather: Weather; private coldVer = -1; private coldAny = false;
   private moves: Move[] = [];
   private out = new Map<string, string | null>(); private dataOut = new Map<string, string | null>();
-  private flowT: any = 0; private flowLast = 0; private redT: any = 0; private redLast = 0; private growT: any = 0; private growLast = 0;
+  // одни часы ядра (Э3, шаг 3): тик мира Level 20 раз в секунду, как ServerLevel.tick; старые части — в своих местах тика
+  readonly level: Level; private clock: any = 0; private clockLast = 0;
 
   private env: Env; private send: (e: Event) => void;
   constructor(env: Env, send: (e: Event) => void) {
@@ -56,6 +58,11 @@ export class Core {
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
+    this.level = new Level(w);
+    this.level.randomTickSpeed = 0; // случайные тики пока у роста свои (grow.ts) — переедут в Э4
+    this.level.onBlockTicks = () => { if (this.red.busy) this.tickRedstone(1); };
+    this.level.onFluidTicks = () => { if (this.fluids.busy) this.tickFluids(1); };
+    this.level.onChunks = () => { if (this.growBusy()) this.tickGrow(1); };
     this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
       areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY() });
   }
@@ -69,7 +76,7 @@ export class Core {
       case 'apply': this.apply(a.changes); break;
       case 'undo': { const c = this.hist.pop(); if (c) { this.run(c, true); this.fut.push(c); } break; }
       case 'redo': { const c = this.fut.pop(); if (c) { this.run(c); this.hist.push(c); } break; }
-      case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.flow(); this.growLoop(); break;
+      case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.world.putChunk(a.pal, a.data); break;
       case 'drop': this.world.dropChunk(a.k); break;
       case 'flowDump': this.send({ t: 'flow', dump: this.fluids.busy ? this.fluids.dump() : [] }); return;
@@ -79,13 +86,13 @@ export class Core {
     if (a.t === 'edit' && a.id) this.send({ t: 'ack', id: a.id });
   }
   /** остановить тики (тесты, выгрузка мира) */
-  stop() { clearInterval(this.flowT); clearInterval(this.redT); clearInterval(this.growT); this.flowT = this.redT = this.growT = 0; }
+  stop() { clearInterval(this.clock); this.clock = 0; }
 
   // ─── МИР ───────────────────────────────────────────────────────────────
   private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); }
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
-    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.growLoop(); } // холодный биом — пойдут лёд и снег
+    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.wake(); } // холодный биом — пойдут лёд и снег
     else { const c = k.slice(2); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); }
     this.dataOut.set(k, v);
   }
@@ -95,7 +102,7 @@ export class Core {
     if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
     if (this.moves.length) { const moves = this.moves; this.moves = []; this.send({ t: 'moves', moves }); }
     if (hist) this.send({ t: 'hist', undo: this.hist.length, redo: this.fut.length });
-    const busy = !!(this.flowT || this.redT); if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }
+    const busy = this.fluids.busy || this.red.busy; if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }
   }
   private wasBusy = false;
   private inertC = new Map<string, boolean>();
@@ -134,16 +141,16 @@ export class Core {
     // растения, которым нужны случайные тики (посевы, тростник, пашня…) — в список роста
     const gid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st && growTicks(st)) gid.add(i); });
     if (gid.size) { const keys: string[] = []; for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (gid.has(l[i])) keys.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6))); this.grow.touch(keys); }
-    this.flow(); this.growLoop();
+    this.wake();
   }
 
   // ─── ПРАВКА И ИСТОРИЯ ──────────────────────────────────────────────────
   private run(ch: Change[], back?: boolean) {
     for (const [k, b, a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isX(k)) this.setData(k, v); else this.put(k, v); }
     const all = ch.filter(([k]) => !isX(k)), inn = this.hint ?? this.quiet(all.map(([k, b, a]) => [k, back ? a : b]), null), keys = all.map(([k]) => k).filter(k => !inn.has(k)); this.snowy(keys);
-    this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.flow(); // вода и лава рядом с правкой — потекут
-    if (this.rules.redstone) { this.red.touch(keys); this.red.take(); this.redLoop(); } // сигнал от правки — сразу; задержки — тиками
-    this.grow.touch(all.map(([k]) => k)); this.growLoop(); // посадили — растёт (тихие клетки тоже: случайный тик не зависит от соседей)
+    this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.wake(); // вода и лава рядом с правкой — потекут
+    if (this.rules.redstone) { this.red.touch(keys); this.red.take(); this.wake(); } // сигнал от правки — сразу; задержки — тиками
+    this.grow.touch(all.map(([k]) => k)); this.wake(); // посадили — растёт (тихие клетки тоже: случайный тик не зависит от соседей)
   }
   apply(ch: Change[]) {
     if (!ch.length) return;
@@ -244,31 +251,26 @@ export class Core {
     return [out.filter(([, b, a]) => (b || null) !== (a || null)), moves];
   }
 
-  // ─── ТИКИ: вода и лава, редстоун ───────────────────────────────────────
-  // по часам: страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
-  private flow() {
-    if (this.flowT || !this.fluids.busy) return;
-    this.flowLast = Date.now();
-    this.flowT = setInterval(() => {
-      const now = Date.now(), n = Math.min(20, Math.floor((now - this.flowLast) / TICK)); if (!n) return;
-      this.flowLast = n === 20 ? now : this.flowLast + n * TICK;
-      this.tickFluids(n); if (!this.fluids.busy) { clearInterval(this.flowT); this.flowT = 0; } this.flush(false);
+  // ─── ТИКИ ──────────────────────────────────────────────────────────────
+  // одни часы: тик мира (Level.tick) — тики блоков (пока редстоун), жидкостей (вода, лава, огонь), участков (рост, лёд, снег).
+  // Часы идут, пока есть чем заняться; страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
+  private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy(); }
+  private wake() {
+    if (this.clock || !this.busyAny()) return;
+    this.clockLast = Date.now();
+    this.clock = setInterval(() => {
+      const now = Date.now(), n = Math.min(20, Math.floor((now - this.clockLast) / TICK)); if (!n) return;
+      this.clockLast = n === 20 ? now : this.clockLast + n * TICK;
+      this.tick(n); if (!this.busyAny()) this.stop(); this.flush(false);
     }, TICK);
   }
+  /** n тиков мира (тесты и замер зовут напрямую) */
+  tick(n = 1) { for (let i = 0; i < n; i++) this.level.tick(); }
   /** n тиков воды, лавы и огня (тесты зовут напрямую) */
   tickFluids(n = 1) {
     this.fluids.fireOn = this.rules.fire;
     if (!this.rules.flow && !this.rules.fire) this.fluids.clear(); else for (let i = 0; i < n && this.fluids.busy; i++) this.fluids.step();
-    const fc = this.fluids.take(); if (fc.length) { this.grow.touch(fc); this.looseAfterFluids(fc); if (this.rules.redstone) { this.red.touch(fc); this.red.take(); this.redLoop(); } } // смыло провод — сигнал пропал
-  }
-  private redLoop() {
-    if (this.redT || !this.red.busy) return;
-    this.redLast = Date.now();
-    this.redT = setInterval(() => {
-      const now = Date.now(), n = Math.min(20, Math.floor((now - this.redLast) / TICK)); if (!n) return;
-      this.redLast = n === 20 ? now : this.redLast + n * TICK;
-      this.tickRedstone(n); if (!this.red.busy) { clearInterval(this.redT); this.redT = 0; } this.flush(false);
-    }, TICK);
+    const fc = this.fluids.take(); if (fc.length) { this.grow.touch(fc); this.looseAfterFluids(fc); if (this.rules.redstone) { this.red.touch(fc); this.red.take(); } } // смыло провод — сигнал пропал
   }
   /** SnowyDirtBlock: трава, подзол, мицелий под снегом — «заснеженные» (снег, блок снега, рыхлый снег сверху) */
   private snowy(keys: Iterable<string>) {
@@ -285,15 +287,6 @@ export class Core {
     return this.coldAny && (this.rules.grow ?? 3) > 0;
   }
   private growBusy() { return this.grow.busy || this.cold(); }
-  private growLoop() {
-    if (this.growT || !this.growBusy()) return;
-    this.growLast = Date.now();
-    this.growT = setInterval(() => {
-      const now = Date.now(), n = Math.min(20, Math.floor((now - this.growLast) / TICK)); if (!n) return;
-      this.growLast = n === 20 ? now : this.growLast + n * TICK;
-      this.tickGrow(n); if (!this.growBusy()) { clearInterval(this.growT); this.growT = 0; } this.flush(false);
-    }, TICK);
-  }
   /** n тиков роста (тесты зовут напрямую): выросло — наблюдатели видят, вода и опора узнают */
   tickGrow(n = 1) {
     this.grow.speed = this.rules.grow ?? 3;
@@ -301,8 +294,8 @@ export class Core {
     for (let i = 0; i < n; i++) { if (this.grow.busy) this.grow.step(); if (cold) this.weather.step(); } // лёд и снег — теми же случайными тиками
     const wc = this.weather.take(); if (wc.length) this.grow.touch(wc); // новый лёд и снег — в список (тают от света)
     const gc = [...this.grow.take(), ...wc]; if (!gc.length) return; this.snowy(gc);
-    this.looseAfterFluids(gc); this.fluids.touch(gc); this.flow();
-    if (this.rules.redstone) { this.red.touch(gc); this.red.take(); this.redLoop(); }
+    this.looseAfterFluids(gc); this.fluids.touch(gc);
+    if (this.rules.redstone) { this.red.touch(gc); this.red.take(); }
   }
   /** n тиков редстоуна (тесты зовут напрямую) */
   tickRedstone(n = 1) {
@@ -314,7 +307,7 @@ export class Core {
       if (!ch.length) break;
       this.red.touch(ch); rc = this.red.take(); for (const k of rc) all.add(k);
     }
-    if (all.size) { this.fluids.touch([...all]); this.flow(); this.grow.touch(all); } // открылась дверь, люк — вода может потечь
+    if (all.size) { this.fluids.touch([...all]); this.grow.touch(all); } // открылась дверь, люк — вода может потечь
   }
   /** после правок редстоуна и поршней: вид от соседей (заборы, провод), опора, падение; что поменялось */
   private settle(keys: string[]) {
