@@ -1,0 +1,99 @@
+// Таблицы ядра из данных игры (docs/core-plan.md, Э1). Данные выгружает сервер игры в GitHub Actions (workflow «Данные игры»,
+// MF-GameDump) → data/game/<версия>/states.json.gz. Этот скрипт строит из них src/core/world/gen/*.ts.
+// Запуск: node tools/gamedata.ts  (тест tests/gamedata.test.ts проверяет, что сгенерированное не устарело)
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+
+export const VERSION = '26.3';
+export type Game = {
+  version: string,
+  blocks: { name: string, class: string[], hooks: Record<string, string>, tags: string[], props: Record<string, string[]>, default: number }[],
+  states: { block: number[], props: string[], flags: number[], light: number[], collision: number[], support: number[], occlusion: number[], shape: number[], sturdy: number[], fluid: number[], hardness: number[], push: number[] },
+  shapes: number[][][], strings: string[],
+};
+export const F = { air: 1, randomTick: 2, signal: 4, analog: 8, replaceable: 16, skylight: 32, occlude: 64, collisionFull: 128, conductor: 256, blockEntity: 512, tool: 1024, lava: 2048, solid: 4096 };
+
+export function load(root = new URL('..', import.meta.url).pathname): Game {
+  return JSON.parse(gunzipSync(readFileSync(`${root}data/game/${VERSION}/states.json.gz`)).toString('utf8'));
+}
+
+// Реакции, из-за которых блок не «тихий»: он что-то делает, когда меняется сосед, когда его ставят/убирают, или выдаёт сигнал
+const LOUD = ['onPlace', 'affectNeighborsAfterRemoval', 'neighborChanged', 'tick', 'canSurvive', 'getSignal', 'getDirectSignal',
+  'getAnalogOutputSignal', 'triggerEvent', 'updateIndirectNeighbourShapes'];
+// updateShape этих классов реагирует только на снег сверху (SnowyBlock) или на воду внутри (waterlogged) — для сухого блока
+// под инертным соседом ничего не меняет. Проверено по коду 26.3
+const QUIET_SHAPE = new Set(['SnowyBlock', 'MangroveRootsBlock', 'WaterloggedTransparentBlock', 'BarrierBlock']);
+
+/** «тихие» состояния для правки как /fill (server/core.ts): целая коробка столкновения, без жидкости и сигналов, без реакций на соседей.
+ *  Блок → 1 (все состояния) или список свойств «k=v,k=v» (по алфавиту) тихих состояний */
+export function inert(g: Game) {
+  const out: Record<string, 1 | string[]> = {}, s = g.states;
+  const byBlock = new Map<number, number[]>(); s.block.forEach((b, id) => { if (b >= 0) { let l = byBlock.get(b); if (!l) byBlock.set(b, l = []); l.push(id); } });
+  g.blocks.forEach((b, bi) => {
+    if (LOUD.some(h => b.hooks[h])) return;
+    if (b.hooks.updateShape && !QUIET_SHAPE.has(b.hooks.updateShape)) return;
+    const ids = byBlock.get(bi) || [], ok: string[] = [];
+    for (const id of ids) {
+      const f = s.flags[id];
+      if (f & (F.signal | F.analog | F.air)) continue;
+      if (!(f & F.collisionFull) || s.fluid[id]) continue;
+      if (b.hooks.updateShape === 'SnowyBlock' && /snowy=true/.test(s.props[id])) continue; // заснеженная трава ждёт соседа сверху
+      ok.push(s.props[id].split(',').filter(Boolean).sort().join(','));
+    }
+    if (!ok.length) return;
+    out[b.name.replace(/^minecraft:/, '')] = ok.length === ids.length ? 1 : ok.sort();
+  });
+  return out;
+}
+
+/** как блок ведёт себя под поршнем (PistonBaseBlock.isPushable): popped — ломается, block — не двигается
+ *  (IMMOVEABLE или твёрдость −1), push_only — только толкать (PUSH), entity — блок-сущность (такие не двигаются, если не popped) */
+export function push(g: Game) {
+  const out = { destroy: [] as string[], block: [] as string[], push_only: [] as string[], entity: [] as string[] }, s = g.states;
+  for (const b of g.blocks) {
+    const n = b.name.replace(/^minecraft:/, ''), id = b.default, r = g.strings[s.push[id] - 1];
+    if (n === 'piston' || n === 'sticky_piston') continue; // поршень — по своему правилу (выдвинут — не двигается)
+    if (s.hardness[id] === -1 || r === 'immoveable') out.block.push(n);
+    else if (r === 'popped') out.destroy.push(n);
+    else if (r === 'push') out.push_only.push(n);
+    if (s.flags[id] & F.blockEntity) out.entity.push(n);
+  }
+  for (const l of Object.values(out)) l.sort();
+  return out;
+}
+const words = (l: string[]) => { const rows: string[] = []; let r = ''; for (const w of l) { if (r && r.length + w.length > 140) { rows.push(r); r = ''; } r += (r ? ' ' : '') + w; } if (r) rows.push(r); return rows.join('\n'); };
+export function renderPush(g: Game) {
+  const t = push(g);
+  return `// СГЕНЕРИРОВАНО tools/gamedata.ts из данных игры ${g.version} (data/game/${VERSION}/states.json.gz) — не править руками.
+// Как блоки ведут себя под поршнем (PistonBaseBlock.isPushable): PushReaction и твёрдость −1, блок-сущности.
+const set = (s: string) => new Set(s.split(/\\s+/));
+/** POPPED — ломается, когда толкают */
+export const DESTROY = set(\`${words(t.destroy)}\`);
+/** IMMOVEABLE или твёрдость −1 — не двигается */
+export const BLOCK = set(\`${words(t.block)}\`);
+/** PUSH — только толкать, не тянуть (глазурованная керамика) */
+export const PUSH_ONLY = set(\`${words(t.push_only)}\`);
+/** с блок-сущностью — поршень не двигает (кроме тех, что ломаются) */
+export const ENTITY = set(\`${words(t.entity)}\`);
+`;
+}
+
+export function render(g: Game) {
+  const t = inert(g), lines = Object.entries(t).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => `  ${JSON.stringify(k)}: ${v === 1 ? 1 : JSON.stringify(v)},`);
+  return `// СГЕНЕРИРОВАНО tools/gamedata.ts из данных игры ${g.version} (data/game/${VERSION}/states.json.gz) — не править руками.
+// «Тихие» состояния блоков: целая коробка столкновения, без жидкости и сигналов, и в игре у блока нет реакций на соседей
+// (onPlace, neighborChanged, tick, canSurvive, getSignal… — см. LOUD в tools/gamedata.ts). Нужны правке как /fill (server/core.ts).
+// Блок → 1 (все состояния) или свойства тихих состояний «k=v,k=v» по алфавиту.
+export const INERT: Record<string, 1 | string[]> = {
+${lines.join('\n')}
+};
+`;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const root = new URL('..', import.meta.url).pathname, g = load(root);
+  mkdirSync(`${root}src/core/world/gen`, { recursive: true });
+  writeFileSync(`${root}src/core/world/gen/inert.ts`, render(g));
+  writeFileSync(`${root}src/core/world/gen/push.ts`, renderPush(g));
+  console.log('inert.ts:', Object.keys(inert(g)).length, 'блоков');
+}
