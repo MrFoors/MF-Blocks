@@ -42,11 +42,15 @@ public class StatesDump implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
-		String out = System.getenv("MF_GAMEDUMP_STATES");
+		String out = System.getenv("MF_GAMEDUMP_STATES"), upd = System.getenv("MF_GAMEDUMP_UPDATES");
 		if (out == null || out.isEmpty()) return;
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			try { dump(Path.of(out)); System.out.println("MF-GameDump: состояния блоков → " + out); }
 			catch (Throwable e) { e.printStackTrace(); }
+			if (upd != null && !upd.isEmpty()) {
+				try { UpdatesDump.dump(server, Path.of(upd)); System.out.println("MF-GameDump: порядок оповещений → " + upd); }
+				catch (Throwable e) { e.printStackTrace(); }
+			}
 			server.halt(false);
 		});
 	}

@@ -1,6 +1,6 @@
 name: Данные игры
 # Сервер игры без экрана с MF-GameDump выгружает все состояния блоков (docs/core-plan.md, этап Э1).
-# Результат — data/game/<версия>/states.json.gz: в ветке (не main) коммитится сам; тесты MF-Blocks сверяют с ним формы и флаги ядра.
+# Результат — data/game/<версия>/states.json.gz и updates.json (порядок оповещений, Э3): в ветке (не main) коммитится сам; тесты MF-Blocks сверяют с ним формы и флаги ядра.
 on:
   push:
     paths: ['tools/MF-GameDump/**', '.github/workflows/game-data.yml']
@@ -25,12 +25,13 @@ jobs:
       - name: Выгрузка
         run: |
           V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V"; mkdir -p "$D"
-          MF_GAMEDUMP_STATES="$D/states.json" timeout 1200 gradle runServer --no-daemon --args="nogui" || true
+          MF_GAMEDUMP_STATES="$D/states.json" MF_GAMEDUMP_UPDATES="$D/updates.json" timeout 1200 gradle runServer --no-daemon --args="nogui" || true
           test -s "$D/states.json"
+          test -s "$D/updates.json"
           gzip -9 -n -f "$D/states.json"
           ls -la "$D"
       - uses: actions/upload-artifact@v4
-        with: { name: states, path: 'data/game/*/states.json.gz' }
+        with: { name: states, path: 'data/game/*/*.json*' }
       - name: В ветку (кроме main)
         if: github.ref_name != 'main'
         working-directory: .
