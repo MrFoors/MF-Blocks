@@ -162,11 +162,11 @@ export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
 // номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
 let editSeq = 0; export let editAck = 0;
-export function edit(list: any[], raw?: boolean): number { // raw — без пересчёта соединений (палочка отладки)
+export function edit(list: any[], raw?: boolean, quiet?: boolean): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
   const turns = flying.length ? reroute(list = [...list]) : [];
   for (const r of turns) { r.f.key = r.key; r.f.to = r.to; world.delete(r.key); } // летят дальше — к новому месту (пока летят, клетка пустая; ответ ядра её не займёт)
-  const id = ++editSeq; send({ t: 'edit', cells: list, raw, id });
+  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id });
   if (turns.length) dirty();
   return id;
 }

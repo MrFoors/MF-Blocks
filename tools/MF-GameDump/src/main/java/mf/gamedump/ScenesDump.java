@@ -34,9 +34,19 @@ import java.util.stream.Stream;
 // ([x,y,z,состояние] или [x0,y0,z0,x1,y1,z1,состояние]); actions — [тик, "setblock", x,y,z, состояние] или
 // [тик, "fill", x0,y0,z0,x1,y1,z1, состояние] — как команды /setblock и /fill перед тиком мира номер «тик»; [тик, "use", x,y,z] — нажать
 // (рычаг, кнопка — как правая кнопка игрока); randomTickSpeed — 0 по умолчанию.
-// Запись: start — непустые клетки после setup (тик 0); ticks[i] — что поменялось за тик i+1 ([x,y,z,состояние], "" — воздух).
+// Запись: start — непустые клетки после setup (тик 0); ticks[i] — что поменялось за тик i+1 ([x,y,z,состояние], "" — воздух);
+// log[i] — что игра сделала за тик i+1 по порядку: ["tick" (тик блока) | "sched" (поставлен тик, номер внутри тика) | "queue" (событие
+// блока поставлено) | "event" (выполнено), x,y,z, блок, тип события или номер].
 public class ScenesDump {
 	static final int QUIET = 816 | 2;
+	/** журнал тика (ServerLevelMixin): [что, x, y, z, блок, тип события] — тики и события блоков по порядку; null — не пишем */
+	public static JsonArray log;
+	/** MF_GAMEDUMP_SCENES_FULL=1 — в журнал ещё оповещения соседей (nb) и формы у наблюдателей (shape): для разбора, файлы в 5 раз больше */
+	static final boolean FULL = System.getenv("MF_GAMEDUMP_SCENES_FULL") != null;
+	public static void note(String what, BlockPos p, net.minecraft.world.level.block.Block b, int type) {
+		if (log == null || !FULL && (what.equals("nb") || what.equals("shape"))) return;
+		JsonArray e = new JsonArray(); e.add(what); e.add(p.getX()); e.add(p.getY()); e.add(p.getZ()); e.add(BuiltInRegistries.BLOCK.getKey(b).getPath()); if (type >= 0) e.add(type); log.add(e);
+	}
 
 	static void dump(MinecraftServer server, Path in, Path out) throws Exception {
 		ServerLevel level = server.overworld();
@@ -112,6 +122,7 @@ public class ScenesDump {
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); now.put(p.asLong(), s);
 			if (!s.isEmpty()) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); start.add(c); } }
 		r.add("start", start);
+		JsonArray moving = new JsonArray(), logs = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime();
@@ -125,12 +136,21 @@ public class ScenesDump {
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
 			}
 			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
-			level.tick(() -> true);
+			log = new JsonArray();
+			try { level.tick(() -> true); } finally { logs.add(log); log = null; }
 			JsonArray ch = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
 				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); ch.add(c); } }
 			ticks.add(ch);
+			// что везут движущиеся блоки (PistonMovingBlockEntity): [x,y,z, блок, куда едет, выдвижение, это рука поршня, прогресс]
+			JsonArray mv = new JsonArray();
+			for (BlockPos p : BlockPos.betweenClosed(a, b)) if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.piston.PistonMovingBlockEntity m) {
+				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(str(m.getMovedState())); c.add(m.getMovementDirection().getName());
+				c.add(m.isExtending()); c.add(m.isSourcePiston()); c.add(m.getProgress(0)); mv.add(c); }
+			moving.add(mv);
 		}
+		r.add("moving", moving);
+		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
 		r.addProperty("time", level.getGameTime() - t0);

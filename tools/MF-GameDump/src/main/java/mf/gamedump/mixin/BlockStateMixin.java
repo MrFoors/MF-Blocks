@@ -24,11 +24,13 @@ public abstract class BlockStateMixin {
 	@Inject(method = "handleNeighborChanged", at = @At("HEAD"))
 	private void mfNeighbor(Level level, BlockPos pos, Block block, Orientation orientation, boolean movedByPiston, CallbackInfo ci) {
 		if (UpdatesDump.on) UpdatesDump.neighbor(pos, block);
+		mf.gamedump.ScenesDump.note("nb", pos, ((BlockBehaviour.BlockStateBase) (Object) this).getBlock(), -1);
 	}
 
 	@Inject(method = "updateShape", at = @At("HEAD"))
 	private void mfShape(LevelReader level, ScheduledTickAccess ticks, BlockPos pos, Direction dir, BlockPos neighbourPos, BlockState neighbourState,
 		RandomSource random, CallbackInfoReturnable<BlockState> cir) {
 		if (UpdatesDump.on) UpdatesDump.shape(pos, dir);
+		if (((BlockBehaviour.BlockStateBase) (Object) this).getBlock() instanceof net.minecraft.world.level.block.ObserverBlock) mf.gamedump.ScenesDump.note("shape", pos, ((BlockBehaviour.BlockStateBase) (Object) this).getBlock(), dir.ordinal());
 	}
 }

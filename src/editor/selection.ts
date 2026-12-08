@@ -84,7 +84,7 @@ export function pasteHolo() {
   const k = ((Math.round(holo.g.rotation.y / (Math.PI / 2)) % 4) + 4) % 4, p = holo.g.position;
   const list = clip.map(([x, y, z, s]) => { let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx]; return [K(Math.round(p.x + rx), Math.round(p.y + y), Math.round(p.z + rz)), mc.rotate(s, k)]; })
     .filter(([key]) => P(key)[1] >= 0);
-  edit(list); toast(t('pasted') + ' ' + list.length); // голограмма остаётся — можно вставлять дальше, закрыть — ✕
+  edit(list, false, true); toast(t('pasted') + ' ' + list.length); // как Litematica: без обновлений — механизмы из схемы не срабатывают сами // голограмма остаётся — можно вставлять дальше, закрыть — ✕
   if (clipBio) { // биомы — следом (отдельный шаг истории): клетка 4×4×4 там, куда попала точка
     const seen = new Map<string, string>();
     for (const [x, y, z, b] of clipBio) { let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx]; const wy = Math.round(p.y + y); if (wy < 0) continue;

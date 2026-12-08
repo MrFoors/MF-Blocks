@@ -84,7 +84,7 @@ export class Core {
     this.catchUp();
     switch (a.t) {
       case 'load': this.load(a); break;
-      case 'edit': this.edit(a.cells, a.raw); break;
+      case 'edit': if (a.quiet) this.place(a.cells); else this.edit(a.cells, a.raw); break;
       case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
       case 'apply': this.apply(a.changes); break;
       case 'undo': { const c = this.hist.pop(); if (c) { this.run(c, true); this.fut.push(c); } break; }
@@ -176,6 +176,20 @@ export class Core {
     if (!ch.length) return;
     this.run(ch); this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = [];
     this.moves.push(...moves); // после клеток (flush): клиент убирает блок на время полёта уже из обновлённой копии
+  }
+  /** вставка постройки — как Litematica в одиночной игре: клетки встают как есть, соседи не узнают — наблюдатели не срабатывают,
+   *  провод и заборы не пересчитываются, вода не течёт, песок не падает (машина из схемы не запускается сама: дверь 3×3 —
+   *  иначе наблюдатели видят, как рядом ставятся блоки, и поршни ломают провод). Случайные тики — как у загруженного мира. Отмена — шагом истории */
+  private place(list: Cell[]) {
+    const w = this.world, ch: Change[] = [];
+    for (const [k, s] of list) { const b = w.get(k) || null, a = s || null; if (a !== b) ch.push([k, b, a]); }
+    for (const [k, , a] of [...ch]) if (this.bes.has(k) && !keepsData(a) && !ch.some(([q]) => q === 'b:' + k)) ch.push(['b:' + k, JSON.stringify(this.bes.get(k)), null]);
+    if (!ch.length) return;
+    for (const [k, , a] of ch) { if (isX(k)) this.setData(k, a); else this.put(k, a); }
+    const keys = ch.filter(([k]) => !isX(k)).map(([k]) => k);
+    this.fluids.seed(keys.filter(k => this.world.get(k)?.startsWith('minecraft:lava['))); // лаве — случайные тики (поджечь рядом), как при загрузке
+    this.grow.touch(keys); this.wake();
+    this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = [];
   }
   /** list: [ключ, состояние | null] — плюс пересчёт соединений заборов, стен, панелей, пар сундуков у соседей */
   edit(list: Cell[], raw?: boolean) {
