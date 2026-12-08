@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
-import { setBlocks } from '../src/core/world/blocks.ts';
+import { setBlocks, use } from '../src/core/world/blocks.ts';
 import { makeEnv } from '../src/server/env.ts';
 import { load } from '../tools/gamedata.ts';
 
@@ -51,6 +51,7 @@ function runCore(sc: Scene) {
       else if (a[1] === 'fill') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], s = norm(a[8] as string), cells: [string, string | null][] = [];
         for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([`${x},${y},${z}`, s || null]);
         core.handle({ t: 'edit', cells }); }
+      else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true }); } // как инструмент «Нажать»
       core.stop();
     }
     core.tick(1); core.stop(); out.push(snap());

@@ -32,7 +32,8 @@ import java.util.stream.Stream;
 // и записывает каждую клетку сцены на каждом тике. Тест tests/scenes.test.ts прогоняет ту же сцену через ядро MF-Blocks и сравнивает.
 // Сцена: ticks — сколько тиков; area — записываемая коробка [x0,y0,z0,x1,y1,z1]; setup — мир до начала, как есть, без обновлений
 // ([x,y,z,состояние] или [x0,y0,z0,x1,y1,z1,состояние]); actions — [тик, "setblock", x,y,z, состояние] или
-// [тик, "fill", x0,y0,z0,x1,y1,z1, состояние] — как команды /setblock и /fill перед тиком мира номер «тик»; randomTickSpeed — 0 по умолчанию.
+// [тик, "fill", x0,y0,z0,x1,y1,z1, состояние] — как команды /setblock и /fill перед тиком мира номер «тик»; [тик, "use", x,y,z] — нажать
+// (рычаг, кнопка — как правая кнопка игрока); randomTickSpeed — 0 по умолчанию.
 // Запись: start — непустые клетки после setup (тик 0); ticks[i] — что поменялось за тик i+1 ([x,y,z,состояние], "" — воздух).
 public class ScenesDump {
 	static final int QUIET = 816 | 2;
@@ -119,6 +120,7 @@ public class ScenesDump {
 				String kind = x.get(1).getAsString(), cmd;
 				if (kind.equals("setblock")) cmd = "setblock " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + blockArg(x.get(5).getAsString());
 				else if (kind.equals("fill")) cmd = "fill " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + x.get(5) + " " + x.get(6) + " " + x.get(7) + " " + blockArg(x.get(8).getAsString());
+				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
 				else throw new IllegalArgumentException("действие " + kind);
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
 			}
@@ -135,6 +137,13 @@ public class ScenesDump {
 		r.addProperty("runs", level.tickRateManager().runsNormally());
 		r.addProperty("pending", level.getBlockTicks().count() + level.getFluidTicks().count());
 		return r;
+	}
+	/** «нажать» как правая кнопка игрока: рычаг — LeverBlock.pull, кнопка — ButtonBlock.press (остальное — позже) */
+	private static void use(ServerLevel level, BlockPos pos) {
+		BlockState st = level.getBlockState(pos);
+		if (st.getBlock() instanceof net.minecraft.world.level.block.LeverBlock lever) lever.pull(st, level, pos, null);
+		else if (st.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock button) { if (!st.getValue(net.minecraft.world.level.block.ButtonBlock.POWERED)) button.press(st, level, pos, null); }
+		else throw new IllegalArgumentException("нажать: " + st);
 	}
 	private static String blockArg(String s) { return s.isEmpty() ? "minecraft:air" : s; }
 }
