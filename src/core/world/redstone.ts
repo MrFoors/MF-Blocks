@@ -23,6 +23,7 @@ const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P = (k: st
 type Info = { n: string, p: Record<string, string> };
 // движущийся блок: что приедет (moved), куда толкает поршень (dir — FACING поршня), выдвигается ли, это ли сама голова или основание (source)
 type Moving = { view: string, moved: string, dir: Dir, extending: boolean, source: boolean, progress: number, progressO: number, last: number };
+const QUIET2 = /^redstone_lamp$|_door$|_trapdoor$|_fence_gate$/;
 type Ev = { k: string, n: string, type: number }; // blockEvent поршня: 0 — выдвинуть, 1 — втянуть, 2 — втянуть, бросив блок (короткий импульс)
 export class Redstone {
   time = 0;
@@ -113,7 +114,9 @@ export class Redstone {
   private prioritize(x: number, y: number, z: number, i: Info) { const o = OPP[i.p.facing as Dir], s = this.of(this.at(x, y, z, o)); return this.isDiode(s) && s!.p.facing !== o; }
 
   // ─── мир
-  private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) { const s = str(i.n, { ...i.p, ...props }); this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.emit(x, y, z, s); this.shape(K(x, y, z)); }
+  /** блок сменил состояние сам (сигнал, тик); лампа, дверь, люк, калитка в игре ставят себя с флагом 2 — соседи не узнают, видит только
+   *  наблюдатель (RedstoneLampBlock, DoorBlock, TrapDoorBlock, FenceGateBlock): поршень рядом под квазисигналом от этого не сработает */
+  private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) { const s = str(i.n, { ...i.p, ...props }); this.put(x, y, z, s); this.changed.add(K(x, y, z)); if (!QUIET2.test(i.n)) this.emit(x, y, z, s); this.shape(K(x, y, z)); }
   /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
   private setQuiet(k: string, s: string | null) { const [x, y, z] = P(k); this.put(x, y, z, s); this.changed.add(k); this.shape(k); }
   private queueAt(k: string) { if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } }
@@ -247,6 +250,10 @@ export class Redstone {
     for (const k of keys) {
       const [x, y, z] = P(k), i = this.of(this.get(x, y, z));
       if (i && /_button$/.test(i.n) && i.p.powered === 'true') this.schedule(k, BUTTON_STONE.test(i.n) ? 20 : 30); // нажали — отожмётся сама
+      const was = old?.get(k), wi = was ? this.of(was) : null;
+      // нажали на компаратор (сменили режим — ComparatorBlock.useWithoutItem): флаг 2, выход пересчитывается сразу, сохранённый выход —
+      // тот же блок-сущности (не сбрасывается). Соседей сам щелчок не оповещает
+      if (i?.n === 'comparator' && wi?.n === 'comparator') { this.shape(k); this.tickAt(k); continue; }
       if (i && i.n === 'repeater' || i?.n === 'comparator') this.out.delete(k);
       if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); }
       if (old) { this.emit(x, y, z, this.get(x, y, z)); const was = old.get(k); if (was) this.emit(x, y, z, was); } else this.bump(x, y, z);
@@ -409,6 +416,9 @@ export class Redstone {
     if (!sg && type === 0) return;
     if (type === 0) {
       if (!this.moveBlocks(x, y, z, f, true, sticky)) return;
+      // соседи узнают о сдвиге ещё внутри moveBlocks, пока поршень не выдвинут (в игре оповещения сразу, EXTENDED ставится после):
+      // сам поршень, потерявший сигнал вместе с увезённым блоком, втянется только по следующему обновлению (детектор обновлений)
+      this.drain();
       this.put(x, y, z, str(i.n, { ...i.p, extended: 'true' })); this.changed.add(k); this.shape(k); this.updateAt(k);
       return;
     }
