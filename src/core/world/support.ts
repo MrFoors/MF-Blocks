@@ -73,7 +73,7 @@ export function bright(nb: (dx: number, dy: number, dz: number) => string | unde
     const next: number[][] = [];
     for (const [x, yy, z] of front) {
       if (emits(nb(x, yy, z)) - d >= need || sky(x, yy, z) - d >= need) return true;
-      for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const q = [x + a, yy + b, z + c], k = q.join(); if (seen.has(k)) continue; seen.add(k); const st = nb(q[0], q[1], q[2]); if ((!opaque(st) || emits(st)) && !occludes(nb(x, yy, z), st, DIR6[a + ',' + b + ',' + c])) next.push(q); }
+      for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const q = [x + a, yy + b, z + c], k = q.join(); if (seen.has(k) || y + q[1] < 0) continue; /* под полом сцены света нет: пол — не пустота (иначе свет заходит в коробку снизу через дыру в полу) */ seen.add(k); const st = nb(q[0], q[1], q[2]); if ((!opaque(st) || emits(st)) && !occludes(nb(x, yy, z), st, DIR6[a + ',' + b + ',' + c])) next.push(q); }
     }
     front = next;
   }

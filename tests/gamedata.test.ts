@@ -64,3 +64,12 @@ import { bright } from '../src/core/world/support.ts';
   assert.equal(top('minecraft:wheat[age=0]'), -.5 + 2 / 16); assert.equal(top('minecraft:wheat[age=7]'), .5);
   assert.equal(info('minecraft:wheat[age=7]')!.collision.length, 0);
 }
+
+// пол сцены (ниже y = 0) — не пустота: свет не обходит коробку снизу через дыру в полу (вода в полу коробки)
+{
+  const m: Record<string, string> = {};
+  for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) { m[`${x},0,${z}`] = 'minecraft:farmland[moisture=7]'; m[`${x},4,${z}`] = 'minecraft:stone';
+    for (let y = 1; y <= 3; y++) if (Math.abs(x) === 3 || Math.abs(z) === 3) m[`${x},${y},${z}`] = 'minecraft:stone'; }
+  m['1,0,0'] = 'minecraft:water[level=0]';
+  assert.equal(bright((a, b, c) => m[`${a},${1 + b},${c}`], 1, 4, 1), false, 'в закрытой коробке с водой в полу темно (свет 0)');
+}
