@@ -182,7 +182,9 @@ export class Redstone {
       const sg = this.torchIn(x, y, z, i);
       while (this.toggles.length && this.time - this.toggles[0].t > 60) this.toggles.shift();
       const often = (add: boolean) => { if (add) this.toggles.push({ k, t: this.time }); return this.toggles.filter(t => t.k === k).length >= 8; };
-      if (p.lit === 'true') { if (sg) { this.setState(x, y, z, i, { lit: 'false' }); if (often(true)) this.schedule(k, 160); } } // перегорел — снова через 8 с
+      // гаснет (setBlockAndUpdate — соседи узнают сразу, до проверки выгорания); перегорел — тик через 8 с. Если сосед уже поставил
+      // факелу тик (провод от факела вернулся в его блок), второй тик не ставится — факел ждёт обновления рядом (MC-120938, как в игре)
+      if (p.lit === 'true') { if (sg) { this.setState(x, y, z, i, { lit: 'false' }); this.drain(); if (often(true)) this.schedule(k, 160); } }
       else if (!sg && !often(false)) this.setState(x, y, z, i, { lit: 'true' });
     } else if (n === 'redstone_lamp') { if (p.lit === 'true' && !this.hasNeighborSignal(x, y, z)) this.setState(x, y, z, i, { lit: 'false' }); }
     else if (/_button$/.test(n)) { if (p.powered === 'true') this.setState(x, y, z, i, { powered: 'false' }); }
@@ -222,6 +224,8 @@ export class Redstone {
   /** есть ли запланированное (тики нужны, только пока что-то ждёт) */
   get busy() { return this.sched.size > 0 || this.events.length > 0 || this.moving.size > 0; }
   /** тик игры: запланированное на этот тик — по приоритету, потом по порядку постановки */
+  /** время идёт и без дел (как время мира): окно выгорания факела (60 тиков) считается от настоящего времени */
+  skip(n = 1) { this.time += n; }
   tick() {
     this.time++;
     const due = [...this.sched].filter(([, v]) => v.t <= this.time).sort((a, b) => a[1].t - b[1].t || a[1].pr - b[1].pr || a[1].seq - b[1].seq);

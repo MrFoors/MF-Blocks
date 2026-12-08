@@ -9,6 +9,7 @@
  "repeater-chain": 0,
  "sand-fall": 18,
  "torch-burnout": 0,
+ "torch-burnout-loop": 0,
  "torch-drop": 0,
  "torch-inverter": 0,
  "tripwire": 17,
