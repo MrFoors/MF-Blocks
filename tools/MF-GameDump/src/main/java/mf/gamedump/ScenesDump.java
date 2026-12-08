@@ -45,13 +45,14 @@ public class ScenesDump {
 		rules.set(GameRules.BLOCK_DROPS, false, server);
 		rules.set(GameRules.SPAWN_MOBS, false, server);
 		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) level.setChunkForced(cx, cz, true);
-		// участки грузятся и «включаются» не сразу (в фоне): ждём, пока все 5×5 тикают блоками и сущностями — иначе запись зависит от того,
-		// какие участки успели (вода дальше границы участка стоит, падающий песок висит)
+		// участки грузятся и «включаются» не сразу (в фоне): ждём, пока все 5×5 тикают блоками и сущностями. Запланированные тики в игре
+		// идут только в участках с загруженными сущностями (isPositionTickingWithEntitiesLoaded) — иначе вода дальше границы участка стоит.
+		// Сущности грузятся задачами сервера — мы внутри SERVER_STARTED, поэтому прокручиваем их сами (managedBlock)
 		boolean ticking = false;
 		for (int i = 0; i < 3000 && !(ticking = ready(level)); i++) {
 			level.resetEmptyTime(); level.tick(() -> true);
 			while (level.getChunkSource().pollTask()) { }
-			try { Thread.sleep(5); } catch (InterruptedException e) { break; }
+			long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); // задачи сервера: загрузка сущностей участков
 		}
 		System.out.println("MF-GameDump: участки сцен готовы — " + ticking);
 		StringBuilder sb = new StringBuilder();
