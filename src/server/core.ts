@@ -70,6 +70,7 @@ export class Core {
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
+    if (a.t === 'edit' && a.id) this.send({ t: 'ack', id: a.id });
   }
   /** остановить тики (тесты, выгрузка мира) */
   stop() { clearInterval(this.flowT); clearInterval(this.redT); clearInterval(this.growT); this.flowT = this.redT = this.growT = 0; }

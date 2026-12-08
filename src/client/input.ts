@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, apply, beEdit, boneMeal, choose, edit, entEdit, redo, undo, world } from '../editor/edit.ts';
+import { K, P, apply, beEdit, boneMeal, choose, edit, editAck, entEdit, redo, undo, world } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes } from '../core/world/bes.ts';
 import { M4, pending, queued } from '../render/chunks.ts';
@@ -372,20 +372,23 @@ export function endStroke() { // одним шагом в историю
   const bio = stroke.mode === 'biome' ? [...stroke.bio].map(q => ['v:' + q, world.bio.get(q) ?? null, stroke.b.biome === world.bioDef ? null : stroke.b.biome]).filter(c => c[1] !== c[2]) : [];
   stroke = null; controls.enabled = true; bGhost.visible = false;
   if (bio.length) apply(bio as any); // мазок биома — одним шагом истории
-  if (list.length) { edit(list); used(st.cur); keepHolo(list); } else clearHolo();
+  if (list.length) { const id = edit(list); used(st.cur); keepHolo(id); } else clearHolo();
 }
 // отпустил — голограмма остаётся, пока ядро не вернуло блоки и куски не пересобраны: без «пропало — через миг появилось»
-let holoWait = 0;
-function keepHolo(list: [string, string | null][]) {
-  cancelAnimationFrame(holoWait); const t0 = performance.now();
-  // пока ядро считает, голограмма выглядит как настоящие блоки: непрозрачная, без слоя глубины; сломанные — сразу не видно
-  for (const o of sHolo.children as THREE.InstancedMesh[]) { if (o.renderOrder === 1 || !o.userData.solid) o.visible = false; else { o.material = o.userData.solid; o.renderOrder = 0; } }
+// Каждый отпущенный мазок держит свою голограмму (отдельной группой), пока ядро его не посчитало (ack) и куски не пересобраны:
+// рисуешь мазок за мазком быстрее, чем ядро отвечает, — прошлые не пропадают. Пока ждёт — выглядит как настоящие блоки
+function keepHolo(id: number) {
+  const g = new THREE.Group(); g.userData.held = id; scene.add(g);
+  for (const o of [...sHolo.children] as THREE.InstancedMesh[]) {
+    sHolo.remove(o); if (o.renderOrder === 1 || !o.userData.solid) { o.dispose(); continue; } // сломанное — сразу не видно
+    o.material = o.userData.solid; o.renderOrder = 0; g.add(o);
+  }
+  bGhost.visible = false; const t0 = performance.now();
   const check = () => {
-    holoWait = 0; if (stroke) return; // новый мазок — у него своя голограмма
-    const done = !queued && !pending.size && !world.touched.size && list.every(([k, v]) => (world.get(k) ?? null) === v);
-    if (done || performance.now() - t0 > 5000) clearHolo(); else holoWait = requestAnimationFrame(check);
+    const done = !id || (editAck >= id && !queued && !pending.size && !world.touched.size);
+    if (done || performance.now() - t0 > 60000) { scene.remove(g); for (const o of g.children as THREE.InstancedMesh[]) o.dispose(); } else requestAnimationFrame(check);
   };
-  holoWait = requestAnimationFrame(check);
+  requestAnimationFrame(check);
 }
 // на телефоне кисть начинает рисовать, если палец подержать ~0,2 с: сразу повёл — крутится камера
 export let brushT = null;
@@ -395,7 +398,7 @@ const startStroke = async e => {
   if (/add|paint/.test(mode) && !b.mix.length && !st.cur) return;
   if (mode === 'path' && b.style !== 'river' && !b.mix.length && !st.cur) return;
   stroke = { b, mode, over: new Map(), fresh: [] as string[], acc: new Map(), tops: new Map(), seed: Math.floor(Math.random() * 1e6), water: mc.defaultState('water'), stamp: null, bio: new Set<string>() };
-  cancelAnimationFrame(holoWait); holoWait = 0; clearHolo(); // голограмма прошлого мазка (ещё ждала ядро) — долой
+  clearHolo();
   rnd = 1 + stroke.seed; controls.enabled = false; ghost.visible = false; // рисуешь — вместо кубика сфера кисти
   if (mode === 'stamp') { const s = stroke; s.stamp = await stampBlocks(b.stamp); if (!s.stamp) { toast(t('bNoStamp')); stroke = null; controls.enabled = true; return; } if (stroke !== s) return; }
   // рельеф растёт, пока держишь палец (как в WorldPainter): повтор на месте
