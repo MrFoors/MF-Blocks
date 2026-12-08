@@ -23,11 +23,22 @@ const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P = (k: st
 type Info = { n: string, p: Record<string, string> };
 // движущийся блок: что приедет (moved), куда толкает поршень (dir — FACING поршня), выдвигается ли, это ли сама голова или основание (source)
 type Moving = { view: string, moved: string, dir: Dir, extending: boolean, source: boolean, progress: number, progressO: number, last: number };
-type Ev = { k: string, n: string, type: number }; // blockEvent поршня: 0 — выдвинуть, 1 — втянуть, 2 — втянуть, бросив блок (короткий импульс)
+type Ev = { k: string, n: string, type: number };
+// запись стопки оповещений: одна клетка (level.neighborChanged) или 6 соседей клетки, кроме skip (updateNeighborsAt / …ExceptFromFacing)
+type Upd = { one: string } | { x: number, y: number, z: number, skip: Dir | null, i: number };
+const UPDATE_ORDER: Dir[] = ['west', 'east', 'down', 'up', 'north', 'south']; // NeighborUpdater.UPDATE_ORDER
+/** порядок обхода HashSet<BlockPos> в игре (провод: updatePowerStrength оповещает клетку и 6 соседей из HashSet): ёмкость 16,
+ *  корзина = hash ^ (hash >>> 16) & 15, hash = (y + z·31)·31 + x (Vec3i.hashCode); в одной корзине — в порядке добавления */
+function hashOrder(pts: number[][]) {
+  const idx = (p: number[]) => { const h = (Math.imul((p[1] + Math.imul(p[2], 31)) | 0, 31) + p[0]) | 0; return (h ^ (h >>> 16)) & 15; };
+  return pts.map((p, n) => [idx(p), n, p] as [number, number, number[]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(e => e[2]);
+} // blockEvent поршня: 0 — выдвинуть, 1 — втянуть, 2 — втянуть, бросив блок (короткий импульс)
 export class Redstone {
   time = 0;
   private sched = new Map<string, { t: number, pr: number, seq: number }>(); private seq = 0;
-  private queue: string[] = []; private queued = new Set<string>();
+  // оповещения соседей — стопка, как CollectingNeighborUpdater в игре (сверено с игрой в tests/level.test.ts): что добавилось во время
+  // шага, выполняется раньше следующего шага (вглубь); «оповестить 6 соседей» — по одному за шаг, в порядке UPDATE_ORDER
+  private stk: Upd[] = []; private added: Upd[] = []; private running = false; private chained = 0;
   private changed = new Set<string>();
   private out = new Map<string, number>(); // выход компаратора (в игре — ComparatorBlockEntity)
   private toggles: { k: string, t: number }[] = []; // факел: частые переключения — перегорает (8 за 60 тиков)
@@ -113,12 +124,63 @@ export class Redstone {
   private prioritize(x: number, y: number, z: number, i: Info) { const o = OPP[i.p.facing as Dir], s = this.of(this.at(x, y, z, o)); return this.isDiode(s) && s!.p.facing !== o; }
 
   // ─── мир
-  private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) { const s = str(i.n, { ...i.p, ...props }); this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.emit(x, y, z, s); this.shape(K(x, y, z)); }
+  /** блок сменил состояние (тот же блок) — соседи узнают так, как в игре у этого блока (флаги setBlock и onPlace):
+   *  провод — флаг 2 и HashSet; факел — флаг 3: сначала onPlace (6 соседей — каждому updateNeighborsAt), потом 6 соседей самого;
+   *  лампа, дверь, люк, калитка, раздатчик — флаг 2, соседи не узнают; повторитель, компаратор — флаг 2, onPlace — клетка спереди;
+   *  рычаг, кнопка — флаг 3 и updateNeighbours (снова сам и блок опоры); остальное (медная лампа…) — флаг 3: 6 соседей */
+  private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) {
+    const s = str(i.n, { ...i.p, ...props }), k = K(x, y, z), n = i.n; this.put(x, y, z, s); this.changed.add(k);
+    if (n === 'redstone_wire') this.wireUpdates(x, y, z);
+    else if (n === 'redstone_torch' || n === 'redstone_wall_torch') { for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]); this.multi(x, y, z); }
+    else if (n === 'redstone_lamp' || /_door$|_trapdoor$|_fence_gate$/.test(n) || n === 'dispenser' || n === 'dropper') { }
+    else if (n === 'repeater' || n === 'comparator') this.front(x, y, z, i.p.facing as Dir);
+    else if (n === 'lever' || /_button$/.test(n)) { this.multi(x, y, z); this.multi(x, y, z); const a = this.attached(i), o = OPP[a]; this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
+    else this.multi(x, y, z);
+    this.shape(k);
+  }
   /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
   private setQuiet(k: string, s: string | null) { const [x, y, z] = P(k); this.put(x, y, z, s); this.changed.add(k); this.shape(k); }
-  private queueAt(k: string) { if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } }
-  /** updateNeighborsAt: шесть соседей узнают о смене */
-  private updateAt(k: string) { const [x, y, z] = P(k); for (const d of DIRS) this.queueAt(K(x + D[d][0], y + D[d][1], z + D[d][2])); }
+  /** level.neighborChanged(pos): одна клетка узнаёт о смене */
+  private queueAt(k: string) { this.addAndRun({ one: k }); }
+  /** updateNeighborsAt: шесть соседей узнают о смене (по одному за шаг, порядок UPDATE_ORDER) */
+  private updateAt(k: string, skip: Dir | null = null) { const [x, y, z] = P(k); this.multi(x, y, z, skip); }
+  private multi(x: number, y: number, z: number, skip: Dir | null = null) { this.addAndRun({ x, y, z, skip, i: UPDATE_ORDER[0] === skip ? 1 : 0 }); }
+  private addAndRun(u: Upd) {
+    if (this.chained++ >= 1000000) return; // MAX_CHAINED_NEIGHBOR_UPDATES
+    if (this.running) { this.added.push(u); return; }
+    this.stk.push(u); this.running = true;
+    try {
+      while (this.stk.length || this.added.length) {
+        for (let i = this.added.length - 1; i >= 0; i--) this.stk.push(this.added[i]);
+        this.added.length = 0;
+        const top = this.stk[this.stk.length - 1];
+        while (!this.added.length) if (!this.step(top)) { this.stk.pop(); break; }
+      }
+    } finally { this.stk.length = 0; this.added.length = 0; this.running = false; this.chained = 0; }
+  }
+  /** шаг записи: true — в записи ещё есть шаги */
+  private step(u: Upd): boolean {
+    if ('one' in u) { this.react(u.one); return false; }
+    const d = UPDATE_ORDER[u.i++]; this.react(K(u.x + D[d][0], u.y + D[d][1], u.z + D[d][2]));
+    if (u.i < 6 && UPDATE_ORDER[u.i] === u.skip) u.i++;
+    return u.i < 6;
+  }
+  private react(k: string) { const [x, y, z] = P(k); if (this.reacts(this.get(x, y, z))) this.neighborChanged(k); } // соседу без реакции — пустой вызов
+  /** спереди повторителя, компаратора, наблюдателя (updateNeighborsInFront): клетка спереди, потом её соседи, кроме него самого */
+  private front(x: number, y: number, z: number, facing: Dir) {
+    const o = OPP[facing], X = x + D[o][0], Y = y + D[o][1], Z = z + D[o][2];
+    this.queueAt(K(X, Y, Z)); this.multi(X, Y, Z, facing);
+  }
+  /** провод сменил силу (DefaultRedstoneWireEvaluator.updatePowerStrength): клетка и 6 соседей — в порядке HashSet игры, каждой — 6 соседей */
+  private wireUpdates(x: number, y: number, z: number) {
+    for (const p of hashOrder([[x, y, z], ...DIRS.map(d => [x + D[d][0], y + D[d][1], z + D[d][2]])])) this.multi(p[0], p[1], p[2]);
+  }
+  /** провод поставили или убрали: соседние провода по углам (RedStoneWireBlock.updateNeighborsOfNeighboringWires) */
+  private wireCorners(x: number, y: number, z: number) {
+    const corner = (X: number, Y: number, Z: number) => { if (this.of(this.get(X, Y, Z))?.n !== 'redstone_wire') return; this.multi(X, Y, Z); for (const d of DIRS) this.multi(X + D[d][0], Y + D[d][1], Z + D[d][2]); };
+    for (const d of HORIZ) corner(x + D[d][0], y, z + D[d][2]);
+    for (const d of HORIZ) { const X = x + D[d][0], Z = z + D[d][2]; if (this.conductor(this.get(X, y, Z))) corner(X, y + 1, Z); else corner(X, y - 1, Z); }
+  }
   /** блок в клетке k сменился — наблюдатели, которые смотрят на неё, сработают (ObserverBlock.updateShape) */
   private shape(k: string) {
     const [x, y, z] = P(k);
@@ -126,28 +188,21 @@ export class Redstone {
       if (i?.n === 'observer' && i.p.facing === d && i.p.powered !== 'true') this.schedule(ok, 2); }
   }
   /** соседи соседей узнают о смене (updateNeighborsAt вокруг блока и вокруг того, что он заряжает) */
-  private bump(x: number, y: number, z: number) {
-    for (const d of [null, ...DIRS] as (Dir | null)[]) { const o = d ? D[d] : [0, 0, 0];
-      for (const e of DIRS) { const X = x + o[0] + D[e][0], Y = y + o[1] + D[e][1], Z = z + o[2] + D[e][2];
-        if (!this.reacts(this.get(X, Y, Z))) continue; // соседу без реакции (камень, листва) сигнал — пустой вызов, как в игре: в очередь не ставим
-        const k = K(X, Y, Z); if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } } }
-  }
+  private bump(x: number, y: number, z: number) { this.multi(x, y, z); for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]); }
   /** соседи узнают о смене блока s в клетке x,y,z — так, как его оповещает игра (не всегда «соседи соседей»):
    *  обычный блок (блок редстоуна, лампа…) — 6 соседей (setBlock, флаг 1); провод и факел — соседи соседей
    *  (RedStoneWireBlock, RedstoneTorchBlock.onPlace); рычаг, кнопка — соседи и соседи блока, к которому приделаны (updateNeighbours);
    *  нажимная плита — соседи и соседи блока под ней; повторитель, компаратор, наблюдатель — клетка спереди и её соседи
    *  (updateNeighborsInFront). Поэтому поршень, запитанный через блок сверху (квази-связь), узнаёт о сигнале не всегда — как в игре */
-  private emit(x: number, y: number, z: number, st: string | null | undefined) {
+  private emit(x: number, y: number, z: number, st: string | null | undefined, placed: boolean) {
+    // правка снаружи (как setBlock с флагом 3): старый блок уходит (affectNeighborsAfterRemoval), новый ставится (onPlace), потом 6 соседей
     const i = st ? this.of(st) : null, n = i?.n || '';
-    const near = (X: number, Y: number, Z: number) => { for (const e of DIRS) this.queueReact(X + D[e][0], Y + D[e][1], Z + D[e][2]); };
-    if (n === 'redstone_wire' || n === 'redstone_torch' || n === 'redstone_wall_torch') { this.bump(x, y, z); return; }
-    if (n === 'repeater' || n === 'comparator' || n === 'observer') { const f = OPP[i!.p.facing as Dir] as Dir, X = x + D[f][0], Y = y + D[f][1], Z = z + D[f][2];
-      this.queueReact(X, Y, Z); near(X, Y, Z); return; }
-    near(x, y, z);
-    if (n === 'lever' || /_button$/.test(n)) { const a: Dir = i!.p.face === 'floor' ? 'down' : i!.p.face === 'ceiling' ? 'up' : OPP[i!.p.facing as Dir] as Dir; near(x + D[a][0], y + D[a][1], z + D[a][2]); }
-    else if (/_pressure_plate$/.test(n)) near(x, y - 1, z);
+    if (n === 'redstone_torch' || n === 'redstone_wall_torch') for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]);
+    else if (n === 'redstone_wire') { if (placed) { this.multi(x, y + 1, z); this.multi(x, y - 1, z); } else for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]); this.wireCorners(x, y, z); }
+    else if (n === 'repeater' || n === 'comparator') this.front(x, y, z, i!.p.facing as Dir);
+    else if (n === 'observer' && !placed && i!.p.powered === 'true') this.front(x, y, z, i!.p.facing as Dir);
+    else if ((n === 'lever' || /_button$/.test(n)) && i!.p.powered === 'true') { this.multi(x, y, z); const a = this.attached(i!), o = OPP[a]; this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
   }
-  private queueReact(X: number, Y: number, Z: number) { if (!this.reacts(this.get(X, Y, Z))) return; const k = K(X, Y, Z); if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } }
   private reactC = new Map<string, boolean>();
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
@@ -226,14 +281,11 @@ export class Redstone {
       const o = this.cmpOut(x, y, z, i), old = this.out.get(k) ?? 0; this.out.set(k, o);
       if (old !== o || p.mode === 'compare') {
         const should = this.shouldOn(x, y, z, i), on = p.powered === 'true';
-        if (on !== should) this.setState(x, y, z, i, { powered: String(should) }); else { this.changed.add(k); this.emit(x, y, z, this.get(x, y, z)); }
+        if (on !== should) this.setState(x, y, z, i, { powered: String(should) }); else { this.changed.add(k); this.front(x, y, z, p.facing as Dir); }
       }
     }
   }
-  private drain() { // обновления соседей — пока не утихнет (провода сходятся быстро; предел — от зацикливания)
-    for (let n = 0; this.queue.length && n < 400000; n++) { const k = this.queue.shift()!; this.queued.delete(k); this.neighborChanged(k); }
-    this.queue.length = 0; this.queued.clear();
-  }
+  private drain() { } // оповещения выполняются сразу (стопка), как в игре — разбирать нечего
 
   /** правка мира (игрок, вода, огонь): сами клетки и их соседи узнают о смене */
   /** клетки сменились снаружи (правка, вода, рост); old — что было (правка): соседи узнают по правилу и старого, и нового блока
@@ -243,8 +295,19 @@ export class Redstone {
       const [x, y, z] = P(k), i = this.of(this.get(x, y, z));
       if (i && /_button$/.test(i.n) && i.p.powered === 'true') this.schedule(k, BUTTON_STONE.test(i.n) ? 20 : 30); // нажали — отожмётся сама
       if (i && i.n === 'repeater' || i?.n === 'comparator') this.out.delete(k);
-      if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); }
-      if (old) { this.emit(x, y, z, this.get(x, y, z)); const was = old.get(k); if (was) this.emit(x, y, z, was); } else this.bump(x, y, z);
+      this.queueAt(k); // сама клетка (поставленный провод считает силу, лампа — сигнал…)
+      if (!old) this.bump(x, y, z); // без «что было» (вода, рост) — с запасом
+      else {
+        const was = old.get(k) || null, now = this.get(x, y, z) || null, wn = was ? this.of(was)!.n : '', nn = now ? this.of(now)!.n : '';
+        if (wn !== nn) { if (was) this.emit(x, y, z, was, false); if (now) this.emit(x, y, z, now, true); }
+        else if (now && was !== now) { // тот же блок, другое состояние — «нажали» (рычаг, кнопка, повторитель…)
+          const i = this.of(now)!;
+          if (nn === 'lever' || /_button$/.test(nn)) { this.multi(x, y, z); const a = this.attached(i), o = OPP[a]; this.multi(x, y, z); this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); this.shape(k); continue; }
+          if (nn === 'repeater' || nn === 'comparator') this.front(x, y, z, i.p.facing as Dir);
+          if (nn === 'redstone_torch' || nn === 'redstone_wall_torch') for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]);
+        }
+        this.multi(x, y, z); // флаг 1: 6 соседей
+      }
       this.shape(k);
     }
     this.drain();
@@ -258,7 +321,8 @@ export class Redstone {
     this.time++;
     const due = [...this.sched].filter(([, v]) => v.t <= this.time).sort((a, b) => a[1].t - b[1].t || a[1].pr - b[1].pr || a[1].seq - b[1].seq);
     this.inTicks = true;
-    for (const [k] of due) { this.sched.delete(k); this.tickAt(k); this.drain(); }
+    for (const [k] of due) this.sched.delete(k);
+    for (const [k] of due) { this.tickAt(k); this.drain(); }
     this.inTicks = false;
     // события блоков (поршни) — после запланированных тиков; новые события — в том же тике
     for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (i?.n === e.n) this.trigger(e.k, i, e.type); this.drain(); }
