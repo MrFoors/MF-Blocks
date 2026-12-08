@@ -152,14 +152,15 @@ export class Redstone {
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
     if (!s) return false; let v = this.reactC.get(s);
-    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n); this.reactC.set(s, v); }
+    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|note_block|hopper)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n); this.reactC.set(s, v); }
     return v;
   }
+  private thisTick = new Set<string>();
   private schedule(k: string, delay: number, pr = 0) { if (!this.sched.has(k)) this.sched.set(k, { t: this.time + delay, pr, seq: this.seq++ }); }
   private neighborChanged(k: string) {
     const [x, y, z] = P(k), s = this.get(x, y, z), i = this.of(s); if (!i) return; const n = i.n, p = i.p;
     if (n === 'redstone_wire') { const t = this.wireTarget(x, y, z); if (t !== (+p.power || 0) && this.get(x, y, z) === s) this.setState(x, y, z, i, { power: String(t) }); return; }
-    if (n === 'redstone_torch' || n === 'redstone_wall_torch') { if ((p.lit === 'true') === this.torchIn(x, y, z, i)) this.schedule(k, 2); return; }
+    if (n === 'redstone_torch' || n === 'redstone_wall_torch') { if ((p.lit === 'true') === this.torchIn(x, y, z, i) && !this.thisTick.has(k)) this.schedule(k, 2); return; }
     if (n === 'dispenser' || n === 'dropper') { // DispenserBlock.neighborChanged: сигнал рядом или (квази-связь) над ним — «сработал» (флаг 2: без
       // оповещения соседей, но форма меняется — наблюдатель видит; на этом держатся двери с наблюдателями), тик через 4 — выбросить предмет
       const should = this.hasNeighborSignal(x, y, z) || this.hasNeighborSignal(x, y + 1, z), on = p.triggered === 'true';
@@ -167,6 +168,10 @@ export class Redstone {
       else if (!should && on) this.setQuiet(k, str(i.n, { ...p, triggered: 'false' }));
       return;
     }
+    // нотный блок (NoteBlock.neighborChanged): сигнал пришёл или ушёл — powered, setBlockAndUpdate (соседи узнают); наблюдатель видит
+    if (n === 'note_block') { const sg = this.hasNeighborSignal(x, y, z); if (sg !== (p.powered === 'true')) this.setState(x, y, z, i, { powered: String(sg) }); return; }
+    // воронка (HopperBlock.checkPoweredState): под сигналом выключена — enabled, флаг 2 (соседи не узнают, наблюдатель видит)
+    if (n === 'hopper') { const on = !this.hasNeighborSignal(x, y, z); if (on !== (p.enabled !== 'false')) this.setQuiet(k, str(n, { ...p, enabled: String(on) })); return; }
     if (n === 'redstone_lamp') { const lit = p.lit === 'true'; if (lit !== this.hasNeighborSignal(x, y, z)) { if (lit) this.schedule(k, 4); else this.setState(x, y, z, i, { lit: 'true' }); } return; }
     if (/_door$/.test(n)) {
       const oy = p.half === 'lower' ? 1 : -1, sg = this.hasNeighborSignal(x, y, z) || this.hasNeighborSignal(x, y + oy, z);
@@ -178,7 +183,7 @@ export class Redstone {
     if (n === 'repeater') {
       const lk = this.locked(x, y, z, i); if (lk !== (p.locked === 'true')) { this.setState(x, y, z, i, { locked: String(lk) }); return; } // updateShape: боковой сигнал запирает
       if (lk) return;
-      const on = p.powered === 'true'; if (on !== this.shouldOn(x, y, z, i)) this.schedule(k, (+p.delay || 1) * 2, this.prioritize(x, y, z, i) ? -3 : on ? -2 : -1);
+      const on = p.powered === 'true'; if (on !== this.shouldOn(x, y, z, i) && !this.thisTick.has(k)) this.schedule(k, (+p.delay || 1) * 2, this.prioritize(x, y, z, i) ? -3 : on ? -2 : -1);
       return;
     }
     if (n === 'piston' || n === 'sticky_piston') {
@@ -195,7 +200,7 @@ export class Redstone {
       else { this.setQuiet(k, null); this.updateAt(k); }
       return;
     }
-    if (n === 'comparator') { if (!this.sched.has(k) && (this.cmpOut(x, y, z, i) !== (this.out.get(k) ?? 0) || (p.powered === 'true') !== this.shouldOn(x, y, z, i))) this.schedule(k, 2, this.prioritize(x, y, z, i) ? -1 : 0); }
+    if (n === 'comparator') { if (!this.sched.has(k) && !this.thisTick.has(k) && (this.cmpOut(x, y, z, i) !== (this.out.get(k) ?? 0) || (p.powered === 'true') !== this.shouldOn(x, y, z, i))) this.schedule(k, 2, this.prioritize(x, y, z, i) ? -1 : 0); }
   }
   private torchIn(x: number, y: number, z: number, i: Info) { // факел гаснет, если заряжен блок, к которому он приделан
     if (i.n === 'redstone_torch') return this.hasSignal(x, y - 1, z, 'down');
@@ -260,8 +265,10 @@ export class Redstone {
     this.inTicks = true;
     // как LevelTicks: все тики этого тика снимаются из очереди до выполнения — блок, чей тик уже собран, может получить новый
     // (наблюдатель увидел смену перед своим тиком — ещё тик через 2 и раньше своего «погаснуть»; сверено журналом игры, door3-user)
-    for (const [k] of due) this.sched.delete(k);
-    for (const [k] of due) { this.tickAt(k); this.drain(); }
+    for (const [k] of due) { this.sched.delete(k); this.thisTick.add(k); }
+    // ещё не выполненные тики этого тика (LevelTicks.willTickThisTick): повторитель, компаратор и факел, чей тик уже собран, второй
+    // не ставят (наблюдатель и лампа — ставят: они смотрят только очередь, hasScheduledTick). Дверь на летающих машинах
+    for (const [k] of due) { this.thisTick.delete(k); this.tickAt(k); this.drain(); }
     this.inTicks = false;
     // события блоков (поршни) — после запланированных тиков; новые события — в том же тике
     for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (i?.n === e.n) this.trigger(e.k, i, e.type); this.drain(); }
@@ -359,20 +366,27 @@ export class Redstone {
     const view = str('moving_piston', { facing: f, type: stickyHead ? 'sticky' : 'normal' }), viewMoved = str('moving_piston', { facing: f, type: 'normal' });
     for (let i = r.push.length - 1; i >= 0; i--) {
       const c = r.push[i], t = [c[0] + pd[0], c[1] + pd[1], c[2] + pd[2]], tk = keyOf(t); del.delete(tk);
-      this.put(t[0], t[1], t[2], states[i]); this.changed.add(tk);
+      this.removedByPiston(tk); this.put(t[0], t[1], t[2], states[i]); this.changed.add(tk);
       this.moving.set(tk, { view: viewMoved, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shape(tk);
     }
     if (extending) {
       const head = str('piston_head', { facing: f, short: 'false', type: stickyHead ? 'sticky' : 'normal' }), [x, y, z] = P(arm);
-      del.delete(arm); this.put(x, y, z, head); this.changed.add(arm);
+      del.delete(arm); this.removedByPiston(arm); this.put(x, y, z, head); this.changed.add(arm);
       this.moving.set(arm, { view, moved: head, dir: f, extending: true, source: true, progress: 0, progressO: 0, last: -1 }); this.shape(arm);
     }
-    for (const k of del.keys()) { const [x, y, z] = P(k); this.put(x, y, z, null); this.changed.add(k); }
+    for (const k of del.keys()) { const [x, y, z] = P(k); this.removedByPiston(k); this.put(x, y, z, null); this.changed.add(k); }
     for (const k of del.keys()) this.shape(k);
     for (let i = r.destroy.length - 1; i >= 0; i--) this.updateAt(keyOf(r.destroy[i]));
     for (let i = r.push.length - 1; i >= 0; i--) this.updateAt(keyOf(r.push[i]));
     if (extending) this.updateAt(arm);
     return true;
+  }
+  /** клетку занимает движущийся блок или она пустеет (setBlock с флагом 64 «сдвинут поршнем»): у старого блока срабатывает
+   *  affectNeighborsAfterRemoval — горящий наблюдатель, который ещё ждёт своего «погаснуть», оповещает то, что перед ним
+   *  (ObserverBlock): иначе блок, который он питал, так и остаётся под сигналом (дверь 6×6 — провод на камне) */
+  private removedByPiston(k: string) {
+    const i = this.of(this.get(...P(k) as [number, number, number]));
+    if (i?.n === 'observer' && i.p.powered === 'true' && this.sched.has(k)) { const [x, y, z] = P(k), f = i.p.facing as Dir, back = K(x - D[f][0], y - D[f][1], z - D[f][2]); this.queueAt(back); this.updateAt(back); }
   }
   /** движущийся блок встал на место (tick) или его остановили (finalTick: основание при втягивании — пусто) */
   private land(k: string, m: Moving, final: boolean) {
@@ -380,7 +394,11 @@ export class Redstone {
     let s: string | null = final && m.source ? null : m.moved;
     if (s && !final) { const i = this.of(s)!; if (i.p.waterlogged === 'true') s = str(i.n, { ...i.p, waterlogged: 'false' }); }
     // updateFromNeighbourShapes: приехавший блок заново смотрит на соседей — сдвинутый наблюдатель срабатывает (на этом летают машины)
-    if (s && !(final && m.source)) { const i = this.of(s)!; if (i.n === 'observer' && i.p.powered !== 'true') this.schedule(k, 2); }
+    if (s && !(final && m.source)) { const i = this.of(s)!; if (i.n === 'observer' && i.p.powered !== 'true') this.schedule(k, 2);
+      // ObserverBlock.onPlace: приехал горящим, а своего «погаснуть» здесь нет — гаснет сразу (флаг 18) и оповещает то, что перед ним;
+      // состояние сменилось внутри setBlock — тогда сам setBlock соседей и формы уже не оповещает, остаётся neighborChanged клетки
+      else if (i.n === 'observer' && !this.sched.has(k)) { const off = str(i.n, { ...i.p, powered: 'false' }), f = i.p.facing as Dir, back = K(x - D[f][0], y - D[f][1], z - D[f][2]);
+        this.put(x, y, z, off); this.changed.add(k); this.queueAt(back); this.updateAt(back); this.queueAt(k); return; } }
     this.put(x, y, z, s); this.changed.add(k); this.shape(k); this.updateAt(k); this.queueAt(k);
   }
   private finalTick(k: string) { const m = this.moving.get(k); if (m && m.progressO < 1) this.land(k, m, true); }
@@ -413,7 +431,7 @@ export class Redstone {
   }
   /** что поменялось с прошлого раза (перерисовать, сохранить) */
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
-  clear() { this.sched.clear(); this.out.clear(); this.toggles.length = 0; this.moving.clear(); this.events.length = 0; this.evKeys.clear(); }
+  clear() { this.sched.clear(); this.thisTick.clear(); this.out.clear(); this.toggles.length = 0; this.moving.clear(); this.events.length = 0; this.evKeys.clear(); }
 }
 
 // ─── СОЕДИНЕНИЕ ПРОВОДА (RedstoneWireBlock: getConnectionState, getConnectingSide, updateShape) ─────────
