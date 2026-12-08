@@ -1,1 +1,1 @@
-{"start":[[0,100,0,"minecraft:stone"],[1,100,0,"minecraft:redstone_wall_torch[facing=east,lit=true]"]],"ticks":[[],[[-1,100,0,"minecraft:redstone_block"]],[],[],[],[],[],[],[],[[-1,100,0,""]],[],[],[],[],[],[],[],[],[],[]],"time":20,"runs":true,"pending":0,"ticking":false}
+{"start":[[0,100,0,"minecraft:stone"],[1,100,0,"minecraft:redstone_wall_torch[facing=east,lit=true]"]],"ticks":[[],[[-1,100,0,"minecraft:redstone_block"]],[],[],[],[],[],[],[],[[-1,100,0,""]],[],[],[],[],[],[],[],[],[],[]],"time":20,"runs":true,"pending":0,"ticking":true}
