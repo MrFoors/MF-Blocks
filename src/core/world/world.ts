@@ -24,6 +24,7 @@ export class World {
   // биомы — клетками 4×4×4, как в игре (ключ «x/4,y/4,z/4»); нет записи — биом мира (bioDef). bioVer — менялись ли (кэш цветов картинки)
   bio = new Map<string, string>(); bioDef = 'plains'; bioVer = 0; bioDirty = false;
   touched = new Set<number>(); unsaved = new Set<number>(); // куски для пересборки / для записи
+  track = true; // false — мир ядра (поток ядра не рисует и не пишет проект): без учёта задетых клеток — это треть времени правки
   // какие клетки куска задеты (16×16 по горизонтали, SLAB по высоте — как секции в игре): картинка пересобирает только их;
   // null — весь кусок (загрузка, подгрузка). Номер клетки — cellId(слой, x/16, z/16)
   touchedY = new Map<number, Set<number> | null>();
@@ -48,7 +49,7 @@ export class World {
     l[i] = v; this.cnt[o]--; this.cnt[v]++;
     if (!o) { this.size++; c.ln.set(y, c.ln.get(y) + 1); }
     else if (!v) { this.size--; const n = c.ln.get(y) - 1; if (n) c.ln.set(y, n); else { c.layers.delete(y); c.ln.delete(y); } }
-    const lx = x & 63, lz = z & 63; this.ver++; this.touch(k, lx, y, lz); this.unsaved.add(k);
+    const lx = x & 63, lz = z & 63; this.ver++; if (!this.track) return; this.touch(k, lx, y, lz); this.unsaved.add(k);
     // грань на краю куска видна (или нет) соседнему куску — его тоже пересобираем (там это его край: x 63 или 0)
     if (lx === 0) this.touch(ck(cx - 1, cz), 64, y, lz); else if (lx === 63) this.touch(ck(cx + 1, cz), -1, y, lz);
     if (lz === 0) this.touch(ck(cx, cz - 1), lx, y, 64); else if (lz === 63) this.touch(ck(cx, cz + 1), lx, y, -1);

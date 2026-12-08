@@ -126,7 +126,16 @@ export class Redstone {
   /** соседи соседей узнают о смене (updateNeighborsAt вокруг блока и вокруг того, что он заряжает) */
   private bump(x: number, y: number, z: number) {
     for (const d of [null, ...DIRS] as (Dir | null)[]) { const o = d ? D[d] : [0, 0, 0];
-      for (const e of DIRS) { const k = K(x + o[0] + D[e][0], y + o[1] + D[e][1], z + o[2] + D[e][2]); if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } } }
+      for (const e of DIRS) { const X = x + o[0] + D[e][0], Y = y + o[1] + D[e][1], Z = z + o[2] + D[e][2];
+        if (!this.reacts(this.get(X, Y, Z))) continue; // соседу без реакции (камень, листва) сигнал — пустой вызов, как в игре: в очередь не ставим
+        const k = K(X, Y, Z); if (!this.queued.has(k)) { this.queued.add(k); this.queue.push(k); } } }
+  }
+  private reactC = new Map<string, boolean>();
+  /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
+  private reacts(s: string | undefined) {
+    if (!s) return false; let v = this.reactC.get(s);
+    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n); this.reactC.set(s, v); }
+    return v;
   }
   private schedule(k: string, delay: number, pr = 0) { if (!this.sched.has(k)) this.sched.set(k, { t: this.time + delay, pr, seq: this.seq++ }); }
   private neighborChanged(k: string) {

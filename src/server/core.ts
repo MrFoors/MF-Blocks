@@ -39,7 +39,7 @@ export const SIDES: Record<string, number[]> = { north: [0, -1], south: [0, 1], 
 const TICK = 50; // мс — 20 тиков в секунду, как в игре
 
 export class Core {
-  readonly world = new World();
+  readonly world = Object.assign(new World(), { track: false }); // мир ядра: картинку не рисует, проект не пишет — без учёта задетых клеток
   readonly bes = new Map<string, unknown>();
   readonly ents = new Map<number, Ent>();
   hist: Change[][] = []; fut: Change[][] = [];
