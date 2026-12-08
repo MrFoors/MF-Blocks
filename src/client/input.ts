@@ -246,7 +246,6 @@ const clearHolo = () => { for (const o of [...sHolo.children]) { sHolo.remove(o)
 let holoQ = 0;
 // голограмма штриха: каждый кадр дорисовываем только новые клетки (а не всю кисть заново — на телефоне это рывки).
 // Клетка поменялась (покраска смесью, рельеф) или кусочков набралось много — разок собираем целиком.
-// Контур — дорогой (грани каждого блока): реже, не чаще раза в 4 своих времени расчёта, а дольше 12 мс — для этого штриха не рисуем
 async function holoMeshes(groups: Map<string, number[][]>) {
   const tpls = new Map();
   for (const v of groups.keys()) if (v) tpls.set(v, mc.READY.get(v) || await mc.template(v));
@@ -254,17 +253,11 @@ async function holoMeshes(groups: Map<string, number[][]>) {
   for (const [v, l] of groups) for (const part of v ? tpls.get(v).parts : [{ geo: rmGeo, mat: null }]) {
     const mat = v ? holoMat(part.mat) : rmMat;
     for (const [mt, ro] of [[depthMat(mat), 1], [mat, 2]]) {
-      const m = new THREE.InstancedMesh(part.geo, mt, l.length); m.renderOrder = ro;
+      const m = new THREE.InstancedMesh(part.geo, mt, l.length); m.renderOrder = ro; m.userData.solid = v ? part.mat : null; // отпустил — станет непрозрачной
       l.forEach((p, i) => m.setMatrixAt(i, M4.makeTranslation(p[0], p[1], p[2]))); m.computeBoundingSphere(); out.push(m);
     }
   }
   return out;
-}
-function holoOutline(s: any, force = false) {
-  if (s.olCost > 12) { bGhost.visible = false; return; } // большой штрих: контур дольше кадра — без него (видно и так, по голограмме)
-  const now = performance.now(); if (!force && now - (s.olT || 0) < Math.max(120, 4 * (s.olCost || 0))) return;
-  const cells: number[][] = [], red: boolean[] = []; for (const [k, v] of s.drawn) { cells.push(P(k)); red.push(!v); }
-  outline(cells, red); s.olT = performance.now(); s.olCost = s.olT - now;
 }
 function drawHolo() { // раз в кадр: блоки штриха — полупрозрачные, сломанные — красной дымкой
   if (holoQ) return;
@@ -288,7 +281,6 @@ function drawHolo() { // раз в кадр: блоки штриха — пол�
     holoQ = 0; if (stroke !== s) { for (const m of ms) m.dispose(); return; }
     if (full) { clearHolo(); s.parts = 0; }
     for (const m of ms) sHolo.add(m); if (ms.length) s.parts++;
-    if (groups.size || full) holoOutline(s, full);
     if (s.fresh.length) drawHolo(); // пока грузились модели, штрих вырос
   });
 }
@@ -350,42 +342,9 @@ function pathStamp(px: number, pz: number) { // путь: отпечатки в�
     for (let y = top + 1; y <= top + b.height; y++) { const a = at(x, y, z); if (!a || !solid(a)) { const v = block(); if (v) W_.set(x, y, z, v); } }
   }
 }
-// контур кисти как в Axiom: обводка по внешним краям голограммы (рёбра, где сходятся открытые грани), а не шар/куб.
-// Ребро между двумя открытыми гранями одной плоскости — внутреннее, не рисуем. Только грани, повёрнутые к камере, —
-// видно то, на что смотришь, без каши из задних рёбер. Сломанное — красным
+// контур кисти убран (просьба пользователя: белая обводка мешает); объект остаётся скрытым — на него ссылаются старые места
 export const bGhost = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .9, depthTest: false }));
 bGhost.renderOrder = 9; bGhost.visible = false; scene.add(bGhost);
-// луч от точки к камере по клеткам (DDA): упирается в блок голограммы — точку не видно
-function hidden(o: number[], has: Set<string>) {
-  const d = [0, 1, 2].map(i => cam.position.getComponent(i) - o[i]), c = o.map(Math.round), st = d.map(Math.sign);
-  const tD = d.map(v => v ? Math.abs(1 / v) : Infinity), tM = d.map((v, i) => v ? ((st[i] > 0 ? c[i] + .5 - o[i] : o[i] - (c[i] - .5)) / Math.abs(v)) : Infinity);
-  for (let n = 0; n < 96; n++) {
-    const i = tM[0] < tM[1] ? (tM[0] < tM[2] ? 0 : 2) : (tM[1] < tM[2] ? 1 : 2); if (tM[i] > 1) return false; // дошли до камеры
-    c[i] += st[i]; tM[i] += tD[i]; if (has.has(c.join())) return true;
-  }
-  return false;
-}
-export function outline(cells: number[][], red: boolean[]) {
-  const has = new Set(cells.map(p => p.join())), cnt = new Map<string, number>(), seg = new Map<string, [number[], number[], boolean]>();
-  cells.forEach((p, ci) => {
-    for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
-      const q = [...p]; q[a] += sg; if (has.has(q.join())) continue; // грань закрыта своим же блоком
-      if ((cam.position.getComponent(a) - (p[a] + sg * .5)) * sg <= 0) continue; // грань спиной к камере
-      const f = [...p]; f[a] += sg * .51; if (hidden(f, has)) continue; // грань закрыта другими блоками голограммы
-      const b = (a + 1) % 3, c = (a + 2) % 3, corner = (u: number, v: number) => { const r = [...p]; r[a] += sg * .5; r[b] += u * .5; r[c] += v * .5; return r; };
-      for (const [u0, v0, u1, v1] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
-        const e0 = corner(u0, v0), e1 = corner(u1, v1), ek = [e0, e1].map(e => e.join()).sort().join('|'), k = ek + '|' + a + sg;
-        cnt.set(k, (cnt.get(k) || 0) + 1); if (!seg.has(ek)) seg.set(ek, [e0, e1, red[ci]]);
-      }
-    }
-  });
-  const keep = new Set([...cnt].filter(([, n]) => n === 1).map(([k]) => k.slice(0, k.lastIndexOf('|'))));
-  const v: number[] = [], col: number[] = [];
-  for (const ek of keep) { const [e0, e1, r] = seg.get(ek)!; v.push(...e0, ...e1); const c = r ? [1, .35, .3] : [1, 1, 1]; col.push(...c, ...c); }
-  bGhost.geometry.dispose();
-  bGhost.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  bGhost.visible = v.length > 0;
-}
 export function brushAt(e) {
   // луч проходит сквозь то, что поставил этот же штрих: кисть идёт по исходной земле, а не лезет по своим блокам в камеру (как в Axiom)
   const b = stroke.b, h = cast(e, (x, y, z) => { const k = K(x, y, z); return stroke.over.has(k) && (stroke.over.get(k) === null || stroke.mode === 'add'); }); if (!h) return;
@@ -419,6 +378,8 @@ export function endStroke() { // одним шагом в историю
 let holoWait = 0;
 function keepHolo(list: [string, string | null][]) {
   cancelAnimationFrame(holoWait); const t0 = performance.now();
+  // пока ядро считает, голограмма выглядит как настоящие блоки: непрозрачная, без слоя глубины; сломанные — сразу не видно
+  for (const o of sHolo.children as THREE.InstancedMesh[]) { if (o.renderOrder === 1 || !o.userData.solid) o.visible = false; else { o.material = o.userData.solid; o.renderOrder = 0; } }
   const check = () => {
     holoWait = 0; if (stroke) return; // новый мазок — у него своя голограмма
     const done = !queued && !pending.size && list.every(([k, v]) => (world.get(k) ?? null) === v);
