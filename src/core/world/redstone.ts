@@ -458,8 +458,11 @@ export class Redstone {
     if (i.n === 'redstone_torch') return this.hasSignal(x, y - 1, z, 'down');
     const o = OPP[i.p.facing as Dir]; return this.hasSignal(x + D[o][0], y + D[o][1], z + D[o][2], o);
   }
+  /** тик сыпучего блока (песок, гравий…) — падающие блоки (entity/falling.ts) */
+  onFall: ((x: number, y: number, z: number, s: string) => void) | null = null;
   private tickAt(k: string) {
     const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p;
+    if (FALLING.test(n)) { this.onFall?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'dispenser' || n === 'dropper' || n === 'crafter') { this.onDispense?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') {
       const sg = this.torchIn(x, y, z, i);
@@ -716,6 +719,8 @@ const SOURCE = /^(redstone_wire|redstone_torch|redstone_wall_torch|lever|[a-z_]+
 /** getAnalogOutputSignal блоков, где число — в состоянии; контейнеры (сундук, воронка, бочка…) и блоки со «счётом» в блок-сущности
  *  у нас пока без предметов — 0, как пустые (предметы — Э6); null — блок числа не даёт (hasAnalogOutputSignal = false) */
 /** у этих число — заполненность слотов (AbstractContainerMenu.getRedstoneSignalFromBlockEntity) */
+/** сыпучие блоки (FallingBlock) — их тик через 2 после постановки или смены соседа */
+const FALLING = /^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg)$/;
 /** деревянные полки (WOODEN_SHELVES) */
 const SHELF = /^[a-z_]+_shelf$/;
 const FILLS = /^(chest|trapped_chest|(waxed_)?((exposed|weathered|oxidized)_)?copper_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand)$|(^|_)shulker_box$/;

@@ -10,7 +10,6 @@
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
 import type { Dump } from '../core/world/world.ts';
-import type { Move } from '../core/world/gravity.ts';
 import type { Variant } from '../core/world/entities.ts';
 
 /** клетка «x,y,z» → состояние блока «minecraft:oak_stairs[facing=east,…]» или null (пусто) */
@@ -62,7 +61,8 @@ export type Event =
   /** данные блоков и сущности поменялись (JSON или null) */
   | { t: 'data', changes: Cell[] }
   /** эти блоки упали: клиент показывает полёт (в мире они уже лежат) */
-  | { t: 'moves', moves: Move[] }
+  /** падающие блоки (сущности): появились [id, x, y, z, состояние] — координаты игры (центр по x, z; низ по y), пропали — id */
+  | { t: 'falls', add: [number, number, number, number, string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
   /** ядро что-то ещё считает (вода течёт, редстоун тикает) — клиенту не засыпать */

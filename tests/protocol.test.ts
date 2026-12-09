@@ -16,7 +16,7 @@ const acts: Action[] = [
 const evs: Event[] = [
   { t: 'cells', cells: [['0,1,0', 'minecraft:torch'], ['0,0,0', null]] },
   { t: 'data', changes: [['b:0,1,0', null]] },
-  { t: 'moves', moves: [{ from: [0, 5, 0], to: [0, 1, 0], state: 'minecraft:sand' }] },
+  { t: 'falls', add: [[1, 0.5, 5, 0.5, 'minecraft:sand']], gone: [1] },
   { t: 'hist', undo: 3, redo: 0 }, { t: 'busy', busy: true }, { t: 'flow', dump: [['0,1,0', 5]] },
 ];
 for (const m of [...acts, ...evs]) {

@@ -13,7 +13,7 @@ setBlocks({ oak_fence: { props: { north: tf, south: tf, east: tf, west: tf, wate
 const mirror = new World(); let moves: any[] = [], hist = { undo: 0, redo: 0 }, data = new Map<string, string | null>();
 const core = new Core({ boxes: s => collisionOf(s) ?? null, full: s => !/torch|wire|lever|button|door/.test(s), variants: () => new Map(), random: () => .5 }, (e: Event) => {
   if (e.t === 'cells') for (const [k, v] of e.cells) v ? mirror.set(k, v) : mirror.delete(k);
-  if (e.t === 'moves') moves.push(...e.moves);
+  if (e.t === 'falls') moves.push(...e.add.map(a => ({ add: a })), ...e.gone.map(g => ({ gone: g })));
   if (e.t === 'hist') hist = { undo: e.undo, redo: e.redo };
   if (e.t === 'data') for (const [k, v] of e.changes) data.set(k, v);
 });
@@ -22,10 +22,12 @@ const floor: [string, string][] = []; for (let x = -6; x <= 6; x++) for (let z =
 const empty = new World(); core.handle({ t: 'load', world: empty.dump() });
 core.handle({ t: 'edit', cells: floor }); same();
 
-// песок падает: в мире ядра он уже лежит, клиенту — полёт для анимации
-core.handle({ t: 'edit', cells: [['3,5,3', 'minecraft:sand']] });
-assert.equal(core.world.get('3,1,3'), 'minecraft:sand'); assert.equal(core.world.get('3,5,3'), undefined);
-assert.deepEqual(moves.map(m => [m.from[1], m.to[1]]), [[5, 1]]); same();
+// песок падает, как в игре: через 2 тика — сущность (клетка пустеет, клиенту — «появился»), долетел — встал блоком («пропал»)
+core.handle({ t: 'edit', cells: [['3,5,3', 'minecraft:sand']] }); core.stop();
+assert.equal(core.world.get('3,5,3'), 'minecraft:sand', 'сразу ещё висит');
+core.tick(2); assert.equal(core.world.get('3,5,3'), undefined, 'через 2 тика — сущность');
+core.tick(20); core.flushNow(); assert.equal(core.world.get('3,1,3'), 'minecraft:sand');
+assert.deepEqual(moves.map(m => m.add ? ['+', m.add[2]] : ['-']), [['+', 5], ['-']]); same();
 
 // факел без опоры ломается тем же шагом; отмена возвращает оба
 core.handle({ t: 'edit', cells: [['0,1,0', 'minecraft:stone']] });
