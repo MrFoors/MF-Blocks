@@ -15,6 +15,8 @@ import { Growth, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
+import { Hoppers } from '../core/world/hoppers.ts';
+import type { Container } from '../core/world/containers.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import { INERT } from '../core/world/gen/inert.ts';
 import type { Action, Cell, Change, Event, Rules } from './protocol.ts';
@@ -46,7 +48,7 @@ export class Core {
   readonly ents = new Map<number, Ent>();
   hist: Change[][] = []; fut: Change[][] = [];
   rules: Rules = { flow: true, fire: true, gravity: true, redstone: true, grow: 3 };
-  readonly fluids: Fluids; readonly red: Redstone; readonly grow: Growth; readonly weather: Weather; private coldVer = -1; private coldAny = false;
+  readonly fluids: Fluids; readonly red: Redstone; readonly hop: Hoppers; readonly grow: Growth; readonly weather: Weather; private coldVer = -1; private coldAny = false;
   private moves: Move[] = [];
   private out = new Map<string, string | null>(); private dataOut = new Map<string, string | null>();
   // одни часы ядра (Э3, шаг 3): тик мира Level 20 раз в секунду, как ServerLevel.tick; старые части — в своих местах тика
@@ -58,6 +60,9 @@ export class Core {
     const w = this.world;
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z));
+    this.hop = new Hoppers({ get: (x, y, z) => w.at(x, y, z), data: k => this.bes.get(k) as Container | undefined, time: () => this.level.time,
+      setData: (k, v) => { if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
+      changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); } });
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);
@@ -71,6 +76,7 @@ export class Core {
     L.onFluidTick = (x, y, z) => { if (this.rules.flow || this.rules.fire) this.fluids.runFluid(x, y, z); };
     L.onBlockTick = (x, y, z, t) => this.fluids.runBlock(x, y, z, t);
     this.level.onChunks = () => { if (this.growBusy()) this.tickGrow(1); };
+    this.level.onBlockEntities = () => { if (!this.hop.busy) return; this.hop.tick(); this.red.take(); }; // воронки — после сущностей (ServerLevel.tickBlockEntities)
     this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
       areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY() });
   }
@@ -104,11 +110,11 @@ export class Core {
   stop() { clearInterval(this.clock); this.clock = 0; }
 
   // ─── МИР ───────────────────────────────────────────────────────────────
-  private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); }
+  private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || s?.startsWith('minecraft:hopper')) this.hop.sync(k, s); }
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
     else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.wake(); } // холодный биом — пойдут лёд и снег
-    else { const c = k.slice(2); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); }
+    else { const c = k.slice(2); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.poke(); }
     this.dataOut.set(k, v);
   }
   /** отдать накопленное клиенту: клетки, данные, историю, занятость */
@@ -145,7 +151,7 @@ export class Core {
     return out;
   }
   private load(a: Extract<Action, { t: 'load' }>) {
-    this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hist = []; this.fut = [];
+    this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
     this.world.load(a.world); this.world.unsaved.clear();
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
@@ -156,6 +162,10 @@ export class Core {
     // растения, которым нужны случайные тики (посевы, тростник, пашня…) — в список роста
     const gid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st && growTicks(st)) gid.add(i); });
     if (gid.size) { const keys: string[] = []; for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (gid.has(l[i])) keys.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6))); this.grow.touch(keys); }
+    // воронки — в очередь тиков блок-сущностей
+    const hid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st?.startsWith('minecraft:hopper')) hid.add(i); });
+    const hk: string[] = []; if (hid.size) for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (hid.has(l[i])) hk.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)));
+    this.hop.load(hk);
     this.wake();
   }
 
@@ -186,6 +196,7 @@ export class Core {
   private place(list: Cell[]) {
     const w = this.world, ch: Change[] = [];
     for (const [k, s] of list) { const b = w.get(k) || null, a = s || null; if (a !== b) ch.push([k, b, a]); }
+    ch.sort(([p], [q]) => { const a = P3(p), b = P3(q); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; }); // воронки встают в очередь тиков, как при загрузке
     for (const [k, , a] of [...ch]) if (this.bes.has(k) && !keepsData(a) && !ch.some(([q]) => q === 'b:' + k)) ch.push(['b:' + k, JSON.stringify(this.bes.get(k)), null]);
     if (!ch.length) return;
     for (const [k, , a] of ch) { if (isX(k)) this.setData(k, a); else this.put(k, a); }
@@ -294,7 +305,7 @@ export class Core {
   // ─── ТИКИ ──────────────────────────────────────────────────────────────
   // одни часы: тик мира (Level.tick) — тики блоков (пока редстоун), жидкостей (вода, лава, огонь), участков (рост, лёд, снег).
   // Часы идут, пока есть чем заняться; страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
-  private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy(); }
+  private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy() || this.hop.busy; }
   private wake() {
     if (this.clock || !this.busyAny()) return;
     this.clockLast = Date.now();
