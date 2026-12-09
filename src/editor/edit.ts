@@ -106,10 +106,11 @@ const flying = new Map<number, Fly>();
 let fallT = 0; const sent = new WeakSet<THREE.Texture>();
 function falls(add: [number, number, number, number, string][], gone: number[]) {
   for (const [id, x, y, z, state] of add) {
-    const tpl = mc.READY.get(state) as any; if (!tpl?.parts || flying.size > 2000) continue; // огромная кисть — без моделей (блоки встанут сами)
-    const obj = new THREE.Group(); for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } obj.add(new THREE.Mesh(p.geo, p.mat)); } // текстура модели в основной сцене ещё не была (куски — из массива текстур): загрузить
-    obj.position.set(x - .5, y, z - .5); obj.scale.setScalar(.998); scene.add(obj); // координаты игры (центр x, z; низ y) → клетки редактора
+    if (flying.size > 2000) continue; // огромная кисть — без моделей (блоки встанут сами)
+    const obj = new THREE.Group(); obj.position.set(x - .5, y, z - .5); obj.scale.setScalar(.998); scene.add(obj); // координаты игры (центр x, z; низ y) → клетки редактора
     flying.set(id, { id, obj, x: x - .5, y, z: z - .5, v: 0 });
+    const fill = (tpl: any) => { if (!tpl?.parts) return; for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } obj.add(new THREE.Mesh(p.geo, p.mat)); } wake(); }; // текстура модели в основной сцене ещё не была (куски — из массива текстур): загрузить
+    const ready = mc.READY.get(state); if (ready) fill(ready); else mc.template(state).then(fill).catch(() => { }); // модель ещё не собрана — собрать (летит пока без неё)
   }
   for (const id of gone) { const f = flying.get(id); if (f) { f.done = true; f.wait = 2; } }
   if (flying.size) loop();
@@ -143,4 +144,4 @@ export function edit(list: any[], raw?: boolean, quiet?: boolean): number { // r
   const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id });
   return id;
 }
-if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core?.red, core }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)
+if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core?.red, core, flying }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)

@@ -35,7 +35,8 @@ export type FallEnv = {
   minY: number,
 };
 /** cancel — не встаёт блоком (подозрительный песок и гравий: disableDrop — долетел и рассыпался) */
-export type Falling = { id: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, yo: number, time: number, state: string, onGround: boolean, cancel: boolean };
+/** stuck — застрял (паутина, рыхлый снег): следующий шаг умножается на это, скорость — 0 (Entity.makeStuckInBlock) */
+export type Falling = { id: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, yo: number, time: number, state: string, onGround: boolean, cancel: boolean, stuck?: number[] };
 
 export class FallingBlocks {
   list: Falling[] = [];
@@ -68,7 +69,7 @@ export class FallingBlocks {
   private tickOne(e: Falling) {
     e.time++; e.yo = e.y;
     e.vy -= .04; // applyGravity
-    this.move(e);
+    this.move(e); this.inside(e);
     const bx = Math.floor(e.x), bz = Math.floor(e.z); let by = Math.floor(e.y);
     const isPowder = powder(e.state); let stuck = isPowder && isWater(this.env.get(bx, by, bz));
     if (isPowder && !stuck && e.vx * e.vx + e.vy * e.vy + e.vz * e.vz > 1) { // быстрый порошок: прошёл сквозь воду за тик — встаёт в первой воде (луч от прошлой позиции)
@@ -91,6 +92,14 @@ export class FallingBlocks {
     }
     e.vx *= .98; e.vy *= .98; e.vz *= .98; // getAirDrag
   }
+  /** applyEffectsFromBlocks: блоки, через которые прошла сущность за шаг — паутина (0,25; 0,05; 0,25) и рыхлый снег (0,9; 1,5; 0,9) держат */
+  private inside(e: Falling) {
+    const h = .49 - 1e-5, x0 = Math.floor(e.x - h), x1 = Math.floor(e.x + h), z0 = Math.floor(e.z - h), z1 = Math.floor(e.z + h);
+    const y0 = Math.floor(Math.min(e.yo, e.y) + 1e-5), y1 = Math.floor(Math.max(e.yo, e.y) + .98 - 1e-5);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
+      const n = nm(this.env.get(x, y, z)); if (n === 'cobweb') e.stuck = [.25, .05, .25]; else if (n === 'powder_snow') e.stuck = [.9, 1.5, .9];
+    }
+  }
   /** вода сбоку или сверху (ConcretePowderBlock.touchesLiquid: все стороны, кроме низа) */
   touchesWater(x: number, y: number, z: number) {
     for (const [a, b, c] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]) if (isWater(this.env.get(x + a, y + b, z + c))) return true; return false;
@@ -99,6 +108,7 @@ export class FallingBlocks {
   /** Entity.move с коробками блоков: сначала Y, потом бо́льшая из X/Z (как Shapes.collide); удар снизу — стоит, скорость по Y — 0 */
   private move(e: Falling) {
     const h = .49, a = [e.x - h, e.y, e.z - h, e.x + h, e.y + .98, e.z + h], m = [e.vx, e.vy, e.vz];
+    if (e.stuck) { m[0] *= e.stuck[0]; m[1] *= e.stuck[1]; m[2] *= e.stuck[2]; e.stuck = undefined; e.vx = e.vy = e.vz = 0; } // застрял: шаг меньше, скорость — с нуля
     const boxes: number[][] = [], x0 = Math.floor(Math.min(a[0], a[0] + m[0])) - 1, x1 = Math.floor(Math.max(a[3], a[3] + m[0])) + 1;
     const y0 = Math.floor(Math.min(a[1], a[1] + m[1])) - 1, y1 = Math.floor(Math.max(a[4], a[4] + m[1])) + 1;
     const z0 = Math.floor(Math.min(a[2], a[2] + m[2])) - 1, z1 = Math.floor(Math.max(a[5], a[5] + m[2])) + 1;

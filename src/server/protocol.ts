@@ -10,7 +10,6 @@
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
 import type { Dump } from '../core/world/world.ts';
-import type { Move } from '../core/world/gravity.ts';
 import type { Variant } from '../core/world/entities.ts';
 
 /** клетка «x,y,z» → состояние блока «minecraft:oak_stairs[facing=east,…]» или null (пусто) */
