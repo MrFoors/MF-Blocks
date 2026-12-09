@@ -10,7 +10,7 @@ import { scene, wake, gfx } from '../render/scene.ts';
 import { free, type Move } from '../core/world/gravity.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { dumpEnts, setEnt, vmap } from '../render/ents.ts';
-import { bes, setBe, type BlockData } from '../core/world/bes.ts';
+import { bes, cellListeners, setBe, type BlockData } from '../core/world/bes.ts';
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
 import { makeEnv } from '../server/env.ts';
@@ -74,7 +74,7 @@ function onEvent(e: Event) {
         if (f) { if (v === f.state) continue; put(f); } // туда летит этот же блок — пусть летит (клетка пустая, пока летит); правка задела — сразу на место
         v ? world.set(k, v) : world.delete(k);
       }
-      dirty(); break;
+      dirty(); for (const f of cellListeners) f(); break;
     case 'data': for (const [k, v] of e.changes) { if (k.startsWith('e:')) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (k === 'v:*') world.setBiomeDef(v || 'plains'); else if (k.startsWith('v:')) world.setBiome(k.slice(2), v); else setBe(k.slice(2), v ? JSON.parse(v) : null); } if (world.bioDirty) dirty(); break;
     case 'moves': animate(e.moves); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;

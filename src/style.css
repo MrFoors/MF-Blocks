@@ -51,6 +51,15 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #cutF::before{content:'';position:absolute;left:0;right:0;top:-4px;height:5px;background:inherit;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 7'%3E%3Cpath d='M0 4Q8.5 0 17 4T34 4V7H0z'/%3E%3C/svg%3E") 0 0/20px 5px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 7'%3E%3Cpath d='M0 4Q8.5 0 17 4T34 4V7H0z'/%3E%3C/svg%3E") 0 0/20px 5px repeat-x;animation:wave 1.6s linear infinite}
 @keyframes wave{to{-webkit-mask-position:20px 0;mask-position:20px 0}}
 #inv{position:fixed;inset:0;z-index:12;background:#0b0c0fe6;touch-action:none}
+#cont{position:fixed;inset:0;z-index:12;background:#0b0c0fe6;touch-action:none}
+#contBox{position:absolute;transform-origin:0 0;font:8px/9px 'Pixelify Sans',monospace}
+#contBox img,#contDrag img{position:absolute;pointer-events:none;left:0;top:0;width:16px;height:16px}
+.cbg{position:absolute;left:0;top:0;width:176px;background:0 0/256px 256px no-repeat;image-rendering:pixelated}
+#contBox .sl b,#contDrag b{position:absolute;left:0;top:0;pointer-events:none}#contBox .sl b i,#contDrag b i{position:absolute;width:5px;height:7px;background-size:128px 128px;image-rendering:pixelated}#contBox .sl b i.sh,#contDrag b i.sh{filter:brightness(.247)}
+#contDrag{width:16px;height:16px}
+#contBox .ct{position:absolute;color:#e0e0e0;white-space:nowrap;pointer-events:none}.light #contBox .ct,.light #cq{color:#404040}
+#cq{position:absolute;width:160px;height:9px;padding:0 1px;border:0;outline:0;background:#00000030;color:#e0e0e0;font:8px/9px 'Pixelify Sans',monospace}
+#contDrag{position:fixed;z-index:39;pointer-events:none;transform-origin:50% 50%}
 #invBox{position:absolute;width:195px;height:136px;transform-origin:0 0;font:8px/9px 'Pixelify Sans',monospace}
 #invBox img{position:absolute;pointer-events:none}
 .bgw{position:absolute;left:0;top:0;width:195px;height:136px;overflow:hidden}.bgw img{left:0;top:0;width:256px;height:256px}
@@ -298,7 +307,7 @@ img:not([src]),img[src=""]{visibility:hidden} /* пустой слот (хотб
 .pkConf img{width:100%;height:100%;image-rendering:pixelated;display:block}
 
 /* прогулка: хотбар и инвентарь поверх управления; подсказка — над хотбаром */
-body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walking #inv{z-index:22}body.walking #walkHelp{bottom:calc(84px + env(safe-area-inset-bottom))}
+body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walking #inv,body.walking #cont{z-index:22}body.walking #walkHelp{bottom:calc(84px + env(safe-area-inset-bottom))}
 
 /* огонь на экране, когда горишь (прогулка) — как в игре: две картинки огня внизу, слева и справа */
 #fireOv { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }

@@ -8,7 +8,10 @@ export type BlockData = PotItem | Container; // горшок — { item, count }
 export const isPot = (d: BlockData | null | undefined): d is PotItem => !!d && typeof (d as PotItem).item === 'string';
 export const bes = new Map<string, BlockData>();
 export const beHooks = { change: () => {} }; // save.ts: сохранить
-export function setBe(k: string, v: BlockData | null) { if (v) bes.set(k, v); else bes.delete(k); beHooks.change(); }
+/** кто ещё следит за данными клеток (окно контейнера) */
+export const beListeners = new Set<(k: string) => void>();
+export const cellListeners = new Set<() => void>(); // клетки мира поменялись (окно контейнера закрывается, если сундук сломали)
+export function setBe(k: string, v: BlockData | null) { if (v) bes.set(k, v); else bes.delete(k); beHooks.change(); for (const f of beListeners) f(k); }
 export function loadBes(o: Record<string, BlockData> | null | undefined) { bes.clear(); for (const [k, v] of Object.entries(o || {})) if (v && (isPot(v) ? v.count > 0 : !!(v as Container).Items?.length)) bes.set(k, v); }
 export const dumpBes = () => Object.fromEntries(bes);
 /** клетке с таким блоком данные нужны (иначе — стираются) */
