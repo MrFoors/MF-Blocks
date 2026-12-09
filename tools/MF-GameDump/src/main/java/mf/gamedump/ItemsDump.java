@@ -75,6 +75,9 @@ public final class ItemsDump {
 		root.add("brew", brew(server, level, pos));
 		JsonArray shelf = new JsonArray(); for (Item item : BuiltInRegistries.ITEM) if (new ItemStack(item).is(ItemTags.BOOKSHELF_BOOKS)) shelf.add(BuiltInRegistries.ITEM.getKey(item).getPath());
 		root.add("bookshelfBooks", shelf);
+		JsonObject songs = new JsonObject(); // пластинки: [сигнал компаратора, длина в тиках] (JukeboxSong.comparatorOutput, lengthInTicks)
+		for (Item item : BuiltInRegistries.ITEM) net.minecraft.world.item.JukeboxSong.fromStack(new ItemStack(item)).ifPresent(h -> { JsonArray a = new JsonArray(); a.add(h.value().comparatorOutput()); a.add(h.value().lengthInTicks()); songs.add(BuiltInRegistries.ITEM.getKey(item).getPath(), a); });
+		root.add("songs", songs);
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root));
@@ -129,7 +132,7 @@ public final class ItemsDump {
 		for (Item in : ins) { List<ItemStack> variants = new ArrayList<>(); variants.add(new ItemStack(in));
 			BuiltInRegistries.POTION.listElements().forEach(p -> variants.add(net.minecraft.world.item.alchemy.PotionContents.createItemStack(in, p)));
 			for (ItemStack st : variants) for (Item r : res) { var input = new net.minecraft.world.item.crafting.BrewingInput(st, new ItemStack(r));
-				var rec = rm.getRecipeFor(RecipeType.BREWING, input, level); if (rec.isEmpty()) continue;
+				var rec = rm.getRecipeFor(RecipeType.BREWING, input, level, (ResourceKey<Recipe<?>>) null); if (rec.isEmpty()) continue;
 				JsonArray a = new JsonArray(); a.add(key.apply(st)); a.add(BuiltInRegistries.ITEM.getKey(r).getPath()); a.add(key.apply(rec.get().value().assemble(input))); list.add(a); } }
 		out.add("inputs", inputs); out.add("reagents", reagents); out.add("fuel", fuel); out.add("list", list); return out;
 	}

@@ -186,7 +186,9 @@ public class ScenesDump {
 		if (!(level.getBlockEntity(p) instanceof net.minecraft.world.Container c)) return "";
 		StringBuilder sb = new StringBuilder();
 		for (int i = 0; i < c.getContainerSize(); i++) { net.minecraft.world.item.ItemStack st = c.getItem(i); if (st.isEmpty()) continue;
-			if (sb.length() > 0) sb.append(';'); sb.append(i).append(':').append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append(':').append(st.getCount()); }
+			if (sb.length() > 0) sb.append(';'); sb.append(i).append(':').append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).getPath());
+			var pc = st.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS); if (pc != null && pc.potion().isPresent()) sb.append('#').append(pc.potion().get().unwrapKey().get().identifier().getPath()); // зелье: какое
+			sb.append(':').append(st.getCount()); }
 		return sb.toString();
 	}
 	private static String blockArg(String s) { return s.isEmpty() ? "minecraft:air" : s; }
