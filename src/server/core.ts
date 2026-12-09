@@ -57,6 +57,7 @@ export class Core {
     this.env = env; this.send = send;
     const w = this.world;
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
+    this.red.data = (x, y, z) => this.bes.get(K(x, y, z));
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);
@@ -163,7 +164,8 @@ export class Core {
     for (const [k, b, a] of back ? [...ch].reverse() : ch) { const v = back ? b : a; if (isX(k)) this.setData(k, v); else this.put(k, v); }
     const all = ch.filter(([k]) => !isX(k)), inn = this.hint ?? this.quiet(all.map(([k, b, a]) => [k, back ? a : b]), null), keys = all.map(([k]) => k).filter(k => !inn.has(k)); this.snowy(keys);
     this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.wake(); // вода и лава рядом с правкой — потекут
-    if (this.rules.redstone) { const old = new Map(all.map(([k, b, a]) => [k, back ? a : b] as [string, string | null])); this.red.touch(keys, old); this.red.take(); this.wake(); } // сигнал от правки — сразу; задержки — тиками
+    if (this.rules.redstone) { const old = new Map(all.map(([k, b, a]) => [k, back ? a : b] as [string, string | null])); this.red.touch(keys, old); this.red.take(); this.wake(); }
+    if (this.rules.redstone) for (const [k] of ch) if (isB(k)) { const [x, y, z] = P3(k.slice(2)); this.red.dataChanged(x, y, z); this.red.take(); this.wake(); } // предметы в контейнере — компаратор рядом (setChanged) // сигнал от правки — сразу; задержки — тиками
     this.grow.touch(all.map(([k]) => k)); this.wake(); // посадили — растёт (тихие клетки тоже: случайный тик не зависит от соседей)
   }
   apply(ch: Change[]) {

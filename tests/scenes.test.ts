@@ -11,6 +11,7 @@ import { World } from '../src/core/world/world.ts';
 import { setBlocks, use } from '../src/core/world/blocks.ts';
 import { makeEnv } from '../src/server/env.ts';
 import { load } from '../tools/gamedata.ts';
+import { itemsKey, slotsOf, type Container } from '../src/core/world/containers.ts';
 
 const root = new URL('..', import.meta.url).pathname, dir = root + 'tests/scenes/', rec = root + 'data/game/26.3/scenes/';
 // свойства блоков — из данных игры (как в браузере из файлов игры)
@@ -30,7 +31,10 @@ function norm(s: string | null | undefined) {
   const ks = Object.keys(p).sort(); return 'minecraft:' + n + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : '');
 }
 type Scene = { ticks: number, area: number[], setup?: (number | string)[][], actions?: (number | string)[][], randomTickSpeed?: number };
-type Rec = { start: [number, number, number, string][], ticks: [number, number, number, string][][], ticking: boolean };
+type Rec = { start: [number, number, number, string][], ticks: [number, number, number, string][][], ticking: boolean,
+  startItems?: [number, number, number, string][], items?: [number, number, number, string][][] };
+/** SNBT команды data (как в сценах: {Items:[{Slot:0b,id:"minecraft:stone",count:64}]}) → объект */
+const snbt = (s: string) => JSON.parse(s.replace(/"(?:[^"\\]|\\.)*"|(-?\d+(?:\.\d+)?)[bBsSlLfFdD]\b|([A-Za-z_][\w.]*)(?=\s*:)/g, (m, num, key) => num ?? (key ? `"${key}"` : m)));
 
 /** paste — постройка ставится вставкой (как Litematica, без обновлений), а не загрузкой мира: машина из схемы должна вести себя так же */
 function runCore(sc: Scene, paste = false) {
@@ -46,7 +50,8 @@ function runCore(sc: Scene, paste = false) {
   else core.handle({ t: 'load', world: w.dump() });
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
-  const out = [snap()];
+  const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); } return m; };
+  const out = [snap()], its = [items()];
   for (let t = 1; t <= sc.ticks; t++) {
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
@@ -54,12 +59,14 @@ function runCore(sc: Scene, paste = false) {
       else if (a[1] === 'fill') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], s = norm(a[8] as string), cells: [string, string | null][] = [];
         for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([`${x},${y},${z}`, s || null]);
         core.handle({ t: 'edit', cells }); }
+      else if (a[1] === 'data') { const k = `${a[2]},${a[3]},${a[4]}`, was = core.bes.get(k), v = { ...(was as object || {}), ...snbt(a[5] as string) }; // data merge block
+        core.handle({ t: 'apply', changes: [['b:' + k, was ? JSON.stringify(was) : null, JSON.stringify(v)]] }); }
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true }); } // как инструмент «Нажать»
       core.stop();
     }
-    core.tick(1); core.stop(); out.push(snap());
+    core.tick(1); core.stop(); out.push(snap()); its.push(items());
   }
-  return out;
+  return { out, its };
 }
 function game(sc: Scene, r: Rec) {
   const [ax, ay, az, bx, by, bz] = sc.area, m = new Map<string, string>();
@@ -67,7 +74,10 @@ function game(sc: Scene, r: Rec) {
   for (const [x, y, z, s] of r.start) m.set(`${x},${y},${z}`, norm(s));
   const out = [new Map(m)];
   for (const ch of r.ticks) { for (const [x, y, z, s] of ch) m.set(`${x},${y},${z}`, norm(s)); out.push(new Map(m)); }
-  return out;
+  // предметы: в начале и изменения каждого тика (у контейнеров, которых нет в записи, — пусто)
+  const it = new Map<string, string>(); for (const [x, y, z, v] of r.startItems || []) it.set(`${x},${y},${z}`, v);
+  const its = [new Map(it)]; for (const ch of r.items || []) { for (const [x, y, z, v] of ch) it.set(`${x},${y},${z}`, v); its.push(new Map(it)); }
+  return { out, its };
 }
 
 const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json').map(f => f.replace(/\.json$/, '')).sort();
@@ -78,14 +88,15 @@ for (const name of names) {
   test(`сцена ${name}: ядро как в игре`, { skip: !has && 'нет записи из игры — выгрузит MF-GameDump в Actions' }, () => {
     const sc: Scene = JSON.parse(readFileSync(dir + name + '.json', 'utf8')), r: Rec = JSON.parse(readFileSync(rec + name + '.json', 'utf8'));
     assert.ok(r.ticking, 'в игре участок сцены тикал');
-    const a = runCore(sc), b = game(sc, r); let bad = 0; const notes: string[] = [];
+    const { out: a, its: ai } = runCore(sc), { out: b, its: bi } = game(sc, r); let bad = 0; const notes: string[] = [];
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
+      if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
       if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, 3).join('; ')}${diff.length > 3 ? ` (+${diff.length - 3})` : ''}`); }
     }
     now[name] = bad;
     // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама
-    const pa = runCore(sc, true); let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }
+    const pa = runCore(sc, true).out; let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }
     assert.equal(pbad, -1, `вставка постройки расходится с загрузкой: ` + notes.at(-1));
     if (verbose && bad) console.log(`— ${name}: расходится ${bad} из ${b.length} тиков\n  ` + notes.join('\n  '));
     if (!process.env.MF_SCENES_BASELINE) {

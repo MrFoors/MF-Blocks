@@ -1,0 +1,43 @@
+// Контейнеры с предметами (Э6) — как блок-сущности игры: слоты, стопки, сигнал компаратора.
+// Данные клетки (Core.bes) у контейнера — { Items: [{ Slot, id, count, components? }] }, как NBT игры (id — «minecraft:…»).
+import { parse } from './blocks.ts';
+import { STACK } from './gen/items.ts';
+
+export type Stack = { Slot: number, id: string, count: number, components?: unknown };
+export type Container = { Items?: Stack[] };
+
+/** сколько слотов у контейнера этого блока; 0 — не контейнер (BlockEntity → Container.getContainerSize) */
+export function slotsOf(state: string | null | undefined): number {
+  if (!state) return 0; const n = parse(state).name;
+  if (n === 'chest' || n === 'trapped_chest' || n === 'barrel' || /(^|_)shulker_box$/.test(n)) return 27;
+  if (n === 'hopper') return 5;
+  if (n === 'dispenser' || n === 'dropper' || n === 'crafter') return 9;
+  if (n === 'furnace' || n === 'blast_furnace' || n === 'smoker') return 3;
+  if (n === 'brewing_stand') return 5;
+  if (n === 'chiseled_bookshelf') return 6;
+  if (n === 'decorated_pot' || n === 'jukebox' || n === 'lectern') return 1;
+  return 0;
+}
+/** сколько в стопке у предмета (max_stack_size по умолчанию, данные игры) */
+export const maxStack = (id: string) => STACK[id.replace(/^minecraft:/, '')] ?? 64;
+/** Container.getMaxStackSize(stack): min(99, у предмета) */
+const maxIn = (id: string) => Math.min(99, maxStack(id));
+
+/** AbstractContainerMenu.getRedstoneSignalFromContainer: доли заполнения слотов, среднее по всем слотам → 0..15 (Mth.lerpDiscrete) */
+export function containerSignal(parts: { size: number, items: Stack[] }[]): number {
+  let total = 0, size = 0;
+  for (const p of parts) { size += p.size; for (const s of p.items) if (s.count > 0) total = Math.fround(total + Math.fround(s.count / maxIn(s.id))); }
+  if (!size) return 0;
+  total = Math.fround(total / size);
+  return Math.floor(Math.fround(total * 14)) + (total > 0 ? 1 : 0);
+}
+/** сундук в паре: где второй (ChestBlock.getConnectedDirection: левая половина — по часовой от взгляда) */
+export function chestPartner(state: string): [number, number] | null {
+  const { props: p } = parse(state); if (p.type !== 'left' && p.type !== 'right') return null;
+  const cw: Record<string, [number, number]> = { north: [1, 0], east: [0, 1], south: [-1, 0], west: [0, -1] }, d = cw[p.facing]; if (!d) return null;
+  return p.type === 'left' ? d : [-d[0], -d[1]];
+}
+/** «слот:предмет:число;…» — как записыватель сцен (для сверки) */
+export function itemsKey(c: Container | null | undefined): string {
+  return (c?.Items || []).filter(s => s.count > 0).sort((a, b) => a.Slot - b.Slot).map(s => `${s.Slot}:${s.id.replace(/^minecraft:/, '')}:${s.count}`).join(';');
+}
