@@ -195,6 +195,10 @@ export class Redstone {
     for (const e of SHAPE_ORDER) { const d = OPP[e] as Dir, ok = K(x + D[e][0], y + D[e][1], z + D[e][2]), os = this.get(x + D[e][0], y + D[e][1], z + D[e][2]), i = this.of(os);
       if (i?.n === 'observer') { if (i.p.facing === d && i.p.powered !== 'true') this.schedule(ok, 2); }
       // повторитель: сосед сбоку сменился — запертость (DiodeBlock.updateShape → setBlock: onPlace — клетка спереди и её соседи)
+      // нить: сосед сбоку сменился — соединение с ним (TripWireBlock.updateShape: к нити и к крюку, который смотрит на неё); флаг без 1 —
+      // соседи не узнают, формы — дальше
+      else if (i?.n === 'tripwire' && AXIS[d] !== 'y') { const t = this.of(this.get(x, y, z)), c = String(t?.n === 'tripwire' || (t?.n === 'tripwire_hook' && t.p.facing === OPP[d]));
+        if (i.p[d] !== c) { const [X, Y, Z] = P(ok); this.put(X, Y, Z, str(i.n, { ...i.p, [d]: c })); this.changed.add(ok); this.shape(ok); } }
       else if (i?.n === 'repeater' && AXIS[d] !== AXIS[i.p.facing as Dir]) { const [X, Y, Z] = P(ok), lk = String(this.locked(X, Y, Z, i));
         if (lk !== i.p.locked) { this.put(X, Y, Z, str(i.n, { ...i.p, locked: lk })); this.changed.add(ok); this.front(X, Y, Z, i.p.facing as Dir); this.shape(ok); } } }
   }
@@ -206,7 +210,7 @@ export class Redstone {
    *  (RedStoneWireBlock, RedstoneTorchBlock.onPlace); рычаг, кнопка — соседи и соседи блока, к которому приделаны (updateNeighbours);
    *  нажимная плита — соседи и соседи блока под ней; повторитель, компаратор, наблюдатель — клетка спереди и её соседи
    *  (updateNeighborsInFront). Поэтому поршень, запитанный через блок сверху (квази-связь), узнаёт о сигнале не всегда — как в игре */
-  private emit(x: number, y: number, z: number, st: string | null | undefined, placed: boolean) {
+  private emit(x: number, y: number, z: number, st: string | null | undefined, placed: boolean, pre?: Map<string, string | null>) {
     // правка снаружи (как setBlock с флагом 3): старый блок уходит (affectNeighborsAfterRemoval), новый ставится (onPlace), потом 6 соседей
     const i = st ? this.of(st) : null, n = i?.n || '';
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]);
@@ -215,7 +219,7 @@ export class Redstone {
     else if (n === 'observer' && !placed && i!.p.powered === 'true') this.front(x, y, z, i!.p.facing as Dir);
     else if ((n === 'lever' || /_button$/.test(n)) && i!.p.powered === 'true') { this.multi(x, y, z); const o = OPP[this.attached(i!)]; this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
     else if (/_pressure_plate$/.test(n) && (i!.p.powered === 'true' || +i!.p.power > 0)) { this.multi(x, y, z); this.multi(x, y - 1, z); }
-    else if (n === 'tripwire') this.wireSource(x, y, z, placed ? st! : str(n, { ...i!.p, powered: 'true' })); // TripWireBlock.onPlace / affectNeighborsAfterRemoval
+    else if (n === 'tripwire') this.wireSource(x, y, z, placed ? st! : str(n, { ...i!.p, powered: 'true' }), pre); // TripWireBlock.onPlace / affectNeighborsAfterRemoval
     else if (n === 'tripwire_hook' && !placed && (i!.p.attached === 'true' || i!.p.powered === 'true')) { // TripWireHookBlock.onRemoved
       this.hookCalc(K(x, y, z), st!, true, false, -1, null); if (i!.p.powered === 'true') this.hookNotify(x, y, z, i!.p.facing as Dir); }
   }
@@ -223,21 +227,23 @@ export class Redstone {
   /** setBlockAndUpdate (флаг 3): то же — ничего; иначе соседи и формы */
   private setUpd(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); this.shape(k); }
   /** нить поставили или убрали — крюки по линии на юг и на запад пересчитывают натяжение (TripWireBlock.updateSource) */
-  private wireSource(x: number, y: number, z: number, st: string) {
+  private wireSource(x: number, y: number, z: number, st: string, pre?: Map<string, string | null>) {
     for (const d of ['south', 'west'] as Dir[]) for (let n = 1; n < 42; n++) {
       const X = x + D[d][0] * n, Z = z + D[d][2] * n, b = this.of(this.get(X, y, Z));
-      if (b?.n === 'tripwire_hook') { if (b.p.facing === OPP[d]) this.hookCalc(K(X, y, Z), this.get(X, y, Z)!, false, true, n, st); break; }
+      if (b?.n === 'tripwire_hook') { if (b.p.facing === OPP[d]) this.hookCalc(K(X, y, Z), this.get(X, y, Z)!, false, true, n, st, pre); break; }
       if (b?.n !== 'tripwire') break;
     }
   }
   /** крюк: сам и блок, на котором висит, — соседи узнают (TripWireHookBlock.notifyNeighbors) */
   private hookNotify(x: number, y: number, z: number, f: Dir) { const o = OPP[f]; this.multi(x, y, z); this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
   /** TripWireHookBlock.calculateState: натянута ли нить до второго крюка (до 41 клетки), тронута ли — оба крюка и нить */
-  private hookCalc(k: string, st: string, destroyed: boolean, canUpdate: boolean, source: number, sourceState: string | null) {
+  /** pre — что было до правки: в игре onPlace нити идёт раньше подгонки форм соседей, крюк видит соседние нити ещё старыми и записывает
+   *  их такими (соединение с новой нитью у дальней соседки теряется — как в игре) */
+  private hookCalc(k: string, st: string, destroyed: boolean, canUpdate: boolean, source: number, sourceState: string | null, pre?: Map<string, string | null>) {
     const [x, y, z] = P(k), hi = this.of(st)!, f = hi.p.facing as Dir, was = hi.p.attached === 'true', wasP = hi.p.powered === 'true';
     let attached = !destroyed, powered = false, recv = 0; const wires: (Info | null)[] = [];
     for (let n = 1; n < 42; n++) {
-      const X = x + D[f][0] * n, Z = z + D[f][2] * n; let w = this.of(this.get(X, y, Z));
+      const X = x + D[f][0] * n, Z = z + D[f][2] * n, pk = pre && K(X, y, Z); let w = this.of(pk && pre!.has(pk) && n !== source ? pre!.get(pk) || undefined : this.get(X, y, Z));
       if (w?.n === 'tripwire_hook') { if (w.p.facing === OPP[f]) recv = n; break; }
       if (w?.n !== 'tripwire' && n !== source) { wires[n] = null; attached = false; continue; }
       if (n === source && sourceState) w = this.of(sourceState);
@@ -357,12 +363,14 @@ export class Redstone {
       if (!old) this.bump(x, y, z); // без «что было» (вода, рост) — с запасом
       else {
         const now = this.get(x, y, z) || null, wn = wi?.n || '', nn = i?.n || '';
-        if (wn !== nn) { if (was) this.emit(x, y, z, was, false); if (now) this.emit(x, y, z, now, true); }
+        if (wn !== nn) { if (was) this.emit(x, y, z, was, false, old); if (now) this.emit(x, y, z, now, true, old); }
         else if (now && was !== now) { // тот же блок, другое состояние — нажали (рычаг, кнопка, повторитель…)
           if (nn === 'lever' || /_button$/.test(nn)) { this.multi(x, y, z); this.multi(x, y, z); const o = OPP[this.attached(i!)]; this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); this.shape(k); continue; }
           if (nn === 'repeater' || nn === 'comparator') this.front(x, y, z, i!.p.facing as Dir);
           if (nn === 'redstone_torch' || nn === 'redstone_wall_torch') for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]);
         }
+        // Level.setBlock: если onPlace сам поменял клетку (крюк записал нить), соседи и формы от этой правки уже не оповещаются
+        if ((this.get(x, y, z) || null) !== now) continue;
         this.multi(x, y, z); // флаг 1: 6 соседей
       }
       this.shape(k);
