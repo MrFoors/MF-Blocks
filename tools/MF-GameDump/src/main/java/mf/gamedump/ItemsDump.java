@@ -119,7 +119,7 @@ public final class ItemsDump {
 	// list — [зелье-вход, ингредиент, зелье-выход], зелье — «предмет» или «предмет|зелье» (potion_contents), по порядку игры (первый подходящий)
 	static JsonObject brew(MinecraftServer server, ServerLevel level, BlockPos pos) {
 		JsonObject out = new JsonObject(); JsonArray inputs = new JsonArray(), reagents = new JsonArray(), list = new JsonArray(); JsonObject fuel = new JsonObject();
-		var rm = server.getRecipeManager(); var inSet = rm.propertySet(net.minecraft.world.item.crafting.RecipePropertySet.BREWING_INPUTS), reSet = rm.propertySet(net.minecraft.world.item.crafting.RecipePropertySet.BREWING_REAGENTS);
+		var rm = server.getRecipeManager(); var inSet = rm.propertySet(net.minecraft.world.item.crafting.RecipePropertySet.BREWING_INPUTS); var reSet = rm.propertySet(net.minecraft.world.item.crafting.RecipePropertySet.BREWING_REAGENTS);
 		List<Item> ins = new ArrayList<>(), res = new ArrayList<>();
 		level.setBlock(pos, Blocks.BREWING_STAND.defaultBlockState(), 2 | 16); mf.gamedump.mixin.BrewAccess be = (mf.gamedump.mixin.BrewAccess) level.getBlockEntity(pos);
 		for (Item item : BuiltInRegistries.ITEM) { ItemStack st = new ItemStack(item); String id = BuiltInRegistries.ITEM.getKey(item).getPath();
