@@ -20,29 +20,16 @@
    "minecraft:stone"
   ],
   [
+   -1,
+   100,
    0,
-   101,
-   0,
-   "minecraft:oak_shelf[facing=south,powered=false,side_chain=unconnected,waterlogged=false]"
-  ],
-  [
-   0,
-   102,
-   0,
-   "minecraft:hopper[enabled=true,facing=down]",
-   "{Items:[{Slot:0b,id:\"minecraft:stone\",count:2},{Slot:1b,id:\"minecraft:dirt\",count:1},{Slot:2b,id:\"minecraft:apple\",count:1},{Slot:3b,id:\"minecraft:bread\",count:1}]}"
+   "minecraft:chest[facing=south,type=single,waterlogged=false]"
   ],
   [
    0,
    100,
    0,
    "minecraft:hopper[enabled=false,facing=west]"
-  ],
-  [
-   -1,
-   100,
-   0,
-   "minecraft:chest[facing=south,type=single,waterlogged=false]"
   ],
   [
    0,
@@ -53,14 +40,20 @@
   [
    0,
    101,
+   -2,
+   "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
+  ],
+  [
+   0,
+   101,
    -1,
    "minecraft:comparator[facing=south,mode=compare,powered=false]"
   ],
   [
    0,
    101,
-   -2,
-   "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
+   0,
+   "minecraft:oak_shelf[facing=south,powered=false,side_chain=unconnected,waterlogged=false]"
   ],
   [
    1,
@@ -73,6 +66,13 @@
    101,
    0,
    "minecraft:redstone_wire[east=side,north=none,power=0,south=none,west=side]"
+  ],
+  [
+   0,
+   102,
+   0,
+   "minecraft:hopper[enabled=true,facing=down]",
+   "{Items:[{Slot:0b,id:\"minecraft:stone\",count:2},{Slot:1b,id:\"minecraft:dirt\",count:1},{Slot:2b,id:\"minecraft:apple\",count:1},{Slot:3b,id:\"minecraft:bread\",count:1}]}"
   ]
  ],
  "actions": [

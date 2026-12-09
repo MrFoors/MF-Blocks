@@ -7,19 +7,24 @@
 // Печь, плавильная печь, коптильня (AbstractFurnaceBlockEntity): слоты — сырьё, топливо, результат; сверху воронка кладёт в сырьё,
 // сбоку — в топливо, снизу забирает результат (и пустое ведро из топлива). Рецепты и топливо — из игры (gen/items.ts: COOK, FUEL).
 // Каждая смена содержимого — «setChanged» в тех же местах, что в игре: компараторы рядом узнают.
-// Предметы на земле, вагонетки с сундуком и воронкой — с сущностями (Э7); варочная стойка, компостер, автокрафтер — дальше в шаге 5.
+// Варочная стойка (BrewingStandBlockEntity): сверху — ингредиент, сбоку — бутылки и топливо, снизу забирают бутылки и пустую склянку.
+// Проигрыватель (JukeboxBlockEntity): тикает, пока в нём пластинка; играет — сигнал 15 вокруг. Резная полка — книги по одной, каждое
+// изменение — блок заново (занятые слоты, последний слот для компаратора). Полка (ShelfBlockEntity) — три слота, как сундук.
+// Предметы на земле, вагонетки с сундуком и воронкой — с сущностями (Э7); компостер — дальше.
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
-import { BOTTOM_TAKE, COOK, FUEL, REMAINDER } from './gen/items.ts';
+import { BOOKS, BOTTOM_TAKE, BREW, COOK, FUEL, REMAINDER, SONGS } from './gen/items.ts';
 import { craft, type Slot } from './crafting.ts';
 
 /** как ведёт себя контейнер при записи (setItem): сундук и прочие — setChanged; воронка — нет; печь — своё (сырьё сменилось — заново) */
-type Kind = 'base' | 'hopper' | 'furnace' | 'crafter';
+type Kind = 'base' | 'hopper' | 'furnace' | 'crafter' | 'brew' | 'books' | 'juke';
 type Part = { x: number, y: number, z: number, k: string, size: number, kind: Kind, block: string };
 type Cont = { parts: Part[], size: number, shulker: boolean, furnace: boolean };
 type Item = { id: string, count: number, components?: unknown };
 type Furnace = { lit: number, litTotal: number, cook: number, cookTotal: number, speed: number };
-type Entry = { cool: number, ticked: number, f?: Furnace, craft?: number };
+type Brew = { fuel: number, totalFuel: number, speed: number, time: number, total: number, ing: string | null, last: string | null };
+/** j — проигрыватель: тиков с начала песни (null — не играет) */
+type Entry = { cool: number, ticked: number, f?: Furnace, craft?: number, b?: Brew, j?: number | null };
 const D: Record<string, [number, number, number]> = { down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] };
 const OPP: Record<string, string> = { down: 'up', up: 'down', north: 'south', south: 'north', west: 'east', east: 'west' };
 const K = (x: number, y: number, z: number) => `${x},${y},${z}`;
@@ -27,8 +32,18 @@ const base = (id: string) => id.replace(/^minecraft:/, '');
 const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null); // ItemStack.isSameItemSameComponents
 const isShulker = (id: string) => /(^|:|_)shulker_box$/.test(id);
 const FURNACES = /^(furnace|blast_furnace|smoker)$/;
-const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter)\b/;
-const BOTTOM = new Set(BOTTOM_TAKE);
+const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter|brewing_stand)\b|^minecraft:jukebox\[(.*,)?has_record=true/;
+/** у блока есть тикер блок-сущности (getTicker): воронка, печи, крафтер, стойка; проигрыватель — пока в нём пластинка */
+export const ticking = (s: string | null | undefined) => !!s && TICKING.test(s);
+const BOTTOM = new Set(BOTTOM_TAKE), BOOK = new Set(BOOKS), B_IN = new Set(BREW.inputs), B_RE = new Set(BREW.reagents);
+/** рецепты стойки: «вход>ингредиент» → выход (первый по порядку игры) */
+const BREWS = new Map<string, string>(); for (const [a, r, o] of BREW.list) { const k = a + '>' + r; if (!BREWS.has(k)) BREWS.set(k, o); }
+/** зелье — «предмет|вид» (potion_contents), остальное — предмет */
+export function potionKey(it: { id: string, components?: unknown }) {
+  const pc = (it.components as Record<string, unknown> | undefined)?.['minecraft:potion_contents'] as string | { potion?: string } | undefined;
+  const p = typeof pc === 'string' ? pc : pc?.potion; return base(it.id) + (p ? '|' + base(p) : '');
+}
+const fromKey = (k: string): Item => { const [id, p] = k.split('|'); return { id: 'minecraft:' + id, count: 1, ...(p ? { components: { 'minecraft:potion_contents': { potion: 'minecraft:' + p } } } : {}) }; };
 
 export type HopperEnv = {
   get: (x: number, y: number, z: number) => string | undefined,
@@ -41,6 +56,8 @@ export type HopperEnv = {
   random: () => number,
   /** поставить блок с оповещением соседей (Level.setBlock, флаг 3/11): вода из ведра раздатчика, печь зажглась */
   place: (x: number, y: number, z: number, s: string | null) => void,
+  /** Level.updateNeighborsAt: соседи узнают (проигрыватель заиграл или замолчал) */
+  neighbors: (x: number, y: number, z: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
   quiet: (x: number, y: number, z: number, s: string) => void,
   /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */
@@ -60,20 +77,33 @@ export class Hoppers {
   /** есть работа: воронка перезаряжается, печь горит или остывает, что-то сдвинулось в прошлом тике или мир поменялся */
   get busy() {
     if (!this.list.size) return false; if (this.poked || this.active) return true;
-    for (const h of this.list.values()) if (h.cool > 0 || h.f && (h.f.lit > 0 || h.f.cook > 0) || h.craft! > 0) return true; return false;
+    for (const h of this.list.values()) if (h.cool > 0 || h.f && (h.f.lit > 0 || h.f.cook > 0) || h.craft! > 0 || h.b && (h.b.time > 0 || h.b.last === null) || h.j != null) return true; return false;
   }
   clear() { this.list.clear(); this.poked = true; this.active = false; }
-  private entry(s: string): Entry { const n = base(parse(s).name); return FURNACES.test(n) ? { cool: -1, ticked: 0, f: { lit: 0, litTotal: 0, cook: 0, cookTotal: 0, speed: 1 } } : n === 'crafter' ? { cool: -1, ticked: 0, craft: 0 } : { cool: -1, ticked: 0 }; }
+  private entry(k: string, s: string): Entry {
+    const n = base(parse(s).name), d = (this.env.data(k) || {}) as Record<string, unknown>, num = (v: unknown, def: number) => typeof v === 'number' ? v : def;
+    if (FURNACES.test(n)) return { cool: -1, ticked: 0, f: { lit: 0, litTotal: 0, cook: 0, cookTotal: 0, speed: 1 } };
+    if (n === 'crafter') return { cool: -1, ticked: 0, craft: 0 };
+    if (n === 'brewing_stand') { const time = num(d.BrewTime, 0), it = time > 0 ? this.item1(this.part(k, s), 3) : null; // BrewingStandBlockEntity.loadAdditional
+      return { cool: -1, ticked: 0, b: { fuel: num(d.Fuel, 0), totalFuel: num(d.total_fuel, 20), speed: num(d.speed_multiplier, 1), time, total: num(d.total_brew_time, 400), ing: it ? base(it.id) : null, last: null } }; }
+    if (n === 'jukebox') { const it = this.item1(this.part(k, s), 0), t = d.ticks_since_song_started, song = it && SONGS[base(it.id)]; // setSongWithoutPlaying: доиграла — не играет
+      return { cool: -1, ticked: 0, j: song && typeof t === 'number' && t < song[1] + 20 ? t : null }; }
+    return { cool: -1, ticked: 0 };
+  }
+  private kindOf(n: string): Kind { return n === 'hopper' ? 'hopper' : FURNACES.test(n) ? 'furnace' : n === 'crafter' ? 'crafter' : n === 'brewing_stand' ? 'brew' : n === 'chiseled_bookshelf' ? 'books' : n === 'jukebox' ? 'juke' : 'base'; }
+  private part(k: string, s: string): Part { const [x, y, z] = k.split(',').map(Number), n = base(parse(s).name); return { x, y, z, k, size: slotsOf(s), kind: this.kindOf(n), block: n }; }
   /** в клетке поставили или убрали воронку или печь (смена свойств — та же блок-сущность, место в очереди сохраняется) */
   sync(k: string, s: string | null | undefined) {
-    const was = this.list.get(k), is = !!s && TICKING.test(s);
-    if (is && (!was || !!was.f !== FURNACES.test(base(parse(s!).name)) || (was.craft !== undefined) !== (base(parse(s!).name) === 'crafter'))) { this.list.delete(k); this.list.set(k, this.entry(s!)); } else if (!is) this.list.delete(k);
+    const was = this.list.get(k), is = ticking(s), n = is ? base(parse(s!).name) : '';
+    if (is && (!was || !!was.f !== FURNACES.test(n) || (was.craft !== undefined) !== (n === 'crafter') || !!was.b !== (n === 'brewing_stand') || (was.j !== undefined) !== (n === 'jukebox'))) { this.list.delete(k); this.list.set(k, this.entry(k, s!)); } else if (!is) this.list.delete(k);
     this.poked = true;
   }
+  /** данные клетки поменялись снаружи (вставка, история): проигрыватель — играет ли песня (как loadAdditional) */
+  dataSet(k: string) { const h = this.list.get(k), s = h && h.j !== undefined ? this.env.get(...(k.split(',').map(Number) as [number, number, number])) : undefined; if (s) h!.j = this.entry(k, s).j; this.poked = true; }
   /** загрузка мира: в игре порядок — как блок-сущности чанка; у нас — снизу вверх, с севера на юг, с запада на восток */
   load(cells: [string, string][]) {
     this.list.clear(); const p = cells.map(([k, s]) => [...k.split(',').map(Number), s] as [number, number, number, string]);
-    p.sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]); for (const [x, y, z, s] of p) this.list.set(K(x, y, z), this.entry(s)); this.poked = true;
+    p.sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]); for (const [x, y, z, s] of p) this.list.set(K(x, y, z), this.entry(K(x, y, z), s)); this.poked = true;
   }
 
   /** Level.tickBlockEntities — по очереди: воронка — pushItemsTick, печь — serverTick */
@@ -83,6 +113,8 @@ export class Hoppers {
       if (this.list.get(k) !== h) continue; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z);
       if (!s || !TICKING.test(s)) continue;
       if (h.f) { if (this.furnaceTick(x, y, z, k, s, h.f)) this.active = true; continue; }
+      if (h.b) { this.brewTick(x, y, z, k, s, h.b); continue; }
+      if (h.j !== undefined) { this.jukeTick(x, y, z, k, s, h); continue; }
       if (h.craft !== undefined) { // CrafterBlockEntity.serverTick: «крафтит» гаснет через 6 тиков (setBlockAndUpdate)
         const n = h.craft - 1; if (n >= 0) { h.craft = n; if (n === 0) this.env.place(x, y, z, s.replace(/crafting=(true|false)/, 'crafting=false')); } continue; }
       h.cool--; h.ticked = t;
@@ -114,7 +146,7 @@ export class Hoppers {
   private suck(self: Cont) {
     const me = self.parts[0], from = this.containerAt(me.x, me.y + 1, me.z); if (!from) return false; // предметы на земле — Э7
     for (const slot of this.slots(from, 'down')) {
-      const st = this.item(from, slot); if (!st || !this.canTake(from, slot, st, 'down')) continue;
+      const st = this.item(from, slot); if (!st || !this.canTake(from, slot, st, 'down', self)) continue;
       const orig = st.count, one = this.removeOne(from, slot);
       if (this.addItem(from, self, one, null)) { this.setChanged(from); return true; }
       this.restore(from, slot, st, orig);
@@ -170,6 +202,68 @@ export class Hoppers {
     const old = this.item1(p, slot), sameIt = !!it && it.count > 0 && !!old && same(old, it);
     this.write(p, slot, it);
     if (slot === 0 && !sameIt) { const h = this.list.get(p.k)?.f; if (h) { const r = it ? this.recipe(p.block, it.id) : undefined; h.cookTotal = r ? this.totalTime(h, r) : 200; h.cook = 0; } this.notify(p); }
+  }
+
+  // ─── варочная стойка (BrewingStandBlockEntity.serverTick) ─────────────
+  private brewable(c: Cont) { // isBrewable: ингредиент годится и хоть одна бутылка с рецептом
+    const r = this.item(c, 3); if (!r || !B_RE.has(base(r.id))) return false;
+    for (let i = 0; i < 3; i++) { const p = this.item(c, i); if (p && BREWS.has(potionKey(p) + '>' + base(r.id))) return true; } return false;
+  }
+  private brewTick(x: number, y: number, z: number, k: string, s: string, b: Brew) {
+    const me: Part = { x, y, z, k, size: 5, kind: 'brew', block: 'brewing_stand' }, c: Cont = { parts: [me], size: 5, shulker: false, furnace: false };
+    const fuel = this.item(c, 4), bf = fuel && BREW.fuel[base(fuel.id)];
+    if (b.fuel <= 0 && bf) { // топливо: варок и ускорение — из предмета; минус один (кончился — остаток, если есть)
+      b.fuel = bf[0]; b.totalFuel = b.fuel; b.speed = bf[1];
+      const rem = REMAINDER[base(fuel!.id)], left = fuel!.count - 1; // остаток при оставшемся топливе — выпадает (Э7)
+      this.write(me, 4, left > 0 ? { ...fuel!, count: left } : rem ? { id: 'minecraft:' + rem, count: 1 } : null); this.notify(me);
+    }
+    const ok = this.brewable(c), ing = this.item(c, 3);
+    if (b.time > 0) {
+      b.time--;
+      if (b.time === 0 && ok) this.doBrew(me, c);
+      else if (!ok || !ing || base(ing.id) !== b.ing) b.time = 0;
+      this.notify(me);
+    } else if (ok && b.fuel > 0) {
+      b.fuel--; b.time = Math.ceil(Math.fround(400 / Math.fround(b.speed > 0 ? b.speed : 1))); b.total = b.time; b.ing = base(ing!.id); this.notify(me);
+    }
+    const bits = [0, 1, 2].map(i => !!this.item(c, i)), key = bits.join(); // бутылки на стойке — флагом 2
+    if (key !== b.last) { b.last = key; let ns = s; bits.forEach((v, i) => { ns = ns.replace(new RegExp(`has_bottle_${i}=(true|false)`), `has_bottle_${i}=${v}`); }); this.env.quiet(x, y, z, ns); }
+  }
+  private doBrew(me: Part, c: Cont) {
+    const r = this.item(c, 3)!;
+    for (let i = 0; i < 3; i++) { const p = this.item(c, i); if (!p) continue; const o = BREWS.get(potionKey(p) + '>' + base(r.id)); if (o) this.write(me, i, fromKey(o)); }
+    const rem = REMAINDER[base(r.id)], left = r.count - 1; // остаток при оставшемся ингредиенте — выпадает (Э7)
+    this.write(me, 3, left > 0 ? { ...r, count: left } : rem ? { id: 'minecraft:' + rem, count: 1 } : null);
+  }
+
+  // ─── проигрыватель (JukeboxBlockEntity, JukeboxSongPlayer) ────────────
+  /** песня доиграла (длина + 20 тиков) — стоп; иначе тик */
+  private jukeTick(x: number, y: number, z: number, k: string, s: string, h: Entry) {
+    if (h.j == null) return; const it = this.item1(this.part(k, s), 0), song = it && SONGS[base(it.id)];
+    if (!song || h.j >= song[1] + 20) { this.jukeStop({ x, y, z, k, size: 1, kind: 'juke', block: 'jukebox' }); return; }
+    h.j++;
+  }
+  /** onSongChanged: соседи узнают (сигнал 15 — пока играет), компараторы — тоже */
+  private songChanged(p: Part) { this.env.neighbors(p.x, p.y, p.z); this.notify(p); }
+  private jukePlay(p: Part) { const h = this.list.get(p.k); if (h) h.j = 0; this.jukeData(p, 0); this.songChanged(p); }
+  private jukeStop(p: Part) { const h = this.list.get(p.k); if (h?.j == null && !this.playing(p.k)) return; if (h) h.j = null; this.jukeData(p, null); this.songChanged(p); }
+  private jukeData(p: Part, t: number | null) { const { ticks_since_song_started: _, ...d } = (this.env.data(p.k) || {}) as Record<string, unknown>; this.env.setData(p.k, (t === null ? (Object.keys(d).length ? d : null) : { ...d, ticks_since_song_started: t }) as Container | null); }
+  /** проигрыватель играет (сигнал 15) */
+  playing(k: string) { return typeof (this.env.data(k) as { ticks_since_song_started?: number } | undefined)?.ticks_since_song_started === 'number'; }
+  /** JukeboxBlockEntity.setTheItem: пластинка — has_record (флаг 2), играть; пусто — стоп */
+  private jukeSet(p: Part, it: Item | null) {
+    this.write(p, 0, it); const s = this.env.get(p.x, p.y, p.z);
+    if (s && base(parse(s).name) === 'jukebox') this.env.quiet(p.x, p.y, p.z, s.replace(/has_record=(true|false)/, 'has_record=' + !!it));
+    if (it && SONGS[base(it.id)]) this.jukePlay(p); else this.jukeStop(p);
+  }
+
+  // ─── резная полка (ChiseledBookShelfBlockEntity.updateState) ───────────
+  /** слот поменялся: последний слот и занятые — блок заново (setBlockAndUpdate) */
+  private booksState(p: Part, slot: number) {
+    const d = (this.env.data(p.k) || {}) as Container; this.env.setData(p.k, { ...d, last_interacted_slot: slot } as Container);
+    let s = this.env.get(p.x, p.y, p.z); if (!s) return;
+    for (let i = 0; i < 6; i++) s = s.replace(new RegExp(`slot_${i}_occupied=(true|false)`), `slot_${i}_occupied=${!!this.item1(p, i)}`);
+    this.env.place(p.x, p.y, p.z, s);
   }
 
   // ─── крафтер (CrafterBlock.dispenseFrom) ──────────────────────────────
@@ -241,8 +335,8 @@ export class Hoppers {
   /** HopperBlockEntity.getContainerAt: блок-сущность-контейнер; двойной сундук — оба (правая половина первой), «заблокирован» — не важно */
   containerAt(x: number, y: number, z: number): Cont | null {
     const s = this.env.get(x, y, z); if (!s) return null; const n = base(parse(s).name);
-    if (!CHESTS.test(n) && !/^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter)$|(^|_)shulker_box$/.test(n)) return null; // стойка, компостер — позже
-    const kind: Kind = n === 'hopper' ? 'hopper' : FURNACES.test(n) ? 'furnace' : n === 'crafter' ? 'crafter' : 'base';
+    if (!CHESTS.test(n) && !/^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox)$|(^|_)shulker_box$|_shelf$/.test(n) || n === 'shelf_mushroom') return null; // компостер — позже
+    const kind = this.kindOf(n);
     const one = (X: number, Y: number, Z: number, st: string): Part => ({ x: X, y: Y, z: Z, k: K(X, Y, Z), size: slotsOf(st), kind, block: n });
     const me = one(x, y, z, s);
     if (CHESTS.test(n)) {
@@ -256,6 +350,7 @@ export class Hoppers {
   /** WorldlyContainer.getSlotsForFace: печь — снизу результат и топливо, сверху сырьё, сбоку топливо; остальные — все слоты по порядку */
   private slots(c: Cont, face: string | null): number[] {
     if (c.furnace && face) return face === 'down' ? [2, 1] : face === 'up' ? [0] : [1];
+    if (c.parts[0].kind === 'brew' && face) return face === 'up' ? [3] : face === 'down' ? [0, 1, 2, 3] : [0, 1, 2, 4];
     return Array.from({ length: c.size }, (_, i) => i);
   }
   /** canPlaceItem (+ canPlaceItemThroughFace): печь — в результат нельзя, в топливо — топливо или ведро (если там не ведро); шалкер в шалкер — нет */
@@ -267,16 +362,32 @@ export class Hoppers {
       for (let i = slot + 1; i < 9; i++) { if (dis.includes(i)) continue; const o = this.item(c, i); if (!o || o.count < cur.count && same(o, cur)) return false; }
       return true;
     }
+    const kind = c.parts[0].kind, id = base(it.id);
+    if (kind === 'brew') return slot === 4 ? !!BREW.fuel[id] : slot === 3 ? B_RE.has(id) : B_IN.has(id) && !this.item(c, slot); // BrewingStandBlockEntity.canPlaceItem
+    if (kind === 'books') return BOOK.has(id) && !this.item(c, slot); // ListBackedContainer: книга и не больше одной
+    if (kind === 'juke') return !!SONGS[id] && !this.item(c, slot); // пластинка и пусто
     if (!c.furnace) return true;
     if (slot === 2) return false; if (slot !== 1) return true;
     const cur = this.item(c, 1); return !!FUEL[c.parts[0].block]?.[base(it.id)] || base(it.id) === 'bucket' && !(cur && base(cur.id) === 'bucket');
   }
   /** canTakeItemThroughFace: из топлива печи снизу — только пустое ведро и ведро воды */
-  private canTake(c: Cont, slot: number, it: Item, face: string) { return !(c.furnace && face === 'down' && slot === 1) || BOTTOM.has(base(it.id)); }
+  private canTake(c: Cont, slot: number, it: Item, face: string, into?: Cont) {
+    const kind = c.parts[0].kind;
+    if (kind === 'brew') return slot !== 3 || base(it.id) === 'glass_bottle'; // снизу из ингредиента — только пустую склянку
+    if (kind === 'juke' && into) return this.anyEmpty(into); // Container.canTakeItem: куда — есть пустой слот
+    if (kind === 'books' && into) { for (let i = 0; i < into.size; i++) { const t = this.item(into, i); if (!t || same(t, it) && t.count + it.count <= Math.min(99, maxStack(t.id))) return true; } return false; }
+    return !(c.furnace && face === 'down' && slot === 1) || BOTTOM.has(base(it.id));
+  }
+  private anyEmpty(c: Cont) { for (let i = 0; i < c.size; i++) if (!this.item(c, i)) return true; return false; }
   private at(c: Cont, slot: number): [Part, number] { const a = c.parts[0]; return slot >= a.size ? [c.parts[1], slot - a.size] : [a, slot]; }
-  private item1(p: Part, s: number): Item | null { const st = this.env.data(p.k)?.Items?.find(i => i.Slot === s); return st && st.count > 0 ? st : null; }
+  private item1(p: Part, s: number): Item | null {
+    if (p.kind === 'juke') { const r = (this.env.data(p.k) as { RecordItem?: Item } | undefined)?.RecordItem; return s === 0 && r && (r.count ?? 1) > 0 ? { ...r, count: r.count ?? 1 } : null; } // RecordItem
+    const st = this.env.data(p.k)?.Items?.find(i => i.Slot === s); return st && st.count > 0 ? st : null;
+  }
   private item(c: Cont, slot: number): Item | null { const [p, s] = this.at(c, slot); return this.item1(p, s); }
   private write(p: Part, slot: number, it: Item | null) {
+    if (p.kind === 'juke') { const { RecordItem: _, ...rest } = (this.env.data(p.k) || {}) as Record<string, unknown>;
+      this.env.setData(p.k, (it && it.count > 0 ? { ...rest, RecordItem: { id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) } } : Object.keys(rest).length ? rest : null) as Container | null); return; }
     const d = this.env.data(p.k) || {}, items: Stack[] = (d.Items || []).filter(i => i.Slot !== slot && i.count > 0);
     if (it && it.count > 0) items.push({ Slot: slot, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) });
     items.sort((a, b) => a.Slot - b.Slot);
@@ -285,6 +396,8 @@ export class Hoppers {
   /** Container.setItem: сундук и прочие — setChanged, воронка — нет, печь — своё */
   private setItem(p: Part, slot: number, it: Item | null) {
     if (p.kind === 'furnace') return this.furnaceSet(p, slot, it);
+    if (p.kind === 'juke') return this.jukeSet(p, it);
+    if (p.kind === 'books') { if (it && BOOK.has(base(it.id))) { this.write(p, slot, it); this.booksState(p, slot); } else if (!it && this.item1(p, slot)) { this.write(p, slot, null); this.booksState(p, slot); } return; }
     if (p.kind === 'crafter') { const dis = this.disabled(p); if (dis.includes(slot)) { const d = this.env.data(p.k) || {}; this.env.setData(p.k, { ...d, disabled_slots: dis.filter(i => i !== slot) } as Container); this.notify(p); } } // CrafterBlockEntity.setItem: отключённый — включить
     this.write(p, slot, it); if (p.kind !== 'hopper') this.notify(p);
   }
@@ -296,12 +409,15 @@ export class Hoppers {
   private isFull(c: Cont, face: string | null) { for (const s of this.slots(c, face)) { const it = this.item(c, s); if (!it || it.count < maxStack(it.id)) return false; } return true; }
   /** removeItem(slot, 1): у сундука, печи и прочих — setChanged, у воронки — нет */
   private removeOne(c: Cont, slot: number): Item {
-    const [p, s] = this.at(c, slot), st = this.item(c, slot)!; this.write(p, s, { ...st, count: st.count - 1 }); if (p.kind !== 'hopper') this.notify(p);
+    const [p, s] = this.at(c, slot), st = this.item(c, slot)!;
+    if (p.kind === 'juke') { this.jukeSet(p, null); return { ...st }; } // splitTheItem: вся пластинка
+    if (p.kind === 'books') { this.write(p, s, null); this.booksState(p, s); return { ...st }; } // removeItem: весь слот, блок заново
+    this.write(p, s, { ...st, count: st.count - 1 }); if (p.kind !== 'hopper') this.notify(p);
     return { id: st.id, count: 1, components: st.components };
   }
   /** не влезло — вернуть как было (было 1 — это setItem) */
   private restore(c: Cont, slot: number, st: Item, orig: number) {
-    const [p, s] = this.at(c, slot); if (orig === 1) this.setItem(p, s, { ...st, count: 1 }); else this.write(p, s, { ...st, count: orig });
+    const [p, s] = this.at(c, slot); if (orig === 1 || p.kind === 'juke' || p.kind === 'books') this.setItem(p, s, { ...st, count: orig }); else this.write(p, s, { ...st, count: orig });
   }
   /** HopperBlockEntity.addItem + tryMoveInItem: в первый слот (этой стороны), куда влезает (пустой — положить, такой же — прибавить) */
   private addItem(from: Cont, to: Cont, it: Item, face: string | null) { return this.addStack(from, to, it, face) === null; }

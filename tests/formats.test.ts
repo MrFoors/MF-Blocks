@@ -61,14 +61,22 @@ console.log('formats ok');
   const items = (l: [number, string, number][]) => ({ Items: [9, [10, l.map(([s, id, n]) => ({ Slot: [1, s], id: [8, 'minecraft:' + id], count: [3, n] }))]] });
   const blocks: any[] = [[5, 1, 3, 'minecraft:chest[facing=south,type=single,waterlogged=false]', items([[0, 'stone', 64], [26, 'ender_pearl', 3]])],
     [7, 1, 3, 'minecraft:hopper[enabled=true,facing=down]', items([[4, 'diamond_sword', 1]])], [8, 2, 3, 'minecraft:stone'],
-    [9, 1, 3, 'minecraft:crafter[crafting=false,orientation=north_up,triggered=false]', { Items: [9, [10, []]], disabled_slots: [11, [1, 2, 8]] }]];
+    [9, 1, 3, 'minecraft:crafter[crafting=false,orientation=north_up,triggered=false]', { Items: [9, [10, []]], disabled_slots: [11, [1, 2, 8]] }],
+    [10, 1, 3, 'minecraft:lectern[facing=north,has_book=true,powered=false]', { Page: [3, 2], Book: [10, { id: [8, 'minecraft:writable_book'], count: [3, 1], components: [10, { 'minecraft:writable_book_content': [10, { pages: [9, [10, [{ raw: [8, 'a'] }, { raw: [8, 'b'] }, { raw: [8, 'c'] }]]] }] }] }] }],
+    [11, 1, 3, 'minecraft:jukebox[has_record=true]', { RecordItem: [10, { id: [8, 'minecraft:music_disc_cat'], count: [3, 1] }], ticks_since_song_started: [4, 120n] }],
+    [12, 1, 3, 'minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=false,has_bottle_2=false]', { BrewTime: [3, 100], Fuel: [3, 7], total_fuel: [3, 20], total_brew_time: [3, 400], speed_multiplier: [5, 1] }],
+    [13, 1, 3, 'minecraft:chiseled_bookshelf[facing=north,slot_0_occupied=true,slot_1_occupied=false,slot_2_occupied=false,slot_3_occupied=false,slot_4_occupied=false,slot_5_occupied=false]', { last_interacted_slot: [3, 0], Items: [9, [10, [{ Slot: [1, 0], id: [8, 'minecraft:book'], count: [3, 1] }]]] }]];
   for (const f of ['schem3', 'schem2', 'litematic', 'nbt'] as const) {
     const b = exportAs(f, blocks, 4790).bytes, out: any = parseAny(readNBT(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
     const at = (x: number, y: number, z: number) => out.bes?.find((e: any) => e[0] === x && e[1] === y && e[2] === z)?.[3];
     assert.deepStrictEqual(at(0, 0, 0), { Items: [{ Slot: 0, id: 'minecraft:stone', count: 64 }, { Slot: 26, id: 'minecraft:ender_pearl', count: 3 }] }, f);
     assert.deepStrictEqual(at(2, 0, 0), { Items: [{ Slot: 4, id: 'minecraft:diamond_sword', count: 1 }] }, f);
     assert.deepStrictEqual(at(4, 0, 0), { disabled_slots: [1, 2, 8] }, f + ': крафтер — отключённые слоты');
-    assert.equal(out.bes.length, 3, f);
+    assert.deepStrictEqual(at(5, 0, 0), { Page: 2, Book: { id: 'minecraft:writable_book', count: 1, components: { 'minecraft:writable_book_content': { pages: [{ raw: 'a' }, { raw: 'b' }, { raw: 'c' }] } } } }, f + ': кафедра');
+    assert.deepStrictEqual(at(6, 0, 0), { RecordItem: { id: 'minecraft:music_disc_cat', count: 1 }, ticks_since_song_started: 120 }, f + ': проигрыватель');
+    assert.deepStrictEqual(at(7, 0, 0), { BrewTime: 100, Fuel: 7, total_fuel: 20, total_brew_time: 400, speed_multiplier: 1 }, f + ': стойка');
+    assert.deepStrictEqual(at(8, 0, 0), { Items: [{ Slot: 0, id: 'minecraft:book', count: 1 }], last_interacted_slot: 0 }, f + ': резная полка');
+    assert.equal(out.bes.length, 7, f);
   }
   // старый .schematic: Count и id без «minecraft:»; числовой id (до 1.8) — пропускаем
   assert.deepStrictEqual(parseAny({ Width: 1, Height: 1, Length: 1, Blocks: new Uint8Array([54]), Data: new Uint8Array([2]), TileEntities: [{ x: 0, y: 0, z: 0, id: 'Chest', Items: [{ Slot: 3, id: 'cobblestone', Count: 12 }, { Slot: 4, id: 4, Count: 1 }] }] }).bes,

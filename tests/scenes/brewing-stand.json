@@ -20,25 +20,10 @@
    "minecraft:stone"
   ],
   [
+   -1,
+   100,
    0,
-   101,
-   0,
-   "minecraft:brewing_stand[has_bottle_0=true,has_bottle_1=true,has_bottle_2=true]",
-   "{Items:[{Slot:0b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}},{Slot:1b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}},{Slot:2b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}}]}"
-  ],
-  [
-   0,
-   102,
-   0,
-   "minecraft:hopper[enabled=true,facing=down]",
-   "{Items:[{Slot:0b,id:\"minecraft:nether_wart\",count:1},{Slot:1b,id:\"minecraft:sugar\",count:1}]}"
-  ],
-  [
-   1,
-   101,
-   0,
-   "minecraft:hopper[enabled=true,facing=west]",
-   "{Items:[{Slot:0b,id:\"minecraft:blaze_powder\",count:1}]}"
+   "minecraft:lever[face=floor,facing=north,powered=true]"
   ],
   [
    0,
@@ -53,22 +38,18 @@
    "minecraft:chest[facing=south,type=single,waterlogged=false]"
   ],
   [
-   -1,
-   100,
-   0,
-   "minecraft:lever[face=floor,facing=north,powered=true]"
-  ],
-  [
    0,
    101,
+   0,
+   "minecraft:brewing_stand[has_bottle_0=true,has_bottle_1=true,has_bottle_2=true]",
+   "{Items:[{Slot:0b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}},{Slot:1b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}},{Slot:2b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}}]}"
+  ],
+  [
    1,
-   "minecraft:comparator[facing=north,mode=compare,powered=false]"
-  ],
-  [
-   0,
    101,
-   2,
-   "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
+   0,
+   "minecraft:hopper[enabled=true,facing=west]",
+   "{Items:[{Slot:0b,id:\"minecraft:blaze_powder\",count:1}]}"
   ],
   [
    4,
@@ -78,7 +59,7 @@
    "{Items:[{Slot:0b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:swiftness\"}}},{Slot:2b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}},{Slot:3b,id:\"minecraft:gunpowder\",count:1},{Slot:4b,id:\"minecraft:blaze_powder\",count:2}]}"
   ],
   [
-   4,
+   0,
    101,
    1,
    "minecraft:comparator[facing=north,mode=compare,powered=false]"
@@ -86,8 +67,27 @@
   [
    4,
    101,
+   1,
+   "minecraft:comparator[facing=north,mode=compare,powered=false]"
+  ],
+  [
+   0,
+   101,
    2,
    "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
+  ],
+  [
+   4,
+   101,
+   2,
+   "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
+  ],
+  [
+   0,
+   102,
+   0,
+   "minecraft:hopper[enabled=true,facing=down]",
+   "{Items:[{Slot:0b,id:\"minecraft:nether_wart\",count:1},{Slot:1b,id:\"minecraft:sugar\",count:1}]}"
   ]
  ],
  "actions": [

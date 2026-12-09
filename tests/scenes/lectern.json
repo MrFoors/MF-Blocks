@@ -27,35 +27,11 @@
    "{Page:0,Book:{id:\"minecraft:writable_book\",count:1,components:{\"minecraft:writable_book_content\":{pages:[{raw:\"1.\"},{raw:\"2.\"},{raw:\"3.\"},{raw:\"4.\"},{raw:\"5.\"},{raw:\"6.\"},{raw:\"7.\"},{raw:\"8.\"},{raw:\"9.\"},{raw:\"10.\"},{raw:\"11.\"},{raw:\"12.\"},{raw:\"13.\"},{raw:\"14.\"},{raw:\"15.\"}]}}}}"
   ],
   [
-   0,
-   101,
-   1,
-   "minecraft:comparator[facing=north,mode=compare,powered=false]"
-  ],
-  [
-   0,
-   101,
-   2,
-   "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
-  ],
-  [
    3,
    101,
    0,
    "minecraft:lectern[facing=north,has_book=true,powered=false]",
    "{Page:0,Book:{id:\"minecraft:written_book\",count:1,components:{\"minecraft:written_book_content\":{title:{raw:\"MF\"},author:\"MF\",pages:[{raw:\"\\\"a\\\"\"},{raw:\"\\\"b\\\"\"},{raw:\"\\\"c\\\"\"}]}}}}"
-  ],
-  [
-   3,
-   101,
-   1,
-   "minecraft:comparator[facing=north,mode=compare,powered=false]"
-  ],
-  [
-   3,
-   101,
-   2,
-   "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
   ],
   [
    6,
@@ -65,10 +41,34 @@
    "{Page:0,Book:{id:\"minecraft:writable_book\",count:1,components:{\"minecraft:writable_book_content\":{pages:[{raw:\"1.\"}]}}}}"
   ],
   [
+   0,
+   101,
+   1,
+   "minecraft:comparator[facing=north,mode=compare,powered=false]"
+  ],
+  [
+   3,
+   101,
+   1,
+   "minecraft:comparator[facing=north,mode=compare,powered=false]"
+  ],
+  [
    6,
    101,
    1,
    "minecraft:comparator[facing=north,mode=compare,powered=false]"
+  ],
+  [
+   0,
+   101,
+   2,
+   "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
+  ],
+  [
+   3,
+   101,
+   2,
+   "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]"
   ],
   [
    6,
