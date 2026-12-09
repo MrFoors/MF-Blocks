@@ -113,7 +113,7 @@ export class Core {
   stop() { clearInterval(this.clock); this.clock = 0; }
 
   // ─── МИР ───────────────────────────────────────────────────────────────
-  private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || s?.startsWith('minecraft:hopper')) this.hop.sync(k, s); }
+  private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || s && /^minecraft:(hopper|furnace|blast_furnace|smoker)\b/.test(s)) this.hop.sync(k, s); }
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
     else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.wake(); } // холодный биом — пойдут лёд и снег
@@ -165,9 +165,9 @@ export class Core {
     // растения, которым нужны случайные тики (посевы, тростник, пашня…) — в список роста
     const gid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st && growTicks(st)) gid.add(i); });
     if (gid.size) { const keys: string[] = []; for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (gid.has(l[i])) keys.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6))); this.grow.touch(keys); }
-    // воронки — в очередь тиков блок-сущностей
-    const hid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st?.startsWith('minecraft:hopper')) hid.add(i); });
-    const hk: string[] = []; if (hid.size) for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (hid.has(l[i])) hk.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)));
+    // воронки и печи — в очередь тиков блок-сущностей
+    const hid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st && /^minecraft:(hopper|furnace|blast_furnace|smoker)\b/.test(st)) hid.add(i); });
+    const hk: [string, string][] = []; if (hid.size) for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (hid.has(l[i])) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), this.world.pal[l[i]]!]);
     this.hop.load(hk);
     this.wake();
   }
