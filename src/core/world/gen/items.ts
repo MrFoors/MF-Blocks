@@ -15,3 +15,5 @@ export const BREW: { inputs: string[], reagents: string[], fuel: Record<string, 
 // резная полка: какие предметы — книги (тег bookshelf_books); пластинки — [сигнал компаратора, длина в тиках]
 export const BOOKS: string[] = ["book","writable_book","written_book","enchanted_book","knowledge_book"];
 export const SONGS: Record<string, [number, number]> = {"music_disc_13":[1,3560],"music_disc_cat":[2,3700],"music_disc_blocks":[3,6900],"music_disc_bounce":[8,4680],"music_disc_chirp":[4,3700],"music_disc_creator":[12,3520],"music_disc_creator_music_box":[11,1460],"music_disc_far":[5,3480],"music_disc_lava_chicken":[9,2680],"music_disc_mall":[6,3940],"music_disc_mellohi":[7,1920],"music_disc_stal":[8,3000],"music_disc_strad":[9,3760],"music_disc_ward":[10,5020],"music_disc_11":[11,1420],"music_disc_wait":[12,4760],"music_disc_otherside":[14,3900],"music_disc_relic":[14,4360],"music_disc_5":[15,3560],"music_disc_pigstep":[13,2980],"music_disc_precipice":[13,5980],"music_disc_tears":[10,3500]};
+// компостер: предмет → слоёв (число) или правило игры (compostable/low…: шанс добавить слой, ContextIntProviders)
+export const COMPOST: Record<string, number | string> = {};
