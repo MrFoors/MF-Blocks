@@ -37,6 +37,8 @@ export class ItemEntities {
   env: ItemsEnv;
   /** сверка со сценой: появления из записи игры по порядку (скорость, номер) */
   replay: Spawn[] | null = null;
+  /** сверка со сценой: случайные числа выталкивания из блока (moveTowardsClosestSpace) — [номер сущности, число] */
+  rands: [number, number][] | null = null;
   /** для показа: что поменялось (номер → предмет и где) и что пропало */
   changed = new Set<ItemEnt>(); gone: number[] = [];
   constructor(env: ItemsEnv) { this.env = env; }
@@ -89,7 +91,7 @@ export class ItemEntities {
     if (e.onGround && !(e.vx * e.vx + e.vz * e.vz > f32(1e-5)) && (e.tickCount + e.id) % 4 !== 0) this.effects(e, e.lastPath); // лежит — без движения (те же сдвиги, что в прошлый раз)
     else {
       e.path = [];
-      if (noPhysics) { const from = [e.x, e.y, e.z]; e.x += e.vx; e.y += e.vy; e.z += e.vz; e.path.push([...from, e.x, e.y, e.z]); e.onGround = false; e.support = null; } // Entity.move без физики
+      if (noPhysics) { const from = [e.x, e.y, e.z]; e.x += e.vx; e.y += e.vy; e.z += e.vz; e.path.push([...from, e.x, e.y, e.z]); } // Entity.move без физики: «на земле» не меняется — лежавший и застрявший двигается раз в 4 тика
       else move(e, get, this.env.minY, .04);
       this.effects(e);
       let gf = DRAG; if (e.onGround) { const p = onPos(e, f32(.999999), get); gf = f32(DRAG * friction(get(p[0], p[1], p[2]))); }
@@ -118,7 +120,9 @@ export class ItemEntities {
       const s = this.env.get(px + n[0], py + n[1], pz + n[2]); if (s && ((info(s)?.flags ?? 0) & FLAG.collisionFull)) continue;
       const ax = n[0] ? 0 : n[1] ? 1 : 2, pos = n[ax] > 0, dist = pos ? 1 - d[ax] : d[ax]; if (dist < best) { best = dist; dir = n; }
     }
-    const speed = f32(f32(this.env.random()) * f32(.2) + f32(.1)), step = dir[0] + dir[1] + dir[2]; // случайная (своя у сущности, как в игре)
+    let r = f32(this.env.random()); // случайная (своя у сущности, как в игре); в сверке со сценой — из записи
+    if (this.rands) { const i = this.rands.findIndex(q => q[0] === e.id); if (i >= 0) r = this.rands.splice(i, 1)[0][1]; }
+    const speed = f32(f32(r * f32(.2)) + f32(.1)), step = dir[0] + dir[1] + dir[2];
     const mx = e.vx * .75, my = e.vy * .75, mz = e.vz * .75;
     if (dir[0]) { e.vx = step * speed; e.vy = my; e.vz = mz; } else if (dir[1]) { e.vx = mx; e.vy = step * speed; e.vz = mz; } else { e.vx = mx; e.vy = my; e.vz = step * speed; }
   }

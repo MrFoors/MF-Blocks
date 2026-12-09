@@ -141,9 +141,9 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
   for (const [id, x, y, z, fuse] of set) {
     const to = new THREE.Vector3(x - .5, y, z - .5); let l = lit.get(id); // координаты игры (центр x, z; низ y) → клетки редактора
     if (!l) { const obj = new THREE.Group(), inner = new THREE.Group(), flash = new THREE.Mesh(new THREE.BoxGeometry(1.002, 1.002, 1.002), flashMat);
-      inner.position.y = .5; flash.visible = false; inner.add(flash); obj.add(inner); obj.position.copy(to); scene.add(obj);
+      flash.visible = false; inner.add(flash); obj.add(inner); obj.position.copy(to); scene.add(obj); // модель блока — с центром в начале координат: раздувается от центра, вспышка — ровно по блоку
       l = { obj, inner, flash, from: to.clone(), to, t: now, fuse }; lit.set(id, l);
-      const box = inner, fill = (tpl: any) => { if (!tpl?.parts) return; const g = new THREE.Group(); g.position.y = -.5;
+      const box = inner, fill = (tpl: any) => { if (!tpl?.parts) return; const g = new THREE.Group();
         for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } g.add(new THREE.Mesh(p.geo, p.mat)); } box.add(g); wake(); };
       const st = 'minecraft:tnt[unstable=false]', ready = mc.READY.get(st); if (ready) fill(ready); else mc.template(st).then(fill).catch(() => { });
     } else { l.from.copy(l.obj.position); l.to = to; l.t = now; l.fuse = fuse; }
@@ -153,9 +153,10 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 }
 let litT = 0;
 const litLoop = () => { if (!litT) { litT = 1; requestAnimationFrame(litStep); } };
-function litStep(now: number) {
+function litStep() {
+  const now = performance.now(); // время кадра (аргумент requestAnimationFrame) может быть с другой точкой отсчёта
   for (const l of lit.values()) {
-    const k = Math.min(1, (now - l.t) / 50); l.obj.position.lerpVectors(l.from, l.to, k);
+    const k = Math.max(0, Math.min(1, (now - l.t) / 50)); l.obj.position.lerpVectors(l.from, l.to, k);
     const f = l.fuse - k + 1; // как fuseRemainingInTicks: между тиками
     let g = Math.min(1, Math.max(0, 1 - f / 10)); g *= g; g *= g; const sc = f < 10 ? 1 + g * .3 : 1; l.inner.scale.setScalar(sc); // getSwellAmount
     l.flash.visible = f >= 0 && Math.floor(f / 5) % 2 === 0; // isLit
