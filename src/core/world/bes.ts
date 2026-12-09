@@ -12,7 +12,7 @@ export const beHooks = { change: () => {} }; // save.ts: сохранить
 export const beListeners = new Set<(k: string) => void>();
 export const cellListeners = new Set<() => void>(); // клетки мира поменялись (окно контейнера закрывается, если сундук сломали)
 export function setBe(k: string, v: BlockData | null) { if (v) bes.set(k, v); else bes.delete(k); beHooks.change(); for (const f of beListeners) f(k); }
-export function loadBes(o: Record<string, BlockData> | null | undefined) { bes.clear(); for (const [k, v] of Object.entries(o || {})) if (v && (isPot(v) ? v.count > 0 : !!(v as Container).Items?.length)) bes.set(k, v); }
+export function loadBes(o: Record<string, BlockData> | null | undefined) { bes.clear(); for (const [k, v] of Object.entries(o || {})) if (v && (isPot(v) ? v.count > 0 : !!(v as Container).Items?.length || !!(v as { disabled_slots?: number[] }).disabled_slots?.length)) bes.set(k, v); }
 export const dumpBes = () => Object.fromEntries(bes);
 /** клетке с таким блоком данные нужны (иначе — стираются) */
 export const keepsData = (state: string | null | undefined) => !!state && /^minecraft:(decorated_pot|chest|trapped_chest|barrel|hopper|dispenser|dropper|crafter|furnace|blast_furnace|smoker|brewing_stand|([a-z_]+_)?shulker_box)\b/.test(state);

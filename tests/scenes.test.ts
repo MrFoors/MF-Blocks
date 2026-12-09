@@ -34,7 +34,7 @@ type Scene = { ticks: number, area: number[], setup?: (number | string)[][], act
 type Rec = { start: [number, number, number, string][], ticks: [number, number, number, string][][], ticking: boolean,
   startItems?: [number, number, number, string][], items?: [number, number, number, string][][] };
 /** SNBT команды data (как в сценах: {Items:[{Slot:0b,id:"minecraft:stone",count:64}]}) → объект */
-const snbt = (s: string) => JSON.parse(s.replace(/"(?:[^"\\]|\\.)*"|(-?\d+(?:\.\d+)?)[bBsSlLfFdD]\b|([A-Za-z_][\w.]*)(?=\s*:)/g, (m, num, key) => num ?? (key ? `"${key}"` : m)));
+const snbt = (s: string) => JSON.parse(s.replace(/\[[IBL];/g, '[').replace(/"(?:[^"\\]|\\.)*"|(-?\d+(?:\.\d+)?)[bBsSlLfFdD]\b|([A-Za-z_][\w.]*)(?=\s*:)/g, (m, num, key) => num ?? (key ? `"${key}"` : m)));
 
 /** paste — постройка ставится вставкой (как Litematica, без обновлений), а не загрузкой мира: машина из схемы должна вести себя так же */
 function runCore(sc: Scene, paste = false) {

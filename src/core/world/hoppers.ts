@@ -11,14 +11,15 @@
 import { parse } from './blocks.ts';
 import { chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 import { BOTTOM_TAKE, COOK, FUEL, REMAINDER } from './gen/items.ts';
+import { craft, type Slot } from './crafting.ts';
 
 /** как ведёт себя контейнер при записи (setItem): сундук и прочие — setChanged; воронка — нет; печь — своё (сырьё сменилось — заново) */
-type Kind = 'base' | 'hopper' | 'furnace';
+type Kind = 'base' | 'hopper' | 'furnace' | 'crafter';
 type Part = { x: number, y: number, z: number, k: string, size: number, kind: Kind, block: string };
 type Cont = { parts: Part[], size: number, shulker: boolean, furnace: boolean };
 type Item = { id: string, count: number, components?: unknown };
 type Furnace = { lit: number, litTotal: number, cook: number, cookTotal: number, speed: number };
-type Entry = { cool: number, ticked: number, f?: Furnace };
+type Entry = { cool: number, ticked: number, f?: Furnace, craft?: number };
 const D: Record<string, [number, number, number]> = { down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] };
 const OPP: Record<string, string> = { down: 'up', up: 'down', north: 'south', south: 'north', west: 'east', east: 'west' };
 const K = (x: number, y: number, z: number) => `${x},${y},${z}`;
@@ -26,7 +27,7 @@ const base = (id: string) => id.replace(/^minecraft:/, '');
 const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null); // ItemStack.isSameItemSameComponents
 const isShulker = (id: string) => /(^|:|_)shulker_box$/.test(id);
 const FURNACES = /^(furnace|blast_furnace|smoker)$/;
-const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker)\b/;
+const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter)\b/;
 const BOTTOM = new Set(BOTTOM_TAKE);
 
 export type HopperEnv = {
@@ -40,6 +41,8 @@ export type HopperEnv = {
   random: () => number,
   /** поставить блок с оповещением соседей (Level.setBlock, флаг 3/11): вода из ведра раздатчика, печь зажглась */
   place: (x: number, y: number, z: number, s: string | null) => void,
+  /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
+  quiet: (x: number, y: number, z: number, s: string) => void,
   /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */
   bonemeal: (x: number, y: number, z: number) => boolean,
 };
@@ -57,14 +60,14 @@ export class Hoppers {
   /** есть работа: воронка перезаряжается, печь горит или остывает, что-то сдвинулось в прошлом тике или мир поменялся */
   get busy() {
     if (!this.list.size) return false; if (this.poked || this.active) return true;
-    for (const h of this.list.values()) if (h.cool > 0 || h.f && (h.f.lit > 0 || h.f.cook > 0)) return true; return false;
+    for (const h of this.list.values()) if (h.cool > 0 || h.f && (h.f.lit > 0 || h.f.cook > 0) || h.craft! > 0) return true; return false;
   }
   clear() { this.list.clear(); this.poked = true; this.active = false; }
-  private entry(s: string): Entry { return FURNACES.test(base(parse(s).name)) ? { cool: -1, ticked: 0, f: { lit: 0, litTotal: 0, cook: 0, cookTotal: 0, speed: 1 } } : { cool: -1, ticked: 0 }; }
+  private entry(s: string): Entry { const n = base(parse(s).name); return FURNACES.test(n) ? { cool: -1, ticked: 0, f: { lit: 0, litTotal: 0, cook: 0, cookTotal: 0, speed: 1 } } : n === 'crafter' ? { cool: -1, ticked: 0, craft: 0 } : { cool: -1, ticked: 0 }; }
   /** в клетке поставили или убрали воронку или печь (смена свойств — та же блок-сущность, место в очереди сохраняется) */
   sync(k: string, s: string | null | undefined) {
     const was = this.list.get(k), is = !!s && TICKING.test(s);
-    if (is && (!was || !!was.f !== FURNACES.test(base(parse(s!).name)))) { this.list.delete(k); this.list.set(k, this.entry(s!)); } else if (!is) this.list.delete(k);
+    if (is && (!was || !!was.f !== FURNACES.test(base(parse(s!).name)) || (was.craft !== undefined) !== (base(parse(s!).name) === 'crafter'))) { this.list.delete(k); this.list.set(k, this.entry(s!)); } else if (!is) this.list.delete(k);
     this.poked = true;
   }
   /** загрузка мира: в игре порядок — как блок-сущности чанка; у нас — снизу вверх, с севера на юг, с запада на восток */
@@ -80,6 +83,8 @@ export class Hoppers {
       if (this.list.get(k) !== h) continue; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z);
       if (!s || !TICKING.test(s)) continue;
       if (h.f) { if (this.furnaceTick(x, y, z, k, s, h.f)) this.active = true; continue; }
+      if (h.craft !== undefined) { // CrafterBlockEntity.serverTick: «крафтит» гаснет через 6 тиков (setBlockAndUpdate)
+        const n = h.craft - 1; if (n >= 0) { h.craft = n; if (n === 0) this.env.place(x, y, z, s.replace(/crafting=(true|false)/, 'crafting=false')); } continue; }
       h.cool--; h.ticked = t;
       if (h.cool <= 0) { h.cool = 0; if (this.tryMove(x, y, z, k, s, h)) this.active = true; }
     }
@@ -167,6 +172,27 @@ export class Hoppers {
     if (slot === 0 && !sameIt) { const h = this.list.get(p.k)?.f; if (h) { const r = it ? this.recipe(p.block, it.id) : undefined; h.cookTotal = r ? this.totalTime(h, r) : 200; h.cook = 0; } this.notify(p); }
   }
 
+  // ─── крафтер (CrafterBlock.dispenseFrom) ──────────────────────────────
+  /** тик сработавшего крафтера (через 4 после сигнала): рецепт по сетке, результат и остатки — в контейнер перед ним (нет — выпадают, Э7),
+   *  из каждого занятого слота — минус один; «крафтит» на 6 тиков (флаг 2: соседи не узнают, но форма — наблюдатель видит) */
+  crafterFire(x: number, y: number, z: number, s: string) {
+    const k = K(x, y, z), me: Part = { x, y, z, k, size: 9, kind: 'crafter', block: 'crafter' }, self: Cont = { parts: [me], size: 9, shulker: false, furnace: false };
+    const grid: Slot[] = Array.from({ length: 9 }, (_, i) => this.item(self, i)), r = craft(grid); if (!r) return; // нет рецепта — щелчок
+    const h = this.list.get(k); if (h) h.craft = 6;
+    this.env.quiet(x, y, z, s.replace(/crafting=(true|false)/, 'crafting=true'));
+    const front = (parse(s).props.orientation || 'north_up').split('_')[0], [a, b, c] = D[front] || D.north;
+    const out = (it: Item) => { // CrafterBlock.dispenseItem
+      const into = this.containerAt(x + a, y + b, z + c), face = OPP[front]; let rest: Item | null = { ...it };
+      if (into && (into.parts[0].kind === 'crafter' || it.count > Math.min(99, maxStack(it.id)))) { while (rest && this.addStack(self, into, { ...rest, count: 1 }, face) === null) rest = rest.count > 1 ? { ...rest, count: rest.count - 1 } : null; }
+      else if (into) { while (rest) { const was = rest.count; rest = this.addStack(self, into, rest, face); if (rest && rest.count === was) break; } }
+      // осталось — выпадает на землю (Э7)
+    };
+    out(r.result); for (const it of r.rest) if (it) out(it);
+    for (let i = 0; i < 9; i++) { const it = this.item(self, i); if (it) this.write(me, i, { ...it, count: it.count - 1 }); }
+    this.notify(me);
+  }
+  private disabled(p: Part): number[] { return ((this.env.data(p.k) as { disabled_slots?: number[] } | undefined)?.disabled_slots) || []; }
+
   // ─── раздатчик и выбрасыватель (DispenserBlock, DropperBlock) ──────────
   /** DispenserBlockEntity.getRandomSlot: случайный непустой слот (каждый следующий непустой — с шансом 1/n) */
   private randomSlot(c: Cont) { let slot = -1, odds = 1; for (let i = 0; i < c.size; i++) if (this.item(c, i) && Math.floor(this.env.random() * odds++) === 0) slot = i; return slot; }
@@ -215,8 +241,8 @@ export class Hoppers {
   /** HopperBlockEntity.getContainerAt: блок-сущность-контейнер; двойной сундук — оба (правая половина первой), «заблокирован» — не важно */
   containerAt(x: number, y: number, z: number): Cont | null {
     const s = this.env.get(x, y, z); if (!s) return null; const n = base(parse(s).name);
-    if (!/^(chest|trapped_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker)$|(^|_)shulker_box$/.test(n)) return null; // стойка, компостер — позже
-    const kind: Kind = n === 'hopper' ? 'hopper' : FURNACES.test(n) ? 'furnace' : 'base';
+    if (!/^(chest|trapped_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter)$|(^|_)shulker_box$/.test(n)) return null; // стойка, компостер — позже
+    const kind: Kind = n === 'hopper' ? 'hopper' : FURNACES.test(n) ? 'furnace' : n === 'crafter' ? 'crafter' : 'base';
     const one = (X: number, Y: number, Z: number, st: string): Part => ({ x: X, y: Y, z: Z, k: K(X, Y, Z), size: slotsOf(st), kind, block: n });
     const me = one(x, y, z, s);
     if (n === 'chest' || n === 'trapped_chest') {
@@ -235,6 +261,12 @@ export class Hoppers {
   /** canPlaceItem (+ canPlaceItemThroughFace): печь — в результат нельзя, в топливо — топливо или ведро (если там не ведро); шалкер в шалкер — нет */
   private canPlace(c: Cont, slot: number, it: Item) {
     if (c.shulker) return !isShulker(it.id);
+    if (c.parts[0].kind === 'crafter') { // CrafterBlockEntity.canPlaceItem: не в отключённый, не в полный; в занятый — только если дальше нет пустого или меньшей такой же стопки
+      const p = c.parts[0], dis = this.disabled(p); if (dis.includes(slot)) return false;
+      const cur = this.item(c, slot); if (!cur) return true; if (cur.count >= maxStack(cur.id)) return false;
+      for (let i = slot + 1; i < 9; i++) { if (dis.includes(i)) continue; const o = this.item(c, i); if (!o || o.count < cur.count && same(o, cur)) return false; }
+      return true;
+    }
     if (!c.furnace) return true;
     if (slot === 2) return false; if (slot !== 1) return true;
     const cur = this.item(c, 1); return !!FUEL[c.parts[0].block]?.[base(it.id)] || base(it.id) === 'bucket' && !(cur && base(cur.id) === 'bucket');
@@ -251,7 +283,11 @@ export class Hoppers {
     const { Items: _, ...rest } = d; this.env.setData(p.k, items.length || Object.keys(rest).length ? { ...rest, Items: items } : null);
   }
   /** Container.setItem: сундук и прочие — setChanged, воронка — нет, печь — своё */
-  private setItem(p: Part, slot: number, it: Item | null) { if (p.kind === 'furnace') return this.furnaceSet(p, slot, it); this.write(p, slot, it); if (p.kind === 'base') this.notify(p); }
+  private setItem(p: Part, slot: number, it: Item | null) {
+    if (p.kind === 'furnace') return this.furnaceSet(p, slot, it);
+    if (p.kind === 'crafter') { const dis = this.disabled(p); if (dis.includes(slot)) { const d = this.env.data(p.k) || {}; this.env.setData(p.k, { ...d, disabled_slots: dis.filter(i => i !== slot) } as Container); this.notify(p); } } // CrafterBlockEntity.setItem: отключённый — включить
+    this.write(p, slot, it); if (p.kind !== 'hopper') this.notify(p);
+  }
   private notify(p: Part) { this.env.changed(p.x, p.y, p.z); }
   /** setChanged контейнера: у двойного сундука — обе половины */
   private setChanged(c: Cont) { for (const p of c.parts) this.notify(p); }
@@ -268,18 +304,21 @@ export class Hoppers {
     const [p, s] = this.at(c, slot); if (orig === 1) this.setItem(p, s, { ...st, count: 1 }); else this.write(p, s, { ...st, count: orig });
   }
   /** HopperBlockEntity.addItem + tryMoveInItem: в первый слот (этой стороны), куда влезает (пустой — положить, такой же — прибавить) */
-  private addItem(from: Cont, to: Cont, it: Item, face: string | null) {
+  private addItem(from: Cont, to: Cont, it: Item, face: string | null) { return this.addStack(from, to, it, face) === null; }
+  /** HopperBlockEntity.addItem со стопкой: по слотам, пока не кончится; пустой — вся стопка (лишнее сверх размера пропадает, как в игре),
+   *  такой же — сколько влезет. Остаток или null — всё легло */
+  private addStack(from: Cont, to: Cont, it: Item, face: string | null): Item | null {
+    let rest: Item | null = it;
     for (const slot of this.slots(to, face)) {
-      if (!this.canPlace(to, slot, it)) continue;
+      if (!rest) break; if (!this.canPlace(to, slot, rest)) continue;
       const [p, s] = this.at(to, slot), cur = this.item(to, slot), wasEmpty = this.isEmpty(to); let ok = false;
-      if (!cur) { this.setItem(p, s, it); ok = true; }
-      else if (same(cur, it) && cur.count < maxStack(cur.id)) { this.write(p, s, { ...cur, count: cur.count + 1 }); ok = true; }
+      if (!cur) { this.setItem(p, s, { ...rest, count: Math.min(rest.count, Math.min(99, maxStack(rest.id))) }); rest = null; ok = true; }
+      else if (same(cur, rest) && cur.count <= maxStack(cur.id)) { const n = Math.min(rest.count, maxStack(cur.id) - cur.count); if (n > 0) { this.write(p, s, { ...cur, count: cur.count + n }); rest = rest.count - n > 0 ? { ...rest, count: rest.count - n } : null; ok = true; } }
       if (!ok) continue;
       if (wasEmpty && p.kind === 'hopper') { const h = this.list.get(p.k), f = from.parts[0];
         if (h && h.cool <= 8) { const fh = f.kind === 'hopper' ? this.list.get(f.k) : undefined; h.cool = 8 - (fh && h.ticked >= fh.ticked ? 1 : 0); } }
       this.setChanged(to);
-      return true;
     }
-    return false;
+    return rest;
   }
 }

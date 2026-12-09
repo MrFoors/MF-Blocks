@@ -38,7 +38,10 @@ pick.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('
 // содержимое горшка → поля блок-сущности (ItemStack: id, count, компоненты варианта)
 // предметы контейнера → Items: [{ Slot (byte), id, count, components }] — как в игре
 const beNBT = (d?: BlockData) => { if (!d) return undefined;
-  if (!isPot(d)) return d.Items?.length ? { Items: [9, [10, d.Items.map(i => ({ Slot: [1, i.Slot], id: [8, i.id], count: [3, i.count], ...(i.components ? { components: tag(i.components) } : {}) }))]] } : undefined;
+  if (!isPot(d)) { const dis = (d as { disabled_slots?: number[] }).disabled_slots, o: any = {};
+    if (d.Items?.length) o.Items = [9, [10, d.Items.map(i => ({ Slot: [1, i.Slot], id: [8, i.id], count: [3, i.count], ...(i.components ? { components: tag(i.components) } : {}) }))]];
+    if (dis?.length) o.disabled_slots = [11, dis]; // крафтер: отключённые слоты
+    return Object.keys(o).length ? o : undefined; }
   const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };
 async function exportSel(f: Fmt) {
   const [mn, mx] = selRange(), keys = selKeys(); if (!keys.length) return toast(t('expEmpty'));

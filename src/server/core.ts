@@ -63,9 +63,9 @@ export class Core {
     this.hop = new Hoppers({ get: (x, y, z) => w.at(x, y, z), data: k => this.bes.get(k) as Container | undefined, time: () => this.level.time,
       setData: (k, v) => { if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
       changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
-      random: env.random || Math.random, place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s),
+      random: env.random || Math.random, place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
       bonemeal: (x, y, z) => { const m = this.grow.bonemeal(x, y, z); if (!m) return false; for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; } });
-    this.red.onDispense = (x, y, z, s) => this.hop.dispense(x, y, z, s);
+    this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);
@@ -113,7 +113,7 @@ export class Core {
   stop() { clearInterval(this.clock); this.clock = 0; }
 
   // ─── МИР ───────────────────────────────────────────────────────────────
-  private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || s && /^minecraft:(hopper|furnace|blast_furnace|smoker)\b/.test(s)) this.hop.sync(k, s); }
+  private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || s && /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter)\b/.test(s)) this.hop.sync(k, s); }
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
     else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.wake(); } // холодный биом — пойдут лёд и снег
@@ -166,7 +166,7 @@ export class Core {
     const gid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st && growTicks(st)) gid.add(i); });
     if (gid.size) { const keys: string[] = []; for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (gid.has(l[i])) keys.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6))); this.grow.touch(keys); }
     // воронки и печи — в очередь тиков блок-сущностей
-    const hid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st && /^minecraft:(hopper|furnace|blast_furnace|smoker)\b/.test(st)) hid.add(i); });
+    const hid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st && /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter)\b/.test(st)) hid.add(i); });
     const hk: [string, string][] = []; if (hid.size) for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (hid.has(l[i])) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), this.world.pal[l[i]]!]);
     this.hop.load(hk);
     this.wake();
