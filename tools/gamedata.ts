@@ -159,11 +159,17 @@ export const POST_OVERRIDE = set(\`${words(t.postOverride)}\`);
 
 /** gen/items.ts: размер стопки предметов, у кого не 64 (data/game/<версия>/items.json — MF-GameDump, ItemsDump) */
 export function renderItems(root: string) {
-  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { items: number, stack: Record<string, number> };
+  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, remainder: unknown, bottomTake: unknown };
   const keys = Object.keys(d.stack).sort();
   return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump) — не править руками.
 // Сколько предметов в стопке (max_stack_size по умолчанию), у кого не 64; всего предметов в игре: ${d.items}
 export const STACK: Record<string, number> = {${keys.map(k => `${k}:${d.stack[k]}`).join(',')}};
+// печи (Э6, шаг 5): рецепт — предмет → [результат, сколько, тиков], топливо — предмет → [тиков горит, ускорение]; у каждой печи свои
+export const COOK: Record<string, Record<string, [string, number, number]>> = ${JSON.stringify(d.cook)};
+export const FUEL: Record<string, Record<string, [number, number]>> = ${JSON.stringify(d.fuel)};
+// что остаётся от предмета (ведро лавы → ведро), что воронка забирает снизу из слота топлива
+export const REMAINDER: Record<string, string> = ${JSON.stringify(d.remainder)};
+export const BOTTOM_TAKE: string[] = ${JSON.stringify(d.bottomTake)};
 `;
 }
 

@@ -15,15 +15,18 @@ import { ui } from '../../editor/tools.ts';
 import { beEdit, world } from '../../editor/edit.ts';
 import { bes, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
+import { COOK, FUEL } from '../../core/world/gen/items.ts';
 
 export const cont = $('cont'), cbox = $('contBox');
-type Kind = { tex: string, w: number, h: number, slots: [number, number][], inv: number, rows?: number };
+type Kind = { tex: string, w: number, h: number, slots: [number, number][], inv: number, rows?: number, furnace?: string };
 type Item = { id: string, count: number, components?: unknown };
 // где слоты в окне игры: сундук и бочка — 9×N от (8,18), инвентарь ниже на 13 (ChestMenu: (rows-4)*18 + 103);
 // воронка — 5 в ряд от (44,20), инвентарь на 51; раздатчик — 3×3 от (62,17), инвентарь на 84; шалкер — как сундук на 3 ряда
 const grid = (x: number, y: number, cols: number, n: number) => Array.from({ length: n }, (_, i) => [x + i % cols * 18, y + Math.floor(i / cols) * 18] as [number, number]);
 function kindOf(name: string, size: number): Kind | null {
   if (name === 'hopper') return { tex: 'container/hopper', w: 176, h: 133, slots: grid(44, 20, 5, 5), inv: 51 };
+  // печи (FurnaceMenu): сырьё (56,17), топливо (56,53), результат (116,35)
+  if (/^(furnace|blast_furnace|smoker)$/.test(name)) return { tex: 'container/' + name, w: 176, h: 166, slots: [[56, 17], [56, 53], [116, 35]], inv: 84, furnace: name };
   if (name === 'dispenser' || name === 'dropper') return { tex: 'container/dispenser', w: 176, h: 166, slots: grid(62, 17, 3, 9), inv: 84 };
   if (/shulker_box$/.test(name)) return { tex: 'container/shulker_box', w: 176, h: 166, slots: grid(8, 18, 9, 27), inv: 84 };
   if (/^(chest|trapped_chest|barrel)$/.test(name)) { const rows = size / 9; return { tex: 'container/generic_54', w: 176, h: 114 + rows * 18, slots: grid(8, 18, 9, size), inv: rows * 18 + 31, rows }; }
@@ -42,7 +45,7 @@ function partsOf(k: string): Part[] {
     if (os) { const a = mc.parse(s).props, b = mc.parse(os); if (b.name === n && b.props.type !== 'single' && b.props.type !== a.type && b.props.facing === a.facing) { const o = { k: ok, size: 27 }; return a.type === 'right' ? [me, o] : [o, me]; } } } }
   return [me];
 }
-const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper' } as Record<string, string>)[n]] || mc.nameOf(n);
+const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper', furnace: 'furnace', blast_furnace: 'blast_furnace', smoker: 'smoker' } as Record<string, string>)[n]] || mc.nameOf(n);
 
 export function openContainer(k: string) {
   const s = world.get(k); if (!s) return false;
@@ -71,10 +74,14 @@ const nameOf = (it: Item) => mc.fromComp(it.id.replace(/^minecraft:/, ''), it.co
 const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null);
 const max = (it: Item) => Math.min(99, maxStack(it.id));
 
+/** печь (FurnaceMenu): в результат не положить; в топливо — только топливо или пустое ведро */
+const fuelOf = (it: Item) => !!FUEL[open!.kind.furnace!]?.[it.id.replace(/^minecraft:/, '')];
+function mayPlace(slot: number, it: Item) { const f = open!.kind.furnace; if (!f) return true; if (slot === 2) return false; return slot !== 1 || fuelOf(it) || it.id === 'minecraft:bucket'; }
 /** тап по слоту контейнера (левая кнопка в игре) */
 function click(slot: number) {
   const cur = get(slot);
   if (!carried) { if (cur) { carried = { ...cur }; set(slot, null); } return; }
+  if (!mayPlace(slot, carried)) { if (cur && same(cur, carried) && carried.count + cur.count <= max(cur)) { carried = { ...carried, count: carried.count + cur.count }; set(slot, null); } return; } // из результата — к взятому
   if (!cur) { set(slot, carried); carried = null; return; }
   if (same(cur, carried)) { const n = Math.min(max(cur) - cur.count, carried.count); if (n > 0) { set(slot, { ...cur, count: cur.count + n }); carried = carried.count - n > 0 ? { ...carried, count: carried.count - n } : null; } return; }
   set(slot, carried); carried = { ...cur };
@@ -83,12 +90,15 @@ function click(slot: number) {
 function click2(slot: number) {
   const cur = get(slot);
   if (!carried) { if (cur) { const h = Math.ceil(cur.count / 2); carried = { ...cur, count: h }; set(slot, cur.count - h ? { ...cur, count: cur.count - h } : null); } return; }
+  if (!mayPlace(slot, carried)) return;
   if (!cur) set(slot, { ...carried, count: 1 }); else if (same(cur, carried) && cur.count < max(cur)) set(slot, { ...cur, count: cur.count + 1 }); else return;
   carried = carried.count > 1 ? { ...carried, count: carried.count - 1 } : null;
 }
 /** долгое нажатие по предмету снизу (Shift+клик): полная стопка — в первый слот, куда влезает */
 function quick(n: string) {
-  const it = fromName(n), size = open!.parts.reduce((a, p) => a + p.size, 0);
+  const it = fromName(n), size = open!.parts.reduce((a, p) => a + p.size, 0), f = open!.kind.furnace;
+  if (f) { const s = !COOK[f]?.[mc.baseOf(n)] && (fuelOf(it) || it.id === 'minecraft:bucket') ? 1 : 0, c = get(s); // печь, как Shift+клик: что плавится — в сырьё, топливо — в топливо
+    if (!c) return set(s, it); if (same(c, it) && c.count < max(c)) return set(s, { ...c, count: max(c) }); return; }
   for (let s = 0; s < size; s++) { const c = get(s); if (c && same(c, it) && c.count < max(c)) return set(s, { ...c, count: max(c) }); }
   for (let s = 0; s < size; s++) if (!get(s)) return set(s, it);
 }
@@ -122,11 +132,13 @@ function build() {
     Array.from({ length: 27 }, (_, i) => slotHtml(`data-p="${i}"`, 8 + i % 9 * 18, y + Math.floor(i / 9) * 18)).join('') +
     Array.from({ length: 9 }, (_, i) => slotHtml(`data-h="${i}"`, 8 + i * 18, y + 58)).join('');
   (cbox.querySelector('.ct') as HTMLElement).textContent = open!.title;
+  if (kd.furnace) cbox.insertAdjacentHTML('beforeend', `<img id="cfire" class="px" style="left:56px;top:36px;width:14px;height:14px" src="${G('sprites/container/furnace/lit_progress')}" alt="">`); // горит — огонёк (как идёт готовка — позже)
   const q = $<HTMLInputElement>('cq'); q.placeholder = mc.NAMES['itemGroup.search'] || 'Search'; q.oninput = () => { pos = 0; filter(); fill(); }; q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
   filter(); layout(); fill();
 }
 function fill() {
   if (!open) return;
+  const fire = $('cfire'); if (fire) fire.hidden = !/lit=true/.test(world.get(open.k) || '');
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-c]')) { const it = get(+el.dataset.c!); setIcon(el.firstChild, it ? nameOf(it) : ''); (el.lastChild as HTMLElement).innerHTML = it ? countHtml(it.count) : ''; }
   const base = Math.floor(pos);
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-p]')) setIcon(el.firstChild, list[base * 9 + +el.dataset.p!] || '');
@@ -179,5 +191,5 @@ addEventListener('keydown', e => { if (!isOpen() || (e.target as HTMLElement)?.i
 addEventListener('resize', () => { if (open) { layout(); drag(); } });
 // содержимое поменялось (воронка забрала, отмена) — окно показывает как есть; контейнер сломали — окно закрывается
 beListeners.add(k => { if (open && open.parts.some(p => p.k === k)) fill(); });
-cellListeners.add(() => containerCheck());
+cellListeners.add(() => { containerCheck(); fill(); });
 export function containerCheck() { if (open && !hasWindow(open.k)) closeContainer(); else if (open) { const p = partsOf(open.k); if (p.length !== open.parts.length) closeContainer(); } }
