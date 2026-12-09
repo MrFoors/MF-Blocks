@@ -82,7 +82,7 @@ export class Redstone {
     if (n === 'tripwire_hook') return p.powered === 'true' ? 15 : 0;
     if (n === 'observer') return p.powered === 'true' && p.facing === dir ? 15 : 0; // ObserverBlock: выход — сзади
     if (n === 'repeater') return p.powered === 'true' && p.facing === dir ? 15 : 0;
-    if (n === 'comparator') return p.powered === 'true' && p.facing === dir ? this.out.get(k) ?? 0 : 0;
+    if (n === 'comparator') return p.powered === 'true' && p.facing === dir ? this.outOf(k) : 0;
     return 0;
   }
   // state.getDirectSignal: сильный сигнал — заряжает блок, на который смотрит
@@ -158,6 +158,8 @@ export class Redstone {
   /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
   /** Level.setBlock флагом 2 (крафтер «крафтит»): соседи не узнают, формы — да */
   setQuietAt(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) !== s) this.setQuiet(K(x, y, z), s); }
+  /** выход компаратора (ComparatorBlockEntity.output): посчитанный ядром или из данных блока (OutputSignal — постройка из схемы) */
+  private outOf(k: string) { const v = this.out.get(k); if (v !== undefined) return v; const [x, y, z] = P(k), d = this.data(x, y, z) as { OutputSignal?: number } | undefined; return d?.OutputSignal ?? 0; }
   private setQuiet(k: string, s: string | null) { const [x, y, z] = P(k); this.put(x, y, z, s); this.changed.add(k); this.shape(k); }
   /** level.neighborChanged(pos): одна клетка узнаёт о смене */
   private queueAt(k: string) { this.addAndRun({ one: k }); }
@@ -400,7 +402,7 @@ export class Redstone {
       else { this.setQuiet(k, null); this.updateAt(k); }
       return;
     }
-    if (n === 'comparator') { if (!this.sched.has(k) && !this.thisTick.has(k) && (this.cmpOut(x, y, z, i) !== (this.out.get(k) ?? 0) || (p.powered === 'true') !== this.shouldOn(x, y, z, i))) this.schedule(k, 2, this.prioritize(x, y, z, i) ? -1 : 0); }
+    if (n === 'comparator') { if (!this.sched.has(k) && !this.thisTick.has(k) && (this.cmpOut(x, y, z, i) !== this.outOf(k) || (p.powered === 'true') !== this.shouldOn(x, y, z, i))) this.schedule(k, 2, this.prioritize(x, y, z, i) ? -1 : 0); }
   }
   private torchIn(x: number, y: number, z: number, i: Info) { // факел гаснет, если заряжен блок, к которому он приделан
     if (i.n === 'redstone_torch') return this.hasSignal(x, y - 1, z, 'down');
@@ -430,7 +432,7 @@ export class Redstone {
       if (on && !should) this.setState(x, y, z, i, { powered: 'false' });
       else if (!on) { this.setState(x, y, z, i, { powered: 'true' }); if (!should) this.schedule(k, (+p.delay || 1) * 2, -2); } // короткий импульс растягивается до задержки
     } else if (n === 'comparator') { // refreshOutputState
-      const o = this.cmpOut(x, y, z, i), old = this.out.get(k) ?? 0; this.out.set(k, o);
+      const o = this.cmpOut(x, y, z, i), old = this.outOf(k); this.out.set(k, o);
       if (old !== o || p.mode === 'compare') {
         const should = this.shouldOn(x, y, z, i), on = p.powered === 'true';
         if (on !== should) this.setState(x, y, z, i, { powered: String(should) }); else { this.changed.add(k); this.front(x, y, z, p.facing as Dir); }
