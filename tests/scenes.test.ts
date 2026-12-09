@@ -95,7 +95,7 @@ for (const name of names) {
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
-      if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, 3).join('; ')}${diff.length > 3 ? ` (+${diff.length - 3})` : ''}`); }
+      if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, +(process.env.MF_SCENES_DIFF || 3)).join('; ')}${diff.length > +(process.env.MF_SCENES_DIFF || 3) ? ` (+${diff.length - +(process.env.MF_SCENES_DIFF || 3)})` : ''}`); }
     }
     now[name] = bad;
     // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама

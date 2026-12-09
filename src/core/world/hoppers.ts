@@ -99,7 +99,14 @@ export class Hoppers {
     this.poked = true;
   }
   /** данные клетки поменялись снаружи (вставка, история): проигрыватель — играет ли песня (как loadAdditional) */
-  dataSet(k: string) { const h = this.list.get(k), s = h && h.j !== undefined ? this.env.get(...(k.split(',').map(Number) as [number, number, number])) : undefined; if (s) h!.j = this.entry(k, s).j; this.poked = true; }
+  dataSet(k: string) {
+    this.poked = true; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (!s) return; const q = parse(s), n = base(q.name), p = this.part(k, s);
+    if (n === 'jukebox') { const it = this.item1(p, 0), has = q.props.has_record === 'true', h = this.list.get(k);
+      if (!!it === has) { if (h) h.j = this.entry(k, s).j; return; } // вставка постройки: как сохранено
+      this.jukeSet(p, it); return; } // окно: положили или забрали пластинку — как рукой (setTheItem)
+    if (n === 'lectern') { const has = !!(this.env.data(k) as { Book?: unknown } | undefined)?.Book; if (has !== (q.props.has_book === 'true')) this.env.place(x, y, z, s.replace(/has_book=(true|false)/, 'has_book=' + has)); return; } // книгу положили или забрали
+    if (n === 'chiseled_bookshelf') { let ns = s; for (let i = 0; i < 6; i++) ns = ns.replace(new RegExp(`slot_${i}_occupied=(true|false)`), `slot_${i}_occupied=${!!this.item1(p, i)}`); if (ns !== s) this.env.place(x, y, z, ns); }
+  }
   /** загрузка мира: в игре порядок — как блок-сущности чанка; у нас — снизу вверх, с севера на юг, с запада на восток */
   load(cells: [string, string][]) {
     this.list.clear(); const p = cells.map(([k, s]) => [...k.split(',').map(Number), s] as [number, number, number, string]);

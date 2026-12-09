@@ -626,6 +626,7 @@ export class Redstone {
     const pd = D[r.dir], keyOf = (c: number[]) => K(c[0], c[1], c[2]);
     const del = new Map<string, string>(); const states = r.push.map(c => this.get(c[0], c[1], c[2])!);
     r.push.forEach((c, i) => del.set(keyOf(c), states[i]));
+    const gone = r.destroy.map(c => this.get(c[0], c[1], c[2]));
     for (let i = r.destroy.length - 1; i >= 0; i--) { const c = r.destroy[i]; this.put(c[0], c[1], c[2], null); this.changed.add(keyOf(c)); } // ломается (флаг 18 — без обновлений)
     // сдвигаемые блоки — moving_piston обычного типа, рука — по поршню (PistonBaseBlock.moveBlocks)
     const view = str('moving_piston', { facing: f, type: stickyHead ? 'sticky' : 'normal' }), viewMoved = str('moving_piston', { facing: f, type: 'normal' });
@@ -641,7 +642,8 @@ export class Redstone {
     }
     for (const k of del.keys()) { const [x, y, z] = P(k), ok = this.get(x, y, z); this.put(x, y, z, null); this.changed.add(k); this.removedByPiston(k, ok); }
     for (const k of del.keys()) this.shape(k);
-    for (let i = r.destroy.length - 1; i >= 0; i--) this.updateAt(keyOf(r.destroy[i]));
+    // сломанное: affectNeighborsAfterRemoval (кнопка, рычаг, провод, факел… — как при правке снаружи), потом соседи клетки
+    for (let i = r.destroy.length - 1; i >= 0; i--) { const c = r.destroy[i]; this.emit(c[0], c[1], c[2], gone[i], false); this.updateAt(keyOf(c)); }
     for (let i = r.push.length - 1; i >= 0; i--) this.updateAt(keyOf(r.push[i]));
     if (extending) this.updateAt(arm);
     return true;
