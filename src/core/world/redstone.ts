@@ -122,11 +122,18 @@ export class Redstone {
   private input(x: number, y: number, z: number, i: Info) { const f = i.p.facing as Dir, [a, b, c] = D[f], v = this.signal(x + a, y + b, z + c, f); return v >= 15 ? v : Math.max(v, this.wirePow(this.get(x + a, y + b, z + c))); }
   private alternate(x: number, y: number, z: number, i: Info) { const f = i.p.facing, cw = CW[f], ccw = CCW[f], diodes = i.n === 'repeater'; return Math.max(this.control(x + D[cw][0], y, z + D[cw][2], cw, diodes), this.control(x + D[ccw][0], y, z + D[ccw][2], ccw, diodes)); }
   private locked(x: number, y: number, z: number, i: Info) { return i.n === 'repeater' && this.alternate(x, y, z, i) > 0; }
+  /** ComparatorBlock.getInputSignal: блок сзади со «счётом» (лампа, торт, компостер…) — его число; проводящий блок — число блока за ним */
+  private cmpIn(x: number, y: number, z: number, i: Info) {
+    let r = this.input(x, y, z, i); const f = i.p.facing as Dir, [a, b, c] = D[f], an = analogOf(this.get(x + a, y + b, z + c));
+    if (an !== null) return an;
+    if (r < 15 && this.conductor(this.get(x + a, y + b, z + c))) { const v = analogOf(this.get(x + 2 * a, y + 2 * b, z + 2 * c)); if (v !== null) r = v; }
+    return r;
+  }
   private shouldOn(x: number, y: number, z: number, i: Info) {
-    const inp = this.input(x, y, z, i); if (i.n === 'repeater') return inp > 0;
+    const inp = i.n === 'comparator' ? this.cmpIn(x, y, z, i) : this.input(x, y, z, i); if (i.n === 'repeater') return inp > 0;
     if (!inp) return false; const side = this.alternate(x, y, z, i); return inp > side || inp === side && i.p.mode === 'compare';
   }
-  private cmpOut(x: number, y: number, z: number, i: Info) { const inp = this.input(x, y, z, i); if (!inp) return 0; const side = this.alternate(x, y, z, i); return side > inp ? 0 : i.p.mode === 'subtract' ? inp - side : inp; }
+  private cmpOut(x: number, y: number, z: number, i: Info) { const inp = this.cmpIn(x, y, z, i); if (!inp) return 0; const side = this.alternate(x, y, z, i); return side > inp ? 0 : i.p.mode === 'subtract' ? inp - side : inp; }
   private prioritize(x: number, y: number, z: number, i: Info) { const o = OPP[i.p.facing as Dir], s = this.of(this.at(x, y, z, o)); return this.isDiode(s) && s!.p.facing !== o; }
 
   // ─── мир
@@ -609,6 +616,22 @@ export class Redstone {
 // источники сигнала (isSignalSource): к ним провод тянется с любой стороны; повторитель — только вдоль своей оси, наблюдатель — только сзади
 const SOURCE = /^(redstone_wire|redstone_torch|redstone_wall_torch|lever|[a-z_]+_button|[a-z_]+_pressure_plate|redstone_block|comparator|repeater|observer|target|daylight_detector|tripwire_hook|trapped_chest|detector_rail|lightning_rod|(waxed_)?((exposed|weathered|oxidized)_)?lightning_rod|lectern|sculk_sensor|calibrated_sculk_sensor)$/;
 /** провод тянется к блоку s (направление — от провода к нему; null — сверху или снизу: тогда только к проводу) */
+/** getAnalogOutputSignal блоков, где число — в состоянии; контейнеры (сундук, воронка, бочка…) и блоки со «счётом» в блок-сущности
+ *  у нас пока без предметов — 0, как пустые (предметы — Э6); null — блок числа не даёт (hasAnalogOutputSignal = false) */
+function analogOf(s: string | undefined): number | null {
+  if (!s) return null; const { name: n, props: p } = parse(s);
+  if (/(^|_)copper_bulb$/.test(n)) return p.lit === 'true' ? 15 : 0;
+  if (n === 'cake') return (7 - (+p.bites || 0)) * 2;
+  if (/candle_cake$/.test(n)) return 14;
+  if (n === 'composter' || n === 'water_cauldron' || n === 'powder_snow_cauldron') return +p.level || 0;
+  if (n === 'lava_cauldron') return 3;
+  if (n === 'respawn_anchor') return Math.floor((+p.charges || 0) / 4 * 15);
+  if (n === 'end_portal_frame') return p.eye === 'true' ? 15 : 0;
+  if (n === 'beehive' || n === 'bee_nest') return +p.honey_level || 0;
+  if (/copper_golem_statue$/.test(n)) return ['standing', 'sitting', 'running', 'star'].indexOf(p.copper_golem_pose) + 1 || 1;
+  if (/^(chest|trapped_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand|jukebox|lectern|chiseled_bookshelf|decorated_pot|crafter|command_block|chain_command_block|repeating_command_block|sculk_sensor|calibrated_sculk_sensor|creaking_heart|detector_rail|shelf)$|_shulker_box$|^shulker_box$|_shelf$/.test(n)) return 0;
+  return null;
+}
 function wireTo(s: string | undefined, dir: Dir | null) {
   if (!s) return false; const { name: n, props: p } = parse(s);
   if (n === 'redstone_wire') return true;
