@@ -156,6 +156,8 @@ export class Redstone {
     this.shape(k);
   }
   /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
+  /** Level.setBlock флагом 2 (крафтер «крафтит»): соседи не узнают, формы — да */
+  setQuietAt(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) !== s) this.setQuiet(K(x, y, z), s); }
   private setQuiet(k: string, s: string | null) { const [x, y, z] = P(k); this.put(x, y, z, s); this.changed.add(k); this.shape(k); }
   /** level.neighborChanged(pos): одна клетка узнаёт о смене */
   private queueAt(k: string) { this.addAndRun({ one: k }); }
@@ -288,7 +290,10 @@ export class Redstone {
   }
   /** getAnalogOutputSignal: число из состояния (analogOf) или заполненность контейнера (getRedstoneSignalFromContainer); null — блок числа не даёт */
   private analog(x: number, y: number, z: number): number | null {
-    const st = this.get(x, y, z), v = analogOf(st); if (v === null || !st || !FILLS.test(this.of(st)!.n)) return v;
+    const st = this.get(x, y, z), v = analogOf(st);
+    if (st && this.of(st)!.n === 'crafter') { const d = this.data(x, y, z) as { Items?: { Slot: number, count: number }[], disabled_slots?: number[] } | undefined; let c = 0; // CrafterBlockEntity.getRedstoneSignal: занятые и отключённые слоты
+      for (let i = 0; i < 9; i++) if (d?.Items?.some(t => t.Slot === i && t.count > 0) || d?.disabled_slots?.includes(i)) c++; return c; }
+    if (v === null || !st || !FILLS.test(this.of(st)!.n)) return v;
     const i = this.of(st)!, part = (X: number, Y: number, Z: number, s: string) => ({ size: slotsOf(s), items: (this.data(X, Y, Z) as Container | undefined)?.Items || [] });
     if (i.n !== 'chest' && i.n !== 'trapped_chest') return containerSignal([part(x, y, z, st)]);
     // ChestBlock.combine (getContainer, ignoreBeingBlocked = false): сверху проводящий блок — сундука «нет» (0); пара — обе половины, правая первой
@@ -338,7 +343,7 @@ export class Redstone {
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
     if (!s) return false; let v = this.reactC.get(s);
-    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|note_block|hopper|powered_rail|activator_rail)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n); this.reactC.set(s, v); }
+    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n); this.reactC.set(s, v); }
     return v;
   }
   private thisTick = new Set<string>();
@@ -347,6 +352,12 @@ export class Redstone {
     const [x, y, z] = P(k), s = this.get(x, y, z), i = this.of(s); if (!i) return; const n = i.n, p = i.p;
     if (n === 'redstone_wire') { const t = this.wireTarget(x, y, z); if (t !== (+p.power || 0) && this.get(x, y, z) === s) this.setState(x, y, z, i, { power: String(t) }); return; }
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') { if ((p.lit === 'true') === this.torchIn(x, y, z, i) && !this.thisTick.has(k)) this.schedule(k, 2); return; }
+    if (n === 'crafter') { // CrafterBlock.neighborChanged: сигнал рядом (без квази-связи) — «сработал», тик через 4; погас — и «крафтит» гаснет (флаг 2)
+      const should = this.hasNeighborSignal(x, y, z), on = p.triggered === 'true';
+      if (should && !on) { this.schedule(k, 4); this.setQuiet(k, str(i.n, { ...p, triggered: 'true' })); }
+      else if (!should && on) this.setQuiet(k, str(i.n, { ...p, triggered: 'false', crafting: 'false' }));
+      return;
+    }
     if (n === 'dispenser' || n === 'dropper') { // DispenserBlock.neighborChanged: сигнал рядом или (квази-связь) над ним — «сработал» (флаг 2: без
       // оповещения соседей, но форма меняется — наблюдатель видит; на этом держатся двери с наблюдателями), тик через 4 — выбросить предмет
       const should = this.hasNeighborSignal(x, y, z) || this.hasNeighborSignal(x, y + 1, z), on = p.triggered === 'true';
@@ -397,7 +408,7 @@ export class Redstone {
   }
   private tickAt(k: string) {
     const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p;
-    if (n === 'dispenser' || n === 'dropper') { this.onDispense?.(x, y, z, this.get(x, y, z)!); return; }
+    if (n === 'dispenser' || n === 'dropper' || n === 'crafter') { this.onDispense?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') {
       const sg = this.torchIn(x, y, z, i);
       while (this.toggles.length && this.time - this.toggles[0].t > 60) this.toggles.shift();

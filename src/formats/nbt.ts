@@ -144,7 +144,8 @@ export function beOf(raw: any): any | null {
   if (Array.isArray(raw.Items)) {
     const Items = raw.Items.map((i: any) => ({ Slot: Number(i?.Slot ?? 0) & 255, id: rid(i?.id), count: Number(i?.count ?? i?.Count ?? 1), ...(i?.components ? { components: plain(i.components) } : {}) }))
       .filter((i: any) => i.id && i.count > 0 && !/:air$/.test(i.id));
-    return Items.length ? { Items } : null;
+    const dis = Array.isArray(raw.disabled_slots) || ArrayBuffer.isView(raw.disabled_slots) ? Array.from(raw.disabled_slots as ArrayLike<number>).map(Number) : [];
+    return Items.length || dis.length ? { ...(Items.length ? { Items } : {}), ...(dis.length ? { disabled_slots: dis } : {}) } : null;
   }
   const it = raw.item; if (it && rid(it.id) && !/:air$/.test(it.id)) return { pot: { id: rid(it.id), count: Number(it.count ?? it.Count ?? 1), ...(it.components ? { components: plain(it.components) } : {}) } };
   return null;
