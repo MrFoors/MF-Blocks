@@ -25,7 +25,7 @@ jobs:
       - name: Выгрузка
         run: |
           V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V"; mkdir -p "$D"
-          MF_GAMEDUMP_STATES="$D/states.json" MF_GAMEDUMP_UPDATES="$D/updates.json" MF_GAMEDUMP_TICKS="$D/ticks.json" MF_GAMEDUMP_SCENES="$GITHUB_WORKSPACE/tests/scenes" MF_GAMEDUMP_SCENES_OUT="$D/scenes" timeout 1200 gradle runServer --no-daemon --args="nogui" || true
+          MF_GAMEDUMP_STATES="$D/states.json" MF_GAMEDUMP_UPDATES="$D/updates.json" MF_GAMEDUMP_TICKS="$D/ticks.json" MF_GAMEDUMP_ITEMS="$D/items.json" MF_GAMEDUMP_SCENES="$GITHUB_WORKSPACE/tests/scenes" MF_GAMEDUMP_SCENES_OUT="$D/scenes" timeout 1200 gradle runServer --no-daemon --args="nogui" || true
           test -s "$D/states.json"
           test -s "$D/updates.json"
           test -s "$D/ticks.json"
