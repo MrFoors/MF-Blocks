@@ -4,17 +4,24 @@
 // сливаются в одну кучку (раз в 2 тика, пока двигаются, или в 40, когда лежат). Через 6000 тиков (5 минут) пропадают.
 // Воронка забирает их: сверху (своим тиком — всё, что лежит над ней в коробке до 2 блоков) и когда предмет касается её (entityInside).
 // Скорость при появлении — случайная (как в игре); в сверке со сценой ядро берёт её из записи игры (replay).
-// Вода и лава (течение несёт, всплытие), нить и плиты от предметов — следующие шаги.
-import { box, boxesNear, DRAG, f32, friction, insideCells, move, nm, onPos, type Ent, type Get } from './base.ts';
+// В воде и лаве (шаг 3): течение несёт (EntityFluidInteraction — дважды за тик), не падают, а всплывают (+0.0005, вода ×0.99 по
+// сторонам, лава ×0.95); пузырьковая колонна поднимает (песок душ) или тянет вниз (магма). Горят: лава (4 урона, поджигает на 15 с),
+// огонь (1, огонь душ — 2, поджигает на 8 с), горящий — 1 урон раз в 20 тиков; вода гасит. Кактус — 1 урон за тик. У предмета 5 здоровья;
+// незерит и другие из данных игры (fireProof) не горят.
+import { box, boxesNear, DRAG, f32, fluidHeight, fluidPush, friction, insideCellsAt, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
+import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
-import { STACK } from '../world/gen/items.ts';
+import { FIRE_PROOF, STACK } from '../world/gen/items.ts';
 
 export type Item = { id: string, count: number, components?: unknown };
-export type ItemEnt = Ent & { kind: 'item', item: Item, age: number, pickupDelay: number, lastPath: number[][] };
+export type ItemEnt = Ent & { kind: 'item', item: Item, age: number, pickupDelay: number, lastPath: number[][],
+  /** здоровье (5), сколько ещё гореть (remainingFireTicks), первый тик, в воде (wasTouchingWater), глубина в жидкостях */
+  health: number, fire: number, first: boolean, wet: boolean, fl: FluidHit };
 /** запись игры: [номер, тип, x, y, z, vx, vy, vz, что] — подменяет случайную скорость (и номер) при появлении */
 export type Spawn = [number, string, number, number, number, number, number, number, number, string];
 
 const maxStack = (id: string) => Math.min(64, STACK[id.replace(/^minecraft:/, '')] ?? 64);
+const FIREPROOF = new Set(FIRE_PROOF);
 const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null);
 
 export type ItemsEnv = {
@@ -40,7 +47,7 @@ export class ItemEntities {
     let vel = v ?? [R() * .2 - .1, .2, R() * .2 - .1], id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'item'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; vel = [s[5], s[6], s[7]]; } }
     const e: ItemEnt = { id: id || this.env.nextId(), kind: 'item', x, y, z, vx: vel[0], vy: vel[1], vz: vel[2], xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false,
-      support: null, path: [], lastPath: [], item: { ...item }, age: 0, pickupDelay };
+      support: null, path: [], lastPath: [], item: { ...item }, age: 0, pickupDelay, health: 5, fire: 0, first: true, wet: false, fl: { water: 0, lava: 0, any: false } };
     this.env.list.push(e); this.changed.add(e); return e;
   }
   /** DefaultDispenseItemBehavior.spawnItem: из центра + 0.7 по направлению, чуть ниже; скорость 0.2…0.3 туда и 0.2 вверх с разбросом (точность 6) */
@@ -65,10 +72,17 @@ export class ItemEntities {
   /** ItemEntity.tick */
   tick(e: ItemEnt) {
     if (e.item.count <= 0) { this.remove(e); return; }
+    // Entity.baseTick: жидкости (течение толкает), горение (раз в 20 тиков — 1 урон, не в лаве), ниже мира — пропал
+    this.fluids(e);
+    if (e.fire > 0) { if (this.fireProof(e)) e.fire = Math.min(0, e.fire); else { if (e.fire % 20 === 0 && !this.inLava(e)) this.hurt(e, 1, true); e.fire--; } }
+    if (e.removed) return;
     if (e.y < this.env.minY - 64) { this.remove(e); return; } // ниже мира (onBelowWorld) — у редактора пол, сюда не упадёт
+    e.first = false;
     if (e.pickupDelay > 0 && e.pickupDelay !== 32767) e.pickupDelay--;
     e.xo = e.x; e.yo = e.y; e.zo = e.z; const ox = e.vx, oy = e.vy, oz = e.vz;
-    e.vy -= .04; // applyGravity (вода и лава — следующий шаг)
+    if (e.wet && e.fl.water > f32(.1)) this.swim(e, f32(.99)); // setUnderwaterMovement: не падает, всплывает
+    else if (this.inLava(e) && e.fl.lava > f32(.1)) this.swim(e, f32(.95));
+    else e.vy -= .04; // applyGravity
     const get = this.env.get;
     const noPhysics = this.stuckInBlock(e); // внутри блока — выталкивает к ближайшей свободной стороне, движение без столкновений
     if (noPhysics) this.towardsSpace(e);
@@ -87,6 +101,7 @@ export class ItemEntities {
     if (e.tickCount % (moved ? 2 : 40) === 0 && this.mergeable(e)) this.merge(e);
     if (e.removed) return;
     if (e.age !== -32768) e.age++;
+    this.fluids(e); // updateFluidInteraction ещё раз — течение толкает второй раз за тик
     if (e.age >= 6000) { this.remove(e); return; }
     if (e.x !== e.xo || e.y !== e.yo || e.z !== e.zo || e.vx !== ox || e.vy !== oy || e.vz !== oz) this.changed.add(e);
   }
@@ -107,15 +122,48 @@ export class ItemEntities {
     const mx = e.vx * .75, my = e.vy * .75, mz = e.vz * .75;
     if (dir[0]) { e.vx = step * speed; e.vy = my; e.vz = mz; } else if (dir[1]) { e.vx = mx; e.vy = step * speed; e.vz = mz; } else { e.vx = mx; e.vy = my; e.vz = step * speed; }
   }
-  /** applyEffectsFromBlocks: блоки на пути — паутина, рыхлый снег держат; воронка забирает */
+  private fluids(e: ItemEnt) { e.fl = fluidPush(e, this.env.get); e.wet = e.fl.water > 0; }
+  private inLava(e: ItemEnt) { return !e.first && e.fl.lava > 0; }
+  /** setFluidMovement: по сторонам × k, вниз медленнее — +0.0005, пока скорость вверх меньше 0.06 */
+  private swim(e: ItemEnt, k: number) { e.vx *= k; e.vy += e.vy < f32(.06) ? f32(5e-4) : 0; e.vz *= k; }
+  private fireProof(e: ItemEnt) { return FIREPROOF.has(e.item.id.replace(/^minecraft:/, '')); }
+  /** ItemEntity.hurtServer: огонь и лава не трогают незерит (fireProof); здоровье до 0 — пропал */
+  private hurt(e: ItemEnt, dmg: number, fire = false) {
+    if (e.removed || fire && this.fireProof(e)) return;
+    e.health = Math.trunc(e.health - dmg); if (e.health <= 0) this.remove(e);
+  }
+  /** applyEffectsFromBlocks: блоки на пути — паутина, рыхлый снег держат; кактус колет, пузырьковая колонна несёт, воронка забирает;
+   *  жидкость в клетке (если коробка её задела): лава поджигает и жжёт, вода гасит; огонь поджигает и жжёт. Поджог и урон от огня —
+   *  в конце, по порядку игры (InsideBlockEffectType: поджог огнём, поджог лавой, тушение) */
   private effects(e: ItemEnt, path?: number[][]) {
     if (!path) { if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]]; e.lastPath = e.path; } else e.path = path;
-    for (const [x, y, z] of insideCells(e)) {
-      if (e.removed) return; const s = this.env.get(x, y, z); if (!s) continue; const n = nm(s);
+    const get = this.env.get, segs = e.path, fire0 = e.fire, after: (() => void)[] = [];
+    let fireHurt: number[] = [], lavaHurt = 0, wet = false, ign = false, lava = false;
+    for (const [x, y, z, precise] of insideCellsAt(e)) {
+      if (e.removed) break; const s = get(x, y, z); if (!s) continue; const n = nm(s);
+      if (n === 'air' || n === 'cave_air' || n === 'void_air') continue;
       if (n === 'cobweb') e.stuck = [.25, .05, .25]; else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      else if (n === 'cactus') this.hurt(e, 1);
+      else if (n === 'fire' || n === 'soul_fire') { ign = true; fireHurt.push(n === 'fire' ? 1 : 2); }
+      else if (n === 'bubble_column') { if (precise) this.bubble(e, s, x, y, z); }
       else this.env.inside(x, y, z, s, e);
+      const f = fluidOf(s); if (!f || e.removed) continue;
+      const c = [x, y, z, x + 1, y + fluidHeight(get, x, y, z, f), z + 1];
+      if (!segs.some(g => sweptHits(e, g, c))) continue;
+      if (f.t === 'lava') { lava = true; lavaHurt++; } else wet = true;
     }
+    // конец шага: поджог огнём и его урон, поджог лавой и её урон, вода гасит (пока предмет цел)
+    if (ign) { after.push(() => { if (this.fireProof(e)) return; if (e.fire < 0) e.fire++; if (e.fire >= 0) e.fire = Math.max(e.fire, 160); }); for (const d of fireHurt) after.push(() => this.hurt(e, d, true)); }
+    if (lava) { after.push(() => { if (!this.fireProof(e)) e.fire = Math.max(e.fire, 300); }); for (let i = 0; i < lavaHurt; i++) after.push(() => this.hurt(e, 4, true)); }
+    if (wet) after.push(() => { e.fire = Math.min(0, e.fire); });
+    for (const a of after) { if (e.removed) break; a(); }
+    if (!e.removed && !(e.fire > 0 && !this.fireProof(e)) && !(e.fire > fire0)) e.fire = 0; // не горит и не подожгли — сброс (до 0)
     e.path = [];
+  }
+  /** BubbleColumnBlock.entityInside: над колонной пусто — сильно (вверх до 1.8, +0.1; вниз до −0.9, −0.03), внутри — слабее (0.7, +0.06; −0.3) */
+  private bubble(e: ItemEnt, s: string, x: number, y: number, z: number) {
+    const drag = /drag=true/.test(s), up = this.env.get(x, y + 1, z), open = !(up && info(up)?.collision?.length) && !fluidOf(up ?? undefined);
+    e.vy = open ? drag ? Math.max(-.9, e.vy - .03) : Math.min(1.8, e.vy + .1) : drag ? Math.max(-.3, e.vy - .03) : Math.min(.7, e.vy + .06);
   }
   private mergeable(e: ItemEnt) { return !e.removed && e.pickupDelay !== 32767 && e.age !== -32768 && e.age < 6000 && e.item.count < maxStack(e.item.id); }
   /** mergeWithNeighbours: одинаковые рядом (коробка шире на 0.5 по x и z) — в одну кучку */

@@ -21,3 +21,6 @@ export const COMPOST: Record<string, number | string> = {"oak_sapling":"composta
 export const BLOCK_PHYS: Record<string, [number, number, number, number]> = {"white_bed":[0.6,1,1,0.75],"orange_bed":[0.6,1,1,0.75],"magenta_bed":[0.6,1,1,0.75],"light_blue_bed":[0.6,1,1,0.75],"yellow_bed":[0.6,1,1,0.75],"lime_bed":[0.6,1,1,0.75],"pink_bed":[0.6,1,1,0.75],"gray_bed":[0.6,1,1,0.75],"light_gray_bed":[0.6,1,1,0.75],"cyan_bed":[0.6,1,1,0.75],"purple_bed":[0.6,1,1,0.75],"blue_bed":[0.6,1,1,0.75],"brown_bed":[0.6,1,1,0.75],"green_bed":[0.6,1,1,0.75],"red_bed":[0.6,1,1,0.75],"black_bed":[0.6,1,1,0.75],"ice":[0.98,1,1,0],"soul_sand":[0.6,0.4,1,0],"shelf_mushroom":[0.6,1,1,0.75],"slime_block":[0.8,1,1,1],"packed_ice":[0.98,1,1,0],"frosted_ice":[0.98,1,1,0],"blue_ice":[0.989,1,1,0],"honey_block":[0.6,0.4,0.5,0]};
 export const NO_BOUNCE: string[] = ["honey_block"];
 export const HOPPER_OPEN: string[] = ["bee_nest","beehive"];
+export const FIRE_PROOF: string[] = [];
+export const BLAST_PROOF: string[] = [];
+export const FLUID_BLOCKING: string[] = [];
