@@ -5,6 +5,7 @@
 import { P3, World, pack } from '../core/world/world.ts';
 import { Level } from '../core/world/level.ts';
 import * as B from '../core/world/blocks.ts';
+import { isRail, placeRail } from '../core/world/rails.ts';
 import { needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
 import { settle as settleFall, free, type Move } from '../core/world/gravity.ts';
@@ -201,6 +202,9 @@ export class Core {
     for (const [k] of list) { if (inn.has(k)) continue; const p = P(k); for (const [a, b, c] of [[0, -1, 0], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [1, -1, 0], [-1, -1, 0], [0, -1, 1], [0, -1, -1]]) { const q = K(p[0] + a, p[1] + b, p[2] + c); if (get(q)?.startsWith('minecraft:redstone_wire')) touched.add(q); } }
     // нажали на провод (без пересчёта соседей): крест → точка, но провод с соседями остаётся крестом (getConnectionState)
     if (raw) for (const [k, s] of list) if (s?.startsWith('minecraft:redstone_wire')) { const p = P(k); over.set(k, wireState(s, (a, b, d) => get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, false)); }
+    // рельс поставлен (другой блок был) — форма по соседям и соседние рельсы поворачиваются к нему (BaseRailBlock.onPlace → RailState.place)
+    if (!raw) for (const [k, st] of list) { if (!st || !isRail(st) || inn.has(k) || B.parse(w.get(k) || 'minecraft:air').name === B.parse(st).name) continue;
+      placeRail((x, y, z) => get(K(x, y, z)), (x, y, z, v) => { const q = K(x, y, z); over.set(q, v); touched.add(q); }, P(k) as [number, number, number]); }
     if (!raw) for (const k of touched) {
       const s = get(k); if (!s || inn.has(k)) continue;
       const p = P(k), nb: Record<string, string | undefined> = {};

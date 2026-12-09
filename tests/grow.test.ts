@@ -68,11 +68,11 @@ const box: [string, string][] = []; for (let a = -1; a <= 1; a++) for (let b = 0
   assert.match(at(c, '0,2,0')!, /age=1/, 'ствол толстый');
   assert.match(at(c, `0,${1 + h},0`)!, /leaves=large/, 'наверху большие листья');
 }
-// пол сцены — не земля (как в игре): семена, цветок, факел на нём не держатся
+// пол сцены: растения на нём не держатся (семена, цветок), остальное стоит (факел, рельсы…)
 {
   const c = mk(3);
   set(c, [['20,0,20', 'minecraft:wheat[age=0]'], ['22,0,20', 'minecraft:poppy'], ['24,0,20', 'minecraft:torch']]);
-  assert.equal(at(c, '20,0,20'), undefined, 'семена на полу'); assert.equal(at(c, '22,0,20'), undefined, 'цветок на полу'); assert.equal(at(c, '24,0,20'), undefined, 'факел на полу');
+  assert.equal(at(c, '20,0,20'), undefined, 'семена на полу'); assert.equal(at(c, '22,0,20'), undefined, 'цветок на полу'); assert.equal(at(c, '24,0,20'), 'torch', 'факел на полу стоит (не растение — решение 2026-12-09)');
 }
 // саженец сам вырастает в дерево (стадия, потом дерево)
 {

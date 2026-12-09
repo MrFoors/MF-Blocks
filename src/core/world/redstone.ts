@@ -149,7 +149,7 @@ export class Redstone {
     else if (QUIET2.test(n)) { }
     else if (n === 'repeater' || n === 'comparator') this.front(x, y, z, i.p.facing as Dir);
     else if (n === 'lever' || /_button$/.test(n)) { this.multi(x, y, z); this.multi(x, y, z); const o = OPP[this.attached(i)]; this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
-    else this.multi(x, y, z);
+    else { this.multi(x, y, z); this.forOutput(x, y, z, s); }
     this.shape(k);
   }
   /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
@@ -272,7 +272,13 @@ export class Redstone {
   }
   // ─── нить и крюк (TripWireBlock, TripWireHookBlock)
   /** setBlockAndUpdate (флаг 3): то же — ничего; иначе соседи и формы */
-  private setUpd(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); this.shape(k); }
+  private setUpd(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); this.forOutput(x, y, z, s); this.shape(k); }
+  /** Level.updateNeighbourForOutputSignal: у блока со «счётом» сменилось состояние (флаг 1) — компараторы рядом по горизонтали и за проводящим блоком */
+  private forOutput(x: number, y: number, z: number, st: string | null | undefined) {
+    if (analogOf(st || undefined) === null) return;
+    for (const d of ['north', 'east', 'south', 'west'] as Dir[]) { const X = x + D[d][0], Z = z + D[d][2], n = this.get(X, y, Z);
+      if (this.of(n)?.n === 'comparator') this.queueAt(K(X, y, Z)); else if (this.conductor(n) && this.of(this.get(X + D[d][0], y, Z + D[d][2]))?.n === 'comparator') this.queueAt(K(X + D[d][0], y, Z + D[d][2])); }
+  }
   /** нить поставили или убрали — крюки по линии на юг и на запад пересчитывают натяжение (TripWireBlock.updateSource) */
   private wireSource(x: number, y: number, z: number, st: string, pre?: Map<string, string | null>) {
     for (const d of ['south', 'west'] as Dir[]) for (let n = 1; n < 42; n++) {
@@ -422,7 +428,7 @@ export class Redstone {
         }
         // Level.setBlock: если onPlace сам поменял клетку (крюк записал нить), соседи и формы от этой правки уже не оповещаются
         if ((this.get(x, y, z) || null) !== now) continue;
-        this.multi(x, y, z); // флаг 1: 6 соседей
+        this.multi(x, y, z); this.forOutput(x, y, z, now); // флаг 1: 6 соседей, потом компараторы (у блоков со «счётом»)
       }
       this.shape(k);
     }

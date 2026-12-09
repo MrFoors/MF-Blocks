@@ -88,6 +88,8 @@ export function place(name, c) {
   if (V.type?.includes('double')) p.type = upper ? 'top' : 'bottom';
   if (V.rotation) p.rotation = String(Math.round((Math.atan2(c.look[0], -c.look[2]) / D + 360) * 16 / 360) % 16);
   if (V.hanging) p.hanging = String(n === 'down');
+  if (/(^|_)rail$/.test(name)) p.shape = look === 'east' || look === 'west' ? 'east_west' : 'north_south'; // BaseRailBlock.getStateForPlacement: вдоль взгляда
+  if (name === 'tripwire') { const ew = look === 'east' || look === 'west'; p.east = p.west = String(ew); p.north = p.south = String(!ew); } // нить — вдоль взгляда (у соседей — соединится с ними)
   for (const k in p) if (!V[k].includes(p[k])) p[k] = b.def[k];
   if (V.half?.includes('upper')) return [[0, 0, 0, str(name, { ...p, half: 'lower' })], [0, 1, 0, str(name, { ...p, half: 'upper' })]];
   if (V.part?.includes('head')) { const d = DIR[p.facing]; return [[0, 0, 0, str(name, { ...p, part: 'foot' })], [d[0], 0, d[2], str(name, { ...p, part: 'head' })]]; }
@@ -136,8 +138,10 @@ export function connect(state, nb) { // nb: dir -> state соседа или und
     if (m) { const f = nb[props.facing]; return f && parse(f).name === m[1] ? state : `minecraft:${m[1]}_stem[age=7]`; } }
   if (/stairs$/.test(name) && props.facing in CW) return str(name, { ...props, shape: stairShape(props, nb) });
   if (short(name) === 'tripwire') { // TripWireBlock.shouldConnectTo: к нити и к крюку, который смотрит на неё
+    const c: Record<string, string> = {};
     for (const d of ['north', 'south', 'east', 'west']) { const o = nb[d] && parse(nb[d]), n = o && short(o.name);
-      props[d] = String(n === 'tripwire' || (n === 'tripwire_hook' && o.props.facing === OPPD[d])); }
+      c[d] = String(n === 'tripwire' || (n === 'tripwire_hook' && o.props.facing === OPPD[d])); }
+    if (Object.values(c).some(v => v === 'true')) Object.assign(props, c); // соединиться не с кем — как поставили (вдоль взгляда)
     return str(name, props);
   }
   if (GATE.has(short(name)) && props.facing in CWD) { // FenceGateBlock.updateShape: в стене, если по бокам (поперёк facing) стена
