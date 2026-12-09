@@ -85,6 +85,7 @@ export class Redstone {
     if (n === 'repeater') return p.powered === 'true' && p.facing === dir ? 15 : 0;
     if (n === 'comparator') return p.powered === 'true' && p.facing === dir ? this.outOf(k) : 0;
     if (n === 'jukebox') return this.playing(k) ? 15 : 0; // JukeboxBlock.ownSignal: играет — 15 во все стороны (слабый)
+    if (PLATE.test(n)) return plateSignal(p); // нажимная плита: во все стороны
     return 0;
   }
   // state.getDirectSignal: сильный сигнал — заряжает блок, на который смотрит
@@ -95,6 +96,7 @@ export class Redstone {
     if (n === 'lever' || /_button$/.test(n)) return i.p.powered === 'true' && this.attached(i) === dir ? 15 : 0;
     if (this.isDiode(i) || n === 'observer') return this.sig(i, k, dir);
     if (n === 'tripwire_hook') return i.p.powered === 'true' && i.p.facing === dir ? 15 : 0; // сильный — в блок, на котором висит
+    if (PLATE.test(n)) return dir === 'up' ? plateSignal(i.p) : 0; // плита: сильный — в блок под ней
     return 0;
   }
   // SignalGetter
@@ -458,6 +460,29 @@ export class Redstone {
     if (i.n === 'redstone_torch') return this.hasSignal(x, y - 1, z, 'down');
     const o = OPP[i.p.facing as Dir]; return this.hasSignal(x + D[o][0], y + D[o][1], z + D[o][2], o);
   }
+  /** сколько сущностей в коробке [x0, y0, z0, x1, y1, z1] (getEntitiesOfClass); living — только живые (каменная плита) */
+  entityCount: ((b: number[], living: boolean) => number) | null = null;
+  /** сущность коснулась блока (entityInside): плита — проверить, если не нажата; нить — нажать, если не нажата и не ждёт тика */
+  entityInside(x: number, y: number, z: number) {
+    const k = K(x, y, z), i = this.of(this.get(x, y, z)); if (!i) return;
+    if (PLATE.test(i.n)) { if (plateSignal(i.p) === 0) this.plateCheck(x, y, z, i, 0); }
+    else if (i.n === 'tripwire' && i.p.powered !== 'true' && !this.sched.has(k)) this.tripPress(x, y, z, i, true);
+  }
+  /** BasePressurePlateBlock.checkPressed: сила по сущностям на плите (деревянная — любые, каменная — живые, утяжелённые — по числу);
+   *  сменилась — флаг 2 и соседи (свои и блока под ней); нажата — проверка снова через 20 тиков (утяжелённые — 10) */
+  private plateCheck(x: number, y: number, z: number, i: Info, old: number) {
+    const touch = [x + 1 / 16, y, z + 1 / 16, x + 15 / 16, y + .25, z + 15 / 16], cnt = this.entityCount?.(touch, MOBS.test(i.n)) ?? 0;
+    const w = i.n === 'light_weighted_pressure_plate' ? 15 : i.n === 'heavy_weighted_pressure_plate' ? 150 : 0;
+    const sg = w ? (cnt > 0 ? Math.ceil(Math.fround(Math.fround(Math.min(w, cnt)) / w) * 15) : 0) : cnt > 0 ? 15 : 0;
+    if (sg !== old) { const ns = str(i.n, w ? { ...i.p, power: String(sg) } : { ...i.p, powered: String(sg > 0) }); this.put(x, y, z, ns); this.changed.add(K(x, y, z)); this.shape(K(x, y, z)); this.multi(x, y, z); this.multi(x, y - 1, z); }
+    if (sg > 0) this.schedule(K(x, y, z), w ? 10 : 20);
+  }
+  /** TripWireBlock.checkPressed: нажата ли — powered (setBlockAndUpdate), крюки пересчитывают; нажата — проверка через 10, отпустили — через 1 */
+  private tripPress(x: number, y: number, z: number, i: Info, pressed: boolean) {
+    const was = i.p.powered === 'true';
+    if (pressed !== was) { const ns = str(i.n, { ...i.p, powered: String(pressed) }); this.setBlockAndUpdate(x, y, z, ns); this.wireSource(x, y, z, ns); }
+    if (pressed) this.schedule(K(x, y, z), 10); else if (was) this.schedule(K(x, y, z), 1);
+  }
   /** тик сыпучего блока (песок, гравий…) — падающие блоки (entity/falling.ts) */
   onFall: ((x: number, y: number, z: number, s: string) => void) | null = null;
   private tickAt(k: string) {
@@ -474,6 +499,8 @@ export class Redstone {
       else if (!sg && !often(false)) this.setState(x, y, z, i, { lit: 'true' });
     } else if (n === 'redstone_lamp') { if (p.lit === 'true' && !this.hasNeighborSignal(x, y, z)) this.setState(x, y, z, i, { lit: 'false' }); }
     else if (n === 'tripwire_hook') this.hookCalc(k, this.get(x, y, z)!, false, true, -1, null);
+    else if (n === 'tripwire') { if (p.powered === 'true') { const at = p.attached === 'true', b = at ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1]; this.tripPress(x, y, z, i, (this.entityCount?.(b, false) ?? 0) > 0); } } // TripWireBlock.tick
+    else if (PLATE.test(n)) { const sg = plateSignal(p); if (sg > 0) this.plateCheck(x, y, z, i, sg); } // BasePressurePlateBlock.tick
     else if (n === 'composter') { if (p.level === '7') this.setBlockAndUpdate(x, y, z, str(n, { ...p, level: '8' })); } // ComposterBlock.tick: 7 → 8 (костная мука)
     else if (/_button$/.test(n)) { if (p.powered === 'true') this.setState(x, y, z, i, { powered: 'false' }); }
     else if (n === 'observer') { // мигнул на 2 тика; обновляет только блок сзади и его соседей
@@ -719,6 +746,9 @@ const SOURCE = /^(redstone_wire|redstone_torch|redstone_wall_torch|lever|[a-z_]+
 /** getAnalogOutputSignal блоков, где число — в состоянии; контейнеры (сундук, воронка, бочка…) и блоки со «счётом» в блок-сущности
  *  у нас пока без предметов — 0, как пустые (предметы — Э6); null — блок числа не даёт (hasAnalogOutputSignal = false) */
 /** у этих число — заполненность слотов (AbstractContainerMenu.getRedstoneSignalFromBlockEntity) */
+/** нажимные плиты; каменные — только от живых (BlockSetType: MOBS) */
+const PLATE = /_pressure_plate$/, MOBS = /^(stone|polished_blackstone)_pressure_plate$/;
+const plateSignal = (p: Record<string, string>) => p.power !== undefined ? +p.power || 0 : p.powered === 'true' ? 15 : 0;
 /** сыпучие блоки (FallingBlock) — их тик через 2 после постановки или смены соседа */
 const FALLING = /^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg)$/;
 /** деревянные полки (WOODEN_SHELVES) */

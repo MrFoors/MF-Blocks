@@ -92,7 +92,9 @@ export class Core {
     this.level.onChunks = () => { if (this.growBusy()) this.tickGrow(1); };
     const nextId = () => this.entId++;
     this.items = new ItemEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
-      inside: (x, y, z, s, e) => { if (s.startsWith('minecraft:hopper[')) this.hop.entityInside(x, y, z, e, box(e)); } });
+      inside: (x, y, z, s, e) => { if (s.startsWith('minecraft:hopper[')) this.hop.entityInside(x, y, z, e, box(e));
+        else if (/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s) && this.rules.redstone && this.touches(e, x, y, z, s)) this.red.entityInside(x, y, z); } }); // нить и плиты от предметов
+    this.red.entityCount = (b, living) => living ? 0 : this.items.inBox(b).length; // живых (мобов, игрока) в ядре пока нет
     this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
       drop: (x, y, z, it) => { this.items.drop(x, y, z, it); } });
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
@@ -327,6 +329,12 @@ export class Core {
       const X = x + a, Y = y + b, Z = z + c, q = K(X, Y, Z); if (seen.has(q)) continue; seen.add(q); const s = this.world.at(X, Y, Z); if (!falls(s)) continue;
       if (/_concrete_powder\b/.test(s!) && this.falling.touchesWater(X, Y, Z)) { this.red.setQuietAt(X, Y, Z, hardened(s!)); continue; }
       this.red.scheduleAt(X, Y, Z, fallDelay(s)); } }
+  }
+  /** коробка сущности задевает форму блока, в которой она «внутри» (getEntityInsideCollisionShape): нить — её форма; плита — вся клетка */
+  private touches(e: SimEnt, x: number, y: number, z: number, s: string) {
+    const a = box(e); if (!s.startsWith('minecraft:tripwire[')) return true;
+    const b = /attached=true/.test(s) ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1];
+    return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2];
   }
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
   private tickEnts() {
