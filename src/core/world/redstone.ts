@@ -4,7 +4,7 @@
 // и тот питает соседей. Изменился блок — соседи получают обновление (neighborChanged) сразу; задержки — тиками (20 в секунду):
 // факел 2, повторитель 2·задержка, компаратор 2, лампа гаснет через 4, кнопка отжимается через 20 (каменная) или 30 (деревянная).
 // Сам мир не знает о редстоуне: get/put — клетки мира, full — целая ли у блока форма столкновения (как isCollisionShapeFullBlock).
-import { chestPartner, containerSignal, slotsOf, type Container } from './containers.ts';
+import { CHESTS, chestPartner, containerSignal, slotsOf, type Container } from './containers.ts';
 import { parse, str } from './blocks.ts';
 import { faceFull, sturdyTop } from './shapes.ts';
 import { pushReaction, hasEntity } from './push.ts';
@@ -295,7 +295,7 @@ export class Redstone {
       for (let i = 0; i < 9; i++) if (d?.Items?.some(t => t.Slot === i && t.count > 0) || d?.disabled_slots?.includes(i)) c++; return c; }
     if (v === null || !st || !FILLS.test(this.of(st)!.n)) return v;
     const i = this.of(st)!, part = (X: number, Y: number, Z: number, s: string) => ({ size: slotsOf(s), items: (this.data(X, Y, Z) as Container | undefined)?.Items || [] });
-    if (i.n !== 'chest' && i.n !== 'trapped_chest') return containerSignal([part(x, y, z, st)]);
+    if (!CHESTS.test(i.n)) return containerSignal([part(x, y, z, st)]);
     // ChestBlock.combine (getContainer, ignoreBeingBlocked = false): сверху проводящий блок — сундука «нет» (0); пара — обе половины, правая первой
     const blocked = (X: number, Y: number, Z: number) => this.conductor(this.get(X, Y + 1, Z));
     if (blocked(x, y, z)) return 0;
@@ -660,7 +660,7 @@ const SOURCE = /^(redstone_wire|redstone_torch|redstone_wall_torch|lever|[a-z_]+
 /** getAnalogOutputSignal блоков, где число — в состоянии; контейнеры (сундук, воронка, бочка…) и блоки со «счётом» в блок-сущности
  *  у нас пока без предметов — 0, как пустые (предметы — Э6); null — блок числа не даёт (hasAnalogOutputSignal = false) */
 /** у этих число — заполненность слотов (AbstractContainerMenu.getRedstoneSignalFromBlockEntity) */
-const FILLS = /^(chest|trapped_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand)$|(^|_)shulker_box$/;
+const FILLS = /^(chest|trapped_chest|(waxed_)?((exposed|weathered|oxidized)_)?copper_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand)$|(^|_)shulker_box$/;
 function analogOf(s: string | undefined): number | null {
   if (!s) return null; const { name: n, props: p } = parse(s);
   if (/(^|_)copper_bulb$/.test(n)) return p.lit === 'true' ? 15 : 0;
@@ -672,7 +672,7 @@ function analogOf(s: string | undefined): number | null {
   if (n === 'end_portal_frame') return p.eye === 'true' ? 15 : 0;
   if (n === 'beehive' || n === 'bee_nest') return +p.honey_level || 0;
   if (/copper_golem_statue$/.test(n)) return ['standing', 'sitting', 'running', 'star'].indexOf(p.copper_golem_pose) + 1 || 1;
-  if (/^(chest|trapped_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand|jukebox|lectern|chiseled_bookshelf|decorated_pot|crafter|command_block|chain_command_block|repeating_command_block|sculk_sensor|calibrated_sculk_sensor|creaking_heart|detector_rail|shelf)$|_shulker_box$|^shulker_box$|_shelf$/.test(n)) return 0;
+  if (/^(chest|trapped_chest|(waxed_)?((exposed|weathered|oxidized)_)?copper_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand|jukebox|lectern|chiseled_bookshelf|decorated_pot|crafter|command_block|chain_command_block|repeating_command_block|sculk_sensor|calibrated_sculk_sensor|creaking_heart|detector_rail|shelf)$|_shulker_box$|^shulker_box$|_shelf$/.test(n)) return 0;
   return null;
 }
 function wireTo(s: string | undefined, dir: Dir | null) {

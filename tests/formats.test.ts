@@ -75,3 +75,15 @@ console.log('formats ok');
     [[0, 0, 0, { Items: [{ Slot: 3, id: 'minecraft:cobblestone', count: 12 }] }]]);
   console.log('# ok: предметы в контейнерах — экспорт и импорт');
 }
+
+// 26.3: палитра — строка, { id, properties } или { "": строка } (список разных типов); структура из мира IsoMattric Redstone Lab
+{
+  const { gunzipSync } = await import('node:zlib'), { readFileSync } = await import('node:fs');
+  const b = gunzipSync(readFileSync(new URL('./scenes/builds/isomattric/bay7-comparators.nbt', import.meta.url))), o: any = parseAny(readNBT(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+  assert.ok(o.blocks.length > 50 && o.blocks.every((q: any) => /^minecraft:[a-z_]+(\[|$)/.test(q[3])), 'структура 26.3: все состояния прочитаны');
+  assert.ok(o.blocks.some((q: any) => q[3].startsWith('minecraft:redstone_lamp[lit=')), 'лампа со свойствами');
+  const { stateOf } = await import('../src/formats/nbt.ts');
+  assert.equal(stateOf('minecraft:stone'), 'minecraft:stone'); assert.equal(stateOf({ '': 'minecraft:air' }), 'minecraft:air');
+  assert.equal(stateOf({ id: 'minecraft:lever', properties: { face: 'wall', powered: 'false' } }), 'minecraft:lever[face=wall,powered=false]');
+  console.log('# ok: формат 26.3 (палитры строками и id/properties)');
+}

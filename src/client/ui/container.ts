@@ -14,7 +14,7 @@ import { G } from './hotbar.ts';
 import { ui } from '../../editor/tools.ts';
 import { beEdit, world } from '../../editor/edit.ts';
 import { bes, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
-import { chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
+import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { COOK, FUEL } from '../../core/world/gen/items.ts';
 import { craft } from '../../core/world/crafting.ts';
 
@@ -32,7 +32,7 @@ function kindOf(name: string, size: number): Kind | null {
   if (/^(furnace|blast_furnace|smoker)$/.test(name)) return { tex: 'container/' + name, w: 176, h: 166, slots: [[56, 17], [56, 53], [116, 35]], inv: 84, furnace: name };
   if (name === 'dispenser' || name === 'dropper') return { tex: 'container/dispenser', w: 176, h: 166, slots: grid(62, 17, 3, 9), inv: 84 };
   if (/shulker_box$/.test(name)) return { tex: 'container/shulker_box', w: 176, h: 166, slots: grid(8, 18, 9, 27), inv: 84 };
-  if (/^(chest|trapped_chest|barrel)$/.test(name)) { const rows = size / 9; return { tex: 'container/generic_54', w: 176, h: 114 + rows * 18, slots: grid(8, 18, 9, size), inv: rows * 18 + 31, rows }; }
+  if (CHESTS.test(name) || name === 'barrel') { const rows = size / 9; return { tex: 'container/generic_54', w: 176, h: 114 + rows * 18, slots: grid(8, 18, 9, size), inv: rows * 18 + 31, rows }; }
   return null;
 }
 type Part = { k: string, size: number };
@@ -44,11 +44,11 @@ export function hasWindow(k: string) { const s = world.get(k); return !!s && !!k
 /** части: двойной сундук — правая половина первой (CompoundContainer, как ChestBlock.combine) */
 function partsOf(k: string): Part[] {
   const s = world.get(k)!, n = mc.parse(s).name, me = { k, size: slotsOf(s) };
-  if (n === 'chest' || n === 'trapped_chest') { const d = chestPartner(s); if (d) { const [x, y, z] = k.split(',').map(Number), ok = `${x + d[0]},${y},${z + d[1]}`, os = world.get(ok);
+  if (CHESTS.test(n)) { const d = chestPartner(s); if (d) { const [x, y, z] = k.split(',').map(Number), ok = `${x + d[0]},${y},${z + d[1]}`, os = world.get(ok);
     if (os) { const a = mc.parse(s).props, b = mc.parse(os); if (b.name === n && b.props.type !== 'single' && b.props.type !== a.type && b.props.facing === a.facing) { const o = { k: ok, size: 27 }; return a.type === 'right' ? [me, o] : [o, me]; } } } }
   return [me];
 }
-const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper', furnace: 'furnace', blast_furnace: 'blast_furnace', smoker: 'smoker', crafter: 'crafter' } as Record<string, string>)[n]] || mc.nameOf(n);
+const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', copper_chest: 'copper_chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper', furnace: 'furnace', blast_furnace: 'blast_furnace', smoker: 'smoker', crafter: 'crafter' } as Record<string, string>)[n]] || mc.nameOf(n);
 
 export function openContainer(k: string) {
   const s = world.get(k); if (!s) return false;
