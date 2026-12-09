@@ -91,7 +91,7 @@ export class ItemEntities {
     if (e.onGround && !(e.vx * e.vx + e.vz * e.vz > f32(1e-5)) && (e.tickCount + e.id) % 4 !== 0) this.effects(e, e.lastPath); // лежит — без движения (те же сдвиги, что в прошлый раз)
     else {
       e.path = [];
-      if (noPhysics) { const from = [e.x, e.y, e.z]; e.x += e.vx; e.y += e.vy; e.z += e.vz; e.path.push([...from, e.x, e.y, e.z]); e.onGround = false; e.support = null; } // Entity.move без физики
+      if (noPhysics) { const from = [e.x, e.y, e.z]; e.x += e.vx; e.y += e.vy; e.z += e.vz; e.path.push([...from, e.x, e.y, e.z]); } // Entity.move без физики: «на земле» не меняется — лежавший и застрявший двигается раз в 4 тика
       else move(e, get, this.env.minY, .04);
       this.effects(e);
       let gf = DRAG; if (e.onGround) { const p = onPos(e, f32(.999999), get); gf = f32(DRAG * friction(get(p[0], p[1], p[2]))); }
