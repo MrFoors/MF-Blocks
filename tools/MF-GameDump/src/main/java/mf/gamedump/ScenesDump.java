@@ -113,16 +113,21 @@ public class ScenesDump {
 		// мир до начала — как есть
 		if (sc.has("setup")) for (JsonElement el : sc.getAsJsonArray("setup")) {
 			JsonArray t = el.getAsJsonArray();
-			if (t.size() == 4) level.setBlock(new BlockPos(t.get(0).getAsInt(), t.get(1).getAsInt(), t.get(2).getAsInt()), state(t.get(3).getAsString()), QUIET);
+			if (t.size() == 4 || t.size() == 5) { BlockPos p = new BlockPos(t.get(0).getAsInt(), t.get(1).getAsInt(), t.get(2).getAsInt()); level.setBlock(p, state(t.get(3).getAsString()), QUIET);
+				if (t.size() == 5) cmd(server, "data merge block " + p.getX() + " " + p.getY() + " " + p.getZ() + " " + t.get(4).getAsString()); } // блок-сущность: SNBT (предметы в контейнере)
 			else { int[] c = ints(t, 0, 6); BlockState s = state(t.get(6).getAsString());
 				for (BlockPos p : BlockPos.betweenClosed(c[0], c[1], c[2], c[3], c[4], c[5])) level.setBlock(p, s, QUIET); }
 		}
-		Map<Long, String> now = new HashMap<>();
+		level.getBlockTicks().clearArea(wide); level.getFluidTicks().clearArea(wide); // мир до начала — тихий: заполнение контейнеров не будит компараторы
+		Map<Long, String> now = new HashMap<>(), inv = new HashMap<>();
 		JsonObject r = new JsonObject(); JsonArray start = new JsonArray();
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); now.put(p.asLong(), s);
 			if (!s.isEmpty()) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); start.add(c); } }
 		r.add("start", start);
-		JsonArray moving = new JsonArray(), logs = new JsonArray();
+		JsonArray startItems = new JsonArray();
+		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
+		r.add("startItems", startItems);
+		JsonArray moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime();
@@ -131,6 +136,7 @@ public class ScenesDump {
 				String kind = x.get(1).getAsString(), cmd;
 				if (kind.equals("setblock")) cmd = "setblock " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + blockArg(x.get(5).getAsString());
 				else if (kind.equals("fill")) cmd = "fill " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + x.get(5) + " " + x.get(6) + " " + x.get(7) + " " + blockArg(x.get(8).getAsString());
+				else if (kind.equals("data")) cmd = "data merge block " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + x.get(5).getAsString(); // положили предметы
 				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
 				else throw new IllegalArgumentException("действие " + kind);
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
@@ -142,6 +148,9 @@ public class ScenesDump {
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
 				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); ch.add(c); } }
 			ticks.add(ch);
+			JsonArray ich = new JsonArray(); // предметы в контейнерах: что поменялось за тик
+			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); if (!s.equals(inv.getOrDefault(p.asLong(), ""))) { inv.put(p.asLong(), s); ich.add(cell(p, s)); } }
+			itemTicks.add(ich);
 			// что везут движущиеся блоки (PistonMovingBlockEntity): [x,y,z, блок, куда едет, выдвижение, это рука поршня, прогресс]
 			JsonArray mv = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.piston.PistonMovingBlockEntity m) {
@@ -150,6 +159,7 @@ public class ScenesDump {
 			moving.add(mv);
 		}
 		r.add("moving", moving);
+		r.add("items", itemTicks); // items[i] — что поменялось в контейнерах за тик i+1: [x,y,z, "слот:предмет:число;…"], "" — пусто
 		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
@@ -168,6 +178,16 @@ public class ScenesDump {
 			if (level.getBlockState(pos).is(cmp)) ((mf.gamedump.mixin.ComparatorAccess) cmp).mfRefresh(level, pos, ns); }
 		else if (st.getBlock() instanceof net.minecraft.world.level.block.NoteBlock) level.setBlockAndUpdate(pos, st.cycle(net.minecraft.world.level.block.NoteBlock.NOTE)); // NoteBlock.useWithoutItem (без звука)
 		else throw new IllegalArgumentException("нажать: " + st);
+	}
+	private static void cmd(MinecraftServer server, String c) { server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), c); }
+	private static JsonArray cell(BlockPos p, String s) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); return c; }
+	/** содержимое контейнера в клетке: «слот:предмет:число» через «;», только непустые слоты; не контейнер — "" */
+	private static String items(ServerLevel level, BlockPos p) {
+		if (!(level.getBlockEntity(p) instanceof net.minecraft.world.Container c)) return "";
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < c.getContainerSize(); i++) { net.minecraft.world.item.ItemStack st = c.getItem(i); if (st.isEmpty()) continue;
+			if (sb.length() > 0) sb.append(';'); sb.append(i).append(':').append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append(':').append(st.getCount()); }
+		return sb.toString();
 	}
 	private static String blockArg(String s) { return s.isEmpty() ? "minecraft:air" : s; }
 }

@@ -157,6 +157,16 @@ export const POST_OVERRIDE = set(\`${words(t.postOverride)}\`);
 `;
 }
 
+/** gen/items.ts: размер стопки предметов, у кого не 64 (data/game/<версия>/items.json — MF-GameDump, ItemsDump) */
+export function renderItems(root: string) {
+  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { items: number, stack: Record<string, number> };
+  const keys = Object.keys(d.stack).sort();
+  return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump) — не править руками.
+// Сколько предметов в стопке (max_stack_size по умолчанию), у кого не 64; всего предметов в игре: ${d.items}
+export const STACK: Record<string, number> = {${keys.map(k => `${k}:${d.stack[k]}`).join(',')}};
+`;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const root = new URL('..', import.meta.url).pathname, g = load(root);
   mkdirSync(`${root}src/core/world/gen`, { recursive: true });
@@ -164,5 +174,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(`${root}src/core/world/gen/push.ts`, renderPush(g));
   writeFileSync(`${root}src/core/world/gen/states.ts`, renderStates(g));
   writeFileSync(`${root}src/core/world/gen/connect.ts`, renderConnect(g));
+  writeFileSync(`${root}src/core/world/gen/items.ts`, renderItems(root));
   console.log('inert.ts:', Object.keys(inert(g)).length, 'блоков');
 }

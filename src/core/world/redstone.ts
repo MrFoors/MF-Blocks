@@ -4,6 +4,7 @@
 // и тот питает соседей. Изменился блок — соседи получают обновление (neighborChanged) сразу; задержки — тиками (20 в секунду):
 // факел 2, повторитель 2·задержка, компаратор 2, лампа гаснет через 4, кнопка отжимается через 20 (каменная) или 30 (деревянная).
 // Сам мир не знает о редстоуне: get/put — клетки мира, full — целая ли у блока форма столкновения (как isCollisionShapeFullBlock).
+import { chestPartner, containerSignal, slotsOf, type Container } from './containers.ts';
 import { parse, str } from './blocks.ts';
 import { faceFull, sturdyTop } from './shapes.ts';
 import { pushReaction, hasEntity } from './push.ts';
@@ -53,6 +54,8 @@ export class Redstone {
   /** что в клетке видит логика, пока блок едет (moving_piston, как в мире игры); не едет — undefined. Мир редактора уже показывает блок на месте */
   viewAt(k: string) { return this.moving.get(k)?.view; }
   private events: Ev[] = []; private evKeys = new Set<string>(); private inTicks = false;
+  /** данные клетки (блок-сущность: предметы контейнера) — Core.bes */
+  data: (x: number, y: number, z: number) => unknown = () => undefined;
   constructor(get: (x: number, y: number, z: number) => string | undefined, put: (x: number, y: number, z: number, s: string | null) => void, full: (s: string) => boolean) {
     this.get = (x, y, z) => { if (this.moving.size) { const m = this.moving.get(K(x, y, z)); if (m) return m.view; } return get(x, y, z); };
     this.put = put; this.full = full;
@@ -124,9 +127,9 @@ export class Redstone {
   private locked(x: number, y: number, z: number, i: Info) { return i.n === 'repeater' && this.alternate(x, y, z, i) > 0; }
   /** ComparatorBlock.getInputSignal: блок сзади со «счётом» (лампа, торт, компостер…) — его число; проводящий блок — число блока за ним */
   private cmpIn(x: number, y: number, z: number, i: Info) {
-    let r = this.input(x, y, z, i); const f = i.p.facing as Dir, [a, b, c] = D[f], an = analogOf(this.get(x + a, y + b, z + c));
+    let r = this.input(x, y, z, i); const f = i.p.facing as Dir, [a, b, c] = D[f], an = this.analog(x + a, y + b, z + c);
     if (an !== null) return an;
-    if (r < 15 && this.conductor(this.get(x + a, y + b, z + c))) { const v = analogOf(this.get(x + 2 * a, y + 2 * b, z + 2 * c)); if (v !== null) r = v; }
+    if (r < 15 && this.conductor(this.get(x + a, y + b, z + c))) { const v = this.analog(x + 2 * a, y + 2 * b, z + 2 * c); if (v !== null) r = v; }
     return r;
   }
   private shouldOn(x: number, y: number, z: number, i: Info) {
@@ -279,6 +282,22 @@ export class Redstone {
     for (const d of ['north', 'east', 'south', 'west'] as Dir[]) { const X = x + D[d][0], Z = z + D[d][2], n = this.get(X, y, Z);
       if (this.of(n)?.n === 'comparator') this.queueAt(K(X, y, Z)); else if (this.conductor(n) && this.of(this.get(X + D[d][0], y, Z + D[d][2]))?.n === 'comparator') this.queueAt(K(X + D[d][0], y, Z + D[d][2])); }
   }
+  /** getAnalogOutputSignal: число из состояния (analogOf) или заполненность контейнера (getRedstoneSignalFromContainer); null — блок числа не даёт */
+  private analog(x: number, y: number, z: number): number | null {
+    const st = this.get(x, y, z), v = analogOf(st); if (v === null || !st || !FILLS.test(this.of(st)!.n)) return v;
+    const i = this.of(st)!, part = (X: number, Y: number, Z: number, s: string) => ({ size: slotsOf(s), items: (this.data(X, Y, Z) as Container | undefined)?.Items || [] });
+    if (i.n !== 'chest' && i.n !== 'trapped_chest') return containerSignal([part(x, y, z, st)]);
+    // ChestBlock.combine (getContainer, ignoreBeingBlocked = false): сверху проводящий блок — сундука «нет» (0); пара — обе половины, правая первой
+    const blocked = (X: number, Y: number, Z: number) => this.conductor(this.get(X, Y + 1, Z));
+    if (blocked(x, y, z)) return 0;
+    const d = chestPartner(st); if (!d) return containerSignal([part(x, y, z, st)]);
+    const X = x + d[0], Z = z + d[1], ns = this.get(X, y, Z), j = this.of(ns);
+    if (!ns || !j || j.n !== i.n || j.p.type === 'single' || j.p.type === i.p.type || j.p.facing !== i.p.facing) return containerSignal([part(x, y, z, st)]);
+    if (blocked(X, y, Z)) return 0;
+    const me = part(x, y, z, st), other = part(X, y, Z, ns); return containerSignal(i.p.type === 'right' ? [me, other] : [other, me]);
+  }
+  /** у контейнера сменились предметы (BlockEntity.setChanged) — компараторы рядом узнают (updateNeighbourForOutputSignal) */
+  dataChanged(x: number, y: number, z: number) { const st = this.get(x, y, z); if (!st) return; this.forOutput(x, y, z, st); }
   /** нить поставили или убрали — крюки по линии на юг и на запад пересчитывают натяжение (TripWireBlock.updateSource) */
   private wireSource(x: number, y: number, z: number, st: string, pre?: Map<string, string | null>) {
     for (const d of ['south', 'west'] as Dir[]) for (let n = 1; n < 42; n++) {
@@ -624,6 +643,8 @@ const SOURCE = /^(redstone_wire|redstone_torch|redstone_wall_torch|lever|[a-z_]+
 /** провод тянется к блоку s (направление — от провода к нему; null — сверху или снизу: тогда только к проводу) */
 /** getAnalogOutputSignal блоков, где число — в состоянии; контейнеры (сундук, воронка, бочка…) и блоки со «счётом» в блок-сущности
  *  у нас пока без предметов — 0, как пустые (предметы — Э6); null — блок числа не даёт (hasAnalogOutputSignal = false) */
+/** у этих число — заполненность слотов (AbstractContainerMenu.getRedstoneSignalFromBlockEntity) */
+const FILLS = /^(chest|trapped_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand)$|(^|_)shulker_box$/;
 function analogOf(s: string | undefined): number | null {
   if (!s) return null; const { name: n, props: p } = parse(s);
   if (/(^|_)copper_bulb$/.test(n)) return p.lit === 'true' ? 15 : 0;
