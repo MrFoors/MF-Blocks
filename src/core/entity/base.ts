@@ -26,7 +26,22 @@ export type Ent = {
   stuck?: number[],
   /** путь за тик (для блоков, через которые прошла) */
   path: number[][],
+  /** участок 16³, в котором сущность числится, и когда она в него попала (порядок внутри участка) */
+  sec?: string, secSeq?: number,
 };
+let SEQ = 0;
+/** EntitySectionStorage: сущность числится в участке своей клетки; перешла в другой — встаёт в его конец */
+export function secTouch(e: Ent) {
+  const k = (Math.floor(e.x) >> 4) + ',' + (Math.floor(e.y) >> 4) + ',' + (Math.floor(e.z) >> 4);
+  if (e.sec !== k) { e.sec = k; e.secSeq = SEQ++; }
+}
+/** Level.getEntities: порядок игры — участки по x; при одном x — по упакованному номеру участка (SectionPos.asLong: сначала z,
+ *  потом y, оба как числа без знака — отрицательные после положительных); внутри участка — кто раньше в него попал */
+export function entityOrder<T extends Ent>(list: T[]): T[] {
+  for (const e of list) if (e.sec === undefined) secTouch(e);
+  const key = (e: Ent) => { const [x, y, z] = e.sec!.split(',').map(Number); return [x, (z & 0x3fffff), (y & 0xfffff)]; };
+  return list.map(e => [e, key(e)] as const).sort(([p, a], [q, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || p.secSeq! - q.secSeq!).map(([e]) => e);
+}
 /** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок и TNT 0.98 × 0.98 — у TNT во float, как в игре) */
 export const SIZE: Record<'falling' | 'item' | 'tnt', readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)] };
 

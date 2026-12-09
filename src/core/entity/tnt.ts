@@ -7,7 +7,7 @@
 // формы блоков); предмет от урона пропадает (кроме незерита… — blastProof), TNT отлетает. Потом блоки ломаются в случайном порядке;
 // задетый TNT поджигается с коротким фитилём. Случайное (сила лучей, порядок, фитиль, направление толчка при поджоге) в сверке со
 // сценой берётся из записи игры. Выпадение блоков (таблицы добычи) — позже: сцены взрывов — со стеклом и обсидианом.
-import { box, DRAG, eachInside, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
+import { box, DRAG, eachInside, secTouch, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { info } from '../world/game.ts';
 import { BLAST } from '../world/gen/items.ts';
@@ -23,7 +23,7 @@ export type TntEnv = {
   /** урон сущности от взрыва (предмет — здоровье) */
   hurt: (e: Ent, dmg: number) => void,
   /** TNT коснулся блока (нажимная плита, нить) */
-  inside: (x: number, y: number, z: number, s: string, e: Ent) => void,
+  inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,
   /** сущности в коробке, в порядке игры (getEntities) */
   entitiesIn: (b: number[]) => Ent[],
 };
@@ -43,7 +43,7 @@ export class TntEntities {
     const rot = this.env.random() * f32(Math.PI * 2); let vx = -Math.sin(rot) * .02, vy = f32(.2), vz = -Math.cos(rot) * .02, id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'tnt'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; vx = s[5]; vy = s[6]; vz = s[7]; if (s[8]) fuse = +s[8]; } }
     const e: Tnt = { id: id || this.env.nextId(), kind: 'tnt', x, y, z, vx, vy, vz, xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false, support: null, path: [], fuse };
-    this.env.list.push(e); this.changed.add(e); return e;
+    this.env.list.push(e); secTouch(e); this.changed.add(e); return e;
   }
   /** TntBlock.prime: сущность в центре клетки (по высоте — низ) */
   prime(x: number, y: number, z: number) { return this.spawn(x + .5, y, z + .5); }
@@ -67,11 +67,11 @@ export class TntEntities {
   /** applyEffectsFromBlocks: паутина держит, пузырьковая колонна несёт, плиты и нить нажимаются */
   private effects(e: Tnt) {
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
-    eachInside(e, e.path, (x, y, z, _it, precise) => {
+    eachInside(e, e.path, (x, y, z, _it, precise, from, to) => {
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s); if (AIR.has(n)) return false;
       if (n === 'cobweb') e.stuck = [.25, .05, .25]; else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
       else if (n === 'bubble_column') { if (precise) bubble(e, s, this.env.get, x, y, z); }
-      else this.env.inside(x, y, z, s, e);
+      else return this.env.inside(x, y, z, s, e, from, to);
       return true;
     });
     e.path = [];

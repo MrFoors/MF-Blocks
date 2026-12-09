@@ -160,7 +160,9 @@ public class ScenesDump {
 					if (net.minecraft.world.level.block.TntBlock.prime(level, q)) level.removeBlock(q, false);
 					preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else throw new IllegalArgumentException("действие " + kind);
+				spawns = preSpawns != null ? preSpawns : new JsonArray(); // команда тоже может породить сущность (setblock рядом с TNT — поджог)
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
+				preSpawns = spawns.isEmpty() ? null : spawns; spawns = null;
 			}
 			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray();

@@ -8,7 +8,7 @@
 // сторонам, лава ×0.95); пузырьковая колонна поднимает (песок душ) или тянет вниз (магма). Горят: лава (4 урона, поджигает на 15 с),
 // огонь (1, огонь душ — 2, поджигает на 8 с), горящий — 1 урон раз в 20 тиков; вода гасит. Кактус — 1 урон за тик. У предмета 5 здоровья;
 // незерит и другие из данных игры (fireProof) не горят.
-import { box, boxesNear, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
+import { box, boxesNear, entityOrder, secTouch, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { bubble } from './tnt.ts';
 import { FLAG, info } from '../world/game.ts';
@@ -30,7 +30,7 @@ export type ItemsEnv = {
   /** общий список сущностей (порядок тиков) и номер следующей */
   list: Ent[], nextId: () => number,
   /** предмет коснулся блока (воронка: entityInside) */
-  inside: (x: number, y: number, z: number, s: string, e: ItemEnt) => void,
+  inside: (x: number, y: number, z: number, s: string, e: ItemEnt, from: number[], to: number[]) => boolean,
 };
 
 export class ItemEntities {
@@ -49,7 +49,7 @@ export class ItemEntities {
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'item'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; vel = [s[5], s[6], s[7]]; } }
     const e: ItemEnt = { id: id || this.env.nextId(), kind: 'item', x, y, z, vx: vel[0], vy: vel[1], vz: vel[2], xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false,
       support: null, path: [], lastPath: [], item: { ...item }, age: 0, pickupDelay, health: 5, fire: 0, first: true, wet: false, fl: { water: 0, lava: 0, any: false } };
-    this.env.list.push(e); this.changed.add(e); return e;
+    this.env.list.push(e); secTouch(e); this.changed.add(e); return e;
   }
   /** DefaultDispenseItemBehavior.spawnItem: из центра + 0.7 по направлению, чуть ниже; скорость 0.2…0.3 туда и 0.2 вверх с разбросом (точность 6) */
   dispense(x: number, y: number, z: number, d: [number, number, number], item: Item) {
@@ -64,10 +64,9 @@ export class ItemEntities {
   remove(e: ItemEnt) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e); this.gone.push(e.id); }
   setItem(e: ItemEnt, it: Item | null) { if (!it || it.count <= 0) { e.item = { ...e.item, count: 0 }; this.remove(e); } else { e.item = it; this.changed.add(e); } }
 
-  /** предметы, чья коробка пересекает [x0..x1] (getEntitiesOfClass): по участкам 16³ (x, z, y), внутри — по порядку появления */
+  /** предметы, чья коробка пересекает [x0..x1] (getEntitiesOfClass) — в порядке игры (entityOrder) */
   inBox(b: number[]) {
-    return this.all.filter(e => { const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; })
-      .map((e, i) => [e, i] as const).sort(([p, i], [q, j]) => (Math.floor(p.x) >> 4) - (Math.floor(q.x) >> 4) || (Math.floor(p.z) >> 4) - (Math.floor(q.z) >> 4) || (Math.floor(p.y) >> 4) - (Math.floor(q.y) >> 4) || i - j).map(([e]) => e);
+    return entityOrder(this.all.filter(e => { const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }));
   }
 
   /** ItemEntity.tick */
@@ -161,7 +160,7 @@ export class ItemEntities {
       else if (n === 'cactus') this.hurt(e, 1);
       else if (n === 'fire' || n === 'soul_fire') { inStep.add('fire'); const d = n === 'fire' ? 1 : 2; after.fire.push(() => this.hurt(e, d, true)); }
       else if (n === 'bubble_column') { if (precise) bubble(e, s, get, x, y, z); }
-      else this.env.inside(x, y, z, s, e);
+      else if (!this.env.inside(x, y, z, s, e, from, to) && !fluidOf(s)) return false; // нить: не задели её форму — клетка не «внутри» (на следующем сдвиге — ещё раз)
       const f = fluidOf(s); // жидкость: если коробка на пути её задела (collidedWithFluid)
       if (f && !e.removed && sweptHits(e, from, to, [x, y, z, x + 1, y + fluidHeight(get, x, y, z, f), z + 1])) {
         advance(it); if (f.t === 'lava') { inStep.add('lava'); after.lava.push(() => this.hurt(e, 4, true)); } else inStep.add('wet');
