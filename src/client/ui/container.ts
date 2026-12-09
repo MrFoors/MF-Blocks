@@ -103,6 +103,13 @@ function layout() {
   cbox.style.left = dp((innerWidth - kd.w * S) / 2); cbox.style.top = dp((innerHeight - kd.h * S) / 2);
 }
 const slotHtml = (attr: string, x: number, y: number) => `<div class="sl" ${attr} style="left:${x}px;top:${y}px"><img alt=""><b></b></div>`;
+/** число на предмете — шрифтом игры (font/ascii.png, цифра 5×7, шаг 6), как ItemRenderer: правый край на x+17, сверху y+9,
+ *  тень на 1 вправо-вниз цветом в 4 раза темнее (0x3F3F3F) */
+function countHtml(n: number) {
+  if (n <= 1) return ''; const s = String(n), url = mc.texUrl('font/ascii'), x0 = 17 - s.length * 6;
+  const g = (ch: string, x: number, y: number, sh: boolean) => { const c = ch.charCodeAt(0); return `<i class="${sh ? 'sh' : ''}" style="left:${x}px;top:${y}px;background-image:url('${url}');background-position:${-(c % 16) * 8}px ${-(c >> 4) * 8}px"></i>`; };
+  return [...s].map((ch, i) => g(ch, x0 + i * 6 + 1, 10, true)).join('') + [...s].map((ch, i) => g(ch, x0 + i * 6, 9, false)).join('');
+}
 function build() {
   const kd = open!.kind, tex = G(kd.tex);
   // сундук: верх (заголовок и N рядов) и низ (инвентарь, 96 px) — из одной текстуры 6 рядов, как ContainerScreen
@@ -120,7 +127,7 @@ function build() {
 }
 function fill() {
   if (!open) return;
-  for (const el of cbox.querySelectorAll<HTMLElement>('[data-c]')) { const it = get(+el.dataset.c!); setIcon(el.firstChild, it ? nameOf(it) : ''); (el.lastChild as HTMLElement).textContent = it && it.count > 1 ? String(it.count) : ''; }
+  for (const el of cbox.querySelectorAll<HTMLElement>('[data-c]')) { const it = get(+el.dataset.c!); setIcon(el.firstChild, it ? nameOf(it) : ''); (el.lastChild as HTMLElement).innerHTML = it ? countHtml(it.count) : ''; }
   const base = Math.floor(pos);
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-p]')) setIcon(el.firstChild, list[base * 9 + +el.dataset.p!] || '');
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-h]')) setIcon(el.firstChild, st.hotbar[+el.dataset.h!] || '');
@@ -129,7 +136,7 @@ function fill() {
 let px = 0, py = 0;
 function drag() {
   const d = $('contDrag'); if (!carried) { d.hidden = true; return; }
-  setIcon(d.firstChild, nameOf(carried)); (d.lastChild as HTMLElement).textContent = carried.count > 1 ? String(carried.count) : '';
+  setIcon(d.firstChild, nameOf(carried)); (d.lastChild as HTMLElement).innerHTML = countHtml(carried.count);
   Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: px + 'px', top: py + 'px' }); d.hidden = false;
 }
 const itemAt = (el: HTMLElement) => el.dataset.p != null ? list[Math.floor(pos) * 9 + +el.dataset.p] : el.dataset.h != null ? st.hotbar[+el.dataset.h] : null;
