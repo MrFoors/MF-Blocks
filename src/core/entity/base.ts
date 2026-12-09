@@ -80,7 +80,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number) {
   const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
   go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); }
   const len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], dl = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
-  if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; e.path.push([...from, e.x, e.y, e.z]); }
+  if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; e.path.push([...from, e.x, e.y, e.z, ...m]); } // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
   e.onGround = below; // setOnGroundWithMovement
   if (below) e.support = findSupport(boxesNear(get, minY, box(e), [0, -1e-6, 0]), box(e), e); else e.support = null; // checkSupportingBlock
@@ -111,22 +111,85 @@ export function insideCells(e: Ent): [number, number, number][] {
   return out;
 }
 
-/** клетки и где сущность в них была: [x, y, z, точно] — точно: сдвинулась почти на блок или коробка в конце пути задевает клетку
- *  (checkInsideBlocks: isPrecise — пузырьковая колонна действует только так) */
-export function insideCellsAt(e: Ent): [number, number, number, boolean][] {
-  const [h, ht] = SIZE[e.kind], seen = new Map<string, [number, number, number, boolean]>();
-  const steps = e.path.length ? e.path : [[e.x, e.y, e.z, e.x, e.y, e.z]];
-  for (const [x0, y0, z0, x1, y1, z1] of steps) {
-    const far = (x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2 > .9999900000002526 ** 2, d = f32(1e-5);
-    const t = [x1 - h + d, y1 + d, z1 - h + d, x1 + h - d, y1 + ht - d, z1 + h - d];
-    const ax = Math.floor(Math.min(x0, x1) - h + 1e-5), bx = Math.floor(Math.max(x0, x1) + h - 1e-5), ay = Math.floor(Math.min(y0, y1) + 1e-5), by = Math.floor(Math.max(y0, y1) + ht - 1e-5);
-    const az = Math.floor(Math.min(z0, z1) - h + 1e-5), bz = Math.floor(Math.max(z0, z1) + h - 1e-5);
-    for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) {
-      const k = x + ',' + y + ',' + z, p = far || t[0] < x + 1 && t[3] > x && t[1] < y + 1 && t[4] > y && t[2] < z + 1 && t[5] > z, o = seen.get(k);
-      if (!o) seen.set(k, [x, y, z, p]); else if (p) o[3] = true;
-    }
+// ─── КЛЕТКИ НА ПУТИ (Entity.checkInsideBlocks, BlockGetter.forEachBlockIntersectedBetween) ──────────
+type V3 = [number, number, number];
+/** Direction.axisStepOrder: сначала Y, потом бо́льшая из X/Z */
+const stepOrder = (m: number[]): (0 | 1 | 2)[] => Math.abs(m[0]) < Math.abs(m[2]) ? [1, 2, 0] : [1, 0, 2];
+/** BlockPos.betweenCornersInDirection: клетки коробки от угла, откуда идёт движение (оси — в порядке stepOrder) */
+function corners3(a: V3, b: V3, dir: number[], visit: (x: number, y: number, z: number) => boolean) {
+  const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
+  const start = [0, 1, 2].map(i => dir[i] >= 0 ? lo[i] : hi[i]), ax = stepOrder(dir), sg = [0, 1, 2].map(i => dir[i] >= 0 ? 1 : -1), mx = ax.map(i => hi[i] - lo[i]);
+  const p = [0, 0, 0];
+  for (let i = 0; i <= mx[0]; i++) for (let j = 0; j <= mx[1]; j++) for (let k = 0; k <= mx[2]; k++) {
+    p[0] = start[0]; p[1] = start[1]; p[2] = start[2]; p[ax[0]] += sg[ax[0]] * i; p[ax[1]] += sg[ax[1]] * j; p[ax[2]] += sg[ax[2]] * k;
+    if (!visit(p[0], p[1], p[2])) return false;
   }
-  return [...seen.values()];
+  return true;
+}
+const fl3 = (a: number[], o: number): V3 => [Math.floor(a[o]), Math.floor(a[o + 1]), Math.floor(a[o + 2])];
+/** AABB.clip: где отрезок from→to входит в коробку (только через грани, по ходу движения) */
+export function clipBox(c: number[], f: number[], t: number[]): number[] | null {
+  const d = [t[0] - f[0], t[1] - f[1], t[2] - f[2]]; let sc = 1, hit = false;
+  const side = (a: number, b: number, cc: number, point: number) => {
+    const s = (point - f[a]) / d[a], pb = f[b] + s * d[b], pc = f[cc] + s * d[cc];
+    if (0 < s && s < sc && c[b] - 1e-7 < pb && pb < c[b + 3] + 1e-7 && c[cc] - 1e-7 < pc && pc < c[cc + 3] + 1e-7) { sc = s; hit = true; }
+  };
+  if (d[0] > 1e-7) side(0, 1, 2, c[0]); else if (d[0] < -1e-7) side(0, 1, 2, c[3]);
+  if (d[1] > 1e-7) side(1, 2, 0, c[1]); else if (d[1] < -1e-7) side(1, 2, 0, c[4]);
+  if (d[2] > 1e-7) side(2, 0, 1, c[2]); else if (d[2] < -1e-7) side(2, 0, 1, c[5]);
+  return hit ? [f[0] + sc * d[0], f[1] + sc * d[1], f[2] + sc * d[2]] : null;
+}
+/** BlockGetter.forEachBlockIntersectedBetween: клетки, которые задела коробка на пути from→to (коробка — в конце пути), с номером шага */
+function blocksBetween(from: number[], to: number[], a: number[], visit: (x: number, y: number, z: number, it: number) => boolean) {
+  const tr = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  if (tr[0] * tr[0] + tr[1] * tr[1] + tr[2] * tr[2] < f32(1e-5) ** 2) { // BlockPos.betweenClosed: x, потом y, потом z
+    const lo = fl3(a, 0), hi = fl3(a, 3);
+    for (let z = lo[2]; z <= hi[2]; z++) for (let y = lo[1]; y <= hi[1]; y++) for (let x = lo[0]; x <= hi[0]; x++) if (!visit(x, y, z, 0)) return false;
+    return true;
+  }
+  const seen = new Set<string>(), key = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
+  const back = a.map((v, i) => v - tr[i % 3]);
+  if (!corners3(fl3(back, 0), fl3(back, 3), tr, (x, y, z) => { if (!visit(x, y, z, 0)) return false; seen.add(key(x, y, z)); return true; })) return false;
+  // addCollisionsAlongTravel: дальний угол коробки идёт по клеткам вдоль пути, у каждой — клетки до противоположного угла
+  const size = [a[3] - a[0], a[4] - a[1], a[5] - a[2]], ad = tr.map(Math.abs), sg = tr.map(v => v >= 0 ? 1 : -1);
+  const cd = ad[0] <= ad[1] && ad[0] <= ad[2] ? [-sg[0], -sg[2], sg[1]] : ad[1] <= ad[2] ? [sg[2], -sg[1], -sg[0]] : [-sg[1], sg[0], -sg[2]]; // getFurthestCorner
+  const ctr = [(a[0] + a[3]) / 2, (a[1] + a[4]) / 2, (a[2] + a[5]) / 2], toC = [0, 1, 2].map(i => ctr[i] + size[i] * .5 * cd[i]), fromC = toC.map((v, i) => v - tr[i]);
+  const cur = fromC.map(Math.floor), sn = tr.map(Math.sign), td = sn.map((v, i) => v === 0 ? Number.MAX_VALUE : v / tr[i]);
+  const frac = (v: number) => v - Math.floor(v), t = [0, 1, 2].map(i => td[i] * (sn[i] > 0 ? 1 - frac(fromC[i]) : frac(fromC[i])));
+  let its = 0;
+  while (t[0] <= 1 || t[1] <= 1 || t[2] <= 1) {
+    let k: number; if (t[0] < t[1]) k = t[0] < t[2] ? 0 : 2; else k = t[1] < t[2] ? 1 : 2;
+    cur[k] += sn[k]; t[k] += td[k];
+    const hp = clipBox([cur[0], cur[1], cur[2], cur[0] + 1, cur[1] + 1, cur[2] + 1], fromC, toC); if (!hp) continue;
+    its++; const e5 = f32(1e-5), it = its;
+    const hc = [0, 1, 2].map(i => Math.min(Math.max(hp[i], cur[i] + e5), cur[i] + 1 - e5)), opp = [0, 1, 2].map(i => Math.floor(hc[i] - size[i] * cd[i]));
+    if (!corners3([cur[0], cur[1], cur[2]], opp as V3, tr, (x, y, z) => { const q = key(x, y, z); if (seen.has(q)) return true; seen.add(q); return visit(x, y, z, it); })) return false;
+  }
+  return corners3(fl3(a, 0), fl3(a, 3), tr, (x, y, z) => { const q = key(x, y, z); if (seen.has(q)) return true; seen.add(q); return visit(x, y, z, its + 1); });
+}
+/** Entity.checkInsideBlocks: по каждому сдвигу за тик (сдвиг с запрошенным движением — по осям: Y, потом бо́льшая из X/Z) — клетки на пути,
+ *  не больше 16 шагов; visit(x, y, z, шаг, точно, from, to) — true: клетка «внутри», больше за этот тик её не трогают */
+export function eachInside(e: Ent, moves: number[][], visit: (x: number, y: number, z: number, it: number, precise: boolean, from: number[], to: number[]) => boolean) {
+  const [h, ht] = SIZE[e.kind], done = new Set<string>(), d5 = f32(1e-5);
+  const check = (from: number[], to: number[], max: number) => {
+    const a = [to[0] - h + d5, to[1] + d5, to[2] - h + d5, to[0] + h - d5, to[1] + ht - d5, to[2] + h - d5];
+    const far = (to[0] - from[0]) ** 2 + (to[1] - from[1]) ** 2 + (to[2] - from[2]) ** 2 > .9999900000002526 ** 2; let last = 0;
+    blocksBetween(from, to, a, (x, y, z, it) => {
+      if (e.removed || it >= max) return false; last = it;
+      const k = x + ',' + y + ',' + z; if (done.has(k)) return true;
+      const precise = far || a[0] < x + 1 && a[3] > x && a[1] < y + 1 && a[4] > y && a[2] < z + 1 && a[5] > z;
+      if (visit(x, y, z, it, precise, from, to)) done.add(k);
+      return true;
+    });
+    return last + 1;
+  };
+  for (const mv of moves) {
+    let pos = mv.slice(0, 3); const to = mv.slice(3, 6), d = [to[0] - pos[0], to[1] - pos[1], to[2] - pos[2]]; let max = 16;
+    if (mv.length > 6 && d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > 0) {
+      for (const ax of stepOrder(mv.slice(6))) { if (d[ax] === 0) continue; const nx = [...pos]; nx[ax] += d[ax]; max -= check(pos, nx, max); pos = nx; }
+    } else max -= check(pos, to, 16);
+    if (max <= 0) check(to, to, 1);
+  }
 }
 
 // ─── ЖИДКОСТИ (EntityFluidInteraction, FlowingFluid.getFlow) ──────────────────────────
@@ -188,17 +251,9 @@ export function fluidPush(e: Ent, get: Get, push = true): FluidHit {
   return hit;
 }
 /** AABB.collidedAlongVector: коробка сущности, сдвигаемая из from в to, задевает коробку c */
-export function sweptHits(e: Ent, seg: number[], c: number[]) {
-  const [h, ht] = SIZE[e.kind], f = [seg[0], seg[1] + ht / 2, seg[2]], t = [seg[3], seg[4] + ht / 2, seg[5]], hs = [h, ht / 2, h];
-  const lo = [c[0] - hs[0] + 1e-7, c[1] - hs[1] + 1e-7, c[2] - hs[2] + 1e-7], hi = [c[3] + hs[0] - 1e-7, c[4] + hs[1] - 1e-7, c[5] + hs[2] - 1e-7];
-  const inside = (p: number[]) => p[0] >= lo[0] && p[0] < hi[0] && p[1] >= lo[1] && p[1] < hi[1] && p[2] >= lo[2] && p[2] < hi[2];
-  if (inside(t) || inside(f)) return true;
-  let t0 = 0, t1 = 1; // AABB.clip: луч из from в to
-  for (let i = 0; i < 3; i++) {
-    const d = t[i] - f[i];
-    if (Math.abs(d) < 1e-7) { if (f[i] < lo[i] || f[i] > hi[i]) return false; continue; }
-    let a = (lo[i] - f[i]) / d, b = (hi[i] - f[i]) / d; if (a > b) [a, b] = [b, a];
-    t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t0 > t1) return false;
-  }
-  return true;
+export function sweptHits(e: Ent, from: number[], to: number[], c: number[]) {
+  const [h, ht] = SIZE[e.kind], f = [from[0], from[1] + ht / 2, from[2]], t = [to[0], to[1] + ht / 2, to[2]], hs = [h - 1e-7, ht / 2 - 1e-7, h - 1e-7];
+  const b = [c[0] - hs[0], c[1] - hs[1], c[2] - hs[2], c[3] + hs[0], c[4] + hs[1], c[5] + hs[2]];
+  const inside = (p: number[]) => p[0] >= b[0] && p[0] < b[3] && p[1] >= b[1] && p[1] < b[4] && p[2] >= b[2] && p[2] < b[5];
+  return inside(t) || inside(f) || !!clipBox(b, f, t);
 }

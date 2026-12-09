@@ -8,7 +8,7 @@
 // сторонам, лава ×0.95); пузырьковая колонна поднимает (песок душ) или тянет вниз (магма). Горят: лава (4 урона, поджигает на 15 с),
 // огонь (1, огонь душ — 2, поджигает на 8 с), горящий — 1 урон раз в 20 тиков; вода гасит. Кактус — 1 урон за тик. У предмета 5 здоровья;
 // незерит и другие из данных игры (fireProof) не горят.
-import { box, boxesNear, DRAG, f32, fluidHeight, fluidPush, friction, insideCellsAt, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
+import { box, boxesNear, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { FIRE_PROOF, STACK } from '../world/gen/items.ts';
@@ -86,7 +86,7 @@ export class ItemEntities {
     const get = this.env.get;
     const noPhysics = this.stuckInBlock(e); // внутри блока — выталкивает к ближайшей свободной стороне, движение без столкновений
     if (noPhysics) this.towardsSpace(e);
-    if (e.onGround && !(e.vx * e.vx + e.vz * e.vz > f32(1e-5)) && (e.tickCount + e.id) % 4 !== 0) this.effects(e, e.lastPath); // лежит — без движения
+    if (e.onGround && !(e.vx * e.vx + e.vz * e.vz > f32(1e-5)) && (e.tickCount + e.id) % 4 !== 0) this.effects(e, e.lastPath); // лежит — без движения (те же сдвиги, что в прошлый раз)
     else {
       e.path = [];
       if (noPhysics) { const from = [e.x, e.y, e.z]; e.x += e.vx; e.y += e.vy; e.z += e.vz; e.path.push([...from, e.x, e.y, e.z]); e.onGround = false; e.support = null; } // Entity.move без физики
@@ -136,27 +136,39 @@ export class ItemEntities {
    *  жидкость в клетке (если коробка её задела): лава поджигает и жжёт, вода гасит; огонь поджигает и жжёт. Поджог и урон от огня —
    *  в конце, по порядку игры (InsideBlockEffectType: поджог огнём, поджог лавой, тушение) */
   private effects(e: ItemEnt, path?: number[][]) {
-    if (!path) { if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]]; e.lastPath = e.path; } else e.path = path;
-    const get = this.env.get, segs = e.path, fire0 = e.fire, after: (() => void)[] = [];
-    let fireHurt: number[] = [], lavaHurt = 0, wet = false, ign = false, lava = false;
-    for (const [x, y, z, precise] of insideCellsAt(e)) {
-      if (e.removed) break; const s = get(x, y, z); if (!s) continue; const n = nm(s);
-      if (n === 'air' || n === 'cave_air' || n === 'void_air') continue;
+    if (!path) { // applyEffectsFromBlocks: сдвиги за тик; не было — из старого места в новое; в конце ещё сдвиг до места, если оно сменилось
+      const p = e.path.length ? e.path : [[e.xo, e.yo, e.zo, e.x, e.y, e.z]], l = p[p.length - 1];
+      if ((l[3] - e.x) ** 2 + (l[4] - e.y) ** 2 + (l[5] - e.z) ** 2 > f32(9.9999994e-11)) p.push([l[3], l[4], l[5], e.x, e.y, e.z]);
+      e.lastPath = p;
+    }
+    const get = this.env.get, fire0 = e.fire;
+    // InsideBlockEffectApplier.StepBasedCollector: поджог и тушение — по шагам, в шаге — по порядку типов; применяются в конце
+    const final: (() => void)[] = []; let step = -1, inStep = new Set<string>(), after: Record<string, (() => void)[]> = { fire: [], lava: [] };
+    const flush = () => {
+      for (const t of ['fire', 'lava', 'wet']) {
+        if (inStep.delete(t)) final.push(t === 'fire' ? () => { if (this.fireProof(e)) return; if (e.fire < 0) e.fire++; if (e.fire >= 0) e.fire = Math.max(e.fire, 160); }
+          : t === 'lava' ? () => { if (!this.fireProof(e)) e.fire = Math.max(e.fire, 300); } : () => { e.fire = Math.min(0, e.fire); });
+        if (t !== 'wet') { final.push(...after[t]); after[t] = []; }
+      }
+    };
+    const advance = (it: number) => { if (step !== it) { step = it; flush(); } };
+    eachInside(e, e.lastPath, (x, y, z, it, precise, from, to) => {
+      const s = get(x, y, z); if (!s) return false; const n = nm(s);
+      if (n === 'air' || n === 'cave_air' || n === 'void_air') return false;
+      advance(it); // блок: всё, кроме особых форм, — «внутри» (getEntityInsideCollisionShape — целый блок)
       if (n === 'cobweb') e.stuck = [.25, .05, .25]; else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
       else if (n === 'cactus') this.hurt(e, 1);
-      else if (n === 'fire' || n === 'soul_fire') { ign = true; fireHurt.push(n === 'fire' ? 1 : 2); }
+      else if (n === 'fire' || n === 'soul_fire') { inStep.add('fire'); const d = n === 'fire' ? 1 : 2; after.fire.push(() => this.hurt(e, d, true)); }
       else if (n === 'bubble_column') { if (precise) this.bubble(e, s, x, y, z); }
       else this.env.inside(x, y, z, s, e);
-      const f = fluidOf(s); if (!f || e.removed) continue;
-      const c = [x, y, z, x + 1, y + fluidHeight(get, x, y, z, f), z + 1];
-      if (!segs.some(g => sweptHits(e, g, c))) continue;
-      if (f.t === 'lava') { lava = true; lavaHurt++; } else wet = true;
-    }
-    // конец шага: поджог огнём и его урон, поджог лавой и её урон, вода гасит (пока предмет цел)
-    if (ign) { after.push(() => { if (this.fireProof(e)) return; if (e.fire < 0) e.fire++; if (e.fire >= 0) e.fire = Math.max(e.fire, 160); }); for (const d of fireHurt) after.push(() => this.hurt(e, d, true)); }
-    if (lava) { after.push(() => { if (!this.fireProof(e)) e.fire = Math.max(e.fire, 300); }); for (let i = 0; i < lavaHurt; i++) after.push(() => this.hurt(e, 4, true)); }
-    if (wet) after.push(() => { e.fire = Math.min(0, e.fire); });
-    for (const a of after) { if (e.removed) break; a(); }
+      const f = fluidOf(s); // жидкость: если коробка на пути её задела (collidedWithFluid)
+      if (f && !e.removed && sweptHits(e, from, to, [x, y, z, x + 1, y + fluidHeight(get, x, y, z, f), z + 1])) {
+        advance(it); if (f.t === 'lava') { inStep.add('lava'); after.lava.push(() => this.hurt(e, 4, true)); } else inStep.add('wet');
+      }
+      return true;
+    });
+    flush();
+    for (const a of final) { if (e.removed) break; a(); }
     if (!e.removed && !(e.fire > 0 && !this.fireProof(e)) && !(e.fire > fire0)) e.fire = 0; // не горит и не подожгли — сброс (до 0)
     e.path = [];
   }
