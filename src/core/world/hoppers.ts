@@ -12,10 +12,16 @@
 // изменение — блок заново (занятые слоты, последний слот для компаратора). Полка (ShelfBlockEntity) — три слота, как сундук.
 // Компостер (ComposterBlock — без блок-сущности, контейнер по уровню): до 7 сверху принимает то, что компостируется (слой — с шансом,
 // первый — всегда), на 7 через 20 тиков — 8 (костная мука), её снизу забирают — снова 0.
-// Предметы на земле, вагонетки с сундуком и воронкой — с сущностями (Э7).
+// Предметы на земле (Э7, entity/items.ts): воронка берёт их сверху (коробка до 2 блоков над ней, если над ней не целый блок) и когда
+// предмет касается её; выбрасыватель и раздатчик без контейнера, крафтер без контейнера перед ним — выбрасывают предмет.
+// Вагонетки с сундуком и воронкой — дальше (Э7).
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
-import { BOOKS, BOTTOM_TAKE, BREW, COMPOST, COOK, FUEL, REMAINDER, SONGS } from './gen/items.ts';
+import { BOOKS, BOTTOM_TAKE, BREW, COMPOST, COOK, FUEL, HOPPER_OPEN, REMAINDER, SONGS } from './gen/items.ts';
+import { info, FLAG } from './game.ts';
+const OPEN = new Set(HOPPER_OPEN);
+/** предмет на земле — что нужно воронке (entity/items.ts) */
+export type Ground = { item: Item, removed: boolean };
 import { craft, type Slot } from './crafting.ts';
 
 /** как ведёт себя контейнер при записи (setItem): сундук и прочие — setChanged; воронка — нет; печь — своё (сырьё сменилось — заново) */
@@ -63,6 +69,12 @@ export type HopperEnv = {
   place: (x: number, y: number, z: number, s: string | null) => void,
   /** Level.updateNeighborsAt: соседи узнают (проигрыватель заиграл или замолчал) */
   neighbors: (x: number, y: number, z: number) => void,
+  /** предметы на земле в коробке [x0, y0, z0, x1, y1, z1] (getEntitiesOfClass) */
+  itemsIn: (b: number[]) => Ground[],
+  /** предмет на земле: осталось it (null — забрали весь) */
+  itemTaken: (e: Ground, it: Item | null) => void,
+  /** выбросить предмет (DefaultDispenseItemBehavior.spawnItem): из клетки x, y, z в сторону d */
+  spawnItem: (x: number, y: number, z: number, d: number[], it: Item) => void,
   /** запланировать тик блока (компостер на 7 — через 20 тиков станет 8) */
   schedule: (x: number, y: number, z: number, delay: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
@@ -137,12 +149,13 @@ export class Hoppers {
   }
 
   // ─── воронка ──────────────────────────────────────────────────────────
-  private tryMove(x: number, y: number, z: number, k: string, s: string, h: { cool: number }) {
+  /** HopperBlockEntity.tryMoveItems: сначала отдать, потом взять (pull — что взять: сверху или коснувшийся предмет) */
+  private tryMove(x: number, y: number, z: number, k: string, s: string, h: { cool: number }, pull?: (self: Cont) => boolean) {
     const p = parse(s).props; if (h.cool > 0 || p.enabled === 'false') return false;
     const self: Cont = { parts: [{ x, y, z, k, size: 5, kind: 'hopper', block: 'hopper' }], size: 5, shulker: false, furnace: false };
     let changed = false;
     if (!this.isEmpty(self)) changed = this.eject(self, p.facing || 'down');
-    if (!this.isFull(self, null)) changed = this.suck(self) || changed;
+    if (!this.isFull(self, null)) changed = (pull ? pull(self) : this.suck(self)) || changed;
     if (changed) { h.cool = 8; this.env.changed(x, y, z); }
     return changed;
   }
@@ -157,8 +170,25 @@ export class Hoppers {
     }
     return false;
   }
+  /** HopperBlockEntity.addItem(container, ItemEntity): всё влезло — предмет пропал (true); часть — остаток лежит (false) */
+  private takeGround(self: Cont, e: Ground) {
+    if (e.removed || e.item.count <= 0) return false;
+    const rest = this.addStack(null, self, { ...e.item }, null); this.env.itemTaken(e, rest); return !rest;
+  }
+  /** HopperBlockEntity.entityInside: предмет коснулся воронки (в коробке над её дном) — взять его, если воронка готова */
+  entityInside(x: number, y: number, z: number, e: Ground, eb: number[]) {
+    if (e.removed || e.item.count <= 0 || !(eb[0] < x + 1 && eb[3] > x && eb[1] < y + 2 && eb[4] > y + 11 / 16 && eb[2] < z + 1 && eb[5] > z)) return;
+    const k = K(x, y, z), h = this.list.get(k), s = this.env.get(x, y, z); if (!h || !s) return;
+    if (this.tryMove(x, y, z, k, s, h, self => this.takeGround(self, e))) this.active = true;
+  }
   private suck(self: Cont) {
-    const me = self.parts[0], from = this.containerAt(me.x, me.y + 1, me.z); if (!from) return false; // предметы на земле — Э7
+    const me = self.parts[0], from = this.containerAt(me.x, me.y + 1, me.z);
+    if (!from) { // предметы на земле: над воронкой не целый блок (или из тех, что не мешают) — всё в коробке до 2 блоков над ней
+      const up = this.env.get(me.x, me.y + 1, me.z), blocked = !!up && ((info(up)?.flags ?? 0) & FLAG.collisionFull) !== 0 && !OPEN.has(base(parse(up).name));
+      if (blocked) return false;
+      for (const e of this.env.itemsIn([me.x, me.y + 11 / 16, me.z, me.x + 1, me.y + 2, me.z + 1])) if (this.takeGround(self, e)) return true;
+      return false;
+    }
     for (const slot of this.slots(from, 'down')) {
       const st = this.item(from, slot); if (!st || !this.canTake(from, slot, st, 'down', self)) continue;
       const orig = st.count, one = this.removeOne(from, slot);
@@ -293,7 +323,7 @@ export class Hoppers {
       const into = this.containerAt(x + a, y + b, z + c), face = OPP[front]; let rest: Item | null = { ...it };
       if (into && (into.parts[0].kind === 'crafter' || it.count > Math.min(99, maxStack(it.id)))) { while (rest && this.addStack(self, into, { ...rest, count: 1 }, face) === null) rest = rest.count > 1 ? { ...rest, count: rest.count - 1 } : null; }
       else if (into) { while (rest) { const was = rest.count; rest = this.addStack(self, into, rest, face); if (rest && rest.count === was) break; } }
-      // осталось — выпадает на землю (Э7)
+      if (rest && rest.count > 0) this.env.spawnItem(x, y, z, [a, b, c], rest); // нет контейнера или не влезло — выпадает
     };
     out(r.result); for (const it of r.rest) if (it) out(it);
     for (let i = 0; i < 9; i++) { const it = this.item(self, i); if (it) this.write(me, i, { ...it, count: it.count - 1 }); }
@@ -312,16 +342,16 @@ export class Hoppers {
     let rest: Item | null;
     if (name === 'dropper') { // DropperBlock.dispenseFrom: контейнер перед ним — переложить один; нет — выбросить (предмет на земле — Э7)
       const into = this.containerAt(fx, fy, fz);
-      if (!into) rest = { ...st, count: st.count - 1 };
+      if (!into) { rest = { ...st, count: st.count - 1 }; this.env.spawnItem(x, y, z, [a, b, c], { ...st, count: 1 }); }
       else rest = this.addItem(self, into, { id: st.id, count: 1, components: st.components }, OPP[facing]) ? { ...st, count: st.count - 1 } : st;
-    } else rest = this.behavior(self, st, fx, fy, fz);
+    } else rest = this.behavior(self, st, fx, fy, fz, [a, b, c]);
     this.write(me, slot, rest); this.notify(me); // setItem → setChanged
   }
   /** DispenseItemBehavior: вёдра (вылить, набрать), костная мука; остальное — выбросить (на землю — Э7) */
-  private behavior(self: Cont, st: Item, x: number, y: number, z: number): Item | null {
-    const id = base(st.id), front = this.env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined;
-    const drop = (): Item | null => ({ ...st, count: st.count - 1 });
-    const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; this.insert(self, remainder); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
+  private behavior(self: Cont, st: Item, x: number, y: number, z: number, d: number[]): Item | null {
+    const id = base(st.id), front = this.env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined, me = self.parts[0];
+    const drop = (): Item | null => { this.env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return { ...st, count: st.count - 1 }; }; // DefaultDispenseItemBehavior: выбросить один
+    const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; const left = this.insert(self, remainder); if (left) this.env.spawnItem(me.x, me.y, me.z, d, left); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
     if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
       const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;
       if (!front || (fn === 'water' || fn === 'lava') && f!.props.level !== '0') { this.env.place(x, y, z, src); return consume({ id: 'minecraft:bucket', count: 1 }); }
@@ -343,6 +373,7 @@ export class Hoppers {
     for (let i = 0; i < 9 && n > 0; i++) { const cur = this.item(self, i); if (cur && !same(cur, it)) continue;
       const t = Math.min(n, Math.min(99, maxStack(it.id)) - (cur?.count || 0)); if (t <= 0) continue;
       if (!cur) { this.write(p, i, { ...it, count: t }); this.notify(p); } else this.write(p, i, { ...cur, count: cur.count + t }); n -= t; }
+    return n > 0 ? { ...it, count: n } : null; // не влезло — выпадет
   }
 
   // ─── контейнеры (Container, CompoundContainer, WorldlyContainer) ───────
@@ -452,7 +483,7 @@ export class Hoppers {
   private addItem(from: Cont, to: Cont, it: Item, face: string | null) { return this.addStack(from, to, it, face) === null; }
   /** HopperBlockEntity.addItem со стопкой: по слотам, пока не кончится; пустой — вся стопка (лишнее сверх размера пропадает, как в игре),
    *  такой же — сколько влезет. Остаток или null — всё легло */
-  private addStack(from: Cont, to: Cont, it: Item, face: string | null): Item | null {
+  private addStack(from: Cont | null, to: Cont, it: Item, face: string | null): Item | null {
     let rest: Item | null = it;
     for (const slot of this.slots(to, face)) {
       if (!rest) break; if (!this.canPlace(to, slot, rest)) continue;
@@ -461,8 +492,8 @@ export class Hoppers {
       if (!cur) { this.setItem(p, s, { ...rest, count: Math.min(rest.count, Math.min(99, maxStack(rest.id))) }); rest = null; ok = true; }
       else if (same(cur, rest) && cur.count <= maxStack(cur.id)) { const n = Math.min(rest.count, maxStack(cur.id) - cur.count); if (n > 0) { this.write(p, s, { ...cur, count: cur.count + n }); rest = rest.count - n > 0 ? { ...rest, count: rest.count - n } : null; ok = true; } }
       if (!ok) continue;
-      if (wasEmpty && p.kind === 'hopper') { const h = this.list.get(p.k), f = from.parts[0];
-        if (h && h.cool <= 8) { const fh = f.kind === 'hopper' ? this.list.get(f.k) : undefined; h.cool = 8 - (fh && h.ticked >= fh.ticked ? 1 : 0); } }
+      if (wasEmpty && p.kind === 'hopper') { const h = this.list.get(p.k), f = from?.parts[0];
+        if (h && h.cool <= 8) { const fh = f?.kind === 'hopper' ? this.list.get(f.k) : undefined; h.cool = 8 - (fh && h.ticked >= fh.ticked ? 1 : 0); } }
       this.setChanged(to);
     }
     return rest;

@@ -32,12 +32,14 @@ function norm(s: string | null | undefined) {
 }
 type Scene = { ticks: number, area: number[], setup?: (number | string)[][], actions?: (number | string)[][], randomTickSpeed?: number };
 type Rec = { start: [number, number, number, string][], ticks: [number, number, number, string][][], ticking: boolean,
-  startItems?: [number, number, number, string][], items?: [number, number, number, string][][] };
+  startItems?: [number, number, number, string][], items?: [number, number, number, string][][],
+  /** сущности: появились за тик и все после тика — [номер, тип, x, y, z, vx, vy, vz, что] */
+  spawns?: any[][][], ents?: any[][][] };
 /** SNBT команды data (как в сценах: {Items:[{Slot:0b,id:"minecraft:stone",count:64}]}) → объект */
 const snbt = (s: string) => JSON.parse(s.replace(/\[[IBL];/g, '[').replace(/"(?:[^"\\]|\\.)*"|(-?\d+(?:\.\d+)?)[bBsSlLfFdD]\b|([A-Za-z_][\w.]*)(?=\s*:)/g, (m, num, key) => num ?? (key ? `"${key}"` : m)));
 
 /** paste — постройка ставится вставкой (как Litematica, без обновлений), а не загрузкой мира: машина из схемы должна вести себя так же */
-function runCore(sc: Scene, paste = false) {
+function runCore(sc: Scene, paste = false, rec?: Rec) {
   const core = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {});
   const w = new World();
   const bes: [string, unknown][] = []; // данные блок-сущностей в начале (5-й элемент — SNBT, как data merge в записывателе)
@@ -53,7 +55,11 @@ function runCore(sc: Scene, paste = false) {
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); } return m; };
-  const out = [snap()], its = [items()];
+  // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
+  if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item') as any;
+  const ents = () => { const m = new Map<string, string>(); for (const e of core.sim) if (e.kind === 'item') m.set('предмет ' + e.id, ent(e.x, e.y, e.z, (e as any).item.id.replace('minecraft:', '') + ':' + (e as any).item.count));
+    let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling').sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
+  const out = [snap()], its = [items()], es = [ents()];
   for (let t = 1; t <= sc.ticks; t++) {
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
@@ -67,9 +73,9 @@ function runCore(sc: Scene, paste = false) {
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true }); } // как инструмент «Нажать»
       core.stop();
     }
-    core.tick(1); core.stop(); out.push(snap()); its.push(items());
+    core.tick(1); core.stop(); out.push(snap()); its.push(items()); es.push(ents());
   }
-  return { out, its };
+  return { out, its, es };
 }
 function game(sc: Scene, r: Rec) {
   const [ax, ay, az, bx, by, bz] = sc.area, m = new Map<string, string>();
@@ -80,9 +86,16 @@ function game(sc: Scene, r: Rec) {
   // предметы: в начале и изменения каждого тика (у контейнеров, которых нет в записи, — пусто)
   const it = new Map<string, string>(); for (const [x, y, z, v] of r.startItems || []) it.set(`${x},${y},${z}`, v);
   const its = [new Map(it)]; for (const ch of r.items || []) { for (const [x, y, z, v] of ch) it.set(`${x},${y},${z}`, v); its.push(new Map(it)); }
-  return { out, its };
+  // сущности после каждого тика: предметы — по номеру, падающие блоки — по месту
+  const es = [new Map<string, string>()]; for (const list of r.ents || []) { const m = new Map<string, string>(); let i = 0;
+    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8]));
+    for (const e of list.filter(e => e[1] === 'falling_block').sort((p, q) => p[2] - q[2] || p[4] - q[4] || p[3] - q[3])) m.set('падает ' + i++, ent(e[2], e[3], e[4], norm(e[8]).replace('minecraft:', '')));
+    es.push(m); }
+  return { out, its, es };
 }
 
+/** сущность для сравнения: место с точностью 1e-6 и что это */
+function ent(x: number, y: number, z: number, what: string) { const f = (v: number) => (Math.round(v * 1e6) / 1e6).toFixed(6); return `${f(x)} ${f(y)} ${f(z)} ${what}`; }
 const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json').map(f => f.replace(/\.json$/, '')).sort();
 const basePath = dir + 'baseline.json', base: Record<string, number> = existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {};
 const now: Record<string, number> = {}, verbose = !!process.env.MF_SCENES;
@@ -91,15 +104,16 @@ for (const name of names) {
   test(`сцена ${name}: ядро как в игре`, { skip: !has && 'нет записи из игры — выгрузит MF-GameDump в Actions' }, () => {
     const sc: Scene = JSON.parse(readFileSync(dir + name + '.json', 'utf8')), r: Rec = JSON.parse(readFileSync(rec + name + '.json', 'utf8'));
     assert.ok(r.ticking, 'в игре участок сцены тикал');
-    const { out: a, its: ai } = runCore(sc), { out: b, its: bi } = game(sc, r); let bad = 0; const notes: string[] = [];
+    const { out: a, its: ai, es: ae } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
+      if (r.ents && be[t]) for (const k of new Set([...ae[t].keys(), ...be[t].keys()])) if ((ae[t].get(k) || '') !== (be[t].get(k) || '')) diff.push(`${k}: игра ${be[t].get(k) || 'нет'}, ядро ${ae[t].get(k) || 'нет'}`);
       if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, +(process.env.MF_SCENES_DIFF || 3)).join('; ')}${diff.length > +(process.env.MF_SCENES_DIFF || 3) ? ` (+${diff.length - +(process.env.MF_SCENES_DIFF || 3)})` : ''}`); }
     }
     now[name] = bad;
     // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама
-    const pa = runCore(sc, true).out; let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }
+    const pa = runCore(sc, true, r).out; let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }
     assert.equal(pbad, -1, `вставка постройки расходится с загрузкой: ` + notes.at(-1));
     if (verbose && bad) console.log(`— ${name}: расходится ${bad} из ${b.length} тиков\n  ` + notes.join('\n  '));
     if (!process.env.MF_SCENES_BASELINE) {

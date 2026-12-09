@@ -125,8 +125,11 @@ renderer.setAnimationLoop(() => { try { frame(); } catch (e: any) {
     Object.assign(el.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', zIndex: '99', background: '#7a1f1f', color: '#fff', padding: '8px 10px', borderRadius: '8px', font: '12px system-ui', userSelect: 'text' });
     el.onclick = () => el.remove(); document.body.append(el); }
 } });
+/** анимации каждого кадра (предметы на земле): true — ещё что-то движется, кадры не реже обычного */
+export const frameHooks: ((now: number) => boolean)[] = [];
 function frame() { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now();
+  for (const h of frameHooks) if (h(now)) active = now;
   if (bench.on || held.size) active = now;
   if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
   fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки

@@ -83,6 +83,14 @@ public final class ItemsDump {
 			if (c.layers() instanceof net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.Constant k) compost.addProperty(id, k.value());
 			else if (c.layers() instanceof net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.Reference r) compost.addProperty(id, r.key().identifier().getPath()); }
 		root.add("compost", compost);
+		// блоки для движения сущностей: [трение, замедление, прыгучесть, отскок] — где не как у обычного блока (0.6, 1, 1, 0);
+		// теги: не дают отскока, не мешают воронке брать предметы сверху
+		JsonObject phys = new JsonObject(); JsonArray noBounce = new JsonArray(), notBlocking = new JsonArray();
+		for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) { String id = BuiltInRegistries.BLOCK.getKey(b).getPath();
+			if (b.getFriction() != 0.6F || b.getSpeedFactor() != 1.0F || b.getJumpFactor() != 1.0F || b.getBounceRestitution() != 0.0F) { JsonArray a = new JsonArray(); a.add(b.getFriction()); a.add(b.getSpeedFactor()); a.add(b.getJumpFactor()); a.add(b.getBounceRestitution()); phys.add(id, a); }
+			if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.SUPPRESSES_BOUNCE)) noBounce.add(id);
+			if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.DOES_NOT_BLOCK_HOPPERS)) notBlocking.add(id); }
+		root.add("blockPhys", phys); root.add("suppressesBounce", noBounce); root.add("notBlockingHoppers", notBlocking);
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root));

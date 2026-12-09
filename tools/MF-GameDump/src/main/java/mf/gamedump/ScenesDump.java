@@ -41,6 +41,18 @@ public class ScenesDump {
 	static final int QUIET = 816 | 2;
 	/** журнал тика (ServerLevelMixin): [что, x, y, z, блок, тип события] — тики и события блоков по порядку; null — не пишем */
 	public static JsonArray log;
+	/** сущности, появившиеся за тик (addFreshEntity): [номер, тип, x, y, z, vx, vy, vz, что (предмет:число или блок)] — скорость случайная, ядро берёт её отсюда */
+	public static JsonArray spawns;
+	public static void spawned(Entity e) { if (spawns != null) spawns.add(ent(e)); }
+	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние */
+	static JsonArray ent(Entity e) {
+		JsonArray a = new JsonArray(); a.add(e.getId()); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());
+		a.add(e.getX()); a.add(e.getY()); a.add(e.getZ()); var v = e.getDeltaMovement(); a.add(v.x); a.add(v.y); a.add(v.z);
+		if (e instanceof net.minecraft.world.entity.item.ItemEntity it) a.add(BuiltInRegistries.ITEM.getKey(it.getItem().getItem()).getPath() + ":" + it.getItem().getCount());
+		else if (e instanceof net.minecraft.world.entity.item.FallingBlockEntity f) a.add(str(f.getBlockState()));
+		else a.add("");
+		return a;
+	}
 	/** MF_GAMEDUMP_SCENES_FULL=1 — в журнал ещё оповещения соседей (nb) и формы у наблюдателей (shape): для разбора, файлы в 5 раз больше */
 	static final boolean FULL = System.getenv("MF_GAMEDUMP_SCENES_FULL") != null;
 	public static void note(String what, BlockPos p, net.minecraft.world.level.block.Block b, int type) {
@@ -127,7 +139,7 @@ public class ScenesDump {
 		JsonArray startItems = new JsonArray();
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
 		r.add("startItems", startItems);
-		JsonArray moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray();
+		JsonArray moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime();
@@ -142,8 +154,11 @@ public class ScenesDump {
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
 			}
 			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
-			log = new JsonArray();
-			try { level.tick(() -> true); } finally { logs.add(log); log = null; }
+			log = new JsonArray(); spawns = new JsonArray();
+			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; }
+			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
+			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity)) es.add(ent(e));
+			entTicks.add(es);
 			JsonArray ch = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
 				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); ch.add(c); } }
@@ -159,6 +174,8 @@ public class ScenesDump {
 			moving.add(mv);
 		}
 		r.add("moving", moving);
+		r.add("spawns", spawnTicks); // spawns[i] — сущности, появившиеся за тик i+1 (с начальной скоростью)
+		r.add("ents", entTicks); // ents[i] — предметы и падающие блоки после тика i+1
 		r.add("items", itemTicks); // items[i] — что поменялось в контейнерах за тик i+1: [x,y,z, "слот:предмет:число;…"], "" — пусто
 		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
