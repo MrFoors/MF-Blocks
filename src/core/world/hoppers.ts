@@ -75,6 +75,8 @@ export type HopperEnv = {
   itemTaken: (e: Ground, it: Item | null) => void,
   /** выбросить предмет (DefaultDispenseItemBehavior.spawnItem): из клетки x, y, z в сторону d */
   spawnItem: (x: number, y: number, z: number, d: number[], it: Item) => void,
+  /** раздатчик с TNT: подожжённый TNT в клетке перед ним */
+  spawnTnt?: (x: number, y: number, z: number) => void,
   /** запланировать тик блока (компостер на 7 — через 20 тиков станет 8) */
   schedule: (x: number, y: number, z: number, delay: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
@@ -352,6 +354,7 @@ export class Hoppers {
     const id = base(st.id), front = this.env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined, me = self.parts[0];
     const drop = (): Item | null => { this.env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return { ...st, count: st.count - 1 }; }; // DefaultDispenseItemBehavior: выбросить один
     const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; const left = this.insert(self, remainder); if (left) this.env.spawnItem(me.x, me.y, me.z, d, left); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
+    if (id === 'tnt') { this.env.spawnTnt?.(x, y, z); return { ...st, count: st.count - 1 }; } // DispenseItemBehavior (TNT): подожжённый TNT в клетке перед раздатчиком
     if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
       const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;
       if (!front || (fn === 'water' || fn === 'lava') && f!.props.level !== '0') { this.env.place(x, y, z, src); return consume({ id: 'minecraft:bucket', count: 1 }); }

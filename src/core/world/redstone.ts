@@ -241,6 +241,11 @@ export class Redstone {
       // соседи не узнают, формы — дальше
       else if (i?.n === 'tripwire' && AXIS[d] !== 'y') { const t = this.of(this.get(x, y, z)), c = String(t?.n === 'tripwire' || (t?.n === 'tripwire_hook' && t.p.facing === OPP[d]));
         if (i.p[d] !== c) { const [X, Y, Z] = P(ok); this.put(X, Y, Z, str(i.n, { ...i.p, [d]: c })); this.changed.add(ok); this.shape(ok); } }
+      // сундук: половина пары пропала (ChestBlock.updateShape: сосед в сторону пары — не такой же сундук) — одиночный; флаг без 1
+      else if ((i?.n === 'chest' || i?.n === 'trapped_chest') && (i.p.type === 'left' || i.p.type === 'right') && AXIS[d] !== 'y') {
+        const cw: Record<string, string> = { north: 'east', east: 'south', south: 'west', west: 'north' }, ccw: Record<string, string> = { north: 'west', west: 'south', south: 'east', east: 'north' };
+        const conn = i.p.type === 'left' ? cw[i.p.facing] : ccw[i.p.facing], t = this.of(this.get(x, y, z));
+        if (conn === d && t?.n !== i.n) { const [X, Y, Z] = P(ok); this.put(X, Y, Z, str(i.n, { ...i.p, type: 'single' })); this.changed.add(ok); this.shape(ok); } }
       else if (i?.n === 'repeater' && AXIS[d] !== AXIS[i.p.facing as Dir]) { const [X, Y, Z] = P(ok), lk = String(this.locked(X, Y, Z, i));
         if (lk !== i.p.locked) { this.put(X, Y, Z, str(i.n, { ...i.p, locked: lk })); this.changed.add(ok); this.front(X, Y, Z, i.p.facing as Dir); this.shape(ok); } } }
   }

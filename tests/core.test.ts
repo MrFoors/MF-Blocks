@@ -56,3 +56,11 @@ core.handle({ t: 'apply', changes: [['e:1', null, JSON.stringify({ id: 1, type: 
 assert.ok(data.get('e:1')); core.handle({ t: 'undo' }); assert.equal(data.get('e:1'), null);
 core.stop();
 console.log('core ok');
+
+// взрыв ломает половину двойного сундука — вторая половина становится одиночной (ChestBlock.updateShape), как в игре
+{
+  // пара, смотрят на юг: правая половина — западная, левая — восточная (getConnectedDirection)
+  core.handle({ t: 'edit', cells: [['-4,1,-4', 'minecraft:chest[facing=south,type=right,waterlogged=false]'], ['-3,1,-4', 'minecraft:chest[facing=south,type=left,waterlogged=false]']], raw: true });
+  core.red.setBlockAndUpdate(-3, 1, -4, null); core.red.take();
+  assert.match(core.world.get('-4,1,-4')!, /type=single/, 'оставшаяся половина — одиночный сундук');
+}
