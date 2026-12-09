@@ -183,6 +183,16 @@ export class Redstone {
   private wireUpdates(x: number, y: number, z: number) {
     for (const p of hashOrder([[x, y, z], ...DIRS.map(d => [x + D[d][0], y + D[d][1], z + D[d][2]])])) this.multi(p[0], p[1], p[2]);
   }
+  /** RedStoneWireBlock.updateIndirectNeighbourShapes: провод сменил вид — провода по диагонали (на ступень ниже и выше) пересчитывают
+   *  сторону к нему, если он смотрит туда и рядом не провод */
+  private wireIndirect(x: number, y: number, z: number, st: string) {
+    const i = this.of(st); if (i?.n !== 'redstone_wire') return;
+    for (const d of ['north', 'east', 'south', 'west'] as Dir[]) { if ((i.p[d] ?? 'none') === 'none') continue; const X = x + D[d][0], Z = z + D[d][2];
+      if (this.of(this.get(X, y, Z))?.n === 'redstone_wire') continue;
+      for (const Y of [y - 1, y + 1]) if (this.of(this.get(X, Y, Z))?.n === 'redstone_wire') this.shapeOne(K(X, Y, Z), OPP[d] as Dir); }
+  }
+  /** одна клетка узнаёт, что сменился сосед в направлении d (level.neighborShapeChanged) — то же, что в shape, для одного соседа */
+  private shapeOne(ok: string, d: Dir) { const [X, Y, Z] = P(ok); this.shape(K(X + D[d][0], Y + D[d][1], Z + D[d][2]), OPP[d] as Dir); }
   /** провод поставили или убрали: соседние провода по углам (RedStoneWireBlock.updateNeighborsOfNeighboringWires) */
   private wireCorners(x: number, y: number, z: number) {
     const corner = (X: number, Y: number, Z: number) => { if (this.of(this.get(X, Y, Z))?.n !== 'redstone_wire') return; this.multi(X, Y, Z); for (const d of DIRS) this.multi(X + D[d][0], Y + D[d][1], Z + D[d][2]); };
@@ -190,11 +200,19 @@ export class Redstone {
     for (const d of HORIZ) { const X = x + D[d][0], Z = z + D[d][2]; if (this.conductor(this.get(X, y, Z))) corner(X, y + 1, Z); else corner(X, y - 1, Z); }
   }
   /** блок в клетке k сменился — наблюдатели, которые смотрят на неё, сработают (ObserverBlock.updateShape) */
-  private shape(k: string) {
+  private shape(k: string, only?: Dir) {
     const [x, y, z] = P(k);
-    for (const e of SHAPE_ORDER) { const d = OPP[e] as Dir, ok = K(x + D[e][0], y + D[e][1], z + D[e][2]), os = this.get(x + D[e][0], y + D[e][1], z + D[e][2]), i = this.of(os);
+    for (const e of only ? [only] : SHAPE_ORDER) { const d = OPP[e] as Dir, ok = K(x + D[e][0], y + D[e][1], z + D[e][2]), os = this.get(x + D[e][0], y + D[e][1], z + D[e][2]), i = this.of(os);
       if (i?.n === 'observer') { if (i.p.facing === d && i.p.powered !== 'true') this.schedule(ok, 2); }
       // повторитель: сосед сбоку сменился — запертость (DiodeBlock.updateShape → setBlock: onPlace — клетка спереди и её соседи)
+      // провод (RedStoneWireBlock.updateShape): сверху — все стороны заново; сбоку — только эта сторона, если связь та же и он не крест,
+      // иначе заново из креста с этой стороной; флаг без 1 — соседи не узнают, формы и провода по диагонали — дальше
+      else if (i?.n === 'redstone_wire' && d !== 'down') { const [X, Y, Z] = P(ok), g = (a: number, b: number, c: number) => this.get(X + a, Y + b, Z + c), conn = (v?: string) => !!v && v !== 'none';
+        let ns: string;
+        if (d === 'up') ns = wireConn(i.p.power, HORIZ.every(h => !conn(i.p[h])), g, this.full);
+        else { const sd = wireSide(g, this.full, d, !this.conductor(g(0, 1, 0))), cross = HORIZ.every(h => conn(i.p[h]));
+          ns = conn(sd) === conn(i.p[d]) && !cross ? str(i.n, { ...i.p, [d]: sd }) : wireConn(i.p.power, false, g, this.full); }
+        if (ns !== os) { this.put(X, Y, Z, ns); this.changed.add(ok); this.shape(ok); this.wireIndirect(X, Y, Z, os!); this.wireIndirect(X, Y, Z, ns); } }
       // нить: сосед сбоку сменился — соединение с ним (TripWireBlock.updateShape: к нити и к крюку, который смотрит на неё); флаг без 1 —
       // соседи не узнают, формы — дальше
       else if (i?.n === 'tripwire' && AXIS[d] !== 'y') { const t = this.of(this.get(x, y, z)), c = String(t?.n === 'tripwire' || (t?.n === 'tripwire_hook' && t.p.facing === OPP[d]));
@@ -575,6 +593,24 @@ function wireTo(s: string | undefined, dir: Dir | null) {
 }
 const conductorOf = (s: string | undefined, full: (s: string) => boolean) => { if (!s) return false; const n = parse(s).name; if (NEVER.test(n)) return false; return ALWAYS.test(n) || full(s); };
 /** провод в клетке: стороны north/east/south/west — none / side / up. get(dx,dy,dz) — соседи; placed — провод только что поставили */
+/** RedStoneWireBlock.getConnectingSide: вбок, вверх по блоку или нет */
+function wireSide(get: (dx: number, dy: number, dz: number) => string | undefined, full: (s: string) => boolean, d: Dir, canUp: boolean): string {
+  const [a, , c] = D[d], rel = get(a, 0, c);
+  if (canUp) { const placeable = !!rel && (/_trapdoor$/.test(parse(rel).name) || sturdyTop(rel) || parse(rel).name === 'hopper');
+    if (placeable && wireTo(get(a, 1, c), null)) return faceFull(rel, OPP[d]) ? 'up' : 'side'; }
+  return !wireTo(rel, d) && (conductorOf(rel, full) || !wireTo(get(a, -1, c), null)) ? 'none' : 'side';
+}
+/** RedStoneWireBlock.getConnectionState: все стороны заново; одна связь или ни одной — линия через клетку; была точкой и осталась — точка */
+function wireConn(power: string, wasDot: boolean, get: (dx: number, dy: number, dz: number) => string | undefined, full: (s: string) => boolean) {
+  const canUp = !conductorOf(get(0, 1, 0), full), now: Record<string, string> = { power };
+  for (const d of ['north', 'east', 'south', 'west'] as Dir[]) now[d] = wireSide(get, full, d, canUp);
+  const c = (d: string) => now[d] !== 'none';
+  if (wasDot && !c('north') && !c('east') && !c('south') && !c('west')) return str('redstone_wire', now);
+  const ns = !c('north') && !c('south'), ew = !c('east') && !c('west');
+  if (ns) { if (!c('west')) now.west = 'side'; if (!c('east')) now.east = 'side'; }
+  if (ew) { if (!c('north')) now.north = 'side'; if (!c('south')) now.south = 'side'; }
+  return str('redstone_wire', now);
+}
 export function wireState(state: string, get: (dx: number, dy: number, dz: number) => string | undefined, full: (s: string) => boolean, placed: boolean) {
   const { name, props } = parse(state); if (name !== 'redstone_wire') return state;
   const canUp = !conductorOf(get(0, 1, 0), full);
