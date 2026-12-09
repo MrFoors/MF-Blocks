@@ -24,7 +24,18 @@ import net.minecraft.world.level.block.Blocks;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
 
 // Предметы игры (Э6): сколько в стопке; печи — рецепты (что во что, за сколько тиков) и топливо (сколько горит, ускорение),
 // что остаётся от топлива (ведро от ведра лавы), что воронка может забрать снизу из слота топлива.
@@ -60,8 +71,41 @@ public final class ItemsDump {
 			cook.add(name, c); fuel.add(name, f);
 		}
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+		root.add("craft", craft(server));
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root));
+	}
+
+	// рецепты верстака (Э6: автокрафтер) в порядке игры (RecipeMap.byType — первым подходит первый):
+	// ing — списки предметов (ингредиент = любой из списка), list — [«shaped», ш, в, [ингредиент|-1…], результат, число, компоненты?]
+	// или [«shapeless», [ингредиент…], результат, число, компоненты?]; особые (фейерверки, покраска, копия книги…) — [«special», id]
+	static JsonObject craft(MinecraftServer server) throws Exception {
+		JsonObject out = new JsonObject(); JsonArray ings = new JsonArray(), list = new JsonArray();
+		Map<String, Integer> seen = new HashMap<>();
+		java.util.function.Function<Ingredient, Integer> ing = in -> { List<String> ids = new ArrayList<>();
+			in.items().forEach(h -> ids.add(BuiltInRegistries.ITEM.getKey(h.value()).getPath())); ids.sort(null);
+			String key = String.join(",", ids); return seen.computeIfAbsent(key, k -> { JsonArray a = new JsonArray(); ids.forEach(a::add); ings.add(a); return ings.size() - 1; }); };
+		var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+		java.lang.reflect.Field shapeless = ShapelessRecipe.class.getDeclaredField("ingredients"); shapeless.setAccessible(true);
+		for (RecipeHolder<?> h : server.getRecipeManager().getRecipes()) {
+			if (!(h.value() instanceof CraftingRecipe r)) continue;
+			JsonArray e = new JsonArray(); List<ItemStack> grid = new ArrayList<>(); int w, hgt;
+			if (r instanceof ShapedRecipe sr) {
+				e.add("shaped"); w = sr.getWidth(); hgt = sr.getHeight(); e.add(w); e.add(hgt); JsonArray cells = new JsonArray();
+				for (Optional<Ingredient> o : sr.getIngredients()) { cells.add(o.map(ing).orElse(-1)); grid.add(o.map(i -> new ItemStack(i.items().findFirst().get())).orElse(ItemStack.EMPTY)); }
+				e.add(cells);
+			} else if (r instanceof ShapelessRecipe sl) {
+				e.add("shapeless"); @SuppressWarnings("unchecked") List<Ingredient> li = (List<Ingredient>) shapeless.get(sl); JsonArray cells = new JsonArray();
+				for (Ingredient i : li) { cells.add(ing.apply(i)); grid.add(new ItemStack(i.items().findFirst().get())); }
+				e.add(cells); w = grid.size(); hgt = 1;
+				if (w > 3) { w = 3; hgt = (grid.size() + 2) / 3; while (grid.size() < w * hgt) grid.add(ItemStack.EMPTY); }
+			} else { e.add("special"); e.add(h.id().identifier().getPath()); list.add(e); continue; }
+			ItemStack res = r.assemble(CraftingInput.of(w, hgt, grid));
+			e.add(BuiltInRegistries.ITEM.getKey(res.getItem()).getPath()); e.add(res.getCount());
+			DataComponentPatch p = res.getComponentsPatch(); if (!p.isEmpty()) e.add(DataComponentPatch.CODEC.encodeStart(ops, p).getOrThrow());
+			list.add(e);
+		}
+		out.add("ing", ings); out.add("list", list); return out;
 	}
 }
