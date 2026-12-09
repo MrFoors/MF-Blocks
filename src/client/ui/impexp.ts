@@ -8,7 +8,7 @@ import { st } from '../state.ts';
 import { controls } from '../../render/scene.ts';
 import { P, world } from '../../editor/edit.ts';
 import { dumpEnts, ents, vmap } from '../../render/ents.ts';
-import { bes, type BlockData } from '../../core/world/bes.ts';
+import { bes, isPot, type BlockData } from '../../core/world/bes.ts';
 import { cells, tag, toNBT } from '../../core/world/entities.ts';
 import { exportAs, EXT, FORMATS, GZ, type B, type Fmt } from '../../formats/export.ts';
 import { esc, setTool, toast } from '../../editor/tools.ts';
@@ -36,10 +36,13 @@ hooks.exportSel = () => {
 };
 pick.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('button'); if (!b) return; pick.hidden = true; if (b.dataset.f) exportSel(b.dataset.f as Fmt); };
 // содержимое горшка → поля блок-сущности (ItemStack: id, count, компоненты варианта)
-const potNBT = (d?: BlockData) => { if (!d) return undefined; const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };
+// предметы контейнера → Items: [{ Slot (byte), id, count, components }] — как в игре
+const beNBT = (d?: BlockData) => { if (!d) return undefined;
+  if (!isPot(d)) return d.Items?.length ? { Items: [9, [10, d.Items.map(i => ({ Slot: [1, i.Slot], id: [8, i.id], count: [3, i.count], ...(i.components ? { components: tag(i.components) } : {}) }))]] } : undefined;
+  const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };
 async function exportSel(f: Fmt) {
   const [mn, mx] = selRange(), keys = selKeys(); if (!keys.length) return toast(t('expEmpty'));
-  const blocks = keys.map(k => { const [x, y, z] = P(k); return [x, y, z, world.get(k)!, potNBT(bes.get(k))] as B; });
+  const blocks = keys.map(k => { const [x, y, z] = P(k); return [x, y, z, world.get(k)!, beNBT(bes.get(k))] as B; });
   let es: any[] = [], vs: any = null;
   if (f === 'schem2' && ents.size) { // рамки и картины внутри выделения — в .schem v2
     await mc.loadPaintings().catch(() => {}); vs = vmap();

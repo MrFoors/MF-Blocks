@@ -195,9 +195,12 @@ export class Core {
    *  иначе наблюдатели видят, как рядом ставятся блоки, и поршни ломают провод). Случайные тики — как у загруженного мира. Отмена — шагом истории */
   private place(list: Cell[]) {
     const w = this.world, ch: Change[] = [];
-    for (const [k, s] of list) { const b = w.get(k) || null, a = s || null; if (a !== b) ch.push([k, b, a]); }
+    const data: Change[] = []; // данные блоков из схемы (предметы в контейнерах) — после блоков
+    for (const [k, s] of list) { if (isB(k)) { const c = k.slice(2), b = this.bes.has(c) ? JSON.stringify(this.bes.get(c)) : null, a = s || null; if (a !== b) data.push([k, b, a]); continue; }
+      const b = w.get(k) || null, a = s || null; if (a !== b) ch.push([k, b, a]); }
     ch.sort(([p], [q]) => { const a = P3(p), b = P3(q); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; }); // воронки встают в очередь тиков, как при загрузке
-    for (const [k, , a] of [...ch]) if (this.bes.has(k) && !keepsData(a) && !ch.some(([q]) => q === 'b:' + k)) ch.push(['b:' + k, JSON.stringify(this.bes.get(k)), null]);
+    const given = new Set(data.map(([k]) => k)); ch.push(...data);
+    for (const [k, , a] of [...ch]) if (!isX(k) && this.bes.has(k) && !keepsData(a) && !given.has('b:' + k)) ch.push(['b:' + k, JSON.stringify(this.bes.get(k)), null]);
     if (!ch.length) return;
     for (const [k, , a] of ch) { if (isX(k)) this.setData(k, a); else this.put(k, a); }
     const keys = ch.filter(([k]) => !isX(k)).map(([k]) => k);

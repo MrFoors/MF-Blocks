@@ -10,7 +10,7 @@ import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
 import { K, P, apply, beEdit, boneMeal, choose, edit, editAck, entEdit, redo, undo, world } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
-import { bes } from '../core/world/bes.ts';
+import { bes, isPot } from '../core/world/bes.ts';
 import { M4, pending, queued } from '../render/chunks.ts';
 import { info } from '../core/world/game.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
@@ -198,7 +198,7 @@ export function potUse(k: string) {
   const cur = st.cur;
   mc.maxStack(cur || 'air').then(max => {
     if (world.get(k) !== s) return; // пока грузилось — горшок убрали
-    const be = bes.get(k) ?? null, nb = potInsert(be, cur, max); if (nb) beEdit(k, be, nb);
+    const d = bes.get(k), be = isPot(d) ? d : null, nb = potInsert(be, cur, max); if (nb) beEdit(k, be, nb);
     const now = nb ?? be; toast(now ? t('potIn').replace('%', mc.nameOf(now.item) + ' × ' + now.count) : t('potEmpty'));
   });
   return true;

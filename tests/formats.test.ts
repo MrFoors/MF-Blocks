@@ -54,3 +54,22 @@ console.log('formats ok');
   assert.deepStrictEqual(norm(parseAny(readNBT(lb.buffer.slice(lb.byteOffset, lb.byteOffset + lb.byteLength))).blocks), norm(many), 'litematic: много блоков');
   console.log('# ok: экспорт во все форматы читается обратно');
 }
+
+// Э6: предметы в контейнерах — экспорт и импорт во всех форматах (Litematica, Sponge v2/v3, структура .nbt): Items с теми же слотами
+{
+  const { exportAs } = await import('../src/formats/export.ts');
+  const items = (l: [number, string, number][]) => ({ Items: [9, [10, l.map(([s, id, n]) => ({ Slot: [1, s], id: [8, 'minecraft:' + id], count: [3, n] }))]] });
+  const blocks: any[] = [[5, 1, 3, 'minecraft:chest[facing=south,type=single,waterlogged=false]', items([[0, 'stone', 64], [26, 'ender_pearl', 3]])],
+    [7, 1, 3, 'minecraft:hopper[enabled=true,facing=down]', items([[4, 'diamond_sword', 1]])], [8, 2, 3, 'minecraft:stone']];
+  for (const f of ['schem3', 'schem2', 'litematic', 'nbt'] as const) {
+    const b = exportAs(f, blocks, 4790).bytes, out: any = parseAny(readNBT(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+    const at = (x: number, y: number, z: number) => out.bes?.find((e: any) => e[0] === x && e[1] === y && e[2] === z)?.[3];
+    assert.deepStrictEqual(at(0, 0, 0), { Items: [{ Slot: 0, id: 'minecraft:stone', count: 64 }, { Slot: 26, id: 'minecraft:ender_pearl', count: 3 }] }, f);
+    assert.deepStrictEqual(at(2, 0, 0), { Items: [{ Slot: 4, id: 'minecraft:diamond_sword', count: 1 }] }, f);
+    assert.equal(out.bes.length, 2, f);
+  }
+  // старый .schematic: Count и id без «minecraft:»; числовой id (до 1.8) — пропускаем
+  assert.deepStrictEqual(parseAny({ Width: 1, Height: 1, Length: 1, Blocks: new Uint8Array([54]), Data: new Uint8Array([2]), TileEntities: [{ x: 0, y: 0, z: 0, id: 'Chest', Items: [{ Slot: 3, id: 'cobblestone', Count: 12 }, { Slot: 4, id: 4, Count: 1 }] }] }).bes,
+    [[0, 0, 0, { Items: [{ Slot: 3, id: 'minecraft:cobblestone', count: 12 }] }]]);
+  console.log('# ok: предметы в контейнерах — экспорт и импорт');
+}
