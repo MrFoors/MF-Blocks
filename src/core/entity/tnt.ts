@@ -33,7 +33,7 @@ const EYE: Record<string, number> = { item: f32(.2125), falling: f32(f32(.98) * 
 export class TntEntities {
   env: TntEnv;
   /** сверка со сценой: появления TNT из записи (номер, место, скорость, фитиль) и взрывы (лучи, порядок) */
-  replay: [number, string, number, number, number, number, number, number, number, string][] | null = null;
+  replay: [number, string, number, number, number, number, number, number, string][] | null = null;
   booms: Boom[] | null = null;
   changed = new Set<Tnt>(); gone: number[] = [];
   constructor(env: TntEnv) { this.env = env; }
@@ -41,7 +41,7 @@ export class TntEntities {
   /** PrimedTnt(level, x, y, z): толчок в случайную сторону 0.02 и вверх 0.2, фитиль 80 */
   spawn(x: number, y: number, z: number, fuse = 80) {
     const rot = this.env.random() * f32(Math.PI * 2); let vx = -Math.sin(rot) * .02, vy = f32(.2), vz = -Math.cos(rot) * .02, id = 0;
-    if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'tnt'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; vx = s[5]; vy = s[6]; vz = s[7]; if (s[9]) fuse = +s[9]; } }
+    if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'tnt'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; vx = s[5]; vy = s[6]; vz = s[7]; if (s[8]) fuse = +s[8]; } }
     const e: Tnt = { id: id || this.env.nextId(), kind: 'tnt', x, y, z, vx, vy, vz, xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false, support: null, path: [], fuse };
     this.env.list.push(e); this.changed.add(e); return e;
   }
