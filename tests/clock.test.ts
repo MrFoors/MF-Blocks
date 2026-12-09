@@ -64,3 +64,10 @@ test('часы: простой засчитывается до нажатия �
   press(); settle(); assert.deepEqual(doorway(), Array(4).fill('air'), 'открылась после паузы');
 });
 function makeEnvLike() { return { boxes: (s: string) => collisionOf(s) ?? null, full: (s: string) => !/torch|wire|lever|button|door|repeater|comparator|piston_head|moving_piston/.test(s), variants: () => new Map() }; }
+test('компостер на 7 в загруженном мире: через 20 тиков — костная мука (тик «созреть» сохранён в игре вместе с миром)', () => {
+  const ev: Event[] = [], w = new World(); w.set('0,0,0', 'minecraft:composter[level=7]');
+  const c = new Core({ boxes: s => collisionOf(s) ?? null, full: () => true, variants: () => new Map(), random: () => .5 }, e => ev.push(e));
+  c.handle({ t: 'load', world: w.dump() }); c.stop();
+  c.tick(19); assert.equal(c.world.get('0,0,0'), 'minecraft:composter[level=7]');
+  c.tick(1); assert.equal(c.world.get('0,0,0'), 'minecraft:composter[level=8]');
+});

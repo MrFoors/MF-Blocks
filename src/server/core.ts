@@ -168,7 +168,7 @@ export class Core {
     // воронки и печи — в очередь тиков блок-сущностей
     const hid = new Set<number>(); this.world.pal.forEach((st, i) => { if (ticking(st)) hid.add(i); });
     const hk: [string, string][] = []; if (hid.size) for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (hid.has(l[i])) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), this.world.pal[l[i]]!]);
-    this.hop.load(hk);
+    this.hop.load(hk); this.ripen();
     this.wake();
   }
 
@@ -318,6 +318,12 @@ export class Core {
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const s = this.world.pal[l[i]]; if (l[i] && ticking(s)) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), s!]); }
     hk.sort((p, q) => { const [ax, ay, az] = p[0].split(',').map(Number), [bx, by, bz] = q[0].split(',').map(Number); return ay - by || az - bz || ax - bx; });
     for (const [key, s] of hk) this.hop.sync(key, s);
+    this.ripen([c]);
+  }
+  /** компостер на 7: в игре тик «созреть» сохранён вместе с миром — у нас при загрузке ставим заново (через 20 тиков — костная мука) */
+  private ripen(chunks: Iterable<{ x: number, z: number, layers: Map<number, Uint16Array | number[]> }> = this.world.chunks.values()) {
+    const c7 = new Set<number>(); this.world.pal.forEach((st, i) => { if (st === 'minecraft:composter[level=7]') c7.add(i); }); if (!c7.size) return;
+    for (const c of chunks) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (c7.has(l[i])) this.red.scheduleAt(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6), 20);
   }
   /** кусок выгружен: его данные блоков и тикающие блоки — тоже */
   private streamDrop(k: number) {
