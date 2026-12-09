@@ -1,0 +1,176 @@
+// ─── ОКНО КОНТЕЙНЕРА (Э6, шаг 4) ─────────────────────────────────────────
+// Нажал на сундук, бочку, шалкер, воронку, раздатчик или выбрасыватель («Нажать», ПКМ в «Прогулке») — окно как в игре:
+// текстуры игры (container/generic_54, hopper, dispenser, shulker_box), слоты на тех же местах (ChestMenu, HopperMenu, DispenserMenu).
+// Вместо инвентаря игрока внизу — все предметы творческого (с поиском) и хотбар: как в творческом, предмет берётся полной стопкой.
+// Тап по предмету — взять стопку; тап по слоту — положить / взять / добавить / поменять; долгое нажатие (ПКМ) по слоту — положить один
+// или взять половину; долгое нажатие по предмету снизу — сразу полную стопку в первый свободный слот; взятое снизу — выбросить.
+// Каждое изменение — шаг истории (отмена), ядро тут же сообщает компараторам и будит воронки.
+import * as mc from '../../core/assets/mc.ts';
+import { st } from '../state.ts';
+import { $ } from '../text.ts';
+import { setIcon } from '../../render/icons.ts';
+import { gfx } from '../../render/scene.ts';
+import { G } from './hotbar.ts';
+import { ui } from '../../editor/tools.ts';
+import { beEdit, world } from '../../editor/edit.ts';
+import { bes, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
+import { chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
+
+export const cont = $('cont'), cbox = $('contBox');
+type Kind = { tex: string, w: number, h: number, slots: [number, number][], inv: number, rows?: number };
+type Item = { id: string, count: number, components?: unknown };
+// где слоты в окне игры: сундук и бочка — 9×N от (8,18), инвентарь ниже на 13 (ChestMenu: (rows-4)*18 + 103);
+// воронка — 5 в ряд от (44,20), инвентарь на 51; раздатчик — 3×3 от (62,17), инвентарь на 84; шалкер — как сундук на 3 ряда
+const grid = (x: number, y: number, cols: number, n: number) => Array.from({ length: n }, (_, i) => [x + i % cols * 18, y + Math.floor(i / cols) * 18] as [number, number]);
+function kindOf(name: string, size: number): Kind | null {
+  if (name === 'hopper') return { tex: 'container/hopper', w: 176, h: 133, slots: grid(44, 20, 5, 5), inv: 51 };
+  if (name === 'dispenser' || name === 'dropper') return { tex: 'container/dispenser', w: 176, h: 166, slots: grid(62, 17, 3, 9), inv: 84 };
+  if (/shulker_box$/.test(name)) return { tex: 'container/shulker_box', w: 176, h: 166, slots: grid(8, 18, 9, 27), inv: 84 };
+  if (/^(chest|trapped_chest|barrel)$/.test(name)) { const rows = size / 9; return { tex: 'container/generic_54', w: 176, h: 114 + rows * 18, slots: grid(8, 18, 9, size), inv: rows * 18 + 31, rows }; }
+  return null;
+}
+type Part = { k: string, size: number };
+let open: { k: string, parts: Part[], kind: Kind, title: string } | null = null, carried: Item | null = null, S = 2, pos = 0, list: string[] = [];
+const isOpen = () => !!open;
+
+/** клетка с контейнером, у которого есть окно (печи, стойка, автокрафтер — шаг 5) */
+export function hasWindow(k: string) { const s = world.get(k); return !!s && !!kindOf(mc.parse(s).name, 27); }
+/** части: двойной сундук — правая половина первой (CompoundContainer, как ChestBlock.combine) */
+function partsOf(k: string): Part[] {
+  const s = world.get(k)!, n = mc.parse(s).name, me = { k, size: slotsOf(s) };
+  if (n === 'chest' || n === 'trapped_chest') { const d = chestPartner(s); if (d) { const [x, y, z] = k.split(',').map(Number), ok = `${x + d[0]},${y},${z + d[1]}`, os = world.get(ok);
+    if (os) { const a = mc.parse(s).props, b = mc.parse(os); if (b.name === n && b.props.type !== 'single' && b.props.type !== a.type && b.props.facing === a.facing) { const o = { k: ok, size: 27 }; return a.type === 'right' ? [me, o] : [o, me]; } } } }
+  return [me];
+}
+const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper' } as Record<string, string>)[n]] || mc.nameOf(n);
+
+export function openContainer(k: string) {
+  const s = world.get(k); if (!s) return false;
+  const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
+  if (!mc.PALETTE.length) return false;
+  open = { k, parts, kind, title: title(n, parts.length > 1) }; carried = null; pos = 0;
+  document.exitPointerLock?.();
+  cont.hidden = false; build(); return true;
+}
+export function closeContainer() { if (!open) return; open = null; carried = null; cont.hidden = true; $('contDrag').hidden = true; ui(); }
+
+// ─── содержимое ───────────────────────────────────────────────────────
+const items = (p: Part) => ((bes.get(p.k) as Container | undefined)?.Items || []) as Stack[];
+const at = (slot: number): [Part, number] => { const a = open!.parts[0]; return slot >= a.size ? [open!.parts[1], slot - a.size] : [a, slot]; };
+function get(slot: number): Item | null { const [p, s] = at(slot), it = items(p).find(i => i.Slot === s); return it && it.count > 0 ? it : null; }
+function set(slot: number, it: Item | null) {
+  const [p, s] = at(slot), was = bes.get(p.k) as Container | undefined, rest = items(p).filter(i => i.Slot !== s && i.count > 0);
+  if (it && it.count > 0) rest.push({ Slot: s, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) });
+  rest.sort((a, b) => a.Slot - b.Slot);
+  const now = rest.length ? { ...(was || {}), Items: rest } : null;
+  beEdit(p.k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(p.k, now as BlockData | null); // сразу и у себя — следующий тап видит новое (ядро ответит тем же)
+}
+/** предмет палитры (как в хотбаре: имя с вариантом) → предмет игры: id и компоненты варианта */
+const fromName = (n: string): Item => { const c = mc.compOf(n); return { id: 'minecraft:' + mc.baseOf(n), count: maxStack(mc.baseOf(n)), ...(c ? { components: c } : {}) }; };
+const nameOf = (it: Item) => mc.fromComp(it.id.replace(/^minecraft:/, ''), it.components ?? null);
+const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null);
+const max = (it: Item) => Math.min(99, maxStack(it.id));
+
+/** тап по слоту контейнера (левая кнопка в игре) */
+function click(slot: number) {
+  const cur = get(slot);
+  if (!carried) { if (cur) { carried = { ...cur }; set(slot, null); } return; }
+  if (!cur) { set(slot, carried); carried = null; return; }
+  if (same(cur, carried)) { const n = Math.min(max(cur) - cur.count, carried.count); if (n > 0) { set(slot, { ...cur, count: cur.count + n }); carried = carried.count - n > 0 ? { ...carried, count: carried.count - n } : null; } return; }
+  set(slot, carried); carried = { ...cur };
+}
+/** долгое нажатие / правая кнопка: со взятым — положить один, без — взять половину */
+function click2(slot: number) {
+  const cur = get(slot);
+  if (!carried) { if (cur) { const h = Math.ceil(cur.count / 2); carried = { ...cur, count: h }; set(slot, cur.count - h ? { ...cur, count: cur.count - h } : null); } return; }
+  if (!cur) set(slot, { ...carried, count: 1 }); else if (same(cur, carried) && cur.count < max(cur)) set(slot, { ...cur, count: cur.count + 1 }); else return;
+  carried = carried.count > 1 ? { ...carried, count: carried.count - 1 } : null;
+}
+/** долгое нажатие по предмету снизу (Shift+клик): полная стопка — в первый слот, куда влезает */
+function quick(n: string) {
+  const it = fromName(n), size = open!.parts.reduce((a, p) => a + p.size, 0);
+  for (let s = 0; s < size; s++) { const c = get(s); if (c && same(c, it) && c.count < max(c)) return set(s, { ...c, count: max(c) }); }
+  for (let s = 0; s < size; s++) if (!get(s)) return set(s, it);
+}
+
+// ─── окно ─────────────────────────────────────────────────────────────
+const rowsP = () => Math.max(0, Math.ceil(list.length / 9) - 3);
+function filter() { const q = ($<HTMLInputElement>('cq')?.value || '').trim().toLowerCase(); list = mc.PALETTE.filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q)); pos = Math.min(pos, rowsP()); }
+function layout() {
+  const kd = open!.kind; S = Math.min((innerWidth - 12) / kd.w, (innerHeight - 24) / kd.h); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px';
+  cbox.style.transform = `scale(${S})`; cbox.style.width = kd.w + 'px'; cbox.style.height = kd.h + 'px';
+  cbox.style.left = dp((innerWidth - kd.w * S) / 2); cbox.style.top = dp((innerHeight - kd.h * S) / 2);
+}
+const slotHtml = (attr: string, x: number, y: number) => `<div class="sl" ${attr} style="left:${x}px;top:${y}px"><img alt=""><b></b></div>`;
+function build() {
+  const kd = open!.kind, tex = G(kd.tex);
+  // сундук: верх (заголовок и N рядов) и низ (инвентарь, 96 px) — из одной текстуры 6 рядов, как ContainerScreen
+  const bg = kd.rows ? `<div class="cbg" style="height:${kd.rows * 18 + 17}px;background-image:url('${tex}')"></div><div class="cbg" style="top:${kd.rows * 18 + 17}px;height:96px;background-image:url('${tex}');background-position:0 -126px"></div>`
+    : `<div class="cbg" style="height:${kd.h}px;background-image:url('${tex}')"></div>`;
+  const y = kd.inv;
+  cbox.innerHTML = bg + `<div class="ct" style="left:8px;top:6px"></div>` +
+    `<input id="cq" autocomplete="off" spellcheck="false" style="left:8px;top:${y - 11}px">` +
+    kd.slots.map(([sx, sy], i) => slotHtml(`data-c="${i}"`, sx, sy)).join('') +
+    Array.from({ length: 27 }, (_, i) => slotHtml(`data-p="${i}"`, 8 + i % 9 * 18, y + Math.floor(i / 9) * 18)).join('') +
+    Array.from({ length: 9 }, (_, i) => slotHtml(`data-h="${i}"`, 8 + i * 18, y + 58)).join('');
+  (cbox.querySelector('.ct') as HTMLElement).textContent = open!.title;
+  const q = $<HTMLInputElement>('cq'); q.placeholder = mc.NAMES['itemGroup.search'] || 'Search'; q.oninput = () => { pos = 0; filter(); fill(); }; q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
+  filter(); layout(); fill();
+}
+function fill() {
+  if (!open) return;
+  for (const el of cbox.querySelectorAll<HTMLElement>('[data-c]')) { const it = get(+el.dataset.c!); setIcon(el.firstChild, it ? nameOf(it) : ''); (el.lastChild as HTMLElement).textContent = it && it.count > 1 ? String(it.count) : ''; }
+  const base = Math.floor(pos);
+  for (const el of cbox.querySelectorAll<HTMLElement>('[data-p]')) setIcon(el.firstChild, list[base * 9 + +el.dataset.p!] || '');
+  for (const el of cbox.querySelectorAll<HTMLElement>('[data-h]')) setIcon(el.firstChild, st.hotbar[+el.dataset.h!] || '');
+  drag();
+}
+let px = 0, py = 0;
+function drag() {
+  const d = $('contDrag'); if (!carried) { d.hidden = true; return; }
+  setIcon(d.firstChild, nameOf(carried)); (d.lastChild as HTMLElement).textContent = carried.count > 1 ? String(carried.count) : '';
+  Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: px + 'px', top: py + 'px' }); d.hidden = false;
+}
+const itemAt = (el: HTMLElement) => el.dataset.p != null ? list[Math.floor(pos) * 9 + +el.dataset.p] : el.dataset.h != null ? st.hotbar[+el.dataset.h] : null;
+
+let g: { x: number, y: number, t: HTMLElement | null, timer?: any, mode?: string, pos0: number } | null = null;
+cont.addEventListener('pointerdown', e => {
+  px = e.clientX; py = e.clientY;
+  if (e.target === cont) { g = { x: e.clientX, y: e.clientY, t: null, mode: 'out', pos0: pos }; return; }
+  if ((e.target as HTMLElement).id === 'cq') return;
+  $<HTMLInputElement>('cq')?.blur();
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-c],[data-p],[data-h]');
+  g = { x: e.clientX, y: e.clientY, t, pos0: pos };
+  if (e.pointerType === 'mouse') { // мышь — как в игре: левая сразу, правая — «один / половина», Shift — полной стопкой в контейнер
+    if (t?.dataset.c != null) e.button === 2 ? click2(+t.dataset.c) : click(+t.dataset.c);
+    else if (t) { const n = itemAt(t); if (e.shiftKey && n) quick(n); else carried = carried ? null : n ? fromName(n) : null; }
+    g.mode = 'done'; fill();
+  } else if (t) g.timer = setTimeout(() => { if (!g || g.mode) return; g.mode = 'long'; navigator.vibrate?.(10);
+    if (t.dataset.c != null) click2(+t.dataset.c); else { const n = itemAt(t); if (n) quick(n); } fill(); }, 350);
+  cont.setPointerCapture(e.pointerId); e.preventDefault();
+});
+cont.addEventListener('pointermove', e => {
+  px = e.clientX; py = e.clientY; if (carried) drag();
+  if (!g || g.mode === 'out' || g.mode === 'done' || g.mode === 'long') return;
+  const dy = e.clientY - g.y;
+  if (!g.mode && g.t?.dataset.p != null && Math.abs(dy) > 8) { clearTimeout(g.timer); g.mode = 'scroll'; g.y = e.clientY; g.pos0 = pos; }
+  if (g.mode === 'scroll') { pos = Math.min(rowsP(), Math.max(0, Math.round(g.pos0 - dy / (18 * S)))); fill(); }
+});
+cont.addEventListener('pointerup', e => {
+  if (!g) return; clearTimeout(g.timer); const G0 = g; g = null;
+  if (G0.mode === 'out') { if (e.target === cont) closeContainer(); return; }
+  if (G0.mode) return;
+  const t = G0.t; if (!t) return;
+  if (t.dataset.c != null) click(+t.dataset.c);
+  else { const n = itemAt(t); carried = carried ? null : n ? fromName(n) : null; } // снизу: взять стопку / выбросить взятое
+  fill();
+});
+cont.addEventListener('contextmenu', e => e.preventDefault());
+cont.addEventListener('wheel', e => { pos = Math.min(rowsP(), Math.max(0, pos + Math.sign(e.deltaY))); fill(); }, { passive: true });
+addEventListener('keydown', e => { if (!isOpen() || (e.target as HTMLElement)?.id === 'cq') return; if (e.code === 'Escape' || e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); closeContainer(); } }, { capture: true });
+addEventListener('resize', () => { if (open) { layout(); drag(); } });
+// содержимое поменялось (воронка забрала, отмена) — окно показывает как есть; контейнер сломали — окно закрывается
+beListeners.add(k => { if (open && open.parts.some(p => p.k === k)) fill(); });
+cellListeners.add(() => containerCheck());
+export function containerCheck() { if (open && !hasWindow(open.k)) closeContainer(); else if (open) { const p = partsOf(open.k); if (p.length !== open.parts.length) closeContainer(); } }

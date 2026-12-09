@@ -17,6 +17,7 @@ import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W
 import { stampBlocks } from './ui/settings.ts';
 import { menu, setTool, toast, ui, used } from '../editor/tools.ts';
 import { closeInv, inv, openInv } from './ui/inventory.ts';
+import { openContainer } from './ui/container.ts';
 import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
@@ -193,6 +194,7 @@ export function act(e, tl) {
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
 export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
+  if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
   const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) edit([[k, f]]); return true; }
   if (mc.parse(s).name !== 'decorated_pot') return false;
   const cur = st.cur;
