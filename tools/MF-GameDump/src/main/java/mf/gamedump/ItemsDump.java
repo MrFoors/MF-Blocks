@@ -91,6 +91,13 @@ public final class ItemsDump {
 			if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.SUPPRESSES_BOUNCE)) noBounce.add(id);
 			if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.DOES_NOT_BLOCK_HOPPERS)) notBlocking.add(id); }
 		root.add("blockPhys", phys); root.add("suppressesBounce", noBounce); root.add("notBlockingHoppers", notBlocking);
+		// предметы на земле (Э7): какие не горят (огонь, лава — урон с тегом is_fire) и не взрываются; блоки, сквозь которые не течёт жидкость (тег blocks_fluid_flow — течение)
+		JsonArray fireProof = new JsonArray(), blastProof = new JsonArray(), fluidBlocking = new JsonArray();
+		for (Item item : BuiltInRegistries.ITEM) { ItemStack st = new ItemStack(item); String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+			if (!st.canBeHurtBy(level.damageSources().inFire())) fireProof.add(id);
+			if (!st.canBeHurtBy(level.damageSources().explosion((net.minecraft.world.entity.Entity) null, (net.minecraft.world.entity.Entity) null))) blastProof.add(id); }
+		for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.BLOCKS_FLUID_FLOW)) fluidBlocking.add(BuiltInRegistries.BLOCK.getKey(b).getPath());
+		root.add("fireProof", fireProof); root.add("blastProof", blastProof); root.add("fluidBlocking", fluidBlocking);
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root));

@@ -2,8 +2,9 @@
 // (Entity.move: коробки блоков из игры, сначала Y, потом бо́льшая из X/Z; отскок по данным игры — слизь, кровать), опорный блок
 // (трение, замедление — на нём), блоки, через которые прошла сущность (паутина, рыхлый снег, воронка).
 // Координаты — как в игре: клетка x занимает [x, x + 1), сущность — центр по x и z, низ по y.
-import { info } from '../world/game.ts';
-import { BLOCK_PHYS, NO_BOUNCE } from '../world/gen/items.ts';
+import { info, sturdy } from '../world/game.ts';
+import { fluidOf, type Fl } from '../world/fluid.ts';
+import { BLOCK_PHYS, FLUID_BLOCKING, NO_BOUNCE } from '../world/gen/items.ts';
 
 export const f32 = Math.fround;
 export const DRAG = f32(.98); // getAirDrag: 0.98F
@@ -79,7 +80,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number) {
   const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
   go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); }
   const len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], dl = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
-  if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; e.path.push([...from, e.x, e.y, e.z]); }
+  if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; e.path.push([...from, e.x, e.y, e.z, ...m]); } // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
   e.onGround = below; // setOnGroundWithMovement
   if (below) e.support = findSupport(boxesNear(get, minY, box(e), [0, -1e-6, 0]), box(e), e); else e.support = null; // checkSupportingBlock
@@ -108,4 +109,151 @@ export function insideCells(e: Ent): [number, number, number][] {
     for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = x + ',' + y + ',' + z; if (!seen.has(k)) { seen.add(k); out.push([x, y, z]); } }
   }
   return out;
+}
+
+// ─── КЛЕТКИ НА ПУТИ (Entity.checkInsideBlocks, BlockGetter.forEachBlockIntersectedBetween) ──────────
+type V3 = [number, number, number];
+/** Direction.axisStepOrder: сначала Y, потом бо́льшая из X/Z */
+const stepOrder = (m: number[]): (0 | 1 | 2)[] => Math.abs(m[0]) < Math.abs(m[2]) ? [1, 2, 0] : [1, 0, 2];
+/** BlockPos.betweenCornersInDirection: клетки коробки от угла, откуда идёт движение (оси — в порядке stepOrder) */
+function corners3(a: V3, b: V3, dir: number[], visit: (x: number, y: number, z: number) => boolean) {
+  const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
+  const start = [0, 1, 2].map(i => dir[i] >= 0 ? lo[i] : hi[i]), ax = stepOrder(dir), sg = [0, 1, 2].map(i => dir[i] >= 0 ? 1 : -1), mx = ax.map(i => hi[i] - lo[i]);
+  const p = [0, 0, 0];
+  for (let i = 0; i <= mx[0]; i++) for (let j = 0; j <= mx[1]; j++) for (let k = 0; k <= mx[2]; k++) {
+    p[0] = start[0]; p[1] = start[1]; p[2] = start[2]; p[ax[0]] += sg[ax[0]] * i; p[ax[1]] += sg[ax[1]] * j; p[ax[2]] += sg[ax[2]] * k;
+    if (!visit(p[0], p[1], p[2])) return false;
+  }
+  return true;
+}
+const fl3 = (a: number[], o: number): V3 => [Math.floor(a[o]), Math.floor(a[o + 1]), Math.floor(a[o + 2])];
+/** AABB.clip: где отрезок from→to входит в коробку (только через грани, по ходу движения) */
+export function clipBox(c: number[], f: number[], t: number[]): number[] | null {
+  const d = [t[0] - f[0], t[1] - f[1], t[2] - f[2]]; let sc = 1, hit = false;
+  const side = (a: number, b: number, cc: number, point: number) => {
+    const s = (point - f[a]) / d[a], pb = f[b] + s * d[b], pc = f[cc] + s * d[cc];
+    if (0 < s && s < sc && c[b] - 1e-7 < pb && pb < c[b + 3] + 1e-7 && c[cc] - 1e-7 < pc && pc < c[cc + 3] + 1e-7) { sc = s; hit = true; }
+  };
+  if (d[0] > 1e-7) side(0, 1, 2, c[0]); else if (d[0] < -1e-7) side(0, 1, 2, c[3]);
+  if (d[1] > 1e-7) side(1, 2, 0, c[1]); else if (d[1] < -1e-7) side(1, 2, 0, c[4]);
+  if (d[2] > 1e-7) side(2, 0, 1, c[2]); else if (d[2] < -1e-7) side(2, 0, 1, c[5]);
+  return hit ? [f[0] + sc * d[0], f[1] + sc * d[1], f[2] + sc * d[2]] : null;
+}
+/** BlockGetter.forEachBlockIntersectedBetween: клетки, которые задела коробка на пути from→to (коробка — в конце пути), с номером шага */
+function blocksBetween(from: number[], to: number[], a: number[], visit: (x: number, y: number, z: number, it: number) => boolean) {
+  const tr = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  if (tr[0] * tr[0] + tr[1] * tr[1] + tr[2] * tr[2] < f32(1e-5) ** 2) { // BlockPos.betweenClosed: x, потом y, потом z
+    const lo = fl3(a, 0), hi = fl3(a, 3);
+    for (let z = lo[2]; z <= hi[2]; z++) for (let y = lo[1]; y <= hi[1]; y++) for (let x = lo[0]; x <= hi[0]; x++) if (!visit(x, y, z, 0)) return false;
+    return true;
+  }
+  const seen = new Set<string>(), key = (x: number, y: number, z: number) => x + ',' + y + ',' + z;
+  const back = a.map((v, i) => v - tr[i % 3]);
+  if (!corners3(fl3(back, 0), fl3(back, 3), tr, (x, y, z) => { if (!visit(x, y, z, 0)) return false; seen.add(key(x, y, z)); return true; })) return false;
+  // addCollisionsAlongTravel: дальний угол коробки идёт по клеткам вдоль пути, у каждой — клетки до противоположного угла
+  const size = [a[3] - a[0], a[4] - a[1], a[5] - a[2]], ad = tr.map(Math.abs), sg = tr.map(v => v >= 0 ? 1 : -1);
+  const cd = ad[0] <= ad[1] && ad[0] <= ad[2] ? [-sg[0], -sg[2], sg[1]] : ad[1] <= ad[2] ? [sg[2], -sg[1], -sg[0]] : [-sg[1], sg[0], -sg[2]]; // getFurthestCorner
+  const ctr = [(a[0] + a[3]) / 2, (a[1] + a[4]) / 2, (a[2] + a[5]) / 2], toC = [0, 1, 2].map(i => ctr[i] + size[i] * .5 * cd[i]), fromC = toC.map((v, i) => v - tr[i]);
+  const cur = fromC.map(Math.floor), sn = tr.map(Math.sign), td = sn.map((v, i) => v === 0 ? Number.MAX_VALUE : v / tr[i]);
+  const frac = (v: number) => v - Math.floor(v), t = [0, 1, 2].map(i => td[i] * (sn[i] > 0 ? 1 - frac(fromC[i]) : frac(fromC[i])));
+  let its = 0;
+  while (t[0] <= 1 || t[1] <= 1 || t[2] <= 1) {
+    let k: number; if (t[0] < t[1]) k = t[0] < t[2] ? 0 : 2; else k = t[1] < t[2] ? 1 : 2;
+    cur[k] += sn[k]; t[k] += td[k];
+    const hp = clipBox([cur[0], cur[1], cur[2], cur[0] + 1, cur[1] + 1, cur[2] + 1], fromC, toC); if (!hp) continue;
+    its++; const e5 = f32(1e-5), it = its;
+    const hc = [0, 1, 2].map(i => Math.min(Math.max(hp[i], cur[i] + e5), cur[i] + 1 - e5)), opp = [0, 1, 2].map(i => Math.floor(hc[i] - size[i] * cd[i]));
+    if (!corners3([cur[0], cur[1], cur[2]], opp as V3, tr, (x, y, z) => { const q = key(x, y, z); if (seen.has(q)) return true; seen.add(q); return visit(x, y, z, it); })) return false;
+  }
+  return corners3(fl3(a, 0), fl3(a, 3), tr, (x, y, z) => { const q = key(x, y, z); if (seen.has(q)) return true; seen.add(q); return visit(x, y, z, its + 1); });
+}
+/** Entity.checkInsideBlocks: по каждому сдвигу за тик (сдвиг с запрошенным движением — по осям: Y, потом бо́льшая из X/Z) — клетки на пути,
+ *  не больше 16 шагов; visit(x, y, z, шаг, точно, from, to) — true: клетка «внутри», больше за этот тик её не трогают */
+export function eachInside(e: Ent, moves: number[][], visit: (x: number, y: number, z: number, it: number, precise: boolean, from: number[], to: number[]) => boolean) {
+  const [h, ht] = SIZE[e.kind], done = new Set<string>(), d5 = f32(1e-5);
+  const check = (from: number[], to: number[], max: number) => {
+    const a = [to[0] - h + d5, to[1] + d5, to[2] - h + d5, to[0] + h - d5, to[1] + ht - d5, to[2] + h - d5];
+    const far = (to[0] - from[0]) ** 2 + (to[1] - from[1]) ** 2 + (to[2] - from[2]) ** 2 > .9999900000002526 ** 2; let last = 0;
+    blocksBetween(from, to, a, (x, y, z, it) => {
+      if (e.removed || it >= max) return false; last = it;
+      const k = x + ',' + y + ',' + z; if (done.has(k)) return true;
+      const precise = far || a[0] < x + 1 && a[3] > x && a[1] < y + 1 && a[4] > y && a[2] < z + 1 && a[5] > z;
+      if (visit(x, y, z, it, precise, from, to)) done.add(k);
+      return true;
+    });
+    return last + 1;
+  };
+  for (const mv of moves) {
+    let pos = mv.slice(0, 3); const to = mv.slice(3, 6), d = [to[0] - pos[0], to[1] - pos[1], to[2] - pos[2]]; let max = 16;
+    if (mv.length > 6 && d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > 0) {
+      for (const ax of stepOrder(mv.slice(6))) { if (d[ax] === 0) continue; const nx = [...pos]; nx[ax] += d[ax]; max -= check(pos, nx, max); pos = nx; }
+    } else max -= check(pos, to, 16);
+    if (max <= 0) check(to, to, 1);
+  }
+}
+
+// ─── ЖИДКОСТИ (EntityFluidInteraction, FlowingFluid.getFlow) ──────────────────────────
+const BLOCKS_FLOW = new Set(FLUID_BLOCKING);
+const N1E5 = f32(1e-5);
+const own = (f: Fl | null) => f ? f32(f.a / 9) : 0; // getOwnHeight: количество / 9F
+/** Vec3.normalize: короче 1e-5F — ноль */
+const norm = (v: number[]) => { const l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); return l < N1E5 ? [0, 0, 0] : [v[0] / l, v[1] / l, v[2] / l]; };
+/** высота жидкости в клетке (getHeight): та же жидкость сверху — 1, иначе количество / 9 */
+export const fluidHeight = (get: Get, x: number, y: number, z: number, f: Fl) => fluidOf(get(x, y + 1, z) ?? undefined)?.t === f.t ? 1 : own(f);
+/** FlowingFluid.isSolidFace: та же жидкость — нет; лёд — нет; иначе целая грань соседа (в ту же сторону) */
+function solidFace(get: Get, x: number, y: number, z: number, dir: string, t: Fl['t']) {
+  const s = get(x, y, z); if (!s) return false; if (fluidOf(s)?.t === t) return false;
+  const n = nm(s); if (n === 'ice' || n === 'frosted_ice') return false;
+  const i = info(s); return !!i && sturdy(i, dir);
+}
+const HOR: [string, number, number][] = [['north', 0, -1], ['east', 1, 0], ['south', 0, 1], ['west', -1, 0]];
+/** FlowingFluid.getFlow: куда течёт (единичный вектор или нули) — к соседям ниже уровнем, у стены падающая тянет вниз */
+export function fluidFlow(get: Get, x: number, y: number, z: number, f: Fl): number[] {
+  const me = own(f), same = (g: Fl | null) => !g || g.t === f.t; // affectsFlow: пусто или та же жидкость
+  let fx = 0, fz = 0;
+  for (const [, dx, dz] of HOR) {
+    const X = x + dx, Z = z + dz, nf = fluidOf(get(X, y, Z) ?? undefined); if (!same(nf)) continue;
+    let nh = own(nf), d = 0;
+    if (nh === 0) {
+      if (!BLOCKS_FLOW.has(nm(get(X, y, Z)))) { const bf = fluidOf(get(X, y - 1, Z) ?? undefined); if (same(bf)) { nh = own(bf); if (nh > 0) d = f32(me - f32(nh - f32(.8888889))); } }
+    } else if (nh > 0) d = f32(me - nh);
+    if (d !== 0) { fx += dx * d; fz += dz * d; }
+  }
+  let v = [fx, 0, fz];
+  if (f.fall) for (const [dir, dx, dz] of HOR) if (solidFace(get, x + dx, y, z + dz, dir, f.t) || solidFace(get, x + dx, y + 1, z + dz, dir, f.t)) { v = norm(v); v[1] += -6; break; }
+  return norm(v);
+}
+export type FluidHit = { water: number, lava: number, any: boolean };
+/** EntityFluidInteraction.update + applyCurrentTo: в какой жидкости и насколько глубоко (от низа коробки); течение толкает
+ *  (вода 0.014, лава 0.0023…; не игрок — по направлению суммы течений; почти стоит — не меньше 0.0045) */
+export function fluidPush(e: Ent, get: Get, push = true): FluidHit {
+  const a = box(e), b = a.map((v, i) => v + (i < 3 ? .001 : -.001)), ey = a[1];
+  const x0 = Math.floor(b[0]), y0 = Math.floor(b[1]), z0 = Math.floor(b[2]), x1 = Math.ceil(b[3]) - 1, y1 = Math.ceil(b[4]) - 1, z1 = Math.ceil(b[5]) - 1;
+  const tr = new Map<string, number>(), cur = { water: { h: 0, v: [0, 0, 0], n: 0 }, lava: { h: 0, v: [0, 0, 0], n: 0 } };
+  let any = false;
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
+    const f = fluidOf(get(x, y, z) ?? undefined); if (!f) continue;
+    const top = y + fluidHeight(get, x, y, z, f); if (top < b[1]) continue;
+    any = true; const type = f.t + (f.src ? '' : '_flowing'); // источник и течение — разные жидкости игры (у каждой своя глубина)
+    const th = Math.max(top - ey, tr.get(type) ?? 0); tr.set(type, th);
+    if (!push) continue;
+    const c = cur[f.t]; let v = fluidFlow(get, x, y, z, f); c.h = Math.max(th, c.h); if (c.h < .4) v = v.map(q => q * c.h);
+    c.v = [c.v[0] + v[0], c.v[1] + v[1], c.v[2] + v[2]]; c.n++;
+  }
+  const hit = { water: Math.max(tr.get('water') ?? 0, tr.get('water_flowing') ?? 0), lava: Math.max(tr.get('lava') ?? 0, tr.get('lava_flowing') ?? 0), any };
+  for (const [t, scale] of [['water', .014], ['lava', .0023333333333333335]] as const) {
+    if (!(t === 'water' ? hit.water : hit.lava) || !push) continue;
+    const c = cur[t]; if (!c.n || c.v[0] * c.v[0] + c.v[1] * c.v[1] + c.v[2] * c.v[2] < N1E5) continue;
+    let im = norm(c.v).map(q => q * scale);
+    if (Math.abs(e.vx) < .003 && Math.abs(e.vz) < .003 && Math.hypot(im[0], im[1], im[2]) < .0045000000000000005) im = norm(im).map(q => q * .0045000000000000005);
+    e.vx += im[0]; e.vy += im[1]; e.vz += im[2];
+  }
+  return hit;
+}
+/** AABB.collidedAlongVector: коробка сущности, сдвигаемая из from в to, задевает коробку c */
+export function sweptHits(e: Ent, from: number[], to: number[], c: number[]) {
+  const [h, ht] = SIZE[e.kind], f = [from[0], from[1] + ht / 2, from[2]], t = [to[0], to[1] + ht / 2, to[2]], hs = [h - 1e-7, ht / 2 - 1e-7, h - 1e-7];
+  const b = [c[0] - hs[0], c[1] - hs[1], c[2] - hs[2], c[3] + hs[0], c[4] + hs[1], c[5] + hs[2]];
+  const inside = (p: number[]) => p[0] >= b[0] && p[0] < b[3] && p[1] >= b[1] && p[1] < b[4] && p[2] >= b[2] && p[2] < b[5];
+  return inside(t) || inside(f) || !!clipBox(b, f, t);
 }
