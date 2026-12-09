@@ -6,10 +6,12 @@ import { STACK } from './gen/items.ts';
 export type Stack = { Slot: number, id: string, count: number, components?: unknown };
 export type Container = { Items?: Stack[] };
 
+/** сундуки: обычный, с ловушкой, медные (CopperChestBlock — пара всегда из одинаковых, игра выравнивает окисление) */
+export const CHESTS = /^(chest|trapped_chest|(waxed_)?((exposed|weathered|oxidized)_)?copper_chest)$/;
 /** сколько слотов у контейнера этого блока; 0 — не контейнер (BlockEntity → Container.getContainerSize) */
 export function slotsOf(state: string | null | undefined): number {
   if (!state) return 0; const n = parse(state).name;
-  if (n === 'chest' || n === 'trapped_chest' || n === 'barrel' || /(^|_)shulker_box$/.test(n)) return 27;
+  if (CHESTS.test(n) || n === 'barrel' || /(^|_)shulker_box$/.test(n)) return 27;
   if (n === 'hopper') return 5;
   if (n === 'dispenser' || n === 'dropper' || n === 'crafter') return 9;
   if (n === 'furnace' || n === 'blast_furnace' || n === 'smoker') return 3;

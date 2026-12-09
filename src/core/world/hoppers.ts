@@ -9,7 +9,7 @@
 // Каждая смена содержимого — «setChanged» в тех же местах, что в игре: компараторы рядом узнают.
 // Предметы на земле, вагонетки с сундуком и воронкой — с сущностями (Э7); варочная стойка, компостер, автокрафтер — дальше в шаге 5.
 import { parse } from './blocks.ts';
-import { chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
+import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 import { BOTTOM_TAKE, COOK, FUEL, REMAINDER } from './gen/items.ts';
 import { craft, type Slot } from './crafting.ts';
 
@@ -241,11 +241,11 @@ export class Hoppers {
   /** HopperBlockEntity.getContainerAt: блок-сущность-контейнер; двойной сундук — оба (правая половина первой), «заблокирован» — не важно */
   containerAt(x: number, y: number, z: number): Cont | null {
     const s = this.env.get(x, y, z); if (!s) return null; const n = base(parse(s).name);
-    if (!/^(chest|trapped_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter)$|(^|_)shulker_box$/.test(n)) return null; // стойка, компостер — позже
+    if (!CHESTS.test(n) && !/^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter)$|(^|_)shulker_box$/.test(n)) return null; // стойка, компостер — позже
     const kind: Kind = n === 'hopper' ? 'hopper' : FURNACES.test(n) ? 'furnace' : n === 'crafter' ? 'crafter' : 'base';
     const one = (X: number, Y: number, Z: number, st: string): Part => ({ x: X, y: Y, z: Z, k: K(X, Y, Z), size: slotsOf(st), kind, block: n });
     const me = one(x, y, z, s);
-    if (n === 'chest' || n === 'trapped_chest') {
+    if (CHESTS.test(n)) {
       const d = chestPartner(s), q = parse(s).props;
       if (d) { const X = x + d[0], Z = z + d[1], ns = this.env.get(X, y, Z), o = ns && parse(ns);
         if (o && base(o.name) === n && o.props.type !== 'single' && o.props.type !== q.type && o.props.facing === q.facing) {

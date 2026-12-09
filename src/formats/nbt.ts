@@ -131,7 +131,12 @@ export type Bio = [number, number, number, string][];
 
 // ─── ДРУГИЕ ФОРМАТЫ ──────────────────────────────────────────────────────
 export const AIR = /^minecraft:(cave_|void_)?air$|^minecraft:structure_void$/;
-export const stateOf = (e: any) => { const p = e.Properties || {}, ks = Object.keys(p); return e.Name + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : ''); };
+/** состояние из палитры: до 26.x — { Name, Properties }; с 26.x (DataVersion 5000+) — строка «minecraft:камень» или { id, properties };
+ *  в списке разных типов игра заворачивает строку в { "": строка } */
+export const stateOf = (e: any): string => {
+  if (typeof e === 'string') return e; if (e && typeof e[''] === 'string') return e[''];
+  const p = e?.Properties || e?.properties || {}, ks = Object.keys(p); return (e?.Name ?? e?.id) + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : '');
+};
 type Out = { W: number, H: number, L: number, blocks: [number, number, number, string][], bio?: Bio, bes?: Be }; // bio — биом в точках (по одной на клетку 4×4×4)
 /** данные блоков (блок-сущности): предметы контейнеров ({ Items }) и горшка ({ pot }) — в координатах блоков */
 export type Be = [number, number, number, any][];
