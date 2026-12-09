@@ -158,11 +158,14 @@ public class ScenesDump {
 		r.addProperty("pending", level.getBlockTicks().count() + level.getFluidTicks().count());
 		return r;
 	}
-	/** «нажать» как правая кнопка игрока: рычаг — LeverBlock.pull, кнопка — ButtonBlock.press, нотный блок — следующая нота (остальное — позже) */
+	/** «нажать» как правая кнопка игрока: рычаг — LeverBlock.pull, кнопка — ButtonBlock.press, компаратор — сменить режим, нотный блок — следующая нота (остальное — позже) */
 	private static void use(ServerLevel level, BlockPos pos) {
 		BlockState st = level.getBlockState(pos);
 		if (st.getBlock() instanceof net.minecraft.world.level.block.LeverBlock lever) lever.pull(st, level, pos, null);
 		else if (st.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock button) { if (!st.getValue(net.minecraft.world.level.block.ButtonBlock.POWERED)) button.press(st, level, pos, null); }
+		else if (st.getBlock() instanceof net.minecraft.world.level.block.ComparatorBlock cmp) { // ComparatorBlock.useWithoutItem (без игрока и звука)
+			BlockState ns = st.cycle(net.minecraft.world.level.block.ComparatorBlock.MODE); level.setBlock(pos, ns, 2);
+			if (level.getBlockState(pos).is(cmp)) ((mf.gamedump.mixin.ComparatorAccess) cmp).mfRefresh(level, pos, ns); }
 		else if (st.getBlock() instanceof net.minecraft.world.level.block.NoteBlock) level.setBlockAndUpdate(pos, st.cycle(net.minecraft.world.level.block.NoteBlock.NOTE)); // NoteBlock.useWithoutItem (без звука)
 		else throw new IllegalArgumentException("нажать: " + st);
 	}
