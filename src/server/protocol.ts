@@ -44,7 +44,7 @@ export type Action =
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
-  | { t: 'chunk', pal: string[], data: Dump['c'][number] } | { t: 'drop', k: number }
+  | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][] } | { t: 'drop', k: number }
   /** сохранить: какое течение ещё идёт (ответ — flow) */
   | { t: 'flowDump' }
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей

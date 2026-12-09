@@ -1,7 +1,7 @@
 // Мир Minecraft (Java): файлы регионов .mca → блоки выбранного участка. Без DOM — работает и в потоке (mapWorker.ts).
 // Форматы чанков: 1.18+ (sections/block_states), 1.13–1.17 (Level.Sections/Palette), до 1.13 (номера блоков).
 import * as fflate from 'three/addons/libs/fflate.module.js'; // распаковка zlib/gzip — уже есть в three
-import { AIR, legacyName, readNBT, stateOf } from './nbt.ts';
+import { AIR, beOf, legacyName, readNBT, stateOf } from './nbt.ts';
 import { unzip } from '../core/assets/zip.ts';
 import { World } from '../core/world/world.ts';
 const { unzlibSync, gunzipSync } = fflate as any;
@@ -17,10 +17,16 @@ export function readChunk(region: Uint8Array, lx: number, lz: number) {
   return readNBT(buf(raw)) as any;
 }
 export type Area = { x0: number, z0: number, x1: number, z1: number, y0: number, abs?: boolean }; // мировые координаты, включительно; y0 — нижняя граница; abs — x/z как в игре (без сдвига к 0)
-// блоки чанка в мир редактора: (x - x0, y - y0, z - z0)
-export function chunkInto(w: World, root: any, a: Area) {
+/** данные блоков участка (предметы в сундуках, книга на кафедре…): «x,y,z» в координатах редактора → данные, как из схем (beOf) */
+export type Bes = Map<string, any>;
+// блоки чанка в мир редактора: (x - x0, y - y0, z - z0); bes — сюда же данные блоков (block_entities, до 1.18 — Level.TileEntities)
+export function chunkInto(w: World, root: any, a: Area, bes?: Bes) {
   const dv = root.DataVersion ?? 0, lvl = root.Level ?? root, secs = root.sections ?? lvl.Sections ?? [];
   const cx = (root.xPos ?? lvl.xPos) * 16, cz = (root.zPos ?? lvl.zPos) * 16;
+  if (bes) for (const e of root.block_entities ?? lvl.TileEntities ?? []) {
+    const x = Number(e?.x), y = Number(e?.y), z = Number(e?.z); if (y < a.y0 || x < a.x0 || x > a.x1 || z < a.z0 || z > a.z1) continue;
+    const d = beOf(e); if (d) bes.set(`${a.abs ? x : x - a.x0},${y - a.y0},${a.abs ? z : z - a.z0}`, d);
+  }
   for (const sec of secs) {
     const base = sec.Y * 16; if (base + 15 < a.y0) continue;
     const put = (i: number, id: number) => {
@@ -105,12 +111,12 @@ export async function worldInfo(src: Src) {
 }
 // участок мира → World редактора
 // cache — регионы, уже прочитанные (при подгрузке по кускам — общий, держим несколько последних)
-export async function loadArea(src: Src, a: Area, cache = new Map<string, Uint8Array | null>(), w = new World()) {
+export async function loadArea(src: Src, a: Area, cache = new Map<string, Uint8Array | null>(), w = new World(), bes?: Bes) {
   for (let cx = Math.floor(a.x0 / 16); cx <= Math.floor(a.x1 / 16); cx++) for (let cz = Math.floor(a.z0 / 16); cz <= Math.floor(a.z1 / 16); cz++) {
     const rk = Math.floor(cx / 32) + ',' + Math.floor(cz / 32);
     if (!cache.has(rk)) { cache.set(rk, src.regions.has(rk) ? await src.regions.get(rk)() : null); while (cache.size > 6) cache.delete(cache.keys().next().value); }
     const r = cache.get(rk); if (!r) continue;
-    const root = readChunk(r, ((cx % 32) + 32) % 32, ((cz % 32) + 32) % 32); if (root) chunkInto(w, root, a);
+    const root = readChunk(r, ((cx % 32) + 32) % 32, ((cz % 32) + 32) % 32); if (root) chunkInto(w, root, a, bes);
   }
   return w;
 }

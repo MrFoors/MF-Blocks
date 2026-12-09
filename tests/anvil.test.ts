@@ -19,6 +19,13 @@ const want = (w: World, dx: number, dy: number) => { assert.strictEqual(w.size, 
 // 1.18+: чанк (1, 0), отрезок Y = -1 (высоты −16…−1)
 const n18 = { DataVersion: [3, 3955], xPos: [3, 1], zPos: [3, 0], sections: [9, [10, [{ Y: [1, -1], block_states: [10, { palette: pal(names), data: [12, pack(vals, 4, false)] }] }, { Y: [1, 0], block_states: [10, { palette: pal(['minecraft:air']) }] }]]] };
 { const w = new World(); chunkInto(w, readNBT(writeNBT('', n18).buffer), { x0: 16, z0: 0, x1: 31, z1: 15, y0: -16 }); want(w, 0, 0); }
+// данные блоков (block_entities): сундук с предметами, кафедра с книгой — в координатах участка; вне участка — нет
+{ const w = new World(), bes = new Map<string, any>(), n = { ...n18, block_entities: [9, [10, [
+    { id: [8, 'minecraft:chest'], x: [3, 19], y: [3, -16], z: [3, 4], Items: [9, [10, [{ Slot: [1, 2], id: [8, 'minecraft:diamond'], count: [3, 5] }]]] },
+    { id: [8, 'minecraft:lectern'], x: [3, 20], y: [3, -15], z: [3, 4], Page: [3, 1], Book: [10, { id: [8, 'minecraft:writable_book'], count: [3, 1] }] },
+    { id: [8, 'minecraft:chest'], x: [3, 30], y: [3, -16], z: [3, 4], Items: [9, [10, [{ Slot: [1, 0], id: [8, 'minecraft:stone'], count: [3, 1] }]]] }]]] };
+  chunkInto(w, readNBT(writeNBT('', n).buffer), { x0: 16, z0: 0, x1: 25, z1: 15, y0: -16 }, bes);
+  assert.deepStrictEqual([...bes], [['3,0,4', { Items: [{ Slot: 2, id: 'minecraft:diamond', count: 5 }] }], ['4,1,4', { Page: 1, Book: { id: 'minecraft:writable_book', count: 1 } }]]); }
 // граница участка и пол: x1 обрезает, y0 выше пола — пол не попадает
 { const w = new World(); chunkInto(w, readNBT(writeNBT('', n18).buffer), { x0: 16, z0: 0, x1: 20, z1: 15, y0: -15 }); assert.strictEqual(w.size, 5); }
 // 1.13–1.15: Level.Sections, числа сплошным потоком (палитра 33 → 6 бит: число переходит через границу long)
