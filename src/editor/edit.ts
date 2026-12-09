@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { scene, wake, gfx } from '../render/scene.ts';
 import { free } from '../core/world/gravity.ts';
 import { collisionOf } from '../core/world/collision.ts';
-import { dumpEnts, setEnt, vmap } from '../render/ents.ts';
+import { dumpEnts, setDrops, setEnt, vmap } from '../render/ents.ts';
 import { bes, cellListeners, setBe, type BlockData } from '../core/world/bes.ts';
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
@@ -75,6 +75,7 @@ function onEvent(e: Event) {
       dirty(); for (const f of cellListeners) f(); break;
     case 'data': for (const [k, v] of e.changes) { if (k.startsWith('e:')) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (k === 'v:*') world.setBiomeDef(v || 'plains'); else if (k.startsWith('v:')) world.setBiome(k.slice(2), v); else setBe(k.slice(2), v ? JSON.parse(v) : null); } if (world.bioDirty) dirty(); break;
     case 'falls': falls(e.add, e.gone); break;
+    case 'items': setDrops(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
     case 'busy': if (e.busy) wake(); break;
     case 'error': console.error('ядро:', e.msg); toast('⚠ ' + e.msg); break;
@@ -101,7 +102,8 @@ export const beEdit = (k: string, b: BlockData | null, a: BlockData | null) => a
 // падают в ядре сущностями (entity/falling.ts), как в игре: ядро сообщает, какие появились (где и что) и какие пропали (встали блоком
 // или сломались). Здесь летит модель с тем же ускорением (0.04 за тик, сопротивление 0.98) — без столкновений, но не ниже занятой клетки
 // под ней; пропала — модель ещё стоит, пока кусок мира не перестроится (чтобы не мигало), потом убирается. Модель чуть меньше блока
-type Fly = { id: number, obj: THREE.Object3D, x: number, y: number, z: number, v: number, done?: boolean, wait?: number };
+/** until — пропал: модель держится, пока кусок не перестроится, но не дольше этого времени (рядом может всё время что-то меняться — часы на редстоуне) */
+type Fly = { id: number, obj: THREE.Object3D, x: number, y: number, z: number, v: number, done?: boolean, wait?: number, until?: number };
 const flying = new Map<number, Fly>();
 let fallT = 0; const sent = new WeakSet<THREE.Texture>();
 function falls(add: [number, number, number, number, string][], gone: number[]) {
@@ -112,7 +114,7 @@ function falls(add: [number, number, number, number, string][], gone: number[]) 
     const fill = (tpl: any) => { if (!tpl?.parts) return; for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } obj.add(new THREE.Mesh(p.geo, p.mat)); } wake(); }; // текстура модели в основной сцене ещё не была (куски — из массива текстур): загрузить
     const ready = mc.READY.get(state); if (ready) fill(ready); else mc.template(state).then(fill).catch(() => { }); // модель ещё не собрана — собрать (летит пока без неё)
   }
-  for (const id of gone) { const f = flying.get(id); if (f) { f.done = true; f.wait = 2; } }
+  for (const id of gone) { const f = flying.get(id); if (f) { f.done = true; f.wait = 2; f.until = performance.now() + 300; } }
   if (flying.size) loop();
 }
 const loop = () => { if (!fallT) { fallT = performance.now(); requestAnimationFrame(step); } };
@@ -120,7 +122,7 @@ function step(now: number) {
   const dt = Math.min(5, (now - fallT) / 50); fallT = now; // в тиках
   const built = !queued && !pending.size && !world.touched.size; // куски уже перестроены
   for (const f of [...flying.values()]) {
-    if (f.done) { if (built && --f.wait! <= 0) { scene.remove(f.obj); flying.delete(f.id); } continue; } // ждём перестройку
+    if (f.done) { if (built && --f.wait! <= 0 || now > f.until!) { scene.remove(f.obj); flying.delete(f.id); } continue; } // ждём перестройку (не дольше 0,3 с)
     f.v = (f.v + .04 * dt) * Math.pow(.98, dt); let y = f.y - f.v * dt;
     const below = Math.floor(y); if (!free(world.get(K(Math.round(f.x), below, Math.round(f.z))))) y = Math.max(y, below + 1); // не проваливаться сквозь то, что ниже (ядро вот-вот скажет, что встал)
     f.y = y; f.obj.position.y = y;

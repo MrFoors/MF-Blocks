@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
-import { scene } from './scene.ts';
+import { scene, frameHooks } from './scene.ts';
 import { ROT, DIR, type Ent, type Variant } from '../core/world/entities.ts';
 
 // ─── СУЩНОСТИ В СЦЕНЕ ────────────────────────────────────────────────────
@@ -71,3 +71,36 @@ export function entAt(ray: THREE.Raycaster) {
   const e = o && ents.get(o.userData.id); return e ? { e, dist: h.distance } : null;
 }
 export { DIR };
+
+// ─── ПРЕДМЕТЫ НА ЗЕМЛЕ (ядро: entity/items.ts) ───────────────────────────
+// как ItemEntityRenderer: качается вверх-вниз (0…0.2) и крутится; модель — по display.ground (блок — четверть, плоский — половина)
+const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string }>();
+export async function dropObj(name: string) {
+  const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, 'ground')]), m = new THREE.Group();
+  if (s.flat) { const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+    m.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide }))); }
+  else for (const L of s.layers!) { const o = meshes(L.tpl); if (!L.slot) { o.matrixAutoUpdate = false; o.matrix.copy(L.local); } else o.scale.setScalar(1.6); m.add(o); }
+  const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
+  m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16 + .25 * sc[1], tr[2] / 16);
+  return m;
+}
+/** ядро: предметы появились или сдвинулись (координаты игры: центр x, z; низ y) и пропали */
+export function setDrops(set: [number, number, number, number, string, number][], gone: number[]) {
+  const now = performance.now();
+  for (const [id, x, y, z, item] of set) {
+    const to = new THREE.Vector3(x - .5, y - .5, z - .5); let d = drops.get(id);
+    if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '' }; drops.set(id, d); }
+    else { d.from.copy(d.o.position); d.to = to; d.t = now; }
+    if (d.item !== item) { d.item = item; const dd = d; dropObj(item).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
+  }
+  for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
+}
+/** кадр: плавно между тиками, качание и вращение */
+export function animDrops(now: number) {
+  for (const d of drops.values()) {
+    const k = Math.min(1, (now - d.t) / 50); d.o.position.lerpVectors(d.from, d.to, k);
+    const b = d.o.children[0]; if (b) { const a = now / 50; b.position.y = Math.sin(a / 10 + d.off) * .1 + .1; b.rotation.y = a / 20 + d.off; }
+  }
+  return drops.size > 0;
+}
+frameHooks.push(animDrops);

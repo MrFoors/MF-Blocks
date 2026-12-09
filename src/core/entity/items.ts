@@ -1,0 +1,136 @@
+// Предметы на земле (Э7, шаг 2): ItemEntity. Появляются из выбрасывателя и раздатчика (DefaultDispenseItemBehavior.spawnItem),
+// когда падающий блок ломается (spawnAtLocation), из крафтера без контейнера перед ним. Падают (0.04 за тик), в воздухе — 0.98,
+// на земле — трение блока под ними × 0.98, отскакивают от слизи; лёжа — двигаются раз в 4 тика (если почти стоят). Рядом одинаковые
+// сливаются в одну кучку (раз в 2 тика, пока двигаются, или в 40, когда лежат). Через 6000 тиков (5 минут) пропадают.
+// Воронка забирает их: сверху (своим тиком — всё, что лежит над ней в коробке до 2 блоков) и когда предмет касается её (entityInside).
+// Скорость при появлении — случайная (как в игре); в сверке со сценой ядро берёт её из записи игры (replay).
+// Вода и лава (течение несёт, всплытие), нить и плиты от предметов — следующие шаги.
+import { box, boxesNear, DRAG, f32, friction, insideCells, move, nm, onPos, type Ent, type Get } from './base.ts';
+import { FLAG, info } from '../world/game.ts';
+import { STACK } from '../world/gen/items.ts';
+
+export type Item = { id: string, count: number, components?: unknown };
+export type ItemEnt = Ent & { kind: 'item', item: Item, age: number, pickupDelay: number, lastPath: number[][] };
+/** запись игры: [номер, тип, x, y, z, vx, vy, vz, что] — подменяет случайную скорость (и номер) при появлении */
+export type Spawn = [number, string, number, number, number, number, number, number, number, string];
+
+const maxStack = (id: string) => Math.min(64, STACK[id.replace(/^minecraft:/, '')] ?? 64);
+const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null);
+
+export type ItemsEnv = {
+  get: Get, minY: number, random: () => number,
+  /** общий список сущностей (порядок тиков) и номер следующей */
+  list: Ent[], nextId: () => number,
+  /** предмет коснулся блока (воронка: entityInside) */
+  inside: (x: number, y: number, z: number, s: string, e: ItemEnt) => void,
+};
+
+export class ItemEntities {
+  env: ItemsEnv;
+  /** сверка со сценой: появления из записи игры по порядку (скорость, номер) */
+  replay: Spawn[] | null = null;
+  /** для показа: что поменялось (номер → предмет и где) и что пропало */
+  changed = new Set<ItemEnt>(); gone: number[] = [];
+  constructor(env: ItemsEnv) { this.env = env; }
+  get all() { return this.env.list.filter(e => e.kind === 'item' && !e.removed) as ItemEnt[]; }
+
+  /** ItemEntity(level, x, y, z, stack): скорость (±0.1, 0.2, ±0.1) — случайная; задержка подбора pickup */
+  spawn(x: number, y: number, z: number, item: Item, v?: [number, number, number], pickupDelay = 0) {
+    const R = this.env.random;
+    let vel = v ?? [R() * .2 - .1, .2, R() * .2 - .1], id = 0;
+    if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'item'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; vel = [s[5], s[6], s[7]]; } }
+    const e: ItemEnt = { id: id || this.env.nextId(), kind: 'item', x, y, z, vx: vel[0], vy: vel[1], vz: vel[2], xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false,
+      support: null, path: [], lastPath: [], item: { ...item }, age: 0, pickupDelay };
+    this.env.list.push(e); this.changed.add(e); return e;
+  }
+  /** DefaultDispenseItemBehavior.spawnItem: из центра + 0.7 по направлению, чуть ниже; скорость 0.2…0.3 туда и 0.2 вверх с разбросом (точность 6) */
+  dispense(x: number, y: number, z: number, d: [number, number, number], item: Item) {
+    const R = this.env.random, tri = (a: number, b: number) => a + b * (R() - R()), acc = .0172275 * 6;
+    const px = x + .5 + .7 * d[0], py = y + .5 + .7 * d[1] - (d[1] !== 0 ? .125 : .15625), pz = z + .5 + .7 * d[2];
+    const pow = R() * .1 + .2;
+    return this.spawn(px, py, pz, item, [tri(d[0] * pow, acc), tri(.2, acc), tri(d[2] * pow, acc)]);
+  }
+  /** Entity.spawnAtLocation: в позиции сущности, задержка подбора 10 */
+  drop(x: number, y: number, z: number, item: Item) { return this.spawn(x, y, z, item, undefined, 10); }
+
+  remove(e: ItemEnt) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e); this.gone.push(e.id); }
+  setItem(e: ItemEnt, it: Item | null) { if (!it || it.count <= 0) { e.item = { ...e.item, count: 0 }; this.remove(e); } else { e.item = it; this.changed.add(e); } }
+
+  /** предметы, чья коробка пересекает [x0..x1] (getEntitiesOfClass): по участкам 16³ (x, z, y), внутри — по порядку появления */
+  inBox(b: number[]) {
+    return this.all.filter(e => { const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; })
+      .map((e, i) => [e, i] as const).sort(([p, i], [q, j]) => (Math.floor(p.x) >> 4) - (Math.floor(q.x) >> 4) || (Math.floor(p.z) >> 4) - (Math.floor(q.z) >> 4) || (Math.floor(p.y) >> 4) - (Math.floor(q.y) >> 4) || i - j).map(([e]) => e);
+  }
+
+  /** ItemEntity.tick */
+  tick(e: ItemEnt) {
+    if (e.item.count <= 0) { this.remove(e); return; }
+    if (e.y < this.env.minY - 64) { this.remove(e); return; } // ниже мира (onBelowWorld) — у редактора пол, сюда не упадёт
+    if (e.pickupDelay > 0 && e.pickupDelay !== 32767) e.pickupDelay--;
+    e.xo = e.x; e.yo = e.y; e.zo = e.z; const ox = e.vx, oy = e.vy, oz = e.vz;
+    e.vy -= .04; // applyGravity (вода и лава — следующий шаг)
+    const get = this.env.get;
+    const noPhysics = this.stuckInBlock(e); // внутри блока — выталкивает к ближайшей свободной стороне, движение без столкновений
+    if (noPhysics) this.towardsSpace(e);
+    if (e.onGround && !(e.vx * e.vx + e.vz * e.vz > f32(1e-5)) && (e.tickCount + e.id) % 4 !== 0) this.effects(e, e.lastPath); // лежит — без движения
+    else {
+      e.path = [];
+      if (noPhysics) { const from = [e.x, e.y, e.z]; e.x += e.vx; e.y += e.vy; e.z += e.vz; e.path.push([...from, e.x, e.y, e.z]); e.onGround = false; e.support = null; } // Entity.move без физики
+      else move(e, get, this.env.minY, .04);
+      this.effects(e);
+      let gf = DRAG; if (e.onGround) { const p = onPos(e, f32(.999999), get); gf = f32(DRAG * friction(get(p[0], p[1], p[2]))); }
+      e.vx *= gf; e.vy *= DRAG; e.vz *= gf;
+      if (e.onGround && e.vy < 0) e.vy *= -.5;
+    }
+    if (e.removed) return;
+    const moved = Math.floor(e.xo) !== Math.floor(e.x) || Math.floor(e.yo) !== Math.floor(e.y) || Math.floor(e.zo) !== Math.floor(e.z);
+    if (e.tickCount % (moved ? 2 : 40) === 0 && this.mergeable(e)) this.merge(e);
+    if (e.removed) return;
+    if (e.age !== -32768) e.age++;
+    if (e.age >= 6000) { this.remove(e); return; }
+    if (e.x !== e.xo || e.y !== e.yo || e.z !== e.zo || e.vx !== ox || e.vy !== oy || e.vz !== oz) this.changed.add(e);
+  }
+  /** !Level.noCollision: коробка (на 1e-7 меньше) пересекает форму блока */
+  private stuckInBlock(e: ItemEnt) {
+    const a = box(e).map((v, i) => v + (i < 3 ? 1e-7 : -1e-7));
+    return boxesNear(this.env.get, this.env.minY, a, [0, 0, 0]).some(b => b[0] < a[3] && b[3] > a[0] && b[1] < a[4] && b[4] > a[1] && b[2] < a[5] && b[5] > a[2]);
+  }
+  /** Entity.moveTowardsClosestSpace: из клетки середины предмета — к ближайшей стороне, где не целый блок (север, юг, запад, восток, верх) */
+  private towardsSpace(e: ItemEnt) {
+    const cy = e.y + .125, px = Math.floor(e.x), py = Math.floor(cy), pz = Math.floor(e.z), d = [e.x - px, cy - py, e.z - pz];
+    let dir: [number, number, number] = [0, 1, 0], best = Number.MAX_VALUE;
+    for (const n of [[0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0], [0, 1, 0]] as [number, number, number][]) {
+      const s = this.env.get(px + n[0], py + n[1], pz + n[2]); if (s && ((info(s)?.flags ?? 0) & FLAG.collisionFull)) continue;
+      const ax = n[0] ? 0 : n[1] ? 1 : 2, pos = n[ax] > 0, dist = pos ? 1 - d[ax] : d[ax]; if (dist < best) { best = dist; dir = n; }
+    }
+    const speed = f32(f32(this.env.random()) * f32(.2) + f32(.1)), step = dir[0] + dir[1] + dir[2]; // случайная (своя у сущности, как в игре)
+    const mx = e.vx * .75, my = e.vy * .75, mz = e.vz * .75;
+    if (dir[0]) { e.vx = step * speed; e.vy = my; e.vz = mz; } else if (dir[1]) { e.vx = mx; e.vy = step * speed; e.vz = mz; } else { e.vx = mx; e.vy = my; e.vz = step * speed; }
+  }
+  /** applyEffectsFromBlocks: блоки на пути — паутина, рыхлый снег держат; воронка забирает */
+  private effects(e: ItemEnt, path?: number[][]) {
+    if (!path) { if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]]; e.lastPath = e.path; } else e.path = path;
+    for (const [x, y, z] of insideCells(e)) {
+      if (e.removed) return; const s = this.env.get(x, y, z); if (!s) continue; const n = nm(s);
+      if (n === 'cobweb') e.stuck = [.25, .05, .25]; else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      else this.env.inside(x, y, z, s, e);
+    }
+    e.path = [];
+  }
+  private mergeable(e: ItemEnt) { return !e.removed && e.pickupDelay !== 32767 && e.age !== -32768 && e.age < 6000 && e.item.count < maxStack(e.item.id); }
+  /** mergeWithNeighbours: одинаковые рядом (коробка шире на 0.5 по x и z) — в одну кучку */
+  private merge(e: ItemEnt) {
+    const b = box(e); b[0] -= .5; b[2] -= .5; b[3] += .5; b[5] += .5;
+    for (const o of this.inBox(b)) {
+      if (o === e || !this.mergeable(o)) continue;
+      if (same(e.item, o.item) && o.item.count + e.item.count <= maxStack(o.item.id)) { // tryToMerge: меньшая кучка — в бо́льшую
+        const [to, from] = o.item.count < e.item.count ? [e, o] : [o, e];
+        const d = Math.min(Math.min(maxStack(to.item.id), 64) - to.item.count, from.item.count);
+        to.item = { ...to.item, count: to.item.count + d }; this.changed.add(to); from.item = { ...from.item, count: from.item.count - d };
+        to.pickupDelay = Math.max(to.pickupDelay, from.pickupDelay); to.age = Math.min(to.age, from.age);
+        if (from.item.count <= 0) this.remove(from);
+      }
+      if (e.removed) break;
+    }
+  }
+}

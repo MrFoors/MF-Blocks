@@ -9,7 +9,9 @@ import { isRail, placeRail } from '../core/world/rails.ts';
 import { needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
-import { FallingBlocks, fallDelay, falls, hardened } from '../core/entity/falling.ts';
+import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
+import { ItemEntities, type ItemEnt } from '../core/entity/items.ts';
+import { box, type Ent as SimEnt } from '../core/entity/base.ts';
 import { Fluids } from '../core/world/fluid.ts';
 import { Redstone, wireState } from '../core/world/redstone.ts';
 import { Growth, ticks as growTicks } from '../core/world/grow.ts';
@@ -52,6 +54,11 @@ export class Core {
   readonly fluids: Fluids; readonly red: Redstone; readonly hop: Hoppers; readonly grow: Growth; readonly weather: Weather; private coldVer = -1; private coldAny = false;
   /** падающие блоки (сущности, Э7) */
   falling!: FallingBlocks;
+  /** предметы на земле (сущности, Э7) */
+  items!: ItemEntities;
+  /** живые сущности ядра (падающие блоки, предметы) — в порядке появления (так их тикает игра) */
+  sim: SimEnt[] = [];
+  private entId = 1;
   private out = new Map<string, string | null>(); private dataOut = new Map<string, string | null>();
   // одни часы ядра (Э3, шаг 3): тик мира Level 20 раз в секунду, как ServerLevel.tick; старые части — в своих местах тика
   readonly level: Level; private clock: any = 0; private clockLast = 0; private idleSince = 0;
@@ -66,6 +73,8 @@ export class Core {
       setData: (k, v) => { if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
       changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
       random: env.random || Math.random, neighbors: (x, y, z) => this.red.neighborsAt(x, y, z), schedule: (x, y, z, d) => this.red.scheduleAt(x, y, z, d), place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
+      itemsIn: b => this.items.inBox(b), itemTaken: (e, it) => this.items.setItem(e as ItemEnt, it),
+      spawnItem: (x, y, z, d, it) => { this.items.dispense(x, y, z, d as [number, number, number], it); this.wake(); },
       bonemeal: (x, y, z) => { const m = this.grow.bonemeal(x, y, z); if (!m) return false; for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; } });
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
@@ -81,10 +90,14 @@ export class Core {
     L.onFluidTick = (x, y, z) => { if (this.rules.flow || this.rules.fire) this.fluids.runFluid(x, y, z); };
     L.onBlockTick = (x, y, z, t) => this.fluids.runBlock(x, y, z, t);
     this.level.onChunks = () => { if (this.growBusy()) this.tickGrow(1); };
-    this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0 });
+    const nextId = () => this.entId++;
+    this.items = new ItemEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
+      inside: (x, y, z, s, e) => { if (s.startsWith('minecraft:hopper[')) this.hop.entityInside(x, y, z, e, box(e)); } });
+    this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
+      drop: (x, y, z, it) => { this.items.drop(x, y, z, it); } });
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
-    this.level.onEntities = () => { if (!this.falling.busy) return; this.falling.tick(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
-    this.level.onBlockEntities = () => { if (!this.hop.busy) return; this.hop.tick(); this.red.take(); }; // воронки — после сущностей (ServerLevel.tickBlockEntities)
+    this.level.onEntities = () => { if (!this.sim.length) return; this.tickEnts(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
+    this.level.onBlockEntities = () => { if (!this.hop.busy && !this.sim.some(e => e.kind === 'item')) return; this.hop.tick(); this.red.take(); }; // воронки — после сущностей (ServerLevel.tickBlockEntities); есть предметы на земле — воронки берут их и без дела
     this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
       areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY() });
   }
@@ -131,6 +144,7 @@ export class Core {
   private flush(hist = true) {
     if (this.out.size) { const cells: Cell[] = [...this.out]; this.out.clear(); this.send({ t: 'cells', cells }); }
     if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
+    const it = this.items; if (it.changed.size || it.gone.length) { this.send({ t: 'items', set: [...it.changed].map(e => [e.id, e.x, e.y, e.z, e.item.id, e.item.count] as [number, number, number, number, string, number]), gone: it.gone }); it.changed.clear(); it.gone = []; } // предметы на земле — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать
     if (hist) this.send({ t: 'hist', undo: this.hist.length, redo: this.fut.length });
     const busy = this.fluids.busy || this.red.busy; if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }
@@ -161,6 +175,7 @@ export class Core {
     return out;
   }
   private load(a: Extract<Action, { t: 'load' }>) {
+    for (const e of this.sim) { e.removed = true; if (e.kind === 'item') this.items.gone.push(e.id); else this.falling.gone.push(e.id); } this.sim.length = 0; // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
     this.world.load(a.world); this.world.unsaved.clear();
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
@@ -313,6 +328,11 @@ export class Core {
       if (/_concrete_powder\b/.test(s!) && this.falling.touchesWater(X, Y, Z)) { this.red.setQuietAt(X, Y, Z, hardened(s!)); continue; }
       this.red.scheduleAt(X, Y, Z, fallDelay(s)); } }
   }
+  /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
+  private tickEnts() {
+    for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++;
+      if (e.kind === 'falling') this.falling.tick(e as Falling); else this.items.tick(e as ItemEnt); }
+  }
   /** после изменений симуляции (сущности): соседи, опора, сигнал — как после тика редстоуна */
   private afterSim(rc: string[]) {
     const all = new Set(rc);
@@ -348,7 +368,7 @@ export class Core {
     for (const key of [...this.bes.keys()]) { const [x, , z] = key.split(',').map(Number); if (ck(Math.floor(x / 64), Math.floor(z / 64)) === k) this.bes.delete(key); }
     this.world.dropChunk(k);
   }
-  private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy() || this.hop.busy || this.falling.busy; }
+  private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy() || this.hop.busy || this.sim.length > 0; }
   private wake() {
     if (this.clock || !this.busyAny()) return;
     this.clockLast = Date.now();
