@@ -11,6 +11,7 @@ import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
 import { ItemEntities, type ItemEnt } from '../core/entity/items.ts';
+import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { box, type Ent as SimEnt } from '../core/entity/base.ts';
 import { Fluids } from '../core/world/fluid.ts';
 import { Redstone, wireState } from '../core/world/redstone.ts';
@@ -56,6 +57,7 @@ export class Core {
   falling!: FallingBlocks;
   /** предметы на земле (сущности, Э7) */
   items!: ItemEntities;
+  tnt!: TntEntities;
   /** живые сущности ядра (падающие блоки, предметы) — в порядке появления (так их тикает игра) */
   sim: SimEnt[] = [];
   private entId = 1;
@@ -94,7 +96,13 @@ export class Core {
     this.items = new ItemEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       inside: (x, y, z, s, e) => { if (s.startsWith('minecraft:hopper[')) this.hop.entityInside(x, y, z, e, box(e));
         else if (/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s) && this.rules.redstone && this.touches(e, x, y, z, s)) this.red.entityInside(x, y, z); } }); // нить и плиты от предметов
-    this.red.entityCount = (b, living) => living ? 0 : this.items.inBox(b).length; // живых (мобов, игрока) в ядре пока нет
+    this.red.entityCount = (b, living) => living ? 0 : this.entitiesIn(b).filter(e => e.kind !== 'falling').length; // живых (мобов, игрока) в ядре пока нет
+    this.tnt = new TntEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
+      destroy: (x, y, z) => { const k = K(x, y, z); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); },
+      hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); },
+      inside: (x, y, z, s, e) => { if (/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s) && this.rules.redstone && this.touches(e, x, y, z, s)) this.red.entityInside(x, y, z); },
+      entitiesIn: b => this.entitiesIn(b) });
+    this.red.onPrime = (x, y, z) => { this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.wake(); }; // TntBlock.prime + removeBlock
     this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
       drop: (x, y, z, it) => { this.items.drop(x, y, z, it); } });
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
@@ -143,10 +151,18 @@ export class Core {
   /** отдать накопленное клиенту: клетки, данные, историю, занятость */
   /** отправить накопленное клиенту сейчас (тесты: после tick без часов) */
   flushNow() { this.flush(false); }
+  /** сущности, чья коробка пересекает b (Level.getEntities): по участкам 16³ (x, z, y), внутри — по порядку появления */
+  entitiesIn(b: number[]) {
+    return this.sim.filter(e => { if (e.removed) return false; const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; })
+      .map((e, i) => [e, i] as const).sort(([p, i], [q, j]) => (Math.floor(p.x) >> 4) - (Math.floor(q.x) >> 4) || (Math.floor(p.z) >> 4) - (Math.floor(q.z) >> 4) || (Math.floor(p.y) >> 4) - (Math.floor(q.y) >> 4) || i - j).map(([e]) => e);
+  }
+  /** поджечь TNT в клетке k (как огнивом: TntBlock.prime, блок — в воздух) */
+  prime(k: string) { const [x, y, z] = P3(k); if (!this.world.get(k)?.startsWith('minecraft:tnt')) return; this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.afterSim(this.red.take()); this.wake(); }
   private flush(hist = true) {
     if (this.out.size) { const cells: Cell[] = [...this.out]; this.out.clear(); this.send({ t: 'cells', cells }); }
     if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
     const it = this.items; if (it.changed.size || it.gone.length) { this.send({ t: 'items', set: [...it.changed].map(e => [e.id, e.x, e.y, e.z, e.item.id, e.item.count] as [number, number, number, number, string, number]), gone: it.gone }); it.changed.clear(); it.gone = []; } // предметы на земле — показать
+    const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать
     if (hist) this.send({ t: 'hist', undo: this.hist.length, redo: this.fut.length });
     const busy = this.fluids.busy || this.red.busy; if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }
@@ -177,7 +193,7 @@ export class Core {
     return out;
   }
   private load(a: Extract<Action, { t: 'load' }>) {
-    for (const e of this.sim) { e.removed = true; if (e.kind === 'item') this.items.gone.push(e.id); else this.falling.gone.push(e.id); } this.sim.length = 0; // другой мир — сущности прошлого пропали
+    for (const e of this.sim) { e.removed = true; if (e.kind === 'item') this.items.gone.push(e.id); else if (e.kind === 'tnt') this.tnt.gone.push(e.id); else this.falling.gone.push(e.id); } this.sim.length = 0; // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
     this.world.load(a.world); this.world.unsaved.clear();
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
@@ -339,7 +355,7 @@ export class Core {
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
   private tickEnts() {
     for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++;
-      if (e.kind === 'falling') this.falling.tick(e as Falling); else this.items.tick(e as ItemEnt); }
+      if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else this.items.tick(e as ItemEnt); }
   }
   /** после изменений симуляции (сущности): соседи, опора, сигнал — как после тика редстоуна */
   private afterSim(rc: string[]) {

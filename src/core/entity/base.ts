@@ -18,7 +18,7 @@ const bounce = (s: string | null | undefined) => BLOCK_PHYS[nm(s)]?.[3] ?? 0;
 
 export type Get = (x: number, y: number, z: number) => string | null | undefined;
 export type Ent = {
-  id: number, kind: 'falling' | 'item', x: number, y: number, z: number, vx: number, vy: number, vz: number,
+  id: number, kind: 'falling' | 'item' | 'tnt', x: number, y: number, z: number, vx: number, vy: number, vz: number,
   xo: number, yo: number, zo: number, tickCount: number, removed: boolean, onGround: boolean,
   /** опорный блок (mainSupportingBlockPos), null — нет */
   support: [number, number, number] | null,
@@ -27,8 +27,8 @@ export type Ent = {
   /** путь за тик (для блоков, через которые прошла) */
   path: number[][],
 };
-/** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок 0.98 × 0.98) */
-export const SIZE = { falling: [.49, .98], item: [.125, .25] } as const;
+/** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок и TNT 0.98 × 0.98 — у TNT во float, как в игре) */
+export const SIZE: Record<'falling' | 'item' | 'tnt', readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)] };
 
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {

@@ -156,7 +156,7 @@ public class ScenesDump {
 				else if (kind.equals("data")) cmd = "data merge block " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + x.get(5).getAsString(); // положили предметы
 				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
 				else if (kind.equals("prime")) { BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); // поджечь TNT (как огниво: TntBlock.prime, блок — в воздух)
-					log = new JsonArray(); spawns = new JsonArray(); booms = new JsonArray();
+					log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					if (net.minecraft.world.level.block.TntBlock.prime(level, q)) level.removeBlock(q, false);
 					preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else throw new IllegalArgumentException("действие " + kind);

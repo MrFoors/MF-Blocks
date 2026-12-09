@@ -395,7 +395,7 @@ export class Redstone {
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
     if (!s) return false; let v = this.reactC.get(s);
-    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n) || SHELF.test(n); this.reactC.set(s, v); }
+    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail|tnt)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n) || SHELF.test(n); this.reactC.set(s, v); }
     return v;
   }
   private thisTick = new Set<string>();
@@ -410,6 +410,7 @@ export class Redstone {
       else if (!should && on) this.setQuiet(k, str(i.n, { ...p, triggered: 'false', crafting: 'false' }));
       return;
     }
+    if (n === 'tnt') { if (this.hasNeighborSignal(x, y, z)) this.onPrime?.(x, y, z); return; } // TntBlock.neighborChanged / onPlace: сигнал — поджечь (сущность), блок — в воздух
     if (n === 'dispenser' || n === 'dropper') { // DispenserBlock.neighborChanged: сигнал рядом или (квази-связь) над ним — «сработал» (флаг 2: без
       // оповещения соседей, но форма меняется — наблюдатель видит; на этом держатся двери с наблюдателями), тик через 4 — выбросить предмет
       const should = this.hasNeighborSignal(x, y, z) || this.hasNeighborSignal(x, y + 1, z), on = p.triggered === 'true';
@@ -485,6 +486,8 @@ export class Redstone {
   }
   /** тик сыпучего блока (песок, гравий…) — падающие блоки (entity/falling.ts) */
   onFall: ((x: number, y: number, z: number, s: string) => void) | null = null;
+  /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */
+  onPrime: ((x: number, y: number, z: number) => void) | null = null;
   private tickAt(k: string) {
     const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p;
     if (FALLING.test(n)) { this.onFall?.(x, y, z, this.get(x, y, z)!); return; }

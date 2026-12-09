@@ -10,8 +10,9 @@
 // незерит и другие из данных игры (fireProof) не горят.
 import { box, boxesNear, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
+import { bubble } from './tnt.ts';
 import { FLAG, info } from '../world/game.ts';
-import { FIRE_PROOF, STACK } from '../world/gen/items.ts';
+import { BLAST_PROOF, FIRE_PROOF, STACK } from '../world/gen/items.ts';
 
 export type Item = { id: string, count: number, components?: unknown };
 export type ItemEnt = Ent & { kind: 'item', item: Item, age: number, pickupDelay: number, lastPath: number[][],
@@ -21,7 +22,7 @@ export type ItemEnt = Ent & { kind: 'item', item: Item, age: number, pickupDelay
 export type Spawn = [number, string, number, number, number, number, number, number, number, string];
 
 const maxStack = (id: string) => Math.min(64, STACK[id.replace(/^minecraft:/, '')] ?? 64);
-const FIREPROOF = new Set(FIRE_PROOF);
+const FIREPROOF = new Set(FIRE_PROOF), BLASTPROOF = new Set(BLAST_PROOF);
 const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null);
 
 export type ItemsEnv = {
@@ -127,9 +128,9 @@ export class ItemEntities {
   /** setFluidMovement: по сторонам × k, вниз медленнее — +0.0005, пока скорость вверх меньше 0.06 */
   private swim(e: ItemEnt, k: number) { e.vx *= k; e.vy += e.vy < f32(.06) ? f32(5e-4) : 0; e.vz *= k; }
   private fireProof(e: ItemEnt) { return FIREPROOF.has(e.item.id.replace(/^minecraft:/, '')); }
-  /** ItemEntity.hurtServer: огонь и лава не трогают незерит (fireProof); здоровье до 0 — пропал */
-  private hurt(e: ItemEnt, dmg: number, fire = false) {
-    if (e.removed || fire && this.fireProof(e)) return;
+  /** ItemEntity.hurtServer: огонь и лава не трогают незерит (fireProof), взрыв — звезду Незера… (blastProof); здоровье до 0 — пропал */
+  hurt(e: ItemEnt, dmg: number, fire = false, blast = false) {
+    if (e.removed || fire && this.fireProof(e) || blast && BLASTPROOF.has(e.item.id.replace(/^minecraft:/, ''))) return;
     e.health = Math.trunc(e.health - dmg); if (e.health <= 0) this.remove(e);
   }
   /** applyEffectsFromBlocks: блоки на пути — паутина, рыхлый снег держат; кактус колет, пузырьковая колонна несёт, воронка забирает;
@@ -159,7 +160,7 @@ export class ItemEntities {
       if (n === 'cobweb') e.stuck = [.25, .05, .25]; else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
       else if (n === 'cactus') this.hurt(e, 1);
       else if (n === 'fire' || n === 'soul_fire') { inStep.add('fire'); const d = n === 'fire' ? 1 : 2; after.fire.push(() => this.hurt(e, d, true)); }
-      else if (n === 'bubble_column') { if (precise) this.bubble(e, s, x, y, z); }
+      else if (n === 'bubble_column') { if (precise) bubble(e, s, get, x, y, z); }
       else this.env.inside(x, y, z, s, e);
       const f = fluidOf(s); // жидкость: если коробка на пути её задела (collidedWithFluid)
       if (f && !e.removed && sweptHits(e, from, to, [x, y, z, x + 1, y + fluidHeight(get, x, y, z, f), z + 1])) {
@@ -171,11 +172,6 @@ export class ItemEntities {
     for (const a of final) { if (e.removed) break; a(); }
     if (!e.removed && !(e.fire > 0 && !this.fireProof(e)) && !(e.fire > fire0)) e.fire = 0; // не горит и не подожгли — сброс (до 0)
     e.path = [];
-  }
-  /** BubbleColumnBlock.entityInside: над колонной пусто — сильно (вверх до 1.8, +0.1; вниз до −0.9, −0.03), внутри — слабее (0.7, +0.06; −0.3) */
-  private bubble(e: ItemEnt, s: string, x: number, y: number, z: number) {
-    const drag = /drag=true/.test(s), up = this.env.get(x, y + 1, z), open = !(up && info(up)?.collision?.length) && !fluidOf(up ?? undefined);
-    e.vy = open ? drag ? Math.max(-.9, e.vy - .03) : Math.min(1.8, e.vy + .1) : drag ? Math.max(-.3, e.vy - .03) : Math.min(.7, e.vy + .06);
   }
   private mergeable(e: ItemEnt) { return !e.removed && e.pickupDelay !== 32767 && e.age !== -32768 && e.age < 6000 && e.item.count < maxStack(e.item.id); }
   /** mergeWithNeighbours: одинаковые рядом (коробка шире на 0.5 по x и z) — в одну кучку */
