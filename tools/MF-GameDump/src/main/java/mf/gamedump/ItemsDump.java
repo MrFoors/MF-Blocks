@@ -78,6 +78,11 @@ public final class ItemsDump {
 		JsonObject songs = new JsonObject(); // пластинки: [сигнал компаратора, длина в тиках] (JukeboxSong.comparatorOutput, lengthInTicks)
 		for (Item item : BuiltInRegistries.ITEM) net.minecraft.world.item.JukeboxSong.fromStack(new ItemStack(item)).ifPresent(h -> { JsonArray a = new JsonArray(); a.add(h.value().comparatorOutput()); a.add(h.value().lengthInTicks()); songs.add(BuiltInRegistries.ITEM.getKey(item).getPath(), a); });
 		root.add("songs", songs);
+		JsonObject compost = new JsonObject(); // компостер: предмет → сколько слоёв (число) или правило игры («compostable/low» — шанс в ContextIntProviders)
+		for (Item item : BuiltInRegistries.ITEM) { var c = new ItemStack(item).get(DataComponents.COMPOSTABLE); if (c == null) continue; String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+			if (c.layers() instanceof net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.Constant k) compost.addProperty(id, k.value());
+			else if (c.layers() instanceof net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.Reference r) compost.addProperty(id, r.key().identifier().getPath()); }
+		root.add("compost", compost);
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root));

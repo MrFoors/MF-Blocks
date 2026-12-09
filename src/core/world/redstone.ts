@@ -159,6 +159,8 @@ export class Redstone {
   }
   /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
   /** Level.setBlock флагом 2 (крафтер «крафтит»): соседи не узнают, формы — да */
+  /** запланировать тик блока (компостер) */
+  scheduleAt(x: number, y: number, z: number, delay: number) { this.schedule(K(x, y, z), delay); }
   /** Level.updateNeighborsAt: соседи узнают (проигрыватель заиграл или замолчал) */
   neighborsAt(x: number, y: number, z: number) { this.multi(x, y, z); }
   setQuietAt(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) !== s) this.setQuiet(K(x, y, z), s); }
@@ -469,6 +471,7 @@ export class Redstone {
       else if (!sg && !often(false)) this.setState(x, y, z, i, { lit: 'true' });
     } else if (n === 'redstone_lamp') { if (p.lit === 'true' && !this.hasNeighborSignal(x, y, z)) this.setState(x, y, z, i, { lit: 'false' }); }
     else if (n === 'tripwire_hook') this.hookCalc(k, this.get(x, y, z)!, false, true, -1, null);
+    else if (n === 'composter') { if (p.level === '7') this.setBlockAndUpdate(x, y, z, str(n, { ...p, level: '8' })); } // ComposterBlock.tick: 7 → 8 (костная мука)
     else if (/_button$/.test(n)) { if (p.powered === 'true') this.setState(x, y, z, i, { powered: 'false' }); }
     else if (n === 'observer') { // мигнул на 2 тика; обновляет только блок сзади и его соседей
       if (p.powered === 'true') this.setQuiet(k, str(n, { ...p, powered: 'false' })); else { this.setQuiet(k, str(n, { ...p, powered: 'true' })); this.schedule(k, 2); }
@@ -496,6 +499,7 @@ export class Redstone {
     for (const k of keys) {
       const [x, y, z] = P(k), i = this.of(this.get(x, y, z));
       if (i && /_button$/.test(i.n) && i.p.powered === 'true') this.schedule(k, BUTTON_STONE.test(i.n) ? 20 : 30); // нажали — отожмётся сама
+      if (i?.n === 'composter' && i.p.level === '7') this.schedule(k, 20); // ComposterBlock.onPlace: на 7 — через 20 тиков костная мука
       const was = old?.get(k), wi = was ? this.of(was) : null;
       // нажали на компаратор (сменили режим — ComparatorBlock.useWithoutItem): флаг 2, выход пересчитывается сразу, сохранённый выход —
       // тот же блок-сущности (не сбрасывается). Соседей сам щелчок не оповещает
