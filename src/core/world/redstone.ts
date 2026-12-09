@@ -122,11 +122,18 @@ export class Redstone {
   private input(x: number, y: number, z: number, i: Info) { const f = i.p.facing as Dir, [a, b, c] = D[f], v = this.signal(x + a, y + b, z + c, f); return v >= 15 ? v : Math.max(v, this.wirePow(this.get(x + a, y + b, z + c))); }
   private alternate(x: number, y: number, z: number, i: Info) { const f = i.p.facing, cw = CW[f], ccw = CCW[f], diodes = i.n === 'repeater'; return Math.max(this.control(x + D[cw][0], y, z + D[cw][2], cw, diodes), this.control(x + D[ccw][0], y, z + D[ccw][2], ccw, diodes)); }
   private locked(x: number, y: number, z: number, i: Info) { return i.n === 'repeater' && this.alternate(x, y, z, i) > 0; }
+  /** ComparatorBlock.getInputSignal: блок сзади со «счётом» (лампа, торт, компостер…) — его число; проводящий блок — число блока за ним */
+  private cmpIn(x: number, y: number, z: number, i: Info) {
+    let r = this.input(x, y, z, i); const f = i.p.facing as Dir, [a, b, c] = D[f], an = analogOf(this.get(x + a, y + b, z + c));
+    if (an !== null) return an;
+    if (r < 15 && this.conductor(this.get(x + a, y + b, z + c))) { const v = analogOf(this.get(x + 2 * a, y + 2 * b, z + 2 * c)); if (v !== null) r = v; }
+    return r;
+  }
   private shouldOn(x: number, y: number, z: number, i: Info) {
-    const inp = this.input(x, y, z, i); if (i.n === 'repeater') return inp > 0;
+    const inp = i.n === 'comparator' ? this.cmpIn(x, y, z, i) : this.input(x, y, z, i); if (i.n === 'repeater') return inp > 0;
     if (!inp) return false; const side = this.alternate(x, y, z, i); return inp > side || inp === side && i.p.mode === 'compare';
   }
-  private cmpOut(x: number, y: number, z: number, i: Info) { const inp = this.input(x, y, z, i); if (!inp) return 0; const side = this.alternate(x, y, z, i); return side > inp ? 0 : i.p.mode === 'subtract' ? inp - side : inp; }
+  private cmpOut(x: number, y: number, z: number, i: Info) { const inp = this.cmpIn(x, y, z, i); if (!inp) return 0; const side = this.alternate(x, y, z, i); return side > inp ? 0 : i.p.mode === 'subtract' ? inp - side : inp; }
   private prioritize(x: number, y: number, z: number, i: Info) { const o = OPP[i.p.facing as Dir], s = this.of(this.at(x, y, z, o)); return this.isDiode(s) && s!.p.facing !== o; }
 
   // ─── мир
@@ -237,9 +244,31 @@ export class Redstone {
     else if (n === 'observer' && !placed && i!.p.powered === 'true') this.front(x, y, z, i!.p.facing as Dir);
     else if ((n === 'lever' || /_button$/.test(n)) && i!.p.powered === 'true') { this.multi(x, y, z); const o = OPP[this.attached(i!)]; this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
     else if (/_pressure_plate$/.test(n) && (i!.p.powered === 'true' || +i!.p.power > 0)) { this.multi(x, y, z); this.multi(x, y - 1, z); }
+    else if ((n === 'powered_rail' || n === 'activator_rail' || n === 'detector_rail') && !placed) { if (i!.p.shape.startsWith('ascending')) this.multi(x, y + 1, z); this.multi(x, y, z); this.multi(x, y - 1, z); } // BaseRailBlock: убрали
     else if (n === 'tripwire') this.wireSource(x, y, z, placed ? st! : str(n, { ...i!.p, powered: 'true' }), pre); // TripWireBlock.onPlace / affectNeighborsAfterRemoval
     else if (n === 'tripwire_hook' && !placed && (i!.p.attached === 'true' || i!.p.powered === 'true')) { // TripWireHookBlock.onRemoved
       this.hookCalc(K(x, y, z), st!, true, false, -1, null); if (i!.p.powered === 'true') this.hookNotify(x, y, z, i!.p.facing as Dir); }
+  }
+  /** PoweredRailBlock.findPoweredRailSignal: следующий рельс по линии (вперёд или назад; на наклоне — вверх или вниз) */
+  private railFind(x: number, y: number, z: number, i: Info, fwd: boolean, depth: number): boolean {
+    if (depth >= 8) return false;
+    let below = true, sh = i.p.shape;
+    switch (sh) {
+      case 'north_south': z += fwd ? 1 : -1; break;
+      case 'east_west': x += fwd ? -1 : 1; break;
+      case 'ascending_east': if (fwd) x--; else { x++; y++; below = false; } sh = 'east_west'; break;
+      case 'ascending_west': if (fwd) { x--; y++; below = false; } else x++; sh = 'east_west'; break;
+      case 'ascending_north': if (fwd) z++; else { z--; y++; below = false; } sh = 'north_south'; break;
+      case 'ascending_south': if (fwd) { z++; y++; below = false; } else z--; sh = 'north_south'; break;
+    }
+    return this.railSame(x, y, z, i.n, fwd, depth, sh) || (below && this.railSame(x, y - 1, z, i.n, fwd, depth, sh));
+  }
+  private railSame(x: number, y: number, z: number, n: string, fwd: boolean, depth: number, dir: string): boolean {
+    const j = this.of(this.get(x, y, z)); if (j?.n !== n) return false; const m = j.p.shape;
+    if (dir === 'east_west' && (m === 'north_south' || m === 'ascending_north' || m === 'ascending_south')) return false;
+    if (dir === 'north_south' && (m === 'east_west' || m === 'ascending_east' || m === 'ascending_west')) return false;
+    if (j.p.powered !== 'true') return false;
+    return this.hasNeighborSignal(x, y, z) || this.railFind(x, y, z, j, fwd, depth + 1);
   }
   // ─── нить и крюк (TripWireBlock, TripWireHookBlock)
   /** setBlockAndUpdate (флаг 3): то же — ничего; иначе соседи и формы */
@@ -280,7 +309,7 @@ export class Redstone {
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
     if (!s) return false; let v = this.reactC.get(s);
-    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|note_block|hopper)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n); this.reactC.set(s, v); }
+    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|note_block|hopper|powered_rail|activator_rail)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n); this.reactC.set(s, v); }
     return v;
   }
   private thisTick = new Set<string>();
@@ -307,6 +336,10 @@ export class Redstone {
       return;
     }
     if (/_trapdoor$/.test(n) || /_fence_gate$/.test(n)) { const sg = this.hasNeighborSignal(x, y, z); if (sg !== (p.powered === 'true')) this.setState(x, y, z, i, { powered: String(sg), open: String(sg) }); return; }
+    // рельсы с питанием и активирующие (PoweredRailBlock.updateState): сигнал рядом или по цепочке таких же рельсов не дальше 8;
+    // сменилось — setBlockAndUpdate, потом блок под рельсом (и над наклонным)
+    if (n === 'powered_rail' || n === 'activator_rail') { const should = this.hasNeighborSignal(x, y, z) || this.railFind(x, y, z, i, true, 0) || this.railFind(x, y, z, i, false, 0);
+      if (should !== (p.powered === 'true')) { this.setUpd(x, y, z, str(n, { ...p, powered: String(should) })); this.multi(x, y - 1, z); if (p.shape.startsWith('ascending')) this.multi(x, y + 1, z); } return; }
     if (/(^|_)copper_bulb$/.test(n)) { const sg = this.hasNeighborSignal(x, y, z); if (sg !== (p.powered === 'true')) this.setState(x, y, z, i, { powered: String(sg), ...(p.powered !== 'true' ? { lit: String(p.lit !== 'true') } : {}) }); return; } // включился сигнал — лампа переключается
     if (n === 'repeater') {
       if (this.locked(x, y, z, i)) return; // DiodeBlock.checkTickOnNeighbor: запертость — по миру сейчас, свойство locked меняет форма (shape)
@@ -583,6 +616,22 @@ export class Redstone {
 // источники сигнала (isSignalSource): к ним провод тянется с любой стороны; повторитель — только вдоль своей оси, наблюдатель — только сзади
 const SOURCE = /^(redstone_wire|redstone_torch|redstone_wall_torch|lever|[a-z_]+_button|[a-z_]+_pressure_plate|redstone_block|comparator|repeater|observer|target|daylight_detector|tripwire_hook|trapped_chest|detector_rail|lightning_rod|(waxed_)?((exposed|weathered|oxidized)_)?lightning_rod|lectern|sculk_sensor|calibrated_sculk_sensor)$/;
 /** провод тянется к блоку s (направление — от провода к нему; null — сверху или снизу: тогда только к проводу) */
+/** getAnalogOutputSignal блоков, где число — в состоянии; контейнеры (сундук, воронка, бочка…) и блоки со «счётом» в блок-сущности
+ *  у нас пока без предметов — 0, как пустые (предметы — Э6); null — блок числа не даёт (hasAnalogOutputSignal = false) */
+function analogOf(s: string | undefined): number | null {
+  if (!s) return null; const { name: n, props: p } = parse(s);
+  if (/(^|_)copper_bulb$/.test(n)) return p.lit === 'true' ? 15 : 0;
+  if (n === 'cake') return (7 - (+p.bites || 0)) * 2;
+  if (/candle_cake$/.test(n)) return 14;
+  if (n === 'composter' || n === 'water_cauldron' || n === 'powder_snow_cauldron') return +p.level || 0;
+  if (n === 'lava_cauldron') return 3;
+  if (n === 'respawn_anchor') return Math.floor((+p.charges || 0) / 4 * 15);
+  if (n === 'end_portal_frame') return p.eye === 'true' ? 15 : 0;
+  if (n === 'beehive' || n === 'bee_nest') return +p.honey_level || 0;
+  if (/copper_golem_statue$/.test(n)) return ['standing', 'sitting', 'running', 'star'].indexOf(p.copper_golem_pose) + 1 || 1;
+  if (/^(chest|trapped_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand|jukebox|lectern|chiseled_bookshelf|decorated_pot|crafter|command_block|chain_command_block|repeating_command_block|sculk_sensor|calibrated_sculk_sensor|creaking_heart|detector_rail|shelf)$|_shulker_box$|^shulker_box$|_shelf$/.test(n)) return 0;
+  return null;
+}
 function wireTo(s: string | undefined, dir: Dir | null) {
   if (!s) return false; const { name: n, props: p } = parse(s);
   if (n === 'redstone_wire') return true;
