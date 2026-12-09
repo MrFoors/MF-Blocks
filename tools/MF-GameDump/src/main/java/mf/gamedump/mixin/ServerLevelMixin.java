@@ -21,6 +21,9 @@ public abstract class ServerLevelMixin {
 	@Inject(method = "blockEvent", at = @At("HEAD"))
 	private void mfQueue(BlockPos pos, Block block, int b0, int b1, CallbackInfo ci) { ScenesDump.note("queue", pos, block, b0); }
 
+	@Inject(method = "addFreshEntity", at = @At("HEAD"))
+	private void mfSpawn(net.minecraft.world.entity.Entity e, CallbackInfoReturnable<Boolean> cir) { ScenesDump.spawned(e); } // появилась сущность — как (скорость — случайная)
+
 	@Inject(method = "doBlockEvent", at = @At("HEAD"))
 	private void mfEvent(BlockEventData e, CallbackInfoReturnable<Boolean> cir) { ScenesDump.note("event", e.pos(), e.block(), e.paramA()); }
 }
