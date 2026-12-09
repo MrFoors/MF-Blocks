@@ -2,6 +2,6 @@
 	"required": true,
 	"package": "mf.gamedump.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"mixins": ["BlockStateMixin", "ServerLevelMixin", "LevelTicksMixin", "ComparatorAccess", "FurnaceAccess", "BrewAccess"],
+	"mixins": ["BlockStateMixin", "ServerLevelMixin", "LevelTicksMixin", "ComparatorAccess", "FurnaceAccess", "BrewAccess", "ExplosionMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

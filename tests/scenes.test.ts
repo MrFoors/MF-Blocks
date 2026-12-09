@@ -57,7 +57,10 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); } return m; };
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item') as any;
+  if (rec?.spawns) core.tnt.replay = rec.spawns.flat().filter(s => s[1] === 'tnt') as any; // TNT: толчок при поджоге и короткий фитиль — случайные
+  if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat(); // взрывы: сила лучей и порядок блоков — из записи
   const ents = () => { const m = new Map<string, string>(); for (const e of core.sim) if (e.kind === 'item') m.set('предмет ' + e.id, ent(e.x, e.y, e.z, (e as any).item.id.replace('minecraft:', '') + ':' + (e as any).item.count));
+    for (const e of core.sim) if (e.kind === 'tnt') m.set('TNT ' + e.id, ent(e.x, e.y, e.z, String((e as any).fuse)));
     let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling').sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
   const out = [snap()], its = [items()], es = [ents()];
   for (let t = 1; t <= sc.ticks; t++) {
@@ -70,6 +73,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'data') { const k = `${a[2]},${a[3]},${a[4]}`, was = core.bes.get(k), v = { ...(was as object || {}), ...snbt(a[5] as string) }; // data merge block
         if (JSON.stringify(v) === JSON.stringify(was)) continue; // «ничего не изменилось» — игра не трогает блок-сущность (и компараторы не узнают)
         core.handle({ t: 'apply', changes: [['b:' + k, was ? JSON.stringify(was) : null, JSON.stringify(v)]] }); }
+      else if (a[1] === 'prime') core.prime(`${a[2]},${a[3]},${a[4]}`); // поджечь TNT (как огнивом)
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true }); } // как инструмент «Нажать»
       core.stop();
     }
@@ -88,7 +92,7 @@ function game(sc: Scene, r: Rec) {
   const its = [new Map(it)]; for (const ch of r.items || []) { for (const [x, y, z, v] of ch) it.set(`${x},${y},${z}`, v); its.push(new Map(it)); }
   // сущности после каждого тика: предметы — по номеру, падающие блоки — по месту
   const es = [new Map<string, string>()]; for (const list of r.ents || []) { const m = new Map<string, string>(); let i = 0;
-    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8]));
+    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8]));
     for (const e of list.filter(e => e[1] === 'falling_block').sort((p, q) => p[2] - q[2] || p[4] - q[4] || p[3] - q[3])) m.set('падает ' + i++, ent(e[2], e[3], e[4], norm(e[8]).replace('minecraft:', '')));
     es.push(m); }
   return { out, its, es };

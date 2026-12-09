@@ -65,6 +65,8 @@ export type Event =
   | { t: 'falls', add: [number, number, number, number, string][], gone: number[] }
   /** предметы на земле: появились или сдвинулись [id, x, y, z, предмет, число] (координаты игры: центр по x, z; низ по y), пропали — id */
   | { t: 'items', set: [number, number, number, number, string, number][], gone: number[] }
+  /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */
+  | { t: 'tnts', set: [number, number, number, number, number][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
   /** ядро что-то ещё считает (вода течёт, редстоун тикает) — клиенту не засыпать */

@@ -18,7 +18,7 @@ const bounce = (s: string | null | undefined) => BLOCK_PHYS[nm(s)]?.[3] ?? 0;
 
 export type Get = (x: number, y: number, z: number) => string | null | undefined;
 export type Ent = {
-  id: number, kind: 'falling' | 'item', x: number, y: number, z: number, vx: number, vy: number, vz: number,
+  id: number, kind: 'falling' | 'item' | 'tnt', x: number, y: number, z: number, vx: number, vy: number, vz: number,
   xo: number, yo: number, zo: number, tickCount: number, removed: boolean, onGround: boolean,
   /** опорный блок (mainSupportingBlockPos), null — нет */
   support: [number, number, number] | null,
@@ -26,9 +26,24 @@ export type Ent = {
   stuck?: number[],
   /** путь за тик (для блоков, через которые прошла) */
   path: number[][],
+  /** участок 16³, в котором сущность числится, и когда она в него попала (порядок внутри участка) */
+  sec?: string, secSeq?: number,
 };
-/** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок 0.98 × 0.98) */
-export const SIZE = { falling: [.49, .98], item: [.125, .25] } as const;
+let SEQ = 0;
+/** EntitySectionStorage: сущность числится в участке своей клетки; перешла в другой — встаёт в его конец */
+export function secTouch(e: Ent) {
+  const k = (Math.floor(e.x) >> 4) + ',' + (Math.floor(e.y) >> 4) + ',' + (Math.floor(e.z) >> 4);
+  if (e.sec !== k) { e.sec = k; e.secSeq = SEQ++; }
+}
+/** Level.getEntities: порядок игры — участки по x; при одном x — по упакованному номеру участка (SectionPos.asLong: сначала z,
+ *  потом y, оба как числа без знака — отрицательные после положительных); внутри участка — кто раньше в него попал */
+export function entityOrder<T extends Ent>(list: T[]): T[] {
+  for (const e of list) if (e.sec === undefined) secTouch(e);
+  const key = (e: Ent) => { const [x, y, z] = e.sec!.split(',').map(Number); return [x, (z & 0x3fffff), (y & 0xfffff)]; };
+  return list.map(e => [e, key(e)] as const).sort(([p, a], [q, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || p.secSeq! - q.secSeq!).map(([e]) => e);
+}
+/** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок и TNT 0.98 × 0.98 — у TNT во float, как в игре) */
+export const SIZE: Record<'falling' | 'item' | 'tnt', readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)] };
 
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {

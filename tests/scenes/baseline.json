@@ -84,6 +84,8 @@
  "shelf": 0,
  "sponge": 0,
  "support-drop": 0,
+ "tnt": 0,
+ "tnt-water": 0,
  "torch-burnout": 0,
  "torch-burnout-loop": 0,
  "torch-drop": 0,

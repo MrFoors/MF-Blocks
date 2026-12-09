@@ -6,7 +6,7 @@
 // иначе ломается (выпадет предметом — шаг 2: предметы на земле). Сухой бетон в воде — останавливается в ней и застывает.
 // Координаты — как в игре: клетка x занимает [x, x + 1), сущность — центр по x и z, низ по y.
 import { FLAG, info } from '../world/game.ts';
-import { DRAG, f32, insideCells, move, type Ent } from './base.ts';
+import { DRAG, f32, insideCells, move, secTouch, type Ent } from './base.ts';
 
 const NAME = /^minecraft:([^\[]+)/;
 const nm = (s: string | null | undefined) => s ? NAME.exec(s)?.[1] ?? '' : '';
@@ -68,7 +68,7 @@ export class FallingBlocks {
     this.env.set(x, y, z, /waterlogged=true/.test(s) ? 'minecraft:water[level=0]' : null);
     const e: Falling = { id: this.env.nextId(), kind: 'falling', x: x + .5, y, z: z + .5, vx: 0, vy: 0, vz: 0, xo: x + .5, yo: y, zo: z + .5, tickCount: 0, removed: false,
       onGround: false, support: null, path: [], time: 0, state: st, cancel: /^suspicious_/.test(nm(st)), fall: 0 };
-    this.env.list.push(e); this.added.push([e.id, e.x, e.y, e.z, st]);
+    this.env.list.push(e); secTouch(e); this.added.push([e.id, e.x, e.y, e.z, st]);
   }
 
   private remove(e: Falling) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.gone.push(e.id); }
