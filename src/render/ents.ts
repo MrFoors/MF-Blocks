@@ -91,7 +91,7 @@ export function setDrops(set: [number, number, number, number, string, number][]
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let d = drops.get(id);
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '' }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; }
-    if (d.item !== item) { d.item = item; const dd = d; dropObj(item).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
+    if (d.item !== item) { d.item = item; const dd = d; dropObj(item.replace(/^minecraft:/, '')).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }

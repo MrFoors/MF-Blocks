@@ -473,7 +473,7 @@ export class Redstone {
   private plateCheck(x: number, y: number, z: number, i: Info, old: number) {
     const touch = [x + 1 / 16, y, z + 1 / 16, x + 15 / 16, y + .25, z + 15 / 16], cnt = this.entityCount?.(touch, MOBS.test(i.n)) ?? 0;
     const w = i.n === 'light_weighted_pressure_plate' ? 15 : i.n === 'heavy_weighted_pressure_plate' ? 150 : 0;
-    const sg = w ? (cnt > 0 ? Math.ceil(Math.fround(Math.fround(Math.min(w, cnt)) / w) * 15) : 0) : cnt > 0 ? 15 : 0;
+    const sg = w ? (cnt > 0 ? Math.ceil(Math.fround(Math.fround(Math.min(w, cnt) / w) * 15)) : 0) : cnt > 0 ? 15 : 0;
     if (sg !== old) { const ns = str(i.n, w ? { ...i.p, power: String(sg) } : { ...i.p, powered: String(sg > 0) }); this.put(x, y, z, ns); this.changed.add(K(x, y, z)); this.shape(K(x, y, z)); this.multi(x, y, z); this.multi(x, y - 1, z); }
     if (sg > 0) this.schedule(K(x, y, z), w ? 10 : 20);
   }
