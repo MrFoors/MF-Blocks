@@ -58,7 +58,7 @@ public class StatesDump implements ModInitializer {
 			}
 			String it = System.getenv("MF_GAMEDUMP_ITEMS");
 			if (it != null && !it.isEmpty()) {
-				try { ItemsDump.dump(Path.of(it)); System.out.println("MF-GameDump: предметы → " + it); }
+				try { ItemsDump.dump(server, Path.of(it)); System.out.println("MF-GameDump: предметы → " + it); }
 				catch (Throwable e) { e.printStackTrace(); }
 			}
 			String tk = System.getenv("MF_GAMEDUMP_TICKS");
