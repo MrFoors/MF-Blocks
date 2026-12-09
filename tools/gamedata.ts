@@ -159,7 +159,7 @@ export const POST_OVERRIDE = set(\`${words(t.postOverride)}\`);
 
 /** gen/items.ts: размер стопки предметов, у кого не 64 (data/game/<версия>/items.json — MF-GameDump, ItemsDump) */
 export function renderItems(root: string) {
-  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, remainder: unknown, bottomTake: unknown, craft: unknown, brew?: unknown, bookshelfBooks?: unknown, songs?: unknown, compost?: unknown };
+  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, remainder: unknown, bottomTake: unknown, craft: unknown, brew?: unknown, bookshelfBooks?: unknown, songs?: unknown, compost?: unknown, blockPhys?: unknown, suppressesBounce?: unknown, notBlockingHoppers?: unknown };
   const keys = Object.keys(d.stack).sort();
   return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump) — не править руками.
 // Сколько предметов в стопке (max_stack_size по умолчанию), у кого не 64; всего предметов в игре: ${d.items}
@@ -180,6 +180,10 @@ export const BOOKS: string[] = ${JSON.stringify(d.bookshelfBooks ?? [])};
 export const SONGS: Record<string, [number, number]> = ${JSON.stringify(d.songs ?? {})};
 // компостер: предмет → слоёв (число) или правило игры (compostable/low…: шанс добавить слой, ContextIntProviders)
 export const COMPOST: Record<string, number | string> = ${JSON.stringify(d.compost ?? {})};
+// движение сущностей по блокам: [трение, замедление, прыгучесть, отскок] — где не как у обычного (0.6, 1, 1, 0); без отскока; не мешают воронке
+export const BLOCK_PHYS: Record<string, [number, number, number, number]> = ${JSON.stringify(d.blockPhys ?? {})};
+export const NO_BOUNCE: string[] = ${JSON.stringify(d.suppressesBounce ?? [])};
+export const HOPPER_OPEN: string[] = ${JSON.stringify(d.notBlockingHoppers ?? [])};
 `;
 }
 
