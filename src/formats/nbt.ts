@@ -104,7 +104,9 @@ export function parseSchem(root) {
     }
     i++;
   }
-  return { W, H, L, blocks, entities: s.Entities || [], bio: schemBiomes(s, W, H, L) ?? extBiomes(root) };
+  // блок-сущности: v3 — Blocks.BlockEntities (поля в Data), v2 — BlockEntities, v1 — TileEntities (поля прямо в записи); Pos — от угла
+  const bes: Be = []; for (const t of s.Blocks?.BlockEntities || s.BlockEntities || s.TileEntities || []) { const p = t?.Pos; if (!p || p.length < 3) continue; const d = beOf(t.Data || t); if (d) bes.push([p[0], p[1], p[2], d]); }
+  return { W, H, L, blocks, entities: s.Entities || [], bio: schemBiomes(s, W, H, L) ?? extBiomes(root), bes };
 }
 const varints = (d: ArrayLike<number>) => { const out: number[] = []; for (let p = 0; p < d.length;) { let v = 0, sh = 0, b; do { b = d[p++] & 255; v |= (b & 127) << sh; sh += 7; } while (b & 128); out.push(v); } return out; };
 const bname = (n: string) => n.replace(/^minecraft:/, '');
@@ -130,16 +132,32 @@ export type Bio = [number, number, number, string][];
 // ─── ДРУГИЕ ФОРМАТЫ ──────────────────────────────────────────────────────
 export const AIR = /^minecraft:(cave_|void_)?air$|^minecraft:structure_void$/;
 export const stateOf = (e: any) => { const p = e.Properties || {}, ks = Object.keys(p); return e.Name + (ks.length ? '[' + ks.map(k => k + '=' + p[k]).join(',') + ']' : ''); };
-type Out = { W: number, H: number, L: number, blocks: [number, number, number, string][], bio?: Bio }; // bio — биом в точках (по одной на клетку 4×4×4)
-const box = (blocks: Out['blocks'], bio?: Bio): Out => { // сдвиг к (0,0,0) и размеры (биомы — тем же сдвигом)
+type Out = { W: number, H: number, L: number, blocks: [number, number, number, string][], bio?: Bio, bes?: Be }; // bio — биом в точках (по одной на клетку 4×4×4)
+/** данные блоков (блок-сущности): предметы контейнеров ({ Items }) и горшка ({ pot }) — в координатах блоков */
+export type Be = [number, number, number, any][];
+/** NBT → числа без bigint (JSON) */
+const plain = (v: any): any => typeof v === 'bigint' ? Number(v) : Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v as any, plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v;
+const rid = (id: any) => typeof id === 'string' && id ? (id.includes(':') ? id : 'minecraft:' + id) : null;
+/** поля блок-сущности → данные клетки: предметы (Items: слот, id, count — у старых схем Count) и предмет горшка; иначе null */
+export function beOf(raw: any): any | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (Array.isArray(raw.Items)) {
+    const Items = raw.Items.map((i: any) => ({ Slot: Number(i?.Slot ?? 0) & 255, id: rid(i?.id), count: Number(i?.count ?? i?.Count ?? 1), ...(i?.components ? { components: plain(i.components) } : {}) }))
+      .filter((i: any) => i.id && i.count > 0 && !/:air$/.test(i.id));
+    return Items.length ? { Items } : null;
+  }
+  const it = raw.item; if (it && rid(it.id) && !/:air$/.test(it.id)) return { pot: { id: rid(it.id), count: Number(it.count ?? it.Count ?? 1), ...(it.components ? { components: plain(it.components) } : {}) } };
+  return null;
+}
+const box = (blocks: Out['blocks'], bio?: Bio, bes?: Be): Out => { // сдвиг к (0,0,0) и размеры (биомы и данные блоков — тем же сдвигом)
   if (!blocks.length) return { W: 0, H: 0, L: 0, blocks };
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity]; // циклом: в больших схемах миллионы блоков
   for (const b of blocks) for (let i = 0; i < 3; i++) { const v = b[i] as number; if (v < mn[i]) mn[i] = v; if (v > mx[i]) mx[i] = v; }
-  return { W: mx[0] - mn[0] + 1, H: mx[1] - mn[1] + 1, L: mx[2] - mn[2] + 1, blocks: blocks.map(([x, y, z, st]) => [x - mn[0], y - mn[1], z - mn[2], st]), bio: bio?.map(([x, y, z, b]) => [x - mn[0], y - mn[1], z - mn[2], b]) };
+  return { W: mx[0] - mn[0] + 1, H: mx[1] - mn[1] + 1, L: mx[2] - mn[2] + 1, blocks: blocks.map(([x, y, z, st]) => [x - mn[0], y - mn[1], z - mn[2], st]), bio: bio?.map(([x, y, z, b]) => [x - mn[0], y - mn[1], z - mn[2], b]), bes: bes?.map(([x, y, z, d]) => [x - mn[0], y - mn[1], z - mn[2], d]) };
 };
 // Litematica: регионы; номера в палитре плотно упакованы в long[] (число может переходить через границу long)
 export function parseLitematic(root): Out {
-  const out: Out['blocks'] = [];
+  const out: Out['blocks'] = [], bes: Be = [];
   for (const r of Object.values(root.Regions) as any[]) {
     const pal = r.BlockStatePalette.map(stateOf), bits = Math.max(2, Math.ceil(Math.log2(pal.length))), sz = [r.Size.x, r.Size.y, r.Size.z];
     const [sx, sy, sz_] = sz.map(Math.abs), o = [r.Position.x, r.Position.y, r.Position.z].map((p, i) => p + (sz[i] < 0 ? sz[i] + 1 : 0));
@@ -151,14 +169,16 @@ export function parseLitematic(root): Out {
       const x = i % sx, z = Math.floor(i / sx) % sz_, y = Math.floor(i / (sx * sz_));
       out.push([o[0] + x, o[1] + y, o[2] + z, st]);
     }
+    for (const t of r.TileEntities || []) { const d = beOf(t); if (d) bes.push([o[0] + t.x, o[1] + t.y, o[2] + t.z, d]); } // от угла области, как блоки
   }
-  return box(out, extBiomes(root));
+  return box(out, extBiomes(root), bes);
 }
 // структура игры (.nbt из блока структур): палитра + список блоков с координатами
 export function parseStructure(root): Out {
   const pal = (root.palette || root.palettes[0]).map(stateOf), out: Out['blocks'] = [];
-  for (const b of root.blocks) { const st = pal[b.state]; if (st && !AIR.test(st)) out.push([b.pos[0], b.pos[1], b.pos[2], st]); }
-  return box(out, extBiomes(root));
+  const bes: Be = [];
+  for (const b of root.blocks) { const st = pal[b.state]; if (st && !AIR.test(st)) { out.push([b.pos[0], b.pos[1], b.pos[2], st]); const d = beOf(b.nbt); if (d) bes.push([b.pos[0], b.pos[1], b.pos[2], d]); } }
+  return box(out, extBiomes(root), bes);
 }
 // старый MCEdit / WorldEdit .schematic (до 1.13): номера блоков → имена (без поворотов и половинок плит)
 const C16 = 'white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black'.split(' ');
@@ -181,7 +201,8 @@ export function legacyName(id: number, d: number) { const n = VAR[id] ? VAR[id](
 export function parseLegacy(root): Out {
   const s = root.Schematic || root, W = s.Width & 65535, H = s.Height & 65535, L = s.Length & 65535, out: Out['blocks'] = [];
   for (let y = 0, i = 0; y < H; y++) for (let z = 0; z < L; z++) for (let x = 0; x < W; x++, i++) { const n = legacyName(s.Blocks[i] & 255, s.Data[i] & 15); if (n) out.push([x, y, z, n]); }
-  return { W, H, L, blocks: out };
+  const bes: Be = []; for (const t of s.TileEntities || []) { const d = beOf(t); if (d) bes.push([t.x, t.y, t.z, d]); }
+  return { W, H, L, blocks: out, bes };
 }
 // любой из форматов — по содержимому, а не по расширению
 export function parseAny(root): Out {

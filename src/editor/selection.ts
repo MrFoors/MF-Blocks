@@ -1,4 +1,5 @@
 import './ruler.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import { bes } from '../core/world/bes.ts';
 import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import * as mc from '../core/assets/mc.ts';
@@ -52,7 +53,7 @@ export function selKeys() {
 }
 export function copySel() { // блоки относительно центра — чтобы вертеть вокруг середины
   const [mn, mx] = selRange(), c = mn.clone().add(mx).multiplyScalar(.5).round();
-  clip = selKeys().map(k => { const p = P(k); return [p[0] - c.x, p[1] - c.y, p[2] - c.z, world.get(k)]; });
+  clip = selKeys().map(k => { const p = P(k), d = bes.get(k); return d ? [p[0] - c.x, p[1] - c.y, p[2] - c.z, world.get(k), d] : [p[0] - c.x, p[1] - c.y, p[2] - c.z, world.get(k)]; }); // с предметами в контейнерах
   clipBio = null; // биомы — только если в мире они есть (иначе вставка не трогает биомы там, куда вставляешь)
   if (world.bio.size || world.bioDef !== 'plains') { clipBio = []; for (let y = mn.y; y <= mx.y; y += 4) for (let z = mn.z; z <= mx.z; z += 4) for (let x = mn.x; x <= mx.x; x += 4) {
     const px = Math.min(mx.x, x + 2), py = Math.min(mx.y, y + 2), pz = Math.min(mx.z, z + 2); clipBio.push([px - c.x, py - c.y, pz - c.z, world.biomeAt(px, py, pz)]); } }
@@ -82,9 +83,11 @@ export function endHolo() {
 }
 export function pasteHolo() {
   const k = ((Math.round(holo.g.rotation.y / (Math.PI / 2)) % 4) + 4) % 4, p = holo.g.position;
-  const list = clip.map(([x, y, z, s]) => { let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx]; return [K(Math.round(p.x + rx), Math.round(p.y + y), Math.round(p.z + rz)), mc.rotate(s, k)]; })
+  const list = clip.map(([x, y, z, s, d]) => { let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx]; return [K(Math.round(p.x + rx), Math.round(p.y + y), Math.round(p.z + rz)), mc.rotate(s, k), d]; })
     .filter(([key]) => P(key)[1] >= 0);
-  edit(list, false, true); toast(t('pasted') + ' ' + list.length); // как Litematica: без обновлений — механизмы из схемы не срабатывают сами // голограмма остаётся — можно вставлять дальше, закрыть — ✕
+  // данные блоков — как в схеме: предметы встают вместе с контейнером, у вставленного без предметов старые пропадают
+  const data = list.flatMap(([key, s, d]) => d ? [['b:' + key, JSON.stringify(d)]] : bes.has(key) && s ? [['b:' + key, null]] : []);
+  edit([...list.map(([key, s]) => [key, s]), ...data], false, true); toast(t('pasted') + ' ' + list.length); // как Litematica: без обновлений — механизмы из схемы не срабатывают сами // голограмма остаётся — можно вставлять дальше, закрыть — ✕
   if (clipBio) { // биомы — следом (отдельный шаг истории): клетка 4×4×4 там, куда попала точка
     const seen = new Map<string, string>();
     for (const [x, y, z, b] of clipBio) { let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx]; const wy = Math.round(p.y + y); if (wy < 0) continue;

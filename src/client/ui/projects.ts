@@ -70,8 +70,11 @@ export function showProjs() {
 export async function readSchem(f: Blob) { // .schem / .litematic / .nbt / старый .schematic → блоки с центром в (0,0)
   let buf = await f.arrayBuffer(); const u = new Uint8Array(buf);
   if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const { W, H, L, blocks, entities, bio } = parseAny(readNBT(buf)) as any;
-  const list: [number, number, number, string][] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s); return [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; });
+  const { W, H, L, blocks, entities, bio, bes } = parseAny(readNBT(buf)) as any;
+  // данные блоков (предметы в сундуках, воронках…; что в горшке) — пятым элементом у своего блока
+  const data = new Map<string, any>(); for (const [x, y, z, d] of bes || []) data.set(x + ',' + y + ',' + z, d.pot ? { item: mc.fromComp(mc.baseOf(d.pot.id), d.pot.components ?? null), count: d.pot.count } : d);
+  const list: ([number, number, number, string] | [number, number, number, string, any])[] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s), d = data.get(x + ',' + y + ',' + z);
+    const b: [number, number, number, string] = [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; return d ? [...b, d] : b; });
   if (entities?.length) await mc.loadPaintings().catch(() => {});
   const vs = vmap(), ents = (entities || []).map((n: any) => fromNBT(n, vs, [-(W >> 1), 0, -(L >> 1)], mc.fromComp)).filter(Boolean).map((e: any, i: number) => ({ ...e, id: i + 1 })); // рамки, картины
   const bioList: [number, number, number, string][] = (bio || []).map(([x, y, z, b]: any) => [x - (W >> 1), y, z - (L >> 1), b]); // биомы — тем же сдвигом
