@@ -153,9 +153,10 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 }
 let litT = 0;
 const litLoop = () => { if (!litT) { litT = 1; requestAnimationFrame(litStep); } };
-function litStep(now: number) {
+function litStep() {
+  const now = performance.now(); // время кадра (аргумент requestAnimationFrame) может быть с другой точкой отсчёта
   for (const l of lit.values()) {
-    const k = Math.min(1, (now - l.t) / 50); l.obj.position.lerpVectors(l.from, l.to, k);
+    const k = Math.max(0, Math.min(1, (now - l.t) / 50)); l.obj.position.lerpVectors(l.from, l.to, k);
     const f = l.fuse - k + 1; // как fuseRemainingInTicks: между тиками
     let g = Math.min(1, Math.max(0, 1 - f / 10)); g *= g; g *= g; const sc = f < 10 ? 1 + g * .3 : 1; l.inner.scale.setScalar(sc); // getSwellAmount
     l.flash.visible = f >= 0 && Math.floor(f / 5) % 2 === 0; // isLit
