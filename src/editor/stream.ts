@@ -12,6 +12,11 @@ import { replaceWorld, saveWorld } from '../client/save.ts';
 import { toast } from './tools.ts';
 import { setProj } from '../client/ui/projects.ts';
 import { walker } from '../client/walk.ts';
+import { bes } from '../core/world/bes.ts';
+import { beData } from '../client/ui/projects.ts';
+/** данные блоков куска (предметы, книги) — из файла мира: при выгрузке куска уходят и они (снова придут с куском) */
+const chunkOf = (k: string) => { const [x, , z] = k.split(',').map(Number); return ck(Math.floor(x / CH), Math.floor(z / CH)); };
+function dropBes(k: number) { for (const key of [...bes.keys()]) if (chunkOf(key) === k) bes.delete(key); }
 
 // ─── МИР ЦЕЛИКОМ ─────────────────────────────────────────────────────────
 // Мир Minecraft открыт весь, а в памяти — только куски 64×64 вокруг камеры (как дальность прорисовки в игре).
@@ -43,7 +48,8 @@ export async function openStream(files: File[], name: string, y0: number, spawn:
     inflight--;
     if (m.error) { console.error(m.error); const n = (tries.get(m.k) || 0) + 1; tries.set(m.k, n); if (n < 3) loaded.delete(m.k); else if (!errShown) { errShown = true; toast(t('streamErr') + ' ' + m.error.slice(0, 80)); } return; }
     if (!st.stream || st.stream.edited.includes(m.k) || world.unsaved.has(m.k)) return;
-    if (m.data) { const t0 = performance.now(), pal = m.pal.map(norm); world.putChunk(pal, m.data); if (m.bio?.length) world.addBiomes(m.bio); chunkCore(pal, m.data); took('поток', t0); dirty(); } // и ядру — правки в этом куске считает оно
+    if (m.data) { const t0 = performance.now(), pal = m.pal.map(norm), b = (m.bes || []).map(([k, v]: [string, any]) => [k, beData(v)]); dropBes(m.k); for (const [k, v] of b) bes.set(k, v);
+      world.putChunk(pal, m.data); if (m.bio?.length) world.addBiomes(m.bio); chunkCore(pal, m.data, b); took('поток', t0); dirty(); } // и ядру — правки в этом куске считает оно
   };
   worker.onerror = e => { console.error(e); toast(t('bad')); };
   worker.postMessage({ type: 'open', files, paths: pathsOf(files) });
@@ -58,7 +64,7 @@ setInterval(() => {
   if (!s || !worker) return;
   const p = walker ? cam.position : controls.target, R = gfx.dist || 160;
   const dist = (k: number) => { const [cx, cz] = ckXZ(k), x0 = cx * CH, z0 = cz * CH; return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - CH), Math.max(z0 - p.z, 0, p.z - z0 - CH)); };
-  for (const k of loaded) if (dist(k) > R + 96 && !s.edited.includes(k) && !world.unsaved.has(k)) { loaded.delete(k); if (world.chunks.has(k)) { world.dropChunk(k); dropCore(k); dirty(); } }
+  for (const k of loaded) if (dist(k) > R + 96 && !s.edited.includes(k) && !world.unsaved.has(k)) { loaded.delete(k); if (world.chunks.has(k)) { world.dropChunk(k); dropBes(k); dropCore(k); dirty(); } }
   if (inflight >= 2) return;
   let best = -1, bd = Infinity;
   for (let cx = Math.floor((p.x - R) / CH); cx <= Math.floor((p.x + R) / CH); cx++) for (let cz = Math.floor((p.z - R) / CH); cz <= Math.floor((p.z + R) / CH); cz++) {

@@ -87,7 +87,7 @@ function onEvent(e: Event) {
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. Течение — с того же места */
 export function loadCore(flow: [string, number][] = []) { send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow }); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
-export const chunkCore = (pal: string[], data: any) => send({ t: 'chunk', pal, data });
+export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => send({ t: 'chunk', pal, data, bes: b });
 export const dropCore = (k: number) => send({ t: 'drop', k });
 
 // ─── ПРАВКА И ОТМЕНА (считает ядро) ──────────────────────────────────────

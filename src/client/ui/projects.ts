@@ -67,12 +67,14 @@ export function showProjs() {
       : `<p>${esc(t('none'))}</p>`) + '</div>';
   $('proj').hidden = false;
 }
+/** данные блока из файла (beOf) → данные редактора: у горшка — предмет по имени палитры, у остальных — как есть */
+export const beData = (d: any) => d.pot ? { item: mc.fromComp(mc.baseOf(d.pot.id), d.pot.components ?? null), count: d.pot.count } : d;
 export async function readSchem(f: Blob) { // .schem / .litematic / .nbt / старый .schematic → блоки с центром в (0,0)
   let buf = await f.arrayBuffer(); const u = new Uint8Array(buf);
   if (u[0] === 0x1f && u[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const { W, H, L, blocks, entities, bio, bes } = parseAny(readNBT(buf)) as any;
   // данные блоков (предметы в сундуках, воронках…; что в горшке) — пятым элементом у своего блока
-  const data = new Map<string, any>(); for (const [x, y, z, d] of bes || []) data.set(x + ',' + y + ',' + z, d.pot ? { item: mc.fromComp(mc.baseOf(d.pot.id), d.pot.components ?? null), count: d.pot.count } : d);
+  const data = new Map<string, any>(); for (const [x, y, z, d] of bes || []) data.set(x + ',' + y + ',' + z, beData(d));
   const list: ([number, number, number, string] | [number, number, number, string, any])[] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s), d = data.get(x + ',' + y + ',' + z);
     const b: [number, number, number, string] = [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; return d ? [...b, d] : b; });
   if (entities?.length) await mc.loadPaintings().catch(() => {});

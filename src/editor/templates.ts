@@ -13,7 +13,7 @@ import { replaceWorld } from '../client/save.ts';
 import { frameAll } from '../client/input.ts';
 import { esc, menu, toast } from './tools.ts';
 import { showSel } from './selection.ts';
-import { dGet, dPut, dataBox, proj, readSchem, setProj, thumb } from '../client/ui/projects.ts';
+import { beData, dGet, dPut, dataBox, proj, readSchem, setProj, thumb } from '../client/ui/projects.ts';
 import { exitWalk, walker } from '../client/walk.ts';
 import { editImg, imgEdit, setImages } from './images.ts';
 
@@ -101,7 +101,7 @@ export async function newWorld(get: () => Promise<any>, label: string, after?: (
   runner.start();
   const blocks = await get();
   stage('genPlace'); await nextFrame();
-  replaceWorld(blocks);
+  replaceWorld(blocks, [], blocks?.bes ? Object.fromEntries(blocks.bes) : {}); // мир Minecraft — с предметами в контейнерах, книгами…
   setProj(null); setImages([]); st.sel = null; showSel();
   stage('genTex'); await worldReady(); frameAll(); await nextFrame();
   await after?.();
@@ -140,13 +140,13 @@ function mapGo() {
   newWorld(() => mapAsync(map.files, area), `${map.name} · ${map.size}×${map.size}`);
 }
 // в отдельном потоке; состояния блоков — в каноническом виде (свойства по порядку, недостающие — по умолчанию)
-function mapAsync(files: File[], area: Area): Promise<Dump> {
-  const fin = (d: Dump) => { d.pal = d.pal.map(s => { if (!s) return ''; const p = mc.parse(s); return mc.BLOCKS[p.name] ? mc.str(p.name, p.props) : ''; }); if (!d.c.length) toast(t('mapEmpty')); return d; };
-  const here = () => openWorld(files).then(src => loadArea(src, area)).then(w => fin(w.dump()), err => { console.error(err); toast(t('bad')); return { pal: [''], c: [] } as Dump; });
+function mapAsync(files: File[], area: Area): Promise<Dump & { bes?: [string, any][] }> {
+  const fin = (d: Dump, bes: [string, any][] = []) => { (d as any).bes = bes.map(([k, v]) => [k, beData(v)]); d.pal = d.pal.map(s => { if (!s) return ''; const p = mc.parse(s); return mc.BLOCKS[p.name] ? mc.str(p.name, p.props) : ''; }); if (!d.c.length) toast(t('mapEmpty')); return d; };
+  const here = () => { const bes = new Map(); return openWorld(files).then(src => loadArea(src, area, undefined, undefined, bes)).then(w => fin(w.dump(), [...bes]), err => { console.error(err); toast(t('bad')); return { pal: [''], c: [] } as Dump; }); };
   return new Promise(ok => {
     try {
       const w = new Worker(new URL('../formats/mapWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = e => { w.terminate(); if (e.data.dump) ok(fin(e.data.dump)); else { console.error(e.data.error); here().then(ok); } };
+      w.onmessage = e => { w.terminate(); if (e.data.dump) ok(fin(e.data.dump, e.data.bes)); else { console.error(e.data.error); here().then(ok); } };
       w.onerror = () => { w.terminate(); here().then(ok); };
       w.postMessage({ files, paths: pathsOf(files), area });
     } catch { here().then(ok); }

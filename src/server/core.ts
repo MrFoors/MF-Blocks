@@ -2,7 +2,7 @@
 // считает правила игры: соединения заборов и стен, пары сундуков, опору, падение, воду и лаву, огонь, редстоун.
 // С клиентом говорит только сообщениями (protocol.ts): получает действия, отдаёт изменения. Без three.js и браузера —
 // поэтому одно и то же ядро работает в фоновом потоке браузера и в облаке. Перенесено из editor/edit.ts без изменения правил.
-import { P3, World, pack } from '../core/world/world.ts';
+import { P3, World, ck, pack } from '../core/world/world.ts';
 import { Level } from '../core/world/level.ts';
 import * as B from '../core/world/blocks.ts';
 import { isRail, placeRail } from '../core/world/rails.ts';
@@ -101,8 +101,8 @@ export class Core {
       case 'undo': { const c = this.hist.pop(); if (c) { this.run(c, true); this.fut.push(c); } break; }
       case 'redo': { const c = this.fut.pop(); if (c) { this.run(c); this.hist.push(c); } break; }
       case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
-      case 'chunk': this.world.putChunk(a.pal, a.data); break;
-      case 'drop': this.world.dropChunk(a.k); break;
+      case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;
+      case 'drop': this.streamDrop(a.k); break;
       case 'flowDump': this.send({ t: 'flow', dump: this.fluids.busy ? this.fluids.dump() : [] }); return;
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
@@ -311,6 +311,21 @@ export class Core {
   // ─── ТИКИ ──────────────────────────────────────────────────────────────
   // одни часы: тик мира (Level.tick) — тики блоков (пока редстоун), жидкостей (вода, лава, огонь), участков (рост, лёд, снег).
   // Часы идут, пока есть чем заняться; страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
+  /** кусок мира целиком подгрузился: блоки, данные блоков (предметы…), воронки и печи — в очередь тиков (как при загрузке) */
+  private streamChunk(pal: string[], data: any, b: [string, unknown][]) {
+    const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any);
+    const c = this.world.chunks.get(k); if (!c) return; const hk: [string, string][] = [];
+    for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const s = this.world.pal[l[i]]; if (l[i] && ticking(s)) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), s!]); }
+    hk.sort((p, q) => { const [ax, ay, az] = p[0].split(',').map(Number), [bx, by, bz] = q[0].split(',').map(Number); return ay - by || az - bz || ax - bx; });
+    for (const [key, s] of hk) this.hop.sync(key, s);
+  }
+  /** кусок выгружен: его данные блоков и тикающие блоки — тоже */
+  private streamDrop(k: number) {
+    const c = this.world.chunks.get(k);
+    if (c) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) { const key = K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)); if (ticking(this.world.pal[l[i]])) this.hop.sync(key, null); }
+    for (const key of [...this.bes.keys()]) { const [x, , z] = key.split(',').map(Number); if (ck(Math.floor(x / 64), Math.floor(z / 64)) === k) this.bes.delete(key); }
+    this.world.dropChunk(k);
+  }
   private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy() || this.hop.busy; }
   private wake() {
     if (this.clock || !this.busyAny()) return;
