@@ -97,6 +97,12 @@ public final class ItemsDump {
 			if (!st.canBeHurtBy(level.damageSources().inFire())) fireProof.add(id);
 			if (!st.canBeHurtBy(level.damageSources().explosion((net.minecraft.world.entity.Entity) null, (net.minecraft.world.entity.Entity) null))) blastProof.add(id); }
 		for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.BLOCKS_FLUID_FLOW)) fluidBlocking.add(BuiltInRegistries.BLOCK.getKey(b).getPath());
+		// взрывы: стойкость блоков (Block.getExplosionResistance; не 0) и жидкостей (вода, лава)
+		JsonObject blast = new JsonObject();
+		for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) if (b.getExplosionResistance() != 0.0F) blast.addProperty(BuiltInRegistries.BLOCK.getKey(b).getPath(), b.getExplosionResistance());
+		blast.addProperty("#water", net.minecraft.world.level.material.Fluids.WATER.defaultFluidState().getExplosionResistance());
+		blast.addProperty("#lava", net.minecraft.world.level.material.Fluids.LAVA.defaultFluidState().getExplosionResistance());
+		root.add("blast", blast);
 		root.add("fireProof", fireProof); root.add("blastProof", blastProof); root.add("fluidBlocking", fluidBlocking);
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
