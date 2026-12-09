@@ -62,7 +62,10 @@ export class Core {
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z));
     this.hop = new Hoppers({ get: (x, y, z) => w.at(x, y, z), data: k => this.bes.get(k) as Container | undefined, time: () => this.level.time,
       setData: (k, v) => { if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
-      changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); } });
+      changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
+      random: env.random || Math.random, place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s),
+      bonemeal: (x, y, z) => { const m = this.grow.bonemeal(x, y, z); if (!m) return false; for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; } });
+    this.red.onDispense = (x, y, z, s) => this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);

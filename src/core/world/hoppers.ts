@@ -23,6 +23,11 @@ export type HopperEnv = {
   /** BlockEntity.setChanged → Level.updateNeighbourForOutputSignal */
   changed: (x: number, y: number, z: number) => void,
   time: () => number,
+  random: () => number,
+  /** поставить блок с оповещением соседей (Level.setBlock, флаг 3/11) — вода из ведра раздатчика */
+  place: (x: number, y: number, z: number, s: string | null) => void,
+  /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */
+  bonemeal: (x: number, y: number, z: number) => boolean,
 };
 
 export class Hoppers {
@@ -89,6 +94,50 @@ export class Hoppers {
       this.restore(from, slot, st, orig);
     }
     return false;
+  }
+
+  // ─── раздатчик и выбрасыватель (DispenserBlock, DropperBlock) ──────────
+  /** DispenserBlockEntity.getRandomSlot: случайный непустой слот (каждый следующий непустой — с шансом 1/n) */
+  private randomSlot(c: Cont) { let slot = -1, odds = 1; for (let i = 0; i < c.size; i++) if (this.item(c, i) && Math.floor(this.env.random() * odds++) === 0) slot = i; return slot; }
+  /** тик сработавшего раздатчика или выбрасывателя (через 4 тика после сигнала) */
+  dispense(x: number, y: number, z: number, s: string) {
+    const q = parse(s), k = K(x, y, z), self: Cont = { parts: [{ x, y, z, k, size: 9, hopper: false }], size: 9, shulker: false }, me = self.parts[0];
+    const slot = this.randomSlot(self); if (slot < 0) return; // пусто — щелчок (звук)
+    const st = this.item(self, slot)!, [a, b, c] = D[q.props.facing] || D.north, fx = x + a, fy = y + b, fz = z + c;
+    let rest: Item | null;
+    if (q.name.replace(/^minecraft:/, '') === 'dropper') { // DropperBlock.dispenseFrom: контейнер перед ним — переложить один; нет — выбросить (предмет на земле — Э7)
+      const into = this.containerAt(fx, fy, fz);
+      if (!into) rest = { ...st, count: st.count - 1 };
+      else rest = this.addItem(self, into, { id: st.id, count: 1, components: st.components }) ? { ...st, count: st.count - 1 } : st;
+    } else rest = this.behavior(self, st, fx, fy, fz);
+    this.write(me, slot, rest); this.notify(me); // setItem → setChanged
+  }
+  /** DispenseItemBehavior: вёдра (вылить, набрать), костная мука; остальное — выбросить (на землю — Э7) */
+  private behavior(self: Cont, st: Item, x: number, y: number, z: number): Item | null {
+    const id = st.id.replace(/^minecraft:/, ''), front = this.env.get(x, y, z), f = front ? parse(front) : null, fn = f?.name.replace(/^minecraft:/, '');
+    const drop = (): Item | null => ({ ...st, count: st.count - 1 });
+    const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; this.insert(self, remainder); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
+    if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
+      const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;
+      if (!front || (fn === 'water' || fn === 'lava') && f!.props.level !== '0') { this.env.place(x, y, z, src); return consume({ id: 'minecraft:bucket', count: 1 }); }
+      if (fn === fluid && f!.props.level === '0') return consume({ id: 'minecraft:bucket', count: 1 }); // там уже такой источник — вылилось «в него»
+      if (fluid === 'water' && f!.props.waterlogged === 'false') { this.env.place(x, y, z, front.replace('waterlogged=false', 'waterlogged=true')); return consume({ id: 'minecraft:bucket', count: 1 }); }
+      return drop();
+    }
+    if (id === 'bucket') { // BucketPickup: источник жидкости — в воздух; блок с водой — без воды
+      if ((fn === 'water' || fn === 'lava') && f!.props.level === '0') { this.env.place(x, y, z, null); return consume({ id: 'minecraft:' + fn + '_bucket', count: 1 }); }
+      if (f?.props.waterlogged === 'true') { this.env.place(x, y, z, front!.replace('waterlogged=true', 'waterlogged=false')); return consume({ id: 'minecraft:water_bucket', count: 1 }); }
+      return drop();
+    }
+    if (id === 'bone_meal') return this.env.bonemeal(x, y, z) ? { ...st, count: st.count - 1 } : st; // не выросло — мука остаётся
+    return drop();
+  }
+  /** DispenserBlockEntity.insertItem: в пустой или такой же слот; не влезло — выпадает (Э7) */
+  private insert(self: Cont, it: Item) {
+    let n = it.count; const p = self.parts[0];
+    for (let i = 0; i < 9 && n > 0; i++) { const cur = this.item(self, i); if (cur && !same(cur, it)) continue;
+      const t = Math.min(n, Math.min(99, maxStack(it.id)) - (cur?.count || 0)); if (t <= 0) continue;
+      if (!cur) { this.write(p, i, { ...it, count: t }); this.notify(p); } else this.write(p, i, { ...cur, count: cur.count + t }); n -= t; }
   }
 
   // ─── контейнеры (Container, CompoundContainer) ────────────────────────

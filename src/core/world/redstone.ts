@@ -275,6 +275,10 @@ export class Redstone {
   }
   // ─── нить и крюк (TripWireBlock, TripWireHookBlock)
   /** setBlockAndUpdate (флаг 3): то же — ничего; иначе соседи и формы */
+  /** Level.setBlock с флагами 3 (11): соседи узнают, формы — раздатчик вылил воду, забрал ведром (Core) */
+  setBlockAndUpdate(x: number, y: number, z: number, s: string | null) { const was = this.get(x, y, z) ?? null; if (was === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); if (s) this.forOutput(x, y, z, s); this.shape(k); }
+  /** тик раздатчика и выбрасывателя (DispenserBlock.tick → dispenseFrom) — предметы у Core (hoppers.ts) */
+  onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
   private setUpd(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); this.forOutput(x, y, z, s); this.shape(k); }
   /** Level.updateNeighbourForOutputSignal: у блока со «счётом» сменилось состояние (флаг 1) — компараторы рядом по горизонтали и за проводящим блоком */
   private forOutput(x: number, y: number, z: number, st: string | null | undefined) {
@@ -393,6 +397,7 @@ export class Redstone {
   }
   private tickAt(k: string) {
     const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p;
+    if (n === 'dispenser' || n === 'dropper') { this.onDispense?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') {
       const sg = this.torchIn(x, y, z, i);
       while (this.toggles.length && this.time - this.toggles[0].t > 60) this.toggles.shift();
