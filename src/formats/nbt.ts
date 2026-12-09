@@ -144,15 +144,23 @@ export type Be = [number, number, number, any][];
 const plain = (v: any): any => typeof v === 'bigint' ? Number(v) : Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v as any, plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v;
 const rid = (id: any) => typeof id === 'string' && id ? (id.includes(':') ? id : 'minecraft:' + id) : null;
 /** поля блок-сущности → данные клетки: предметы (Items: слот, id, count — у старых схем Count) и предмет горшка; иначе null */
+/** предмет из NBT (id, count, components) или null */
+const itemOf = (i: any) => i && rid(i.id) && !/:air$/.test(i.id) ? { id: rid(i.id), count: Number(i.count ?? i.Count ?? 1), ...(i.components ? { components: plain(i.components) } : {}) } : null;
+/** числа блок-сущностей, что храним: резная полка, кафедра, варочная стойка, проигрыватель */
+export const BE_NUMS = ['last_interacted_slot', 'Page', 'BrewTime', 'Fuel', 'total_fuel', 'total_brew_time', 'speed_multiplier', 'ticks_since_song_started'];
 export function beOf(raw: any): any | null {
   if (!raw || typeof raw !== 'object') return null;
+  const o: any = {};
   if (Array.isArray(raw.Items)) {
     const Items = raw.Items.map((i: any) => ({ Slot: Number(i?.Slot ?? 0) & 255, id: rid(i?.id), count: Number(i?.count ?? i?.Count ?? 1), ...(i?.components ? { components: plain(i.components) } : {}) }))
       .filter((i: any) => i.id && i.count > 0 && !/:air$/.test(i.id));
     const dis = Array.isArray(raw.disabled_slots) || ArrayBuffer.isView(raw.disabled_slots) ? Array.from(raw.disabled_slots as ArrayLike<number>).map(Number) : [];
-    return Items.length || dis.length ? { ...(Items.length ? { Items } : {}), ...(dis.length ? { disabled_slots: dis } : {}) } : null;
+    if (Items.length) o.Items = Items; if (dis.length) o.disabled_slots = dis;
   }
-  const it = raw.item; if (it && rid(it.id) && !/:air$/.test(it.id)) return { pot: { id: rid(it.id), count: Number(it.count ?? it.Count ?? 1), ...(it.components ? { components: plain(it.components) } : {}) } };
+  for (const f of ['Book', 'RecordItem']) { const it = itemOf(raw[f]); if (it) o[f] = it; } // книга на кафедре, пластинка
+  for (const f of BE_NUMS) if (raw[f] !== undefined && raw[f] !== null && !isNaN(Number(raw[f]))) o[f] = Number(raw[f]);
+  if (Object.keys(o).length) return o;
+  const it = itemOf(raw.item); if (it) return { pot: it };
   return null;
 }
 const box = (blocks: Out['blocks'], bio?: Bio, bes?: Be): Out => { // сдвиг к (0,0,0) и размеры (биомы и данные блоков — тем же сдвигом)

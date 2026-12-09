@@ -15,11 +15,13 @@ import { ui } from '../../editor/tools.ts';
 import { beEdit, world } from '../../editor/edit.ts';
 import { bes, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
-import { COOK, FUEL } from '../../core/world/gen/items.ts';
+import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
 import { craft } from '../../core/world/crafting.ts';
 
 export const cont = $('cont'), cbox = $('contBox');
-type Kind = { tex: string, w: number, h: number, slots: [number, number][], inv: number, rows?: number, furnace?: string, crafter?: boolean };
+type Kind = { tex: string, w: number, h: number, slots: [number, number][], inv: number, rows?: number, furnace?: string, crafter?: boolean,
+  /** варочная стойка; field — предмет лежит не в Items, а в этом поле (пластинка, книга); cap — сколько в слоте; accept — что можно положить */
+  brew?: boolean, field?: 'RecordItem' | 'Book', cap?: number, accept?: (id: string) => boolean, lectern?: boolean, books?: boolean };
 type Item = { id: string, count: number, components?: unknown };
 // где слоты в окне игры: сундук и бочка — 9×N от (8,18), инвентарь ниже на 13 (ChestMenu: (rows-4)*18 + 103);
 // воронка — 5 в ряд от (44,20), инвентарь на 51; раздатчик — 3×3 от (62,17), инвентарь на 84; шалкер — как сундук на 3 ряда
@@ -32,6 +34,15 @@ function kindOf(name: string, size: number): Kind | null {
   if (/^(furnace|blast_furnace|smoker)$/.test(name)) return { tex: 'container/' + name, w: 176, h: 166, slots: [[56, 17], [56, 53], [116, 35]], inv: 84, furnace: name };
   if (name === 'dispenser' || name === 'dropper') return { tex: 'container/dispenser', w: 176, h: 166, slots: grid(62, 17, 3, 9), inv: 84 };
   if (/shulker_box$/.test(name)) return { tex: 'container/shulker_box', w: 176, h: 166, slots: grid(8, 18, 9, 27), inv: 84 };
+  // варочная стойка (BrewingStandMenu): бутылки (56,51) (79,58) (102,51), ингредиент (79,17), топливо (17,17)
+  if (name === 'brewing_stand') return { tex: 'container/brewing_stand', w: 176, h: 166, slots: [[56, 51], [79, 58], [102, 51], [79, 17], [17, 17]], inv: 84, brew: true };
+  // у проигрывателя, кафедры и полок окна в игре нет (кладут рукой) — тут ряд слотов, как у сундука на 1 ряд
+  const row = (n: number, more: Partial<Kind> = {}): Kind => ({ tex: 'container/generic_54', w: 176, h: 132, slots: grid(8, 18, 9, n), inv: 49, rows: 1, ...more });
+  const id = (x: string) => x.replace(/^minecraft:/, '');
+  if (name === 'jukebox') return row(1, { field: 'RecordItem', cap: 1, accept: x => !!SONGS[id(x)] });
+  if (name === 'lectern') return row(1, { field: 'Book', cap: 1, accept: x => /^(writable|written)_book$/.test(id(x)), lectern: true });
+  if (name === 'chiseled_bookshelf') return row(6, { cap: 1, accept: x => BOOKS.includes(id(x)), books: true });
+  if (/_shelf$/.test(name) && name !== 'shelf_mushroom') return row(3);
   if (CHESTS.test(name) || name === 'barrel') { const rows = size / 9; return { tex: 'container/generic_54', w: 176, h: 114 + rows * 18, slots: grid(8, 18, 9, size), inv: rows * 18 + 31, rows }; }
   return null;
 }
@@ -48,7 +59,7 @@ function partsOf(k: string): Part[] {
     if (os) { const a = mc.parse(s).props, b = mc.parse(os); if (b.name === n && b.props.type !== 'single' && b.props.type !== a.type && b.props.facing === a.facing) { const o = { k: ok, size: 27 }; return a.type === 'right' ? [me, o] : [o, me]; } } } }
   return [me];
 }
-const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', copper_chest: 'copper_chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper', furnace: 'furnace', blast_furnace: 'blast_furnace', smoker: 'smoker', crafter: 'crafter' } as Record<string, string>)[n]] || mc.nameOf(n);
+const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', copper_chest: 'copper_chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper', furnace: 'furnace', blast_furnace: 'blast_furnace', smoker: 'smoker', crafter: 'crafter', brewing_stand: 'brewing' } as Record<string, string>)[n]] || mc.nameOf(n);
 
 export function openContainer(k: string) {
   const s = world.get(k); if (!s) return false;
@@ -63,19 +74,28 @@ export function closeContainer() { if (!open) return; open = null; carried = nul
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => ((bes.get(p.k) as Container | undefined)?.Items || []) as Stack[];
 const at = (slot: number): [Part, number] => { const a = open!.parts[0]; return slot >= a.size ? [open!.parts[1], slot - a.size] : [a, slot]; };
-function get(slot: number): Item | null { const [p, s] = at(slot), it = items(p).find(i => i.Slot === s); return it && it.count > 0 ? it : null; }
+function get(slot: number): Item | null {
+  const f = open!.kind.field; if (f) { const it = (bes.get(open!.parts[0].k) as Record<string, Item> | undefined)?.[f]; return it && (it.count ?? 1) > 0 ? { ...it, count: it.count ?? 1 } : null; }
+  const [p, s] = at(slot), it = items(p).find(i => i.Slot === s); return it && it.count > 0 ? it : null;
+}
 function set(slot: number, it: Item | null) {
+  const cap = open!.kind.cap; if (it && cap && it.count > cap) it = { ...it, count: cap };
+  const f = open!.kind.field; if (f) { // пластинка, книга: своё поле (кафедра — с первой страницы); проигрыватель заиграет, кафедра покажет книгу — ядро
+    const k = open!.parts[0].k, was = bes.get(k) as Record<string, unknown> | undefined, { [f]: _, ...rest } = was || {};
+    if (f === 'Book') { delete rest.Page; if (it) rest.Page = 0; }
+    const now = it ? { ...rest, [f]: { id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) } } : Object.keys(rest).length ? rest : null;
+    beEdit(k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(k, now as BlockData | null); return; }
   const [p, s] = at(slot), was = bes.get(p.k) as Container | undefined, rest = items(p).filter(i => i.Slot !== s && i.count > 0);
   if (it && it.count > 0) rest.push({ Slot: s, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) });
   rest.sort((a, b) => a.Slot - b.Slot);
-  const now = rest.length ? { ...(was || {}), Items: rest } : null;
+  const now = rest.length || open!.kind.books ? { ...(was || {}), Items: rest, ...(open!.kind.books ? { last_interacted_slot: s } : {}) } : null; // резная полка: последний слот — для компаратора
   beEdit(p.k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(p.k, now as BlockData | null); // сразу и у себя — следующий тап видит новое (ядро ответит тем же)
 }
 /** предмет палитры (как в хотбаре: имя с вариантом) → предмет игры: id и компоненты варианта */
 const fromName = (n: string): Item => { const c = mc.compOf(n); return { id: 'minecraft:' + mc.baseOf(n), count: maxStack(mc.baseOf(n)), ...(c ? { components: c } : {}) }; };
 const nameOf = (it: Item) => mc.fromComp(it.id.replace(/^minecraft:/, ''), it.components ?? null);
 const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null);
-const max = (it: Item) => Math.min(99, maxStack(it.id));
+const max = (it: Item) => Math.min(open?.kind.cap ?? 99, maxStack(it.id));
 
 /** крафтер: отключённые слоты (disabled_slots в данных) — туда ничего не кладётся; тап пустой рукой по пустому — включить/отключить */
 const disabledOf = () => ((bes.get(open!.parts[0].k) as { disabled_slots?: number[] } | undefined)?.disabled_slots) || [];
@@ -86,16 +106,20 @@ function toggle(slot: number) {
 }
 /** печь (FurnaceMenu): в результат не положить; в топливо — только топливо или пустое ведро */
 const fuelOf = (it: Item) => !!FUEL[open!.kind.furnace!]?.[it.id.replace(/^minecraft:/, '')];
-function mayPlace(slot: number, it: Item) { if (open!.kind.crafter) return !disabledOf().includes(slot); const f = open!.kind.furnace; if (!f) return true; if (slot === 2) return false; return slot !== 1 || fuelOf(it) || it.id === 'minecraft:bucket'; }
+function mayPlace(slot: number, it: Item) {
+  const kd = open!.kind, id = it.id.replace(/^minecraft:/, '');
+  if (kd.brew) return slot === 4 ? !!BREW.fuel[id] : slot === 3 ? BREW.reagents.includes(id) : BREW.inputs.includes(id) && !get(slot); // BrewingStandBlockEntity.canPlaceItem
+  if (kd.accept) return kd.accept(it.id) && !get(slot);
+  if (kd.crafter) return !disabledOf().includes(slot); const f = open!.kind.furnace; if (!f) return true; if (slot === 2) return false; return slot !== 1 || fuelOf(it) || it.id === 'minecraft:bucket'; }
 /** тап по слоту контейнера (левая кнопка в игре) */
 function click(slot: number) {
   const cur = get(slot);
   if (!carried && !cur && open!.kind.crafter) return toggle(slot);
   if (!carried) { if (cur) { carried = { ...cur }; set(slot, null); } return; }
   if (!mayPlace(slot, carried)) { if (cur && same(cur, carried) && carried.count + cur.count <= max(cur)) { carried = { ...carried, count: carried.count + cur.count }; set(slot, null); } return; } // из результата — к взятому
-  if (!cur) { set(slot, carried); carried = null; return; }
+  if (!cur) { const n = Math.min(carried.count, max(carried)); set(slot, { ...carried, count: n }); carried = carried.count - n > 0 ? { ...carried, count: carried.count - n } : null; return; }
   if (same(cur, carried)) { const n = Math.min(max(cur) - cur.count, carried.count); if (n > 0) { set(slot, { ...cur, count: cur.count + n }); carried = carried.count - n > 0 ? { ...carried, count: carried.count - n } : null; } return; }
-  set(slot, carried); carried = { ...cur };
+  if (carried.count > max(carried)) return; set(slot, carried); carried = { ...cur };
 }
 /** долгое нажатие / правая кнопка: со взятым — положить один, без — взять половину */
 function click2(slot: number) {
@@ -110,13 +134,15 @@ function quick(n: string) {
   const it = fromName(n), size = open!.parts.reduce((a, p) => a + p.size, 0), f = open!.kind.furnace, dis = open!.kind.crafter ? disabledOf() : [];
   if (f) { const s = !COOK[f]?.[mc.baseOf(n)] && (fuelOf(it) || it.id === 'minecraft:bucket') ? 1 : 0, c = get(s); // печь, как Shift+клик: что плавится — в сырьё, топливо — в топливо
     if (!c) return set(s, it); if (same(c, it) && c.count < max(c)) return set(s, { ...c, count: max(c) }); return; }
-  for (let s = 0; s < size; s++) { const c = get(s); if (c && same(c, it) && c.count < max(c)) return set(s, { ...c, count: max(c) }); }
-  for (let s = 0; s < size; s++) if (!get(s) && !dis.includes(s)) return set(s, it);
+  for (let s = 0; s < size; s++) { const c = get(s); if (c && same(c, it) && c.count < max(c) && (!open!.kind.brew || s > 2)) return set(s, { ...c, count: max(c) }); }
+  for (let s = 0; s < size; s++) if (!get(s) && !dis.includes(s) && mayPlace(s, it)) return set(s, it);
 }
 
 // ─── окно ─────────────────────────────────────────────────────────────
 const rowsP = () => Math.max(0, Math.ceil(list.length / 9) - 3);
-function filter() { const q = ($<HTMLInputElement>('cq')?.value || '').trim().toLowerCase(); list = mc.PALETTE.filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q)); pos = Math.min(pos, rowsP()); }
+/** все предметы, как вкладка поиска в творческом: по вкладкам, с вариантами (зелья, пластинки…), потом остальные */
+let ALL: string[] = []; const allItems = () => ALL.length ? ALL : (ALL = [...new Set([...mc.TABS.flatMap(t => mc.tabItems(t)), ...mc.PALETTE])]);
+function filter() { const q = ($<HTMLInputElement>('cq')?.value || '').trim().toLowerCase(); list = allItems().filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q)); pos = Math.min(pos, rowsP()); }
 function layout() {
   const kd = open!.kind; S = Math.min((innerWidth - 12) / kd.w, (innerHeight - 24) / kd.h); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px';
@@ -145,6 +171,8 @@ function build() {
   (cbox.querySelector('.ct') as HTMLElement).textContent = open!.title;
   if (kd.crafter) cbox.insertAdjacentHTML('beforeend', kd.slots.map(([sx, sy], i) => `<img class="px cdis" data-d="${i}" style="left:${sx - 1}px;top:${sy - 1}px;width:18px;height:18px" src="${G('sprites/container/crafter/disabled_slot')}" alt="">`).join('')
     + `<div class="sl" id="cres" style="left:134px;top:35px"><img alt=""><b></b></div>`); // что получится — как в игре справа
+  if (kd.rows === 1 && kd.slots.length < 9) cbox.insertAdjacentHTML('beforeend', [0].map(() => `<div class="cbg" style="left:${7 + kd.slots.length * 18}px;top:17px;width:${(9 - kd.slots.length) * 18}px;height:18px;background-image:url('${tex}');background-size:4608px 4608px;background-position:-2700px -180px"></div>`).join('')); // лишние слоты ряда — закрыть
+  if (kd.lectern) cbox.insertAdjacentHTML('beforeend', `<div class="ct cpg" data-pg="-1" style="left:40px;top:22px">◀</div><div class="ct" id="cpage" style="left:56px;top:22px"></div><div class="ct cpg" data-pg="1" style="left:150px;top:22px">▶</div>`); // страница книги (кафедра)
   if (kd.furnace) cbox.insertAdjacentHTML('beforeend', `<img id="cfire" class="px" style="left:56px;top:36px;width:14px;height:14px" src="${G('sprites/container/furnace/lit_progress')}" alt="">`); // горит — огонёк (как идёт готовка — позже)
   const q = $<HTMLInputElement>('cq'); q.placeholder = mc.NAMES['itemGroup.search'] || 'Search'; q.oninput = () => { pos = 0; filter(); fill(); }; q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
   filter(); layout(); fill();
@@ -152,6 +180,7 @@ function build() {
 function fill() {
   if (!open) return;
   const fire = $('cfire'); if (fire) fire.hidden = !/lit=true/.test(world.get(open.k) || '');
+  const pg = $('cpage'); if (pg) { const [page, n] = pageOf(); pg.textContent = n ? `${page + 1} / ${n}` : ''; }
   if (open.kind.crafter) { const dis = disabledOf(); for (const el of cbox.querySelectorAll<HTMLElement>('.cdis')) el.hidden = !dis.includes(+el.dataset.d!);
     const r = craft(Array.from({ length: 9 }, (_, i) => get(i))), res = $('cres'); setIcon(res.firstChild, r ? nameOf(r.result) : ''); (res.lastChild as HTMLElement).innerHTML = r ? countHtml(r.result.count) : ''; }
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-c]')) { const it = get(+el.dataset.c!); setIcon(el.firstChild, it ? nameOf(it) : ''); (el.lastChild as HTMLElement).innerHTML = it ? countHtml(it.count) : ''; }
@@ -159,6 +188,15 @@ function fill() {
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-p]')) setIcon(el.firstChild, list[base * 9 + +el.dataset.p!] || '');
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-h]')) setIcon(el.firstChild, st.hotbar[+el.dataset.h!] || '');
   drag();
+}
+/** кафедра: страница и сколько страниц в книге (LecternBlockEntity: страница не дальше последней) */
+function pageOf(): [number, number] {
+  const d = bes.get(open!.parts[0].k) as { Page?: number, Book?: { components?: Record<string, { pages?: unknown[] }> } } | undefined, c = d?.Book?.components;
+  const n = (c?.['minecraft:written_book_content']?.pages ?? c?.['minecraft:writable_book_content']?.pages ?? []).length; return [Math.min(Math.max(d?.Page ?? 0, 0), Math.max(0, n - 1)), n];
+}
+function turn(dir: number) {
+  const k = open!.parts[0].k, was = bes.get(k) as Record<string, unknown> | undefined, [page, n] = pageOf(), p = Math.min(Math.max(page + dir, 0), Math.max(0, n - 1));
+  if (!was?.Book || p === page) return; const now = { ...was, Page: p }; beEdit(k, was as unknown as BlockData, now as unknown as BlockData); setBe(k, now as unknown as BlockData);
 }
 let px = 0, py = 0;
 function drag() {
@@ -174,6 +212,7 @@ cont.addEventListener('pointerdown', e => {
   if (e.target === cont) { g = { x: e.clientX, y: e.clientY, t: null, mode: 'out', pos0: pos }; return; }
   if ((e.target as HTMLElement).id === 'cq') return;
   $<HTMLInputElement>('cq')?.blur();
+  const pgb = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]'); if (pgb) { turn(+pgb.dataset.pg!); fill(); e.preventDefault(); return; } // кафедра: листать
   const t = (e.target as HTMLElement).closest<HTMLElement>('[data-c],[data-p],[data-h]');
   g = { x: e.clientX, y: e.clientY, t, pos0: pos };
   if (e.pointerType === 'mouse') { // мышь — как в игре: левая сразу, правая — «один / половина», Shift — полной стопкой в контейнер

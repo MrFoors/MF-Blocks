@@ -11,6 +11,7 @@ import { dumpEnts, ents, vmap } from '../../render/ents.ts';
 import { bes, isPot, type BlockData } from '../../core/world/bes.ts';
 import { cells, tag, toNBT } from '../../core/world/entities.ts';
 import { exportAs, EXT, FORMATS, GZ, type B, type Fmt } from '../../formats/export.ts';
+import { BE_NUMS } from '../../formats/nbt.ts';
 import { esc, setTool, toast } from '../../editor/tools.ts';
 import { hooks, selKeys, selRange, setClip, startHolo } from '../../editor/selection.ts';
 import { readSchem } from './projects.ts';
@@ -41,6 +42,9 @@ const beNBT = (d?: BlockData) => { if (!d) return undefined;
   if (!isPot(d)) { const dis = (d as { disabled_slots?: number[] }).disabled_slots, o: any = {};
     if (d.Items?.length) o.Items = [9, [10, d.Items.map(i => ({ Slot: [1, i.Slot], id: [8, i.id], count: [3, i.count], ...(i.components ? { components: tag(i.components) } : {}) }))]];
     if (dis?.length) o.disabled_slots = [11, dis]; // крафтер: отключённые слоты
+    const r = d as Record<string, any>, item = (i: any) => [10, { id: [8, i.id], count: [3, i.count ?? 1], ...(i.components ? { components: tag(i.components) } : {}) }];
+    if (r.Book) o.Book = item(r.Book); if (r.RecordItem) o.RecordItem = item(r.RecordItem); // кафедра, проигрыватель
+    for (const f of BE_NUMS) if (typeof r[f] === 'number') o[f] = f === 'speed_multiplier' ? [5, r[f]] : f === 'ticks_since_song_started' ? [4, BigInt(r[f])] : [3, r[f]];
     return Object.keys(o).length ? o : undefined; }
   const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };
 async function exportSel(f: Fmt) {

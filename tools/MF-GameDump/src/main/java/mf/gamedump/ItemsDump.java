@@ -72,6 +72,12 @@ public final class ItemsDump {
 		}
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
 		root.add("craft", craft(server));
+		root.add("brew", brew(server, level, pos));
+		JsonArray shelf = new JsonArray(); for (Item item : BuiltInRegistries.ITEM) if (new ItemStack(item).is(ItemTags.BOOKSHELF_BOOKS)) shelf.add(BuiltInRegistries.ITEM.getKey(item).getPath());
+		root.add("bookshelfBooks", shelf);
+		JsonObject songs = new JsonObject(); // пластинки: [сигнал компаратора, длина в тиках] (JukeboxSong.comparatorOutput, lengthInTicks)
+		for (Item item : BuiltInRegistries.ITEM) net.minecraft.world.item.JukeboxSong.fromStack(new ItemStack(item)).ifPresent(h -> { JsonArray a = new JsonArray(); a.add(h.value().comparatorOutput()); a.add(h.value().lengthInTicks()); songs.add(BuiltInRegistries.ITEM.getKey(item).getPath(), a); });
+		root.add("songs", songs);
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root));
@@ -107,5 +113,27 @@ public final class ItemsDump {
 			list.add(e);
 		}
 		out.add("ing", ings); out.add("list", list); return out;
+	}
+
+	// варочная стойка: что кладётся вниз (зелья, бутылки), что сверху (ингредиенты), топливо (варок, ускорение) и рецепты:
+	// list — [зелье-вход, ингредиент, зелье-выход], зелье — «предмет» или «предмет|зелье» (potion_contents), по порядку игры (первый подходящий)
+	static JsonObject brew(MinecraftServer server, ServerLevel level, BlockPos pos) {
+		JsonObject out = new JsonObject(); JsonArray inputs = new JsonArray(), reagents = new JsonArray(), list = new JsonArray(); JsonObject fuel = new JsonObject();
+		var rm = server.getRecipeManager(); var inSet = rm.propertySet(net.minecraft.world.item.crafting.RecipePropertySet.BREWING_INPUTS); var reSet = rm.propertySet(net.minecraft.world.item.crafting.RecipePropertySet.BREWING_REAGENTS);
+		List<Item> ins = new ArrayList<>(), res = new ArrayList<>();
+		level.setBlock(pos, Blocks.BREWING_STAND.defaultBlockState(), 2 | 16); mf.gamedump.mixin.BrewAccess be = (mf.gamedump.mixin.BrewAccess) level.getBlockEntity(pos);
+		for (Item item : BuiltInRegistries.ITEM) { ItemStack st = new ItemStack(item); String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+			if (inSet.test(st) || st.is(ItemTags.BREWING_POTION_INPUTS)) { inputs.add(id); ins.add(item); }
+			if (reSet.test(st)) { reagents.add(id); res.add(item); }
+			var bf = st.get(DataComponents.BREWING_FUEL); if (bf != null) { JsonArray a = new JsonArray(); a.add(be.mfUses(level, bf)); a.add(be.mfSpeed(level, bf)); fuel.add(id, a); } }
+		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+		java.util.function.Function<ItemStack, String> key = st -> { String k = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath(); var pc = st.get(DataComponents.POTION_CONTENTS);
+			return pc != null && pc.potion().isPresent() ? k + "|" + pc.potion().get().unwrapKey().get().identifier().getPath() : k; };
+		for (Item in : ins) { List<ItemStack> variants = new ArrayList<>(); variants.add(new ItemStack(in));
+			BuiltInRegistries.POTION.listElements().forEach(p -> variants.add(net.minecraft.world.item.alchemy.PotionContents.createItemStack(in, p)));
+			for (ItemStack st : variants) for (Item r : res) { var input = new net.minecraft.world.item.crafting.BrewingInput(st, new ItemStack(r));
+				var rec = rm.getRecipeFor(RecipeType.BREWING, input, level, (ResourceKey<Recipe<?>>) null); if (rec.isEmpty()) continue;
+				JsonArray a = new JsonArray(); a.add(key.apply(st)); a.add(BuiltInRegistries.ITEM.getKey(r).getPath()); a.add(key.apply(rec.get().value().assemble(input))); list.add(a); } }
+		out.add("inputs", inputs); out.add("reagents", reagents); out.add("fuel", fuel); out.add("list", list); return out;
 	}
 }

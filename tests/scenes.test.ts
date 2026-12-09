@@ -40,14 +40,16 @@ const snbt = (s: string) => JSON.parse(s.replace(/\[[IBL];/g, '[').replace(/"(?:
 function runCore(sc: Scene, paste = false) {
   const core = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {});
   const w = new World();
+  const bes: [string, unknown][] = []; // данные блок-сущностей в начале (5-й элемент — SNBT, как data merge в записывателе)
   for (const t of sc.setup || []) {
     const put = (k: string, s: string) => { if (s) w.set(k, s); else w.delete(k); }; // воздух в начальном мире — тоже (дырка в полу)
-    if (t.length === 4) { put(`${t[0]},${t[1]},${t[2]}`, norm(t[3] as string)); continue; }
+    if (t.length === 4 || t.length === 5) { put(`${t[0]},${t[1]},${t[2]}`, norm(t[3] as string)); if (t.length === 5) bes.push([`${t[0]},${t[1]},${t[2]}`, snbt(t[4] as string)]); continue; }
     const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }
-  if (paste) { core.handle({ t: 'load', world: new World().dump() }); core.stop(); const cells: [string, string | null][] = []; for (const k of w.keys()) cells.push([k, w.get(k)!]); core.handle({ t: 'edit', cells, quiet: true }); }
-  else core.handle({ t: 'load', world: w.dump() });
+  if (paste) { core.handle({ t: 'load', world: new World().dump() }); core.stop(); const cells: [string, string | null][] = []; for (const k of w.keys()) cells.push([k, w.get(k)!]);
+    for (const [k, v] of bes) cells.push(['b:' + k, JSON.stringify(v)]); core.handle({ t: 'edit', cells, quiet: true }); }
+  else core.handle({ t: 'load', world: w.dump(), bes } as any);
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0 } }); core.stop();
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); } return m; };
@@ -60,6 +62,7 @@ function runCore(sc: Scene, paste = false) {
         for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([`${x},${y},${z}`, s || null]);
         core.handle({ t: 'edit', cells }); }
       else if (a[1] === 'data') { const k = `${a[2]},${a[3]},${a[4]}`, was = core.bes.get(k), v = { ...(was as object || {}), ...snbt(a[5] as string) }; // data merge block
+        if (JSON.stringify(v) === JSON.stringify(was)) continue; // «ничего не изменилось» — игра не трогает блок-сущность (и компараторы не узнают)
         core.handle({ t: 'apply', changes: [['b:' + k, was ? JSON.stringify(was) : null, JSON.stringify(v)]] }); }
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true }); } // как инструмент «Нажать»
       core.stop();
@@ -92,7 +95,7 @@ for (const name of names) {
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
-      if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, 3).join('; ')}${diff.length > 3 ? ` (+${diff.length - 3})` : ''}`); }
+      if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, +(process.env.MF_SCENES_DIFF || 3)).join('; ')}${diff.length > +(process.env.MF_SCENES_DIFF || 3) ? ` (+${diff.length - +(process.env.MF_SCENES_DIFF || 3)})` : ''}`); }
     }
     now[name] = bad;
     // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама

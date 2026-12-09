@@ -18,6 +18,7 @@ export function slotsOf(state: string | null | undefined): number {
   if (n === 'brewing_stand') return 5;
   if (n === 'chiseled_bookshelf') return 6;
   if (n === 'decorated_pot' || n === 'jukebox' || n === 'lectern') return 1;
+  if (/_shelf$/.test(n)) return 3; // полки (ShelfBlockEntity)
   return 0;
 }
 /** сколько в стопке у предмета (max_stack_size по умолчанию, данные игры) */
@@ -41,5 +42,7 @@ export function chestPartner(state: string): [number, number] | null {
 }
 /** «слот:предмет:число;…» — как записыватель сцен (для сверки) */
 export function itemsKey(c: Container | null | undefined): string {
-  return (c?.Items || []).filter(s => s.count > 0).sort((a, b) => a.Slot - b.Slot).map(s => `${s.Slot}:${s.id.replace(/^minecraft:/, '')}:${s.count}`).join(';');
+  const r = (c as { RecordItem?: Stack } | undefined)?.RecordItem, items = r ? [{ ...r, Slot: 0, count: r.count ?? 1 }] : c?.Items || []; // проигрыватель — пластинка в слоте 0
+  const pot = (s: Stack) => { const pc = (s.components as Record<string, unknown> | undefined)?.['minecraft:potion_contents'] as string | { potion?: string } | undefined, p = typeof pc === 'string' ? pc : pc?.potion; return p ? '#' + p.replace(/^minecraft:/, '') : ''; };
+  return items.filter(s => s.count > 0).sort((a, b) => a.Slot - b.Slot).map(s => `${s.Slot}:${s.id.replace(/^minecraft:/, '')}${pot(s)}:${s.count}`).join(';');
 }
