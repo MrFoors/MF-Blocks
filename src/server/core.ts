@@ -213,6 +213,10 @@ export class Core {
         if (pt !== 'single') { const d = SIDES[({ left: { north: 'east', east: 'south', south: 'west', west: 'north' }, right: { north: 'west', east: 'north', south: 'east', west: 'south' } } as any)[pt][B.parse(c).props.facing]];
           const pk = K(p[0] + d[0], p[1], p[2] + d[1]), ps = get(pk); if (ps) { const want = B.str(B.parse(ps).name, { ...B.parse(ps).props, type: pt === 'left' ? 'right' : 'left' }); if (want !== ps) { over.set(pk, want); touched.add(pk); } } }
       }
+      // нить у соседа правки: как TripWireBlock.updateShape — меняется только сторона к тому, что сменилось; остальные — как были
+      if (c.startsWith('minecraft:tripwire[') && !list.some(([q]) => q === k)) { const cp = B.parse(c).props, sp = B.parse(s).props, np: Record<string, string> = { ...sp };
+        for (const [n, d] of Object.entries(SIDES)) if (over.has(K(p[0] + d[0], p[1], p[2] + d[1]))) np[n] = cp[n];
+        c = B.str(B.parse(s).name, np); }
       if (c.startsWith('minecraft:redstone_wire')) { const was = w.get(k); c = wireState(c, (a, b, d) => get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, !was?.startsWith('minecraft:redstone_wire')); } // провод: линии к соседям (как в игре)
       if (c !== s) { over.set(k, c); // поменялся — соседи узнают (форма передаётся дальше: стена над стеной, ряд заборов), не дальше 512 клеток
         if (touched.size < 4096) { for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1])); const below = K(p[0], p[1] - 1, p[2]); if (/_wall\b/.test(get(below) || '')) touched.add(below); } }
@@ -347,7 +351,7 @@ export class Core {
     const w = this.world, ch: string[] = [], set = (k: string, s: string | null) => { if ((w.get(k) || null) === s) return; this.put(k, s); ch.push(k); };
     const near = new Set<string>(); for (const k of keys) { near.add(k); const p = P(k); for (const d of Object.values(SIDES)) near.add(K(p[0] + d[0], p[1], p[2] + d[1])); }
     for (const k of near) {
-      const s = w.get(k); if (!s) continue;
+      const s = w.get(k); if (!s || s.startsWith('minecraft:tripwire[')) continue; // нить соединяется сама — формой в редстоуне (как в игре, с её причудами)
       const p = P(k), nb: Record<string, string | undefined> = {}; for (const [n, d] of Object.entries(SIDES)) nb[n] = w.get(K(p[0] + d[0], p[1], p[2] + d[1]));
       nb.up = w.get(K(p[0], p[1] + 1, p[2]));
       let c = B.connect(s, nb); if (c.startsWith('minecraft:redstone_wire')) c = wireState(c, (a, b, d) => w.get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, false);
