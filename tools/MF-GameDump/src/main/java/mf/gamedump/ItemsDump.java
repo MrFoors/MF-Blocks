@@ -103,6 +103,10 @@ public final class ItemsDump {
 		blast.addProperty("#water", net.minecraft.world.level.material.Fluids.WATER.defaultFluidState().getExplosionResistance());
 		blast.addProperty("#lava", net.minecraft.world.level.material.Fluids.LAVA.defaultFluidState().getExplosionResistance());
 		root.add("blast", blast);
+		// костная мука на мох (VegetationPatchFeature): какие блоки мох захватывает (тег moss_replaceable)
+		JsonArray mossRep = new JsonArray();
+		for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.MOSS_REPLACEABLE)) mossRep.add(BuiltInRegistries.BLOCK.getKey(b).getPath());
+		root.add("mossReplaceable", mossRep);
 		root.add("fireProof", fireProof); root.add("blastProof", blastProof); root.add("fluidBlocking", fluidBlocking);
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
