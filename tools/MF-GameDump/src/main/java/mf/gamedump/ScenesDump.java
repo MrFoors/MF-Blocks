@@ -182,7 +182,7 @@ public class ScenesDump {
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
-			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt)) es.add(ent(e));
+			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart)) es.add(ent(e));
 			entTicks.add(es);
 			JsonArray ch = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
@@ -203,7 +203,7 @@ public class ScenesDump {
 		r.add("tapes", tapeTicks); // tapes[i] — ленты случайного за тик i+1 (костная мука…): [что, x, y, z, [[вид, число]…]]
 		r.add("rands", randTicks); // rands[i] — застрявшие в блоке сущности за тик i+1: [номер, случайное число выталкивания]
 		r.add("booms", boomTicks); // booms[i] — взрывы за тик i+1: центр, радиус, сила лучей, порядок блоков (случайное — из игры)
-		r.add("ents", entTicks); // ents[i] — предметы и падающие блоки после тика i+1
+		r.add("ents", entTicks); // ents[i] — предметы, падающие блоки, TNT и вагонетки после тика i+1
 		r.add("items", itemTicks); // items[i] — что поменялось в контейнерах за тик i+1: [x,y,z, "слот:предмет:число;…"], "" — пусто
 		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
