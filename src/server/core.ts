@@ -13,6 +13,7 @@ import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
 import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
+import { Minecarts, type Cart } from '../core/entity/minecart.ts';
 import { MOVING, box, entityOrder, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -60,6 +61,7 @@ export class Core {
   /** предметы на земле (сущности, Э7) */
   items!: ItemEntities;
   tnt!: TntEntities;
+  carts!: Minecarts;
   /** живые сущности ядра (падающие блоки, предметы) — в порядке появления (так их тикает игра) */
   sim: SimEnt[] = [];
   private entId = 1;
@@ -80,6 +82,7 @@ export class Core {
       itemsIn: b => this.items.inBox(b), itemTaken: (e, it) => this.items.setItem(e as ItemEnt, it),
       spawnItem: (x, y, z, d, it) => { this.items.dispense(x, y, z, d as [number, number, number], it); this.wake(); },
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
+      spawnCart: (x, y, z, d, type) => { const ok = this.carts.dispense(x, y, z, d, type); if (ok) this.wake(); return ok; },
       bonemeal: (x, y, z) => { const m = this.grow.bonemeal(x, y, z); if (!m) return false; for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; } });
     this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
@@ -105,10 +108,12 @@ export class Core {
     this.tnt = new TntEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       destroy: (x, y, z) => { const k = K(x, y, z); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); },
       drops: (x, y, z, s) => this.loot(x, y, z, s), pop: (x, y, z, it) => this.pop(x, y, z, it), // TNT: правило tntExplosionDropDecay выкл (по умолчанию) — добыча без потерь
-      hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); },
+      hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); else if (e.kind === 'minecart') this.carts.hurt(e as Cart, d); },
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       entitiesIn: b => this.entitiesIn(b) });
+    this.carts = new Minecarts({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
+      conductor: (x, y, z) => this.red.conductorAt(x, y, z), drop: (x, y, z, it) => { this.items.spawn(x, y, z, it, undefined, 10); } });
     this.red.onPrime = (x, y, z) => { this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.wake(); }; // TntBlock.prime + removeBlock
     this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
       drop: (x, y, z, it) => { this.items.drop(x, y, z, it); } });
@@ -217,7 +222,7 @@ export class Core {
     return out;
   }
   private load(a: Extract<Action, { t: 'load' }>) {
-    for (const e of this.sim) { e.removed = true; if (e.kind === 'item') this.items.gone.push(e.id); else if (e.kind === 'tnt') this.tnt.gone.push(e.id); else this.falling.gone.push(e.id); } this.sim.length = 0; // другой мир — сущности прошлого пропали
+    for (const e of this.sim) { e.removed = true; if (e.kind === 'item') this.items.gone.push(e.id); else if (e.kind === 'tnt') this.tnt.gone.push(e.id); else if (e.kind === 'minecart') this.carts.gone.push(e.id); else this.falling.gone.push(e.id); } this.sim.length = 0; // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
     this.world.load(a.world); this.world.unsaved.clear();
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
@@ -404,7 +409,7 @@ export class Core {
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
   private tickEnts() {
     for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++;
-      if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else this.items.tick(e as ItemEnt);
+      if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else this.items.tick(e as ItemEnt);
       if (!e.removed) secTouch(e); } // сдвинулась в другой участок — в его конец (EntitySectionStorage)
   }
   /** после изменений симуляции (сущности): соседи, опора, сигнал — как после тика редстоуна */

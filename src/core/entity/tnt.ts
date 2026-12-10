@@ -33,7 +33,7 @@ export type TntEnv = {
   entitiesIn: (b: number[]) => Ent[],
 };
 const AIR = new Set(['air', 'cave_air', 'void_air']);
-const EYE: Record<string, number> = { item: f32(.2125), falling: f32(f32(.98) * f32(.85)), tnt: f32(.15) };
+const EYE: Record<string, number> = { item: f32(.2125), falling: f32(f32(.98) * f32(.85)), tnt: f32(.15), minecart: f32(f32(.7) * f32(.85)) };
 
 export class TntEntities {
   env: TntEnv;

@@ -1,0 +1,160 @@
+// Вагонетка (Э7): AbstractMinecart + OldMinecartBehavior (старое движение — оно в игре по умолчанию). Сущность 0.98 × 0.7, падает 0.04
+// (в воде 0.005). На рельсах — moveAlongTrack: скорость вдоль рельса (не больше 2), склон тянет вниз 1/128, рельс с питанием разгоняет
+// на 0.06 (стоит — толчок 0.02 от целого блока сзади), без питания тормозит (× 0.5, медленнее 0.03 — стоп); сдвиг не больше 0.4 за тик
+// (в воде 0.2), сопротивление × 0.96. Без рельсов — comeOffTrack (на земле × 0.5, в воздухе × 0.95). Кактус бьёт: урон × 10 копится,
+// убывает на 1 за тик, больше 40 — вагонетка ломается и роняет себя предметом.
+// ponytail: нет толкания вагонеток друг о друга и посадки сущностей (pushAndPickupEntities), поворота (yRot) и активирующих рельсов —
+// добавить со сценой, где они видны.
+import type { Item } from './items.ts';
+import { eachInside, f32, fluidPush, move, nm, secTouch, type Ent, type Get } from './base.ts';
+
+export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean };
+
+export type CartEnv = {
+  get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
+  /** блок — проводник редстоуна (isRedstoneConductor) */
+  conductor: (x: number, y: number, z: number) => boolean,
+  /** Entity.spawnAtLocation: предмет в точке (скорость случайная, задержка подбора 10) */
+  drop: (x: number, y: number, z: number, it: Item) => void,
+};
+
+const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
+export const isRail = (s: string | null | undefined) => RAILS.has(nm(s));
+const shapeOf = (s: string) => /shape=([a-z_]+)/.exec(s)?.[1] ?? 'north_south';
+type V3 = [number, number, number];
+/** AbstractMinecart.EXITS: два выхода рельса (смещения клеток) */
+const EXITS: Record<string, [V3, V3]> = {
+  north_south: [[0, 0, -1], [0, 0, 1]], east_west: [[-1, 0, 0], [1, 0, 0]],
+  ascending_east: [[-1, -1, 0], [1, 0, 0]], ascending_west: [[-1, 0, 0], [1, -1, 0]],
+  ascending_north: [[0, 0, -1], [0, -1, 1]], ascending_south: [[0, -1, -1], [0, 0, 1]],
+  south_east: [[0, 0, 1], [1, 0, 0]], south_west: [[0, 0, 1], [-1, 0, 0]], north_west: [[0, 0, -1], [-1, 0, 0]], north_east: [[0, 0, -1], [1, 0, 0]],
+};
+const hlen = (x: number, z: number) => Math.sqrt(x * x + z * z);
+const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;
+
+export class Minecarts {
+  env: CartEnv;
+  /** сверка со сценой: появления из записи (номер) */
+  replay: [number, string, number, number, number, number, number, number, string][] | null = null;
+  changed = new Set<Cart>(); gone: number[] = [];
+  constructor(env: CartEnv) { this.env = env; }
+
+  /** AbstractMinecart.createMinecart: в точке, без скорости */
+  spawn(x: number, y: number, z: number, type = 'minecart') {
+    let id = 0;
+    if (this.replay) { const i = this.replay.findIndex(s => s[1] === type); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; } }
+    const e: Cart = { id: id || this.env.nextId(), kind: 'minecart', type, x, y, z, vx: 0, vy: 0, vz: 0, xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false, support: null, path: [], damage: 0, wet: false };
+    this.env.list.push(e); secTouch(e); this.changed.add(e); return e;
+  }
+  /** MinecartDispenseItemBehavior: перед раздатчиком рельс (на 0.1 выше, склон — 0.6) или воздух над рельсом (−0.9, склон сбоку — −0.4);
+   *  иначе false — выбросить предметом */
+  dispense(x: number, y: number, z: number, d: number[], type: string) {
+    const get = this.env.get, fx = x + d[0], fy = y + d[1], fz = z + d[2], front = get(fx, fy, fz);
+    let off: number;
+    if (isRail(front)) off = shapeOf(front!).startsWith('ascending') ? .6 : .1;
+    else {
+      if (front && !/^minecraft:(air|cave_air|void_air)$/.test(front)) return false;
+      const below = get(fx, fy - 1, fz); if (!isRail(below)) return false;
+      off = d[1] !== -1 && shapeOf(below!).startsWith('ascending') ? -.4 : -.9;
+    }
+    this.spawn(x + .5 + d[0] * 1.125, y + d[1] + off, z + .5 + d[2] * 1.125, type); return true;
+  }
+  remove(e: Ent) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Cart); this.gone.push(e.id); }
+
+  /** AbstractMinecart.tick → OldMinecartBehavior.tick */
+  tick(e: Cart) {
+    if (e.damage > 0) e.damage = f32(e.damage - 1);
+    e.xo = e.x; e.yo = e.y; e.zo = e.z;
+    e.vy -= e.wet ? .005 : .04; // applyGravity
+    const [px, py, pz] = this.railPos(e), s = this.env.get(px, py, pz);
+    if (isRail(s)) this.alongTrack(e, px, py, pz, s!); else this.offTrack(e);
+    if (e.removed) return;
+    this.effects(e);
+    if (e.removed) return;
+    e.wet = fluidPush(e, this.env.get).water > 0; // updateFluidInteraction
+    this.changed.add(e);
+  }
+  /** getCurrentBlockPosOrRailBelow */
+  private railPos(e: Ent): V3 {
+    const x = Math.floor(e.x), z = Math.floor(e.z); let y = Math.floor(e.y);
+    if (isRail(this.env.get(x, y - 1, z))) y--;
+    return [x, y, z];
+  }
+  /** move + applyEffectsFromBlocks (старое движение: клетки только там, где вагонетка стоит) */
+  private move(e: Cart, m: number[]) { e.path = []; move(e, this.env.get, this.env.minY, .04, m); if (!e.removed) this.effects(e); }
+  /** applyEffectsFromBlocks(position, position): кактус бьёт */
+  private effects(e: Cart) {
+    eachInside(e, [[e.x, e.y, e.z, e.x, e.y, e.z]], (x, y, z) => {
+      const n = nm(this.env.get(x, y, z)); if (n !== 'cactus') return false;
+      this.hurt(e, 1); return true;
+    });
+    e.path = [];
+  }
+  /** VehicleEntity.hurtServer: урон × 10 копится; больше 40 — destroy (роняет себя) */
+  hurt(e: Cart, amount: number) {
+    if (e.removed) return;
+    e.damage = f32(e.damage + f32(amount * 10));
+    if (e.damage > 40) { this.remove(e); this.env.drop(e.x, e.y, e.z, { id: 'minecraft:' + e.type, count: 1 }); }
+  }
+  private maxSpeed(e: Cart) { return e.wet ? .2 : .4; }
+  /** AbstractMinecart.comeOffTrack */
+  private offTrack(e: Cart) {
+    const m = this.maxSpeed(e); e.vx = clamp(e.vx, -m, m); e.vz = clamp(e.vz, -m, m);
+    if (e.onGround) { e.vx *= .5; e.vy *= .5; e.vz *= .5; }
+    this.move(e, [e.vx, e.vy, e.vz]);
+    if (!e.onGround) { const d = f32(.95); e.vx *= d; e.vy *= d; e.vz *= d; }
+  }
+  /** OldMinecartBehavior.getPos: точка на рельсе под x, y, z (null — не рельс) */
+  private railPoint(x: number, y: number, z: number): V3 | null {
+    const xt = Math.floor(x), zt = Math.floor(z); let yt = Math.floor(y);
+    if (isRail(this.env.get(xt, yt - 1, zt))) yt--;
+    const s = this.env.get(xt, yt, zt); if (!isRail(s)) return null;
+    const [a, b] = EXITS[shapeOf(s!)];
+    const x0 = xt + .5 + a[0] * .5, y0 = yt + .0625 + a[1] * .5, z0 = zt + .5 + a[2] * .5;
+    const x1 = xt + .5 + b[0] * .5, y1 = yt + .0625 + b[1] * .5, z1 = zt + .5 + b[2] * .5;
+    const xD = x1 - x0, yD = (y1 - y0) * 2, zD = z1 - z0;
+    const p = xD === 0 ? z - zt : zD === 0 ? x - xt : ((x - x0) * xD + (z - z0) * zD) * 2;
+    let ny = y0 + yD * p; if (yD < 0) ny++; else if (yD > 0) ny += .5;
+    return [x0 + xD * p, ny, z0 + zD * p];
+  }
+  /** OldMinecartBehavior.moveAlongTrack */
+  private alongTrack(e: Cart, px: number, py: number, pz: number, s: string) {
+    const old = this.railPoint(e.x, e.y, e.z), shape = shapeOf(s);
+    let y = py, power = false, halt = false;
+    if (nm(s) === 'powered_rail') { power = /powered=true/.test(s); halt = !power; }
+    const slide = e.wet ? .0078125 * .2 : .0078125;
+    if (shape === 'ascending_east') { e.vx -= slide; y++; } else if (shape === 'ascending_west') { e.vx += slide; y++; }
+    else if (shape === 'ascending_north') { e.vz += slide; y++; } else if (shape === 'ascending_south') { e.vz -= slide; y++; }
+    const [a, b] = EXITS[shape];
+    let xD = b[0] - a[0], zD = b[2] - a[2]; const len = Math.sqrt(xD * xD + zD * zD);
+    if (e.vx * xD + e.vz * zD < 0) { xD = -xD; zD = -zD; }
+    const pow = Math.min(2, hlen(e.vx, e.vz));
+    e.vx = pow * xD / len; e.vz = pow * zD / len;
+    if (halt) { if (hlen(e.vx, e.vz) < .03) { e.vx = 0; e.vy = 0; e.vz = 0; } else { e.vx *= .5; e.vy = 0; e.vz *= .5; } }
+    const x0 = px + .5 + a[0] * .5, z0 = pz + .5 + a[2] * .5, x1 = px + .5 + b[0] * .5, z1 = pz + .5 + b[2] * .5;
+    const dx = x1 - x0, dz = z1 - z0;
+    const p = dx === 0 ? e.z - pz : dz === 0 ? e.x - px : ((e.x - x0) * dx + (e.z - z0) * dz) * 2;
+    e.x = x0 + dx * p; e.y = y; e.z = z0 + dz * p; // setPos
+    const m = this.maxSpeed(e);
+    this.move(e, [clamp(e.vx, -m, m), 0, clamp(e.vz, -m, m)]); // scale 1 — без седока
+    if (e.removed) return;
+    if (a[1] !== 0 && Math.floor(e.x) - px === a[0] && Math.floor(e.z) - pz === a[2]) e.y += a[1];
+    else if (b[1] !== 0 && Math.floor(e.x) - px === b[0] && Math.floor(e.z) - pz === b[2]) e.y += b[1];
+    e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
+    if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
+    const now = this.railPoint(e.x, e.y, e.z);
+    if (now && old) {
+      const sp = (old[1] - now[1]) * .05, op = hlen(e.vx, e.vz);
+      if (op > 0) { e.vx *= (op + sp) / op; e.vz *= (op + sp) / op; }
+      e.y = now[1];
+    }
+    const xn = Math.floor(e.x), zn = Math.floor(e.z);
+    if (xn !== px || zn !== pz) { const op = hlen(e.vx, e.vz); e.vx = op * (xn - px); e.vz = op * (zn - pz); }
+    if (power) {
+      const sl = hlen(e.vx, e.vz);
+      if (sl > .01) { e.vx += e.vx / sl * .06; e.vz += e.vz / sl * .06; }
+      else if (shape === 'east_west') { if (this.env.conductor(px - 1, py, pz)) e.vx = .02; else if (this.env.conductor(px + 1, py, pz)) e.vx = -.02; }
+      else if (shape === 'north_south') { if (this.env.conductor(px, py, pz - 1)) e.vz = .02; else if (this.env.conductor(px, py, pz + 1)) e.vz = -.02; }
+    }
+  }
+}

@@ -79,6 +79,8 @@ export class Redstone {
   private of(s: string | undefined): Info | null { if (!s) return null; let i = this.info.get(s); if (!i) { const q = parse(s); i = { n: q.name, p: q.props }; this.info.set(s, i); } return i; }
   private at(x: number, y: number, z: number, d?: Dir) { return d ? this.get(x + D[d][0], y + D[d][1], z + D[d][2]) : this.get(x, y, z); }
   private condC = new Map<string, boolean>(); // проводит ли состояние сигнал — по состоянию один раз (горячее место проводов)
+  /** isRedstoneConductor в клетке (вагонетка на рельсе с питанием) */
+  conductorAt(x: number, y: number, z: number) { return this.conductor(this.get(x, y, z)); }
   private conductor(s: string | undefined) { if (!s) return false; let v = this.condC.get(s); if (v === undefined) { const i = this.of(s)!; v = !NEVER.test(i.n) && (ALWAYS.test(i.n) || this.full(s)); this.condC.set(s, v); } return v; }
   private isDiode(i: Info | null) { return !!i && (i.n === 'repeater' || i.n === 'comparator'); }
   private source(i: Info | null) { // isSignalSource
