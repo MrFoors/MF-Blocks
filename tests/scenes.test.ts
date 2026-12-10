@@ -71,7 +71,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling' && inArea(e)).sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
   const out = [snap()], its = [items()], es = [ents()];
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
-  const tr = +(process.env.MF_TRACE || -1), mine: (string | number)[][] = []; if (tr >= 0 && !paste) core.red.trace = e => { if (core.level.time <= tr + 1) mine.push([core.level.time - 1, ...e]); };
+  const tr = +(process.env.MF_TRACE || -1), mine: (string | number)[][] = []; if (tr >= 0 && !paste) core.red.trace = core.level.ftrace = e => { if (core.level.time <= tr + 1) mine.push([core.level.time - 1, ...e]); };
   for (let t = 1; t <= sc.ticks; t++) {
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
