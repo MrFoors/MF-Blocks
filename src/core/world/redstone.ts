@@ -32,7 +32,7 @@ type Info = { n: string, p: Record<string, string> };
 type Moving = { view: string, moved: string, dir: Dir, extending: boolean, source: boolean, progress: number, progressO: number, last: number };
 const QUIET2 = /^redstone_lamp$|_door$|_trapdoor$|_fence_gate$/;
 // запись стопки оповещений: одна клетка (level.neighborChanged) или 6 соседей клетки, кроме skip (updateNeighborsAt / …ExceptFromFacing)
-type Upd = { one: string } | { x: number, y: number, z: number, skip: Dir | null, i: number };
+type Upd = { one: string } | { sh: string, i: number } | { x: number, y: number, z: number, skip: Dir | null, i: number };
 const UPDATE_ORDER: Dir[] = ['west', 'east', 'down', 'up', 'north', 'south']; // NeighborUpdater.UPDATE_ORDER
 /** порядок обхода HashSet<BlockPos> в игре (провод: updatePowerStrength оповещает клетку и 6 соседей из HashSet): ёмкость 16,
  *  корзина = (hash ^ hash >>> 16) & 15, hash = (y + z·31)·31 + x (Vec3i.hashCode); в одной корзине — в порядке добавления */
@@ -60,6 +60,10 @@ export class Redstone {
   /** движущийся блок в клетке (для столкновений сущностей): прогресс — каким его видят сущности в этом тике */
   get anyMoving() { return this.moving.size > 0; }
   movingAt(k: string) { const m = this.moving.get(k); return m && { moved: m.moved, dir: m.dir, extending: m.extending, source: m.source, p: m.progressO }; }
+  /** журнал как у записи игры (тики, планирование, события блоков) — для сверки порядка */
+  trace?: (e: (string | number)[]) => void;
+  /** форма блока со связями (стена, забор…) от соседей — считает ядро */
+  onConnect?: (k: string, s: string) => string;
   /** соседу сменили форму: ядро проверяет опору (растение, факел…); сломалось — true */
   onShapeSupport?: (k: string, s: string) => boolean;
   /** шаг движущегося блока (moveCollidedEntities): ядро толкает сущности */
@@ -161,7 +165,7 @@ export class Redstone {
    *  и updateNeighbours (снова сам и блок опоры); остальное (нотный блок, медная лампа…) — флаг 3: 6 соседей */
   private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) {
     const s = str(i.n, { ...i.p, ...props }), k = K(x, y, z), n = i.n; this.put(x, y, z, s); this.changed.add(k);
-    if (n === 'redstone_wire') this.wireUpdates(x, y, z);
+    if (n === 'redstone_wire') { this.shape(k); this.wireUpdates(x, y, z); return; } // провод: setBlock флагом 2 (формы), потом соседи
     else if (n === 'redstone_torch' || n === 'redstone_wall_torch') { for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]); this.multi(x, y, z); }
     else if (QUIET2.test(n)) { }
     else if (n === 'repeater' || n === 'comparator') this.front(x, y, z, i.p.facing as Dir);
@@ -204,6 +208,7 @@ export class Redstone {
   /** шаг записи: true — в записи ещё есть шаги */
   private step(u: Upd): boolean {
     if ('one' in u) { this.react(u.one); return false; }
+    if ('sh' in u) { this.shapeDir(u.sh, SHAPE_ORDER[u.i++] as Dir); return u.i < 6; }
     const d = UPDATE_ORDER[u.i++], X = u.x + D[d][0], Y = u.y + D[d][1], Z = u.z + D[d][2];
     if (this.reacts(this.get(X, Y, Z))) this.neighborChanged(K(X, Y, Z)); // соседу без реакции — пустой вызов (ключ не строим)
     if (u.i < 6 && UPDATE_ORDER[u.i] === u.skip) u.i++;
@@ -239,12 +244,16 @@ export class Redstone {
   /** опору соседей проверяем сразу только там, где это сверено с игрой (голова поршня встала или ушла); остальное — после тика (loose) */
   private support = false;
   private shapeSupport(k: string) { this.support = true; try { this.shape(k); } finally { this.support = false; } }
-  private shape(k: string, only?: Dir) {
+  // формы соседей — через ту же стопку, что и оповещения (1.21.2+: neighborShapeChanged → CollectingNeighborUpdater.shapeUpdate):
+  // блок с флагом 3 сначала ставит оповещение соседей, потом формы — и всё, что вызвали оповещения, идёт раньше форм (рельсы с питанием)
+  private shape(k: string, only?: Dir) { if (only) this.shapeDir(k, only); else this.addAndRun({ sh: k, i: 0 }); }
+  private shapeDir(k: string, e: Dir) {
     const [x, y, z] = P(k);
-    for (const e of only ? [only] : SHAPE_ORDER) { const d = OPP[e] as Dir, ok = K(x + D[e][0], y + D[e][1], z + D[e][2]), os = this.get(x + D[e][0], y + D[e][1], z + D[e][2]), i = this.of(os);
+    { const d = OPP[e] as Dir, ok = K(x + D[e][0], y + D[e][1], z + D[e][2]), os = this.get(x + D[e][0], y + D[e][1], z + D[e][2]), i = this.of(os);
+      if (i && FALLING.test(i.n)) this.schedule(ok, 2); // FallingBlock.updateShape: через 2 тика проверить падение (в порядке игры — сразу)
       if (i?.n === 'farmland' && e === 'down' && !farmOk(this.get(x, y, z))) this.schedule(ok, 1); // FarmBlock.updateShape: сверху не твёрдое (или движущийся блок) — через тик в землю
-      if (os && this.support && this.onShapeSupport?.(ok, os)) continue; // updateShape → не держится: Block.updateOrDestroy — ломается сразу, с добычей
-      if (i?.n === 'observer') { if (i.p.facing === d && i.p.powered !== 'true') this.schedule(ok, 2); }
+      if (os && this.support && this.onShapeSupport?.(ok, os)) return; // updateShape → не держится: Block.updateOrDestroy — ломается сразу, с добычей
+      if (i?.n === 'observer') { if (i.p.facing === d && i.p.powered !== 'true' && !this.sched.has(ok)) this.schedule(ok, 2); }
       // повторитель: сосед сбоку сменился — запертость (DiodeBlock.updateShape → setBlock: onPlace — клетка спереди и её соседи)
       // провод (RedStoneWireBlock.updateShape): сверху — все стороны заново; сбоку — только эта сторона, если связь та же и он не крест,
       // иначе заново из креста с этой стороной; флаг без 1 — соседи не узнают, формы и провода по диагонали — дальше
@@ -263,6 +272,11 @@ export class Redstone {
         const cw: Record<string, string> = { north: 'east', east: 'south', south: 'west', west: 'north' }, ccw: Record<string, string> = { north: 'west', west: 'south', south: 'east', east: 'north' };
         const conn = i.p.type === 'left' ? cw[i.p.facing] : ccw[i.p.facing], t = this.of(this.get(x, y, z));
         if (conn === d && t?.n !== i.n) { const [X, Y, Z] = P(ok); this.put(X, Y, Z, str(i.n, { ...i.p, type: 'single' })); this.changed.add(ok); this.shape(ok); } }
+      // стена, забор, панель, решётка, ступени (updateShape): связь с соседом — сразу, и дальше по цепочке (как setBlock с флагом 2)
+      // updateShape меняет только сторону d (FenceBlock, IronBarsBlock); стена — ещё и up (WallBlock.sideUpdate/topUpdate); ступени — форму целиком
+      else if (i && this.onConnect && CONNECTS.test(i.n)) { const full = this.of(this.onConnect(ok, os!))!, wall = i.n.endsWith('_wall'),
+          keep = i.n.endsWith('_stairs') ? (AXIS[d] === 'y' ? [] : ['shape']) : d === 'down' ? [] : d === 'up' ? (wall ? ['up'] : []) : wall ? [d, 'up'] : [d];
+        const ns = keep.length ? str(i.n, { ...i.p, ...Object.fromEntries(keep.map(q => [q, full.p[q]])) }) : os!; if (ns !== os) { const [X, Y, Z] = P(ok); this.put(X, Y, Z, ns); this.changed.add(ok); this.shape(ok); } }
       else if (i?.n === 'repeater' && AXIS[d] !== AXIS[i.p.facing as Dir]) { const [X, Y, Z] = P(ok), lk = String(this.locked(X, Y, Z, i));
         if (lk !== i.p.locked) { this.put(X, Y, Z, str(i.n, { ...i.p, locked: lk })); this.changed.add(ok); this.front(X, Y, Z, i.p.facing as Dir); this.shape(ok); } } }
   }
@@ -421,7 +435,8 @@ export class Redstone {
     return v;
   }
   private thisTick = new Set<string>();
-  private schedule(k: string, delay: number, pr = 0) { if (!this.sched.has(k)) this.sched.set(k, { t: this.time + delay, pr, seq: this.seq++ }); }
+  private schedule(k: string, delay: number, pr = 0) { if (this.trace) this.trace(['sched', ...P(k), this.of(this.get(...P(k) as [number, number, number]))?.n ?? '']); // журнал — как LevelTicks.schedule: и повторные
+    if (!this.sched.has(k)) this.sched.set(k, { t: this.time + delay, pr, seq: this.seq++ }); }
   private neighborChanged(k: string) {
     const [x, y, z] = P(k), s = this.get(x, y, z), i = this.of(s); if (!i) return; const n = i.n, p = i.p;
     if (n === 'redstone_wire') { const t = this.wireTarget(x, y, z); if (t !== (+p.power || 0) && this.get(x, y, z) === s) this.setState(x, y, z, i, { power: String(t) }); return; }
@@ -466,7 +481,7 @@ export class Redstone {
     if (n === 'piston' || n === 'sticky_piston') {
       if (p.extended === 'true') { // голову сломали — основание ломается тоже (PistonHeadBlock.affectNeighborsAfterRemoval)
         const f = p.facing as Dir, fk = K(x + D[f][0], y + D[f][1], z + D[f][2]), h = this.of(this.get(x + D[f][0], y + D[f][1], z + D[f][2]));
-        if (!this.moving.has(fk) && !(h?.n === 'piston_head' && h.p.facing === f && (h.p.type === 'sticky') === (n === 'sticky_piston'))) { this.setQuiet(k, null); this.updateAt(k); return; }
+        if (this.retracting !== k && !this.moving.has(fk) && !(h?.n === 'piston_head' && h.p.facing === f && (h.p.type === 'sticky') === (n === 'sticky_piston'))) { this.setQuiet(k, null); this.updateAt(k); return; }
       }
       this.checkExtend(k, x, y, z, i); return;
     }
@@ -511,7 +526,7 @@ export class Redstone {
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */
   onPrime: ((x: number, y: number, z: number) => void) | null = null;
   private tickAt(k: string) {
-    const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p;
+    const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p; if (this.trace) this.trace(['tick', x, y, z, n]);
     if (FALLING.test(n)) { this.onFall?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'dispenser' || n === 'dropper' || n === 'crafter') { this.onDispense?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') {
@@ -594,16 +609,17 @@ export class Redstone {
     // ещё не выполненные тики этого тика (LevelTicks.willTickThisTick): повторитель, компаратор и факел, чей тик уже собран, второй
     // не ставят (наблюдатель и лампа — ставят: они смотрят только очередь, hasScheduledTick). Дверь на летающих машинах
     for (const [k] of due) { this.thisTick.delete(k); this.tickAt(k); this.drain(); }
-    this.inTicks = false;
     // события блоков (поршни) — после запланированных тиков; новые события — в том же тике
-    for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (i?.n === e.n) this.trigger(e.k, i, e.type); this.drain(); }
+    for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (this.trace) this.trace(['event', ...P(e.k), e.n, e.type]); if (i?.n === e.n) { this.trigger(e.k, i, e.type); } this.drain(); }
+    this.inTicks = false; // ServerLevel.handlingTick: тики и события блоков (runBlockEvents) — внутри, блок-сущности — уже нет
     // движущиеся блоки (PistonMovingBlockEntity.tick): +0,5 за тик; доехал — на следующем тике встаёт на место
     for (const [k, m] of [...this.moving]) { if (this.moving.get(k) !== m) continue; m.last = this.time; m.progressO = m.progress;
       if (m.progressO >= 1) { this.land(k, m, false); this.drain(); } else { this.onPush?.(k, m.moved, m.dir, m.extending, m.source, m.progress, m.progress + .5); m.progress = Math.min(1, m.progress + .5); } }
   }
 
   // ─── ПОРШНИ (PistonBaseBlock, PistonStructureResolver, PistonHeadBlock, PistonMovingBlockEntity) ──────────────
-  private event(k: string, n: string, type: number) { const id = k + '|' + type; if (this.evKeys.has(id)) return; this.evKeys.add(id); this.events.push({ k, n, type }); }
+  private retracting = '';
+  private event(k: string, n: string, type: number) { if (this.trace) this.trace(['queue', ...P(k), n, type]); const id = k + '|' + type; if (this.evKeys.has(id)) return; this.evKeys.add(id); this.events.push({ k, n, type }); }
   /** сигнал поршню: со всех сторон, кроме лицевой, и (квазисвязь) — как будто стоит на блок выше */
   private pistonSignal(x: number, y: number, z: number, f: Dir) {
     for (const d of DIRS) if (d !== f && this.hasSignal(x + D[d][0], y + D[d][1], z + D[d][2], d)) return true;
@@ -743,13 +759,15 @@ export class Redstone {
       this.put(x, y, z, str(i.n, { ...i.p, extended: 'true' })); this.changed.add(k); this.shape(k); this.updateAt(k);
       return;
     }
-    const arm = K(x + D[f][0], y + D[f][1], z + D[f][2]); this.finalTick(arm);
+    const arm = K(x + D[f][0], y + D[f][1], z + D[f][2]);
+    // голова доезжает (finalTick: воздух, флаг 3): основание ещё выдвинуто и ставит себе событие — но не ломается (ломает только снятая голова-блок)
+    this.retracting = k; this.finalTick(arm); this.retracting = '';
     // основание само становится движущимся (втягивается 2 тика)
     const base = str(i.n, { ...i.p, extended: 'false' });
     this.put(x, y, z, base); this.changed.add(k);
     this.moving.set(k, { view: str('moving_piston', { facing: f, type: sticky ? 'sticky' : 'normal' }), moved: base, dir: f, extending: false, source: true, progress: 0, progressO: 0, last: -1 });
     this.updateAt(k); this.shape(k);
-    const removeArm = () => { const [ax, ay, az] = P(arm); this.put(ax, ay, az, null); this.changed.add(arm); this.shapeSupport(arm); this.updateAt(arm); }; // removeBlock: формы соседей — с опорой
+    const removeArm = () => { const [ax, ay, az] = P(arm); if (!this.get(ax, ay, az)) return; this.put(ax, ay, az, null); this.changed.add(arm); this.shapeSupport(arm); this.updateAt(arm); }; // removeBlock: формы соседей — с опорой
     if (sticky) {
       const two = K(x + 2 * D[f][0], y + 2 * D[f][1], z + 2 * D[f][2]), tm = this.moving.get(two); let piece = false;
       if (tm && tm.dir === f && tm.extending) { this.finalTick(two); piece = true; }
@@ -776,6 +794,7 @@ const SOURCE = /^(redstone_wire|redstone_torch|redstone_wall_torch|lever|[a-z_]+
 const PLATE = /_pressure_plate$/, MOBS = /^(stone|polished_blackstone)_pressure_plate$/;
 const plateSignal = (p: Record<string, string>) => p.power !== undefined ? +p.power || 0 : p.powered === 'true' ? 15 : 0;
 /** сыпучие блоки (FallingBlock) — их тик через 2 после постановки или смены соседа */
+const CONNECTS = /(_wall|_fence|_pane|_bars|_stairs)$/;
 const FALLING = /^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg)$/;
 /** деревянные полки (WOODEN_SHELVES) */
 const SHELF = /^[a-z_]+_shelf$/;
