@@ -35,7 +35,7 @@ import java.util.stream.Stream;
 // [тик, "fill", x0,y0,z0,x1,y1,z1, состояние] — как команды /setblock и /fill перед тиком мира номер «тик»; [тик, "use", x,y,z] — нажать
 // (рычаг, кнопка — как правая кнопка игрока); randomTickSpeed — 0 по умолчанию; drops — выпадение предметов из блоков (по умолчанию нет).
 // Запись: start — непустые клетки после setup (тик 0); ticks[i] — что поменялось за тик i+1 ([x,y,z,состояние], "" — воздух);
-// log[i] — что игра сделала за тик i+1 по порядку: ["tick" (тик блока) | "sched" (поставлен тик, номер внутри тика) | "queue" (событие
+// log[i] — что игра сделала за тик i+1 по порядку: ["tick" (тик блока) | "sched" (поставлен тик, номер внутри тика) | "ftick"/"fsched" (то же для жидкостей) | "queue" (событие
 // блока поставлено) | "event" (выполнено), x,y,z, блок, тип события или номер].
 public class ScenesDump {
 	static final int QUIET = 816 | 2;
@@ -67,7 +67,14 @@ public class ScenesDump {
 	static final boolean FULL = System.getenv("MF_GAMEDUMP_SCENES_FULL") != null;
 	public static void note(String what, BlockPos p, net.minecraft.world.level.block.Block b, int type) {
 		if (log == null || !FULL && (what.equals("nb") || what.equals("shape"))) return;
-		JsonArray e = new JsonArray(); e.add(what); e.add(p.getX()); e.add(p.getY()); e.add(p.getZ()); e.add(BuiltInRegistries.BLOCK.getKey(b).getPath()); if (type >= 0) e.add(type); log.add(e);
+		note(what, p, BuiltInRegistries.BLOCK.getKey(b).getPath(), type);
+	}
+	/** тики жидкостей: "fsched" (поставлен, номер внутри тика) и "ftick" (выполнен), имя — жидкость (water, flowing_lava…) */
+	public static void note(String what, BlockPos p, net.minecraft.world.level.material.Fluid f, int type) {
+		if (log != null) note(what, p, BuiltInRegistries.FLUID.getKey(f).getPath(), type);
+	}
+	static void note(String what, BlockPos p, String name, int type) {
+		JsonArray e = new JsonArray(); e.add(what); e.add(p.getX()); e.add(p.getY()); e.add(p.getZ()); e.add(name); if (type >= 0) e.add(type); log.add(e);
 	}
 
 	static void dump(MinecraftServer server, Path in, Path out) throws Exception {

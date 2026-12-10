@@ -18,6 +18,9 @@ public abstract class ServerLevelMixin {
 	@Inject(method = "tickBlock", at = @At("HEAD"))
 	private void mfTick(BlockPos pos, Block type, CallbackInfo ci) { ScenesDump.note("tick", pos, type, -1); }
 
+	@Inject(method = "tickFluid", at = @At("HEAD"))
+	private void mfFluid(BlockPos pos, net.minecraft.world.level.material.Fluid type, CallbackInfo ci) { ScenesDump.note("ftick", pos, type, -1); }
+
 	@Inject(method = "blockEvent", at = @At("HEAD"))
 	private void mfQueue(BlockPos pos, Block block, int b0, int b1, CallbackInfo ci) { ScenesDump.note("queue", pos, block, b0); }
 

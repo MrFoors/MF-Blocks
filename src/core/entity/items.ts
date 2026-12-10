@@ -121,7 +121,7 @@ export class ItemEntities {
       const ax = n[0] ? 0 : n[1] ? 1 : 2, pos = n[ax] > 0, dist = pos ? 1 - d[ax] : d[ax]; if (dist < best) { best = dist; dir = n; }
     }
     let r = f32(this.env.random()); // случайная (своя у сущности, как в игре); в сверке со сценой — из записи
-    if (this.rands) { const i = this.rands.findIndex(q => q[0] === e.id); if (i >= 0) r = this.rands.splice(i, 1)[0][1]; }
+    if (this.rands) { const i = this.rands.findIndex(q => q[0] === e.id); if (i >= 0) r = f32(this.rands.splice(i, 1)[0][1]); } // в записи — десятичная запись float
     const speed = f32(f32(r * f32(.2)) + f32(.1)), step = dir[0] + dir[1] + dir[2];
     const mx = e.vx * .75, my = e.vy * .75, mz = e.vz * .75;
     if (dir[0]) { e.vx = step * speed; e.vy = my; e.vz = mz; } else if (dir[1]) { e.vx = mx; e.vy = step * speed; e.vz = mz; } else { e.vx = mx; e.vy = my; e.vz = step * speed; }

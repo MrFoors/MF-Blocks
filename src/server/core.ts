@@ -81,6 +81,7 @@ export class Core {
       spawnItem: (x, y, z, d, it) => { this.items.dispense(x, y, z, d as [number, number, number], it); this.wake(); },
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
       bonemeal: (x, y, z) => { const m = this.grow.bonemeal(x, y, z); if (!m) return false; for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; } });
+    this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
@@ -460,7 +461,7 @@ export class Core {
   private fluidsAfter() {
     this.fluids.fireOn = this.rules.fire;
     if (!this.rules.flow && !this.rules.fire) this.fluids.clear(); else this.fluids.step();
-    const fc = this.fluids.take(); if (fc.length) { this.grow.touch(fc); if (this.rules.gravity) this.fallTouch(fc); this.looseAfterFluids(fc); if (this.rules.redstone) { this.red.touch(fc); this.red.take(); } } // смыло провод — сигнал пропал
+    const fc = this.fluids.take(); if (fc.length) { this.grow.touch(fc); if (this.rules.gravity) this.fallTouch(fc); this.looseAfterFluids(fc); if (this.rules.redstone) { const lq = this.red.onLiquid; this.red.onLiquid = undefined; this.red.touch(fc); this.red.take(); this.red.onLiquid = lq; } } // жидкость соседей уже узнала сама (fluids.update); смыло провод — сигнал пропал
   }
   /** SnowyDirtBlock: трава, подзол, мицелий под снегом — «заснеженные» (снег, блок снега, рыхлый снег сверху) */
   private snowy(keys: Iterable<string>) {

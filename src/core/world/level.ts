@@ -120,6 +120,8 @@ export class Level {
   // старые части ядра (свои очереди редстоуна, воды, роста) — зовутся там, где в игре их тики, пока не переехали на тики Level (Э4–Э5)
   onBlockTicks: (() => void) | null = null;
   onFluidTicks: (() => void) | null = null;
+  /** журнал тиков жидкостей для сверки со сценой (MF_TRACE) */
+  ftrace?: (e: (string | number)[]) => void;
   onChunks: (() => void) | null = null;
   /** тик блока или жидкости без реакции в таблице — старым частям ядра (вода, огонь), пока не переехали в BEHAVIOUR */
   onBlockTick: ((x: number, y: number, z: number, type: string) => void) | null = null;
@@ -267,6 +269,7 @@ export class Level {
     return this.blockTicks.schedule({ type: block, x, y, z, t: this.time + delay, p: priority, o: this.sub++ });
   }
   scheduleFluidTick(x: number, y: number, z: number, fluid: string, delay: number, priority = 0) {
+    this.ftrace?.(['fsched', x, y, z, fluid]);
     return this.fluidTicks.schedule({ type: fluid, x, y, z, t: this.time + delay, p: priority, o: this.sub++ });
   }
   hasScheduledTick(x: number, y: number, z: number, block: string) { return this.blockTicks.has(x, y, z, block); }
@@ -303,6 +306,7 @@ export class Level {
     if (t) t(this, x, y, z, s); else this.onBlockTick?.(x, y, z, type);
   }
   tickFluid(x: number, y: number, z: number, type: string) {
+    this.ftrace?.(['ftick', x, y, z, type]);
     const s = this.w.idAt(x, y, z); if (this.fluidType(s) !== type) return; const t = FLUID_BEHAVIOUR.get(type)?.tick;
     if (t) t(this, x, y, z, s); else this.onFluidTick?.(x, y, z, type);
   }

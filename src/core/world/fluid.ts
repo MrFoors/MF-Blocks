@@ -183,7 +183,7 @@ export class Fluids {
     }
   }
   // LiquidBlock.onPlace / neighborChanged: лава может застыть, иначе — тик через задержку жидкости
-  private liquidChanged(x: number, y: number, z: number) { const f = fluidOf(this.get(x, y, z))!; if (f.t === 'lava' && this.react(x, y, z, f)) return; this.schedule(K(x, y, z), DELAY[f.t]); }
+  liquidChanged(x: number, y: number, z: number) { const f = fluidOf(this.get(x, y, z))!; if (f.t === 'lava' && this.react(x, y, z, f)) return; this.schedule(K(x, y, z), DELAY[f.t]); }
   // SpongeBlock.tryAbsorbWater: обход в ширину от губки (вниз, вверх, север, юг, запад, восток) на 6 шагов, всего до 65 клеток с самой губкой:
   // вода — убрать, залитый блок — осушить, ламинария, водоросли, пузыри — убрать. Что-то впитала — мокрая губка
   private spongesNear(x: number, y: number, z: number, s: string | undefined) { // без течения — только губки (поставили или рядом что-то поменялось)
