@@ -2,11 +2,12 @@
 // (в воде 0.005). На рельсах — moveAlongTrack: скорость вдоль рельса (не больше 2), склон тянет вниз 1/128, рельс с питанием разгоняет
 // на 0.06 (стоит — толчок 0.02 от целого блока сзади), без питания тормозит (× 0.5, медленнее 0.03 — стоп); сдвиг не больше 0.4 за тик
 // (в воде 0.2), сопротивление × 0.96. Без рельсов — comeOffTrack (на земле × 0.5, в воздухе × 0.95). Кактус бьёт: урон × 10 копится,
-// убывает на 1 за тик, больше 40 — вагонетка ломается и роняет себя предметом.
+// убывает на 1 за тик, больше 40 — вагонетка ломается и роняет себя предметом. Лава (в ней или в котле с лавой) — урон 4.
 // ponytail: нет толкания вагонеток друг о друга и посадки сущностей (pushAndPickupEntities), поворота (yRot) и активирующих рельсов —
 // добавить со сценой, где они видны.
 import type { Item } from './items.ts';
-import { eachInside, f32, fluidPush, move, nm, secTouch, type Ent, type Get } from './base.ts';
+import { eachInside, f32, fluidHeight, fluidPush, move, nm, secTouch, sweptHits, type Ent, type Get } from './base.ts';
+import { fluidOf } from '../world/fluid.ts';
 
 export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean };
 
@@ -71,7 +72,9 @@ export class Minecarts {
     if (e.removed) return;
     this.effects(e);
     if (e.removed) return;
-    e.wet = fluidPush(e, this.env.get).water > 0; // updateFluidInteraction
+    const fl = fluidPush(e, this.env.get); e.wet = fl.water > 0; // updateFluidInteraction
+    if (fl.lava > 0) this.hurt(e, 4); // isInLava → lavaHurt (поджог вагонетке не страшен — у неё нет огня)
+    if (e.removed) return;
     this.changed.add(e);
   }
   /** getCurrentBlockPosOrRailBelow */
@@ -84,10 +87,15 @@ export class Minecarts {
   private move(e: Cart, m: number[]) { e.path = []; move(e, this.env.get, this.env.minY, .04, m); if (!e.removed) this.effects(e); }
   /** applyEffectsFromBlocks(position, position): кактус бьёт */
   private effects(e: Cart) {
+    let lava = false;
     eachInside(e, [[e.x, e.y, e.z, e.x, e.y, e.z]], (x, y, z) => {
-      const n = nm(this.env.get(x, y, z)); if (n !== 'cactus') return false;
-      this.hurt(e, 1); return true;
+      const n = nm(this.env.get(x, y, z));
+      if (n === 'cactus') this.hurt(e, 1); else if (n === 'lava_cauldron') lava = true; // LavaCauldronBlock.entityInside: поджог, после — lavaHurt
+      else { const f = fluidOf(this.env.get(x, y, z) ?? undefined); if (!f) return false; // жидкость: если коробка её задела (collidedWithFluid) — LavaFluid.entityInside
+        if (f.t === 'lava' && sweptHits(e, [e.x, e.y, e.z], [e.x, e.y, e.z], [x, y, z, x + 1, y + fluidHeight(this.env.get, x, y, z, f), z + 1])) lava = true; }
+      return true;
     });
+    if (lava) this.hurt(e, 4);
     e.path = [];
   }
   /** VehicleEntity.hurtServer: урон × 10 копится; больше 40 — destroy (роняет себя) */
