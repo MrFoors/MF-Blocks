@@ -67,6 +67,8 @@ export type HopperEnv = {
   time: () => number,
   random: () => number,
   /** случайное LootContext в точке (компостер): лента из записи игры */
+  /** клетка занята движущимся блоком поршня (moving_piston: формы столкновения у самого блока нет) */
+  moving?: (x: number, y: number, z: number) => boolean,
   lootRnd?: (x: number, y: number, z: number) => { int(n: number): number },
   /** сломать блок с добычей (Level.destroyBlock) */
   destroy?: (x: number, y: number, z: number) => void,
@@ -191,7 +193,7 @@ export class Hoppers {
   private suck(self: Cont) {
     const me = self.parts[0], from = this.containerAt(me.x, me.y + 1, me.z);
     if (!from) { // предметы на земле: над воронкой не целый блок (или из тех, что не мешают) — всё в коробке до 2 блоков над ней
-      const up = this.env.get(me.x, me.y + 1, me.z), blocked = !!up && ((info(up)?.flags ?? 0) & FLAG.collisionFull) !== 0 && !OPEN.has(base(parse(up).name));
+      const up = this.env.get(me.x, me.y + 1, me.z), blocked = !!up && !this.env.moving?.(me.x, me.y + 1, me.z) && ((info(up)?.flags ?? 0) & FLAG.collisionFull) !== 0 && !OPEN.has(base(parse(up).name));
       if (blocked) return false;
       for (const e of this.env.itemsIn([me.x, me.y + 11 / 16, me.z, me.x + 1, me.y + 2, me.z + 1])) if (this.takeGround(self, e)) return true;
       return false;
