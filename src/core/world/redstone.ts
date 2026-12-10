@@ -359,6 +359,7 @@ export class Redstone {
   setBlockAndUpdate(x: number, y: number, z: number, s: string | null) { const was = this.get(x, y, z) ?? null; if (was === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); if (s) this.forOutput(x, y, z, s); this.shape(k); }
   /** тик раздатчика и выбрасывателя (DispenserBlock.tick → dispenseFrom) — предметы у Core (hoppers.ts) */
   onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
+  onLiquid?: (x: number, y: number, z: number) => void;
   private setUpd(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); this.forOutput(x, y, z, s); this.shape(k); }
   /** Level.updateNeighbourForOutputSignal: у блока со «счётом» сменилось состояние (флаг 1) — компараторы рядом по горизонтали и за проводящим блоком */
   private forOutput(x: number, y: number, z: number, st: string | null | undefined) {
@@ -431,7 +432,7 @@ export class Redstone {
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
     if (!s) return false; let v = this.reactC.get(s);
-    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail|tnt)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n) || SHELF.test(n); this.reactC.set(s, v); }
+    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail|tnt|water|lava)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n) || SHELF.test(n); this.reactC.set(s, v); }
     return v;
   }
   private thisTick = new Set<string>();
@@ -439,6 +440,7 @@ export class Redstone {
     if (!this.sched.has(k)) this.sched.set(k, { t: this.time + delay, pr, seq: this.seq++ }); }
   private neighborChanged(k: string) {
     const [x, y, z] = P(k), s = this.get(x, y, z), i = this.of(s); if (!i) return; const n = i.n, p = i.p;
+    if (n === 'water' || n === 'lava') { this.onLiquid?.(x, y, z); return; } // LiquidBlock.neighborChanged — сразу, по порядку оповещений
     if (n === 'redstone_wire') { const t = this.wireTarget(x, y, z); if (t !== (+p.power || 0) && this.get(x, y, z) === s) this.setState(x, y, z, i, { power: String(t) }); return; }
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') { if ((p.lit === 'true') === this.torchIn(x, y, z, i) && !this.thisTick.has(k)) this.schedule(k, 2); return; }
     if (n === 'crafter') { // CrafterBlock.neighborChanged: сигнал рядом (без квази-связи) — «сработал», тик через 4; погас — и «крафтит» гаснет (флаг 2)
