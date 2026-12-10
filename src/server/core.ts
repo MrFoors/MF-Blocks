@@ -192,6 +192,7 @@ export class Core {
     if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
     const it = this.items; if (it.changed.size || it.gone.length) { this.send({ t: 'items', set: [...it.changed].map(e => [e.id, e.x, e.y, e.z, e.item.id, e.item.count] as [number, number, number, number, string, number]), gone: it.gone }); it.changed.clear(); it.gone = []; } // предметы на земле — показать
     const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
+    const ca = this.carts; if (ca.changed.size || ca.gone.length) { this.send({ t: 'carts', set: [...ca.changed].map(e => [e.id, e.x, e.y, e.z, Math.abs(e.x - e.xo) >= Math.abs(e.z - e.zo) ? 1 : 0] as [number, number, number, number, number]), gone: ca.gone }); ca.changed.clear(); ca.gone = []; } // вагонетки — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать
     if (hist) this.send({ t: 'hist', undo: this.hist.length, redo: this.fut.length });
     const busy = this.fluids.busy || this.red.busy; if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }

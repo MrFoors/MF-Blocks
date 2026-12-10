@@ -1,5 +1,5 @@
 {
- "_": "Вагонетка (Э7): раздатчик ставит её на рельс с питанием (толчок от раздатчика сзади), разгон, обычные рельсы, подъём и спуск, поворот, рельс без питания тормозит, конец пути — сход на землю; вторая — раздатчик над воздухом, рельс ниже",
+ "_": "Вагонетка (Э7): раздатчик ставит её на рельс с питанием (толчок от раздатчика сзади), разгон, обычные рельсы, подъём и спуск, поворот, рельс без питания тормозит, конец пути — сход на землю; вторая — раздатчик над воздухом, рельс ниже; третья — съезжает с конца рельса на землю и падает в яму",
  "ticks": 200,
  "area": [
   -1,
@@ -194,6 +194,73 @@
    101,
    10,
    "minecraft:rail[shape=east_west,waterlogged=false]"
+  ],
+  [
+   1,
+   100,
+   6,
+   "minecraft:redstone_block"
+  ],
+  [
+   2,
+   100,
+   6,
+   "minecraft:redstone_block"
+  ],
+  [
+   0,
+   101,
+   6,
+   "minecraft:dispenser[facing=east,triggered=false]",
+   "{Items:[{Slot:0b,id:\"minecraft:minecart\",count:1}]}"
+  ],
+  [
+   0,
+   102,
+   6,
+   "minecraft:polished_blackstone_button[powered=false,facing=east,face=floor]"
+  ],
+  [
+   1,
+   101,
+   6,
+   "minecraft:powered_rail[powered=true,shape=east_west,waterlogged=false]"
+  ],
+  [
+   2,
+   101,
+   6,
+   "minecraft:powered_rail[powered=true,shape=east_west,waterlogged=false]"
+  ],
+  [
+   3,
+   101,
+   6,
+   "minecraft:rail[shape=east_west,waterlogged=false]"
+  ],
+  [
+   5,
+   100,
+   6,
+   "minecraft:air"
+  ],
+  [
+   6,
+   100,
+   6,
+   "minecraft:air"
+  ],
+  [
+   5,
+   98,
+   6,
+   "minecraft:stone"
+  ],
+  [
+   6,
+   98,
+   6,
+   "minecraft:stone"
   ]
  ],
  "actions": [
@@ -210,6 +277,13 @@
    0,
    103,
    10
+  ],
+  [
+   12,
+   "use",
+   0,
+   102,
+   6
   ]
  ]
 }
