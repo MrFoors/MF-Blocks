@@ -194,6 +194,22 @@ export const MOSS_REPLACEABLE: string[] = ${JSON.stringify(d.mossReplaceable ?? 
 `;
 }
 
+/** gen/loot.ts: таблицы добычи блоков (items.json → loot, MF-GameDump ItemsDump.loot); «1» — блок роняет сам себя, если пережил взрыв */
+export function renderLoot(root: string) {
+  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { loot?: Record<string, any> };
+  const clean = (v: any): any => typeof v === 'string' ? v.replace(/^minecraft:/, '') : Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'random_sequence').map(([k, x]) => [k, clean(x)])) : v;
+  const canon = (v: any): string => Array.isArray(v) ? `[${v.map(canon)}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => k + ':' + canon(v[k]))}}` : JSON.stringify(v);
+  const out: Record<string, any> = {};
+  for (const [b, t] of Object.entries(d.loot ?? {})) {
+    const c = clean(t); delete c.type; const self = JSON.stringify({ pools: [{ condition: { type: 'survives_explosion' }, entries: [{ type: 'item', name: b }], rolls: 1 }] });
+    out[b] = canon(c) === canon(JSON.parse(self)) ? 1 : c;
+  }
+  return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump, ItemsDump.loot) — не править руками.
+// Таблицы добычи блоков: блок → таблица как в игре (без minecraft:); 1 — роняет сам себя, если пережил взрыв. Нет — ничего не роняет
+export const LOOT: Record<string, any> = ${JSON.stringify(out)};
+`;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const root = new URL('..', import.meta.url).pathname, g = load(root);
   mkdirSync(`${root}src/core/world/gen`, { recursive: true });
@@ -202,5 +218,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(`${root}src/core/world/gen/states.ts`, renderStates(g));
   writeFileSync(`${root}src/core/world/gen/connect.ts`, renderConnect(g));
   writeFileSync(`${root}src/core/world/gen/items.ts`, renderItems(root));
+  writeFileSync(`${root}src/core/world/gen/loot.ts`, renderLoot(root));
   console.log('inert.ts:', Object.keys(inert(g)).length, 'блоков');
 }

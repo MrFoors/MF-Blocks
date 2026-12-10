@@ -160,6 +160,8 @@ export class Redstone {
     this.shape(k);
   }
   /** setBlock без обновления соседей (флаг 2): только вид и наблюдатели */
+  /** поршень сломал блок (Core: добыча, Block.dropResources) */
+  onBreak?: (x: number, y: number, z: number, s: string) => void;
   /** Level.setBlock флагом 2 (крафтер «крафтит»): соседи не узнают, формы — да */
   /** запланировать тик блока (компостер) */
   scheduleAt(x: number, y: number, z: number, delay: number) { this.schedule(K(x, y, z), delay); }
@@ -669,7 +671,7 @@ export class Redstone {
     const del = new Map<string, string>(); const states = r.push.map(c => this.get(c[0], c[1], c[2])!);
     r.push.forEach((c, i) => del.set(keyOf(c), states[i]));
     const gone = r.destroy.map(c => this.get(c[0], c[1], c[2]));
-    for (let i = r.destroy.length - 1; i >= 0; i--) { const c = r.destroy[i]; this.put(c[0], c[1], c[2], null); this.changed.add(keyOf(c)); } // ломается (флаг 18 — без обновлений)
+    for (let i = r.destroy.length - 1; i >= 0; i--) { const c = r.destroy[i]; this.onBreak?.(c[0], c[1], c[2], gone[i]!); this.put(c[0], c[1], c[2], null); this.changed.add(keyOf(c)); } // роняет добычу и ломается (флаг 18 — без обновлений)
     // сдвигаемые блоки — moving_piston обычного типа, рука — по поршню (PistonBaseBlock.moveBlocks)
     const view = str('moving_piston', { facing: f, type: stickyHead ? 'sticky' : 'normal' }), viewMoved = str('moving_piston', { facing: f, type: 'normal' });
     for (let i = r.push.length - 1; i >= 0; i--) {

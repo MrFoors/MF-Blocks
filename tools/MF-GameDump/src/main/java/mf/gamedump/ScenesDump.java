@@ -51,7 +51,7 @@ public class ScenesDump {
 	public static JsonArray tapes;
 	public static void tape(String what, net.minecraft.core.BlockPos p, TapeRandom t) { JsonArray a = new JsonArray(); a.add(what); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); a.add(t.tape); tapes.add(a); }
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
-	static JsonArray preSpawns;
+	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns != null) spawns.add(ent(e)); }
 	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние */
 	static JsonArray ent(Entity e) {
@@ -167,11 +167,12 @@ public class ScenesDump {
 					preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else throw new IllegalArgumentException("действие " + kind);
 				spawns = preSpawns != null ? preSpawns : new JsonArray(); // команда тоже может породить сущность (setblock рядом с TNT — поджог)
+				tapes = preTapes != null ? preTapes : new JsonArray(); // и добычу (убрали опору — факел роняет себя): лента — в тот же тик
 				server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
-				preSpawns = spawns.isEmpty() ? null : spawns; spawns = null;
+				preSpawns = spawns.isEmpty() ? null : spawns; spawns = null; preTapes = tapes.isEmpty() ? null : tapes; tapes = null;
 			}
 			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
-			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = new JsonArray();
+			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
 			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt)) es.add(ent(e));
