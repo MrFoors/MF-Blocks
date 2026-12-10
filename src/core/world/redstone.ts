@@ -9,6 +9,9 @@ import { parse, str } from './blocks.ts';
 import { faceFull, sturdyTop } from './shapes.ts';
 import { pushReaction, hasEntity } from './push.ts';
 import { SONGS } from './gen/items.ts';
+import { info, FLAG } from './game.ts';
+/** FarmBlock.canSurvive: сверху не твёрдое, или калитка, или движущийся блок */
+const farmOk = (s: string | undefined) => !s || !((info(s)?.flags ?? 0) & FLAG.solid) || /^minecraft:(\w+_fence_gate|moving_piston)\[/.test(s);
 
 type Dir = 'down' | 'up' | 'north' | 'south' | 'west' | 'east';
 const D: Record<Dir, number[]> = { down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] };
@@ -54,6 +57,13 @@ export class Redstone {
   private moving = new Map<string, Moving>();
   /** что в клетке видит логика, пока блок едет (moving_piston, как в мире игры); не едет — undefined. Мир редактора уже показывает блок на месте */
   viewAt(k: string) { return this.moving.get(k)?.view; }
+  /** движущийся блок в клетке (для столкновений сущностей): прогресс — каким его видят сущности в этом тике */
+  get anyMoving() { return this.moving.size > 0; }
+  movingAt(k: string) { const m = this.moving.get(k); return m && { moved: m.moved, dir: m.dir, extending: m.extending, source: m.source, p: m.progressO }; }
+  /** соседу сменили форму: ядро проверяет опору (растение, факел…); сломалось — true */
+  onShapeSupport?: (k: string, s: string) => boolean;
+  /** шаг движущегося блока (moveCollidedEntities): ядро толкает сущности */
+  onPush?: (k: string, moved: string, dir: Dir, extending: boolean, source: boolean, p: number, np: number) => void;
   private events: Ev[] = []; private evKeys = new Set<string>(); private inTicks = false;
   /** данные клетки (блок-сущность: предметы контейнера) — Core.bes */
   data: (x: number, y: number, z: number) => unknown = () => undefined;
@@ -226,9 +236,14 @@ export class Redstone {
     for (const d of HORIZ) { const X = x + D[d][0], Z = z + D[d][2]; if (this.conductor(this.get(X, y, Z))) corner(X, y + 1, Z); else corner(X, y - 1, Z); }
   }
   /** блок в клетке k сменился — наблюдатели, которые смотрят на неё, сработают (ObserverBlock.updateShape) */
+  /** опору соседей проверяем сразу только там, где это сверено с игрой (голова поршня встала или ушла); остальное — после тика (loose) */
+  private support = false;
+  private shapeSupport(k: string) { this.support = true; try { this.shape(k); } finally { this.support = false; } }
   private shape(k: string, only?: Dir) {
     const [x, y, z] = P(k);
     for (const e of only ? [only] : SHAPE_ORDER) { const d = OPP[e] as Dir, ok = K(x + D[e][0], y + D[e][1], z + D[e][2]), os = this.get(x + D[e][0], y + D[e][1], z + D[e][2]), i = this.of(os);
+      if (i?.n === 'farmland' && e === 'down' && !farmOk(this.get(x, y, z))) this.schedule(ok, 1); // FarmBlock.updateShape: сверху не твёрдое (или движущийся блок) — через тик в землю
+      if (os && this.support && this.onShapeSupport?.(ok, os)) continue; // updateShape → не держится: Block.updateOrDestroy — ломается сразу, с добычей
       if (i?.n === 'observer') { if (i.p.facing === d && i.p.powered !== 'true') this.schedule(ok, 2); }
       // повторитель: сосед сбоку сменился — запертость (DiodeBlock.updateShape → setBlock: onPlace — клетка спереди и её соседи)
       // провод (RedStoneWireBlock.updateShape): сверху — все стороны заново; сбоку — только эта сторона, если связь та же и он не крест,
@@ -511,6 +526,7 @@ export class Redstone {
     else if (n === 'tripwire_hook') this.hookCalc(k, this.get(x, y, z)!, false, true, -1, null);
     else if (n === 'tripwire') { if (p.powered === 'true') { const at = p.attached === 'true', b = at ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1]; this.tripPress(x, y, z, i, (this.entityCount?.(b, false) ?? 0) > 0); } } // TripWireBlock.tick
     else if (PLATE.test(n)) { const sg = plateSignal(p); if (sg > 0) this.plateCheck(x, y, z, i, sg); } // BasePressurePlateBlock.tick
+    else if (n === 'farmland') { if (!farmOk(this.get(x, y + 1, z))) this.setBlockAndUpdate(x, y, z, 'minecraft:dirt'); } // FarmBlock.tick → turnToDirt (ponytail: без подброса сущностей сверху — добавить со сценой)
     else if (n === 'composter') { if (p.level === '7') this.setBlockAndUpdate(x, y, z, str(n, { ...p, level: '8' })); } // ComposterBlock.tick: 7 → 8 (костная мука)
     else if (/_button$/.test(n)) { if (p.powered === 'true') this.setState(x, y, z, i, { powered: 'false' }); }
     else if (n === 'observer') { // мигнул на 2 тика; обновляет только блок сзади и его соседей
@@ -583,7 +599,7 @@ export class Redstone {
     for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (i?.n === e.n) this.trigger(e.k, i, e.type); this.drain(); }
     // движущиеся блоки (PistonMovingBlockEntity.tick): +0,5 за тик; доехал — на следующем тике встаёт на место
     for (const [k, m] of [...this.moving]) { if (this.moving.get(k) !== m) continue; m.last = this.time; m.progressO = m.progress;
-      if (m.progressO >= 1) { this.land(k, m, false); this.drain(); } else m.progress = Math.min(1, m.progress + .5); }
+      if (m.progressO >= 1) { this.land(k, m, false); this.drain(); } else { this.onPush?.(k, m.moved, m.dir, m.extending, m.source, m.progress, m.progress + .5); m.progress = Math.min(1, m.progress + .5); } }
   }
 
   // ─── ПОРШНИ (PistonBaseBlock, PistonStructureResolver, PistonHeadBlock, PistonMovingBlockEntity) ──────────────
@@ -682,7 +698,7 @@ export class Redstone {
     if (extending) {
       const head = str('piston_head', { facing: f, short: 'false', type: stickyHead ? 'sticky' : 'normal' }), [x, y, z] = P(arm);
       del.delete(arm); const oa = this.get(x, y, z); this.put(x, y, z, head); this.changed.add(arm); this.removedByPiston(arm, oa);
-      this.moving.set(arm, { view, moved: head, dir: f, extending: true, source: true, progress: 0, progressO: 0, last: -1 }); this.shape(arm);
+      this.moving.set(arm, { view, moved: head, dir: f, extending: true, source: true, progress: 0, progressO: 0, last: -1 }); this.shapeSupport(arm); // setBlock(324): формы соседей — с опорой
     }
     for (const k of del.keys()) { const [x, y, z] = P(k), ok = this.get(x, y, z); this.put(x, y, z, null); this.changed.add(k); this.removedByPiston(k, ok); }
     for (const k of del.keys()) this.shape(k);
@@ -733,7 +749,7 @@ export class Redstone {
     this.put(x, y, z, base); this.changed.add(k);
     this.moving.set(k, { view: str('moving_piston', { facing: f, type: sticky ? 'sticky' : 'normal' }), moved: base, dir: f, extending: false, source: true, progress: 0, progressO: 0, last: -1 });
     this.updateAt(k); this.shape(k);
-    const removeArm = () => { const [ax, ay, az] = P(arm); this.put(ax, ay, az, null); this.changed.add(arm); this.shape(arm); this.updateAt(arm); };
+    const removeArm = () => { const [ax, ay, az] = P(arm); this.put(ax, ay, az, null); this.changed.add(arm); this.shapeSupport(arm); this.updateAt(arm); }; // removeBlock: формы соседей — с опорой
     if (sticky) {
       const two = K(x + 2 * D[f][0], y + 2 * D[f][1], z + 2 * D[f][2]), tm = this.moving.get(two); let piece = false;
       if (tm && tm.dir === f && tm.extending) { this.finalTick(two); piece = true; }

@@ -64,7 +64,7 @@
  "lab-9-redstone-torch": 0,
  "lava-spread": 0,
  "lectern": 0,
- "loot-piston": 56,
+ "loot-piston": 0,
  "loot-support": 0,
  "loot-tnt": 0,
  "loot-water": 0,
@@ -108,5 +108,6 @@
  "water-lava": 0,
  "water-maze": 0,
  "water-spread": 0,
- "wire-shapes": 0
+ "wire-shapes": 0,
+ "piston-push-items": 0
 }

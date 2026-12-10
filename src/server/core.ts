@@ -13,7 +13,8 @@ import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
 import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
-import { box, entityOrder, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
+import { MOVING, box, entityOrder, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
+import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
 import { Redstone, wireState } from '../core/world/redstone.ts';
 import { Growth, ticks as growTicks } from '../core/world/grow.ts';
@@ -116,7 +117,19 @@ export class Core {
     this.level.onDrop = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
     this.level.onEntities = () => { if (!this.sim.length) return; this.tickEnts(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
-    this.level.onBlockEntities = () => { if (!this.hop.busy && !this.sim.some(e => e.kind === 'item')) return; this.hop.tick(); this.red.take(); }; // воронки — после сущностей (ServerLevel.tickBlockEntities); есть предметы на земле — воронки берут их и без дела
+    // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
+    const pushes: Mover[] = [], nps: number[] = [];
+    this.red.onPush = (k, moved, dir, extending, source, p, np) => { if (!this.sim.length) return; const [x, y, z] = P3(k); pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
+    this.red.onShapeSupport = (k, s) => { if (!needsSupport(s)) return false; const [x, y, z] = P3(k), get = (q: string) => this.red.viewAt(q) ?? w.get(q);
+      const ns = settleSupport(s, (dx, dy, dz) => get(K(x + dx, y + dy, z + dz)), y, w.maxY() + 1); if (ns === s) return false;
+      if (!ns) this.dropLoot(x, y, z, s, get); this.put(k, ns); return !ns; };
+    MOVING.at = (x, y, z) => { if (!this.red.anyMoving) return null; const m = this.red.movingAt(K(x, y, z)); return m ? moverBoxes({ x, y, z, ...m }, MOVING.noclip as Dir | null) : null; };
+    this.level.onBlockEntities = () => {
+      if (this.hop.busy || this.sim.some(e => e.kind === 'item')) { this.hop.tick(); this.red.take(); }
+      const get = (x: number, y: number, z: number) => w.at(x, y, z);
+      for (let i = 0; i < pushes.length; i++) pushEntities(pushes[i], nps[i], entityOrder(this.sim), get, 0, this.level.time);
+      pushes.length = nps.length = 0;
+    }; // воронки — после сущностей (ServerLevel.tickBlockEntities); есть предметы на земле — воронки берут их и без дела
     this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
       areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY() });
   }
