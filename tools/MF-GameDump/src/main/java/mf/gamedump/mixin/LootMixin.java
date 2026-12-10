@@ -23,7 +23,7 @@ public abstract class LootMixin {
 	@ModifyVariable(method = "create", at = @At("STORE"), ordinal = 0)
 	private RandomSource mfRandom(RandomSource random) {
 		if (ScenesDump.tapes == null) return random;
-		Vec3 o = params.contextMap().getOptional(LootContextParams.ORIGIN);
+		Vec3 o = params.contextMap().get(LootContextParams.ORIGIN);
 		if (o == null) return random;
 		TapeRandom t = new TapeRandom(random); ScenesDump.tape("loot", BlockPos.containing(o), t);
 		return t;
