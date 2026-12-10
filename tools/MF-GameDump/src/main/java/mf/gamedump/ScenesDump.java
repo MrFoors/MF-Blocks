@@ -33,7 +33,7 @@ import java.util.stream.Stream;
 // Сцена: ticks — сколько тиков; area — записываемая коробка [x0,y0,z0,x1,y1,z1]; setup — мир до начала, как есть, без обновлений
 // ([x,y,z,состояние] или [x0,y0,z0,x1,y1,z1,состояние]); actions — [тик, "setblock", x,y,z, состояние] или
 // [тик, "fill", x0,y0,z0,x1,y1,z1, состояние] — как команды /setblock и /fill перед тиком мира номер «тик»; [тик, "use", x,y,z] — нажать
-// (рычаг, кнопка — как правая кнопка игрока); randomTickSpeed — 0 по умолчанию.
+// (рычаг, кнопка — как правая кнопка игрока); randomTickSpeed — 0 по умолчанию; drops — выпадение предметов из блоков (по умолчанию нет).
 // Запись: start — непустые клетки после setup (тик 0); ticks[i] — что поменялось за тик i+1 ([x,y,z,состояние], "" — воздух);
 // log[i] — что игра сделала за тик i+1 по порядку: ["tick" (тик блока) | "sched" (поставлен тик, номер внутри тика) | "queue" (событие
 // блока поставлено) | "event" (выполнено), x,y,z, блок, тип события или номер].
@@ -132,6 +132,7 @@ public class ScenesDump {
 		level.getBlockTicks().clearArea(wide); level.getFluidTicks().clearArea(wide);
 		for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> !(e instanceof Player))) e.discard();
 		level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, sc.has("randomTickSpeed") ? sc.get("randomTickSpeed").getAsInt() : 0, server);
+		level.getGameRules().set(GameRules.BLOCK_DROPS, sc.has("drops") && sc.get("drops").getAsBoolean(), server); // "drops": true — блоки выпадают предметами (фермы); по умолчанию нет
 		// мир до начала — как есть
 		if (sc.has("setup")) for (JsonElement el : sc.getAsJsonArray("setup")) {
 			JsonArray t = el.getAsJsonArray();

@@ -108,6 +108,7 @@ public final class ItemsDump {
 		for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.MOSS_REPLACEABLE)) mossRep.add(BuiltInRegistries.BLOCK.getKey(b).getPath());
 		root.add("mossReplaceable", mossRep);
 		root.add("fireProof", fireProof); root.add("blastProof", blastProof); root.add("fluidBlocking", fluidBlocking);
+		root.add("loot", loot(server));
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root));
@@ -165,5 +166,17 @@ public final class ItemsDump {
 				var rec = rm.getRecipeFor(RecipeType.BREWING, input, level, (ResourceKey<Recipe<?>>) null); if (rec.isEmpty()) continue;
 				JsonArray a = new JsonArray(); a.add(key.apply(st)); a.add(BuiltInRegistries.ITEM.getKey(r).getPath()); a.add(key.apply(rec.get().value().assemble(input))); list.add(a); } }
 		out.add("inputs", inputs); out.add("reagents", reagents); out.add("fuel", fuel); out.add("list", list); return out;
+	}
+
+	/** Таблицы добычи блоков (Э7): { блок: таблица как в игре (LootTable.DIRECT_CODEC) } — без таблицы блок ничего не роняет. */
+	static JsonObject loot(MinecraftServer server) {
+		JsonObject o = new JsonObject();
+		var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+		for (Block b : BuiltInRegistries.BLOCK) b.getLootTable().ifPresent(k -> {
+			var t = server.reloadableRegistries().getLootTable(k);
+			if (t == net.minecraft.world.level.storage.loot.LootTable.EMPTY) return;
+			net.minecraft.world.level.storage.loot.LootTable.DIRECT_CODEC.encodeStart(ops, t).result().ifPresent(j -> o.add(BuiltInRegistries.BLOCK.getKey(b).getPath(), j));
+		});
+		return o;
 	}
 }
