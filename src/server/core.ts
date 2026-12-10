@@ -11,7 +11,7 @@ import { needsFloor, needsSupport, settle as settleSupport } from '../core/world
 import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
-import { ItemEntities, type ItemEnt } from '../core/entity/items.ts';
+import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { box, entityOrder, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -102,6 +102,7 @@ export class Core {
     this.red.entityCount = (b, living) => living ? 0 : this.entitiesIn(b).filter(e => e.kind !== 'falling').length; // живых (мобов, игрока) в ядре пока нет
     this.tnt = new TntEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       destroy: (x, y, z) => { const k = K(x, y, z); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); },
+      drops: (x, y, z, s, r) => this.loot(x, y, z, s, undefined, r), pop: (x, y, z, it) => this.pop(x, y, z, it),
       hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); },
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
@@ -365,13 +366,21 @@ export class Core {
   /** Block.dropResources: таблица добычи блока → предметы на земле (popResource: центр ± 0.25, задержка подбора 10).
    *  Случайное добычи — лентой из записи игры (сверка со сценой), иначе своё */
   private dropLoot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k)) {
-    if (!this.rules.drops) return;
+    for (const it of this.loot(x, y, z, s, get)) this.pop(x, y, z, it);
+  }
+  /** Block.popResource: центр ± 0.25 (по высоте — минус полпредмета), задержка подбора 10 */
+  private pop(x: number, y: number, z: number, it: Item) {
+    const R = this.env.random || Math.random;
+    this.items.spawn(x + .5 + R() * .5 - .25, y + .5 + R() * .5 - .25 - .125, z + .5 + R() * .5 - .25, it, undefined, 10); this.wake();
+  }
+  /** таблица добычи блока (взрыв силы explosion — с потерями) */
+  private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number): Item[] {
+    if (!this.rules.drops) return [];
     const R = this.env.random || Math.random, tapes = this.grow.tapes;
     const ti = tapes ? tapes.findIndex(t => t[0] === 'loot' && t[1] === x && t[2] === y && t[3] === z) : -1, tape: [string, number][] | null = ti >= 0 ? [...tapes!.splice(ti, 1)[0][4]] : null;
     const rnd = { int: (n: number) => tape?.length ? tape.shift()![1] : Math.floor(R() * n), float: () => tape?.length ? tape.shift()![1] : Math.fround(R()) };
-    const { name, props } = B.parse(s), items = blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
-    for (const it of items) this.items.spawn(x + .5 + R() * .5 - .25, y + .5 + R() * .5 - .25 - .125, z + .5 + R() * .5 - .25, it, undefined, 10);
-    if (items.length) this.wake();
+    const { name, props } = B.parse(s);
+    return blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
   }
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
   private tickEnts() {
