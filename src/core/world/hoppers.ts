@@ -66,6 +66,10 @@ export type HopperEnv = {
   changed: (x: number, y: number, z: number) => void,
   time: () => number,
   random: () => number,
+  /** случайное LootContext в точке (компостер): лента из записи игры */
+  lootRnd?: (x: number, y: number, z: number) => { int(n: number): number },
+  /** сломать блок с добычей (Level.destroyBlock) */
+  destroy?: (x: number, y: number, z: number) => void,
   /** поставить блок с оповещением соседей (Level.setBlock, флаг 3/11): вода из ведра раздатчика, печь зажглась */
   place: (x: number, y: number, z: number, s: string | null) => void,
   /** Level.updateNeighborsAt: соседи узнают (проигрыватель заиграл или замолчал) */
@@ -361,7 +365,7 @@ export class Hoppers {
       if (!front || (fn === 'water' || fn === 'lava') && f!.props.level !== '0') { this.env.place(x, y, z, src); return consume({ id: 'minecraft:bucket', count: 1 }); }
       if (fn === fluid && f!.props.level === '0') return consume({ id: 'minecraft:bucket', count: 1 }); // там уже такой источник — вылилось «в него»
       if (fluid === 'water' && f!.props.waterlogged === 'false') { this.env.place(x, y, z, front.replace('waterlogged=false', 'waterlogged=true')); return consume({ id: 'minecraft:bucket', count: 1 }); }
-      if (!solid(front) && fn !== 'water' && fn !== 'lava') { this.env.place(x, y, z, src); return consume({ id: 'minecraft:bucket', count: 1 }); } // canBeReplaced(жидкость): трава, цветы… — смывает (выпадение — с таблицами добычи)
+      if (!solid(front) && fn !== 'water' && fn !== 'lava') { this.env.destroy?.(x, y, z); this.env.place(x, y, z, src); return consume({ id: 'minecraft:bucket', count: 1 }); } // canBeReplaced(жидкость): трава, цветы… — destroyBlock(pos, true): ломается с добычей, потом жидкость
       return drop();
     }
     if (id === 'bucket') { // BucketPickup: источник жидкости — в воздух; блок с водой — без воды
@@ -437,7 +441,7 @@ export class Hoppers {
   private level(p: Part) { const s = this.env.get(p.x, p.y, p.z); return s ? +(parse(s).props.level || 0) : 0; }
   /** ComposterBlock.addLayer: пустой — всегда +1, иначе с шансом; стал 7 — через 20 тиков костная мука */
   private compostAdd(p: Part, it: Item) {
-    const lv = this.level(p), r = COMPOST[base(it.id)], add = typeof r === 'number' ? r : lv === 0 ? 1 : Math.floor(this.env.random() * 100) < (CHANCE[r] ?? 0) ? 1 : 0;
+    const lv = this.level(p), r = COMPOST[base(it.id)], rnd = this.env.lootRnd?.(p.x, p.y, p.z), add = typeof r === 'number' ? r : lv === 0 || CHANCE[r] >= 100 ? 1 : (rnd ? rnd.int(100) : Math.floor(this.env.random() * 100)) < (CHANCE[r] ?? 0) ? 1 : 0; // ContextIntProviders.compostable: LootContext (лента игры), на 0 — всегда 1, иначе nextInt(100) по весам
     if (add <= 0) return; const nl = Math.min(7, lv + add), s = this.env.get(p.x, p.y, p.z)!; this.env.place(p.x, p.y, p.z, s.replace(/level=\d+/, 'level=' + nl));
     if (nl === 7) this.env.schedule(p.x, p.y, p.z, 20);
   }
