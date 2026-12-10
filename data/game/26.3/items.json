@@ -22927,6 +22927,26 @@
     "#water": 100.0,
     "#lava": 100.0
   },
+  "mossReplaceable": [
+    "stone",
+    "granite",
+    "diorite",
+    "andesite",
+    "grass_block",
+    "dirt",
+    "coarse_dirt",
+    "podzol",
+    "muddy_mangrove_roots",
+    "mycelium",
+    "tuff",
+    "cave_vines",
+    "cave_vines_plant",
+    "moss_block",
+    "rooted_dirt",
+    "mud",
+    "deepslate",
+    "pale_moss_block"
+  ],
   "fireProof": [
     "ancient_debris",
     "netherite_block",

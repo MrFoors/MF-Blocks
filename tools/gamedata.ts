@@ -159,7 +159,7 @@ export const POST_OVERRIDE = set(\`${words(t.postOverride)}\`);
 
 /** gen/items.ts: размер стопки предметов, у кого не 64 (data/game/<версия>/items.json — MF-GameDump, ItemsDump) */
 export function renderItems(root: string) {
-  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, remainder: unknown, bottomTake: unknown, craft: unknown, brew?: unknown, bookshelfBooks?: unknown, songs?: unknown, compost?: unknown, blockPhys?: unknown, suppressesBounce?: unknown, notBlockingHoppers?: unknown, fireProof?: unknown, blastProof?: unknown, fluidBlocking?: unknown, blast?: unknown };
+  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, remainder: unknown, bottomTake: unknown, craft: unknown, brew?: unknown, bookshelfBooks?: unknown, songs?: unknown, compost?: unknown, blockPhys?: unknown, suppressesBounce?: unknown, notBlockingHoppers?: unknown, fireProof?: unknown, blastProof?: unknown, fluidBlocking?: unknown, blast?: unknown, mossReplaceable?: unknown };
   const keys = Object.keys(d.stack).sort();
   return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump) — не править руками.
 // Сколько предметов в стопке (max_stack_size по умолчанию), у кого не 64; всего предметов в игре: ${d.items}
@@ -189,6 +189,8 @@ export const BLAST_PROOF: string[] = ${JSON.stringify(d.blastProof ?? [])};
 export const FLUID_BLOCKING: string[] = ${JSON.stringify(d.fluidBlocking ?? [])};
 // стойкость к взрыву (Block.getExplosionResistance; нет в списке — 0), «#water», «#lava» — жидкости
 export const BLAST: Record<string, number> = ${JSON.stringify(d.blast ?? {})};
+// костная мука на мох: что мох захватывает (тег moss_replaceable)
+export const MOSS_REPLACEABLE: string[] = ${JSON.stringify(d.mossReplaceable ?? [])};
 `;
 }
 

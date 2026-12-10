@@ -15,6 +15,7 @@
 // Предметы на земле (Э7, entity/items.ts): воронка берёт их сверху (коробка до 2 блоков над ней, если над ней не целый блок) и когда
 // предмет касается её; выбрасыватель и раздатчик без контейнера, крафтер без контейнера перед ним — выбрасывают предмет.
 // Вагонетки с сундуком и воронкой — дальше (Э7).
+import { solid } from './fluid.ts';
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 import { BOOKS, BOTTOM_TAKE, BREW, COMPOST, COOK, FUEL, HOPPER_OPEN, REMAINDER, SONGS } from './gen/items.ts';
@@ -360,6 +361,7 @@ export class Hoppers {
       if (!front || (fn === 'water' || fn === 'lava') && f!.props.level !== '0') { this.env.place(x, y, z, src); return consume({ id: 'minecraft:bucket', count: 1 }); }
       if (fn === fluid && f!.props.level === '0') return consume({ id: 'minecraft:bucket', count: 1 }); // там уже такой источник — вылилось «в него»
       if (fluid === 'water' && f!.props.waterlogged === 'false') { this.env.place(x, y, z, front.replace('waterlogged=false', 'waterlogged=true')); return consume({ id: 'minecraft:bucket', count: 1 }); }
+      if (!solid(front) && fn !== 'water' && fn !== 'lava') { this.env.place(x, y, z, src); return consume({ id: 'minecraft:bucket', count: 1 }); } // canBeReplaced(жидкость): трава, цветы… — смывает (выпадение — с таблицами добычи)
       return drop();
     }
     if (id === 'bucket') { // BucketPickup: источник жидкости — в воздух; блок с водой — без воды

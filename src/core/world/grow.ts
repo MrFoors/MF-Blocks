@@ -19,6 +19,8 @@ const SAND = /^(sand|red_sand|suspicious_sand|suspicious_red_sand)$/;
 const SUBSTRATE = /^(dirt|coarse_dirt|rooted_dirt|mud|muddy_mangrove_roots|moss_block|pale_moss_block|grass_block|podzol|mycelium)$/; // substrate_overworld
 const MAINTAINS = /^(wheat|carrots|potatoes|beetroots|torchflower_crop|torchflower|pitcher_crop|pumpkin_stem|melon_stem|attached_pumpkin_stem|attached_melon_stem|moving_piston|[a-z_]+_fence_gate)$/;
 /** вода в клетке (FluidState воды): вода, затопленный блок, водоросли, пузыри */
+import { info, sturdy } from './game.ts';
+import { MOSS_REPLACEABLE } from './gen/items.ts';
 export const wet = (s: string | undefined) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || s.includes('waterlogged=true'));
 
 /** нужен ли блоку случайный тик (isRandomlyTicking) */
@@ -35,6 +37,18 @@ export function ticks(s: string | undefined) {
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
 
+const AIRS = /^minecraft:(air|cave_air|void_air)$/;
+const MOSS_REP = new Set(MOSS_REPLACEABLE);
+/** опора растений: supports_vegetation (трава) и supports_azalea (азалия) — земля, мох, глина… */
+const VEG_ON = /^(grass_block|dirt|coarse_dirt|podzol|rooted_dirt|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots|farmland)$/;
+const AZALEA_ON = /^(grass_block|dirt|coarse_dirt|podzol|rooted_dirt|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots|farmland|clay)$/;
+const sturdyUp = (s: string) => { const i = info(s); return !!i && sturdy(i, 'up'); };
+/** порядок обхода java.util.HashSet<BlockPos>: корзина (hash ^ hash>>>16) & (размер − 1), внутри — по порядку добавления */
+export function javaHashOrder<T extends [number, number, number]>(list: T[]): T[] {
+  let cap = 16; while (list.length > cap * .75) cap *= 2;
+  const idx = (p: T) => { const h = (Math.imul(p[1] + Math.imul(p[2], 31), 31) + p[0]) | 0; return ((h ^ (h >>> 16)) & (cap - 1)) >>> 0; };
+  return list.map((p, i) => [p, idx(p), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
+}
 export class Growth {
   speed = 3; // правило игры randomTickSpeed; 0 — растения не растут
   private list = new Set<string>(); private changed = new Set<string>();
@@ -47,6 +61,14 @@ export class Growth {
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   private set(x: number, y: number, z: number, s: string | null) { const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); if (ticks(s || undefined)) this.list.add(k); }
   private int(n: number) { return Math.floor(this.rnd() * n); }
+  /** сверка со сценой: ленты случайного из записи игры (TapeRandom) — [что, x, y, z, [[вид, число]…]] */
+  tapes: [string, number, number, number, [string, number][]][] | null = null;
+  private tp: [string, number][] | null = null;
+  /** случайное по видам, как RandomSource: nextInt(n), nextFloat — из ленты, если есть */
+  private rI(n: number) { const t = this.tp?.shift(); return t ? t[1] : this.int(n); }
+  private rF() { const t = this.tp?.shift(); return t ? t[1] : Math.fround(this.rnd()); }
+  /** костная мука ставит блоки флагом 2 (пятно мха: без оповещения соседей, только формы) */
+  quiet = false;
   /** один тик игры */
   step() {
     const ch = this.speed / 4096, whole = Math.floor(ch), part = ch - whole;
@@ -164,7 +186,8 @@ export class Growth {
     const g = this.get, pt = this.put, ch = this.changed, over = new Map<string, string | null>();
     this.get = (a, b, c) => { const k = K(a, b, c); return over.has(k) ? over.get(k) || undefined : g(a, b, c); };
     this.put = (a, b, c, s) => { over.set(K(a, b, c), s); }; this.changed = new Set();
-    let ok = false; try { ok = this.meal(x, y, z); } finally { this.get = g; this.put = pt; this.changed = ch; }
+    this.quiet = false; if (this.tapes) { const i = this.tapes.findIndex(t => t[0] === 'bonemeal' && t[1] === x && t[2] === y && t[3] === z); if (i >= 0) this.tp = [...this.tapes.splice(i, 1)[0][4]]; }
+    let ok = false; try { ok = this.meal(x, y, z); } finally { this.get = g; this.put = pt; this.changed = ch; this.tp = null; }
     return ok ? over : null;
   }
   private meal(x: number, y: number, z: number): boolean {
@@ -183,6 +206,7 @@ export class Growth {
       const up = this.get(x, y + 1, z); if (up && (/^minecraft:(water|lava)\b/.test(up) || up.includes('waterlogged=true'))) return false;
       if (this.rnd() < .45) { const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256); if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); } }
       return true; }
+    if (n === 'moss_block') { if (this.get(x, y + 1, z) && !AIRS.test(this.get(x, y + 1, z)!)) return false; this.mossPatch(x, y + 1, z); this.quiet = true; return true; } // BonemealableFeaturePlacerBlock: сверху воздух
     if (n === 'sweet_berry_bush') { if (age >= 3) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
     if (n === 'cocoa') { if (age >= 2) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
     if (n === 'bamboo_sapling') { if (this.get(x, y + 1, z)) return false; this.set(x, y + 1, z, 'minecraft:bamboo[age=0,leaves=small,stage=0]'); this.set(x, y, z, 'minecraft:bamboo[age=0,leaves=none,stage=0]'); return true; }
@@ -206,6 +230,36 @@ export class Growth {
         return true;
       } }
     return false;
+  }
+  /** VegetationPatchFeature (moss_patch_bonemeal): радиус 2…3 по x и z; углы — нет, края — с шансом 75 %; в каждом столбце ищет пол (вниз
+   *  до 5 по воздуху, потом вверх до 5 по блокам), пол с целой верхней гранью из moss_replaceable — в мох; потом на каждом мху (в порядке
+   *  HashSet игры) с шансом 60 % растение: трава 50, ковёр 25, высокая трава 10, азалия 7, цветущая азалия 4 (из 96), если оно там выживет */
+  private mossPatch(ox: number, oy: number, oz: number) {
+    const air = (a: number, b: number, c: number) => { const q = this.get(a, b, c); return !q || AIRS.test(q); };
+    const xR = this.rI(2) + 1 + 1, zR = this.rI(2) + 1 + 1, surface: [number, number, number][] = [];
+    for (let dx = -xR; dx <= xR; dx++) for (let dz = -zR; dz <= zR; dz++) {
+      const ex = dx === -xR || dx === xR, ez = dz === -zR || dz === zR, corner = ex && ez, edge = (ex || ez) && !corner;
+      if (corner || edge && this.rF() > .75) continue;
+      const x = ox + dx, z = oz + dz; let y = oy;
+      for (let o = 0; air(x, y, z) && o < 5; o++) y--;
+      for (let o = 0; !air(x, y, z) && o < 5; o++) y++;
+      const below = this.get(x, y - 1, z);
+      if (!this.get(x, y, z) && below && sturdyUp(below)) { // isEmptyBlock + isFaceSturdy(UP)
+        const bn = parse(below).name;
+        if (bn === 'moss_block') surface.push([x, y - 1, z]);
+        else if (MOSS_REP.has(bn)) { this.set(x, y - 1, z, 'minecraft:moss_block'); surface.push([x, y - 1, z]); }
+      }
+    }
+    for (const [x, y, z] of javaHashOrder(surface)) {
+      if (!(this.rF() < .6)) continue;
+      const r = this.rI(96), pick = r < 4 ? 'flowering_azalea' : r < 11 ? 'azalea' : r < 36 ? 'moss_carpet' : r < 86 ? 'short_grass' : 'tall_grass';
+      const below = parse(this.get(x, y, z) || 'minecraft:air').name, py = y + 1;
+      const ok = pick === 'moss_carpet' ? below !== 'air' : pick.endsWith('azalea') ? AZALEA_ON.test(below) : VEG_ON.test(below);
+      if (!ok) continue;
+      if (pick === 'tall_grass') { if (this.get(x, py + 1, z) && !AIRS.test(this.get(x, py + 1, z)!)) continue;
+        this.set(x, py, z, 'minecraft:tall_grass[half=lower]'); this.set(x, py + 1, z, 'minecraft:tall_grass[half=upper]'); }
+      else this.set(x, py, z, 'minecraft:' + pick);
+    }
   }
   /** CactusBlock.canSurvive: рядом по сторонам ничего твёрдого и лавы, снизу кактус или песок, сверху не жидкость */
   private cactusOk(x: number, y: number, z: number) {

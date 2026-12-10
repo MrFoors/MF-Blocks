@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { box } from '../src/core/entity/base.ts';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
 import { setBlocks, use } from '../src/core/world/blocks.ts';
@@ -59,10 +60,13 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item') as any;
   if (rec?.spawns) core.tnt.replay = rec.spawns.flat().filter(s => s[1] === 'tnt') as any; // TNT: толчок при поджоге и короткий фитиль — случайные
   if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat();
+  if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flat(); // ленты случайного (костная мука…) — из записи
   if ((rec as any)?.rands) core.items.rands = (rec as any).rands.flat(); // застрявший в блоке предмет выталкивается со случайной скоростью — из записи // взрывы: сила лучей и порядок блоков — из записи
-  const ents = () => { const m = new Map<string, string>(); for (const e of core.sim) if (e.kind === 'item') m.set('предмет ' + e.id, ent(e.x, e.y, e.z, (e as any).item.id.replace('minecraft:', '') + ':' + (e as any).item.count));
-    for (const e of core.sim) if (e.kind === 'tnt') m.set('TNT ' + e.id, ent(e.x, e.y, e.z, String((e as any).fuse)));
-    let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling').sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
+  // запись игры видит сущности только в рамке сцены + 12 (AABB.of(wide).inflate(4), wide — рамка ± 8) — у ядра так же
+  const [ax0, ay0, az0, ax1, ay1, az1] = sc.area, inArea = (e: any) => { const b = box(e); return b[0] < ax1 + 13 && b[3] > ax0 - 12 && b[1] < ay1 + 13 && b[4] > ay0 - 12 && b[2] < az1 + 13 && b[5] > az0 - 12; };
+  const ents = () => { const m = new Map<string, string>(); for (const e of core.sim) if (!inArea(e)) continue; else if (e.kind === 'item') m.set('предмет ' + e.id, ent(e.x, e.y, e.z, (e as any).item.id.replace('minecraft:', '') + ':' + (e as any).item.count));
+    for (const e of core.sim) if (e.kind === 'tnt' && inArea(e)) m.set('TNT ' + e.id, ent(e.x, e.y, e.z, String((e as any).fuse)));
+    let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling' && inArea(e)).sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
   const out = [snap()], its = [items()], es = [ents()];
   for (let t = 1; t <= sc.ticks; t++) {
     for (const a of sc.actions || []) {
