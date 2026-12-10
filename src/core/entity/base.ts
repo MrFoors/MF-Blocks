@@ -28,6 +28,8 @@ export type Ent = {
   path: number[][],
   /** участок 16³, в котором сущность числится, и когда она в него попала (порядок внутри участка) */
   sec?: string, secSeq?: number,
+  /** сдвиг поршнями за тик pdT по осям (limitPistonMovement) */
+  pd?: number[], pdT?: number,
 };
 let SEQ = 0;
 /** EntitySectionStorage: сущность числится в участке своей клетки; перешла в другой — встаёт в его конец */
@@ -46,13 +48,17 @@ export function entityOrder<T extends Ent>(list: T[]): T[] {
 export const SIZE: Record<'falling' | 'item' | 'tnt', readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)] };
 
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
+/** движущиеся блоки поршня: форма клетки (в долях, от её угла) — задаёт ядро; noclip — направление толчка поршнем сейчас */
+export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null } = { at: null, noclip: null };
 export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {
   const out: number[][] = [], x0 = Math.floor(Math.min(a[0], a[0] + m[0])) - 1, x1 = Math.floor(Math.max(a[3], a[3] + m[0])) + 1;
   const y0 = Math.floor(Math.min(a[1], a[1] + m[1])) - 1, y1 = Math.floor(Math.max(a[4], a[4] + m[1])) + 1;
   const z0 = Math.floor(Math.min(a[2], a[2] + m[2])) - 1, z1 = Math.floor(Math.max(a[5], a[5] + m[2])) + 1;
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
     if (y < minY) { out.push([x, y, z, x + 1, y + 1, z + 1, x, y, z]); continue; }
-    const s = get(x, y, z); if (!s) continue; const c = info(s)?.collision; if (!c) continue;
+    if (MOVING.at) { const mb = MOVING.at(x, y, z); if (mb) { for (const b of mb) out.push([x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5], x, y, z]); continue; } } // движущийся блок — форма по прогрессу (в мире уже стоит конечный)
+    const s = get(x, y, z); if (!s) continue;
+    const c = info(s)?.collision; if (!c) continue;
     for (const b of c) out.push([x + .5 + b[0], y + .5 + b[1], z + .5 + b[2], x + .5 + b[3], y + .5 + b[4], z + .5 + b[5], x, y, z]);
   }
   return out;
@@ -87,17 +93,27 @@ export function onPos(e: Ent, offset: number, get: Get): [number, number, number
   return [Math.floor(e.x), Math.floor(e.y - offset), Math.floor(e.z)];
 }
 
-/** Entity.move (MoverType.SELF): застревание, столкновения, на земле ли, отскок (restituteMovementAfterCollisions), замедление блока */
-export function move(e: Ent, get: Get, minY: number, gravity: number) {
-  let m = [e.vx, e.vy, e.vz];
-  if (e.stuck) { m = [m[0] * e.stuck[0], m[1] * e.stuck[1], m[2] * e.stuck[2]]; e.stuck = undefined; e.vx = e.vy = e.vz = 0; }
+const GRAVITY: Record<Ent['kind'], number> = { item: .04, tnt: .04, falling: .04 };
+/** Entity.move(PISTON): сдвиг поршнем — не больше 0,51 за тик по оси (limitPistonMovement), сквозь сам толкающий блок (NOCLIP) */
+export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: number, time: number) {
+  const ax = dir === 'east' || dir === 'west' ? 0 : dir === 'up' || dir === 'down' ? 1 : 2, v = (dir === 'west' || dir === 'down' || dir === 'north' ? -1 : 1) * amount;
+  if (e.pdT !== time) { e.pd = [0, 0, 0]; e.pdT = time; }
+  const lim = Math.min(.51, Math.max(-.51, v + e.pd![ax])), d = lim - e.pd![ax]; e.pd![ax] = lim;
+  if (Math.abs(d) <= f32(1e-5)) return;
+  const m = [0, 0, 0]; m[ax] = d; MOVING.noclip = dir;
+  try { move(e, get, minY, GRAVITY[e.kind], m); } finally { MOVING.noclip = null; }
+}
+/** Entity.move (MoverType.SELF; push — сдвиг поршнем): застревание, столкновения, на земле ли, отскок (restituteMovementAfterCollisions), замедление блока */
+export function move(e: Ent, get: Get, minY: number, gravity: number, push?: number[]) {
+  let m = push ?? [e.vx, e.vy, e.vz];
+  if (e.stuck) { if (!push) m = [m[0] * e.stuck[0], m[1] * e.stuck[1], m[2] * e.stuck[2]]; e.stuck = undefined; e.vx = e.vy = e.vz = 0; }
   const a = box(e), boxes = boxesNear(get, minY, a, m), r = [0, 0, 0];
   const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
   go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); }
   const len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], dl = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
-  if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; e.path.push([...from, e.x, e.y, e.z, ...m]); } // + запрошенный сдвиг (обход клеток по осям)
+  if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; if (!push) e.path.push([...from, e.x, e.y, e.z, ...m]); } // поршень: removeLatestMovementRecording // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
-  e.onGround = below; // setOnGroundWithMovement
+  e.onGround = below; // setOnGroundWithMovement (на сервере — всегда, isLocalInstanceAuthoritative)
   if (below) e.support = findSupport(boxesNear(get, minY, box(e), [0, -1e-6, 0]), box(e), e); else e.support = null; // checkSupportingBlock
   const effPos = onPos(e, f32(.2), get), effState = get(effPos[0], effPos[1], effPos[2]);
   if (vert && Math.abs(m[1]) > 0 || xc || zc) { // restituteMovementAfterCollisions
