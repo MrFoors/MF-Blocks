@@ -74,11 +74,12 @@
  "mech-flying-door": 0,
  "moss-farm": 0,
  "moss-farm-4core": 0,
- "moss-farm-4core-off": 531,
+ "moss-farm-4core-off": 529,
  "note-hopper": 0,
  "observer-pulse": 0,
  "piston-own-power": 0,
  "piston-push": 0,
+ "piston-push-items": 0,
  "qc-dust-blocks": 0,
  "qc-dust-slabs": 0,
  "qc-piston": 0,
@@ -108,6 +109,5 @@
  "water-lava": 0,
  "water-maze": 0,
  "water-spread": 0,
- "wire-shapes": 0,
- "piston-push-items": 0
+ "wire-shapes": 0
 }

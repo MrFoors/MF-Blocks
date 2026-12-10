@@ -120,6 +120,8 @@ export class Core {
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
     this.red.onPush = (k, moved, dir, extending, source, p, np) => { if (!this.sim.length) return; const [x, y, z] = P3(k); pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
+    this.red.onConnect = (k, s) => { const [x, y, z] = P3(k), g = (q: string) => this.red.viewAt(q) ?? w.get(q), nb: Record<string, string | undefined> = {};
+      for (const [n, d] of Object.entries(SIDES)) nb[n] = g(K(x + d[0], y, z + d[1])); nb.up = g(K(x, y + 1, z)); return B.connect(s, nb); };
     this.red.onShapeSupport = (k, s) => { if (!needsSupport(s)) return false; const [x, y, z] = P3(k), get = (q: string) => this.red.viewAt(q) ?? w.get(q);
       const ns = settleSupport(s, (dx, dy, dz) => get(K(x + dx, y + dy, z + dz)), y, w.maxY() + 1); if (ns === s) return false;
       if (!ns) this.dropLoot(x, y, z, s, get); this.put(k, ns); return !ns; };
