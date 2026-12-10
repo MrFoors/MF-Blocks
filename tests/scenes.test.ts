@@ -41,7 +41,9 @@ const snbt = (s: string) => JSON.parse(s.replace(/\[[IBL];/g, '[').replace(/"(?:
 
 /** paste — постройка ставится вставкой (как Litematica, без обновлений), а не загрузкой мира: машина из схемы должна вести себя так же */
 function runCore(sc: Scene, paste = false, rec?: Rec) {
-  const core = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {});
+  let seed = 1; const env = makeEnv(() => undefined, () => [], () => new Map()); // своё случайное (чего нет в записи игры) — одно и то же в каждом прогоне: загрузка и вставка сравнимы
+  env.random = () => { let t = seed = seed + 0x6d2b79f5 | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; // mulberry32
+  const core = new Core(env, () => {});
   const w = new World();
   const bes: [string, unknown][] = []; // данные блок-сущностей в начале (5-й элемент — SNBT, как data merge в записывателе)
   for (const t of sc.setup || []) {
@@ -123,8 +125,8 @@ for (const name of names) {
     now[name] = bad;
     // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама
     const pa = runCore(sc, true, r).out; let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }
-    assert.equal(pbad, -1, `вставка постройки расходится с загрузкой: ` + notes.at(-1));
     if (verbose && bad) console.log(`— ${name}: расходится ${bad} из ${b.length} тиков\n  ` + notes.join('\n  '));
+    assert.equal(pbad, -1, `вставка постройки расходится с загрузкой: ` + notes.at(-1));
     if (!process.env.MF_SCENES_BASELINE) {
       assert.ok(name in base, `нет в baseline.json (расходится ${bad} тиков): MF_SCENES_BASELINE=1 npm test`);
       assert.ok(bad <= base[name], `стало хуже: ${bad} тиков расходится, было ${base[name]}\n  ` + notes.join('\n  '));
