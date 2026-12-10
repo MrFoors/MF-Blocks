@@ -69,7 +69,7 @@ export type HopperEnv = {
   /** случайное LootContext в точке (компостер): лента из записи игры */
   /** клетка занята движущимся блоком поршня (moving_piston: формы столкновения у самого блока нет) */
   moving?: (x: number, y: number, z: number) => boolean,
-  lootRnd?: (x: number, y: number, z: number) => { int(n: number): number },
+  lootRnd?: (x: number, y: number, z: number, what?: string) => { int(n: number): number },
   /** сломать блок с добычей (Level.destroyBlock) */
   destroy?: (x: number, y: number, z: number) => void,
   /** поставить блок с оповещением соседей (Level.setBlock, флаг 3/11): вода из ведра раздатчика, печь зажглась */
@@ -84,6 +84,8 @@ export type HopperEnv = {
   spawnItem: (x: number, y: number, z: number, d: number[], it: Item) => void,
   /** раздатчик с TNT: подожжённый TNT в клетке перед ним */
   spawnTnt?: (x: number, y: number, z: number) => void,
+  /** раздатчик ставит вагонетку на рельс перед собой (MinecartDispenseItemBehavior); false — рельса нет, выбросить */
+  spawnCart?: (x: number, y: number, z: number, d: number[], type: string) => boolean,
   /** запланировать тик блока (компостер на 7 — через 20 тиков станет 8) */
   schedule: (x: number, y: number, z: number, delay: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
@@ -342,11 +344,14 @@ export class Hoppers {
 
   // ─── раздатчик и выбрасыватель (DispenserBlock, DropperBlock) ──────────
   /** DispenserBlockEntity.getRandomSlot: случайный непустой слот (каждый следующий непустой — с шансом 1/n) */
-  private randomSlot(c: Cont) { let slot = -1, odds = 1; for (let i = 0; i < c.size; i++) if (this.item(c, i) && Math.floor(this.env.random() * odds++) === 0) slot = i; return slot; }
+  private randomSlot(c: Cont, x: number, y: number, z: number) {
+    const r = this.env.lootRnd?.(x, y, z, 'slot'); let slot = -1, odds = 1; // в сверке — лента ['slot'] из записи игры
+    for (let i = 0; i < c.size; i++) if (this.item(c, i) && (r ? r.int(odds++) : Math.floor(this.env.random() * odds++)) === 0) slot = i; return slot;
+  }
   /** тик сработавшего раздатчика или выбрасывателя (через 4 тика после сигнала) */
   dispense(x: number, y: number, z: number, s: string) {
     const q = parse(s), k = K(x, y, z), name = base(q.name), self: Cont = { parts: [{ x, y, z, k, size: 9, kind: 'base', block: name }], size: 9, shulker: false, furnace: false }, me = self.parts[0];
-    const slot = this.randomSlot(self); if (slot < 0) return; // пусто — щелчок (звук)
+    const slot = this.randomSlot(self, x, y, z); if (slot < 0) return; // пусто — щелчок (звук)
     const st = this.item(self, slot)!, facing = q.props.facing || 'north', [a, b, c] = D[facing] || D.north, fx = x + a, fy = y + b, fz = z + c;
     let rest: Item | null;
     if (name === 'dropper') { // DropperBlock.dispenseFrom: контейнер перед ним — переложить один; нет — выбросить (предмет на земле — Э7)
@@ -361,6 +366,7 @@ export class Hoppers {
     const id = base(st.id), front = this.env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined, me = self.parts[0];
     const drop = (): Item | null => { this.env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return { ...st, count: st.count - 1 }; }; // DefaultDispenseItemBehavior: выбросить один
     const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; const left = this.insert(self, remainder); if (left) this.env.spawnItem(me.x, me.y, me.z, d, left); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
+    if (id === 'minecart' && this.env.spawnCart?.(me.x, me.y, me.z, d, id)) return { ...st, count: st.count - 1 }; // ponytail: только простая вагонетка — с сундуком, воронкой, печью добавить со сценой
     if (id === 'tnt') { this.env.spawnTnt?.(x, y, z); return { ...st, count: st.count - 1 }; } // DispenseItemBehavior (TNT): подожжённый TNT в клетке перед раздатчиком
     if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
       const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;
