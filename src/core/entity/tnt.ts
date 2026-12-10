@@ -7,6 +7,8 @@
 // формы блоков); предмет от урона пропадает (кроме незерита… — blastProof), TNT отлетает. Потом блоки ломаются в случайном порядке;
 // задетый TNT поджигается с коротким фитилём. Случайное (сила лучей, порядок, фитиль, направление толчка при поджоге) в сверке со
 // сценой берётся из записи игры. Выпадение блоков (таблицы добычи) — позже: сцены взрывов — со стеклом и обсидианом.
+import { STACK } from '../world/gen/items.ts';
+import type { Item } from './items.ts';
 import { box, DRAG, eachInside, secTouch, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { info } from '../world/game.ts';
@@ -20,6 +22,9 @@ export type TntEnv = {
   get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
   /** блок ломается взрывом (setBlockAndUpdate — воздух) */
   destroy: (x: number, y: number, z: number) => void,
+  /** добыча блока при взрыве силы r (таблица добычи с EXPLOSION_RADIUS) и выпадение кучки (Block.popResource) */
+  drops?: (x: number, y: number, z: number, s: string, r: number) => Item[],
+  pop?: (x: number, y: number, z: number, it: Item) => void,
   /** урон сущности от взрыва (предмет — здоровье) */
   hurt: (e: Ent, dmg: number) => void,
   /** TNT коснулся блока (нажимная плита, нить) */
@@ -87,11 +92,19 @@ export class TntEntities {
     if (rec) { const want = new Set(rec.order.map(p => p.join(','))); const mine = new Set(order.map(p => p.join(',')));
       if (want.size === mine.size && [...want].every(k => mine.has(k))) order = rec.order as [number, number, number][]; }
     else for (let i = order.length - 1; i >= 1; i--) { const j = Math.floor(this.env.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    // onExplosionHit: добыча собирается в кучки (StackCollector: одинаковые — до 16 в кучке), блок — в воздух; кучки выпадают в конце
+    const piles: [number, number, number, Item][] = [];
     for (const [x, y, z] of order) {
       const s = this.env.get(x, y, z); if (!s || AIR.has(nm(s))) continue;
-      this.env.destroy(x, y, z); // onExplosionHit: блок — в воздух (выпадение — позже, с таблицами добычи)
+      if (nm(s) !== 'tnt') for (const it of this.env.drops?.(x, y, z, s, r) ?? []) { // TntBlock.dropFromExplosion — нет
+        let left = it.count; const max = Math.min(64, STACK[nm(it.id)] ?? 64);
+        for (const p of piles) { if (p[3].id !== it.id || p[3].count + left > max) continue; const d = Math.min(Math.min(max, 16) - p[3].count, left); p[3] = { ...p[3], count: p[3].count + d }; left -= d; if (!left) break; }
+        if (left) piles.push([x, y, z, { ...it, count: left }]);
+      }
+      this.env.destroy(x, y, z);
       if (nm(s) === 'tnt') this.primeShort(x, y, z); // TntBlock.wasExploded
     }
+    for (const [x, y, z, it] of piles) this.env.pop?.(x, y, z, it);
   }
   /** calculateExplodedPositions: какие клетки ломаются */
   private rays(cx: number, cy: number, cz: number, r: number, rec: Boom | null) {

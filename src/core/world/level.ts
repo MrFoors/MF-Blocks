@@ -171,11 +171,14 @@ export class Level {
     }
     return true;
   }
+  /** блок сломан с добычей (Core) */
+  onDrop?: (x: number, y: number, z: number, s: string) => void;
   /** убрать блок — на его месте остаётся его жидкость (Level.removeBlock) */
   removeBlock(x: number, y: number, z: number, moved = false) { return this.setBlock(x, y, z, this.fluidBlock(this.w.idAt(x, y, z)), UPDATE.ALL | (moved ? UPDATE.MOVE_BY_PISTON : 0)); }
-  /** сломать блок (Level.destroyBlock): дроп и частицы — потом, сейчас только замена на жидкость или воздух */
-  destroyBlock(x: number, y: number, z: number, _drop = true, limit = UPDATE_LIMIT) {
+  /** сломать блок (Level.destroyBlock): добыча (drop), потом замена на жидкость или воздух */
+  destroyBlock(x: number, y: number, z: number, drop = true, limit = UPDATE_LIMIT) {
     const s = this.w.idAt(x, y, z); if (this.isAir(s)) return false;
+    if (drop) this.onDrop?.(x, y, z, this.w.pal[s]);
     return this.setBlock(x, y, z, this.fluidBlock(s), UPDATE.ALL, limit);
   }
   /** FluidState.createLegacyBlock: вода в блоке (залитая ступенька, ламинария) → вода-источник; течение → вода своего уровня; нет жидкости → воздух */

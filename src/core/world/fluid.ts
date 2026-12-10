@@ -429,8 +429,11 @@ export class Fluids {
     const s = this.get(x, y, z);
     if (down && nf?.t === 'lava' && fluidOf(s)?.t === 'water') { if (isLiquid(s)) this.set(x, y, z, 'minecraft:stone'); return; } // лава в воду — камень
     if (s && box(s)) { if (nf && nf.t === 'water' && nf.src && /waterlogged=false/.test(s)) this.set(x, y, z, s.replace('waterlogged=false', 'waterlogged=true')); return; }
+    if (s && nf?.t === 'water') this.onWash?.(x, y, z, s); // WaterFluid.beforeDestroyingBlock: смытое роняет добычу (лава — только шипит)
     this.set(x, y, z, nf ? stateOf(nf) : null);
   }
+  /** вода смыла блок (Core: добыча) */
+  onWash?: (x: number, y: number, z: number, s: string) => void;
 }
 
 // ─── ВЫСОТА И ТЕЧЕНИЕ (LiquidBlockRenderer, FlowingFluid.getFlow) ──────────────────────

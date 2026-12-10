@@ -33,6 +33,7 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sFps', 'fps', [[true, 'on'], [false, 'off']]],
   ['sAnim', 'anim', [[true, 'on'], [false, 'off']]],
   ['sGrav', 'grav', [[true, 'on'], [false, 'off']]],
+  ['sDrops', 'drops', [[true, 'on'], [false, 'off']]],
   ['sFlow', 'flow', [[true, 'on'], [false, 'off']]],
   ['sFire', 'fire', [[true, 'on'], [false, 'off']]],
   ['sGrow', 'grow', [[3, 'grow1'], [30, 'grow10'], [300, 'grow100'], [0, 'off']]], // randomTickSpeed: как в игре, ×10, ×100
@@ -41,8 +42,8 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак.
 // Окно настроек — список разделов (с тем, что сейчас выбрано), тап — страница раздела, ‹ — обратно к списку
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver', 'grav', 'flow', 'fire', 'grow', 'weather', 'mode']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
-const HINT = { gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', flow: 'sFlowH', fire: 'sFireH', grow: 'sGrowH', weather: 'sWeatherH', mode: 'sModeH' };
+const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver', 'grav', 'drops', 'flow', 'fire', 'grow', 'weather', 'mode']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
+const HINT = { gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', grow: 'sGrowH', weather: 'sWeatherH', mode: 'sModeH' };
 const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ori' ? ori : key === 'ver' ? version : gfx[key];
 function rowHTML(key: string) {
   if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];

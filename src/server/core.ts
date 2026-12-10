@@ -6,11 +6,12 @@ import { P3, World, ck, pack } from '../core/world/world.ts';
 import { Level } from '../core/world/level.ts';
 import * as B from '../core/world/blocks.ts';
 import { isRail, placeRail } from '../core/world/rails.ts';
+import { blockDrops } from '../core/world/loot.ts';
 import { needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
-import { ItemEntities, type ItemEnt } from '../core/entity/items.ts';
+import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { box, entityOrder, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -101,6 +102,7 @@ export class Core {
     this.red.entityCount = (b, living) => living ? 0 : this.entitiesIn(b).filter(e => e.kind !== 'falling').length; // живых (мобов, игрока) в ядре пока нет
     this.tnt = new TntEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       destroy: (x, y, z) => { const k = K(x, y, z); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); },
+      drops: (x, y, z, s) => this.loot(x, y, z, s), pop: (x, y, z, it) => this.pop(x, y, z, it), // TNT: правило tntExplosionDropDecay выкл (по умолчанию) — добыча без потерь
       hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); },
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
@@ -108,6 +110,10 @@ export class Core {
     this.red.onPrime = (x, y, z) => { this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.wake(); }; // TntBlock.prime + removeBlock
     this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
       drop: (x, y, z, it) => { this.items.drop(x, y, z, it); } });
+    // добыча из сломанных блоков (таблицы добычи, правило игры doTileDrops): поршень, вода, потеря опоры, Level.destroyBlock
+    this.red.onBreak = (x, y, z, s) => this.dropLoot(x, y, z, s);
+    this.fluids.onWash = (x, y, z, s) => this.dropLoot(x, y, z, s);
+    this.level.onDrop = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
     this.level.onEntities = () => { if (!this.sim.length) return; this.tickEnts(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     this.level.onBlockEntities = () => { if (!this.hop.busy && !this.sim.some(e => e.kind === 'item')) return; this.hop.tick(); this.red.take(); }; // воронки — после сущностей (ServerLevel.tickBlockEntities); есть предметы на земле — воронки берут их и без дела
@@ -301,6 +307,7 @@ export class Core {
           const s = get(q); if (!s || !needsSupport(s)) continue;
           const [qx, qy, qz] = P(q); if (top < 0) top = this.world.maxY() + 1; // грибам — до какой высоты смотреть небо
           const ns = settleSupport(s, (dx, dy, dz) => get(K(qx + dx, qy + dy, qz + dz)), qy, top); if (ns === s) continue;
+          if (!ns) this.dropLoot(qx, qy, qz, s, get); // Block.updateOrDestroy → destroyBlock: без опоры — роняет добычу
           put(q, ns); next.push(q);
         } }
       front = next;
@@ -355,6 +362,25 @@ export class Core {
     const b = /attached=true/.test(s) ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1];
     if (from && to) return sweptHits(e, from, to, b);
     const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2];
+  }
+  /** Block.dropResources: таблица добычи блока → предметы на земле (popResource: центр ± 0.25, задержка подбора 10).
+   *  Случайное добычи — лентой из записи игры (сверка со сценой), иначе своё */
+  private dropLoot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k)) {
+    for (const it of this.loot(x, y, z, s, get)) this.pop(x, y, z, it);
+  }
+  /** Block.popResource: центр ± 0.25 (по высоте — минус полпредмета), задержка подбора 10 */
+  private pop(x: number, y: number, z: number, it: Item) {
+    const R = this.env.random || Math.random;
+    this.items.spawn(x + .5 + R() * .5 - .25, y + .5 + R() * .5 - .25 - .125, z + .5 + R() * .5 - .25, it, undefined, 10); this.wake();
+  }
+  /** таблица добычи блока (взрыв силы explosion — с потерями) */
+  private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number): Item[] {
+    if (!this.rules.drops) return [];
+    const R = this.env.random || Math.random, tapes = this.grow.tapes;
+    const ti = tapes ? tapes.findIndex(t => t[0] === 'loot' && t[1] === x && t[2] === y && t[3] === z) : -1, tape: [string, number][] | null = ti >= 0 ? [...tapes!.splice(ti, 1)[0][4]] : null;
+    const rnd = { int: (n: number) => tape?.length ? tape.shift()![1] : Math.floor(R() * n), float: () => tape?.length ? tape.shift()![1] : Math.fround(R()) };
+    const { name, props } = B.parse(s);
+    return blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
   }
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
   private tickEnts() {
