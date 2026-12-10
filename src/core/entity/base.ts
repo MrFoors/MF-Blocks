@@ -29,6 +29,8 @@ export type Ent = {
   /** участок 16³, в котором сущность числится, и когда она в него попала (порядок внутри участка) */
   sec?: string, secSeq?: number,
   /** сдвиг поршнями за тик pdT по осям (limitPistonMovement) */
+  /** noPhysics: застрял в блоке (ItemEntity) — толчки поршня без столкновений */
+  noPhys?: boolean
   pd?: number[], pdT?: number,
 };
 let SEQ = 0;
@@ -95,12 +97,13 @@ export function onPos(e: Ent, offset: number, get: Get): [number, number, number
 
 const GRAVITY: Record<Ent['kind'], number> = { item: .04, tnt: .04, falling: .04 };
 /** Entity.move(PISTON): сдвиг поршнем — не больше 0,51 за тик по оси (limitPistonMovement), сквозь сам толкающий блок (NOCLIP) */
-export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: number, time: number) {
+export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: number, time: number, noclip = dir) { // moveEntityByPiston(noclip, e, amount, dir)
   const ax = dir === 'east' || dir === 'west' ? 0 : dir === 'up' || dir === 'down' ? 1 : 2, v = (dir === 'west' || dir === 'down' || dir === 'north' ? -1 : 1) * amount;
   if (e.pdT !== time) { e.pd = [0, 0, 0]; e.pdT = time; }
   const lim = Math.min(.51, Math.max(-.51, v + e.pd![ax])), d = lim - e.pd![ax]; e.pd![ax] = lim;
   if (Math.abs(d) <= f32(1e-5)) return;
-  const m = [0, 0, 0]; m[ax] = d; MOVING.noclip = dir;
+  if (e.noPhys) { if (ax === 0) e.x += d; else if (ax === 1) e.y += d; else e.z += d; return; } // Entity.move при noPhysics (застрял в блоке): без столкновений
+  const m = [0, 0, 0]; m[ax] = d; MOVING.noclip = noclip;
   try { move(e, get, minY, GRAVITY[e.kind], m); } finally { MOVING.noclip = null; }
 }
 /** Entity.move (MoverType.SELF; push — сдвиг поршнем): застревание, столкновения, на земле ли, отскок (restituteMovementAfterCollisions), замедление блока */

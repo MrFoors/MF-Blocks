@@ -46,6 +46,12 @@ export function pushEntities(m: Mover, np: number, list: Ent[], get: Get, minY: 
     if (slime) { const v = DV[mv]; if (v[0]) en.vx = v[0]; else if (v[1]) en.vy = v[1]; else en.vz = v[2]; } // отскок от слизи
     let delta = 0;
     for (const q of boxes) { const ma = area(q, mv, dp), eb = box(en); if (hit(ma, eb)) { delta = Math.max(delta, outOf(ma, mv, eb)); if (delta >= dp) break; } }
-    if (!(delta <= 0)) moveBy(en, get, minY, mv, Math.min(delta, dp) + .01, time); // ponytail: без fixEntityWithinPistonBase (втягивание поршня с сущностью в основании) — добавить, когда понадобится сцена
+    if (delta <= 0) continue;
+    moveBy(en, get, minY, mv, Math.min(delta, dp) + .01, time);
+    if (!m.extending && m.source) { // fixEntityWithinPistonBase: втягивание — сущность, заехавшую в клетку основания, выталкивает обратно
+      const eb = box(en), cell = [m.x, m.y, m.z, m.x + 1, m.y + 1, m.z + 1];
+      if (hit(eb, cell)) { const op = OPP[mv], cut = [Math.max(eb[0], cell[0]), Math.max(eb[1], cell[1]), Math.max(eb[2], cell[2]), Math.min(eb[3], cell[3]), Math.min(eb[4], cell[4]), Math.min(eb[5], cell[5])];
+        const a = outOf(cell, op, eb) + .01; if (Math.abs(a - (outOf(cell, op, cut) + .01)) < .01) moveBy(en, get, minY, op, Math.min(a, dp) + .01, time, mv); }
+    }
   }
 }

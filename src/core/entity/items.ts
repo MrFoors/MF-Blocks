@@ -8,7 +8,7 @@
 // сторонам, лава ×0.95); пузырьковая колонна поднимает (песок душ) или тянет вниз (магма). Горят: лава (4 урона, поджигает на 15 с),
 // огонь (1, огонь душ — 2, поджигает на 8 с), горящий — 1 урон раз в 20 тиков; вода гасит. Кактус — 1 урон за тик. У предмета 5 здоровья;
 // незерит и другие из данных игры (fireProof) не горят.
-import { box, boxesNear, entityOrder, secTouch, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
+import { MOVING, box, boxesNear, entityOrder, secTouch, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { bubble } from './tnt.ts';
 import { FLAG, info } from '../world/game.ts';
@@ -86,7 +86,7 @@ export class ItemEntities {
     else if (this.inLava(e) && e.fl.lava > f32(.1)) this.swim(e, f32(.95));
     else e.vy -= .04; // applyGravity
     const get = this.env.get;
-    const noPhysics = this.stuckInBlock(e); // внутри блока — выталкивает к ближайшей свободной стороне, движение без столкновений
+    const noPhysics = e.noPhys = this.stuckInBlock(e); // внутри блока — выталкивает к ближайшей свободной стороне, движение без столкновений
     if (noPhysics) this.towardsSpace(e);
     if (e.onGround && !(e.vx * e.vx + e.vz * e.vz > f32(1e-5)) && (e.tickCount + e.id) % 4 !== 0) this.effects(e, e.lastPath); // лежит — без движения (те же сдвиги, что в прошлый раз)
     else {
@@ -117,7 +117,7 @@ export class ItemEntities {
     const cy = e.y + .125, px = Math.floor(e.x), py = Math.floor(cy), pz = Math.floor(e.z), d = [e.x - px, cy - py, e.z - pz];
     let dir: [number, number, number] = [0, 1, 0], best = Number.MAX_VALUE;
     for (const n of [[0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0], [0, 1, 0]] as [number, number, number][]) {
-      const s = this.env.get(px + n[0], py + n[1], pz + n[2]); if (s && ((info(s)?.flags ?? 0) & FLAG.collisionFull)) continue;
+      const X = px + n[0], Y = py + n[1], Z = pz + n[2], s = this.env.get(X, Y, Z); if (s && !MOVING.at?.(X, Y, Z) && ((info(s)?.flags ?? 0) & FLAG.collisionFull)) continue; // движущийся блок — не целый (moving_piston)
       const ax = n[0] ? 0 : n[1] ? 1 : 2, pos = n[ax] > 0, dist = pos ? 1 - d[ax] : d[ax]; if (dist < best) { best = dist; dir = n; }
     }
     let r = f32(this.env.random()); // случайная (своя у сущности, как в игре); в сверке со сценой — из записи
