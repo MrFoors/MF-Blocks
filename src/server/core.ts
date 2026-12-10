@@ -76,7 +76,7 @@ export class Core {
     this.hop = new Hoppers({ get: (x, y, z) => w.at(x, y, z), data: k => this.bes.get(k) as Container | undefined, time: () => this.level.time,
       setData: (k, v) => { if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
       changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
-      random: env.random || Math.random, lootRnd: (x, y, z) => this.lootRnd(x, y, z), moving: (x, y, z) => !!this.red.movingAt(`${x},${y},${z}`), destroy: (x, y, z) => this.level.destroyBlock(x, y, z), neighbors: (x, y, z) => this.red.neighborsAt(x, y, z), schedule: (x, y, z, d) => this.red.scheduleAt(x, y, z, d), place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
+      random: env.random || Math.random, lootRnd: (x, y, z, what) => this.lootRnd(x, y, z, what), moving: (x, y, z) => !!this.red.movingAt(`${x},${y},${z}`), destroy: (x, y, z) => this.level.destroyBlock(x, y, z), neighbors: (x, y, z) => this.red.neighborsAt(x, y, z), schedule: (x, y, z, d) => this.red.scheduleAt(x, y, z, d), place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
       itemsIn: b => this.items.inBox(b), itemTaken: (e, it) => this.items.setItem(e as ItemEnt, it),
       spawnItem: (x, y, z, d, it) => { this.items.dispense(x, y, z, d as [number, number, number], it); this.wake(); },
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
@@ -390,9 +390,9 @@ export class Core {
     this.items.spawn(x + .5 + R() * .5 - .25, y + .5 + R() * .5 - .25 - .125, z + .5 + R() * .5 - .25, it, undefined, 10); this.wake();
   }
   /** случайное для LootContext в точке (добыча, компостер): лента ['loot', x, y, z] из записи игры, иначе своё */
-  private lootRnd(x: number, y: number, z: number) {
+  private lootRnd(x: number, y: number, z: number, what = 'loot') {
     const R = this.env.random || Math.random, tapes = this.grow.tapes;
-    const ti = tapes ? tapes.findIndex(t => t[0] === 'loot' && t[1] === x && t[2] === y && t[3] === z) : -1, tape: [string, number][] | null = ti >= 0 ? [...tapes!.splice(ti, 1)[0][4]] : null;
+    const ti = tapes ? tapes.findIndex(t => t[0] === what && t[1] === x && t[2] === y && t[3] === z) : -1, tape: [string, number][] | null = ti >= 0 ? [...tapes!.splice(ti, 1)[0][4]] : null;
     return { int: (n: number) => tape?.length ? tape.shift()![1] : Math.floor(R() * n), float: () => tape?.length ? tape.shift()![1] : Math.fround(R()) };
   }
   /** таблица добычи блока (взрыв силы explosion — с потерями) */

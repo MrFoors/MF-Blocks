@@ -69,7 +69,7 @@ export type HopperEnv = {
   /** случайное LootContext в точке (компостер): лента из записи игры */
   /** клетка занята движущимся блоком поршня (moving_piston: формы столкновения у самого блока нет) */
   moving?: (x: number, y: number, z: number) => boolean,
-  lootRnd?: (x: number, y: number, z: number) => { int(n: number): number },
+  lootRnd?: (x: number, y: number, z: number, what?: string) => { int(n: number): number },
   /** сломать блок с добычей (Level.destroyBlock) */
   destroy?: (x: number, y: number, z: number) => void,
   /** поставить блок с оповещением соседей (Level.setBlock, флаг 3/11): вода из ведра раздатчика, печь зажглась */
@@ -342,11 +342,14 @@ export class Hoppers {
 
   // ─── раздатчик и выбрасыватель (DispenserBlock, DropperBlock) ──────────
   /** DispenserBlockEntity.getRandomSlot: случайный непустой слот (каждый следующий непустой — с шансом 1/n) */
-  private randomSlot(c: Cont) { let slot = -1, odds = 1; for (let i = 0; i < c.size; i++) if (this.item(c, i) && Math.floor(this.env.random() * odds++) === 0) slot = i; return slot; }
+  private randomSlot(c: Cont, x: number, y: number, z: number) {
+    const r = this.env.lootRnd?.(x, y, z, 'slot'); let slot = -1, odds = 1; // в сверке — лента ['slot'] из записи игры
+    for (let i = 0; i < c.size; i++) if (this.item(c, i) && (r ? r.int(odds++) : Math.floor(this.env.random() * odds++)) === 0) slot = i; return slot;
+  }
   /** тик сработавшего раздатчика или выбрасывателя (через 4 тика после сигнала) */
   dispense(x: number, y: number, z: number, s: string) {
     const q = parse(s), k = K(x, y, z), name = base(q.name), self: Cont = { parts: [{ x, y, z, k, size: 9, kind: 'base', block: name }], size: 9, shulker: false, furnace: false }, me = self.parts[0];
-    const slot = this.randomSlot(self); if (slot < 0) return; // пусто — щелчок (звук)
+    const slot = this.randomSlot(self, x, y, z); if (slot < 0) return; // пусто — щелчок (звук)
     const st = this.item(self, slot)!, facing = q.props.facing || 'north', [a, b, c] = D[facing] || D.north, fx = x + a, fy = y + b, fz = z + c;
     let rest: Item | null;
     if (name === 'dropper') { // DropperBlock.dispenseFrom: контейнер перед ним — переложить один; нет — выбросить (предмет на земле — Э7)
