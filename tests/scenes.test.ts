@@ -59,6 +59,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item') as any;
   if (rec?.spawns) core.tnt.replay = rec.spawns.flat().filter(s => s[1] === 'tnt') as any; // TNT: толчок при поджоге и короткий фитиль — случайные
   if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat();
+  if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flat(); // ленты случайного (костная мука…) — из записи
   if ((rec as any)?.rands) core.items.rands = (rec as any).rands.flat(); // застрявший в блоке предмет выталкивается со случайной скоростью — из записи // взрывы: сила лучей и порядок блоков — из записи
   const ents = () => { const m = new Map<string, string>(); for (const e of core.sim) if (e.kind === 'item') m.set('предмет ' + e.id, ent(e.x, e.y, e.z, (e as any).item.id.replace('minecraft:', '') + ':' + (e as any).item.count));
     for (const e of core.sim) if (e.kind === 'tnt') m.set('TNT ' + e.id, ent(e.x, e.y, e.z, String((e as any).fuse)));
