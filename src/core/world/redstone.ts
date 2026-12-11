@@ -634,7 +634,7 @@ export class Redstone {
     // не ставят (наблюдатель и лампа — ставят: они смотрят только очередь, hasScheduledTick). Дверь на летающих машинах
     for (const [k] of due) { this.thisTick.delete(k); this.tickAt(k); this.drain(); }
     // события блоков (поршни) — после запланированных тиков; новые события — в том же тике
-    for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (this.trace) this.trace(['event', ...P(e.k), e.n, e.type]); if (i?.n === e.n) { this.trigger(e.k, i, e.type); } this.drain(); }
+    for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (this.trace) this.trace(['event', ...P(e.k), e.n, e.type]); if (i?.n === e.n) { this.trigger(e.k, i, e.type); } this.drain(); this.afterEvent?.(); }
     this.inTicks = false; // ServerLevel.handlingTick: тики и события блоков (runBlockEvents) — внутри, блок-сущности — уже нет
     // движущиеся блоки (PistonMovingBlockEntity.tick): +0,5 за тик; доехал — на следующем тике встаёт на место
     for (const [k, m] of [...this.moving]) { if (this.moving.get(k) !== m) continue; m.last = this.time; m.progressO = m.progress;
@@ -803,6 +803,8 @@ export class Redstone {
     } else removeArm();
   }
   /** что поменялось с прошлого раза (перерисовать, сохранить) */
+  /** после каждого события блока: снаружи — опора и вид от соседей (в игре — сразу в setBlock), новые события — в этом же тике */
+  afterEvent: (() => void) | null = null;
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   clear() { this.sched.clear(); this.thisTick.clear(); this.out.clear(); this.toggles.length = 0; this.moving.clear(); this.events.length = 0; this.evKeys.clear(); }
 }

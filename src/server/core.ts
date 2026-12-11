@@ -91,6 +91,7 @@ export class Core {
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);
     this.level.randomTickSpeed = 0; // случайные тики пока у роста свои (grow.ts) — переедут в Э4
+    this.red.afterEvent = () => { const rc = this.red.take(); if (!rc.length) return; const ch = this.settle(rc); this.evCh.push(...rc, ...ch); if (ch.length) this.red.touch(ch); }; // кнопка на выдвинутом поршне отваливается сразу — короткий импульс
     this.level.onBlockTicks = () => { if (this.red.busy) this.tickRedstone(1); else this.red.skip(); }; // время редстоуна идёт всегда
     this.level.onFluidTicks = () => this.fluidsAfter();
     // вода, лава, огонь, пузыри — на очередях тиков мира (порядок и «один тик на клетку и тип» — как в игре)
@@ -500,10 +501,12 @@ export class Core {
     this.looseAfterFluids(gc); this.fluids.touch(gc);
     if (this.rules.redstone) { this.red.touch(gc); this.red.take(); }
   }
+  /** что поменяли события поршней и их опора внутри тика редстоуна (red.afterEvent) */
+  private evCh: string[] = [];
   /** n тиков редстоуна (тесты зовут напрямую) */
   tickRedstone(n = 1) {
     for (let i = 0; i < n && this.red.busy; i++) this.red.tick();
-    let rc = this.red.take(); const all = new Set(rc);
+    let rc = [...this.evCh.splice(0), ...this.red.take()]; const all = new Set(rc);
     // поршень сдвинул блоки: заборы и провод пересоединяются, без опоры ломается, песок падает — и снова сигнал (несколько кругов)
     for (let round = 0; rc.length && round < 4; round++) {
       const ch = this.settle(rc); for (const k of ch) all.add(k);

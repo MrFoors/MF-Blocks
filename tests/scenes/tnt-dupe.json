@@ -26,12 +26,6 @@
    "minecraft:sticky_piston[extended=false,facing=east]"
   ],
   [
-   0,
-   104,
-   0,
-   "minecraft:stone_button[powered=false,facing=east,face=floor]"
-  ],
-  [
    1,
    103,
    0,
@@ -60,13 +54,25 @@
    102,
    0,
    "minecraft:redstone_block"
+  ],
+  [
+   -1,
+   103,
+   0,
+   "minecraft:stone"
+  ],
+  [
+   -1,
+   104,
+   0,
+   "minecraft:stone_button[powered=false,facing=east,face=floor]"
   ]
  ],
  "actions": [
   [
    3,
    "use",
-   0,
+   -1,
    104,
    0
   ]
