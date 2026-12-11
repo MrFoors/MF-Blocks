@@ -6,7 +6,7 @@
 // ponytail: нет толкания вагонеток друг о друга и посадки сущностей (pushAndPickupEntities), поворота (yRot) и активирующих рельсов —
 // добавить со сценой, где они видны.
 import type { Item } from './items.ts';
-import type { Container } from '../world/containers.ts';
+import { containerSignal, type Container } from '../world/containers.ts';
 import { eachInside, f32, fluidHeight, fluidPush, move, nm, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 
@@ -153,8 +153,13 @@ export class Minecarts {
     if (e.removed) return;
     if (a[1] !== 0 && Math.floor(e.x) - px === a[0] && Math.floor(e.z) - pz === a[2]) e.y += a[1];
     else if (b[1] !== 0 && Math.floor(e.x) - px === b[0] && Math.floor(e.z) - pz === b[2]) e.y += b[1];
-    e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
-    if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
+    if (e.type === 'hopper_minecart') { // AbstractMinecartContainer.applyNaturalSlowdown: 0.98 + 0.001 × пустота (15 − сигнал), в воде × 0.95 (float)
+      let k = f32(f32(.98) + f32((15 - containerSignal([{ size: 5, items: e.cont?.Items ?? [] }])) * f32(.001))); if (e.wet) k = f32(k * f32(.95));
+      e.vx *= k; e.vy = 0; e.vz *= k;
+    } else {
+      e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
+      if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
+    }
     const now = this.railPoint(e.x, e.y, e.z);
     if (now && old) {
       const sp = (old[1] - now[1]) * .05, op = hlen(e.vx, e.vz);
