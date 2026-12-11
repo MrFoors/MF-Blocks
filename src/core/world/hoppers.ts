@@ -14,7 +14,9 @@
 // первый — всегда), на 7 через 20 тиков — 8 (костная мука), её снизу забирают — снова 0.
 // Предметы на земле (Э7, entity/items.ts): воронка берёт их сверху (коробка до 2 блоков над ней, если над ней не целый блок) и когда
 // предмет касается её; выбрасыватель и раздатчик без контейнера, крафтер без контейнера перед ним — выбрасывают предмет.
-// Вагонетки с сундуком и воронкой — дальше (Э7).
+// Вагонетка с воронкой (MinecartHopper, Э7) — контейнер-сущность на 5 слотов: каждый тик без перезарядки тянет один предмет из контейнера
+// над собой (или предмет с земли), воронки и выбрасыватели рядом видят её, как сундук (getEntityContainer: нет блока-контейнера —
+// сущность-контейнер в клетке).
 import { solid } from './fluid.ts';
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
@@ -26,7 +28,7 @@ export type Ground = { item: Item, removed: boolean };
 import { craft, type Slot } from './crafting.ts';
 
 /** как ведёт себя контейнер при записи (setItem): сундук и прочие — setChanged; воронка — нет; печь — своё (сырьё сменилось — заново) */
-type Kind = 'base' | 'hopper' | 'furnace' | 'crafter' | 'brew' | 'books' | 'juke' | 'compost';
+type Kind = 'base' | 'cart' | 'hopper' | 'furnace' | 'crafter' | 'brew' | 'books' | 'juke' | 'compost';
 type Part = { x: number, y: number, z: number, k: string, size: number, kind: Kind, block: string };
 /** used — компостер: одно окно-контейнер принимает или отдаёт один предмет (InputContainer/OutputContainer.changed) */
 type Cont = { parts: Part[], size: number, shulker: boolean, furnace: boolean, used?: boolean };
@@ -86,6 +88,8 @@ export type HopperEnv = {
   spawnTnt?: (x: number, y: number, z: number) => void,
   /** раздатчик ставит вагонетку на рельс перед собой (MinecartDispenseItemBehavior); false — рельса нет, выбросить */
   spawnCart?: (x: number, y: number, z: number, d: number[], type: string) => boolean,
+  /** сущности-контейнеры (вагонетка с воронкой) в коробке [x0, y0, z0, x1, y1, z1]; их предметы — data('cart:' + id) */
+  carts?: (b: number[]) => { id: number }[],
   /** запланировать тик блока (компостер на 7 — через 20 тиков станет 8) */
   schedule: (x: number, y: number, z: number, delay: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
@@ -192,6 +196,15 @@ export class Hoppers {
     const k = K(x, y, z), h = this.list.get(k), s = this.env.get(x, y, z); if (!h || !s) return;
     if (this.tryMove(x, y, z, k, s, h, self => this.takeGround(self, e))) this.active = true;
   }
+  /** MinecartHopper.suckInItems: контейнер над ней (клетка в 1.5 над низом), иначе предметы в коробке воронки над ней, иначе — рядом с ней */
+  cartSuck(id: number, x: number, y: number, z: number) {
+    const self: Cont = { parts: [{ x: 0, y: 0, z: 0, k: 'cart:' + id, size: 5, kind: 'cart', block: 'hopper_minecart' }], size: 5, shulker: false, furnace: false };
+    const from = this.containerAt(Math.floor(x), Math.floor(y + 1.5), Math.floor(z), [x, y + 1.5, z]);
+    if (from) return this.takeFrom(from, self);
+    for (const e of this.env.itemsIn([x - .5, y + 11 / 16, z - .5, x + .5, y + 2, z + .5])) if (this.takeGround(self, e)) return true; // getItemsAtAndAbove
+    for (const e of this.env.itemsIn([x - .74, y, z - .74, x + .74, y + .7, z + .74])) if (this.takeGround(self, e)) return true; // своя коробка + 0.25 вбок
+    return false;
+  }
   private suck(self: Cont) {
     const me = self.parts[0], from = this.containerAt(me.x, me.y + 1, me.z);
     if (!from) { // предметы на земле: над воронкой не целый блок (или из тех, что не мешают) — всё в коробке до 2 блоков над ней
@@ -200,6 +213,10 @@ export class Hoppers {
       for (const e of this.env.itemsIn([me.x, me.y + 11 / 16, me.z, me.x + 1, me.y + 2, me.z + 1])) if (this.takeGround(self, e)) return true;
       return false;
     }
+    return this.takeFrom(from, self);
+  }
+  /** взять один предмет снизу контейнера from (tryTakeInItemFromSlot по слотам) */
+  private takeFrom(from: Cont, self: Cont) {
     for (const slot of this.slots(from, 'down')) {
       const st = this.item(from, slot); if (!st || !this.canTake(from, slot, st, 'down', self)) continue;
       const orig = st.count, one = this.removeOne(from, slot);
@@ -366,7 +383,7 @@ export class Hoppers {
     const id = base(st.id), front = this.env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined, me = self.parts[0];
     const drop = (): Item | null => { this.env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return { ...st, count: st.count - 1 }; }; // DefaultDispenseItemBehavior: выбросить один
     const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; const left = this.insert(self, remainder); if (left) this.env.spawnItem(me.x, me.y, me.z, d, left); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
-    if (id === 'minecart' && this.env.spawnCart?.(me.x, me.y, me.z, d, id)) return { ...st, count: st.count - 1 }; // ponytail: только простая вагонетка — с сундуком, воронкой, печью добавить со сценой
+    if ((id === 'minecart' || id === 'hopper_minecart') && this.env.spawnCart?.(me.x, me.y, me.z, d, id)) return { ...st, count: st.count - 1 }; // ponytail: простая и с воронкой — с сундуком, печью добавить со сценой
     if (id === 'tnt') { this.env.spawnTnt?.(x, y, z); return { ...st, count: st.count - 1 }; } // DispenseItemBehavior (TNT): подожжённый TNT в клетке перед раздатчиком
     if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
       const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;
@@ -395,9 +412,13 @@ export class Hoppers {
 
   // ─── контейнеры (Container, CompoundContainer, WorldlyContainer) ───────
   /** HopperBlockEntity.getContainerAt: блок-сущность-контейнер; двойной сундук — оба (правая половина первой), «заблокирован» — не важно */
-  containerAt(x: number, y: number, z: number): Cont | null {
-    const s = this.env.get(x, y, z); if (!s) return null; const n = base(parse(s).name);
-    if (!CHESTS.test(n) && !/^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/.test(n) || n === 'shelf_mushroom') return null;
+  containerAt(x: number, y: number, z: number, c?: number[]): Cont | null {
+    const s = this.env.get(x, y, z), n = s ? base(parse(s).name) : '';
+    if (!s || !CHESTS.test(n) && !/^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/.test(n) || n === 'shelf_mushroom') {
+      const [cx, cy, cz] = c ?? [x + .5, y + .5, z + .5], es = this.env.carts?.([cx - .5, cy - .5, cz - .5, cx + .5, cy + .5, cz + .5]) ?? []; // getEntityContainer
+      if (!es.length) return null; const e = es.length > 1 ? es[Math.floor(this.env.random() * es.length)] : es[0];
+      return { parts: [{ x: 0, y: 0, z: 0, k: 'cart:' + e.id, size: 5, kind: 'cart', block: 'hopper_minecart' }], size: 5, shulker: false, furnace: false };
+    }
     const kind = this.kindOf(n);
     const one = (X: number, Y: number, Z: number, st: string): Part => ({ x: X, y: Y, z: Z, k: K(X, Y, Z), size: kind === 'compost' ? 1 : slotsOf(st), kind, block: n }); // компостер — один слот (вход или мука)
     const me = one(x, y, z, s);
@@ -476,7 +497,7 @@ export class Hoppers {
     if (p.kind === 'crafter') { const dis = this.disabled(p); if (dis.includes(slot)) { const d = this.env.data(p.k) || {}; this.env.setData(p.k, { ...d, disabled_slots: dis.filter(i => i !== slot) } as Container); this.notify(p); } } // CrafterBlockEntity.setItem: отключённый — включить
     this.write(p, slot, it); if (p.kind !== 'hopper') this.notify(p);
   }
-  private notify(p: Part) { this.env.changed(p.x, p.y, p.z); }
+  private notify(p: Part) { if (p.kind !== 'cart') this.env.changed(p.x, p.y, p.z); } // у вагонетки setChanged пустой
   /** setChanged контейнера: у двойного сундука — обе половины */
   private setChanged(c: Cont) { for (const p of c.parts) if (p.kind !== 'compost') this.notify(p); } // у компостера — не блок-сущность: соседи узнали от смены уровня
   private isEmpty(c: Cont) { for (const p of c.parts) if (this.env.data(p.k)?.Items?.some(i => i.count > 0)) return false; return true; }

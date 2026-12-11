@@ -6,10 +6,11 @@
 // ponytail: нет толкания вагонеток друг о друга и посадки сущностей (pushAndPickupEntities), поворота (yRot) и активирующих рельсов —
 // добавить со сценой, где они видны.
 import type { Item } from './items.ts';
+import { containerSignal, type Container } from '../world/containers.ts';
 import { eachInside, f32, fluidHeight, fluidPush, move, nm, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 
-export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean };
+export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, cont?: Container };
 
 export type CartEnv = {
   get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
@@ -17,6 +18,8 @@ export type CartEnv = {
   conductor: (x: number, y: number, z: number) => boolean,
   /** Entity.spawnAtLocation: предмет в точке (скорость случайная, задержка подбора 10) */
   drop: (x: number, y: number, z: number, it: Item) => void,
+  /** вагонетка с воронкой: MinecartHopper.tryConsumeItems (после своего тика) */
+  suck?: (e: Cart) => void,
 };
 
 const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
@@ -76,6 +79,7 @@ export class Minecarts {
     if (fl.lava > 0) this.hurt(e, 4); // isInLava → lavaHurt (поджог вагонетке не страшен — у неё нет огня)
     if (e.removed) return;
     this.changed.add(e);
+    if (e.type === 'hopper_minecart') this.env.suck?.(e); // ponytail: всегда включена — выключает активирующий рельс (его пока нет)
   }
   /** getCurrentBlockPosOrRailBelow */
   private railPos(e: Ent): V3 {
@@ -102,7 +106,8 @@ export class Minecarts {
   hurt(e: Cart, amount: number) {
     if (e.removed) return;
     e.damage = f32(e.damage + f32(amount * 10));
-    if (e.damage > 40) { this.remove(e); this.env.drop(e.x, e.y, e.z, { id: 'minecraft:' + e.type, count: 1 }); }
+    if (e.damage > 40) { this.remove(e); this.env.drop(e.x, e.y, e.z, { id: 'minecraft:' + e.type, count: 1 });
+      for (const it of e.cont?.Items ?? []) if (it.count > 0) this.env.drop(e.x, e.y, e.z, { id: it.id, count: it.count, components: it.components }); } // ponytail: Containers.dropContents разбрасывает стопки случайно — тут одной кучкой
   }
   private maxSpeed(e: Cart) { return e.wet ? .2 : .4; }
   /** AbstractMinecart.comeOffTrack */
@@ -148,8 +153,13 @@ export class Minecarts {
     if (e.removed) return;
     if (a[1] !== 0 && Math.floor(e.x) - px === a[0] && Math.floor(e.z) - pz === a[2]) e.y += a[1];
     else if (b[1] !== 0 && Math.floor(e.x) - px === b[0] && Math.floor(e.z) - pz === b[2]) e.y += b[1];
-    e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
-    if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
+    if (e.type === 'hopper_minecart') { // AbstractMinecartContainer.applyNaturalSlowdown: 0.98 + 0.001 × пустота (15 − сигнал), в воде × 0.95 (float)
+      let k = f32(f32(.98) + f32((15 - containerSignal([{ size: 5, items: e.cont?.Items ?? [] }])) * f32(.001))); if (e.wet) k = f32(k * f32(.95));
+      e.vx *= k; e.vy = 0; e.vz *= k;
+    } else {
+      e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
+      if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
+    }
     const now = this.railPoint(e.x, e.y, e.z);
     if (now && old) {
       const sp = (old[1] - now[1]) * .05, op = hlen(e.vx, e.vz);

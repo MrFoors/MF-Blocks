@@ -157,13 +157,17 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 // длинная сторона — вдоль движения (поворот по последнему сдвигу)
 type Car = { obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number };
 const cars = new Map<number, Car>(); let carT = 0;
-function carts(set: [number, number, number, number, number][], gone: number[]) {
+function carts(set: [number, number, number, number, number, string][], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, alongX] of set) {
+  for (const [id, x, y, z, alongX, type] of set) {
     const to = new THREE.Vector3(x - .5, y + .375 - .5, z - .5); let c = cars.get(id); // центр модели — на 0.375 выше низа (AbstractMinecartRenderer)
     if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, t: now }; cars.set(id, c);
       mc.entityTpl('minecart', 'entity/minecart/minecart', { flip: true, world: true }).then((tpl: any) => { const g = new THREE.Group();
         for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } g.add(new THREE.Mesh(p.geo, p.mat)); } obj.add(g); wake(); }).catch(() => { });
+      const st = type === 'hopper_minecart' ? 'minecraft:hopper[enabled=true,facing=down]' : null; // блок внутри: × 0.75, низ на 7/16 ниже центра (смещение 1)
+      if (st) { const inner = new THREE.Group(); inner.scale.setScalar(.75); inner.position.y = .75 / 16; obj.add(inner);
+        const fill = (tpl: any) => { if (!tpl?.parts) return; for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } inner.add(new THREE.Mesh(p.geo, p.mat)); } wake(); };
+        const ready = mc.READY.get(st); if (ready) fill(ready); else mc.template(st).then(fill).catch(() => { }); }
     } else { c.from.copy(c.obj.position); c.to = to; c.t = now; }
     if (Math.abs(c.to.x - c.from.x) + Math.abs(c.to.z - c.from.z) > 1e-4) c.obj.rotation.y = alongX ? 0 : Math.PI / 2;
   }

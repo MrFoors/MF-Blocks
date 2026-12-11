@@ -53,13 +53,16 @@ public class ScenesDump {
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns != null) spawns.add(ent(e)); }
-	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние */
+	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние, контейнер — предметы по слотам */
 	static JsonArray ent(Entity e) {
 		JsonArray a = new JsonArray(); a.add(e.getId()); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());
 		a.add(e.getX()); a.add(e.getY()); a.add(e.getZ()); var v = e.getDeltaMovement(); a.add(v.x); a.add(v.y); a.add(v.z);
 		if (e instanceof net.minecraft.world.entity.item.ItemEntity it) a.add(BuiltInRegistries.ITEM.getKey(it.getItem().getItem()).getPath() + ":" + it.getItem().getCount());
 		else if (e instanceof net.minecraft.world.entity.item.FallingBlockEntity f) a.add(str(f.getBlockState()));
 		else if (e instanceof net.minecraft.world.entity.item.PrimedTnt t) a.add(String.valueOf(t.getFuse())); // подожжённый TNT — сколько тиков до взрыва (короткий фитиль — случайный)
+		else if (e instanceof net.minecraft.world.Container c) { // вагонетка с воронкой, сундуком: «слот=id:число» через пробел
+			StringBuilder b = new StringBuilder(); for (int i = 0; i < c.getContainerSize(); i++) { var st = c.getItem(i); if (!st.isEmpty()) b.append(b.length() > 0 ? " " : "").append(i).append('=').append(BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append(':').append(st.getCount()); }
+			a.add(b.toString()); }
 		else a.add("");
 		return a;
 	}
@@ -137,7 +140,7 @@ public class ScenesDump {
 		// чистое место: воздух без обновлений, без запланированных тиков и сущностей (кроме игроков)
 		for (BlockPos p : BlockPos.betweenClosed(a.offset(-8, -8, -8), b.offset(8, 8, 8))) level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET);
 		level.getBlockTicks().clearArea(wide); level.getFluidTicks().clearArea(wide);
-		for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> !(e instanceof Player))) e.discard();
+		for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> !(e instanceof Player))) { if (e instanceof net.minecraft.world.Container c) c.clearContent(); e.discard(); } // вагонетка с воронкой при удалении высыпает содержимое — опустошить
 		level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, sc.has("randomTickSpeed") ? sc.get("randomTickSpeed").getAsInt() : 0, server);
 		level.getGameRules().set(GameRules.BLOCK_DROPS, sc.has("drops") && sc.get("drops").getAsBoolean(), server); // "drops": true — блоки выпадают предметами (фермы); по умолчанию нет
 		// мир до начала — как есть

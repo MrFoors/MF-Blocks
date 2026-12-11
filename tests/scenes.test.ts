@@ -69,7 +69,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const [ax0, ay0, az0, ax1, ay1, az1] = sc.area, inArea = (e: any) => { const b = box(e); return b[0] < ax1 + 13 && b[3] > ax0 - 12 && b[1] < ay1 + 13 && b[4] > ay0 - 12 && b[2] < az1 + 13 && b[5] > az0 - 12; };
   const ents = () => { const m = new Map<string, string>(); for (const e of core.sim) if (!inArea(e)) continue; else if (e.kind === 'item') m.set('предмет ' + e.id, ent(e.x, e.y, e.z, (e as any).item.id.replace('minecraft:', '') + ':' + (e as any).item.count));
     for (const e of core.sim) if (e.kind === 'tnt' && inArea(e)) m.set('TNT ' + e.id, ent(e.x, e.y, e.z, String((e as any).fuse)));
-    for (const e of core.sim) if (e.kind === 'minecart' && inArea(e)) m.set('вагонетка ' + e.id, ent(e.x, e.y, e.z, (e as any).type));
+    for (const e of core.sim) if (e.kind === 'minecart' && inArea(e)) m.set('вагонетка ' + e.id, ent(e.x, e.y, e.z, [(e as any).type, ...((e as any).cont?.Items ?? []).filter((i: any) => i.count > 0).map((i: any) => `${i.Slot}=${i.id.replace('minecraft:', '')}:${i.count}`)].join(' ')));
     let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling' && inArea(e)).sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
   const out = [snap()], its = [items()], es = [ents()];
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
@@ -105,7 +105,7 @@ function game(sc: Scene, r: Rec) {
   const its = [new Map(it)]; for (const ch of r.items || []) { for (const [x, y, z, v] of ch) it.set(`${x},${y},${z}`, v); its.push(new Map(it)); }
   // сущности после каждого тика: предметы — по номеру, падающие блоки — по месту
   const es = [new Map<string, string>()]; for (const list of r.ents || []) { const m = new Map<string, string>(); let i = 0;
-    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (/minecart$/.test(e[1])) m.set('вагонетка ' + e[0], ent(e[2], e[3], e[4], e[1]));
+    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (/minecart$/.test(e[1])) m.set('вагонетка ' + e[0], ent(e[2], e[3], e[4], e[8] ? e[1] + ' ' + e[8] : e[1]));
     for (const e of list.filter(e => e[1] === 'falling_block').sort((p, q) => p[2] - q[2] || p[4] - q[4] || p[3] - q[3])) m.set('падает ' + i++, ent(e[2], e[3], e[4], norm(e[8]).replace('minecraft:', '')));
     es.push(m); }
   return { out, its, es };
