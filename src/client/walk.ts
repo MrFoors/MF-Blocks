@@ -11,7 +11,7 @@ import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
-import { act, cast, potUse, target, thruFluid } from './input.ts';
+import { act, cast, hooks, potUse, thruFluid } from './input.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer } from './ui/container.ts';
@@ -217,9 +217,11 @@ function fireOverlay(on: boolean) {
 const center = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
 const REACH = 5; // от глаз, как у творческого игрока
 const reach = () => { if (walker?.life?.dead) return null; const h = cast(center(), thruFluid); return h && h.dist <= REACH ? h : null; }; // сквозь воду и лаву, как в игре
-function inBody(b: THREE.Vector3) { // поставить в себя нельзя (хитбокс 0.6 × рост)
-  const w = walker!; return Math.abs(b.x - w.x) < .8 && Math.abs(b.z - w.z) < .8 && b.y + .5 > w.y + 1e-4 && b.y - .5 < w.y + w.height() - 1e-4;
-}
+// поставить в себя нельзя — как в игре (BlockItem.canPlace → Level.isUnobstructed): мешает только столкновение ставимого блока
+// (провод, факел, кнопка, ковёр под ногами — можно; целый блок впритык — тоже: касание не пересечение)
+hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.height();
+  return list.some(([k, s]) => { const [x, y, z] = k.split(',').map(Number);
+    return (collisionOf(s) ?? FULL_BOX).some(b => b[0] + x < w.x + .3 && b[3] + x > w.x - .3 && b[2] + z < w.z + .3 && b[5] + z > w.z - .3 && b[1] + y < w.y + h && b[4] + y > w.y); }); };
 // у этих блоков в игре по ПКМ открывается окно (сундук, верстак, печь…) — блок на них ставится только с Shift
 const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|composter|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf)$/;
 export function wUse() {
@@ -230,7 +232,7 @@ export function wUse() {
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
-  if (!inBody(target(h))) act(center(), 'place');
+  act(center(), 'place');
 }
 let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ — ставит каждые 4 тика, как в игре
 const useOn = () => { useOff(); wUse(); useT = setInterval(wUse, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; };
