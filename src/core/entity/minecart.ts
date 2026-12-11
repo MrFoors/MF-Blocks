@@ -20,6 +20,8 @@ export type CartEnv = {
   drop: (x: number, y: number, z: number, it: Item) => void,
   /** вагонетка с воронкой: MinecartHopper.tryConsumeItems (после своего тика) */
   suck?: (e: Cart) => void,
+  /** entityInside блоков редстоуна (нажимной рельс, плиты, нить) */
+  inside?: (x: number, y: number, z: number) => void,
 };
 
 const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
@@ -97,6 +99,7 @@ export class Minecarts {
     eachInside(e, [[e.x, e.y, e.z, e.x, e.y, e.z]], (x, y, z) => {
       const n = nm(this.env.get(x, y, z));
       if (n === 'cactus') this.hurt(e, 1); else if (n === 'lava_cauldron') lava = true; // LavaCauldronBlock.entityInside: поджог, после — lavaHurt
+      else if (n === 'detector_rail' || /_pressure_plate$|^tripwire$/.test(n)) this.env.inside?.(x, y, z); // нажимной рельс, плиты, нить — редстоуну
       else { const f = fluidOf(this.env.get(x, y, z) ?? undefined); if (!f) return false; // жидкость: если коробка её задела (collidedWithFluid) — LavaFluid.entityInside
         if (f.t === 'lava' && sweptHits(e, [e.x, e.y, e.z], [e.x, e.y, e.z], [x, y, z, x + 1, y + fluidHeight(this.env.get, x, y, z, f), z + 1])) lava = true; }
       return true;

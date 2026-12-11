@@ -9,6 +9,7 @@ import { parse, str } from './blocks.ts';
 import { faceFull, sturdyTop } from './shapes.ts';
 import { pushReaction, hasEntity } from './push.ts';
 import { SONGS } from './gen/items.ts';
+import { railLinks } from './rails.ts';
 import { info, FLAG } from './game.ts';
 /** FarmBlock.canSurvive: сверху не твёрдое, или калитка, или движущийся блок */
 const farmOk = (s: string | undefined) => !s || !((info(s)?.flags ?? 0) & FLAG.solid) || /^minecraft:(\w+_fence_gate|moving_piston)\[/.test(s);
@@ -102,6 +103,7 @@ export class Redstone {
     if (n === 'comparator') return p.powered === 'true' && p.facing === dir ? this.outOf(k) : 0;
     if (n === 'jukebox') return this.playing(k) ? 15 : 0; // JukeboxBlock.ownSignal: играет — 15 во все стороны (слабый)
     if (PLATE.test(n)) return plateSignal(p); // нажимная плита: во все стороны
+    if (n === 'detector_rail') return p.powered === 'true' ? 15 : 0; // DetectorRailBlock.ownSignal
     return 0;
   }
   // state.getDirectSignal: сильный сигнал — заряжает блок, на который смотрит
@@ -113,6 +115,7 @@ export class Redstone {
     if (this.isDiode(i) || n === 'observer') return this.sig(i, k, dir);
     if (n === 'tripwire_hook') return i.p.powered === 'true' && i.p.facing === dir ? 15 : 0; // сильный — в блок, на котором висит
     if (PLATE.test(n)) return dir === 'up' ? plateSignal(i.p) : 0; // плита: сильный — в блок под ней
+    if (n === 'detector_rail') return dir === 'up' && i.p.powered === 'true' ? 15 : 0; // нажимной рельс — тоже
     return 0;
   }
   // SignalGetter
@@ -378,6 +381,7 @@ export class Redstone {
       const pages = (cp?.['minecraft:written_book_content']?.pages ?? cp?.['minecraft:writable_book_content']?.pages ?? []).length;
       const page = Math.min(Math.max(d?.Page ?? 0, 0), pages - 1), prog = pages > 1 ? Math.fround(page / Math.fround(pages - 1)) : 1;
       return Math.floor(Math.fround(prog * 14)) + (d?.Book ? 1 : 0); }
+    if (n === 'detector_rail') return this.of(st)!.p.powered === 'true' ? this.carts?.(Redstone.railBox(x, y, z)).fill ?? 0 : 0; // getAnalogOutputSignal: заполненность вагонетки на нём
     if (n === 'jukebox') { const r = (this.data(x, y, z) as { RecordItem?: { id: string } } | undefined)?.RecordItem; return r ? SONGS[r.id.replace(/^minecraft:/, '')]?.[0] ?? 0 : 0; }
     if (n === 'chiseled_bookshelf') return ((this.data(x, y, z) as { last_interacted_slot?: number } | undefined)?.last_interacted_slot ?? -1) + 1;
     if (/_shelf$/.test(n) && n !== 'shelf_mushroom') { if (f && f !== this.of(st)!.p.facing) return 0; // ShelfBlock: биты занятых слотов, только сзади
@@ -509,6 +513,20 @@ export class Redstone {
     const k = K(x, y, z), i = this.of(this.get(x, y, z)); if (!i) return;
     if (PLATE.test(i.n)) { if (plateSignal(i.p) === 0) this.plateCheck(x, y, z, i, 0); }
     else if (i.n === 'tripwire' && i.p.powered !== 'true' && !this.sched.has(k)) this.tripPress(x, y, z, i, true);
+    else if (i.n === 'detector_rail' && i.p.powered !== 'true') this.railCheck(x, y, z, i);
+  }
+  /** вагонеток в коробке; fill — заполненность первой вагонетки-контейнера (null — такой нет) */
+  carts: ((b: number[]) => { count: number, fill: number | null }) | null = null;
+  private static railBox = (x: number, y: number, z: number) => [x + .2, y, z + .2, x + .8, y + .8, z + .8]; // DetectorRailBlock.getSearchBB
+  /** DetectorRailBlock.checkPressed: есть вагонетка — powered (setBlockAndUpdate), соединённые рельсы узнают, соседи свои и блока под ним;
+   *  нажат — проверка снова через 20 тиков; компараторы перечитывают (updateNeighbourForOutputSignal) при каждой проверке */
+  private railCheck(x: number, y: number, z: number, i: Info) {
+    const was = i.p.powered === 'true', on = (this.carts?.(Redstone.railBox(x, y, z)).count ?? 0) > 0;
+    if (on !== was) { const ns = str(i.n, { ...i.p, powered: String(on) }); this.setBlockAndUpdate(x, y, z, ns);
+      for (const [X, Y, Z] of railLinks((a, b, c) => this.get(a, b, c) ?? undefined, [x, y, z], ns)) this.queueAt(K(X, Y, Z));
+      this.multi(x, y, z); this.multi(x, y - 1, z); }
+    if (on) this.schedule(K(x, y, z), 20);
+    this.forOutput(x, y, z, this.get(x, y, z));
   }
   /** BasePressurePlateBlock.checkPressed: сила по сущностям на плите (деревянная — любые, каменная — живые, утяжелённые — по числу);
    *  сменилась — флаг 2 и соседи (свои и блока под ней); нажата — проверка снова через 20 тиков (утяжелённые — 10) */
@@ -545,6 +563,7 @@ export class Redstone {
     else if (n === 'tripwire_hook') this.hookCalc(k, this.get(x, y, z)!, false, true, -1, null);
     else if (n === 'tripwire') { if (p.powered === 'true') { const at = p.attached === 'true', b = at ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1]; this.tripPress(x, y, z, i, (this.entityCount?.(b, false) ?? 0) > 0); } } // TripWireBlock.tick
     else if (PLATE.test(n)) { const sg = plateSignal(p); if (sg > 0) this.plateCheck(x, y, z, i, sg); } // BasePressurePlateBlock.tick
+    else if (n === 'detector_rail') { if (p.powered === 'true') this.railCheck(x, y, z, i); } // DetectorRailBlock.tick
     else if (n === 'farmland') { if (!farmOk(this.get(x, y + 1, z))) this.setBlockAndUpdate(x, y, z, 'minecraft:dirt'); } // FarmBlock.tick → turnToDirt (ponytail: без подброса сущностей сверху — добавить со сценой)
     else if (n === 'composter') { if (p.level === '7') this.setBlockAndUpdate(x, y, z, str(n, { ...p, level: '8' })); } // ComposterBlock.tick: 7 → 8 (костная мука)
     else if (/_button$/.test(n)) { if (p.powered === 'true') this.setState(x, y, z, i, { powered: 'false' }); }
