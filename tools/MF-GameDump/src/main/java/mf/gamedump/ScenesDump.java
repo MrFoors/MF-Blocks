@@ -53,6 +53,8 @@ public class ScenesDump {
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns != null) spawns.add(ent(e)); }
+	/** шар опыта не появился, а влился в лежащий (ExperienceOrb.tryMergeToExisting): [номер того шара, "experience_orb_merge", место награды] */
+	public static void merged(Entity orb, net.minecraft.world.phys.Vec3 pos) { if (spawns == null) return; JsonArray a = new JsonArray(); a.add(orb.getId()); a.add("experience_orb_merge"); a.add(pos.x); a.add(pos.y); a.add(pos.z); a.add(0); a.add(0); a.add(0); a.add(""); spawns.add(a); }
 	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние, контейнер — предметы по слотам */
 	static JsonArray ent(Entity e) {
 		JsonArray a = new JsonArray(); a.add(e.getId()); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());
@@ -60,6 +62,7 @@ public class ScenesDump {
 		if (e instanceof net.minecraft.world.entity.item.ItemEntity it) a.add(BuiltInRegistries.ITEM.getKey(it.getItem().getItem()).getPath() + ":" + it.getItem().getCount());
 		else if (e instanceof net.minecraft.world.entity.item.FallingBlockEntity f) a.add(str(f.getBlockState()));
 		else if (e instanceof net.minecraft.world.entity.item.PrimedTnt t) a.add(String.valueOf(t.getFuse())); // подожжённый TNT — сколько тиков до взрыва (короткий фитиль — случайный)
+		else if (e instanceof net.minecraft.world.entity.ExperienceOrb o) a.add(o.getValue() + ":" + ((mf.gamedump.mixin.OrbAccess) o).mfCount()); // шар опыта — «очки:сколько слито»
 		else if (e instanceof net.minecraft.world.Container c) { // вагонетка с воронкой, сундуком: «слот=id:число» через пробел
 			StringBuilder b = new StringBuilder(); for (int i = 0; i < c.getContainerSize(); i++) { var st = c.getItem(i); if (!st.isEmpty()) b.append(b.length() > 0 ? " " : "").append(i).append('=').append(BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append(':').append(st.getCount()); }
 			a.add(b.toString()); }
@@ -185,7 +188,7 @@ public class ScenesDump {
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
-			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart)) es.add(ent(e));
+			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle)) es.add(ent(e));
 			entTicks.add(es);
 			JsonArray ch = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);

@@ -63,6 +63,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item') as any;
   if (rec?.spawns) core.tnt.replay = rec.spawns.flat().filter(s => s[1] === 'tnt') as any;
+  if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
   if (rec?.spawns) core.carts.replay = rec.spawns.flat().filter(s => /minecart$/.test(s[1] as string)) as any; // вагонетки — номер из записи // TNT: толчок при поджоге и короткий фитиль — случайные
   if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat();
   if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flat(); // ленты случайного (костная мука…) — из записи
@@ -72,6 +73,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const ents = () => { const m = new Map<string, string>(); for (const e of core.sim) if (!inArea(e)) continue; else if (e.kind === 'item') m.set('предмет ' + e.id, ent(e.x, e.y, e.z, (e as any).item.id.replace('minecraft:', '') + ':' + (e as any).item.count));
     for (const e of core.sim) if (e.kind === 'tnt' && inArea(e)) m.set('TNT ' + e.id, ent(e.x, e.y, e.z, String((e as any).fuse)));
     for (const e of core.sim) if (e.kind === 'minecart' && inArea(e)) m.set('вагонетка ' + e.id, ent(e.x, e.y, e.z, [(e as any).type, ...((e as any).cont?.Items ?? []).filter((i: any) => i.count > 0).map((i: any) => `${i.Slot}=${i.id.replace('minecraft:', '')}:${i.count}`)].join(' ')));
+    for (const e of core.sim) if ((e.kind === 'bottle' || e.kind === 'xp') && inArea(e)) m.set((e.kind === 'xp' ? 'опыт ' : 'пузырёк ') + e.id, ent(e.x, e.y, e.z, e.kind === 'xp' ? (e as any).value + ':' + (e as any).count : ''));
     let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling' && inArea(e)).sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
   const out = [snap()], its = [items()], es = [ents()];
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
@@ -107,7 +109,7 @@ function game(sc: Scene, r: Rec) {
   const its = [new Map(it)]; for (const ch of r.items || []) { for (const [x, y, z, v] of ch) it.set(`${x},${y},${z}`, v); its.push(new Map(it)); }
   // сущности после каждого тика: предметы — по номеру, падающие блоки — по месту
   const es = [new Map<string, string>()]; for (const list of r.ents || []) { const m = new Map<string, string>(); let i = 0;
-    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (/minecart$/.test(e[1])) m.set('вагонетка ' + e[0], ent(e[2], e[3], e[4], e[8] ? e[1] + ' ' + e[8] : e[1]));
+    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_orb_merge') {} else if (e[1] === 'experience_orb') m.set('опыт ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_bottle') m.set('пузырёк ' + e[0], ent(e[2], e[3], e[4], '')); else if (/minecart$/.test(e[1])) m.set('вагонетка ' + e[0], ent(e[2], e[3], e[4], e[8] ? e[1] + ' ' + e[8] : e[1]));
     for (const e of list.filter(e => e[1] === 'falling_block').sort((p, q) => p[2] - q[2] || p[4] - q[4] || p[3] - q[3])) m.set('падает ' + i++, ent(e[2], e[3], e[4], norm(e[8]).replace('minecraft:', '')));
     es.push(m); }
   return { out, its, es };

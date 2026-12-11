@@ -20,7 +20,7 @@ export type Get = (x: number, y: number, z: number) => string | null | undefined
 export type Ent = {
   /** horizontalCollision: последний сдвиг упёрся вбок */
   hcol?: boolean,
-  id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart', x: number, y: number, z: number, vx: number, vy: number, vz: number,
+  id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart' | 'bottle' | 'xp', x: number, y: number, z: number, vx: number, vy: number, vz: number,
   xo: number, yo: number, zo: number, tickCount: number, removed: boolean, onGround: boolean,
   /** опорный блок (mainSupportingBlockPos), null — нет */
   support: [number, number, number] | null,
@@ -49,7 +49,7 @@ export function entityOrder<T extends Ent>(list: T[]): T[] {
   return list.map(e => [e, key(e)] as const).sort(([p, a], [q, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || p.secSeq! - q.secSeq!).map(([e]) => e);
 }
 /** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок и TNT 0.98 × 0.98, вагонетка 0.98 × 0.7 — у TNT и вагонетки во float, как в игре) */
-export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)], minecart: [f32(.98) / 2, f32(.7)] };
+export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)], minecart: [f32(.98) / 2, f32(.7)], bottle: [.125, .25], xp: [.25, .5] };
 
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 /** движущиеся блоки поршня: форма клетки (в долях, от её угла) — задаёт ядро; noclip — направление толчка поршнем сейчас */
@@ -98,7 +98,7 @@ export function onPos(e: Ent, offset: number, get: Get): [number, number, number
   return [Math.floor(e.x), Math.floor(e.y - offset), Math.floor(e.z)];
 }
 
-const GRAVITY: Record<Ent['kind'], number> = { item: .04, tnt: .04, falling: .04, minecart: .04 };
+const GRAVITY: Record<Ent['kind'], number> = { item: .04, tnt: .04, falling: .04, minecart: .04, bottle: .07, xp: .03 };
 /** Entity.move(PISTON): сдвиг поршнем — не больше 0,51 за тик по оси (limitPistonMovement), сквозь сам толкающий блок (NOCLIP) */
 export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: number, time: number, noclip = dir) { // moveEntityByPiston(noclip, e, amount, dir)
   const ax = dir === 'east' || dir === 'west' ? 0 : dir === 'up' || dir === 'down' ? 1 : 2, v = (dir === 'west' || dir === 'down' || dir === 'north' ? -1 : 1) * amount;

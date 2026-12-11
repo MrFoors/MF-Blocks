@@ -1,0 +1,84 @@
+{
+ "_": "Опыт (Э7): раздатчик кидает пузырьки опыта — в пол и в стену; шары опыта падают, скользят, сливаются (раз в 20 тиков)",
+ "ticks": 200,
+ "area": [
+  -2,
+  96,
+  -2,
+  13,
+  106,
+  7
+ ],
+ "setup": [
+  [
+   -3,
+   100,
+   -3,
+   14,
+   100,
+   8,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   101,
+   0,
+   "minecraft:dispenser[facing=east,triggered=false]",
+   "{Items:[{Slot:0b,id:\"minecraft:experience_bottle\",count:2}]}"
+  ],
+  [
+   0,
+   102,
+   0,
+   "minecraft:polished_blackstone_button[powered=false,facing=east,face=floor]"
+  ],
+  [
+   0,
+   101,
+   4,
+   "minecraft:dispenser[facing=east,triggered=false]",
+   "{Items:[{Slot:0b,id:\"minecraft:experience_bottle\",count:1}]}"
+  ],
+  [
+   0,
+   102,
+   4,
+   "minecraft:polished_blackstone_button[powered=false,facing=east,face=floor]"
+  ],
+  [
+   3,
+   101,
+   4,
+   "minecraft:stone"
+  ],
+  [
+   3,
+   102,
+   4,
+   "minecraft:stone"
+  ]
+ ],
+ "actions": [
+  [
+   3,
+   "use",
+   0,
+   102,
+   0
+  ],
+  [
+   3,
+   "use",
+   0,
+   102,
+   4
+  ],
+  [
+   30,
+   "use",
+   0,
+   102,
+   0
+  ]
+ ]
+}
