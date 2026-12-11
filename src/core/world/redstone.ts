@@ -257,7 +257,7 @@ export class Redstone {
     { const d = OPP[e] as Dir, ok = K(x + D[e][0], y + D[e][1], z + D[e][2]), os = this.get(x + D[e][0], y + D[e][1], z + D[e][2]), i = this.of(os);
       if (i && FALLING.test(i.n)) this.schedule(ok, 2); // FallingBlock.updateShape: через 2 тика проверить падение (в порядке игры — сразу)
       if (i?.n === 'farmland' && e === 'down' && !farmOk(this.get(x, y, z))) this.schedule(ok, 1); // FarmBlock.updateShape: сверху не твёрдое (или движущийся блок) — через тик в землю
-      if (os && this.support && this.onShapeSupport?.(ok, os)) return; // updateShape → не держится: Block.updateOrDestroy — ломается сразу, с добычей
+      if (os && this.support && this.onShapeSupport?.(ok, os)) { this.changed.add(ok); this.updateAt(ok); return; } // updateShape → не держится: Block.updateOrDestroy — ломается сразу, с добычей
       if (i?.n === 'observer') { if (i.p.facing === d && i.p.powered !== 'true' && !this.sched.has(ok)) this.schedule(ok, 2); }
       // повторитель: сосед сбоку сменился — запертость (DiodeBlock.updateShape → setBlock: onPlace — клетка спереди и её соседи)
       // провод (RedStoneWireBlock.updateShape): сверху — все стороны заново; сбоку — только эта сторона, если связь та же и он не крест,
@@ -733,7 +733,7 @@ export class Redstone {
     for (let i = r.push.length - 1; i >= 0; i--) {
       const c = r.push[i], t = [c[0] + pd[0], c[1] + pd[1], c[2] + pd[2]], tk = keyOf(t); del.delete(tk);
       const ot = this.get(t[0], t[1], t[2]); this.put(t[0], t[1], t[2], states[i]); this.changed.add(tk); this.removedByPiston(tk, ot);
-      this.moving.set(tk, { view: viewMoved, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shape(tk);
+      this.moving.set(tk, { view: viewMoved, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shapeSupport(tk); // setBlock(324): сосед без опоры (веер на слизи) ломается сразу — дюп TNT
     }
     if (extending) {
       const head = str('piston_head', { facing: f, short: 'false', type: stickyHead ? 'sticky' : 'normal' }), [x, y, z] = P(arm);
