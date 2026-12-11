@@ -92,7 +92,10 @@ export class Redstone {
   // state.getSignal: сила, которую блок даёт тому, кто смотрит на него в направлении dir
   private sig(i: Info | null, k: string, dir: Dir): number {
     if (!i) return 0; const n = i.n, p = i.p;
-    if (n === 'redstone_wire') { if (this.wireOff || dir === 'down') return 0; const pw = +p.power || 0; if (!pw) return 0; return dir === 'up' || (p[OPP[dir]] ?? 'none') !== 'none' ? pw : 0; }
+    if (n === 'redstone_wire') { if (this.wireOff || dir === 'down') return 0; const pw = +p.power || 0; if (!pw) return 0; if (dir === 'up') return pw;
+      // RedstoneWireBlock.getSignal: стороны — getConnectionState по миру сейчас, а не из состояния (соседа увёз поршень — провод уже «смотрит» иначе: дюп TNT)
+      const [X, Y, Z] = P(k), live = this.of(wireConn(p.power, HORIZ.every(h => (p[h] ?? 'none') === 'none'), (a, b, c) => this.get(X + a, Y + b, Z + c), this.full))!;
+      return (live.p[OPP[dir]] ?? 'none') !== 'none' ? pw : 0; }
     if (n === 'redstone_torch') return p.lit === 'true' && dir !== 'up' ? 15 : 0;
     if (n === 'redstone_wall_torch') return p.lit === 'true' && p.facing !== dir ? 15 : 0;
     if (n === 'lever' || /_button$/.test(n)) return p.powered === 'true' ? 15 : 0;
@@ -732,13 +735,14 @@ export class Redstone {
     const view = str('moving_piston', { facing: f, type: stickyHead ? 'sticky' : 'normal' }), viewMoved = str('moving_piston', { facing: f, type: 'normal' });
     for (let i = r.push.length - 1; i >= 0; i--) {
       const c = r.push[i], t = [c[0] + pd[0], c[1] + pd[1], c[2] + pd[2]], tk = keyOf(t); del.delete(tk);
-      const ot = this.get(t[0], t[1], t[2]); this.put(t[0], t[1], t[2], states[i]); this.changed.add(tk); this.removedByPiston(tk, ot);
-      this.moving.set(tk, { view: viewMoved, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shapeSupport(tk); // setBlock(324): сосед без опоры (веер на слизи) ломается сразу — дюп TNT
+      const ot = this.get(t[0], t[1], t[2]); this.put(t[0], t[1], t[2], states[i]); this.changed.add(tk);
+      this.moving.set(tk, { view: viewMoved, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); // в игре клетка сразу moving_piston (setBlock 68)
+      this.removedByPiston(tk, ot); this.shapeSupport(tk); // setBlock(324): сосед без опоры (веер на слизи) ломается сразу — дюп TNT
     }
     if (extending) {
       const head = str('piston_head', { facing: f, short: 'false', type: stickyHead ? 'sticky' : 'normal' }), [x, y, z] = P(arm);
-      del.delete(arm); const oa = this.get(x, y, z); this.put(x, y, z, head); this.changed.add(arm); this.removedByPiston(arm, oa);
-      this.moving.set(arm, { view, moved: head, dir: f, extending: true, source: true, progress: 0, progressO: 0, last: -1 }); this.shapeSupport(arm); // setBlock(324): формы соседей — с опорой
+      del.delete(arm); const oa = this.get(x, y, z); this.put(x, y, z, head); this.changed.add(arm);
+      this.moving.set(arm, { view, moved: head, dir: f, extending: true, source: true, progress: 0, progressO: 0, last: -1 }); this.removedByPiston(arm, oa); this.shapeSupport(arm); // setBlock(324): формы соседей — с опорой
     }
     for (const k of del.keys()) { const [x, y, z] = P(k), ok = this.get(x, y, z); this.put(x, y, z, null); this.changed.add(k); this.removedByPiston(k, ok); }
     for (const k of del.keys()) this.shape(k);

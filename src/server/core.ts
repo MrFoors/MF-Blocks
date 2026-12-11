@@ -162,7 +162,8 @@ export class Core {
     this.catchUp();
     switch (a.t) {
       case 'load': this.load(a); break;
-      case 'edit': if (a.quiet) this.place(a.cells); else this.edit(a.cells, a.raw); break;
+      case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
+        const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else this.edit(a.cells, a.raw); break;
       case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
       case 'apply': this.apply(a.changes); break;
       case 'undo': { const c = this.hist.pop(); if (c) { this.run(c, true); this.fut.push(c); } break; }
