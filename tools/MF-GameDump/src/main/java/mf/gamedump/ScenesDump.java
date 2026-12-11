@@ -174,7 +174,9 @@ public class ScenesDump {
 				else if (kind.equals("fill")) cmd = "fill " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + x.get(5) + " " + x.get(6) + " " + x.get(7) + " " + blockArg(x.get(8).getAsString());
 				else if (kind.equals("data")) cmd = "data merge block " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + x.get(5).getAsString(); // положили предметы
 				else if (kind.equals("mob")) { // стоячая живая сущность вместо игрока (житель без ИИ, как игрок 0.6×1.95): [тик, "mob", x, y, z] — на новое место (y < -999 — убрать)
-					cmd(server, "kill @e[tag=mfmob]"); if (x.get(3).getAsDouble() > -999) cmd(server, "summon minecraft:villager " + x.get(2).getAsDouble() + " " + x.get(3).getAsDouble() + " " + x.get(4).getAsDouble() + " {NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,Tags:[\"mfmob\"]}"); continue; }
+					double mx = x.get(2).getAsDouble(), my = x.get(3).getAsDouble() < -999 ? 2000 : x.get(3).getAsDouble(), mz = x.get(4).getAsDouble(); // убранный — высоко в небе (убитый живёт ещё 20 тиков и нажимает плиту)
+					cmd(server, "execute unless entity @e[tag=mfmob] run summon minecraft:villager " + mx + " " + my + " " + mz + " {NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,Tags:[\"mfmob\"]}");
+					cmd(server, "tp @e[tag=mfmob] " + mx + " " + my + " " + mz); continue; }
 				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
 				else if (kind.equals("prime")) { BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); // поджечь TNT (как огниво: TntBlock.prime, блок — в воздух)
 					log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
