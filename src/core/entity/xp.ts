@@ -17,8 +17,8 @@ export const orbValue = (n: number) => SIZES.find(s => n >= s)!;
 
 export class XpEntities {
   env: XpEnv;
-  /** сверка со сценой: появления пузырьков и шаров из записи, по порядку; шары одного разбитого пузырька — подряд */
-  replay: Spawn[] | null = null;
+  /** сверка со сценой: появления пузырьков из записи, по порядку; шары — по тикам записи (orbs) */
+  replay: Spawn[] | null = null; orbs: Spawn[][] | null = null;
   changed = new Set<Ent>(); gone: number[] = [];
   constructor(env: XpEnv) { this.env = env; }
 
@@ -64,10 +64,10 @@ export class XpEntities {
   /** ThrownExperienceBottle.onHit: 3…11 очков, шары по ExperienceOrb.awardWithDirection — от грани наружу */
   private smash(e: Bottle, p: number[], face: number) {
     this.remove(e);
-    if (this.replay) { // сверка: шары этого пузырька — подряд в записи
-      const i = this.replay.findIndex(s => s[1] === 'experience_orb'); if (i < 0) return;
-      let n = i; while (n < this.replay.length && this.replay[n][1] === 'experience_orb') n++;
-      for (const s of this.replay.splice(i, n - i)) { const [v, c] = (s[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: c || 1, age: 0 }); }
+    if (this.orbs) { // сверка: шары этого пузырька — в первом тике записи с шарами, рядом с точкой удара
+      const g = this.orbs.find(t => t.length); if (!g) return;
+      const mine = g.filter(q => Math.abs(q[2] - p[0]) < 1 && Math.abs(q[3] - p[1]) < 1 && Math.abs(q[4] - p[2]) < 1); for (const q of mine) g.splice(g.indexOf(q), 1);
+      for (const s of mine) { const [v, c] = (s[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: c || 1, age: 0 }); }
       return;
     }
     const R = this.env.random, n = [0, 0, 0]; n[face >> 1] = face & 1 ? 1 : -1;
