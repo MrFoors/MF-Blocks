@@ -53,6 +53,8 @@ public class ScenesDump {
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns != null) spawns.add(ent(e)); }
+	/** шар опыта не появился, а влился в лежащий (ExperienceOrb.tryMergeToExisting): [номер того шара, "experience_orb_merge", место награды] */
+	public static void merged(Entity orb, net.minecraft.world.phys.Vec3 pos) { if (spawns == null) return; JsonArray a = new JsonArray(); a.add(orb.getId()); a.add("experience_orb_merge"); a.add(pos.x); a.add(pos.y); a.add(pos.z); a.add(0); a.add(0); a.add(0); a.add(""); spawns.add(a); }
 	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние, контейнер — предметы по слотам */
 	static JsonArray ent(Entity e) {
 		JsonArray a = new JsonArray(); a.add(e.getId()); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());

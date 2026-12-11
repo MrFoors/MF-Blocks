@@ -67,7 +67,8 @@ export class XpEntities {
     if (this.orbs) { // сверка: шары этого пузырька — в первом тике записи с шарами, рядом с точкой удара
       const g = this.orbs.find(t => t.length); if (!g) return;
       const mine = g.filter(q => Math.abs(q[2] - p[0]) < 1 && Math.abs(q[3] - p[1]) < 1 && Math.abs(q[4] - p[2]) < 1); for (const q of mine) g.splice(g.indexOf(q), 1);
-      for (const s of mine) { const [v, c] = (s[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: c || 1, age: 0 }); }
+      for (const s of mine) if (s[1] === 'experience_orb_merge') { const o = this.env.list.find(q => q.id === s[0] && q.kind === 'xp') as Orb | undefined; if (o) { o.count++; o.age = 0; this.changed.add(o); } } // tryMergeToExisting: влился в лежащий
+      for (const s of mine) if (s[1] === 'experience_orb') { const [v, c] = (s[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: c || 1, age: 0 }); }
       return;
     }
     const R = this.env.random, n = [0, 0, 0]; n[face >> 1] = face & 1 ? 1 : -1;
