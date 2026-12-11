@@ -6,7 +6,7 @@ import { collisionOf } from '../core/world/collision.ts';
 import { $, t } from './text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
-import { world } from '../editor/edit.ts';
+import { world, sendPlayer } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -76,7 +76,7 @@ function stickHome() {
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
 export function exitWalk() {
-  if (!walker) return; gmClose(false); walker = null; lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; gmClose(false); walker = null; sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
@@ -97,7 +97,7 @@ export function walkInput() {
 }
 export function walkFrame() {
   const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
-  while (walkAcc >= TICK) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; } // 20 тиков в секунду, как в игре
+  while (walkAcc >= TICK) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); } // 20 тиков в секунду, как в игре
   if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); sneakHeld = false; $('sneakB').classList.toggle('on', sneakOn && !walker.flying); } // взлетел / сел — кнопка «красться» показывает своё
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';

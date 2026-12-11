@@ -1,0 +1,1 @@
+{"_": "Игрок на лёгкой нагрузочной плите", "ticks": 80, "area": [-4, 100, -4, 8, 106, 4], "setup": [[-4, 99, -4, 8, 99, 4, "minecraft:stone"], [2, 100, 0, "minecraft:light_weighted_pressure_plate[power=0]"], [3, 100, 0, "minecraft:redstone_wire[east=none,north=none,south=none,power=0,west=side]"]], "actions": [[5, "mob", 2.5, 100, 0.5], [40, "mob", 5.5, 100, 0.5]]}
