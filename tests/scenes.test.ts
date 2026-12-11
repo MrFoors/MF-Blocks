@@ -56,6 +56,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     for (const [k, v] of bes) cells.push(['b:' + k, JSON.stringify(v)]); core.handle({ t: 'edit', cells, quiet: true }); }
   else core.handle({ t: 'load', world: w.dump(), bes } as any);
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0, drops: !!sc.drops } }); core.stop();
+  { const ord = [...new Set((sc.setup || []).filter(t => t.length === 4 || t.length === 5).map(t => `${t[0]},${t[1]},${t[2]}`))].filter(k => core.hop.has(k)); // блок-сущности тикают в порядке постановки (у игры — как добавлены в мир)
+    if (ord.length) core.hop.load(ord.map(k => [k, core.world.get(k)!])); }
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); } return m; };
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
