@@ -31,7 +31,7 @@ class Rail {
   }
   private has(q: P3) { return this.con.some(c => c[0] === q[0] && c[2] === q[2]); } // hasConnection: по x и z
   private connectsTo(r: Rail) { return this.has(r.p); }
-  private soft() { // removeSoftConnections: оставить концы, где сосед смотрит в ответ
+  soft() { // removeSoftConnections: оставить концы, где сосед смотрит в ответ
     for (let i = 0; i < this.con.length; i++) { const r = this.rail(this.con[i]); if (r && r.connectsTo(this)) this.con[i] = r.p; else this.con.splice(i--, 1); }
   }
   private canConnectTo(r: Rail) { return this.connectsTo(r) || this.con.length !== 2; }
@@ -76,6 +76,8 @@ class Rail {
 }
 
 /** рельс в клетке p только что поставлен (BaseRailBlock.onPlace → updateDir): выбрать форму и повернуть соседей */
+/** RailState.getConnections: соседние рельсы, соединённые с этим (после removeSoftConnections) */
+export function railLinks(get: Get, p: P3, st: string): P3[] { const r = new Rail(get, () => { }, p, st); r.soft(); return r.con; }
 export function placeRail(get: Get, set: Set, p: P3, signal = false) {
   const s = get(p[0], p[1], p[2]); if (!isRail(s)) return;
   new Rail(get, set, p, s!).place(signal, true, parse(s!).props.shape);
