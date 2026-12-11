@@ -1,0 +1,71 @@
+{
+ "_": "Нажимной рельс ставят под стоящую вагонетку (Э7, DetectorRailBlock.onPlace): сразу нажат, лампа горит; через 20 тиков проверка",
+ "ticks": 70,
+ "area": [
+  -1,
+  95,
+  -2,
+  4,
+  104,
+  3
+ ],
+ "setup": [
+  [
+   -2,
+   100,
+   -2,
+   8,
+   100,
+   4,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   101,
+   1,
+   "minecraft:dispenser[facing=east,triggered=false]",
+   "{Items:[{Slot:0b,id:\"minecraft:minecart\",count:1}]}"
+  ],
+  [
+   0,
+   102,
+   1,
+   "minecraft:polished_blackstone_button[powered=false,facing=east,face=floor]"
+  ],
+  [
+   1,
+   101,
+   1,
+   "minecraft:rail[shape=east_west,waterlogged=false]"
+  ],
+  [
+   2,
+   101,
+   1,
+   "minecraft:stone"
+  ],
+  [
+   1,
+   101,
+   0,
+   "minecraft:redstone_lamp[lit=false]"
+  ]
+ ],
+ "actions": [
+  [
+   3,
+   "use",
+   0,
+   102,
+   1
+  ],
+  [
+   20,
+   "setblock",
+   1,
+   101,
+   1,
+   "minecraft:detector_rail[powered=false,shape=east_west,waterlogged=false]"
+  ]
+ ]
+}

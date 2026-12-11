@@ -8,7 +8,7 @@
 import type { Item } from './items.ts';
 import { parse } from '../world/blocks.ts';
 import { containerSignal, type Container } from '../world/containers.ts';
-import { eachInside, f32, fluidHeight, fluidPush, move, nm, secTouch, sweptHits, type Ent, type Get } from './base.ts';
+import { eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 
 export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, cont?: Container,
@@ -32,6 +32,8 @@ export type CartEnv = {
 };
 
 const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
+/** полширины и высота вагонетки */
+const [W, H] = SIZE.minecart;
 /** вагонетки-контейнеры (AbstractMinecartContainer): слотов */
 export const CART_SLOTS: Record<string, number> = { hopper_minecart: 5, chest_minecart: 27 };
 export const isRail = (s: string | null | undefined) => RAILS.has(nm(s));
@@ -110,7 +112,7 @@ export class Minecarts {
   private pushOthers(e: Cart) {
     const f = f32(.2);
     for (const o of this.env.list) {
-      if (o === e || o.removed || o.kind !== 'minecart' || Math.abs(o.x - e.x) >= .98 + f || Math.abs(o.z - e.z) >= .98 + f || o.y >= e.y + .7 || e.y >= o.y + .7) continue;
+      if (o === e || o.removed || o.kind !== 'minecart' || Math.abs(o.x - e.x) >= 2 * W + f || Math.abs(o.z - e.z) >= 2 * W + f || o.y >= e.y + H || e.y >= o.y + H) continue;
       this.push(o as Cart, e);
     }
   }
@@ -124,9 +126,9 @@ export class Minecarts {
     const fx = f32(Math.cos(r)), fz = f32(Math.sin(r)), fl = Math.sqrt(fx * fx + fz * fz);
     if (Math.abs((xo / l) * (fx / fl) + (zo / l) * (fz / fl)) < f32(.8)) return;
     const af = a.type === 'furnace_minecart', bf = b.type === 'furnace_minecart', mx = a.vx, mz = a.vz, ex = b.vx, ez = b.vz;
-    if (bf && !af) { a.vx = mx * .2 + ex - xa; a.vz = mz * .2 + ez - za; b.vx = ex * .95; b.vz = ez * .95; }
-    else if (!bf && af) { b.vx = ex * .2 + mx + xa; b.vz = ez * .2 + mz + za; a.vx = mx * .95; a.vz = mz * .95; }
-    else { const xd = (ex + mx) / 2, zd = (ez + mz) / 2; a.vx = mx * .2 + xd - xa; a.vz = mz * .2 + zd - za; b.vx = ex * .2 + xd + xa; b.vz = ez * .2 + zd + za; }
+    if (bf && !af) { a.vx = mx * .2 + (ex - xa); a.vz = mz * .2 + (ez - za); b.vx = ex * .95; b.vz = ez * .95; }
+    else if (!bf && af) { b.vx = ex * .2 + (mx + xa); b.vz = ez * .2 + (mz + za); a.vx = mx * .95; a.vz = mz * .95; }
+    else { const xd = (ex + mx) / 2, zd = (ez + mz) / 2; a.vx = mx * .2 + (xd - xa); a.vz = mz * .2 + (zd - za); b.vx = ex * .2 + (xd + xa); b.vz = ez * .2 + (zd + za); }
     this.changed.add(a); this.changed.add(b);
   }
   /** activateMinecart (активирующий рельс): воронка выключается под сигналом, TNT поджигается */
@@ -146,7 +148,11 @@ export class Minecarts {
     return [x, y, z];
   }
   /** move + applyEffectsFromBlocks (старое движение: клетки только там, где вагонетка стоит) */
-  private move(e: Cart, m: number[]) { e.path = []; move(e, this.env.get, this.env.minY, .04, m); if (!e.removed) this.effects(e); }
+  private move(e: Cart, m: number[]) {
+    e.path = []; MOVING.solids = this.env.list.filter(o => o !== e && !o.removed && o.kind === 'minecart').map(o => [o.x - W, o.y, o.z - W, o.x + W, o.y + H, o.z + W]); // canVehicleCollide: вагонетки упираются друг в друга
+    try { move(e, this.env.get, this.env.minY, .04, m); } finally { MOVING.solids = null; }
+    if (!e.removed) this.effects(e);
+  }
   /** applyEffectsFromBlocks(position, position): кактус бьёт */
   private effects(e: Cart) {
     let lava = false;
