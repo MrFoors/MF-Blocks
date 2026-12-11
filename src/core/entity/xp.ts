@@ -1,0 +1,114 @@
+// Опыт (Э7): пузырёк опыта (ThrownExperienceBottle) летит из раздатчика, разбивается о блок — шары опыта (ExperienceOrb).
+// Пузырёк: ThrowableProjectile.tick — тяжесть 0.07, сопротивление 0.99 (в воде 0.8), луч по скорости до блока — там разбился.
+// Шар: тяжесть 0.03 (если не внутри блока), в воде всплывает, скольжение 0.98 × трение блока, отскок 0.4; раз в 20 тиков
+// сливается с такими же (номер отличается на кратное 40, те же очки); живёт 6000 тиков. Игрока нет — к игроку не летит.
+import { fluidOf } from '../world/fluid.ts';
+import { box, boxesNear, clipBox, f32, fluidHeight, fluidPush, friction, move, onPos, secTouch, type Ent, type Get } from './base.ts';
+
+export type Bottle = Ent & { kind: 'bottle', wet: boolean };
+export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
+/** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
+type Spawn = [number, string, number, number, number, number, number, number, string?];
+export type XpEnv = { get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
+
+/** ExperienceOrb.getExperienceValue: самый крупный шар, который влезает */
+const SIZES = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
+export const orbValue = (n: number) => SIZES.find(s => n >= s)!;
+
+export class XpEntities {
+  env: XpEnv;
+  /** сверка со сценой: появления пузырьков и шаров из записи, по порядку; шары одного разбитого пузырька — подряд */
+  replay: Spawn[] | null = null;
+  changed = new Set<Ent>(); gone: number[] = [];
+  constructor(env: XpEnv) { this.env = env; }
+
+  private add<T extends Ent>(e: T) { this.env.list.push(e); secTouch(e); this.changed.add(e); return e; }
+  private base(id: number, x: number, y: number, z: number, v: number[]) {
+    return { id: id || this.env.nextId(), x, y, z, vx: v[0], vy: v[1], vz: v[2], xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false, support: null, path: [] };
+  }
+  remove(e: Ent) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e); this.gone.push(e.id); }
+
+  /** ProjectileDispenseBehavior: из центра + 0.7 по направлению и 0.1 вверх; Projectile.shoot — направление (вверх не прибавляется)
+   *  + разброс triangle(0, 0.0172275 × 3) по осям, × 1.375 (пузырёк: точность 6 × 0.5, сила 1.1 × 1.25) */
+  dispense(x: number, y: number, z: number, d: number[]) {
+    const R = this.env.random, tri = () => .0172275 * f32(3) * (R() - R()), pow = f32(f32(1.1) * f32(1.25));
+    let p = [x + .5 + .7 * d[0], y + .5 + .7 * d[1] + .1, z + .5 + .7 * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
+    if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'experience_bottle'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
+    return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false });
+  }
+
+  tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else this.orb(e as Orb); }
+
+  /** ThrowableProjectile.tick */
+  private fly(e: Bottle) {
+    e.xo = e.x; e.yo = e.y; e.zo = e.z;
+    e.vy -= .07; // applyGravity
+    const k = e.wet ? f32(.8) : f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; // applyInertia
+    const from = [e.x, e.y, e.z], to = [e.x + e.vx, e.y + e.vy, e.z + e.vz], hit = this.clip(from, to); // getHitResultOnMoveVector (сущности не задевает — ponytail: вагонеток на пути нет)
+    const p = hit ?? to; e.x = p[0]; e.y = p[1]; e.z = p[2];
+    e.wet = fluidPush(e, this.env.get, false).water > 0; // baseTick: в воде ли
+    this.changed.add(e);
+    if (hit) this.smash(e, hit, hit[3]);
+  }
+  /** Level.clip (COLLIDER, без жидкостей): ближайшая точка, где отрезок входит в форму блока, и грань (0…5: −x +x −y +y −z +z) */
+  private clip(f: number[], t: number[]) {
+    let best: number[] | null = null, bd = Infinity;
+    for (const b of boxesNear(this.env.get, this.env.minY, [f[0], f[1], f[2], f[0], f[1], f[2]], [t[0] - f[0], t[1] - f[1], t[2] - f[2]])) {
+      const p = clipBox(b, f, t); if (!p) continue;
+      const d = (p[0] - f[0]) ** 2 + (p[1] - f[1]) ** 2 + (p[2] - f[2]) ** 2; if (d >= bd) continue;
+      const face = [0, 1, 2].map(a => Math.abs(p[a] - b[a]) < 1e-7 ? a * 2 : Math.abs(p[a] - b[a + 3]) < 1e-7 ? a * 2 + 1 : -1).find(q => q >= 0) ?? 3;
+      bd = d; best = [p[0], p[1], p[2], face];
+    }
+    return best;
+  }
+  /** ThrownExperienceBottle.onHit: 3…11 очков, шары по ExperienceOrb.awardWithDirection — от грани наружу */
+  private smash(e: Bottle, p: number[], face: number) {
+    this.remove(e);
+    if (this.replay) { // сверка: шары этого пузырька — подряд в записи
+      const i = this.replay.findIndex(s => s[1] === 'experience_orb'); if (i < 0) return;
+      let n = i; while (n < this.replay.length && this.replay[n][1] === 'experience_orb') n++;
+      for (const s of this.replay.splice(i, n - i)) { const [v, c] = (s[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: c || 1, age: 0 }); }
+      return;
+    }
+    const R = this.env.random, n = [0, 0, 0]; n[face >> 1] = face & 1 ? 1 : -1;
+    for (let left = 3 + Math.floor(R() * 5) + Math.floor(R() * 5); left > 0;) {
+      const v = orbValue(left); left -= v;
+      let m = [(R() * .2 - .1) * 2, R() * .2 * 2, (R() * .2 - .1) * 2]; if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0) m = m.map(q => -q);
+      this.add<Orb>({ ...this.base(0, p[0] + n[0] * .25, p[1] + n[1] * .25, p[2] + n[2] * .25, m), kind: 'xp', value: v, count: 1, age: 0 }); // ponytail: без tryMergeToExisting и unstuck
+    }
+  }
+
+  /** ExperienceOrb.tick */
+  private orb(e: Orb) {
+    const get = this.env.get;
+    fluidPush(e, get); // baseTick: течение толкает
+    e.xo = e.x; e.yo = e.y; e.zo = e.z;
+    const a = box(e).map((v, i) => v + (i < 3 ? 1e-7 : -1e-7));
+    const inside = boxesNear(get, this.env.minY, a, [0, 0, 0]).some(b => b[0] < a[3] && b[3] > a[0] && b[1] < a[4] && b[4] > a[1] && b[2] < a[5] && b[5] > a[2]);
+    if (this.eyeInWater(e)) { e.vx *= f32(.99); e.vy = Math.min(e.vy + f32(5e-4), f32(.06)); e.vz *= f32(.99); } // setUnderwaterMovement
+    else if (!inside) e.vy -= .03;
+    if (e.tickCount % 20 === 1) this.mergeNear(e);
+    if (e.removed) return;
+    const fall = e.vy;
+    move(e, get, this.env.minY, .03);
+    let fr = f32(.98); if (e.onGround) { const p = onPos(e, f32(.999999), get); fr = f32(fr * friction(get(p[0], p[1], p[2]))); }
+    e.vx *= fr; e.vy *= fr; e.vz *= fr;
+    if (e.onGround && fall < 0 && fall < -.03) e.vy = -fall * .4; // verticalCollisionBelow: отскок
+    if (++e.age >= 6000) { this.remove(e); return; }
+    this.changed.add(e);
+  }
+  /** isEyeInFluid(WATER): глаза на 0.85 высоты (0.425) */
+  private eyeInWater(e: Orb) {
+    const y = e.y + f32(.425), X = Math.floor(e.x), Y = Math.floor(y), Z = Math.floor(e.z), f = fluidOf(this.env.get(X, Y, Z) ?? undefined);
+    return f?.t === 'water' && y < Y + fluidHeight(this.env.get, X, Y, Z, f);
+  }
+  /** scanForMerges: шары в коробке + 0.5, номер отличается на кратное 40, те же очки — забирает их */
+  private mergeNear(e: Orb) {
+    const b = box(e); b[0] -= .5; b[1] -= .5; b[2] -= .5; b[3] += .5; b[4] += .5; b[5] += .5;
+    for (const o of this.env.list) {
+      if (o === e || o.removed || o.kind !== 'xp') continue; const q = o as Orb, c = box(q);
+      if (!(c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1] && c[2] < b[5] && c[5] > b[2]) || (q.id - e.id) % 40 !== 0 || q.value !== e.value) continue;
+      e.count += q.count; e.age = Math.min(e.age, q.age); this.remove(q);
+    }
+  }
+}
