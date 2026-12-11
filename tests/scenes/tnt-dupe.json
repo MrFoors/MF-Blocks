@@ -1,0 +1,74 @@
+{
+ "_": "Дюп TNT (Э7, проверка): TNT на слизи стоит рядом с блоком редстоуна без обновления; поршень двигает слизь, мёртвый веер коралла ломается и будит TNT — TNT поджигается, а блок всё равно переезжает",
+ "ticks": 110,
+ "area": [
+  -2,
+  96,
+  -2,
+  7,
+  105,
+  4
+ ],
+ "setup": [
+  [
+   -3,
+   99,
+   -3,
+   8,
+   100,
+   5,
+   "minecraft:stone"
+  ],
+  [
+   0,
+   101,
+   0,
+   "minecraft:sticky_piston[extended=false,facing=east]"
+  ],
+  [
+   0,
+   102,
+   0,
+   "minecraft:stone_button[powered=false,facing=east,face=floor]"
+  ],
+  [
+   1,
+   101,
+   0,
+   "minecraft:slime_block"
+  ],
+  [
+   1,
+   101,
+   1,
+   "minecraft:slime_block"
+  ],
+  [
+   2,
+   101,
+   0,
+   "minecraft:tnt[unstable=false]"
+  ],
+  [
+   2,
+   101,
+   1,
+   "minecraft:dead_brain_coral_wall_fan[facing=east,waterlogged=false]"
+  ],
+  [
+   2,
+   100,
+   0,
+   "minecraft:redstone_block"
+  ]
+ ],
+ "actions": [
+  [
+   3,
+   "use",
+   0,
+   102,
+   0
+  ]
+ ]
+}
