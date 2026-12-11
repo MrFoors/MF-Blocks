@@ -142,5 +142,9 @@
   "tnt-duper-fast-5": 0,
   "tnt-duper-fast-6": 0,
   "tnt-duper-fast-8": 0,
-  "tnt-duper-user-floor": 16
+  "tnt-duper-user-floor": 13,
+  "player-plate-stone": 0,
+  "player-plate-oak": 0,
+  "player-plate-weighted": 0,
+  "player-tripwire": 0
 }
