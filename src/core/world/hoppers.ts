@@ -384,7 +384,7 @@ export class Hoppers {
     const id = base(st.id), front = this.env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined, me = self.parts[0];
     const drop = (): Item | null => { this.env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return { ...st, count: st.count - 1 }; }; // DefaultDispenseItemBehavior: выбросить один
     const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; const left = this.insert(self, remainder); if (left) this.env.spawnItem(me.x, me.y, me.z, d, left); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
-    if ((id === 'minecart' || CART_SLOTS[id]) && this.env.spawnCart?.(me.x, me.y, me.z, d, id)) return { ...st, count: st.count - 1 }; // ponytail: печь и TNT — добавить со сценой
+    if (/(^|_)minecart$/.test(id) && this.env.spawnCart?.(me.x, me.y, me.z, d, id)) return { ...st, count: st.count - 1 }; 
     if (id === 'tnt') { this.env.spawnTnt?.(x, y, z); return { ...st, count: st.count - 1 }; } // DispenseItemBehavior (TNT): подожжённый TNT в клетке перед раздатчиком
     if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
       const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;

@@ -155,7 +155,7 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 // ─── ВАГОНЕТКИ ──────────────────────────────────────────────────────────
 // сущность в ядре (entity/minecart.ts): модель из чисел игры (MinecartModel, текстура entity/minecart/minecart), плавно между тиками;
 // длинная сторона — вдоль движения (поворот по последнему сдвигу)
-const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=east,type=single,waterlogged=false]', 8] };
+const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=east,type=single,waterlogged=false]', 8], tnt_minecart: ['minecraft:tnt[unstable=false]', 6], furnace_minecart: ['minecraft:furnace[facing=north,lit=false]', 6] };
 type Car = { obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number };
 const cars = new Map<number, Car>(); let carT = 0;
 function carts(set: [number, number, number, number, number, string][], gone: number[]) {

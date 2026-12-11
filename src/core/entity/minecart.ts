@@ -6,11 +6,14 @@
 // ponytail: нет толкания вагонеток друг о друга и посадки сущностей (pushAndPickupEntities), поворота (yRot) и активирующих рельсов —
 // добавить со сценой, где они видны.
 import type { Item } from './items.ts';
+import { parse } from '../world/blocks.ts';
 import { containerSignal, type Container } from '../world/containers.ts';
 import { eachInside, f32, fluidHeight, fluidPush, move, nm, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 
-export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, cont?: Container };
+export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, cont?: Container,
+  /** TNT: фитиль (−1 — не горит); воронка: выключена активирующим рельсом */
+  fuse?: number, off?: boolean };
 
 export type CartEnv = {
   get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
@@ -22,6 +25,8 @@ export type CartEnv = {
   suck?: (e: Cart) => void,
   /** entityInside блоков редстоуна (нажимной рельс, плиты, нить) */
   inside?: (x: number, y: number, z: number) => void,
+  /** взрыв TNT-вагонетки силы r (рельсы и блоки под ними не ломаются, пока она горит) */
+  explode?: (e: Cart, x: number, y: number, z: number, r: number, primed: boolean) => void,
 };
 
 const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
@@ -52,6 +57,7 @@ export class Minecarts {
     let id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === type); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; } }
     const e: Cart = { id: id || this.env.nextId(), kind: 'minecart', type, x, y, z, vx: 0, vy: 0, vz: 0, xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false, support: null, path: [], damage: 0, wet: false };
+    if (type === 'tnt_minecart') e.fuse = -1;
     this.env.list.push(e); secTouch(e); this.changed.add(e); return e;
   }
   /** MinecartDispenseItemBehavior: перед раздатчиком рельс (на 0.1 выше, склон — 0.6) или воздух над рельсом (−0.9, склон сбоку — −0.4);
@@ -75,15 +81,29 @@ export class Minecarts {
     e.xo = e.x; e.yo = e.y; e.zo = e.z;
     e.vy -= e.wet ? .005 : .04; // applyGravity
     const [px, py, pz] = this.railPos(e), s = this.env.get(px, py, pz);
-    if (isRail(s)) this.alongTrack(e, px, py, pz, s!); else this.offTrack(e);
+    if (isRail(s)) { this.alongTrack(e, px, py, pz, s!); if (nm(s) === 'activator_rail') this.activate(e, parse(s!).props.powered === 'true'); } else this.offTrack(e);
     if (e.removed) return;
     this.effects(e);
     if (e.removed) return;
     const fl = fluidPush(e, this.env.get); e.wet = fl.water > 0; // updateFluidInteraction
-    if (fl.lava > 0) this.hurt(e, 4); // isInLava → lavaHurt (поджог вагонетке не страшен — у неё нет огня)
+    if (fl.lava > 0) this.hurt(e, 4, true); // isInLava → lavaHurt (поджог вагонетке не страшен — у неё нет огня)
     if (e.removed) return;
     this.changed.add(e);
-    if (e.type === 'hopper_minecart') this.env.suck?.(e); // ponytail: всегда включена — выключает активирующий рельс (его пока нет)
+    if (e.type === 'hopper_minecart' && !e.off) this.env.suck?.(e);
+    if (e.type === 'tnt_minecart') { // MinecartTNT.tick: фитиль; врезалась вбок на скорости ≥ 0.1 — взрыв
+      if (e.fuse! > 0) e.fuse!--; else if (e.fuse === 0) { this.boom(e); return; }
+      if (e.hcol && e.vx * e.vx + e.vz * e.vz >= f32(.01)) this.boom(e);
+    }
+  }
+  /** activateMinecart (активирующий рельс): воронка выключается под сигналом, TNT поджигается */
+  private activate(e: Cart, on: boolean) {
+    if (e.type === 'hopper_minecart') e.off = on;
+    else if (e.type === 'tnt_minecart' && on && e.fuse! < 0) e.fuse = 80;
+  }
+  /** MinecartTNT.explode: сила 4 + случайное × 1.5 × скорость (до 5) */
+  private boom(e: Cart) {
+    const sp = Math.min(Math.sqrt(e.vx * e.vx + e.vz * e.vz), 5), r = f32(4 + this.env.random() * 1.5 * sp);
+    const primed = e.fuse! > -1; this.remove(e); this.env.explode?.(e, e.x, e.y, e.z, r, primed);
   }
   /** getCurrentBlockPosOrRailBelow */
   private railPos(e: Ent): V3 {
@@ -104,17 +124,22 @@ export class Minecarts {
         if (f.t === 'lava' && sweptHits(e, [e.x, e.y, e.z], [e.x, e.y, e.z], [x, y, z, x + 1, y + fluidHeight(this.env.get, x, y, z, f), z + 1])) lava = true; }
       return true;
     });
-    if (lava) this.hurt(e, 4);
+    if (lava) this.hurt(e, 4, true);
     e.path = [];
   }
-  /** VehicleEntity.hurtServer: урон × 10 копится; больше 40 — destroy (роняет себя) */
-  hurt(e: Cart, amount: number) {
+  /** VehicleEntity.hurtServer: урон × 10 копится; больше 40 — destroy (роняет себя). fire — огонь или взрыв: TNT-вагонетку губит сразу
+   *  (shouldSourceDestroy) и поджигает; без огня на скорости ≥ 0.1 — тоже поджигает (фитиль 0…38), иначе роняет себя */
+  hurt(e: Cart, amount: number, fire = false) {
     if (e.removed) return;
     e.damage = f32(e.damage + f32(amount * 10));
+    if (e.type === 'tnt_minecart' && (fire || e.damage > 40)) {
+      if (fire || e.vx * e.vx + e.vz * e.vz >= f32(.01)) { if (e.fuse! < 0) e.fuse = Math.floor(this.env.random() * 20) + Math.floor(this.env.random() * 20); return; }
+    }
     if (e.damage > 40) { this.remove(e); this.env.drop(e.x, e.y, e.z, { id: 'minecraft:' + e.type, count: 1 });
       for (const it of e.cont?.Items ?? []) if (it.count > 0) this.env.drop(e.x, e.y, e.z, { id: it.id, count: it.count, components: it.components }); } // ponytail: Containers.dropContents разбрасывает стопки случайно — тут одной кучкой
   }
-  private maxSpeed(e: Cart) { return e.wet ? .2 : .4; }
+  /** getMaxSpeed: 0.4, в воде 0.2; печка — × 0.5 (в воде × 0.75) */
+  private maxSpeed(e: Cart) { const m = e.wet ? .2 : .4; return e.type === 'furnace_minecart' ? m * (e.wet ? .75 : .5) : m; }
   /** AbstractMinecart.comeOffTrack */
   private offTrack(e: Cart) {
     const m = this.maxSpeed(e); e.vx = clamp(e.vx, -m, m); e.vz = clamp(e.vz, -m, m);
