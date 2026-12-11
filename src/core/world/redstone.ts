@@ -302,6 +302,7 @@ export class Redstone {
     else if (n === 'observer' && !placed && i!.p.powered === 'true') this.front(x, y, z, i!.p.facing as Dir);
     else if ((n === 'lever' || /_button$/.test(n)) && i!.p.powered === 'true') { this.multi(x, y, z); const o = OPP[this.attached(i!)]; this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
     else if (/_pressure_plate$/.test(n) && (i!.p.powered === 'true' || +i!.p.power > 0)) { this.multi(x, y, z); this.multi(x, y - 1, z); }
+    else if (n === 'detector_rail' && placed) this.railCheck(x, y, z, i!); // DetectorRailBlock.onPlace: вагонетка уже на нём
     else if ((n === 'powered_rail' || n === 'activator_rail' || n === 'detector_rail') && !placed) { if (i!.p.shape.startsWith('ascending')) this.multi(x, y + 1, z); this.multi(x, y, z); this.multi(x, y - 1, z); } // BaseRailBlock: убрали
     else if (n === 'tripwire') this.wireSource(x, y, z, placed ? st! : str(n, { ...i!.p, powered: 'true' }), pre); // TripWireBlock.onPlace / affectNeighborsAfterRemoval
     else if (n === 'tripwire_hook' && !placed && (i!.p.attached === 'true' || i!.p.powered === 'true')) { // TripWireHookBlock.onRemoved

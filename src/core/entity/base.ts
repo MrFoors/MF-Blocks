@@ -18,6 +18,8 @@ const bounce = (s: string | null | undefined) => BLOCK_PHYS[nm(s)]?.[3] ?? 0;
 
 export type Get = (x: number, y: number, z: number) => string | null | undefined;
 export type Ent = {
+  /** horizontalCollision: последний сдвиг упёрся вбок */
+  hcol?: boolean,
   id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart', x: number, y: number, z: number, vx: number, vy: number, vz: number,
   xo: number, yo: number, zo: number, tickCount: number, removed: boolean, onGround: boolean,
   /** опорный блок (mainSupportingBlockPos), null — нет */
@@ -51,7 +53,8 @@ export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [
 
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 /** движущиеся блоки поршня: форма клетки (в долях, от её угла) — задаёт ядро; noclip — направление толчка поршнем сейчас */
-export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null } = { at: null, noclip: null };
+/** solids — коробки сущностей, в которые упирается движущаяся (getEntityCollisions: вагонетка — в толкаемые сущности) */
+export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null, solids: number[][] | null } = { at: null, noclip: null, solids: null };
 export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {
   const out: number[][] = [], x0 = Math.floor(Math.min(a[0], a[0] + m[0])) - 1, x1 = Math.floor(Math.max(a[3], a[3] + m[0])) + 1;
   const y0 = Math.floor(Math.min(a[1], a[1] + m[1])) - 1, y1 = Math.floor(Math.max(a[4], a[4] + m[1])) + 1;
@@ -111,12 +114,13 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   let m = push ?? [e.vx, e.vy, e.vz];
   if (e.stuck) { if (!push) m = [m[0] * e.stuck[0], m[1] * e.stuck[1], m[2] * e.stuck[2]]; e.stuck = undefined; e.vx = e.vy = e.vz = 0; }
   const a = box(e), boxes = boxesNear(get, minY, a, m), r = [0, 0, 0];
+  if (MOVING.solids) boxes.push(...MOVING.solids);
   const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
   go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); }
   const len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], dl = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
   if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; if (!push) e.path.push([...from, e.x, e.y, e.z, ...m]); } // поршень: removeLatestMovementRecording // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
-  e.onGround = below; // setOnGroundWithMovement (на сервере — всегда, isLocalInstanceAuthoritative)
+  e.hcol = xc || zc; e.onGround = below; // setOnGroundWithMovement (на сервере — всегда, isLocalInstanceAuthoritative)
   if (below) e.support = findSupport(boxesNear(get, minY, box(e), [0, -1e-6, 0]), box(e), e); else e.support = null; // checkSupportingBlock
   const effPos = onPos(e, f32(.2), get), effState = get(effPos[0], effPos[1], effPos[2]);
   if (vert && Math.abs(m[1]) > 0 || xc || zc) { // restituteMovementAfterCollisions

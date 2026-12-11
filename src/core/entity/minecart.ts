@@ -3,14 +3,19 @@
 // на 0.06 (стоит — толчок 0.02 от целого блока сзади), без питания тормозит (× 0.5, медленнее 0.03 — стоп); сдвиг не больше 0.4 за тик
 // (в воде 0.2), сопротивление × 0.96. Без рельсов — comeOffTrack (на земле × 0.5, в воздухе × 0.95). Кактус бьёт: урон × 10 копится,
 // убывает на 1 за тик, больше 40 — вагонетка ломается и роняет себя предметом. Лава (в ней или в котле с лавой) — урон 4.
-// ponytail: нет толкания вагонеток друг о друга и посадки сущностей (pushAndPickupEntities), поворота (yRot) и активирующих рельсов —
+// ponytail: нет посадки сущностей (pushAndPickupEntities) —
 // добавить со сценой, где они видны.
 import type { Item } from './items.ts';
+import { parse } from '../world/blocks.ts';
 import { containerSignal, type Container } from '../world/containers.ts';
-import { eachInside, f32, fluidHeight, fluidPush, move, nm, secTouch, sweptHits, type Ent, type Get } from './base.ts';
+import { eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 
-export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, cont?: Container };
+export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, cont?: Container,
+  /** TNT: фитиль (−1 — не горит); воронка: выключена активирующим рельсом */
+  fuse?: number, off?: boolean,
+  /** поворот (yRot, градусы) и «задом наперёд» (flipped) — для толчков */
+  yRot?: number, flip?: boolean };
 
 export type CartEnv = {
   get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
@@ -22,9 +27,13 @@ export type CartEnv = {
   suck?: (e: Cart) => void,
   /** entityInside блоков редстоуна (нажимной рельс, плиты, нить) */
   inside?: (x: number, y: number, z: number) => void,
+  /** взрыв TNT-вагонетки силы r (рельсы и блоки под ними не ломаются, пока она горит) */
+  explode?: (e: Cart, x: number, y: number, z: number, r: number, primed: boolean) => void,
 };
 
 const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
+/** полширины и высота вагонетки */
+const [W, H] = SIZE.minecart;
 /** вагонетки-контейнеры (AbstractMinecartContainer): слотов */
 export const CART_SLOTS: Record<string, number> = { hopper_minecart: 5, chest_minecart: 27 };
 export const isRail = (s: string | null | undefined) => RAILS.has(nm(s));
@@ -52,6 +61,7 @@ export class Minecarts {
     let id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === type); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; x = s[2]; y = s[3]; z = s[4]; } }
     const e: Cart = { id: id || this.env.nextId(), kind: 'minecart', type, x, y, z, vx: 0, vy: 0, vz: 0, xo: x, yo: y, zo: z, tickCount: 0, removed: false, onGround: false, support: null, path: [], damage: 0, wet: false };
+    if (type === 'tnt_minecart') e.fuse = -1;
     this.env.list.push(e); secTouch(e); this.changed.add(e); return e;
   }
   /** MinecartDispenseItemBehavior: перед раздатчиком рельс (на 0.1 выше, склон — 0.6) или воздух над рельсом (−0.9, склон сбоку — −0.4);
@@ -72,18 +82,64 @@ export class Minecarts {
   /** AbstractMinecart.tick → OldMinecartBehavior.tick */
   tick(e: Cart) {
     if (e.damage > 0) e.damage = f32(e.damage - 1);
-    e.xo = e.x; e.yo = e.y; e.zo = e.z;
+    e.xo = e.x; e.yo = e.y; e.zo = e.z; const yo = e.yRot ?? 0;
     e.vy -= e.wet ? .005 : .04; // applyGravity
     const [px, py, pz] = this.railPos(e), s = this.env.get(px, py, pz);
-    if (isRail(s)) this.alongTrack(e, px, py, pz, s!); else this.offTrack(e);
+    if (isRail(s)) { this.alongTrack(e, px, py, pz, s!); if (nm(s) === 'activator_rail') this.activate(e, parse(s!).props.powered === 'true'); } else this.offTrack(e);
     if (e.removed) return;
     this.effects(e);
     if (e.removed) return;
+    this.turn(e, yo); this.pushOthers(e);
     const fl = fluidPush(e, this.env.get); e.wet = fl.water > 0; // updateFluidInteraction
-    if (fl.lava > 0) this.hurt(e, 4); // isInLava → lavaHurt (поджог вагонетке не страшен — у неё нет огня)
+    if (fl.lava > 0) this.hurt(e, 4, true); // isInLava → lavaHurt (поджог вагонетке не страшен — у неё нет огня)
     if (e.removed) return;
     this.changed.add(e);
-    if (e.type === 'hopper_minecart') this.env.suck?.(e); // ponytail: всегда включена — выключает активирующий рельс (его пока нет)
+    if (e.type === 'hopper_minecart' && !e.off) this.env.suck?.(e);
+    if (e.type === 'tnt_minecart') { // MinecartTNT.tick: фитиль; врезалась вбок на скорости ≥ 0.1 — взрыв
+      if (e.fuse! > 0) e.fuse!--; else if (e.fuse === 0) { this.boom(e); return; }
+      if (e.hcol && e.vx * e.vx + e.vz * e.vz >= f32(.01)) this.boom(e);
+    }
+  }
+  /** OldMinecartBehavior.tick: поворот по сдвигу; разворот больше 170° — «задом наперёд» */
+  private turn(e: Cart, yo: number) {
+    let y = e.yRot ?? 0; const dx = e.xo - e.x, dz = e.zo - e.z;
+    if (dx * dx + dz * dz > .001) { y = f32(Math.atan2(dz, dx) * 180 / Math.PI); if (e.flip) y = f32(y + 180); } // ponytail: Math.atan2 вместо таблиц Mth — разница в тысячных градуса
+    let d = (y - yo) % 360; if (d >= 180) d -= 360; if (d < -180) d += 360;
+    if (d < -170 || d >= 170) { y = f32(y + 180); e.flip = !e.flip; }
+    e.yRot = f32(y % 360);
+  }
+  /** pushAndPickupEntities: вагонетки в коробке, раздутой на 0.2 вбок, толкаются (AbstractMinecart.push → pushOtherMinecart) */
+  private pushOthers(e: Cart) {
+    const f = f32(.2);
+    for (const o of this.env.list) {
+      if (o === e || o.removed || o.kind !== 'minecart' || Math.abs(o.x - e.x) >= 2 * W + f || Math.abs(o.z - e.z) >= 2 * W + f || o.y >= e.y + H || e.y >= o.y + H) continue;
+      this.push(o as Cart, e);
+    }
+  }
+  /** a.push(b): b толкает a */
+  private push(a: Cart, b: Cart) {
+    let xa = b.x - a.x, za = b.z - a.z, dd = xa * xa + za * za;
+    if (dd < f32(1e-4)) return;
+    dd = Math.sqrt(dd); xa /= dd; za /= dd; const pow = Math.min(1 / dd, 1);
+    xa = xa * pow * f32(.1) * .5; za = za * pow * f32(.1) * .5;
+    const xo = b.x - a.x, zo = b.z - a.z, l = Math.sqrt(xo * xo + zo * zo), r = f32((a.yRot ?? 0) * f32(Math.PI / 180));
+    const fx = f32(Math.cos(r)), fz = f32(Math.sin(r)), fl = Math.sqrt(fx * fx + fz * fz);
+    if (Math.abs((xo / l) * (fx / fl) + (zo / l) * (fz / fl)) < f32(.8)) return;
+    const af = a.type === 'furnace_minecart', bf = b.type === 'furnace_minecart', mx = a.vx, mz = a.vz, ex = b.vx, ez = b.vz;
+    if (bf && !af) { a.vx = mx * .2 + (ex - xa); a.vz = mz * .2 + (ez - za); b.vx = ex * .95; b.vz = ez * .95; }
+    else if (!bf && af) { b.vx = ex * .2 + (mx + xa); b.vz = ez * .2 + (mz + za); a.vx = mx * .95; a.vz = mz * .95; }
+    else { const xd = (ex + mx) / 2, zd = (ez + mz) / 2; a.vx = mx * .2 + (xd - xa); a.vz = mz * .2 + (zd - za); b.vx = ex * .2 + (xd + xa); b.vz = ez * .2 + (zd + za); }
+    this.changed.add(a); this.changed.add(b);
+  }
+  /** activateMinecart (активирующий рельс): воронка выключается под сигналом, TNT поджигается */
+  private activate(e: Cart, on: boolean) {
+    if (e.type === 'hopper_minecart') e.off = on;
+    else if (e.type === 'tnt_minecart' && on && e.fuse! < 0) e.fuse = 80;
+  }
+  /** MinecartTNT.explode: сила 4 + случайное × 1.5 × скорость (до 5) */
+  private boom(e: Cart) {
+    const sp = Math.min(Math.sqrt(e.vx * e.vx + e.vz * e.vz), 5), r = f32(4 + this.env.random() * 1.5 * sp);
+    const primed = e.fuse! > -1; this.remove(e); this.env.explode?.(e, e.x, e.y, e.z, r, primed);
   }
   /** getCurrentBlockPosOrRailBelow */
   private railPos(e: Ent): V3 {
@@ -92,7 +148,11 @@ export class Minecarts {
     return [x, y, z];
   }
   /** move + applyEffectsFromBlocks (старое движение: клетки только там, где вагонетка стоит) */
-  private move(e: Cart, m: number[]) { e.path = []; move(e, this.env.get, this.env.minY, .04, m); if (!e.removed) this.effects(e); }
+  private move(e: Cart, m: number[]) {
+    e.path = []; MOVING.solids = this.env.list.filter(o => o !== e && !o.removed && o.kind === 'minecart').map(o => [o.x - W, o.y, o.z - W, o.x + W, o.y + H, o.z + W]); // canVehicleCollide: вагонетки упираются друг в друга
+    try { move(e, this.env.get, this.env.minY, .04, m); } finally { MOVING.solids = null; }
+    if (!e.removed) this.effects(e);
+  }
   /** applyEffectsFromBlocks(position, position): кактус бьёт */
   private effects(e: Cart) {
     let lava = false;
@@ -104,17 +164,22 @@ export class Minecarts {
         if (f.t === 'lava' && sweptHits(e, [e.x, e.y, e.z], [e.x, e.y, e.z], [x, y, z, x + 1, y + fluidHeight(this.env.get, x, y, z, f), z + 1])) lava = true; }
       return true;
     });
-    if (lava) this.hurt(e, 4);
+    if (lava) this.hurt(e, 4, true);
     e.path = [];
   }
-  /** VehicleEntity.hurtServer: урон × 10 копится; больше 40 — destroy (роняет себя) */
-  hurt(e: Cart, amount: number) {
+  /** VehicleEntity.hurtServer: урон × 10 копится; больше 40 — destroy (роняет себя). fire — огонь или взрыв: TNT-вагонетку губит сразу
+   *  (shouldSourceDestroy) и поджигает; без огня на скорости ≥ 0.1 — тоже поджигает (фитиль 0…38), иначе роняет себя */
+  hurt(e: Cart, amount: number, fire = false) {
     if (e.removed) return;
     e.damage = f32(e.damage + f32(amount * 10));
+    if (e.type === 'tnt_minecart' && (fire || e.damage > 40)) {
+      if (fire || e.vx * e.vx + e.vz * e.vz >= f32(.01)) { if (e.fuse! < 0) e.fuse = Math.floor(this.env.random() * 20) + Math.floor(this.env.random() * 20); return; }
+    }
     if (e.damage > 40) { this.remove(e); this.env.drop(e.x, e.y, e.z, { id: 'minecraft:' + e.type, count: 1 });
       for (const it of e.cont?.Items ?? []) if (it.count > 0) this.env.drop(e.x, e.y, e.z, { id: it.id, count: it.count, components: it.components }); } // ponytail: Containers.dropContents разбрасывает стопки случайно — тут одной кучкой
   }
-  private maxSpeed(e: Cart) { return e.wet ? .2 : .4; }
+  /** getMaxSpeed: 0.4, в воде 0.2; печка — × 0.5 (в воде × 0.75) */
+  private maxSpeed(e: Cart) { const m = e.wet ? .2 : .4; return e.type === 'furnace_minecart' ? m * (e.wet ? .75 : .5) : m; }
   /** AbstractMinecart.comeOffTrack */
   private offTrack(e: Cart) {
     const m = this.maxSpeed(e); e.vx = clamp(e.vx, -m, m); e.vz = clamp(e.vz, -m, m);
@@ -162,6 +227,7 @@ export class Minecarts {
       let k = f32(f32(.98) + f32((15 - containerSignal([{ size: CART_SLOTS[e.type], items: e.cont?.Items ?? [] }])) * f32(.001))); if (e.wet) k = f32(k * f32(.95));
       e.vx *= k; e.vy = 0; e.vz *= k;
     } else {
+      if (e.type === 'furnace_minecart') { e.vx *= .98; e.vz *= .98; } // MinecartFurnace: без толчка (нет топлива) сначала × 0.98
       e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
       if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
     }

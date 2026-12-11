@@ -32,7 +32,7 @@ export type TntEnv = {
   /** сущности в коробке, в порядке игры (getEntities) */
   entitiesIn: (b: number[]) => Ent[],
 };
-const AIR = new Set(['air', 'cave_air', 'void_air']);
+const AIR = new Set(['air', 'cave_air', 'void_air']), RAILS = /^(rail|powered_rail|detector_rail|activator_rail)$/;
 const EYE: Record<string, number> = { item: f32(.2125), falling: f32(f32(.98) * f32(.85)), tnt: f32(.15), minecart: f32(f32(.7) * f32(.85)) };
 
 export class TntEntities {
@@ -83,9 +83,11 @@ export class TntEntities {
   }
 
   // ─── ВЗРЫВ (ServerExplosion.explode) ─────────────────────────────────────────
-  explode(cx: number, cy: number, cz: number, r: number, source: Ent | null) {
+  /** keepRails — горящая TNT-вагонетка: рельсы и блоки под рельсами не ломаются (и лучи через них идут как через прочность 0) */
+  explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false) {
     const rec = this.booms ? this.booms.shift() ?? null : null;
-    const blow = this.rays(cx, cy, cz, r, rec);
+    if (rec && source?.kind === 'minecart') r = rec.r; // ponytail: сила вагонетки случайна (её random) — в сверке из записи
+    const blow = this.rays(cx, cy, cz, r, rec, keepRails);
     this.hurtEntities(cx, cy, cz, r, source);
     // interactWithBlocks: в случайном порядке (Util.shuffle) — в сверке порядок из записи
     let order = [...blow.values()];
@@ -107,7 +109,7 @@ export class TntEntities {
     for (const [x, y, z, it] of piles) this.env.pop?.(x, y, z, it);
   }
   /** calculateExplodedPositions: какие клетки ломаются */
-  private rays(cx: number, cy: number, cz: number, r: number, rec: Boom | null) {
+  private rays(cx: number, cy: number, cz: number, r: number, rec: Boom | null, keepRails = false) {
     const out = new Map<string, [number, number, number]>(), get = this.env.get; let ri = 0;
     const s03 = f32(.3), dec = f32(.22500001);
     for (let xx = 0; xx < 16; xx++) for (let yy = 0; yy < 16; yy++) for (let zz = 0; zz < 16; zz++) {
@@ -121,8 +123,10 @@ export class TntEntities {
         if (y < -64 || y >= 320) break; // isInWorldBounds
         const st = get(x, y, z) ?? undefined, n = nm(st), fl = fluidOf(st);
         if (!(AIR.has(n) || !st) || fl) { // getBlockExplosionResistance: не воздух или есть жидкость — max(блок, жидкость)
-          const res = Math.max(st && !AIR.has(n) ? BLAST[n] ?? 0 : 0, fl ? BLAST['#' + fl.t] ?? 100 : 0);
+          const keep = keepRails && (RAILS.test(n) || RAILS.test(nm(get(x, y + 1, z) ?? undefined))); // MinecartTNT.getBlockExplosionResistance / shouldBlockExplode
+          const res = keep ? 0 : Math.max(st && !AIR.has(n) ? BLAST[n] ?? 0 : 0, fl ? BLAST['#' + fl.t] ?? 100 : 0);
           power = f32(power - f32(f32(f32(res) + s03) * s03));
+          if (keep) { xp += xd * s03; yp += yd * s03; zp += zd * s03; continue; }
         }
         if (power > 0) out.set(x + ',' + y + ',' + z, [x, y, z]);
         xp += xd * s03; yp += yd * s03; zp += zd * s03;
