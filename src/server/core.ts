@@ -75,13 +75,14 @@ export class Core {
     const w = this.world;
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z));
-    this.hop = new Hoppers({ get: (x, y, z) => w.at(x, y, z), data: k => this.bes.get(k) as Container | undefined, time: () => this.level.time,
-      setData: (k, v) => { if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
+    this.hop = new Hoppers({ get: (x, y, z) => w.at(x, y, z), data: k => k.startsWith('cart:') ? this.cartOf(k)?.cont : this.bes.get(k) as Container | undefined, time: () => this.level.time,
+      setData: (k, v) => { if (k.startsWith('cart:')) { const c = this.cartOf(k); if (c) c.cont = v ?? undefined; return; } if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
       changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
       random: env.random || Math.random, lootRnd: (x, y, z, what) => this.lootRnd(x, y, z, what), moving: (x, y, z) => !!this.red.movingAt(`${x},${y},${z}`), destroy: (x, y, z) => this.level.destroyBlock(x, y, z), neighbors: (x, y, z) => this.red.neighborsAt(x, y, z), schedule: (x, y, z, d) => this.red.scheduleAt(x, y, z, d), place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
       itemsIn: b => this.items.inBox(b), itemTaken: (e, it) => this.items.setItem(e as ItemEnt, it),
       spawnItem: (x, y, z, d, it) => { this.items.dispense(x, y, z, d as [number, number, number], it); this.wake(); },
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
+      carts: b => this.entitiesIn(b).filter(e => e.kind === 'minecart' && (e as Cart).type === 'hopper_minecart'),
       spawnCart: (x, y, z, d, type) => { const ok = this.carts.dispense(x, y, z, d, type); if (ok) this.wake(); return ok; },
       bonemeal: (x, y, z) => { const m = this.grow.bonemeal(x, y, z); if (!m) return false; for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; } });
     this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
@@ -113,7 +114,7 @@ export class Core {
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       entitiesIn: b => this.entitiesIn(b) });
     this.carts = new Minecarts({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
-      conductor: (x, y, z) => this.red.conductorAt(x, y, z), drop: (x, y, z, it) => { this.items.spawn(x, y, z, it, undefined, 10); } });
+      conductor: (x, y, z) => this.red.conductorAt(x, y, z), drop: (x, y, z, it) => { this.items.spawn(x, y, z, it, undefined, 10); }, suck: e => { if (this.hop.cartSuck(e.id, e.x, e.y, e.z)) this.wake(); } });
     this.red.onPrime = (x, y, z) => { this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.wake(); }; // TntBlock.prime + removeBlock
     this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
       drop: (x, y, z, it) => { this.items.drop(x, y, z, it); } });
@@ -182,6 +183,7 @@ export class Core {
   /** отправить накопленное клиенту сейчас (тесты: после tick без часов) */
   flushNow() { this.flush(false); }
   /** сущности, чья коробка пересекает b (Level.getEntities) — в порядке игры (entityOrder) */
+  private cartOf(k: string) { const id = +k.slice(5); return this.sim.find(e => e.id === id && e.kind === 'minecart') as Cart | undefined; }
   entitiesIn(b: number[]) {
     return entityOrder(this.sim.filter(e => { if (e.removed) return false; const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }));
   }

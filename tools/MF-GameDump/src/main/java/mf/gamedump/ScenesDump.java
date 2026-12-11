@@ -53,13 +53,16 @@ public class ScenesDump {
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns != null) spawns.add(ent(e)); }
-	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние */
+	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние, контейнер — предметы по слотам */
 	static JsonArray ent(Entity e) {
 		JsonArray a = new JsonArray(); a.add(e.getId()); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());
 		a.add(e.getX()); a.add(e.getY()); a.add(e.getZ()); var v = e.getDeltaMovement(); a.add(v.x); a.add(v.y); a.add(v.z);
 		if (e instanceof net.minecraft.world.entity.item.ItemEntity it) a.add(BuiltInRegistries.ITEM.getKey(it.getItem().getItem()).getPath() + ":" + it.getItem().getCount());
 		else if (e instanceof net.minecraft.world.entity.item.FallingBlockEntity f) a.add(str(f.getBlockState()));
 		else if (e instanceof net.minecraft.world.entity.item.PrimedTnt t) a.add(String.valueOf(t.getFuse())); // подожжённый TNT — сколько тиков до взрыва (короткий фитиль — случайный)
+		else if (e instanceof net.minecraft.world.Container c) { // вагонетка с воронкой, сундуком: «слот=id:число» через пробел
+			StringBuilder b = new StringBuilder(); for (int i = 0; i < c.getContainerSize(); i++) { var st = c.getItem(i); if (!st.isEmpty()) b.append(b.length() > 0 ? " " : "").append(i).append('=').append(BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append(':').append(st.getCount()); }
+			a.add(b.toString()); }
 		else a.add("");
 		return a;
 	}
