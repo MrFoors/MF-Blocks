@@ -75,6 +75,8 @@ export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
 export const walking = () => document.body.classList.contains('walking');
 export const thruFluid = (x: number, y: number, z: number) => /^minecraft:(water|lava)\[/.test(world.at(x, y, z) || ''); // клетка жидкости — луч мимо
 // в клетку можно ставить: пусто или заменяемое (вода, лава, трава, огонь… — как тег replaceable)
+/** «Прогулка»: блок не ставится, если его столкновение задевает игрока (BlockItem.canPlace → isUnobstructed) */
+export const hooks: { blocked: ((list: [string, string][]) => boolean) | null } = { blocked: null }; const blocked = (l: any) => hooks.blocked?.(l);
 const room = (k: string) => !world.has(k) || free(world.get(k));
 // поставили в воду-источник блок, который можно залить, — он залит (как getStateForPlacement в игре)
 const soak = (k: string, s: string) => world.get(k) === 'minecraft:water[level=0]' && /waterlogged=false/.test(s) ? s.replace('waterlogged=false', 'waterlogged=true') : s;
@@ -140,7 +142,7 @@ export function act(e, tl) {
     }
     const b = target(h); if (b.y < 0) return;
     const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
-    if (list.some(([k]) => !room(k) || P(k)[1] < 0)) return;
+    if (list.some(([k]) => !room(k) || P(k)[1] < 0) || blocked?.(list)) return;
     for (const it of list) it[1] = soak(it[0], it[1]);
     if (mc.needsFloor(cb) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
     if (mc.isLantern(cb)) { // как LanternBlock.getStateForPlacement: смотришь вверх — сначала висеть, иначе — сначала стоять; не держится никак — не ставится
