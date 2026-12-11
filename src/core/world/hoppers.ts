@@ -26,6 +26,7 @@ const OPEN = new Set(HOPPER_OPEN);
 /** предмет на земле — что нужно воронке (entity/items.ts) */
 export type Ground = { item: Item, removed: boolean };
 import { craft, type Slot } from './crafting.ts';
+import { CART_SLOTS } from '../entity/minecart.ts';
 
 /** как ведёт себя контейнер при записи (setItem): сундук и прочие — setChanged; воронка — нет; печь — своё (сырьё сменилось — заново) */
 type Kind = 'base' | 'cart' | 'hopper' | 'furnace' | 'crafter' | 'brew' | 'books' | 'juke' | 'compost';
@@ -89,7 +90,7 @@ export type HopperEnv = {
   /** раздатчик ставит вагонетку на рельс перед собой (MinecartDispenseItemBehavior); false — рельса нет, выбросить */
   spawnCart?: (x: number, y: number, z: number, d: number[], type: string) => boolean,
   /** сущности-контейнеры (вагонетка с воронкой) в коробке [x0, y0, z0, x1, y1, z1]; их предметы — data('cart:' + id) */
-  carts?: (b: number[]) => { id: number }[],
+  carts?: (b: number[]) => { id: number, type: string }[],
   /** запланировать тик блока (компостер на 7 — через 20 тиков станет 8) */
   schedule: (x: number, y: number, z: number, delay: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
@@ -141,10 +142,10 @@ export class Hoppers {
     if (n === 'lectern') { const has = !!(this.env.data(k) as { Book?: unknown } | undefined)?.Book; if (has !== (q.props.has_book === 'true')) this.env.place(x, y, z, s.replace(/has_book=(true|false)/, 'has_book=' + has)); return; } // книгу положили или забрали
     if (n === 'chiseled_bookshelf') { let ns = s; for (let i = 0; i < 6; i++) ns = ns.replace(new RegExp(`slot_${i}_occupied=(true|false)`), `slot_${i}_occupied=${!!this.item1(p, i)}`); if (ns !== s) this.env.place(x, y, z, ns); }
   }
-  /** загрузка мира: в игре порядок — как блок-сущности чанка; у нас — снизу вверх, с севера на юг, с запада на восток */
+  /** загрузка мира: тикают в порядке cells (в игре — как блок-сущности добавлены в мир; в сцене — порядок постановки) */
   load(cells: [string, string][]) {
     this.list.clear(); const p = cells.map(([k, s]) => [...k.split(',').map(Number), s] as [number, number, number, string]);
-    p.sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0]); for (const [x, y, z, s] of p) this.list.set(K(x, y, z), this.entry(K(x, y, z), s)); this.poked = true;
+    for (const [x, y, z, s] of p) this.list.set(K(x, y, z), this.entry(K(x, y, z), s)); this.poked = true;
   }
 
   /** Level.tickBlockEntities — по очереди: воронка — pushItemsTick, печь — serverTick */
@@ -383,7 +384,7 @@ export class Hoppers {
     const id = base(st.id), front = this.env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined, me = self.parts[0];
     const drop = (): Item | null => { this.env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return { ...st, count: st.count - 1 }; }; // DefaultDispenseItemBehavior: выбросить один
     const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; const left = this.insert(self, remainder); if (left) this.env.spawnItem(me.x, me.y, me.z, d, left); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
-    if ((id === 'minecart' || id === 'hopper_minecart') && this.env.spawnCart?.(me.x, me.y, me.z, d, id)) return { ...st, count: st.count - 1 }; // ponytail: простая и с воронкой — с сундуком, печью добавить со сценой
+    if ((id === 'minecart' || CART_SLOTS[id]) && this.env.spawnCart?.(me.x, me.y, me.z, d, id)) return { ...st, count: st.count - 1 }; // ponytail: печь и TNT — добавить со сценой
     if (id === 'tnt') { this.env.spawnTnt?.(x, y, z); return { ...st, count: st.count - 1 }; } // DispenseItemBehavior (TNT): подожжённый TNT в клетке перед раздатчиком
     if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
       const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;
@@ -417,7 +418,7 @@ export class Hoppers {
     if (!s || !CHESTS.test(n) && !/^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/.test(n) || n === 'shelf_mushroom') {
       const [cx, cy, cz] = c ?? [x + .5, y + .5, z + .5], es = this.env.carts?.([cx - .5, cy - .5, cz - .5, cx + .5, cy + .5, cz + .5]) ?? []; // getEntityContainer
       if (!es.length) return null; const e = es.length > 1 ? es[Math.floor(this.env.random() * es.length)] : es[0];
-      return { parts: [{ x: 0, y: 0, z: 0, k: 'cart:' + e.id, size: 5, kind: 'cart', block: 'hopper_minecart' }], size: 5, shulker: false, furnace: false };
+      const size = CART_SLOTS[e.type]; return { parts: [{ x: 0, y: 0, z: 0, k: 'cart:' + e.id, size, kind: 'cart', block: e.type }], size, shulker: false, furnace: false };
     }
     const kind = this.kindOf(n);
     const one = (X: number, Y: number, Z: number, st: string): Part => ({ x: X, y: Y, z: Z, k: K(X, Y, Z), size: kind === 'compost' ? 1 : slotsOf(st), kind, block: n }); // компостер — один слот (вход или мука)

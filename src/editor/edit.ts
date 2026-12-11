@@ -155,6 +155,7 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 // ─── ВАГОНЕТКИ ──────────────────────────────────────────────────────────
 // сущность в ядре (entity/minecart.ts): модель из чисел игры (MinecartModel, текстура entity/minecart/minecart), плавно между тиками;
 // длинная сторона — вдоль движения (поворот по последнему сдвигу)
+const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=east,type=single,waterlogged=false]', 8] };
 type Car = { obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number };
 const cars = new Map<number, Car>(); let carT = 0;
 function carts(set: [number, number, number, number, number, string][], gone: number[]) {
@@ -164,8 +165,8 @@ function carts(set: [number, number, number, number, number, string][], gone: nu
     if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, t: now }; cars.set(id, c);
       mc.entityTpl('minecart', 'entity/minecart/minecart', { flip: true, world: true }).then((tpl: any) => { const g = new THREE.Group();
         for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } g.add(new THREE.Mesh(p.geo, p.mat)); } obj.add(g); wake(); }).catch(() => { });
-      const st = type === 'hopper_minecart' ? 'minecraft:hopper[enabled=true,facing=down]' : null; // блок внутри: × 0.75, низ на 7/16 ниже центра (смещение 1)
-      if (st) { const inner = new THREE.Group(); inner.scale.setScalar(.75); inner.position.y = .75 / 16; obj.add(inner);
+      const [st, off] = SHOWN[type] ?? []; // блок внутри: × 0.75, низ на (смещение − 8)/16 от центра вагонетки (AbstractMinecartRenderer)
+      if (st) { const inner = new THREE.Group(); inner.scale.setScalar(.75); inner.position.y = .75 * ((off! - 8) / 16 + .5); obj.add(inner);
         const fill = (tpl: any) => { if (!tpl?.parts) return; for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } inner.add(new THREE.Mesh(p.geo, p.mat)); } wake(); };
         const ready = mc.READY.get(st); if (ready) fill(ready); else mc.template(st).then(fill).catch(() => { }); }
     } else { c.from.copy(c.obj.position); c.to = to; c.t = now; }

@@ -23,6 +23,8 @@ export type CartEnv = {
 };
 
 const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
+/** вагонетки-контейнеры (AbstractMinecartContainer): слотов */
+export const CART_SLOTS: Record<string, number> = { hopper_minecart: 5, chest_minecart: 27 };
 export const isRail = (s: string | null | undefined) => RAILS.has(nm(s));
 const shapeOf = (s: string) => /shape=([a-z_]+)/.exec(s)?.[1] ?? 'north_south';
 type V3 = [number, number, number];
@@ -153,8 +155,8 @@ export class Minecarts {
     if (e.removed) return;
     if (a[1] !== 0 && Math.floor(e.x) - px === a[0] && Math.floor(e.z) - pz === a[2]) e.y += a[1];
     else if (b[1] !== 0 && Math.floor(e.x) - px === b[0] && Math.floor(e.z) - pz === b[2]) e.y += b[1];
-    if (e.type === 'hopper_minecart') { // AbstractMinecartContainer.applyNaturalSlowdown: 0.98 + 0.001 × пустота (15 − сигнал), в воде × 0.95 (float)
-      let k = f32(f32(.98) + f32((15 - containerSignal([{ size: 5, items: e.cont?.Items ?? [] }])) * f32(.001))); if (e.wet) k = f32(k * f32(.95));
+    if (CART_SLOTS[e.type]) { // AbstractMinecartContainer.applyNaturalSlowdown: 0.98 + 0.001 × пустота (15 − сигнал), в воде × 0.95 (float)
+      let k = f32(f32(.98) + f32((15 - containerSignal([{ size: CART_SLOTS[e.type], items: e.cont?.Items ?? [] }])) * f32(.001))); if (e.wet) k = f32(k * f32(.95));
       e.vx *= k; e.vy = 0; e.vz *= k;
     } else {
       e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
