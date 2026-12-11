@@ -14,7 +14,7 @@ import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, hooks, potUse, thruFluid } from './input.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
-import { cont, closeContainer } from './ui/container.ts';
+import { cont, closeContainer, handUse } from './ui/container.ts';
 import { ui } from '../editor/tools.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -228,6 +228,7 @@ export function wUse() {
   const h = reach(); if (!h) return;
   const sneak = wKeys.has('ShiftLeft') || wKeys.has('ShiftRight'), s = h.key ? world.get(h.key) : null;
   if (s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
+    if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
     if (potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
