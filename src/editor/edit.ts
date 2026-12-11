@@ -204,9 +204,9 @@ export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
 // номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
 let editSeq = 0; export let editAck = 0;
-export function edit(list: any[], raw?: boolean, quiet?: boolean): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
+export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
-  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id });
+  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use });
   return id;
 }
 if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core?.red, core, flying }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)

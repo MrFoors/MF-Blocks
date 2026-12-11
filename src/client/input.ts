@@ -176,7 +176,7 @@ export function act(e, tl) {
     const ns = mc.use(world.get(h.key)); if (!ns) return;
     const list = [[h.key, ns]], o = partner(h.key);
     if (o && world.has(o) && 'open' in mc.parse(ns).props) { const os = mc.use(world.get(o)); if (os) list.push([o, os]); }
-    return edit(list, true);
+    return edit(list, true, false, true);
   }
   if (tl === 'tinker') { // «Подгонка» (как Tinker в Axiom): меняет блок по тому, куда нажал (editor/tinker.ts)
     const s0 = world.get(h.key), ns = tinker(mc.BLOCKS, s0, { face: h.hf, p: h.hp.clone().sub(h.pos).toArray() });
