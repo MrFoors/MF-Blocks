@@ -54,6 +54,8 @@ function flushAssets() {
 if (worker) setInterval(flushAssets, 250);
 const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); else core!.handle(a); };
 const send = (a: Action) => { syncRules(a); post(a); };
+/** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
+export const sendPlayer = (box: number[] | null) => send({ t: 'player', box });
 // правила мира — из настроек (вода, огонь, падение); поменялись — ядру
 let rulesKey = '';
 function syncRules(a?: Action) {

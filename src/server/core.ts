@@ -109,7 +109,8 @@ export class Core {
       inside: (x, y, z, s, e, from, to) => { if (s.startsWith('minecraft:hopper[')) { this.hop.entityInside(x, y, z, e, box(e)); return true; }
         if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; } }); // нить и плиты от предметов
-    this.red.entityCount = (b, living) => living ? 0 : this.entitiesIn(b).filter(e => e.kind !== 'falling').length; // живых (мобов, игрока) в ядре пока нет
+    const hitP = (b: number[]) => { const a = this.player; return !!a && a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2] ? 1 : 0; };
+    this.red.entityCount = (b, living) => (living ? 0 : this.entitiesIn(b).filter(e => e.kind !== 'falling').length) + hitP(b); // игрок «Прогулки» — живой; мобов в ядре пока нет
     this.tnt = new TntEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       destroy: (x, y, z) => { const k = K(x, y, z); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); },
       drops: (x, y, z, s) => this.loot(x, y, z, s), pop: (x, y, z, it) => this.pop(x, y, z, it), // TNT: правило tntExplosionDropDecay выкл (по умолчанию) — добыча без потерь
@@ -131,7 +132,7 @@ export class Core {
     this.fluids.onWash = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.level.onDrop = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
-    this.level.onEntities = () => { if (!this.sim.length) return; this.tickEnts(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
+    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
     this.red.onPush = (k, moved, dir, extending, source, p, np) => { if (!this.sim.length) return; const [x, y, z] = P3(k); pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
@@ -162,6 +163,7 @@ export class Core {
     this.catchUp();
     switch (a.t) {
       case 'load': this.load(a); break;
+      case 'player': this.player = a.box; if (a.box) this.wake(); break;
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else this.edit(a.cells, a.raw); break;
       case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
@@ -421,6 +423,17 @@ export class Core {
     return blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
   }
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
+  /** игрок «Прогулки» (коробка столкновения из клиента); null — нет */
+  player: number[] | null = null;
+  /** Entity.checkInsideBlocks для игрока: нить и плиты, которых коснулась коробка */
+  private playerInside() {
+    const a = this.player; if (!a || !this.rules.redstone) return;
+    for (let x = Math.floor(a[0]); x <= Math.floor(a[3]); x++) for (let y = Math.floor(a[1]); y <= Math.floor(a[4]); y++) for (let z = Math.floor(a[2]); z <= Math.floor(a[5]); z++) {
+      const s = this.world.get(K(x, y, z)); if (!s || !/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) continue;
+      if (s.startsWith('minecraft:tripwire[')) { const b = /attached=true/.test(s) ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1];
+        if (!(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2])) continue; }
+      this.red.entityInside(x, y, z); }
+  }
   private tickEnts() {
     for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++;
       if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'bottle' || e.kind === 'xp') this.xp.tick(e); else this.items.tick(e as ItemEnt);
