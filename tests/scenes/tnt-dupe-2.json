@@ -1,0 +1,86 @@
+{
+ "_": "Дюп TNT (Э7, проверка): слизь впереди TNT держит мёртвый веер; при толчке слизь первой становится движущимся блоком, веер без опоры отваливается и будит TNT (рядом блок редстоуна без обновления) — TNT поджигается, а блок TNT уже записан в толчок и едет дальше",
+ "ticks": 110,
+ "area": [
+  -2,
+  96,
+  -2,
+  8,
+  107,
+  4
+ ],
+ "setup": [
+  [
+   -3,
+   99,
+   -3,
+   9,
+   100,
+   5,
+   "minecraft:stone"
+  ],
+  [
+   -1,
+   103,
+   0,
+   "minecraft:stone"
+  ],
+  [
+   -1,
+   104,
+   0,
+   "minecraft:stone_button[powered=false,facing=east,face=floor]"
+  ],
+  [
+   0,
+   103,
+   0,
+   "minecraft:sticky_piston[extended=false,facing=east]"
+  ],
+  [
+   1,
+   103,
+   0,
+   "minecraft:slime_block"
+  ],
+  [
+   2,
+   103,
+   0,
+   "minecraft:tnt[unstable=false]"
+  ],
+  [
+   3,
+   103,
+   0,
+   "minecraft:slime_block"
+  ],
+  [
+   3,
+   103,
+   1,
+   "minecraft:slime_block"
+  ],
+  [
+   2,
+   103,
+   1,
+   "minecraft:dead_brain_coral_wall_fan[facing=west,waterlogged=false]"
+  ],
+  [
+   2,
+   102,
+   0,
+   "minecraft:redstone_block"
+  ]
+ ],
+ "actions": [
+  [
+   3,
+   "use",
+   -1,
+   104,
+   0
+  ]
+ ]
+}

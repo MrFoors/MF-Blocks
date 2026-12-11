@@ -257,7 +257,7 @@ export class Redstone {
     { const d = OPP[e] as Dir, ok = K(x + D[e][0], y + D[e][1], z + D[e][2]), os = this.get(x + D[e][0], y + D[e][1], z + D[e][2]), i = this.of(os);
       if (i && FALLING.test(i.n)) this.schedule(ok, 2); // FallingBlock.updateShape: через 2 тика проверить падение (в порядке игры — сразу)
       if (i?.n === 'farmland' && e === 'down' && !farmOk(this.get(x, y, z))) this.schedule(ok, 1); // FarmBlock.updateShape: сверху не твёрдое (или движущийся блок) — через тик в землю
-      if (os && this.support && this.onShapeSupport?.(ok, os)) return; // updateShape → не держится: Block.updateOrDestroy — ломается сразу, с добычей
+      if (os && this.support && this.onShapeSupport?.(ok, os)) { this.changed.add(ok); this.updateAt(ok); return; } // updateShape → не держится: Block.updateOrDestroy — ломается сразу, с добычей
       if (i?.n === 'observer') { if (i.p.facing === d && i.p.powered !== 'true' && !this.sched.has(ok)) this.schedule(ok, 2); }
       // повторитель: сосед сбоку сменился — запертость (DiodeBlock.updateShape → setBlock: onPlace — клетка спереди и её соседи)
       // провод (RedStoneWireBlock.updateShape): сверху — все стороны заново; сбоку — только эта сторона, если связь та же и он не крест,
@@ -634,7 +634,7 @@ export class Redstone {
     // не ставят (наблюдатель и лампа — ставят: они смотрят только очередь, hasScheduledTick). Дверь на летающих машинах
     for (const [k] of due) { this.thisTick.delete(k); this.tickAt(k); this.drain(); }
     // события блоков (поршни) — после запланированных тиков; новые события — в том же тике
-    for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (this.trace) this.trace(['event', ...P(e.k), e.n, e.type]); if (i?.n === e.n) { this.trigger(e.k, i, e.type); } this.drain(); }
+    for (let n = 0; this.events.length && n < 10000; n++) { const e = this.events.shift()!; this.evKeys.delete(e.k + '|' + e.type); const i = this.of(this.get(...P(e.k) as [number, number, number])); if (this.trace) this.trace(['event', ...P(e.k), e.n, e.type]); if (i?.n === e.n) { this.trigger(e.k, i, e.type); } this.drain(); this.afterEvent?.(); }
     this.inTicks = false; // ServerLevel.handlingTick: тики и события блоков (runBlockEvents) — внутри, блок-сущности — уже нет
     // движущиеся блоки (PistonMovingBlockEntity.tick): +0,5 за тик; доехал — на следующем тике встаёт на место
     for (const [k, m] of [...this.moving]) { if (this.moving.get(k) !== m) continue; m.last = this.time; m.progressO = m.progress;
@@ -733,7 +733,7 @@ export class Redstone {
     for (let i = r.push.length - 1; i >= 0; i--) {
       const c = r.push[i], t = [c[0] + pd[0], c[1] + pd[1], c[2] + pd[2]], tk = keyOf(t); del.delete(tk);
       const ot = this.get(t[0], t[1], t[2]); this.put(t[0], t[1], t[2], states[i]); this.changed.add(tk); this.removedByPiston(tk, ot);
-      this.moving.set(tk, { view: viewMoved, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shape(tk);
+      this.moving.set(tk, { view: viewMoved, moved: states[i], dir: f, extending, source: false, progress: 0, progressO: 0, last: -1 }); this.shapeSupport(tk); // setBlock(324): сосед без опоры (веер на слизи) ломается сразу — дюп TNT
     }
     if (extending) {
       const head = str('piston_head', { facing: f, short: 'false', type: stickyHead ? 'sticky' : 'normal' }), [x, y, z] = P(arm);
@@ -803,6 +803,8 @@ export class Redstone {
     } else removeArm();
   }
   /** что поменялось с прошлого раза (перерисовать, сохранить) */
+  /** после каждого события блока: снаружи — опора и вид от соседей (в игре — сразу в setBlock), новые события — в этом же тике */
+  afterEvent: (() => void) | null = null;
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   clear() { this.sched.clear(); this.thisTick.clear(); this.out.clear(); this.toggles.length = 0; this.moving.clear(); this.events.length = 0; this.evKeys.clear(); }
 }
