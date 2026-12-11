@@ -69,6 +69,42 @@ export function openContainer(k: string) {
   document.exitPointerLock?.();
   cont.hidden = false; build(); return true;
 }
+/** ПКМ рукой из «Прогулки», как в игре (без окна): пластинка в проигрыватель / достать; книга на кафедру; резная полка и полка — слот по точке нажатия.
+ *  true — нажатие съедено. Полка под сигналом (обмен всего хотбара) — пока окном/не делаем. */
+export function handUse(h: { key: string, pos: { x: number, y: number, z: number }, hp: { x: number, y: number, z: number }, hf: string }, sneak: boolean): boolean {
+  const s = world.get(h.key); if (!s || sneak) return false;
+  const { name, props } = mc.parse(s), held = st.cur ? fromName(st.cur) : null, one = (i: Item) => ({ ...i, count: 1 });
+  const field = (f: 'RecordItem' | 'Book', it: Item | null) => { const was = bes.get(h.key) as Record<string, unknown> | undefined, { [f]: _, Page: __, ...rest } = was || {};
+    const now = it ? { ...rest, [f]: one(it), ...(f === 'Book' ? { Page: 0 } : {}) } : Object.keys(rest).length ? rest : null;
+    beEdit(h.key, (was ?? null) as BlockData | null, now as BlockData | null); setBe(h.key, now as BlockData | null); };
+  const inHand = (it: Item) => { st.hotbar[st.slot] = nameOf(it); st.cur = st.hotbar[st.slot]; ui(); }; // достал — в руку (творческий: рука не пустеет)
+  if (name === 'jukebox') {
+    if (props.has_record === 'true') { const r = (bes.get(h.key) as Record<string, Item> | undefined)?.RecordItem; field('RecordItem', null); if (r) inHand(r); return true; }
+    if (held && SONGS[held.id.replace(/^minecraft:/, '')]) { field('RecordItem', held); return true; }
+    return false;
+  }
+  if (name === 'lectern') { if (props.has_book !== 'true' && held && /^(writable|written)_book$/.test(held.id.replace(/^minecraft:/, ''))) { field('Book', held); return true; } return false; }
+  const bs = name === 'chiseled_bookshelf', sh = /_shelf$/.test(name) && name !== 'shelf_mushroom';
+  if (!bs && !sh) return false;
+  if (h.hf !== props.facing || (sh && props.powered === 'true')) return false; // SelectableSlotContainer: только с лицевой стороны
+  const rx = h.hp.x - (h.pos.x - .5), ry = h.hp.y - (h.pos.y - .5), rz = h.hp.z - (h.pos.z - .5), cols = bs ? 3 : 3, rows = bs ? 2 : 1;
+  const x = ({ north: 1 - rx, south: rx, west: rz, east: 1 - rz } as Record<string, number>)[h.hf];
+  const sec = (v: number, n: number) => Math.min(Math.max(Math.floor(v * 16 / (16 / n)), 0), n - 1);
+  const slot = sec(x, cols) + sec(1 - ry, rows) * cols;
+  const was = bes.get(h.key) as Container | undefined, its = (was?.Items || []) as Stack[], cur = its.find(i => i.Slot === slot && i.count > 0);
+  const write = (list: Stack[]) => { list.sort((a, b) => a.Slot - b.Slot); const now = list.length || bs ? { ...(was || {}), Items: list, ...(bs ? { last_interacted_slot: slot } : {}) } : null;
+    beEdit(h.key, (was ?? null) as BlockData | null, now as BlockData | null); setBe(h.key, now as BlockData | null); };
+  const rest = its.filter(i => i.Slot !== slot);
+  const stack = (i: Item): Stack => ({ Slot: slot, id: i.id, count: 1, ...(i.components !== undefined ? { components: i.components } : {}) });
+  if (bs) { // книга в пустой слот; иначе (занят / не книга) — пустой рукой достать
+    if (!cur && held && BOOKS.includes(held.id.replace(/^minecraft:/, ''))) { write([...rest, stack(held)]); return true; }
+    if (cur) { write(rest); inHand(cur as unknown as Item); return true; }
+    return true;
+  }
+  // полка (swapSingleItem): рука ↔ слот; пустая рука — забрать, пустой слот — положить
+  if (!held && !cur) return false;
+  write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
+}
 export function closeContainer() { if (!open) return; open = null; carried = null; cont.hidden = true; $('contDrag').hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
