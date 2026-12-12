@@ -132,7 +132,7 @@ export class Core {
     this.fluids.onWash = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.level.onDrop = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
-    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
+    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
     this.red.onPush = (k, moved, dir, extending, source, p, np) => { if (!this.sim.length) return; const [x, y, z] = P3(k); pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
@@ -433,6 +433,16 @@ export class Core {
       if (s.startsWith('minecraft:tripwire[')) { const b = /attached=true/.test(s) ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1];
         if (!(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2])) continue; }
       this.red.entityInside(x, y, z); }
+  }
+  /** Player.aiStep: всё в коробке игрока ±(1, 0.5, 1) — подбирает: предмет при pickupDelay 0 (творческий — просто исчезает), шар опыта — по одному раз в 2 тика */
+  private xpDelay = 0;
+  private playerPickup() {
+    const a = this.player; if (!a) return; if (this.xpDelay > 0) this.xpDelay--;
+    const p = [a[0] - 1, a[1] - .5, a[2] - 1, a[3] + 1, a[4] + .5, a[5] + 1];
+    for (const e of [...this.sim]) { if (e.removed || e.kind !== 'item' && e.kind !== 'xp') continue;
+      const b = box(e); if (!(p[0] < b[3] && p[3] > b[0] && p[1] < b[4] && p[4] > b[1] && p[2] < b[5] && p[5] > b[2])) continue;
+      if (e.kind === 'item') { if ((e as ItemEnt).pickupDelay === 0) this.items.remove(e as ItemEnt); }
+      else if (this.xpDelay === 0) { this.xpDelay = 2; const o = e as Orb; if (--o.count <= 0) this.xp.remove(o); else this.xp.changed.add(o); } }
   }
   private tickEnts() {
     for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++;
