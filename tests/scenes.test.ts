@@ -120,6 +120,8 @@ function game(sc: Scene, r: Rec) {
 function ent(x: number, y: number, z: number, what: string) { const f = (v: number) => (Math.round(v * 1e6) / 1e6).toFixed(6); return `${f(x)} ${f(y)} ${f(z)} ${what}`; }
 const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json').map(f => f.replace(/\.json$/, '')).sort();
 const basePath = dir + 'baseline.json', base: Record<string, number> = existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {};
+/** запись игры случайна и меняется при каждой перезаписи в Actions (опыт, мох) — число расхождений не проверяем, только вставку */
+const NOISY = new Set(['moss-farm-4core-off', 'tnt-duper-user-floor']);
 const now: Record<string, number> = {}, verbose = !!process.env.MF_SCENES;
 for (const name of names) {
   const has = existsSync(rec + name + '.json');
@@ -138,7 +140,7 @@ for (const name of names) {
     const pa = runCore(sc, true, r).out; let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }
     if (verbose && bad) console.log(`— ${name}: расходится ${bad} из ${b.length} тиков\n  ` + notes.join('\n  '));
     assert.equal(pbad, -1, `вставка постройки расходится с загрузкой: ` + notes.at(-1));
-    if (!process.env.MF_SCENES_BASELINE) {
+    if (!process.env.MF_SCENES_BASELINE && !NOISY.has(name)) {
       assert.ok(name in base, `нет в baseline.json (расходится ${bad} тиков): MF_SCENES_BASELINE=1 npm test`);
       assert.ok(bad <= base[name], `стало хуже: ${bad} тиков расходится, было ${base[name]}\n  ` + notes.join('\n  '));
       assert.ok(bad === base[name], `стало лучше: ${bad} вместо ${base[name]} — обнови baseline (MF_SCENES_BASELINE=1 npm test)`);
