@@ -86,7 +86,22 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   if (name === 'lectern') { if (props.has_book !== 'true' && held && /^(writable|written)_book$/.test(held.id.replace(/^minecraft:/, ''))) { field('Book', held); return true; } return false; }
   const bs = name === 'chiseled_bookshelf', sh = /_shelf$/.test(name) && name !== 'shelf_mushroom';
   if (!bs && !sh) return false;
-  if (h.hf !== props.facing || (sh && props.powered === 'true')) return false; // SelectableSlotContainer: только с лицевой стороны
+  if (h.hf !== props.facing) return false; // SelectableSlotContainer: только с лицевой стороны
+  if (sh && props.powered === 'true') { // ShelfBlock.swapHotbar: цепочка до 3 полок (side_chain), слоты цепочки ↔ правые клетки хотбара
+    const [x, y, z] = h.key.split(',').map(Number), f = props.facing, L = ({ north: [1, 0], east: [0, 1], south: [-1, 0], west: [0, -1] } as Record<string, number[]>)[f];
+    const part = (i: number, d: number) => { const k = `${x + L[0] * i * d},${y},${z + L[1] * i * d}`, q = world.get(k), m = q && mc.parse(q); return m && m.name === name && m.props.facing === f && m.props.powered === 'true' ? { k, part: m.props.side_chain } : null; };
+    const chain = [h.key]; // левые (по часовой от лица) — в начало, правые — в конец; конец цепочки — не «центр»
+    for (const [d, end] of [[1, 'left'], [-1, 'right']] as const) for (let i = 1; i < 3; i++) { const n = part(i, d); if (!n) break; if (n.part === 'center' || n.part === end) (d > 0 ? chain.unshift(n.k) : chain.push(n.k)); if (n.part !== 'center') break; }
+    let any = false;
+    chain.forEach((k, idx) => { const was = bes.get(k) as Container | undefined, its = ((was?.Items || []) as Stack[]).filter(i => i.count > 0); let list = its.slice();
+      for (let slot = 0; slot < 3; slot++) { const hs = 9 - (chain.length - idx) * 3 + slot; if (hs < 0 || hs > 8) continue;
+        const put = st.hotbar[hs] ? fromName(st.hotbar[hs]) : null, cur = list.find(i => i.Slot === slot); if (!put && !cur) continue;
+        list = list.filter(i => i.Slot !== slot); if (put) list.push({ Slot: slot, id: put.id, count: 1, ...(put.components !== undefined ? { components: put.components } : {}) });
+        st.hotbar[hs] = cur ? nameOf(cur as unknown as Item) : ''; any = true; }
+      list.sort((a, b) => a.Slot - b.Slot); const now = list.length ? { ...(was || {}), Items: list } : null;
+      beEdit(k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(k, now as BlockData | null); });
+    st.cur = st.hotbar[st.slot]; if (any) ui(); return true;
+  }
   const rx = h.hp.x - (h.pos.x - .5), ry = h.hp.y - (h.pos.y - .5), rz = h.hp.z - (h.pos.z - .5), cols = bs ? 3 : 3, rows = bs ? 2 : 1;
   const x = ({ north: 1 - rx, south: rx, west: rz, east: 1 - rz } as Record<string, number>)[h.hf];
   const sec = (v: number, n: number) => Math.min(Math.max(Math.floor(v * 16 / (16 / n)), 0), n - 1);
