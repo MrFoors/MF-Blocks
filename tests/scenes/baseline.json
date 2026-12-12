@@ -146,5 +146,6 @@
   "player-plate-stone": 0,
   "player-plate-oak": 0,
   "player-plate-weighted": 0,
-  "player-tripwire": 0
+  "player-tripwire": 0,
+  "player-tripwire-observer": 0
 }
