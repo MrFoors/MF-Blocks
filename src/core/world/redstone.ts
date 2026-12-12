@@ -104,7 +104,7 @@ export class Redstone {
     if (n === 'observer') return p.powered === 'true' && p.facing === dir ? 15 : 0; // ObserverBlock: выход — сзади
     if (n === 'repeater') return p.powered === 'true' && p.facing === dir ? 15 : 0;
     if (n === 'comparator') return p.powered === 'true' && p.facing === dir ? this.outOf(k) : 0;
-    if (n === 'target') return +p.output_power || 0; // TargetBlock.getSignal: слабый, во все стороны
+    if (n === 'target') return +p.power || 0; // TargetBlock.getSignal: слабый, во все стороны
     if (n === 'jukebox') return this.playing(k) ? 15 : 0; // JukeboxBlock.ownSignal: играет — 15 во все стороны (слабый)
     if (PLATE.test(n)) return plateSignal(p); // нажимная плита: во все стороны
     if (n === 'detector_rail') return p.powered === 'true' ? 15 : 0; // DetectorRailBlock.ownSignal
@@ -555,7 +555,7 @@ export class Redstone {
     if (i.n === 'target') {
       const d = [0, 1, 2].map(a => Math.abs(pt[a] - Math.floor(pt[a]) - .5)), ax = face >> 1, dist = Math.max(...d.filter((_, a) => a !== ax));
       const k = K(x, y, z), strength = Math.max(1, Math.ceil(15 * Math.min(1, Math.max(0, (.5 - dist) / .5))));
-      if (!this.sched.has(k)) { this.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, output_power: String(strength) })); this.schedule(k, arrow ? 20 : 8); }
+      if (!this.sched.has(k)) { this.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, power: String(strength) })); this.schedule(k, arrow ? 20 : 8); }
     }
   }
   /** тик сыпучего блока (песок, гравий…) — падающие блоки (entity/falling.ts) */
@@ -586,7 +586,7 @@ export class Redstone {
       if (p.powered === 'true') this.setQuiet(k, str(n, { ...p, powered: 'false' })); else { this.setQuiet(k, str(n, { ...p, powered: 'true' })); this.schedule(k, 2); }
       const f = p.facing as Dir, back = K(x - D[f][0], y - D[f][1], z - D[f][2]); this.queueAt(back); this.updateAt(back);
     }
-    else if (n === 'target') { if (+p.output_power) this.setBlockAndUpdate(x, y, z, str(n, { ...p, output_power: '0' })); } // TargetBlock.tick
+    else if (n === 'target') { if (+p.power) this.setBlockAndUpdate(x, y, z, str(n, { ...p, power: '0' })); } // TargetBlock.tick
     else if (n === 'repeater') {
       if (this.locked(x, y, z, i)) return;
       const on = p.powered === 'true', should = this.shouldOn(x, y, z, i);
