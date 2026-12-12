@@ -177,6 +177,15 @@ public class ScenesDump {
 					double mx = x.get(2).getAsDouble(), my = x.get(3).getAsDouble() < -999 ? 2000 : x.get(3).getAsDouble(), mz = x.get(4).getAsDouble(); // убранный — высоко в небе (убитый живёт ещё 20 тиков и нажимает плиту)
 					cmd(server, "execute unless entity @e[tag=mfmob] run summon minecraft:villager " + mx + " " + my + " " + mz + " {NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,Tags:[\"mfmob\"]}");
 					cmd(server, "tp @e[tag=mfmob] " + mx + " " + my + " " + mz); continue; }
+				else if (kind.equals("place")) { // [тик, "place", x, y, z, предмет, поворот] — игрок (FakePlayer) смотрит с поворотом yaw (0 — юг, 90 — запад, 180 — север, 270 — восток) и ставит предмет на верх блока x,y-1,z
+					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt() - 1, x.get(4).getAsInt());
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); float yaw = x.get(6).getAsFloat();
+					pl.snapTo(q.getX() + .5 - 2 * Math.sin(Math.toRadians(-yaw)), q.getY() + 1, q.getZ() + .5 - 2 * Math.cos(Math.toRadians(yaw)), yaw, 45);
+					var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())));
+					pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
+					stack.useOn(new net.minecraft.world.item.context.UseOnContext(pl, net.minecraft.world.InteractionHand.MAIN_HAND,
+						new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(q).add(0, .5, 0), net.minecraft.core.Direction.UP, q, false)));
+					continue; }
 				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
 				else if (kind.equals("prime")) { BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); // поджечь TNT (как огниво: TntBlock.prime, блок — в воздух)
 					log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
