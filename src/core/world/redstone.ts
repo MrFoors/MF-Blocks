@@ -86,7 +86,7 @@ export class Redstone {
   private isDiode(i: Info | null) { return !!i && (i.n === 'repeater' || i.n === 'comparator'); }
   private source(i: Info | null) { // isSignalSource
     if (!i) return false; const n = i.n;
-    return n === 'redstone_wire' ? !this.wireOff : n === 'redstone_torch' || n === 'redstone_wall_torch' || n === 'lever' || /_button$/.test(n) || n === 'redstone_block' || n === 'observer' || n === 'jukebox' || this.isDiode(i);
+    return n === 'redstone_wire' ? !this.wireOff : n === 'redstone_torch' || n === 'redstone_wall_torch' || n === 'lever' || /_button$/.test(n) || n === 'redstone_block' || n === 'observer' || n === 'target' || n === 'jukebox' || this.isDiode(i);
   }
   private attached(i: Info): Dir { return i.p.face === 'ceiling' ? 'down' : i.p.face === 'floor' ? 'up' : i.p.facing as Dir; } // FaceAttached…getConnectedDirection
   // state.getSignal: сила, которую блок даёт тому, кто смотрит на него в направлении dir
@@ -104,6 +104,7 @@ export class Redstone {
     if (n === 'observer') return p.powered === 'true' && p.facing === dir ? 15 : 0; // ObserverBlock: выход — сзади
     if (n === 'repeater') return p.powered === 'true' && p.facing === dir ? 15 : 0;
     if (n === 'comparator') return p.powered === 'true' && p.facing === dir ? this.outOf(k) : 0;
+    if (n === 'target') return +p.power || 0; // TargetBlock.getSignal: слабый, во все стороны
     if (n === 'jukebox') return this.playing(k) ? 15 : 0; // JukeboxBlock.ownSignal: играет — 15 во все стороны (слабый)
     if (PLATE.test(n)) return plateSignal(p); // нажимная плита: во все стороны
     if (n === 'detector_rail') return p.powered === 'true' ? 15 : 0; // DetectorRailBlock.ownSignal
@@ -547,6 +548,16 @@ export class Redstone {
     if (pressed !== was) { const ns = str(i.n, { ...i.p, powered: String(pressed) }); this.setBlockAndUpdate(x, y, z, ns); this.wireSource(x, y, z, ns); }
     if (pressed) this.schedule(K(x, y, z), 10); else if (was) this.schedule(K(x, y, z), 1);
   }
+  /** Projectile.onHitBlock → BlockBehaviour.onProjectileHit. Пока: мишень (TargetBlock: сила по расстоянию точки от центра грани, 8 тиков; стрела — 20).
+   *  face: 0…5 (−x +x −y +y −z +z), pt — точка попадания */
+  projectileHit(x: number, y: number, z: number, face: number, pt: number[], arrow = false) {
+    const i = this.of(this.get(x, y, z)); if (!i) return;
+    if (i.n === 'target') {
+      const d = [0, 1, 2].map(a => Math.abs(pt[a] - Math.floor(pt[a]) - .5)), ax = face >> 1, dist = Math.max(...d.filter((_, a) => a !== ax));
+      const k = K(x, y, z), strength = Math.max(1, Math.ceil(15 * Math.min(1, Math.max(0, (.5 - dist) / .5))));
+      if (!this.sched.has(k)) { this.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, power: String(strength) })); this.schedule(k, arrow ? 20 : 8); }
+    }
+  }
   /** тик сыпучего блока (песок, гравий…) — падающие блоки (entity/falling.ts) */
   onFall: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */
@@ -575,6 +586,7 @@ export class Redstone {
       if (p.powered === 'true') this.setQuiet(k, str(n, { ...p, powered: 'false' })); else { this.setQuiet(k, str(n, { ...p, powered: 'true' })); this.schedule(k, 2); }
       const f = p.facing as Dir, back = K(x - D[f][0], y - D[f][1], z - D[f][2]); this.queueAt(back); this.updateAt(back);
     }
+    else if (n === 'target') { if (+p.power) this.setBlockAndUpdate(x, y, z, str(n, { ...p, power: '0' })); } // TargetBlock.tick
     else if (n === 'repeater') {
       if (this.locked(x, y, z, i)) return;
       const on = p.powered === 'true', should = this.shouldOn(x, y, z, i);

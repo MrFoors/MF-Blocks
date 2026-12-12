@@ -90,7 +90,7 @@ export type HopperEnv = {
   /** раздатчик ставит вагонетку на рельс перед собой (MinecartDispenseItemBehavior); false — рельса нет, выбросить */
   spawnCart?: (x: number, y: number, z: number, d: number[], type: string) => boolean,
   /** раздатчик кидает пузырёк опыта (ProjectileDispenseBehavior) */
-  spawnXp?: (x: number, y: number, z: number, d: number[]) => void,
+  spawnXp?: (x: number, y: number, z: number, d: number[], what?: string) => void,
   /** сущности-контейнеры (вагонетка с воронкой) в коробке [x0, y0, z0, x1, y1, z1]; их предметы — data('cart:' + id) */
   carts?: (b: number[]) => { id: number, type: string }[],
   /** запланировать тик блока (компостер на 7 — через 20 тиков станет 8) */
@@ -387,7 +387,7 @@ export class Hoppers {
     const drop = (): Item | null => { this.env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return { ...st, count: st.count - 1 }; }; // DefaultDispenseItemBehavior: выбросить один
     const consume = (remainder: Item): Item | null => { if (st.count - 1 <= 0) return remainder; const left = this.insert(self, remainder); if (left) this.env.spawnItem(me.x, me.y, me.z, d, left); return { ...st, count: st.count - 1 }; }; // consumeWithRemainder
     if (/(^|_)minecart$/.test(id) && this.env.spawnCart?.(me.x, me.y, me.z, d, id)) return { ...st, count: st.count - 1 }; 
-    if (id === 'experience_bottle' && this.env.spawnXp) { this.env.spawnXp(me.x, me.y, me.z, d); return { ...st, count: st.count - 1 }; }
+    if ((id === 'experience_bottle' || id === 'snowball' || id === 'egg' || id === 'blue_egg' || id === 'brown_egg') && this.env.spawnXp) { this.env.spawnXp(me.x, me.y, me.z, d, id === 'experience_bottle' || id === 'snowball' ? id : 'egg'); return { ...st, count: st.count - 1 }; }
     if (id === 'tnt') { this.env.spawnTnt?.(x, y, z); return { ...st, count: st.count - 1 }; } // DispenseItemBehavior (TNT): подожжённый TNT в клетке перед раздатчиком
     if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
       const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;

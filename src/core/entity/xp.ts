@@ -5,11 +5,12 @@
 import { fluidOf } from '../world/fluid.ts';
 import { box, boxesNear, clipBox, f32, fluidHeight, fluidPush, friction, move, onPos, secTouch, type Ent, type Get } from './base.ts';
 
-export type Bottle = Ent & { kind: 'bottle', wet: boolean };
+/** брошенное (ThrowableProjectile): пузырёк опыта (тяжесть 0.07) или снежок/яйцо (0.03) */
+export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string };
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
-export type XpEnv = { get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
+export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[]) => void, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
 
 /** ExperienceOrb.getExperienceValue: самый крупный шар, который влезает */
 const SIZES = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
@@ -29,12 +30,12 @@ export class XpEntities {
   remove(e: Ent) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e); this.gone.push(e.id); }
 
   /** ProjectileDispenseBehavior: из центра + 0.7 по направлению и 0.1 вверх; Projectile.shoot — направление (вверх не прибавляется)
-   *  + разброс triangle(0, 0.0172275 × 3) по осям, × 1.375 (пузырёк: точность 6 × 0.5, сила 1.1 × 1.25) */
-  dispense(x: number, y: number, z: number, d: number[]) {
-    const R = this.env.random, tri = () => .0172275 * f32(3) * (R() - R()), pow = f32(f32(1.1) * f32(1.25));
+   *  + разброс triangle(0, 0.0172275 × разброс) по осям, × сила. Снежок и яйцо: разброс 6, сила 1.1; пузырёк: 3 и 1.1 × 1.25 */
+  dispense(x: number, y: number, z: number, d: number[], what = 'experience_bottle') {
+    const R = this.env.random, bottle = what === 'experience_bottle', tri = () => .0172275 * f32(bottle ? 3 : 6) * (R() - R()), pow = bottle ? f32(f32(1.1) * f32(1.25)) : f32(1.1);
     let p = [x + .5 + .7 * d[0], y + .5 + .7 * d[1] + .1, z + .5 + .7 * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
-    if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'experience_bottle'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
-    return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false });
+    if (this.replay) { const i = this.replay.findIndex(s => s[1] === what); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
+    return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what });
   }
 
   tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else this.orb(e as Orb); }
@@ -42,13 +43,13 @@ export class XpEntities {
   /** ThrowableProjectile.tick */
   private fly(e: Bottle) {
     e.xo = e.x; e.yo = e.y; e.zo = e.z;
-    e.vy -= .07; // applyGravity
+    e.vy -= e.what === 'experience_bottle' ? .07 : .03; // applyGravity
     const k = e.wet ? f32(.8) : f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; // applyInertia
     const from = [e.x, e.y, e.z], to = [e.x + e.vx, e.y + e.vy, e.z + e.vz], hit = this.clip(from, to); // getHitResultOnMoveVector (сущности не задевает — ponytail: вагонеток на пути нет)
     const p = hit ?? to; e.x = p[0]; e.y = p[1]; e.z = p[2];
     e.wet = fluidPush(e, this.env.get, false).water > 0; // baseTick: в воде ли
     this.changed.add(e);
-    if (hit) this.smash(e, hit, hit[3]);
+    if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit); if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
   }
   /** Level.clip (COLLIDER, без жидкостей): ближайшая точка, где отрезок входит в форму блока, и грань (0…5: −x +x −y +y −z +z) */
   private clip(f: number[], t: number[]) {
@@ -57,7 +58,7 @@ export class XpEntities {
       const p = clipBox(b, f, t); if (!p) continue;
       const d = (p[0] - f[0]) ** 2 + (p[1] - f[1]) ** 2 + (p[2] - f[2]) ** 2; if (d >= bd) continue;
       const face = [0, 1, 2].map(a => Math.abs(p[a] - b[a]) < 1e-7 ? a * 2 : Math.abs(p[a] - b[a + 3]) < 1e-7 ? a * 2 + 1 : -1).find(q => q >= 0) ?? 3;
-      bd = d; best = [p[0], p[1], p[2], face];
+      bd = d; best = [p[0], p[1], p[2], face, Math.floor((b[0] + b[3]) / 2), Math.floor((b[1] + b[4]) / 2), Math.floor((b[2] + b[5]) / 2)];
     }
     return best;
   }
