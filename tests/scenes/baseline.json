@@ -148,5 +148,6 @@
   "player-plate-weighted": 0,
   "player-tripwire": 0,
   "player-tripwire-observer": 0,
-  "player-place-string": 0
+  "player-place-string": 0,
+  "projectile-target": 0
 }
