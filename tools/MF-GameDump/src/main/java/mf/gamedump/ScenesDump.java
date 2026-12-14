@@ -79,7 +79,10 @@ public class ScenesDump {
 	public static void note(String what, BlockPos p, net.minecraft.world.level.material.Fluid f, int type) {
 		if (log != null) note(what, p, BuiltInRegistries.FLUID.getKey(f).getPath(), type);
 	}
+	/** номер внутри тика у игры сквозной на все сцены — пишем от первого в сцене, чтобы запись сцены не менялась, когда меняются сцены до неё */
+	static long subBase = -1;
 	static void note(String what, BlockPos p, String name, int type) {
+		if (what.endsWith("sched") && type >= 0) { if (subBase < 0) subBase = type; type -= (int) subBase; }
 		JsonArray e = new JsonArray(); e.add(what); e.add(p.getX()); e.add(p.getY()); e.add(p.getZ()); e.add(name); if (type >= 0) e.add(type); log.add(e);
 	}
 
@@ -166,7 +169,7 @@ public class ScenesDump {
 		JsonArray tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
-		long t0 = level.getGameTime();
+		long t0 = level.getGameTime(); subBase = -1;
 		for (int t = 1; t <= n; t++) {
 			for (JsonElement el : acts) { JsonArray x = el.getAsJsonArray(); if (x.get(0).getAsInt() != t) continue;
 				String kind = x.get(1).getAsString(), cmd;
