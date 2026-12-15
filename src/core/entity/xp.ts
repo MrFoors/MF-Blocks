@@ -3,14 +3,16 @@
 // Шар: тяжесть 0.03 (если не внутри блока), в воде всплывает, скольжение 0.98 × трение блока, отскок 0.4; раз в 20 тиков
 // сливается с такими же (номер отличается на кратное 40, те же очки); живёт 6000 тиков. Игрока нет — к игроку не летит.
 import { fluidOf } from '../world/fluid.ts';
-import { box, boxesNear, clipBox, f32, fluidHeight, fluidPush, friction, move, onPos, secTouch, type Ent, type Get } from './base.ts';
+import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, friction, move, onPos, secTouch, type Ent, type Get } from './base.ts';
 
 /** брошенное (ThrowableProjectile): пузырёк опыта (тяжесть 0.07) или снежок/яйцо (0.03) */
 export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string };
+/** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
+export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean };
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
-export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[]) => void, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
+export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], arrow?: boolean) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => void, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
 
 /** ExperienceOrb.getExperienceValue: самый крупный шар, который влезает */
 const SIZES = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
@@ -35,10 +37,37 @@ export class XpEntities {
     const R = this.env.random, bottle = what === 'experience_bottle', tri = () => .0172275 * f32(bottle ? 3 : 6) * (R() - R()), pow = bottle ? f32(f32(1.1) * f32(1.25)) : f32(1.1);
     let p = [x + .5 + .7 * d[0], y + .5 + .7 * d[1] + .1, z + .5 + .7 * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === what); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
+    if (what === 'arrow') return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false });
     return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what });
   }
 
-  tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else this.orb(e as Orb); }
+  tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else if (e.kind === 'arrow') this.arrow(e as Arrow); else this.orb(e as Orb); }
+
+  /** AbstractArrow.tick */
+  private arrow(e: Arrow) {
+    const get = this.env.get, X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z), here = get(X, Y, Z) ?? null;
+    if (here && boxesNear(get, this.env.minY, [e.x, e.y, e.z, e.x, e.y, e.z], [0, 0, 0]).some(b => b[0] <= e.x && e.x < b[3] && b[1] <= e.y && e.y < b[4] && b[2] <= e.z && e.z < b[5])) { e.vx = e.vy = e.vz = 0; e.inGround = true; } // форма блока содержит точку
+    e.xo = e.x; e.yo = e.y; e.zo = e.z;
+    if (e.inGround) {
+      const a = [e.x - .06, e.y - .06, e.z - .06, e.x + .06, e.y + .06, e.z + .06];
+      if (e.last !== here && !boxesNear(get, this.env.minY, a, [0, 0, 0]).some(b => b[0] < a[3] && b[3] > a[0] && b[1] < a[4] && b[4] > a[1] && b[2] < a[5] && b[5] > a[2])) { // shouldFall → startFalling
+        const R = this.env.random; e.inGround = false; e.vx *= f32(R() * .2); e.vy *= f32(R() * .2); e.vz *= f32(R() * .2); e.life = 0;
+      } else if (++e.life >= 1200) { this.remove(e); return; } // tickDespawn
+      this.inside(e, [e.x, e.y, e.z], [e.x, e.y, e.z]);
+      return;
+    }
+    if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia
+    const from = [e.x, e.y, e.z], hit = this.clip(from, [e.x + e.vx, e.y + e.vy, e.z + e.vz]), to = hit ? hit.slice(0, 3) : [e.x + e.vx, e.y + e.vy, e.z + e.vz];
+    e.x = to[0]; e.y = to[1]; e.z = to[2]; this.inside(e, from, to); // stepMoveAndHit (сущности не задевает)
+    if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
+      e.last = get(hit[4], hit[5], hit[6]) ?? null; this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, true);
+      const d = f32(.05); e.x -= Math.sign(e.vx) * d; e.y -= Math.sign(e.vy) * d; e.z -= Math.sign(e.vz) * d; e.vx = e.vy = e.vz = 0; e.inGround = true;
+    }
+    if (!e.wet) { const k = f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; }
+    if (!e.inGround) e.vy -= .05;
+    e.wet = fluidPush(e, get, false).water > 0; this.changed.add(e);
+  }
+  private inside(e: Ent, from: number[], to: number[]) { if (this.env.inside) eachInside(e, [[...from, ...to]], (x, y, z, _i, _p, f, t) => { this.env.inside!(e, x, y, z, f, t); return true; }); }
 
   /** ThrowableProjectile.tick */
   private fly(e: Bottle) {
@@ -68,8 +97,9 @@ export class XpEntities {
     if (this.orbs) { // сверка: шары этого пузырька — в первом тике записи с шарами, рядом с точкой удара
       const g = this.orbs.find(t => t.length); if (!g) return;
       const mine = g.filter(q => Math.abs(q[2] - p[0]) < 1 && Math.abs(q[3] - p[1]) < 1 && Math.abs(q[4] - p[2]) < 1); for (const q of mine) g.splice(g.indexOf(q), 1);
-      for (const s of mine) if (s[1] === 'experience_orb_merge') { const o = this.env.list.find(q => q.id === s[0] && q.kind === 'xp') as Orb | undefined; if (o) { o.count++; o.age = 0; this.changed.add(o); } } // tryMergeToExisting: влился в лежащий
-      for (const s of mine) if (s[1] === 'experience_orb') { const [v, c] = (s[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: c || 1, age: 0 }); }
+      for (const s of mine) { // по порядку записи: шар может влиться в шар этого же пузырька
+        if (s[1] === 'experience_orb_merge') { const o = this.env.list.find(q => q.id === s[0] && q.kind === 'xp') as Orb | undefined; if (o) { o.count++; o.age = 0; this.changed.add(o); } } // tryMergeToExisting
+        else if (s[1] === 'experience_orb') { const [v, c] = (s[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: c || 1, age: 0 }); } }
       return;
     }
     const R = this.env.random, n = [0, 0, 0]; n[face >> 1] = face & 1 ? 1 : -1;

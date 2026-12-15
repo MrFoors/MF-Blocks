@@ -25,6 +25,13 @@ const CW: Record<string, Dir> = { north: 'east', east: 'south', south: 'west', w
 // не проводят сигнал, хоть и целые (Blocks: isRedstoneConductor(never)); проводят, хоть и не целые (always)
 const NEVER = /_leaves$|^(glass|tinted_glass|ice|frosted_ice|glowstone|sea_lantern|beacon|observer|tnt|redstone_block|scaffolding|pointed_dripstone|powder_snow|bamboo|chorus_flower|firefly_bush|moving_piston|piston|sticky_piston|sulfur_spike)$|_stained_glass$|(^|_)copper_bulb$|(^|_)copper_grate$/;
 const ALWAYS = /^(mud|soul_sand)$/;
+/** форма кнопки (ButtonBlock.makeShapes): 6×4 пикселя, толщина 2 (нажата — 1); на стене — у грани напротив facing, на полу/потолке — длинной стороной по facing */
+function buttonBox(x: number, y: number, z: number, p: Record<string, string>) {
+  const t = (p.powered === 'true' ? 1 : 2) / 16, ns = p.facing === 'north' || p.facing === 'south', a = 5 / 16, b = 11 / 16, c = 6 / 16, d = 10 / 16;
+  if (p.face === 'floor' || p.face === 'ceiling') { const y0 = p.face === 'floor' ? 0 : 1 - t; return ns ? [x + a, y + y0, z + c, x + b, y + y0 + t, z + d] : [x + c, y + y0, z + a, x + d, y + y0 + t, z + b]; }
+  const f = p.facing; return f === 'north' ? [x + a, y + c, z + 1 - t, x + b, y + d, z + 1] : f === 'south' ? [x + a, y + c, z, x + b, y + d, z + t]
+    : f === 'west' ? [x + 1 - t, y + c, z + a, x + 1, y + d, z + b] : [x, y + c, z + a, x + t, y + d, z + b];
+}
 const BUTTON_STONE = /^(stone|polished_blackstone)_button$/; // каменные — 20 тиков, деревянные — 30 (Blocks: new ButtonBlock(тип, тики))
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P = (k: string) => k.split(',').map(Number);
 
@@ -519,6 +526,15 @@ export class Redstone {
     if (PLATE.test(i.n)) { if (plateSignal(i.p) === 0) this.plateCheck(x, y, z, i, 0); }
     else if (i.n === 'tripwire' && i.p.powered !== 'true' && !this.sched.has(k)) this.tripPress(x, y, z, i, true);
     else if (i.n === 'detector_rail' && i.p.powered !== 'true') this.railCheck(x, y, z, i);
+    else if (/_button$/.test(i.n) && !BUTTON_STONE.test(i.n) && i.p.powered !== 'true') this.buttonCheck(x, y, z, i); // деревянная — от стрелы
+  }
+  /** стрел в коробке (getEntitiesOfClass(AbstractArrow)) */
+  arrows: ((b: number[]) => number) | null = null;
+  /** ButtonBlock.checkPressed (деревянная): стрела в форме кнопки — нажата и проверка через 30 тиков, нет — отжата */
+  private buttonCheck(x: number, y: number, z: number, i: Info) {
+    const on = (this.arrows?.(buttonBox(x, y, z, i.p)) ?? 0) > 0;
+    if (on !== (i.p.powered === 'true')) this.setState(x, y, z, i, { powered: String(on) });
+    if (on) this.schedule(K(x, y, z), 30);
   }
   /** вагонеток в коробке; fill — заполненность первой вагонетки-контейнера (null — такой нет) */
   carts: ((b: number[]) => { count: number, fill: number | null }) | null = null;
@@ -581,7 +597,7 @@ export class Redstone {
     else if (n === 'detector_rail') { if (p.powered === 'true') this.railCheck(x, y, z, i); } // DetectorRailBlock.tick
     else if (n === 'farmland') { if (!farmOk(this.get(x, y + 1, z))) this.setBlockAndUpdate(x, y, z, 'minecraft:dirt'); } // FarmBlock.tick → turnToDirt (ponytail: без подброса сущностей сверху — добавить со сценой)
     else if (n === 'composter') { if (p.level === '7') this.setBlockAndUpdate(x, y, z, str(n, { ...p, level: '8' })); } // ComposterBlock.tick: 7 → 8 (костная мука)
-    else if (/_button$/.test(n)) { if (p.powered === 'true') this.setState(x, y, z, i, { powered: 'false' }); }
+    else if (/_button$/.test(n)) { if (p.powered === 'true') { if (BUTTON_STONE.test(n)) this.setState(x, y, z, i, { powered: 'false' }); else this.buttonCheck(x, y, z, i); } } // ButtonBlock.tick → checkPressed
     else if (n === 'observer') { // мигнул на 2 тика; обновляет только блок сзади и его соседей
       if (p.powered === 'true') this.setQuiet(k, str(n, { ...p, powered: 'false' })); else { this.setQuiet(k, str(n, { ...p, powered: 'true' })); this.schedule(k, 2); }
       const f = p.facing as Dir, back = K(x - D[f][0], y - D[f][1], z - D[f][2]); this.queueAt(back); this.updateAt(back);
