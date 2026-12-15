@@ -56,9 +56,9 @@ export class XpEntities {
       this.inside(e, [e.x, e.y, e.z], [e.x, e.y, e.z]);
       return;
     }
-    if (e.vx || e.vy || e.vz) e.dir = [e.vx, e.vy, e.vz]; // поворот — по скорости в начале тика
-    if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia
-    const from = [e.x, e.y, e.z], hit = this.clip(from, [e.x + e.vx, e.y + e.vy, e.z + e.vz]), to = hit ? hit.slice(0, 3) : [e.x + e.vx, e.y + e.vy, e.z + e.vz];
+    const mv = [e.vx, e.vy, e.vz]; if (e.vx || e.vy || e.vz) e.dir = mv; // шаг и поворот — по скорости в начале тика
+    if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia — скорость тормозит, но шаг этого тика — прежний (movement взят до неё)
+    const from = [e.x, e.y, e.z], end = [e.x + mv[0], e.y + mv[1], e.z + mv[2]], hit = this.clip(from, end), to = hit ? hit.slice(0, 3) : end;
     e.x = to[0]; e.y = to[1]; e.z = to[2]; this.inside(e, from, to); // stepMoveAndHit (сущности не задевает)
     if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
       e.last = get(hit[4], hit[5], hit[6]) ?? null; this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, true);
@@ -81,14 +81,39 @@ export class XpEntities {
     this.changed.add(e);
     if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit); if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
   }
-  /** Level.clip (COLLIDER, без жидкостей): ближайшая точка, где отрезок входит в форму блока, и грань (0…5: −x +x −y +y −z +z) */
+  /** Level.clip (COLLIDER, без жидкостей) — BlockGetter.traverseBlocks: клетки по лучу от начальной, в каждой — форма только её блока
+   *  (VoxelShape.clip: точка чуть впереди начала уже внутри формы — попадание сразу; иначе ближайшая коробка). Первая клетка с попаданием — ответ,
+   *  поэтому верх забора (1,5 блока) луч задевает, только если проходит через клетку самого забора.
+   *  Ответ: точка, грань (0…5: −x +x −y +y −z +z), клетка */
   private clip(f: number[], t: number[]) {
+    if (f[0] === t[0] && f[1] === t[1] && f[2] === t[2]) return null;
+    const lerp = (k: number, a: number, b: number) => a + k * (b - a), frac = (v: number) => v - Math.floor(v);
+    const T = [0, 1, 2].map(i => lerp(-1e-7, t[i], f[i])), F = [0, 1, 2].map(i => lerp(-1e-7, f[i], t[i])), c = F.map(Math.floor);
+    let r = this.clipCell(c[0], c[1], c[2], f, t); if (r) return r;
+    const d = [0, 1, 2].map(i => T[i] - F[i]), sg = d.map(Math.sign), td = d.map((v, i) => sg[i] === 0 ? Number.MAX_VALUE : sg[i] / v);
+    const tt = [0, 1, 2].map(i => td[i] * (sg[i] > 0 ? 1 - frac(F[i]) : frac(F[i])));
+    while (tt[0] <= 1 || tt[1] <= 1 || tt[2] <= 1) {
+      const a = tt[0] < tt[1] ? (tt[0] < tt[2] ? 0 : 2) : tt[1] < tt[2] ? 1 : 2;
+      c[a] += sg[a]; tt[a] += td[a];
+      r = this.clipCell(c[0], c[1], c[2], f, t); if (r) return r;
+    }
+    return null;
+  }
+  private clipCell(x: number, y: number, z: number, f: number[], t: number[]) {
+    const boxes = boxesNear(this.env.get, this.env.minY, [x + .5, y + .5, z + .5, x + .5, y + .5, z + .5], [0, 0, 0]).filter(b => b[6] === x && b[7] === y && b[8] === z);
+    if (!boxes.length) return null;
+    const df = [t[0] - f[0], t[1] - f[1], t[2] - f[2]]; if (df[0] ** 2 + df[1] ** 2 + df[2] ** 2 < 1e-7) return null;
+    const p = [f[0] + df[0] * .001, f[1] + df[1] * .001, f[2] + df[2] * .001];
+    if (boxes.some(b => b[0] <= p[0] && p[0] < b[3] && b[1] <= p[1] && p[1] < b[4] && b[2] <= p[2] && p[2] < b[5])) { // уже внутри: грань — против самого сильного направления (Direction.getApproximateNearest)
+      let best = -Infinity, face = 0; for (const [ax, sgn] of [[1, -1], [1, 1], [2, -1], [2, 1], [0, -1], [0, 1]]) { const v = df[ax] * sgn; if (v > best) { best = v; face = ax * 2 + (sgn > 0 ? 0 : 1); } }
+      return [p[0], p[1], p[2], face, x, y, z];
+    }
     let best: number[] | null = null, bd = Infinity;
-    for (const b of boxesNear(this.env.get, this.env.minY, [f[0], f[1], f[2], f[0], f[1], f[2]], [t[0] - f[0], t[1] - f[1], t[2] - f[2]])) {
-      const p = clipBox(b, f, t); if (!p) continue;
-      const d = (p[0] - f[0]) ** 2 + (p[1] - f[1]) ** 2 + (p[2] - f[2]) ** 2; if (d >= bd) continue;
-      const face = [0, 1, 2].map(a => Math.abs(p[a] - b[a]) < 1e-7 ? a * 2 : Math.abs(p[a] - b[a + 3]) < 1e-7 ? a * 2 + 1 : -1).find(q => q >= 0) ?? 3;
-      bd = d; best = [p[0], p[1], p[2], face, Math.floor((b[0] + b[3]) / 2), Math.floor((b[1] + b[4]) / 2), Math.floor((b[2] + b[5]) / 2)];
+    for (const b of boxes) {
+      const q = clipBox(b, f, t); if (!q) continue;
+      const dd = (q[0] - f[0]) ** 2 + (q[1] - f[1]) ** 2 + (q[2] - f[2]) ** 2; if (dd >= bd) continue;
+      const face = [0, 1, 2].map(a => Math.abs(q[a] - b[a]) < 1e-7 ? a * 2 : Math.abs(q[a] - b[a + 3]) < 1e-7 ? a * 2 + 1 : -1).find(v => v >= 0) ?? 3;
+      bd = dd; best = [q[0], q[1], q[2], face, x, y, z];
     }
     return best;
   }
