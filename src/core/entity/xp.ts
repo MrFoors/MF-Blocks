@@ -8,11 +8,11 @@ import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, frict
 /** брошенное (ThrowableProjectile): пузырёк опыта (тяжесть 0.07) или снежок/яйцо (0.03) */
 export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
-export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean };
+export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[] };
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
-export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], arrow?: boolean) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => void, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
+export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], arrow?: boolean) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
 
 /** ExperienceOrb.getExperienceValue: самый крупный шар, который влезает */
 const SIZES = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
@@ -37,7 +37,7 @@ export class XpEntities {
     const R = this.env.random, bottle = what === 'experience_bottle', tri = () => .0172275 * f32(bottle ? 3 : 6) * (R() - R()), pow = bottle ? f32(f32(1.1) * f32(1.25)) : f32(1.1);
     let p = [x + .5 + .7 * d[0], y + .5 + .7 * d[1] + .1, z + .5 + .7 * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === what); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
-    if (what === 'arrow') return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false });
+    if (what === 'arrow') return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, dir: [...v] });
     return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what });
   }
 
@@ -46,7 +46,7 @@ export class XpEntities {
   /** AbstractArrow.tick */
   private arrow(e: Arrow) {
     const get = this.env.get, X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z), here = get(X, Y, Z) ?? null;
-    if (here && boxesNear(get, this.env.minY, [e.x, e.y, e.z, e.x, e.y, e.z], [0, 0, 0]).some(b => b[0] <= e.x && e.x < b[3] && b[1] <= e.y && e.y < b[4] && b[2] <= e.z && e.z < b[5])) { e.vx = e.vy = e.vz = 0; e.inGround = true; } // форма блока содержит точку
+    if (here && Y >= this.env.minY && boxesNear(get, this.env.minY, [e.x, e.y, e.z, e.x, e.y, e.z], [0, 0, 0]).some(b => b[6] === X && b[7] === Y && b[8] === Z && b[0] <= e.x && e.x < b[3] && b[1] <= e.y && e.y < b[4] && b[2] <= e.z && e.z < b[5])) { e.vx = e.vy = e.vz = 0; e.inGround = true; } // форма блока только своей клетки содержит точку (AABB.contains)
     e.xo = e.x; e.yo = e.y; e.zo = e.z;
     if (e.inGround) {
       const a = [e.x - .06, e.y - .06, e.z - .06, e.x + .06, e.y + .06, e.z + .06];
@@ -56,6 +56,7 @@ export class XpEntities {
       this.inside(e, [e.x, e.y, e.z], [e.x, e.y, e.z]);
       return;
     }
+    if (e.vx || e.vy || e.vz) e.dir = [e.vx, e.vy, e.vz]; // поворот — по скорости в начале тика
     if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia
     const from = [e.x, e.y, e.z], hit = this.clip(from, [e.x + e.vx, e.y + e.vy, e.z + e.vz]), to = hit ? hit.slice(0, 3) : [e.x + e.vx, e.y + e.vy, e.z + e.vz];
     e.x = to[0]; e.y = to[1]; e.z = to[2]; this.inside(e, from, to); // stepMoveAndHit (сущности не задевает)
@@ -65,9 +66,9 @@ export class XpEntities {
     }
     if (!e.wet) { const k = f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; }
     if (!e.inGround) e.vy -= .05;
-    e.wet = fluidPush(e, get, false).water > 0; this.changed.add(e);
+    e.wet = fluidPush(e, get, !e.inGround).water > 0; this.changed.add(e); // super.tick → baseTick: течение толкает, пока летит (isPushedByFluid = !inGround)
   }
-  private inside(e: Ent, from: number[], to: number[]) { if (this.env.inside) eachInside(e, [[...from, ...to]], (x, y, z, _i, _p, f, t) => { this.env.inside!(e, x, y, z, f, t); return true; }); }
+  private inside(e: Ent, from: number[], to: number[]) { if (this.env.inside) eachInside(e, [[...from, ...to]], (x, y, z, _i, _p, f, t) => this.env.inside!(e, x, y, z, f, t)); }
 
   /** ThrowableProjectile.tick */
   private fly(e: Bottle) {
