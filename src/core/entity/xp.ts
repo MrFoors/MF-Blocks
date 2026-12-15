@@ -8,11 +8,11 @@ import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, frict
 /** брошенное (ThrowableProjectile): пузырёк опыта (тяжесть 0.07) или снежок/яйцо (0.03) */
 export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
-export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean };
+export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[] };
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
-export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], arrow?: boolean) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => void, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
+export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], arrow?: boolean) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
 
 /** ExperienceOrb.getExperienceValue: самый крупный шар, который влезает */
 const SIZES = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
@@ -37,7 +37,7 @@ export class XpEntities {
     const R = this.env.random, bottle = what === 'experience_bottle', tri = () => .0172275 * f32(bottle ? 3 : 6) * (R() - R()), pow = bottle ? f32(f32(1.1) * f32(1.25)) : f32(1.1);
     let p = [x + .5 + .7 * d[0], y + .5 + .7 * d[1] + .1, z + .5 + .7 * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === what); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
-    if (what === 'arrow') return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false });
+    if (what === 'arrow') return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, dir: [...v] });
     return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what });
   }
 
@@ -46,7 +46,7 @@ export class XpEntities {
   /** AbstractArrow.tick */
   private arrow(e: Arrow) {
     const get = this.env.get, X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z), here = get(X, Y, Z) ?? null;
-    if (here && boxesNear(get, this.env.minY, [e.x, e.y, e.z, e.x, e.y, e.z], [0, 0, 0]).some(b => b[0] <= e.x && e.x < b[3] && b[1] <= e.y && e.y < b[4] && b[2] <= e.z && e.z < b[5])) { e.vx = e.vy = e.vz = 0; e.inGround = true; } // форма блока содержит точку
+    if (here && Y >= this.env.minY && boxesNear(get, this.env.minY, [e.x, e.y, e.z, e.x, e.y, e.z], [0, 0, 0]).some(b => b[6] === X && b[7] === Y && b[8] === Z && b[0] <= e.x && e.x < b[3] && b[1] <= e.y && e.y < b[4] && b[2] <= e.z && e.z < b[5])) { e.vx = e.vy = e.vz = 0; e.inGround = true; } // форма блока только своей клетки содержит точку (AABB.contains)
     e.xo = e.x; e.yo = e.y; e.zo = e.z;
     if (e.inGround) {
       const a = [e.x - .06, e.y - .06, e.z - .06, e.x + .06, e.y + .06, e.z + .06];
@@ -56,8 +56,9 @@ export class XpEntities {
       this.inside(e, [e.x, e.y, e.z], [e.x, e.y, e.z]);
       return;
     }
-    if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia
-    const from = [e.x, e.y, e.z], hit = this.clip(from, [e.x + e.vx, e.y + e.vy, e.z + e.vz]), to = hit ? hit.slice(0, 3) : [e.x + e.vx, e.y + e.vy, e.z + e.vz];
+    const mv = [e.vx, e.vy, e.vz]; if (e.vx || e.vy || e.vz) e.dir = mv; // шаг и поворот — по скорости в начале тика
+    if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia — скорость тормозит, но шаг этого тика — прежний (movement взят до неё)
+    const from = [e.x, e.y, e.z], end = [e.x + mv[0], e.y + mv[1], e.z + mv[2]], hit = this.clip(from, end), to = hit ? hit.slice(0, 3) : end;
     e.x = to[0]; e.y = to[1]; e.z = to[2]; this.inside(e, from, to); // stepMoveAndHit (сущности не задевает)
     if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
       e.last = get(hit[4], hit[5], hit[6]) ?? null; this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, true);
@@ -65,9 +66,9 @@ export class XpEntities {
     }
     if (!e.wet) { const k = f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; }
     if (!e.inGround) e.vy -= .05;
-    e.wet = fluidPush(e, get, false).water > 0; this.changed.add(e);
+    e.wet = fluidPush(e, get, !e.inGround).water > 0; this.changed.add(e); // super.tick → baseTick: течение толкает, пока летит (isPushedByFluid = !inGround)
   }
-  private inside(e: Ent, from: number[], to: number[]) { if (this.env.inside) eachInside(e, [[...from, ...to]], (x, y, z, _i, _p, f, t) => { this.env.inside!(e, x, y, z, f, t); return true; }); }
+  private inside(e: Ent, from: number[], to: number[]) { if (this.env.inside) eachInside(e, [[...from, ...to]], (x, y, z, _i, _p, f, t) => this.env.inside!(e, x, y, z, f, t)); }
 
   /** ThrowableProjectile.tick */
   private fly(e: Bottle) {
@@ -80,14 +81,39 @@ export class XpEntities {
     this.changed.add(e);
     if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit); if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
   }
-  /** Level.clip (COLLIDER, без жидкостей): ближайшая точка, где отрезок входит в форму блока, и грань (0…5: −x +x −y +y −z +z) */
+  /** Level.clip (COLLIDER, без жидкостей) — BlockGetter.traverseBlocks: клетки по лучу от начальной, в каждой — форма только её блока
+   *  (VoxelShape.clip: точка чуть впереди начала уже внутри формы — попадание сразу; иначе ближайшая коробка). Первая клетка с попаданием — ответ,
+   *  поэтому верх забора (1,5 блока) луч задевает, только если проходит через клетку самого забора.
+   *  Ответ: точка, грань (0…5: −x +x −y +y −z +z), клетка */
   private clip(f: number[], t: number[]) {
+    if (f[0] === t[0] && f[1] === t[1] && f[2] === t[2]) return null;
+    const lerp = (k: number, a: number, b: number) => a + k * (b - a), frac = (v: number) => v - Math.floor(v);
+    const T = [0, 1, 2].map(i => lerp(-1e-7, t[i], f[i])), F = [0, 1, 2].map(i => lerp(-1e-7, f[i], t[i])), c = F.map(Math.floor);
+    let r = this.clipCell(c[0], c[1], c[2], f, t); if (r) return r;
+    const d = [0, 1, 2].map(i => T[i] - F[i]), sg = d.map(Math.sign), td = d.map((v, i) => sg[i] === 0 ? Number.MAX_VALUE : sg[i] / v);
+    const tt = [0, 1, 2].map(i => td[i] * (sg[i] > 0 ? 1 - frac(F[i]) : frac(F[i])));
+    while (tt[0] <= 1 || tt[1] <= 1 || tt[2] <= 1) {
+      const a = tt[0] < tt[1] ? (tt[0] < tt[2] ? 0 : 2) : tt[1] < tt[2] ? 1 : 2;
+      c[a] += sg[a]; tt[a] += td[a];
+      r = this.clipCell(c[0], c[1], c[2], f, t); if (r) return r;
+    }
+    return null;
+  }
+  private clipCell(x: number, y: number, z: number, f: number[], t: number[]) {
+    const boxes = boxesNear(this.env.get, this.env.minY, [x + .5, y + .5, z + .5, x + .5, y + .5, z + .5], [0, 0, 0]).filter(b => b[6] === x && b[7] === y && b[8] === z);
+    if (!boxes.length) return null;
+    const df = [t[0] - f[0], t[1] - f[1], t[2] - f[2]]; if (df[0] ** 2 + df[1] ** 2 + df[2] ** 2 < 1e-7) return null;
+    const p = [f[0] + df[0] * .001, f[1] + df[1] * .001, f[2] + df[2] * .001];
+    if (boxes.some(b => b[0] <= p[0] && p[0] < b[3] && b[1] <= p[1] && p[1] < b[4] && b[2] <= p[2] && p[2] < b[5])) { // уже внутри: грань — против самого сильного направления (Direction.getApproximateNearest)
+      let best = -Infinity, face = 0; for (const [ax, sgn] of [[1, -1], [1, 1], [2, -1], [2, 1], [0, -1], [0, 1]]) { const v = df[ax] * sgn; if (v > best) { best = v; face = ax * 2 + (sgn > 0 ? 0 : 1); } }
+      return [p[0], p[1], p[2], face, x, y, z];
+    }
     let best: number[] | null = null, bd = Infinity;
-    for (const b of boxesNear(this.env.get, this.env.minY, [f[0], f[1], f[2], f[0], f[1], f[2]], [t[0] - f[0], t[1] - f[1], t[2] - f[2]])) {
-      const p = clipBox(b, f, t); if (!p) continue;
-      const d = (p[0] - f[0]) ** 2 + (p[1] - f[1]) ** 2 + (p[2] - f[2]) ** 2; if (d >= bd) continue;
-      const face = [0, 1, 2].map(a => Math.abs(p[a] - b[a]) < 1e-7 ? a * 2 : Math.abs(p[a] - b[a + 3]) < 1e-7 ? a * 2 + 1 : -1).find(q => q >= 0) ?? 3;
-      bd = d; best = [p[0], p[1], p[2], face, Math.floor((b[0] + b[3]) / 2), Math.floor((b[1] + b[4]) / 2), Math.floor((b[2] + b[5]) / 2)];
+    for (const b of boxes) {
+      const q = clipBox(b, f, t); if (!q) continue;
+      const dd = (q[0] - f[0]) ** 2 + (q[1] - f[1]) ** 2 + (q[2] - f[2]) ** 2; if (dd >= bd) continue;
+      const face = [0, 1, 2].map(a => Math.abs(q[a] - b[a]) < 1e-7 ? a * 2 : Math.abs(q[a] - b[a + 3]) < 1e-7 ? a * 2 + 1 : -1).find(v => v >= 0) ?? 3;
+      bd = dd; best = [q[0], q[1], q[2], face, x, y, z];
     }
     return best;
   }

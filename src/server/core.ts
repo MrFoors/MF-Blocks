@@ -14,7 +14,7 @@ import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core
 import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { CART_SLOTS, Minecarts, type Cart } from '../core/entity/minecart.ts';
-import { XpEntities, type Orb } from '../core/entity/xp.ts';
+import { XpEntities, type Arrow, type Orb } from '../core/entity/xp.ts';
 import { MOVING, box, entityOrder, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -120,7 +120,8 @@ export class Core {
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       entitiesIn: b => this.entitiesIn(b) });
     this.xp = new XpEntities({ hit: (x, y, z, face, pt, arrow) => this.red.projectileHit(x, y, z, face, pt, arrow),
-      inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s || !this.rules.redstone) return; if (/_button\[/.test(s) || /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s) && this.touches(e, x, y, z, s, from, to)) this.red.entityInside(x, y, z); }, get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId });
+      inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s) return true; const plate = /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s); if (!plate && !/_button\[/.test(s)) return true;
+        if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId });
     this.carts = new Minecarts({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       conductor: (x, y, z) => this.red.conductorAt(x, y, z), drop: (x, y, z, it) => { this.items.spawn(x, y, z, it, undefined, 10); }, suck: e => { if (this.hop.cartSuck(e.id, e.x, e.y, e.z)) this.wake(); }, inside: (x, y, z) => { if (this.rules.redstone) this.red.entityInside(x, y, z); },
       explode: (e, x, y, z, r, primed) => { this.tnt.explode(x, y, z, r, e, primed); this.wake(); } });
@@ -206,7 +207,7 @@ export class Core {
     if (this.out.size) { const cells: Cell[] = [...this.out]; this.out.clear(); this.send({ t: 'cells', cells }); }
     if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
     const it = this.items; if (it.changed.size || it.gone.length) { this.send({ t: 'items', set: [...it.changed].map(e => [e.id, e.x, e.y, e.z, e.item.id, e.item.count] as [number, number, number, number, string, number]), gone: it.gone }); it.changed.clear(); it.gone = []; } // предметы на земле — показать
-    const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'bottle' ? 'minecraft:' + (e as any).what : e.kind === 'arrow' ? 'minecraft:arrow' : 'minecraft:experience_bottle', e.kind === 'xp' ? (e as Orb).value : 1] as [number, number, number, number, string, number]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
+    const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'bottle' ? 'minecraft:' + (e as any).what : e.kind === 'arrow' ? 'minecraft:arrow' : 'minecraft:experience_bottle', e.kind === 'xp' ? (e as Orb).value : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : [])] as [number, number, number, number, string, number, number[]?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
     const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
     const ca = this.carts; if (ca.changed.size || ca.gone.length) { this.send({ t: 'carts', set: [...ca.changed].map(e => [e.id, e.x, e.y, e.z, Math.abs(e.x - e.xo) >= Math.abs(e.z - e.zo) ? 1 : 0, e.type] as [number, number, number, number, number, string]), gone: ca.gone }); ca.changed.clear(); ca.gone = []; } // вагонетки — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать

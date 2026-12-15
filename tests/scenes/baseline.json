@@ -150,5 +150,7 @@
   "player-tripwire-observer": 0,
   "player-place-string": 0,
   "projectile-target": 0,
-  "projectile-arrows": 0
+  "projectile-arrows": 0,
+  "projectile-arrows-fence": 0,
+  "projectile-arrows-water": 0
 }

@@ -74,7 +74,16 @@ export { DIR };
 
 // ─── ПРЕДМЕТЫ НА ЗЕМЛЕ (ядро: entity/items.ts) ───────────────────────────
 // как ItemEntityRenderer: качается вверх-вниз (0…0.2) и крутится; модель — по display.ground (блок — четверть, плоский — половина)
-const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string }>();
+const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] }>();
+/** стрела (ArrowRenderer): не качается и не крутится, смотрит по полёту; остриё на 0.225 впереди точки, хвост — на 0.675 позади.
+ *  Рисунок — значок стрелы (остриё в правом верхнем углу), два скрещённых листа */
+async function arrowObj() {
+  const s: any = await mc.iconSource('arrow'), m = new THREE.Group(); if (!s.flat) return dropObj('arrow');
+  const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide }), k = .9 / Math.SQRT2 / (15 / 16);
+  for (const rx of [0, Math.PI / 2]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(k, k), mat); p.rotation.set(rx, 0, -Math.PI / 4, 'XYZ'); m.add(p); }
+  m.children.forEach(c => c.position.x = -.225); return m;
+}
 export async function dropObj(name: string) {
   const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, 'ground')]), m = new THREE.Group();
   if (s.flat) { const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
@@ -85,13 +94,14 @@ export async function dropObj(name: string) {
   return m;
 }
 /** ядро: предметы появились или сдвинулись (координаты игры: центр x, z; низ y) и пропали */
-export function setDrops(set: [number, number, number, number, string, number][], gone: number[]) {
+export function setDrops(set: [number, number, number, number, string, number, number[]?][], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, item] of set) {
+  for (const [id, x, y, z, item, , dir] of set) {
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let d = drops.get(id);
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '' }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; }
-    if (d.item !== item) { d.item = item; const dd = d; dropObj(item.replace(/^minecraft:/, '')).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
+    d.dir = dir;
+    if (d.item !== item) { d.item = item; const dd = d; (dir ? arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }
@@ -99,7 +109,9 @@ export function setDrops(set: [number, number, number, number, string, number][]
 export function animDrops(now: number) {
   for (const d of drops.values()) {
     const k = Math.min(1, (now - d.t) / 50); d.o.position.lerpVectors(d.from, d.to, k);
-    const b = d.o.children[0]; if (b) { const a = now / 50; b.position.y = Math.sin(a / 10 + d.off) * .1 + .1; b.rotation.y = a / 20 + d.off; }
+    const b = d.o.children[0]; if (!b) continue;
+    if (d.dir) { const [x, y, z] = d.dir; b.position.set(0, 0, 0); b.rotation.set(0, Math.atan2(-z, x), Math.atan2(y, Math.hypot(x, z)), 'YZX'); continue; } // стрела: по полёту
+    const a = now / 50; b.position.y = Math.sin(a / 10 + d.off) * .1 + .1; b.rotation.y = a / 20 + d.off;
   }
   return drops.size > 0;
 }
