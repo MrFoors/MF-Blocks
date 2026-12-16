@@ -14,8 +14,8 @@ import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core
 import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { CART_SLOTS, Minecarts, type Cart } from '../core/entity/minecart.ts';
-import { XpEntities, type Arrow, type Orb } from '../core/entity/xp.ts';
-import { MOVING, box, entityOrder, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
+import { XpEntities, type Arrow, type Bottle, type Orb } from '../core/entity/xp.ts';
+import { MOVING, box, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
 import { Redstone, wireState } from '../core/world/redstone.ts';
@@ -107,6 +107,7 @@ export class Core {
     const nextId = () => this.entId++;
     this.items = new ItemEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       inside: (x, y, z, s, e, from, to) => { if (s.startsWith('minecraft:hopper[')) { this.hop.entityInside(x, y, z, e, box(e)); return true; }
+        if (s.startsWith('minecraft:big_dripleaf[')) { if (this.rules.redstone) this.red.entityInside(x, y, z, e.onGround && e.y > y + f32(.6875)); return true; } // BigDripleafBlock.canEntityTilt
         if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; } }); // нить и плиты от предметов
     const hitP = (b: number[]) => { const a = this.player; return !!a && a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2] ? 1 : 0; };
@@ -119,7 +120,7 @@ export class Core {
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       entitiesIn: b => this.entitiesIn(b) });
-    this.xp = new XpEntities({ hit: (x, y, z, face, pt, arrow) => this.red.projectileHit(x, y, z, face, pt, arrow),
+    this.xp = new XpEntities({ hit: (x, y, z, face, pt, e) => this.projectileHit(x, y, z, face, pt, e),
       inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s) return true; const plate = /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s); if (!plate && !/_button\[/.test(s)) return true;
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId });
     this.carts = new Minecarts({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
@@ -202,6 +203,19 @@ export class Core {
     return entityOrder(this.sim.filter(e => { if (e.removed) return false; const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }));
   }
   /** поджечь TNT в клетке k (как огнивом: TntBlock.prime, блок — в воздух) */
+  /** снаряд попал в блок (Block.onProjectileHit). Хозяина у снарядов из раздатчика нет — mayInteract да; ломают блоки только «ударные»
+   *  (тег impact_projectiles: стрелы, снежок, яйцо; пузырёк опыта — нет), правило projectiles_can_break_blocks — да */
+  private projectileHit(x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) {
+    const s = this.world.at(x, y, z) ?? '', i = B.parse(s), n = i.name.replace(/^minecraft:/, ''), p = i.props, fire = e.fire > 0;
+    const impact = e.kind === 'arrow' || e.what === 'snowball' || e.what === 'egg', lit = (v: string) => this.red.setBlockAndUpdate(x, y, z, s.replace(/lit=(true|false)/, 'lit=' + v));
+    if (n === 'tnt') { if (fire) this.red.onPrime?.(x, y, z); return; } // TntBlock: горящий — поджечь, блок убрать
+    if (/^(soul_)?campfire$/.test(n)) { if (fire && p.lit === 'false' && p.waterlogged !== 'true') lit('true'); return; } // CampfireBlock: зажечь (не под водой)
+    if (/(^|_)candle$/.test(n) && p.waterlogged !== 'true' || /candle_cake$/.test(n)) { if (fire && p.lit === 'false') lit('true'); return; } // AbstractCandleBlock.setLit
+    if (n === 'chorus_flower') { if (impact) this.level.destroyBlock(x, y, z, true); return; } // ChorusFlowerBlock: ломается с добычей
+    if (n === 'decorated_pot') { // DecoratedPotBlock: треснул (флаг 260 — без побочных действий), потом сломать — добыча треснувшего (черепки)
+      if (impact) { this.level.setBlock(x, y, z, this.level.id(s.replace(/cracked=false/, 'cracked=true')), 260); this.level.destroyBlock(x, y, z, true); } return; }
+    this.red.projectileHit(x, y, z, face, pt, e.kind === 'arrow'); // мишень, большой капельник
+  }
   prime(k: string) { const [x, y, z] = P3(k); if (!this.world.get(k)?.startsWith('minecraft:tnt')) return; this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.afterSim(this.red.take()); this.wake(); }
   private flush(hist = true) {
     if (this.out.size) { const cells: Cell[] = [...this.out]; this.out.clear(); this.send({ t: 'cells', cells }); }
@@ -432,7 +446,8 @@ export class Core {
   private playerInside() {
     const a = this.player; if (!a || !this.rules.redstone) return;
     for (let x = Math.floor(a[0]); x <= Math.floor(a[3]); x++) for (let y = Math.floor(a[1]); y <= Math.floor(a[4]); y++) for (let z = Math.floor(a[2]); z <= Math.floor(a[5]); z++) {
-      const s = this.world.get(K(x, y, z)); if (!s || !/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) continue;
+      const s = this.world.get(K(x, y, z)); if (s?.startsWith('minecraft:big_dripleaf[')) { if (Math.abs(a[1] - (y + 15 / 16)) < 1e-4) this.red.entityInside(x, y, z, true); continue; } // стоит на листе (на земле — низ коробки на листе)
+      if (!s || !/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) continue;
       if (s.startsWith('minecraft:tripwire[')) { const b = /attached=true/.test(s) ? [x, y + 1 / 16, z, x + 1, y + 2.5 / 16, z + 1] : [x, y, z, x + 1, y + .5, z + 1];
         if (!(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2])) continue; }
       this.red.entityInside(x, y, z); }

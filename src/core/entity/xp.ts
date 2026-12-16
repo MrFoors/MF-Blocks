@@ -3,16 +3,16 @@
 // Шар: тяжесть 0.03 (если не внутри блока), в воде всплывает, скольжение 0.98 × трение блока, отскок 0.4; раз в 20 тиков
 // сливается с такими же (номер отличается на кратное 40, те же очки); живёт 6000 тиков. Игрока нет — к игроку не летит.
 import { fluidOf } from '../world/fluid.ts';
-import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, friction, move, onPos, secTouch, type Ent, type Get } from './base.ts';
+import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, friction, move, nm, onPos, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 
 /** брошенное (ThrowableProjectile): пузырёк опыта (тяжесть 0.07) или снежок/яйцо (0.03) */
-export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string };
+export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string, /** remainingFireTicks: > 0 — горит */ fire: number };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
-export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[] };
+export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[] };
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
-export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], arrow?: boolean) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
+export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
 
 /** ExperienceOrb.getExperienceValue: самый крупный шар, который влезает */
 const SIZES = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
@@ -37,8 +37,8 @@ export class XpEntities {
     const R = this.env.random, bottle = what === 'experience_bottle', tri = () => .0172275 * f32(bottle ? 3 : 6) * (R() - R()), pow = bottle ? f32(f32(1.1) * f32(1.25)) : f32(1.1);
     let p = [x + .5 + .7 * d[0], y + .5 + .7 * d[1] + .1, z + .5 + .7 * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === what); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
-    if (what === 'arrow') return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, dir: [...v] });
-    return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what });
+    if (what === 'arrow') return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
+    return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0 });
   }
 
   tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else if (e.kind === 'arrow') this.arrow(e as Arrow); else this.orb(e as Orb); }
@@ -48,27 +48,48 @@ export class XpEntities {
     const get = this.env.get, X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z), here = get(X, Y, Z) ?? null;
     if (here && Y >= this.env.minY && boxesNear(get, this.env.minY, [e.x, e.y, e.z, e.x, e.y, e.z], [0, 0, 0]).some(b => b[6] === X && b[7] === Y && b[8] === Z && b[0] <= e.x && e.x < b[3] && b[1] <= e.y && e.y < b[4] && b[2] <= e.z && e.z < b[5])) { e.vx = e.vy = e.vz = 0; e.inGround = true; } // форма блока только своей клетки содержит точку (AABB.contains)
     e.xo = e.x; e.yo = e.y; e.zo = e.z;
+    if (e.wet) e.fire = Math.min(0, e.fire); // isInWaterOrRain → clearFire (дождя в сценах нет — ponytail)
     if (e.inGround) {
       const a = [e.x - .06, e.y - .06, e.z - .06, e.x + .06, e.y + .06, e.z + .06];
       if (e.last !== here && !boxesNear(get, this.env.minY, a, [0, 0, 0]).some(b => b[0] < a[3] && b[3] > a[0] && b[1] < a[4] && b[4] > a[1] && b[2] < a[5] && b[5] > a[2])) { // shouldFall → startFalling
         const R = this.env.random; e.inGround = false; e.vx *= f32(R() * .2); e.vy *= f32(R() * .2); e.vz *= f32(R() * .2); e.life = 0;
       } else if (++e.life >= 1200) { this.remove(e); return; } // tickDespawn
-      this.inside(e, [e.x, e.y, e.z], [e.x, e.y, e.z]);
+      this.effects(e, [e.x, e.y, e.z], [e.x, e.y, e.z]); // воткнутая: огонь не убывает (baseTick не идёт) — горит, пока лежит
       return;
     }
     const mv = [e.vx, e.vy, e.vz]; if (e.vx || e.vy || e.vz) e.dir = mv; // шаг и поворот — по скорости в начале тика
     if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia — скорость тормозит, но шаг этого тика — прежний (movement взят до неё)
     const from = [e.x, e.y, e.z], end = [e.x + mv[0], e.y + mv[1], e.z + mv[2]], hit = this.clip(from, end), to = hit ? hit.slice(0, 3) : end;
-    e.x = to[0]; e.y = to[1]; e.z = to[2]; this.inside(e, from, to); // stepMoveAndHit (сущности не задевает)
+    e.x = to[0]; e.y = to[1]; e.z = to[2]; this.effects(e, from, to); // stepMoveAndHit (сущности не задевает): сначала блоки на пути, потом попадание
     if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
-      e.last = get(hit[4], hit[5], hit[6]) ?? null; this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, true);
+      e.last = get(hit[4], hit[5], hit[6]) ?? null; this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
       const d = f32(.05); e.x -= Math.sign(e.vx) * d; e.y -= Math.sign(e.vy) * d; e.z -= Math.sign(e.vz) * d; e.vx = e.vy = e.vz = 0; e.inGround = true;
     }
     if (!e.wet) { const k = f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; }
     if (!e.inGround) e.vy -= .05;
     e.wet = fluidPush(e, get, !e.inGround).water > 0; this.changed.add(e); // super.tick → baseTick: течение толкает, пока летит (isPushedByFluid = !inGround)
+    if (e.fire > 0) e.fire--; // baseTick: горит — убывает (урон снаряду ничего не делает)
   }
-  private inside(e: Ent, from: number[], to: number[]) { if (this.env.inside) eachInside(e, [[...from, ...to]], (x, y, z, _i, _p, f, t) => this.env.inside!(e, x, y, z, f, t)); }
+  /** Entity.applyEffectsFromBlocks на одном сдвиге: огонь (FIRE_IGNITE: −1 → 0, потом 8 с), лава (LAVA_IGNITE: 15 с), вода гасит —
+   *  по шагам и в конце, как у предметов (InsideBlockEffectApplier.StepBasedCollector); плиты, нить, кнопки — env.inside.
+   *  Не горит и не подожгли за сдвиг — огонь в 0 (getFireImmuneTicks 0) */
+  private effects(e: Arrow | Bottle, from: number[], to: number[]) {
+    const get = this.env.get, fire0 = e.fire, done: string[] = []; let step = -1, inStep = new Set<string>();
+    const flush = () => { for (const t of ['fire', 'lava', 'wet']) if (inStep.delete(t)) done.push(t); };
+    eachInside(e, [[...from, ...to]], (x, y, z, it, _p, f, t) => {
+      const s = get(x, y, z); if (!s) return false; const n = nm(s);
+      if (n === 'air' || n === 'cave_air' || n === 'void_air') return false;
+      if (step !== it) { step = it; flush(); }
+      if (n === 'fire' || n === 'soul_fire') inStep.add('fire');
+      else if (this.env.inside && !this.env.inside(e, x, y, z, f, t) && !fluidOf(s)) return false; // нить и плита: не задел — клетка не «внутри»
+      const fl = fluidOf(s);
+      if (fl && sweptHits(e, f, t, [x, y, z, x + 1, y + fluidHeight(get, x, y, z, fl), z + 1])) inStep.add(fl.t === 'lava' ? 'lava' : 'wet');
+      return true;
+    });
+    flush();
+    for (const t of done) { if (t === 'fire') { if (e.fire < 0) e.fire++; if (e.fire >= 0) e.fire = Math.max(e.fire, 160); } else if (t === 'lava') e.fire = Math.max(e.fire, 300); else e.fire = Math.min(0, e.fire); }
+    if (!(e.fire > 0) && !(e.fire > fire0)) e.fire = 0;
+  }
 
   /** ThrowableProjectile.tick */
   private fly(e: Bottle) {
@@ -77,9 +98,11 @@ export class XpEntities {
     const k = e.wet ? f32(.8) : f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; // applyInertia
     const from = [e.x, e.y, e.z], to = [e.x + e.vx, e.y + e.vy, e.z + e.vz], hit = this.clip(from, to); // getHitResultOnMoveVector (сущности не задевает — ponytail: вагонеток на пути нет)
     const p = hit ?? to; e.x = p[0]; e.y = p[1]; e.z = p[2];
+    this.effects(e, from, p.slice(0, 3)); // applyEffectsFromBlocks: огонь, лава, вода; плиты и нить
     e.wet = fluidPush(e, this.env.get, false).water > 0; // baseTick: в воде ли
+    if (e.fire > 0) e.fire--;
     this.changed.add(e);
-    if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit); if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
+    if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e); if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
   }
   /** Level.clip (COLLIDER, без жидкостей) — BlockGetter.traverseBlocks: клетки по лучу от начальной, в каждой — форма только её блока
    *  (VoxelShape.clip: точка чуть впереди начала уже внутри формы — попадание сразу; иначе ближайшая коробка). Первая клетка с попаданием — ответ,

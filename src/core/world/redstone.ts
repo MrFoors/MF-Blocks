@@ -450,7 +450,7 @@ export class Redstone {
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
     if (!s) return false; let v = this.reactC.get(s);
-    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail|tnt|water|lava)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n) || SHELF.test(n); this.reactC.set(s, v); }
+    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail|tnt|water|lava|big_dripleaf)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n) || SHELF.test(n); this.reactC.set(s, v); }
     return v;
   }
   private thisTick = new Set<string>();
@@ -478,6 +478,7 @@ export class Redstone {
     // нотный блок (NoteBlock.neighborChanged): сигнал пришёл или ушёл — powered, setBlockAndUpdate (соседи узнают); наблюдатель видит
     // полка (ShelfBlock.neighborChanged): сигнал пришёл или ушёл — powered (погасла — без цепочки), setBlockAndUpdate; onPlace — цепочка полок
     if (SHELF.test(n)) { const sg = this.hasNeighborSignal(x, y, z); if (sg !== (p.powered === 'true')) this.shelfSet(x, y, z, str(n, { ...p, powered: String(sg), ...(sg ? {} : { side_chain: 'unconnected' }) })); return; }
+    if (n === 'big_dripleaf') { if (this.hasNeighborSignal(x, y, z)) this.tilt(k, i, 'none'); return; } // BigDripleafBlock.neighborChanged: сигнал — выпрямить
     if (n === 'note_block') { const sg = this.hasNeighborSignal(x, y, z); if (sg !== (p.powered === 'true')) this.setState(x, y, z, i, { powered: String(sg) }); return; }
     // воронка (HopperBlock.checkPoweredState): под сигналом выключена — enabled, флаг 2 (соседи не узнают, наблюдатель видит)
     if (n === 'hopper') { const on = !this.hasNeighborSignal(x, y, z); if (on !== (p.enabled !== 'false')) this.setQuiet(k, str(n, { ...p, enabled: String(on) })); return; }
@@ -521,9 +522,10 @@ export class Redstone {
   /** сколько сущностей в коробке [x0, y0, z0, x1, y1, z1] (getEntitiesOfClass); living — только живые (каменная плита) */
   entityCount: ((b: number[], living: boolean) => number) | null = null;
   /** сущность коснулась блока (entityInside): плита — проверить, если не нажата; нить — нажать, если не нажата и не ждёт тика */
-  entityInside(x: number, y: number, z: number) {
+  entityInside(x: number, y: number, z: number, standing = false) {
     const k = K(x, y, z), i = this.of(this.get(x, y, z)); if (!i) return;
-    if (PLATE.test(i.n)) { if (plateSignal(i.p) === 0) this.plateCheck(x, y, z, i, 0); }
+    if (i.n === 'big_dripleaf') { if (standing && i.p.tilt === 'none' && !this.hasNeighborSignal(x, y, z)) this.tilt(k, i, 'unstable'); } // стоит сверху (на земле, выше 11/16)
+    else if (PLATE.test(i.n)) { if (plateSignal(i.p) === 0) this.plateCheck(x, y, z, i, 0); }
     else if (i.n === 'tripwire' && i.p.powered !== 'true' && !this.sched.has(k)) this.tripPress(x, y, z, i, true);
     else if (i.n === 'detector_rail' && i.p.powered !== 'true') this.railCheck(x, y, z, i);
     else if (/_button$/.test(i.n) && !BUTTON_STONE.test(i.n) && i.p.powered !== 'true') this.buttonCheck(x, y, z, i); // деревянная — от стрелы
@@ -566,8 +568,14 @@ export class Redstone {
   }
   /** Projectile.onHitBlock → BlockBehaviour.onProjectileHit. Пока: мишень (TargetBlock: сила по расстоянию точки от центра грани, 8 тиков; стрела — 20).
    *  face: 0…5 (−x +x −y +y −z +z), pt — точка попадания */
+  /** BigDripleafBlock.setTiltAndScheduleTick: наклон (флаг 2 — соседи не узнают, форма меняется) и тик до следующего: шатается и наполовину — 10, совсем — 100 */
+  private tilt(k: string, i: { n: string, p: Record<string, string> }, t: string) {
+    if (i.p.tilt !== t) this.setQuiet(k, str(i.n, { ...i.p, tilt: t }));
+    const d = t === 'unstable' || t === 'partial' ? 10 : t === 'full' ? 100 : 0; if (d) this.schedule(k, d);
+  }
   projectileHit(x: number, y: number, z: number, face: number, pt: number[], arrow = false) {
     const i = this.of(this.get(x, y, z)); if (!i) return;
+    if (i.n === 'big_dripleaf') { this.tilt(K(x, y, z), i, 'full'); return; } // попал снаряд — сразу совсем
     if (i.n === 'target') {
       const d = [0, 1, 2].map(a => Math.abs(pt[a] - Math.floor(pt[a]) - .5)), ax = face >> 1, dist = Math.max(...d.filter((_, a) => a !== ax));
       const k = K(x, y, z), strength = Math.max(1, Math.ceil(15 * Math.min(1, Math.max(0, (.5 - dist) / .5))));
@@ -582,6 +590,10 @@ export class Redstone {
     const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p; if (this.trace) this.trace(['tick', x, y, z, n]);
     if (FALLING.test(n)) { this.onFall?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'dispenser' || n === 'dropper' || n === 'crafter') { this.onDispense?.(x, y, z, this.get(x, y, z)!); return; }
+    if (n === 'big_dripleaf') { // BigDripleafBlock.tick: под сигналом — выпрямить; иначе шатается → наполовину → совсем → обратно
+      if (this.hasNeighborSignal(x, y, z)) this.tilt(k, i, 'none'); else if (p.tilt === 'unstable') this.tilt(k, i, 'partial'); else if (p.tilt === 'partial') this.tilt(k, i, 'full'); else if (p.tilt === 'full') this.tilt(k, i, 'none');
+      return;
+    }
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') {
       const sg = this.torchIn(x, y, z, i);
       while (this.toggles.length && this.time - this.toggles[0].t > 60) this.toggles.shift();
