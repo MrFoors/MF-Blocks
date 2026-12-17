@@ -193,7 +193,7 @@ public class ScenesDump {
 				else if (kind.equals("throw") || kind.equals("bow") || kind.equals("crossbow")) { // [тик, "crossbow", x, y, z, 0, yaw, pitch] — заряженный арбалет (CrossbowItem.use → performShooting) // [тик, "throw", x, y, z, предмет, yaw, pitch] — игрок (FakePlayer) стоит ногами в x,y,z, смотрит и бросает (Item.use);
 					// [тик, "bow", x, y, z, тиков натяжения, yaw, pitch] — стреляет из лука (BowItem.releaseUsing), стрелы — в инвентаре
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
-					pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(6).getAsFloat(), x.get(7).getAsFloat()); pl.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+					pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(6).getAsFloat(), x.get(7).getAsFloat()); pl.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); pl.setYHeadRot(x.get(6).getAsFloat()); pl.yHeadRotO = x.get(6).getAsFloat(); // голова — туда же, куда тело (арбалет смотрит по голове: LivingEntity.getViewYRot)
 					spawns = preSpawns != null ? preSpawns : new JsonArray();
 					if (kind.equals("throw")) {
 						var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), 16);
