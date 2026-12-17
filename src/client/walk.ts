@@ -306,7 +306,8 @@ wui.addEventListener('pointerdown', e => {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y, dx: 0, dy: 0 });
     const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = y + 'px'; s.hidden = false; s.classList.remove('home'); $('knob').style.transform = '';
   } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
-    const id = e.pointerId; if (isBow()) { if (!reachUses()) { taps.set(id, { x: e.clientX, y: e.clientY, t: 0 as any, bow: true }); bowStart(); } } // под пальцем рычаг, дверь, сундук — нажать // лук: держишь палец — натягиваешь (и смотришь), отпустил — выстрел
+    const id = e.pointerId; if (isBow()) { // лук: подержал палец на месте 0.25 с — натягивается (дальше можно целиться), сразу повёл — просто поворот, без выстрела
+      taps.set(id, { x: e.clientX, y: e.clientY, bow: true, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.charging = true; bowStart(); navigator.vibrate?.(10); } }, 250) }); }
     else taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; breakOn(); navigator.vibrate?.(10); } }, 400) }); }
   wui.setPointerCapture(e.pointerId);
 });
@@ -314,12 +315,12 @@ wui.addEventListener('pointermove', e => {
   if (e.pointerId === stick.id) {
     const R = $('stick').offsetWidth * .43 || 52; let dx = (e.clientX - stick.x) / R, dy = (e.clientY - stick.y) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     stick.dx = dx; stick.dy = dy; $('knob').style.transform = `translate(${dx * R}px,${dy * R}px)`; stickFwd();
-  } else if (looks.has(e.pointerId)) { const tp = taps.get(e.pointerId); if (tp && !tp.done && !tp.bow && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) { clearTimeout(tp.t); taps.delete(e.pointerId); } const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
+  } else if (looks.has(e.pointerId)) { const tp = taps.get(e.pointerId); if (tp && !tp.done && !tp.charging && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) { clearTimeout(tp.t); taps.delete(e.pointerId); } const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
 });
 export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; stickHome(); stickFwd(); } // отпустил — джойстик обратно на место
   looks.delete(e.pointerId);
-  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.bow) { if (e.type === 'pointerup') bowRelease(); else bowT = 0; } else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
+  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.bow) { if (tp.charging) { if (e.type === 'pointerup') bowRelease(); else bowT = 0; } else if (e.type === 'pointerup') reachUses(); } /* короткий тап с луком — нажать блок под прицелом (рычаг, дверь) */ else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
   if (sneakHeld && $('sneakB').dataset.id === String(e.pointerId)) { sneakHeld = false; $('sneakB').classList.remove('on'); } // в полёте отпустил — не спускаешься
 };
