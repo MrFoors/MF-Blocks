@@ -56,6 +56,8 @@ const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); 
 const send = (a: Action) => { syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 export const sendPlayer = (box: number[] | null) => send({ t: 'player', box });
+/** игрок бросает или стреляет из лука — ядро создаёт снаряд (ноги и всё — в координатах ядра) */
+export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number }) => send({ t: 'throw', ...a });
 // правила мира — из настроек (вода, огонь, падение); поменялись — ядру
 let rulesKey = '';
 function syncRules(a?: Action) {

@@ -168,6 +168,7 @@ export class Core {
     switch (a.t) {
       case 'load': this.load(a); break;
       case 'player': this.player = a.box; if (a.box) this.wake(); break;
+      case 'throw': this.xp.shootFrom(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held); this.wake(); break;
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else this.edit(a.cells, a.raw); break;
       case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
@@ -206,7 +207,8 @@ export class Core {
   /** снаряд попал в блок (Block.onProjectileHit). Хозяина у снарядов из раздатчика нет — mayInteract да; ломают блоки только «ударные»
    *  (тег impact_projectiles: стрелы, снежок, яйцо; пузырёк опыта — нет), правило projectiles_can_break_blocks — да */
   private projectileHit(x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) {
-    const s = this.world.at(x, y, z) ?? '', i = B.parse(s), n = i.name.replace(/^minecraft:/, ''), p = i.props, fire = e.fire > 0;
+    const s = this.world.at(x, y, z); if (!s) return; // пол редактора (ниже мира) — блока нет
+    const i = B.parse(s), n = i.name.replace(/^minecraft:/, ''), p = i.props, fire = e.fire > 0;
     const impact = e.kind === 'arrow' || e.what === 'snowball' || e.what === 'egg', lit = (v: string) => this.red.setBlockAndUpdate(x, y, z, s.replace(/lit=(true|false)/, 'lit=' + v));
     if (n === 'tnt') { if (fire) this.red.onPrime?.(x, y, z); return; } // TntBlock: горящий — поджечь, блок убрать
     if (/^(soul_)?campfire$/.test(n)) { if (fire && p.lit === 'false' && p.waterlogged !== 'true') lit('true'); return; } // CampfireBlock: зажечь (не под водой)

@@ -190,6 +190,20 @@ public class ScenesDump {
 						new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(q).add(0, .5, 0), net.minecraft.core.Direction.UP, q, false)));
 					continue; }
 				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
+				else if (kind.equals("throw") || kind.equals("bow")) { // [тик, "throw", x, y, z, предмет, yaw, pitch] — игрок (FakePlayer) стоит ногами в x,y,z, смотрит и бросает (Item.use);
+					// [тик, "bow", x, y, z, тиков натяжения, yaw, pitch] — стреляет из лука (BowItem.releaseUsing), стрелы — в инвентаре
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
+					pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(6).getAsFloat(), x.get(7).getAsFloat()); pl.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+					spawns = preSpawns != null ? preSpawns : new JsonArray();
+					if (kind.equals("throw")) {
+						var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), 16);
+						pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack); stack.use(level, pl, net.minecraft.world.InteractionHand.MAIN_HAND);
+					} else {
+						var bow = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW);
+						pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, bow); pl.getInventory().setItem(9, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW, 64));
+						bow.releaseUsing(level, pl, bow.getUseDuration(pl) - x.get(5).getAsInt());
+					}
+					preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("prime")) { BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); // поджечь TNT (как огниво: TntBlock.prime, блок — в воздух)
 					log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					if (net.minecraft.world.level.block.TntBlock.prime(level, q)) level.removeBlock(q, false);
