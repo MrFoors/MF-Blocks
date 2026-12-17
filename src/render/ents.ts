@@ -75,14 +75,24 @@ export { DIR };
 // ─── ПРЕДМЕТЫ НА ЗЕМЛЕ (ядро: entity/items.ts) ───────────────────────────
 // как ItemEntityRenderer: качается вверх-вниз (0…0.2) и крутится; модель — по display.ground (блок — четверть, плоский — половина)
 const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] }>();
-/** стрела (ArrowRenderer): не качается и не крутится, смотрит по полёту; остриё на 0.225 впереди точки, хвост — на 0.675 позади.
- *  Рисунок — значок стрелы (остриё в правом верхнем углу), два скрещённых листа */
+/** стрела — модель игры (ArrowModel, текстура entity/projectiles/arrow 32×32): две скрещённые полоски 16×4 пикс. (x от −12 до 4, под 45° и 135°
+ *  вокруг древка; текстура 16×5 — оперение у u=0, наконечник у u=16) и крестик оперения 5×5 сзади (x = −11, повёрнут на 45°, размер 0.8); всё ×0.9.
+ *  +x — вперёд по полёту: наконечник на 0.225 впереди точки стрелы, хвост — на 0.675 позади. Не качается и не крутится */
 async function arrowObj() {
-  const s: any = await mc.iconSource('arrow'), m = new THREE.Group(); if (!s.flat) return dropObj('arrow');
-  const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide }), k = .9 / Math.SQRT2 / (15 / 16);
-  for (const rx of [0, Math.PI / 2]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(k, k), mat); p.rotation.set(rx, 0, -Math.PI / 4, 'XYZ'); m.add(p); }
-  m.children.forEach(c => c.position.x = -.225); return m;
+  const t: any = await mc.texture('entity/projectiles/arrow'), pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [];
+  const quad = (pts: THREE.Vector3[], uvs: number[][], m: THREE.Matrix4) => {
+    const b = pos.length / 3, n = new THREE.Vector3().crossVectors(pts[1].clone().sub(pts[0]), pts[2].clone().sub(pts[0])).normalize().transformDirection(m);
+    pts.forEach((p, k) => { const v = p.clone().applyMatrix4(m); pos.push(v.x, v.y, v.z); uv.push(uvs[k][0] / 32, 1 - uvs[k][1] / 32); nrm.push(n.x, n.y, n.z); });
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  for (const a of [Math.PI / 4, Math.PI * 3 / 4]) // cross_1, cross_2: полоска в плоскости XY, повёрнута вокруг древка (x)
+    quad([V(-12, -2, 0), V(4, -2, 0), V(4, 2, 0), V(-12, 2, 0)], [[0, 5], [16, 5], [16, 0], [0, 0]], new THREE.Matrix4().makeRotationX(a));
+  quad([V(0, -2.5, -2.5), V(0, -2.5, 2.5), V(0, 2.5, 2.5), V(0, 2.5, -2.5)], [[0, 10], [5, 10], [5, 5], [0, 5]], // back: квадрат поперёк древка
+    new THREE.Matrix4().makeTranslation(-11, 0, 0).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 4)).multiply(new THREE.Matrix4().makeScale(.8, .8, .8)));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); g.scale(.9 / 16, .9 / 16, .9 / 16);
+  const m = new THREE.Group(); m.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); return m;
 }
 export async function dropObj(name: string) {
   const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, 'ground')]), m = new THREE.Group();
