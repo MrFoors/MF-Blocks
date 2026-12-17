@@ -6,7 +6,7 @@ import { collisionOf } from '../core/world/collision.ts';
 import { $, t } from './text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
-import { world, sendPlayer } from '../editor/edit.ts';
+import { world, sendPlayer, sendThrow } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -224,19 +224,32 @@ hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.he
     return (collisionOf(s) ?? FULL_BOX).some(b => b[0] + x < w.x + .3 && b[3] + x > w.x - .3 && b[2] + z < w.z + .3 && b[5] + z > w.z - .3 && b[1] + y < w.y + h && b[4] + y > w.y); }); };
 // у этих блоков в игре по ПКМ открывается окно (сундук, верстак, печь…) — блок на них ставится только с Shift
 const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|composter|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf)$/;
+// бросок и лук (как в игре: блок под взглядом нажимается первым, потом — предмет в руке). Предметы в прогулке не кончаются — ponytail
+const THROW = /^(snowball|egg|blue_egg|brown_egg|experience_bottle)$/, held = () => mc.baseOf(st.cur ?? ''), isBow = () => held() === 'bow';
+function shoot(what: string, ticks?: number) {
+  const w = walker; if (!w) return;
+  sendThrow({ what: /egg$/.test(what) ? 'egg' : what, pos: [w.x + .5, w.y + .5, w.z + .5], eye: w.eye, yaw: w.yaw, pitch: w.pitch, move: [w.x - w.px, w.y - w.py, w.z - w.pz], onGround: w.onGround, held: ticks });
+}
+// лук: зажал — натягивает, отпустил — выстрел (сила по времени натяжения, как BowItem.getPowerForTime)
+let bowT = 0;
+const bowStart = () => { bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow()) shoot('bow', t); };
 export function wUse() {
-  const h = reach(); if (!h) return;
-  const sneak = wKeys.has('ShiftLeft') || wKeys.has('ShiftRight'), s = h.key ? world.get(h.key) : null;
-  if (s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
+  const h = reach();
+  const sneak = wKeys.has('ShiftLeft') || wKeys.has('ShiftRight'), s = h?.key ? world.get(h.key) : null;
+  if (h && s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
     if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
     if (potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
+  if (THROW.test(held())) return shoot(held()); // снежок, яйцо, пузырёк — бросить (и в воздух)
+  if (isBow() || !h) return;
   act(center(), 'place');
 }
 let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ — ставит каждые 4 тика, как в игре
-const useOn = () => { useOff(); wUse(); useT = setInterval(wUse, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; };
+const useOn = () => { useOff(); if (isBow()) { if (!reachUses()) bowStart(); return; } wUse(); useT = setInterval(wUse, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; bowRelease(); };
+/** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
+const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || wKeys.has('ShiftLeft') || wKeys.has('ShiftRight')) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
 export const wBreak = () => { if (reach()?.key) act(center(), 'break'); };
 // зажал — ломает, пока держишь: водишь взглядом — ломает то, что под перекрестием (как в игре, ~4 блока в секунду)
 let brk: ReturnType<typeof setInterval> | null = null;
@@ -293,19 +306,20 @@ wui.addEventListener('pointerdown', e => {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y, dx: 0, dy: 0 });
     const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = y + 'px'; s.hidden = false; s.classList.remove('home'); $('knob').style.transform = '';
   } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
-    const id = e.pointerId; taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; breakOn(); navigator.vibrate?.(10); } }, 400) }); }
+    const id = e.pointerId; if (isBow()) { if (!reachUses()) { taps.set(id, { x: e.clientX, y: e.clientY, t: 0 as any, bow: true }); bowStart(); } } // под пальцем рычаг, дверь, сундук — нажать // лук: держишь палец — натягиваешь (и смотришь), отпустил — выстрел
+    else taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; breakOn(); navigator.vibrate?.(10); } }, 400) }); }
   wui.setPointerCapture(e.pointerId);
 });
 wui.addEventListener('pointermove', e => {
   if (e.pointerId === stick.id) {
     const R = $('stick').offsetWidth * .43 || 52; let dx = (e.clientX - stick.x) / R, dy = (e.clientY - stick.y) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     stick.dx = dx; stick.dy = dy; $('knob').style.transform = `translate(${dx * R}px,${dy * R}px)`; stickFwd();
-  } else if (looks.has(e.pointerId)) { const tp = taps.get(e.pointerId); if (tp && !tp.done && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) { clearTimeout(tp.t); taps.delete(e.pointerId); } const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
+  } else if (looks.has(e.pointerId)) { const tp = taps.get(e.pointerId); if (tp && !tp.done && !tp.bow && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) { clearTimeout(tp.t); taps.delete(e.pointerId); } const [x, y] = looks.get(e.pointerId); look(e.clientX - x, e.clientY - y, .32); looks.set(e.pointerId, [e.clientX, e.clientY]); }
 });
 export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; stickHome(); stickFwd(); } // отпустил — джойстик обратно на место
   looks.delete(e.pointerId);
-  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
+  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.bow) { if (e.type === 'pointerup') bowRelease(); else bowT = 0; } else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
   if (sneakHeld && $('sneakB').dataset.id === String(e.pointerId)) { sneakHeld = false; $('sneakB').classList.remove('on'); } // в полёте отпустил — не спускаешься
 };

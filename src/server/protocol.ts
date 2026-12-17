@@ -33,6 +33,8 @@ import type { BiomeInfo } from '../core/world/biomes.ts';
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null }
+  /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */
+  | { t: 'throw', what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number }
   /** загрузить мир целиком (новая постройка, шаблон, открыли проект). Историю — с нуля */
   | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][] }
   /** поставить / убрать блоки: ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору — одним шагом истории.

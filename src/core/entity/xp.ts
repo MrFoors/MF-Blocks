@@ -6,6 +6,10 @@ import { fluidOf } from '../world/fluid.ts';
 import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, friction, move, nm, onPos, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 
 /** брошенное (ThrowableProjectile): пузырёк опыта (тяжесть 0.07) или снежок/яйцо (0.03) */
+/** Mth.sin / Mth.cos — по таблице из 65536 значений, как в игре */
+const SIN = Float32Array.from({ length: 65536 }, (_, i) => Math.sin(i / 10430.378350470453));
+const ix = (v: number) => ((Math.trunc(v) % 65536) + 65536) % 65536;
+const msin = (r: number) => SIN[ix(r * 10430.378350470453)], mcos = (r: number) => SIN[ix(r * 10430.378350470453 + 16384)];
 export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string, /** remainingFireTicks: > 0 — горит */ fire: number };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
 export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[] };
@@ -39,6 +43,23 @@ export class XpEntities {
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === what); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
     if (what === 'arrow') return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
     return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0 });
+  }
+
+  /** игрок бросает или стреляет (Projectile.spawnProjectileFromRotation → shootFromRotation): из глаз −0.1 (ThrowableItemProjectile, AbstractArrow), направление по
+   *  повороту (Mth.sin/cos — таблица), разброс (getMovementToShoot: triangle 0.0172275 · неточность), плюс движение игрока (по вертикали — только в воздухе).
+   *  Снежок и яйцо — сила 1.5, пузырёк — 0.7 и на 20° выше, лук — 3 · натяжение (BowItem.getPowerForTime) */
+  shootFrom(what: string, x: number, y: number, z: number, eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held = 20) {
+    const R = this.env.random, rad = f32(Math.PI / 180), bow = what === 'bow';
+    let pow = what === 'experience_bottle' ? f32(.7) : f32(1.5);
+    if (bow) { let k = f32(held / f32(20)); k = f32(f32(f32(k * k) + f32(k * f32(2))) / f32(3)); if (k > 1) k = 1; if (k < .1) return null; pow = f32(k * f32(3)); }
+    const yOff = what === 'experience_bottle' ? -20 : 0, xr = f32(pitch), yr = f32(yaw);
+    const xd = f32(-msin(f32(yr * rad)) * mcos(f32(xr * rad))), yd = -msin(f32(f32(xr + yOff) * rad)), zd = f32(mcos(f32(yr * rad)) * mcos(f32(xr * rad)));
+    const l = Math.sqrt(xd * xd + yd * yd + zd * zd), n = l < 1e-5 ? [0, 0, 0] : [xd / l, yd / l, zd / l], tri = () => .0172275 * (R() - R());
+    let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - f32(.1), z], id = 0;
+    const kind = bow ? 'arrow' : what;
+    if (this.replay) { const i = this.replay.findIndex(s => s[1] === kind); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
+    if (bow) return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
+    return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0 });
   }
 
   tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else if (e.kind === 'arrow') this.arrow(e as Arrow); else this.orb(e as Orb); }
