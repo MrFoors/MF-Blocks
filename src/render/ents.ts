@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
-import { scene, frameHooks } from './scene.ts';
+import { scene, frameHooks, cam } from './scene.ts';
 import { ROT, DIR, type Ent, type Variant } from '../core/world/entities.ts';
 
 // ─── СУЩНОСТИ В СЦЕНЕ ────────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export { DIR };
 
 // ─── ПРЕДМЕТЫ НА ЗЕМЛЕ (ядро: entity/items.ts) ───────────────────────────
 // как ItemEntityRenderer: качается вверх-вниз (0…0.2) и крутится; модель — по display.ground (блок — четверть, плоский — половина)
-const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] }>();
+const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number }>();
 /** стрела — модель игры (ArrowModel, текстура entity/projectiles/arrow 32×32): две скрещённые полоски 16×4 пикс. (x от −12 до 4, под 45° и 135°
  *  вокруг древка; текстура 16×5 — оперение у u=0, наконечник у u=16) и крестик оперения 5×5 сзади (x = −11, повёрнут на 45°, размер 0.8); всё ×0.9.
  *  +x — вперёд по полёту: наконечник на 0.225 впереди точки стрелы, хвост — на 0.675 позади. Не качается и не крутится */
@@ -104,14 +104,14 @@ export async function dropObj(name: string) {
   return m;
 }
 /** ядро: предметы появились или сдвинулись (координаты игры: центр x, z; низ y) и пропали */
-export function setDrops(set: [number, number, number, number, string, number, number[]?][], gone: number[]) {
+export function setDrops(set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[]) {
   const now = performance.now();
   for (const [id, x, y, z, item, , dir] of set) {
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let d = drops.get(id);
-    if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '' }; drops.set(id, d); }
-    else { d.from.copy(d.o.position); d.to = to; d.t = now; }
+    if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
+    else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
     d.dir = dir;
-    if (d.item !== item) { d.item = item; const dd = d; (dir ? arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
+    if (d.item !== item) { d.item = item; const dd = d; (Array.isArray(dir) ? arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }
@@ -120,6 +120,8 @@ export function animDrops(now: number) {
   for (const d of drops.values()) {
     const k = Math.min(1, (now - d.t) / 50); d.o.position.lerpVectors(d.from, d.to, k);
     const b = d.o.children[0]; if (!b) continue;
+    if (d.dir === 'thrown') { // брошенный предмет (ThrownItemRenderer): к камере, не качается; первые 2 тика у самых глаз (ближе 3.5) не виден
+      b.position.set(0, 0, 0); b.quaternion.copy(cam.quaternion); b.visible = d.n >= 2 || d.o.position.distanceToSquared(cam.position) >= 12.25; continue; }
     if (d.dir) { const [x, y, z] = d.dir; b.position.set(0, 0, 0); b.rotation.set(0, Math.atan2(-z, x), Math.atan2(y, Math.hypot(x, z)), 'YZX'); continue; } // стрела: по полёту
     const a = now / 50; b.position.y = Math.sin(a / 10 + d.off) * .1 + .1; b.rotation.y = a / 20 + d.off;
   }

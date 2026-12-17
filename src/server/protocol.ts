@@ -71,7 +71,7 @@ export type Event =
   /** предметы на земле: появились или сдвинулись [id, x, y, z, предмет, число] (координаты игры: центр по x, z; низ по y), пропали — id */
   /** жемчуг Края упал — игрок «Прогулки» переносится (ноги), скорость 0, падение сброшено, урон 5 (как падение) */
   | { t: 'teleport', pos: number[] }
-  | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, number[]?][], gone: number[] }
+  | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */
   | { t: 'tnts', set: [number, number, number, number, number][], gone: number[] }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
