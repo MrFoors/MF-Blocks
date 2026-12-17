@@ -230,7 +230,7 @@ let pearlAt = 0; // жемчуг: перезарядка 1 с (use_cooldown)
 function shoot(what: string, ticks?: number) {
   const w = walker; if (!w) return;
   if (what === 'ender_pearl') { if (performance.now() - pearlAt < 1000) return; pearlAt = performance.now(); }
-  sendThrow({ what: /egg$/.test(what) ? 'egg' : what, pos: [w.x + .5, w.y + .5, w.z + .5], eye: w.eye, yaw: w.yaw, pitch: w.pitch, move: [w.x - w.px, w.y - w.py, w.z - w.pz], onGround: w.onGround, held: ticks });
+  sendThrow({ what: /egg$/.test(what) ? 'egg' : what, pos: [w.x + .5, w.y + .5, w.z + .5], eye: w.eye, yaw: w.yaw * 180 / Math.PI, pitch: w.pitch * 180 / Math.PI, /* поворот у нас — в радианах, ядро (как игра) — в градусах */ move: [w.x - w.px, w.y - w.py, w.z - w.pz], onGround: w.onGround, held: ticks });
 }
 // лук: зажал — натягивает, отпустил — выстрел (сила по времени натяжения, как BowItem.getPowerForTime)
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
