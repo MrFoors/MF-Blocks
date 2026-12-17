@@ -50,12 +50,14 @@ export class XpEntities {
   /** игрок бросает или стреляет (Projectile.spawnProjectileFromRotation → shootFromRotation): из глаз −0.1 (ThrowableItemProjectile, AbstractArrow), направление по
    *  повороту (Mth.sin/cos — таблица), разброс (getMovementToShoot: triangle 0.0172275 · неточность), плюс движение игрока (по вертикали — только в воздухе).
    *  Снежок и яйцо — сила 1.5, пузырёк — 0.7 и на 20° выше, лук — 3 · натяжение (BowItem.getPowerForTime) */
-  shootFrom(what: string, x: number, y: number, z: number, eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held = 20) {
-    const R = this.env.random, rad = f32(Math.PI / 180), bow = what === 'bow';
+  shootFrom(what: string, x: number, y: number, z: number, eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held = 20) { // what: снаряд, 'bow' или 'crossbow' (заряженный)
+    const R = this.env.random, rad = f32(Math.PI / 180), xbow = what === 'crossbow', bow = what === 'bow' || xbow;
     let pow = what === 'experience_bottle' ? f32(.7) : f32(1.5);
-    if (bow) { let k = f32(held / f32(20)); k = f32(f32(f32(k * k) + f32(k * f32(2))) / f32(3)); if (k > 1) k = 1; if (k < .1) return null; pow = f32(k * f32(3)); }
+    if (xbow) pow = f32(3.15); // CrossbowItem: ARROW_POWER
+    else if (bow) { let k = f32(held / f32(20)); k = f32(f32(f32(k * k) + f32(k * f32(2))) / f32(3)); if (k > 1) k = 1; if (k < .1) return null; pow = f32(k * f32(3)); }
     const yOff = what === 'experience_bottle' ? -20 : 0, xr = f32(pitch), yr = f32(yaw);
-    const xd = f32(-msin(f32(yr * rad)) * mcos(f32(xr * rad))), yd = -msin(f32(f32(xr + yOff) * rad)), zd = f32(mcos(f32(yr * rad)) * mcos(f32(xr * rad)));
+    let xd = f32(-msin(f32(yr * rad)) * mcos(f32(xr * rad))), yd = -msin(f32(f32(xr + yOff) * rad)), zd = f32(mcos(f32(yr * rad)) * mcos(f32(xr * rad)));
+    if (xbow) { const rx = f32(xr * rad), ry = f32(-yr * rad); xd = f32(msin(ry) * mcos(rx)); yd = -msin(rx); zd = f32(mcos(ry) * mcos(rx)); move = [0, 0, 0]; } // арбалет: getViewVector (calculateViewVector), projectile.shoot — без скорости стрелка
     const l = Math.sqrt(xd * xd + yd * yd + zd * zd), n = l < 1e-5 ? [0, 0, 0] : [xd / l, yd / l, zd / l], tri = () => .0172275 * (R() - R());
     let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - f32(.1), z], id = 0;
     const kind = bow ? 'arrow' : what;

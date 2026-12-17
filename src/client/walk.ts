@@ -225,7 +225,7 @@ hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.he
 // у этих блоков в игре по ПКМ открывается окно (сундук, верстак, печь…) — блок на них ставится только с Shift
 const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|composter|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf)$/;
 // бросок и лук (как в игре: блок под взглядом нажимается первым, потом — предмет в руке). Предметы в прогулке не кончаются — ponytail
-const THROW = /^(snowball|egg|blue_egg|brown_egg|experience_bottle|ender_pearl)$/, held = () => mc.baseOf(st.cur ?? ''), isBow = () => held() === 'bow';
+const THROW = /^(snowball|egg|blue_egg|brown_egg|experience_bottle|ender_pearl)$/, held = () => mc.baseOf(st.cur ?? ''), isBow = () => held() === 'bow', isXbow = () => held() === 'crossbow';
 let pearlAt = 0; // жемчуг: перезарядка 1 с (use_cooldown)
 function shoot(what: string, ticks?: number) {
   const w = walker; if (!w) return;
@@ -235,6 +235,11 @@ function shoot(what: string, ticks?: number) {
 // лук: зажал — натягивает, отпустил — выстрел (сила по времени натяжения, как BowItem.getPowerForTime)
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
 coreHooks.teleport = p => { const w = walker; if (!w) return; w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; w.life?.hurt('fall', 5); };
+// арбалет (CrossbowItem): зажал — заряжается 1.25 с (заряд держится), следующее нажатие — выстрел; отпустил раньше — не зарядился
+let xbowLoaded = false, xbowTimer: any = 0;
+const xbowStart = () => { clearTimeout(xbowTimer); xbowTimer = setTimeout(() => { xbowTimer = 0; if (!isXbow()) return; xbowLoaded = true; navigator.vibrate?.(30); toast('Арбалет заряжен'); }, 1250); };
+const xbowStop = () => { clearTimeout(xbowTimer); xbowTimer = 0; };
+const xbowFire = () => { if (!xbowLoaded) return false; xbowLoaded = false; shoot('crossbow'); return true; };
 let bowT = 0;
 const bowStart = () => { bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow()) shoot('bow', t); };
 export function wUse() {
@@ -247,11 +252,11 @@ export function wUse() {
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
   if (THROW.test(held())) return shoot(held()); // снежок, яйцо, пузырёк — бросить (и в воздух)
-  if (isBow() || !h) return;
+  if (isBow() || isXbow() || !h) return;
   act(center(), 'place');
 }
 let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ — ставит каждые 4 тика, как в игре
-const useOn = () => { useOff(); if (isBow()) { if (!reachUses()) bowStart(); return; } wUse(); useT = setInterval(wUse, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; bowRelease(); };
+const useOn = () => { useOff(); if (isBow()) { if (!reachUses()) bowStart(); return; } if (isXbow()) { if (!reachUses() && !xbowFire()) xbowStart(); return; } wUse(); useT = setInterval(wUse, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; bowRelease(); xbowStop(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || wKeys.has('ShiftLeft') || wKeys.has('ShiftRight')) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
 export const wBreak = () => { if (reach()?.key) act(center(), 'break'); };
@@ -310,7 +315,9 @@ wui.addEventListener('pointerdown', e => {
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y, dx: 0, dy: 0 });
     const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = y + 'px'; s.hidden = false; s.classList.remove('home'); $('knob').style.transform = '';
   } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
-    const id = e.pointerId; if (isBow()) { // лук: подержал палец на месте 0.25 с — натягивается (дальше можно целиться), сразу повёл — просто поворот, без выстрела
+    const id = e.pointerId; if (isXbow()) { // арбалет: заряжен — короткий тап стреляет; нет — подержал палец на месте 0.25 с и ещё 1.25 с — заряжен; повёл сразу — поворот
+      taps.set(id, { x: e.clientX, y: e.clientY, xbow: true, t: xbowLoaded ? 0 : setTimeout(() => { const tp = taps.get(id); if (tp) { tp.charging = true; xbowStart(); navigator.vibrate?.(10); } }, 250) }); }
+    else if (isBow()) { // лук: подержал палец на месте 0.25 с — натягивается (дальше можно целиться), сразу повёл — просто поворот, без выстрела
       taps.set(id, { x: e.clientX, y: e.clientY, bow: true, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.charging = true; bowStart(); navigator.vibrate?.(10); } }, 250) }); }
     else taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; breakOn(); navigator.vibrate?.(10); } }, 400) }); }
   wui.setPointerCapture(e.pointerId);
@@ -324,7 +331,7 @@ wui.addEventListener('pointermove', e => {
 export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; stickHome(); stickFwd(); } // отпустил — джойстик обратно на место
   looks.delete(e.pointerId);
-  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.bow) { if (tp.charging) { if (e.type === 'pointerup') bowRelease(); else bowT = 0; } else if (e.type === 'pointerup') reachUses(); } /* короткий тап с луком — нажать блок под прицелом (рычаг, дверь) */ else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
+  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.xbow) { if (tp.charging) xbowStop(); else if (e.type === 'pointerup' && !reachUses()) xbowFire(); } else if (tp.bow) { if (tp.charging) { if (e.type === 'pointerup') bowRelease(); else bowT = 0; } else if (e.type === 'pointerup') reachUses(); } /* короткий тап с луком — нажать блок под прицелом (рычаг, дверь) */ else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
   if (sneakHeld && $('sneakB').dataset.id === String(e.pointerId)) { sneakHeld = false; $('sneakB').classList.remove('on'); } // в полёте отпустил — не спускаешься
 };

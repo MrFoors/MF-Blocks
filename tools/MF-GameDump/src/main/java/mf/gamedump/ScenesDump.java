@@ -190,14 +190,18 @@ public class ScenesDump {
 						new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(q).add(0, .5, 0), net.minecraft.core.Direction.UP, q, false)));
 					continue; }
 				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
-				else if (kind.equals("throw") || kind.equals("bow")) { // [тик, "throw", x, y, z, предмет, yaw, pitch] — игрок (FakePlayer) стоит ногами в x,y,z, смотрит и бросает (Item.use);
+				else if (kind.equals("throw") || kind.equals("bow") || kind.equals("crossbow")) { // [тик, "crossbow", x, y, z, 0, yaw, pitch] — заряженный арбалет (CrossbowItem.use → performShooting) // [тик, "throw", x, y, z, предмет, yaw, pitch] — игрок (FakePlayer) стоит ногами в x,y,z, смотрит и бросает (Item.use);
 					// [тик, "bow", x, y, z, тиков натяжения, yaw, pitch] — стреляет из лука (BowItem.releaseUsing), стрелы — в инвентаре
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
-					pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(6).getAsFloat(), x.get(7).getAsFloat()); pl.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+					pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(6).getAsFloat(), x.get(7).getAsFloat()); pl.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); pl.setYHeadRot(x.get(6).getAsFloat()); pl.yHeadRotO = x.get(6).getAsFloat(); // голова — туда же, куда тело (арбалет смотрит по голове: LivingEntity.getViewYRot)
 					spawns = preSpawns != null ? preSpawns : new JsonArray();
 					if (kind.equals("throw")) {
 						var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), 16);
 						pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack); stack.use(level, pl, net.minecraft.world.InteractionHand.MAIN_HAND);
+					} else if (kind.equals("crossbow")) {
+						var xb = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CROSSBOW);
+						xb.set(net.minecraft.core.component.DataComponents.CHARGED_PROJECTILES, net.minecraft.world.item.component.ChargedProjectiles.ofNonEmpty(java.util.List.of(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW))));
+						pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, xb); xb.use(level, pl, net.minecraft.world.InteractionHand.MAIN_HAND);
 					} else {
 						var bow = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW);
 						pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, bow); pl.getInventory().setItem(9, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW, 64));

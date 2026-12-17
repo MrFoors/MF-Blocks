@@ -90,7 +90,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         core.handle({ t: 'apply', changes: [['b:' + k, was ? JSON.stringify(was) : null, JSON.stringify(v)]] }); }
       else if (a[1] === 'prime') core.prime(`${a[2]},${a[3]},${a[4]}`); // поджечь TNT (как огнивом)
       else if (a[1] === 'place') core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, 'minecraft:' + ({ 'minecraft:string': 'tripwire' } as Record<string, string>)[a[5] as string]]] }); // игрок поставил предмет (клиент ставит блок предмета)
-      else if (a[1] === 'throw' || a[1] === 'bow') core.handle({ t: 'throw', what: a[1] === 'bow' ? 'bow' : String(a[5]).replace('minecraft:', ''), pos: [+a[2], +a[3], +a[4]], eye: 1.62, yaw: +a[6], pitch: +a[7], move: [0, 0, 0], onGround: false, held: a[1] === 'bow' ? +a[5] : undefined } as any); // игрок бросает / стреляет из лука
+      else if (a[1] === 'throw' || a[1] === 'bow' || a[1] === 'crossbow') core.handle({ t: 'throw', what: a[1] !== 'throw' ? a[1] : String(a[5]).replace('minecraft:', ''), pos: [+a[2], +a[3], +a[4]], eye: 1.62, yaw: +a[6], pitch: +a[7], move: [0, 0, 0], onGround: false, held: a[1] === 'bow' ? +a[5] : undefined } as any); // игрок бросает / стреляет из лука
       else if (a[1] === 'mob') core.handle({ t: 'player', box: +a[3] < -999 ? null : [+a[2] - .3, +a[3], +a[4] - .3, +a[2] + .3, +a[3] + 1.95, +a[4] + .3] } as any); // живая сущность как игрок (житель 0.6×1.95)
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true, use: true }); } // как инструмент «Нажать»
       core.stop();
