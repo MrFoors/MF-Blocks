@@ -152,5 +152,7 @@
   "projectile-target": 0,
   "projectile-arrows": 0,
   "projectile-arrows-fence": 0,
-  "projectile-arrows-water": 0
+  "projectile-arrows-water": 0,
+  "projectile-break": 0,
+  "projectile-fire": 0
 }
