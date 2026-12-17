@@ -120,7 +120,7 @@ export class Core {
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       entitiesIn: b => this.entitiesIn(b) });
-    this.xp = new XpEntities({ hit: (x, y, z, face, pt, e) => this.projectileHit(x, y, z, face, pt, e),
+    this.xp = new XpEntities({ hit: (x, y, z, face, pt, e) => this.projectileHit(x, y, z, face, pt, e), teleport: (x, y, z) => { if (this.player) this.send({ t: 'teleport', pos: [x, y, z] }); },
       inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s) return true; const plate = /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s); if (!plate && !/_button\[/.test(s)) return true;
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId });
     this.carts = new Minecarts({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,

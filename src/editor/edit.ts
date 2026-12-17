@@ -55,6 +55,8 @@ if (worker) setInterval(flushAssets, 250);
 const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); else core!.handle(a); };
 const send = (a: Action) => { syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
+/** события ядра для «Прогулки» (её модуль подключает обработчик) */
+export const coreHooks: { teleport?: (pos: number[]) => void } = {};
 export const sendPlayer = (box: number[] | null) => send({ t: 'player', box });
 /** игрок бросает или стреляет из лука — ядро создаёт снаряд (ноги и всё — в координатах ядра) */
 export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number }) => send({ t: 'throw', ...a });
@@ -80,6 +82,7 @@ function onEvent(e: Event) {
     case 'data': for (const [k, v] of e.changes) { if (k.startsWith('e:')) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (k === 'v:*') world.setBiomeDef(v || 'plains'); else if (k.startsWith('v:')) world.setBiome(k.slice(2), v); else setBe(k.slice(2), v ? JSON.parse(v) : null); } if (world.bioDirty) dirty(); break;
     case 'falls': falls(e.add, e.gone); break;
     case 'items': setDrops(e.set, e.gone); break;
+    case 'teleport': coreHooks.teleport?.(e.pos); break;
     case 'tnts': tnts(e.set, e.gone); break;
     case 'carts': carts(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
