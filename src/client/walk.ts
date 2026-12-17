@@ -6,7 +6,7 @@ import { collisionOf } from '../core/world/collision.ts';
 import { $, t } from './text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
-import { world, sendPlayer, sendThrow } from '../editor/edit.ts';
+import { world, sendPlayer, sendThrow, coreHooks } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -225,12 +225,16 @@ hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.he
 // у этих блоков в игре по ПКМ открывается окно (сундук, верстак, печь…) — блок на них ставится только с Shift
 const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|composter|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf)$/;
 // бросок и лук (как в игре: блок под взглядом нажимается первым, потом — предмет в руке). Предметы в прогулке не кончаются — ponytail
-const THROW = /^(snowball|egg|blue_egg|brown_egg|experience_bottle)$/, held = () => mc.baseOf(st.cur ?? ''), isBow = () => held() === 'bow';
+const THROW = /^(snowball|egg|blue_egg|brown_egg|experience_bottle|ender_pearl)$/, held = () => mc.baseOf(st.cur ?? ''), isBow = () => held() === 'bow';
+let pearlAt = 0; // жемчуг: перезарядка 1 с (use_cooldown)
 function shoot(what: string, ticks?: number) {
   const w = walker; if (!w) return;
+  if (what === 'ender_pearl') { if (performance.now() - pearlAt < 1000) return; pearlAt = performance.now(); }
   sendThrow({ what: /egg$/.test(what) ? 'egg' : what, pos: [w.x + .5, w.y + .5, w.z + .5], eye: w.eye, yaw: w.yaw, pitch: w.pitch, move: [w.x - w.px, w.y - w.py, w.z - w.pz], onGround: w.onGround, held: ticks });
 }
 // лук: зажал — натягивает, отпустил — выстрел (сила по времени натяжения, как BowItem.getPowerForTime)
+// жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
+coreHooks.teleport = p => { const w = walker; if (!w) return; w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; w.life?.hurt('fall', 5); };
 let bowT = 0;
 const bowStart = () => { bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow()) shoot('bow', t); };
 export function wUse() {

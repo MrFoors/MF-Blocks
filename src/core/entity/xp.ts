@@ -16,7 +16,9 @@ export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
-export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
+export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) => void,
+  /** жемчуг упал — перенести игрока (ноги) */
+  teleport?: (x: number, y: number, z: number) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
 
 /** ExperienceOrb.getExperienceValue: самый крупный шар, который влезает */
 const SIZES = [2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1];
@@ -123,7 +125,9 @@ export class XpEntities {
     e.wet = fluidPush(e, this.env.get, false).water > 0; // baseTick: в воде ли
     if (e.fire > 0) e.fire--;
     this.changed.add(e);
-    if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e); if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
+    if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
+      if (e.what === 'ender_pearl') this.env.teleport?.(from[0], from[1], from[2]); // ThrownEnderpearl.onHit: хозяина — в oldPosition (место в начале тика, не в блок)
+      if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
   }
   /** Level.clip (COLLIDER, без жидкостей) — BlockGetter.traverseBlocks: клетки по лучу от начальной, в каждой — форма только её блока
    *  (VoxelShape.clip: точка чуть впереди начала уже внутри формы — попадание сразу; иначе ближайшая коробка). Первая клетка с попаданием — ответ,
