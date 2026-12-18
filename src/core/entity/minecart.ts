@@ -8,10 +8,10 @@
 import type { Item } from './items.ts';
 import { parse } from '../world/blocks.ts';
 import { containerSignal, type Container } from '../world/containers.ts';
-import { eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
+import { eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, onPos, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 
-export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, cont?: Container,
+export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, /** Entity.fallDistance */ fall?: number, cont?: Container,
   /** TNT: фитиль (−1 — не горит); воронка: выключена активирующим рельсом */
   fuse?: number, off?: boolean,
   /** поворот (yRot, градусы) и «задом наперёд» (flipped) — для толчков */
@@ -90,8 +90,8 @@ export class Minecarts {
     this.effects(e);
     if (e.removed) return;
     this.turn(e, yo); this.pushOthers(e);
-    const fl = fluidPush(e, this.env.get); e.wet = fl.water > 0; // updateFluidInteraction
-    if (fl.lava > 0) this.hurt(e, 4, true); // isInLava → lavaHurt (поджог вагонетке не страшен — у неё нет огня)
+    const fl = fluidPush(e, this.env.get); e.wet = fl.water > 0; if (e.wet) e.fall = 0; // updateFluidInteraction: в воде высота падения — заново
+    if (fl.lava > 0) { this.hurt(e, 4, true); e.fall = (e.fall ?? 0) * .5; } // isInLava → lavaHurt (поджог вагонетке не страшен — у неё нет огня)
     if (e.removed) return;
     this.changed.add(e);
     if (e.type === 'hopper_minecart' && !e.off) this.env.suck?.(e);
@@ -149,9 +149,22 @@ export class Minecarts {
   }
   /** move + applyEffectsFromBlocks (старое движение: клетки только там, где вагонетка стоит) */
   private move(e: Cart, m: number[]) {
-    e.path = []; MOVING.solids = this.env.list.filter(o => o !== e && !o.removed && o.kind === 'minecart').map(o => [o.x - W, o.y, o.z - W, o.x + W, o.y + H, o.z + W]); // canVehicleCollide: вагонетки упираются друг в друга
+    e.path = []; const y0 = e.y; MOVING.solids = this.env.list.filter(o => o !== e && !o.removed && o.kind === 'minecart').map(o => [o.x - W, o.y, o.z - W, o.x + W, o.y + H, o.z + W]); // canVehicleCollide: вагонетки упираются друг в друга
     try { move(e, this.env.get, this.env.minY, .04, m); } finally { MOVING.solids = null; }
+    const dy = e.y - y0; // Entity.checkFallDamage: падение копится (не в воде), встала на землю — Block.fallOn, высота — заново
+    if (!e.wet && dy < 0) e.fall = (e.fall ?? 0) - dy;
+    if (e.onGround) { if ((e.fall ?? 0) > 0) this.fallOn(e); e.fall = 0; }
+    if (e.removed) return;
     if (!e.removed) this.effects(e);
+  }
+  /** Block.fallOn → causeFallDamage: TNT-вагонетка с высоты от 3 блоков взрывается, сила (высота / 10)² (MinecartTNT.causeFallDamage); кровать — высота × 0.5,
+   *  острие сталагмита — +2.5, порошковый снег — без урона. Остальным вагонеткам падение ничего не делает */
+  private fallOn(e: Cart) {
+    if (e.type !== 'tnt_minecart') return;
+    const [x, y, z] = onPos(e, f32(.2), this.env.get), s = this.env.get(x, y, z) ?? '', n = nm(s); let d = e.fall ?? 0;
+    if (n === 'powder_snow') return;
+    if (/_bed$/.test(n)) d *= f32(.5); else if (n === 'pointed_dripstone' && /tip_direction=up/.test(s) && /thickness=tip[,\]]/.test(s)) d += 2.5;
+    if (d >= 3) { const p = d / 10; this.boom(e, p * p); }
   }
   /** applyEffectsFromBlocks(position, position): кактус бьёт */
   private effects(e: Cart) {
@@ -209,6 +222,7 @@ export class Minecarts {
   }
   /** OldMinecartBehavior.moveAlongTrack */
   private alongTrack(e: Cart, px: number, py: number, pz: number, s: string) {
+    e.fall = 0; // OldMinecartBehavior.moveAlongTrack: resetFallDistance
     const old = this.railPoint(e.x, e.y, e.z), shape = shapeOf(s);
     let y = py, power = false, halt = false;
     if (nm(s) === 'powered_rail') { power = /powered=true/.test(s); halt = !power; }
