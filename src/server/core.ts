@@ -116,7 +116,7 @@ export class Core {
     this.tnt = new TntEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       destroy: (x, y, z) => { const k = K(x, y, z); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); },
       drops: (x, y, z, s) => this.loot(x, y, z, s), pop: (x, y, z, it) => this.pop(x, y, z, it), // TNT: правило tntExplosionDropDecay выкл (по умолчанию) — добыча без потерь
-      hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); else if (e.kind === 'minecart') this.carts.hurt(e as Cart, d, true); }, // взрыв — поджигает TNT-вагонетку
+      hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); else if (e.kind === 'minecart') this.carts.hurt(e as Cart, d, true); else this.xp.hurt(e, d); }, // взрыв — поджигает TNT-вагонетку; шары опыта — здоровье 5
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       entitiesIn: b => this.entitiesIn(b) });

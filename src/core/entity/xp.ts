@@ -144,6 +144,8 @@ export class XpEntities {
       if (e.what === 'ender_pearl') this.env.teleport?.(from[0], from[1], from[2]); // ThrownEnderpearl.onHit: хозяина — в oldPosition (место в начале тика, не в блок)
       if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
   }
+  /** ExperienceOrb.hurtServer: здоровье 5, урон отнимается целым — кончилось — шар исчезает (взрыв). Снаряды не ранятся (Projectile.hurtServer — false) */
+  hurt(e: Ent, d: number) { if (e.kind !== 'xp' || e.removed) return; const o = e as Orb & { health?: number }; o.health = Math.trunc((o.health ?? 5) - d); if (o.health <= 0) this.remove(o); }
   /** ProjectileUtil.computeMargin: коробка цели шире на (тиков − 2) / 20, но не больше 0.3 (первые 2 тика — без запаса) */
   private margin(e: Ent) { return Math.max(0, Math.min(f32(.3), f32((e.tickCount - 2) / f32(20)))); }
   /** где искать цели: своя коробка, растянутая на скорость и расширенная на 1 (expandTowards(delta).inflate(1)) */
