@@ -6,12 +6,12 @@ import { collisionOf } from '../core/world/collision.ts';
 import { $, t } from './text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
-import { world, sendPlayer, sendThrow, sendCart, coreHooks } from '../editor/edit.ts';
+import { world, sendPlayer, sendThrow, sendCart, sendIgnite, sendBucket, coreHooks } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
-import { act, cast, hooks, potUse, thruFluid } from './input.ts';
+import { act, cast, hooks, potUse, thruFluid, ray } from './input.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer, handUse } from './ui/container.ts';
@@ -240,6 +240,16 @@ let xbowLoaded = false, xbowTimer: any = 0;
 const xbowStart = () => { clearTimeout(xbowTimer); xbowTimer = setTimeout(() => { xbowTimer = 0; if (!isXbow()) return; xbowLoaded = true; navigator.vibrate?.(30); toast('Арбалет заряжен'); }, 1250); };
 const xbowStop = () => { clearTimeout(xbowTimer); xbowTimer = 0; };
 const xbowFire = () => { if (!xbowLoaded) return false; xbowLoaded = false; shoot('crossbow'); return true; };
+const FIRE = /^(flint_and_steel|fire_charge)$/;
+/** пустое ведро (BucketItem.use, ClipContext.Fluid.SOURCE_ONLY): по лучу — первый источник воды/лавы или блок; блок — если в нём вода (залит) или это снег.
+ *  Текущая вода луч не останавливает */
+function bucketAt(h: ReturnType<typeof reach>) {
+  const o = ray.ray.origin, d = ray.ray.direction, end = Math.min(h?.dist ?? REACH, REACH);
+  for (let t = 0; t <= end; t += .05) { const k = `${Math.round(o.x + d.x * t)},${Math.round(o.y + d.y * t)},${Math.round(o.z + d.z * t)}`, s = world.get(k);
+    if (s && /^minecraft:(water|lava)\[level=0\]$/.test(s)) return k; }
+  const s = h?.key ? world.get(h.key) : null;
+  return s && (/waterlogged=true/.test(s) || s === 'minecraft:powder_snow') ? h!.key : null;
+}
 /** крадёшься: Shift или кнопка «красться» на телефоне — тогда ПКМ/тап по сундуку, верстаку, рычагу ставит блок, а не открывает (как в игре) */
 const crouched = () => !!(wIn as any).sneak;
 let bowT = 0;
@@ -248,11 +258,15 @@ export function wUse() {
   const h = reach();
   const sneak = crouched(), s = h?.key ? world.get(h.key) : null;
   if (h && s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
+    if (FIRE.test(held()) && /^minecraft:tnt\[/.test(s)) return sendIgnite(h.key, h.normal, true); // TntBlock.useItemOn: огниво — поджечь
     if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
     if (potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
+  if (FIRE.test(held())) { if (h?.key) sendIgnite(h.key, h.normal, false); return; } // огниво, огненный шар: зажечь костёр, свечу — или огонь на блок
+  if (held() === 'bucket') { const k = bucketAt(h); if (k) sendBucket(k, false); return; } // пустое ведро — набрать (сквозь текущую воду — до источника)
+  if (held() === 'water_bucket' && h?.key && s && /waterlogged=false/.test(s)) return sendBucket(h.key, true); // ведро воды в плиту, ступеньку… — залить сам блок
   if (/minecart$/.test(held())) { if (h?.key && s && /^minecraft:[a-z_]*rail\[/.test(s)) sendCart(h.key, held()); return; } // вагонетка — только на рельс (MinecartItem.useOn), как блок не ставится
   if (THROW.test(held())) return shoot(held()); // снежок, яйцо, пузырёк — бросить (и в воздух)
   if (isBow() || isXbow() || !h) return;

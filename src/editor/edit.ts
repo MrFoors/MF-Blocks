@@ -58,6 +58,9 @@ const send = (a: Action) => { syncRules(a); post(a); };
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { teleport?: (pos: number[]) => void } = {};
 export const sendPlayer = (box: number[] | null) => send({ t: 'player', box });
+/** огниво и ведро в «Прогулке» */
+export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
+export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
 /** игрок ставит вагонетку на рельс */
 export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what });
 /** игрок бросает или стреляет из лука — ядро создаёт снаряд (ноги и всё — в координатах ядра) */

@@ -171,6 +171,18 @@ export class Core {
     switch (a.t) {
       case 'load': this.load(a); break;
       case 'player': this.player = a.box; if (a.box) this.wake(); break;
+      case 'ignite': { const s = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!s) break;
+        const n = B.parse(s).name.replace(/^minecraft:/, ''), p = B.parse(s).props;
+        if (a.tnt && n === 'tnt') { this.prime(a.k); this.wake(); break; } // TntBlock.useItemOn: поджечь, блок убрать
+        if (/^(soul_)?campfire$/.test(n) && p.lit === 'false' && p.waterlogged !== 'true' || /(^|_)candle$/.test(n) && p.lit === 'false' && p.waterlogged !== 'true' || /candle_cake$/.test(n) && p.lit === 'false') {
+          this.red.setBlockAndUpdate(x, y, z, s.replace('lit=false', 'lit=true')); this.wake(); break; } // CampfireBlock / CandleBlock / CandleCakeBlock.canLight — зажечь
+        const X = x + a.face[0], Y = y + a.face[1], Z = z + a.face[2], f = this.fluids.placeFire(X, Y, Z); // иначе — огонь на соседнюю клетку, если держится
+        if (f) { this.level.setBlock(X, Y, Z, this.level.id(f), 11); this.wake(); } break; }
+      case 'bucket': { const s = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!s) break;
+        if (a.fill) { if (/waterlogged=false/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=false', 'waterlogged=true')); if (this.rules.flow) this.fluids.liquidChanged(x, y, z); this.wake(); } break; }
+        if (/^minecraft:(water|lava)\[level=0\]$/.test(s) || s === 'minecraft:powder_snow') this.red.setBlockAndUpdate(x, y, z, null); // LiquidBlock / PowderSnowBlock.pickupBlock — флаг 11
+        else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
+        else break; this.wake(); break; }
       case 'cart': { // MinecartItem.useOn: только на рельс; над серединой клетки, +0.0625, на склоне ещё +0.5
         const st = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!st || !/^minecraft:[a-z_]*rail\[/.test(st)) break;
         this.carts.spawn(x + .5, y + .0625 + (/shape=ascending/.test(st) ? .5 : 0), z + .5, a.what); this.wake(); break; }

@@ -223,6 +223,12 @@ export class Fluids {
     const hang = !this.canBurn(this.g(x, y - 1, z)) && !this.sturdyUp(x, y - 1, z);
     return `minecraft:fire[age=${age},east=${hang && side(1, 0, 0)},north=${hang && side(0, 0, -1)},south=${hang && side(0, 0, 1)},up=${hang && side(0, 1, 0)},west=${hang && side(-1, 0, 0)}]`;
   }
+  /** BaseFireBlock.canBePlacedAt + getState (огниво, огненный шар): клетка пустая и огонь в ней держится — какой огонь (age 0), иначе null */
+  placeFire(x: number, y: number, z: number) {
+    if (this.get(x, y, z)) return null;
+    if (this.soulBase(this.g(x, y - 1, z))) return 'minecraft:soul_fire';
+    return this.fireSurvives(x, y, z) ? this.fireState(x, y, z, 0) : null;
+  }
   private fireUpdate(x: number, y: number, z: number, s: string | undefined) {
     if (s && /^minecraft:lava\[/.test(s)) this.lava.add(K(x, y, z));
     const n0 = s ? nm(s) : '';
