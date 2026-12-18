@@ -181,7 +181,7 @@ export class Core {
       case 'bucket': { const s = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!s) break;
         if (a.fill) { if (/waterlogged=false/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=false', 'waterlogged=true')); if (this.rules.flow) this.fluids.liquidChanged(x, y, z); this.wake(); } break; }
         if (/^minecraft:(water|lava)\[level=0\]$/.test(s) || s === 'minecraft:powder_snow') this.red.setBlockAndUpdate(x, y, z, null); // LiquidBlock / PowderSnowBlock.pickupBlock — флаг 11
-        else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); if (this.rules.flow) this.fluids.liquidChanged(x, y, z); } // SimpleWaterloggedBlock.pickupBlock
+        else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
       case 'cart': { // MinecartItem.useOn: только на рельс; над серединой клетки, +0.0625, на склоне ещё +0.5
         const st = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!st || !/^minecraft:[a-z_]*rail\[/.test(st)) break;
