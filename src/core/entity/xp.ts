@@ -17,6 +17,12 @@ export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number 
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
 export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) => void,
+  /** сущности, в которые может попасть снаряд (canBeHitByProjectile: вагонетки, зажжённый TNT, падающие блоки), в порядке игры */
+  pickable?: (b: number[]) => Ent[],
+  /** снаряд попал в сущность с уроном (hurtOrSimulate): удалось ли ранить (вагонетка — да, TNT и падающий блок — нет) */
+  hitEntity?: (p: Arrow | Bottle, t: Ent, dmg: number) => boolean,
+  /** стрела остановилась после отскока — уронить её предметом (spawnAtLocation, +0.1 по высоте) */
+  dropArrow?: (x: number, y: number, z: number) => void,
   /** жемчуг упал — перенести игрока (ноги) */
   teleport?: (x: number, y: number, z: number) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number };
 
@@ -84,9 +90,11 @@ export class XpEntities {
     }
     const mv = [e.vx, e.vy, e.vz]; if (e.vx || e.vy || e.vz) e.dir = mv; // шаг и поворот — по скорости в начале тика
     if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia — скорость тормозит, но шаг этого тика — прежний (movement взят до неё)
-    const from = [e.x, e.y, e.z], end = [e.x + mv[0], e.y + mv[1], e.z + mv[2]], hit = this.clip(from, end), to = hit ? hit.slice(0, 3) : end;
-    e.x = to[0]; e.y = to[1]; e.z = to[2]; this.effects(e, from, to); // stepMoveAndHit (сущности не задевает): сначала блоки на пути, потом попадание
-    if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
+    const from = [e.x, e.y, e.z], end = [e.x + mv[0], e.y + mv[1], e.z + mv[2]], hit = this.clip(from, end), bt = hit ? hit.slice(0, 3) : end;
+    const hits = this.arrowTargets(e, from, bt), to = hits.length ? hits[0].p : bt; // stepMoveAndHit: сущности на пути до блока — ближайшая (по её позиции) первой
+    e.x = to[0]; e.y = to[1]; e.z = to[2]; this.effects(e, from, to); // сначала блоки на пути, потом попадание
+    if (hits.length) { if (!e.removed) for (const h of hits) { this.arrowHit(e, h.t); if (e.removed) break; } } // hitTargetsOrDeflectSelf: пока стрела жива
+    else if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
       e.last = get(hit[4], hit[5], hit[6]) ?? null; this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
       const d = f32(.05); e.x -= Math.sign(e.vx) * d; e.y -= Math.sign(e.vy) * d; e.z -= Math.sign(e.vz) * d; e.vx = e.vy = e.vz = 0; e.inGround = true;
     }
@@ -121,15 +129,55 @@ export class XpEntities {
     e.xo = e.x; e.yo = e.y; e.zo = e.z;
     e.vy -= e.what === 'experience_bottle' ? .07 : .03; // applyGravity
     const k = e.wet ? f32(.8) : f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; // applyInertia
-    const from = [e.x, e.y, e.z], to = [e.x + e.vx, e.y + e.vy, e.z + e.vz], hit = this.clip(from, to); // getHitResultOnMoveVector (сущности не задевает — ponytail: вагонеток на пути нет)
-    const p = hit ?? to; e.x = p[0]; e.y = p[1]; e.z = p[2];
+    const from = [e.x, e.y, e.z], to = [e.x + e.vx, e.y + e.vy, e.z + e.vz], hit = this.clip(from, to), bt = hit ? hit.slice(0, 3) : to;
+    const ent = this.nearestTarget(e, from, bt); // getHitResultOnMoveVector: сущность ближе блока (коробка шире на computeMargin) — попадание в неё
+    const p = ent ? ent.p : hit ?? to; e.x = p[0]; e.y = p[1]; e.z = p[2];
     this.effects(e, from, p.slice(0, 3)); // applyEffectsFromBlocks: огонь, лава, вода; плиты и нить
     e.wet = fluidPush(e, this.env.get, false).water > 0; // baseTick: в воде ли
     if (e.fire > 0) e.fire--;
     this.changed.add(e);
-    if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
+    if (ent) { // onHitEntity: снежок, яйцо, жемчуг — урон 0 (вагонетка вздрагивает); потом onHit, как об блок, но без onProjectileHit
+      if (e.what !== 'experience_bottle') this.env.hitEntity?.(e, ent.t, 0);
+      if (e.what === 'ender_pearl') this.env.teleport?.(from[0], from[1], from[2]);
+      if (e.what === 'experience_bottle') this.smash(e, ent.p, [-e.vx, -e.vy, -e.vz]); else this.remove(e);
+    } else if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
       if (e.what === 'ender_pearl') this.env.teleport?.(from[0], from[1], from[2]); // ThrownEnderpearl.onHit: хозяина — в oldPosition (место в начале тика, не в блок)
       if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
+  }
+  /** ProjectileUtil.computeMargin: коробка цели шире на (тиков − 2) / 20, но не больше 0.3 (первые 2 тика — без запаса) */
+  private margin(e: Ent) { return Math.max(0, Math.min(f32(.3), f32((e.tickCount - 2) / f32(20)))); }
+  /** где искать цели: своя коробка, растянутая на скорость и расширенная на 1 (expandTowards(delta).inflate(1)) */
+  private searchBox(e: Ent) { const b = box(e); return [Math.min(b[0], b[0] + e.vx) - 1, Math.min(b[1], b[1] + e.vy) - 1, Math.min(b[2], b[2] + e.vz) - 1, Math.max(b[3], b[3] + e.vx) + 1, Math.max(b[4], b[4] + e.vy) + 1, Math.max(b[5], b[5] + e.vz) + 1]; }
+  /** ProjectileUtil.getEntityHitResult (снежок, яйцо, жемчуг, пузырёк): ближайшая точка входа в коробку цели, расширенную на запас */
+  private nearestTarget(e: Ent, f: number[], t: number[]) {
+    let best: { t: Ent, p: number[] } | null = null, nd = Number.MAX_VALUE; const m = this.margin(e);
+    for (const o of this.env.pickable?.(this.searchBox(e)) ?? []) {
+      if (o === e) continue; const b = box(o), q = clipBox([b[0] - m, b[1] - m, b[2] - m, b[3] + m, b[4] + m, b[5] + m], f, t); if (!q) continue;
+      const d = (q[0] - f[0]) ** 2 + (q[1] - f[1]) ** 2 + (q[2] - f[2]) ** 2; if (d < nd) { nd = d; best = { t: o, p: q }; }
+    }
+    return best;
+  }
+  /** ProjectileUtil.getManyEntityHitResult (стрела): точно в коробку — точка входа; иначе в расширенную на запас — если от неё к центру цели
+   *  нет блока до коробки; по расстоянию от начала до позиции цели (сортировка устойчивая) */
+  private arrowTargets(e: Ent, f: number[], t: number[]) {
+    const out: { t: Ent, p: number[] }[] = [], m = this.margin(e);
+    for (const o of this.env.pickable?.(this.searchBox(e)) ?? []) {
+      if (o === e) continue; const b = box(o), q = clipBox(b, f, t);
+      if (q) { out.push({ t: o, p: q }); continue; }
+      if (!(m > 0)) continue;
+      const qo = clipBox([b[0] - m, b[1] - m, b[2] - m, b[3] + m, b[4] + m, b[5] + m], f, t); if (!qo) continue;
+      let c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2]; const bh = this.clip(qo, c); if (bh) c = bh.slice(0, 3);
+      if (clipBox(b, qo, c)) out.push({ t: o, p: qo });
+    }
+    return out.sort((a, b) => ((a.t.x - f[0]) ** 2 + (a.t.y - f[1]) ** 2 + (a.t.z - f[2]) ** 2) - ((b.t.x - f[0]) ** 2 + (b.t.y - f[1]) ** 2 + (b.t.z - f[2]) ** 2));
+  }
+  /** AbstractArrow.onHitEntity: урон — ⌈скорость × 2⌉; ранил — стрела исчезает; нет (TNT, падающий блок) — отскок назад (×−0.1),
+   *  почти остановилась — падает предметом. Крит (полный лук, арбалет) — ponytail: добавка случайная, у нас без неё */
+  private arrowHit(e: Arrow, t: Ent) {
+    const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * 2));
+    if (this.env.hitEntity?.(e, t, dmg)) { this.remove(e); return; }
+    e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2
+    if (e.vx * e.vx + e.vy * e.vy + e.vz * e.vz < 1e-7) { this.env.dropArrow?.(e.x, e.y + f32(.1), e.z); this.remove(e); }
   }
   /** Level.clip (COLLIDER, без жидкостей) — BlockGetter.traverseBlocks: клетки по лучу от начальной, в каждой — форма только её блока
    *  (VoxelShape.clip: точка чуть впереди начала уже внутри формы — попадание сразу; иначе ближайшая коробка). Первая клетка с попаданием — ответ,
@@ -168,7 +216,8 @@ export class XpEntities {
     return best;
   }
   /** ThrownExperienceBottle.onHit: 3…11 очков, шары по ExperienceOrb.awardWithDirection — от грани наружу */
-  private smash(e: Bottle, p: number[], face: number) {
+  /** dir: грань блока (номер 0…5) или направление (в сущность — против скорости пузырька, awardWithDirection) */
+  private smash(e: Bottle, p: number[], face: number | number[]) {
     this.remove(e);
     if (this.orbs) { // сверка: шары этого пузырька — в первом тике записи с шарами, рядом с точкой удара
       const g = this.orbs.find(t => t.length); if (!g) return;
@@ -178,7 +227,7 @@ export class XpEntities {
         else if (s[1] === 'experience_orb') { const [v, c] = (s[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: c || 1, age: 0 }); } }
       return;
     }
-    const R = this.env.random, n = [0, 0, 0]; n[face >> 1] = face & 1 ? 1 : -1;
+    const R = this.env.random, n = [0, 0, 0]; if (Array.isArray(face)) n.splice(0, 3, ...face); else n[face >> 1] = face & 1 ? 1 : -1;
     for (let left = 3 + Math.floor(R() * 5) + Math.floor(R() * 5); left > 0;) {
       const v = orbValue(left); left -= v;
       let m = [(R() * .2 - .1) * 2, R() * .2 * 2, (R() * .2 - .1) * 2]; if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0) m = m.map(q => -q);
