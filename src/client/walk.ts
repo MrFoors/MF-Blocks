@@ -6,7 +6,7 @@ import { collisionOf } from '../core/world/collision.ts';
 import { $, t } from './text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
-import { world, sendPlayer, sendThrow, coreHooks } from '../editor/edit.ts';
+import { world, sendPlayer, sendThrow, sendCart, coreHooks } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -240,17 +240,20 @@ let xbowLoaded = false, xbowTimer: any = 0;
 const xbowStart = () => { clearTimeout(xbowTimer); xbowTimer = setTimeout(() => { xbowTimer = 0; if (!isXbow()) return; xbowLoaded = true; navigator.vibrate?.(30); toast('Арбалет заряжен'); }, 1250); };
 const xbowStop = () => { clearTimeout(xbowTimer); xbowTimer = 0; };
 const xbowFire = () => { if (!xbowLoaded) return false; xbowLoaded = false; shoot('crossbow'); return true; };
+/** крадёшься: Shift или кнопка «красться» на телефоне — тогда ПКМ/тап по сундуку, верстаку, рычагу ставит блок, а не открывает (как в игре) */
+const crouched = () => !!(wIn as any).sneak;
 let bowT = 0;
 const bowStart = () => { bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow()) shoot('bow', t); };
 export function wUse() {
   const h = reach();
-  const sneak = wKeys.has('ShiftLeft') || wKeys.has('ShiftRight'), s = h?.key ? world.get(h.key) : null;
+  const sneak = crouched(), s = h?.key ? world.get(h.key) : null;
   if (h && s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
     if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
     if (potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
+  if (/minecart$/.test(held())) { if (h?.key && s && /^minecraft:[a-z_]*rail\[/.test(s)) sendCart(h.key, held()); return; } // вагонетка — только на рельс (MinecartItem.useOn), как блок не ставится
   if (THROW.test(held())) return shoot(held()); // снежок, яйцо, пузырёк — бросить (и в воздух)
   if (isBow() || isXbow() || !h) return;
   act(center(), 'place');
@@ -258,7 +261,7 @@ export function wUse() {
 let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ — ставит каждые 4 тика, как в игре
 const useOn = () => { useOff(); if (isBow()) { if (!reachUses()) bowStart(); return; } if (isXbow()) { if (!reachUses() && !xbowFire()) xbowStart(); return; } wUse(); useT = setInterval(wUse, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; bowRelease(); xbowStop(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
-const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || wKeys.has('ShiftLeft') || wKeys.has('ShiftRight')) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
+const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
 export const wBreak = () => { if (reach()?.key) act(center(), 'break'); };
 // зажал — ломает, пока держишь: водишь взглядом — ломает то, что под перекрестием (как в игре, ~4 блока в секунду)
 let brk: ReturnType<typeof setInterval> | null = null;

@@ -171,6 +171,9 @@ export class Core {
     switch (a.t) {
       case 'load': this.load(a); break;
       case 'player': this.player = a.box; if (a.box) this.wake(); break;
+      case 'cart': { // MinecartItem.useOn: только на рельс; над серединой клетки, +0.0625, на склоне ещё +0.5
+        const st = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!st || !/^minecraft:[a-z_]*rail\[/.test(st)) break;
+        this.carts.spawn(x + .5, y + .0625 + (/shape=ascending/.test(st) ? .5 : 0), z + .5, a.what); this.wake(); break; }
       case 'throw': this.xp.shootFrom(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held); this.wake(); break;
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else this.edit(a.cells, a.raw); break;
