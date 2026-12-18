@@ -137,8 +137,8 @@ export class Minecarts {
     else if (e.type === 'tnt_minecart' && on && e.fuse! < 0) e.fuse = 80;
   }
   /** MinecartTNT.explode: сила 4 + случайное × 1.5 × скорость (до 5) */
-  private boom(e: Cart) {
-    const sp = Math.min(Math.sqrt(e.vx * e.vx + e.vz * e.vz), 5), r = f32(4 + this.env.random() * 1.5 * sp);
+  private boom(e: Cart, sq = e.vx * e.vx + e.vz * e.vz) {
+    const sp = Math.min(Math.sqrt(sq), 5), r = f32(4 + this.env.random() * 1.5 * sp);
     const primed = e.fuse! > -1; this.remove(e); this.env.explode?.(e, e.x, e.y, e.z, r, primed);
   }
   /** getCurrentBlockPosOrRailBelow */
@@ -166,6 +166,13 @@ export class Minecarts {
     });
     if (lava) this.hurt(e, 4, true);
     e.path = [];
+  }
+  /** попал снаряд (урон 0 — снежок, яйцо, жемчуг): MinecartTNT.hurtServer — горящая стрела взрывает сразу, сила по скорости стрелы (её квадрат);
+   *  потом VehicleEntity.hurtServer (уже взорвалась — ничего). Ранить вагонетку снаряд может всегда */
+  shot(e: Cart, dmg: number, fireArrow: boolean, speedSq: number) {
+    if (e.removed) return true;
+    if (fireArrow && e.type === 'tnt_minecart') this.boom(e, speedSq);
+    this.hurt(e, dmg); return true;
   }
   /** VehicleEntity.hurtServer: урон × 10 копится; больше 40 — destroy (роняет себя). fire — огонь или взрыв: TNT-вагонетку губит сразу
    *  (shouldSourceDestroy) и поджигает; без огня на скорости ≥ 0.1 — тоже поджигает (фитиль 0…38), иначе роняет себя */

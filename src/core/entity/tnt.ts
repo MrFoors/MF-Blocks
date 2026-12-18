@@ -33,7 +33,8 @@ export type TntEnv = {
   entitiesIn: (b: number[]) => Ent[],
 };
 const AIR = new Set(['air', 'cave_air', 'void_air']), RAILS = /^(rail|powered_rail|detector_rail|activator_rail)$/;
-const EYE: Record<string, number> = { item: f32(.2125), falling: f32(f32(.98) * f32(.85)), tnt: f32(.15), minecart: f32(f32(.7) * f32(.85)) };
+const EYE: Record<string, number> = { item: f32(.2125), falling: f32(f32(.98) * f32(.85)), tnt: f32(.15), minecart: f32(f32(.7) * f32(.85)),
+  xp: f32(f32(.5) * f32(.85)), arrow: f32(.13), bottle: f32(f32(.25) * f32(.85)) }; // глаза: 0.85 высоты, у стрелы — 0.13 (EntityTypes)
 
 export class TntEntities {
   env: TntEnv;
