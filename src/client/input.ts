@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, apply, beEdit, boneMeal, choose, edit, editAck, entEdit, redo, undo, world } from '../editor/edit.ts';
+import { K, P, apply, beEdit, boneMeal, choose, edit, editAck, entEdit, redo, undo, world, sendCart } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
 import { M4, pending, queued } from '../render/chunks.ts';
@@ -109,6 +109,7 @@ export function act(e, tl) {
     const p = h.pos, ns = mc.toolUse(mc.baseOf(st.cur), world.get(h.key), world.get(K(p.x, p.y + 1, p.z)), mc.dirOf(h.normal));
     if (ns) edit([[h.key, ns]]); return;
   }
+  if (tl === 'place' && /minecart$/.test(mc.baseOf(st.cur))) { const h = cast(e, thruFluid); if (h?.key && /^minecraft:[a-z_]*rail\[/.test(world.get(h.key) ?? '')) sendCart(h.key, mc.baseOf(st.cur)); return; } // вагонетка — только на рельс (MinecartItem.useOn)
   const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)
   if (!cb && !(tl === 'place' && isEntItem(mc.baseOf(st.cur))) && /place|line|box|paint/.test(tl)) return;
   // как в игре, луч проходит сквозь воду и лаву (ClipContext.Fluid.NONE): ставишь в воду, а не на неё. В редакторе «Сломать» воду задевает (убрать руками)
