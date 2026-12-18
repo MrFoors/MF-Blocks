@@ -33,6 +33,10 @@ import type { BiomeInfo } from '../core/world/biomes.ts';
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null }
+  /** огниво / огненный шар (FlintAndSteelItem, FireChargeItem): клетка, грань (куда поставить огонь); tnt — блок ещё не «отказался» (TntBlock.useItemOn: поджечь) */
+  | { t: 'ignite', k: string, face: number[], tnt: boolean }
+  /** ведро: fill = false — набрать (источник воды/лавы, снег, вода из залитого блока); true — залить водой блок (SimpleWaterloggedBlock.placeLiquid) */
+  | { t: 'bucket', k: string, fill: boolean }
   /** игрок поставил вагонетку на рельс (MinecartItem.useOn): клетка рельса и вид вагонетки */
   | { t: 'cart', k: string, what: string }
   /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */
