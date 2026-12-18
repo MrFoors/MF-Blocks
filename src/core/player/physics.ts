@@ -45,9 +45,11 @@ export class Walker {
   blockAt: (x: number, y: number, z: number) => string | null; // состояние блока (minecraft:имя[свойства]) — лестницы, вода, лёд…
   constructor(boxesAt: (x: number, y: number, z: number) => Box[] | null, blockAt: (x: number, y: number, z: number) => string | null = () => null) { this.boxesAt = boxesAt; this.blockAt = blockAt; }
   swimming = false;
+  /** ползёт (поза SWIMMING не в воде): стоя и пригнувшись не помещается — Player.updatePlayerPose */
+  crawling = false;
   life: Life | null = null; // выживание: здоровье и урон (в творческом — null: неуязвим, как в игре)
   fallDist = 0; // Entity.fallDistance: сколько пролетел вниз с последней опоры
-  height() { return this.swimming ? .6 : this.sneaking && !this.flying ? H_SNEAK : H; }
+  height() { return this.swimming || this.crawling ? .6 : this.sneaking && !this.flying ? H_SNEAK : H; }
   private nameAt(x: number, y: number, z: number) { const s = this.blockAt(x, y, z); return s ? s.replace(/^minecraft:/, '').replace(/\[.*$/, '') : ''; }
   // блок под ногами (центр блока — целые координаты). Как в игре: если стоишь на краю, это блок, на который реально опираешься (mainSupportingBlockPos), —
   // по нему скольжение льда и т.п., даже если под центром игрока пусто
@@ -158,7 +160,7 @@ export class Walker {
   // горишь (Entity.remainingFireTicks): лава — 15 с, огонь — +1–2 тика и не меньше 8 с; вода гасит; каждый тик −1.
   // Не горишь — счётчик −20 (Player.getFireImmuneTicks): в огне сначала 20 тиков «разгорается», урон от самого огня идёт сразу
   fire = -20;
-  private eyeH() { return this.swimming ? .4 : this.sneaking && !this.flying ? EYE_SNEAK : EYE; }
+  private eyeH() { return this.swimming || this.crawling ? .4 : this.sneaking && !this.flying ? EYE_SNEAK : EYE; }
   // Entity.baseTick / LivingEntity.baseTick — после расчёта жидкостей, до движения: горение (урон раз в секунду, в лаве — нет),
   // в лаве падение вдвое меньше, в воде — сброс; удушье в блоке, воздух под водой; Player.aiStep — восстановление здоровья
   private base() {
@@ -267,10 +269,17 @@ export class Walker {
     // красться: ниже (если есть куда выпрямиться — в проёме 1.5 остаёшься пригнувшимся), медленнее, бежать нельзя
     const want = !!i.sneak && !this.flying, hw = this.sneaking;
     if (!want && hw) { this.sneaking = false; if (this.gather(this.aabb()).some(c => this.overlaps(c))) this.sneaking = true; } else this.sneaking = want;
-    this.oEye = this.eye; this.eye += ((this.sneaking ? EYE_SNEAK : EYE) - this.eye) * .5;
-    const k = (this.sneaking ? Math.min(1, Math.max(this.sneakAttr, SNEAK + .15 * this.ench.swiftSneak)) : 1) * (i.using ? .2 : 1), fwd = i.fwd * .98 * k, side = i.side * .98 * k; // проворство: +0.15 за уровень
+    // ползание (Player.updatePlayerPose, в конце прошлого тика — то же место): лёжа (0.6) помещается, а желаемая поза и пригнувшись (1.5) — нет — ложится;
+    // лёжа не помещается — поза не меняется. Встаёт сам, как только есть место. Не в воде (там своё плавание)
+    if (!this.swimming && !this.flying) {
+      const fit = (h: number) => { const b: Box = [this.x - HW, this.y, this.z - HW, this.x + HW, this.y + h, this.z + HW]; return !this.gather(b).some(c => this.overlaps(c, b)); };
+      if (fit(.6)) this.crawling = !fit(want ? H_SNEAK : H) && !fit(H_SNEAK);
+    } else this.crawling = false;
+    if (this.crawling) this.sneaking = false;
+    this.oEye = this.eye; this.eye += ((this.crawling ? .4 : this.sneaking ? EYE_SNEAK : EYE) - this.eye) * .5;
+    const k = (this.sneaking || this.crawling ? Math.min(1, Math.max(this.sneakAttr, SNEAK + .15 * this.ench.swiftSneak)) : 1) * (i.using ? .2 : 1), fwd = i.fwd * .98 * k, side = i.side * .98 * k; // проворство: +0.15 за уровень
     // бег только вперёд, не крадучись, не с предметом в деле; упёрся в стену не вскользь — бега нет (LocalPlayer.aiStep: начать и сразу остановить)
-    this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking && !i.using && !(this.hcol && !this.minor);
+    this.sprinting = i.sprint && i.fwd >= .8 && !this.sneaking && !this.crawling && !i.using && !(this.hcol && !this.minor);
     // двойной прыжок — полёт вкл/выкл (как в творческом)
     if (this.jumpTrigger > 0) this.jumpTrigger--;
     if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
@@ -343,7 +352,7 @@ export class Walker {
     }
     return inF ? depth : -1;
   }
-  private overlaps(c: Box) { const a = this.aabb(); return c[0] < a[3] - 1e-7 && c[3] > a[0] + 1e-7 && c[1] < a[4] - 1e-7 && c[4] > a[1] + 1e-7 && c[2] < a[5] - 1e-7 && c[5] > a[2] + 1e-7; }
+  private overlaps(c: Box, a: Box = this.aabb()) { return c[0] < a[3] - 1e-7 && c[3] > a[0] + 1e-7 && c[1] < a[4] - 1e-7 && c[4] > a[1] + 1e-7 && c[2] < a[5] - 1e-7 && c[5] > a[2] + 1e-7; }
   // вода и лава (Player.travel → в жидкости): ускорение 0.02, затухание 0.8 (лава 0.5), тонешь медленно; прыжок — всплывать
   // вода и лава (Player.travel → travelInWater/Lava, как в игре): ускорение 0.02, затухание 0.8 (с бегом 0.9, лава 0.5), тонешь медленно (с бегом — нет);
   // прыжок — всплывать, Shift — вниз; бег под водой — плывёшь (рост 0.6, вверх-вниз — куда смотришь)
