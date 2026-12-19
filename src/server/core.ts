@@ -78,7 +78,7 @@ export class Core {
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z));
     this.hop = new Hoppers({ get: (x, y, z) => w.at(x, y, z), data: k => k.startsWith('cart:') ? this.cartOf(k)?.cont : this.bes.get(k) as Container | undefined, time: () => this.level.time,
-      setData: (k, v) => { if (k.startsWith('cart:')) { const c = this.cartOf(k); if (c) c.cont = v ?? undefined; return; } if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
+      setData: (k, v) => { if (k.startsWith('cart:')) { const c = this.cartOf(k); if (c) { c.cont = v ?? undefined; this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); } return; } if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
       changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
       random: env.random || Math.random, lootRnd: (x, y, z, what) => this.lootRnd(x, y, z, what), moving: (x, y, z) => !!this.red.movingAt(`${x},${y},${z}`), destroy: (x, y, z) => this.level.destroyBlock(x, y, z), neighbors: (x, y, z) => this.red.neighborsAt(x, y, z), schedule: (x, y, z, d) => this.red.scheduleAt(x, y, z, d), place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
       itemsIn: b => this.items.inBox(b), itemTaken: (e, it) => this.items.setItem(e as ItemEnt, it),
@@ -184,6 +184,7 @@ export class Core {
         else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
       case 'cartHit': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c) { this.carts.playerHit(c, a.dmg, a.creative); this.wake(); } break; }
+      case 'cartOpen': { const c = this.cartOf('cart:' + a.id); if (c) { this.dataOut.set('b:cart:' + a.id, c.cont ? JSON.stringify(c.cont) : null); this.flushNow(); } break; } // открыли окно вагонетки — её предметы клиенту
       case 'cartUse': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c && this.carts.addFuel(c, a.item, a.pos[0], a.pos[2])) this.wake(); break; }
       case 'cart': { // MinecartItem.useOn: только на рельс; над серединой клетки, +0.0625, на склоне ещё +0.5
         const st = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!st || !/^minecraft:[a-z_]*rail\[/.test(st)) break;
@@ -212,6 +213,7 @@ export class Core {
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
     else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.wake(); } // холодный биом — пойдут лёд и снег
+    else if (k.startsWith('b:cart:')) { const c = this.cartOf(k.slice(2)); if (c) c.cont = v ? JSON.parse(v) : undefined; this.wake(); } // окно вагонетки с сундуком / воронкой (отмена — тоже); вагонетки уже нет — ничего
     else { const c = k.slice(2); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.dataSet(c); }
     this.dataOut.set(k, v);
   }
@@ -302,7 +304,7 @@ export class Core {
     const all = ch.filter(([k]) => !isX(k)), inn = this.hint ?? this.quiet(all.map(([k, b, a]) => [k, back ? a : b]), null), keys = all.map(([k]) => k).filter(k => !inn.has(k)); this.snowy(keys);
     this.fluids.enabled = this.rules.flow; this.fluids.fireOn = this.rules.fire; this.fluids.touch(keys); this.wake(); // вода и лава рядом с правкой — потекут
     if (this.rules.redstone) { const old = new Map(all.map(([k, b, a]) => [k, back ? a : b] as [string, string | null])); this.red.touch(keys, old); const rc = this.red.take(); if (rc.length) this.fluids.touch(rc); this.wake(); } // что поменял сигнал (поджог TNT — блок в воздух) — вода рядом потечёт
-    if (this.rules.redstone) for (const [k] of ch) if (isB(k)) { const [x, y, z] = P3(k.slice(2)); this.red.dataChanged(x, y, z); this.red.take(); this.wake(); } // предметы в контейнере — компаратор рядом (setChanged) // сигнал от правки — сразу; задержки — тиками
+    if (this.rules.redstone) for (const [k] of ch) if (isB(k) && !k.startsWith('b:cart:')) { const [x, y, z] = P3(k.slice(2)); this.red.dataChanged(x, y, z); this.red.take(); this.wake(); } // предметы в контейнере — компаратор рядом (setChanged) // сигнал от правки — сразу; задержки — тиками
     if (this.rules.gravity) { this.fallTouch(keys); this.wake(); } // песок, гравий: через 2 тика — падать, если под ним свободно
     this.grow.touch(all.map(([k]) => k)); this.wake(); // посадили — растёт (тихие клетки тоже: случайный тик не зависит от соседей)
   }

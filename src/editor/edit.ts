@@ -63,6 +63,10 @@ export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t:
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 export const sendCartHit = (id: number, dmg: number, creative: boolean) => send({ t: 'cartHit', id, dmg, creative });
+export const sendCartOpen = (id: number) => send({ t: 'cartOpen', id });
+/** вагонетка есть (окно её предметов открыто, пока она есть) */
+export const hasCart = (id: number) => cars.has(id);
+export const cartHooks = { gone: (_id: number) => { } };
 export const sendCartUse = (id: number, item: string, pos: number[]) => send({ t: 'cartUse', id, item, pos });
 /** игрок ставит вагонетку на рельс */
 export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what });
@@ -187,7 +191,7 @@ function carts(set: [number, number, number, number, number, string][], gone: nu
     } else { c.from.copy(c.obj.position); c.to = to; c.t = now; }
     if (Math.abs(c.to.x - c.from.x) + Math.abs(c.to.z - c.from.z) > 1e-4) c.obj.rotation.y = alongX ? 0 : Math.PI / 2;
   }
-  for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } }
+  for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } setBe('cart:' + id, null); cartHooks.gone(id); }
   if (cars.size && !carT) { carT = 1; requestAnimationFrame(carStep); }
 }
 /** вагонетка под лучом (коробка 0.98 × 0.7, как в ядре — по видимому положению) ближе max: номер, вид, расстояние */

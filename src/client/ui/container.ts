@@ -12,8 +12,8 @@ import { setIcon } from '../../render/icons.ts';
 import { gfx } from '../../render/scene.ts';
 import { G } from './hotbar.ts';
 import { ui } from '../../editor/tools.ts';
-import { beEdit, world } from '../../editor/edit.ts';
-import { bes, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
+import { beEdit, world, hasCart, sendCartOpen, cartHooks } from '../../editor/edit.ts';
+import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
 import { craft } from '../../core/world/crafting.ts';
@@ -51,9 +51,10 @@ let open: { k: string, parts: Part[], kind: Kind, title: string } | null = null,
 const isOpen = () => !!open;
 
 /** клетка с контейнером, у которого есть окно (печи, стойка, автокрафтер — шаг 5) */
-export function hasWindow(k: string) { const s = world.get(k); return !!s && !!kindOf(mc.parse(s).name, 27); }
+export function hasWindow(k: string) { if (k.startsWith('cart:')) return hasCart(+k.slice(5)); const s = world.get(k); return !!s && !!kindOf(mc.parse(s).name, 27); }
 /** части: двойной сундук — правая половина первой (CompoundContainer, как ChestBlock.combine) */
 function partsOf(k: string): Part[] {
+  if (k.startsWith('cart:')) return open?.k === k ? open.parts : [];
   const s = world.get(k)!, n = mc.parse(s).name, me = { k, size: slotsOf(s) };
   if (CHESTS.test(n)) { const d = chestPartner(s); if (d) { const [x, y, z] = k.split(',').map(Number), ok = `${x + d[0]},${y},${z + d[1]}`, os = world.get(ok);
     if (os) { const a = mc.parse(s).props, b = mc.parse(os); if (b.name === n && b.props.type !== 'single' && b.props.type !== a.type && b.props.facing === a.facing) { const o = { k: ok, size: 27 }; return a.type === 'right' ? [me, o] : [o, me]; } } } }
@@ -69,17 +70,25 @@ export function openContainer(k: string) {
   document.exitPointerLock?.();
   cont.hidden = false; build(); return true;
 }
+/** окно вагонетки с сундуком (27 слотов, как сундук) или с воронкой (5) — AbstractMinecartContainer.interact: открывается всегда, и присев тоже.
+ *  Предметы живут в ядре: просим прислать, правки — шагами истории с ключом «b:cart:<номер>» */
+export function openCart(id: number, type: string) {
+  const size = type === 'hopper_minecart' ? 5 : 27, kind = kindOf(type === 'hopper_minecart' ? 'hopper' : 'chest', size); if (!kind || !mc.PALETTE.length) return false;
+  const k = 'cart:' + id; open = { k, parts: [{ k, size }], kind, title: mc.nameOf(type) }; carried = null; pos = 0; sendCartOpen(id);
+  document.exitPointerLock?.(); cont.hidden = false; build(); return true;
+}
+cartHooks.gone = id => { if (open?.k === 'cart:' + id) closeContainer(); };
 /** ПКМ рукой из «Прогулки», как в игре (без окна): пластинка в проигрыватель / достать; книга на кафедру; резная полка и полка — слот по точке нажатия.
  *  true — нажатие съедено. Полка под сигналом (обмен всего хотбара) — пока окном/не делаем. */
 export function handUse(h: { key: string, pos: { x: number, y: number, z: number }, hp: { x: number, y: number, z: number }, hf: string }, sneak: boolean): boolean {
   const s = world.get(h.key); if (!s || sneak) return false;
   const { name, props } = mc.parse(s), held = st.cur ? fromName(st.cur) : null, one = (i: Item) => ({ ...i, count: 1 });
-  const field = (f: 'RecordItem' | 'Book', it: Item | null) => { const was = bes.get(h.key) as Record<string, unknown> | undefined, { [f]: _, Page: __, ...rest } = was || {};
+  const field = (f: 'RecordItem' | 'Book', it: Item | null) => { const was = getBe(h.key) as Record<string, unknown> | undefined, { [f]: _, Page: __, ...rest } = was || {};
     const now = it ? { ...rest, [f]: one(it), ...(f === 'Book' ? { Page: 0 } : {}) } : Object.keys(rest).length ? rest : null;
     beEdit(h.key, (was ?? null) as BlockData | null, now as BlockData | null); setBe(h.key, now as BlockData | null); };
   const inHand = (it: Item) => { st.hotbar[st.slot] = nameOf(it); st.cur = st.hotbar[st.slot]; ui(); }; // достал — в руку (творческий: рука не пустеет)
   if (name === 'jukebox') {
-    if (props.has_record === 'true') { const r = (bes.get(h.key) as Record<string, Item> | undefined)?.RecordItem; field('RecordItem', null); if (r) inHand(r); return true; }
+    if (props.has_record === 'true') { const r = (getBe(h.key) as Record<string, Item> | undefined)?.RecordItem; field('RecordItem', null); if (r) inHand(r); return true; }
     if (held && SONGS[held.id.replace(/^minecraft:/, '')]) { field('RecordItem', held); return true; }
     return false;
   }
@@ -93,7 +102,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
     const chain = [h.key]; // левые (по часовой от лица) — в начало, правые — в конец; конец цепочки — не «центр»
     for (const [d, end] of [[1, 'left'], [-1, 'right']] as const) for (let i = 1; i < 3; i++) { const n = part(i, d); if (!n) break; if (n.part === 'center' || n.part === end) (d > 0 ? chain.unshift(n.k) : chain.push(n.k)); if (n.part !== 'center') break; }
     let any = false;
-    chain.forEach((k, idx) => { const was = bes.get(k) as Container | undefined, its = ((was?.Items || []) as Stack[]).filter(i => i.count > 0); let list = its.slice();
+    chain.forEach((k, idx) => { const was = getBe(k) as Container | undefined, its = ((was?.Items || []) as Stack[]).filter(i => i.count > 0); let list = its.slice();
       for (let slot = 0; slot < 3; slot++) { const hs = 9 - (chain.length - idx) * 3 + slot; if (hs < 0 || hs > 8) continue;
         const put = st.hotbar[hs] ? fromName(st.hotbar[hs]) : null, cur = list.find(i => i.Slot === slot); if (!put && !cur) continue;
         list = list.filter(i => i.Slot !== slot); if (put) list.push({ Slot: slot, id: put.id, count: 1, ...(put.components !== undefined ? { components: put.components } : {}) });
@@ -106,7 +115,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   const x = ({ north: 1 - rx, south: rx, west: rz, east: 1 - rz } as Record<string, number>)[h.hf];
   const sec = (v: number, n: number) => Math.min(Math.max(Math.floor(v * 16 / (16 / n)), 0), n - 1);
   const slot = sec(x, cols) + sec(1 - ry, rows) * cols;
-  const was = bes.get(h.key) as Container | undefined, its = (was?.Items || []) as Stack[], cur = its.find(i => i.Slot === slot && i.count > 0);
+  const was = getBe(h.key) as Container | undefined, its = (was?.Items || []) as Stack[], cur = its.find(i => i.Slot === slot && i.count > 0);
   const write = (list: Stack[]) => { list.sort((a, b) => a.Slot - b.Slot); const now = list.length || bs ? { ...(was || {}), Items: list, ...(bs ? { last_interacted_slot: slot } : {}) } : null;
     beEdit(h.key, (was ?? null) as BlockData | null, now as BlockData | null); setBe(h.key, now as BlockData | null); };
   const rest = its.filter(i => i.Slot !== slot);
@@ -123,20 +132,20 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
 export function closeContainer() { if (!open) return; open = null; carried = null; cont.hidden = true; $('contDrag').hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
-const items = (p: Part) => ((bes.get(p.k) as Container | undefined)?.Items || []) as Stack[];
+const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];
 const at = (slot: number): [Part, number] => { const a = open!.parts[0]; return slot >= a.size ? [open!.parts[1], slot - a.size] : [a, slot]; };
 function get(slot: number): Item | null {
-  const f = open!.kind.field; if (f) { const it = (bes.get(open!.parts[0].k) as Record<string, Item> | undefined)?.[f]; return it && (it.count ?? 1) > 0 ? { ...it, count: it.count ?? 1 } : null; }
+  const f = open!.kind.field; if (f) { const it = (getBe(open!.parts[0].k) as Record<string, Item> | undefined)?.[f]; return it && (it.count ?? 1) > 0 ? { ...it, count: it.count ?? 1 } : null; }
   const [p, s] = at(slot), it = items(p).find(i => i.Slot === s); return it && it.count > 0 ? it : null;
 }
 function set(slot: number, it: Item | null) {
   const cap = open!.kind.cap; if (it && cap && it.count > cap) it = { ...it, count: cap };
   const f = open!.kind.field; if (f) { // пластинка, книга: своё поле (кафедра — с первой страницы); проигрыватель заиграет, кафедра покажет книгу — ядро
-    const k = open!.parts[0].k, was = bes.get(k) as Record<string, unknown> | undefined, { [f]: _, ...rest } = was || {};
+    const k = open!.parts[0].k, was = getBe(k) as Record<string, unknown> | undefined, { [f]: _, ...rest } = was || {};
     if (f === 'Book') { delete rest.Page; if (it) rest.Page = 0; }
     const now = it ? { ...rest, [f]: { id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) } } : Object.keys(rest).length ? rest : null;
     beEdit(k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(k, now as BlockData | null); return; }
-  const [p, s] = at(slot), was = bes.get(p.k) as Container | undefined, rest = items(p).filter(i => i.Slot !== s && i.count > 0);
+  const [p, s] = at(slot), was = getBe(p.k) as Container | undefined, rest = items(p).filter(i => i.Slot !== s && i.count > 0);
   if (it && it.count > 0) rest.push({ Slot: s, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) });
   rest.sort((a, b) => a.Slot - b.Slot);
   const now = rest.length || open!.kind.books ? { ...(was || {}), Items: rest, ...(open!.kind.books ? { last_interacted_slot: s } : {}) } : null; // резная полка: последний слот — для компаратора
@@ -149,9 +158,9 @@ const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components 
 const max = (it: Item) => Math.min(open?.kind.cap ?? 99, maxStack(it.id));
 
 /** крафтер: отключённые слоты (disabled_slots в данных) — туда ничего не кладётся; тап пустой рукой по пустому — включить/отключить */
-const disabledOf = () => ((bes.get(open!.parts[0].k) as { disabled_slots?: number[] } | undefined)?.disabled_slots) || [];
+const disabledOf = () => ((getBe(open!.parts[0].k) as { disabled_slots?: number[] } | undefined)?.disabled_slots) || [];
 function toggle(slot: number) {
-  const p = open!.parts[0], was = bes.get(p.k) as (Container & { disabled_slots?: number[] }) | undefined, dis = disabledOf();
+  const p = open!.parts[0], was = getBe(p.k) as (Container & { disabled_slots?: number[] }) | undefined, dis = disabledOf();
   const nd = dis.includes(slot) ? dis.filter(i => i !== slot) : [...dis, slot].sort((a, b) => a - b), now = { ...(was || {}), disabled_slots: nd };
   beEdit(p.k, (was ?? null) as BlockData | null, now as unknown as BlockData); setBe(p.k, now as unknown as BlockData);
 }
@@ -242,11 +251,11 @@ function fill() {
 }
 /** кафедра: страница и сколько страниц в книге (LecternBlockEntity: страница не дальше последней) */
 function pageOf(): [number, number] {
-  const d = bes.get(open!.parts[0].k) as { Page?: number, Book?: { components?: Record<string, { pages?: unknown[] }> } } | undefined, c = d?.Book?.components;
+  const d = getBe(open!.parts[0].k) as { Page?: number, Book?: { components?: Record<string, { pages?: unknown[] }> } } | undefined, c = d?.Book?.components;
   const n = (c?.['minecraft:written_book_content']?.pages ?? c?.['minecraft:writable_book_content']?.pages ?? []).length; return [Math.min(Math.max(d?.Page ?? 0, 0), Math.max(0, n - 1)), n];
 }
 function turn(dir: number) {
-  const k = open!.parts[0].k, was = bes.get(k) as Record<string, unknown> | undefined, [page, n] = pageOf(), p = Math.min(Math.max(page + dir, 0), Math.max(0, n - 1));
+  const k = open!.parts[0].k, was = getBe(k) as Record<string, unknown> | undefined, [page, n] = pageOf(), p = Math.min(Math.max(page + dir, 0), Math.max(0, n - 1));
   if (!was?.Book || p === page) return; const now = { ...was, Page: p }; beEdit(k, was as unknown as BlockData, now as unknown as BlockData); setBe(k, now as unknown as BlockData);
 }
 let px = 0, py = 0;
