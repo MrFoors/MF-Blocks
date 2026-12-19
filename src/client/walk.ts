@@ -6,7 +6,7 @@ import { collisionOf } from '../core/world/collision.ts';
 import { $, t } from './text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
-import { world, sendPlayer, sendThrow, sendCart, sendIgnite, sendBucket, coreHooks } from '../editor/edit.ts';
+import { world, sendPlayer, sendThrow, sendCart, sendIgnite, sendBucket, sendCartHit, sendCartUse, cartAt, coreHooks } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -255,6 +255,7 @@ const crouched = () => !!(wIn as any).sneak;
 let bowT = 0;
 const bowStart = () => { bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow()) shoot('bow', t); };
 export function wUse() {
+  const c = cartAim(); if (c) { const w = walker; if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();
   const sneak = crouched(), s = h?.key ? world.get(h.key) : null;
   if (h && s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
@@ -276,10 +277,13 @@ let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ —
 const useOn = () => { useOff(); if (isBow()) { if (!reachUses()) bowStart(); return; } if (isXbow()) { if (!reachUses() && !xbowFire()) xbowStart(); return; } wUse(); useT = setInterval(wUse, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; bowRelease(); xbowStop(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
-export const wBreak = () => { if (reach()?.key) act(center(), 'break'); };
+/** вагонетка под прицелом ближе блока, в досягаемости игрока до сущностей (3 блока — entity_interaction_range) */
+const cartAim = () => { const h = reach(); const c = cartAt(ray.ray, Math.min(h?.dist ?? 3, 3)); return c; };
+let hitDone = false; // удар по сущности — раз за нажатие (зажатая кнопка ломает только блоки)
+export const wBreak = () => { const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; sendCartHit(c.id, 1, !walker?.life); } return; } if (reach()?.key) act(center(), 'break'); }; // рукой — урон 1 (ponytail: урон оружия)
 // зажал — ломает, пока держишь: водишь взглядом — ломает то, что под перекрестием (как в игре, ~4 блока в секунду)
 let brk: ReturnType<typeof setInterval> | null = null;
-const breakOn = () => { breakOff(); wBreak(); brk = setInterval(wBreak, 250); }, breakOff = () => { if (brk) clearInterval(brk); brk = null; };
+const breakOn = () => { breakOff(); hitDone = false; wBreak(); brk = setInterval(wBreak, 250); }, breakOff = () => { if (brk) clearInterval(brk); brk = null; };
 const slot = (i: number) => { st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
 export const look = (dx: number, dy: number, k: number) => { walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
 $('walkB').onclick = enterWalk;

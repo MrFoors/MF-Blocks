@@ -37,6 +37,9 @@ export type Action =
   | { t: 'ignite', k: string, face: number[], tnt: boolean }
   /** ведро: fill = false — набрать (источник воды/лавы, снег, вода из залитого блока); true — залить водой блок (SimpleWaterloggedBlock.placeLiquid) */
   | { t: 'bucket', k: string, fill: boolean }
+  /** игрок ударил вагонетку / нажал по ней предметом (топливо в печку): номер сущности, предмет, ноги игрока */
+  | { t: 'cartHit', id: number, dmg: number, creative: boolean }
+  | { t: 'cartUse', id: number, item: string, pos: number[] }
   /** игрок поставил вагонетку на рельс (MinecartItem.useOn): клетка рельса и вид вагонетки */
   | { t: 'cart', k: string, what: string }
   /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */

@@ -11,7 +11,7 @@ import { containerSignal, type Container } from '../world/containers.ts';
 import { eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, onPos, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 
-export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, /** Entity.fallDistance */ fall?: number, cont?: Container,
+export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, /** Entity.fallDistance */ fall?: number, /** печка: тики топлива и толчок */ fuel?: number, push?: number[], cont?: Container,
   /** TNT: фитиль (−1 — не горит); воронка: выключена активирующим рельсом */
   fuse?: number, off?: boolean,
   /** поворот (yRot, градусы) и «задом наперёд» (flipped) — для толчков */
@@ -99,6 +99,7 @@ export class Minecarts {
       if (e.fuse! > 0) e.fuse!--; else if (e.fuse === 0) { this.boom(e); return; }
       if (e.hcol && e.vx * e.vx + e.vz * e.vz >= f32(.01)) this.boom(e);
     }
+    if (e.type === 'furnace_minecart') { if ((e.fuel ?? 0) > 0) e.fuel!--; if (!((e.fuel ?? 0) > 0)) e.push = [0, 0, 0]; } // MinecartFurnace.tick: топливо убывает, кончилось — толчка нет
   }
   /** OldMinecartBehavior.tick: поворот по сдвигу; разворот больше 170° — «задом наперёд» */
   private turn(e: Cart, yo: number) {
@@ -180,6 +181,14 @@ export class Minecarts {
     if (lava) this.hurt(e, 4, true);
     e.path = [];
   }
+  /** игрок подкинул топливо (MinecartFurnace.addFuel): уголь или древесный уголь, если влезает (+3600, не больше 32000); толчок — от игрока к вагонетке
+   *  (по горизонтали, длина — расстояние) */
+  addFuel(e: Cart, item: string, px: number, pz: number) {
+    if (e.type !== 'furnace_minecart' || !/^(minecraft:)?(coal|charcoal)$/.test(item) || (e.fuel ?? 0) + 3600 > 32000) return false;
+    e.fuel = (e.fuel ?? 0) + 3600; e.push = [e.x - px, 0, e.z - pz]; return true;
+  }
+  /** игрок ударил (VehicleEntity.hurtServer, урон игрока): в творческом — исчезает сразу без добычи; иначе урон × 10 копится — больше 40 — ломается */
+  playerHit(e: Cart, dmg: number, creative: boolean) { if (e.removed) return; if (creative) { this.remove(e); return; } this.hurt(e, dmg); }
   /** попал снаряд (урон 0 — снежок, яйцо, жемчуг): MinecartTNT.hurtServer — горящая стрела взрывает сразу, сила по скорости стрелы (её квадрат);
    *  потом VehicleEntity.hurtServer (уже взорвалась — ничего). Ранить вагонетку снаряд может всегда */
   shot(e: Cart, dmg: number, fireArrow: boolean, speedSq: number) {
@@ -248,7 +257,14 @@ export class Minecarts {
       let k = f32(f32(.98) + f32((15 - containerSignal([{ size: CART_SLOTS[e.type], items: e.cont?.Items ?? [] }])) * f32(.001))); if (e.wet) k = f32(k * f32(.95));
       e.vx *= k; e.vy = 0; e.vz *= k;
     } else {
-      if (e.type === 'furnace_minecart') { e.vx *= .98; e.vz *= .98; } // MinecartFurnace: без толчка (нет топлива) сначала × 0.98
+      if (e.type === 'furnace_minecart') { const p = e.push ?? [0, 0, 0]; // MinecartFurnace.applyNaturalSlowdown
+        if (p[0] * p[0] + p[1] * p[1] + p[2] * p[2] > 1e-7) { // толчок: вдоль движения (calculateNewPushAlong — длина толчка та же), скорость × 0.8 + толчок, в воде × 0.1
+          const pl = Math.hypot(p[0], p[1], p[2]), dd = e.vx * e.vx + e.vy * e.vy + e.vz * e.vz;
+          if (p[0] * p[0] + p[2] * p[2] > 1e-4 && e.vx * e.vx + e.vz * e.vz > .001) { const k = (p[0] * e.vx + p[1] * e.vy + p[2] * e.vz) / dd, q = [e.vx * k, e.vy * k, e.vz * k], ql = Math.hypot(q[0], q[1], q[2]); e.push = q.map(v => v / ql * pl); }
+          const n = e.push!; e.vx = e.vx * .8 + n[0]; e.vy = e.vy * 0 + n[1]; e.vz = e.vz * .8 + n[2];
+          if (e.wet) { e.vx *= .1; e.vy *= .1; e.vz *= .1; }
+        } else { e.vx *= .98; e.vz *= .98; } // без толчка (нет топлива) сначала × 0.98
+      }
       e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
       if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
     }
