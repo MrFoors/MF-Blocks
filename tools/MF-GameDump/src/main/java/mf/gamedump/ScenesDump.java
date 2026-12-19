@@ -190,6 +190,19 @@ public class ScenesDump {
 						new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(q).add(0, .5, 0), net.minecraft.core.Direction.UP, q, false)));
 					continue; }
 				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
+				else if (kind.equals("interact") || kind.equals("attack")) { // [тик, "interact", x, y, z, предмет, cx, cy, cz] — болванчик стоит ногами в x,y,z и жмёт предметом по ближайшей
+					// вагонетке у точки cx,cy,cz (Player.interactOn); [тик, "attack", x, y, z, урон, cx, cy, cz] — бьёт её (hurtServer, урон игрока)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0);
+					var c = new net.minecraft.world.phys.Vec3(x.get(6).getAsDouble(), x.get(7).getAsDouble(), x.get(8).getAsDouble());
+					var cart = level.getEntitiesOfClass(net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.class, new net.minecraft.world.phys.AABB(c, c).inflate(1)).stream().min(java.util.Comparator.comparingDouble(m -> m.position().distanceToSqr(c))).orElse(null);
+					if (cart != null) {
+						spawns = preSpawns != null ? preSpawns : new JsonArray();
+						if (kind.equals("interact")) { var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), 16);
+							pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack); pl.interactOn(cart, net.minecraft.world.InteractionHand.MAIN_HAND, cart.position()); }
+						else cart.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat());
+						preSpawns = spawns; spawns = null;
+					}
+					continue; }
 				else if (kind.equals("useon")) { // [тик, "useon", x, y, z, грань, предмет] — игрок (FakePlayer) жмёт предметом по грани блока (ServerPlayerGameMode.useItemOn: блок, потом предмет)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt());
 					var face = net.minecraft.core.Direction.byName(x.get(5).getAsString());

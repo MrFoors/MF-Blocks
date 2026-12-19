@@ -61,6 +61,9 @@ export const sendPlayer = (box: number[] | null) => send({ t: 'player', box });
 /** огниво и ведро в «Прогулке» */
 export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
+/** игрок бьёт вагонетку / жмёт по ней предметом */
+export const sendCartHit = (id: number, dmg: number, creative: boolean) => send({ t: 'cartHit', id, dmg, creative });
+export const sendCartUse = (id: number, item: string, pos: number[]) => send({ t: 'cartUse', id, item, pos });
 /** игрок ставит вагонетку на рельс */
 export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what });
 /** игрок бросает или стреляет из лука — ядро создаёт снаряд (ноги и всё — в координатах ядра) */
@@ -168,13 +171,13 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 // сущность в ядре (entity/minecart.ts): модель из чисел игры (MinecartModel, текстура entity/minecart/minecart), плавно между тиками;
 // длинная сторона — вдоль движения (поворот по последнему сдвигу)
 const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=east,type=single,waterlogged=false]', 8], tnt_minecart: ['minecraft:tnt[unstable=false]', 6], furnace_minecart: ['minecraft:furnace[facing=north,lit=false]', 6] };
-type Car = { obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number };
+type Car = { obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, type: string };
 const cars = new Map<number, Car>(); let carT = 0;
 function carts(set: [number, number, number, number, number, string][], gone: number[]) {
   const now = performance.now();
   for (const [id, x, y, z, alongX, type] of set) {
     const to = new THREE.Vector3(x - .5, y + .375 - .5, z - .5); let c = cars.get(id); // центр модели — на 0.375 выше низа (AbstractMinecartRenderer)
-    if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, t: now }; cars.set(id, c);
+    if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, t: now, type }; cars.set(id, c);
       mc.entityTpl('minecart', 'entity/minecart/minecart', { flip: true, world: true }).then((tpl: any) => { const g = new THREE.Group();
         for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } g.add(new THREE.Mesh(p.geo, p.mat)); } obj.add(g); wake(); }).catch(() => { });
       const [st, off] = SHOWN[type] ?? []; // блок внутри: × 0.75, низ на (смещение − 8)/16 от центра вагонетки (AbstractMinecartRenderer)
@@ -186,6 +189,13 @@ function carts(set: [number, number, number, number, number, string][], gone: nu
   }
   for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } }
   if (cars.size && !carT) { carT = 1; requestAnimationFrame(carStep); }
+}
+/** вагонетка под лучом (коробка 0.98 × 0.7, как в ядре — по видимому положению) ближе max: номер, вид, расстояние */
+export function cartAt(r: THREE.Ray, max: number) {
+  let best: { id: number, type: string, dist: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
+  for (const [id, c] of cars) { const o = c.obj.position, y = o.y - .375; b.min.set(o.x - .49, y, o.z - .49); b.max.set(o.x + .49, y + .7, o.z + .49);
+    if (r.intersectBox(b, p)) { const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: c.type, dist: d }; } }
+  return best;
 }
 function carStep() {
   const now = performance.now();
