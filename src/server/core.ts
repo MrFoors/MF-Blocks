@@ -93,6 +93,7 @@ export class Core {
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);
+    this.level.onChange = (x, y, z) => { const k = K(x, y, z), v = this.world.get(k) || null; this.out.set(k, v); if (this.hop.size || ticking(v)) this.hop.sync(k, v); }; // Level.setBlock в обход put (огонь от огнива, треснувший горшок) — клиенту и воронкам
     this.level.randomTickSpeed = 0; // случайные тики пока у роста свои (grow.ts) — переедут в Э4
     this.red.afterEvent = () => { const rc = this.red.take(); if (!rc.length) return; const ch = this.settle(rc); this.evCh.push(...rc, ...ch); if (ch.length) this.red.touch(ch); }; // кнопка на выдвинутом поршне отваливается сразу — короткий импульс
     this.level.onBlockTicks = () => { if (this.red.busy) this.tickRedstone(1); else this.red.skip(); }; // время редстоуна идёт всегда
