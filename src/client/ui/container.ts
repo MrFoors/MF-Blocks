@@ -12,7 +12,7 @@ import { setIcon } from '../../render/icons.ts';
 import { gfx } from '../../render/scene.ts';
 import { G } from './hotbar.ts';
 import { ui } from '../../editor/tools.ts';
-import { beEdit, world, hasCart, sendCartOpen, cartHooks } from '../../editor/edit.ts';
+import { beEdit, world, hasCart, sendCartOpen, cartGone } from '../../editor/edit.ts';
 import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
@@ -77,7 +77,7 @@ export function openCart(id: number, type: string) {
   const k = 'cart:' + id; open = { k, parts: [{ k, size }], kind, title: mc.nameOf(type) }; carried = null; pos = 0; sendCartOpen(id);
   document.exitPointerLock?.(); cont.hidden = false; build(); return true;
 }
-cartHooks.gone = id => { if (open?.k === 'cart:' + id) closeContainer(); };
+cartGone.add(id => { if (open?.k === 'cart:' + id) closeContainer(); });
 /** ПКМ рукой из «Прогулки», как в игре (без окна): пластинка в проигрыватель / достать; книга на кафедру; резная полка и полка — слот по точке нажатия.
  *  true — нажатие съедено. Полка под сигналом (обмен всего хотбара) — пока окном/не делаем. */
 export function handUse(h: { key: string, pos: { x: number, y: number, z: number }, hp: { x: number, y: number, z: number }, hf: string }, sneak: boolean): boolean {

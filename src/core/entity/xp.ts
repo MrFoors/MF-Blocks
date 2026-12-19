@@ -9,7 +9,7 @@ import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, frict
 /** Mth.sin / Mth.cos — по таблице из 65536 значений, как в игре */
 const SIN = Float32Array.from({ length: 65536 }, (_, i) => Math.sin(i / 10430.378350470453));
 const ix = (v: number) => ((Math.trunc(v) % 65536) + 65536) % 65536;
-const msin = (r: number) => SIN[ix(r * 10430.378350470453)], mcos = (r: number) => SIN[ix(r * 10430.378350470453 + 16384)];
+export const msin = (r: number) => SIN[ix(r * 10430.378350470453)], mcos = (r: number) => SIN[ix(r * 10430.378350470453 + 16384)];
 export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string, /** remainingFireTicks: > 0 — горит */ fire: number };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
 export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[] };
