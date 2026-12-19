@@ -15,6 +15,8 @@ import { act, cast, hooks, potUse, thruFluid, ray } from './input.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
+import { destroyProgress } from '../core/player/mining.ts';
+import { setCrack } from '../render/crack.ts';
 import { ui } from '../editor/tools.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -76,7 +78,7 @@ function stickHome() {
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
 export function exitWalk() {
-  if (!walker) return; gmClose(false); riding = null; walker = null; sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; gmClose(false); riding = null; breakOff(); walker = null; sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
@@ -97,12 +99,12 @@ export function walkInput() {
 }
 export function walkFrame() {
   const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
-  while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; // в вагонетке: свои шаги не считаются — кнопки уходят ядру
+  while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
     if ((i as any).sneak) { riding = null; sendDismount(); break; } // присел — слезть (место пришлёт ядро)
     const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); }
     rideSeat(); sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); }
   if (riding !== null) { walkAcc = Math.min(walkAcc, TICK); rideSeat(); }
-  while (walkAcc >= TICK && riding === null) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); } // 20 тиков в секунду, как в игре
+  while (walkAcc >= TICK && riding === null) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); } // 20 тиков в секунду, как в игре
   if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); sneakHeld = false; $('sneakB').classList.toggle('on', sneakOn && !walker.flying); } // взлетел / сел — кнопка «красться» показывает своё
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
@@ -294,10 +296,33 @@ const sgn = (v: number) => v > .3 ? 1 : v < -.3 ? -1 : 0;
 function rideSeat() { const v = riding === null ? null : cartView(riding), w = walker; if (!w) return; if (!v) { riding = null; return; } w.place(v.x, v.y + .1875 - .6, v.z); w.fallDist = 0; w.bob = w.oBob = 0; w.vx = w.vy = w.vz = 0; }
 cartGone.add(id => { if (riding === id) riding = null; });
 let hitDone = false; // удар по сущности — раз за нажатие (зажатая кнопка ломает только блоки)
-export const wBreak = () => { const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; sendCartHit(c.id, 1, !walker?.life); } return; } if (reach()?.key) act(center(), 'break'); }; // рукой — урон 1 (ponytail: урон оружия)
-// зажал — ломает, пока держишь: водишь взглядом — ломает то, что под перекрестием (как в игре, ~4 блока в секунду)
-let brk: ReturnType<typeof setInterval> | null = null;
-const breakOn = () => { breakOff(); hitDone = false; wBreak(); brk = setInterval(wBreak, 250); }, breakOff = () => { if (brk) clearInterval(brk); brk = null; };
+export const wBreak = () => mineStart(); // один щелчок ЛКМ (кнопка удара): вагонетку — ударить, блок — творческий сразу, в выживании — только то, что ломается с касания
+// ─── ЛОМАНИЕ (MultiPlayerGameMode) ──────────────────────────────────────
+// зажал — ломает то, что под перекрестием, пока держишь. Творческий: сразу и дальше раз в 6 тиков (пауза 5). Выживание: прогресс за тик
+// (core/player/mining.ts — скорость предмета, твёрдость, годен ли инструмент, на земле ли, глаза в воде) копится, пока смотришь на тот же блок;
+// дошёл до 1 — сломан, пауза 5; трещины — ⌊прогресс × 10⌋. Отвёл взгляд с блоков — прогресс сброшен
+let mining = false, mDelay = 0, mk = '', mProg = 0;
+const crackOff = () => setCrack(0, 0, 0, undefined, -1);
+const eyeWet = () => { const w = walker!, s = world.get(`${Math.floor(w.x + .5)},${Math.floor(w.y + w.eye + .5)},${Math.floor(w.z + .5)}`) ?? ''; return /^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s); };
+const progress = (s: string) => destroyProgress(held(), s, walker!.onGround, eyeWet());
+function mineStart() { // startDestroyBlock
+  const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; sendCartHit(c.id, 1, !walker?.life); } return; } // рукой — урон 1 (ponytail: урон оружия)
+  const h = reach(), s = h?.key ? world.get(h.key) : undefined; if (!h?.key || !s) { mk = ''; crackOff(); return; }
+  if (!walker!.life) { act(center(), 'break'); mDelay = 5; mk = ''; return; } // творческий — сразу
+  if (progress(s) >= 1) { act(center(), 'break'); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
+  mk = h.key; mProg = 0;
+}
+function mineTick() { // continueDestroyBlock — каждый тик, пока зажато
+  if (mDelay > 0) { mDelay--; return; }
+  const h = reach(); if (cartAim() || !h?.key) { mineStart(); return; }
+  if (!walker!.life) { act(center(), 'break'); mDelay = 5; return; }
+  if (h.key !== mk) { mineStart(); return; }
+  const s = world.get(h.key); if (!s) { mk = ''; crackOff(); return; }
+  mProg = Math.fround(mProg + progress(s));
+  if (mProg >= 1) { act(center(), 'break'); mk = ''; mProg = 0; mDelay = 5; crackOff(); return; }
+  const [x, y, z] = h.key.split(',').map(Number); setCrack(x, y, z, s, Math.floor(mProg * 10));
+}
+const breakOn = () => { mining = true; hitDone = false; mineStart(); }, breakOff = () => { mining = false; mk = ''; mProg = 0; crackOff(); };
 const slot = (i: number) => { st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
 export const look = (dx: number, dy: number, k: number) => { walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
 $('walkB').onclick = enterWalk;
@@ -373,3 +398,4 @@ export const wEnd = (e: PointerEvent) => {
 };
 wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) breakOff(); if (e.pointerType === 'mouse' && e.button === 2) useOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = () => walker; // для проверки в браузере (только npm run dev)
+if ((import.meta as any).env?.DEV) (globalThis as any).mfbWalk = { breakOn, breakOff, walker: () => walker, mode: (m: Mode) => setMode(m, false), mine: () => [mining, mk, mProg, mDelay] }; // для проверки в браузере
