@@ -189,6 +189,12 @@ export const BLAST_PROOF: string[] = ${JSON.stringify(d.blastProof ?? [])};
 export const FLUID_BLOCKING: string[] = ${JSON.stringify(d.fluidBlocking ?? [])};
 // стойкость к взрыву (Block.getExplosionResistance; нет в списке — 0), «#water», «#lava» — жидкости
 export const BLAST: Record<string, number> = ${JSON.stringify(d.blast ?? {})};
+// ломание (Э8): твёрдость (нет — 0, −1 — не ломается), кому для добычи нужен инструмент, инструменты (TOOL: def — скорость по умолчанию,
+// rules — [блоки «#тег» или список, скорость | null, годен для добычи | null] по порядку), блоки тегов из правил
+export const HARDNESS: Record<string, number> = ${JSON.stringify((d as any).hardness ?? {})};
+export const NEEDS_TOOL: string[] = ${JSON.stringify((d as any).needsTool ?? [])};
+export const TOOLS: Record<string, { def: number, rules: [string | string[], number | null, boolean | null][] }> = ${JSON.stringify((d as any).tools ?? {})};
+export const TOOL_TAGS: Record<string, string[]> = ${JSON.stringify((d as any).toolTags ?? {})};
 // костная мука на мох: что мох захватывает (тег moss_replaceable)
 export const MOSS_REPLACEABLE: string[] = ${JSON.stringify(d.mossReplaceable ?? [])};
 `;
