@@ -194,7 +194,8 @@ public class ScenesDump {
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
 					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
 					var cart = level.getEntitiesOfClass(net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.class, new net.minecraft.world.phys.AABB(c, c).inflate(1.5)).stream().min(java.util.Comparator.comparingDouble(m -> m.position().distanceToSqr(c))).orElse(null);
-					if (cart != null) { pl.stopRiding(); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.snapTo(cart.getX(), cart.getY(), cart.getZ(), x.get(5).getAsFloat(), 0); pl.setYHeadRot(x.get(5).getAsFloat()); boolean ok = pl.startRiding(cart); System.out.println("MF-GameDump: ride " + cart + " -> " + ok + " removed=" + pl.isRemoved() + " vehicle=" + pl.getVehicle()); }
+					if (cart != null) { pl.stopRiding(); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.snapTo(cart.getX(), cart.getY(), cart.getZ(), x.get(5).getAsFloat(), 0); pl.setYHeadRot(x.get(5).getAsFloat()); pl.setPose(net.minecraft.world.entity.Pose.STANDING); ((mf.gamedump.mixin.RideAccess) pl).mfSetVehicle(cart); ((mf.gamedump.mixin.RideAccess) cart).mfAddPassenger(pl); // FakePlayer.startRiding всегда false — сажаем как Entity.startRiding
+						System.out.println("MF-GameDump: ride " + cart + " vehicle=" + pl.getVehicle() + " passengers=" + cart.getPassengers().size()); }
 					else System.out.println("MF-GameDump: ride — нет вагонетки у " + c);
 					continue; }
 				else if (kind.equals("input")) { // [тик, "input", вперёд, влево, поворот] — седок жмёт кнопки: вперёд 1 / назад −1, влево 1 / вправо −1 (ServerPlayer.lastClientInput)
