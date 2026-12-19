@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, apply, beEdit, boneMeal, choose, edit, editAck, entEdit, redo, undo, world, sendCart } from '../editor/edit.ts';
+import { K, P, apply, beEdit, boneMeal, choose, edit, editAck, entEdit, redo, undo, world, sendCart, sendCartHit, sendIgnite, sendBucket, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
 import { M4, pending, queued } from '../render/chunks.ts';
@@ -109,6 +109,9 @@ export function act(e, tl) {
     const p = h.pos, ns = mc.toolUse(mc.baseOf(st.cur), world.get(h.key), world.get(K(p.x, p.y + 1, p.z)), mc.dirOf(h.normal));
     if (ns) edit([[h.key, ns]]); return;
   }
+  if (tl === 'break' && !walking()) { aim(e); const c = cartAt(ray.ray, 1e4), hb = cast(e); if (c && (!hb || c.dist <= hb.dist + .02)) { sendCartHit(c.id, 1, true); return; } } // вагонетка ближе блока — убрать (как удар в творческом)
+  if (tl === 'place' && /^(flint_and_steel|fire_charge)$/.test(mc.baseOf(st.cur))) { const h = cast(e, thruFluid); if (h?.key) sendIgnite(h.key, h.normal, /^minecraft:tnt\b/.test(world.get(h.key) ?? '')); return; } // огниво, огненный шар — как в «Прогулке»: TNT поджечь, костёр/свечу зажечь, иначе огонь
+  if (tl === 'place' && mc.baseOf(st.cur) === 'bucket') { const h = cast(e); const s = h?.key ? world.get(h.key) ?? '' : ''; if (h?.key && (/^minecraft:(water|lava)\[level=0\]$/.test(s) || /waterlogged=true/.test(s) || s === 'minecraft:powder_snow')) sendBucket(h.key, false); return; } // пустое ведро — набрать источник (луч задевает воду)
   if (tl === 'place' && /minecart$/.test(mc.baseOf(st.cur))) { const h = cast(e, thruFluid); if (h?.key && /^minecraft:[a-z_]*rail\[/.test(world.get(h.key) ?? '')) sendCart(h.key, mc.baseOf(st.cur)); return; } // вагонетка — только на рельс (MinecartItem.useOn)
   const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)
   if (!cb && !(tl === 'place' && isEntItem(mc.baseOf(st.cur))) && /place|line|box|paint/.test(tl)) return;
