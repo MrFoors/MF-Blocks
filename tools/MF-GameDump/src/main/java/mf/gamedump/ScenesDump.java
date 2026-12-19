@@ -194,11 +194,12 @@ public class ScenesDump {
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
 					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
 					var cart = level.getEntitiesOfClass(net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.class, new net.minecraft.world.phys.AABB(c, c).inflate(1.5)).stream().min(java.util.Comparator.comparingDouble(m -> m.position().distanceToSqr(c))).orElse(null);
-					if (cart != null) { pl.stopRiding(); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.snapTo(cart.getX(), cart.getY(), cart.getZ(), x.get(5).getAsFloat(), 0); pl.setYHeadRot(x.get(5).getAsFloat()); pl.startRiding(cart); }
+					if (cart != null) { pl.stopRiding(); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.snapTo(cart.getX(), cart.getY(), cart.getZ(), x.get(5).getAsFloat(), 0); pl.setYHeadRot(x.get(5).getAsFloat()); boolean ok = pl.startRiding(cart); System.out.println("MF-GameDump: ride " + cart + " -> " + ok + " removed=" + pl.isRemoved() + " vehicle=" + pl.getVehicle()); }
+					else System.out.println("MF-GameDump: ride — нет вагонетки у " + c);
 					continue; }
 				else if (kind.equals("input")) { // [тик, "input", вперёд, влево, поворот] — седок жмёт кнопки: вперёд 1 / назад −1, влево 1 / вправо −1 (ServerPlayer.lastClientInput)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); int f = x.get(2).getAsInt(), l = x.get(3).getAsInt(); float yaw = x.get(4).getAsFloat();
-					pl.setYRot(yaw); pl.setYHeadRot(yaw); pl.setLastClientInput(new net.minecraft.world.entity.player.Input(f > 0, f < 0, l > 0, l < 0, false, false, false));
+					pl.setYRot(yaw); pl.setYHeadRot(yaw); pl.setLastClientInput(new net.minecraft.world.entity.player.Input(f > 0, f < 0, l > 0, l < 0, false, false, false)); System.out.println("MF-GameDump: input vehicle=" + pl.getVehicle());
 					continue; }
 				else if (kind.equals("dismount")) { // [тик, "dismount"] — седок слезает
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.stopRiding();
