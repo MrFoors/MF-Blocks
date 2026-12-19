@@ -63,6 +63,9 @@ export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t:
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 export const sendCartHit = (id: number, dmg: number, creative: boolean) => send({ t: 'cartHit', id, dmg, creative });
+/** окно печи: следить за огнём и готовкой (null — закрыли) */
+export const sendWatch = (k: string | null) => send({ t: 'watch', k });
+export const furnaceHooks = { set: (_k: string, _st: number[]) => { } };
 export const sendCartOpen = (id: number) => send({ t: 'cartOpen', id });
 /** вагонетка есть (окно её предметов открыто, пока она есть) */
 export const hasCart = (id: number) => cars.has(id);
@@ -100,6 +103,7 @@ function onEvent(e: Event) {
     case 'data': for (const [k, v] of e.changes) { if (k.startsWith('e:')) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (k === 'v:*') world.setBiomeDef(v || 'plains'); else if (k.startsWith('v:')) world.setBiome(k.slice(2), v); else setBe(k.slice(2), v ? JSON.parse(v) : null); } if (world.bioDirty) dirty(); break;
     case 'falls': falls(e.add, e.gone); break;
     case 'items': setDrops(e.set, e.gone); break;
+    case 'furnace': furnaceHooks.set(e.k, e.st); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
     case 'tnts': tnts(e.set, e.gone); break;
     case 'carts': carts(e.set, e.gone); break;

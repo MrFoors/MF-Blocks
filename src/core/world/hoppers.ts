@@ -231,6 +231,8 @@ export class Hoppers {
 
   // ─── печь (AbstractFurnaceBlockEntity.serverTick) ─────────────────────
   private recipe(block: string, id: string) { return COOK[block]?.[base(id)]; }
+  /** печь в клетке: [осталось гореть, всего гореть, готовится, всего готовить] (окно печи — огонёк и стрелка) */
+  furnaceState(k: string) { const f = this.list.get(k)?.f; return f ? [f.lit, f.litTotal, f.cook, f.cookTotal] : null; }
   private totalTime(f: Furnace, r: [string, number, number]) { return f.speed > 0 ? Math.ceil(Math.fround(r[2] / Math.fround(f.speed))) : r[2]; }
   private furnaceTick(x: number, y: number, z: number, k: string, s: string, f: Furnace) {
     const q = parse(s), block = base(q.name), c: Cont = { parts: [{ x, y, z, k, size: 3, kind: 'furnace', block }], size: 3, shulker: false, furnace: true }, me = c.parts[0];

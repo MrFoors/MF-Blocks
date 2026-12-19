@@ -188,6 +188,7 @@ export class Core {
         else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
       case 'cartHit': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c) { this.carts.playerHit(c, a.dmg, a.creative); this.wake(); } break; }
+      case 'watch': this.watch = a.k; this.watchSent = ''; if (a.k) this.flushNow(); break;
       case 'cartOpen': { const c = this.cartOf('cart:' + a.id); if (c) { this.dataOut.set('b:cart:' + a.id, c.cont ? JSON.stringify(c.cont) : null); this.flushNow(); } break; } // открыли окно вагонетки — её предметы клиенту
       case 'cartUse': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c && this.carts.addFuel(c, a.item, a.pos[0], a.pos[2])) this.wake(); break; }
       case 'cart': { // MinecartItem.useOn: только на рельс; над серединой клетки, +0.0625, на склоне ещё +0.5
@@ -253,10 +254,13 @@ export class Core {
     const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
     const ca = this.carts; if (ca.changed.size || ca.gone.length) { this.send({ t: 'carts', set: [...ca.changed].map(e => [e.id, e.x, e.y, e.z, Math.abs(e.x - e.xo) >= Math.abs(e.z - e.zo) ? 1 : 0, e.type] as [number, number, number, number, number, string]), gone: ca.gone }); ca.changed.clear(); ca.gone = []; } // вагонетки — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать
+    if (this.watch) { const f = this.hop.furnaceState(this.watch), j = JSON.stringify(f); if (f && j !== this.watchSent) { this.watchSent = j; this.send({ t: 'furnace', k: this.watch, st: f }); } }
     if (hist) this.send({ t: 'hist', undo: this.hist.length, redo: this.fut.length });
     const busy = this.fluids.busy || this.red.busy; if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }
   }
   private wasBusy = false;
+  /** открытое окно печи: клетка и что уже отправили (огонёк и стрелка — AbstractFurnaceMenu.data) */
+  private watch: string | null = null; private watchSent = '';
   private inertC = new Map<string, boolean>();
   bulk = true; // большая правка как /fill (тест сверяет с bulk = false — по всем клеткам)
   private hint: Set<string> | null = null; // тихие клетки, посчитанные в edit — unhinge и run не считают заново

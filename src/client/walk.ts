@@ -342,6 +342,7 @@ wui.addEventListener('pointerdown', e => {
   if (tg.closest('#sneakB')) { // красться — переключателем; в полёте — держишь — вниз
     if (walker?.flying) { sneakHeld = true; $('sneakB').classList.add('on'); $('sneakB').dataset.id = String(e.pointerId); return; }
     sneakOn = !sneakOn; $('sneakB').classList.toggle('on', sneakOn); navigator.vibrate?.(10); return; }
+  if (tg.closest('#hitB')) { hitDone = false; wBreak(); navigator.vibrate?.(10); return; } // удар — один щелчок ЛКМ (вагонетка: в творческом — сразу, в выживании — по удару)
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement) lockMouse(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара

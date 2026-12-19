@@ -12,7 +12,7 @@ import { setIcon } from '../../render/icons.ts';
 import { gfx } from '../../render/scene.ts';
 import { G } from './hotbar.ts';
 import { ui } from '../../editor/tools.ts';
-import { beEdit, world, hasCart, sendCartOpen, cartGone } from '../../editor/edit.ts';
+import { beEdit, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
 import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
@@ -129,7 +129,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   if (!held && !cur) return false;
   write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
 }
-export function closeContainer() { if (!open) return; open = null; carried = null; cont.hidden = true; $('contDrag').hidden = true; ui(); }
+export function closeContainer() { if (!open) return; if (open.kind.furnace) sendWatch(null); open = null; carried = null; cont.hidden = true; $('contDrag').hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];
@@ -233,13 +233,23 @@ function build() {
     + `<div class="sl" id="cres" style="left:134px;top:35px"><img alt=""><b></b></div>`); // что получится — как в игре справа
   if (kd.rows === 1 && kd.slots.length < 9) cbox.insertAdjacentHTML('beforeend', [0].map(() => `<div class="cbg" style="left:${7 + kd.slots.length * 18}px;top:17px;width:${(9 - kd.slots.length) * 18}px;height:18px;background-image:url('${tex}');background-size:4608px 4608px;background-position:-2700px -180px"></div>`).join('')); // лишние слоты ряда — закрыть
   if (kd.lectern) cbox.insertAdjacentHTML('beforeend', `<div class="ct cpg" data-pg="-1" style="left:40px;top:22px">◀</div><div class="ct" id="cpage" style="left:56px;top:22px"></div><div class="ct cpg" data-pg="1" style="left:150px;top:22px">▶</div>`); // страница книги (кафедра)
-  if (kd.furnace) cbox.insertAdjacentHTML('beforeend', `<img id="cfire" class="px" style="left:56px;top:36px;width:14px;height:14px" src="${G('sprites/container/furnace/lit_progress')}" alt="">`); // горит — огонёк (как идёт готовка — позже)
+  if (kd.furnace) { cbox.insertAdjacentHTML('beforeend', `<div id="cfire" style="position:absolute;left:56px;top:36px;width:14px;height:0;overflow:hidden"><img class="px" style="position:absolute;left:0;bottom:0;width:14px;height:14px" src="${G(`sprites/container/${kd.furnace}/lit_progress`)}" alt=""></div>`
+    + `<div id="cburn" style="position:absolute;left:79px;top:34px;width:0;height:16px;overflow:hidden"><img class="px" style="position:absolute;left:0;top:0;width:24px;height:16px" src="${G(`sprites/container/${kd.furnace}/burn_progress`)}" alt=""></div>`); fst = null; sendWatch(open!.k); } // горит — огонёк (как идёт готовка — позже)
   const q = $<HTMLInputElement>('cq'); q.placeholder = mc.NAMES['itemGroup.search'] || 'Search'; q.oninput = () => { pos = 0; filter(); fill(); }; q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
   filter(); layout(); fill();
 }
+/** огонёк и стрелка печи (AbstractFurnaceScreen): огонь — снизу вверх ⌈осталось / всего × 13⌉ + 1 из 14 (всего 0 — как 200), стрелка — ⌈готовится / всего × 24⌉ */
+let fst: number[] | null = null;
+function furnaceShow() {
+  const fire = $('cfire'), burn = $('cburn'); if (!fire || !burn) return;
+  const [lit, litT, cook, cookT] = fst ?? [0, 0, 0, 0], lp = Math.min(1, Math.max(0, lit / (litT || 200))), h = lit > 0 ? Math.ceil(lp * 13) + 1 : 0;
+  fire.style.top = 36 + 14 - h + 'px'; fire.style.height = h + 'px';
+  burn.style.width = (cookT && cook ? Math.ceil(Math.min(1, Math.max(0, cook / cookT)) * 24) : 0) + 'px';
+}
+furnaceHooks.set = (k, st) => { if (open?.k === k) { fst = st; furnaceShow(); } };
 function fill() {
   if (!open) return;
-  const fire = $('cfire'); if (fire) fire.hidden = !/lit=true/.test(world.get(open.k) || '');
+  furnaceShow();
   const pg = $('cpage'); if (pg) { const [page, n] = pageOf(); pg.textContent = n ? `${page + 1} / ${n}` : ''; }
   if (open.kind.crafter) { const dis = disabledOf(); for (const el of cbox.querySelectorAll<HTMLElement>('.cdis')) el.hidden = !dis.includes(+el.dataset.d!);
     const r = craft(Array.from({ length: 9 }, (_, i) => get(i))), res = $('cres'); setIcon(res.firstChild, r ? nameOf(r.result) : ''); (res.lastChild as HTMLElement).innerHTML = r ? countHtml(r.result.count) : ''; }
