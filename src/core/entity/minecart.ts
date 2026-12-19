@@ -10,12 +10,16 @@ import { parse } from '../world/blocks.ts';
 import { containerSignal, type Container } from '../world/containers.ts';
 import { eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, onPos, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
+import { info } from '../world/game.ts';
+import { msin, mcos } from './xp.ts';
 
 export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, /** Entity.fallDistance */ fall?: number, /** печка: тики топлива и толчок */ fuel?: number, push?: number[], cont?: Container,
   /** TNT: фитиль (−1 — не горит); воронка: выключена активирующим рельсом */
   fuse?: number, off?: boolean,
   /** поворот (yRot, градусы) и «задом наперёд» (flipped) — для толчков */
-  yRot?: number, flip?: boolean };
+  yRot?: number, flip?: boolean,
+  /** седок-игрок (только обычная вагонетка — isRideable): нажатые вперёд/назад (fwd) и влево/вправо (side, влево +1) и его поворот (градусы) */
+  rider?: { fwd: number, side: number, yaw: number } };
 
 export type CartEnv = {
   get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
@@ -29,6 +33,8 @@ export type CartEnv = {
   inside?: (x: number, y: number, z: number) => void,
   /** взрыв TNT-вагонетки силы r (рельсы и блоки под ними не ломаются, пока она горит) */
   explode?: (e: Cart, x: number, y: number, z: number, r: number, primed: boolean) => void,
+  /** вагонетка с седоком пропала (сломали, взорвалась) — седок слезает (LivingEntity.dismountVehicle) */
+  unride?: (e: Cart) => void,
 };
 
 const RAILS = new Set(['rail', 'powered_rail', 'detector_rail', 'activator_rail']);
@@ -77,7 +83,7 @@ export class Minecarts {
     }
     this.spawn(x + .5 + d[0] * 1.125, y + d[1] + off, z + .5 + d[2] * 1.125, type); return true;
   }
-  remove(e: Ent) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Cart); this.gone.push(e.id); }
+  remove(e: Ent) { if ((e as Cart).rider) { this.env.unride?.(e as Cart); (e as Cart).rider = undefined; } e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Cart); this.gone.push(e.id); }
 
   /** AbstractMinecart.tick → OldMinecartBehavior.tick */
   tick(e: Cart) {
@@ -187,6 +193,31 @@ export class Minecarts {
     if (e.type !== 'furnace_minecart' || !/^(minecraft:)?(coal|charcoal)$/.test(item) || (e.fuel ?? 0) + 3600 > 32000) return false;
     e.fuel = (e.fuel ?? 0) + 3600; e.push = [e.x - px, 0, e.z - pz]; return true;
   }
+  /** игрок садится (Minecart.interact): только обычная, свободная, не присев */
+  mount(e: Cart, fwd = 0, side = 0, yaw = 0) { if (e.removed || e.type !== 'minecart' || e.rider) return false; e.rider = { fwd, side, yaw }; return true; }
+  /** куда слезает седок (AbstractMinecart.getDismountLocationForPassenger): клетки сбоку, сзади, спереди от направления движения — стоя, присев,
+   *  ползком, на уровне вагонетки, выше и ниже; пол — верх формы (лестницы, лианы, открытый люк — не пол); нет места — на крышу вагонетки */
+  dismountAt(e: Cart): number[] {
+    const get = this.env.get, STEP = [[0, 1], [-1, 0], [0, -1], [1, 0]]; // Direction 2D: юг, запад, север, восток
+    const dir = Math.floor((e.yRot ?? 0) / 90 + .5) & 3, cw = (i: number) => (i + 1) & 3, fwd = e.flip ? cw((dir + 2) & 3) : cw(dir); // OldMinecartBehavior.getMotionDirection
+    const right = cw(fwd), left = (right + 2) & 3, back = (fwd + 2) & 3, add = (a: number, b: number) => [STEP[a][0] + STEP[b][0], STEP[a][1] + STEP[b][1]];
+    const offs = [STEP[right], STEP[left], add(back, right), add(back, left), add(fwd, right), add(fwd, left), STEP[back], STEP[fwd]]; // DismountHelper.offsetsForDirection
+    const shape = (x: number, y: number, z: number) => { const s = get(x, y, z); if (!s) return null; const n = nm(s);
+      if (/^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/.test(n) || /_trapdoor$/.test(n) && /open=true/.test(s)) return null; // nonClimbableShape
+      const c = info(s)?.collision; return c && c.length ? c : null; };
+    const top = (c: number[][] | null) => c ? Math.max(...c.map(b => b[4] + .5)) : -Infinity;
+    const free = (a: number[]) => { for (let x = Math.floor(a[0]); x <= Math.floor(a[3]); x++) for (let y = Math.floor(a[1]) - 1; y <= Math.floor(a[4]); y++) for (let z = Math.floor(a[2]); z <= Math.floor(a[5]); z++) {
+      const s = get(x, y, z), c = s ? info(s)?.collision : null; if (!c) continue;
+      for (const b of c) if (x + .5 + b[0] < a[3] - 1e-7 && x + .5 + b[3] > a[0] + 1e-7 && y + .5 + b[1] < a[4] - 1e-7 && y + .5 + b[4] > a[1] + 1e-7 && z + .5 + b[2] < a[5] - 1e-7 && z + .5 + b[5] > a[2] + 1e-7) return false; }
+      return true; };
+    const bx = Math.floor(e.x), by = Math.floor(e.y), bz = Math.floor(e.z);
+    for (const [h, dys] of [[1.8, [0, 1, -1]], [1.5, [0, 1, -1]], [.6, [0, 1]]] as [number, number[]][]) for (const dy of dys) for (const [ox, oz] of offs) { // Player.getDismountPoses: стоя, присев, ползком
+      const x = bx + ox, y = by + dy, z = bz + oz, c = shape(x, y, z), below = top(shape(x, y - 1, z)), fl = c ? top(c) : below >= 1 ? below - 1 : -Infinity;
+      if (!isFinite(fl) || fl >= 1) continue;
+      if (free([x + .2, y + fl, z + .2, x + .8, y + fl + h, z + .8])) return [x + .5, y + fl, z + .5];
+    }
+    return [e.x, e.y + H, e.z]; // Entity.getDismountLocationForPassenger: на крышу
+  }
   /** игрок ударил (VehicleEntity.hurtServer, урон игрока): в творческом — исчезает сразу без добычи; иначе урон × 10 копится — больше 40 — ломается */
   playerHit(e: Cart, dmg: number, creative: boolean) { if (e.removed) return; if (creative) { this.remove(e); return; } this.hurt(e, dmg); }
   /** попал снаряд (урон 0 — снежок, яйцо, жемчуг): MinecartTNT.hurtServer — горящая стрела взрывает сразу, сила по скорости стрелы (её квадрат);
@@ -243,13 +274,19 @@ export class Minecarts {
     if (e.vx * xD + e.vz * zD < 0) { xD = -xD; zD = -zD; }
     const pow = Math.min(2, hlen(e.vx, e.vz));
     e.vx = pow * xD / len; e.vz = pow * zD / len;
+    if (e.rider) { // седок жмёт кнопки (ServerPlayer.getLastClientMoveIntent → getInputVector, скорость 1): почти стоит (< 0.1) — толчок 0.001 по взгляду, тормоз рельса не держит
+      let ix = e.rider.side, iz = e.rider.fwd; const l = ix * ix + iz * iz;
+      if (l >= 1e-7) { if (l > 1) { const q = Math.sqrt(l); ix /= q; iz /= q; }
+        const r = f32(e.rider.yaw) * f32(Math.PI / 180), sn = msin(r), cs = mcos(r), mx = ix * cs - iz * sn, mz = iz * cs + ix * sn;
+        if (e.vx * e.vx + e.vz * e.vz < .01) { e.vx += mx * .001; e.vz += mz * .001; halt = false; } }
+    }
     if (halt) { if (hlen(e.vx, e.vz) < .03) { e.vx = 0; e.vy = 0; e.vz = 0; } else { e.vx *= .5; e.vy = 0; e.vz *= .5; } }
     const x0 = px + .5 + a[0] * .5, z0 = pz + .5 + a[2] * .5, x1 = px + .5 + b[0] * .5, z1 = pz + .5 + b[2] * .5;
     const dx = x1 - x0, dz = z1 - z0;
     const p = dx === 0 ? e.z - pz : dz === 0 ? e.x - px : ((e.x - x0) * dx + (e.z - z0) * dz) * 2;
     e.x = x0 + dx * p; e.y = y; e.z = z0 + dz * p; // setPos
-    const m = this.maxSpeed(e);
-    this.move(e, [clamp(e.vx, -m, m), 0, clamp(e.vz, -m, m)]); // scale 1 — без седока
+    const m = this.maxSpeed(e), sc = e.rider ? .75 : 1; // с седоком сдвиг × 0.75
+    this.move(e, [clamp(sc * e.vx, -m, m), 0, clamp(sc * e.vz, -m, m)]);
     if (e.removed) return;
     if (a[1] !== 0 && Math.floor(e.x) - px === a[0] && Math.floor(e.z) - pz === a[2]) e.y += a[1];
     else if (b[1] !== 0 && Math.floor(e.x) - px === b[0] && Math.floor(e.z) - pz === b[2]) e.y += b[1];
@@ -265,7 +302,7 @@ export class Minecarts {
           if (e.wet) { e.vx *= .1; e.vy *= .1; e.vz *= .1; }
         } else { e.vx *= .98; e.vz *= .98; } // без толчка (нет топлива) сначала × 0.98
       }
-      e.vx *= .96; e.vy = 0; e.vz *= .96; // applyNaturalSlowdown (multiply(f, 0, f))
+      const fr = e.rider ? .997 : .96; e.vx *= fr; e.vy = 0; e.vz *= fr; // applyNaturalSlowdown (multiply(f, 0, f)); с седоком — 0.997
       if (e.wet) { const w = f32(.95); e.vx *= w; e.vz *= w; }
     }
     const now = this.railPoint(e.x, e.y, e.z);

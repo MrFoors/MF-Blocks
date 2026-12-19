@@ -56,7 +56,7 @@ const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); 
 const send = (a: Action) => { syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[]) => void } = {};
+export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void } = {};
 export const sendPlayer = (box: number[] | null) => send({ t: 'player', box });
 /** огниво и ведро в «Прогулке» */
 export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
@@ -66,7 +66,13 @@ export const sendCartHit = (id: number, dmg: number, creative: boolean) => send(
 export const sendCartOpen = (id: number) => send({ t: 'cartOpen', id });
 /** вагонетка есть (окно её предметов открыто, пока она есть) */
 export const hasCart = (id: number) => cars.has(id);
-export const cartHooks = { gone: (_id: number) => { } };
+/** вагонетка пропала — окно закрыть, седоку слезть */
+export const cartGone = new Set<(id: number) => void>();
+/** вагонетка: где её модель сейчас (центр низа, координаты редактора: игра − 0.5) — камера седока */
+export const cartView = (id: number) => { const c = cars.get(id); return c ? { x: c.obj.position.x, y: c.obj.position.y - .375, z: c.obj.position.z } : null; };
+export const sendRide = (id: number, yaw: number) => send({ t: 'ride', id, yaw });
+export const sendRideInput = (fwd: number, side: number, yaw: number) => send({ t: 'rideInput', fwd, side, yaw });
+export const sendDismount = () => send({ t: 'dismount' });
 export const sendCartUse = (id: number, item: string, pos: number[]) => send({ t: 'cartUse', id, item, pos });
 /** игрок ставит вагонетку на рельс */
 export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what });
@@ -94,7 +100,7 @@ function onEvent(e: Event) {
     case 'data': for (const [k, v] of e.changes) { if (k.startsWith('e:')) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (k === 'v:*') world.setBiomeDef(v || 'plains'); else if (k.startsWith('v:')) world.setBiome(k.slice(2), v); else setBe(k.slice(2), v ? JSON.parse(v) : null); } if (world.bioDirty) dirty(); break;
     case 'falls': falls(e.add, e.gone); break;
     case 'items': setDrops(e.set, e.gone); break;
-    case 'teleport': coreHooks.teleport?.(e.pos); break;
+    case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
     case 'tnts': tnts(e.set, e.gone); break;
     case 'carts': carts(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
@@ -191,13 +197,13 @@ function carts(set: [number, number, number, number, number, string][], gone: nu
     } else { c.from.copy(c.obj.position); c.to = to; c.t = now; }
     if (Math.abs(c.to.x - c.from.x) + Math.abs(c.to.z - c.from.z) > 1e-4) c.obj.rotation.y = alongX ? 0 : Math.PI / 2;
   }
-  for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } setBe('cart:' + id, null); cartHooks.gone(id); }
+  for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } setBe('cart:' + id, null); for (const f of cartGone) f(id); }
   if (cars.size && !carT) { carT = 1; requestAnimationFrame(carStep); }
 }
 /** вагонетка под лучом (коробка 0.98 × 0.7, как в ядре — по видимому положению) ближе max: номер, вид, расстояние */
-export function cartAt(r: THREE.Ray, max: number) {
+export function cartAt(r: THREE.Ray, max: number, skip: number | null = null) {
   let best: { id: number, type: string, dist: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
-  for (const [id, c] of cars) { const o = c.obj.position, y = o.y - .375; b.min.set(o.x - .49, y, o.z - .49); b.max.set(o.x + .49, y + .7, o.z + .49);
+  for (const [id, c] of cars) { if (id === skip) continue; const o = c.obj.position, y = o.y - .375; b.min.set(o.x - .49, y, o.z - .49); b.max.set(o.x + .49, y + .7, o.z + .49);
     if (r.intersectBox(b, p)) { const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: c.type, dist: d }; } }
   return best;
 }

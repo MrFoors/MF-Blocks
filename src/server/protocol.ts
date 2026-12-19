@@ -42,6 +42,10 @@ export type Action =
   | { t: 'cartUse', id: number, item: string, pos: number[] }
   /** открыли окно вагонетки с сундуком / воронкой — прислать её предметы (данные «b:cart:<номер>»; правка — тем же ключом через историю) */
   | { t: 'cartOpen', id: number }
+  /** игрок садится в вагонетку (Minecart.interact), жмёт кнопки (вперёд/назад, влево +1/вправо −1, поворот в градусах), слезает (присел) — место слезания придёт «teleport» */
+  | { t: 'ride', id: number, yaw: number }
+  | { t: 'rideInput', fwd: number, side: number, yaw: number }
+  | { t: 'dismount' }
   /** игрок поставил вагонетку на рельс (MinecartItem.useOn): клетка рельса и вид вагонетки */
   | { t: 'cart', k: string, what: string }
   /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */
@@ -81,7 +85,7 @@ export type Event =
   | { t: 'falls', add: [number, number, number, number, string][], gone: number[] }
   /** предметы на земле: появились или сдвинулись [id, x, y, z, предмет, число] (координаты игры: центр по x, z; низ по y), пропали — id */
   /** жемчуг Края упал — игрок «Прогулки» переносится (ноги), скорость 0, падение сброшено, урон 5 (как падение) */
-  | { t: 'teleport', pos: number[] }
+  | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number }
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */
   | { t: 'tnts', set: [number, number, number, number, number][], gone: number[] }

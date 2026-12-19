@@ -90,6 +90,11 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         core.handle({ t: 'apply', changes: [['b:' + k, was ? JSON.stringify(was) : null, JSON.stringify(v)]] }); }
       else if (a[1] === 'prime') core.prime(`${a[2]},${a[3]},${a[4]}`); // поджечь TNT (как огнивом)
       else if (a[1] === 'place') core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, 'minecraft:' + ({ 'minecraft:string': 'tripwire' } as Record<string, string>)[a[5] as string]]] }); // игрок поставил предмет (клиент ставит блок предмета)
+      else if (a[1] === 'ride') { const c = [+a[2], +a[3], +a[4]]; for (const e of core.sim) if (e.kind === 'minecart') (e as any).rider = undefined; // как «Прогулка»: ближайшая вагонетка
+        const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 2 && Math.abs(e.y - c[1]) <= 2 && Math.abs(e.z - c[2]) <= 2).sort((p, q) => ((p.x - c[0]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.z - c[2]) ** 2))[0];
+        if (cart) core.handle({ t: 'ride', id: cart.id, yaw: +a[5] }); }
+      else if (a[1] === 'input') core.handle({ t: 'rideInput', fwd: +a[2], side: +a[3], yaw: +a[4] });
+      else if (a[1] === 'dismount') core.handle({ t: 'dismount' });
       else if (a[1] === 'interact' || a[1] === 'attack') { const c = [+a[6], +a[7], +a[8]]; // как «Прогулка»: ближайшая вагонетка у точки
         const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 1.5 && Math.abs(e.y - c[1]) <= 1.5 && Math.abs(e.z - c[2]) <= 1.5).sort((p, q) => ((p.x - c[0]) ** 2 + (p.y - c[1]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.y - c[1]) ** 2 + (q.z - c[2]) ** 2))[0];
         if (cart) core.handle(a[1] === 'interact' ? { t: 'cartUse', id: cart.id, item: String(a[5]), pos: [+a[2], +a[3], +a[4]] } : { t: 'cartHit', id: cart.id, dmg: +a[5], creative: false }); }

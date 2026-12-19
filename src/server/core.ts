@@ -123,12 +123,13 @@ export class Core {
     this.xp = new XpEntities({ hit: (x, y, z, face, pt, e) => this.projectileHit(x, y, z, face, pt, e),
       pickable: b => this.entitiesIn(b).filter(o => !o.removed && (o.kind === 'minecart' || o.kind === 'tnt' || o.kind === 'falling')), // isPickable: вагонетки, зажжённый TNT, падающие блоки
       hitEntity: (p, t, dmg) => t.kind === 'minecart' ? this.carts.shot(t as Cart, dmg, p.kind === 'arrow' && p.fire > 0, p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) : false, // TNT и падающий блок: hurtServer — false
-      dropArrow: (x, y, z) => { this.items.spawn(x, y, z, { id: 'minecraft:arrow', count: 1 }, undefined, 10); }, teleport: (x, y, z) => { if (this.player) this.send({ t: 'teleport', pos: [x, y, z] }); },
+      dropArrow: (x, y, z) => { this.items.spawn(x, y, z, { id: 'minecraft:arrow', count: 1 }, undefined, 10); }, teleport: (x, y, z) => { if (this.player) this.send({ t: 'teleport', pos: [x, y, z], dmg: 5 }); },
       inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s) return true; const plate = /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s); if (!plate && !/_button\[/.test(s)) return true;
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId });
     this.carts = new Minecarts({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       conductor: (x, y, z) => this.red.conductorAt(x, y, z), drop: (x, y, z, it) => { this.items.spawn(x, y, z, it, undefined, 10); }, suck: e => { if (this.hop.cartSuck(e.id, e.x, e.y, e.z)) this.wake(); }, inside: (x, y, z) => { if (this.rules.redstone) this.red.entityInside(x, y, z); },
-      explode: (e, x, y, z, r, primed) => { this.tnt.explode(x, y, z, r, e, primed); this.wake(); } });
+      explode: (e, x, y, z, r, primed) => { this.tnt.explode(x, y, z, r, e, primed); this.wake(); },
+      unride: e => { const p = this.player; if (p) this.send({ t: 'teleport', pos: [(p[0] + p[3]) / 2, Math.max(p[1], e.y), (p[2] + p[5]) / 2] }); } }); // вагонетки нет — слезает на месте (не ниже её)
     this.red.carts = b => { const cs = this.entitiesIn(b).filter(e => e.kind === 'minecart') as Cart[], c = cs.find(e => CART_SLOTS[e.type]); // getEntitiesOfClass(AbstractMinecart)
       return { count: cs.length, fill: c ? containerSignal([{ size: CART_SLOTS[c.type], items: c.cont?.Items ?? [] }]) : null }; };
     this.red.onPrime = (x, y, z) => { this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.wake(); }; // TntBlock.prime + removeBlock
@@ -170,7 +171,10 @@ export class Core {
     this.catchUp();
     switch (a.t) {
       case 'load': this.load(a); break;
-      case 'player': this.player = a.box; if (a.box) this.wake(); break;
+      case 'player': this.player = a.box; if (a.box) this.wake(); else for (const e of this.sim) if (e.kind === 'minecart') (e as Cart).rider = undefined; break;
+      case 'ride': { const c = this.cartOf('cart:' + a.id); if (c && this.carts.mount(c, 0, 0, a.yaw)) this.wake(); break; }
+      case 'rideInput': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider) c.rider = { fwd: a.fwd, side: a.side, yaw: a.yaw }; } break;
+      case 'dismount': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider && !c.removed) { c.rider = undefined; this.send({ t: 'teleport', pos: this.carts.dismountAt(c) }); this.wake(); } } break;
       case 'ignite': { const s = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!s) break;
         const n = B.parse(s).name.replace(/^minecraft:/, ''), p = B.parse(s).props;
         if (a.tnt && n === 'tnt') { this.prime(a.k); this.wake(); break; } // TntBlock.useItemOn: поджечь, блок убрать
