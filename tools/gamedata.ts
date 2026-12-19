@@ -157,9 +157,11 @@ export const POST_OVERRIDE = set(\`${words(t.postOverride)}\`);
 `;
 }
 
+/** items.json: Gson пишет бесконечность словом Infinity (прогресс ломания блока с твёрдостью 0) — в JSON это 1e999 */
+const readItems = (root: string) => JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8').replace(/(?<=[\s,[:])(-?)Infinity(?=[\s,\]}])/g, '$11e999'));
 /** gen/items.ts: размер стопки предметов, у кого не 64 (data/game/<версия>/items.json — MF-GameDump, ItemsDump) */
 export function renderItems(root: string) {
-  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, remainder: unknown, bottomTake: unknown, craft: unknown, brew?: unknown, bookshelfBooks?: unknown, songs?: unknown, compost?: unknown, blockPhys?: unknown, suppressesBounce?: unknown, notBlockingHoppers?: unknown, fireProof?: unknown, blastProof?: unknown, fluidBlocking?: unknown, blast?: unknown, mossReplaceable?: unknown };
+  const d = readItems(root) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, remainder: unknown, bottomTake: unknown, craft: unknown, brew?: unknown, bookshelfBooks?: unknown, songs?: unknown, compost?: unknown, blockPhys?: unknown, suppressesBounce?: unknown, notBlockingHoppers?: unknown, fireProof?: unknown, blastProof?: unknown, fluidBlocking?: unknown, blast?: unknown, mossReplaceable?: unknown };
   const keys = Object.keys(d.stack).sort();
   return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump) — не править руками.
 // Сколько предметов в стопке (max_stack_size по умолчанию), у кого не 64; всего предметов в игре: ${d.items}
@@ -189,6 +191,12 @@ export const BLAST_PROOF: string[] = ${JSON.stringify(d.blastProof ?? [])};
 export const FLUID_BLOCKING: string[] = ${JSON.stringify(d.fluidBlocking ?? [])};
 // стойкость к взрыву (Block.getExplosionResistance; нет в списке — 0), «#water», «#lava» — жидкости
 export const BLAST: Record<string, number> = ${JSON.stringify(d.blast ?? {})};
+// ломание (Э8): твёрдость (нет — 0, −1 — не ломается), кому для добычи нужен инструмент, инструменты (TOOL: def — скорость по умолчанию,
+// rules — [блоки «#тег» или список, скорость | null, годен для добычи | null] по порядку), блоки тегов из правил
+export const HARDNESS: Record<string, number> = ${JSON.stringify((d as any).hardness ?? {})};
+export const NEEDS_TOOL: string[] = ${JSON.stringify((d as any).needsTool ?? [])};
+export const TOOLS: Record<string, { def: number, rules: [string | string[], number | null, boolean | null][] }> = ${JSON.stringify((d as any).tools ?? {})};
+export const TOOL_TAGS: Record<string, string[]> = ${JSON.stringify((d as any).toolTags ?? {})};
 // костная мука на мох: что мох захватывает (тег moss_replaceable)
 export const MOSS_REPLACEABLE: string[] = ${JSON.stringify(d.mossReplaceable ?? [])};
 `;
@@ -196,7 +204,7 @@ export const MOSS_REPLACEABLE: string[] = ${JSON.stringify(d.mossReplaceable ?? 
 
 /** gen/loot.ts: таблицы добычи блоков (items.json → loot, MF-GameDump ItemsDump.loot); «1» — блок роняет сам себя, если пережил взрыв */
 export function renderLoot(root: string) {
-  const d = JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')) as { loot?: Record<string, any> };
+  const d = readItems(root) as { loot?: Record<string, any> };
   const clean = (v: any): any => typeof v === 'string' ? v.replace(/^minecraft:/, '') : Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'random_sequence').map(([k, x]) => [k, clean(x)])) : v;
   const canon = (v: any): string => Array.isArray(v) ? `[${v.map(canon)}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => k + ':' + canon(v[k]))}}` : JSON.stringify(v);
   const out: Record<string, any> = {};

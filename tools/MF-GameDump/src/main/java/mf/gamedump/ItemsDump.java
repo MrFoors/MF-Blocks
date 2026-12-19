@@ -103,6 +103,31 @@ public final class ItemsDump {
 		blast.addProperty("#water", net.minecraft.world.level.material.Fluids.WATER.defaultFluidState().getExplosionResistance());
 		blast.addProperty("#lava", net.minecraft.world.level.material.Fluids.LAVA.defaultFluidState().getExplosionResistance());
 		root.add("blast", blast);
+		// ломание (Э8): твёрдость блоков (getDestroySpeed; нет — 0, −1 — не ломается), каким нужен инструмент для добычи (requiresCorrectToolForDrops),
+		// инструменты (компонент TOOL: скорость по умолчанию, правила по порядку: блоки «#тег» или список, скорость, годен для добычи), блоки тегов из правил,
+		// и проверка: прогресс ломания за тик (BlockState.getDestroyProgress) болванчиком на земле с предметом в руке — для теста формулы
+		JsonObject hard = new JsonObject(); JsonArray needsTool = new JsonArray();
+		for (Block b : BuiltInRegistries.BLOCK) { String id = BuiltInRegistries.BLOCK.getKey(b).getPath(); float h = b.defaultBlockState().getDestroySpeed(level, BlockPos.ZERO);
+			if (h != 0.0F) hard.addProperty(id, h); if (b.defaultBlockState().requiresCorrectToolForDrops()) needsTool.add(id); }
+		JsonObject tools = new JsonObject(), toolTags = new JsonObject();
+		for (Item item : BuiltInRegistries.ITEM) { var tool = new ItemStack(item).get(DataComponents.TOOL); if (tool == null) continue;
+			JsonObject o = new JsonObject(); o.addProperty("def", tool.defaultMiningSpeed()); JsonArray rules = new JsonArray();
+			for (var r : tool.rules()) { JsonArray ra = new JsonArray(); var key = r.blocks().unwrapKey();
+				if (key.isPresent()) { String tn = key.get().location().getPath(); ra.add("#" + tn);
+					if (!toolTags.has(tn)) { JsonArray l = new JsonArray(); for (var hb : r.blocks()) l.add(BuiltInRegistries.BLOCK.getKey(hb.value()).getPath()); toolTags.add(tn, l); } }
+				else { JsonArray l = new JsonArray(); for (var hb : r.blocks()) l.add(BuiltInRegistries.BLOCK.getKey(hb.value()).getPath()); ra.add(l); }
+				if (r.speed().isPresent()) ra.add(r.speed().get()); else ra.add((Number) null);
+				if (r.correctForDrops().isPresent()) ra.add(r.correctForDrops().get()); else ra.add((Boolean) null);
+				rules.add(ra); }
+			o.add("rules", rules); tools.add(BuiltInRegistries.ITEM.getKey(item).getPath(), o); }
+		JsonArray mineCheck = new JsonArray(); var fp = net.fabricmc.fabric.api.entity.FakePlayer.get(level); fp.setOnGround(true);
+		String[] mItems = { "air", "wooden_pickaxe", "stone_pickaxe", "copper_pickaxe", "iron_pickaxe", "golden_pickaxe", "diamond_pickaxe", "netherite_pickaxe", "wooden_axe", "diamond_axe", "iron_shovel", "netherite_hoe", "shears", "iron_sword", "stick" };
+		String[] mBlocks = { "stone", "cobblestone", "dirt", "grass_block", "sand", "gravel", "oak_log", "oak_planks", "oak_leaves", "glass", "obsidian", "iron_ore", "diamond_ore", "deepslate", "bedrock", "cobweb", "white_wool", "melon", "bamboo", "hay_block", "snow", "ice", "netherrack", "end_stone", "torch", "redstone_wire", "vine", "sculk", "chest", "anvil", "ancient_debris", "pumpkin" };
+		for (String it : mItems) { fp.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, it.equals("air") ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse("minecraft:" + it))));
+			for (String bl : mBlocks) { var st = BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.parse("minecraft:" + bl)).defaultBlockState();
+				JsonArray a = new JsonArray(); a.add(it); a.add(bl); a.add(st.getDestroyProgress(fp, level, BlockPos.ZERO)); mineCheck.add(a); } }
+		fp.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+		root.add("hardness", hard); root.add("needsTool", needsTool); root.add("tools", tools); root.add("toolTags", toolTags); root.add("mineCheck", mineCheck);
 		// костная мука на мох (VegetationPatchFeature): какие блоки мох захватывает (тег moss_replaceable)
 		JsonArray mossRep = new JsonArray();
 		for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.MOSS_REPLACEABLE)) mossRep.add(BuiltInRegistries.BLOCK.getKey(b).getPath());
