@@ -14,7 +14,7 @@ import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, hooks, potUse, thruFluid, ray } from './input.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
-import { cont, closeContainer, handUse } from './ui/container.ts';
+import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
 import { ui } from '../editor/tools.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -255,7 +255,7 @@ const crouched = () => !!(wIn as any).sneak;
 let bowT = 0;
 const bowStart = () => { bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow()) shoot('bow', t); };
 export function wUse() {
-  const c = cartAim(); if (c) { const w = walker; if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
+  const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; } if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();
   const sneak = crouched(), s = h?.key ? world.get(h.key) : null;
   if (h && s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь

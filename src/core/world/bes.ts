@@ -7,11 +7,15 @@ import type { Container } from './containers.ts';
 export type BlockData = PotItem | Container; // горшок — { item, count }; контейнер — { Items: [{ Slot, id, count }] }
 export const isPot = (d: BlockData | null | undefined): d is PotItem => !!d && typeof (d as PotItem).item === 'string';
 export const bes = new Map<string, BlockData>();
+/** предметы вагонеток с сундуком и воронкой: 'cart:<номер>' → { Items } (ядро присылает, когда окно открыто или вагонетка что-то взяла; в проект не сохраняются — живут в ядре) */
+export const cartBes = new Map<string, BlockData>();
+/** данные клетки или вагонетки ('cart:<номер>') */
+export const getBe = (k: string) => k.startsWith('cart:') ? cartBes.get(k) : bes.get(k);
 export const beHooks = { change: () => {} }; // save.ts: сохранить
 /** кто ещё следит за данными клеток (окно контейнера) */
 export const beListeners = new Set<(k: string) => void>();
 export const cellListeners = new Set<() => void>(); // клетки мира поменялись (окно контейнера закрывается, если сундук сломали)
-export function setBe(k: string, v: BlockData | null) { if (v) bes.set(k, v); else bes.delete(k); beHooks.change(); for (const f of beListeners) f(k); }
+export function setBe(k: string, v: BlockData | null) { if (k.startsWith('cart:')) { if (v) cartBes.set(k, v); else cartBes.delete(k); for (const f of beListeners) f(k); return; } if (v) bes.set(k, v); else bes.delete(k); beHooks.change(); for (const f of beListeners) f(k); }
 export function loadBes(o: Record<string, BlockData> | null | undefined) { bes.clear(); for (const [k, v] of Object.entries(o || {})) if (v && (isPot(v) ? v.count > 0 : Object.keys(v).some(f => { const x = (v as Record<string, unknown>)[f]; return !(Array.isArray(x) && !x.length); }))) bes.set(k, v); }
 export const dumpBes = () => Object.fromEntries(bes);
 /** клетке с таким блоком данные нужны (иначе — стираются) */
