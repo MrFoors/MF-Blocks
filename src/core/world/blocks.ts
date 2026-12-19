@@ -44,6 +44,16 @@ export function str(name, props) {
 }
 
 export const defaultState = n => str(n, BLOCKS[n]?.def || {});
+/** стопка из одинаковых (canBeReplaced + getStateForPlacement): нажал тем же предметом — на один больше: свечи (CandleBlock), морские огурцы (SeaPickleBlock),
+ *  черепашьи яйца (TurtleEggBlock), лепестки и полевые цветы (FlowerBedBlock), опавшие листья (LeafLitterBlock) — до 4; снег слоями (SnowLayerBlock) — до 8,
+ *  а нажатием по самому снегу — только сверху. clicked — нажали по этой клетке (иначе она — та, куда ставишь); face — грань нажатия. null — не стопка */
+const STACK: [RegExp, string, number][] = [[/^([a-z_]+_)?candle$/, 'candles', 4], [/^sea_pickle$/, 'pickles', 4], [/^turtle_egg$/, 'eggs', 4], [/^(pink_petals|wildflowers)$/, 'flower_amount', 4], [/^leaf_litter$/, 'segment_amount', 4], [/^snow$/, 'layers', 8]];
+export function stackOnto(cur: string | null | undefined, block: string | null, clicked: boolean, face: string) {
+  if (!cur || !block) return null; const { name, props } = parse(cur); if (name !== block.replace(/^minecraft:/, '')) return null;
+  const r = STACK.find(([re]) => re.test(name)), n = r ? +props[r[1]] : NaN; if (!r || !(n < r[2])) return null;
+  if (name === 'snow' && clicked && face !== 'up') return null;
+  return str(name, { ...props, [r[1]]: String(n + 1) });
+}
 
 const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };
 // сундук рядом с одиночным сундуком так же повёрнутым — соединяются; без пары — снова одиночный

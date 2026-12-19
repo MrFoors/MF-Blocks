@@ -13,6 +13,7 @@ import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
 import { M4, pending, queued } from '../render/chunks.ts';
 import { info } from '../core/world/game.ts';
+import { stackOnto } from '../core/world/blocks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
 import { stampBlocks } from './ui/settings.ts';
 import { menu, setTool, toast, ui, used } from '../editor/tools.ts';
@@ -139,6 +140,10 @@ export function act(e, tl) {
   if (tl === 'place') {
     if (h.key && mc.parse(world.get(h.key)).name === 'flower_pot') { const f = flowerPotUse(world.get(h.key), st.cur); if (f) return edit([[h.key, f]]); } // растение в пустой горшок — посадить
     if (h.key && mc.parse(world.get(h.key)).name === 'redstone_wire') { const ns = mc.use(world.get(h.key)); if (ns) return edit([[h.key, ns]], true); } // как в игре: нажал на провод с чем угодно в руке — точка ↔ крест
+    { // свеча на свечу, огурец на огурец, снег на снег… — в ту же клетку на один больше (сначала — нажатая клетка, потом — куда ставишь)
+      const sc = h.key ? stackOnto(world.get(h.key), cb, true, mc.dirOf(h.normal)) : null; if (sc) { edit([[h.key, sc]]); used(st.cur); return; }
+      const b0 = target(h), k0 = K(b0.x, b0.y, b0.z), sn = stackOnto(world.get(k0), cb, false, ''); if (sn) { edit([[k0, sn]]); used(st.cur); return; }
+    }
     if (h.key) { // плита на плиту — двойная
       const { name, props } = mc.parse(world.get(h.key)), up = h.normal[1];
       if (name === cb && mc.BLOCKS[name]?.props.type?.includes('double') && ((props.type === 'bottom' && up > 0) || (props.type === 'top' && up < 0)))

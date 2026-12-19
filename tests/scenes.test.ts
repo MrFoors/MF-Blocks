@@ -4,6 +4,7 @@
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
 import { test } from 'node:test';
+import { stackOnto } from '../src/core/world/blocks.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { box } from '../src/core/entity/base.ts';
@@ -89,7 +90,10 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (JSON.stringify(v) === JSON.stringify(was)) continue; // «ничего не изменилось» — игра не трогает блок-сущность (и компараторы не узнают)
         core.handle({ t: 'apply', changes: [['b:' + k, was ? JSON.stringify(was) : null, JSON.stringify(v)]] }); }
       else if (a[1] === 'prime') core.prime(`${a[2]},${a[3]},${a[4]}`); // поджечь TNT (как огнивом)
-      else if (a[1] === 'place') core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, 'minecraft:' + ({ 'minecraft:string': 'tripwire' } as Record<string, string>)[a[5] as string]]] }); // игрок поставил предмет (клиент ставит блок предмета)
+      else if (a[1] === 'place') { // игрок поставил предмет (клиент ставит блок предмета): тот же блок в клетке — стопкой (свечи, огурцы, снег…), занято — ничего
+        const k = `${a[2]},${a[3]},${a[4]}`, item = String(a[5]).replace(/^minecraft:/, ''), b = ({ string: 'tripwire' } as Record<string, string>)[item] ?? item, cur = core.world.get(k);
+        const st = stackOnto(cur, b, false, '') ?? (cur ? null : norm('minecraft:' + b + (b === 'sea_pickle' ? '[waterlogged=false]' : '')));
+        if (st) core.handle({ t: 'edit', cells: [[k, st]] }); }
       else if (a[1] === 'ride') { const c = [+a[2], +a[3], +a[4]]; for (const e of core.sim) if (e.kind === 'minecart') (e as any).rider = undefined; // как «Прогулка»: ближайшая вагонетка
         const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 2 && Math.abs(e.y - c[1]) <= 2 && Math.abs(e.z - c[2]) <= 2).sort((p, q) => ((p.x - c[0]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.z - c[2]) ** 2))[0];
         if (cart) core.handle({ t: 'ride', id: cart.id, yaw: +a[5] }); }
