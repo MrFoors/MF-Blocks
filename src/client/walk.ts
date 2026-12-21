@@ -335,7 +335,7 @@ $('viewB').onclick = () => setView((view + 1) % 3);
 // (атрибут camera_distance), но не дальше блоков: Camera.getMaxZoom — 8 лучей из точек ±0.1 вокруг глаз, ближайшее попадание.
 // Прицел остаётся из глаз (aimHook), перекрестие в игре в этом виде не рисуется. Модель игрока — render/player.ts
 let view = 0;
-export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'slim', own: gfx.skin === 'own' ? store.get('mfb-skin-own') || undefined : undefined });
+export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'slim', own: gfx.skin === 'own' || gfx.skin === 'nick' ? store.get('mfb-skin-own') || undefined : undefined }); // nick — скачанный по нику, хранится так же
 function setView(n: number) {
   view = n; $('cross').hidden = !!n; $('viewB').classList.toggle('on', !!n);
   aimHook.f = n ? () => { const w = walker; if (!w) return false; const v = w.view(walkAcc / TICK), R = Math.PI / 180;
@@ -393,7 +393,7 @@ wui.addEventListener('contextmenu', e => e.preventDefault());
 wui.addEventListener('wheel', e => { if (walker) slot(st.slot + Math.sign(e.deltaY)); }, { passive: true });
 wui.addEventListener('pointerdown', e => {
   const tg = e.target as HTMLElement;
-  if (tg.closest('#walkX') || tg.closest('#deathOv')) return;
+  if (tg.closest('#walkX') || tg.closest('#viewB') || tg.closest('#deathOv')) return; // кнопки выхода и вида — не тап по миру
   e.preventDefault();
   if (tg.closest('#sneakB')) { // красться — переключателем; в полёте — держишь — вниз
     if (walker?.flying) { sneakHeld = true; $('sneakB').classList.add('on'); $('sneakB').dataset.id = String(e.pointerId); return; }
