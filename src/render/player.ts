@@ -7,7 +7,7 @@ import { scene, hand } from './scene.ts';
 import { dropObj } from './ents.ts';
 
 export const SKINS = ['steve', 'alex', 'ari', 'efe', 'kai', 'makena', 'noor', 'sunny', 'zuri']; // DefaultPlayerSkin: 9 скинов × широкие/узкие руки
-export type Skin = { name: string, slim: boolean, own?: string }; // own — свой скин (картинка data:)
+export type Skin = { name: string, slim: boolean, own?: string, d3?: boolean }; // d3 — объёмный второй слой // own — свой скин (картинка data:)
 
 const root = new THREE.Group(), tilt = new THREE.Group(), inner = new THREE.Group(); root.add(tilt); tilt.add(inner); root.visible = false; scene.add(root);
 tilt.matrixAutoUpdate = false; // плавание и ползание: наклон тела (AvatarRenderer.setupRotations)
@@ -17,24 +17,62 @@ export const parts: Record<string, THREE.Group> = {}; // head, body, right_arm, 
 const mat = new THREE.MeshLambertMaterial({ alphaTest: .1, side: THREE.DoubleSide });
 let key = '';
 
-function part(p: any, reg = true): THREE.Group {
+function part(p: any, reg = true, pb: number[] | null = null): THREE.Group {
   const g = new THREE.Group(); g.position.set(p.x || 0, p.y || 0, p.z || 0); g.rotation.set(p.xRot || 0, p.yRot || 0, p.zRot || 0, 'ZYX');
   if (p.name && reg) parts[p.name] = g; g.userData.base = [g.position.x, g.position.y, g.position.z, g.rotation.x, g.rotation.y, g.rotation.z]; // поза из модели — сброс перед анимацией (resetPose)
   if (p.polys?.length) {
     const pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [];
-    for (const q of p.polys) { const b = pos.length / 3; for (let i = 0; i < 4; i++) { pos.push(q[i * 5], q[i * 5 + 1], q[i * 5 + 2]); uv.push(q[i * 5 + 3], 1 - q[i * 5 + 4]); nrm.push(q[20], q[21], q[22]); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    if (alphaAt && OUTER.test(p.name) && pb) voxels(p.polys, pb, pos, uv, nrm, idx);
+    else for (const q of p.polys) { const b = pos.length / 3; for (let i = 0; i < 4; i++) { pos.push(q[i * 5], q[i * 5 + 1], q[i * 5 + 2]); uv.push(q[i * 5 + 3], 1 - q[i * 5 + 4]); nrm.push(q[20], q[21], q[22]); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); geo.setIndex(idx); g.add(new THREE.Mesh(geo, mat));
   }
-  for (const c of p.children || []) g.add(part(c, reg));
+  for (const c of p.children || []) g.add(part(c, reg, p.polys?.length ? bounds(p.polys) : null));
   return g;
+}
+// ─── ОБЪЁМНЫЙ ВТОРОЙ СЛОЙ (по идее мода 3D Skin Layers, без его кода) ─────
+// В игре второй слой — коробка чуть больше тела (+0.25…0.5 пикселя), и рисунок на ней висит плоско над телом. Здесь каждый
+// непрозрачный пиксель второго слоя — кубик от поверхности тела наружу на 1 пиксель; бока — только там, где рядом пусто
+const OUTER = /^(hat|jacket|(left|right)_(sleeve|pants))$/;
+let alphaAt: ((x: number, y: number) => number) | null = null;
+const bounds = (polys: number[][]) => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (const q of polys) for (let i = 0; i < 4; i++) for (let a = 0; a < 3; a++) { b[a] = Math.min(b[a], q[i * 5 + a]); b[a + 3] = Math.max(b[a + 3], q[i * 5 + a]); } return b; };
+function voxels(polys: number[][], pb: number[], pos: number[], uv: number[], nrm: number[], idx: number[]) {
+  const cb = bounds(polys), dil = [0, 1, 2].map(a => (cb[a + 3] - cb[a] - (pb[a + 3] - pb[a])) / 2);
+  const quad = (c: number[][], n: number[], uvs: number[][]) => { const b = pos.length / 3; for (let k = 0; k < 4; k++) { pos.push(...c[k]); uv.push(uvs[k][0], 1 - uvs[k][1]); nrm.push(...n); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  for (const q of polys) {
+    const n = [q[20], q[21], q[22]], ax = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs))), V = [0, 1, 2, 3].map(i => ({ p: [q[i * 5], q[i * 5 + 1], q[i * 5 + 2]], u: q[i * 5 + 3], v: q[i * 5 + 4] }));
+    const u0 = Math.min(...V.map(x => x.u)), u1 = Math.max(...V.map(x => x.u)), v0 = Math.min(...V.map(x => x.v)), v1 = Math.max(...V.map(x => x.v)), near = (a: number, b: number) => Math.abs(a - b) < 1e-4;
+    const A = V.find(x => near(x.u, u0) && near(x.v, v0)), B = V.find(x => near(x.u, u1) && near(x.v, v0)), C = V.find(x => near(x.u, u0) && near(x.v, v1)); if (!A || !B || !C) continue;
+    const tx = Math.round(u0 * 64), ty = Math.round(v0 * 64), W = Math.round(u1 * 64) - tx, H = Math.round(v1 * 64) - ty; if (W <= 0 || H <= 0) continue;
+    const P = (s: number, t: number, k: number) => [0, 1, 2].map(a => A.p[a] + s * (B.p[a] - A.p[a]) + t * (C.p[a] - A.p[a]) + n[a] * k);
+    const inn = -dil[ax], out = 1 - dil[ax], on = (i: number, j: number) => i >= 0 && j >= 0 && i < W && j < H && alphaAt!(tx + i, ty + j) > 0;
+    const dirU = [0, 1, 2].map(a => B.p[a] - A.p[a]), dirV = [0, 1, 2].map(a => C.p[a] - A.p[a]), unit = (d: number[], k: number) => { const l = Math.hypot(...d); return d.map(x => x / l * k); };
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      if (!on(i, j)) continue;
+      const s0 = i / W, s1 = (i + 1) / W, t0 = j / H, t1 = (j + 1) / H, U0 = (tx + i) / 64, U1 = (tx + i + 1) / 64, W0 = (ty + j) / 64, W1 = (ty + j + 1) / 64, mid = [[(U0 + U1) / 2, (W0 + W1) / 2]];
+      const c4 = mid.concat(mid, mid, mid);
+      quad([P(s0, t0, out), P(s1, t0, out), P(s1, t1, out), P(s0, t1, out)], n, [[U0, W0], [U1, W0], [U1, W1], [U0, W1]]); // наружу
+      if (!on(i - 1, j)) quad([P(s0, t0, inn), P(s0, t1, inn), P(s0, t1, out), P(s0, t0, out)], unit(dirU, -1), c4); // бока — цветом пикселя
+      if (!on(i + 1, j)) quad([P(s1, t0, inn), P(s1, t1, inn), P(s1, t1, out), P(s1, t0, out)], unit(dirU, 1), c4);
+      if (!on(i, j - 1)) quad([P(s0, t0, inn), P(s1, t0, inn), P(s1, t0, out), P(s0, t0, out)], unit(dirV, -1), c4);
+      if (!on(i, j + 1)) quad([P(s0, t1, inn), P(s1, t1, inn), P(s1, t1, out), P(s0, t1, out)], unit(dirV, 1), c4);
+    }
+  }
+}
+/** прозрачность пикселя скина (x, y — от левого верхнего угла картинки 64×64) */
+function alphaOf(t: any): (x: number, y: number) => number {
+  const im = t.image; if (im?.data && im.width) { const w = im.width, h = im.height; return (x, y) => im.data[((h - 1 - y) * w + x) * 4 + 3]; } // DataTexture: строки снизу вверх
+  const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const g = cv.getContext('2d')!; g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, cv.width, cv.height).data;
+  return (x, y) => d[(y * cv.width + x) * 4 + 3];
 }
 const ownTex = (url: string) => new Promise<THREE.Texture>((ok, no) => { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; ok(t); }; im.onerror = no; im.src = url; });
 /** скин и руки (широкие — PlayerModelType.WIDE, узкие — SLIM): модель меняется, если сменились руки */
 export async function setSkin(s: Skin) {
-  const k = s.slim + (s.own ?? s.name); if (k === key) return; key = k;
+  const k = s.slim + (s.own ?? s.name) + (s.d3 !== false); if (k === key) return; key = k;
   const [d, t] = await Promise.all([fetch('models/' + (s.slim ? 'player_slim' : 'player') + '.json').then(r => r.json()), s.own ? ownTex(s.own) : mc.texture(`entity/player/${s.slim ? 'slim' : 'wide'}/${s.name}`) as Promise<THREE.Texture>]);
   if (k !== key) return;
+  alphaAt = s.d3 !== false ? alphaOf(t) : null;
   for (const n in parts) delete parts[n];
   inner.clear(); inner.add(part(d)); slimArm = s.slim; parts.right_arm?.add(held3p); armPx.clear(); armPx.add(part(d.children.find((c: any) => c.name === 'right_arm'), false)); t.needsUpdate = true; mat.map = t; mat.needsUpdate = true;
 }
