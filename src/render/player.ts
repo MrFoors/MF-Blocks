@@ -36,7 +36,7 @@ export async function setSkin(s: Skin) {
   const [d, t] = await Promise.all([fetch('models/' + (s.slim ? 'player_slim' : 'player') + '.json').then(r => r.json()), s.own ? ownTex(s.own) : mc.texture(`entity/player/${s.slim ? 'slim' : 'wide'}/${s.name}`) as Promise<THREE.Texture>]);
   if (k !== key) return;
   for (const n in parts) delete parts[n];
-  inner.clear(); inner.add(part(d)); armPx.clear(); armPx.add(part(d.children.find((c: any) => c.name === 'right_arm'), false)); t.needsUpdate = true; mat.map = t; mat.needsUpdate = true;
+  inner.clear(); inner.add(part(d)); slimArm = s.slim; parts.right_arm?.add(held3p); armPx.clear(); armPx.add(part(d.children.find((c: any) => c.name === 'right_arm'), false)); t.needsUpdate = true; mat.map = t; mat.needsUpdate = true;
 }
 // ─── АНИМАЦИИ (HumanoidModel.setupAnim) ─────────────────────────────────
 // Состояние за тик, как у LivingEntity: поворот тела догоняет голову (tickHeadTurn: ×0.3, не дальше 50°, при ходьбе — по направлению шага),
@@ -66,9 +66,20 @@ export function playerTick(p: { x: number, z: number, yaw: number, pitch: number
 export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = 6; S.swT = 0; }
 export const resetAnim = () => { S.px = NaN; S.sw = 0; S.swA = S.swAO = S.wSpd = S.wSpdO = S.wPos = S.swim = S.swimO = 0; };
 const D = Math.PI / 180;
+// ─── ПРЕДМЕТ В РУКЕ СО СТОРОНЫ (ItemInHandLayer) ─────────────────────────
+// к правой руке модели (translateToHand; у узкой руки — на 0.5 пикселя наружу), поворот X −90°, Y 180°, сдвиг (1, 2, −10) пикселей,
+// дальше — display.thirdperson_righthand модели предмета. Точки руки — в пикселях, предмет — в блоках (×16)
+const held3p = new THREE.Group(), held3pObj = new THREE.Group(); held3p.add(held3pObj); held3pObj.scale.setScalar(16);
+let slimArm = false, held3pName: string | null = null, held3pLoad = 0;
+function heldItem(name: string | null) {
+  held3p.position.set(slimArm ? .5 : 0, 0, 0); held3p.rotation.set(-90 * D, 180 * D, 0, 'XYZ'); held3pObj.position.set(1, 2, -10); // ponytail: сдвиг узкой руки — после её поворота (в игре — до), разница меньше пикселя
+  if (name === held3pName) return; held3pName = name; held3pObj.clear(); const n = ++held3pLoad;
+  if (name) dropObj(name, 'thirdperson_righthand').then(o => { if (n === held3pLoad) held3pObj.add(o); }).catch(() => {});
+}
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
-export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: boolean, bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
+export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return;
+  heldItem(p.item);
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
   const a = p.a, body = S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
