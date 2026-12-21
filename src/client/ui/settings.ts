@@ -14,6 +14,8 @@ import { conflicts } from '../../core/assets/packs.ts';
 import { dirtyAll } from '../../render/chunks.ts';
 import { sizeHud } from './hotbar.ts';
 import { inv, layoutInv } from './inventory.ts';
+import { setSkin } from '../../render/player.ts';
+import { mySkin } from '../walk.ts';
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
 // тема и графика: каждый подстраивает под своё устройство (слабый телефон — быстрее, ПК — качество)
@@ -39,11 +41,13 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sGrow', 'grow', [[3, 'grow1'], [30, 'grow10'], [300, 'grow100'], [0, 'off']]], // randomTickSpeed: как в игре, ×10, ×100
   ['sWeather', 'weather', [[false, 'wClear'], [true, 'wSnow']]], // осадки: снег в холодных биомах
   ['sMode', 'mode', [['creative', 'gmC'], ['survival', 'gmS']]],
+  ['sSkin', 'skin', [['steve', 'Steve'], ['alex', 'Alex'], ['ari', 'Ari'], ['efe', 'Efe'], ['kai', 'Kai'], ['makena', 'Makena'], ['noor', 'Noor'], ['sunny', 'Sunny'], ['zuri', 'Zuri'], ['own', 'skOwn']]], // скины игры (DefaultPlayerSkin) и свой файл
+  ['sArms', 'arms', [['wide', 'aWide'], ['slim', 'aSlim']]],
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак.
 // Окно настроек — список разделов (с тем, что сейчас выбрано), тап — страница раздела, ‹ — обратно к списку
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver', 'grav', 'drops', 'flow', 'fire', 'grow', 'weather', 'mode']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
-const HINT = { gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', grow: 'sGrowH', weather: 'sWeatherH', mode: 'sModeH' };
+const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver', 'grav', 'drops', 'flow', 'fire', 'grow', 'weather', 'mode', 'skin', 'arms']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
+const HINT = { gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', grow: 'sGrowH', weather: 'sWeatherH', mode: 'sModeH', skin: 'sSkinH' };
 const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ori' ? ori : key === 'ver' ? version : gfx[key];
 function rowHTML(key: string) {
   if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
@@ -147,9 +151,16 @@ $('set').onclick = async e => {
     else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(() => {}); ui(); }
     else if (key === 'ori') setOri(v);
     else if (key === 'ver') { if (v !== version) { store.set('mfb-ver', v); location.reload(); } return; }
+    else if (key === 'skin' && v === 'own') return $('skinFile').click(); // свой скин — после выбора файла
     else { gfx[key] = v; if (key === 'leaves') dirtyAll(); if (key === 'gui') { sizeHud(); if (!inv.hidden) layoutInv(); } } }
-  store.set('mfb-gfx', JSON.stringify(gfx)); applyGfx(); showSet();
+  store.set('mfb-gfx', JSON.stringify(gfx)); applyGfx(); showSet(); setSkin(mySkin()).catch(() => {});
 };
+// свой скин: картинка 64×64, как в игре (старые 64×32 игра переделывает — здесь пока нет)
+$('skinFile').onchange = () => { const f = ($('skinFile') as HTMLInputElement).files?.[0]; ($('skinFile') as HTMLInputElement).value = ''; if (!f) return;
+  const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => {
+    if (im.width !== 64 || im.height !== 64) return toast(t('skBad'));
+    store.set('mfb-skin-own', r.result as string); gfx.skin = 'own'; store.set('mfb-gfx', JSON.stringify(gfx)); showSet(); setSkin(mySkin()).catch(() => toast(t('skBad'))); };
+    im.onerror = () => toast(t('skBad')); im.src = r.result as string; }; r.readAsDataURL(f); };
 applyGfx();
 $('packFile').onchange = async e => { // новый пак — наверх списка; пак без блоков не добавляется (в редакторе от него толку нет)
   const f = (e.target as HTMLInputElement).files[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
