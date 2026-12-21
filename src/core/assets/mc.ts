@@ -384,10 +384,12 @@ const NO_COLLIDE = /(^|_)(torch|sapling|flower|tulip|orchid|allium|bluet|daisy|p
 async function build(applies, name, props: Record<string, string> = {}) {
   const by = new Map(); let full = false; const boxes: number[][] = [], quads: any[] = [], liquid = name === 'water' || name === 'lava'; // boxes — для столкновений: [x0,y0,z0,x1,y1,z1] в блоке (-.5….5)
   const solid = !NO_COLLIDE.test(name);
+  let particle = '', ptint = 0xffffff; // текстура частиц (#particle модели) — крошки при ломании (TerrainParticle)
   const v = new THREE.Vector3(), n = new THREE.Vector3();
   for (const a of applies) {
     let m = a.fake || await model(a.model).catch(() => null);
     if (!m) continue;
+    if (!particle) particle = resolve(m.textures, '#particle') || '';
     if (!m.elements?.length) { // сундуки, флаги и т.п. рисуются сущностью — заменяем коробкой с их текстурой
       const p = resolve(m.textures, '#particle'); if (!p || /missingno$/.test(p)) continue; // «пусто» — ничего не рисуем
       m = fake(p, [1, 0, 1], [15, 14, 15]);
@@ -409,7 +411,8 @@ async function build(applies, name, props: Record<string, string> = {}) {
         const f = e.faces[dir], tp = resolve(m.textures, f.texture);
         if (!tp) continue;
         n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
-        const tc = f.tintindex != null ? tint(name, props) : 0xffffff, two = liquid || (!!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99) && !e.faces[OPP[dir]]; // two: вода — видна и снизу; у плоскости с гранями с обеих сторон каждая рисуется одной стороной — иначе вдвое больше работы (веточки листвы)
+        const tc = f.tintindex != null ? tint(name, props) : 0xffffff; if (f.tintindex != null && tp === particle) ptint = tc; // листва — крошки той же окраски
+        const two = liquid || (!!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99) && !e.faces[OPP[dir]]; // two: вода — видна и снизу; у плоскости с гранями с обеих сторон каждая рисуется одной стороной — иначе вдвое больше работы (веточки листвы)
         const fd = dirOf([n.x, n.y, n.z]), ctm = PACK && await ctmFor(rid(tp), name, props, fd, tc, two); // CTM: в куске — своя плитка по месту блока
         const ov = PACK ? await ovFor(rid(tp), name, props, fd) : null; // слои поверх грани (overlay)
         const it = ctm ? /^(horizontal|vertical)/.test(ctm.rule.method) ? 3 : ctm.rule.method === 'top' ? -1 : 0 : -1; // плитка «один, без соседей»
@@ -449,7 +452,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
     return { geo, mat };
   });
   const cube = full || liquid; // такие собираются в общую сетку куска с отсечением граней
-  return { parts, full, boxes, quads, cube, liquid, opaque: full && quads.every(q => !q.mat.transparent && !q.mat.alphaTest) };
+  return { particle, ptint, parts, full, boxes, quads, cube, liquid, opaque: full && quads.every(q => !q.mat.transparent && !q.mat.alphaTest) };
 }
 
 function test(when, props) {
