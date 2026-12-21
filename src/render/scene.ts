@@ -155,4 +155,8 @@ function frame() { if (!genEl.hidden) return; // под экраном загр�
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);
   t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
-  const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); }
+  const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0);
+  if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); renderer.autoClear = false; renderer.clearDepth(); renderer.render(hand.scene, hand.cam); renderer.autoClear = true; } }
+// рука от первого лица (render/player.ts): своя сцена поверх мира — как в игре, глубина очищена, своё поле зрения 70° (GameRenderer.renderItemInHand)
+export const hand = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(70, 1, .05, 10), on: false };
+hand.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI), new THREE.DirectionalLight(0xfff4e0, 0.55 * Math.PI));
