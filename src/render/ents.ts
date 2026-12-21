@@ -94,13 +94,14 @@ async function arrowObj() {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); g.scale(.9 / 16, .9 / 16, .9 / 16);
   const m = new THREE.Group(); m.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); return m;
 }
-export async function dropObj(name: string) {
-  const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, 'ground')]), m = new THREE.Group();
+/** модель предмета, повёрнутая по display его модели (ItemTransform: сдвиг, поворот XYZ, размер); ground — на земле (ещё +¼ высоты, ItemEntityRenderer) */
+export async function dropObj(name: string, ctx: 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' = 'ground') {
+  const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, ctx)]), m = new THREE.Group();
   if (s.flat) { const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
     m.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide }))); }
   else for (const L of s.layers!) { const o = meshes(L.tpl); if (!L.slot) { o.matrixAutoUpdate = false; o.matrix.copy(L.local); } else o.scale.setScalar(1.6); m.add(o); }
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
-  m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16 + .25 * sc[1], tr[2] / 16);
+  m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16 + (ctx === 'ground' ? .25 * sc[1] : 0), tr[2] / 16);
   return m;
 }
 /** ядро: предметы появились или сдвинулись (координаты игры: центр x, z; низ y) и пропали */

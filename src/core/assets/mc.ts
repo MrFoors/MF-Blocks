@@ -595,8 +595,8 @@ export function warm(n): Promise<unknown> {
 
 // как предмет стоит в рамке (display.fixed его модели): у блоков — уменьшен вдвое, у плоских — развёрнут на 180°
 export async function itemFixed(name: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> { return itemDisplay(name, 'fixed'); }
-/** как предмет показывают (display.<ctx> его модели): fixed — в рамке, ground — на земле */
-export async function itemDisplay(name: string, ctx: 'fixed' | 'ground'): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
+/** как предмет показывают (display.<ctx> его модели): fixed — в рамке, ground — на земле, firstperson_righthand — в руке от первого лица */
+export async function itemDisplay(name: string, ctx: 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand'): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
   name = baseOf(name);
   try { const it = await json(BASE + 'items/' + name + '.json'), d = pickModel(it.model, ctx), m = d?.type?.endsWith('model') && await model(d.model); if (m?.display?.[ctx]) return m.display[ctx]; } catch {}
   try { if (BLOCKS[name]) return (await model('block/block')).display[ctx] || { scale: [.5, .5, .5] }; } catch {}
