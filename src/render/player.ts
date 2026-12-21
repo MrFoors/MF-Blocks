@@ -8,7 +8,8 @@ import { scene } from './scene.ts';
 export const SKINS = ['steve', 'alex', 'ari', 'efe', 'kai', 'makena', 'noor', 'sunny', 'zuri']; // DefaultPlayerSkin: 9 скинов × широкие/узкие руки
 export type Skin = { name: string, slim: boolean, own?: string }; // own — свой скин (картинка data:)
 
-const root = new THREE.Group(), inner = new THREE.Group(); root.add(inner); root.visible = false; scene.add(root);
+const root = new THREE.Group(), tilt = new THREE.Group(), inner = new THREE.Group(); root.add(tilt); tilt.add(inner); root.visible = false; scene.add(root);
+tilt.matrixAutoUpdate = false; // плавание и ползание: наклон тела (AvatarRenderer.setupRotations)
 inner.matrixAutoUpdate = false;
 inner.matrix.makeScale(-.9375, -.9375, .9375).multiply(new THREE.Matrix4().makeTranslation(0, -1.501, 0)).multiply(new THREE.Matrix4().makeScale(1 / 16, 1 / 16, 1 / 16));
 export const parts: Record<string, THREE.Group> = {}; // head, body, right_arm, left_arm, right_leg, left_leg (и слои: hat, jacket…) — для анимаций
@@ -17,7 +18,7 @@ let key = '';
 
 function part(p: any): THREE.Group {
   const g = new THREE.Group(); g.position.set(p.x || 0, p.y || 0, p.z || 0); g.rotation.set(p.xRot || 0, p.yRot || 0, p.zRot || 0, 'ZYX');
-  if (p.name) parts[p.name] = g;
+  if (p.name) parts[p.name] = g; g.userData.base = [g.position.x, g.position.y, g.position.z, g.rotation.x, g.rotation.y, g.rotation.z]; // поза из модели — сброс перед анимацией (resetPose)
   if (p.polys?.length) {
     const pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [];
     for (const q of p.polys) { const b = pos.length / 3; for (let i = 0; i < 4; i++) { pos.push(q[i * 5], q[i * 5 + 1], q[i * 5 + 2]); uv.push(q[i * 5 + 3], 1 - q[i * 5 + 4]); nrm.push(q[20], q[21], q[22]); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
@@ -36,13 +37,72 @@ export async function setSkin(s: Skin) {
   for (const n in parts) delete parts[n];
   inner.clear(); inner.add(part(d)); t.needsUpdate = true; mat.map = t; mat.needsUpdate = true;
 }
-/** где игрок (ноги, координаты сцены), поворот тела и взгляд (градусы, как в игре); null — спрятать (вид от первого лица) */
-export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number } | null) {
-  root.visible = !!p; if (!p) return;
-  root.position.set(p.x, p.y, p.z); root.rotation.set(0, (180 - p.yaw) * Math.PI / 180, 0);
-  if (parts.head) parts.head.rotation.x = p.pitch * Math.PI / 180; // HumanoidModel.setupAnim: head.xRot = xRot
+// ─── АНИМАЦИИ (HumanoidModel.setupAnim) ─────────────────────────────────
+// Состояние за тик, как у LivingEntity: поворот тела догоняет голову (tickHeadTurn: ×0.3, не дальше 50°, при ходьбе — по направлению шага),
+// ходьба (WalkAnimationState: скорость → min(шаг × 4, 1), сглаживание 0.4), плавание (swimAmount ±0.09 за тик), взмах (SwingState, 6 тиков)
+const S = { age: 0, body: 0, bodyO: 0, wPos: 0, wSpd: 0, wSpdO: 0, swim: 0, swimO: 0, sw: 0, swT: 0, swA: 0, swAO: 0, px: NaN, pz: NaN }; // sw — длина текущего взмаха (0 — нет)
+const wrap = (d: number) => { d %= 360; return d >= 180 ? d - 360 : d < -180 ? d + 360 : d; };
+const wrapR = (r: number) => { r %= Math.PI * 2; return r >= Math.PI ? r - Math.PI * 2 : r < -Math.PI ? r + Math.PI * 2 : r; };
+const lerp = (a: number, x: number, y: number) => x + a * (y - x), rotLerpR = (a: number, x: number, y: number) => x + a * wrapR(y - x);
+/** каждый тик прогулки: x, z — где игрок, yaw — куда смотрит, swimming — плывёт или ползёт (isVisuallySwimming), passenger — едет */
+export function playerTick(p: { x: number, z: number, yaw: number, swimming: boolean, passenger: boolean }) {
+  if (isNaN(S.px)) { S.px = p.x; S.pz = p.z; S.body = S.bodyO = p.yaw; }
+  S.age++;
+  S.swAO = S.swA; if (S.sw) { S.swA = Math.min(S.swT / S.sw, 1); if (S.swT++ > S.sw) { S.sw = 0; S.swA = 0; } } else S.swA = 0; // baseTick → swingState.tick
+  const dx = p.x - S.px, dz = p.z - S.pz; S.px = p.x; S.pz = p.z;
+  S.wSpdO = S.wSpd; if (p.passenger) S.wSpd = S.wSpdO = S.wPos = 0; else { S.wSpd += (Math.min(Math.hypot(dx, dz) * 4, 1) - S.wSpd) * .4; S.wPos += S.wSpd; } // calculateEntityAnimation
+  S.swimO = S.swim; S.swim = p.swimming ? Math.min(1, S.swim + .09) : Math.max(0, S.swim - .09);
+  S.bodyO = S.body; let t = S.body;
+  if (dx * dx + dz * dz > .0025000002) { const dir = Math.atan2(dz, dx) * 180 / Math.PI - 90, diff = Math.abs(wrap(p.yaw) - dir); t = diff > 95 && diff < 265 ? dir - 180 : dir; } // идёт назад — тело по шагу, но лицом вперёд
+  if (S.swA > 0) t = p.yaw;
+  S.body += wrap(t - S.body) * .3; const hd = wrap(p.yaw - S.body); if (Math.abs(hd) > 50) S.body += hd - Math.sign(hd) * 50;
 }
-
+/** взмах рукой (LivingEntity.swing → SwingState.startIfAble): удар, ломание каждый тик, постановка; новый — не раньше середины старого */
+export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = 6; S.swT = 0; }
+export const resetAnim = () => { S.px = NaN; S.sw = 0; S.swA = S.swAO = S.wSpd = S.wSpdO = S.wPos = S.swim = S.swimO = 0; };
+const D = Math.PI / 180;
+/** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
+export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: boolean, bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean } | null) {
+  root.visible = !!p; if (!p || !parts.head) return;
+  const a = p.a, body = S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
+    sw = S.swA >= S.swAO ? lerp(a, S.swAO, S.swA) : lerp(a, S.swAO, S.swA + 1), age = S.age + a;
+  root.position.set(p.x, p.y - (p.crouch ? 2 / 16 : 0), p.z); root.rotation.set(0, (180 - body) * D, 0); // getRenderOffset: присел — на 2/16 ниже
+  tilt.matrix.identity(); if (swim > 0) { tilt.matrix.makeRotationX(lerp(swim, 0, p.inWater ? -90 - p.pitch : -90) * D); if (p.swimming) tilt.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -1, .3)); }
+  for (const k in parts) { const g = parts[k], b = g.userData.base; g.position.set(b[0], b[1], b[2]); g.rotation.set(b[3], b[4], b[5], 'ZYX'); }
+  const { head, body: bd, right_arm: ra, left_arm: la, right_leg: rl, left_leg: ll } = parts;
+  head.rotation.x = p.pitch * D; head.rotation.y = wrap(p.yaw - body) * D;
+  ra.rotation.x = Math.cos(pos * .6662 + Math.PI) * spd; la.rotation.x = Math.cos(pos * .6662) * spd; // × 2 × 0.5 / speedValue (1)
+  rl.rotation.x = Math.cos(pos * .6662) * 1.4 * spd; ll.rotation.x = Math.cos(pos * .6662 + Math.PI) * 1.4 * spd;
+  rl.rotation.y = .005; ll.rotation.y = -.005; rl.rotation.z = .005; ll.rotation.z = -.005;
+  if (p.passenger) { ra.rotation.x -= Math.PI / 5; la.rotation.x -= Math.PI / 5; rl.rotation.set(-1.4137167, Math.PI / 10, .07853982, 'ZYX'); ll.rotation.set(-1.4137167, -Math.PI / 10, -.07853982, 'ZYX'); }
+  // руки (правая — главная): лук натянут — обе вперёд по взгляду; в руке предмет — правая чуть вперёд (ArmPose.ITEM)
+  la.rotation.y = 0;
+  if (p.bow) { ra.rotation.y = -.1 + head.rotation.y; la.rotation.y = .1 + head.rotation.y + .4; ra.rotation.x = -Math.PI / 2 + head.rotation.x; la.rotation.x = -Math.PI / 2 + head.rotation.x; }
+  else { if (p.item) ra.rotation.x = ra.rotation.x * .5 - Math.PI / 10; ra.rotation.y = 0; }
+  if (sw > 0) { // setupAttackAnimation, WHACK
+    bd.rotation.y = Math.sin(Math.sqrt(sw) * Math.PI * 2) * .2; const by = bd.rotation.y;
+    ra.position.z = Math.sin(by) * 5; ra.position.x = -Math.cos(by) * 5; la.position.z = -Math.sin(by) * 5; la.position.x = Math.cos(by) * 5;
+    ra.rotation.y += by; la.rotation.y += by; la.rotation.x += by;
+    const aa = Math.sin((1 - (1 - sw) ** 4) * Math.PI), bb = Math.sin(sw * Math.PI) * -(head.rotation.x - .7) * .75;
+    ra.rotation.x -= aa * 1.2 + bb; ra.rotation.y += by * 2; ra.rotation.z += Math.sin(sw * Math.PI) * -.4;
+  }
+  if (p.crouch) { bd.rotation.x = .5; ra.rotation.x += .4; la.rotation.x += .4; rl.position.z += 4; ll.position.z += 4; head.position.y += 4.2; bd.position.y += 3.2; la.position.y += 3.2; ra.position.y += 3.2; }
+  for (const [arm, k] of [[ra, 1], [la, -1]] as const) { arm.rotation.z += k * (Math.cos(age * .09) * .05 + .05); arm.rotation.x += k * Math.sin(age * .067) * .05; } // bobModelPart — руки чуть «дышат»
+  if (swim > 0) { // setupSwimAnimation
+    head.rotation.x = rotLerpR(swim, head.rotation.x, -Math.PI / 4);
+    const sp = pos % 26, rs = sw > 0 ? 0 : swim, ls = swim, q = (x: number) => -65 * x + x * x;
+    if (!p.bow) {
+      if (sp < 14) { la.rotation.x = rotLerpR(ls, la.rotation.x, 0); ra.rotation.x = lerp(rs, ra.rotation.x, 0); la.rotation.y = rotLerpR(ls, la.rotation.y, Math.PI); ra.rotation.y = lerp(rs, ra.rotation.y, Math.PI);
+        la.rotation.z = rotLerpR(ls, la.rotation.z, Math.PI + 1.8707964 * q(sp) / q(14)); ra.rotation.z = lerp(rs, ra.rotation.z, Math.PI - 1.8707964 * q(sp) / q(14)); }
+      else if (sp < 22) { const i = (sp - 14) / 8; la.rotation.x = rotLerpR(ls, la.rotation.x, Math.PI / 2 * i); ra.rotation.x = lerp(rs, ra.rotation.x, Math.PI / 2 * i); la.rotation.y = rotLerpR(ls, la.rotation.y, Math.PI); ra.rotation.y = lerp(rs, ra.rotation.y, Math.PI);
+        la.rotation.z = rotLerpR(ls, la.rotation.z, 5.012389 - 1.8707964 * i); ra.rotation.z = lerp(rs, ra.rotation.z, 1.2707963 + 1.8707964 * i); }
+      else { const i = (sp - 22) / 4; la.rotation.x = rotLerpR(ls, la.rotation.x, Math.PI / 2 - Math.PI / 2 * i); ra.rotation.x = lerp(rs, ra.rotation.x, Math.PI / 2 - Math.PI / 2 * i); la.rotation.y = rotLerpR(ls, la.rotation.y, Math.PI); ra.rotation.y = lerp(rs, ra.rotation.y, Math.PI);
+        la.rotation.z = rotLerpR(ls, la.rotation.z, Math.PI); ra.rotation.z = lerp(rs, ra.rotation.z, Math.PI); }
+    }
+    ll.rotation.x = lerp(swim, ll.rotation.x, .3 * Math.cos(pos / 3 + Math.PI)); rl.rotation.x = lerp(swim, rl.rotation.x, .3 * Math.cos(pos / 3));
+  }
+  // ponytail: без поз элитр, щита, арбалета, подзорной трубы — когда появятся эти предметы в руке
+}
 // ─── СКИН ИЗ КАРТИНКИ И ПО НИКУ ─────────────────────────────────────────
 // Как SkinTextureDownloader.processLegacySkin: 64×32 (старые) → 64×64 (ноги и руки копируются зеркально на левую сторону),
 // основной слой — без прозрачности (setNoAlpha), у старых второй слой головы целиком непрозрачный — убрать (doNotchTransparencyHack).

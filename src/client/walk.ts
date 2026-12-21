@@ -12,7 +12,7 @@ import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, castRay, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
-import { placePlayer, setSkin } from '../render/player.ts';
+import { placePlayer, setSkin, playerTick, swingArm, resetAnim } from '../render/player.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
@@ -56,7 +56,7 @@ export function enterWalk() {
   for (let y = world.top(tx, tz); y >= 0 && top < 0; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
-  walker = w; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {});
+  walker = w; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
   spawn = [tx, top, tz, w.yaw];
   walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
@@ -100,12 +100,12 @@ export function walkInput() {
 }
 export function walkFrame() {
   const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
-  while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
+  while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
     if ((i as any).sneak) { riding = null; sendDismount(); break; } // присел — слезть (место пришлёт ядро)
     const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); }
     rideSeat(); sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); }
   if (riding !== null) { walkAcc = Math.min(walkAcc, TICK); rideSeat(); }
-  while (walkAcc >= TICK && riding === null) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); } // 20 тиков в секунду, как в игре
+  while (walkAcc >= TICK && riding === null) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); } // 20 тиков в секунду, как в игре
   if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); sneakHeld = false; $('sneakB').classList.toggle('on', sneakOn && !walker.flying); } // взлетел / сел — кнопка «красться» показывает своё
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
@@ -265,6 +265,7 @@ const crouched = () => !!(wIn as any).sneak;
 let bowT = 0;
 const bowStart = () => { bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow()) shoot('bow', t); };
 export function wUse() {
+  swingArm(); // ponytail: в игре — только если нажатие сработало (InteractionResult.Success)
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
     if (c.type === 'minecart' && w && !crouched() && riding === null) { riding = c.id; rideSent = ''; sendRide(c.id, w.yaw); rideSeat(); return; } if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();
@@ -309,6 +310,7 @@ const crackOff = () => setCrack(0, 0, 0, undefined, -1);
 const eyeWet = () => { const w = walker!, s = world.get(`${Math.floor(w.x + .5)},${Math.floor(w.y + w.eye + .5)},${Math.floor(w.z + .5)}`) ?? ''; return /^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s); };
 const progress = (s: string) => destroyProgress(held(), s, walker!.onGround, eyeWet());
 function mineStart() { // startDestroyBlock
+  swingArm(); // Minecraft.startAttack: взмах при любом ударе, даже мимо
   const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; sendCartHit(c.id, 1, !walker?.life); } return; } // рукой — урон 1 (ponytail: урон оружия)
   const h = reach(), s = h?.key ? world.get(h.key) : undefined; if (!h?.key || !s) { mk = ''; crackOff(); return; }
   if (!walker!.life) { act(center(), 'break'); mDelay = 5; mk = ''; return; } // творческий — сразу
@@ -316,6 +318,7 @@ function mineStart() { // startDestroyBlock
   mk = h.key; mProg = 0;
 }
 function mineTick() { // continueDestroyBlock — каждый тик, пока зажато
+  if (reach()) swingArm(); // continueAttack: ломаешь — взмах (новый — не раньше середины старого), и в паузе между блоками тоже
   if (mDelay > 0) { mDelay--; return; }
   const h = reach(); if (cartAim() || !h?.key) { mineStart(); return; }
   if (!walker!.life) { act(center(), 'break'); mDelay = 5; return; }
@@ -335,6 +338,7 @@ $('viewB').onclick = () => setView((view + 1) % 3);
 // (атрибут camera_distance), но не дальше блоков: Camera.getMaxZoom — 8 лучей из точек ±0.1 вокруг глаз, ближайшее попадание.
 // Прицел остаётся из глаз (aimHook), перекрестие в игре в этом виде не рисуется. Модель игрока — render/player.ts
 let view = 0;
+const animTick = () => { const w = walker!; playerTick({ x: w.x, z: w.z, yaw: w.yaw, swimming: w.swimming || w.crawling, passenger: riding !== null }); }; // анимации тела (render/player.ts)
 export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'slim', own: gfx.skin === 'own' || gfx.skin === 'nick' ? store.get('mfb-skin-own') || undefined : undefined }); // nick — скачанный по нику, хранится так же
 function setView(n: number) {
   view = n; $('cross').hidden = !!n; $('viewB').classList.toggle('on', !!n);
@@ -345,7 +349,9 @@ function setView(n: number) {
 const back = new THREE.Vector3(), eyeP = new THREE.Vector3(), jit = new THREE.Vector3();
 function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
-  placePlayer({ x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch });
+  const swimming = w.swimming || w.crawling;
+  placePlayer({ x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: !!held(), bow: !!bowT && isBow(),
+    inWater: w.inWater, swimming, passenger: riding !== null });
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
   let d = 4; // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
