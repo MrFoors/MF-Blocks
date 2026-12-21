@@ -25,13 +25,16 @@ import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-export function aim(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); }
+// вид от третьего лица: луч не от камеры, а из глаз игрока (как в игре — камера отъехала, а прицел тот же)
+export const aimHook: { f: null | (() => boolean) } = { f: null };
+export function aim(e) { if (aimHook.f?.()) return; const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(ndc, cam); }
 // луч по сетке блоков (шагами от клетки к клетке) — быстро на любом размере мира; у неполных блоков — точно по модели
 export const probe = new THREE.Mesh();
 // skip — клетки, которые луч пропускает (кисть не видит блоки, поставленные этим же штрихом)
-export function cast(e, skip?: (x: number, y: number, z: number) => boolean) {
-  aim(e);
-  const o = ray.ray.origin, d = ray.ray.direction, tg = d.y < 0 && o.y > -.5 ? (-.5 - o.y) / d.y : Infinity, maxT = Math.min(tg, 1500);
+export function cast(e, skip?: (x: number, y: number, z: number) => boolean) { aim(e); return castRay(skip); }
+/** то же по уже заданному лучу (ray.ray); far — дальше не искать */
+export function castRay(skip?: (x: number, y: number, z: number) => boolean, far = 1500) {
+  const o = ray.ray.origin, d = ray.ray.direction, tg = d.y < 0 && o.y > -.5 ? (-.5 - o.y) / d.y : Infinity, maxT = Math.min(tg, far);
   let x = Math.round(o.x), y = Math.round(o.y), z = Math.round(o.z), t = 0, f = null;
   const s = [Math.sign(d.x), Math.sign(d.y), Math.sign(d.z)], dt = [Math.abs(1 / d.x), Math.abs(1 / d.y), Math.abs(1 / d.z)];
   const tm = [d.x ? (x + s[0] * .5 - o.x) / d.x : Infinity, d.y ? (y + s[1] * .5 - o.y) / d.y : Infinity, d.z ? (z + s[2] * .5 - o.z) / d.z : Infinity];

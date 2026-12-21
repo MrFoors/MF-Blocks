@@ -153,6 +153,8 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
 #walkX{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
+#viewB{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 56px);top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006;color:#e8eaee}
+#viewB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#viewB.on{background:var(--acc);color:#10140e}
 /* раскладка прогулки на сенсорном экране — по устройству и повороту (разметка пользователя). j — прыжок, s — «красться» (r — от правого края,
    b — от низа, s — размер); джойстик: st — размер, kn — ручка, sx/sy — центр «на месте» от левого края и от низа. Планшет — обе стороны от 600 px */
 #walkUI{--js:80px;--jr:61px;--jb:12px;--ss:44px;--sr:20px;--sb:82px;--st:120px;--kn:54px;--sx:107px;--sy:88px}

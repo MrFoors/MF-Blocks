@@ -11,7 +11,8 @@ import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
-import { act, cast, hooks, potUse, thruFluid, ray } from './input.ts';
+import { act, cast, castRay, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
+import { placePlayer, setSkin } from '../render/player.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
@@ -55,7 +56,7 @@ export function enterWalk() {
   for (let y = world.top(tx, tz); y >= 0 && top < 0; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
-  walker = w; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false);
+  walker = w; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {});
   spawn = [tx, top, tz, w.yaw];
   walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
@@ -78,7 +79,7 @@ function stickHome() {
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
 export function exitWalk() {
-  if (!walker) return; gmClose(false); riding = null; breakOff(); walker = null; sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; setView(0); gmClose(false); riding = null; breakOff(); walker = null; sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
@@ -109,6 +110,8 @@ export function walkFrame() {
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
   cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, (v.bobRoll + hurtRoll(walkAcc / TICK)) * R);
+  if (view) thirdPerson(v);
+  else placePlayer(null);
   cam.translateX(v.bobX); cam.translateY(v.bobY);
   const fov = 70 * v.fov; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   fireOverlay(walker.fire > 0);
@@ -326,6 +329,33 @@ const breakOn = () => { mining = true; hitDone = false; mineStart(); }, breakOff
 const slot = (i: number) => { st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
 export const look = (dx: number, dy: number, k: number) => { walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
 $('walkB').onclick = enterWalk;
+$('viewB').onclick = () => setView((view + 1) % 3);
+// ─── ВИД ОТ ТРЕТЬЕГО ЛИЦА (F5, CameraType) ──────────────────────────────
+// 0 — от первого лица, 1 — сзади, 2 — спереди (камера развёрнута: поворот +180°, наклон −наклон). Камера отъезжает на 4 блока
+// (атрибут camera_distance), но не дальше блоков: Camera.getMaxZoom — 8 лучей из точек ±0.1 вокруг глаз, ближайшее попадание.
+// Прицел остаётся из глаз (aimHook), перекрестие в игре в этом виде не рисуется. Модель игрока — render/player.ts
+let view = 0;
+export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'slim', own: gfx.skin === 'own' ? store.get('mfb-skin-own') || undefined : undefined });
+function setView(n: number) {
+  view = n; $('cross').hidden = !!n; $('viewB').classList.toggle('on', !!n);
+  aimHook.f = n ? () => { const w = walker; if (!w) return false; const v = w.view(walkAcc / TICK), R = Math.PI / 180;
+    ray.ray.origin.set(v.x, v.y, v.z); ray.ray.direction.set(0, 0, -1).applyEuler(new THREE.Euler(-w.pitch * R, (180 - w.yaw) * R, 0, 'YXZ')); return true; } : null;
+  if (!n) placePlayer(null);
+}
+const back = new THREE.Vector3(), eyeP = new THREE.Vector3(), jit = new THREE.Vector3();
+function thirdPerson(v: { x: number, y: number, z: number }) {
+  const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
+  placePlayer({ x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch });
+  if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
+  eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
+  let d = 4; // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
+  for (let i = 0; i < 8; i++) {
+    jit.set(((i & 1) * 2 - 1) * .1, ((i >> 1 & 1) * 2 - 1) * .1, ((i >> 2 & 1) * 2 - 1) * .1).add(eyeP);
+    ray.ray.origin.copy(jit); ray.ray.direction.copy(back); const h = castRay(undefined, d + 1);
+    if (h?.point) { const q = h.point.distanceTo(eyeP); if (q < d) d = q; }
+  }
+  cam.translateZ(d);
+}
 $('walkX').onclick = exitWalk;
 addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
   if (!walker) return;
@@ -333,6 +363,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (!cont.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'cq') { e.stopImmediatePropagation(); closeContainer(); } return; } // окно сундука — так же
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F3' || e.code === 'F4') e.preventDefault(); // F3 в браузере — поиск
+  if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
   if (e.code === 'F4' && wKeys.has('F3') && !walker.life?.dead) { if (!e.repeat) gmKey(); return; }
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return exitWalk(); }
   if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }

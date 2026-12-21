@@ -14,3 +14,11 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach { it.options.release = 25 }
 java { sourceCompatibility = JavaVersion.VERSION_25; targetCompatibility = JavaVersion.VERSION_25 }
+
+// модели сущностей без запуска игры (Actions): gradle dumpModels -Pout=<файл>
+tasks.register('dumpModels', JavaExec) {
+	dependsOn 'classes'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'mf.gamedump.Models'
+	args = [project.findProperty('out') ?: 'models.json']
+}
