@@ -31,6 +31,8 @@ jobs:
           test -s "$D/updates.json"
           test -s "$D/ticks.json"
           gzip -9 -n -f "$D/states.json"
+          gradle dumpModels --no-daemon -Pout="$D/models.json" || true
+          test -s "$D/models.json" && gzip -9 -n -f "$D/models.json"
           ls -la "$D"
       - uses: actions/upload-artifact@v4
         with: { name: states, path: 'data/game/*/*.json*' }

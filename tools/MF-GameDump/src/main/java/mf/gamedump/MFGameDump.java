@@ -226,7 +226,7 @@ public class MFGameDump implements ClientModInitializer {
 		return special ? draws : null;
 	}
 
-	private static boolean isModel(Object v) {
+	static boolean isModel(Object v) {
 		for (Class<?> c = v.getClass(); c != null; c = c.getSuperclass()) if (c.getName().endsWith(".Model") || c.getName().endsWith(".EntityModel")) return true;
 		return false;
 	}
@@ -242,9 +242,9 @@ public class MFGameDump implements ClientModInitializer {
 		}
 		return null;
 	}
-	private static Object call(Object o, String name) throws Exception { Method m = o.getClass().getMethod(name); m.setAccessible(true); return m.invoke(o); }
+	static Object call(Object o, String name) throws Exception { Method m = o.getClass().getMethod(name); m.setAccessible(true); return m.invoke(o); }
 	// метод по имени и числу аргументов (с учётом приватных и родительских)
-	private static Object callAny(Object o, String name, Object... args) throws Exception {
+	static Object callAny(Object o, String name, Object... args) throws Exception {
 		for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass())
 			for (Method m : c.getDeclaredMethods()) {
 				if (!m.getName().equals(name) || m.getParameterCount() != args.length || Modifier.isStatic(m.getModifiers())) continue;
@@ -258,7 +258,7 @@ public class MFGameDump implements ClientModInitializer {
 	private static Class<?> wrap(Class<?> c) { return c == float.class ? Float.class : c == int.class ? Integer.class : c == boolean.class ? Boolean.class : c == double.class ? Double.class : c; }
 
 	// любой объект модели → JSON: числа, массивы, списки, словари, записи (record), векторы JOML и классы геометрии игры — по полям
-	private static JsonElement ser(Object o, IdentityHashMap<Object, Boolean> seen, int depth) {
+	static JsonElement ser(Object o, IdentityHashMap<Object, Boolean> seen, int depth) {
 		if (o == null) return JsonNull.INSTANCE;
 		if (o instanceof Number n) return new JsonPrimitive(n);
 		if (o instanceof Boolean b) return new JsonPrimitive(b);
