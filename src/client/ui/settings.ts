@@ -14,7 +14,7 @@ import { conflicts } from '../../core/assets/packs.ts';
 import { dirtyAll } from '../../render/chunks.ts';
 import { sizeHud } from './hotbar.ts';
 import { inv, layoutInv } from './inventory.ts';
-import { setSkin } from '../../render/player.ts';
+import { setSkin, fixSkin, skinByNick } from '../../render/player.ts';
 import { mySkin } from '../walk.ts';
 
 // ─── НАСТРОЙКИ ───────────────────────────────────────────────────────────
@@ -41,7 +41,7 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sGrow', 'grow', [[3, 'grow1'], [30, 'grow10'], [300, 'grow100'], [0, 'off']]], // randomTickSpeed: как в игре, ×10, ×100
   ['sWeather', 'weather', [[false, 'wClear'], [true, 'wSnow']]], // осадки: снег в холодных биомах
   ['sMode', 'mode', [['creative', 'gmC'], ['survival', 'gmS']]],
-  ['sSkin', 'skin', [['steve', 'Steve'], ['alex', 'Alex'], ['ari', 'Ari'], ['efe', 'Efe'], ['kai', 'Kai'], ['makena', 'Makena'], ['noor', 'Noor'], ['sunny', 'Sunny'], ['zuri', 'Zuri'], ['own', 'skOwn']]], // скины игры (DefaultPlayerSkin) и свой файл
+  ['sSkin', 'skin', [['steve', 'Steve'], ['alex', 'Alex'], ['ari', 'Ari'], ['efe', 'Efe'], ['kai', 'Kai'], ['makena', 'Makena'], ['noor', 'Noor'], ['sunny', 'Sunny'], ['zuri', 'Zuri'], ['own', 'skOwn'], ['nick', 'skNick']]], // скины игры (DefaultPlayerSkin) и свой файл
   ['sArms', 'arms', [['wide', 'aWide'], ['slim', 'aSlim']]],
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак.
@@ -152,14 +152,18 @@ $('set').onclick = async e => {
     else if (key === 'ori') setOri(v);
     else if (key === 'ver') { if (v !== version) { store.set('mfb-ver', v); location.reload(); } return; }
     else if (key === 'skin' && v === 'own') return $('skinFile').click(); // свой скин — после выбора файла
+    else if (key === 'skin' && v === 'nick') { // скин по нику лицензии (как SkinsRestorer): руки — по профилю игрока
+      const n = prompt(t('skNickQ'), store.get('mfb-skin-nick') || '')?.trim(); if (!n) return;
+      toast(t('skNickWait')); const r = await skinByNick(n); if (!r) return toast(t('skNickBad'));
+      store.set('mfb-skin-nick', n); if (r.data) store.set('mfb-skin-own', r.data); gfx.skin = r.data ? 'nick' : 'steve'; gfx.arms = r.slim ? 'slim' : 'wide'; }
     else { gfx[key] = v; if (key === 'leaves') dirtyAll(); if (key === 'gui') { sizeHud(); if (!inv.hidden) layoutInv(); } } }
   store.set('mfb-gfx', JSON.stringify(gfx)); applyGfx(); showSet(); setSkin(mySkin()).catch(() => {});
 };
-// свой скин: картинка 64×64, как в игре (старые 64×32 игра переделывает — здесь пока нет)
+// свой скин: картинка 64×64 или старая 64×32 — переделывается, как в игре (fixSkin)
 $('skinFile').onchange = () => { const f = ($('skinFile') as HTMLInputElement).files?.[0]; ($('skinFile') as HTMLInputElement).value = ''; if (!f) return;
   const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => {
-    if (im.width !== 64 || im.height !== 64) return toast(t('skBad'));
-    store.set('mfb-skin-own', r.result as string); gfx.skin = 'own'; store.set('mfb-gfx', JSON.stringify(gfx)); showSet(); setSkin(mySkin()).catch(() => toast(t('skBad'))); };
+    const d = fixSkin(im); if (!d) return toast(t('skBad'));
+    store.set('mfb-skin-own', d); gfx.skin = 'own'; store.set('mfb-gfx', JSON.stringify(gfx)); showSet(); setSkin(mySkin()).catch(() => toast(t('skBad'))); };
     im.onerror = () => toast(t('skBad')); im.src = r.result as string; }; r.readAsDataURL(f); };
 applyGfx();
 $('packFile').onchange = async e => { // новый пак — наверх списка; пак без блоков не добавляется (в редакторе от него толку нет)
