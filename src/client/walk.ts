@@ -169,7 +169,7 @@ const gmEl = document.createElement('div'); gmEl.id = 'gmSw'; gmEl.hidden = true
 function setMode(m: Mode, say = true) {
   const w = walker; if (!w) return; const was: Mode = w.life ? 'survival' : 'creative';
   if (say && m !== was) prevMode = was;
-  if (m === 'survival' && !w.life) { w.life = new Life(); w.mayfly = false; w.flying = false; } // в выживании не летают: падаешь
+  if (m === 'survival' && !w.life) { w.life = new Life(); w.mayfly = false; w.flying = false; lastHp = shownHp = Math.ceil(w.life.hp); blinkT = lastHpT = 0; } // в выживании не летают: падаешь; мигание сердец — с нуля (у новой жизни тики с 0, старый срок мигал до его конца)
   if (m === 'creative') { w.life = null; w.mayfly = true; deathEl.hidden = true; }
   lifeKey = '';
   if (gfx.mode !== m) { gfx.mode = m; store.set('mfb-gfx', JSON.stringify(gfx)); }

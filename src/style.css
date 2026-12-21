@@ -313,6 +313,8 @@ img:not([src]),img[src=""]{visibility:hidden} /* пустой слот (хотб
 .pkConf img{width:100%;height:100%;image-rendering:pixelated;display:block}
 
 /* прогулка: хотбар и инвентарь поверх управления; подсказка — над хотбаром */
+/* в прогулке подвал и полоса хотбара шире самого хотбара и лежат поверх кнопок (прыжок) — нажатия проходят сквозь пустое место, ловят только хотбар и кнопка инвентаря */
+body.walking footer,body.walking #bar{pointer-events:none}body.walking #bar>*{pointer-events:auto}
 body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walking #inv,body.walking #cont{z-index:22}body.walking #walkHelp{bottom:calc(84px + env(safe-area-inset-bottom))}
 
 /* огонь на экране, когда горишь (прогулка) — как в игре: две картинки огня внизу, слева и справа */
