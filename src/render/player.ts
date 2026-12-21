@@ -62,8 +62,10 @@ export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return;
 export const resetAnim = () => { S.px = NaN; S.sw = 0; S.swA = S.swAO = S.wSpd = S.wSpdO = S.wPos = S.swim = S.swimO = 0; };
 const D = Math.PI / 180;
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
-export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: boolean, bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean } | null) {
+export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: boolean, bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return;
+  // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
+  if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
   const a = p.a, body = S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
     sw = S.swA >= S.swAO ? lerp(a, S.swAO, S.swA) : lerp(a, S.swAO, S.swA + 1), age = S.age + a;
   root.position.set(p.x, p.y - (p.crouch ? 2 / 16 : 0), p.z); root.rotation.set(0, (180 - body) * D, 0); // getRenderOffset: присел — на 2/16 ниже
