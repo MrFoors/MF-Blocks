@@ -95,10 +95,30 @@ async function arrowObj() {
   const m = new THREE.Group(); m.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); return m;
 }
 /** модель предмета, повёрнутая по display его модели (ItemTransform: сдвиг, поворот XYZ, размер); ground — на земле (ещё +¼ высоты, ItemEntityRenderer) */
+// плоский предмет толщиной в 1 пиксель, как ItemModelGenerator: лицо и изнанка на всю картинку (z 7.5…8.5 из 16),
+// по краю каждого непрозрачного пикселя, соседний с прозрачным (или край картинки), — боковая грань цветом этого пикселя
+function extrude(cv: HTMLCanvasElement) {
+  const w = cv.width, h = cv.height, px = cv.getContext('2d')!.getImageData(0, 0, w, h).data, z = 1 / 32;
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && px[(y * w + x) * 4 + 3] > 0;
+  const pos = [-.5, -.5, z, .5, -.5, z, .5, .5, z, -.5, .5, z, .5, -.5, -z, -.5, -.5, -z, -.5, .5, -z, .5, .5, -z], uv = [0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1],
+    nrm = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1], idx = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+  const side = (ax: number, ay: number, bx: number, by: number, n: number[], u: number, v: number) => { // ребро a→b на картинке (доли), грань поперёк толщины
+    const b = pos.length / 3; for (const [x, y, zz] of [[ax, ay, z], [bx, by, z], [bx, by, -z], [ax, ay, -z]]) { pos.push(x - .5, .5 - y, zz); uv.push(u, 1 - v); nrm.push(...n); }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!solid(x, y)) continue; const u = (x + .5) / w, v = (y + .5) / h, x0 = x / w, x1 = (x + 1) / w, y0 = y / h, y1 = (y + 1) / h;
+    if (!solid(x, y - 1)) side(x0, y0, x1, y0, [0, 1, 0], u, v); // верх
+    if (!solid(x, y + 1)) side(x1, y1, x0, y1, [0, -1, 0], u, v); // низ
+    if (!solid(x - 1, y)) side(x0, y1, x0, y0, [-1, 0, 0], u, v); // лево
+    if (!solid(x + 1, y)) side(x1, y0, x1, y1, [1, 0, 0], u, v); // право
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
+}
 export async function dropObj(name: string, ctx: 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' = 'ground') {
   const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, ctx)]), m = new THREE.Group();
   if (s.flat) { const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
-    m.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide }))); }
+    m.add(new THREE.Mesh(extrude(s.flat), new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); }
   else for (const L of s.layers!) { const o = meshes(L.tpl); if (!L.slot) { o.matrixAutoUpdate = false; o.matrix.copy(L.local); } else o.scale.setScalar(1.6); m.add(o); }
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
   m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16 + (ctx === 'ground' ? .25 * sc[1] : 0), tr[2] / 16);
