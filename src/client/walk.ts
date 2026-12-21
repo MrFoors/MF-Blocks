@@ -18,6 +18,7 @@ import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
 import { destroyProgress } from '../core/player/mining.ts';
 import { setCrack } from '../render/crack.ts';
+import { breakParticles, hitParticles } from '../render/particles.ts';
 import { ui } from '../editor/tools.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -313,20 +314,22 @@ function mineStart() { // startDestroyBlock
   swingArm(); // Minecraft.startAttack: взмах при любом ударе, даже мимо
   const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; sendCartHit(c.id, 1, !walker?.life); } return; } // рукой — урон 1 (ponytail: урон оружия)
   const h = reach(), s = h?.key ? world.get(h.key) : undefined; if (!h?.key || !s) { mk = ''; crackOff(); return; }
-  if (!walker!.life) { act(center(), 'break'); mDelay = 5; mk = ''; return; } // творческий — сразу
-  if (progress(s) >= 1) { act(center(), 'break'); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
-  mk = h.key; mProg = 0;
+  const kxyz = h.key.split(',').map(Number) as [number, number, number], crumble = () => breakParticles(s, ...kxyz); // крошки (LevelEvent 2001)
+  if (!walker!.life) { crumble(); act(center(), 'break'); mDelay = 5; mk = ''; return; } // творческий — сразу
+  if (progress(s) >= 1) { crumble(); act(center(), 'break'); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
+  mk = h.key; mProg = 0; if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
 }
 function mineTick() { // continueDestroyBlock — каждый тик, пока зажато
   if (reach()) swingArm(); // continueAttack: ломаешь — взмах (новый — не раньше середины старого), и в паузе между блоками тоже
   if (mDelay > 0) { mDelay--; return; }
   const h = reach(); if (cartAim() || !h?.key) { mineStart(); return; }
-  if (!walker!.life) { act(center(), 'break'); mDelay = 5; return; }
+  if (!walker!.life) { const s0 = world.get(h.key); if (s0) breakParticles(s0, ...(h.key.split(',').map(Number) as [number, number, number])); act(center(), 'break'); mDelay = 5; return; }
   if (h.key !== mk) { mineStart(); return; }
   const s = world.get(h.key); if (!s) { mk = ''; crackOff(); return; }
   mProg = Math.fround(mProg + progress(s));
-  if (mProg >= 1) { act(center(), 'break'); mk = ''; mProg = 0; mDelay = 5; crackOff(); return; }
-  const [x, y, z] = h.key.split(',').map(Number); setCrack(x, y, z, s, Math.floor(mProg * 10));
+  const [x, y, z] = h.key.split(',').map(Number);
+  if (mProg >= 1) { breakParticles(s, x, y, z); act(center(), 'break'); mk = ''; mProg = 0; mDelay = 5; crackOff(); return; }
+  setCrack(x, y, z, s, Math.floor(mProg * 10)); if (h.normal) hitParticles(s, x, y, z, h.normal); // ломаешь — каждый тик крошка с грани (удар, ServerboundPunch → 2019)
 }
 const breakOn = () => { mining = true; hitDone = false; mineStart(); }, breakOff = () => { mining = false; mk = ''; mProg = 0; crackOff(); };
 const slot = (i: number) => { st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
