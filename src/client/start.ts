@@ -11,6 +11,7 @@ import { enterWalk, leave, walker } from './walk.ts';
 import { icon, iconKey, loadIcons, ready, saveIcons } from '../render/icons.ts';
 import { G, makeDark, sizeHud } from './ui/hotbar.ts';
 import { toast } from '../editor/tools.ts';
+import './ui/rotate.ts';
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
 // не Chromium (Firefox, Safari…) — внизу предупреждение: проверяем и отлаживаем под Chrome; ✕ — больше не показывать
