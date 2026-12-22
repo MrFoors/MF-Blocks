@@ -51,6 +51,8 @@ class Rail {
     if (!this.straight) { if (s && e && !n && !w) sh = 'south_east'; if (s && w && !n && !e) sh = 'south_west'; if (n && w && !s && !e) sh = 'north_west'; if (n && e && !s && !w) sh = 'north_east'; }
     this.put(this.slope(sh) ?? 'north_south');
   }
+  /** countPotentialConnections: с скольких сторон есть рельс */
+  sides() { const [x, y, z] = this.p; return ([[x, y, z - 1], [x, y, z + 1], [x - 1, y, z], [x + 1, y, z]] as P3[]).filter(q => this.rail(q)).length; }
   private neighbor(q: P3) { const r = this.rail(q); if (!r) return false; r.soft(); return r.canConnectTo(this); } // hasNeighborRail
   /** RailState.place: форма по соседям; first — только что поставлен (соседи поворачиваются к нему всегда) */
   place(signal: boolean, first: boolean, def: string) {
@@ -81,4 +83,8 @@ export function railLinks(get: Get, p: P3, st: string): P3[] { const r = new Rai
 export function placeRail(get: Get, set: Set, p: P3, signal = false) {
   const s = get(p[0], p[1], p[2]); if (!isRail(s)) return;
   new Rail(get, set, p, s!).place(signal, true, parse(s!).props.shape);
+}
+/** развилка (рельсы ровно с трёх сторон): форма заново по сигналу (RailBlock.updateState → updateDir, first = false) */
+export function switchRail(get: Get, set: Set, p: P3, signal: boolean) {
+  const s = get(p[0], p[1], p[2])!, r = new Rail(get, set, p, s); if (r.sides() === 3) r.place(signal, false, parse(s).props.shape);
 }

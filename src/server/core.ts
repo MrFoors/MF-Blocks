@@ -357,7 +357,7 @@ export class Core {
     if (raw) for (const [k, s] of list) if (s?.startsWith('minecraft:redstone_wire')) { const p = P(k); over.set(k, wireState(s, (a, b, d) => get(K(p[0] + a, p[1] + b, p[2] + d)), this.env.full, false)); }
     // рельс поставлен (другой блок был) — форма по соседям и соседние рельсы поворачиваются к нему (BaseRailBlock.onPlace → RailState.place)
     if (!raw) for (const [k, st] of list) { if (!st || !isRail(st) || inn.has(k) || B.parse(w.get(k) || 'minecraft:air').name === B.parse(st).name) continue;
-      placeRail((x, y, z) => get(K(x, y, z)), (x, y, z, v) => { const q = K(x, y, z); over.set(q, v); touched.add(q); }, P(k) as [number, number, number]); }
+      placeRail((x, y, z) => get(K(x, y, z)), (x, y, z, v) => { const q = K(x, y, z); over.set(q, v); touched.add(q); }, P(k) as [number, number, number], this.rules.redstone && this.red.hasNeighborSignal(...P(k) as [number, number, number])); }
     if (!raw) for (const k of touched) {
       const s = get(k); if (!s || inn.has(k)) continue;
       const p = P(k), nb: Record<string, string | undefined> = {};
