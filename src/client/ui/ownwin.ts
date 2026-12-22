@@ -11,7 +11,7 @@ import { own, pinv, toBar, nameOf } from '../inv.ts';
 import { ownMenu, tableMenu, type Menu, type It } from '../../core/player/inventory.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { bindSlots, drawSlots, slotHtml, L } from './slots.ts';
-import { hideTip, invHook, tipFor } from './inventory.ts';
+import { hand, hideTip, invHook, tipFor } from './inventory.ts';
 import { drawDoll, parts, setSkin } from '../../render/player.ts';
 import { armorReady } from '../../render/armor.ts';
 import { ir } from '../../render/icons.ts';
@@ -52,8 +52,8 @@ const cdraw = () => { if (croot) { drawSlots(croot, cm, cs()); doll(croot, cs())
 own.table = openOwn; armorReady.f = () => { if (menu) doll(obox, S); else if (croot && cm) doll(croot, cs()); };
 invHook.own = () => { if (!own.survival) return false; openOwn(); return true; };
 invHook.tab = (root, scale) => { // root — слой поверх окна 195×136
-  cs = scale; if (!root) { if (cm) { cm.close(); toBar(); drawSlots(obox, null, 1); } cm = null; return; }
-  const m = ownMenu(pinv, none, drop); m.slots.push({ get: () => null, set: () => { }, clear: () => { pinv.items.fill(null); } }); cm = m;
+  cs = scale; if (!root) { if (cm) { hand.carried = cm.carried; cm.carried = null; cm.close(); toBar(); drawSlots(obox, null, 1); } cm = null; return; }
+  const m = ownMenu(pinv, none, drop); m.slots.push({ get: () => null, set: () => { }, clear: () => { pinv.items.fill(null); } }); m.carried = cm ? cm.carried : hand.carried; hand.carried = null; cm = m; // взятое переходит вместе с вкладкой
   if (croot !== root) { croot = root; bindSlots(root, { menu: () => cm, S: () => cs(), changed: () => { toBar(); cdraw(); }, tip: (it, el, x, y) => tipFor(it && nameOf(it), el, x, y, cs(), it) }); }
   root.innerHTML = [0, 1, 2, 3].map(i => slotHtml(5 + i, 54 + (i >> 1) * 54, 6 + (i & 1) * 27, icon(ARMOR[i]))).join('') + slotHtml(45, 35, 20, icon('shield')) +
     Array.from({ length: 36 }, (_, i) => slotHtml(9 + i, 9 + i % 9 * 18, i < 27 ? 54 + Math.floor(i / 9) * 18 : 112)).join('') + slotHtml(46, 173, 112) + '<canvas class="doll" style="left:73px;top:6px;width:32px;height:43px"></canvas>';
