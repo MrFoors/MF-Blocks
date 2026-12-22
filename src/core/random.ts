@@ -1,0 +1,14 @@
+/** LegacyRandomSource: случайное игры по зерну (48 бит, как java.util.Random) — для сверки со сценами, где зерно известно */
+const MASK = (1n << 48n) - 1n, MUL = 25214903917n, F = Math.fround(5.9604645e-8), DB = Math.fround(1.110223e-16);
+export class GameRandom {
+  private s = 0n;
+  constructor(seed: bigint) { this.seed(seed); }
+  seed(v: bigint) { this.s = (v ^ MUL) & MASK; }
+  private next(bits: number) { this.s = this.s * MUL + 11n & MASK; return Number(this.s >> BigInt(48 - bits)); }
+  float() { return Math.fround(this.next(24) * F); }
+  double() { const a = this.next(26); return (a * 2 ** 27 + this.next(27)) * DB; }
+  /** 0…n−1 */
+  int(n: number) { if ((n & n - 1) === 0) return Number(BigInt(n) * BigInt(this.next(31)) >> 31n); for (;;) { const v = this.next(31), m = v % n; if (v - m + n - 1 < 2 ** 31) return m; } }
+  /** RandomSource.triangle(double, double) */
+  tri(mean: number, spread: number) { return mean + spread * (this.double() - this.double()); }
+}

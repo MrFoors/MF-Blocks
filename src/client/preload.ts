@@ -16,7 +16,7 @@ const wear = async (a: string) => { const e = await mc.equipment(a); await Promi
 const hands = () => warmHands([...pinv.items.slice(0, 9), pinv.items[40]].flatMap(it => it ? [nameOf(it)] : []));
 export async function preload() {
   const all: Promise<unknown>[] = [hands(), setSkin(mySkin()), mc.loadTips(), ...SPRITES.map(image),
-    ...[...FX_TEXTURES, ...Array.from({ length: 10 }, (_, i) => 'block/destroy_stage_' + i), 'entity/projectiles/arrow'].map(t => mc.texture(t)),
-    ...[...new Set(Object.values(GEAR).flatMap(g => g.a && g.ar && g.s !== 'body' ? [g.a] : []))].map(wear), warmHands(['bow', 'crossbow', 'trident', 'spyglass', 'shield', ...['wooden', 'stone', 'copper', 'iron', 'golden', 'diamond', 'netherite'].map(m => m + '_spear')], true)];
+    ...[...FX_TEXTURES, ...Array.from({ length: 10 }, (_, i) => 'block/destroy_stage_' + i), 'entity/projectiles/arrow', 'entity/fishing/fishing_hook'].map(t => mc.texture(t)),
+    ...[...new Set(Object.values(GEAR).flatMap(g => g.a && g.ar && g.s !== 'body' ? [g.a] : []))].map(wear), warmHands(['bow', 'crossbow', 'trident', 'fishing_rod', 'spyglass', 'shield', ...['wooden', 'stone', 'copper', 'iron', 'golden', 'diamond', 'netherite'].map(m => m + '_spear')], true)];
   await Promise.all(all.map(p => p.catch(mc.noteErr))); own.warm = () => { hands().catch(mc.noteErr); };
 }

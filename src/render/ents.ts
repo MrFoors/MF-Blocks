@@ -96,6 +96,15 @@ async function arrowObj() {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); g.scale(.9 / 16, .9 / 16, .9 / 16);
   const m = new THREE.Group(); m.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); return m;
 }
+/** поплавок (FishingHookRenderer): картинка 0.5 блока, всегда к камере */
+async function bobberObj() { const m = new THREE.Group(), o = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshLambertMaterial({ map: await mc.texture('entity/fishing/fishing_hook'), alphaTest: .1 })); m.add(o); return m; }
+const LINE = 16, line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array((LINE + 1) * 3), 3)), new THREE.LineBasicMaterial({ color: 0 })); line.frustumCulled = false; line.visible = false; scene.add(line);
+/** леска от кончика удочки (from, координаты сцены) до поплавка: провисает — y · (t² + t) / 2; null — её нет */
+export function fishLine(id: number | null, from?: THREE.Vector3) {
+  const d = id === null ? null : drops.get(id); line.visible = !!(d && from); if (!d || !from) return;
+  const p = line.geometry.attributes.position as THREE.BufferAttribute, o = d.o.position, v = from.clone().sub(o); v.y -= .25;
+  for (let i = 0; i <= LINE; i++) { const t = i / LINE; p.setXYZ(i, o.x + v.x * t, o.y + v.y * (t * t + t) * .5 + .25, o.z + v.z * t); } p.needsUpdate = true;
+}
 /** брошенный трезубец (ThrownTridentRenderer): остриё (у модели — вниз, −y) вперёд по полёту */
 async function tridentObj() { const m = new THREE.Group(), o = meshes(await mc.tridentTpl()); o.position.set(.5, .5, .5); const r = new THREE.Group(); r.rotation.z = -Math.PI / 2; r.add(o); m.add(r); return m; }
 /** модель предмета, повёрнутая по display его модели (ItemTransform: сдвиг, поворот XYZ, размер); ground — на земле (ещё +¼ высоты, ItemEntityRenderer) */
@@ -138,7 +147,7 @@ export function setDrops(set: [number, number, number, number, string, number, (
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
     d.dir = dir;
-    if (d.item !== item) { d.item = item; const dd = d; (Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
+    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:fishing_bobber' ? bobberObj() : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }

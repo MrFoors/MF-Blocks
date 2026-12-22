@@ -57,6 +57,8 @@ export type Action =
   | { t: 'cart', k: string, what: string }
   /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */
   | { t: 'throw', what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, /** трезубец — сам предмет */ item?: { id: string, count: number, components?: any } }
+  /** удочка (FishingRodItem.use): забросить; уже заброшена — подмотать; off — убрал из рук, поплавок пропал */
+  | { t: 'rod', pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }
   /** копьё (KineticWeapon, PiercingWeapon): t — тиков с нажатия, −1 — укол с уроном dmg; move — движение игрока за тик */
   | { t: 'stab', item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean }
   /** загрузить мир целиком (новая постройка, шаблон, открыли проект). Историю — с нуля */
@@ -81,7 +83,7 @@ export type Action =
       variants?: Variant[], shapes?: [state: string, boxes: number[][], full: boolean][], biomes?: [string, BiomeInfo][] }; // biomes — данные биомов игры (температура, цвета)
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
-export type Fx = ['boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse', ...number[]];
+export type Fx = ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse', ...number[]];
 export type Event =
   /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */
   | { t: 'error', msg: string }
@@ -98,6 +100,8 @@ export type Event =
   | { t: 'furnace', k: string, /** осталось гореть, всего гореть, готовится, всего готовить */ st: number[] }
   /** копьё наперевес кого-то задело — отдача в руке */
   | { t: 'stabbed' }
+  /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
+  | { t: 'hook', id: number | null, wear?: number }
   | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number }
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */
