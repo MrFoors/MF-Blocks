@@ -96,6 +96,8 @@ async function arrowObj() {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); g.scale(.9 / 16, .9 / 16, .9 / 16);
   const m = new THREE.Group(); m.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); return m;
 }
+/** брошенный трезубец (ThrownTridentRenderer): остриё (у модели — вниз, −y) вперёд по полёту */
+async function tridentObj() { const m = new THREE.Group(), o = meshes(await mc.tridentTpl()); o.position.set(.5, .5, .5); const r = new THREE.Group(); r.rotation.z = -Math.PI / 2; r.add(o); m.add(r); return m; }
 /** модель предмета, повёрнутая по display его модели (ItemTransform: сдвиг, поворот XYZ, размер); ground — на земле (ещё +¼ высоты, ItemEntityRenderer) */
 // плоский предмет толщиной в 1 пиксель, как ItemModelGenerator: лицо и изнанка на всю картинку (z 7.5…8.5 из 16),
 // по краю каждого непрозрачного пикселя, соседний с прозрачным (или край картинки), — боковая грань цветом этого пикселя
@@ -136,7 +138,7 @@ export function setDrops(set: [number, number, number, number, string, number, (
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
     d.dir = dir;
-    if (d.item !== item) { d.item = item; const dd = d; (Array.isArray(dir) ? arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
+    if (d.item !== item) { d.item = item; const dd = d; (Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }

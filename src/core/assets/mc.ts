@@ -652,7 +652,7 @@ async function flatLayers(m: any, tints: any[], over?: number) {
 }
 // трезубец (TridentModel.createLayer): древко, основание, три зубца; место на картинке 32×32, угол и размер — в пикселях. В описании предмета — переворот (1, −1, −1)
 const TRIDENT: [number, number, number[], number[], boolean?][] = [[0, 6, [-.5, 2, -.5], [1, 25, 1]], [4, 0, [-1.5, 0, -.5], [3, 2, 1]], [4, 3, [-2.5, -3, -.5], [1, 4, 1]], [0, 0, [-.5, -4, -.5], [1, 4, 1]], [4, 3, [1.5, -3, -.5], [1, 4, 1], true]];
-const tridentTpl = () => once('trident', async () => {
+export const tridentTpl = () => once('trident', async () => {
   const t = await texture('entity/trident/trident'), pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [];
   for (const [u, v, at, size, mir] of TRIDENT) { const c = cube(u, v, at, size, 0, !!mir, 32, 32), b = pos.length / 3; pos.push(...c.pos); uv.push(...c.uv); nrm.push(...c.nrm); idx.push(...c.idx.map(i => i + b)); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); geo.setIndex(idx);
@@ -761,7 +761,7 @@ export async function iconSource(name, tint?: number, ctx: ItemCtx = 'gui', now?
     const top = it.model;
     if (top?.type === 'minecraft:composite' && top.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье — у каждого свои display и сдвиг
       return { layers: await Promise.all(top.models.map(async m => layer(await build([{ model: m.model }], name), (await model(m.model)).display?.gui, m.transformation))) };
-    const def = now ? { type: 'minecraft:model', model: 'minecraft:item/' + now } as any : pickModel(top, ctx);
+    const sp = pickModel(top, ctx), def = now && sp?.type !== 'minecraft:special' ? { type: 'minecraft:model', model: 'minecraft:item/' + now } as any : sp; // трезубец на замахе — та же особая модель, другой только display
     if (def?.type === 'minecraft:special') {
       const g = await guiLayer(full) || await guiLayer(name); if (g) return { layers: [g] }; // как нарисовала игра
       if (SPECIAL[def.model?.type]) { const tpl = await SPECIAL[def.model.type](def.model); return { layers: [{ tpl, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: false }] }; } // без выгрузки — примерно

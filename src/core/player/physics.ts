@@ -26,7 +26,7 @@ const RAD = Math.fround(Math.PI / 180), msin = (deg: number) => SIN[Math.trunc(M
 const FLY = .05, FLY_V = .15, DOUBLE = 7; // скорость полёта (бег — ×2), толчок вверх/вниз за тик, окно двойного прыжка (тики) — как в игре
 
 export type Box = number[]; // [x0,y0,z0,x1,y1,z1] в мире
-export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean, down?: boolean, sneak?: boolean, using?: boolean }; // using — ест, натягивает лук, держит щит: шаг ×0.2 // fwd/side: -1…1, side>0 — влево (как в игре); down — вниз в полёте; sneak — красться
+export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean, down?: boolean, sneak?: boolean, using?: boolean, /** натянутый лук сужает обзор (getFieldOfViewModifier) */ zoom?: number }; // using — ест, натягивает лук, держит щит: шаг ×0.2 // fwd/side: -1…1, side>0 — влево (как в игре); down — вниз в полёте; sneak — красться
 
 export class Walker {
   x = 0; y = 0; z = 0; px = 0; py = 0; pz = 0;   // ноги (центр низа хитбокса); p* — прошлый тик
@@ -325,7 +325,7 @@ export class Walker {
     // покачивание камеры и поле зрения при беге — как в игре
     const hs = Math.hypot(this.x - this.px, this.z - this.pz);
     this.bob += ((this.onGround ? Math.min(.1, hs) : 0) - this.bob) * .4;
-    this.fov += ((this.sprinting ? 1.15 : 1) - this.fov) * .5;
+    this.fov += ((this.sprinting ? 1.15 : 1) * (i.zoom ?? 1) - this.fov) * .5;
   }
 
   // Entity.updateFluidHeightAndDoFluidPushing: в жидкости — если её поверхность (с учётом уровня) выше ног; течение сносит
@@ -401,7 +401,7 @@ export class Walker {
     if (this.onGround) this.flying = false; // приземлился — полёт выключается, как в игре
     this.vy = vy * .6; this.vx *= .91; this.vz *= .91;
     this.bob += (0 - this.bob) * .4;
-    this.fov += ((this.sprinting ? 1.15 : 1) * 1.1 - this.fov) * .5; // в полёте обзор чуть шире, как в игре
+    this.fov += ((this.sprinting ? 1.15 : 1) * 1.1 * (i.zoom ?? 1) - this.fov) * .5; // в полёте обзор чуть шире, как в игре
   }
 
   // положение камеры между тиками (t: 0…1) + покачивание

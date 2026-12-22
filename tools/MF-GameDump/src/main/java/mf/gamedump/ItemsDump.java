@@ -238,7 +238,8 @@ public final class ItemsDump {
 		root.add("craftCheck", out);
 	}
 	// вещи с прочностью и броня (5в, шаг 4). gear: предмет → { d — прочность, t — износ за сломанный блок, s — куда надевается, a — вид на игроке,
-	// ar, to — броня и твёрдость, h — изнашивается от ударов, w — надевается из руки, f — урон огнём не портит }
+	// ar, to — броня и твёрдость, h — изнашивается от ударов, w — надевается из руки, f — урон огнём не портит,
+	// dm, sp — прибавка к урону и скорости удара, wt — износ за удар, nc — в творческом не ломает блоки }
 	// damageTags: урон мимо брони и огненный; armorCheck: [урон, броня, твёрдость, сколько пройдёт]; repairCheck: [предмет, износ 1, износ 2, износ починенного]
 	static void gear(MinecraftServer server, ServerLevel level, JsonObject root) {
 		JsonObject gear = new JsonObject();
@@ -249,6 +250,9 @@ public final class ItemsDump {
 				double[] v = new double[2];
 				st.forEachModifier(eq.slot(), (attr, mod) -> { if (attr.is(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)) v[0] += mod.amount(); if (attr.is(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS)) v[1] += mod.amount(); });
 				if (v[0] != 0) o.addProperty("ar", v[0]); if (v[1] != 0) o.addProperty("to", v[1]); }
+			double[] hit = new double[2]; st.forEachModifier(net.minecraft.world.entity.EquipmentSlot.MAINHAND, (attr, mod) -> { if (attr.is(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)) hit[0] += mod.amount(); if (attr.is(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED)) hit[1] += mod.amount(); });
+			if (hit[0] != 0) o.addProperty("dm", hit[0]); if (hit[1] != 0) o.addProperty("sp", hit[1]); if (tool != null && !tool.canDestroyBlocksInCreative()) o.addProperty("nc", 1);
+			var weapon = st.get(DataComponents.WEAPON); if (weapon != null) o.addProperty("wt", weapon.itemDamagePerAttack());
 			if (o.size() > 0) gear.add(BuiltInRegistries.ITEM.getKey(item).getPath(), o);
 		}
 		root.add("gear", gear);

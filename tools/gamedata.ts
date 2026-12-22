@@ -178,7 +178,7 @@ export const BOTTOM_TAKE: string[] = ${JSON.stringify(d.bottomTake)};
 export const CRAFT: { ing: string[][], list: unknown[], /** книга рецептов: [вкладка, группа] — рядом с list */ book: [string, string][] } = ${JSON.stringify(d.craft)};
 // вещи с прочностью и броня (MF-GameDump, ItemsDump.gear): d — прочность, t — износ за блок, s — куда надевается, a — вид на игроке, ar, to — броня и твёрдость,
 // h — изнашивается от ударов, w — надевается из руки, f — огонь не портит; виды урона: мимо брони, огненный
-export const GEAR: Record<string, { d?: number, t?: number, s?: string, a?: string, ar?: number, to?: number, h?: 1, w?: 1, f?: 1 }> = ${JSON.stringify((d as any).gear ?? {})};
+export const GEAR: Record<string, { d?: number, t?: number, s?: string, a?: string, ar?: number, to?: number, h?: 1, w?: 1, f?: 1, dm?: number, sp?: number, wt?: number, nc?: 1 }> = ${JSON.stringify((d as any).gear ?? {})};
 export const DYES: Record<string, [number, number]> = ${JSON.stringify((d as any).dyes ?? {})}; // краска → [цвет ткани и кожи, цвет фейерверка]
 export const DAMAGE_TAGS: { bypassesArmor: string[], isFire: string[] } = ${JSON.stringify((d as any).damageTags ?? { bypassesArmor: [], isFire: [] })};
 // варочная стойка: что кладётся вниз (зелья, бутылки) и сверху (ингредиенты), топливо — [варок, ускорение],
