@@ -20,7 +20,7 @@ export type Get = (x: number, y: number, z: number) => string | null | undefined
 export type Ent = {
   /** horizontalCollision: последний сдвиг упёрся вбок */
   hcol?: boolean,
-  id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart' | 'bottle' | 'xp' | 'arrow', x: number, y: number, z: number, vx: number, vy: number, vz: number,
+  id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart' | 'bottle' | 'xp' | 'arrow' | 'hook', x: number, y: number, z: number, vx: number, vy: number, vz: number,
   xo: number, yo: number, zo: number, tickCount: number, removed: boolean, onGround: boolean,
   /** опорный блок (mainSupportingBlockPos), null — нет */
   support: [number, number, number] | null,
@@ -49,7 +49,7 @@ export function entityOrder<T extends Ent>(list: T[]): T[] {
   return list.map(e => [e, key(e)] as const).sort(([p, a], [q, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || p.secSeq! - q.secSeq!).map(([e]) => e);
 }
 /** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок и TNT 0.98 × 0.98, вагонетка 0.98 × 0.7 — у TNT и вагонетки во float, как в игре) */
-export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)], minecart: [f32(.98) / 2, f32(.7)], bottle: [.125, .25], xp: [.25, .5], arrow: [.25, .5] };
+export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)], minecart: [f32(.98) / 2, f32(.7)], bottle: [.125, .25], xp: [.25, .5], arrow: [.25, .5], hook: [.125, .25] };
 
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 /** движущиеся блоки поршня: форма клетки (в долях, от её угла) — задаёт ядро; noclip — направление толчка поршнем сейчас */
@@ -98,7 +98,7 @@ export function onPos(e: Ent, offset: number, get: Get): [number, number, number
   return [Math.floor(e.x), Math.floor(e.y - offset), Math.floor(e.z)];
 }
 
-const GRAVITY: Record<Ent['kind'], number> = { item: .04, tnt: .04, falling: .04, minecart: .04, bottle: .07, xp: .03, arrow: .05 };
+const GRAVITY: Record<Ent['kind'], number> = { item: .04, tnt: .04, falling: .04, minecart: .04, bottle: .07, xp: .03, arrow: .05, hook: f32(.03) };
 /** Entity.move(PISTON): сдвиг поршнем — не больше 0,51 за тик по оси (limitPistonMovement), сквозь сам толкающий блок (NOCLIP) */
 export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: number, time: number, noclip = dir) { // moveEntityByPiston(noclip, e, amount, dir)
   const ax = dir === 'east' || dir === 'west' ? 0 : dir === 'up' || dir === 'down' ? 1 : 2, v = (dir === 'west' || dir === 'down' || dir === 'north' ? -1 : 1) * amount;
@@ -116,7 +116,9 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   const a = box(e), boxes = boxesNear(get, minY, a, m), r = [0, 0, 0];
   if (MOVING.solids) boxes.push(...MOVING.solids);
   const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
-  go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); }
+  const s = [0, 1, 2].map(i => a[i] + Math.min(0, m[i])).concat([0, 1, 2].map(i => a[i + 3] + Math.max(0, m[i]))); // коробка, растянутая на сдвиг: в ней пусто — сдвиг как есть (collideBoundingBox), даже меньше 1e-7
+  if (!boxes.some(b => b[0] < s[3] && b[3] > s[0] && b[1] < s[4] && b[4] > s[1] && b[2] < s[5] && b[5] > s[2])) { r[0] = m[0]; r[1] = m[1]; r[2] = m[2]; }
+  else { go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); } }
   const len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], dl = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
   if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; if (!push) e.path.push([...from, e.x, e.y, e.z, ...m]); } // поршень: removeLatestMovementRecording // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;

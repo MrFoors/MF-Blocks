@@ -13,7 +13,7 @@ import { world, coreHooks } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 
 type Kind = 'terrain' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
-  | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal';
+  | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake';
 /** s — свой спрайт (крошки); остальные рисуются пачкой: по картинке tex, цвету c, прозрачности op (дым костра) */
 type P = { k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
@@ -22,8 +22,8 @@ const group = new THREE.Group(); scene.add(group);
 const r = Math.random;
 const GENERIC = [7, 6, 5, 4, 3, 2, 1, 0].map(i => 'particle/generic_' + i); // smoke.json, large_smoke.json, dust.json
 const seq = (n: string, a: number) => Array.from({ length: a }, (_, i) => `particle/${n}_${i}`);
-const PICK = new Set<Kind>(['splash', 'campfire', 'signal', 'portal']); // одна случайная картинка из списка (SpriteSet.get), а не по возрасту
-const SPRITES: Partial<Record<Kind, string[]>> = { splash: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
+const PICK = new Set<Kind>(['splash', 'wake', 'campfire', 'signal', 'portal']); // одна случайная картинка из списка (SpriteSet.get), а не по возрасту
+const SPRITES: Partial<Record<Kind, string[]>> = { splash: seq('splash', 4), wake: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
   drip_water: ['particle/drip_hang'], drip_lava: ['particle/drip_hang'], fall_water: ['particle/drip_fall'], fall_lava: ['particle/drip_fall'], land_lava: ['particle/drip_land'],
   campfire: seq('big_smoke', 12), signal: seq('big_smoke', 12), explosion: seq('explosion', 16), poof: GENERIC, portal: seq('generic', 8),
   flame: ['particle/flame'], small_flame: ['particle/flame'], soul_fire_flame: ['particle/soul_fire_flame'],
@@ -76,7 +76,8 @@ function drawPacks(a: number) {
 export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: number, xa = 0, ya = 0, za = 0, color?: number[]) {
   const f = framesOf(k); if (!f) return;
   let [xd, yd, zd] = baseVel(xa, ya, za), q = .1 * (r() * .5 + .5) * 2, life = Math.floor(4 / (r() * .9 + .1)), grav = 0, fric = .98, phys = true, speedUp = false, c = [1, 1, 1];
-  if (k.endsWith('flame')) { // RisingParticle + FlameParticle: почти стоит, всплывает только от толчка, сквозь блоки
+  if (k === 'wake') { xd = xa; yd = ya; zd = za; life = Math.floor(8 / (r() * .8 + .2)); } // WakeParticle: след рыбы. ponytail: картинка — одна случайная, в игре — по возрасту
+  else if (k.endsWith('flame')) { // RisingParticle + FlameParticle: почти стоит, всплывает только от толчка, сквозь блоки
     fric = .96; xd = xd * .01 + xa; yd = yd * .01 + ya; zd = zd * .01 + za; x += (r() - r()) * .05; y += (r() - r()) * .05; z += (r() - r()) * .05;
     life = Math.floor(8 / (r() * .8 + .2)) + 4; phys = false; if (k === 'small_flame') q *= .5;
   } else if (k === 'smoke' || k === 'large_smoke') { // BaseAshSmokeParticle: (0.1, 0.1, 0.1), серый 0…0.3, 8 тиков, тяжесть −0.1 (всплывает)
@@ -119,6 +120,8 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r
 export const preload = (...k: Kind[]) => { for (const q of k) framesOf(q); };
 coreHooks.fx = l => { for (const [t, x, y, z, a, b, c] of l) {
   if (t === 'boom') boom(x, y, z, a, b);
+  else if (t === 'wake' || t === 'bubble') particle(t, x, y, z, a, b, c); // удочка: след рыбы, пузырьки
+  else if (t === 'splash') { if (a === undefined) particle('splash', x, y, z, (r() - .5) * .2, 0, (r() - .5) * .2); else splash(x, y, z, [a, b, c], .25); }
   else if (t === 'fuse') { preload('explosion', 'poof'); particle('smoke', x, y + .5, z); } // PrimedTnt.tick: фитиль дымит
   else if (t === 'fizz') for (let i = 0; i < 8; i++) particle('large_smoke', x + r(), y + 1.2, z + r()); // 1501
   else if (t === 'burnout') for (let i = 0; i < 5; i++) particle('smoke', x + r() * .6 + .2, y + r() * .6 + .2, z + r() * .6 + .2); // 1502

@@ -62,7 +62,7 @@ const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); 
 const send = (a: Action) => { syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, stabbed?: () => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, stabbed?: () => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null) => send({ t: 'player', box, pick: true });
 export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -88,6 +88,7 @@ export const sendCartUse = (id: number, item: string, pos: number[]) => send({ t
 export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what });
 /** игрок бросает или стреляет из лука — ядро создаёт снаряд (ноги и всё — в координатах ядра) */
 export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, item?: any }) => send({ t: 'throw', ...a });
+export const sendRod = (a: { pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }) => send({ t: 'rod', ...a });
 export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean }) => send({ t: 'stab', ...a });
 // правила мира — из настроек (вода, огонь, падение); поменялись — ядру
 let rulesKey = '';
@@ -112,6 +113,7 @@ function onEvent(e: Event) {
     case 'falls': falls(e.add, e.gone); break;
     case 'items': setDrops(e.set, e.gone); break;
     case 'furnace': furnaceHooks.set(e.k, e.st); break;
+    case 'hook': coreHooks.hook?.(e.id, e.wear ?? 0); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
     case 'took': takeDrop(e.id); break;
