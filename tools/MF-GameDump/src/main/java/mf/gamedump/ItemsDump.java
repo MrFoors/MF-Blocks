@@ -36,6 +36,7 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapelessRecipe;
+import it.unimi.dsi.fastutil.ints.IntList;
 
 // Предметы игры (Э6): сколько в стопке; печи — рецепты (что во что, за сколько тиков) и топливо (сколько горит, ускорение),
 // что остаётся от топлива (ведро от ведра лавы), что воронка может забрать снизу из слота топлива.
@@ -180,7 +181,7 @@ public final class ItemsDump {
 			if (v instanceof Ingredient i) o.addProperty(n, ing.apply(i));
 			else if (v instanceof net.minecraft.world.item.ItemStackTemplate t) { JsonArray a = new JsonArray(); a.add(BuiltInRegistries.ITEM.getKey(t.item().value()).getPath()); a.add(t.count()); o.add(n, a); }
 			else if (v instanceof net.minecraft.world.item.crafting.TransmuteResult t) { JsonArray a = new JsonArray(); a.add(t.item().map(h -> BuiltInRegistries.ITEM.getKey(h.value()).getPath()).orElse("")); a.add(t.count()); o.add(n, a); }
-			else if (v instanceof net.minecraft.advancements.criterion.MinMaxBounds.Ints b) { JsonArray a = new JsonArray(); a.add(b.min().orElse(0)); a.add(b.max().orElse(99)); o.add(n, a); }
+			else if (v instanceof net.minecraft.advancements.predicates.MinMaxBounds.Ints b) { JsonArray a = new JsonArray(); a.add(b.min().orElse(0)); a.add(b.max().orElse(99)); o.add(n, a); }
 			else if (v instanceof Map<?, ?> m) { JsonObject x = new JsonObject(); for (var en : m.entrySet()) if (en.getValue() instanceof Ingredient i) x.addProperty(((net.minecraft.util.StringRepresentable) en.getKey()).getSerializedName(), ing.apply(i)); o.add(n, x); }
 			else if (v instanceof Boolean b) o.addProperty(n, b);
 		}
@@ -210,7 +211,7 @@ public final class ItemsDump {
 		// фейерверки
 		String[] extra = { "fire_charge", "feather", "gold_nugget", "creeper_head", "skeleton_skull", "glowstone_dust", "diamond", "gunpowder", "paper", "stone" };
 		java.util.function.Supplier<ItemStack> star = () -> { ItemStack s = it.apply("firework_star"); if (R.nextInt(5) == 0) return s; var sh = net.minecraft.world.item.component.FireworkExplosion.Shape.values();
-			s.set(DataComponents.FIREWORK_EXPLOSION, new net.minecraft.world.item.component.FireworkExplosion(sh[R.nextInt(sh.length)], it.unimi.dsi.fastutil.ints.IntList.of(R.nextInt(1 << 24)), R.nextBoolean() ? it.unimi.dsi.fastutil.ints.IntList.of() : it.unimi.dsi.fastutil.ints.IntList.of(5, 6), R.nextBoolean(), R.nextBoolean())); return s; };
+			s.set(DataComponents.FIREWORK_EXPLOSION, new net.minecraft.world.item.component.FireworkExplosion(sh[R.nextInt(sh.length)], IntList.of(R.nextInt(1 << 24)), R.nextBoolean() ? IntList.of() : IntList.of(5, 6), R.nextBoolean(), R.nextBoolean())); return s; };
 		for (int i = 0; i < 80; i++) { List<ItemStack> l = new ArrayList<>(List.of(it.apply("gunpowder"))); for (int n = R.nextInt(4); n > 0; n--) l.add(anyDye.get()); for (int n = R.nextInt(3); n > 0; n--) l.add(it.apply(extra[R.nextInt(i < 60 ? 7 : extra.length)])); run.accept(l, true); }
 		for (int i = 0; i < 20; i++) { List<ItemStack> l = new ArrayList<>(List.of(star.get())); for (int n = R.nextInt(4) + (i > 1 ? 1 : 0); n > 0; n--) l.add(anyDye.get()); if (i == 19) l.add(star.get()); run.accept(l, true); }
 		for (int i = 0; i < 40; i++) { List<ItemStack> l = new ArrayList<>(List.of(it.apply("paper"))); for (int n = R.nextInt(5); n > 0; n--) l.add(it.apply("gunpowder")); for (int n = R.nextInt(4); n > 0; n--) l.add(star.get()); run.accept(l, true); }
