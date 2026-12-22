@@ -15,7 +15,7 @@ import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core
 import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { CART_SLOTS, Minecarts, type Cart } from '../core/entity/minecart.ts';
-import { XpEntities, type Arrow, type Bottle, type Orb } from '../core/entity/xp.ts';
+import { XpEntities, mcos, msin, type Arrow, type Bottle, type Orb } from '../core/entity/xp.ts';
 import { MOVING, box, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -28,6 +28,7 @@ import { Hoppers, ticking } from '../core/world/hoppers.ts';
 import { containerSignal, packItems, type Container, type Stack } from '../core/world/containers.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import { INERT } from '../core/world/gen/inert.ts';
+import { SPEARS, charge } from '../core/player/weapons.ts';
 import type { Action, Cell, Change, Event, Fx, Rules } from './protocol.ts';
 
 /** что ядру даёт хозяин: формы блоков (пока — из моделей клиента; позже ядро прочитает их из файлов игры само) */
@@ -191,7 +192,7 @@ export class Core {
         if (/^minecraft:(water|lava)\[level=0\]$/.test(s) || s === 'minecraft:powder_snow') this.red.setBlockAndUpdate(x, y, z, null); // LiquidBlock / PowderSnowBlock.pickupBlock — флаг 11
         else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
-      case 'cartHit': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c) { this.carts.playerHit(c, a.dmg, a.creative); this.wake(); } break; }
+      case 'cartHit': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c) { this.carts.playerHit(c, a.dmg, a.creative); if (a.yaw !== undefined) this.shove(c, a.yaw, .5); this.wake(); } break; }
       case 'watch': this.watch = a.k; this.watchSent = ''; if (a.k) this.flushNow(); break;
       case 'cartOpen': { const c = this.cartOf('cart:' + a.id); if (c) { this.dataOut.set('b:cart:' + a.id, c.cont ? JSON.stringify(c.cont) : null); this.flushNow(); } break; } // открыли окно вагонетки — её предметы клиенту
       case 'cartUse': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c && this.carts.addFuel(c, a.item, a.pos[0], a.pos[2])) this.wake(); break; }
@@ -201,7 +202,8 @@ export class Core {
       case 'taken': { this.asked.delete(a.id); const e = this.sim.find(e => e.id === a.id && !e.removed); if (!e) break;
         if (a.left <= 0) e.kind === 'arrow' ? this.xp.remove(e) : this.items.remove(e as ItemEnt); else { if (e.kind === 'item' && a.left < (e as ItemEnt).item.count) this.items.setItem(e as ItemEnt, { ...(e as ItemEnt).item, count: a.left }); this.asked.set(a.id, this.level.time + 20); } break; } // не влезло — спросим снова через секунду
       case 'dropItem': this.items.spawn(a.pos[0], a.pos[1], a.pos[2], a.item, a.v as [number, number, number], 40); this.wake(); break;
-      case 'throw': this.xp.shootFrom(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held); this.wake(); break;
+      case 'throw': this.xp.shootFrom(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held, a.item); this.wake(); break;
+      case 'stab': this.stab(a); break;
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
@@ -260,7 +262,7 @@ export class Core {
     if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
     if (this.fx.length) { this.send({ t: 'fx', list: this.fx }); this.fx = []; }
     const it = this.items; if (it.changed.size || it.gone.length) { this.send({ t: 'items', set: [...it.changed].map(e => [e.id, e.x, e.y, e.z, e.item.id, e.item.count] as [number, number, number, number, string, number]), gone: it.gone }); it.changed.clear(); it.gone = []; } // предметы на земле — показать
-    const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'bottle' ? 'minecraft:' + (e as any).what : e.kind === 'arrow' ? 'minecraft:arrow' : 'minecraft:experience_bottle', e.kind === 'xp' ? (e as Orb).value : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : e.kind === 'bottle' ? ['thrown'] : [])] as [number, number, number, number, string, number, (number[] | 'thrown')?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
+    const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'bottle' ? 'minecraft:' + (e as any).what : e.kind === 'arrow' ? (e as Arrow).trident ? 'minecraft:trident' : 'minecraft:arrow' : 'minecraft:experience_bottle', e.kind === 'xp' ? (e as Orb).value : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : e.kind === 'bottle' ? ['thrown'] : [])] as [number, number, number, number, string, number, (number[] | 'thrown')?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
     const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
     const ca = this.carts; if (ca.changed.size || ca.gone.length) { this.send({ t: 'carts', set: [...ca.changed].map(e => [e.id, e.x, e.y, e.z, Math.abs(e.x - e.xo) >= Math.abs(e.z - e.zo) ? 1 : 0, e.type] as [number, number, number, number, number, string]), gone: ca.gone }); ca.changed.clear(); ca.gone = []; } // вагонетки — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать
@@ -507,6 +509,22 @@ export class Core {
   }
   /** Player.aiStep: всё в коробке игрока ±(1, 0.5, 1) — подбирает: предмет при pickupDelay 0 (творческий — просто исчезает), шар опыта — по одному раз в 2 тика */
   private xpDelay = 0;
+  /** Player.causeExtraKnockback по неживому: толчок по взгляду и 0.1 вверх */
+  private shove(e: SimEnt, yaw: number, k: number) { const r = f32(f32(yaw) * f32(Math.PI / 180)); k = f32(k); e.vx += f32(-msin(r) * k); e.vy += .1; e.vz += f32(mcos(r) * k); }
+  private stabbed = new Map<number, number>(); private stabT = 0; // кого копьё уже задело (номер → тик): повторно — через 10 тиков; новое нажатие — заново
+  /** копьё наперевес (KineticWeapon.damageEntities) или укол (PiercingWeapon.attack). ponytail: скорость цели — за последний тик, в игре — за предпоследний */
+  private stab(a: Extract<Action, { t: 'stab' }>) {
+    const s = SPEARS[a.item]; if (!s || a.ticks >= 0 && a.ticks < s.delay) { this.stabbed.clear(); return; } if (a.ticks >= 0) { if (a.ticks <= this.stabT) this.stabbed.clear(); this.stabT = a.ticks; }
+    const mine = this.sim.find(e => e.kind === 'minecart' && (e as Cart).rider), mv = mine ? [mine.x - mine.xo, mine.y - mine.yo, mine.z - mine.zo] : a.move; // едет в вагонетке — скорость её
+    const xr = f32(f32(a.pitch) * f32(Math.PI / 180)), yr = f32(f32(-a.yaw) * f32(Math.PI / 180)), look = [f32(msin(yr) * mcos(xr)), -msin(xr), f32(mcos(yr) * mcos(xr))], along = (v: number[]) => (v[0] * look[0] + v[1] * look[1] + v[2] * look[2]) * 20;
+    let hit = false;
+    for (const e of this.xp.alongLook([a.pos[0], a.pos[1] + f32(a.eye), a.pos[2]], look, a.creative ? 6.5 : 4.5, along(mv) / 20)) { if (e === mine) continue;
+      if (a.ticks >= 0) { if (this.level.time - (this.stabbed.get(e.id) ?? -10) < 10) continue; this.stabbed.set(e.id, this.level.time); }
+      const c = a.ticks < 0 ? { dmg: a.dmg ?? 1, push: true } : charge(s, a.ticks, along(mv), along([e.x - e.xo, e.y - e.yo, e.z - e.zo])); if (!c) continue;
+      if (c.dmg && e.kind === 'minecart') { this.carts.playerHit(e as Cart, c.dmg, a.creative); hit = true; }
+      if (c.push) { this.shove(e, a.yaw, .4); hit = true; } }
+    if (hit) { this.wake(); if (a.ticks >= 0) this.send({ t: 'stabbed' }); }
+  }
   private picks = false; private asked = new Map<number, number>(); // спросили инвентарь игрока: сущность → до какого тика не спрашивать снова
   private playerPickup() {
     const a = this.player; if (!a) return; if (this.xpDelay > 0) this.xpDelay--;
@@ -514,7 +532,7 @@ export class Core {
     for (const e of [...this.sim]) { if (e.removed || e.kind !== 'item' && e.kind !== 'xp' && !(e.kind === 'arrow' && (e as any).inGround)) continue; // стрела — воткнутая (ponytail: без shakeTime 7 тиков)
       const b = box(e); if (!(p[0] < b[3] && p[3] > b[0] && p[1] < b[4] && p[4] > b[1] && p[2] < b[5] && p[5] > b[2])) continue;
       if (this.picks && e.kind !== 'xp') { if (e.kind === 'item' && (e as ItemEnt).pickupDelay !== 0 || (this.asked.get(e.id) ?? 0) > this.level.time) continue; this.asked.set(e.id, this.level.time + 20);
-        this.send({ t: 'pick', id: e.id, item: e.kind === 'item' ? (e as ItemEnt).item : { id: 'minecraft:arrow', count: 1 } }); continue; }
+        this.send({ t: 'pick', id: e.id, item: e.kind === 'item' ? (e as ItemEnt).item : (e as Arrow).trident ?? { id: 'minecraft:arrow', count: 1 } }); continue; }
       if (e.kind === 'arrow') this.xp.remove(e);
       else if (e.kind === 'item') { if ((e as ItemEnt).pickupDelay === 0) this.items.remove(e as ItemEnt); }
       else if (this.xpDelay === 0) { this.xpDelay = 2; const o = e as Orb; this.send({ t: 'took', id: o.id }); if (--o.count <= 0) this.xp.remove(o); else this.xp.changed.add(o); } }

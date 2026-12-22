@@ -173,6 +173,7 @@ header .sp,header b,#stat{pointer-events:none}
 body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,body.walking #tools,body.walking #menu{display:none!important}
 #walkUI{position:fixed;inset:0;z-index:20;touch-action:none;user-select:none;-webkit-user-select:none}
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}
+#atkI{position:absolute;left:-7px;top:22px;width:32px;height:8px;image-rendering:pixelated}#atkI div{position:absolute;inset:0;max-width:100%;background-size:32px 8px;background-repeat:no-repeat}
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
 #walkX{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
 #viewB{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 56px);top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006;color:#e8eaee}

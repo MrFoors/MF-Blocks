@@ -168,5 +168,7 @@
   "projectile-fire": 0,
   "comparator-source-removed": 0,
   "wire-dot-click": 0,
-  "rail-switch": 0
+  "rail-switch": 0,
+  "player-trident": 0,
+  "player-weapons": 0
 }

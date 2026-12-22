@@ -52,7 +52,11 @@ public class ScenesDump {
 	public static void tape(String what, net.minecraft.core.BlockPos p, TapeRandom t) { JsonArray a = new JsonArray(); a.add(what); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); a.add(t.tape); tapes.add(a); }
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
-	public static void spawned(Entity e) { if (spawns != null) spawns.add(ent(e)); }
+	public static void spawned(Entity e) { if (spawns == null) return; JsonArray a = ent(e); spawns.add(a);
+		if (e instanceof net.minecraft.world.entity.projectile.FishingHook h) { // поплавок: дальше всё случайное (качание, поклёвка) — от зерна 0; второе зерно — от UUID и времени мира: их младшие 48 бит
+			((net.minecraft.util.RandomSource) field(Entity.class, "random", h)).setSeed(0);
+			a.set(8, new com.google.gson.JsonPrimitive((h.getUUID().getLeastSignificantBits() & 0xFFFFFFFFFFFFL) + ":" + (h.level().getGameTime() & 0xFFFFFFFFFFFFL))); } }
+	static Object field(Class<?> c, String name, Object o) { try { var f = c.getDeclaredField(name); f.setAccessible(true); return f.get(o); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
 	/** шар опыта не появился, а влился в лежащий (ExperienceOrb.tryMergeToExisting): [номер того шара, "experience_orb_merge", место награды] */
 	public static void merged(Entity orb, net.minecraft.world.phys.Vec3 pos) { if (spawns == null) return; JsonArray a = new JsonArray(); a.add(orb.getId()); a.add("experience_orb_merge"); a.add(pos.x); a.add(pos.y); a.add(pos.z); a.add(0); a.add(0); a.add(0); a.add(""); spawns.add(a); }
 	/** сущность: [номер, тип, x, y, z, vx, vy, vz, что] — предмет «id:число», падающий блок — состояние, контейнер — предметы по слотам */
@@ -244,6 +248,32 @@ public class ScenesDump {
 						bow.releaseUsing(level, pl, bow.getUseDuration(pl) - x.get(5).getAsInt());
 					}
 					preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("trident") || kind.equals("rod")) { // [тик, "trident", x, y, z, тиков замаха, yaw, pitch] — бросок трезубца (TridentItem.releaseUsing); [тик, "rod", x, y, z, 0, yaw, pitch] — удочка: забросить, второй раз — подмотать (FishingRodItem.use)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
+					pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(6).getAsFloat(), x.get(7).getAsFloat()); pl.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+					spawns = preSpawns != null ? preSpawns : new JsonArray();
+					var st = new net.minecraft.world.item.ItemStack(kind.equals("rod") ? net.minecraft.world.item.Items.FISHING_ROD : net.minecraft.world.item.Items.TRIDENT); pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, st);
+					if (kind.equals("rod")) st.use(level, pl, net.minecraft.world.InteractionHand.MAIN_HAND); else st.releaseUsing(level, pl, st.getUseDuration(pl) - x.get(5).getAsInt());
+					preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("hit") || kind.equals("stab")) { // [тик, "stab", x, y, z, копьё, yaw, pitch, тиков с нажатия (−1 — укол), vx, vy, vz] — KineticWeapon.damageEntities, PiercingWeapon.attack;
+					// [тик, "hit", x, y, z, предмет, yaw, pitch, бежит (0/1), падал блоков] — Player.attack по ближайшей вагонетке, удар полностью готов
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var hand = net.minecraft.world.InteractionHand.MAIN_HAND; int used = x.get(8).getAsInt();
+					pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(6).getAsFloat(), x.get(7).getAsFloat()); pl.setYHeadRot(x.get(6).getAsFloat()); pl.yHeadRotO = x.get(6).getAsFloat();
+					var st = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())));
+					if (kind.equals("hit") || used < 0) pl.stopUsingItem();
+					if (!net.minecraft.world.item.ItemStack.isSameItem(st, pl.getMainHandItem())) { pl.stopUsingItem(); pl.setItemInHand(hand, st); }
+					st.forEachModifier(net.minecraft.world.entity.EquipmentSlot.MAINHAND, (attr, mod) -> { var at = pl.getAttribute(attr); if (at != null) at.addOrReplacePermanentModifier(mod); }); // болванчик не тикает — предмет сам к нему не «надевается»
+					try { var f = net.minecraft.world.entity.LivingEntity.class.getDeclaredField("attackStrengthTicker"); f.setAccessible(true); f.setInt(pl, 1000); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+					spawns = preSpawns != null ? preSpawns : new JsonArray();
+					if (kind.equals("hit")) { pl.setSprinting(used == 1); pl.fallDistance = x.get(9).getAsDouble();
+						var cart = level.getEntitiesOfClass(net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.class, pl.getBoundingBox().inflate(4)).stream().min(java.util.Comparator.comparingDouble(m -> m.distanceToSqr(pl))).orElse(null);
+						if (cart != null) pl.attack(cart); pl.setSprinting(false); pl.fallDistance = 0; }
+					else { pl.setKnownMovement(new net.minecraft.world.phys.Vec3(x.get(9).getAsDouble(), x.get(10).getAsDouble(), x.get(11).getAsDouble())); var held = pl.getMainHandItem();
+						if (used < 0) held.get(net.minecraft.core.component.DataComponents.PIERCING_WEAPON).attack(pl, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+						else { if (!pl.isUsingItem()) pl.startUsingItem(hand); held.get(net.minecraft.core.component.DataComponents.KINETIC_WEAPON).damageEntities(held, held.getUseDuration(pl) - used, pl, net.minecraft.world.entity.EquipmentSlot.MAINHAND); }
+						pl.setKnownMovement(net.minecraft.world.phys.Vec3.ZERO); }
+					st.forEachModifier(net.minecraft.world.entity.EquipmentSlot.MAINHAND, (attr, mod) -> { var at = pl.getAttribute(attr); if (at != null) at.removeModifier(mod.id()); });
+					preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("prime")) { BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); // поджечь TNT (как огниво: TntBlock.prime, блок — в воздух)
 					log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					if (net.minecraft.world.level.block.TntBlock.prime(level, q)) level.removeBlock(q, false);
@@ -258,7 +288,7 @@ public class ScenesDump {
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
-			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow)) es.add(ent(e));
+			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow || e instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident || e instanceof net.minecraft.world.entity.projectile.FishingHook)) es.add(ent(e));
 			entTicks.add(es);
 			JsonArray ch = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);

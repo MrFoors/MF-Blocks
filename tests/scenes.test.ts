@@ -3,6 +3,7 @@
 // Пока ядро не переехало на Level целиком, сцены расходятся — сколько тиков расходится, записано в tests/scenes/baseline.json:
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
+import { attackDamage } from '../src/core/player/weapons.ts';
 import { test } from 'node:test';
 import { stackOnto } from '../src/core/world/blocks.ts';
 import assert from 'node:assert/strict';
@@ -64,7 +65,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item') as any;
   if (rec?.spawns) core.tnt.replay = rec.spawns.flat().filter(s => s[1] === 'tnt') as any;
-  if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle' || s[1] === 'snowball' || s[1] === 'egg' || s[1] === 'ender_pearl' || s[1] === 'arrow') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
+  if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle' || s[1] === 'snowball' || s[1] === 'egg' || s[1] === 'ender_pearl' || s[1] === 'arrow' || s[1] === 'trident') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
   if (rec?.spawns) core.carts.replay = rec.spawns.flat().filter(s => /minecart$/.test(s[1] as string)) as any; // вагонетки — номер из записи // TNT: толчок при поджоге и короткий фитиль — случайные
   if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat();
   if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flat(); // ленты случайного (костная мука…) — из записи
@@ -110,6 +111,10 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
           if (!st || /^minecraft:(water|lava)\[/.test(st) && !(!fill && /level=0\]/.test(st))) continue;
           if (fill ? /waterlogged=false/.test(st) : /^minecraft:(water|lava)\[level=0\]$|waterlogged=true|^minecraft:powder_snow$/.test(st)) core.handle({ t: 'bucket', k, fill }); break; } }
       else if (a[1] === 'throw' || a[1] === 'bow' || a[1] === 'crossbow') core.handle({ t: 'throw', what: a[1] !== 'throw' ? a[1] : String(a[5]).replace('minecraft:', ''), pos: [+a[2], +a[3], +a[4]], eye: 1.62, yaw: +a[6], pitch: +a[7], move: [0, 0, 0], onGround: false, held: a[1] === 'bow' ? +a[5] : undefined } as any); // игрок бросает / стреляет из лука
+      else if (a[1] === 'trident') { if (+a[5] >= 10) core.handle({ t: 'throw', what: 'trident', pos: [+a[2], +a[3], +a[4]], eye: 1.62, yaw: +a[6], pitch: +a[7], move: [0, 0, 0], onGround: false }); } // слабее 10 тиков — не бросок (walk.ts)
+      else if (a[1] === 'stab') { const item = String(a[5]).replace('minecraft:', ''); core.handle({ t: 'stab', item, pos: [+a[2], +a[3], +a[4]], eye: 1.62, yaw: +a[6], pitch: +a[7], ticks: +a[8], move: [+a[9], +a[10], +a[11]], dmg: attackDamage(item, 1), creative: false }); }
+      else if (a[1] === 'hit') { const item = String(a[5]).replace('minecraft:', ''), d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && d(e) < 25).sort((p, q) => d(p) - d(q))[0];
+        if (cart) core.handle({ t: 'cartHit', id: cart.id, dmg: attackDamage(item, 1, +a[9]), creative: false, yaw: a[8] ? +a[6] : undefined }); }
       else if (a[1] === 'mob') core.handle({ t: 'player', box: +a[3] < -999 ? null : [+a[2] - .3, +a[3], +a[4] - .3, +a[2] + .3, +a[3] + 1.95, +a[4] + .3] } as any); // живая сущность как игрок (житель 0.6×1.95)
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true, use: true }); } // как инструмент «Нажать»
       core.stop();
@@ -131,7 +136,7 @@ function game(sc: Scene, r: Rec) {
   const its = [new Map(it)]; for (const ch of r.items || []) { for (const [x, y, z, v] of ch) it.set(`${x},${y},${z}`, v); its.push(new Map(it)); }
   // сущности после каждого тика: предметы — по номеру, падающие блоки — по месту
   const es = [new Map<string, string>()]; for (const list of r.ents || []) { const m = new Map<string, string>(); let i = 0;
-    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_orb_merge') {} else if (e[1] === 'experience_orb') m.set('опыт ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_bottle' || e[1] === 'snowball' || e[1] === 'egg' || e[1] === 'ender_pearl' || e[1] === 'arrow') m.set('бросок ' + e[0], ent(e[2], e[3], e[4], '')); else if (/minecart$/.test(e[1])) m.set('вагонетка ' + e[0], ent(e[2], e[3], e[4], e[8] ? e[1] + ' ' + e[8] : e[1]));
+    for (const e of list) if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_orb_merge') {} else if (e[1] === 'experience_orb') m.set('опыт ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_bottle' || e[1] === 'snowball' || e[1] === 'egg' || e[1] === 'ender_pearl' || e[1] === 'arrow' || e[1] === 'trident') m.set('бросок ' + e[0], ent(e[2], e[3], e[4], '')); else if (/minecart$/.test(e[1])) m.set('вагонетка ' + e[0], ent(e[2], e[3], e[4], e[8] ? e[1] + ' ' + e[8] : e[1]));
     for (const e of list.filter(e => e[1] === 'falling_block').sort((p, q) => p[2] - q[2] || p[4] - q[4] || p[3] - q[3])) m.set('падает ' + i++, ent(e[2], e[3], e[4], norm(e[8]).replace('minecraft:', '')));
     es.push(m); }
   return { out, its, es };

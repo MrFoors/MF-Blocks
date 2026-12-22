@@ -12,7 +12,8 @@ const ix = (v: number) => ((Math.trunc(v) % 65536) + 65536) % 65536;
 export const msin = (r: number) => SIN[ix(r * 10430.378350470453)], mcos = (r: number) => SIN[ix(r * 10430.378350470453 + 16384)];
 export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string, /** remainingFireTicks: > 0 — горит */ fire: number };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
-export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[] };
+export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[],
+  /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean };
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
@@ -56,10 +57,11 @@ export class XpEntities {
   /** игрок бросает или стреляет (Projectile.spawnProjectileFromRotation → shootFromRotation): из глаз −0.1 (ThrowableItemProjectile, AbstractArrow), направление по
    *  повороту (Mth.sin/cos — таблица), разброс (getMovementToShoot: triangle 0.0172275 · неточность), плюс движение игрока (по вертикали — только в воздухе).
    *  Снежок и яйцо — сила 1.5, пузырёк — 0.7 и на 20° выше, лук — 3 · натяжение (BowItem.getPowerForTime) */
-  shootFrom(what: string, x: number, y: number, z: number, eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held = 20) { // what: снаряд, 'bow' или 'crossbow' (заряженный)
-    const R = this.env.random, rad = f32(Math.PI / 180), xbow = what === 'crossbow', bow = what === 'bow' || xbow;
+  shootFrom(what: string, x: number, y: number, z: number, eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held = 20, item?: Arrow['trident']) { // what: снаряд, 'bow' или 'crossbow' (заряженный)
+    const R = this.env.random, rad = f32(Math.PI / 180), xbow = what === 'crossbow', bow = what === 'bow' || xbow, trident = what === 'trident';
     let pow = what === 'experience_bottle' ? f32(.7) : f32(1.5);
-    if (xbow) pow = f32(3.15); // CrossbowItem: ARROW_POWER
+    if (trident) pow = 2.5; // TridentItem: PROJECTILE_SHOOT_POWER
+    else if (xbow) pow = f32(3.15); // CrossbowItem: ARROW_POWER
     else if (bow) { let k = f32(held / f32(20)); k = f32(f32(f32(k * k) + f32(k * f32(2))) / f32(3)); if (k > 1) k = 1; if (k < .1) return null; pow = f32(k * f32(3)); }
     const yOff = what === 'experience_bottle' ? -20 : 0, xr = f32(pitch), yr = f32(yaw);
     let xd = f32(-msin(f32(yr * rad)) * mcos(f32(xr * rad))), yd = -msin(f32(f32(xr + yOff) * rad)), zd = f32(mcos(f32(yr * rad)) * mcos(f32(xr * rad)));
@@ -68,7 +70,7 @@ export class XpEntities {
     let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - f32(.1), z], id = 0;
     const kind = bow ? 'arrow' : what;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === kind); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
-    if (bow) return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
+    if (bow || trident) return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : {}) });
     return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0 });
   }
 
@@ -76,11 +78,13 @@ export class XpEntities {
 
   /** AbstractArrow.tick */
   private arrow(e: Arrow) {
+    if ((e.ground ?? 0) > 4) e.dealt = true; // ThrownTrident.tick
     const get = this.env.get, X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z), here = get(X, Y, Z) ?? null;
     if (here && Y >= this.env.minY && boxesNear(get, this.env.minY, [e.x, e.y, e.z, e.x, e.y, e.z], [0, 0, 0]).some(b => b[6] === X && b[7] === Y && b[8] === Z && b[0] <= e.x && e.x < b[3] && b[1] <= e.y && e.y < b[4] && b[2] <= e.z && e.z < b[5])) { e.vx = e.vy = e.vz = 0; e.inGround = true; } // форма блока только своей клетки содержит точку (AABB.contains)
     e.xo = e.x; e.yo = e.y; e.zo = e.z;
     if (e.wet) e.fire = Math.min(0, e.fire); // isInWaterOrRain → clearFire (дождя в сценах нет — ponytail)
-    if (e.inGround) {
+    if (!e.inGround) e.ground = 0; else {
+      e.ground = (e.ground ?? 0) + 1;
       const a = [e.x - .06, e.y - .06, e.z - .06, e.x + .06, e.y + .06, e.z + .06];
       if (e.last !== here && !boxesNear(get, this.env.minY, a, [0, 0, 0]).some(b => b[0] < a[3] && b[3] > a[0] && b[1] < a[4] && b[4] > a[1] && b[2] < a[5] && b[5] > a[2])) { // shouldFall → startFalling
         const R = this.env.random; e.inGround = false; e.vx *= f32(R() * .2); e.vy *= f32(R() * .2); e.vz *= f32(R() * .2); e.life = 0;
@@ -89,9 +93,9 @@ export class XpEntities {
       return;
     }
     const mv = [e.vx, e.vy, e.vz]; if (e.vx || e.vy || e.vz) e.dir = mv; // шаг и поворот — по скорости в начале тика
-    if (e.wet) { const k = f32(.6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia — скорость тормозит, но шаг этого тика — прежний (movement взят до неё)
+    if (e.wet) { const k = f32(e.trident ? .99 : .6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia — скорость тормозит, но шаг этого тика — прежний (movement взят до неё)
     const from = [e.x, e.y, e.z], end = [e.x + mv[0], e.y + mv[1], e.z + mv[2]], hit = this.clip(from, end), bt = hit ? hit.slice(0, 3) : end;
-    const hits = this.arrowTargets(e, from, bt), to = hits.length ? hits[0].p : bt; // stepMoveAndHit: сущности на пути до блока — ближайшая (по её позиции) первой
+    const one = e.trident && !e.dealt ? this.nearestTarget(e, from, bt) : null, hits = e.trident ? one ? [one] : [] : this.arrowTargets(e, from, bt), to = hits.length ? hits[0].p : bt; // stepMoveAndHit: сущности на пути до блока — ближайшая (по её позиции) первой
     e.x = to[0]; e.y = to[1]; e.z = to[2]; this.effects(e, from, to); // сначала блоки на пути, потом попадание
     if (hits.length) { if (!e.removed) for (const h of hits) { this.arrowHit(e, h.t); if (e.removed) break; } } // hitTargetsOrDeflectSelf: пока стрела жива
     else if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
@@ -162,20 +166,31 @@ export class XpEntities {
   /** ProjectileUtil.getManyEntityHitResult (стрела): точно в коробку — точка входа; иначе в расширенную на запас — если от неё к центру цели
    *  нет блока до коробки; по расстоянию от начала до позиции цели (сортировка устойчивая) */
   private arrowTargets(e: Ent, f: number[], t: number[]) {
-    const out: { t: Ent, p: number[] }[] = [], m = this.margin(e);
-    for (const o of this.env.pickable?.(this.searchBox(e)) ?? []) {
-      if (o === e) continue; const b = box(o), q = clipBox(b, f, t);
+    return this.manyTargets(this.searchBox(e), f, t, this.margin(e), e).sort((a, b) => ((a.t.x - f[0]) ** 2 + (a.t.y - f[1]) ** 2 + (a.t.z - f[2]) ** 2) - ((b.t.x - f[0]) ** 2 + (b.t.y - f[1]) ** 2 + (b.t.z - f[2]) ** 2));
+  }
+  private manyTargets(area: number[], f: number[], t: number[], m: number, e?: Ent) {
+    const out: { t: Ent, p: number[] }[] = [];
+    for (const o of this.env.pickable?.(area) ?? []) {
+      if (o === e) continue; const b = box(o), q = clipBox(b, f, t) ?? (!e && b[0] <= f[0] && f[0] < b[3] && b[1] <= f[1] && f[1] < b[4] && b[2] <= f[2] && f[2] < b[5] ? f : null); // копьё достаёт и того, в ком начало луча (includeFromEntity)
+     
       if (q) { out.push({ t: o, p: q }); continue; }
       if (!(m > 0)) continue;
       const qo = clipBox([b[0] - m, b[1] - m, b[2] - m, b[3] + m, b[4] + m, b[5] + m], f, t); if (!qo) continue;
       let c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2]; const bh = this.clip(qo, c); if (bh) c = bh.slice(0, 3);
       if (clipBox(b, qo, c)) out.push({ t: o, p: qo });
     }
-    return out.sort((a, b) => ((a.t.x - f[0]) ** 2 + (a.t.y - f[1]) ** 2 + (a.t.z - f[2]) ** 2) - ((b.t.x - f[0]) ** 2 + (b.t.y - f[1]) ** 2 + (b.t.z - f[2]) ** 2));
+    return out;
+  }
+  /** кого достаёт копьё (ProjectileUtil.getHitEntitiesAlong, AttackRange 2…4.5, в творческом до 6.5, запас 0.125): от глаз по взгляду до блока; reach — ещё и на шаг вперёд */
+  alongLook(eye: number[], look: number[], max: number, reach: number) {
+    const at = (d: number) => eye.map((v, i) => v + look[i] * d), f = at(2), end = at(max + Math.max(0, reach)), h = this.clip(eye, end), t = h ? h.slice(0, 3) : end, d2 = (p: number[]) => (p[0] - eye[0]) ** 2 + (p[1] - eye[1]) ** 2 + (p[2] - eye[2]) ** 2;
+    if (h && d2(t) < d2(f)) return []; const m = .125, r = m / 2 + 1;
+    return this.manyTargets([0, 1, 2].map(i => Math.min(f[i], t[i]) - r).concat([0, 1, 2].map(i => Math.max(f[i], t[i]) + r)), f, t, m).map(q => q.t);
   }
   /** AbstractArrow.onHitEntity: урон — ⌈скорость × 2⌉; ранил — стрела исчезает; нет (TNT, падающий блок) — отскок назад (×−0.1),
    *  почти остановилась — падает предметом. Крит (полный лук, арбалет) — ponytail: добавка случайная, у нас без неё */
   private arrowHit(e: Arrow, t: Ent) {
+    if (e.trident) { e.dealt = true; this.env.hitEntity?.(e, t, 8); e.vx *= -.01; e.vy *= -.1; e.vz *= -.01; return; } // ThrownTrident.onHitEntity: отскок REVERSE ×(0.02, 0.2, 0.02)
     const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * 2));
     if (this.env.hitEntity?.(e, t, dmg)) { this.remove(e); return; }
     e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2
