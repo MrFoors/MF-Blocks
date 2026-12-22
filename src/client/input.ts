@@ -11,7 +11,7 @@ import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.
 import { K, P, apply, beEdit, boneMeal, choose, edit, editAck, entEdit, redo, undo, world, sendCart, sendCartHit, sendIgnite, sendBucket, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
-import { M4, pending, queued } from '../render/chunks.ts';
+import { M4, pending, queued, rebuild } from '../render/chunks.ts';
 import { info } from '../core/world/game.ts';
 import { stackOnto } from '../core/world/blocks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
@@ -200,7 +200,10 @@ export function act(e, tl) {
     if (o && world.has(o)) { const op = mc.parse(world.get(o)); for (const k in b) if (a[k] !== b[k] && k !== 'half' && k in op.props) op.props[k] = b[k]; list.push([o, mc.str(op.name, op.props)]); }
     return edit(list, !/chest$/.test(mc.parse(ns).name)); // без пересчёта соседей — иначе забор тут же соединился бы обратно; сундук — пару соберёт заново
   }
-  if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])], undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : undefined); }
+  if (tl === 'break') { const o = partner(h.key), ks = [h.key, ...(o && world.has(o) ? [o] : [])];
+    // игра убирает блок сразу, не дожидаясь сервера (MultiPlayerGameMode.destroyBlock); мы ждали ядро — 2 кадра он стоял целый, уже без трещин, и предмет вылезал из него
+    if (edit(ks.map(k => [k, null]), undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : undefined) && walking()) {
+      for (const k of ks) if (!/waterlogged=true|^minecraft:(kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(world.get(k) ?? '')) world.delete(k); rebuild(); } } // останется вода — её пришлёт ядро
   if (tl === 'paint') edit([[h.key, mc.vary(st.cur, mc.place(cb, ctx(h))[0][3])]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
 }

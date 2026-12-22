@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { scene, wake, gfx } from '../render/scene.ts';
 import { free } from '../core/world/gravity.ts';
 import { collisionOf } from '../core/world/collision.ts';
-import { dumpEnts, setDrops, setEnt, vmap } from '../render/ents.ts';
+import { dumpEnts, setDrops, setEnt, takeDrop, vmap } from '../render/ents.ts';
 import { bes, cellListeners, setBe, type BlockData } from '../core/world/bes.ts';
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
@@ -111,7 +111,8 @@ function onEvent(e: Event) {
     case 'items': setDrops(e.set, e.gone); break;
     case 'furnace': furnaceHooks.set(e.k, e.st); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
-    case 'pick': { const l = pinv.add(e.item); toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
+    case 'took': takeDrop(e.id); break;
+    case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) takeDrop(e.id, !own.survival || !l?.count); toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
     case 'tnts': tnts(e.set, e.gone); coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
     case 'carts': carts(e.set, e.gone); break;
