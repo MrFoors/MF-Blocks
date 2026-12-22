@@ -7,7 +7,9 @@ import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
-import { world, sendPlayer, sendThrow, sendCart, sendIgnite, sendBucket, sendCartHit, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone } from '../editor/edit.ts';
+import { own, pinv, spend, toBar } from './inv.ts';
+import { closeOwn, ownEl } from './ui/ownwin.ts';
+import { world, sendDrop, sendPlayer, sendThrow, sendCart, sendIgnite, sendBucket, sendCartHit, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -81,7 +83,7 @@ function stickHome() {
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
 export function exitWalk() {
-  if (!walker) return; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); walker = null; sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;
@@ -180,6 +182,7 @@ function setMode(m: Mode, say = true) {
   if (say && m !== was) prevMode = was;
   if (m === 'survival' && !w.life) { w.life = new Life(); w.mayfly = false; w.flying = false; lastHp = shownHp = Math.ceil(w.life.hp); blinkT = lastHpT = 0; } // в выживании не летают: падаешь; мигание сердец — с нуля (у новой жизни тики с 0, старый срок мигал до его конца)
   if (m === 'creative') { w.life = null; w.mayfly = true; deathEl.hidden = true; }
+  if (own.survival !== (m === 'survival')) { if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); if (!inv.hidden) closeInv(); own.survival = m === 'survival'; toBar(); } // в выживании предметы тратятся
   lifeKey = '';
   if (gfx.mode !== m) { gfx.mode = m; store.set('mfb-gfx', JSON.stringify(gfx)); }
   if (say && m !== was) { const n = N(GM.find(g => g[0] === m)![1], m), f = N('commands.gamemode.success.self', ''); toast(f ? f.replace(/%(1\$)?s/, n) : t('gmNow').replace('%', n)); } // строка игры: «режим изменён на …»
@@ -203,6 +206,8 @@ const deathEl = document.createElement('div'); deathEl.id = 'deathOv'; deathEl.h
 const MSG: Record<Src, string> = { fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', stalagmite: 'death.attack.stalagmite' };
 const N = (k: string, d: string) => (mc.NAMES as any)[k] || d;
 function showDeath(src: Src | null) {
+  if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer();
+  for (let i = 0; i < pinv.items.length; i++) { const it = pinv.items[i]; if (it) own.drop(it, true); pinv.items[i] = null; } toBar(); // Inventory.dropAll — всё рассыпается вокруг
   if (document.pointerLockElement) document.exitPointerLock();
   const why = src ? N(MSG[src], '').replace(/%(1\$)?s/, t('pName')) : '';
   deathEl.innerHTML = `<h1>${N('deathScreen.title', 'You Died!')}</h1><p>${why}</p><button id="respawnB" disabled>${N('deathScreen.respawn', 'Respawn')}</button><button id="deathX" disabled>${t('deathExit')}</button>`;
@@ -233,6 +238,13 @@ function fireOverlay(on: boolean) {
 // как в игре: по перекрестию, рука — 5 блоков от глаз (творческий). Телефон: тап — нажать (дверь, рычаг…) или поставить, зажал — сломать.
 // ПК: ЛКМ — сломать, ПКМ — нажать/поставить (зажал — ставит дальше, 5 раз в секунду), Shift+ПКМ — поставить даже на сундук/дверь,
 // колёсико — блок с полки, СКМ — взять блок, E — инвентарь
+/** открыто окно: творческое, контейнер, свой инвентарь */
+const anyWin = () => !inv.hidden || !cont.hidden || !ownEl.hidden;
+/** LivingEntity.createItemStackToDrop: из рук вперёд по взгляду; random — в стороны (умер) */
+own.drop = (it, random) => {
+  const w = walker; if (!w) return; const D = Math.PI / 180, r = Math.random, a = r() * Math.PI * 2, p = r() * .5, q = .02 * r(), sx = Math.sin(w.pitch * D), cx = Math.cos(w.pitch * D), sy = Math.sin(w.yaw * D), cy = Math.cos(w.yaw * D);
+  sendDrop([w.x + .5, w.y + .5 + w.eye - .3, w.z + .5], random ? [-Math.sin(a) * p, .2, Math.cos(a) * p] : [-sy * cx * .3 + Math.cos(a) * q, -sx * .3 + .1 + (r() - r()) * .1, cy * cx * .3 + Math.sin(a) * q], it);
+};
 const center = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
 const REACH = 5; // от глаз, как у творческого игрока
 const reach = () => { if (walker?.life?.dead) return null; const h = cast(center(), thruFluid); return h && h.dist <= REACH ? h : null; }; // сквозь воду и лаву, как в игре
@@ -256,7 +268,7 @@ function shoot(what: string, ticks?: number) {
 coreHooks.teleport = (p, dmg) => { const w = walker; if (!w) return; w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (dmg) w.life?.hurt('fall', dmg); }; // жемчуг (урон 5) или слез с вагонетки
 // арбалет (CrossbowItem): зажал — заряжается 1.25 с (заряд держится), следующее нажатие — выстрел; отпустил раньше — не зарядился
 let xbowLoaded = false, xbowTimer: any = 0;
-const xbowStart = () => { clearTimeout(xbowTimer); xbowTimer = setTimeout(() => { xbowTimer = 0; if (!isXbow()) return; xbowLoaded = true; navigator.vibrate?.(30); toast('Арбалет заряжен'); }, 1250); };
+const xbowStart = () => { clearTimeout(xbowTimer); xbowTimer = setTimeout(() => { xbowTimer = 0; if (!isXbow() || !arrow(true)) return; xbowLoaded = true; navigator.vibrate?.(30); toast('Арбалет заряжен'); }, 1250); };
 const xbowStop = () => { clearTimeout(xbowTimer); xbowTimer = 0; };
 const xbowFire = () => { if (!xbowLoaded) return false; xbowLoaded = false; shoot('crossbow'); return true; };
 const FIRE = /^(flint_and_steel|fire_charge)$/;
@@ -272,7 +284,9 @@ function bucketAt(h: ReturnType<typeof reach>) {
 /** крадёшься: Shift или кнопка «красться» на телефоне — тогда ПКМ/тап по сундуку, верстаку, рычагу ставит блок, а не открывает (как в игре) */
 const crouched = () => !!(wIn as any).sneak;
 let bowT = 0;
-const bowStart = () => { bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow()) shoot('bow', t); };
+/** в выживании нужна стрела: есть ли, take — потратить (BowItem, CrossbowItem.draw) */
+const arrow = (take: boolean) => { if (!own.survival) return true; const i = pinv.find(n => /(^|_)arrow$/.test(n)); if (i < 0) return false; if (take) { pinv.shrink(i); toBar(); } return true; };
+const bowStart = () => { if (arrow(false)) bowT = performance.now(); }, bowRelease = () => { if (!bowT) return; const t = Math.round((performance.now() - bowT) / 50); bowT = 0; if (isBow() && arrow(t >= 3)) shoot('bow', t); }; // слабее 0.1 (3 тика) — не выстрел, стрела остаётся
 export function wUse() {
   swingArm(); // ponytail: в игре — только если нажатие сработало (InteractionResult.Success)
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
@@ -287,15 +301,15 @@ export function wUse() {
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
   if (FIRE.test(held())) { if (h?.key) sendIgnite(h.key, h.normal, false); return; } // огниво, огненный шар: зажечь костёр, свечу — или огонь на блок
-  if (held() === 'bucket') { const k = bucketAt(h); if (k) sendBucket(k, false); return; } // пустое ведро — набрать (сквозь текущую воду — до источника)
-  if (held() === 'water_bucket' && h?.key && s && /waterlogged=false/.test(s)) return sendBucket(h.key, true); // ведро воды в плиту, ступеньку… — залить сам блок
-  if (/minecart$/.test(held())) { if (h?.key && s && /^minecraft:[a-z_]*rail\[/.test(s)) sendCart(h.key, held()); return; } // вагонетка — только на рельс (MinecartItem.useOn), как блок не ставится
-  if (THROW.test(held())) return shoot(held()); // снежок, яйцо, пузырёк — бросить (и в воздух)
+  if (held() === 'bucket') { const k = bucketAt(h), b = k ? world.get(k) ?? '' : ''; if (k) { sendBucket(k, false); spend(b.startsWith('minecraft:lava') ? 'lava_bucket' : b === 'minecraft:powder_snow' ? 'powder_snow_bucket' : 'water_bucket'); } return; } // пустое ведро — набрать (сквозь текущую воду — до источника)
+  if (held() === 'water_bucket' && h?.key && s && /waterlogged=false/.test(s)) { sendBucket(h.key, true); return spend('bucket'); } // ведро воды в плиту, ступеньку… — залить сам блок
+  if (/minecart$/.test(held())) { if (h?.key && s && /^minecraft:[a-z_]*rail\[/.test(s)) { sendCart(h.key, held()); spend(); } return; } // вагонетка — только на рельс (MinecartItem.useOn), как блок не ставится
+  if (THROW.test(held())) { const cd = held() === 'ender_pearl' && performance.now() - pearlAt < 1000; shoot(held()); if (!cd) spend(); return; } // снежок, яйцо, пузырёк — бросить (и в воздух)
   if (isBow() || isXbow() || !h) return;
   act(center(), 'place');
 }
 let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ — ставит каждые 4 тика, как в игре
-const useOn = () => { useOff(); if (isBow()) { if (!reachUses()) bowStart(); return; } if (isXbow()) { if (!reachUses() && !xbowFire()) xbowStart(); return; } wUse(); if (!cont.hidden || !inv.hidden) return; useT = setInterval(() => { if (!cont.hidden || !inv.hidden) useOff(); else wUse(); }, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; bowRelease(); xbowStop(); };
+const useOn = () => { useOff(); if (isBow()) { if (!reachUses()) bowStart(); return; } if (isXbow()) { if (!reachUses() && !xbowFire()) xbowStart(); return; } wUse(); if (anyWin()) return; useT = setInterval(() => { if (anyWin()) useOff(); else wUse(); }, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; bowRelease(); xbowStop(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
 /** вагонетка под прицелом ближе блока, в досягаемости игрока до сущностей (3 блока — entity_interaction_range) */
@@ -324,7 +338,7 @@ function mineStart() { // startDestroyBlock
   const h = reach(), s = h?.key ? world.get(h.key) : undefined; if (!h?.key || !s) { mk = ''; crackOff(); return; }
   const kxyz = h.key.split(',').map(Number) as [number, number, number], crumble = () => breakParticles(s, ...kxyz); // крошки (LevelEvent 2001)
   if (!walker!.life) { crumble(); act(center(), 'break'); mDelay = 5; mk = ''; return; } // творческий — сразу
-  if (progress(s) >= 1) { crumble(); act(center(), 'break'); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
+  if (progress(s) >= 1) { walker!.life.addExh(.005); crumble(); /* Block.playerDestroy */ act(center(), 'break'); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
   mk = h.key; mProg = 0; if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
 }
 function mineTick() { // continueDestroyBlock — каждый тик, пока зажато
@@ -336,7 +350,7 @@ function mineTick() { // continueDestroyBlock — каждый тик, пока 
   const s = world.get(h.key); if (!s) { mk = ''; crackOff(); return; }
   mProg = Math.fround(mProg + progress(s));
   const [x, y, z] = h.key.split(',').map(Number);
-  if (mProg >= 1) { breakParticles(s, x, y, z); act(center(), 'break'); mk = ''; mProg = 0; mDelay = 5; crackOff(); return; }
+  if (mProg >= 1) { walker!.life.addExh(.005); breakParticles(s, x, y, z); act(center(), 'break'); mk = ''; mProg = 0; mDelay = 5; crackOff(); return; }
   setCrack(x, y, z, s, Math.floor(mProg * 10)); if (h.normal) hitParticles(s, x, y, z, h.normal); // ломаешь — каждый тик крошка с грани (удар, ServerboundPunch → 2019)
 }
 const breakOn = () => { mining = true; hitDone = false; mineStart(); }, breakOff = () => { mining = false; mk = ''; mProg = 0; crackOff(); };
@@ -386,12 +400,14 @@ $('walkX').onclick = exitWalk;
 addEventListener('keydown', e => { // в прогулке клавиши редактора не работают
   if (!walker) return;
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
+  if (!ownEl.hidden) return; // свой инвентарь, верстак — ownwin.ts
   if (!cont.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'cq') { e.stopImmediatePropagation(); closeContainer(); } return; } // окно сундука — так же
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F3' || e.code === 'F4') e.preventDefault(); // F3 в браузере — поиск
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
   if (e.code === 'F4' && wKeys.has('F3') && !walker.life?.dead) { if (!e.repeat) gmKey(); return; }
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return exitWalk(); }
+  if (e.code === 'KeyQ' && own.survival && !e.repeat) { const it = pinv.items[st.slot]; if (it) { const n = e.ctrlKey ? it.count : 1; pinv.shrink(st.slot, n); toBar(); own.drop({ ...it, count: n }); } return; } // выбросить (Ctrl — всю стопку)
   if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
   if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
@@ -400,9 +416,9 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3' && gmSel) gmClose(true); }, { capture: true });
 document.addEventListener('pointerlockchange', () => { // Esc снял захват — выходим; но только если мышь и правда была захвачена (неудачная попытка
   const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
-  if (held && walker && DESK.matches && !document.pointerLockElement && inv.hidden && cont.hidden && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
+  if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
-{ const mo = new MutationObserver(() => { if (walker && DESK.matches && inv.hidden && cont.hidden) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
+{ const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
 // бег с джойстика — как двойное W (и как в Minecraft на телефоне): толкнул вперёд — идёшь (хоть до края);
 // отпустил (или вернул к центру) и быстро толкнул вперёд снова — бежишь, пока ведёшь вперёд

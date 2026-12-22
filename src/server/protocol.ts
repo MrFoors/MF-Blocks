@@ -32,7 +32,11 @@ export type Rules = {
 import type { BiomeInfo } from '../core/world/biomes.ts';
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
-  | { t: 'player', box: number[] | null }
+  | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean }
+  /** ответ на «pick»: сколько из стопки не влезло в инвентарь (0 — забрал всё) */
+  | { t: 'taken', id: number, left: number }
+  /** игрок выбросил предмет (LivingEntity.createItemStackToDrop): откуда, скорость; подобрать — через 40 тиков */
+  | { t: 'dropItem', pos: number[], v: number[], item: { id: string, count: number, components?: unknown } }
   /** огниво / огненный шар (FlintAndSteelItem, FireChargeItem): клетка, грань (куда поставить огонь); tnt — блок ещё не «отказался» (TntBlock.useItemOn: поджечь) */
   | { t: 'ignite', k: string, face: number[], tnt: boolean }
   /** ведро: fill = false — набрать (источник воды/лавы, снег, вода из залитого блока); true — залить водой блок (SimpleWaterloggedBlock.placeLiquid) */
@@ -56,7 +60,7 @@ export type Action =
   | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][] }
   /** поставить / убрать блоки: ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору — одним шагом истории.
    *  raw — без пересчёта соединений (палочка отладки, «Подгонка») */
-  | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, id?: number, use?: boolean } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
+  | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, id?: number, use?: boolean, /** игрок сломал в выживании этим предметом ('' — рукой): выпадает добыча (Block.playerDestroy) */ dig?: string } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
   /** костная мука по блоку k (как BoneMealItem.growCrop): выросло — шаг истории */
   | { t: 'bonemeal', k: string }
   /** готовый шаг истории (сущности, данные блоков, вставка голограммы) — ядро добавит то, что отвалится без опоры */
@@ -95,6 +99,8 @@ export type Event =
   | { t: 'tnts', set: [number, number, number, number, number][], gone: number[] }
   /** события, которые видны частицами (координаты игры): взрыв (центр, сила, сколько клеток задето), лава зашипела, факел перегорел, раздатчик выстрелил (куда) */
   | { t: 'fx', list: Fx[] }
+  /** игрок коснулся предмета на земле: влезет ли — решает его инвентарь, ответ — «taken» */
+  | { t: 'pick', id: number, item: { id: string, count: number, components?: unknown } }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
   | { t: 'carts', set: [number, number, number, number, number, string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */

@@ -14,6 +14,8 @@ import { bes, cellListeners, setBe, type BlockData } from '../core/world/bes.ts'
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
 import { makeEnv } from '../server/env.ts';
+import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
+import type { It } from '../core/player/inventory.ts';
 import type { Action, Cell, Change, Event, Fx } from '../server/protocol.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
@@ -26,9 +28,12 @@ export const P = k => k.split(',').map(Number);
 
 
 // модели блоков хотбара — заранее (warm запоминает): первая постановка сразу, без ожидания загрузки модели
-export function saveBar() { store.set('mfb-hotbar', JSON.stringify(st.hotbar)); st.cur = st.hotbar[st.slot]; for (const n of st.hotbar) { const b = mc.blockOf(n); if (b && !warmed.has(b)) { warmed.add(b); mc.warm(b); } } ui(); }
+export function saveBar() { fromBar(); st.cur = st.hotbar[st.slot]; for (const n of st.hotbar) { const b = mc.blockOf(n); if (b && !warmed.has(b)) { warmed.add(b); mc.warm(b); } } ui(); }
 const warmed = new Set<string>();
-export function choose(n) { const i = st.hotbar.indexOf(n); if (i >= 0) st.slot = i; else st.hotbar[st.slot] = n; saveBar(); }
+export function choose(n) {
+  if (own.survival) { const i = pinv.items.findIndex((it, j) => j < 36 && it && nameOf(it) === n); if (i < 0) return; // выживание: только то, что есть (Inventory.pickSlot — из рюкзака меняется со слотом хотбара)
+    if (i < 9) st.slot = i; else { const e = [...Array(9).keys()].map(j => (st.slot + j) % 9).find(j => !pinv.items[j]) ?? st.slot; [pinv.items[e], pinv.items[i]] = [pinv.items[i], pinv.items[e]]; st.slot = e; } return toBar(); }
+  const i = st.hotbar.indexOf(n); if (i >= 0) st.slot = i; else st.hotbar[st.slot] = n; saveBar(); }
 
 
 // ─── ЯДРО ────────────────────────────────────────────────────────────────
@@ -57,7 +62,8 @@ const send = (a: Action) => { syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, fx?: (list: Fx[]) => void } = {};
-export const sendPlayer = (box: number[] | null) => send({ t: 'player', box });
+export const sendPlayer = (box: number[] | null) => send({ t: 'player', box, pick: true });
+export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
 export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
@@ -85,7 +91,7 @@ export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: nu
 let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
-  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, drops: !!gfx.drops }, k = JSON.stringify(rules);
+  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки
@@ -105,6 +111,7 @@ function onEvent(e: Event) {
     case 'items': setDrops(e.set, e.gone); break;
     case 'furnace': furnaceHooks.set(e.k, e.st); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
+    case 'pick': { const l = pinv.add(e.item); toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
     case 'tnts': tnts(e.set, e.gone); coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
     case 'carts': carts(e.set, e.gone); break;
@@ -241,9 +248,9 @@ export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
 // номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
 let editSeq = 0; export let editAck = 0;
-export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
+export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
-  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use });
+  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use, dig });
   return id;
 }
 if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core?.red, core, flying }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)

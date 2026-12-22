@@ -22,6 +22,7 @@ import { openContainer } from './ui/container.ts';
 import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
+import { give, own, spend } from './inv.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -107,7 +108,7 @@ export function act(e, tl) {
     if (imgEdit) return;
   }
   { aim(e); const eh = entAt(ray); if (eh) { const hb = cast(e); if ((!hb || eh.dist <= hb.dist + .02) && entAct(eh.e, tl)) return; } } // рамка или картина ближе блока
-  if (tl === 'place' && mc.baseOf(st.cur) === 'bone_meal') { const h = cast(e, thruFluid); if (h?.key) boneMeal(h.key); return; } // костная мука — растения подрастают
+  if (tl === 'place' && mc.baseOf(st.cur) === 'bone_meal') { const h = cast(e, thruFluid); if (h?.key) { boneMeal(h.key); spend(); } return; } // костная мука — растения подрастают
   if (tl === 'place' && /_(hoe|shovel|axe)$/.test(mc.baseOf(st.cur))) { // мотыга — пашня, лопата — тропинка (и гасит костёр), топор — снять кору, окисление, воск
     const h = cast(e, thruFluid); if (!h?.key) return;
     const p = h.pos, ns = mc.toolUse(mc.baseOf(st.cur), world.get(h.key), world.get(K(p.x, p.y + 1, p.z)), mc.dirOf(h.normal));
@@ -144,8 +145,8 @@ export function act(e, tl) {
     if (h.key && mc.parse(world.get(h.key)).name === 'flower_pot') { const f = flowerPotUse(world.get(h.key), st.cur); if (f) return edit([[h.key, f]]); } // растение в пустой горшок — посадить
     if (h.key && mc.parse(world.get(h.key)).name === 'redstone_wire') { const ns = mc.use(world.get(h.key)); if (ns) return edit([[h.key, ns]], true); } // как в игре: нажал на провод с чем угодно в руке — точка ↔ крест
     { // свеча на свечу, огурец на огурец, снег на снег… — в ту же клетку на один больше (сначала — нажатая клетка, потом — куда ставишь)
-      const sc = h.key ? stackOnto(world.get(h.key), cb, true, mc.dirOf(h.normal)) : null; if (sc) { edit([[h.key, sc]]); used(st.cur); return; }
-      const b0 = target(h), k0 = K(b0.x, b0.y, b0.z), sn = stackOnto(world.get(k0), cb, false, ''); if (sn) { edit([[k0, sn]]); used(st.cur); return; }
+      const sc = h.key ? stackOnto(world.get(h.key), cb, true, mc.dirOf(h.normal)) : null; if (sc) { edit([[h.key, sc]]); usedUp(); return; }
+      const b0 = target(h), k0 = K(b0.x, b0.y, b0.z), sn = stackOnto(world.get(k0), cb, false, ''); if (sn) { edit([[k0, sn]]); usedUp(); return; }
     }
     if (h.key) { // плита на плиту — двойная
       const { name, props } = mc.parse(world.get(h.key)), up = h.normal[1];
@@ -172,7 +173,7 @@ export function act(e, tl) {
         if (!ok()) return;
       }
     }
-    edit(list); used(st.cur); return;
+    edit(list); usedUp(); return;
   }
   if (tl === 'line' || tl === 'box') {
     const b = st.rep ? (h.key ? h.pos : null) : target(h); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
@@ -181,7 +182,7 @@ export function act(e, tl) {
     const a = mark.position, s = mc.vary(st.cur, mc.place(cb, ctx(h))[0][3]);
     if (tl === 'box' && (Math.abs(a.x-b.x)+1) * (Math.abs(a.y-b.y)+1) * (Math.abs(a.z-b.z)+1) > 200000) return toast(t('big'));
     const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= 0 && (st.rep ? world.has(K(x,y,z)) : room(K(x,y,z)))).map(([x,y,z]) => [K(x,y,z), soak(K(x,y,z), s)]);
-    if (list.length) { edit(list); used(st.cur); }
+    if (list.length) { edit(list); usedUp(); }
     return;
   }
   if (!h.key) return;
@@ -199,22 +200,25 @@ export function act(e, tl) {
     if (o && world.has(o)) { const op = mc.parse(world.get(o)); for (const k in b) if (a[k] !== b[k] && k !== 'half' && k in op.props) op.props[k] = b[k]; list.push([o, mc.str(op.name, op.props)]); }
     return edit(list, !/chest$/.test(mc.parse(ns).name)); // без пересчёта соседей — иначе забор тут же соединился бы обратно; сундук — пару соберёт заново
   }
-  if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])]); }
+  if (tl === 'break') { const o = partner(h.key); edit([[h.key, null], ...(o && world.has(o) ? [[o, null]] : [])], undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : undefined); }
   if (tl === 'paint') edit([[h.key, mc.vary(st.cur, mc.place(cb, ctx(h))[0][3])]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
 }
+/** поставил предмет из руки: в недавние; в выживании он тратится (от ведра остаётся ведро) */
+const usedUp = () => { const n = mc.baseOf(st.cur); used(st.cur); spend(/^(water|lava|powder_snow)_bucket$/.test(n) ? 'bucket' : undefined); };
 // ─── ГОРШКИ (core/world/pots.ts) ─────────────────────────────────────────────
 // ПКМ / «Нажать» по горшку предметом из руки: цветочный — посадить или вынуть растение; расписной — положить один предмет
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
 export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
+  if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
-  const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) edit([[k, f]]); return true; }
+  const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) { edit([[k, f]]); const was = mc.parse(s).name; if (was === 'flower_pot') spend(); else if (own.survival) give({ id: 'minecraft:' + was.replace(/^potted_/, '').replace(/^(azalea|flowering_azalea)_bush$/, '$1'), count: 1 }); } return true; }
   if (mc.parse(s).name !== 'decorated_pot') return false;
   const cur = st.cur;
   mc.maxStack(cur || 'air').then(max => {
     if (world.get(k) !== s) return; // пока грузилось — горшок убрали
-    const d = bes.get(k), be = isPot(d) ? d : null, nb = potInsert(be, cur, max); if (nb) beEdit(k, be, nb);
+    const d = bes.get(k), be = isPot(d) ? d : null, nb = potInsert(be, cur, max); if (nb) { beEdit(k, be, nb); spend(); }
     const now = nb ?? be; toast(now ? t('potIn').replace('%', mc.nameOf(now.item) + ' × ' + now.count) : t('potEmpty'));
   });
   return true;
@@ -247,7 +251,7 @@ async function placeEnt(h) {
   if (type === 'painting') { await mc.loadPaintings(); e = fitPainting([c.x, c.y, c.z], facing, mc.PAINTINGS!.filter(p => v ? p.id === v : p.placeable !== false), ok); }
   else { e = { id: 0, type, pos: [c.x, c.y, c.z], facing }; if (!ok(e)) e = null; }
   if (!e) return;
-  e.id = newId(); entEdit(e.id, null, e); used(st.cur);
+  e.id = newId(); entEdit(e.id, null, e); usedUp();
 }
 export function line(a, b) {
   const n = Math.max(Math.abs(b.x-a.x), Math.abs(b.y-a.y), Math.abs(b.z-a.z)), out = [];
@@ -402,7 +406,7 @@ export function endStroke() { // одним шагом в историю
   const bio = stroke.mode === 'biome' ? [...stroke.bio].map(q => ['v:' + q, world.bio.get(q) ?? null, stroke.b.biome === world.bioDef ? null : stroke.b.biome]).filter(c => c[1] !== c[2]) : [];
   stroke = null; controls.enabled = true; bGhost.visible = false;
   if (bio.length) apply(bio as any); // мазок биома — одним шагом истории
-  if (list.length) { const id = edit(list); used(st.cur); keepHolo(id); } else clearHolo();
+  if (list.length) { const id = edit(list); usedUp(); keepHolo(id); } else clearHolo();
 }
 // отпустил — голограмма остаётся, пока ядро не вернуло блоки и куски не пересобраны: без «пропало — через миг появилось»
 // Каждый отпущенный мазок держит свою голограмму (отдельной группой), пока ядро его не посчитало (ack) и куски не пересобраны:

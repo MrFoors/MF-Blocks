@@ -12,13 +12,16 @@ import { gfx } from '../../render/scene.ts';
 // ─── ИНВЕНТАРЬ КАК В ТВОРЧЕСКОМ ─────────────────────────────────────────
 // окно 195×136, сетка 9×5 с шагом 18 от (9,18), хотбар на y=112, полоса прокрутки x=175.
 // Вкладки как в игре: сверху 5 (блоки) и поиск справа, снизу 6 (инструменты, бой, еда, ингредиенты, яйца призыва, оператор)
-export const inv = $('inv'), box = $('invBox'), SEARCH = mc.TABS.length;
-export let invTab = Math.min(+store.get('mfb-tab') || 0, SEARCH), pos = 0, list = [], carried = null, S = 2, g = null;
+export const inv = $('inv'), box = $('invBox'), SEARCH = mc.TABS.length, INVT = SEARCH + 1; // INVT — «Инвентарь выживания» (ownwin.ts)
+/** свой инвентарь: own — в выживании вместо творческого окна; tab — нарисовать вкладку поверх окна (null — ушли с неё) */
+export const invHook: { own?: () => boolean, tab?: (root: HTMLElement | null, scale: () => number) => void } = {};
+
+export let invTab = Math.min(+store.get('mfb-tab') || 0, INVT), pos = 0, list = [], carried = null, S = 2, g = null;
 const TOP = mc.TABS.filter(t => !t.bottom).length; // вкладок сверху
-export const bottom = (i: number) => i < SEARCH && !!mc.TABS[i].bottom;
+export const bottom = (i: number) => i === INVT || i < SEARCH && !!mc.TABS[i].bottom;
 // как в игре: поиск — у правого края сверху; «Инструменты оператора» прижаты вправо снизу (правее в игре — инвентарь выживания), с зазором после яиц призыва
-export const tabX = i => i === SEARCH ? 195 - 27 + 1 : mc.TABS[i]?.id === 'op' ? 195 - 27 * 2 + 1 : 27 * (bottom(i) ? i - TOP : i);
-const tabNo = (i: number) => i === SEARCH ? 7 : (bottom(i) ? i - TOP : i) + 1; // номер картинки вкладки (tab_top_/tab_bottom_N)
+export const tabX = i => i >= SEARCH ? 195 - 27 + 1 : mc.TABS[i]?.id === 'op' ? 195 - 27 * 2 + 1 : 27 * (bottom(i) ? i - TOP : i);
+const tabNo = (i: number) => i >= SEARCH ? 7 : (bottom(i) ? i - TOP : i) + 1; // номер картинки вкладки (tab_top_/tab_bottom_N)
 export const rows = () => Math.max(0, Math.ceil(list.length / 9) - 5);
 export const clampPos = v => Math.min(rows(), Math.max(0, v));
 // плавная прокрутка: pos — в рядах (дробный); после свайпа — инерция, в конце — доводка до целого ряда
@@ -33,11 +36,12 @@ export function scrollStep() {
 export const scrollAnim = () => { if (!raf) raf = requestAnimationFrame(scrollStep); };
 export const stopScroll = () => { cancelAnimationFrame(raf); raf = 0; vel = 0; goal = null; };
 export function invList() {
+  if (invTab === INVT) return [];
   if (invTab !== SEARCH) return mc.tabItems(mc.TABS[invTab]);
   const q = ($<HTMLInputElement>('q')?.value || '').trim().toLowerCase();
   return mc.PALETTE.filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q));
 }
-export function openInv() { if (!Object.keys(mc.TIPS).length) mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
+export function openInv() { if (invHook.own?.()) return; if (!Object.keys(mc.TIPS).length) mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
 export function layoutInv() {
   S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S))); // масштаб интерфейса, как в игре: не больше, чем влезает // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
@@ -45,15 +49,15 @@ export function layoutInv() {
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2);
 }
-export function closeInv() { hover = null; hideTip(); inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
+export function closeInv() { if (invTab === INVT) invHook.tab?.(null, () => S); hover = null; hideTip(); inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
 export let renderTok = 0;
 // окно собирается один раз (и заново — при смене темы, языка, ресурспака): в стороне, ждём все картинки, включая картинки
 // выбранных вкладок и оба фона, и только потом показываем — без мигания. Дальше смена вкладки и открытие — в том же кадре,
 // как в игре: меняются только картинки вкладок, фон и предметы (раньше окно пересобиралось и ждало картинки — до 0,1 с)
 let built = '';
 const tabSprite = (i: number, sel: boolean) => G(`sprites/container/creative_inventory/tab_${bottom(i) ? 'bottom' : 'top'}_${sel ? '' : 'un'}selected_${tabNo(i)}`);
-const bgOf = (search: boolean) => G('container/creative_inventory/tab_' + (search ? 'item_search' : 'items'));
-const tabTitle = (i: number) => i === SEARCH ? mc.NAMES['itemGroup.search'] || 'Search' : mc.NAMES['itemGroup.' + mc.TABS[i].key] || mc.TABS[i].id;
+const bgOf = (search: boolean) => G('container/creative_inventory/tab_' + (invTab === INVT ? 'inventory' : search ? 'item_search' : 'items'));
+const tabTitle = (i: number) => i === INVT ? '' : i === SEARCH ? mc.NAMES['itemGroup.search'] || 'Search' : mc.NAMES['itemGroup.' + mc.TABS[i].key] || mc.TABS[i].id;
 const searchIcon = () => `<img class="i px" style="left:7px;top:11px;width:12px;height:12px" src="${G('sprites/icon/search')}" alt="">`;
 export async function renderInv() {
   const key = st.dark + '|' + tabTitle(SEARCH) + '|' + mc.packId;
@@ -61,24 +65,24 @@ export async function renderInv() {
   const my = ++renderTok;
   // невыбранные вкладки — под фоном окна, выбранная (#tabSel) — над ним, как в игре
   const tabHtml = (i: number) => `<div class="tab${bottom(i) ? ' bot' : ''}" data-tab="${i}" style="left:${tabX(i)}px;top:${bottom(i) ? 132 : -28}px"><img class="t px" src="${tabSprite(i, false)}" alt="">` +
-    (i < SEARCH ? `<img class="i" data-icon="${mc.TABS[i].icon}" alt="">` : searchIcon()) + '</div>';
+    (i < SEARCH ? `<img class="i" data-icon="${mc.TABS[i].icon}" alt="">` : i === INVT ? '<img class="i" data-icon="chest" alt="">' : searchIcon()) + '</div>';
   const tpl = document.createElement('div');
-  tpl.innerHTML = Array.from({ length: SEARCH + 1 }, (_, i) => tabHtml(i)).join('') +
+  tpl.innerHTML = Array.from({ length: SEARCH + 2 }, (_, i) => tabHtml(i)).join('') +
     `<div class="bgw"><img class="px" alt=""></div><div class="tab" id="tabSel"><img class="t px" alt=""><img class="i" alt=""></div>` +
     `<input id="q" autocomplete="off" spellcheck="false" hidden><div id="invTitle"></div>` +
     // 6 рядов ячеек (5 видно + 1 при прокрутке); рамка ячейки вырезана из той же текстуры окна — едет вместе с блоком
     `<div id="gclip"><div id="gin">` +
     Array.from({ length: 54 }, (_, i) => `<div class="sl" data-g="${i}" style="left:${i % 9 * 18}px;top:${(i / 9 | 0) * 18}px"><img alt=""></div>`).join('') + '</div></div>' +
     Array.from({ length: 9 }, (_, i) => `<div class="sl" data-h="${i}" style="left:${9 + i * 18}px;top:112px"><img alt=""></div>`).join('') +
-    `<img id="scroller" class="px" alt="">`;
+    `<img id="scroller" class="px" alt=""><div id="cinv" class="win" hidden></div>`;
   for (const im of tpl.querySelectorAll<HTMLImageElement>('[data-icon]')) setIcon(im, im.dataset.icon);
   const q = $<HTMLInputElement>('q'); if (q) tpl.querySelector<HTMLInputElement>('#q').value = q.value; // текст поиска — как был
   applyTab(tpl); list = invList(); pos = clampPos(pos); fillInv(tpl);
-  const pre = [...Array.from({ length: SEARCH + 1 }, (_, i) => tabSprite(i, true)), bgOf(true), bgOf(false), G('sprites/icon/search'),
+  const pre = [...Array.from({ length: SEARCH + 2 }, (_, i) => tabSprite(i, true)), bgOf(true), bgOf(false), G('sprites/icon/search'),
     G('sprites/container/creative_inventory/scroller'), G('sprites/container/creative_inventory/scroller_disabled')].map(u => { const im = new Image(); im.src = u; return im; });
   await Promise.all([...tpl.querySelectorAll('img'), ...pre].map(im => im.getAttribute('src') ? im.decode().catch(() => {}) : null));
   if (my !== renderTok) return; // пока ждали — уже собрали заново
-  box.replaceChildren(...tpl.childNodes); built = key;
+  box.replaceChildren(...tpl.childNodes); built = key; if (invTab === INVT) invHook.tab?.($('cinv'), () => S);
   const qi = $<HTMLInputElement>('q'); qi.oninput = () => { stopScroll(); pos = 0; list = invList(); fillInv(); };
   qi.onkeydown = e => { if (e.key === 'Enter') qi.blur(); }; // Enter («→» на клавиатуре) — готово: курсор убираем
 }
@@ -91,9 +95,11 @@ function applyTab(root: ParentNode = box) {
   ts.style.left = tabX(invTab) + 'px'; ts.style.top = (bottom(invTab) ? 132 : -28) + 'px';
   const ts2 = tabSprite(invTab, true); if (t.getAttribute('src') !== ts2) t.src = ts2;
   if (search) { if (!ic.classList.contains('px')) ic.outerHTML = searchIcon(); }
-  else { if (ic.classList.contains('px')) { const n = document.createElement('img'); n.className = 'i'; n.alt = ''; ic.replaceWith(n); } setIcon(ts.children[1], mc.TABS[invTab].icon); }
+  else { if (ic.classList.contains('px')) { const n = document.createElement('img'); n.className = 'i'; n.alt = ''; ic.replaceWith(n); } setIcon(ts.children[1], invTab === INVT ? 'chest' : mc.TABS[invTab].icon); }
   const bg = r('.bgw img') as HTMLImageElement, b = bgOf(search); if (bg.getAttribute('src') !== b) bg.src = b;
   r('#gin').style.setProperty('--slot', `url('${b}')`);
+  const isOwn = invTab === INVT; for (const el of root.querySelectorAll<HTMLElement>('#gclip,#scroller,[data-h]')) el.hidden = isOwn; r('#cinv').hidden = !isOwn; // своя вкладка — без сетки предметов
+  if (root === box) invHook.tab?.(isOwn ? r('#cinv') : null, () => S);
   const q = r('#q') as HTMLInputElement, ti = r('#invTitle');
   q.hidden = !search; ti.hidden = search; ti.textContent = tabTitle(invTab);
   if (!search && document.activeElement === q) q.blur();
@@ -112,7 +118,11 @@ export function fillInv(root: HTMLElement = box) {
 const tip = $('tip');
 export const hideTip = () => { tip.hidden = true; };
 function showTip(el: HTMLElement | null, x?: number, y?: number) {
-  const n = itemOf(el); if (!n) return hideTip();
+  tipFor(itemOf(el), el, x, y);
+}
+/** подсказка предмета n у слота el (или в точке x, y) */
+export function tipFor(n: string | null, el: HTMLElement | null, x?: number, y?: number, s = S) {
+  if (!n || !el) return hideTip(); const S = s;
   const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), lines = mc.TIPS[n] || mc.TIPS[mc.baseOf(n)] || []; // как в игре: под названием — отделка, «Применяется к», эффекты, чары…
   tip.innerHTML = (lines.length ? '' : `<div>${esc(mc.nameOf(n))}</div>`) + lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('');
   Object.assign(tip.style, { fontSize: 8 * S + 'px', lineHeight: 9 * S + 'px', padding: `${2 * S}px ${3 * S}px`, borderWidth: S + 'px' });

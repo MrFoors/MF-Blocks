@@ -5,6 +5,7 @@
 import { P3, World, ck, pack } from '../core/world/world.ts';
 import { Level } from '../core/world/level.ts';
 import * as B from '../core/world/blocks.ts';
+import { correctTool } from '../core/player/mining.ts';
 import { isRail, placeRail } from '../core/world/rails.ts';
 import { blockDrops } from '../core/world/loot.ts';
 import { needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
@@ -174,7 +175,7 @@ export class Core {
     this.catchUp();
     switch (a.t) {
       case 'load': this.load(a); break;
-      case 'player': this.player = a.box; if (a.box) this.wake(); else for (const e of this.sim) if (e.kind === 'minecart') (e as Cart).rider = undefined; break;
+      case 'player': this.player = a.box; this.picks = !!a.pick; if (a.box) this.wake(); else for (const e of this.sim) if (e.kind === 'minecart') (e as Cart).rider = undefined; break;
       case 'ride': { const c = this.cartOf('cart:' + a.id); if (c && this.carts.mount(c, 0, 0, a.yaw)) this.wake(); break; }
       case 'rideInput': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider) c.rider = { fwd: a.fwd, side: a.side, yaw: a.yaw }; } break;
       case 'dismount': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider && !c.removed) { c.rider = undefined; this.send({ t: 'teleport', pos: this.carts.dismountAt(c) }); this.wake(); } } break;
@@ -197,9 +198,12 @@ export class Core {
       case 'cart': { // MinecartItem.useOn: только на рельс; над серединой клетки, +0.0625, на склоне ещё +0.5
         const st = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!st || !/^minecraft:[a-z_]*rail\[/.test(st)) break;
         this.carts.spawn(x + .5, y + .0625 + (/shape=ascending/.test(st) ? .5 : 0), z + .5, a.what); this.wake(); break; }
+      case 'taken': { this.asked.delete(a.id); const e = this.sim.find(e => e.id === a.id && !e.removed); if (!e) break;
+        if (a.left <= 0) e.kind === 'arrow' ? this.xp.remove(e) : this.items.remove(e as ItemEnt); else { if (e.kind === 'item' && a.left < (e as ItemEnt).item.count) this.items.setItem(e as ItemEnt, { ...(e as ItemEnt).item, count: a.left }); this.asked.set(a.id, this.level.time + 20); } break; } // не влезло — спросим снова через секунду
+      case 'dropItem': this.items.spawn(a.pos[0], a.pos[1], a.pos[2], a.item, a.v as [number, number, number], 40); this.wake(); break;
       case 'throw': this.xp.shootFrom(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held); this.wake(); break;
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
-        const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else this.edit(a.cells, a.raw); break;
+        const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw); break;
       case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'undo': { const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; this.fut.push(c); } break; }
@@ -471,11 +475,19 @@ export class Core {
     const ti = tapes ? tapes.findIndex(t => t[0] === what && t[1] === x && t[2] === y && t[3] === z) : -1, tape: [string, number][] | null = ti >= 0 ? [...tapes!.splice(ti, 1)[0][4]] : null;
     return { int: (n: number) => tape?.length ? tape.shift()![1] : Math.floor(R() * n), float: () => tape?.length ? tape.shift()![1] : Math.fround(R()) };
   }
+  /** игрок сломал в выживании (ServerPlayerGameMode.destroyBlock): добыча, если предмет годен (hasCorrectToolForDrops), и всё, что лежало в контейнере
+   *  (Containers.dropContents; ponytail: шалкер в игре остаётся с содержимым — здесь высыпает, пока предмет не умеет его хранить) */
+  private dig(cells: Cell[], tool: string) {
+    const out: [number, number, number, Item][] = [];
+    for (const [k, to] of cells) { const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
+      const d = this.bes.get(k) as Record<string, unknown> | undefined; for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
+    this.edit(cells); for (const [x, y, z, it] of out) this.pop(x, y, z, it);
+  }
   /** таблица добычи блока (взрыв силы explosion — с потерями) */
-  private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number): Item[] {
-    if (!this.rules.drops) return [];
+  private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number, tool?: string): Item[] {
+    if (!this.rules.drops && tool === undefined) return [];
     const rnd = this.lootRnd(x, y, z), { name, props } = B.parse(s);
-    return blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
+    return blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, tool, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
   }
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
   /** игрок «Прогулки» (коробка столкновения из клиента); null — нет */
@@ -492,11 +504,14 @@ export class Core {
   }
   /** Player.aiStep: всё в коробке игрока ±(1, 0.5, 1) — подбирает: предмет при pickupDelay 0 (творческий — просто исчезает), шар опыта — по одному раз в 2 тика */
   private xpDelay = 0;
+  private picks = false; private asked = new Map<number, number>(); // спросили инвентарь игрока: сущность → до какого тика не спрашивать снова
   private playerPickup() {
     const a = this.player; if (!a) return; if (this.xpDelay > 0) this.xpDelay--;
     const p = [a[0] - 1, a[1] - .5, a[2] - 1, a[3] + 1, a[4] + .5, a[5] + 1];
     for (const e of [...this.sim]) { if (e.removed || e.kind !== 'item' && e.kind !== 'xp' && !(e.kind === 'arrow' && (e as any).inGround)) continue; // стрела — воткнутая (ponytail: без shakeTime 7 тиков)
       const b = box(e); if (!(p[0] < b[3] && p[3] > b[0] && p[1] < b[4] && p[4] > b[1] && p[2] < b[5] && p[5] > b[2])) continue;
+      if (this.picks && e.kind !== 'xp') { if (e.kind === 'item' && (e as ItemEnt).pickupDelay !== 0 || (this.asked.get(e.id) ?? 0) > this.level.time) continue; this.asked.set(e.id, this.level.time + 20);
+        this.send({ t: 'pick', id: e.id, item: e.kind === 'item' ? (e as ItemEnt).item : { id: 'minecraft:arrow', count: 1 } }); continue; }
       if (e.kind === 'arrow') this.xp.remove(e);
       else if (e.kind === 'item') { if ((e as ItemEnt).pickupDelay === 0) this.items.remove(e as ItemEnt); }
       else if (this.xpDelay === 0) { this.xpDelay = 2; const o = e as Orb; if (--o.count <= 0) this.xp.remove(o); else this.xp.changed.add(o); } }

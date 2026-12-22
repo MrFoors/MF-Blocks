@@ -9,6 +9,8 @@ import type { Item } from '../entity/items.ts';
 /** случайные числа добычи (RandomSource): nextInt(n), nextFloat() */
 export type LootRandom = { int: (n: number) => number, float: () => number };
 export type LootCtx = { name: string, props: Record<string, string>, rnd: LootRandom, explosion?: number,
+  /** чем ломал игрок (без minecraft:) — ножницы и т.п.; нет — без инструмента. ponytail: без чар («шёлковое касание», удача) */
+  tool?: string,
   /** блок рядом (location_check: высокая трава смотрит на вторую половину) */
   at: (dx: number, dy: number, dz: number) => string | undefined };
 
@@ -58,6 +60,7 @@ function test(cond: any, c: LootCtx): boolean {
       case 'table_bonus': if (!(c.rnd.float() < Math.fround(k.chances[0]))) return false; break; // удача 0 — первый шанс
       case 'match_block': if (!blockIs(k, c.name, c.props)) return false; break;
       case 'location_check': { const s = c.at(k.offsetX ?? 0, k.offsetY ?? 0, k.offsetZ ?? 0), b = k.predicate?.block; if (b && !(s && blockIs(b, ...nameProps(s)))) return false; break; }
+      case 'match_tool': if (!c.tool || !k.predicate?.items || !list(k.predicate.items).some((i: string) => i[0] === '#' ? i.endsWith('cluster_max_harvestables') && /_pickaxe$/.test(c.tool!) : strip(i) === c.tool)) return false; break;
       case 'inverted': if (test(k.term, c)) return false; break;
       case 'all_of': if (!k.terms.every((t: any) => test(t, c))) return false; break;
       case 'any_of': if (!k.terms.some((t: any) => test(t, c))) return false; break;
