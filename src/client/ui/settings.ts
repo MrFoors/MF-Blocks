@@ -1,9 +1,8 @@
-import './orientation.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import '../../editor/hold.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../../core/assets/mc.ts';
 import { st, store } from '../state.ts';
 import { $, T, t, version } from '../text.ts';
-import { DESK, Gfx, applyGfx, gfx } from '../../render/scene.ts';
-import { APP, ori, setOri } from './orientation.ts';
+import { Gfx, applyGfx, gfx } from '../../render/scene.ts';
 import { esc, menu, toast, ui } from '../../editor/tools.ts';
 import { icon } from '../../render/icons.ts';
 import { PRESETS as BRUSHES, fixBrush, type Brush } from '../../editor/brush.ts';
@@ -23,7 +22,6 @@ export const PRESETS: Record<string, Partial<Gfx>> = { pFast: { dist: 128, res: 
 export const ROWS: [string, string, [any, string][]][] = [ // [название, что меняет, [значение, подпись][]]
   ['sLang', 'lang', [['ru', 'Русский'], ['uk', 'Українська'], ['en', 'English']]],
   ['sTheme', 'theme', [[true, 'dark'], [false, 'light']]],
-  ['sOri', 'ori', [['portrait', 'ori_portrait'], ['landscape', 'ori_landscape']]],
   ['sVer', 'ver', mc.VERSIONS.map(v => [v, v])],
   ['sDist', 'dist', [[64, '64'], [128, '128'], [256, '256'], [0, 'all2']]],
   ['sRes', 'res', [[0, 'auto'], [1, '100%'], [.75, '75%'], [.5, '50%']]],
@@ -47,14 +45,13 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак.
 // Окно настроек — список разделов (с тем, что сейчас выбрано), тап — страница раздела, ‹ — обратно к списку
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ori', 'ver', 'grav', 'drops', 'flow', 'fire', 'grow', 'weather', 'mode', 'skin', 'arms', 'skin3d']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
+const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'ver', 'grav', 'drops', 'flow', 'fire', 'grow', 'weather', 'mode', 'skin', 'arms', 'skin3d']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
 const HINT = { gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', grow: 'sGrowH', weather: 'sWeatherH', mode: 'sModeH', skin: 'sSkinH', skin3d: 'sSkin3dH' };
-const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ori' ? ori : key === 'ver' ? version : gfx[key];
+const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ver' ? version : gfx[key];
 function rowHTML(key: string) {
   if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
     return `<div class="row"><span>${esc(t('sPreset'))}</span><div class="seg">${Object.keys(PRESETS).map(k => `<button data-pre="${k}"${k === pre ? ' class="on"' : ''}>${esc(t(k))}</button>`).join('')}</div></div>`; }
   if (key === 'pack') return `<div class="row"><button class="pkOpen" data-pk="open"><span>${esc(mc.packName || t('packOff'))}</span><b>›</b></button><small>${esc(t('packH'))}</small></div>`;
-  if (key === 'ori' && (DESK.matches || !APP)) return ''; // на ПК экран не поворачивают, на сайте — сам игрок
   const r = ROWS.findIndex(x => x[1] === key), [name, , opts] = ROWS[r];
   return `<div class="row"><span>${esc(t(name))}</span><div class="seg">${opts.map(([v, l], i) =>
     `<button data-r="${r}" data-i="${i}"${cur(key) === v ? ' class="on"' : ''}>${esc(T[st.lang][l] ?? l)}</button>`).join('')}</div>${HINT[key] ? `<small>${esc(t(HINT[key]))}</small>` : ''}</div>`;
@@ -112,7 +109,7 @@ function catNow(g: string) {
   const keys = GROUPS.find(([k]) => k === g)![1], out: string[] = [];
   for (const key of keys) {
     if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0]; if (pre) out.push(t(pre)); continue; }
-    const r = ROWS.find(x => x[1] === key); if (!r || key === 'ori' && (DESK.matches || !APP)) continue;
+    const r = ROWS.find(x => x[1] === key); if (!r) continue;
     const o = r[2].find(([v]) => v === cur(key)); if (!o) continue;
     out.push(o[1] === 'on' || o[1] === 'off' ? t(r[0]) + (o[0] ? ' ✓' : ' ✗') : T[st.lang][o[1]] ?? o[1]); // вкл/выкл — «Счётчик FPS ✓», остальное — само значение
   }
@@ -150,7 +147,6 @@ $('set').onclick = async e => {
   else { const [, key, opts] = ROWS[+b.dataset.r], v = opts[+b.dataset.i][0];
     if (key === 'theme') { st.dark = v; store.set('mfb-theme', st.dark ? 'dark' : 'light'); document.documentElement.classList.toggle('light', !st.dark); ui(); }
     else if (key === 'lang') { st.lang = v; store.set('mfb-lang', v); await mc.loadNames(v).catch(() => {}); ui(); }
-    else if (key === 'ori') setOri(v);
     else if (key === 'ver') { if (v !== version) { store.set('mfb-ver', v); location.reload(); } return; }
     else if (key === 'skin' && v === 'own') return $('skinFile').click(); // свой скин — после выбора файла
     else if (key === 'skin' && v === 'nick') { // скин по нику лицензии (как SkinsRestorer): руки — по профилю игрока

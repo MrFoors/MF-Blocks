@@ -10,7 +10,6 @@ import { maxY } from '../render/chunks.ts';
 import { hud } from '../client/ui/hotbar.ts';
 import { rulerLine } from './ruler.ts';
 import { endHolo, holo, selBar, showSel } from './selection.ts';
-import { ori } from '../client/ui/orientation.ts';
 import { proj } from '../client/ui/projects.ts';
 import { closePick, openPick } from './images.ts';
 

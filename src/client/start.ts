@@ -10,7 +10,6 @@ import { renderer, wake } from '../render/scene.ts';
 import { enterWalk, leave, walker } from './walk.ts';
 import { icon, iconKey, loadIcons, ready, saveIcons } from '../render/icons.ts';
 import { G, makeDark, sizeHud } from './ui/hotbar.ts';
-import { oriStartup } from './ui/orientation.ts';
 import { toast } from '../editor/tools.ts';
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
@@ -74,6 +73,5 @@ export async function start() {
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   resumeWalk();
-  oriStartup(); // загрузка прошла вертикально — теперь кладём экран
   sizeHud();
 }
