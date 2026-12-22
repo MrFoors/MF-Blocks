@@ -58,7 +58,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 @keyframes wave{to{-webkit-mask-position:20px 0;mask-position:20px 0}}
 #inv{position:fixed;inset:0;z-index:12;background:#0b0c0fe6;touch-action:none}
 #cont,#own{position:fixed;inset:0;z-index:12;background:#0b0c0fe6;touch-action:none}
-#contBox,#ownBox{position:absolute;transform-origin:0 0;font:8px/9px 'Pixelify Sans',monospace}
+#contBox,#ownBox{position:absolute;transform-origin:0 0;font:8px/9px 'MF Minecraft','Pixelify Sans',monospace}
 #contBox img{position:absolute;pointer-events:none;left:0;top:0;width:16px;height:16px}
 .cbg{position:absolute;left:0;top:0;width:176px;background:0 0/256px 256px no-repeat;image-rendering:pixelated}
 #contBox .ct,#ownBox .ct{position:absolute;color:#e0e0e0;white-space:nowrap;pointer-events:none}.light #ownBox .ct,.light #contBox .ct,.light #contBox .cpg{pointer-events:auto;cursor:pointer;padding:0 3px}
@@ -81,7 +81,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 .rbG{position:absolute;inset:0;background:#ff000030;pointer-events:none}.rbG.big::before{content:'';position:absolute;inset:-4px;background:#ff000030}.rbG::after{content:'';position:absolute;inset:0;background:#ffffff30}
 .rbOnly>*:not(#rbook){visibility:hidden}
 #ownDrag{position:fixed;z-index:39;width:16px;height:16px;pointer-events:none;transform-origin:50% 50%}
-#invBox{position:absolute;width:195px;height:136px;transform-origin:0 0;font:8px/9px 'Pixelify Sans',monospace}
+#invBox{position:absolute;width:195px;height:136px;transform-origin:0 0;font:8px/9px 'MF Minecraft','Pixelify Sans',monospace}
 #invBox img{position:absolute;pointer-events:none}
 .bgw{position:absolute;left:0;top:0;width:195px;height:136px;overflow:hidden}.bgw img{left:0;top:0;width:256px;height:256px}
 .tab{position:absolute;width:26px;height:32px}.tab .t{left:0;top:0;width:26px;height:32px}.tab .i{left:5px;top:9px;width:16px;height:16px}.tab.bot .i{top:7px} /* нижние вкладки: значок выше, как в игре */
@@ -105,7 +105,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #scroller{left:175px;width:12px;height:15px}
 #drag{position:fixed;z-index:39;pointer-events:none;transform:translate(-50%,-50%)}
 /* подсказка с названием блока — как в игре: тёмная плашка с фиолетовой рамкой */
-#tip{text-align:left;position:fixed;z-index:40;pointer-events:none;white-space:pre;color:#fff;background:#100010f0;border:solid #5000ff80;font-family:'Pixelify Sans',monospace;transform:translate(-50%,-100%)}
+#tip{text-align:left;position:fixed;z-index:40;pointer-events:none;white-space:pre;color:#fff;background:#100010f0;border:solid #5000ff80;font-family:'MF Minecraft','Pixelify Sans',monospace;transform:translate(-50%,-100%)}
 #prog{width:min(70vw,320px);height:8px;border-radius:4px;background:#ffffff1a;overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 #tools kbd{display:none}
 /* ПК: инструменты — панель слева с названиями и клавишами, хотбар по центру */
@@ -380,6 +380,7 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 #deathOv button { min-width: 240px; padding: 12px 18px; font-size: 16px; border-radius: 10px; background: #23262dee; color: #e8eaee; border: 2px solid #ffffff30; }
 #deathOv button:disabled { opacity: .45; }
 /* выбор режима F3+F4 — как GameModeSwitcherScreen: фон 125×75, ячейки 26 через 31, в масштабе интерфейса */
+#gmSw, #deathOv, #deathOv button { font-family: 'MF Minecraft', 'Pixelify Sans', monospace; }
 #gmSw { position: absolute; inset: 0; z-index: 25; pointer-events: none; display: grid; place-items: center; }
 #gmSw .gm { position: relative; width: 125px; height: 75px; transform: translateY(calc(-20.5px * var(--s))) scale(var(--s)); transform-origin: 50% 50%; color: #fff; font-size: 8px; line-height: 9px; text-shadow: 1px 1px 0 #3f3f3f; }
 #gmSw .bg { position: absolute; left: 0; top: 0; width: 128px; height: 128px; clip-path: inset(0 3px 53px 0); }

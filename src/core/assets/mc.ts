@@ -733,4 +733,6 @@ export async function iconSource(name, tint?: number): Promise<{ flat?: HTMLCanv
   return { layers: [await layer(await template(st), (await model('block/block').catch(() => ({ display: {} }))).display?.gui)] };
 }
 
+/** таблицы знаков шрифта игры */
+export const fontInfo = (): Promise<{ providers: { type: string, file: string, chars: string[], height?: number, ascent: number }[] }> => json(BASE + 'font/include/default.json');
 export const texUrl = p => BASE + 'textures/' + p + '.png';
