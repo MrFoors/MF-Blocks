@@ -62,5 +62,5 @@ invHook.tab = (root, scale) => { // root — слой поверх окна 195�
 /** игрок в окошке: смотрит на палец / мышь (InventoryScreen.extractEntityInInventoryFollowsMouse) */
 let mx = innerWidth / 2, my = innerHeight / 2, dollT = 0;
 function doll(root: HTMLElement, s: number) { const c = root.querySelector<HTMLCanvasElement>('.doll'); if (!c) return; if (!parts.head) { setSkin(mySkin()).then(() => { if (menu || cm) doll(root, s); }).catch(() => { }); return; } // в редакторе скин ещё не загружен
-  const r = c.getBoundingClientRect(); if (r.width) drawDoll(ir, c, r.width * devicePixelRatio, r.height * devicePixelRatio, (r.left + r.width / 2 - mx) / s, (r.top + r.height / 2 - my) / s, c.offsetHeight > 60 ? 30 : 20, c.offsetHeight, st.cur || null, pinv.items.slice(36, 40)); }
+  const r = c.getBoundingClientRect(); if (r.width) drawDoll(ir, c, r.width * devicePixelRatio, r.height * devicePixelRatio, (r.left + r.width / 2 - mx) / s, (r.top + r.height / 2 - my) / s, c.offsetHeight > 60 ? 30 : 20, c.offsetHeight, st.cur || null, pinv.items[40] ? nameOf(pinv.items[40]) : null, pinv.items.slice(36, 40)); }
 addEventListener('pointermove', e => { if (!menu && !cm) return; mx = e.clientX; my = e.clientY; if (!dollT) dollT = requestAnimationFrame(() => { dollT = 0; if (menu) doll(obox, S); else if (croot && cm) doll(croot, cs()); }); }, { capture: true });

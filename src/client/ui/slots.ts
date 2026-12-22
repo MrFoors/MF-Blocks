@@ -3,6 +3,8 @@
 // поровну (правой — по одному), двойной щелчок — собрать такие же, цифры — в слот хотбара, Q — выбросить (Ctrl — всё), мимо окна — выбросить.
 // Телефон: тап — взять / положить; держать — подсказка о предмете, держал и потащил — половина (результат крафта — скрафтить всё); со взятым держать —
 // положить один; двойной тап — перекинуть (как Shift);
+// крестик творческого окна (решено пользователем 2026-12-22): двойной тап — удалить всё; держать его и вторым пальцем отметить вещи (ещё раз — снять) —
+// отпустил крестик — отмеченные удалены;
 // потащил предмет — отпустил над слотом — положил; повёл пальцем со взятым — разложил поровну.
 import * as mc from '../../core/assets/mc.ts';
 import { $ } from '../text.ts';
@@ -24,12 +26,16 @@ export function drawSlots(root: HTMLElement, m: Menu | null, S: number) {
 export function bindSlots(root: HTMLElement, o: Opt) {
   type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, mouse: boolean, mode: '' | 'done' | 'tip' | 'spread' | 'carry', list: number[], timer?: any };
   let g: G | null = null, last = { i: -1, t: 0, took: false }, hover: HTMLElement | null = null;
+  let trash: { id: number, t: number, marks: Set<number> } | null = null, wipe = 0; // палец на крестике и что отмечено; когда был первый тап
+  const paint = () => { for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) el.classList.toggle('del', !!trash && trash.marks.has(num(el))); };
   const slotAt = (x: number, y: number) => { const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-m]') ?? null; return el && root.contains(el) ? el : null; }, num = (el: HTMLElement | null) => el ? +el.dataset.m! : -1;
   const mark = (l: number[]) => { for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) el.classList.toggle('hl', l.includes(+el.dataset.m!)); };
   const poke = (i: number) => { const m = o.menu()!; return !m.carried && !m.slots[i].get() && !!o.poke?.(i); };
   const addSpread = (x: number, y: number) => { const m = o.menu()!, i = num(slotAt(x, y)); if (i >= 0 && !g!.list.includes(i) && m.canDrag(i, g!.list.length)) { g!.list.push(i); mark(g!.list); } };
   root.addEventListener('pointerdown', e => {
     const m = o.menu(); if (!m) return; at = { x: e.clientX, y: e.clientY }; const el = (e.target as HTMLElement).closest<HTMLElement>('[data-m]'), i = num(el), mouse = e.pointerType === 'mouse', right = mouse && e.button === 2;
+    if (trash) { e.preventDefault(); e.stopPropagation(); if (i >= 0 && (trash.marks.has(i) || !m.slots[i].clear && m.slots[i].get())) { if (!trash.marks.delete(i)) trash.marks.add(i); navigator.vibrate?.(10); paint(); } return; }
+    if (!mouse && i >= 0 && m.slots[i].clear && !m.carried) { e.preventDefault(); e.stopPropagation(); if (g) { clearTimeout(g.timer); g = null; mark([]); } o.tip?.(null, null); root.setPointerCapture(e.pointerId); trash = { id: e.pointerId, t: e.timeStamp, marks: new Set() }; return; }
     if ((e.target as HTMLElement).closest('[data-act]')) return; if (g) { clearTimeout(g.timer); mark([]); }
     o.tip?.(null, null); e.preventDefault(); e.stopPropagation(); root.setPointerCapture(e.pointerId); const now = e.timeStamp; // время касания, а не обработки: на слабом телефоне кадр долгий
     g = { x: e.clientX, y: e.clientY, el, i, win: !!(e.target as HTMLElement).closest('.win'), right, mouse, mode: '', list: [] };
@@ -55,6 +61,9 @@ export function bindSlots(root: HTMLElement, o: Opt) {
     if (g.mode === 'spread') addSpread(e.clientX, e.clientY); else if (g.mode === 'carry') mark([num(slotAt(e.clientX, e.clientY))]);
   });
   const up = (e: PointerEvent) => {
+    if (trash) { e.stopPropagation(); if (e.pointerId !== trash.id) return; const { t, marks } = trash, m = o.menu(); trash = null; paint(); if (!m || e.type === 'pointercancel') return;
+      if (marks.size) { for (const i of marks) m.slots[i]?.set(null); wipe = 0; navigator.vibrate?.(20); return o.changed(); }
+      if (e.timeStamp - t > 300) { wipe = 0; return; } if (wipe && t - wipe < 400) { wipe = 0; m.slots.find(s => s.clear)!.clear!(); navigator.vibrate?.(25); o.changed(); } else wipe = e.timeStamp; return; }
     if (!g) return; clearTimeout(g.timer); const G0 = g, m = o.menu(); g = null; mark([]); if (G0.mode === 'tip') { e.stopPropagation(); return o.tip?.(null, null); } if (!m) return; e.stopPropagation(); if (G0.mode === 'done') return;
     if (e.type === 'pointercancel') return o.changed();
     if (G0.i < 0) { if (!G0.win) { if (m.carried) { m.out(G0.right); o.changed(); } else o.close?.(); } return; }

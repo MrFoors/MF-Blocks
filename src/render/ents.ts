@@ -115,13 +115,14 @@ function extrude(cv: HTMLCanvasElement) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
 }
-export async function dropObj(name: string, ctx: 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' = 'ground') {
+export async function dropObj(name: string, ctx: 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand' = 'ground') {
   const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, ctx)]), m = new THREE.Group();
   if (s.flat) { const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
     m.add(new THREE.Mesh(extrude(s.flat), new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); }
   else for (const L of s.layers!) { const o = meshes(L.tpl); if (!L.slot) { o.matrixAutoUpdate = false; o.matrix.copy(L.local); } else o.scale.setScalar(1.6); m.add(o); }
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
-  m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16, tr[2] / 16);
+  const l = ctx.endsWith('lefthand') ? -1 : 1; // левая рука — зеркально (ItemTransform.apply)
+  m.rotation.set(ro[0] * D, l * ro[1] * D, l * ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(l * tr[0] / 16, tr[1] / 16, tr[2] / 16);
   if (ctx === 'ground') { const b = new THREE.Box3().setFromObject(m); if (!b.isEmpty()) m.position.y += 1 / 16 - b.min.y; } // ItemEntityRenderer: низ модели — на 1/16 над точкой предмета (+ качание)
   return m;
 }

@@ -23,6 +23,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #hudW{position:relative;flex:none}
 #hud{position:absolute;left:0;top:0;width:182px;height:22px;transform-origin:0 0;touch-action:none}
 #hud img{position:absolute;pointer-events:none}
+#hud .offbg{left:-29px;top:-1px;width:29px;height:24px}#hud .offit{left:-26px;top:3px;width:16px;height:16px}#dropN{position:fixed;z-index:23;transform:translate(-50%,-100%);pointer-events:none;background:#100010f0;border:2px solid #5000ff80;padding:4px 10px 6px;color:#fff;font:24px/1.1 'MF Minecraft','Pixelify Sans',monospace;text-align:center;white-space:nowrap}#dropN small{font-size:16px;color:#aaa}#dropN.no{color:#ff6a5e}#dropN i{display:block;height:4px;margin-top:4px;background:#fff3}#dropN i::before{content:'';display:block;height:100%;width:var(--w);background:#7fe05a}
 #hud .bg{left:0;top:0;width:182px;height:22px}#hud .sel{top:-1px;width:24px;height:23px}#hud .it{top:3px;width:16px;height:16px}
 #more{flex:none;width:46px;height:46px;min-width:0;padding:0;display:grid;place-items:center;background:var(--acc);color:#10140e}
 #tools{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:1px}
@@ -88,7 +89,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 .sl{position:absolute;width:16px;height:16px}.sl img{left:0;top:0;width:16px;height:16px}
 #gclip{position:absolute;left:8px;top:17px;width:162px;height:90px;overflow:hidden}#gin{position:absolute;inset:0}
 #gin .sl{width:18px;height:18px;background:var(--slot) -8px -17px/256px 256px;image-rendering:pixelated}#gin .sl img{left:1px;top:1px}
-.sl.hl{background:#ffffff70}
+.sl.hl{background:#ffffff70}.sl.del{background:#e2483cc0;box-shadow:0 0 0 1px #ff8a7d}
 #invTitle{position:absolute;left:8px;top:6px;color:#e0e0e0;white-space:nowrap;pointer-events:none}
 .light #invTitle{color:#404040}
 #proj{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden]{display:none}
