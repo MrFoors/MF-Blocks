@@ -22,7 +22,8 @@ import { openContainer } from './ui/container.ts';
 import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
-import { give, own, spend, wear } from './inv.ts';
+import { give, own, pinv, spend, wear } from './inv.ts';
+import { unpackItems } from '../core/world/containers.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -173,7 +174,8 @@ export function act(e, tl) {
         if (!ok()) return;
       }
     }
-    edit(list); usedUp(); return;
+    const inHand = /shulker_box$/.test(cb) ? unpackItems(pinv.items[st.slot]?.components) : null; // шалкер ставится с содержимым (BlockItem: applyComponentsFromItemStack)
+    edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); usedUp(); return;
   }
   if (tl === 'line' || tl === 'box') {
     const b = st.rep ? (h.key ? h.pos : null) : target(h); if (!b || b.y < 0) return; // с заменой — точки на самих блоках

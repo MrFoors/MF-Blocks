@@ -106,6 +106,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #drag{position:fixed;z-index:39;pointer-events:none;transform:translate(-50%,-50%)}
 /* подсказка с названием блока — как в игре: тёмная плашка с фиолетовой рамкой */
 #tip>div:first-child:not(:last-child){margin-bottom:.25em}
+.shIn{margin:.25em auto 0}.shIn>div{position:relative;transform-origin:0 0;border-radius:2px;box-shadow:inset 0 0 0 1px #0008,inset 1px 1px 0 1px #fff5}.shIn .sl{background:#0009;box-shadow:0 0 0 1px #0004,-1px -1px 0 #0006,1px 1px 0 #fff3}
 #tip{text-align:left;position:fixed;z-index:40;pointer-events:none;white-space:pre;color:#fff;background:#100010f0;border:solid #5000ff80;font-family:'MF Minecraft','Pixelify Sans',monospace;transform:translate(-50%,-100%)}
 #prog{width:min(70vw,320px);height:8px;border-radius:4px;background:#ffffff1a;overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 #tools kbd{display:none}

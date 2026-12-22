@@ -3,6 +3,9 @@
 import { parse } from './blocks.ts';
 import { STACK } from './gen/items.ts';
 
+/** предметы внутри шалкера-предмета (компонент container) ↔ предметы контейнера в мире; пусто — null */
+export const packItems = (items: Stack[] | undefined) => items?.length ? { 'minecraft:container': [...items].sort((a, b) => a.Slot - b.Slot).map(({ Slot, id, count, components }) => ({ slot: Slot, item: { id, ...(count > 1 ? { count } : {}), ...(components !== undefined ? { components } : {}) } })) } : null;
+export const unpackItems = (components: unknown): Stack[] | null => { const l = (components as Record<string, any> | null | undefined)?.['minecraft:container']; return Array.isArray(l) && l.length ? l.filter(e => e?.item?.id).map(e => ({ Slot: e.slot, id: e.item.id, count: e.item.count ?? 1, ...(e.item.components !== undefined ? { components: e.item.components } : {}) })) : null; };
 export type Stack = { Slot: number, id: string, count: number, components?: unknown };
 export type Container = { Items?: Stack[] };
 

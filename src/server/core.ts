@@ -25,7 +25,7 @@ import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
 import { Hoppers, ticking } from '../core/world/hoppers.ts';
-import { containerSignal, type Container } from '../core/world/containers.ts';
+import { containerSignal, packItems, type Container, type Stack } from '../core/world/containers.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import { INERT } from '../core/world/gen/inert.ts';
 import type { Action, Cell, Change, Event, Fx, Rules } from './protocol.ts';
@@ -203,7 +203,7 @@ export class Core {
       case 'dropItem': this.items.spawn(a.pos[0], a.pos[1], a.pos[2], a.item, a.v as [number, number, number], 40); this.wake(); break;
       case 'throw': this.xp.shootFrom(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held); this.wake(); break;
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
-        const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw); break;
+        const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'undo': { const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; this.fut.push(c); } break; }
@@ -354,7 +354,7 @@ export class Core {
     this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = [];
   }
   /** list: [ключ, состояние | null] — плюс пересчёт соединений заборов, стен, панелей, пар сундуков у соседей */
-  edit(list: Cell[], raw?: boolean) {
+  edit(list: Cell[], raw?: boolean, items?: [string, Stack[]]) {
     const w = this.world, over = new Map<string, string | null>(list), get = (k: string) => over.has(k) ? over.get(k) || undefined : w.get(k);
     const touched = new Set<string>(), inn = raw ? new Set<string>() : this.quiet(list.map(([k]) => [k, w.get(k)]), over);
     for (const [k] of list) { touched.add(k); if (inn.has(k)) continue; const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1]));
@@ -388,6 +388,7 @@ export class Core {
     }
     const ch: Change[] = [];
     for (const k of touched) { const b = w.get(k) || null, a = get(k) || null; if (a !== b) ch.push([k, b, a]); }
+    if (items && ch.some(([k]) => k === items[0])) { const b = this.bes.get(items[0]); ch.push(['b:' + items[0], b ? JSON.stringify(b) : null, JSON.stringify({ Items: items[1] })]); } // шалкер поставлен с содержимым — тем же шагом отмены
     this.hint = inn.size ? inn : null; try { this.apply(ch); } finally { this.hint = null; }
   }
 
@@ -476,18 +477,20 @@ export class Core {
     return { int: (n: number) => tape?.length ? tape.shift()![1] : Math.floor(R() * n), float: () => tape?.length ? tape.shift()![1] : Math.fround(R()) };
   }
   /** игрок сломал в выживании (ServerPlayerGameMode.destroyBlock): добыча, если предмет годен (hasCorrectToolForDrops), и всё, что лежало в контейнере
-   *  (Containers.dropContents; ponytail: шалкер в игре остаётся с содержимым — здесь высыпает, пока предмет не умеет его хранить) */
+   *  (Containers.dropContents); шалкер уносит содержимое с собой (loot) */
   private dig(cells: Cell[], tool: string) {
     const out: [number, number, number, Item][] = [];
     for (const [k, to] of cells) { const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
-      const d = this.bes.get(k) as Record<string, unknown> | undefined; for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
+      const d = this.bes.get(k) as Record<string, unknown> | undefined; if (!/shulker_box\b/.test(s)) for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
     this.edit(cells); for (const [x, y, z, it] of out) this.pop(x, y, z, it);
   }
   /** таблица добычи блока (взрыв силы explosion — с потерями) */
   private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number, tool?: string): Item[] {
     if (!this.rules.drops && tool === undefined) return [];
     const rnd = this.lootRnd(x, y, z), { name, props } = B.parse(s);
-    return blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, tool, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
+    const out = blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, tool, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
+    if (/shulker_box$/.test(name)) { const c = packItems((this.bes.get(K(x, y, z)) as Container | undefined)?.Items); if (c && out[0]) out[0] = { ...out[0], components: c }; } // copy_components: container
+    return out;
   }
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */
   /** игрок «Прогулки» (коробка столкновения из клиента); null — нет */

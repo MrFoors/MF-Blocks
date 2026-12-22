@@ -4,6 +4,7 @@ import { collisionOf } from '../world/collision.ts';
 import * as THREE from 'three';
 import { ENT_ITEMS } from '../world/entities.ts';
 import { TAB_ORDER, VNAME, VCOLOR, VCOMP } from './tabs.ts';
+import { DYES } from '../world/gen/items.ts';
 import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
@@ -146,7 +147,7 @@ export function tintKind(n: string): Tint | null {
 }
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
 export const nameOf = n => { if (VNAME[n]) return VNAME[n]; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
-  if (v == null) return s;
+  if (v == null || HUE.test(v)) return s;
   const L = (k: string, d = k) => NAMES[k] || d, lvl = (x: number) => L('enchantment.level.' + x, String(x)); // уровень — римскими, как в игре
   const what = n === 'painting' ? L('painting.minecraft.' + v + '.title', v) : n === 'light' ? v : n === 'test_block' ? L('test_block.mode.' + v, v)
     : n === 'enchanted_book' ? v.split('.').reduce((a: string[], x, i, A) => i % 2 ? a : [...a, L('enchantment.minecraft.' + x, x) + ' ' + lvl(+A[i + 1])], []).join(', ')
@@ -171,8 +172,13 @@ export const TABS = [
   { id: 'op', icon: 'command_block', key: 'op', bottom: true },
 ];
 // компоненты предмета (для рамки в схеме): из выгрузки; свет и тестовый блок — состояние блока
-export const compOf = (n: string): any => VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
+/** крашеная кожа и звезда фейерверка: вариант «cRRGGBB» — значок и вещь в руке нужного цвета */
+const HUE = /^c([0-9a-f]{6})$/, hue = (n: string) => { const m = HUE.exec(varOf(n) ?? ''); return m ? parseInt(m[1], 16) : null; };
+/** цвет звезды — среднее её цветов (client/color/item/Firework) */
+const starHue = (e: any): number | null => { const l: number[] = e?.colors ?? []; return l.length ? [16, 8, 0].reduce((r, b) => r << 8 | Math.floor(l.reduce((s, c) => s + (c >> b & 255), 0) / l.length), 0) : null; };
+export const compOf = (n: string): any => hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
 export const fromComp = (id: string, c: any): string => { const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
+  const dc = c?.['minecraft:dyed_color'], h = id === 'firework_star' ? starHue(c?.['minecraft:firework_explosion']) : typeof dc === 'number' ? dc : dc?.rgb; if (h != null) return id + '#c' + (h & 0xffffff).toString(16).padStart(6, '0');
   const bs = c?.['minecraft:block_state'], p = VAR_PROP[id]; return bs && p && bs[p] != null ? id + '#' + bs[p] : id; };
 // вкладка как в игре: свет — 16 уровней, тестовый блок — 4 режима, картины — каждая отдельно (в «Инструментах оператора» — те,
 // что не появляются при установке: Земля, Вода, Огонь, Ветер). Зелья, стрелы с эффектом… — пока по одному (нужна выгрузка содержимого)
@@ -633,7 +639,7 @@ async function flatLayers(m: any, tints: any[], over?: number) {
   const out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!;
   for (let i = 0; ; i++) {
     const p = resolve(m.textures, '#layer' + i); if (!p) break;
-    const cv: HTMLCanvasElement = (await texture(p)).userData.canvas, c = tintRGB(tints[i], tints[i]?.type === 'minecraft:potion' ? over : undefined);
+    const cv: HTMLCanvasElement = (await texture(p)).userData.canvas, c = tintRGB(tints[i], /^minecraft:(potion|dye|firework)$/.test(tints[i]?.type) ? over : undefined);
     if (!c) { g.drawImage(cv, 0, 0, w, h, 0, 0, w, h); continue; }
     const t = document.createElement('canvas'); t.width = w; t.height = h; const tg = t.getContext('2d')!; tg.drawImage(cv, 0, 0, w, h, 0, 0, w, h);
     const im = tg.getImageData(0, 0, w, h); for (let k = 0; k < im.data.length; k += 4) { im.data[k] = im.data[k] * c[0] / 255; im.data[k + 1] = im.data[k + 1] * c[1] / 255; im.data[k + 2] = im.data[k + 2] * c[2] / 255; }
@@ -695,13 +701,20 @@ export let TIPS: Record<string, { t: string, c?: number, i?: boolean }[][]> = {}
 let tipsLoad: Promise<void> | null = null;
 export const loadTips = () => tipsLoad ??= fetch('tips.json').then(r => r.ok ? r.json() : Promise.reject()).then(j => { TIPS = j; }).catch(() => { tipsLoad = null; });
 export type Tip = { t: string, c?: number, i?: boolean }[];
-/** подсказка вещи: rec — запись игры (название и описание); между ними — что лежит внутри (не больше пяти — ItemContainerContents) и чары, в конце — остаток прочности */
+/** подсказка вещи: rec — запись игры (название и описание); между ними — чары, краска, звёзды…, в конце — остаток прочности (что внутри шалкера — сеткой: ui/inventory.ts) */
 export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, max: number): Tip[] {
   const c = (it.components ?? {}) as Record<string, any>, N = NAMES as Record<string, string>, key = (id: string) => id.replace(/^minecraft:/, '').replace(/\//g, '.'), out: Tip[] = [rec[0]];
-  const box = (Array.isArray(c['minecraft:container']) ? c['minecraft:container'] : []).filter((e: any) => e?.item?.id);
-  for (const e of box.slice(0, 5)) out.push([{ t: fmt(N['item.container.item_count'] || '%s x%s', nameOf(fromComp(key(e.item.id), e.item.components ?? null)), e.item.count ?? 1) }]);
-  if (box.length > 5) out.push([{ t: fmt(N['item.container.more_items'] || '+%s', box.length - 5), i: true }]);
+  // фейерверк, звезда, книга, флаг, крашеное — как addToTooltip у компонентов
+  const S = 'item.minecraft.firework_star', color = (n: number) => { const d = Object.keys(DYES).find(k => DYES[k][1] === n); return d ? N[S + '.' + d.replace(/_dye$/, '')] : N[S + '.custom_color']; }, list = (l: number[]) => l.map(color).join(', '), gray = (t: string, i?: boolean) => out.push([{ t, c: 0xaaaaaa, ...(i ? { i } : {}) }]);
+  const more = (e: any) => { if (e.colors?.length) gray(list(e.colors)); if (e.fade_colors?.length) gray(N[S + '.fade_to'] + ' ' + list(e.fade_colors)); if (e.has_trail) gray(N[S + '.trail']); if (e.has_twinkle) gray(N[S + '.flicker']); };
+  const w = c['minecraft:written_book_content'], fw = c['minecraft:fireworks'], ex = c['minecraft:firework_explosion'], bp = c['minecraft:banner_patterns'];
+  if (w) { if (w.author) gray(fmt(N['book.byAuthor'], w.author)); gray(N['book.generation.' + (w.generation ?? 0)]); }
+  if (Array.isArray(bp)) for (const p of bp.slice(0, 6)) if (typeof p.pattern === 'string') gray(N['block.minecraft.banner.' + key(p.pattern) + '.' + p.color] ?? key(p.pattern));
+  if (fw?.explosions) { rec = [rec[0]]; gray(fmt(N['item.minecraft.firework_rocket.flight_duration'], fw.flight_duration ?? 1)); const es: [any, number][] = []; for (const e of fw.explosions) { const l = es.at(-1); if (l && JSON.stringify(l[0]) === JSON.stringify(e)) l[1]++; else es.push([e, 1]); }
+    for (const [e, n] of es) { const nm = N[S + '.shape.' + e.shape]; gray(n > 1 ? fmt(N['item.minecraft.firework_rocket.multiple_stars'], n, nm) : nm); more(e); } }
+  if (ex) { gray(N[S + '.shape.' + ex.shape]); more(ex); }
   const en = c['minecraft:enchantments']; if (en) for (const [id, l] of Object.entries(en.levels ?? en)) { const k = 'enchantment.minecraft.' + key(id); out.push([{ t: (N[k] || key(id)) + (l === 1 && ONE.has(key(id)) ? '' : ' ' + (N['enchantment.level.' + l] || l)), c: /_curse$/.test(id) ? 0xff5555 : 0xaaaaaa }]); }
+  if (c['minecraft:dyed_color'] != null) gray(N['item.dyed'], true);
   out.push(...rec.slice(1)); while (!out.at(-1)!.length) out.pop(); // пустой хвост (у еды)
   if (max && left < max) out.push([{ t: fmt(N['item.durability'] || 'Durability: %s / %s', left, max) }]); // в игре — только с F3+H, на телефоне такой кнопки нет
   return out;
@@ -726,7 +739,7 @@ async function guiLayer(name: string): Promise<IconLayer | null> {
   return parts.length ? { tpl: { parts }, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: true } : null;
 }
 export async function iconSource(name, tint?: number): Promise<{ flat?: HTMLCanvasElement, layers?: IconLayer[] }> {
-  const full = name, v = varOf(name); name = baseOf(name); if (v != null && VCOLOR[v] != null) tint ??= VCOLOR[v]; // зелье, стрела с эффектом — цветом своего зелья
+  const full = name, v = varOf(name); name = baseOf(name); if (v != null && VCOLOR[v] != null) tint ??= VCOLOR[v]; tint ??= hue(full) ?? undefined; // зелье, стрела с эффектом — цветом своего зелья
   const layer = async (tpl: any, disp: any, tr?: any, front = false): Promise<IconLayer> => { const local = localM(tr); return { tpl, local, gui: dispM(disp).multiply(local), front }; };
   try {
     let it = await json(BASE + 'items/' + name + '.json'); // описание — общее (в кэше), не менять: вариант — копией
