@@ -85,22 +85,23 @@ async function load(s: Skin, k: string) {
   if (k !== key) return;
   alphaAt = s.d3 !== false ? alphaOf(t) : null;
   for (const n in parts) delete parts[n];
-  inner.clear(); inner.add(part(d)); slimArm = s.slim; parts.right_arm?.add(held3p); armPx.clear(); armPx.add(part(d.children.find((c: any) => c.name === 'right_arm'), false)); t.needsUpdate = true; mat.map = t; mat.needsUpdate = true;
+  inner.clear(); inner.add(part(d)); slimArm = s.slim; parts.right_arm?.add(held3p); parts.left_arm?.add(off3p); armPx.clear(); armPx.add(part(d.children.find((c: any) => c.name === 'right_arm'), false)); t.needsUpdate = true; mat.map = t; mat.needsUpdate = true;
 }
 // ─── АНИМАЦИИ (HumanoidModel.setupAnim) ─────────────────────────────────
 // Состояние за тик, как у LivingEntity: поворот тела догоняет голову (tickHeadTurn: ×0.3, не дальше 50°, при ходьбе — по направлению шага),
 // ходьба (WalkAnimationState: скорость → min(шаг × 4, 1), сглаживание 0.4), плавание (swimAmount ±0.09 за тик), взмах (SwingState, 6 тиков)
-const S = { xBob: 0, yBob: 0, xBobO: 0, yBobO: 0, hh: 0, hhO: 0, shown: null as string | null, age: 0, body: 0, bodyO: 0, wPos: 0, wSpd: 0, wSpdO: 0, swim: 0, swimO: 0, sw: 0, swT: 0, swA: 0, swAO: 0, px: NaN, pz: NaN }; // sw — длина текущего взмаха (0 — нет)
+const S = { xBob: 0, yBob: 0, xBobO: 0, yBobO: 0, hh: 0, hhO: 0, shown: null as string | null, oh: 0, ohO: 0, off: null as string | null, age: 0, body: 0, bodyO: 0, wPos: 0, wSpd: 0, wSpdO: 0, swim: 0, swimO: 0, sw: 0, swT: 0, swA: 0, swAO: 0, px: NaN, pz: NaN }; // sw — длина текущего взмаха (0 — нет)
 const wrap = (d: number) => { d %= 360; return d >= 180 ? d - 360 : d < -180 ? d + 360 : d; };
 const wrapR = (r: number) => { r %= Math.PI * 2; return r >= Math.PI ? r - Math.PI * 2 : r < -Math.PI ? r + Math.PI * 2 : r; };
 const lerp = (a: number, x: number, y: number) => x + a * (y - x), rotLerpR = (a: number, x: number, y: number) => x + a * wrapR(y - x);
 /** каждый тик прогулки: x, z — где игрок, yaw — куда смотрит, swimming — плывёт или ползёт (isVisuallySwimming), passenger — едет */
-export function playerTick(p: { x: number, z: number, yaw: number, pitch: number, item: string | null, swimming: boolean, passenger: boolean }) {
-  if (isNaN(S.px)) { S.px = p.x; S.pz = p.z; S.body = S.bodyO = p.yaw; S.xBob = S.xBobO = p.pitch; S.yBob = S.yBobO = p.yaw; S.shown = p.item; S.hh = S.hhO = 1; }
+export function playerTick(p: { x: number, z: number, yaw: number, pitch: number, item: string | null, /** вторая рука */ off: string | null, swimming: boolean, passenger: boolean }) {
+  if (isNaN(S.px)) { S.px = p.x; S.pz = p.z; S.body = S.bodyO = p.yaw; S.xBob = S.xBobO = p.pitch; S.yBob = S.yBobO = p.yaw; S.shown = p.item; S.off = p.off; S.hh = S.hhO = S.oh = S.ohO = 1; }
   S.xBobO = S.xBob; S.yBobO = S.yBob; S.xBob += (p.pitch - S.xBob) * .5; S.yBob += (p.yaw - S.yBob) * .5; // LocalPlayer: рука отстаёт от взгляда
   // FirstPersonHandsAndItems.tick: сменил предмет — рука опускается (до 0.4 за тик), внизу меняется предмет, поднимается обратно
   // (ponytail: высота после удара — getItemSwapScale, перезарядка атаки — пока всегда 1)
   S.hhO = S.hh; S.hh += Math.max(-.4, Math.min(.4, (S.shown !== p.item ? 0 : 1) - S.hh)); if (S.hh < .1) S.shown = p.item;
+  S.ohO = S.oh; S.oh += Math.max(-.4, Math.min(.4, (S.off !== p.off ? 0 : 1) - S.oh)); if (S.oh < .1) S.off = p.off;
   S.age++;
   S.swAO = S.swA; if (S.sw) { S.swA = Math.min(S.swT / S.sw, 1); if (S.swT++ > S.sw) { S.sw = 0; S.swA = 0; } } else S.swA = 0; // baseTick → swingState.tick
   const dx = p.x - S.px, dz = p.z - S.pz; S.px = p.x; S.pz = p.z;
@@ -118,17 +119,17 @@ const D = Math.PI / 180;
 // ─── ПРЕДМЕТ В РУКЕ СО СТОРОНЫ (ItemInHandLayer) ─────────────────────────
 // к правой руке модели (translateToHand; у узкой руки — на 0.5 пикселя наружу), поворот X −90°, Y 180°, сдвиг (1, 2, −10) пикселей,
 // дальше — display.thirdperson_righthand модели предмета. Точки руки — в пикселях, предмет — в блоках (×16)
-const held3p = new THREE.Group(), held3pObj = new THREE.Group(); held3p.add(held3pObj); held3pObj.scale.setScalar(16);
-let slimArm = false, held3pName: string | null = null, held3pLoad = 0;
-function heldItem(name: string | null) {
-  held3p.position.set(slimArm ? .5 : 0, 0, 0); held3p.rotation.set(-90 * D, 180 * D, 0, 'XYZ'); held3pObj.position.set(1, 2, -10); // ponytail: сдвиг узкой руки — после её поворота (в игре — до), разница меньше пикселя
-  if (name === held3pName) return; held3pName = name; held3pObj.clear(); const n = ++held3pLoad;
-  if (name) dropObj(name, 'thirdperson_righthand').then(o => { if (n === held3pLoad) held3pObj.add(o); }).catch(() => {});
+const hands3p = ([1, -1] as const).map(side => { const g = new THREE.Group(), obj = new THREE.Group(); g.add(obj); obj.scale.setScalar(16); return { side, g, obj, name: null as string | null, load: 0 }; }), [held3p, off3p] = hands3p.map(h => h.g); // правая и левая (зеркально)
+let slimArm = false;
+function heldItem(h: typeof hands3p[number], name: string | null) {
+  h.g.position.set(slimArm ? .5 * h.side : 0, 0, 0); h.g.rotation.set(-90 * D, 180 * D, 0, 'XYZ'); h.obj.position.set(h.side, 2, -10); // ponytail: сдвиг узкой руки — после её поворота (в игре — до), разница меньше пикселя
+  if (name === h.name) return; h.name = name; h.obj.clear(); const n = ++h.load;
+  if (name) dropObj(name, h.side > 0 ? 'thirdperson_righthand' : 'thirdperson_lefthand').then(o => { if (n === h.load) h.obj.add(o); }).catch(() => {});
 }
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
-export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
+export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return;
-  heldItem(p.item); wearArmor(p.armor);
+  heldItem(hands3p[0], p.item); heldItem(hands3p[1], p.off); wearArmor(p.armor);
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
   const a = p.a, body = S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
@@ -145,7 +146,7 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
   // руки (правая — главная): лук натянут — обе вперёд по взгляду; в руке предмет — правая чуть вперёд (ArmPose.ITEM)
   la.rotation.y = 0;
   if (p.bow) { ra.rotation.y = -.1 + head.rotation.y; la.rotation.y = .1 + head.rotation.y + .4; ra.rotation.x = -Math.PI / 2 + head.rotation.x; la.rotation.x = -Math.PI / 2 + head.rotation.x; }
-  else { if (p.item) ra.rotation.x = ra.rotation.x * .5 - Math.PI / 10; ra.rotation.y = 0; }
+  else { if (p.item) ra.rotation.x = ra.rotation.x * .5 - Math.PI / 10; if (p.off) la.rotation.x = la.rotation.x * .5 - Math.PI / 10; ra.rotation.y = 0; }
   if (sw > 0) { // setupAttackAnimation, WHACK
     bd.rotation.y = Math.sin(Math.sqrt(sw) * Math.PI * 2) * .2; const by = bd.rotation.y;
     ra.position.z = Math.sin(by) * 5; ra.position.x = -Math.cos(by) * 5; la.position.z = -Math.sin(by) * 5; la.position.x = Math.cos(by) * 5;
@@ -175,10 +176,10 @@ const dollScene = new THREE.Scene(), dollTilt = new THREE.Group(), dollCam = new
 dollScene.add(new THREE.AmbientLight(0xffffff, .5 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .6 * Math.PI); l.position.set(-.3, .8, 1); dollScene.add(l); }
 /** нарисовать игрока в canvas w × h точек: dx, dy — от курсора до середины окошка (пиксели игры), size — пикселей игры на блок, gh — высота окошка в них.
  *  Рисует отрисовщик иконок (свой WebGL), модель — та же, что в мире: на время кадра переезжает в свою сцену */
-export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, dx: number, dy: number, size: number, gh: number, item: string | null, armor: (It | null)[]) {
+export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, dx: number, dy: number, size: number, gh: number, item: string | null, off: string | null, armor: (It | null)[]) {
   if (!parts.head) return; w = Math.round(w); h = Math.round(h); const ax = Math.atan(dx / 40) * 20, ay = Math.atan(dy / 40) * 20, keep = { ...S }, vis = root.visible;
   Object.assign(S, { body: ax, bodyO: ax, wSpd: 0, wSpdO: 0, swA: 0, swAO: 0, swim: 0, swimO: 0 });
-  placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, armor, bow: false, inWater: false, swimming: false, passenger: false });
+  placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, off, armor, bow: false, inWater: false, swimming: false, passenger: false });
   Object.assign(S, keep); dollTilt.add(root); dollTilt.rotation.x = -ay * D; dollScene.updateMatrixWorld(true);
   const H = gh / size / 2, W = H * w / h, cy = .9 + .0625; Object.assign(dollCam, { left: -W, right: W, top: cy + H, bottom: cy - H }); dollCam.updateProjectionMatrix();
   ir.setSize(w, h, false); ir.render(dollScene, dollCam); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const c = cv.getContext('2d')!; c.clearRect(0, 0, w, h); c.drawImage(ir.domElement, 0, 0);
@@ -229,10 +230,10 @@ export async function skinByNick(nick: string): Promise<{ data: string, slim: bo
 // Своя сцена поверх мира (scene.ts: hand). Пустая рука — правая рука модели со скином (renderPlayerArm: цепочка сдвигов и поворотов игры),
 // предмет — applyItemArmTransform (0.56, −0.52, −0.72) + взмах (swingArm) + display.firstperson_righthand модели предмета.
 // Вся рука отстаёт от взгляда: поворот (взгляд − отставание) × 0.1; покачивание при ходьбе и наклон от урона — как у камеры (hand.cam)
-const armRoot = new THREE.Group(), armPx = new THREE.Group(), itemRoot = new THREE.Group(), itemObj = new THREE.Group(), sway = new THREE.Group();
-armRoot.matrixAutoUpdate = itemRoot.matrixAutoUpdate = false; armPx.scale.setScalar(1 / 16); armRoot.add(armPx); itemRoot.add(itemObj);
-sway.add(armRoot, itemRoot); hand.scene.add(sway);
-let itemName: string | null = null, itemLoad = 0;
+const armRoot = new THREE.Group(), armPx = new THREE.Group(), itemRoot = new THREE.Group(), itemObj = new THREE.Group(), offRoot = new THREE.Group(), offObj = new THREE.Group(), sway = new THREE.Group();
+armRoot.matrixAutoUpdate = itemRoot.matrixAutoUpdate = offRoot.matrixAutoUpdate = false; offRoot.add(offObj); armPx.scale.setScalar(1 / 16); armRoot.add(armPx); itemRoot.add(itemObj);
+sway.add(armRoot, itemRoot, offRoot); hand.scene.add(sway);
+let itemName: string | null = null, itemLoad = 0, offName: string | null = null, offLoad = 0;
 const M = () => new THREE.Matrix4(), T = (x: number, y: number, z: number) => M().makeTranslation(x, y, z), RX = (d: number) => M().makeRotationX(d * D), RY = (d: number) => M().makeRotationY(d * D), RZ = (d: number) => M().makeRotationZ(d * D);
 /** каждый кадр прогулки; null — руки не видно (вид от третьего лица, смерть, прогулка выключена) */
 export function placeHand(p: { a: number, pitch: number, yaw: number, bob: { x: number, y: number, pitch: number, roll: number } } | null) {
@@ -242,6 +243,8 @@ export function placeHand(p: { a: number, pitch: number, yaw: number, bob: { x: 
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)
   const name = S.shown;
   if (name !== itemName) { itemName = name; itemObj.clear(); const n = ++itemLoad; if (name) dropObj(name, 'firstperson_righthand').then(o => { if (n === itemLoad) itemObj.add(o); }).catch(() => {}); }
+  if (S.off !== offName) { offName = S.off; offObj.clear(); const n = ++offLoad; if (offName) dropObj(offName, 'firstperson_lefthand').then(o => { if (n === offLoad) offObj.add(o); }).catch(() => {}); }
+  offRoot.visible = !!offName; offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * .6, -.72)); // вторая рука: пустая не видна
   armRoot.visible = !name; itemRoot.visible = !!name;
   if (!name) { // renderPlayerArm, правая рука
     armRoot.matrix.copy(T(.64000005 - .3 * Math.sin(sq * Math.PI), .4 * Math.sin(sq * Math.PI * 2) - .6 - h * .6, -.4 * Math.sin(sw * Math.PI) - .71999997))

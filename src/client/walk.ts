@@ -7,9 +7,10 @@ import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
-import { own, pinv, spend, toBar, wear } from './inv.ts';
+import { nameOf, own, pinv, spend, toBar, wear } from './inv.ts';
+import { swapOff } from './ui/hotbar.ts';
 import { armorOf, guard, mineWear } from '../core/player/gear.ts';
-import { equipSlot } from '../core/player/inventory.ts';
+import { OFFHAND, equipSlot } from '../core/player/inventory.ts';
 import { GEAR, HARDNESS } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
 import { world, sendDrop, sendPlayer, sendThrow, sendCart, sendIgnite, sendBucket, sendCartHit, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone } from '../editor/edit.ts';
@@ -68,7 +69,7 @@ export function enterWalk() {
   spawn = [tx, top, tz, w.yaw]; const mid = new THREE.Vector3(); takeTo.f = () => { const v = w.view(walkAcc / TICK); return mid.set(v.x, v.y - w.eye / 2, v.z); }; // куда летит подобранный предмет
   walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
-  document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome();
+  document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome(); ui(); // вторая рука — у хотбара
   if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
     lockMouse(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; if (walker && !document.pointerLockElement) lockMouse(); return (navigator as any).keyboard?.lock?.(); }).catch(() => {});
@@ -91,7 +92,7 @@ export function exitWalk() {
   if (!walker) return; takeTo.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
-  document.body.classList.remove('walking'); $('walkUI').hidden = true;
+  document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
   if (document.pointerLockElement) document.exitPointerLock();
   (navigator as any).keyboard?.unlock?.();
   if (ourFull && document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); ourFull = false;
@@ -384,7 +385,8 @@ $('viewB').onclick = () => setView((view + 1) % 3);
 // (атрибут camera_distance), но не дальше блоков: Camera.getMaxZoom — 8 лучей из точек ±0.1 вокруг глаз, ближайшее попадание.
 // Прицел остаётся из глаз (aimHook), перекрестие в игре в этом виде не рисуется. Модель игрока — render/player.ts
 let view = 0;
-const animTick = () => { const w = walker!; playerTick({ x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, item: held() || null, swimming: w.swimming || w.crawling, passenger: riding !== null }); }; // анимации тела (render/player.ts)
+const offHeld = () => { const it = pinv.items[OFFHAND]; return it ? nameOf(it) : null; };
+const animTick = () => { const w = walker!; playerTick({ x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, item: held() || null, off: offHeld(), swimming: w.swimming || w.crawling, passenger: riding !== null }); }; // анимации тела (render/player.ts)
 export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'slim', d3: gfx.skin3d !== false, own: gfx.skin === 'own' || gfx.skin === 'nick' ? store.get('mfb-skin-own') || undefined : undefined }); // nick — скачанный по нику, хранится так же
 function setView(n: number) {
   view = n; $('cross').hidden = !!n; $('viewB').classList.toggle('on', !!n);
@@ -404,7 +406,7 @@ function visualAt(x: number, y: number, z: number): number[][] {
 function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
   const swimming = w.swimming || w.crawling;
-  placePlayer({ x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, armor: pinv.items.slice(36, 40), bow: !!bowT && isBow(),
+  placePlayer({ x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, off: offHeld(), armor: pinv.items.slice(36, 40), bow: !!bowT && isBow(),
     inWater: w.inWater, swimming, passenger: riding !== null, red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
@@ -429,6 +431,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (e.code === 'F4' && wKeys.has('F3') && !walker.life?.dead) { if (!e.repeat) gmKey(); return; }
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return exitWalk(); }
   if (e.code === 'KeyQ' && own.survival && !e.repeat) { const it = pinv.items[st.slot]; if (it) { const n = e.ctrlKey ? it.count : 1; pinv.shrink(st.slot, n); toBar(); own.drop({ ...it, count: n }); } return; } // выбросить (Ctrl — всю стопку)
+  if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
   if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
   if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
