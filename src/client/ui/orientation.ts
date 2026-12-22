@@ -22,15 +22,17 @@ const want = () => ori === 'landscape' && !DESK.matches && !right() && $('load')
 // (раньше — несколько попыток после загрузки, а неудачу без ошибки считали успехом: экран оставался вертикальным)
 let tries = 0;
 export function oriStartup() { tries = 0; if (want()) applyOri(); }
-setInterval(() => { if (!want()) { tries = 0; return; } applyOri(); if (++tries === 5 && !store.get('mfb-ori-told')) { store.set('mfb-ori-told', '1'); toast(t('oriTap') + ' (' + oriErr + ')'); } }, 1000); // один раз скажем причину
+setInterval(() => { if (!want()) { tries = 0; return; } applyOri(); if (++tries === 5 && !store.get('mfb-ori-told2')) { store.set('mfb-ori-told2', '1'); toast(t('oriTap') + ' (' + oriErr + ')'); } }, 1000); // один раз скажем причину
 document.addEventListener('visibilitychange', oriStartup);
 
 // ─── ВО ВЕСЬ ЭКРАН (только телефон, решено пользователем 2026-12-22) ─────
 // Установленное приложение открывается так само (манифест: display fullscreen); сайту браузер разрешает только по касанию — берём первое же.
 // Чуть позже касания: иначе полный экран забрал бы «разрешение» у кнопок, открывающих выбор файла
-const isFull = () => !!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches;
+// Установленному приложению полный экран «от страницы» не включаем: «Назад» сначала выходит из него и роняет экран вертикально. Поворот ему разрешён и так;
+// отказал три раза подряд — тогда всё же через полный экран
+const app = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 export async function goFull() {
-  if (!DESK.matches && !isFull()) try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { } // не дал — со следующего касания
+  if (!DESK.matches && !document.fullscreenElement && (!app || tries >= 3 && want())) try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { } // не дал — со следующего касания
   if (want()) { busy = false; applyOri(); }
 }
 addEventListener('pointerup', e => { if (e.pointerType === 'touch') setTimeout(goFull, 100); }, { capture: true });
