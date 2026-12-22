@@ -19,7 +19,7 @@ import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
-import { placePlayer, placeHand, setSkin, playerTick, swingArm, resetAnim } from '../render/player.ts';
+import { placePlayer, placeHand, setSkin, playerTick, swingArm, resetAnim, type Use } from '../render/player.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
@@ -128,7 +128,7 @@ export function walkFrame() {
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
   cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, (v.bobRoll + hurtRoll(walkAcc / TICK)) * R);
   if (view) { thirdPerson(v); placeHand(null); }
-  else { placePlayer(null); placeHand(walker.life?.dead ? null : { a: walkAcc / TICK, pitch: walker.pitch, yaw: walker.yaw, bob: { x: v.bobX, y: v.bobY, pitch: v.bobPitch, roll: v.bobRoll + hurtRoll(walkAcc / TICK) } }); }
+  else { placePlayer(null); placeHand(walker.life?.dead ? null : { a: walkAcc / TICK, pitch: walker.pitch, yaw: walker.yaw, bob: { x: v.bobX, y: v.bobY, pitch: v.bobPitch, roll: v.bobRoll + hurtRoll(walkAcc / TICK) }, use: using() }); }
   cam.translateX(v.bobX); cam.translateY(v.bobY);
   // угол по высоте, как в игре; но телефон лёжа на сайте (адресная строка, экран ≈3:1) — по бокам вышло бы ~130° и всё тянется: шире, чем при 20:9, не берём
   const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan(35 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
@@ -277,8 +277,10 @@ function shoot(what: string, ticks?: number) {
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
 coreHooks.teleport = (p, dmg) => { const w = walker; if (!w) return; w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (dmg) w.life?.hurt('fall', dmg); }; // жемчуг (урон 5) или слез с вагонетки
 // арбалет (CrossbowItem): зажал — заряжается 1.25 с (заряд держится), следующее нажатие — выстрел; отпустил раньше — не зарядился
-let xbowLoaded = false, xbowTimer: any = 0;
-const xbowStart = () => { clearTimeout(xbowTimer); xbowTimer = setTimeout(() => { xbowTimer = 0; if (!isXbow() || !arrow(true)) return; xbowLoaded = true; navigator.vibrate?.(30); toast('Арбалет заряжен'); }, 1250); };
+let xbowLoaded = false, xbowTimer: any = 0, xbowT = 0;
+/** чем занята рука: лук или арбалет натягивают, арбалет заряжен */
+const using = (): Use => { const t = (from: number) => (performance.now() - from) / 50; return isBow() && bowT ? { kind: 'bow', t: t(bowT) } : isXbow() ? xbowLoaded ? { kind: 'loaded' } : xbowTimer ? { kind: 'crossbow', t: t(xbowT) } : null : null; };
+const xbowStart = () => { clearTimeout(xbowTimer); if (!arrow(false)) { xbowTimer = 0; return; } xbowT = performance.now(); xbowTimer = setTimeout(() => { xbowTimer = 0; if (!isXbow() || !arrow(true)) return; xbowLoaded = true; navigator.vibrate?.(30); toast('Арбалет заряжен'); }, 1250); };
 const xbowStop = () => { clearTimeout(xbowTimer); xbowTimer = 0; };
 const xbowFire = () => { if (!xbowLoaded) return false; xbowLoaded = false; shoot('crossbow'); wear(); return true; };
 const FIRE = /^(flint_and_steel|fire_charge)$/;
@@ -406,7 +408,7 @@ function visualAt(x: number, y: number, z: number): number[][] {
 function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
   const swimming = w.swimming || w.crawling;
-  placePlayer({ x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, off: offHeld(), armor: pinv.items.slice(36, 40), bow: !!bowT && isBow(),
+  placePlayer({ x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, off: offHeld(), armor: pinv.items.slice(36, 40), use: using(),
     inWater: w.inWater, swimming, passenger: riding !== null, red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
