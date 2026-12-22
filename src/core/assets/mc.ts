@@ -692,7 +692,24 @@ export type IconLayer = { tpl: any, gui: THREE.Matrix4, local: THREE.Matrix4, sl
 let GUI: Promise<Record<string, any[]>> | null = null;
 // подсказки предметов, как в игре (выгрузка MF-GameDump → public/tips.json): строки из кусков {t, c — цвет, i — курсив}
 export let TIPS: Record<string, { t: string, c?: number, i?: boolean }[][]> = {};
-export const loadTips = () => fetch('tips.json').then(r => r.ok ? r.json() : {}).then(j => TIPS = j).catch(() => {});
+let tipsLoad: Promise<void> | null = null;
+export const loadTips = () => tipsLoad ??= fetch('tips.json').then(r => r.ok ? r.json() : Promise.reject()).then(j => { TIPS = j; }).catch(() => { tipsLoad = null; });
+export type Tip = { t: string, c?: number, i?: boolean }[];
+/** подсказка вещи: rec — запись игры (название и описание); между ними — что лежит внутри (не больше пяти — ItemContainerContents) и чары, в конце — остаток прочности */
+export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, max: number): Tip[] {
+  const c = (it.components ?? {}) as Record<string, any>, N = NAMES as Record<string, string>, key = (id: string) => id.replace(/^minecraft:/, '').replace(/\//g, '.'), out: Tip[] = [rec[0]];
+  const box = (Array.isArray(c['minecraft:container']) ? c['minecraft:container'] : []).filter((e: any) => e?.item?.id);
+  for (const e of box.slice(0, 5)) out.push([{ t: fmt(N['item.container.item_count'] || '%s x%s', nameOf(fromComp(key(e.item.id), e.item.components ?? null)), e.item.count ?? 1) }]);
+  if (box.length > 5) out.push([{ t: fmt(N['item.container.more_items'] || '+%s', box.length - 5), i: true }]);
+  const en = c['minecraft:enchantments']; if (en) for (const [id, l] of Object.entries(en.levels ?? en)) { const k = 'enchantment.minecraft.' + key(id); out.push([{ t: (N[k] || key(id)) + (l === 1 && ONE.has(key(id)) ? '' : ' ' + (N['enchantment.level.' + l] || l)), c: /_curse$/.test(id) ? 0xff5555 : 0xaaaaaa }]); }
+  out.push(...rec.slice(1)); while (!out.at(-1)!.length) out.pop(); // пустой хвост (у еды)
+  if (max && left < max) out.push([{ t: fmt(N['item.durability'] || 'Durability: %s / %s', left, max) }]); // в игре — только с F3+H, на телефоне такой кнопки нет
+  return out;
+}
+/** чары с единственным уровнем — без цифры */
+const ONE = new Set(['aqua_affinity', 'binding_curse', 'channeling', 'flame', 'infinity', 'mending', 'multishot', 'silk_touch', 'vanishing_curse']);
+/** %s, %1$s — по порядку */
+const fmt = (s: string, ...a: unknown[]) => { let i = 0; return s.replace(/%(?:(\d)\$)?s/g, (_, n) => String(a[n ? n - 1 : i++])); };
 const guiDump = () => GUI ??= fetch('gui.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
 async function guiLayer(name: string): Promise<IconLayer | null> {
   const ds = (await guiDump())[name]; if (!ds?.length) return null;

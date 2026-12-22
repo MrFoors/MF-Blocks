@@ -7,7 +7,7 @@ import { G } from './hotbar.ts';
 import { gfx } from '../../render/scene.ts';
 import { world } from '../../editor/edit.ts';
 import { cellListeners } from '../../core/world/bes.ts';
-import { own, pinv, toBar } from '../inv.ts';
+import { own, pinv, toBar, nameOf } from '../inv.ts';
 import { ownMenu, tableMenu, type Menu, type It } from '../../core/player/inventory.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { bindSlots, drawSlots, slotHtml, L } from './slots.ts';
@@ -25,7 +25,7 @@ const icon = (n: string) => `<img class="px bgi" src="${mc.texUrl('gui/sprites/c
 const std = (from: number, y: number) => Array.from({ length: 36 }, (_, i) => slotHtml(from + i, 8 + i % 9 * 18, i < 27 ? y + Math.floor(i / 9) * 18 : y + 58)).join('');
 /** k — клетка верстака; нет — свой инвентарь */
 export function openOwn(k: string | null = null) {
-  if (!Object.keys(mc.TIPS).length) mc.loadTips();
+  mc.loadTips();
   table = k; grid = Array(k ? 9 : 4).fill(null); menu = k ? tableMenu(pinv, grid, drop) : ownMenu(pinv, grid, drop); document.exitPointerLock?.();
   const w = k ? 3 : 2, gx = k ? 30 : 98, gy = k ? 17 : 18, cells = grid.map((_, i) => slotHtml(1 + i, gx + i % w * 18, gy + Math.floor(i / w) * 18)).join('');
   obox.innerHTML = `<div class="cbg win" style="height:166px;background-image:url('${G(k ? 'container/crafting_table' : 'container/inventory')}')"></div>` +
@@ -41,7 +41,7 @@ function layout() {
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(obox.style, { transform: `scale(${S})`, left: dp(left), top: dp((innerHeight - 166 * S) / 2), width: '176px', height: '166px' });
 }
 const draw = () => { drawSlots(obox, menu, S); doll(obox, S); bookDraw(); };
-bindSlots(ownEl, { menu: () => menu, S: () => S, changed: () => { toBar(); draw(); }, close: closeOwn, tip: (n, el, x, y) => tipFor(n, el, x, y, S) });
+bindSlots(ownEl, { menu: () => menu, S: () => S, changed: () => { toBar(); draw(); }, close: closeOwn, tip: (it, el, x, y) => tipFor(it && nameOf(it), el, x, y, S, it) });
 cellListeners.add(() => { if (table && !world.get(table)?.startsWith('minecraft:crafting_table')) closeOwn(); }); // верстак сломали
 addEventListener('resize', () => { if (menu) { layout(); draw(); } });
 addEventListener('keydown', e => { if (menu && (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).tagName !== 'INPUT')) { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape' || !bookBack()) closeOwn(); } }, { capture: true });
@@ -54,7 +54,7 @@ invHook.own = () => { if (!own.survival) return false; openOwn(); return true; }
 invHook.tab = (root, scale) => { // root — слой поверх окна 195×136
   cs = scale; if (!root) { if (cm) { cm.close(); toBar(); drawSlots(obox, null, 1); } cm = null; return; }
   const m = ownMenu(pinv, none, drop); m.slots.push({ get: () => null, set: () => { }, clear: () => { pinv.items.fill(null); } }); cm = m;
-  if (croot !== root) { croot = root; bindSlots(root, { menu: () => cm, S: () => cs(), changed: () => { toBar(); cdraw(); }, tip: (n, el, x, y) => tipFor(n, el, x, y, cs()) }); }
+  if (croot !== root) { croot = root; bindSlots(root, { menu: () => cm, S: () => cs(), changed: () => { toBar(); cdraw(); }, tip: (it, el, x, y) => tipFor(it && nameOf(it), el, x, y, cs(), it) }); }
   root.innerHTML = [0, 1, 2, 3].map(i => slotHtml(5 + i, 54 + (i >> 1) * 54, 6 + (i & 1) * 27, icon(ARMOR[i]))).join('') + slotHtml(45, 35, 20, icon('shield')) +
     Array.from({ length: 36 }, (_, i) => slotHtml(9 + i, 9 + i % 9 * 18, i < 27 ? 54 + Math.floor(i / 9) * 18 : 112)).join('') + slotHtml(46, 173, 112) + '<canvas class="doll" style="left:73px;top:6px;width:32px;height:43px"></canvas>';
   cdraw();

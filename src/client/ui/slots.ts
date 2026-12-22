@@ -1,7 +1,8 @@
 // Щелчки по слотам окна (правила — core/player/inventory.ts: Menu) и показ. Слот — элемент с data-m="номер".
 // Мышь — как в игре (AbstractContainerScreen): левая — взять / положить, правая — половина / один, Shift — перекинуть, провёл взятым — разложить
 // поровну (правой — по одному), двойной щелчок — собрать такие же, цифры — в слот хотбара, Q — выбросить (Ctrl — всё), мимо окна — выбросить.
-// Телефон: тап — взять / положить; долгое нажатие — половина / один (по результату крафта — скрафтить всё); двойной тап — перекинуть (как Shift);
+// Телефон: тап — взять / положить; держать — подсказка о предмете, держал и потащил — половина (результат крафта — скрафтить всё); со взятым держать —
+// положить один; двойной тап — перекинуть (как Shift);
 // потащил предмет — отпустил над слотом — положил; повёл пальцем со взятым — разложил поровну.
 import * as mc from '../../core/assets/mc.ts';
 import { $ } from '../text.ts';
@@ -9,9 +10,9 @@ import { setIcon } from '../../render/icons.ts';
 import { decor } from './hotbar.ts';
 import { nameOf, own } from '../inv.ts';
 import { maxStack } from '../../core/world/containers.ts';
-import type { Menu } from '../../core/player/inventory.ts';
+import type { It, Menu } from '../../core/player/inventory.ts';
 
-type Opt = { menu: () => Menu | null, S: () => number, changed: () => void, /** нажал мимо с пустыми руками */ close?: () => void, /** пустой рукой по пустому слоту (крафтер) — true: съедено */ poke?: (i: number) => boolean, tip?: (name: string | null, el: HTMLElement | null, x?: number, y?: number) => void };
+type Opt = { menu: () => Menu | null, S: () => number, changed: () => void, /** нажал мимо с пустыми руками */ close?: () => void, /** пустой рукой по пустому слоту (крафтер) — true: съедено */ poke?: (i: number) => boolean, tip?: (it: It | null, el: HTMLElement | null, x?: number, y?: number) => void };
 let at = { x: 0, y: 0 };
 const dragEl = () => $('ownDrag');
 /** слоты и взятое — как сейчас */
@@ -21,7 +22,7 @@ export function drawSlots(root: HTMLElement, m: Menu | null, S: number) {
   setIcon(d.querySelector('.ic'), nameOf(h)); d.querySelector('b')!.innerHTML = decor(h); Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: at.x + 'px', top: at.y + 'px' }); d.hidden = false;
 }
 export function bindSlots(root: HTMLElement, o: Opt) {
-  type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, mouse: boolean, mode: '' | 'done' | 'spread' | 'carry', list: number[], timer?: any };
+  type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, mouse: boolean, mode: '' | 'done' | 'tip' | 'spread' | 'carry', list: number[], timer?: any };
   let g: G | null = null, last = { i: -1, t: 0, took: false }, hover: HTMLElement | null = null;
   const slotAt = (x: number, y: number) => { const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-m]') ?? null; return el && root.contains(el) ? el : null; }, num = (el: HTMLElement | null) => el ? +el.dataset.m! : -1;
   const mark = (l: number[]) => { for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) el.classList.toggle('hl', l.includes(+el.dataset.m!)); };
@@ -41,19 +42,20 @@ export function bindSlots(root: HTMLElement, o: Opt) {
       if (g.mode) o.changed();
     } else if (last.i === i && now - last.t < 300 && !m.slots[i].result) { // второй тап: вернуть на место и перекинуть
       if (m.carried && last.took) m.click(i); g.mode = 'done'; m.quick(i); last.i = -1; o.changed();
-    } else g.timer = setTimeout(() => { if (!g || g.mode) return; g.mode = 'done'; navigator.vibrate?.(10); if (m.slots[i].result) m.quick(i); else if (!poke(i)) m.click(i, true); last.i = -1; o.changed(); }, 350);
+    } else g.timer = setTimeout(() => { if (!g || g.mode) return; const it = m.slots[i].get(); if (it && !m.carried) { g.mode = 'tip'; last.i = -1; navigator.vibrate?.(10); o.tip?.(it, el); return; } g.mode = 'done'; navigator.vibrate?.(10); if (m.slots[i].result) m.quick(i); else if (!poke(i)) m.click(i, true); last.i = -1; o.changed(); }, 350);
   });
   root.addEventListener('pointermove', e => {
     at = { x: e.clientX, y: e.clientY }; const m = o.menu(); if (!m) return;
     if (m.carried) { const d = dragEl(); d.style.left = at.x + 'px'; d.style.top = at.y + 'px'; }
-    if (e.pointerType === 'mouse') { hover = slotAt(e.clientX, e.clientY); const it = hover && !m.carried ? m.slots[num(hover)].get() : null; if (!g || g.mode === 'done') { mark(hover ? [num(hover)] : []); o.tip?.(it ? nameOf(it) : null, hover, e.clientX, e.clientY - 8); } }
+    if (e.pointerType === 'mouse') { hover = slotAt(e.clientX, e.clientY); const it = hover && !m.carried ? m.slots[num(hover)].get() : null; if (!g || g.mode === 'done') { mark(hover ? [num(hover)] : []); o.tip?.(it, hover, e.clientX, e.clientY - 8); } }
     if (!g || g.i < 0 || g.mode === 'done') return;
+    if (g.mode === 'tip') { if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 12) return; o.tip?.(null, null); if (m.slots[g.i].result) { g.mode = 'done'; m.quick(g.i); } else { m.click(g.i, true); g.mode = 'carry'; } return o.changed(); }
     if (!g.mode && Math.hypot(e.clientX - g.x, e.clientY - g.y) > (g.mouse ? 4 : 9)) { clearTimeout(g.timer);
       if (m.carried) { g.mode = 'spread'; addSpread(g.x, g.y); } else if (m.slots[g.i].get()) { m.click(g.i); g.mode = 'carry'; o.changed(); } else g.mode = 'done'; }
     if (g.mode === 'spread') addSpread(e.clientX, e.clientY); else if (g.mode === 'carry') mark([num(slotAt(e.clientX, e.clientY))]);
   });
   const up = (e: PointerEvent) => {
-    if (!g) return; clearTimeout(g.timer); const G0 = g, m = o.menu(); g = null; mark([]); if (!m) return; e.stopPropagation(); if (G0.mode === 'done') return;
+    if (!g) return; clearTimeout(g.timer); const G0 = g, m = o.menu(); g = null; mark([]); if (G0.mode === 'tip') { e.stopPropagation(); return o.tip?.(null, null); } if (!m) return; e.stopPropagation(); if (G0.mode === 'done') return;
     if (e.type === 'pointercancel') return o.changed();
     if (G0.i < 0) { if (!G0.win) { if (m.carried) { m.out(G0.right); o.changed(); } else o.close?.(); } return; }
     if (G0.mode === 'spread') { m.drag(G0.list, G0.right); return o.changed(); }

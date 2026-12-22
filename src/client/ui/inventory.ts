@@ -8,6 +8,8 @@ export { setIcon };
 import { menu, ui } from '../../editor/tools.ts';
 import { G } from './hotbar.ts';
 import { gfx } from '../../render/scene.ts';
+import { damageOf, maxDamage } from '../../core/player/gear.ts';
+import type { It } from '../../core/player/inventory.ts';
 
 // ─── ИНВЕНТАРЬ КАК В ТВОРЧЕСКОМ ─────────────────────────────────────────
 // окно 195×136, сетка 9×5 с шагом 18 от (9,18), хотбар на y=112, полоса прокрутки x=175.
@@ -41,7 +43,7 @@ export function invList() {
   const q = ($<HTMLInputElement>('q')?.value || '').trim().toLowerCase();
   return mc.PALETTE.filter(n => !q || n.includes(q.replace(/ /g, '_')) || mc.nameOf(n).toLowerCase().includes(q));
 }
-export function openInv() { if (invHook.own?.()) return; if (!Object.keys(mc.TIPS).length) mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
+export function openInv() { if (invHook.own?.()) return; mc.loadTips(); menu.hidden = true; inv.hidden = false; layoutInv(); renderInv(); if (!mc.PAINTINGS) mc.loadPaintings().then(() => { if (!inv.hidden) renderInv(); }).catch(() => {}); } // картины во вкладках — каждая отдельно, когда список загрузится
 // размер и место окна — при повороте и смене высоты окна (клавиатура) только это, без пересборки (иначе мигает)
 export function layoutInv() {
   S = Math.min((innerWidth - 12) / 195, (innerHeight - 24) / 196); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S))); // масштаб интерфейса, как в игре: не больше, чем влезает // окно 136 + вкладки сверху и снизу по 28 + чуть воздуха S = DESK.matches ? Math.max(1, Math.min(4, Math.floor(S))) : Math.max(1, Math.floor(S * devicePixelRatio)) / devicePixelRatio;
@@ -121,14 +123,17 @@ function showTip(el: HTMLElement | null, x?: number, y?: number) {
   tipFor(itemOf(el), el, x, y);
 }
 /** подсказка предмета n у слота el (или в точке x, y) */
-export function tipFor(n: string | null, el: HTMLElement | null, x?: number, y?: number, s = S) {
+export function tipFor(n: string | null, el: HTMLElement | null, x?: number, y?: number, s = S, it?: It | null) {
   if (!n || !el) return hideTip(); const S = s;
-  const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), lines = mc.TIPS[n] || mc.TIPS[mc.baseOf(n)] || []; // как в игре: под названием — отделка, «Применяется к», эффекты, чары…
-  tip.innerHTML = (lines.length ? '' : `<div>${esc(mc.nameOf(n))}</div>`) + lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('');
+  const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), rec: mc.Tip[] = mc.TIPS[n] || mc.TIPS[mc.baseOf(n)] || [[{ t: mc.nameOf(n) }]], lines = mc.itemTip(rec, it ?? {}, it ? maxDamage(it) - damageOf(it) : 0, it ? maxDamage(it) : 0); // как в игре: под названием — отделка, «Применяется к», эффекты, чары…
+  tip.innerHTML = lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('');
   Object.assign(tip.style, { fontSize: 8 * S + 'px', lineHeight: 9 * S + 'px', padding: `${2 * S}px ${3 * S}px`, borderWidth: S + 'px' });
   const r = el.getBoundingClientRect();
   tip.style.left = Math.min(innerWidth - 4, Math.max(4, x ?? r.left + r.width / 2)) + 'px'; tip.style.top = (y ?? r.top) - 4 * S + 'px';
   tip.hidden = false;
+  if (tip.offsetWidth > innerWidth - 8) { const k = (innerWidth - 8) / tip.offsetWidth; tip.style.fontSize = 8 * S * k + 'px'; } // длинная строка — мельче
+  const h = tip.offsetHeight; if (parseFloat(tip.style.top) < h + 4) { tip.style.top = h + 4 + 'px'; // сверху не влезла — сбоку от слота, чтобы палец не закрывал
+    if (x == null) { const w = tip.offsetWidth / 2, g = 6 * S; tip.style.left = (r.right + g + 2 * w < innerWidth ? r.right + g + w : r.left - g - w) + 'px'; } }
   const w = tip.offsetWidth / 2, l = parseFloat(tip.style.left); // не за краем экрана
   if (l - w < 4) tip.style.left = 4 + w + 'px'; else if (l + w > innerWidth - 4) tip.style.left = innerWidth - 4 - w + 'px';
 }
@@ -146,7 +151,7 @@ inv.addEventListener('pointerdown', e => {
   if (nx > 172 && ny > 16 && ny < 132) g.mode = 'bar';
   if (e.pointerType === 'mouse' && e.button === 0 && (t?.dataset.g != null || t?.dataset.h != null)) mouseDown(e, t); // мышью — как в игре: взять при нажатии
   if (t?.dataset.g != null || t?.dataset.h != null) g.timer = setTimeout(() => { // долгое нажатие — тащить предмет
-    const n = itemOf(t); if (g && !g.mode && n) { g.mode = 'drag'; g.item = n; showDrag(n, g.lx ?? g.x, g.ly ?? g.y); navigator.vibrate?.(10); }
+    const n = itemOf(t); if (g && !g.mode && n) { g.mode = 'drag'; g.item = n; navigator.vibrate?.(10); }
   }, 280);
   inv.setPointerCapture(e.pointerId); e.preventDefault();
 });
@@ -175,6 +180,7 @@ inv.addEventListener('pointermove', e => {
   if (!g || g.out) return;
   g.lx = e.clientX; g.ly = e.clientY;
   const dy = e.clientY - g.y;
+  if (g.mode === 'drag' && !g.moved) { if (Math.hypot(e.clientX - g.x, dy) <= 8) return; g.moved = true; } // палец держит на месте — читает подсказку
   if (g.mode) hideTip(); // прокрутка или перетаскивание — подсказка мешает
   if (g.mode === 'drag') return showDrag(g.item, e.clientX, e.clientY);
   if (g.mode === 'bar') { const r = box.getBoundingClientRect(); pos = Math.min(1, Math.max(0, ((e.clientY - r.top) / S - 18 - 7.5) / 97)) * rows(); return fillInv(); }
@@ -188,6 +194,7 @@ inv.addEventListener('pointerup', e => {
   if (!g) return; clearTimeout(g.timer);
   const G0 = g; g = null; if (e.pointerType !== 'mouse') hideTip(); // палец отпустил — убрать
   if (G0.out) return e.target === inv && closeInv();
+  if (G0.mode === 'drag' && !G0.moved) return; // только читал
   if (G0.mode === 'drag') { // отпустил над слотом хотбара — кладём; вынес из хотбара — убираем
     const to = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-h]');
     const from = G0.t.dataset.h != null ? +G0.t.dataset.h : null;
