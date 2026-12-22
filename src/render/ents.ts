@@ -50,14 +50,16 @@ async function draw(id: number) {
   } catch (err) { mc.noteErr(err); }
   if (gen !== g0 || objs.get(id) !== o) entGroup.remove(o); // пока грузилось — сущность уже поменяли
 }
+/** особые модели (шалкер, сундук, щит, флаг, голова) выгружены уже повёрнутыми для значка — снять этот поворот: дальше их ставит display руки, рамки, земли */
+const unGui = async (name: string, s: any) => s.layers?.some((L: any) => L.slot) ? mc.dispM(await mc.itemDisplay(name, 'gui')).invert() : null;
 // предмет в рамке — как ItemFrameRenderer в игре: в 1/16 от стены (у задника рамки), поворот rot × 45° по часовой,
 // уменьшен вдвое и ещё по display.fixed модели (блок — до четверти блока, плоский предмет — полблока, развёрнут к зрителю)
 async function itemObj(name: string, rot: number, r: { x?: number, y?: number }) {
-  const [s, fx]: any = await Promise.all([mc.iconSource(name), mc.itemFixed(name)]), m = new THREE.Group();
+  const [s, fx]: any = await Promise.all([mc.iconSource(name), mc.itemFixed(name)]), m = new THREE.Group(), un = await unGui(name, s);
   if (s.flat) {
     const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
     m.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide })));
-  } else for (const L of s.layers!) { const o = meshes(L.tpl); if (!L.slot) { o.matrixAutoUpdate = false; o.matrix.copy(L.local); } else o.scale.setScalar(1.6); m.add(o); } // в рамке — своя «fixed»; нарисованное игрой для слота — как есть
+  } else for (const L of s.layers!) { const o = meshes(L.tpl); o.matrixAutoUpdate = false; o.matrix.copy(L.slot ? un! : L.local); m.add(o); } // в рамке — своя «fixed»; нарисованное игрой для слота — как есть
   const ro = fx.rotation || [0, 0, 0], sc = fx.scale || [1, 1, 1], tr = fx.translation || [0, 0, 0];
   m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16, tr[2] / 16);
   const g = new THREE.Group(); g.add(m); g.scale.setScalar(.5); // как рамка в игре: × 0.5
@@ -116,10 +118,10 @@ function extrude(cv: HTMLCanvasElement) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
 }
 export async function dropObj(name: string, ctx: 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand' = 'ground') {
-  const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, ctx)]), m = new THREE.Group();
+  const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, ctx)]), m = new THREE.Group(), un = await unGui(name, s);
   if (s.flat) { const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
     m.add(new THREE.Mesh(extrude(s.flat), new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); }
-  else for (const L of s.layers!) { const o = meshes(L.tpl); if (!L.slot) { o.matrixAutoUpdate = false; o.matrix.copy(L.local); } else o.scale.setScalar(1.6); m.add(o); }
+  else for (const L of s.layers!) { const o = meshes(L.tpl); o.matrixAutoUpdate = false; o.matrix.copy(L.slot ? un! : L.local); m.add(o); }
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
   const l = ctx.endsWith('lefthand') ? -1 : 1; // левая рука — зеркально (ItemTransform.apply)
   m.rotation.set(ro[0] * D, l * ro[1] * D, l * ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(l * tr[0] / 16, tr[1] / 16, tr[2] / 16);

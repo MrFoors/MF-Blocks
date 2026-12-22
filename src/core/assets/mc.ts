@@ -607,9 +607,9 @@ export async function itemFixed(name: string): Promise<{ rotation?: number[], tr
 /** как предмет показывают (display.<ctx> его модели): fixed — в рамке, ground — на земле, firstperson_righthand — в руке от первого лица */
 /** как броня выглядит на игроке (assets/equipment/<вид>.json): слои — текстура и цвет некрашеной кожи */
 export const equipment = (id: string): Promise<{ layers: Record<string, { texture: string, dyeable?: { color_when_undyed?: number } }[]> }> => json(BASE + 'equipment/' + id + '.json');
-export async function itemDisplay(name: string, ctx: 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand'): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
+export async function itemDisplay(name: string, ctx: 'gui' | 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand'): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
   name = baseOf(name); const right = ctx.replace('left', 'right'); // для левой руки нет своего — как для правой (ItemTransforms)
-  try { const it = await json(BASE + 'items/' + name + '.json'), d = pickModel(it.model, ctx), m = d?.type?.endsWith('model') && await model(d.model); const r = m?.display?.[ctx] ?? m?.display?.[right]; if (r) return r; } catch {}
+  try { const it = await json(BASE + 'items/' + name + '.json'), d = pickModel(it.model, ctx), m = d && await model(d.type.endsWith('special') ? d.base : d.model); if (m) return m.display?.[ctx] ?? m.display?.[right] ?? {}; } catch {} // особые (шалкер, щит, голова) — у их base; нет такого места — как есть (NO_TRANSFORM)
   try { if (BLOCKS[name]) return (b => b[ctx] ?? b[right])((await model('block/block')).display) || { scale: [.5, .5, .5] }; } catch {}
   return ctx === 'fixed' ? { rotation: [0, 180, 0] } : { translation: [0, 2, 0], scale: [.5, .5, .5] };
 }
