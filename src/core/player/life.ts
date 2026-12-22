@@ -22,12 +22,14 @@ export class Life {
   last: Src | null = null; // от чего последний урон (надпись на экране смерти)
   get dead() { return this.hp <= 0; }
 
+  /** ранило (не в неуязвимости) или умер — звук */ onHurt: ((src: Src) => void) | null = null;
   hurt(src: Src, dmg: number) {
     if (this.dead || !(dmg > 0)) return false; // Player.hurtServer: урон 0 — не ранит
     if (this.cooldown > 10) { // ещё неуязвим: проходит только сильнее прошлого, и только разница
       if (dmg <= this.lastHurt) return false;
       this.apply(src, dmg - this.lastHurt); this.lastHurt = dmg;
-    } else { this.lastHurt = dmg; this.cooldown = 20; this.apply(src, dmg); this.hurtDuration = 10; this.hurtTime = 10; }
+    } else { this.lastHurt = dmg; this.cooldown = 20; this.apply(src, dmg); this.hurtDuration = 10; this.hurtTime = 10; if (!this.dead) this.onHurt?.(src); }
+    if (this.dead) this.onHurt?.(src);
     this.last = src; return true;
   }
   /** щит принял удар: урона нет, но неуязвимость началась */

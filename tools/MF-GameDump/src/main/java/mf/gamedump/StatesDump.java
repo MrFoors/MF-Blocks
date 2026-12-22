@@ -9,8 +9,10 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -97,6 +99,10 @@ public class StatesDump implements ModInitializer {
 			for (Property<?> p : b.getStateDefinition().getProperties()) { JsonArray v = new JsonArray(); for (Object x : p.getPossibleValues()) v.add(name(p, x)); props.add(p.getName(), v); }
 			o.add("props", props);
 			o.addProperty("default", Block.BLOCK_STATE_REGISTRY.getId(b.defaultBlockState()));
+			SoundType snd = b.defaultBlockState().getSoundType(); JsonArray so = new JsonArray(); // звуки: громкость, высота, сломали, шаг, поставили, бьют, упал
+			so.add(snd.getVolume()); so.add(snd.getPitch());
+			for (SoundEvent e : new SoundEvent[] { snd.getBreakSound(), snd.getStepSound(), snd.getPlaceSound(), snd.getHitSound(), snd.getFallSound() }) so.add(e.location().getPath());
+			o.add("sound", so);
 			bidx.put(b, blocks.size()); blocks.add(o);
 		}
 		root.add("blocks", blocks);
