@@ -117,9 +117,9 @@ export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return;
 /** копья — не взмах, а укол, у каждого своей длины в тиках (SwingAnimation STAB) */
 const spear = (n: string | null) => !!n && n in SPEARS;
 /** лук или арбалет натягивают (t — тиков, с долями), loaded — арбалет заряжен */
-export type Use = { kind: 'bow' | 'crossbow' | 'trident', t: number } | { kind: 'spear', t: number, /** тиков, как копьё кого-то задело */ hit: number } | { kind: 'loaded' } | { kind: 'cast' } | null;
+export type Use = { kind: 'bow' | 'crossbow' | 'trident', t: number } | { kind: 'spear', t: number, /** тиков, как копьё кого-то задело */ hit: number } | { kind: 'loaded' } | { kind: 'cast' } | { kind: 'shield', t: number, /** в левой руке */ off: boolean } | null;
 /** какая модель сейчас (items/bow.json, items/crossbow.json) */
-export const useModel = (u: Use): string | undefined => !u || u.kind === 'spear' ? undefined : u.kind === 'cast' ? 'fishing_rod_cast' : u.kind === 'trident' ? 'trident_throwing' : u.kind === 'loaded' ? 'crossbow_arrow' : u.kind === 'bow' ? 'bow_pulling_' + (u.t * .05 >= .9 ? 2 : u.t * .05 >= .65 ? 1 : 0) : 'crossbow_pulling_' + (u.t / 25 >= 1 ? 2 : u.t / 25 >= .58 ? 1 : 0);
+export const useModel = (u: Use): string | undefined => !u || u.kind === 'spear' ? undefined : u.kind === 'shield' ? 'shield_blocking' : u.kind === 'cast' ? 'fishing_rod_cast' : u.kind === 'trident' ? 'trident_throwing' : u.kind === 'loaded' ? 'crossbow_arrow' : u.kind === 'bow' ? 'bow_pulling_' + (u.t * .05 >= .9 ? 2 : u.t * .05 >= .65 ? 1 : 0) : 'crossbow_pulling_' + (u.t / 25 >= 1 ? 2 : u.t / 25 >= .58 ? 1 : 0);
 const part01 = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a))), inOutSine = (x: number) => -(Math.cos(Math.PI * x) - 1) / 2, outBack = (x: number) => 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2,
   outCubic = (x: number) => 1 - (1 - x) ** 3, outQuart = (x: number) => 1 - (1 - x) ** 4, inOutBack = (x: number) => x < .5 ? 2 * x * x * (7.189819 * x - 2.5949094) : ((2 * x - 2) ** 2 * (3.5949094 * (2 * x - 2) + 2.5949094) + 2) / 2,
   inOutElastic = (x: number) => { if (x <= 0 || x >= 1) return x; const s = Math.sin((20 * x - 11.125) * Math.PI * 4 / 9); return x < .5 ? -(2 ** (20 * x - 10) * s) / 2 : 2 ** (-20 * x + 10) * s / 2 + 1; },
@@ -147,8 +147,8 @@ function hold(h: { obj: THREE.Group, name: string | null, load: number }, name: 
   c.o.then(o => { if (n === h.load) { h.obj.clear(); h.obj.add(o); } }).catch(() => {});
 }
 /** предметы — заранее: от первого лица и со стороны, в обе руки (main — только в правую); у лука и арбалета — все стадии */
-export const warmHands = (names: string[], main = false) => Promise.all([...new Set(names)].flatMap(n => [undefined, ...(n === 'bow' ? [0, 1, 2].map(i => 'bow_pulling_' + i) : n === 'crossbow' ? [...[0, 1, 2].map(i => 'crossbow_pulling_' + i), 'crossbow_arrow'] : n === 'trident' ? ['trident_throwing'] : n === 'fishing_rod' ? ['fishing_rod_cast'] : [])]
-  .flatMap(now => (main || now ? ['right'] : ['right', 'left']).flatMap(s => ['firstperson_', 'thirdperson_'].map(v => held(n, v + s + 'hand' as mc.ItemCtx, now).o.catch(() => null))))));
+export const warmHands = (names: string[], main = false) => Promise.all([...new Set(names)].flatMap(n => [undefined, ...(n === 'bow' ? [0, 1, 2].map(i => 'bow_pulling_' + i) : n === 'crossbow' ? [...[0, 1, 2].map(i => 'crossbow_pulling_' + i), 'crossbow_arrow'] : n === 'trident' ? ['trident_throwing'] : n === 'shield' ? ['shield_blocking'] : n === 'fishing_rod' ? ['fishing_rod_cast'] : [])]
+  .flatMap(now => ((main || now) && n !== 'shield' ? ['right'] : ['right', 'left']).flatMap(s => ['firstperson_', 'thirdperson_'].map(v => held(n, v + s + 'hand' as mc.ItemCtx, now).o.catch(() => null))))));
 export const resetAnim = () => { S.px = NaN; S.sw = 0; S.swA = S.swAO = S.wSpd = S.wSpdO = S.wPos = S.swim = S.swimO = 0; };
 const D = Math.PI / 180;
 // ─── ПРЕДМЕТ В РУКЕ СО СТОРОНЫ (ItemInHandLayer) ─────────────────────────
@@ -163,7 +163,7 @@ function heldItem(h: typeof hands3p[number], name: string | null, now?: string) 
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
 export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return;
-  heldItem(hands3p[0], p.item, useModel(p.use)); heldItem(hands3p[1], p.off); wearArmor(p.armor);
+  const shield = p.use?.kind === 'shield' ? p.use : null; heldItem(hands3p[0], p.item, shield?.off ? undefined : useModel(p.use)); heldItem(hands3p[1], p.off, shield?.off ? 'shield_blocking' : undefined); wearArmor(p.armor);
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
   const a = p.a, body = S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
@@ -179,11 +179,12 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
   if (p.passenger) { ra.rotation.x -= Math.PI / 5; la.rotation.x -= Math.PI / 5; rl.rotation.set(-1.4137167, Math.PI / 10, .07853982, 'ZYX'); ll.rotation.set(-1.4137167, -Math.PI / 10, -.07853982, 'ZYX'); }
   // руки (правая — главная): лук натянут — обе вперёд по взгляду; в руке предмет — правая чуть вперёд (ArmPose.ITEM)
   la.rotation.y = 0;
-  const hx = head.rotation.x, hy = head.rotation.y, u = p.use, two = u && u.kind !== 'cast' && u.kind !== 'trident' && u.kind !== 'spear' && (u.kind !== 'loaded' || !S.sw), stab = spear(p.item); // заряженный арбалет держат двумя руками, пока не бьют
+  const hx = head.rotation.x, hy = head.rotation.y, u = p.use, two = u && u.kind !== 'shield' && u.kind !== 'cast' && u.kind !== 'trident' && u.kind !== 'spear' && (u.kind !== 'loaded' || !S.sw), stab = spear(p.item); // заряженный арбалет держат двумя руками, пока не бьют
   if (two && u.kind === 'bow') { ra.rotation.y = -.1 + hy; la.rotation.y = .1 + hy + .4; ra.rotation.x = la.rotation.x = -Math.PI / 2 + hx; }
   else if (two && u.kind === 'crossbow') { const k = Math.min(1, u.t / 25); ra.rotation.y = -.8; ra.rotation.x = -.97079635; la.rotation.y = lerp(k, .4, .85); la.rotation.x = lerp(k, -.97079635, -Math.PI / 2); } // animateCrossbowCharge
   else if (two) { ra.rotation.y = -.3 + hy; la.rotation.y = .6 + hy; ra.rotation.x = -Math.PI / 2 + hx + .1; la.rotation.x = -1.5 + hx; } // animateCrossbowHold
   else { if (p.item) ra.rotation.x = ra.rotation.x * .5 - Math.PI / 10; if (p.off) la.rotation.x = la.rotation.x * .5 - Math.PI / 10; ra.rotation.y = 0;
+    if (shield) { const arm = shield.off ? la : ra, k = shield.off ? 1 : -1, c = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)); arm.rotation.x += Math.PI / 10 - .9424779 + c(hx, -Math.PI * 4 / 9, .43633232); arm.rotation.y = k * Math.PI / 6 + c(hy, -Math.PI / 6, Math.PI / 6); } // poseBlockingArm
     if (u?.kind === 'trident') ra.rotation.x = (ra.rotation.x + Math.PI / 10) - Math.PI; // THROW_TRIDENT: рука назад над плечом (x · 0.5 − π)
     for (const [arm, k, on] of [[ra, -1, stab], [la, 1, spear(p.off)]] as const) if (on) { arm.rotation.y = Math.max(-60 * D, Math.min(60 * D, .1 * k + hy)); arm.rotation.x = Math.max(-120 * D, Math.min(30 * D, -Math.PI / 2 + hx + .8 - (swim > 0 ? .9599311 : 0))); } } // копьё — наперевес (SpearAnimations.thirdPersonHandUse)
   hands3p[0].obj.matrix.identity();
@@ -214,7 +215,7 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
     }
     ll.rotation.x = lerp(swim, ll.rotation.x, .3 * Math.cos(pos / 3 + Math.PI)); rl.rotation.x = lerp(swim, rl.rotation.x, .3 * Math.cos(pos / 3));
   }
-  // ponytail: без поз элитр, щита, взгляда в подзорную трубу — когда ими можно будет пользоваться
+  // ponytail: без поз элитр, взгляда в подзорную трубу — когда ими можно будет пользоваться
 }
 // ─── ИГРОК В ОКНЕ ИНВЕНТАРЯ (InventoryScreen.extractEntityInInventoryFollowsMouse) ───
 const dollScene = new THREE.Scene(), dollTilt = new THREE.Group(), dollCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10); dollScene.add(dollTilt); dollCam.position.z = 5;
@@ -287,7 +288,8 @@ export function placeHand(p: { a: number, pitch: number, yaw: number, bob: { x: 
   hand.cam.position.set(0, 0, 0); hand.cam.rotation.set(-p.bob.pitch * D, 0, p.bob.roll * D, 'YXZ'); hand.cam.translateX(p.bob.x); hand.cam.translateY(p.bob.y); // bobView, bobHurt
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)
   const name = S.shown, u = name === 'bow' || name === 'crossbow' || name === 'trident' || spear(name) || p.use?.kind === 'cast' && name === 'fishing_rod' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
-  hold(main1p, name, 'firstperson_righthand', useModel(u)); hold(off1p, S.off, 'firstperson_lefthand');
+  const shield = p.use?.kind === 'shield' ? p.use : null;
+  hold(main1p, name, 'firstperson_righthand', shield && !shield.off && name === 'shield' ? 'shield_blocking' : useModel(u)); hold(off1p, S.off, 'firstperson_lefthand', shield?.off && S.off === 'shield' ? 'shield_blocking' : undefined);
   offRoot.visible = !!S.off && (!u || u.kind === 'cast' || u.kind === 'trident' || u.kind === 'spear'); offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * (spear(S.off) ? 1.95 : 1) * .6, -.72)); // вторая рука: пустая не видна; с натянутым луком и заряженным арбалетом — тоже (evaluateWhichHandsToRender)
   armRoot.visible = !name; itemRoot.visible = !!name;
   if (!name) { // renderPlayerArm, правая рука

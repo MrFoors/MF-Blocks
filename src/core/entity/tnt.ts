@@ -31,6 +31,8 @@ export type TntEnv = {
   inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,
   /** сущности в коробке, в порядке игры (getEntities) */
   entitiesIn: (b: number[]) => Ent[],
+  /** игрок «Прогулки», высота его глаз и взрыв по нему: урон, толчок, где взорвалось */
+  player?: () => Ent | null, eye?: () => number, blast?: (dmg: number, push: number[], at: { x: number, z: number }) => void,
 };
 const AIR = new Set(['air', 'cave_air', 'void_air']), RAILS = /^(rail|powered_rail|detector_rail|activator_rail)$/;
 const EYE: Record<string, number> = { item: f32(.2125), falling: f32(f32(.98) * f32(.85)), tnt: f32(.15), minecart: f32(f32(.7) * f32(.85)),
@@ -142,14 +144,16 @@ export class TntEntities {
     if (r < f32(1e-5)) return;
     const dr = f32(r * 2);
     const b = [Math.floor(cx - dr - 1), Math.floor(cy - dr - 1), Math.floor(cz - dr - 1), Math.floor(cx + dr + 1), Math.floor(cy + dr + 1), Math.floor(cz + dr + 1)];
-    for (const e of this.env.entitiesIn(b)) {
+    const pl = this.env.player?.(), near = this.env.entitiesIn(b); if (pl) near.push(pl); // игрок: урон и толчок считает его программа (щит, броня)
+    for (const e of near) {
       if (e === source || e.removed) continue;
       const dist = Math.sqrt((e.x - cx) ** 2 + (e.y - cy) ** 2 + (e.z - cz) ** 2) / dr; if (dist > 1) continue;
-      const oy = e.kind === 'tnt' ? e.y : e.y + EYE[e.kind];
+      const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : EYE[e.kind]);
       let dx = e.x - cx, dy = oy - cy, dz = e.z - cz; const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (l < f32(1e-5)) dx = dy = dz = 0; else { dx /= l; dy /= l; dz /= l; }
       const exposure = seenPercent(cx, cy, cz, e, this.env.get);
-      const pw = (1 - dist) * exposure; this.env.hurt(e, f32((pw * pw + pw) / 2 * 7 * dr + 1)); // getEntityDamageAmount
+      const pw = (1 - dist) * exposure; if (e === pl) { const k = (1 - dist) * exposure; this.env.blast?.(f32((pw * pw + pw) / 2 * 7 * dr + 1), [dx * k, dy * k, dz * k], source ?? { x: cx, z: cz }); continue; }
+      this.env.hurt(e, f32((pw * pw + pw) / 2 * 7 * dr + 1)); // getEntityDamageAmount
       if (e.removed) continue;
       const kp = (1 - dist) * exposure * f32(1) * (1 - 0);
       e.vx += dx * kp; e.vy += dy * kp; e.vz += dz * kp; // pushFromExplosion

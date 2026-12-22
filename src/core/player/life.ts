@@ -5,13 +5,13 @@
 // на −20 — урон 2 и снова 0; над водой +4 за тик.
 
 /** вид урона (damage_type в игре); EXH — истощение от него (поле exhaustion в data/minecraft/damage_type/*.json) */
-export type Src = 'fall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'stalagmite';
-const EXH: Partial<Record<Src, number>> = { inFire: .1, lava: .1, hotFloor: .1, cactus: .1, campfire: .1, sweetBerryBush: .1 };
+export type Src = 'fall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'stalagmite' | 'arrow' | 'trident' | 'explosion';
+const EXH: Partial<Record<Src, number>> = { inFire: .1, lava: .1, hotFloor: .1, cactus: .1, campfire: .1, sweetBerryBush: .1, arrow: .1, trident: .1, explosion: .1 };
 export const MAX_AIR = 300;
 
 export class Life {
   hp = 20; max = 20; food = 20; sat = 5; exh = 0; private foodTimer = 0; air = MAX_AIR;
-  cooldown = 0; private lastHurt = 0; hurtTime = 0; hurtDuration = 10; ticks = 0; deathTime = 0;
+  cooldown = 0; lastHurt = 0; hurtTime = 0; hurtDuration = 10; ticks = 0; deathTime = 0;
   last: Src | null = null; // от чего последний урон (надпись на экране смерти)
   get dead() { return this.hp <= 0; }
 
@@ -23,6 +23,8 @@ export class Life {
     } else { this.lastHurt = dmg; this.cooldown = 20; this.apply(src, dmg); this.hurtDuration = 10; this.hurtTime = 10; }
     this.last = src; return true;
   }
+  /** щит принял удар: урона нет, но неуязвимость началась */
+  blocked() { if (this.cooldown <= 10) { this.lastHurt = 0; this.cooldown = 20; } }
   /** броня: сколько урона пройдёт (и её износ) — ставит walk.ts */
   guard: ((src: Src, dmg: number) => number) | null = null;
   private apply(src: Src, dmg: number) { if (this.guard) dmg = this.guard(src, dmg); if (!(dmg > 0)) return; this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }

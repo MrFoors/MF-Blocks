@@ -20,6 +20,8 @@ export function charge(s: Spear, t: number, me: number, it: number): { dmg: numb
 export const attackDelay = (item: string) => 20 / (4 + (GEAR[item]?.sp ?? 0));
 /** насколько готов удар: t — тиков с прошлого (getAttackStrengthScale) */
 export const attackScale = (item: string, t: number) => Math.max(0, Math.min(1, t / attackDelay(item)));
+/** щит (BlocksAttacks): закрывает через 5 тиков после нажатия; износ — от удара силой 3 и больше: 1 + урон */
+export const SHIELD_DELAY = 5, shieldWear = (dmg: number) => dmg < 3 ? 0 : Math.floor(1 + dmg);
 /** добавка булавы за падение (MaceItem.getAttackDamageBonus) */
 export const maceBonus = (fall: number) => fall <= 1.5 ? 0 : fall <= 3 ? 4 * fall : fall <= 8 ? 12 + 2 * (fall - 3) : 14 + fall;
 /** урон удара: k — готовность удара (Player.attack → baseDamageScaleFactor), потом булава */
