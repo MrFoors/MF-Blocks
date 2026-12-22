@@ -165,5 +165,8 @@
   "projectile-arrows-water": 0,
   "projectile-break": 0,
   "projectile-entities": 0,
-  "projectile-fire": 0
+  "projectile-fire": 0,
+  "comparator-source-removed": 0,
+  "wire-dot-click": 0,
+  "rail-switch": 0
 }

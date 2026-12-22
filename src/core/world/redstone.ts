@@ -9,7 +9,7 @@ import { parse, str } from './blocks.ts';
 import { faceFull, sturdyTop } from './shapes.ts';
 import { pushReaction, hasEntity } from './push.ts';
 import { SONGS } from './gen/items.ts';
-import { railLinks } from './rails.ts';
+import { railLinks, switchRail } from './rails.ts';
 import { info, FLAG } from './game.ts';
 /** FarmBlock.canSurvive: сверху не твёрдое, или калитка, или движущийся блок */
 const farmOk = (s: string | undefined) => !s || !((info(s)?.flags ?? 0) & FLAG.solid) || /^minecraft:(\w+_fence_gate|moving_piston)\[/.test(s);
@@ -40,7 +40,7 @@ type Info = { n: string, p: Record<string, string> };
 type Moving = { view: string, moved: string, dir: Dir, extending: boolean, source: boolean, progress: number, progressO: number, last: number };
 const QUIET2 = /^redstone_lamp$|_door$|_trapdoor$|_fence_gate$/;
 // запись стопки оповещений: одна клетка (level.neighborChanged) или 6 соседей клетки, кроме skip (updateNeighborsAt / …ExceptFromFacing)
-type Upd = { one: string } | { sh: string, i: number } | { x: number, y: number, z: number, skip: Dir | null, i: number };
+type Upd = ({ one: string } | { sh: string, i: number } | { x: number, y: number, z: number, skip: Dir | null, i: number }) & { src?: string };
 const UPDATE_ORDER: Dir[] = ['west', 'east', 'down', 'up', 'north', 'south']; // NeighborUpdater.UPDATE_ORDER
 /** порядок обхода HashSet<BlockPos> в игре (провод: updatePowerStrength оповещает клетку и 6 соседей из HashSet): ёмкость 16,
  *  корзина = (hash ^ hash >>> 16) & 15, hash = (y + z·31)·31 + x (Vec3i.hashCode); в одной корзине — в порядке добавления */
@@ -133,7 +133,7 @@ export class Redstone {
   private signal(x: number, y: number, z: number, dir: Dir) { const s = this.get(x, y, z), i = this.of(s), v = this.sig(i, K(x, y, z), dir); return this.conductor(s) ? Math.max(v, this.directTo(x, y, z)) : v; }
   private directTo(x: number, y: number, z: number) { let r = 0; for (const d of DIRS) { const [a, b, c] = D[d]; r = Math.max(r, this.direct(this.of(this.get(x + a, y + b, z + c)), K(x + a, y + b, z + c), d)); if (r >= 15) break; } return r; }
   private hasSignal(x: number, y: number, z: number, dir: Dir) { return this.signal(x, y, z, dir) > 0; }
-  private hasNeighborSignal(x: number, y: number, z: number) { for (const d of DIRS) { const [a, b, c] = D[d]; if (this.signal(x + a, y + b, z + c, d) > 0) return true; } return false; }
+  hasNeighborSignal(x: number, y: number, z: number) { for (const d of DIRS) { const [a, b, c] = D[d]; if (this.signal(x + a, y + b, z + c, d) > 0) return true; } return false; }
   private bestNeighbor(x: number, y: number, z: number) { let b = 0; for (const d of DIRS) { const [a, bb, c] = D[d], s = this.signal(x + a, y + bb, z + c, d); if (s >= 15) return 15; if (s > b) b = s; } return b; }
   private control(x: number, y: number, z: number, dir: Dir, diodes: boolean) { // getControlInputSignal: боковой вход повторителя / компаратора
     const s = this.get(x, y, z), i = this.of(s), k = K(x, y, z); if (!i) return 0;
@@ -180,6 +180,7 @@ export class Redstone {
    *  под квазисигналом не сработает); повторитель, компаратор — флаг 2, onPlace — клетка спереди и её соседи; рычаг, кнопка — флаг 3
    *  и updateNeighbours (снова сам и блок опоры); остальное (нотный блок, медная лампа…) — флаг 3: 6 соседей */
   private setState(x: number, y: number, z: number, i: Info, props: Record<string, string>) {
+    this.src = i.n;
     const s = str(i.n, { ...i.p, ...props }), k = K(x, y, z), n = i.n; this.put(x, y, z, s); this.changed.add(k);
     if (n === 'redstone_wire') { this.shape(k); this.wireUpdates(x, y, z); return; } // провод: setBlock флагом 2 (формы), потом соседи
     else if (n === 'redstone_torch' || n === 'redstone_wall_torch') { for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]); this.multi(x, y, z); }
@@ -196,7 +197,7 @@ export class Redstone {
   /** запланировать тик блока (компостер) */
   scheduleAt(x: number, y: number, z: number, delay: number) { this.schedule(K(x, y, z), delay); }
   /** Level.updateNeighborsAt: соседи узнают (проигрыватель заиграл или замолчал) */
-  neighborsAt(x: number, y: number, z: number) { this.multi(x, y, z); }
+  neighborsAt(x: number, y: number, z: number) { this.src = this.of(this.get(x, y, z))?.n ?? ''; this.multi(x, y, z); }
   setQuietAt(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) !== s) this.setQuiet(K(x, y, z), s); }
   /** выход компаратора (ComparatorBlockEntity.output): посчитанный ядром или из данных блока (OutputSignal — постройка из схемы) */
   /** проигрыватель играет: у песни есть время (ticks_since_song_started — как сохраняет игра) */
@@ -207,9 +208,12 @@ export class Redstone {
   private queueAt(k: string) { this.addAndRun({ one: k }); }
   /** updateNeighborsAt: шесть соседей узнают о смене (по одному за шаг, порядок UPDATE_ORDER) */
   private updateAt(k: string, skip: Dir | null = null) { const [x, y, z] = P(k); this.multi(x, y, z, skip); }
+  /** блок, от имени которого идут оповещения (block в neighborChanged) — запоминается в записи стопки; нужен развилке рельсов (RailBlock) */
+  private src = '';
   private multi(x: number, y: number, z: number, skip: Dir | null = null) { this.addAndRun({ x, y, z, skip, i: UPDATE_ORDER[0] === skip ? 1 : 0 }); }
   private addAndRun(u: Upd) {
     if (this.chained++ >= 1000000) return; // MAX_CHAINED_NEIGHBOR_UPDATES
+    u.src = this.src;
     if (this.running) { this.added.push(u); return; }
     this.stk.push(u); this.running = true;
     try {
@@ -223,6 +227,7 @@ export class Redstone {
   }
   /** шаг записи: true — в записи ещё есть шаги */
   private step(u: Upd): boolean {
+    this.src = u.src!;
     if ('one' in u) { this.react(u.one); return false; }
     if ('sh' in u) { this.shapeDir(u.sh, SHAPE_ORDER[u.i++] as Dir); return u.i < 6; }
     const d = UPDATE_ORDER[u.i++], X = u.x + D[d][0], Y = u.y + D[d][1], Z = u.z + D[d][2];
@@ -306,7 +311,7 @@ export class Redstone {
    *  (updateNeighborsInFront). Поэтому поршень, запитанный через блок сверху (квази-связь), узнаёт о сигнале не всегда — как в игре */
   private emit(x: number, y: number, z: number, st: string | null | undefined, placed: boolean, pre?: Map<string, string | null>) {
     // правка снаружи (как setBlock с флагом 3): старый блок уходит (affectNeighborsAfterRemoval), новый ставится (onPlace), потом 6 соседей
-    const i = st ? this.of(st) : null, n = i?.n || '';
+    const i = st ? this.of(st) : null, n = i?.n || ''; this.src = n;
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]);
     else if (n === 'redstone_wire') { if (placed) { this.multi(x, y + 1, z); this.multi(x, y - 1, z); } else for (const d of DIRS) this.multi(x + D[d][0], y + D[d][1], z + D[d][2]); this.wireCorners(x, y, z); }
     else if (n === 'repeater' || n === 'comparator') this.front(x, y, z, i!.p.facing as Dir);
@@ -315,6 +320,7 @@ export class Redstone {
     else if (/_pressure_plate$/.test(n) && (i!.p.powered === 'true' || +i!.p.power > 0)) { this.multi(x, y, z); this.multi(x, y - 1, z); }
     else if (n === 'detector_rail' && placed) this.railCheck(x, y, z, i!); // DetectorRailBlock.onPlace: вагонетка уже на нём
     else if ((n === 'powered_rail' || n === 'activator_rail' || n === 'detector_rail') && !placed) { if (i!.p.shape.startsWith('ascending')) this.multi(x, y + 1, z); this.multi(x, y, z); this.multi(x, y - 1, z); } // BaseRailBlock: убрали
+    else if (!placed && CONTAINER.test(n)) this.forOutput(x, y, z, st); // Containers.updateNeighboursAfterDestroy: компараторы рядом и за блоком
     else if (n === 'tripwire') this.wireSource(x, y, z, placed ? st! : str(n, { ...i!.p, powered: 'true' }), pre); // TripWireBlock.onPlace / affectNeighborsAfterRemoval
     else if (n === 'tripwire_hook' && !placed && (i!.p.attached === 'true' || i!.p.powered === 'true')) { // TripWireHookBlock.onRemoved
       this.hookCalc(K(x, y, z), st!, true, false, -1, null); if (i!.p.powered === 'true') this.hookNotify(x, y, z, i!.p.facing as Dir); }
@@ -373,11 +379,11 @@ export class Redstone {
   // ─── нить и крюк (TripWireBlock, TripWireHookBlock)
   /** setBlockAndUpdate (флаг 3): то же — ничего; иначе соседи и формы */
   /** Level.setBlock с флагами 3 (11): соседи узнают, формы — раздатчик вылил воду, забрал ведром (Core) */
-  setBlockAndUpdate(x: number, y: number, z: number, s: string | null) { const was = this.get(x, y, z) ?? null; if (was === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); if (s) this.forOutput(x, y, z, s); this.shape(k); }
+  setBlockAndUpdate(x: number, y: number, z: number, s: string | null) { const was = this.get(x, y, z) ?? null; if (was === s) return; const k = K(x, y, z); this.src = this.of(was ?? undefined)?.n ?? ''; this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); if (s) this.forOutput(x, y, z, s); this.shape(k); }
   /** тик раздатчика и выбрасывателя (DispenserBlock.tick → dispenseFrom) — предметы у Core (hoppers.ts) */
   onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
   onLiquid?: (x: number, y: number, z: number) => void;
-  private setUpd(x: number, y: number, z: number, s: string) { if (this.get(x, y, z) === s) return; const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); this.forOutput(x, y, z, s); this.shape(k); }
+  private setUpd(x: number, y: number, z: number, s: string) { const was = this.get(x, y, z); if (was === s) return; const k = K(x, y, z); this.src = this.of(was)?.n ?? ''; this.put(x, y, z, s); this.changed.add(k); this.multi(x, y, z); this.forOutput(x, y, z, s); this.shape(k); }
   /** Level.updateNeighbourForOutputSignal: у блока со «счётом» сменилось состояние (флаг 1) — компараторы рядом по горизонтали и за проводящим блоком */
   private forOutput(x: number, y: number, z: number, st: string | null | undefined) {
     if (analogOf(st || undefined) === null) return;
@@ -423,7 +429,7 @@ export class Redstone {
     }
   }
   /** крюк: сам и блок, на котором висит, — соседи узнают (TripWireHookBlock.notifyNeighbors) */
-  private hookNotify(x: number, y: number, z: number, f: Dir) { const o = OPP[f]; this.multi(x, y, z); this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
+  private hookNotify(x: number, y: number, z: number, f: Dir) { this.src = 'tripwire_hook'; const o = OPP[f]; this.multi(x, y, z); this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); }
   /** TripWireHookBlock.calculateState: натянута ли нить до второго крюка (до 41 клетки), тронута ли — оба крюка и нить */
   /** pre — что было до правки: в игре onPlace нити идёт раньше подгонки форм соседей, крюк видит соседние нити ещё старыми и записывает
    *  их такими (соединение с новой нитью у дальней соседки теряется — как в игре) */
@@ -450,7 +456,7 @@ export class Redstone {
   /** реагирует ли блок на смену соседа здесь (neighborChanged ниже): провод, факел, лампа, двери, люки, калитки, медная лампа, повторитель, поршень, голова поршня, компаратор */
   private reacts(s: string | undefined) {
     if (!s) return false; let v = this.reactC.get(s);
-    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail|tnt|water|lava|big_dripleaf)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n) || SHELF.test(n); this.reactC.set(s, v); }
+    if (v === undefined) { const n = this.of(s)!.n; v = /^(redstone_wire|rail|redstone_torch|redstone_wall_torch|redstone_lamp|repeater|comparator|piston|sticky_piston|piston_head|dispenser|dropper|crafter|note_block|hopper|powered_rail|activator_rail|tnt|water|lava|big_dripleaf)$/.test(n) || /_door$|_trapdoor$|_fence_gate$|(^|_)copper_bulb$/.test(n) || SHELF.test(n); this.reactC.set(s, v); }
     return v;
   }
   private thisTick = new Set<string>();
@@ -461,6 +467,8 @@ export class Redstone {
     if (n === 'water' || n === 'lava') { this.onLiquid?.(x, y, z); return; } // LiquidBlock.neighborChanged — сразу, по порядку оповещений
     if (n === 'redstone_wire') { const t = this.wireTarget(x, y, z); if (t !== (+p.power || 0) && this.get(x, y, z) === s) this.setState(x, y, z, i, { power: String(t) }); return; }
     if (n === 'redstone_torch' || n === 'redstone_wall_torch') { if ((p.lit === 'true') === this.torchIn(x, y, z, i) && !this.thisTick.has(k)) this.schedule(k, 2); return; }
+    // RailBlock.updateState: развилка (рельсы ровно с трёх сторон) — от источника сигнала (isSignalSource) выбирает форму заново
+    if (n === 'rail') { if (SOURCE.test(this.src)) switchRail((a, b, c) => this.get(a, b, c), (a, b, c, v) => this.setUpd(a, b, c, v), [x, y, z], this.hasNeighborSignal(x, y, z)); return; }
     if (n === 'crafter') { // CrafterBlock.neighborChanged: сигнал рядом (без квази-связи) — «сработал», тик через 4; погас — и «крафтит» гаснет (флаг 2)
       const should = this.hasNeighborSignal(x, y, z), on = p.triggered === 'true';
       if (should && !on) { this.schedule(k, 4); this.setQuiet(k, str(i.n, { ...p, triggered: 'true' })); }
@@ -557,7 +565,7 @@ export class Redstone {
     const touch = [x + 1 / 16, y, z + 1 / 16, x + 15 / 16, y + .25, z + 15 / 16], cnt = this.entityCount?.(touch, MOBS.test(i.n)) ?? 0;
     const w = i.n === 'light_weighted_pressure_plate' ? 15 : i.n === 'heavy_weighted_pressure_plate' ? 150 : 0;
     const sg = w ? (cnt > 0 ? Math.ceil(Math.fround(Math.fround(Math.min(w, cnt) / w) * 15)) : 0) : cnt > 0 ? 15 : 0;
-    if (sg !== old) { const ns = str(i.n, w ? { ...i.p, power: String(sg) } : { ...i.p, powered: String(sg > 0) }); this.put(x, y, z, ns); this.changed.add(K(x, y, z)); this.shape(K(x, y, z)); this.multi(x, y, z); this.multi(x, y - 1, z); }
+    if (sg !== old) { this.src = i.n; const ns = str(i.n, w ? { ...i.p, power: String(sg) } : { ...i.p, powered: String(sg > 0) }); this.put(x, y, z, ns); this.changed.add(K(x, y, z)); this.shape(K(x, y, z)); this.multi(x, y, z); this.multi(x, y - 1, z); }
     if (sg > 0) this.schedule(K(x, y, z), w ? 10 : 20);
   }
   /** TripWireBlock.checkPressed: нажата ли — powered (setBlockAndUpdate), крюки пересчитывают; нажата — проверка через 10, отпустили — через 1 */
@@ -587,7 +595,7 @@ export class Redstone {
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */
   onPrime: ((x: number, y: number, z: number) => void) | null = null;
   private tickAt(k: string) {
-    const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p; if (this.trace) this.trace(['tick', x, y, z, n]);
+    const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p; this.src = n; if (this.trace) this.trace(['tick', x, y, z, n]);
     if (FALLING.test(n)) { this.onFall?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'dispenser' || n === 'dropper' || n === 'crafter') { this.onDispense?.(x, y, z, this.get(x, y, z)!); return; }
     if (n === 'big_dripleaf') { // BigDripleafBlock.tick: под сигналом — выпрямить; иначе шатается → наполовину → совсем → обратно
@@ -643,10 +651,10 @@ export class Redstone {
       // тот же блок-сущности (не сбрасывается). Соседей сам щелчок не оповещает
       if (i?.n === 'comparator' && wi?.n === 'comparator') { this.shape(k); this.tickAt(k); continue; }
       if (i && i.n === 'repeater' || i?.n === 'comparator') this.out.delete(k);
-      this.queueAt(k); // сама клетка (поставленный провод считает силу, лампа — сигнал…)
+      this.src = ''; this.queueAt(k); // сама клетка (поставленный провод считает силу, лампа — сигнал…)
       if (!old) this.bump(x, y, z); // без «что было» (вода, рост) — с запасом
       else {
-        const now = this.get(x, y, z) || null, wn = wi?.n || '', nn = i?.n || '';
+        const now = this.get(x, y, z) || null, wn = wi?.n || '', nn = i?.n || ''; this.src = wn;
         if (wn !== nn) { if (was) this.emit(x, y, z, was, false, old); if (now) this.emit(x, y, z, now, true, old); }
         else if (now && was !== now) { // тот же блок, другое состояние — нажали (рычаг, кнопка, повторитель…)
           if (nn === 'lever' || /_button$/.test(nn)) { this.multi(x, y, z); this.multi(x, y, z); const o = OPP[this.attached(i!)]; this.multi(x + D[o][0], y + D[o][1], z + D[o][2]); this.shape(k); continue; }
@@ -655,9 +663,12 @@ export class Redstone {
         }
         // Level.setBlock: если onPlace сам поменял клетку (крюк записал нить), соседи и формы от этой правки уже не оповещаются
         if ((this.get(x, y, z) || null) !== now) continue;
-        this.multi(x, y, z); this.forOutput(x, y, z, now); // флаг 1: 6 соседей, потом компараторы (у блоков со «счётом»)
+        this.src = wn; this.multi(x, y, z); this.forOutput(x, y, z, now); // флаг 1: 6 соседей, потом компараторы (у блоков со «счётом»)
       }
       this.shape(k);
+      // щёлкнули по проводу (крест ↔ точка, правка одной клетки) — RedstoneWireBlock.updatesOnShapeChange: где связь сменилась, соседи проводящего блока узнают
+      if (old?.size === 1 && i?.n === 'redstone_wire' && wi?.n === 'redstone_wire') { this.src = i.n; const con = (v?: string) => (v ?? 'none') !== 'none';
+        for (const d of HORIZ) { const X = x + D[d][0], Z = z + D[d][2]; if (con(i.p[d]) !== con(wi.p[d]) && this.conductor(this.get(X, y, Z))) this.multi(X, y, Z, OPP[d] as Dir); } }
     }
     this.drain();
   }
@@ -788,8 +799,8 @@ export class Redstone {
     for (const k of del.keys()) this.shape(k);
     // сломанное: affectNeighborsAfterRemoval (кнопка, рычаг, провод, факел… — как при правке снаружи), потом соседи клетки
     for (let i = r.destroy.length - 1; i >= 0; i--) { const c = r.destroy[i]; this.emit(c[0], c[1], c[2], gone[i], false); this.updateAt(keyOf(c)); }
-    for (let i = r.push.length - 1; i >= 0; i--) this.updateAt(keyOf(r.push[i]));
-    if (extending) this.updateAt(arm);
+    for (let i = r.push.length - 1; i >= 0; i--) { this.src = this.of(states[i])!.n; this.updateAt(keyOf(r.push[i])); }
+    this.src = 'piston_head'; if (extending) this.updateAt(arm);
     return true;
   }
   /** клетку занимает движущийся блок или она пустеет (setBlock с флагом 64 «сдвинут поршнем»): у старого блока срабатывает
@@ -797,12 +808,12 @@ export class Redstone {
    *  (ObserverBlock): иначе блок, который он питал, так и остаётся под сигналом (дверь 6×6 — провод на камне) */
   private removedByPiston(k: string, old: string | undefined) {
     const i = this.of(old);
-    if (i?.n === 'observer' && i.p.powered === 'true' && this.sched.has(k)) { const [x, y, z] = P(k); this.front(x, y, z, i.p.facing as Dir); }
+    if (i?.n === 'observer' && i.p.powered === 'true' && this.sched.has(k)) { this.src = 'observer'; const [x, y, z] = P(k); this.front(x, y, z, i.p.facing as Dir); }
   }
 
   /** движущийся блок встал на место (tick) или его остановили (finalTick: основание при втягивании — пусто) */
   private land(k: string, m: Moving, final: boolean) {
-    this.moving.delete(k); const [x, y, z] = P(k);
+    this.moving.delete(k); const [x, y, z] = P(k); this.src = 'moving_piston';
     let s: string | null = final && m.source ? null : m.moved;
     if (s && !final) { const i = this.of(s)!; if (i.p.waterlogged === 'true') s = str(i.n, { ...i.p, waterlogged: 'false' }); }
     // updateFromNeighbourShapes: приехавший блок заново смотрит на соседей — сдвинутый наблюдатель срабатывает (на этом летают машины)
@@ -810,13 +821,13 @@ export class Redstone {
       // ObserverBlock.onPlace: приехал горящим, а своего «погаснуть» здесь нет — гаснет сразу (флаг 18) и оповещает то, что перед ним;
       // состояние сменилось внутри setBlock — тогда сам setBlock соседей и формы уже не оповещает, остаётся neighborChanged клетки
       else if (i.n === 'observer' && !this.sched.has(k)) { const off = str(i.n, { ...i.p, powered: 'false' }), f = i.p.facing as Dir, back = K(x - D[f][0], y - D[f][1], z - D[f][2]);
-        this.put(x, y, z, off); this.changed.add(k); this.queueAt(back); this.updateAt(back); this.queueAt(k); return; } }
+        this.put(x, y, z, off); this.changed.add(k); this.src = 'observer'; this.queueAt(back); this.updateAt(back); this.src = 'moving_piston'; this.queueAt(k); return; } }
     this.put(x, y, z, s); this.changed.add(k); this.shape(k); this.updateAt(k); this.queueAt(k);
   }
   private finalTick(k: string) { const m = this.moving.get(k); if (m && m.progressO < 1) this.land(k, m, true); }
   /** blockEvent поршня (triggerEvent) */
   private trigger(k: string, i: Info, type: number) {
-    const [x, y, z] = P(k), f = i.p.facing as Dir, sticky = i.n === 'sticky_piston', sg = this.pistonSignal(x, y, z, f);
+    this.src = i.n; const [x, y, z] = P(k), f = i.p.facing as Dir, sticky = i.n === 'sticky_piston', sg = this.pistonSignal(x, y, z, f);
     if (sg && type !== 0) { this.setQuiet(k, str(i.n, { ...i.p, extended: 'true' })); return; }
     if (!sg && type === 0) return;
     if (type === 0) {
@@ -869,12 +880,14 @@ const FALLING = /^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]
 /** деревянные полки (WOODEN_SHELVES) */
 const SHELF = /^[a-z_]+_shelf$/;
 const FILLS = /^(chest|trapped_chest|(waxed_)?((exposed|weathered|oxidized)_)?copper_chest|barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|brewing_stand)$|(^|_)shulker_box$/;
+/** эти блоки, уходя, будят компараторы (updateNeighboursAfterDestroy) */
+const CONTAINER = new RegExp(FILLS.source + '|^(crafter|jukebox|decorated_pot|chiseled_bookshelf|creaking_heart)$|' + SHELF.source);
 function analogOf(s: string | undefined): number | null {
   if (!s) return null; const { name: n, props: p } = parse(s);
   if (/(^|_)copper_bulb$/.test(n)) return p.lit === 'true' ? 15 : 0;
   if (n === 'cake') return (7 - (+p.bites || 0)) * 2;
   if (/candle_cake$/.test(n)) return 14;
-  if (n === 'composter' || n === 'water_cauldron' || n === 'powder_snow_cauldron') return +p.level || 0;
+  if (n === 'composter' || n === 'cauldron' || n === 'water_cauldron' || n === 'powder_snow_cauldron') return +p.level || 0;
   if (n === 'lava_cauldron') return 3;
   if (n === 'respawn_anchor') return Math.floor((+p.charges || 0) / 4 * 15);
   if (n === 'end_portal_frame') return p.eye === 'true' ? 15 : 0;
