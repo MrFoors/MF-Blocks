@@ -3,7 +3,7 @@
 // Положение — как LivingEntityRenderer: поворот по Y на 180° − поворот тела, scale(-1, -1, 1), × 0.9375 (AvatarRenderer.scale), сдвиг −1.501
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
-import { scene, hand } from './scene.ts';
+import { scene, hand, renderer } from './scene.ts';
 import { dropObj } from './ents.ts';
 import { wearArmor } from './armor.ts';
 import type { It } from '../core/player/inventory.ts';
@@ -124,11 +124,19 @@ const part01 = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t -
   inOutExpo = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x < .5 ? 2 ** (20 * x - 10) / 2 : (2 - 2 ** (-20 * x + 10)) / 2;
 /** предмет в руку: пока новый грузится, виден прежний (лук не мигает между стадиями); готовые держим — натягивают часто */
 const objs = new Map<string, Promise<THREE.Object3D>>();
-function hold(h: { obj: THREE.Group, name: string | null, load: number }, name: string | null, ctx: mc.ItemCtx, now?: string) {
-  const k = name && [mc.packId, ctx, name, now].join('|'); if (k === h.name) return; h.name = k; const n = ++h.load; if (!name) { h.obj.clear(); return; }
-  let o = objs.get(k!); if (!o) { o = dropObj(name, ctx, now); objs.set(k!, o); o.catch(() => objs.delete(k!)); if (objs.size > 60) objs.delete(objs.keys().next().value!); }
-  o.then(o => { if (n === h.load) { h.obj.clear(); h.obj.add(o); } }).catch(() => {});
+function held(name: string, ctx: mc.ItemCtx, now?: string) {
+  const k = [mc.packId, ctx, name, now].join('|'); let o = objs.get(k); if (o) return { k, o };
+  o = dropObj(name, ctx, now).then(o => { // сразу и в видеокарту: иначе первый показ — рывок
+    o.traverse(m => { const t = ((m as THREE.Mesh).material as THREE.MeshLambertMaterial)?.map; if (t) renderer.initTexture(t); }); try { (renderer as any).compile(o, hand.cam, hand.scene); } catch (e) { mc.noteErr(e); } return o; });
+  objs.set(k, o); o.catch(() => objs.delete(k)); if (objs.size > 240) objs.delete(objs.keys().next().value!); return { k, o };
 }
+function hold(h: { obj: THREE.Group, name: string | null, load: number }, name: string | null, ctx: mc.ItemCtx, now?: string) {
+  const c = name ? held(name, ctx, now) : null; if ((c?.k ?? null) === h.name) return; h.name = c?.k ?? null; const n = ++h.load; if (!c) { h.obj.clear(); return; }
+  c.o.then(o => { if (n === h.load) { h.obj.clear(); h.obj.add(o); } }).catch(() => {});
+}
+/** предметы — заранее: от первого лица и со стороны, в обе руки (main — только в правую); у лука и арбалета — все стадии */
+export const warmHands = (names: string[], main = false) => Promise.all([...new Set(names)].flatMap(n => [undefined, ...(n === 'bow' ? [0, 1, 2].map(i => 'bow_pulling_' + i) : n === 'crossbow' ? [...[0, 1, 2].map(i => 'crossbow_pulling_' + i), 'crossbow_arrow'] : [])]
+  .flatMap(now => (main || now ? ['right'] : ['right', 'left']).flatMap(s => ['firstperson_', 'thirdperson_'].map(v => held(n, v + s + 'hand' as mc.ItemCtx, now).o.catch(() => null))))));
 export const resetAnim = () => { S.px = NaN; S.sw = 0; S.swA = S.swAO = S.wSpd = S.wSpdO = S.wPos = S.swim = S.swimO = 0; };
 const D = Math.PI / 180;
 // ─── ПРЕДМЕТ В РУКЕ СО СТОРОНЫ (ItemInHandLayer) ─────────────────────────

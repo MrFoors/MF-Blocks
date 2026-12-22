@@ -11,6 +11,7 @@ import { enterWalk, leave, walker } from './walk.ts';
 import { icon, iconKey, loadIcons, ready, saveIcons } from '../render/icons.ts';
 import { G, makeDark, sizeHud } from './ui/hotbar.ts';
 import { loadFont } from './ui/font.ts';
+import { preload } from './preload.ts';
 import { toast } from '../editor/tools.ts';
 import './ui/rotate.ts';
 
@@ -67,6 +68,7 @@ export async function start() {
   const conn = [...new Set(world.states().map(s => mc.parse(s).name))].filter(n => mc.CONNECTS.test(n));
   // не дольше 20 с: что не успело — догрузится при постройке (раньше здесь можно было зависнуть навсегда)
   await mc.timed(Promise.all([...new Set([...st.hotbar.filter(Boolean), ...conn])].map(n => mc.warm(mc.blockOf(n) || n))), 20000, () => mc.noteErr('warm'));
+  await mc.timed(preload(), 20000, () => mc.noteErr('preload')); // то, что видно не сразу: оружие в руках, трещины, частицы, броня…
   await mc.timed(warmUp(), 20000, () => mc.noteErr('warm-up')); // вода, лава, огонь и программы шейдеров — без рывка при первой воде
   stage = 'world'; clearTimeout(dog); setBudget(60); rebuild();
   const total = Math.max(1, pending.size);
@@ -75,5 +77,5 @@ export async function start() {
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   resumeWalk();
-  sizeHud();
+  sizeHud(); setTimeout(() => { mc.loadPaintings().catch(() => {}); }, 3000); // картины — для творческого окна, не спеша
 }
