@@ -10,6 +10,7 @@ import { setIcon } from '../../render/icons.ts';
 import { gfx } from '../../render/scene.ts';
 import { G, decor } from './hotbar.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
+import { hideTip, tipFor } from './inventory.ts';
 import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
@@ -69,7 +70,7 @@ export function openContainer(k: string) {
   const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
   if (!mc.PALETTE.length) return false;
   open = { k, parts, kind, title: title(n, parts.length > 1) };
-  document.exitPointerLock?.();
+  document.exitPointerLock?.(); mc.loadTips();
   cont.hidden = false; build(); return true;
 }
 /** окно вагонетки с сундуком (27 слотов, как сундук) или с воронкой (5) — AbstractMinecartContainer.interact: открывается всегда, и присев тоже.
@@ -133,7 +134,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   if (own.survival) { const h = pinv.items[st.slot]; write(h ? [...rest, { Slot: slot, ...h }] : rest); pinv.items[st.slot] = cur ? { id: cur.id, count: cur.count, ...(cur.components !== undefined ? { components: cur.components } : {}) } : null; toBar(); return true; } // стопка целиком
   write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
 }
-export function closeContainer() { if (!open) return; closeBook(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
+export function closeContainer() { if (!open) return; closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];
@@ -190,7 +191,7 @@ function openMenu() {
   const into = (it: Item): Route => f ? COOK[f]?.[it.id.replace(/^minecraft:/, '')] ? [[0, 1]] : fuelOf(it) ? [[1, 2]] : [] : kd.brew ? (r => r.length ? r : [])(([[4, 5], [3, 4], [0, 3]] as Route).filter(([a]) => mayPlace(a, it) || a === 0 && [1, 2].some(j => mayPlace(j, it)))) : [[0, size]];
   return boxMenu(pinv, kd.slots.map((_, i) => one(i)), f || kd.brew ? into : null, it => own.drop(it));
 }
-bindSlots(cont, { menu: () => menu, S: () => S, changed: () => { toBar(); fill(); }, close: () => closeContainer(), poke: i => !!open?.kind.crafter && i < 9 && (toggle(i), true) });
+bindSlots(cont, { menu: () => menu, S: () => S, changed: () => { toBar(); fill(); }, close: () => closeContainer(), poke: i => !!open?.kind.crafter && i < 9 && (toggle(i), true), tip: (it, el, x, y) => tipFor(it && nameOf(it), el, x, y, S, it) });
 function build() {
   const kd = open!.kind, tex = G(kd.tex);
   // сундук: верх (заголовок и N рядов) и низ (инвентарь, 96 px) — из одной текстуры 6 рядов, как ContainerScreen
