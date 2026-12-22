@@ -171,8 +171,7 @@ function mayPlace(slot: number, it: Item) {
   if (kd.brew) return slot === 4 ? !!BREW.fuel[id] : slot === 3 ? BREW.reagents.includes(id) : BREW.inputs.includes(id) && !get(slot); // BrewingStandBlockEntity.canPlaceItem
   if (kd.accept) return kd.accept(it.id) && !get(slot);
   if (kd.crafter) return !disabledOf().includes(slot); if (kd.tex === 'container/shulker_box') return !/(^|_)shulker_box$/.test(id); // шалкер в шалкер нельзя (ShulkerBoxSlot, canFitInsideContainerItems)
-  const f = kd.furnace; if (!f) return true; if (slot === 2) return false; if (slot === 1) return fuelOf(it) || id === 'bucket';
-  return !!COOK[f]?.[id]; } // сырьё: только то, что плавится в этой печи. НЕ как в игре (там рукой ляжет любое) — решено пользователем 2026-12-22; воронка сверху — как в игре
+  const f = kd.furnace; if (!f) return true; if (slot === 2) return false; return slot !== 1 || fuelOf(it) || id === 'bucket'; } // сырьё: рукой ляжет любое, как в игре (обычный Slot; решено пользователем 2026-12-22)
 /** сколько влезет в слот: бутылки в стойке и ведро в топливе печи — по одному (PotionSlot, FurnaceFuelSlot.getMaxStackSize) */
 const maxIn = (slot: number, it: Item) => open!.kind.brew && slot < 3 || open!.kind.furnace && slot === 1 && it.id === 'minecraft:bucket' ? 1 : max(it);
 /** тап по слоту контейнера (левая кнопка в игре) */
@@ -197,7 +196,7 @@ function click2(slot: number) {
 function quick(n: string) {
   const it = fromName(n), size = open!.parts.reduce((a, p) => a + p.size, 0), f = open!.kind.furnace, dis = open!.kind.crafter ? disabledOf() : [];
   if (f) { const s = COOK[f]?.[mc.baseOf(n)] ? 0 : fuelOf(it) ? 1 : -1; if (s < 0) return; // печь, как Shift+клик (AbstractFurnaceMenu.quickMoveStack):
-    const c = get(s); // что плавится — в сырьё, топливо — в топливо, остальное не кладётся (рукой тоже — mayPlace)
+    const c = get(s); // что плавится — в сырьё, топливо — в топливо, остальное не кладётся (рукой в сырьё можно любое — mayPlace)
     if (!c) return set(s, it); if (same(c, it) && c.count < max(c)) return set(s, { ...c, count: max(c) }); return; }
   for (let s = 0; s < size; s++) { const c = get(s); if (c && same(c, it) && c.count < max(c) && (!open!.kind.brew || s > 2)) return set(s, { ...c, count: max(c) }); }
   for (let s = 0; s < size; s++) if (!get(s) && !dis.includes(s) && mayPlace(s, it)) return set(s, { ...it, count: Math.min(it.count, maxIn(s, it)) });
