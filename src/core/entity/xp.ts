@@ -12,10 +12,12 @@ import { SIZE, box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush,
 const SIN = Float32Array.from({ length: 65536 }, (_, i) => Math.sin(i / 10430.378350470453));
 const ix = (v: number) => ((Math.trunc(v) % 65536) + 65536) % 65536;
 export const msin = (r: number) => SIN[ix(r * 10430.378350470453)], mcos = (r: number) => SIN[ix(r * 10430.378350470453 + 16384)];
-export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string, /** remainingFireTicks: > 0 — горит */ fire: number };
+export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string, /** remainingFireTicks: > 0 — горит */ fire: number } & Shot;
+/** снаряд игрока: пока не отлетел (left), в него самого не попадает (Projectile.leftOwner) */
+type Shot = { mine?: boolean, left?: boolean };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
 export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[],
-  /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean };
+  /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean } & Shot;
 /** поплавок удочки (FishingHook): летит → качается на воде или держит сущность; случайное — от зерна (rnd — своё, sync — от UUID и времени мира) */
 export type Hook = Ent & { kind: 'hook', fire: number, wet: boolean, first: boolean, state: 0 | 1 | 2, hooked: Ent | null, life: number, biting: boolean, dry: number, nibble: number, lured: number, hookedT: number, angle: number, open: boolean,
   rnd: GameRandom, sync: GameRandom, uuid: bigint, time: bigint, /** ноги хозяина */ owner: number[] };
@@ -33,6 +35,7 @@ export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number 
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
 export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) => void,
+  /** игрок «Прогулки» как сущность */ player?: () => Ent | null,
   /** сущности, в которые может попасть снаряд (canBeHitByProjectile: вагонетки, зажжённый TNT, падающие блоки), в порядке игры */
   pickable?: (b: number[], /** и предметы — для поплавка */ items?: boolean) => Ent[],
   /** снаряд попал в сущность с уроном (hurtOrSimulate): удалось ли ранить (вагонетка — да, TNT и падающий блок — нет) */
@@ -87,8 +90,8 @@ export class XpEntities {
     let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - f32(.1), z], id = 0;
     const kind = bow ? 'arrow' : what;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === kind); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
-    if (bow || trident) return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : {}) });
-    return this.add<Bottle>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0 });
+    if (bow || trident) return this.add<Arrow>({ mine: true, ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : {}) });
+    return this.add<Bottle>({ mine: true, ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0 });
   }
 
   tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else if (e.kind === 'arrow') this.arrow(e as Arrow); else if (e.kind === 'hook') this.bob(e as Hook); else this.orb(e as Orb); }
@@ -109,7 +112,7 @@ export class XpEntities {
       this.effects(e, [e.x, e.y, e.z], [e.x, e.y, e.z]); // воткнутая: огонь не убывает (baseTick не идёт) — горит, пока лежит
       return;
     }
-    const mv = [e.vx, e.vy, e.vz]; if (e.vx || e.vy || e.vz) e.dir = mv; // шаг и поворот — по скорости в начале тика
+    this.leave(e); const mv = [e.vx, e.vy, e.vz]; if (e.vx || e.vy || e.vz) e.dir = mv; // шаг и поворот — по скорости в начале тика
     if (e.wet) { const k = f32(e.trident ? .99 : .6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia — скорость тормозит, но шаг этого тика — прежний (movement взят до неё)
     const from = [e.x, e.y, e.z], end = [e.x + mv[0], e.y + mv[1], e.z + mv[2]], hit = this.clip(from, end), bt = hit ? hit.slice(0, 3) : end;
     const one = e.trident && !e.dealt ? this.nearestTarget(e, from, bt) : null, hits = e.trident ? one ? [one] : [] : this.arrowTargets(e, from, bt), to = hits.length ? hits[0].p : bt; // stepMoveAndHit: сущности на пути до блока — ближайшая (по её позиции) первой
@@ -235,8 +238,12 @@ export class XpEntities {
       if (e.what === 'experience_bottle') this.smash(e, ent.p, [-e.vx, -e.vy, -e.vz]); else this.remove(e);
     } else if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
       if (e.what === 'ender_pearl') this.env.teleport?.(from[0], from[1], from[2]); // ThrownEnderpearl.onHit: хозяина — в oldPosition (место в начале тика, не в блок)
-      if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
+      if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } else this.leave(e); // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
   }
+  /** Projectile.checkLeftOwner: коробка снаряда, растянутая на скорость и на 1, больше не задевает хозяина */
+  private leave(e: Ent & Shot) { if (!e.mine || e.left) return; const p = this.env.player?.(); if (!p) return; const a = this.searchBox(e), b = box(p); e.left = !(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]); }
+  /** в кого можно попасть: свой снаряд, пока не отлетел, хозяина не заденет; поплавок игрока не цепляет */
+  private targets(e: Ent & Shot, items = false) { return (this.env.pickable?.(this.searchBox(e), items) ?? []).filter(o => o.kind !== 'player' || e.kind !== 'hook' && !(e.mine && !e.left)); }
   /** ExperienceOrb.hurtServer: здоровье 5, урон отнимается целым — кончилось — шар исчезает (взрыв). Снаряды не ранятся (Projectile.hurtServer — false) */
   hurt(e: Ent, d: number) { if (e.kind !== 'xp' || e.removed) return; const o = e as Orb & { health?: number }; o.health = Math.trunc((o.health ?? 5) - d); if (o.health <= 0) this.remove(o); }
   /** ProjectileUtil.computeMargin: коробка цели шире на (тиков − 2) / 20, но не больше 0.3 (первые 2 тика — без запаса) */
@@ -246,7 +253,7 @@ export class XpEntities {
   /** ProjectileUtil.getEntityHitResult (снежок, яйцо, жемчуг, пузырёк): ближайшая точка входа в коробку цели, расширенную на запас */
   private nearestTarget(e: Ent, f: number[], t: number[]) {
     let best: { t: Ent, p: number[] } | null = null, nd = Number.MAX_VALUE; const m = this.margin(e);
-    for (const o of this.env.pickable?.(this.searchBox(e), e.kind === 'hook') ?? []) {
+    for (const o of this.targets(e, e.kind === 'hook')) {
       if (o === e) continue; const b = box(o), q = clipBox([b[0] - m, b[1] - m, b[2] - m, b[3] + m, b[4] + m, b[5] + m], f, t); if (!q) continue;
       const d = (q[0] - f[0]) ** 2 + (q[1] - f[1]) ** 2 + (q[2] - f[2]) ** 2; if (d < nd) { nd = d; best = { t: o, p: q }; }
     }
@@ -255,11 +262,11 @@ export class XpEntities {
   /** ProjectileUtil.getManyEntityHitResult (стрела): точно в коробку — точка входа; иначе в расширенную на запас — если от неё к центру цели
    *  нет блока до коробки; по расстоянию от начала до позиции цели (сортировка устойчивая) */
   private arrowTargets(e: Ent, f: number[], t: number[]) {
-    return this.manyTargets(this.searchBox(e), f, t, this.margin(e), e).sort((a, b) => ((a.t.x - f[0]) ** 2 + (a.t.y - f[1]) ** 2 + (a.t.z - f[2]) ** 2) - ((b.t.x - f[0]) ** 2 + (b.t.y - f[1]) ** 2 + (b.t.z - f[2]) ** 2));
+    return this.manyTargets(this.targets(e), f, t, this.margin(e), e).sort((a, b) => ((a.t.x - f[0]) ** 2 + (a.t.y - f[1]) ** 2 + (a.t.z - f[2]) ** 2) - ((b.t.x - f[0]) ** 2 + (b.t.y - f[1]) ** 2 + (b.t.z - f[2]) ** 2));
   }
-  private manyTargets(area: number[], f: number[], t: number[], m: number, e?: Ent) {
+  private manyTargets(list: Ent[], f: number[], t: number[], m: number, e?: Ent) {
     const out: { t: Ent, p: number[] }[] = [];
-    for (const o of this.env.pickable?.(area) ?? []) {
+    for (const o of list) {
       if (o === e) continue; const b = box(o), q = clipBox(b, f, t) ?? (!e && b[0] <= f[0] && f[0] < b[3] && b[1] <= f[1] && f[1] < b[4] && b[2] <= f[2] && f[2] < b[5] ? f : null); // копьё достаёт и того, в ком начало луча (includeFromEntity)
      
       if (q) { out.push({ t: o, p: q }); continue; }
@@ -274,7 +281,7 @@ export class XpEntities {
   alongLook(eye: number[], look: number[], max: number, reach: number) {
     const at = (d: number) => eye.map((v, i) => v + look[i] * d), f = at(2), end = at(max + Math.max(0, reach)), h = this.clip(eye, end), t = h ? h.slice(0, 3) : end, d2 = (p: number[]) => (p[0] - eye[0]) ** 2 + (p[1] - eye[1]) ** 2 + (p[2] - eye[2]) ** 2;
     if (h && d2(t) < d2(f)) return []; const m = .125, r = m / 2 + 1;
-    return this.manyTargets([0, 1, 2].map(i => Math.min(f[i], t[i]) - r).concat([0, 1, 2].map(i => Math.max(f[i], t[i]) + r)), f, t, m).map(q => q.t);
+    return this.manyTargets((this.env.pickable?.([0, 1, 2].map(i => Math.min(f[i], t[i]) - r).concat([0, 1, 2].map(i => Math.max(f[i], t[i]) + r))) ?? []).filter(o => o.kind !== 'player'), f, t, m).map(q => q.t);
   }
   /** AbstractArrow.onHitEntity: урон — ⌈скорость × 2⌉; ранил — стрела исчезает; нет (TNT, падающий блок) — отскок назад (×−0.1),
    *  почти остановилась — падает предметом. Крит (полный лук, арбалет) — ponytail: добавка случайная, у нас без неё */

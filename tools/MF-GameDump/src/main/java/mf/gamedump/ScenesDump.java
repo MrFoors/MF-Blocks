@@ -47,6 +47,9 @@ public class ScenesDump {
 	public static JsonArray booms;
 	/** застрявшие в блоке сущности за тик (EntitySpaceMixin): [номер, случайное число] */
 	public static JsonArray rands;
+	/** урон и толчки «жертве» за сцену: [тик, что, три числа] */
+	static JsonArray hurts; static int hurtTick; static net.minecraft.world.entity.npc.villager.Villager victim;
+	public static void hurt(Entity e, String what, double a, double b, double c) { if (hurts == null || e != victim) return; JsonArray r = new JsonArray(); r.add(hurtTick); r.add(what); r.add(a); r.add(b); r.add(c); hurts.add(r); }
 	/** ленты случайного за тик (TapeRandom): [что, x, y, z, [[вид, число]…]] — костная мука, компостер, добыча… */
 	public static JsonArray tapes;
 	public static void tape(String what, net.minecraft.core.BlockPos p, TapeRandom t) { JsonArray a = new JsonArray(); a.add(what); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); a.add(t.tape); tapes.add(a); }
@@ -170,6 +173,7 @@ public class ScenesDump {
 		JsonArray startItems = new JsonArray();
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
 		r.add("startItems", startItems);
+		hurts = new JsonArray(); victim = null;
 		JsonArray tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
@@ -184,6 +188,13 @@ public class ScenesDump {
 					double mx = x.get(2).getAsDouble(), my = x.get(3).getAsDouble() < -999 ? 2000 : x.get(3).getAsDouble(), mz = x.get(4).getAsDouble(); // убранный — высоко в небе (убитый живёт ещё 20 тиков и нажимает плиту)
 					cmd(server, "execute unless entity @e[tag=mfmob] run summon minecraft:villager " + mx + " " + my + " " + mz + " {NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,Tags:[\"mfmob\"]}");
 					cmd(server, "tp @e[tag=mfmob] " + mx + " " + my + " " + mz); continue; }
+				else if (kind.equals("victim")) { // [тик, "victim", x, y, z, yaw, щит 0/1] — житель вместо игрока, его можно ранить (здоровья — с запасом), со щитом смотрит на yaw; y < -999 — убрать
+					if (victim != null) { victim.discard(); victim = null; } if (x.get(3).getAsDouble() < -999) continue;
+					var v = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND); float yaw = x.get(5).getAsFloat();
+					v.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), yaw, 0); v.setYHeadRot(yaw); v.yBodyRot = yaw; v.setNoAi(true); v.setNoGravity(true);
+					v.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1024); v.setHealth(1024); level.addFreshEntity(v); victim = v;
+					if (x.get(6).getAsInt() == 1) { v.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD)); v.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND); }
+					continue; }
 				else if (kind.equals("place")) { // [тик, "place", x, y, z, предмет, поворот] — игрок (FakePlayer) смотрит с поворотом yaw (0 — юг, 90 — запад, 180 — север, 270 — восток) и ставит предмет на верх блока x,y-1,z
 					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt() - 1, x.get(4).getAsInt());
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); float yaw = x.get(6).getAsFloat();
@@ -286,6 +297,7 @@ public class ScenesDump {
 			}
 			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
+			hurtTick = logs.size();
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
 			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow || e instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident || e instanceof net.minecraft.world.entity.projectile.FishingHook)) es.add(ent(e));
@@ -306,6 +318,7 @@ public class ScenesDump {
 		}
 		r.add("moving", moving);
 		r.add("spawns", spawnTicks); // spawns[i] — сущности, появившиеся за тик i+1 (с начальной скоростью)
+		if (hurts != null && !hurts.isEmpty()) r.add("hurts", hurts); hurts = null; if (victim != null) { victim.discard(); victim = null; }
 		r.add("tapes", tapeTicks); // tapes[i] — ленты случайного за тик i+1 (костная мука…): [что, x, y, z, [[вид, число]…]]
 		r.add("rands", randTicks); // rands[i] — застрявшие в блоке сущности за тик i+1: [номер, случайное число выталкивания]
 		r.add("booms", boomTicks); // booms[i] — взрывы за тик i+1: центр, радиус, сила лучей, порядок блоков (случайное — из игры)

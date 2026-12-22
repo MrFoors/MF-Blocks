@@ -31,9 +31,11 @@ export type Rules = {
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { BiomeInfo } from '../core/world/biomes.ts';
 import type { Stack } from '../core/world/containers.ts';
+/** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз */
+export type Guard = { inv: boolean, hot?: number, shield?: number, eye: number };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
-  | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean }
+  | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
   /** ответ на «pick»: сколько из стопки не влезло в инвентарь (0 — забрал всё) */
   | { t: 'taken', id: number, left: number }
   /** игрок выбросил предмет (LivingEntity.createItemStackToDrop): откуда, скорость; подобрать — через 40 тиков */
@@ -99,6 +101,8 @@ export type Event =
   /** жемчуг Края упал — игрок «Прогулки» переносится (ноги), скорость 0, падение сброшено, урон 5 (как падение) */
   | { t: 'furnace', k: string, /** осталось гореть, всего гореть, готовится, всего готовить */ st: number[] }
   /** копьё наперевес кого-то задело — отдача в руке */
+  /** по игроку ударило: урон (blocked — принял щит), dir — куда летел снаряд (отбрасывает), push — толчок взрывом, fire — поджигает на столько тиков */
+  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion', dmg: number, blocked: boolean, dir?: [number, number], push?: number[], fire?: number }
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }

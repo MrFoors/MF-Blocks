@@ -17,7 +17,7 @@ import { Core, SIDES } from '../server/core.ts';
 import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
-import type { Action, Cell, Change, Event, Fx } from '../server/protocol.ts';
+import type { Action, Cell, Change, Event, Fx, Guard } from '../server/protocol.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -59,11 +59,13 @@ function flushAssets() {
 }
 if (worker) setInterval(flushAssets, 250);
 const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); else core!.handle(a); };
-const send = (a: Action) => { syncRules(a); post(a); };
+/** сколько раз что-то попросили у ядра (кроме того, что шлётся каждый тик) — по нему видно, сработал ли предмет в руке */
+export let asks = 0;
+const send = (a: Action) => { if (!/^(player|stab|rideInput)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, stabbed?: () => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
-export const sendPlayer = (box: number[] | null) => send({ t: 'player', box, pick: true });
+export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, stabbed?: () => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
 export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
@@ -114,6 +116,7 @@ function onEvent(e: Event) {
     case 'items': setDrops(e.set, e.gone); break;
     case 'furnace': furnaceHooks.set(e.k, e.st); break;
     case 'hook': coreHooks.hook?.(e.id, e.wear ?? 0); break;
+    case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
     case 'took': takeDrop(e.id); break;

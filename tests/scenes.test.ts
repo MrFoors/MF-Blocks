@@ -45,7 +45,12 @@ const snbt = (s: string) => JSON.parse(s.replace(/\[[IBL];/g, '[').replace(/"(?:
 function runCore(sc: Scene, paste = false, rec?: Rec) {
   let seed = 1; const env = makeEnv(() => undefined, () => [], () => new Map()); // своё случайное (чего нет в записи игры) — одно и то же в каждом прогоне: загрузка и вставка сравнимы
   env.random = () => { let t = seed = seed + 0x6d2b79f5 | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; // mulberry32
-  const core = new Core(env, () => {});
+  // «жертва» вместо игрока: удары по ней (сообщения hit) сверяются с тем, что игра прислала жителю (hurtServer, knockback, pushFromExplosion); неуязвимость считается как у игрока (life.ts)
+  let vic: { box: number[], yaw: number, shield: number } | null = null, cd = 0, last = 0, now = 0; const hits: string[] = [], n6 = (v: number) => (Math.round(v * 1e6) / 1e6 || 0).toFixed(6);
+  const core = new Core(env, m => { if (m.t !== 'hit' || !vic) return; const full = cd <= 10, ok = !m.blocked && (full || m.dmg > last);
+    if (ok && full && m.dir) hits.push(`${now} knock ${n6(-m.dir[0])} ${n6(-m.dir[1])}`);
+    hits.push(`${now} ${m.src} ${n6(m.blocked ? 0 : m.dmg)} ${ok ? 1 : 0}`); if (ok || full) last = m.blocked ? 0 : m.dmg; if (full) cd = 20;
+    if (m.push) hits.push(`${now} push ${m.push.map(n6).join(' ')}`); });
   const w = new World();
   const bes: [string, unknown][] = []; // данные блок-сущностей в начале (5-й элемент — SNBT, как data merge в записывателе)
   for (const t of sc.setup || []) {
@@ -91,7 +96,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'data') { const k = `${a[2]},${a[3]},${a[4]}`, was = core.bes.get(k), v = { ...(was as object || {}), ...snbt(a[5] as string) }; // data merge block
         if (JSON.stringify(v) === JSON.stringify(was)) continue; // «ничего не изменилось» — игра не трогает блок-сущность (и компараторы не узнают)
         core.handle({ t: 'apply', changes: [['b:' + k, was ? JSON.stringify(was) : null, JSON.stringify(v)]] }); }
-      else if (a[1] === 'prime') core.prime(`${a[2]},${a[3]},${a[4]}`); // поджечь TNT (как огнивом)
+      else if (a[1] === 'prime') { if (core.world.get(`${a[2]},${a[3]},${a[4]}`)) core.prime(`${a[2]},${a[3]},${a[4]}`); else core.tnt.prime(+a[2], +a[3], +a[4]); } // поджечь TNT (как огнивом)
       else if (a[1] === 'place') { // игрок поставил предмет (клиент ставит блок предмета): тот же блок в клетке — стопкой (свечи, огурцы, снег…), занято — ничего
         const k = `${a[2]},${a[3]},${a[4]}`, item = String(a[5]).replace(/^minecraft:/, ''), b = ({ string: 'tripwire' } as Record<string, string>)[item] ?? item, cur = core.world.get(k);
         const st = stackOnto(cur, b, false, '') ?? (cur ? null : norm('minecraft:' + b + (b === 'sea_pickle' ? '[waterlogged=false]' : '')));
@@ -117,15 +122,18 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'stab') { const item = String(a[5]).replace('minecraft:', ''); core.handle({ t: 'stab', item, pos: [+a[2], +a[3], +a[4]], eye: 1.62, yaw: +a[6], pitch: +a[7], ticks: +a[8], move: [+a[9], +a[10], +a[11]], dmg: attackDamage(item, 1), creative: false }); }
       else if (a[1] === 'hit') { const item = String(a[5]).replace('minecraft:', ''), d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && d(e) < 25).sort((p, q) => d(p) - d(q))[0];
         if (cart) core.handle({ t: 'cartHit', id: cart.id, dmg: attackDamage(item, 1, +a[9]), creative: false, yaw: a[8] ? +a[6] : undefined }); }
+      else if (a[1] === 'victim') { const [x, y, z] = [+a[2], +a[3], +a[4]]; cd = last = 0; vic = y < -999 ? null : { box: [x - Math.fround(.6) / 2, y, z - Math.fround(.6) / 2, x + Math.fround(.6) / 2, y + Math.fround(1.95), z + Math.fround(.6) / 2], yaw: +a[5], shield: a[6] ? t : 1e9 }; if (!vic) core.handle({ t: 'player', box: null }); }
       else if (a[1] === 'mob') core.handle({ t: 'player', box: +a[3] < -999 ? null : [+a[2] - .3, +a[3], +a[4] - .3, +a[2] + .3, +a[3] + 1.95, +a[4] + .3] } as any); // живая сущность как игрок (житель 0.6×1.95)
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true, use: true }); } // как инструмент «Нажать»
       core.stop();
     }
+    now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
     core.tick(1); core.stop(); out.push(snap()); its.push(items()); es.push(ents());
   }
   if (tr >= 0 && !paste) { const g = ((rec as any)?.log || []).slice(0, tr + 1).flatMap((l: any[][], t: number) => l.map(e => [t, ...e.slice(0, 6)].join(' '))), m = mine.map(e => e.slice(0, 7).join(' '));
     writeFileSync('/tmp/trace-game.txt', g.join('\n')); writeFileSync('/tmp/trace-core.txt', m.join('\n')); }
-  return { out, its, es };
+  const want = ((rec as any)?.hurts ?? []).map((h: any[]) => h[1] === 'knock' ? `${h[0]} knock ${n6(h[3])} ${n6(h[4])}` : h[1] === 'push' ? `${h[0]} push ${h.slice(2).map(n6).join(' ')}` : `${h[0]} ${h[1]} ${n6(h[2])} ${h[3]}`);
+  return { out, its, es, hits, want };
 }
 function game(sc: Scene, r: Rec) {
   const [ax, ay, az, bx, by, bz] = sc.area, m = new Map<string, string>();
@@ -156,13 +164,14 @@ for (const name of names) {
   test(`сцена ${name}: ядро как в игре`, { skip: !has && 'нет записи из игры — выгрузит MF-GameDump в Actions' }, () => {
     const sc: Scene = JSON.parse(readFileSync(dir + name + '.json', 'utf8')), r: Rec = JSON.parse(readFileSync(rec + name + '.json', 'utf8'));
     assert.ok(r.ticking, 'в игре участок сцены тикал');
-    const { out: a, its: ai, es: ae } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
+    const { out: a, its: ai, es: ae, hits, want } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
       if (r.ents && be[t]) for (const k of new Set([...ae[t].keys(), ...be[t].keys()])) if ((ae[t].get(k) || '') !== (be[t].get(k) || '')) diff.push(`${k}: игра ${be[t].get(k) || 'нет'}, ядро ${ae[t].get(k) || 'нет'}`);
       if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, +(process.env.MF_SCENES_DIFF || 3)).join('; ')}${diff.length > +(process.env.MF_SCENES_DIFF || 3) ? ` (+${diff.length - +(process.env.MF_SCENES_DIFF || 3)})` : ''}`); }
     }
+    if (!process.env.MF_SCENES_BASELINE) assert.deepEqual(hits, want, 'удары по игроку — как в игре');
     now[name] = bad;
     // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама
     const pa = runCore(sc, true, r).out; let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }
