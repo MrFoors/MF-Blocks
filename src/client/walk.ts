@@ -5,7 +5,7 @@ import { Walker, TICK } from '../core/player/physics.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
-import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
+import { LAND, DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
 import { own, pinv, spend, toBar } from './inv.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
@@ -125,7 +125,8 @@ export function walkFrame() {
   if (view) { thirdPerson(v); placeHand(null); }
   else { placePlayer(null); placeHand(walker.life?.dead ? null : { a: walkAcc / TICK, pitch: walker.pitch, yaw: walker.yaw, bob: { x: v.bobX, y: v.bobY, pitch: v.bobPitch, roll: v.bobRoll + hurtRoll(walkAcc / TICK) } }); }
   cam.translateX(v.bobX); cam.translateY(v.bobY);
-  const fov = 70 * v.fov; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  // угол по высоте, как в игре; но телефон лёжа на сайте (адресная строка, экран ≈3:1) — по бокам вышло бы ~130° и всё тянется: шире, чем при 20:9, не берём
+  const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan(35 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   fireOverlay(walker.fire > 0);
   lifeHud();
 }
