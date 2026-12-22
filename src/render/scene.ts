@@ -91,8 +91,9 @@ grid.position.y = -.499; grid.renderOrder = -1; scene.add(grid);
 export const ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02,1.02,1.02)), new THREE.LineBasicMaterial({ color:0xffffff }));
 ghost.visible = false; scene.add(ghost);
 export const mark = new THREE.LineSegments(ghost.geometry, new THREE.LineBasicMaterial({ color:0x7fd36a })); mark.visible = false; scene.add(mark);
-export function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
+export function resize() { const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } // размер холста, а не окна: стоя он ниже полоски у камеры (style.css)
 addEventListener('resize', resize); resize();
+new ResizeObserver(() => { if (canvas.clientHeight && Math.abs(cam.aspect - canvas.clientWidth / canvas.clientHeight) > 1e-4) resize(); }).observe(canvas); // вырез экрана приходит позже поворота
 export function applyGfx() {
   if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < 1.5) pr = MAXR;
   renderer.setPixelRatio(pr); resize();
