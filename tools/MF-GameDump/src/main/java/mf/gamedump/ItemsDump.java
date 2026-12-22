@@ -72,7 +72,7 @@ public final class ItemsDump {
 		}
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
 		root.add("craft", craft(server)); root.add("cookBook", cookBook(server));
-		gear(server, level, root);
+		gear(server, level, root); special(server, level, root);
 		root.add("brew", brew(server, level, pos));
 		JsonArray shelf = new JsonArray(); for (Item item : BuiltInRegistries.ITEM) if (new ItemStack(item).is(ItemTags.BOOKSHELF_BOOKS)) shelf.add(BuiltInRegistries.ITEM.getKey(item).getPath());
 		root.add("bookshelfBooks", shelf);
@@ -142,7 +142,8 @@ public final class ItemsDump {
 
 	// рецепты верстака (Э6: автокрафтер) в порядке игры (RecipeMap.byType — первым подходит первый):
 	// ing — списки предметов (ингредиент = любой из списка), list — [«shaped», ш, в, [ингредиент|-1…], результат, число, компоненты?]
-	// или [«shapeless», [ингредиент…], результат, число, компоненты?]; особые (фейерверки, покраска, копия книги…) — [«special», id]
+	// или [«shapeless», [ингредиент…], результат, число, компоненты?]; особые (фейерверки, покраска, копия книги…) —
+	// [«special», id, вид, { поля рецепта: ингредиент — номер, результат — [предмет, число], число от и до — [а, б] }]
 	static JsonObject craft(MinecraftServer server) throws Exception {
 		JsonObject out = new JsonObject(); JsonArray ings = new JsonArray(), list = new JsonArray(), book = new JsonArray();
 		Map<String, Integer> seen = new HashMap<>();
@@ -163,13 +164,77 @@ public final class ItemsDump {
 				for (Ingredient i : li) { cells.add(ing.apply(i)); grid.add(new ItemStack(i.items().findFirst().get())); }
 				e.add(cells); w = grid.size(); hgt = 1;
 				if (w > 3) { w = 3; hgt = (grid.size() + 2) / 3; while (grid.size() < w * hgt) grid.add(ItemStack.EMPTY); }
-			} else { e.add("special"); e.add(h.id().identifier().getPath()); list.add(e); continue; }
+			} else { e.add("special"); e.add(h.id().identifier().getPath()); e.add(BuiltInRegistries.RECIPE_SERIALIZER.getKey(r.getSerializer()).getPath()); e.add(fields(r, ing)); list.add(e); continue; }
 			ItemStack res = r.assemble(CraftingInput.of(w, hgt, grid));
 			e.add(BuiltInRegistries.ITEM.getKey(res.getItem()).getPath()); e.add(res.getCount());
 			DataComponentPatch p = res.getComponentsPatch(); if (!p.isEmpty()) e.add(DataComponentPatch.CODEC.encodeStart(ops, p).getOrThrow());
 			list.add(e);
 		}
 		out.add("ing", ings); out.add("list", list); out.add("book", book); return out;
+	}
+	/** поля особого рецепта, какими их объявил класс */
+	static JsonObject fields(CraftingRecipe r, java.util.function.Function<Ingredient, Integer> ing) throws Exception {
+		JsonObject o = new JsonObject();
+		for (java.lang.reflect.Field f : r.getClass().getDeclaredFields()) {
+			if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue; f.setAccessible(true); Object v = f.get(r); String n = f.getName();
+			if (v instanceof Ingredient i) o.addProperty(n, ing.apply(i));
+			else if (v instanceof net.minecraft.world.item.ItemStackTemplate t) { JsonArray a = new JsonArray(); a.add(BuiltInRegistries.ITEM.getKey(t.item().value()).getPath()); a.add(t.count()); o.add(n, a); }
+			else if (v instanceof net.minecraft.world.item.crafting.TransmuteResult t) { JsonArray a = new JsonArray(); a.add(t.item().map(h -> BuiltInRegistries.ITEM.getKey(h.value()).getPath()).orElse("")); a.add(t.count()); o.add(n, a); }
+			else if (v instanceof net.minecraft.advancements.criterion.MinMaxBounds.Ints b) { JsonArray a = new JsonArray(); a.add(b.min().orElse(0)); a.add(b.max().orElse(99)); o.add(n, a); }
+			else if (v instanceof Map<?, ?> m) { JsonObject x = new JsonObject(); for (var en : m.entrySet()) if (en.getValue() instanceof Ingredient i) x.addProperty(((net.minecraft.util.StringRepresentable) en.getKey()).getSerializedName(), ing.apply(i)); o.add(n, x); }
+			else if (v instanceof Boolean b) o.addProperty(n, b);
+		}
+		return o;
+	}
+	// краски: dyes — предмет → [цвет ткани и кожи, цвет фейерверка]; craftCheck — сетки 3×3 и что вышло в игре: [[клетка|null ×9], результат|null, [остаток|null ×9]]
+	static void special(MinecraftServer server, ServerLevel level, JsonObject root) {
+		var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE); JsonObject dyes = new JsonObject(); List<ItemStack> dye = new ArrayList<>();
+		for (Item item : BuiltInRegistries.ITEM) { ItemStack s = new ItemStack(item); var c = s.get(DataComponents.DYE); if (c == null) continue; dye.add(s);
+			JsonArray a = new JsonArray(); a.add(c.getTextureDiffuseColor() & 0xFFFFFF); a.add(c.getFireworkColor()); dyes.add(BuiltInRegistries.ITEM.getKey(item).getPath(), a); }
+		root.add("dyes", dyes);
+		var R = new java.util.Random(26); JsonArray out = new JsonArray();
+		java.util.function.Function<String, ItemStack> it = id -> new ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(id)));
+		java.util.function.Supplier<ItemStack> anyDye = () -> dye.get(R.nextInt(dye.size())).copy();
+		java.util.function.BiConsumer<List<ItemStack>, Boolean> run = (l, mix) -> {
+			List<ItemStack> g = new ArrayList<>(l); if (g.size() > 9) return; while (g.size() < 9) g.add(ItemStack.EMPTY); if (mix) java.util.Collections.shuffle(g, R);
+			var pos = CraftingInput.ofPositioned(3, 3, g); var in = pos.input(); var rec = server.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, in, level);
+			java.util.function.Function<ItemStack, com.google.gson.JsonElement> js = s -> s.isEmpty() ? com.google.gson.JsonNull.INSTANCE : ItemStack.CODEC.encodeStart(ops, s).getOrThrow();
+			JsonArray c = new JsonArray(), a = new JsonArray(), rest = new JsonArray(); g.forEach(s -> a.add(js.apply(s))); c.add(a);
+			ItemStack res = rec.map(h -> h.value().assemble(in)).orElse(ItemStack.EMPTY); c.add(js.apply(res)); ItemStack[] left = new ItemStack[9]; java.util.Arrays.fill(left, ItemStack.EMPTY);
+			if (!res.isEmpty()) { var rem = rec.get().value().getRemainingItems(in); for (int y = 0; y < in.height(); y++) for (int x = 0; x < in.width(); x++) left[pos.left() + x + (pos.top() + y) * 3] = rem.get(x + y * in.width()); }
+			for (ItemStack s : left) rest.add(js.apply(s)); c.add(rest); out.add(c); };
+		// кожа, конская и волчья броня: цвет смешивается, износ остаётся; две вещи — нельзя
+		for (String id : new String[] { "leather_boots", "leather_helmet", "leather_chestplate", "leather_leggings", "leather_horse_armor", "wolf_armor" }) for (int i = 0; i < 8; i++) {
+			ItemStack t = it.apply(id); if (i % 2 == 1) t.set(DataComponents.DYED_COLOR, new net.minecraft.world.item.component.DyedItemColor(R.nextInt(1 << 24))); if (i % 3 == 1 && t.isDamageableItem()) t.setDamageValue(7);
+			List<ItemStack> l = new ArrayList<>(List.of(t)); for (int n = R.nextInt(7) + 1; n > 0; n--) l.add(anyDye.get()); if (i == 6) l.add(it.apply(id)); run.accept(l, true); }
+		// фейерверки
+		String[] extra = { "fire_charge", "feather", "gold_nugget", "creeper_head", "skeleton_skull", "glowstone_dust", "diamond", "gunpowder", "paper", "stone" };
+		java.util.function.Supplier<ItemStack> star = () -> { ItemStack s = it.apply("firework_star"); if (R.nextInt(5) == 0) return s; var sh = net.minecraft.world.item.component.FireworkExplosion.Shape.values();
+			s.set(DataComponents.FIREWORK_EXPLOSION, new net.minecraft.world.item.component.FireworkExplosion(sh[R.nextInt(sh.length)], it.unimi.dsi.fastutil.ints.IntList.of(R.nextInt(1 << 24)), R.nextBoolean() ? it.unimi.dsi.fastutil.ints.IntList.of() : it.unimi.dsi.fastutil.ints.IntList.of(5, 6), R.nextBoolean(), R.nextBoolean())); return s; };
+		for (int i = 0; i < 80; i++) { List<ItemStack> l = new ArrayList<>(List.of(it.apply("gunpowder"))); for (int n = R.nextInt(4); n > 0; n--) l.add(anyDye.get()); for (int n = R.nextInt(3); n > 0; n--) l.add(it.apply(extra[R.nextInt(i < 60 ? 7 : extra.length)])); run.accept(l, true); }
+		for (int i = 0; i < 20; i++) { List<ItemStack> l = new ArrayList<>(List.of(star.get())); for (int n = R.nextInt(4) + (i > 1 ? 1 : 0); n > 0; n--) l.add(anyDye.get()); if (i == 19) l.add(star.get()); run.accept(l, true); }
+		for (int i = 0; i < 40; i++) { List<ItemStack> l = new ArrayList<>(List.of(it.apply("paper"))); for (int n = R.nextInt(5); n > 0; n--) l.add(it.apply("gunpowder")); for (int n = R.nextInt(4); n > 0; n--) l.add(star.get()); run.accept(l, true); }
+		// флаги и щит
+		var pats = server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BANNER_PATTERN).listElements().toList(); var colors = net.minecraft.world.item.DyeColor.values();
+		java.util.function.BiFunction<ItemStack, Integer, ItemStack> pat = (s, n) -> { if (n == 0) return s; var b = new net.minecraft.world.level.block.entity.BannerPatternLayers.Builder(); for (int k = 0; k < n; k++) b.add(pats.get(R.nextInt(pats.size())), colors[R.nextInt(16)]); s.set(DataComponents.BANNER_PATTERNS, b.build()); return s; };
+		for (String c : new String[] { "white", "red", "light_blue" }) for (int[] n : new int[][] { { 1, 0 }, { 6, 0 }, { 7, 0 }, { 0, 0 }, { 2, 3 } }) run.accept(List.of(pat.apply(it.apply(c + "_banner"), n[0]), pat.apply(it.apply(c + "_banner"), n[1])), true);
+		run.accept(List.of(pat.apply(it.apply("white_banner"), 2), it.apply("red_banner")), true);
+		for (int i = 0; i < 8; i++) { ItemStack s = it.apply("shield"); if (i % 2 == 1) s.setDamageValue(30); if (i == 6) pat.apply(s, 1); run.accept(List.of(s, pat.apply(it.apply(colors[R.nextInt(16)].getSerializedName() + "_banner"), i % 4)), true); }
+		// шалкер и мешок: содержимое остаётся; в тот же цвет — нельзя
+		for (int i = 0; i < 24; i++) { String kind = i % 3 == 2 ? "bundle" : "shulker_box"; ItemStack s = it.apply(i % 4 == 0 ? kind : colors[R.nextInt(16)].getSerializedName() + "_" + kind);
+			if (i % 2 == 1 && i % 3 != 2) s.set(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(it.apply("stone"), ItemStack.EMPTY, it.apply("diamond_sword"))));
+			run.accept(List.of(s, anyDye.get()), true); if (i == 1) run.accept(List.of(s, anyDye.get(), anyDye.get()), true); }
+		run.accept(List.of(it.apply("red_shulker_box"), it.apply("red_dye")), true);
+		// книги, карты, горшок, стрелы с зельем
+		for (int gen = 0; gen < 3; gen++) for (int n = 0; n < 9; n += gen == 0 ? 1 : 4) { ItemStack b = it.apply("written_book");
+			b.set(DataComponents.WRITTEN_BOOK_CONTENT, new net.minecraft.world.item.component.WrittenBookContent(net.minecraft.server.network.Filterable.passThrough("MF"), "MFoors", gen, List.of(net.minecraft.server.network.Filterable.passThrough(net.minecraft.network.chat.Component.literal("a"))), true));
+			List<ItemStack> l = new ArrayList<>(List.of(b)); for (int k = 0; k < n; k++) l.add(it.apply("writable_book")); run.accept(l, true); }
+		for (int n = 0; n < 9; n++) { ItemStack m = it.apply("filled_map"); m.set(DataComponents.MAP_ID, new net.minecraft.world.level.saveddata.maps.MapId(5)); List<ItemStack> l = new ArrayList<>(List.of(m)); for (int k = 0; k < n; k++) l.add(it.apply("map")); run.accept(l, true); }
+		String[] sherd = { "brick", "angler_pottery_sherd", "heart_pottery_sherd", "skull_pottery_sherd", "stone" };
+		for (int i = 0; i < 10; i++) { List<ItemStack> l = new ArrayList<>(); for (int k = 0; k < 9; k++) l.add(k % 2 == 1 ? it.apply(sherd[R.nextInt(i < 8 ? 4 : 5)]) : ItemStack.EMPTY); run.accept(l, false); }
+		var pot = BuiltInRegistries.POTION.listElements().toList();
+		for (int i = 0; i < 6; i++) { List<ItemStack> l = new ArrayList<>(); for (int k = 0; k < 9; k++) l.add(k != 4 ? it.apply("arrow") : net.minecraft.world.item.alchemy.PotionContents.createItemStack(i == 5 ? net.minecraft.world.item.Items.POTION : net.minecraft.world.item.Items.LINGERING_POTION, pot.get(R.nextInt(pot.size())))); run.accept(l, false); }
+		root.add("craftCheck", out);
 	}
 	// вещи с прочностью и броня (5в, шаг 4). gear: предмет → { d — прочность, t — износ за сломанный блок, s — куда надевается, a — вид на игроке,
 	// ar, to — броня и твёрдость, h — изнашивается от ударов, w — надевается из руки, f — урон огнём не портит }
