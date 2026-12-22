@@ -6,7 +6,7 @@
 import * as mc from '../../core/assets/mc.ts';
 import { $ } from '../text.ts';
 import { setIcon } from '../../render/icons.ts';
-import { countHtml } from './hotbar.ts';
+import { decor } from './hotbar.ts';
 import { nameOf, own } from '../inv.ts';
 import { maxStack } from '../../core/world/containers.ts';
 import type { Menu } from '../../core/player/inventory.ts';
@@ -16,9 +16,9 @@ let at = { x: 0, y: 0 };
 const dragEl = () => $('ownDrag');
 /** слоты и взятое — как сейчас */
 export function drawSlots(root: HTMLElement, m: Menu | null, S: number) {
-  if (m) for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) { const it = m.slots[+el.dataset.m!]?.get() ?? null; setIcon(el.querySelector('.ic'), it ? nameOf(it) : ''); el.querySelector('b')!.innerHTML = it ? countHtml(it.count) : ''; el.classList.toggle('full', !!it); }
+  if (m) for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) { const it = m.slots[+el.dataset.m!]?.get() ?? null; setIcon(el.querySelector('.ic'), it ? nameOf(it) : ''); el.querySelector('b')!.innerHTML = decor(it); el.classList.toggle('full', !!it); }
   const d = dragEl(), h = m?.carried; if (!h) { d.hidden = true; return; }
-  setIcon(d.querySelector('.ic'), nameOf(h)); d.querySelector('b')!.innerHTML = countHtml(h.count); Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: at.x + 'px', top: at.y + 'px' }); d.hidden = false;
+  setIcon(d.querySelector('.ic'), nameOf(h)); d.querySelector('b')!.innerHTML = decor(h); Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: at.x + 'px', top: at.y + 'px' }); d.hidden = false;
 }
 export function bindSlots(root: HTMLElement, o: Opt) {
   type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, mouse: boolean, mode: '' | 'done' | 'spread' | 'carry', list: number[], timer?: any };

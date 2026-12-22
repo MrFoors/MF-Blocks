@@ -1,6 +1,6 @@
 // Здоровье, сытость и воздух игрока в выживании — как в игре (код 26.3):
 // LivingEntity.hurtServer (неуязвимость после удара: 20 тиков, за первые 10 проходит только урон сильнее прошлого — разница),
-// Player.hurtServer / actuallyHurt (без брони и поглощения), FoodData.tick и ServerPlayer.tickRegeneration на мирной сложности
+// Player.hurtServer / actuallyHurt (броня — gear.ts; без поглощения), FoodData.tick и ServerPlayer.tickRegeneration на мирной сложности
 // (голода нет: сытость сама восполняется, здоровье — +1 в секунду и ещё от насыщения). Воздух: 300 тиков, под водой −1 за тик,
 // на −20 — урон 2 и снова 0; над водой +4 за тик.
 
@@ -23,7 +23,9 @@ export class Life {
     } else { this.lastHurt = dmg; this.cooldown = 20; this.apply(src, dmg); this.hurtDuration = 10; this.hurtTime = 10; }
     this.last = src; return true;
   }
-  private apply(src: Src, dmg: number) { this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }
+  /** броня: сколько урона пройдёт (и её износ) — ставит walk.ts */
+  guard: ((src: Src, dmg: number) => number) | null = null;
+  private apply(src: Src, dmg: number) { if (this.guard) dmg = this.guard(src, dmg); if (!(dmg > 0)) return; this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }
   heal(n: number) { if (this.hp > 0) this.hp = Math.min(this.max, this.hp + n); }
   addExh(a: number) { this.exh = Math.min(this.exh + a, 40); }
 

@@ -41,7 +41,7 @@ export function closeBook() { clearInterval(timer); if (h) h.box.classList.remov
 export function bookBack() { if (!h || !isOpen() || wide) return false; toggle(); return true; }
 function toggle() { opt(h!.type)[0] = !opt(h!.type)[0]; save(); over = null; hideTip(); build(); h!.relayout(); }
 function build() {
-  if (!h || !el) return; el.hidden = !isOpen(); if (el.hidden) { h.box.classList.remove('rbOnly'); return; }
+  if (!h || !el) return; /* открыта — кнопка подсвечена */ (h.box.querySelector('.rbB') as HTMLImageElement).src = spr(isOpen() ? 'button_highlighted' : 'button'); el.hidden = !isOpen(); if (el.hidden) { h.box.classList.remove('rbOnly'); return; }
   const f = h.type === 'crafting' ? '' : 'furnace_';
   el.innerHTML = `<div class="rbBg" style="background-image:url('${G('recipe_book')}')"></div>` + TABS[h.type].map(([, a, b], i) => `<div class="rbT" data-tab="${i}"><img class="px bg" alt=""><img class="ic" data-n0="${a}" style="left:${b ? 3 : 9}px" alt="">${b ? `<img class="ic" data-n0="${b}" style="left:14px" alt="">` : ''}</div>`).join('') +
     `<input id="rbq" maxlength="50" autocomplete="off" spellcheck="false"><img class="px" id="rbf" data-f="${f}" alt="">` + Array.from({ length: 20 }, (_, i) => `<div class="rbR" data-r="${i}" style="left:${11 + 25 * (i % 5)}px;top:${31 + 25 * Math.floor(i / 5)}px"><img class="px bg" alt=""><img class="ic two" alt=""><img class="ic one" alt=""></div>`).join('') +

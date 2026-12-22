@@ -66,6 +66,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 .sl .bgi,.sl .ic{position:absolute;left:0;top:0;width:16px;height:16px;pointer-events:none}.sl.full .bgi{display:none}.doll{position:absolute;pointer-events:none}#cinv{position:absolute;inset:0;touch-action:none}
 .sl[data-m]::after{content:'';position:absolute;inset:-1px} /* касание ловит и рамку: между слотами нет щелей */
 .cbg.win::after{content:'';position:absolute;inset:-8px} /* чуть мимо края окна — ещё не «мимо»: пальцем предмет не выбросить случайно */
+.dur{position:absolute;left:2px;top:13px;width:13px;height:2px;background:#000}.dur s{position:absolute;left:0;top:0;height:1px}
 .cnt{position:absolute;left:0;top:0;pointer-events:none}.cnt i{position:absolute;width:5px;height:7px;background-size:128px 128px;image-rendering:pixelated}.cnt i.sh{filter:brightness(.247)}
 /* книга рецептов (ui/book.ts): окно 147×166, места — как в RecipeBookComponent */
 .rbB{position:absolute!important;width:20px!important;height:18px!important;pointer-events:auto!important;cursor:pointer}
