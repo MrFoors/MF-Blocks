@@ -345,7 +345,6 @@ const sgn = (v: number) => v > .3 ? 1 : v < -.3 ? -1 : 0;
 function rideSeat() { const v = riding === null ? null : cartView(riding), w = walker; if (!w) return; if (!v) { riding = null; return; } w.place(v.x, v.y + .1875 - .6, v.z); w.fallDist = 0; w.bob = w.oBob = 0; w.vx = w.vy = w.vz = 0; }
 cartGone.add(id => { if (riding === id) riding = null; });
 let hitDone = false; // удар по сущности — раз за нажатие (зажатая кнопка ломает только блоки)
-export const wBreak = () => mineStart(); // один щелчок ЛКМ (кнопка удара): вагонетку — ударить, блок — творческий сразу, в выживании — только то, что ломается с касания
 // ─── ЛОМАНИЕ (MultiPlayerGameMode) ──────────────────────────────────────
 // зажал — ломает то, что под перекрестием, пока держишь. Творческий: сразу и дальше раз в 6 тиков (пауза 5). Выживание: прогресс за тик
 // (core/player/mining.ts — скорость предмета, твёрдость, годен ли инструмент, на земле ли, глаза в воде) копится, пока смотришь на тот же блок;
@@ -466,7 +465,8 @@ wui.addEventListener('pointerdown', e => {
   if (tg.closest('#sneakB')) { // красться — переключателем; в полёте — держишь — вниз
     if (walker?.flying) { sneakHeld = true; $('sneakB').classList.add('on'); $('sneakB').dataset.id = String(e.pointerId); return; }
     sneakOn = !sneakOn; $('sneakB').classList.toggle('on', sneakOn); navigator.vibrate?.(10); return; }
-  if (tg.closest('#hitB')) { hitDone = false; wBreak(); navigator.vibrate?.(10); return; } // удар — один щелчок ЛКМ (вагонетка: в творческом — сразу, в выживании — по удару)
+  const mb = tg.closest<HTMLElement>('.mb'); if (mb) { // кнопка мыши: нажал — щелчок, держишь — зажата; ведёшь — поворот камеры
+    if (mb.dataset.id) return; mb.dataset.id = String(e.pointerId); mb.classList.add('on'); navigator.vibrate?.(10); looks.set(e.pointerId, [e.clientX, e.clientY]); wui.setPointerCapture(e.pointerId); if (mb.id === 'lmbB') breakOn(); else useOn(); return; }
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement) lockMouse(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
   const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара
@@ -491,6 +491,7 @@ wui.addEventListener('pointermove', e => {
 export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; stickHome(); stickFwd(); } // отпустил — джойстик обратно на место
   looks.delete(e.pointerId);
+  for (const mb of [$('lmbB'), $('rmbB')]) if (mb.dataset.id === String(e.pointerId)) { delete mb.dataset.id; mb.classList.remove('on'); if (mb.id === 'lmbB') breakOff(); else { if (e.type !== 'pointerup') bowT = 0; useOff(); } }
   const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.xbow) { if (tp.charging) xbowStop(); else if (e.type === 'pointerup' && !reachUses()) xbowFire(); } else if (tp.bow) { if (tp.charging) { if (e.type === 'pointerup') bowRelease(); else bowT = 0; } else if (e.type === 'pointerup') reachUses(); } /* короткий тап с луком — нажать блок под прицелом (рычаг, дверь) */ else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
   if (sneakHeld && $('sneakB').dataset.id === String(e.pointerId)) { sneakHeld = false; $('sneakB').classList.remove('on'); } // в полёте отпустил — не спускаешься
