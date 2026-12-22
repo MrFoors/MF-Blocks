@@ -192,7 +192,8 @@ function click2(slot: number) {
 /** долгое нажатие по предмету снизу (Shift+клик): полная стопка — в первый слот, куда влезает */
 function quick(n: string) {
   const it = fromName(n), size = open!.parts.reduce((a, p) => a + p.size, 0), f = open!.kind.furnace, dis = open!.kind.crafter ? disabledOf() : [];
-  if (f) { const s = !COOK[f]?.[mc.baseOf(n)] && (fuelOf(it) || it.id === 'minecraft:bucket') ? 1 : 0, c = get(s); // печь, как Shift+клик: что плавится — в сырьё, топливо — в топливо
+  if (f) { const s = COOK[f]?.[mc.baseOf(n)] ? 0 : fuelOf(it) ? 1 : -1; if (s < 0) return; // печь, как Shift+клик (AbstractFurnaceMenu.quickMoveStack):
+    const c = get(s); // что плавится — в сырьё, топливо — в топливо, остальное не кладётся (вручную в сырьё можно любое — у слота нет запрета)
     if (!c) return set(s, it); if (same(c, it) && c.count < max(c)) return set(s, { ...c, count: max(c) }); return; }
   for (let s = 0; s < size; s++) { const c = get(s); if (c && same(c, it) && c.count < max(c) && (!open!.kind.brew || s > 2)) return set(s, { ...c, count: max(c) }); }
   for (let s = 0; s < size; s++) if (!get(s) && !dis.includes(s) && mayPlace(s, it)) return set(s, it);

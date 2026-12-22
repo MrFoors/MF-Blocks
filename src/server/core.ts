@@ -199,9 +199,9 @@ export class Core {
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else this.edit(a.cells, a.raw); break;
       case 'bonemeal': { const m = this.grow.bonemeal(...P(a.k) as [number, number, number]); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
-      case 'apply': this.apply(a.changes); break;
-      case 'undo': { const c = this.hist.pop(); if (c) { this.run(c, true); this.fut.push(c); } break; }
-      case 'redo': { const c = this.fut.pop(); if (c) { this.run(c); this.hist.push(c); } break; }
+      case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
+      case 'undo': { const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; this.fut.push(c); } break; }
+      case 'redo': { const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
       case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;
       case 'drop': this.streamDrop(a.k); break;
@@ -216,11 +216,12 @@ export class Core {
 
   // ─── МИР ───────────────────────────────────────────────────────────────
   private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
+  private hand = false; // правка — рукой в окне (или отмена/повтор): печь начинает готовку заново
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
     else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.wake(); } // холодный биом — пойдут лёд и снег
     else if (k.startsWith('b:cart:')) { const c = this.cartOf(k.slice(2)); if (c) c.cont = v ? JSON.parse(v) : undefined; this.wake(); } // окно вагонетки с сундуком / воронкой (отмена — тоже); вагонетки уже нет — ничего
-    else { const c = k.slice(2); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.dataSet(c); }
+    else { const c = k.slice(2), was = this.bes.get(c); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.dataSet(c, this.hand ? { was: was as Container | undefined } : undefined); }
     this.dataOut.set(k, v);
   }
   /** отдать накопленное клиенту: клетки, данные, историю, занятость */
