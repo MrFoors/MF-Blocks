@@ -18,7 +18,7 @@ import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
 import { destroyProgress } from '../core/player/mining.ts';
 import { setCrack } from '../render/crack.ts';
-import { breakParticles, hitParticles } from '../render/particles.ts';
+import { breakParticles, hitParticles, preload, splash, sprintDust } from '../render/particles.ts';
 import { ui } from '../editor/tools.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -99,6 +99,13 @@ export function walkInput() {
   $('knob').classList.toggle('run', !!(stick.id >= 0 && sprint));
   return wIn;
 }
+/** шаг игрока и его частицы: вошёл в воду — брызги, бежит — крошки из-под ног (Entity.baseTick) */
+let stepped: Walker | null = null;
+function stepFx() {
+  const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5]; w.tick(walkInput());
+  const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble'); return; } // первый шаг — брызг нет (firstTick)
+  if (w.inWater && !was) splash(P[0], P[1], P[2], v); else if (w.sprinting && !w.inWater && !w.inLava && !w.sneaking) sprintDust(P[0], P[1], P[2], v);
+}
 export function walkFrame() {
   const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
   while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
@@ -106,7 +113,7 @@ export function walkFrame() {
     const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); }
     rideSeat(); sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); }
   if (riding !== null) { walkAcc = Math.min(walkAcc, TICK); rideSeat(); }
-  while (walkAcc >= TICK && riding === null) { walker.tick(walkInput()); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); } // 20 тиков в секунду, как в игре
+  while (walkAcc >= TICK && riding === null) { stepFx(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8]); } // 20 тиков в секунду, как в игре
   if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); sneakHeld = false; $('sneakB').classList.toggle('on', sneakOn && !walker.flying); } // взлетел / сел — кнопка «красться» показывает своё
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';

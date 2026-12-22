@@ -1,22 +1,32 @@
 // Частицы (5б), как в игре: Particle / SingleQuadParticle и их виды. Координаты — игры (блок 0…1), в сцене — со сдвигом −0.5.
 // Виды: крошки блока (TerrainParticle), огонь (FlameParticle: обычный, душ, медный, маленький у свечей), дым и большой дым (SmokeParticle,
 // BaseAshSmokeParticle), лава (LavaParticle: летит и дымит), пыль редстоуна (DustParticle). Картинки — textures/particle (список кадров —
-// assets/particles/*.json игры). Блоки сами выпускают частицы (animateTick): каждый тик 667 × 2 случайных клеток вокруг камеры (±16 и ±32)
+// assets/particles/*.json игры). Вода и взрывы (шаг 3): брызги (SplashParticle), пузыри (BubbleParticle, BubbleColumnUpParticle), воронка вниз
+// (WaterCurrentDownParticle), капли с потолка (DripParticle), взвесь под водой (SuspendedParticle), дым костра (CampfireSmokeParticle), взрыв
+// (HugeExplosionSeedParticle → HugeExplosionParticle, облачка ExplodeParticle), портал (PortalParticle). Блоки сами выпускают частицы (animateTick): каждый тик 667 × 2 случайных клеток вокруг камеры (±16 и ±32)
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
-import { info } from '../core/world/game.ts';
+import { info, sturdy } from '../core/world/game.ts';
 import { collisionOf } from '../core/world/collision.ts';
-import { world } from '../editor/edit.ts';
+import { fluidOf } from '../core/world/fluid.ts';
+import { world, coreHooks } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 
-type Kind = 'terrain' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust';
-type P = { k: Kind, s: THREE.Sprite, frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
+type Kind = 'terrain' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
+  | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal';
+/** s — свой спрайт (крошки); остальные рисуются пачкой: по картинке tex, цвету c, прозрачности op (дым костра) */
+type P = { k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
 const list: P[] = [], MAX = 3000; // ponytail: в игре до 16384 частиц
 const group = new THREE.Group(); scene.add(group);
 const r = Math.random;
 const GENERIC = [7, 6, 5, 4, 3, 2, 1, 0].map(i => 'particle/generic_' + i); // smoke.json, large_smoke.json, dust.json
-const SPRITES: Partial<Record<Kind, string[]>> = { flame: ['particle/flame'], small_flame: ['particle/flame'], soul_fire_flame: ['particle/soul_fire_flame'],
+const seq = (n: string, a: number) => Array.from({ length: a }, (_, i) => `particle/${n}_${i}`);
+const PICK = new Set<Kind>(['splash', 'campfire', 'signal', 'portal']); // одна случайная картинка из списка (SpriteSet.get), а не по возрасту
+const SPRITES: Partial<Record<Kind, string[]>> = { splash: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
+  drip_water: ['particle/drip_hang'], drip_lava: ['particle/drip_hang'], fall_water: ['particle/drip_fall'], fall_lava: ['particle/drip_fall'], land_lava: ['particle/drip_land'],
+  campfire: seq('big_smoke', 12), signal: seq('big_smoke', 12), explosion: seq('explosion', 16), poof: GENERIC, portal: seq('generic', 8),
+  flame: ['particle/flame'], small_flame: ['particle/flame'], soul_fire_flame: ['particle/soul_fire_flame'],
   copper_fire_flame: ['particle/copper_fire_flame'], smoke: GENERIC, large_smoke: GENERIC, lava: ['particle/lava'], dust: GENERIC };
 const texCache = new Map<string, THREE.Texture>();
 const tex = (path: string) => { const t = texCache.get(path); if (t) return Promise.resolve(t);
@@ -30,10 +40,35 @@ function baseVel(xa: number, ya: number, za: number) {
   let xd = xa + (r() * 2 - 1) * .4, yd = ya + (r() * 2 - 1) * .4, zd = za + (r() * 2 - 1) * .4; const sp = (r() + r() + 1) * .15, dd = Math.hypot(xd, yd, zd) || 1;
   return [xd / dd * sp * .4, yd / dd * sp * .4 + .1, zd / dd * sp * .4];
 }
-function add(p: Omit<P, 's' | 'xo' | 'yo' | 'zo' | 'age' | 'stopped' | 'onGround'>, mat: THREE.SpriteMaterial) {
+function add(p: Omit<P, 's' | 'xo' | 'yo' | 'zo' | 'age' | 'stopped' | 'onGround'>, mat?: THREE.SpriteMaterial) {
   if (list.length >= MAX) return;
-  const s = new THREE.Sprite(mat); const q: P = { ...p, s, xo: p.x, yo: p.y, zo: p.z, age: 0, stopped: false, onGround: false };
-  s.position.set(p.x - .5, p.y - .5, p.z - .5); s.scale.setScalar(0); group.add(s); list.push(q);
+  const s = mat ? new THREE.Sprite(mat) : null; list.push({ ...p, s, xo: p.x, yo: p.y, zo: p.z, age: 0, stopped: false, onGround: false });
+  if (s) { s.position.set(p.x - .5, p.y - .5, p.z - .5); s.scale.setScalar(0); group.add(s); }
+}
+// ─── ПАЧКАМИ: одна картинка — один вызов отрисовки (взрыв — сотни частиц, спрайтами телефон бы не потянул) ───
+const CAP = 1024, quad = new THREE.PlaneGeometry(1, 1), packs = new Map<THREE.Texture, THREE.InstancedMesh>(); // ponytail: больше 1024 с одной картинкой — лишние не видны
+function pack(t: THREE.Texture, fade: boolean) { // картинки прозрачных (big_smoke) — только у них: ключ — картинка
+  let m = packs.get(t); if (m) return m;
+  const mat = new THREE.MeshBasicMaterial({ map: t, alphaTest: .1 }); let geo = quad;
+  if (fade) { // прозрачность — у каждой своя (атрибут op)
+    geo = quad.clone(); geo.setAttribute('op', new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1)); mat.transparent = true; mat.depthWrite = false; mat.alphaTest = .005;
+    mat.onBeforeCompile = h => { h.vertexShader = 'attribute float op; varying float vOp;\n' + h.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOp = op;');
+      h.fragmentShader = 'varying float vOp;\n' + h.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a *= vOp;\n#include <alphatest_fragment>'); };
+  }
+  m = new THREE.InstancedMesh(geo, mat, CAP); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; group.add(m); packs.set(t, m); return m;
+}
+const BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3(), BM = new THREE.Matrix4();
+function drawPacks(a: number) {
+  for (const m of packs.values()) m.count = 0;
+  BM.makeRotationFromQuaternion(cam.quaternion).extractBasis(BX, BY, BZ); // лицом к камере
+  for (const p of list) { if (!p.tex) continue; const m = pack(p.tex, p.op !== undefined), i = m.count; if (i >= CAP) continue; m.count++; if (p.op !== undefined) (m.geometry.attributes.op.array as Float32Array)[i] = p.op;
+    const e = m.instanceMatrix.array, c = m.instanceColor!.array, j = i * 16, q = size(p, a) * 2;
+    e[j] = BX.x * q; e[j + 1] = BX.y * q; e[j + 2] = BX.z * q; e[j + 4] = BY.x * q; e[j + 5] = BY.y * q; e[j + 6] = BY.z * q; e[j + 8] = BZ.x * q; e[j + 9] = BZ.y * q; e[j + 10] = BZ.z * q;
+    e[j + 12] = p.xo + (p.x - p.xo) * a - .5; e[j + 13] = p.yo + (p.y - p.yo) * a - .5; e[j + 14] = p.zo + (p.z - p.zo) * a - .5; e[j + 15] = 1;
+    c[i * 3] = p.c[0]; c[i * 3 + 1] = p.c[1]; c[i * 3 + 2] = p.c[2]; }
+  for (const m of packs.values()) { m.visible = m.count > 0; if (!m.count) continue; // на видеокарту — только занятая часть
+    for (const [b, n] of [[m.instanceMatrix, 16], [m.instanceColor!, 3], ...(m.geometry.attributes.op ? [[m.geometry.attributes.op, 1]] : [])] as [THREE.InstancedBufferAttribute, number][]) { b.clearUpdateRanges(); b.addUpdateRange(0, m.count * n); b.needsUpdate = true; } }
 }
 /** частица вида k в точке (координаты игры) со скоростью xa, ya, za (как level.addParticle) */
 export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: number, xa = 0, ya = 0, za = 0, color?: number[]) {
@@ -48,9 +83,55 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   } else if (k === 'lava') { // LavaParticle: подпрыгивает и падает, дымит
     [xd, yd, zd] = baseVel(0, 0, 0); xd *= .8; zd *= .8; yd = r() * .4 + .05; q *= r() * 2 + .2; life = Math.floor(16 / (r() * .8 + .2)); grav = .75; fric = .999;
   } else if (k === 'dust') { // DustParticle: цвет × (0.8…1) × (0.6…1), почти стоит
-    xd *= .1; yd *= .1; zd *= .1; const b = r() * .4 + .6; c = (color || [1, 0, 0]).map(v => (r() * .2 + .8) * v * b); q *= .75; life = Math.max(1, Math.floor(8 / (r() * .8 + .2))); fric = .96; speedUp = true;
+    xd *= .1; yd *= .1; zd *= .1; const b = r() * .4 + .6, sc = color?.[3] ?? 1; c = (color || [1, 0, 0]).slice(0, 3).map(v => (r() * .2 + .8) * v * b); q *= .75 * sc; life = Math.max(1, Math.floor(8 / (r() * .8 + .2) * sc)); fric = .96; speedUp = true;
+  } else if (k === 'splash') { // SplashParticle (WaterDropParticle): подскочила и упала; тяжесть у воды — сразу за тик (0.04)
+    [xd, yd, zd] = baseVel(0, 0, 0); xd *= .3; zd *= .3; yd = r() * .2 + .1; life = Math.floor(8 / (r() * .8 + .2)); grav = 1; if (ya === 0 && (xa || za)) { xd = xa; yd = .1; zd = za; }
+  } else if (k === 'bubble' || k === 'bubble_up') { // всплывает, вне воды пропадает
+    q *= r() * .6 + .2; [xd, yd, zd] = [xa, ya, za].map(v => v * .2 + (r() * 2 - 1) * .02); life = Math.floor((k === 'bubble' ? 8 : 40) / (r() * .8 + .2)); grav = k === 'bubble' ? -.05 : -.125; fric = .85;
+  } else if (k === 'current_down') { xd = zd = 0; yd = -.05; q *= r() * .6 + .2; life = Math.floor(r() * 60) + 30; phys = false; fric = 1; // воронка магмы: вниз кругами
+  } else if (k === 'underwater') { xd = yd = zd = 0; y -= .125; q *= r() * .6 + .2; life = Math.floor(16 / (r() * .8 + .2)); phys = false; fric = 1; c = [.4, .4, .7];
+  } else if (/^(drip|fall|land)_/.test(k)) { // DripParticle: 40 тиков висит (сползает), падает, внизу — брызги или лужица лавы
+    xd = xa; yd = ya; zd = za; grav = k.startsWith('drip') ? .03 : 1.5; life = k.startsWith('drip') ? 40 : Math.floor((k === 'land_lava' ? 16 : 64) / (r() * .8 + .2)); c = k.endsWith('water') ? [.2, .3, 1] : [1, .2857143, .083333336];
+  } else if (k === 'campfire' || k === 'signal') { // CampfireSmokeParticle: столб дыма, последние 60 тиков тает
+    q *= 3; life = Math.floor(r() * 50) + (k === 'signal' ? 280 : 80); grav = 7.5e-5; fric = 1; xd = xa; yd = ya + r() / 500; zd = za;
+  } else if (k === 'explosion') { xd = yd = zd = 0; life = 6 + Math.floor(r() * 4); const g = r() * .6 + .4; c = [g, g, g]; q = 2 * (1 - xa * .5); phys = false; // xa — размер
+  } else if (k === 'poof') { grav = -.1; fric = .9; [xd, yd, zd] = [xa, ya, za].map(v => v + (r() * 2 - 1) * .05); const g = r() * .3 + .7; c = [g, g, g]; q = .1 * (r() * r() * 6 + 1); life = Math.floor(16 / (r() * .8 + .2)) + 2;
+  } else if (k === 'portal') { xd = xa; yd = ya; zd = za; q = .1 * (r() * .2 + .5); const b = r() * .6 + .4; c = [b * .9, b * .3, b]; life = Math.floor(r() * 10) + 40; phys = false; }
+  const fr = PICK.has(k) ? [f[Math.floor(r() * f.length)]] : f;
+  add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : undefined, o: k === 'portal' ? [x, y, z] : undefined, frames: fr, x, y, z, xd, yd, zd, life, q, grav, fric, phys, speedUp });
+}
+// ─── ВЗРЫВ, ШИПЕНИЕ, ДЫМОК (события ядра) ────────────────────────────────
+const booms: number[][] = []; // большой взрыв — 8 тиков по 6 клубов (HugeExplosionSeedParticle): x, y, z, тик
+/** ClientExplosionTracker: облачка и дым от центра наружу, по одному на задетую клетку (не больше 512), только в воздухе */
+function boom(x: number, y: number, z: number, rad: number, blocks: number) {
+  if (rad < 2) particle('explosion', x, y, z, 1); else booms.push([x, y, z, 0]);
+  for (let i = Math.min(512, blocks); i > 0; i--) {
+    let d = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1]; const l = Math.hypot(...d) || 1; d = d.map(v => v / l); const R = Math.cbrt(r()) * rad, p = [x + d[0] * R, y + d[1] * R, z + d[2] * R];
+    if (at(Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2]))) continue;
+    const v = .5 / (R / rad + .1) * r() * r() + .3, poof = r() < .5, s = poof ? .5 : 1;
+    particle(poof ? 'poof' : 'smoke', x + d[0] * R * s, y + d[1] * R * s, z + d[2] * R * s, d[0] * v, d[1] * v, d[2] * v);
   }
-  add({ k, frames: f, x, y, z, xd, yd, zd, life, q, grav, fric, phys, speedUp }, new THREE.SpriteMaterial({ map: f[0], color: new THREE.Color(c[0], c[1], c[2]), alphaTest: .1 }));
+}
+const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+/** картинки заранее: пока горит фитиль — взрыва, вошёл в «Прогулку» — брызг (иначе первый раз частиц не будет) */
+export const preload = (...k: Kind[]) => { for (const q of k) framesOf(q); };
+coreHooks.fx = l => { for (const [t, x, y, z, a, b, c] of l) {
+  if (t === 'boom') boom(x, y, z, a, b);
+  else if (t === 'fuse') { preload('explosion', 'poof'); particle('smoke', x, y + .5, z); } // PrimedTnt.tick: фитиль дымит
+  else if (t === 'fizz') for (let i = 0; i < 8; i++) particle('large_smoke', x + r(), y + 1.2, z + r()); // 1501
+  else if (t === 'burnout') for (let i = 0; i < 5; i++) particle('smoke', x + r() * .6 + .2, y + r() * .6 + .2, z + r() * .6 + .2); // 1502
+  else for (let i = 0; i < 10; i++) { const p = r() * .2 + .01; // 2000 (shootParticles): дымок из раздатчика
+    particle('smoke', x + .5 + a * .61 + (r() - .5) * c * .5, y + .5 + b * .61 + (r() - .5) * b * .5, z + .5 + c * .61 + (r() - .5) * a * .5, a * p + gauss() * .01, b * p + gauss() * .01, c * p + gauss() * .01); }
+} };
+// ─── ИГРОК «ПРОГУЛКИ» ────────────────────────────────────────────────────
+/** Entity.doWaterSplashEffect: вошёл в воду — пузыри и брызги (x, y, z — ноги, v — скорость, w — ширина) */
+export function splash(x: number, y: number, z: number, v: number[], w = .6) {
+  const top = Math.floor(y) + 1, at = () => (r() * 2 - 1) * w;
+  for (let i = 0; i < 1 + w * 20; i++) { particle('bubble', x + at(), top, z + at(), v[0], v[1] - r() * .2, v[2]); particle('splash', x + at(), top, z + at(), v[0], v[1], v[2]); }
+}
+/** Entity.spawnSprintParticle: бежит — крошки блока под ногами */
+export function sprintDust(x: number, y: number, z: number, v: number[], w = .6) {
+  const s = at(Math.floor(x), Math.floor(y - .2), Math.floor(z)); if (s && !/^minecraft:(water|lava|barrier|light)\b/.test(s)) crumb(s, x + (r() - .5) * w, y + .1, z + (r() - .5) * w, v[0] * -4, 1.5, v[2] * -4);
 }
 // ─── КРОШКИ БЛОКА (TerrainParticle) ──────────────────────────────────────
 // сломал — блок рассыпается сеткой 4×4×4 по форме (ClientLevel.addDestroyBlockEffect), бьёшь — крошка с грани (addBreakingParticles:
@@ -59,7 +140,7 @@ async function crumb(state: string, x: number, y: number, z: number, xa: number,
   const t = mc.READY.get(state) || await mc.template(state).catch(() => null); if (!t?.particle || list.length >= MAX) return;
   const tx = (await tex(t.particle)).clone(); const uo = r() * 3, vo = r() * 3; tx.repeat.set(.25, .25); tx.offset.set(uo / 4, 1 - (vo + 1) / 4); tx.needsUpdate = true;
   let [xd, yd, zd] = baseVel(xa, ya, za); xd *= power; yd = (yd - .1) * power + .1; zd *= power; // setPower
-  add({ k: 'terrain', frames: null, x, y, z, xd, yd, zd, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5) * 2 / 2 * scale, grav: 1, fric: .98, phys: true, speedUp: false },
+  add({ k: 'terrain', tex: null, c: [], frames: null, x, y, z, xd, yd, zd, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5) * 2 / 2 * scale, grav: 1, fric: .98, phys: true, speedUp: false },
     new THREE.SpriteMaterial({ map: tx, color: new THREE.Color(t.ptint ?? 0xffffff).multiplyScalar(.6), alphaTest: .1 }));
 }
 const shapeOf = (state: string) => info(state)?.outline?.length ? info(state)!.outline : [[-.5, -.5, -.5, .5, .5, .5]];
@@ -87,8 +168,49 @@ const FLAME: Record<string, Exclude<Kind, 'terrain'>> = { torch: 'flame', wall_t
 const prop = (s: string, k: string) => new RegExp('[\\[,]' + k + '=([^,\\]]+)').exec(s)?.[1];
 const at = (x: number, y: number, z: number) => world.get(`${x},${y},${z}`) || '';
 const solidTop = (s: string) => !!s && !!collisionOf(s)?.some(b => b[4] >= .5 && b[0] <= -.5 && b[3] >= .5 && b[2] <= -.5 && b[5] >= .5); // ponytail: «держит сверху» — целая верхняя грань
+const topOf = (s: string) => { let t = -Infinity; for (const b of (s && collisionOf(s)) || []) t = Math.max(t, b[4] + .5); return t; };
+/** FluidState.animateTick и ClientLevel.trySpawnDripParticles: взвесь в воде, лава плюётся, под потолком — капли */
+function fluidFx(x: number, y: number, z: number, s: string) {
+  const f = fluidOf(s); if (!f) return;
+  if (f.t === 'lava') { if (!at(x, y + 1, z) && r() < .01) particle('lava', x + r(), y + 1, z + r()); }
+  else if (eyeInWater && (f.src || f.fall) && r() < .1) particle('underwater', x + r(), y + r(), z + r()); // ponytail: взвесь — только когда камера в воде (снаружи её почти не видно)
+  if (r() >= .1) return;
+  const lo = at(x, y - 1, z); if (fluidOf(lo)) return; const k = f.t === 'water' ? 'drip_water' : 'drip_lava', h = topOf(lo);
+  if (h < 1) { const i = f.box ? info(s) : null; if (i && sturdy(i, 'down')) particle(k, x + r(), y - .05, z + r()); return; }
+  if (/^minecraft:([a-z_]+_)?(stained_glass|glass|barrier)\b/.test(lo)) return; // #impermeable
+  const b = collisionOf(lo)!, m = [0, 1, 2].map(a => Math.min(...b.map(q => q[a])) + .5), M = [0, 2].map(a => Math.max(...b.map(q => q[a + 3])) + .5), px = x + m[0] + r() * (M[0] - m[0]), pz = z + m[2] + r() * (M[1] - m[2]);
+  if (m[1] > 0) particle(k, px, y - 1 + m[1] - .05, pz); else { const l2 = at(x, y - 2, z); if (y >= 2 && topOf(l2) < 1 && !fluidOf(l2)) particle(k, px, y - 1.05, pz); }
+}
+const fires = new Set<string>(); // горящие костры рядом: дым — каждый тик у каждого (CampfireBlockEntity.particleTick). ponytail: находим случайными клетками animateTick, секунда-две после постановки
+function campfires(cx: number, cz: number) {
+  for (const k of fires) { const s = world.get(k) || '', [x, y, z] = k.split(',').map(Number);
+    if (!/campfire\[/.test(s) || prop(s, 'lit') !== 'true' || Math.abs(x - cx) > 64 || Math.abs(z - cz) > 64) { fires.delete(k); continue; }
+    const sg = () => r() < .5 ? 1 : -1; if (r() < .11) for (let i = 2 + Math.floor(r() * 2); i > 0; i--) particle(prop(s, 'signal_fire') === 'true' ? 'signal' : 'campfire', x + .5 + r() / 3 * sg(), y + r() + r(), z + .5 + r() / 3 * sg(), 0, .07, 0); }
+}
+/** RedstoneWireBlock.COLORS: цвет провода по силе */
+const wireColor = (p: number) => { const f = p / 15; return [f * .6 + (f > 0 ? .4 : .3), Math.max(0, f * f * .7 - .5), Math.max(0, f * f * .6 - .7)]; };
+const same = (x: number, y: number, z: number, n: string) => at(x, y, z).startsWith('minecraft:' + n);
 function animate(x: number, y: number, z: number) {
   const s = at(x, y, z); if (!s) return; const n = s.replace(/^minecraft:/, '').split('[')[0];
+  fluidFx(x, y, z, s);
+  if (n === 'bubble_column') { // BubbleColumnBlock: вверх — пузыри (песок душ), вниз — воронка (магма)
+    if (prop(s, 'drag') === 'true') particle('current_down', x + .5, y + .8, z); else { particle('bubble_up', x + .5, y, z + .5, 0, .04, 0); particle('bubble_up', x + r(), y + r(), z + r(), 0, .04, 0); } return;
+  }
+  if (n === 'nether_portal') { // NetherPortalBlock: 4 искры втягиваются в портал с обеих сторон
+    const ax = !same(x - 1, y, z, n) && !same(x + 1, y, z, n);
+    for (let i = 0; i < 4; i++) { const fl = r() < .5 ? -1 : 1, p = [x + r(), y + r(), z + r()], v = [0, 0, 0].map(() => (r() - .5) * .5), a = ax ? 0 : 2; p[a] = (ax ? x : z) + .5 + .25 * fl; v[a] = r() * 2 * fl; particle('portal', p[0], p[1], p[2], v[0], v[1], v[2]); } return;
+  }
+  if (n === 'end_portal') { particle('smoke', x + r(), y + .8, z + r()); return; }
+  if (n === 'redstone_wire') { const pw = +(prop(s, 'power') || 0); if (!pw) return; const c = wireColor(pw); // RedstoneWireBlock: искры вдоль полосок, вверх по стене — тоже
+    const line = (sd: number[], al: number[], a: number, b: number) => { if (r() >= .2 * (b - a)) return; const t = a + (b - a) * r(); particle('dust', x + .5 + .4375 * sd[0] + t * al[0], y + .5 + .4375 * sd[1] + t * al[1], z + .5 + .4375 * sd[2] + t * al[2], 0, 0, 0, c); };
+    for (const d in FACE) { const h = [FACE[d][0], 0, FACE[d][1]], v = prop(s, d); if (v === 'up') line(h, [0, 1, 0], -.5, .5); line([0, -1, 0], h, 0, v === 'none' ? .3 : .5); } return;
+  }
+  if (n === 'repeater' && prop(s, 'powered') === 'true') { const f = FACE[prop(s, 'facing') || 'north'], o = (r() < .5 ? +(prop(s, 'delay') || 1) * 2 - 1 : -5) / 16; // RepeaterBlock: у одного из факелов
+    particle('dust', x + .5 + (r() - .5) * .2 + o * f[0], y + .4 + (r() - .5) * .2, z + .5 + (r() - .5) * .2 + o * f[1]); return; }
+  if (n === 'lever' && prop(s, 'powered') === 'true' && r() < .25) { // LeverBlock.makeParticle
+    const f = FACE[prop(s, 'facing') || 'north'], fc = prop(s, 'face'), u = fc === 'floor' ? [0, -1, 0] : fc === 'ceiling' ? [0, 1, 0] : [-f[0], 0, -f[1]];
+    particle('dust', x + .5 - .1 * f[0] + .2 * u[0], y + .5 + .2 * u[1], z + .5 - .1 * f[1] + .2 * u[2], 0, 0, 0, [1, 0, 0, .5]); return; }
+  if (/campfire$/.test(n) && prop(s, 'lit') === 'true') fires.add(`${x},${y},${z}`);
   if (FLAME[n]) { // TorchBlock, WallTorchBlock: дым и огонёк каждый тик (настенный — на 0.27 от стены, на 0.22 выше)
     const f = FACE[prop(s, 'facing') || ''], ox = f ? -f[0] * .27 : 0, oz = f ? -f[1] * .27 : 0, oy = f ? .22 : 0;
     particle('smoke', x + .5 + ox, y + .7 + oy, z + .5 + oz); particle(FLAME[n], x + .5 + ox, y + .7 + oy, z + .5 + oz); return;
@@ -108,7 +230,6 @@ function animate(x: number, y: number, z: number) {
     for (const [d, p] of sides) if (at(x + d[0], y + d[1], z + d[2])) for (let i = 0; i < 2; i++) { const q = p(); particle('large_smoke', q[0], q[1], q[2]); } // ponytail: «горит» — любой сосед
     return;
   }
-  if (n === 'lava' && !at(x, y + 1, z) && r() < .01) { particle('lava', x + r(), y + 1, z + r()); return; } // LavaFluid: над пустотой, 1 из 100
   if (n === 'campfire' && prop(s, 'lit') === 'true' && r() < .2) { particle('lava', x + .5, y + .5, z + .5, r() / 2, 5e-5, r() / 2); return; } // CampfireBlock: искры (душ — без)
   if (/^(furnace|smoker|blast_furnace)$/.test(n) && prop(s, 'lit') === 'true') { // FurnaceBlock: из дверцы дым и огонёк
     const f = FACE[prop(s, 'facing') || 'north'], ss = r() * .6 - .3, dx = f[0] ? f[0] * .52 : ss, dz = f[1] ? f[1] * .52 : ss, dy = r() * 6 / 16;
@@ -126,11 +247,18 @@ function floorBelow(x: number, y0: number, y1: number, z: number) {
   }
   return -Infinity;
 }
+/** высота воды в точке: 0 — воды нет; глубина под поверхностью не нужна точнее */
+const wetAt = (x: number, y: number, z: number, t = 'water') => { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = fluidOf(at(X, Y, Z)); if (f?.t !== t) return 0; return fluidOf(at(X, Y + 1, Z))?.t === t ? 1 : f.a / 9; };
+let eyeInWater = false;
 function tick() {
-  const born = list.length;
-  for (let i = born - 1; i >= 0; i--) {
-    const p = list[i]; p.xo = p.x; p.yo = p.y; p.zo = p.z;
-    if (p.age++ >= p.life) { group.remove(p.s); if (p.k === 'terrain') p.s.material.map?.dispose(); p.s.material.dispose(); list.splice(i, 1); continue; }
+  const kill = (i: number) => { const p = list[i]; if (p.s) { group.remove(p.s); p.s.material.map?.dispose(); p.s.material.dispose(); } const z = list.pop()!; if (z !== p) list[i] = z; };
+  for (let i = list.length - 1; i >= 0; i--) {
+    const p = list[i], drip = p.k.startsWith('drip_'); p.xo = p.x; p.yo = p.y; p.zo = p.z;
+    if (p.age++ >= p.life) { kill(i); if (drip) particle(p.k === 'drip_water' ? 'fall_water' : 'fall_lava', p.x, p.y, p.z, p.xd, p.yd, p.zd); continue; }
+    if (p.k === 'portal') { const t = p.age / p.life, w = 1 - (-t + t * t * 2); p.x = p.o![0] + p.xd * w; p.y = p.o![1] + p.yd * w + (1 - t); p.z = p.o![2] + p.zd * w; continue; }
+    if (p.k === 'current_down') { const a = (p.age - 1) * .08; p.xd = (p.xd + .6 * Math.cos(a)) * .07; p.zd = (p.zd + .6 * Math.sin(a)) * .07; }
+    else if (p.k === 'campfire' || p.k === 'signal') { p.xd += r() / 5000 * (r() < .5 ? 1 : -1); p.zd += r() / 5000 * (r() < .5 ? 1 : -1); if (p.age >= p.life - 60 && p.op! > .01) { p.op! -= .015; if (p.op! <= 0) { kill(i); continue; } } }
+    else if (p.k === 'drip_lava') p.c = [1, 16 / (p.age + 16), 4 / (p.age + 8)]; // CoolingDripHangParticle: остывает
     p.yd -= .04 * p.grav;
     if (!p.stopped) { // ponytail: столкновение только сверху вниз (с полом и блоками под частицей), по бокам — сквозь
       let ya = p.yd; if (p.phys && ya < 0) { const fl = floorBelow(p.x, p.y, p.y + ya, p.z); if (fl > p.y + ya) ya = fl - p.y; }
@@ -139,19 +267,28 @@ function tick() {
     }
     if (p.speedUp && p.y === p.yo) { p.xd *= 1.1; p.zd *= 1.1; }
     p.xd *= p.fric; p.yd *= p.fric; p.zd *= p.fric; if (p.onGround) { p.xd *= .7; p.zd *= .7; }
-    if (p.frames && p.frames.length > 1) { const m = p.frames[Math.floor(p.age * (p.frames.length - 1) / p.life)]; if (m && p.s.material.map !== m) { p.s.material.map = m; } } // setSpriteFromAge
+    if (p.frames && p.frames.length > 1) { const m = p.frames[Math.floor(p.age * (p.frames.length - 1) / p.life)]; if (m) p.tex = m; } // setSpriteFromAge
+    if (drip) { p.xd *= .02; p.yd *= .02; p.zd *= .02; }
+    if (p.k === 'splash' || drip || p.k.startsWith('fall_')) { // упала на пол или в свою жидкость
+      const t = p.k.endsWith('lava') ? 'lava' : 'water', h = wetAt(p.x, p.y, p.z, t), sunk = h > 0 && p.y < Math.floor(p.y) + h, land = p.onGround && (p.k !== 'splash' || r() < .5);
+      if (land && !drip || sunk) { kill(i); if (land && p.k === 'fall_water') particle('splash', p.x, p.y, p.z); else if (land && p.k === 'fall_lava') particle('land_lava', p.x, p.y, p.z); continue; }
+    } else if ((p.k.startsWith('bubble') || p.k === 'current_down') && !wetAt(p.x, p.y, p.z)) { kill(i); continue; } // вне воды — лопнул
     if (p.k === 'lava' && r() > p.age / p.life) particle('smoke', p.x, p.y, p.z, p.xd, p.yd, p.zd); // лава дымит, к концу реже
   }
+  for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i], q = () => (r() - r()) * 4; for (let j = 0; j < 6; j++) particle('explosion', b[0] + q(), b[1] + q(), b[2] + q(), b[3] / 8); if (++b[3] === 8) booms.splice(i, 1); }
+  { const c = cam.position; eyeInWater = wetAt(c.x + .5, c.y + .5, c.z + .5) > 0; }
   // ClientLevel.animateTick: 667 раз по клетке в ±16 и в ±32 от камеры (у игры — от игрока)
   const cx = Math.round(cam.position.x), cy = Math.round(cam.position.y), cz = Math.round(cam.position.z), ri = (n: number) => Math.floor(r() * n);
   for (let i = 0; i < 667; i++) for (const R of [16, 32]) animate(cx + ri(R) - ri(R), cy + ri(R) - ri(R), cz + ri(R) - ri(R));
+  campfires(cx, cz);
 }
 // размер на экране (getQuadSize): огонь к концу меньше, дым и пыль сначала растут, лава тает
 const size = (p: P, a: number) => { const s = (p.age + a) / p.life;
-  return p.k.endsWith('flame') ? p.q * (1 - s * s * .5) : p.k === 'lava' ? p.q * (1 - s * s) : p.k === 'terrain' ? p.q : p.q * Math.min(1, Math.max(0, s * 32)); };
+  return p.k.endsWith('flame') ? p.q * (1 - s * s * .5) : p.k === 'lava' ? p.q * (1 - s * s) : p.k === 'portal' ? p.q * (1 - (1 - s) * (1 - s)) : /smoke$|^dust$/.test(p.k) ? p.q * Math.min(1, Math.max(0, s * 32)) : p.q; };
 let acc = 0, last = performance.now();
 frameHooks.push(now => {
   acc += Math.min(250, now - last); last = now; while (acc >= 50) { acc -= 50; tick(); }
-  const a = acc / 50; for (const p of list) { p.s.position.set(p.xo + (p.x - p.xo) * a - .5, p.yo + (p.y - p.yo) * a - .5, p.zo + (p.z - p.zo) * a - .5); p.s.scale.setScalar(size(p, a) * 2); }
-  return list.length > 0;
+  const a = acc / 50; for (const p of list) if (p.s) { p.s.position.set(p.xo + (p.x - p.xo) * a - .5, p.yo + (p.y - p.yo) * a - .5, p.zo + (p.z - p.zo) * a - .5); p.s.scale.setScalar(size(p, a) * 2); }
+  drawPacks(a);
+  return list.length > 0 || booms.length > 0;
 });

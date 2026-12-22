@@ -74,6 +74,7 @@ export type Action =
       variants?: Variant[], shapes?: [state: string, boxes: number[][], full: boolean][], biomes?: [string, BiomeInfo][] }; // biomes — данные биомов игры (температура, цвета)
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
+export type Fx = ['boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse', ...number[]];
 export type Event =
   /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */
   | { t: 'error', msg: string }
@@ -92,6 +93,8 @@ export type Event =
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */
   | { t: 'tnts', set: [number, number, number, number, number][], gone: number[] }
+  /** события, которые видны частицами (координаты игры): взрыв (центр, сила, сколько клеток задето), лава зашипела, факел перегорел, раздатчик выстрелил (куда) */
+  | { t: 'fx', list: Fx[] }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
   | { t: 'carts', set: [number, number, number, number, number, string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */

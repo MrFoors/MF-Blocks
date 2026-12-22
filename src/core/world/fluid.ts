@@ -314,8 +314,8 @@ export class Fluids {
     const soul = nm(this.g(x, y - 1, z) || '') === 'soul_soil';
     for (const [dx, dy, dz] of [[0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]) {
       const n = this.get(x + dx, y + dy, z + dz);
-      if (fluidOf(n)?.t === 'water') { this.set(x, y, z, f.src ? 'minecraft:obsidian' : 'minecraft:cobblestone'); return true; }
-      if (soul && n && nm(n) === 'blue_ice') { this.set(x, y, z, 'minecraft:basalt[axis=y]'); return true; }
+      if (fluidOf(n)?.t === 'water') { this.set(x, y, z, f.src ? 'minecraft:obsidian' : 'minecraft:cobblestone'); this.onFizz?.(x, y, z); return true; }
+      if (soul && n && nm(n) === 'blue_ice') { this.set(x, y, z, 'minecraft:basalt[axis=y]'); this.onFizz?.(x, y, z); return true; }
     }
     return false;
   }
@@ -433,12 +433,14 @@ export class Fluids {
   }
   private spreadTo(x: number, y: number, z: number, down: boolean, nf: Fl | null) {
     const s = this.get(x, y, z);
-    if (down && nf?.t === 'lava' && fluidOf(s)?.t === 'water') { if (isLiquid(s)) this.set(x, y, z, 'minecraft:stone'); return; } // лава в воду — камень
+    if (down && nf?.t === 'lava' && fluidOf(s)?.t === 'water') { if (isLiquid(s)) this.set(x, y, z, 'minecraft:stone'); this.onFizz?.(x, y, z); return; } // лава в воду — камень
     if (s && box(s)) { if (nf && nf.t === 'water' && nf.src && /waterlogged=false/.test(s)) this.set(x, y, z, s.replace('waterlogged=false', 'waterlogged=true')); return; }
-    if (s && nf?.t === 'water') this.onWash?.(x, y, z, s); // WaterFluid.beforeDestroyingBlock: смытое роняет добычу (лава — только шипит)
+    if (s && nf?.t === 'water') this.onWash?.(x, y, z, s); else if (s && nf?.t === 'lava' && !isLiquid(s)) this.onFizz?.(x, y, z); // WaterFluid.beforeDestroyingBlock: смытое роняет добычу (лава — только шипит)
     this.set(x, y, z, nf ? stateOf(nf) : null);
   }
   /** вода смыла блок (Core: добыча) */
+  /** лава зашипела (levelEvent 1501) */
+  onFizz?: (x: number, y: number, z: number) => void;
   onWash?: (x: number, y: number, z: number, s: string) => void;
 }
 

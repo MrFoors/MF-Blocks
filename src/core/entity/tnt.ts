@@ -41,6 +41,8 @@ export class TntEntities {
   /** сверка со сценой: появления TNT из записи (номер, место, скорость, фитиль) и взрывы (лучи, порядок) */
   replay: [number, string, number, number, number, number, number, number, string][] | null = null;
   booms: Boom[] | null = null;
+  /** взрыв случился (частицы у клиента): центр, сила, сколько клеток задето */
+  onBoom?: (x: number, y: number, z: number, r: number, blocks: number) => void;
   changed = new Set<Tnt>(); gone: number[] = [];
   constructor(env: TntEnv) { this.env = env; }
 
@@ -88,7 +90,7 @@ export class TntEntities {
   explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false) {
     const rec = this.booms ? this.booms.shift() ?? null : null;
     if (rec && source?.kind === 'minecart') r = rec.r; // ponytail: сила вагонетки случайна (её random) — в сверке из записи
-    const blow = this.rays(cx, cy, cz, r, rec, keepRails);
+    const blow = this.rays(cx, cy, cz, r, rec, keepRails); this.onBoom?.(cx, cy, cz, r, blow.size);
     this.hurtEntities(cx, cy, cz, r, source);
     // interactWithBlocks: в случайном порядке (Util.shuffle) — в сверке порядок из записи
     let order = [...blow.values()];
