@@ -1,4 +1,5 @@
 import '../../editor/stream.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import { closeOwn, ownEl } from './ownwin.ts';
 import { st } from '../state.ts';
 import { $, t } from '../text.ts';
 import { closeInv, inv } from './inventory.ts';
@@ -15,6 +16,7 @@ import { exitWalk, walker } from '../walk.ts';
 // (защита от сайтов, не дающих уйти) — раньше сторож ставился сразу после «Назад», и быстрое двойное «Назад» в настройках закрывало приложение
 const shown = (id: string) => !$(id).hidden;
 function closeTop(): boolean {
+  if (!ownEl.hidden) { closeOwn(); return true; }
   if (!inv.hidden) { closeInv(); return true; }
   if (shown('set')) { // раздел — к списку разделов; список (или ресурспаки верхнего уровня) — закрыть
     const box = $('setBox'), b = box.querySelector<HTMLElement>(box.querySelector('.cats') ? '[data-x]' : '[data-back]'); b?.click(); return true; }

@@ -6,12 +6,13 @@ import { decodePNG } from '../../core/assets/png.ts';
 import { LAND, gfx } from '../../render/scene.ts';
 import { setIcon } from '../../render/icons.ts';
 import { lastBuild, setTool, ui } from '../../editor/tools.ts';
+import { own, pinv } from '../inv.ts';
 import { inv, layoutInv } from './inventory.ts';
 
 // ─── ХОТБАР НА ЭКРАНЕ (текстуры игры) ────────────────────────────────────
 // тёмный интерфейс — свой: те же текстуры игры, перекрашенные прямо в браузере (в репозитории чужих картинок нет)
 const GRAY_ONLY = /_progress$/;
-export const DARK = new Set([...['furnace', 'blast_furnace', 'smoker'].flatMap(f => [`sprites/container/${f}/lit_progress`, `sprites/container/${f}/burn_progress`]), 'container/generic_54', 'container/hopper', 'container/dispenser', 'container/shulker_box', 'container/furnace', 'container/blast_furnace', 'container/smoker', 'container/crafter', 'container/brewing_stand', 'sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`)), ...[1,2,3,4,5,6].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_bottom_${k}${i}`))]);
+export const DARK = new Set([...['furnace', 'blast_furnace', 'smoker'].flatMap(f => [`sprites/container/${f}/lit_progress`, `sprites/container/${f}/burn_progress`]), 'container/generic_54', 'container/hopper', 'container/dispenser', 'container/shulker_box', 'container/furnace', 'container/blast_furnace', 'container/smoker', 'container/crafter', 'container/brewing_stand', 'container/inventory', 'container/crafting_table', 'container/creative_inventory/tab_inventory', 'sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`)), ...[1,2,3,4,5,6].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_bottom_${k}${i}`))]);
 document.documentElement.classList.toggle('light', !st.dark);
 const darkUrl = new Map<string, string>();
 export const darkTone = (v: number, k = .24) => Math.round(22 + v * k); // светло-серое окно игры → тёмно-серое, объём (свет/тень) сохраняется
@@ -28,16 +29,23 @@ export function makeDark() { // один раз при загрузке; не в
 export const G = p => (st.dark && darkUrl.get(p)) || mc.texUrl('gui/' + p);
 // хотбар собирается один раз (и при смене темы); выбор слота — только сдвиг рамки, смена предмета — только его иконка.
 // Как в игре: всё меняется в том же кадре, без пересборки картинок (раньше каждый выбор слота пересобирал хотбар — до 0,1–0,15 с)
+/** число на предмете — шрифтом игры (font/ascii.png, цифра 5×7, шаг 6), как ItemRenderer: правый край на x+17, сверху y+9,
+ *  тень на 1 вправо-вниз цветом в 4 раза темнее (0x3F3F3F) */
+export function countHtml(n: number) {
+  if (n <= 1) return ''; const s = String(n), url = mc.texUrl('font/ascii'), x0 = 17 - s.length * 6;
+  const g = (ch: string, x: number, y: number, sh: boolean) => { const c = ch.charCodeAt(0); return `<i class="${sh ? 'sh' : ''}" style="left:${x}px;top:${y}px;background-image:url('${url}');background-position:${-(c % 16) * 8}px ${-(c >> 4) * 8}px"></i>`; };
+  return [...s].map((ch, i) => g(ch, x0 + i * 6 + 1, 10, true)).join('') + [...s].map((ch, i) => g(ch, x0 + i * 6, 9, false)).join('');
+}
 let hudDark: boolean | null = null;
 export function hud() {
   const h = $('hud');
   if (hudDark !== st.dark || !h.firstChild) {
     hudDark = st.dark;
     h.innerHTML = `<img class="bg px" src="${G('sprites/hud/hotbar')}" alt=""><img class="sel px" src="${G('sprites/hud/hotbar_selection')}" alt="">` +
-      st.hotbar.map((_, i) => `<img class="it" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('');
+      st.hotbar.map((_, i) => `<img class="it" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('') + st.hotbar.map((_, i) => `<b class="cnt" style="left:${3 + 20 * i}px;top:3px"></b>`).join('');
   }
   (h.children[1] as HTMLElement).style.left = 20 * st.slot - 1 + 'px';
-  for (let i = 0; i < st.hotbar.length; i++) setIcon(h.children[2 + i], st.hotbar[i]);
+  for (let i = 0; i < 9; i++) { setIcon(h.children[2 + i], st.hotbar[i]); const n = own.survival ? pinv.items[i]?.count ?? 0 : 0, b = h.children[11 + i] as HTMLElement; if (b.dataset.n !== String(n)) { b.dataset.n = String(n); b.innerHTML = countHtml(n); } } // числа — в выживании: там предметы тратятся
 }
 export function sizeHud() {
   // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку

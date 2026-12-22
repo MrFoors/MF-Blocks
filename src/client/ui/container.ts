@@ -10,7 +10,10 @@ import { st } from '../state.ts';
 import { $ } from '../text.ts';
 import { setIcon } from '../../render/icons.ts';
 import { gfx } from '../../render/scene.ts';
-import { G } from './hotbar.ts';
+import { G, countHtml } from './hotbar.ts';
+import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
+import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
+import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
 import { beEdit, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
 import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
@@ -86,13 +89,13 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   const field = (f: 'RecordItem' | 'Book', it: Item | null) => { const was = getBe(h.key) as Record<string, unknown> | undefined, { [f]: _, Page: __, ...rest } = was || {};
     const now = it ? { ...rest, [f]: one(it), ...(f === 'Book' ? { Page: 0 } : {}) } : Object.keys(rest).length ? rest : null;
     beEdit(h.key, (was ?? null) as BlockData | null, now as BlockData | null); setBe(h.key, now as BlockData | null); };
-  const inHand = (it: Item) => { st.hotbar[st.slot] = nameOf(it); st.cur = st.hotbar[st.slot]; ui(); }; // достал — в руку (творческий: рука не пустеет)
+  const inHand = (it: Item) => { if (own.survival) return give({ ...it, count: it.count ?? 1 }); st.hotbar[st.slot] = nameOf(it); st.cur = st.hotbar[st.slot]; ui(); }; // достал — в руку (творческий: рука не пустеет)
   if (name === 'jukebox') {
     if (props.has_record === 'true') { const r = (getBe(h.key) as Record<string, Item> | undefined)?.RecordItem; field('RecordItem', null); if (r) inHand(r); return true; }
-    if (held && SONGS[held.id.replace(/^minecraft:/, '')]) { field('RecordItem', held); return true; }
+    if (held && SONGS[held.id.replace(/^minecraft:/, '')]) { field('RecordItem', held); spend(); return true; }
     return false;
   }
-  if (name === 'lectern') { if (props.has_book !== 'true' && held && /^(writable|written)_book$/.test(held.id.replace(/^minecraft:/, ''))) { field('Book', held); return true; } return false; }
+  if (name === 'lectern') { if (props.has_book !== 'true' && held && /^(writable|written)_book$/.test(held.id.replace(/^minecraft:/, ''))) { field('Book', held); spend(); return true; } return false; }
   const bs = name === 'chiseled_bookshelf', sh = /_shelf$/.test(name) && name !== 'shelf_mushroom';
   if (!bs && !sh) return false;
   if (h.hf !== props.facing) return false; // SelectableSlotContainer: только с лицевой стороны
@@ -104,12 +107,13 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
     let any = false;
     chain.forEach((k, idx) => { const was = getBe(k) as Container | undefined, its = ((was?.Items || []) as Stack[]).filter(i => i.count > 0); let list = its.slice();
       for (let slot = 0; slot < 3; slot++) { const hs = 9 - (chain.length - idx) * 3 + slot; if (hs < 0 || hs > 8) continue;
-        const put = st.hotbar[hs] ? fromName(st.hotbar[hs]) : null, cur = list.find(i => i.Slot === slot); if (!put && !cur) continue;
-        list = list.filter(i => i.Slot !== slot); if (put) list.push({ Slot: slot, id: put.id, count: 1, ...(put.components !== undefined ? { components: put.components } : {}) });
+        const put = own.survival ? pinv.items[hs] : st.hotbar[hs] ? fromName(st.hotbar[hs]) : null, cur = list.find(i => i.Slot === slot); if (!put && !cur) continue;
+        list = list.filter(i => i.Slot !== slot); if (put) list.push({ Slot: slot, id: put.id, count: own.survival ? put.count : 1, ...(put.components !== undefined ? { components: put.components } : {}) });
+        if (own.survival) pinv.items[hs] = cur ? { id: cur.id, count: cur.count, ...(cur.components !== undefined ? { components: cur.components } : {}) } : null;
         st.hotbar[hs] = cur ? nameOf(cur as unknown as Item) : ''; any = true; }
       list.sort((a, b) => a.Slot - b.Slot); const now = list.length ? { ...(was || {}), Items: list } : null;
       beEdit(k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(k, now as BlockData | null); });
-    st.cur = st.hotbar[st.slot]; if (any) ui(); return true;
+    if (own.survival) toBar(); st.cur = st.hotbar[st.slot]; if (any) ui(); return true;
   }
   const rx = h.hp.x - (h.pos.x - .5), ry = h.hp.y - (h.pos.y - .5), rz = h.hp.z - (h.pos.z - .5), cols = bs ? 3 : 3, rows = bs ? 2 : 1;
   const x = ({ north: 1 - rx, south: rx, west: rz, east: 1 - rz } as Record<string, number>)[h.hf];
@@ -121,15 +125,16 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   const rest = its.filter(i => i.Slot !== slot);
   const stack = (i: Item): Stack => ({ Slot: slot, id: i.id, count: 1, ...(i.components !== undefined ? { components: i.components } : {}) });
   if (bs) { // книга в пустой слот; иначе (занят / не книга) — пустой рукой достать
-    if (!cur && held && BOOKS.includes(held.id.replace(/^minecraft:/, ''))) { write([...rest, stack(held)]); return true; }
+    if (!cur && held && BOOKS.includes(held.id.replace(/^minecraft:/, ''))) { write([...rest, stack(held)]); spend(); return true; }
     if (cur) { write(rest); inHand(cur as unknown as Item); return true; }
     return true;
   }
   // полка (swapSingleItem): рука ↔ слот; пустая рука — забрать, пустой слот — положить
   if (!held && !cur) return false;
+  if (own.survival) { const h = pinv.items[st.slot]; write(h ? [...rest, { Slot: slot, ...h }] : rest); pinv.items[st.slot] = cur ? { id: cur.id, count: cur.count, ...(cur.components !== undefined ? { components: cur.components } : {}) } : null; toBar(); return true; } // стопка целиком
   write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
 }
-export function closeContainer() { if (!open) return; if (open.kind.furnace) sendWatch(null); open = null; carried = null; cont.hidden = true; $('contDrag').hidden = true; ui(); }
+export function closeContainer() { if (!open) return; if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; carried = null; cont.hidden = true; $('contDrag').hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];
@@ -151,9 +156,6 @@ function set(slot: number, it: Item | null) {
   const now = rest.length || open!.kind.books ? { ...(was || {}), Items: rest, ...(open!.kind.books ? { last_interacted_slot: s } : {}) } : null; // резная полка: последний слот — для компаратора
   beEdit(p.k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(p.k, now as BlockData | null); // сразу и у себя — следующий тап видит новое (ядро ответит тем же)
 }
-/** предмет палитры (как в хотбаре: имя с вариантом) → предмет игры: id и компоненты варианта */
-const fromName = (n: string): Item => { const c = mc.compOf(n); return { id: 'minecraft:' + mc.baseOf(n), count: maxStack(mc.baseOf(n)), ...(c ? { components: c } : {}) }; };
-const nameOf = (it: Item) => mc.fromComp(it.id.replace(/^minecraft:/, ''), it.components ?? null);
 const same = (a: Item, b: Item) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null);
 const max = (it: Item) => Math.min(open?.kind.cap ?? 99, maxStack(it.id));
 
@@ -214,24 +216,27 @@ function layout() {
   cbox.style.left = dp((innerWidth - kd.w * S) / 2); cbox.style.top = dp((innerHeight - kd.h * S) / 2);
 }
 const slotHtml = (attr: string, x: number, y: number) => `<div class="sl" ${attr} style="left:${x}px;top:${y}px"><img alt=""><b></b></div>`;
-/** число на предмете — шрифтом игры (font/ascii.png, цифра 5×7, шаг 6), как ItemRenderer: правый край на x+17, сверху y+9,
- *  тень на 1 вправо-вниз цветом в 4 раза темнее (0x3F3F3F) */
-function countHtml(n: number) {
-  if (n <= 1) return ''; const s = String(n), url = mc.texUrl('font/ascii'), x0 = 17 - s.length * 6;
-  const g = (ch: string, x: number, y: number, sh: boolean) => { const c = ch.charCodeAt(0); return `<i class="${sh ? 'sh' : ''}" style="left:${x}px;top:${y}px;background-image:url('${url}');background-position:${-(c % 16) * 8}px ${-(c >> 4) * 8}px"></i>`; };
-  return [...s].map((ch, i) => g(ch, x0 + i * 6 + 1, 10, true)).join('') + [...s].map((ch, i) => g(ch, x0 + i * 6, 9, false)).join('');
+/** в выживании — слоты контейнера и свой инвентарь (ChestMenu, AbstractFurnaceMenu, BrewingStandMenu…: куда уходит по Shift) */
+let menu: Menu | null = null;
+function survivalMenu() {
+  const kd = open!.kind, size = kd.slots.length, f = kd.furnace, one = (i: number): MSlot => ({ get: () => get(i), set: v => set(i, v), place: it => mayPlace(i, it), max: it => maxIn(i, it) });
+  const into = (it: Item): Route => f ? COOK[f]?.[it.id.replace(/^minecraft:/, '')] ? [[0, 1]] : fuelOf(it) ? [[1, 2]] : [] : kd.brew ? (r => r.length ? r : [])(([[4, 5], [3, 4], [0, 3]] as Route).filter(([a]) => mayPlace(a, it) || a === 0 && [1, 2].some(j => mayPlace(j, it)))) : [[0, size]];
+  return boxMenu(pinv, kd.slots.map((_, i) => one(i)), f || kd.brew ? into : null, it => own.drop(it));
 }
+bindSlots(cont, { menu: () => menu, S: () => S, changed: () => { toBar(); fill(); }, close: () => closeContainer(), poke: i => !!open?.kind.crafter && i < 9 && (toggle(i), true) });
 function build() {
   const kd = open!.kind, tex = G(kd.tex);
   // сундук: верх (заголовок и N рядов) и низ (инвентарь, 96 px) — из одной текстуры 6 рядов, как ContainerScreen
   const bg = kd.rows ? `<div class="cbg" style="height:${kd.rows * 18 + 17}px;background-image:url('${tex}')"></div><div class="cbg" style="top:${kd.rows * 18 + 17}px;height:96px;background-image:url('${tex}');background-position:0 -126px"></div>`
     : `<div class="cbg" style="height:${kd.h}px;background-image:url('${tex}')"></div>`;
   const y = kd.inv;
-  cbox.innerHTML = bg + `<div class="ct" style="left:8px;top:6px"></div>` +
+  menu = own.survival ? survivalMenu() : null; const n0 = kd.slots.length;
+  cbox.innerHTML = bg.replaceAll('class="cbg"', 'class="cbg win"') + `<div class="ct" style="left:8px;top:6px"></div>` + (menu ? `<div class="ct" style="left:8px;top:${y - 11}px">${L('container.inventory', 'Inventory')}</div>` + kd.slots.map(([sx, sy], i) => mSlot(i, sx, sy)).join('') +
+      Array.from({ length: 36 }, (_, i) => mSlot(n0 + i, 8 + i % 9 * 18, i < 27 ? y + Math.floor(i / 9) * 18 : y + 58)).join('') :
     `<input id="cq" autocomplete="off" spellcheck="false" style="left:8px;top:${y - 11}px">` +
     kd.slots.map(([sx, sy], i) => slotHtml(`data-c="${i}"`, sx, sy)).join('') +
     Array.from({ length: 27 }, (_, i) => slotHtml(`data-p="${i}"`, 8 + i % 9 * 18, y + Math.floor(i / 9) * 18)).join('') +
-    Array.from({ length: 9 }, (_, i) => slotHtml(`data-h="${i}"`, 8 + i * 18, y + 58)).join('');
+    Array.from({ length: 9 }, (_, i) => slotHtml(`data-h="${i}"`, 8 + i * 18, y + 58)).join(''));
   (cbox.querySelector('.ct') as HTMLElement).textContent = open!.title;
   if (kd.crafter) cbox.insertAdjacentHTML('beforeend', kd.slots.map(([sx, sy], i) => `<img class="px cdis" data-d="${i}" style="left:${sx - 1}px;top:${sy - 1}px;width:18px;height:18px" src="${G('sprites/container/crafter/disabled_slot')}" alt="">`).join('')
     + `<div class="sl" id="cres" style="left:134px;top:35px"><img alt=""><b></b></div>`); // что получится — как в игре справа
@@ -239,6 +244,7 @@ function build() {
   if (kd.lectern) cbox.insertAdjacentHTML('beforeend', `<div class="ct cpg" data-pg="-1" style="left:40px;top:22px">◀</div><div class="ct" id="cpage" style="left:56px;top:22px"></div><div class="ct cpg" data-pg="1" style="left:150px;top:22px">▶</div>`); // страница книги (кафедра)
   if (kd.furnace) { cbox.insertAdjacentHTML('beforeend', `<div id="cfire" style="position:absolute;left:56px;top:36px;width:14px;height:0;overflow:hidden"><img class="px" style="position:absolute;left:0;bottom:0;width:14px;height:14px" src="${G(`sprites/container/${kd.furnace}/lit_progress`)}" alt=""></div>`
     + `<div id="cburn" style="position:absolute;left:79px;top:34px;width:0;height:16px;overflow:hidden"><img class="px" style="position:absolute;left:0;top:0;width:24px;height:16px" src="${G(`sprites/container/${kd.furnace}/burn_progress`)}" alt=""></div>`); fst = null; sendWatch(open!.k); } // горит — огонёк (как идёт готовка — позже)
+  if (menu) { layout(); return fill(); }
   const q = $<HTMLInputElement>('cq'); q.placeholder = mc.NAMES['itemGroup.search'] || 'Search'; q.oninput = () => { pos = 0; filter(); fill(); }; q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
   filter(); layout(); fill();
 }
@@ -257,6 +263,7 @@ function fill() {
   const pg = $('cpage'); if (pg) { const [page, n] = pageOf(); pg.textContent = n ? `${page + 1} / ${n}` : ''; }
   if (open.kind.crafter) { const dis = disabledOf(); for (const el of cbox.querySelectorAll<HTMLElement>('.cdis')) el.hidden = !dis.includes(+el.dataset.d!);
     const r = craft(Array.from({ length: 9 }, (_, i) => get(i))), res = $('cres'); setIcon(res.firstChild, r ? nameOf(r.result) : ''); (res.lastChild as HTMLElement).innerHTML = r ? countHtml(r.result.count) : ''; }
+  if (menu) return drawSlots(cbox, menu, S);
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-c]')) { const it = get(+el.dataset.c!); setIcon(el.firstChild, it ? nameOf(it) : ''); (el.lastChild as HTMLElement).innerHTML = it ? countHtml(it.count) : ''; }
   const base = Math.floor(pos);
   for (const el of cbox.querySelectorAll<HTMLElement>('[data-p]')) setIcon(el.firstChild, list[base * 9 + +el.dataset.p!] || '');
@@ -282,6 +289,7 @@ const itemAt = (el: HTMLElement) => el.dataset.p != null ? list[Math.floor(pos) 
 
 let g: { x: number, y: number, t: HTMLElement | null, timer?: any, mode?: string, pos0: number } | null = null;
 cont.addEventListener('pointerdown', e => {
+  if (menu) { const pgb = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]'); if (pgb) { turn(+pgb.dataset.pg!); fill(); } return; } // слоты — bindSlots
   px = e.clientX; py = e.clientY;
   if (e.target === cont) { g = { x: e.clientX, y: e.clientY, t: null, mode: 'out', pos0: pos }; return; }
   if ((e.target as HTMLElement).id === 'cq') return;
@@ -298,6 +306,7 @@ cont.addEventListener('pointerdown', e => {
   cont.setPointerCapture(e.pointerId); e.preventDefault();
 });
 cont.addEventListener('pointermove', e => {
+  if (menu) return;
   px = e.clientX; py = e.clientY; if (carried) drag();
   if (!g || g.mode === 'out' || g.mode === 'done' || g.mode === 'long') return;
   const dy = e.clientY - g.y;
@@ -314,7 +323,7 @@ cont.addEventListener('pointerup', e => {
   fill();
 });
 cont.addEventListener('contextmenu', e => e.preventDefault());
-cont.addEventListener('wheel', e => { pos = Math.min(rowsP(), Math.max(0, pos + Math.sign(e.deltaY))); fill(); }, { passive: true });
+cont.addEventListener('wheel', e => { if (menu) return; pos = Math.min(rowsP(), Math.max(0, pos + Math.sign(e.deltaY))); fill(); }, { passive: true });
 addEventListener('keydown', e => { if (!isOpen() || (e.target as HTMLElement)?.id === 'cq') return; if (e.code === 'Escape' || e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); closeContainer(); } }, { capture: true });
 addEventListener('resize', () => { if (open) { layout(); drag(); } });
 // содержимое поменялось (воронка забрала, отмена) — окно показывает как есть; контейнер сломали — окно закрывается

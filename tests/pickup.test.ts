@@ -23,3 +23,18 @@ test('далёкий предмет лежит; шары опыта — по о�
   c.handle(me(-2.5)); const n: number[] = []; for (let i = 0; i < 6; i++) { c.tick(1); c.stop(); n.push(o.count); }
   assert.ok(o.removed || o.count < 3, 'шар подбирается');
 });
+
+test('с инвентарём: ядро спрашивает, влезло ли; остаток лежит', () => {
+  const got: any[] = [], c = new Core(makeEnv(() => undefined, () => [], () => new Map()), e => { if (e.t === 'pick') got.push(e); }), w = new World(); w.set('0,99,0', 'minecraft:stone');
+  c.handle({ t: 'load', world: w.dump() } as any); c.stop(); const it = c.items.spawn(.5, 100, .5, { id: 'minecraft:stone', count: 9 }, [0, 0, 0], 0);
+  c.handle({ ...me(.5), pick: true }); for (let i = 0; i < 5; i++) { c.tick(1); c.stop(); } assert.equal(got.length, 1, 'спросил один раз'); assert.ok(!it.removed);
+  c.handle({ t: 'taken', id: it.id, left: 4 }); c.stop(); assert.equal(it.item.count, 4); c.tick(1); c.stop(); assert.equal(got.length, 1, 'сразу снова не спрашивает');
+  c.handle({ t: 'taken', id: it.id, left: 0 }); c.stop(); assert.ok(it.removed);
+});
+test('сломал в выживании: добыча по инструменту, содержимое сундука высыпается', () => {
+  const run = (s: string, dig: string, be?: any) => { const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {}), w = new World(); w.set('0,99,0', s); c.handle({ t: 'load', world: w.dump(), bes: be ? [['0,99,0', be]] : [] } as any); c.stop();
+    c.handle({ t: 'edit', cells: [['0,99,0', null]], dig }); c.stop(); assert.equal(c.world.get('0,99,0'), undefined); return c.sim.map((e: any) => e.item.id.replace('minecraft:', '') + ':' + e.item.count).sort().join(' '); };
+  assert.equal(run('minecraft:stone', ''), ''); assert.equal(run('minecraft:stone', 'wooden_pickaxe'), 'cobblestone:1'); assert.equal(run('minecraft:oak_log[axis=y]', ''), 'oak_log:1');
+  assert.equal(run('minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]', 'shears'), 'oak_leaves:1');
+  assert.equal(run('minecraft:chest[facing=north,type=single,waterlogged=false]', '', { Items: [{ Slot: 3, id: 'minecraft:diamond', count: 5 }] }), 'chest:1 diamond:5');
+});

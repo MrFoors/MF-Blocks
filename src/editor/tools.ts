@@ -1,4 +1,5 @@
 import '../render/icons.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import { own } from '../client/inv.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { st, store } from '../client/state.ts';
@@ -135,3 +136,4 @@ export function ui() {
   document.documentElement.lang = st.lang;
 }
 export const esc = s => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+own.ui = () => ui(); // инвентарь поменялся — хотбар

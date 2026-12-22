@@ -1,0 +1,68 @@
+// Щелчки по слотам окна (правила — core/player/inventory.ts: Menu) и показ. Слот — элемент с data-m="номер".
+// Мышь — как в игре (AbstractContainerScreen): левая — взять / положить, правая — половина / один, Shift — перекинуть, провёл взятым — разложить
+// поровну (правой — по одному), двойной щелчок — собрать такие же, цифры — в слот хотбара, Q — выбросить (Ctrl — всё), мимо окна — выбросить.
+// Телефон: тап — взять / положить; долгое нажатие — половина / один (по результату крафта — скрафтить всё); двойной тап — перекинуть (как Shift);
+// потащил предмет — отпустил над слотом — положил; повёл пальцем со взятым — разложил поровну.
+import * as mc from '../../core/assets/mc.ts';
+import { $ } from '../text.ts';
+import { setIcon } from '../../render/icons.ts';
+import { countHtml } from './hotbar.ts';
+import { nameOf } from '../inv.ts';
+import type { Menu } from '../../core/player/inventory.ts';
+
+type Opt = { menu: () => Menu | null, S: () => number, changed: () => void, /** нажал мимо с пустыми руками */ close?: () => void, /** пустой рукой по пустому слоту (крафтер) — true: съедено */ poke?: (i: number) => boolean, tip?: (name: string | null, el: HTMLElement | null, x?: number, y?: number) => void };
+let at = { x: 0, y: 0 };
+const dragEl = () => $('ownDrag');
+/** слоты и взятое — как сейчас */
+export function drawSlots(root: HTMLElement, m: Menu | null, S: number) {
+  if (m) for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) { const it = m.slots[+el.dataset.m!]?.get() ?? null; setIcon(el.querySelector('.ic'), it ? nameOf(it) : ''); el.querySelector('b')!.innerHTML = it ? countHtml(it.count) : ''; el.classList.toggle('full', !!it); }
+  const d = dragEl(), h = m?.carried; if (!h) { d.hidden = true; return; }
+  setIcon(d.querySelector('.ic'), nameOf(h)); d.querySelector('b')!.innerHTML = countHtml(h.count); Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: at.x + 'px', top: at.y + 'px' }); d.hidden = false;
+}
+export function bindSlots(root: HTMLElement, o: Opt) {
+  type G = { x: number, y: number, el: HTMLElement | null, i: number, right: boolean, mouse: boolean, mode: '' | 'done' | 'spread' | 'carry', list: number[], timer?: any };
+  let g: G | null = null, last = { i: -1, t: 0, took: false }, hover: HTMLElement | null = null;
+  const slotAt = (x: number, y: number) => { const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-m]') ?? null; return el && root.contains(el) ? el : null; }, num = (el: HTMLElement | null) => el ? +el.dataset.m! : -1;
+  const mark = (l: number[]) => { for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) el.classList.toggle('hl', l.includes(+el.dataset.m!)); };
+  const poke = (i: number) => { const m = o.menu()!; return !m.carried && !m.slots[i].get() && !!o.poke?.(i); };
+  const addSpread = (x: number, y: number) => { const m = o.menu()!, i = num(slotAt(x, y)); if (i >= 0 && !g!.list.includes(i) && m.canDrag(i, g!.list.length)) { g!.list.push(i); mark(g!.list); } };
+  root.addEventListener('pointerdown', e => {
+    const m = o.menu(); if (!m) return; at = { x: e.clientX, y: e.clientY }; const el = (e.target as HTMLElement).closest<HTMLElement>('[data-m]'), i = num(el), mouse = e.pointerType === 'mouse', right = mouse && e.button === 2;
+    if ((e.target as HTMLElement).closest('[data-act]')) return; if (g) { clearTimeout(g.timer); mark([]); }
+    o.tip?.(null, null); e.preventDefault(); e.stopPropagation(); root.setPointerCapture(e.pointerId); const now = e.timeStamp; // время касания, а не обработки: на слабом телефоне кадр долгий
+    g = { x: e.clientX, y: e.clientY, el, i, right, mouse, mode: '', list: [] };
+    if (i < 0) return;
+    if (mouse) {
+      if (e.shiftKey) { g.mode = 'done'; if (m.slots[i].clear) m.slots[i].clear!(); else m.quick(i); }
+      else if (!m.carried) { g.mode = 'done'; if (!poke(i)) m.click(i, right); last = { i, t: now, took: true }; }
+      else if (last.i === i && now - last.t < 250 && last.took && !right) { g.mode = 'done'; m.all(); last.i = -1; }
+      if (g.mode) o.changed();
+    } else if (last.i === i && now - last.t < 300 && !m.slots[i].result) { // второй тап: вернуть на место и перекинуть
+      if (m.carried && last.took) m.click(i); g.mode = 'done'; m.quick(i); last.i = -1; o.changed();
+    } else g.timer = setTimeout(() => { if (!g || g.mode) return; g.mode = 'done'; navigator.vibrate?.(10); if (m.slots[i].result) m.quick(i); else if (!poke(i)) m.click(i, true); last.i = -1; o.changed(); }, 350);
+  });
+  root.addEventListener('pointermove', e => {
+    at = { x: e.clientX, y: e.clientY }; const m = o.menu(); if (!m) return;
+    if (m.carried) { const d = dragEl(); d.style.left = at.x + 'px'; d.style.top = at.y + 'px'; }
+    if (e.pointerType === 'mouse') { hover = slotAt(e.clientX, e.clientY); const it = hover && !m.carried ? m.slots[num(hover)].get() : null; if (!g || g.mode === 'done') { mark(hover ? [num(hover)] : []); o.tip?.(it ? nameOf(it) : null, hover, e.clientX, e.clientY - 8); } }
+    if (!g || g.i < 0 || g.mode === 'done') return;
+    if (!g.mode && Math.hypot(e.clientX - g.x, e.clientY - g.y) > (g.mouse ? 4 : 9)) { clearTimeout(g.timer);
+      if (m.carried) { g.mode = 'spread'; addSpread(g.x, g.y); } else if (m.slots[g.i].get()) { m.click(g.i); g.mode = 'carry'; o.changed(); } else g.mode = 'done'; }
+    if (g.mode === 'spread') addSpread(e.clientX, e.clientY); else if (g.mode === 'carry') mark([num(slotAt(e.clientX, e.clientY))]);
+  });
+  const up = (e: PointerEvent) => {
+    if (!g) return; clearTimeout(g.timer); const G0 = g, m = o.menu(); g = null; mark([]); if (!m) return; e.stopPropagation(); if (G0.mode === 'done') return;
+    if (e.type === 'pointercancel') return o.changed();
+    if (G0.i < 0) { if (e.target === root || !(e.target as HTMLElement).closest('.win')) { if (m.carried) { m.out(G0.right); o.changed(); } else o.close?.(); } return; }
+    if (G0.mode === 'spread') { m.drag(G0.list, G0.right); return o.changed(); }
+    if (G0.mode === 'carry') { const el = slotAt(e.clientX, e.clientY), i = num(el); if (i >= 0) { if (i !== G0.i || !m.slots[i].result) m.click(i); if (m.carried && !m.slots[G0.i].get() && i !== G0.i) m.click(G0.i); } // занято другим — поменялись местами
+      else if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.win')) m.out(); return o.changed(); }
+    const had = !!m.carried; if (!poke(G0.i)) m.click(G0.i, G0.right); last = { i: G0.i, t: e.timeStamp, took: !had && !!m.carried }; o.changed();
+  };
+  root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('keydown', e => { const m = o.menu(); if (!m || !hover || !root.contains(hover) || (e.target as HTMLElement)?.tagName === 'INPUT') return; const i = num(hover);
+    if (/^Digit[1-9]$/.test(e.code)) m.swap(i, +e.code[5] - 1); else if (e.code === 'KeyF') m.swap(i, 40); else if (e.code === 'KeyQ') m.toss(i, e.ctrlKey); else return;
+    e.preventDefault(); e.stopImmediatePropagation(); o.changed(); }, { capture: true });
+}
+export const slotHtml = (i: number, x: number, y: number, bg = '') => `<div class="sl" data-m="${i}" style="left:${x}px;top:${y}px">${bg}<img class="ic" alt=""><b class="cnt"></b></div>`;
+export const L = (k: string, d: string) => (mc.NAMES as Record<string, string>)[k] || d;
