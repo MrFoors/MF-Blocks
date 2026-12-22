@@ -9,6 +9,7 @@ import { world } from '../../editor/edit.ts';
 import { cellListeners } from '../../core/world/bes.ts';
 import { own, pinv, toBar } from '../inv.ts';
 import { ownMenu, tableMenu, type Menu, type It } from '../../core/player/inventory.ts';
+import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { bindSlots, drawSlots, slotHtml, L } from './slots.ts';
 import { hideTip, invHook, tipFor } from './inventory.ts';
 import { drawDoll, parts, setSkin } from '../../render/player.ts';
@@ -30,17 +31,19 @@ export function openOwn(k: string | null = null) {
     `<div class="ct" style="left:${k ? 29 : 97}px;top:6px">${L('container.crafting', 'Crafting')}</div>` + (k ? `<div class="ct" style="left:8px;top:72px">${L('container.inventory', 'Inventory')}</div>` : '') +
     (k ? slotHtml(0, 124, 35) + cells + std(10, 84) : slotHtml(0, 154, 28) + cells + ARMOR.map((a, i) => slotHtml(5 + i, 8, 8 + i * 18, icon(a))).join('') + std(9, 84) + slotHtml(45, 77, 62, icon('shield')) + '<canvas class="doll" style="left:26px;top:8px;width:49px;height:70px"></canvas>');
   ownEl.hidden = false; layout(); draw();
+  openBook({ box: obox, type: 'crafting', menu: () => menu, gw: w, grid: grid.map((_, i) => 1 + i), result: 0, big: !!k, at: k ? [5, 34] : [104, 61], S: () => S, changed: () => { toBar(); draw(); }, relayout: () => { layout(); draw(); } });
 }
-export function closeOwn() { if (!menu) return; menu.close(grid); menu = null; table = null; ownEl.hidden = true; hideTip(); drawSlots(obox, null, S); toBar(); }
+export function closeOwn() { if (!menu) return; closeBook(); menu.close(grid); menu = null; table = null; ownEl.hidden = true; hideTip(); drawSlots(obox, null, S); toBar(); }
 function layout() {
   S = Math.min((innerWidth - 12) / 176, (innerHeight - 24) / 166); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
-  const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(obox.style, { transform: `scale(${S})`, left: dp((innerWidth - 176 * S) / 2), top: dp((innerHeight - 166 * S) / 2), width: '176px', height: '166px' });
+  let left; [S, left] = bookFit(176, S);
+  const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; Object.assign(obox.style, { transform: `scale(${S})`, left: dp(left), top: dp((innerHeight - 166 * S) / 2), width: '176px', height: '166px' });
 }
-const draw = () => { drawSlots(obox, menu, S); doll(obox, S); };
+const draw = () => { drawSlots(obox, menu, S); doll(obox, S); bookDraw(); };
 bindSlots(ownEl, { menu: () => menu, S: () => S, changed: () => { toBar(); draw(); }, close: closeOwn, tip: (n, el, x, y) => tipFor(n, el, x, y, S) });
 cellListeners.add(() => { if (table && !world.get(table)?.startsWith('minecraft:crafting_table')) closeOwn(); }); // верстак сломали
 addEventListener('resize', () => { if (menu) { layout(); draw(); } });
-addEventListener('keydown', e => { if (menu && (e.code === 'Escape' || e.code === 'KeyE')) { e.preventDefault(); e.stopImmediatePropagation(); closeOwn(); } }, { capture: true });
+addEventListener('keydown', e => { if (menu && (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).tagName !== 'INPUT')) { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape' || !bookBack()) closeOwn(); } }, { capture: true });
 
 // ─── вкладка творческого окна (CreativeModeInventoryScreen.selectTab, тип INVENTORY) ───
 let cm: Menu | null = null, cs = () => 2, croot: HTMLElement | null = null; const none: (It | null)[] = [null, null, null, null];

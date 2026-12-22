@@ -67,6 +67,18 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 .sl[data-m]::after{content:'';position:absolute;inset:-1px} /* касание ловит и рамку: между слотами нет щелей */
 .cbg.win::after{content:'';position:absolute;inset:-8px} /* чуть мимо края окна — ещё не «мимо»: пальцем предмет не выбросить случайно */
 .cnt{position:absolute;left:0;top:0;pointer-events:none}.cnt i{position:absolute;width:5px;height:7px;background-size:128px 128px;image-rendering:pixelated}.cnt i.sh{filter:brightness(.247)}
+/* книга рецептов (ui/book.ts): окно 147×166, места — как в RecipeBookComponent */
+.rbB{position:absolute!important;width:20px!important;height:18px!important;pointer-events:auto!important;cursor:pointer}
+#rbook{position:absolute;top:0;width:147px;height:166px;z-index:3;touch-action:none}#rbook[hidden],#rbook [hidden]{display:none}#rbook img{position:absolute;pointer-events:none}#rbook .ic{width:16px;height:16px}
+.rbBg{position:absolute;inset:0;background:-1px -1px/256px 256px no-repeat;image-rendering:pixelated}
+.rbT{position:absolute;left:-30px;width:35px;height:27px;cursor:pointer}#rbook .rbT .bg{left:0;top:0;width:35px;height:27px}#rbook .rbT .ic{top:5px}.rbT.sel{transform:translateX(-2px)}
+#rbq{position:absolute;left:25px;top:13px;width:81px;height:14px;padding:0 3px;border:0;outline:0;background:none;color:#fff;font:inherit}#rbq::placeholder{color:#a0a0a0;font-style:italic}
+#rbook #rbf{left:110px;top:12px;width:26px;height:16px;pointer-events:auto;cursor:pointer}
+.rbR{position:absolute;width:25px;height:25px;cursor:pointer}#rbook .rbR .bg{left:0;top:0;width:25px;height:25px}#rbook .rbR .ic{left:4px;top:4px}#rbook .rbR.many .two{left:5px;top:5px}#rbook .rbR.many .one{left:3px;top:3px}
+#rbook .rbP{top:137px;width:12px;height:17px;pointer-events:auto;cursor:pointer}#rbn{position:absolute;left:50px;width:46px;top:141px;text-align:center;color:#fff}
+#rbo{position:absolute;z-index:2;border:4px solid transparent;border-image:none 4 fill/4px;image-rendering:pixelated;box-sizing:border-box}.rbV{position:absolute;margin:-4px;width:24px;height:24px;cursor:pointer}#rbook .rbV .bg{left:0;top:0;width:24px;height:24px}#rbook .rbV .ic{width:6px;height:6px}
+.rbG{position:absolute;inset:0;background:#ff000030;pointer-events:none}.rbG.big::before{content:'';position:absolute;inset:-4px;background:#ff000030}.rbG::after{content:'';position:absolute;inset:0;background:#ffffff30}
+.rbOnly>*:not(#rbook){visibility:hidden}
 #ownDrag{position:fixed;z-index:39;width:16px;height:16px;pointer-events:none;transform-origin:50% 50%}
 #invBox{position:absolute;width:195px;height:136px;transform-origin:0 0;font:8px/9px 'Pixelify Sans',monospace}
 #invBox img{position:absolute;pointer-events:none}

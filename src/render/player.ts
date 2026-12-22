@@ -72,8 +72,13 @@ function alphaOf(t: any): (x: number, y: number) => number {
 }
 const ownTex = (url: string) => new Promise<THREE.Texture>((ok, no) => { const im = new Image(); im.onload = () => { const t = new THREE.Texture(im); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; ok(t); }; im.onerror = no; im.src = url; });
 /** скин и руки (широкие — PlayerModelType.WIDE, узкие — SLIM): модель меняется, если сменились руки */
-export async function setSkin(s: Skin) {
-  const k = s.slim + (s.own ?? s.name) + (s.d3 !== false); if (k === key) return; key = k;
+let loading: Promise<void> = Promise.resolve();
+/** тот же скин ещё грузится — ждём его же (раньше второй вызов возвращался сразу, без модели, и окно инвентаря зацикливалось); не загрузился — можно ещё раз */
+export function setSkin(s: Skin): Promise<void> {
+  const k = s.slim + (s.own ?? s.name) + (s.d3 !== false); if (k === key) return loading; key = k;
+  return loading = load(s, k).catch(e => { if (key === k) key = ''; throw e; });
+}
+async function load(s: Skin, k: string) {
   const [d, t] = await Promise.all([fetch('models/' + (s.slim ? 'player_slim' : 'player') + '.json').then(r => r.json()), s.own ? ownTex(s.own) : mc.texture(`entity/player/${s.slim ? 'slim' : 'wide'}/${s.name}`) as Promise<THREE.Texture>]);
   if (k !== key) return;
   alphaAt = s.d3 !== false ? alphaOf(t) : null;

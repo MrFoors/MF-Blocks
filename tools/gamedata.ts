@@ -161,7 +161,7 @@ export const POST_OVERRIDE = set(\`${words(t.postOverride)}\`);
 const readItems = (root: string) => JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8').replace(/(?<=[\s,[:])(-?)Infinity(?=[\s,\]}])/g, '$11e999'));
 /** gen/items.ts: размер стопки предметов, у кого не 64 (data/game/<версия>/items.json — MF-GameDump, ItemsDump) */
 export function renderItems(root: string) {
-  const d = readItems(root) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, remainder: unknown, bottomTake: unknown, craft: unknown, brew?: unknown, bookshelfBooks?: unknown, songs?: unknown, compost?: unknown, blockPhys?: unknown, suppressesBounce?: unknown, notBlockingHoppers?: unknown, fireProof?: unknown, blastProof?: unknown, fluidBlocking?: unknown, blast?: unknown, mossReplaceable?: unknown };
+  const d = readItems(root) as { items: number, stack: Record<string, number>, cook: unknown, fuel: unknown, cookBook?: unknown, remainder: unknown, bottomTake: unknown, craft: unknown, brew?: unknown, bookshelfBooks?: unknown, songs?: unknown, compost?: unknown, blockPhys?: unknown, suppressesBounce?: unknown, notBlockingHoppers?: unknown, fireProof?: unknown, blastProof?: unknown, fluidBlocking?: unknown, blast?: unknown, mossReplaceable?: unknown };
   const keys = Object.keys(d.stack).sort();
   return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump) — не править руками.
 // Сколько предметов в стопке (max_stack_size по умолчанию), у кого не 64; всего предметов в игре: ${d.items}
@@ -169,11 +169,13 @@ export const STACK: Record<string, number> = {${keys.map(k => `${k}:${d.stack[k]
 // печи (Э6, шаг 5): рецепт — предмет → [результат, сколько, тиков], топливо — предмет → [тиков горит, ускорение]; у каждой печи свои
 export const COOK: Record<string, Record<string, [string, number, number]>> = ${JSON.stringify(d.cook)};
 export const FUEL: Record<string, Record<string, [number, number]>> = ${JSON.stringify(d.fuel)};
+// рецепты печей для книги: [предметы, результат, вкладка, группа] по порядку игры
+export const COOK_BOOK: Record<string, [string[], string, string, string][]> = ${JSON.stringify(d.cookBook ?? {})};
 // что остаётся от предмета (ведро лавы → ведро), что воронка забирает снизу из слота топлива
 export const REMAINDER: Record<string, string> = ${JSON.stringify(d.remainder)};
 export const BOTTOM_TAKE: string[] = ${JSON.stringify(d.bottomTake)};
 // рецепты верстака (крафтер): ing — списки предметов, list — по порядку игры (MF-GameDump, ItemsDump.craft)
-export const CRAFT: { ing: string[][], list: unknown[] } = ${JSON.stringify(d.craft)};
+export const CRAFT: { ing: string[][], list: unknown[], /** книга рецептов: [вкладка, группа] — рядом с list */ book: [string, string][] } = ${JSON.stringify(d.craft)};
 // варочная стойка: что кладётся вниз (зелья, бутылки) и сверху (ингредиенты), топливо — [варок, ускорение],
 // рецепты — [вход, ингредиент, выход] по порядку игры; зелье — «предмет|вид» (potion_contents)
 export const BREW: { inputs: string[], reagents: string[], fuel: Record<string, [number, number]>, list: [string, string, string][] } = ${JSON.stringify(d.brew ?? { inputs: [], reagents: [], fuel: {}, list: [] })};

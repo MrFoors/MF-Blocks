@@ -31,26 +31,30 @@ function shapeless(ings: number[], items: Slot[]) { // каждому предм
   const go = (i: number): boolean => { if (i === items.length) return true; for (let j = 0; j < ings.length; j++) if (!used[j] && test(ings[j], items[i])) { used[j] = true; if (go(i + 1)) return true; used[j] = false; } return false; };
   return go(0);
 }
+/** рецепт №i подходит к обрезанной сетке */
+function fits(i: number, inp: NonNullable<ReturnType<typeof input>>) {
+  const e = (CRAFT.list as Entry[])[i];
+  if (e[0] === 'shaped') {
+    const [, w, h, c] = e;
+    if (w !== inp.w || h !== inp.h || c.filter(v => v >= 0).length !== inp.n) return false;
+    const at = (flip: boolean) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!test(c[flip ? w - 1 - x + y * w : x + y * w], inp.cells[x + y * w])) return false; return true; };
+    return !SYM[i] && at(true) || at(false);
+  }
+  if (e[0] !== 'shapeless' || e[1].length !== inp.n) return false;
+  const items = inp.cells.filter(Boolean); return items.length === 1 ? test(e[1][0], items[0]) : shapeless(e[1], items);
+}
+/** в сетке 3×3 лежит именно этот рецепт (Recipe.matches) — для книги рецептов */
+export function matchesRecipe(i: number, grid: Slot[]) { prep(); const inp = input(grid); return !!inp && fits(i, inp); }
 /** рецепт для сетки 3×3: результат и что остаётся (ведро от молока…), или null — не крафтится */
 export function craft(grid: Slot[]): { result: { id: string, count: number, components?: unknown }, rest: Slot[] } | null {
   prep(); const inp = input(grid); if (!inp) return null;
   const list = CRAFT.list as Entry[];
   for (let i = 0; i < list.length; i++) {
-    const e = list[i]; let ok = false, res: string, cnt: number, comp: unknown;
-    if (e[0] === 'shaped') {
-      const [, w, h, c] = e; [, , , , res, cnt, comp] = e;
-      if (w !== inp.w || h !== inp.h || c.filter(v => v >= 0).length !== inp.n) continue;
-      const at = (flip: boolean) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!test(c[flip ? w - 1 - x + y * w : x + y * w], inp.cells[x + y * w])) return false; return true; };
-      ok = !SYM[i] && at(true) || at(false);
-    } else if (e[0] === 'shapeless') {
-      const [, ings] = e; [, , res, cnt, comp] = e;
-      if (ings.length !== inp.n) continue;
-      const items = inp.cells.filter(Boolean); ok = items.length === 1 && ings.length === 1 ? test(ings[0], items[0]) : shapeless(ings, items);
-    } else continue;
-    if (!ok) continue;
+    const e = list[i]; if (e[0] === 'special' || !fits(i, inp)) continue;
+    const [res, cnt, comp] = (e[0] === 'shaped' ? e.slice(4) : e.slice(2)) as [string, number, unknown?];
     // CraftingRecipe.getRemainingItems: у каждого предмета сетки — его остаток (ведро, бутылка)
     const rest = grid.map(s => { const r = s && REMAINDER[base(s.id)]; return r ? { id: 'minecraft:' + r, count: 1 } : null; });
-    return { result: { id: 'minecraft:' + res!, count: cnt!, ...(comp ? { components: comp } : {}) }, rest };
+    return { result: { id: 'minecraft:' + res, count: cnt, ...(comp ? { components: comp } : {}) }, rest };
   }
   return null;
 }

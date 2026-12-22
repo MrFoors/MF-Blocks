@@ -9,6 +9,7 @@ import { $ } from '../text.ts';
 import { setIcon } from '../../render/icons.ts';
 import { gfx } from '../../render/scene.ts';
 import { G, countHtml } from './hotbar.ts';
+import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
@@ -18,6 +19,7 @@ import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
 import { craft } from '../../core/world/crafting.ts';
+import type { BookType } from '../../core/player/book.ts';
 
 export const cont = $('cont'), cbox = $('contBox');
 type Kind = { tex: string, w: number, h: number, slots: [number, number][], inv: number, rows?: number, furnace?: string, crafter?: boolean,
@@ -131,7 +133,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   if (own.survival) { const h = pinv.items[st.slot]; write(h ? [...rest, { Slot: slot, ...h }] : rest); pinv.items[st.slot] = cur ? { id: cur.id, count: cur.count, ...(cur.components !== undefined ? { components: cur.components } : {}) } : null; toBar(); return true; } // стопка целиком
   write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
 }
-export function closeContainer() { if (!open) return; if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
+export function closeContainer() { if (!open) return; closeBook(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];
@@ -175,9 +177,10 @@ const maxIn = (slot: number, it: Item) => open!.kind.brew && slot < 3 || open!.k
 // ─── окно ─────────────────────────────────────────────────────────────
 function layout() {
   const kd = open!.kind; S = Math.min((innerWidth - 12) / kd.w, (innerHeight - 24) / kd.h); if (gfx.gui) S = Math.min(gfx.gui, Math.max(1, Math.floor(S)));
+  let left = (innerWidth - kd.w * S) / 2; if (kd.furnace) [S, left] = bookFit(kd.w, S);
   const dp = (v: number) => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px';
   cbox.style.transform = `scale(${S})`; cbox.style.width = kd.w + 'px'; cbox.style.height = kd.h + 'px';
-  cbox.style.left = dp((innerWidth - kd.w * S) / 2); cbox.style.top = dp((innerHeight - kd.h * S) / 2);
+  cbox.style.left = dp(left); cbox.style.top = dp((innerHeight - kd.h * S) / 2);
 }
 const slotHtml = (attr: string, x: number, y: number) => `<div class="sl" ${attr} style="left:${x}px;top:${y}px"><img alt=""><b></b></div>`;
 /** слоты контейнера и свой инвентарь (ChestMenu, AbstractFurnaceMenu, BrewingStandMenu…: куда уходит по Shift) */
@@ -205,6 +208,7 @@ function build() {
   if (kd.furnace) { cbox.insertAdjacentHTML('beforeend', `<div id="cfire" style="position:absolute;left:56px;top:36px;width:14px;height:0;overflow:hidden"><img class="px" style="position:absolute;left:0;bottom:0;width:14px;height:14px" src="${G(`sprites/container/${kd.furnace}/lit_progress`)}" alt=""></div>`
     + `<div id="cburn" style="position:absolute;left:79px;top:34px;width:0;height:16px;overflow:hidden"><img class="px" style="position:absolute;left:0;top:0;width:24px;height:16px" src="${G(`sprites/container/${kd.furnace}/burn_progress`)}" alt=""></div>`); fst = null; sendWatch(open!.k); } // горит — огонёк (как идёт готовка — позже)
   layout(); fill();
+  if (kd.furnace) openBook({ box: cbox, type: kd.furnace as BookType, menu: () => menu, gw: 1, grid: [0], result: 2, big: true, at: [20, 34], S: () => S, changed: () => { toBar(); fill(); }, relayout: () => { layout(); fill(); } }); else closeBook();
 }
 /** огонёк и стрелка печи (AbstractFurnaceScreen): огонь — снизу вверх ⌈осталось / всего × 13⌉ + 1 из 14 (всего 0 — как 200), стрелка — ⌈готовится / всего × 24⌉ */
 let fst: number[] | null = null;
@@ -221,7 +225,7 @@ function fill() {
   const pg = $('cpage'); if (pg) { const [page, n] = pageOf(); pg.textContent = n ? `${page + 1} / ${n}` : ''; }
   if (open.kind.crafter) { const dis = disabledOf(); for (const el of cbox.querySelectorAll<HTMLElement>('.cdis')) el.hidden = !dis.includes(+el.dataset.d!);
     const r = craft(Array.from({ length: 9 }, (_, i) => get(i))), res = $('cres'); setIcon(res.firstChild, r ? nameOf(r.result) : ''); (res.lastChild as HTMLElement).innerHTML = r ? countHtml(r.result.count) : ''; }
-  drawSlots(cbox, menu, S);
+  drawSlots(cbox, menu, S); if (open.kind.furnace) bookDraw();
 }
 /** кафедра: страница и сколько страниц в книге (LecternBlockEntity: страница не дальше последней) */
 function pageOf(): [number, number] {
@@ -233,7 +237,7 @@ function turn(dir: number) {
   if (!was?.Book || p === page) return; const now = { ...was, Page: p }; beEdit(k, was as unknown as BlockData, now as unknown as BlockData); setBe(k, now as unknown as BlockData);
 }
 cont.addEventListener('pointerdown', e => { const pg = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]'); if (pg) { turn(+pg.dataset.pg!); fill(); } }); // кафедра: листать; слоты — bindSlots
-addEventListener('keydown', e => { if (!open) return; if (e.code === 'Escape' || e.code === 'KeyE') { e.preventDefault(); e.stopImmediatePropagation(); closeContainer(); } }, { capture: true });
+addEventListener('keydown', e => { if (!open) return; if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).tagName !== 'INPUT') { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape' || !bookBack()) closeContainer(); } }, { capture: true });
 addEventListener('resize', () => { if (open) { layout(); fill(); } });
 // содержимое поменялось (воронка забрала, отмена) — окно показывает как есть; контейнер сломали — окно закрывается
 beListeners.add(k => { if (open && open.parts.some(p => p.k === k)) fill(); });
