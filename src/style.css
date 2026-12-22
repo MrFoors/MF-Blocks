@@ -162,6 +162,17 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 @media (orientation:portrait){#walkUI{--jr:62px;--jb:78px;--sr:17px;--sb:150px;--sx:80px;--sy:145px}}
 @media (min-width:600px) and (min-height:600px){#walkUI{--js:96px;--jr:80px;--jb:24px;--ss:52px;--sr:28px;--sb:110px;--st:150px;--kn:66px;--sx:140px;--sy:120px}}
 @media (min-width:600px) and (min-height:600px) and (orientation:portrait){#walkUI{--jr:72px;--jb:110px;--sr:24px;--sb:200px;--sx:120px;--sy:180px}}
+/* сайт на телефоне лёжа: адресная строка съедает высоту (≈270 px вместо 390) — всё меньше */
+@media (orientation:landscape) and (max-height:340px) and (pointer:coarse){
+  #walkUI{--js:60px;--jr:54px;--jb:10px;--ss:36px;--sr:16px;--sb:62px;--st:92px;--kn:42px;--sx:84px;--sy:66px}
+  #walkUI #walkX,#walkUI #viewB{width:36px;height:36px;top:8px}#walkUI button,footer #more{min-height:0}#walkUI #viewB{left:calc(max(12px,env(safe-area-inset-left)) + 44px)}
+  #walkUI #jumpB svg{width:26px;height:26px}#walkUI #sneakB svg,#walkUI #hitB svg,#walkUI #viewB svg,#walkUI #walkX svg{width:18px;height:18px}
+  #walkUI #hitB{bottom:calc(var(--sb) + var(--ss) + 10px)}
+  footer #more{width:36px;height:36px}
+  #setB{margin-top:0}#menuP{grid-template-columns:repeat(4,auto);max-height:calc(100dvh - 66px);overflow:auto;box-sizing:border-box}
+  #modeB{width:58px!important;height:58px!important}
+  #act #undo,#act #redo,#act #toolW{width:38px;height:38px;min-width:0;min-height:0}#act #redo{bottom:58px}#act #undo{bottom:104px}
+}
 #stick{position:absolute;width:var(--st);height:var(--st);margin:calc(var(--st) / -2) 0 0 calc(var(--st) / -2);border-radius:50%;background:#ffffff14;border:2px solid #ffffff30;pointer-events:none}
 #stick.home{opacity:.55} /* не трогаешь — джойстик ждёт на своём месте слева внизу */
 #knob{position:absolute;left:calc(50% - var(--kn) / 2);top:calc(50% - var(--kn) / 2);width:var(--kn);height:var(--kn);border-radius:50%;background:#ffffffb0;transition:background .15s}#knob.run{background:var(--acc)}
@@ -268,6 +279,7 @@ body.flying #jumpB{border-color:var(--acc)}
 @keyframes popIn{from{transform:scale(.4);opacity:0}}
 /* «Анимации: выкл» в настройках */
 html.noanim *,html.noanim *::before,html.noanim *::after{animation:none!important;transition:none!important}
+@media (orientation:landscape) and (max-height:340px) and (pointer:coarse){#bp{bottom:calc(var(--fh) + 4px)}#bp:not(.shrink) .bpScroll{max-height:calc(100dvh - var(--fh) - 12px)}} /* низкий экран: кнопки по бокам, плашка — сразу над хотбаром */
 @media (min-width:900px) and (pointer:fine){#bp{bottom:calc(var(--fh) + 8px)}} /* ПК: кнопки действий — в шапке, панель ниже */
 /* полный вид листается внутри; при сворачивании/раскрытии высота меняется, лишнее обрезается — шапка «втягивает» всё в полосу */
 .bpScroll{flex:1;min-height:0;max-height:min(50vh,calc(100vh - var(--fh) - 150px));overflow:auto;overscroll-behavior:contain;padding:0 10px 12px;border-radius:22px;scrollbar-width:none}.bpScroll::-webkit-scrollbar{display:none} /* без серой полосы прокрутки */
