@@ -38,3 +38,9 @@ test('сломал в выживании: добыча по инструмент
   assert.equal(run('minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]', 'shears'), 'oak_leaves:1');
   assert.equal(run('minecraft:chest[facing=north,type=single,waterlogged=false]', '', { Items: [{ Slot: 3, id: 'minecraft:diamond', count: 5 }] }), 'chest:1 diamond:5');
 });
+test('шалкер: поставлен с содержимым одним шагом отмены, сломан — уносит его с собой', () => {
+  const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {}), k = '0,99,0', box = 'minecraft:shulker_box[facing=up]', items = [{ Slot: 3, id: 'minecraft:diamond', count: 7 }]; c.handle({ t: 'load', world: new World().dump() } as any); c.stop();
+  c.handle({ t: 'edit', cells: [[k, box]], items: [k, items] }); c.stop(); assert.deepEqual((c as any).bes.get(k), { Items: items });
+  c.handle({ t: 'undo' }); c.stop(); assert.equal(c.world.get(k), undefined); assert.equal((c as any).bes.get(k), undefined); c.handle({ t: 'redo' }); c.stop(); assert.deepEqual((c as any).bes.get(k), { Items: items });
+  c.handle({ t: 'edit', cells: [[k, null]], dig: '' }); c.stop(); assert.deepEqual(c.sim.map((e: any) => e.item), [{ id: 'minecraft:shulker_box', count: 1, components: { 'minecraft:container': [{ slot: 3, item: { id: 'minecraft:diamond', count: 7 } }] } }]);
+});

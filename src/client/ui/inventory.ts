@@ -6,7 +6,9 @@ import { saveBar } from '../../editor/edit.ts';
 import { setIcon } from '../../render/icons.ts';
 export { setIcon };
 import { menu, ui } from '../../editor/tools.ts';
-import { G } from './hotbar.ts';
+import { G, decor } from './hotbar.ts';
+import { DYES } from '../../core/world/gen/items.ts';
+import { unpackItems, type Stack } from '../../core/world/containers.ts';
 import { gfx } from '../../render/scene.ts';
 import { damageOf, maxDamage } from '../../core/player/gear.ts';
 import type { It } from '../../core/player/inventory.ts';
@@ -117,7 +119,14 @@ export function fillInv(root: HTMLElement = box) {
   sc.style.top = 18 + (m ? (112 - 15) * pos / m : 0) + 'px';
 }
 // название блока: палец — над слотом (иначе палец закрывает), мышь — над курсором
-const tip = $('tip');
+const tip = $('tip'); let tipKey = '';
+const nameIn = (e: Stack) => mc.fromComp(e.id.replace(/^minecraft:/, ''), e.components ?? null);
+/** что внутри шалкера — сеткой, каждая стопка на своём месте, рамка цвета шалкера (решено пользователем 2026-12-22: как в моде ShulkerBoxTooltip — своё по идее, без его кода) */
+function boxHtml(n: string, items: Stack[], s: number) {
+  const rows = Math.max(3, Math.ceil((Math.max(...items.map(e => e.Slot)) + 1) / 9)), at = new Map(items.map(e => [e.Slot, e])), dye = DYES[mc.baseOf(n).replace(/_?shulker_box$/, '') + '_dye'], k = Math.min(s, (innerWidth - 16 - 8 * s) / 170);
+  return `<div class="shIn" style="width:${170 * k}px;height:${(rows * 18 + 8) * k}px"><div style="width:170px;height:${rows * 18 + 8}px;transform:scale(${k});background-color:#${(dye?.[0] ?? 0x976797).toString(16).padStart(6, '0')}">` +
+    Array.from({ length: rows * 9 }, (_, i) => `<div class="sl" style="left:${5 + i % 9 * 18}px;top:${5 + Math.floor(i / 9) * 18}px"><img class="ic" data-in="${i}" alt=""><b class="cnt">${decor(at.get(i) as It | undefined)}</b></div>`).join('') + '</div></div>';
+}
 export const hideTip = () => { tip.hidden = true; };
 function showTip(el: HTMLElement | null, x?: number, y?: number) {
   tipFor(itemOf(el), el, x, y);
@@ -126,7 +135,9 @@ function showTip(el: HTMLElement | null, x?: number, y?: number) {
 export function tipFor(n: string | null, el: HTMLElement | null, x?: number, y?: number, s = S, it?: It | null) {
   if (!n || !el) return hideTip(); const S = s;
   const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), rec: mc.Tip[] = mc.TIPS[n] || mc.TIPS[mc.baseOf(n)] || [[{ t: mc.nameOf(n) }]], lines = mc.itemTip(rec, it ?? {}, it ? maxDamage(it) - damageOf(it) : 0, it ? maxDamage(it) : 0); // как в игре: под названием — отделка, «Применяется к», эффекты, чары…
-  tip.innerHTML = lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('');
+  const inside = unpackItems(it?.components), key = inside ? n + JSON.stringify(it) + S : ''; if (!key || key !== tipKey || tip.hidden) { // мышь водит по тому же шалкеру — не пересобирать
+  tip.innerHTML = lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('') + (inside ? boxHtml(n, inside, S) : '');
+    if (inside) for (const e of inside) { const im = tip.querySelector(`[data-in="${e.Slot}"]`); if (im) setIcon(im, nameIn(e)); } } tipKey = key;
   Object.assign(tip.style, { fontSize: 8 * S + 'px', lineHeight: 9 * S + 'px', padding: `${2 * S}px ${3 * S}px`, borderWidth: S + 'px' });
   const r = el.getBoundingClientRect();
   tip.style.left = Math.min(innerWidth - 4, Math.max(4, x ?? r.left + r.width / 2)) + 'px'; tip.style.top = (y ?? r.top) - 4 * S + 'px';
