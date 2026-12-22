@@ -18,7 +18,7 @@ export function saveWorld() { clearTimeout(wSaveT); wSaveT = setTimeout(flushWor
 // свернул или закрыл приложение — пишем сразу, не дожидаясь паузы (иначе последние блоки могли не сохраниться)
 addEventListener('pagehide', () => (world.unsaved.size || entsDirty || besDirty || world.bioDirty) && flushWorld());
 document.addEventListener('visibilitychange', () => document.hidden && (world.unsaved.size || entsDirty || besDirty || world.bioDirty) && flushWorld());
-async function flushWorld() {
+export async function flushWorld() {
   clearTimeout(wSaveT);
   if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
   if (besDirty) { besDirty = false; if (!await dPut(WKEY + '/b', JSON.stringify(dumpBes()))) besDirty = true; }

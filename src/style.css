@@ -53,18 +53,15 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #inv{position:fixed;inset:0;z-index:12;background:#0b0c0fe6;touch-action:none}
 #cont,#own{position:fixed;inset:0;z-index:12;background:#0b0c0fe6;touch-action:none}
 #contBox,#ownBox{position:absolute;transform-origin:0 0;font:8px/9px 'Pixelify Sans',monospace}
-#contBox img,#contDrag img{position:absolute;pointer-events:none;left:0;top:0;width:16px;height:16px}
+#contBox img{position:absolute;pointer-events:none;left:0;top:0;width:16px;height:16px}
 .cbg{position:absolute;left:0;top:0;width:176px;background:0 0/256px 256px no-repeat;image-rendering:pixelated}
-#contBox .sl b,#contDrag b{position:absolute;left:0;top:0;pointer-events:none}#contBox .sl b i,#contDrag b i{position:absolute;width:5px;height:7px;background-size:128px 128px;image-rendering:pixelated}#contBox .sl b i.sh,#contDrag b i.sh{filter:brightness(.247)}
-#contDrag{width:16px;height:16px}
-#contBox .ct,#ownBox .ct{position:absolute;color:#e0e0e0;white-space:nowrap;pointer-events:none}.light #ownBox .ct,.light #contBox .ct,.light #cq{color:#404040}
-#contBox .cpg{pointer-events:auto;cursor:pointer;padding:0 3px}
-#cq{position:absolute;width:160px;height:9px;padding:0 1px;border:0;outline:0;background:#00000030;color:#e0e0e0;font:8px/9px 'Pixelify Sans',monospace}
+#contBox .ct,#ownBox .ct{position:absolute;color:#e0e0e0;white-space:nowrap;pointer-events:none}.light #ownBox .ct,.light #contBox .ct,.light #contBox .cpg{pointer-events:auto;cursor:pointer;padding:0 3px}
 /* слоты со своим инвентарём (ui/slots.ts): картинка пустого слота, предмет, число шрифтом игры */
 .sl .bgi,.sl .ic{position:absolute;left:0;top:0;width:16px;height:16px;pointer-events:none}.sl.full .bgi{display:none}.doll{position:absolute;pointer-events:none}#cinv{position:absolute;inset:0;touch-action:none}
+.sl[data-m]::after{content:'';position:absolute;inset:-1px} /* касание ловит и рамку: между слотами нет щелей */
+.cbg.win::after{content:'';position:absolute;inset:-8px} /* чуть мимо края окна — ещё не «мимо»: пальцем предмет не выбросить случайно */
 .cnt{position:absolute;left:0;top:0;pointer-events:none}.cnt i{position:absolute;width:5px;height:7px;background-size:128px 128px;image-rendering:pixelated}.cnt i.sh{filter:brightness(.247)}
 #ownDrag{position:fixed;z-index:39;width:16px;height:16px;pointer-events:none;transform-origin:50% 50%}
-#contDrag{position:fixed;z-index:39;pointer-events:none;transform-origin:50% 50%}
 #invBox{position:absolute;width:195px;height:136px;transform-origin:0 0;font:8px/9px 'Pixelify Sans',monospace}
 #invBox img{position:absolute;pointer-events:none}
 .bgw{position:absolute;left:0;top:0;width:195px;height:136px;overflow:hidden}.bgw img{left:0;top:0;width:256px;height:256px}

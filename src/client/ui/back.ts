@@ -3,6 +3,7 @@ import { closeOwn, ownEl } from './ownwin.ts';
 import { st } from '../state.ts';
 import { $, t } from '../text.ts';
 import { closeInv, inv } from './inventory.ts';
+import { closeContainer, cont } from './container.ts';
 import { closeTools, menu, toast, toolsEl } from '../../editor/tools.ts';
 import { closePick, editImg, imgEdit, pick } from '../../editor/images.ts';
 import { endHolo, holo, showSel } from '../../editor/selection.ts';
@@ -17,6 +18,7 @@ import { exitWalk, walker } from '../walk.ts';
 const shown = (id: string) => !$(id).hidden;
 function closeTop(): boolean {
   if (!ownEl.hidden) { closeOwn(); return true; }
+  if (!cont.hidden) { closeContainer(); return true; } // сундук, печь…
   if (!inv.hidden) { closeInv(); return true; }
   if (shown('set')) { // раздел — к списку разделов; список (или ресурспаки верхнего уровня) — закрыть
     const box = $('setBox'), b = box.querySelector<HTMLElement>(box.querySelector('.cats') ? '[data-x]' : '[data-back]'); b?.click(); return true; }

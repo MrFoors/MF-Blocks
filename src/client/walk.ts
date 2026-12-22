@@ -74,7 +74,8 @@ export function enterWalk() {
 let spawn = [0, 0, 0, 0]; // где вошёл в прогулку — там и возрождаешься
 let ourFull = false; // полный экран включила прогулка — она и выключит
 // Ctrl в прогулке — быстрый полёт; Ctrl+W браузер даёт перехватить только во весь экран — иначе (не дал полный экран) он спросит «Покинуть сайт?»
-addEventListener('beforeunload', e => { if (walker) { e.preventDefault(); e.returnValue = ''; } });
+export const leave = { ok: false }; // перезагружаемся сами (start.ts: видеокарта потеряна) — не спрашивать
+addEventListener('beforeunload', e => { if (walker && !leave.ok) { e.preventDefault(); e.returnValue = ''; } });
 let sneakOn = false, sneakHeld = false; // кнопка «красться» (телефон): включена (на земле) / держишь (в полёте — вниз)
 // джойстик на месте (сенсорный экран): слева внизу, центр — --sx / --sy из раскладки (style.css: телефон/планшет, поворот); на ПК с мышью его нет
 function stickHome() {
@@ -401,7 +402,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (!walker) return;
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
   if (!ownEl.hidden) return; // свой инвентарь, верстак — ownwin.ts
-  if (!cont.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'cq') { e.stopImmediatePropagation(); closeContainer(); } return; } // окно сундука — так же
+  if (!cont.hidden) { if (e.code === 'Escape' || e.code === 'KeyE') { e.stopImmediatePropagation(); closeContainer(); } return; } // окно сундука — так же
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F3' || e.code === 'F4') e.preventDefault(); // F3 в браузере — поиск
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка

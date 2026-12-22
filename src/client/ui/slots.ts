@@ -7,7 +7,8 @@ import * as mc from '../../core/assets/mc.ts';
 import { $ } from '../text.ts';
 import { setIcon } from '../../render/icons.ts';
 import { countHtml } from './hotbar.ts';
-import { nameOf } from '../inv.ts';
+import { nameOf, own } from '../inv.ts';
+import { maxStack } from '../../core/world/containers.ts';
 import type { Menu } from '../../core/player/inventory.ts';
 
 type Opt = { menu: () => Menu | null, S: () => number, changed: () => void, /** нажал мимо с пустыми руками */ close?: () => void, /** пустой рукой по пустому слоту (крафтер) — true: съедено */ poke?: (i: number) => boolean, tip?: (name: string | null, el: HTMLElement | null, x?: number, y?: number) => void };
@@ -20,7 +21,7 @@ export function drawSlots(root: HTMLElement, m: Menu | null, S: number) {
   setIcon(d.querySelector('.ic'), nameOf(h)); d.querySelector('b')!.innerHTML = countHtml(h.count); Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: at.x + 'px', top: at.y + 'px' }); d.hidden = false;
 }
 export function bindSlots(root: HTMLElement, o: Opt) {
-  type G = { x: number, y: number, el: HTMLElement | null, i: number, right: boolean, mouse: boolean, mode: '' | 'done' | 'spread' | 'carry', list: number[], timer?: any };
+  type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, mouse: boolean, mode: '' | 'done' | 'spread' | 'carry', list: number[], timer?: any };
   let g: G | null = null, last = { i: -1, t: 0, took: false }, hover: HTMLElement | null = null;
   const slotAt = (x: number, y: number) => { const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-m]') ?? null; return el && root.contains(el) ? el : null; }, num = (el: HTMLElement | null) => el ? +el.dataset.m! : -1;
   const mark = (l: number[]) => { for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) el.classList.toggle('hl', l.includes(+el.dataset.m!)); };
@@ -30,10 +31,11 @@ export function bindSlots(root: HTMLElement, o: Opt) {
     const m = o.menu(); if (!m) return; at = { x: e.clientX, y: e.clientY }; const el = (e.target as HTMLElement).closest<HTMLElement>('[data-m]'), i = num(el), mouse = e.pointerType === 'mouse', right = mouse && e.button === 2;
     if ((e.target as HTMLElement).closest('[data-act]')) return; if (g) { clearTimeout(g.timer); mark([]); }
     o.tip?.(null, null); e.preventDefault(); e.stopPropagation(); root.setPointerCapture(e.pointerId); const now = e.timeStamp; // время касания, а не обработки: на слабом телефоне кадр долгий
-    g = { x: e.clientX, y: e.clientY, el, i, right, mouse, mode: '', list: [] };
+    g = { x: e.clientX, y: e.clientY, el, i, win: !!(e.target as HTMLElement).closest('.win'), right, mouse, mode: '', list: [] };
     if (i < 0) return;
     if (mouse) {
-      if (e.shiftKey) { g.mode = 'done'; if (m.slots[i].clear) m.slots[i].clear!(); else m.quick(i); }
+      if (e.button === 1) { g.mode = 'done'; const it = m.slots[i].get(); if (it && !m.carried && !own.survival) m.carried = { ...it, count: maxStack(it.id) }; } // CLONE: творческий, средняя кнопка — копия полной стопкой
+      else if (e.shiftKey) { g.mode = 'done'; if (m.slots[i].clear) m.slots[i].clear!(); else m.quick(i); }
       else if (!m.carried) { g.mode = 'done'; if (!poke(i)) m.click(i, right); last = { i, t: now, took: true }; }
       else if (last.i === i && now - last.t < 250 && last.took && !right) { g.mode = 'done'; m.all(); last.i = -1; }
       if (g.mode) o.changed();
@@ -53,7 +55,7 @@ export function bindSlots(root: HTMLElement, o: Opt) {
   const up = (e: PointerEvent) => {
     if (!g) return; clearTimeout(g.timer); const G0 = g, m = o.menu(); g = null; mark([]); if (!m) return; e.stopPropagation(); if (G0.mode === 'done') return;
     if (e.type === 'pointercancel') return o.changed();
-    if (G0.i < 0) { if (e.target === root || !(e.target as HTMLElement).closest('.win')) { if (m.carried) { m.out(G0.right); o.changed(); } else o.close?.(); } return; }
+    if (G0.i < 0) { if (!G0.win) { if (m.carried) { m.out(G0.right); o.changed(); } else o.close?.(); } return; }
     if (G0.mode === 'spread') { m.drag(G0.list, G0.right); return o.changed(); }
     if (G0.mode === 'carry') { const el = slotAt(e.clientX, e.clientY), i = num(el); if (i >= 0) { if (i !== G0.i || !m.slots[i].result) m.click(i); if (m.carried && !m.slots[G0.i].get() && i !== G0.i) m.click(G0.i); } // занято другим — поменялись местами
       else if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.win')) m.out(); return o.changed(); }
