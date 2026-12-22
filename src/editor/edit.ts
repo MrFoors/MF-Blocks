@@ -18,6 +18,7 @@ import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
 import type { Action, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
+import { sound, tri } from '../client/sound.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -123,8 +124,8 @@ function onEvent(e: Event) {
     case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
-    case 'took': takeDrop(e.id); coreHooks.xp?.(e.xp); break;
-    case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) takeDrop(e.id, !own.survival || !l?.count); toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
+    case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
+    case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
     case 'tnts': tnts(e.set, e.gone); coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
     case 'carts': carts(e.set, e.gone); break;

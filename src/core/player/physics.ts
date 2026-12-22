@@ -28,6 +28,8 @@ const FLY = .05, FLY_V = .15, DOUBLE = 7; // скорость полёта (бе
 export type Box = number[]; // [x0,y0,z0,x1,y1,z1] в мире
 export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean, down?: boolean, sneak?: boolean, using?: boolean, /** натянутый лук сужает обзор (getFieldOfViewModifier) */ zoom?: number }; // using — ест, натягивает лук, держит щит: шаг ×0.2 // fwd/side: -1…1, side>0 — влево (как в игре); down — вниз в полёте; sneak — красться
 
+/** теги combination_step_sound_blocks и inside_step_sound_blocks */
+const STEP_BOTH = /_carpet$|^(snow|nether_sprouts|warped_roots|crimson_roots|resin_clump)$/, STEP_IN = /^(powder_snow|sculk_vein|glow_lichen|lily_pad|small_amethyst_bud|pink_petals|wildflowers|leaf_litter)$/;
 export class Walker {
   x = 0; y = 0; z = 0; px = 0; py = 0; pz = 0;   // ноги (центр низа хитбокса); p* — прошлый тик
   vx = 0; vy = 0; vz = 0;
@@ -40,6 +42,9 @@ export class Walker {
   stuck = false; lastMove = [0, 0, 0]; hcol = false; minor = false; // столкновение вбок на прошлом шаге и «вскользь» ли оно (< 8°)
   onGround = false; sprinting = false; noJumpDelay = 0; sneaking = false; eye = EYE; oEye = EYE; inWater = false; inLava = false; climbing = false;
   flying = false; mayfly = true; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
+  /** звук игрока — играет клиент: шаг, приглушённый шаг, упал на блок (состояние, где), плывёт (громкость), ушибся (урон) */
+  onSound: ((what: 'step' | 'muffled' | 'fall' | 'swim' | 'hurtFall', state: string, at: number[], n: number) => void) | null = null;
+  moveDist = 0; private nextStep = 1;
   walkDist = 0; oWalkDist = 0; bob = 0; oBob = 0; fov = 1; oFov = 1;
   boxesAt: (x: number, y: number, z: number) => Box[] | null;
   blockAt: (x: number, y: number, z: number) => string | null; // состояние блока (minecraft:имя[свойства]) — лестницы, вода, лёд…
@@ -148,7 +153,7 @@ export class Walker {
     // песок душ, мёд — скорость гаснет уже после шага (Entity.move → getBlockSpeedFactor); в полёте — нет; скорость души — без замедления
     if (!this.flying) { const fe = this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z)), soul = this.ench.soulSpeed > 0 && /^soul_(sand|soil)$/.test(this.below());
       const f = soul ? 1 : fe === 'water' || fe === 'bubble_column' ? 1 : SPEED[fe] ?? SPEED[this.below()] ?? 1; this.vx *= f; this.vz *= f; }
-    const hd = Math.hypot(r[0], r[2]); this.walkDist += hd * .6; this.lastMove = r; this.hcol = r[0] !== m[0] || r[2] !== m[2];
+    const hd = Math.hypot(r[0], r[2]); this.walkDist += hd * .6; this.stepSound(r); this.lastMove = r; this.hcol = r[0] !== m[0] || r[2] !== m[2];
     return r[0] !== m[0] || r[2] !== m[2];
   }
 
@@ -195,6 +200,19 @@ export class Walker {
   }
   // блок, на который приземлился (Entity.getOnPosLegacy: на 0.2 ниже ног, по опоре)
   private onPos(): [number, number, number] { const [x, z] = this.support ?? [Math.round(this.x), Math.round(this.z)]; return [x, Math.floor(this.y + .3), z]; }
+  /** Entity.applyMovementEmissionAndPlaySound: каждые ~1,67 блока пути — шаг; крадёшься или летишь — тихо (Player.getMovementEmission) */
+  private stepSound(r: number[]) {
+    if (!this.onSound || this.flying || this.onGround && this.sneaking) return;
+    const [x, y, z] = this.onPos(), s = this.blockAt(x, y, z) ?? (this.floor && y < 0 ? 'minecraft:stone' : ''), n = this.nameAt(x, y, z), climb = CLIMB.test(n) || n === 'powder_snow'; // ponytail: пол редактора звучит камнем — своего блока у него нет
+    this.moveDist += (climb ? Math.hypot(r[0], r[1], r[2]) : Math.hypot(r[0], r[2])) * .6; if (this.moveDist <= this.nextStep || !s) return;
+    const swim = () => this.onSound!('swim', '', [this.x, this.y, this.z], Math.min(1, Math.hypot(this.vx * Math.sqrt(.2), this.vy, this.vz * Math.sqrt(.2)) * .35));
+    if ((this.onGround || climb) && !this.swimming) {
+      this.nextStep = Math.floor(this.moveDist) + 1; const at = [this.x, this.y, this.z];
+      if (this.inWater) { swim(); this.onSound('muffled', s, at, 0); return; } // Player.playStepSound
+      const up = this.blockAt(x, y + 1, z) ?? '', un = this.nameAt(x, y + 1, z);
+      if (STEP_BOTH.test(un)) { this.onSound('step', up, at, 0); this.onSound('muffled', s, at, 0); } else this.onSound('step', STEP_IN.test(un) ? up : s, at, 0); // ковёр, снег — оба звука; лепестки, кувшинка — только верхний
+    } else if (this.inWater) { this.nextStep = Math.floor(this.moveDist) + 1; swim(); }
+  }
   // Block.fallOn → causeFallDamage: сено и мёд — урон ×0.2, слизь — без урона (если не крадёшься), рыхлый снег — без урона,
   // острие сталагмита — (высота + 2.5) × 2
   private fallOn() {
@@ -205,7 +223,7 @@ export class Walker {
     else if (n === 'slime_block') { if (!this.sneaking) return; }
     else if (n === 'powder_snow') return;
     else if (n === 'pointed_dripstone' && /vertical_direction=up/.test(s) && /thickness=tip[,\]]/.test(s)) { d += 2.5; mod = 2; src = 'stalagmite'; }
-    const dmg = Life.fallDamage(d, mod); if (dmg > 0) L.hurt(src, dmg);
+    const dmg = Life.fallDamage(d, mod); if (!(dmg > 0)) return; this.onSound?.('hurtFall', '', [this.x, this.y, this.z], dmg); this.onSound?.('fall', s || (this.floor && y < 0 ? 'minecraft:stone' : ''), [this.x, this.y, this.z], 0); L.hurt(src, dmg);
   }
   // ClipContext(FALLDAMAGE_RESETTING, WATER) по пути движения (не дальше 8 блоков от ног): вода, лестницы и лианы, паутина, ягодный куст
   private softAlong(r: number[]) {

@@ -24,6 +24,7 @@ import { holo, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
 import { give, own, pinv, spend, wear } from './inv.ts';
 import { unpackItems } from '../core/world/containers.ts';
+import { blockSound } from './sound.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -146,13 +147,13 @@ export function act(e, tl) {
     if (h.key && mc.parse(world.get(h.key)).name === 'flower_pot') { const f = flowerPotUse(world.get(h.key), st.cur); if (f) return edit([[h.key, f]]); } // растение в пустой горшок — посадить
     if (h.key && mc.parse(world.get(h.key)).name === 'redstone_wire') { const ns = mc.use(world.get(h.key)); if (ns) return edit([[h.key, ns]], true); } // как в игре: нажал на провод с чем угодно в руке — точка ↔ крест
     { // свеча на свечу, огурец на огурец, снег на снег… — в ту же клетку на один больше (сначала — нажатая клетка, потом — куда ставишь)
-      const sc = h.key ? stackOnto(world.get(h.key), cb, true, mc.dirOf(h.normal)) : null; if (sc) { edit([[h.key, sc]]); usedUp(); return; }
-      const b0 = target(h), k0 = K(b0.x, b0.y, b0.z), sn = stackOnto(world.get(k0), cb, false, ''); if (sn) { edit([[k0, sn]]); usedUp(); return; }
+      const sc = h.key ? stackOnto(world.get(h.key), cb, true, mc.dirOf(h.normal)) : null; if (sc) { edit([[h.key, sc]]); placed(h.key, sc); return; }
+      const b0 = target(h), k0 = K(b0.x, b0.y, b0.z), sn = stackOnto(world.get(k0), cb, false, ''); if (sn) { edit([[k0, sn]]); placed(k0, sn); return; }
     }
     if (h.key) { // плита на плиту — двойная
       const { name, props } = mc.parse(world.get(h.key)), up = h.normal[1];
       if (name === cb && mc.BLOCKS[name]?.props.type?.includes('double') && ((props.type === 'bottom' && up > 0) || (props.type === 'top' && up < 0)))
-        return edit([[h.key, mc.str(name, { ...props, type:'double' })]]);
+        { const s2 = mc.str(name, { ...props, type:'double' }); edit([[h.key, s2]]); placed(h.key, s2); return; }
     }
     const b = target(h); if (b.y < 0) return;
     const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
@@ -175,7 +176,7 @@ export function act(e, tl) {
       }
     }
     const inHand = /shulker_box$/.test(cb) ? unpackItems(pinv.items[st.slot]?.components) : null; // шалкер ставится с содержимым (BlockItem: applyComponentsFromItemStack)
-    edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); usedUp(); return;
+    edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); placed(list[0][0], list[0][1]); return;
   }
   if (tl === 'line' || tl === 'box') {
     const b = st.rep ? (h.key ? h.pos : null) : target(h); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
@@ -202,13 +203,17 @@ export function act(e, tl) {
     if (o && world.has(o)) { const op = mc.parse(world.get(o)); for (const k in b) if (a[k] !== b[k] && k !== 'half' && k in op.props) op.props[k] = b[k]; list.push([o, mc.str(op.name, op.props)]); }
     return edit(list, !/chest$/.test(mc.parse(ns).name)); // без пересчёта соседей — иначе забор тут же соединился бы обратно; сундук — пару соберёт заново
   }
-  if (tl === 'break') { const o = partner(h.key), ks = [h.key, ...(o && world.has(o) ? [o] : [])];
+  if (tl === 'break') { const o = partner(h.key), ks = [h.key, ...(o && world.has(o) ? [o] : [])], s0 = world.get(h.key); if (s0) blockSound('break', s0, soundAt(h.key));
     // игра убирает блок сразу, не дожидаясь сервера (MultiPlayerGameMode.destroyBlock); мы ждали ядро — 2 кадра он стоял целый, уже без трещин, и предмет вылезал из него
     if (edit(ks.map(k => [k, null]), undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : undefined) && walking()) {
       for (const k of ks) if (!/waterlogged=true|^minecraft:(kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(world.get(k) ?? '')) world.delete(k); rebuild(); } } // останется вода — её пришлёт ядро
   if (tl === 'paint') edit([[h.key, mc.vary(st.cur, mc.place(cb, ctx(h))[0][3])]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
 }
+/** где звук: в «Прогулке» — у блока, в редакторе камера далеко — без затухания */
+const soundAt = (k: string) => walking() ? P(k) : undefined;
+/** поставил блок: звук и предмет из руки */
+const placed = (k: string, s: string) => { blockSound('place', s, soundAt(k)); usedUp(); };
 /** поставил предмет из руки: в недавние; в выживании он тратится (от ведра остаётся ведро) */
 const usedUp = () => { const n = mc.baseOf(st.cur); used(st.cur); spend(/^(water|lava|powder_snow)_bucket$/.test(n) ? 'bucket' : undefined); };
 // ─── ГОРШКИ (core/world/pots.ts) ─────────────────────────────────────────────

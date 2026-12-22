@@ -29,6 +29,7 @@ import { setCrack } from '../render/crack.ts';
 import { fishLine, takeTo } from '../render/ents.ts';
 import { breakParticles, eatParticles, hitParticles, preload, splash, sprintDust } from '../render/particles.ts';
 import { ui } from '../editor/tools.ts';
+import { blockSound, sound, tri, warmBlock } from './sound.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
 // от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
@@ -110,12 +111,15 @@ export function walkInput() {
   const u = using(); wIn.using = !!u && u.kind !== 'loaded' && u.kind !== 'cast' && u.kind !== 'spear'; wIn.zoom = u?.kind === 'bow' ? 1 - Math.min(u.t / 20, 1) ** 2 * .15 : 1; // UseEffects: натягивает, заряжает, замахнулся — шаг ×0.2 и не бежит; копью наперевес бежать не мешает
   return wIn;
 }
+const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
+  if (what === 'swim') sound('entity.player.swim', n, 1 + tri() * .4); else if (what === 'hurtFall') sound(n > 4 ? 'entity.player.big_fall' : 'entity.player.small_fall'); else blockSound(what, s, at);
+};
 /** шаг игрока и его частицы: вошёл в воду — брызги, бежит — крошки из-под ног (Entity.baseTick) */
 let stepped: Walker | null = null;
 function stepFx() {
-  const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5]; w.tick(walkInput());
+  walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5]; w.tick(walkInput());
   const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble'); return; } // первый шаг — брызг нет (firstTick)
-  if (w.inWater && !was) splash(P[0], P[1], P[2], v); else if (w.sprinting && !w.inWater && !w.inLava && !w.sneaking) sprintDust(P[0], P[1], P[2], v);
+  if (w.inWater && !was) { splash(P[0], P[1], P[2], v); const n = Math.min(1, Math.hypot(v[0] * Math.sqrt(.2), v[1], v[2] * Math.sqrt(.2)) * .2); sound(n < .25 ? 'entity.player.splash' : 'entity.player.splash.high_speed', n, 1 + tri() * .4); } else if (w.sprinting && !w.inWater && !w.inLava && !w.sneaking) sprintDust(P[0], P[1], P[2], v);
 }
 export function walkFrame() {
   const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
@@ -190,7 +194,9 @@ const GM: [Mode, string, string][] = [['creative', 'gameMode.creative', 'grass_b
 let prevMode: Mode | null = null, gmSel: Mode | null = null;
 const gmEl = document.createElement('div'); gmEl.id = 'gmSw'; gmEl.hidden = true; $('walkUI').append(gmEl);
 /** новая жизнь: удары — через броню */
-const newLife = () => { const l = new Life(); l.guard = (src, dmg) => { const r = guard(pinv.items, src, dmg); toBar(); if (r.broke) navigator.vibrate?.(25); return r.dmg; }; l.diff = diff(); return l; };
+const newLife = () => { const l = new Life(); l.guard = (src, dmg) => { const r = guard(pinv.items, src, dmg); toBar(); if (r.broke) navigator.vibrate?.(25); return r.dmg; }; l.diff = diff(); l.onHurt = src => sound(l.dead ? 'entity.player.death' : HURT[src] ?? 'entity.player.hurt', 1, 1 + tri() * .2); return l; };
+/** DamageEffects: чем ранило — свой звук */
+const HURT: Partial<Record<Src, string>> = { inFire: 'entity.player.hurt_on_fire', campfire: 'entity.player.hurt_on_fire', onFire: 'entity.player.hurt_on_fire', lava: 'entity.player.hurt_on_fire', hotFloor: 'entity.player.hurt_on_fire', drown: 'entity.player.hurt_drown', sweetBerryBush: 'entity.player.hurt_sweet_berry_bush' };
 const diff = () => (gfx.diff ?? 2) as Difficulty;
 /** здоровье, сытость и опыт помнятся между прогулками; умер — с начала */
 export const saveLife = () => { const L = walker?.life; if (L) store.set('mfb-life', L.dead ? '' : JSON.stringify(L.save())); };
@@ -345,7 +351,8 @@ function cake(k: string, s: string) {
   const m = /^minecraft:(?:(\w*candle)_)?cake\[/.exec(s); if (!m) return false; const L = walker?.life; if (L && L.food >= 20) return false;
   const b = m[1] ? 0 : +(/bites=(\d)/.exec(s)?.[1] ?? 0); edit([[k, b < 6 ? `minecraft:cake[bites=${b + 1}]` : null]]); if (m[1]) own.drop({ id: 'minecraft:' + m[1], count: 1 }); L?.eat(2, .4); return true;
 }
-coreHooks.xp = n => walker?.life?.giveXp(n);
+let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
+coreHooks.xp = n => { const L = walker?.life; if (!L) return; const was = L.lvl; L.giveXp(n); if (L.lvl > was && L.lvl % 5 === 0 && performance.now() - lvlAt > 5000) { lvlAt = performance.now(); sound('entity.player.levelup', Math.min(1, L.lvl / 30) * .75); } };
 /** ядру: чем игрок защищён */
 const guarded = () => { const w = walker!, L = w.life, u = using(); return { inv: !L || L.dead, dead: L?.dead, hot: L && L.cooldown > 10 ? L.lastHurt : undefined, eye: w.eye, shield: u?.kind === 'shield' && u.t >= SHIELD_DELAY ? w.yaw : undefined }; };
 // по игроку ударило: стрела, трезубец, взрыв (LivingEntity.hurtServer, knockback)
@@ -447,7 +454,7 @@ let hitDone = false; // удар по сущности — раз за нажа�
 // зажал — ломает то, что под перекрестием, пока держишь. Творческий: сразу и дальше раз в 6 тиков (пауза 5). Выживание: прогресс за тик
 // (core/player/mining.ts — скорость предмета, твёрдость, годен ли инструмент, на земле ли, глаза в воде) копится, пока смотришь на тот же блок;
 // дошёл до 1 — сломан, пауза 5; трещины — ⌊прогресс × 10⌋. Отвёл взгляд с блоков — прогресс сброшен
-let mining = false, mDelay = 0, mk = '', mProg = 0;
+let mining = false, mDelay = 0, mk = '', mProg = 0, mTicks = 0;
 const crackOff = () => setCrack(0, 0, 0, undefined, -1);
 const eyeWet = () => { const w = walker!, s = world.get(`${Math.floor(w.x + .5)},${Math.floor(w.y + w.eye + .5)},${Math.floor(w.z + .5)}`) ?? ''; return /^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s); };
 const progress = (s: string) => destroyProgress(held(), s, walker!.onGround, eyeWet());
@@ -457,14 +464,14 @@ function mineStart() { // startDestroyBlock
   const it = held(), life = walker!.life; // Minecraft.startAttack
   if (isSpear()) { if (hitDone || atk < attackDelay(it)) return; hitDone = true; swingArm(); stab(-1, attackDamage(it, 1)); atk = 0; return; } // копьё блоки не ломает; пока не готово (MINIMUM_ATTACK_CHARGE 1) — не бьёт
   if (!hitDone || reach()) swingArm(); // взмах при любом ударе, даже мимо — но мимо только один раз за нажатие
-  const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; const w = walker!, k = attackScale(it, atk + .5), run = w.sprinting && k > .9; sendCartHit(c.id, attackDamage(it, k, w.fallDist), !life, run ? w.yaw : undefined); atk = 0; life?.addExh(.1);
+  const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; const w = walker!, k = attackScale(it, atk + .5), run = w.sprinting && k > .9; sendCartHit(c.id, attackDamage(it, k, w.fallDist), !life, run ? w.yaw : undefined); if (run) sound('entity.player.attack.knockback'); sound(k > .9 ? 'entity.player.attack.strong' : 'entity.player.attack.weak'); atk = 0; life?.addExh(.1);
       if (run) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; } // Player.attack: сила по перезарядке, с разбега — толчок
   const h = reach(), s = h?.key ? world.get(h.key) : undefined; if (!h?.key || !s) { mk = ''; crackOff(); if (!hitDone) atk = swapT = 0; hitDone = true; return; } // мимо — удар заряжается заново
   if (!life && GEAR[it]?.nc) return; // меч, трезубец, булава в творческом блоки не ломают (Tool.canDestroyBlocksInCreative)
   const kxyz = h.key.split(',').map(Number) as [number, number, number], crumble = () => breakParticles(s, ...kxyz); // крошки (LevelEvent 2001)
   if (!walker!.life) { crumble(); act(center(), 'break'); mDelay = 5; mk = ''; return; } // творческий — сразу
   if (progress(s) >= 1) { walker!.life.addExh(.005); crumble(); /* Block.playerDestroy */ act(center(), 'break'); dugWith(s); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
-  mk = h.key; mProg = 0; if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
+  mk = h.key; mProg = 0; mTicks = 0; warmBlock(s); blockSound('hit', s, kxyz); if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
 }
 function mineTick() { // continueDestroyBlock — каждый тик, пока зажато
   if (isSpear()) return; if (reach()) swingArm(); // continueAttack: ломаешь — взмах (новый — не раньше середины старого), и в паузе между блоками тоже
@@ -477,6 +484,7 @@ function mineTick() { // continueDestroyBlock — каждый тик, пока 
   mProg = Math.fround(mProg + progress(s));
   const [x, y, z] = h.key.split(',').map(Number);
   if (mProg >= 1) { walker!.life.addExh(.005); breakParticles(s, x, y, z); act(center(), 'break'); dugWith(s); mk = ''; mProg = 0; mDelay = 5; crackOff(); return; }
+  if (++mTicks % 4 === 0) blockSound('hit', s, [x, y, z]); // ServerPlayerGameMode.tick: раз в 4 тика
   setCrack(x, y, z, s, Math.floor(mProg * 10)); if (h.normal) hitParticles(s, x, y, z, h.normal); // ломаешь — каждый тик крошка с грани (удар, ServerboundPunch → 2019)
 }
 const breakOn = () => { { const u = using(); if (u && u.kind !== 'loaded' && u.kind !== 'cast') return; } mining = true; hitDone = false; mineStart(); }, breakOff = () => { mining = false; mk = ''; mProg = 0; crackOff(); };

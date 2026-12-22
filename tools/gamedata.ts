@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 export const VERSION = '26.3';
 export type Game = {
   version: string,
-  blocks: { name: string, class: string[], hooks: Record<string, string>, tags: string[], props: Record<string, string[]>, default: number }[],
+  blocks: { /** громкость, высота, события: сломали, шаг, поставили, бьют, упал */ sound: [number, number, string, string, string, string, string], name: string, class: string[], hooks: Record<string, string>, tags: string[], props: Record<string, string[]>, default: number }[],
   states: { block: number[], props: string[], flags: number[], light: number[], collision: number[], support: number[], occlusion: number[], shape: number[], sturdy: number[], fluid: number[], hardness: number[], push: number[], center: number[], rigid: number[], offset: number[] },
   shapes: number[][][], strings: string[],
 };
@@ -104,6 +104,19 @@ export function renderStates(g: Game) {
 // номер кортежа у каждого состояния — символ (код − 48), пусто — у всех один; номер состояния по умолчанию]. Формы — коробки подряд по 6 чисел в пикселях (0…16)
 export const SHAPES: number[][] = ${JSON.stringify(shapes)};
 export const BLOCKS: Record<string, [string[][], number[][], string, number]> = ${JSON.stringify(blocks)};
+`;
+}
+
+/** звуки блоков (SoundType): наборы и какой у блока; камень (набор 0) — не пишем */
+export function renderSounds(g: Game) {
+  const types: string[] = [JSON.stringify(g.blocks.find(b => b.name === 'minecraft:stone')!.sound)], of: string[] = [];
+  for (const b of g.blocks) { const k = JSON.stringify(b.sound); let i = types.indexOf(k); if (i < 0) i = types.push(k) - 1; if (i) of.push(b.name.replace(/^minecraft:/, '') + ':' + i); }
+  return `// СГЕНЕРИРОВАНО tools/gamedata.ts из данных игры ${g.version} (data/game/${VERSION}/states.json.gz) — не править руками.
+// Звуки блоков (SoundType): [громкость, высота, сломали, шаг, поставили, бьют, упал]; у кого не камень (набор 0) — блок:набор
+export const SOUND_TYPES: [number, number, string, string, string, string, string][] = [
+${types.map(t => '  ' + t + ',').join('\n')}
+];
+export const SOUND_OF: Record<string, number> = {${of.map(v => { const [n, i] = v.split(':'); return `${n}:${i}`; }).join(',')}};
 `;
 }
 
@@ -235,6 +248,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(`${root}src/core/world/gen/push.ts`, renderPush(g));
   writeFileSync(`${root}src/core/world/gen/states.ts`, renderStates(g));
   writeFileSync(`${root}src/core/world/gen/connect.ts`, renderConnect(g));
+  writeFileSync(`${root}src/core/world/gen/sounds.ts`, renderSounds(g));
   writeFileSync(`${root}src/core/world/gen/items.ts`, renderItems(root));
   writeFileSync(`${root}src/core/world/gen/loot.ts`, renderLoot(root));
   console.log('inert.ts:', Object.keys(inert(g)).length, 'блоков');

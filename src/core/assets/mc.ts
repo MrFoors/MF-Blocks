@@ -146,6 +146,9 @@ export function tintKind(n: string): Tint | null {
   if (/^(grass_block|short_grass|tall_grass|fern|large_fern|potted_fern|bush|sugar_cane|pink_petals|wildflowers)$/.test(n)) return 'grass';
   return null;
 }
+/** список звуков игры (sounds.json) и сам звук. «./» — чтобы список взялся из игры, а не из ресурспака: там он обычно только со своими звуками; ponytail: новые события пака не слышны, замена файлов — да */
+export const soundIndex = (): Promise<Record<string, { sounds: (string | { name: string, volume?: number, pitch?: number, weight?: number, type?: string, attenuation_distance?: number })[] }>> => json(BASE + './sounds.json');
+export const soundFile = async (n: string) => { const r = await cfetch(BASE + 'sounds/' + n + '.ogg'); return r.ok ? r.arrayBuffer() : null; };
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
 export const nameOf = n => { if (VNAME[n]) return VNAME[n]; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
   if (v == null || HUE.test(v)) return s;

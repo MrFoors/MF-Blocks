@@ -4,6 +4,7 @@ import * as mc from '../core/assets/mc.ts';
 import { GEAR } from '../core/world/gen/items.ts';
 import { FX_TEXTURES } from '../render/particles.ts';
 import { warmHands, setSkin } from '../render/player.ts';
+import { warmSounds } from './sound.ts';
 import { own, pinv, nameOf } from './inv.ts';
 import { mySkin } from './walk.ts';
 
@@ -14,9 +15,11 @@ const image = (p: string) => new Promise<void>(r => { const im = new Image(); im
 const wear = async (a: string) => { const e = await mc.equipment(a); await Promise.all(['humanoid', 'humanoid_leggings'].flatMap(d => (e.layers[d] ?? []).map(l => mc.texture(`entity/equipment/${d}/${l.texture.replace(/^minecraft:/, '')}`)))); };
 /** предметы панели и второй руки — сразу в обе руки; зовётся и потом, когда панель меняется */
 const hands = () => warmHands([...pinv.items.slice(0, 9), pinv.items[40]].flatMap(it => it ? [nameOf(it)] : []));
+const bar = () => warmSounds(pinv.items.slice(0, 9).flatMap(it => { const b = it && mc.blockOf(nameOf(it)); return b ? [b] : []; }));
 export async function preload() {
   const all: Promise<unknown>[] = [hands(), setSkin(mySkin()), mc.loadTips(), ...SPRITES.map(image),
     ...[...FX_TEXTURES, ...Array.from({ length: 10 }, (_, i) => 'block/destroy_stage_' + i), 'entity/projectiles/arrow', 'entity/fishing/fishing_hook'].map(t => mc.texture(t)),
     ...[...new Set(Object.values(GEAR).flatMap(g => g.a && g.ar && g.s !== 'body' ? [g.a] : []))].map(wear), warmHands(['bow', 'crossbow', 'trident', 'fishing_rod', 'spyglass', 'shield', ...['wooden', 'stone', 'copper', 'iron', 'golden', 'diamond', 'netherite'].map(m => m + '_spear')], true)];
-  await Promise.all(all.map(p => p.catch(mc.noteErr))); own.warm = () => { hands().catch(mc.noteErr); };
+  await Promise.all(all.map(p => p.catch(mc.noteErr))); own.warm = () => { hands().catch(mc.noteErr); bar(); };
+  bar(); // звуки — уже в фоне: загрузку не держат
 }
