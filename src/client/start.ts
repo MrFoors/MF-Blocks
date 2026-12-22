@@ -5,7 +5,9 @@ import { st, store } from './state.ts';
 import { $, t, version } from './text.ts';
 import { world } from '../editor/edit.ts';
 import { pending, rebuild, setBudget, warmUp } from '../render/chunks.ts';
-import { loadCam, loadWorld } from './save.ts';
+import { flushWorld, loadCam, loadWorld, saveCam } from './save.ts';
+import { renderer, wake } from '../render/scene.ts';
+import { enterWalk, leave, walker } from './walk.ts';
 import { icon, iconKey, loadIcons, ready, saveIcons } from '../render/icons.ts';
 import { G, makeDark, sizeHud } from './ui/hotbar.ts';
 import { oriStartup } from './ui/orientation.ts';
@@ -16,6 +18,20 @@ import { toast } from '../editor/tools.ts';
 const chromium = (navigator as any).userAgentData?.brands?.some(b => /Chromium/.test(b.brand)) || (/Chrome\/\d/.test(navigator.userAgent) && !/Firefox|FxiOS|CriOS/.test(navigator.userAgent));
 if (!chromium && !store.get('mfb-browser-ok')) { const b = $('browser'); b.querySelector('span').textContent = t('browser'); b.hidden = false; b.querySelector('button').onclick = () => { b.hidden = true; store.set('mfb-browser-ok', '1'); }; }
 addEventListener('error', e => mc.noteErr(e.error || e.message)); addEventListener('unhandledrejection', e => mc.noteErr(e.reason));
+// ─── ВЕРНУЛИСЬ ИЗ ФОНА, А КАРТИНКИ НЕТ ───────────────────────────────────
+// Android забирает память видеокарты у приложения в фоне (webglcontextlost): вместо мира — белый экран с грустным лицом.
+// Обычно браузер отдаёт её обратно (three.js заливает всё заново); не отдал за 1,5 с — перезагружаемся сами: мир сохранён, прогулка — с того же места
+let gpuT: ReturnType<typeof setTimeout>;
+const lost = () => renderer.getContext().isContextLost();
+function gpuCheck() { clearTimeout(gpuT); if (!document.hidden && lost()) gpuT = setTimeout(async () => {
+  if (document.hidden || !lost() || Date.now() - +(sessionStorage.getItem('mfb-gpu') || 0) < 20000) return; // только что перезагружались — не по кругу
+  sessionStorage.setItem('mfb-gpu', '' + Date.now());
+  if (walker) sessionStorage.setItem('mfb-walk', JSON.stringify([walker.x, walker.y, walker.z, walker.yaw, walker.pitch, walker.flying])); else saveCam();
+  await Promise.race([flushWorld().catch(() => {}), new Promise(r => setTimeout(r, 5000))]); leave.ok = true; location.reload(); }, 1500); }
+renderer.domElement.addEventListener('webglcontextlost', gpuCheck); document.addEventListener('visibilitychange', gpuCheck);
+renderer.domElement.addEventListener('webglcontextrestored', () => { clearTimeout(gpuT); renderer.shadowMap.needsUpdate = true; wake(); });
+function resumeWalk() { const s = sessionStorage.getItem('mfb-walk'); if (!s) return; sessionStorage.removeItem('mfb-walk');
+  const [x, y, z, yaw, pitch, fly] = JSON.parse(s); enterWalk(); const w = walker!; w.place(x, y, z); w.yaw = yaw; w.pitch = pitch; w.flying = fly; }
 export async function start() {
   $('loadT').textContent = t('loading') + version + '…'; $('retry').hidden = true; ($('prog').firstChild as HTMLElement).style.width = '0';
   // зависло — показываем, на каком шаге, и кнопку «Повторить» (а не вечную загрузку)
@@ -57,6 +73,7 @@ export async function start() {
   setBudget(8);
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
+  resumeWalk();
   oriStartup(); // загрузка прошла вертикально — теперь кладём экран
   sizeHud();
 }
