@@ -1,6 +1,6 @@
 // ─── КРУЖОЧЕК «ПОВЕРНУТЬ» (установленное приложение на телефоне) ─────────
 // Своя замена кнопке Android: та живёт в нижней панели системы, а в приложении на весь экран панели нет — и кнопки тоже.
-// Повернул телефон, а экран за 0,7 с не лёг сам (автоповорот выключен) — кружок в углу на 5 с; тап — экран ложится. На сайте панель есть — там кнопка системы.
+// Повернул телефон, а экран за 0,7 с не лёг сам (автоповорот выключен) — кружок слева внизу на 5 с, как у системы; тап — экран ложится. На сайте панель есть — там кнопка системы.
 import { DESK } from '../../render/scene.ts';
 
 const HOLD = 700, SHOW = 5000;
@@ -11,7 +11,7 @@ export function held(x: number, y: number): OrientationType | null {
 }
 if (!DESK.matches && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches && 'lock' in screen.orientation) {
   const b = document.createElement('button'); b.id = 'rotB'; b.hidden = true; b.setAttribute('aria-label', 'rotate');
-  b.innerHTML = '<svg viewBox="0 0 24 24"><rect x="8" y="5" width="8" height="14" rx="1.5" transform="rotate(45 12 12)"/><path d="M4 9a9 9 0 0 1 6-6M20 15a9 9 0 0 1-6 6"/></svg>';
+  b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 15V8.5a1.5 1.5 0 0 1 1.5-1.5H15M19 9v6.5a1.5 1.5 0 0 1-1.5 1.5H9M2.5 10.5 5 8l2.5 2.5M16.5 13.5 19 16l2.5-2.5"/></svg>';
   document.body.append(b);
   let want: OrientationType | null = null, since = 0;
   addEventListener('devicemotion', e => {
