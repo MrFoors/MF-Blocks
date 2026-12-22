@@ -28,6 +28,8 @@ const SPRITES: Partial<Record<Kind, string[]>> = { splash: seq('splash', 4), bub
   campfire: seq('big_smoke', 12), signal: seq('big_smoke', 12), explosion: seq('explosion', 16), poof: GENERIC, portal: seq('generic', 8),
   flame: ['particle/flame'], small_flame: ['particle/flame'], soul_fire_flame: ['particle/soul_fire_flame'],
   copper_fire_flame: ['particle/copper_fire_flame'], smoke: GENERIC, large_smoke: GENERIC, lava: ['particle/lava'], dust: GENERIC };
+/** все картинки частиц — загрузить заранее (client/preload.ts) */
+export const FX_TEXTURES = [...new Set(Object.values(SPRITES).flat())];
 const texCache = new Map<string, THREE.Texture>();
 const tex = (path: string) => { const t = texCache.get(path); if (t) return Promise.resolve(t);
   return (mc.texture(path) as Promise<THREE.Texture>).then(t0 => { const t = t0.clone(); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.mipmaps = []; t.needsUpdate = true; texCache.set(path, t); return t; }); };

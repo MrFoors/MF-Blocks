@@ -63,6 +63,7 @@ export function hud() {
       st.hotbar.map((_, i) => `<img class="it" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('') + st.hotbar.map((_, i) => `<b class="cnt" style="left:${3 + 20 * i}px;top:3px"></b>`).join('') +
       `<img class="offbg px" src="${G('sprites/hud/hotbar_offhand_left')}" alt="" hidden><img class="offit" alt=""><b class="cnt" style="left:-26px;top:3px"></b>`; // вторая рука — слева (Hud.extractItemHotbar)
   }
+  own.warm();
   const off = walks() ? pinv.items[OFFHAND] : null, [obg, oit, ocnt] = [20, 21, 22].map(i => h.children[i] as HTMLElement); obg.hidden = !off; setIcon(oit, off ? nameOf(off) : ''); oit.style.display = off ? '' : 'none'; ocnt.innerHTML = off ? decor(off) : '';
   if (offOn !== !!off) { offOn = !!off; sizeHud(); }
   (h.children[1] as HTMLElement).style.left = 20 * st.slot - 1 + 'px';
