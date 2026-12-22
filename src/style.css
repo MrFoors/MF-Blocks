@@ -173,6 +173,10 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
   #modeB{width:58px!important;height:58px!important}
   #act #undo,#act #redo,#act #toolW{width:38px;height:38px;min-width:0;min-height:0}#act #redo{bottom:58px}#act #undo{bottom:104px}
 }
+/* кружочек «повернуть экран» (ui/rotate.ts) — вид и место как у кнопки Android: чёрный, слева внизу, поверх всего (на 5 с) */
+#rotB{position:fixed;z-index:60;left:max(22px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:54px;height:54px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:#000000d9;color:#fff;animation:rotIn .2s ease-out}#rotB[hidden]{display:none}
+@keyframes rotIn{from{opacity:0;transform:scale(.6)}}
+#rotB svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #stick{position:absolute;width:var(--st);height:var(--st);margin:calc(var(--st) / -2) 0 0 calc(var(--st) / -2);border-radius:50%;background:#ffffff14;border:2px solid #ffffff30;pointer-events:none}
 #stick.home{opacity:.55} /* не трогаешь — джойстик ждёт на своём месте слева внизу */
 #knob{position:absolute;left:calc(50% - var(--kn) / 2);top:calc(50% - var(--kn) / 2);width:var(--kn);height:var(--kn);border-radius:50%;background:#ffffffb0;transition:background .15s}#knob.run{background:var(--acc)}
