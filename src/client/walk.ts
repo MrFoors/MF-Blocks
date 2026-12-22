@@ -238,6 +238,12 @@ const deathEl = document.createElement('div'); deathEl.id = 'deathOv'; deathEl.h
 const MSG: Record<Src, string> = { fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', stalagmite: 'death.attack.stalagmite', arrow: 'death.attack.arrow', trident: 'death.attack.trident', explosion: 'death.attack.explosion', starve: 'death.attack.starve' };
 const KILLER: Partial<Record<Src, string>> = { arrow: 'entity.minecraft.arrow', trident: 'entity.minecraft.trident' }; // кто убил, если не известен стрелок, — сам снаряд
 const N = (k: string, d: string) => (mc.NAMES as any)[k] || d;
+// палец: кнопка под ним светится, как под мышью (можно вести с одной на другую), отпустил — нажата; быстрый тап — вспышка видна 0,12 с
+const hot = (e: PointerEvent | null) => { const b = e && (document.elementFromPoint(e.clientX, e.clientY)?.closest('#deathOv button:enabled') as HTMLButtonElement | null); deathEl.querySelectorAll('button').forEach(x => x.classList.toggle('hot', x === b)); return b; };
+for (const n of ['pointerdown', 'pointermove'] as const) deathEl.addEventListener(n, e => { if (e.pointerType === 'touch') hot(e); });
+deathEl.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') return; const b = hot(e); if (b) setTimeout(() => { if (b.isConnected && !deathEl.hidden) b.click(); }, 120); });
+deathEl.addEventListener('pointercancel', () => hot(null));
+deathEl.addEventListener('click', e => { if ((e as PointerEvent).pointerType === 'touch') e.stopPropagation(); }, true); // нажал уже pointerup
 function showDeath(src: Src | null) {
   if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer();
   for (let i = 0; i < pinv.items.length; i++) { const it = pinv.items[i]; if (it) own.drop(it, true); pinv.items[i] = null; } toBar(); // Inventory.dropAll — всё рассыпается вокруг

@@ -17,7 +17,7 @@ import { Core, SIDES } from '../server/core.ts';
 import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
-import type { Action, Cell, Change, Event, Fx, Guard } from '../server/protocol.ts';
+import type { Action, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -101,11 +101,14 @@ function syncRules(a?: Action) {
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки
-let flowWait: ((d: [string, number][]) => void)[] = [];
-/** течение, которое ещё идёт (для сохранения) */
-export const flowDump = () => new Promise<[string, number][]>(r => { flowWait.push(r); send({ t: 'flowDump' }); });
+let liveWait: ((d: Live) => void)[] = [];
+/** сущности (вагонетки, предметы на земле…) появились, сдвинулись, пропали — сохранить (client/save.ts) */
+export const simHooks = { change: () => { } };
+/** что ещё идёт в мире (для сохранения). Сразу после await копия мира здесь — от того же тика: бери её данные до следующего await */
+export const liveDump = () => new Promise<Live>(r => { liveWait.push(r); send({ t: 'liveDump' }); });
 // ответы ядра
 function onEvent(e: Event) {
+  if (e.t === 'falls' || e.t === 'items' || e.t === 'tnts' || e.t === 'carts') simHooks.change();
   switch (e.t) {
     case 'cells':
       for (const [k, v] of e.cells) {
@@ -129,11 +132,11 @@ function onEvent(e: Event) {
     case 'busy': if (e.busy) wake(); break;
     case 'error': console.error('ядро:', e.msg); toast('⚠ ' + e.msg); break;
     case 'ack': editAck = e.id; break;
-    case 'flow': flowWait.splice(0).forEach(f => f(e.dump)); break;
+    case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }
-/** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. Течение — с того же места */
-export function loadCore(flow: [string, number][] = []) { send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow }); }
+/** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
+export function loadCore(live?: Live, flow: [string, number][] = []) { send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
 export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => send({ t: 'chunk', pal, data, bes: b });
 export const dropCore = (k: number) => send({ t: 'drop', k });
