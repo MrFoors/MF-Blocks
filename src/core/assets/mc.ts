@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ENT_ITEMS } from '../world/entities.ts';
 import { TAB_ORDER, VNAME, VCOLOR, VCOMP } from './tabs.ts';
 import { DYES } from '../world/gen/items.ts';
+import { cube } from './cube.ts';
 import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
 import { unzip } from './zip.ts';
@@ -607,9 +608,11 @@ export async function itemFixed(name: string): Promise<{ rotation?: number[], tr
 /** как предмет показывают (display.<ctx> его модели): fixed — в рамке, ground — на земле, firstperson_righthand — в руке от первого лица */
 /** как броня выглядит на игроке (assets/equipment/<вид>.json): слои — текстура и цвет некрашеной кожи */
 export const equipment = (id: string): Promise<{ layers: Record<string, { texture: string, dyeable?: { color_when_undyed?: number } }[]> }> => json(BASE + 'equipment/' + id + '.json');
-export async function itemDisplay(name: string, ctx: 'gui' | 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand'): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
+export type ItemCtx = 'gui' | 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand';
+/** now — модель вместо обычной (лук натянут: bow_pulling_1) */
+export async function itemDisplay(name: string, ctx: ItemCtx, now?: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
   name = baseOf(name); const right = ctx.replace('left', 'right'); // для левой руки нет своего — как для правой (ItemTransforms)
-  try { const it = await json(BASE + 'items/' + name + '.json'), d = pickModel(it.model, ctx), m = d && await model(d.type.endsWith('special') ? d.base : d.model); if (m) return m.display?.[ctx] ?? m.display?.[right] ?? {}; } catch {} // особые (шалкер, щит, голова) — у их base; нет такого места — как есть (NO_TRANSFORM)
+  try { const it = await json(BASE + 'items/' + name + '.json'), d = now ? { type: 'minecraft:model', model: 'minecraft:item/' + now } : pickModel(it.model, ctx), m = d && await model(d.type.endsWith('special') ? d.base : d.model); if (m) return m.display?.[ctx] ?? m.display?.[right] ?? {}; } catch {} // особые (шалкер, щит, голова) — у их base; нет такого места — как есть (NO_TRANSFORM)
   try { if (BLOCKS[name]) return (b => b[ctx] ?? b[right])((await model('block/block')).display) || { scale: [.5, .5, .5] }; } catch {}
   return ctx === 'fixed' ? { rotation: [0, 180, 0] } : { translation: [0, 2, 0], scale: [.5, .5, .5] };
 }
@@ -647,6 +650,15 @@ async function flatLayers(m: any, tints: any[], over?: number) {
   }
   return out;
 }
+// трезубец (TridentModel.createLayer): древко, основание, три зубца; место на картинке 32×32, угол и размер — в пикселях. В описании предмета — переворот (1, −1, −1)
+const TRIDENT: [number, number, number[], number[], boolean?][] = [[0, 6, [-.5, 2, -.5], [1, 25, 1]], [4, 0, [-1.5, 0, -.5], [3, 2, 1]], [4, 3, [-2.5, -3, -.5], [1, 4, 1]], [0, 0, [-.5, -4, -.5], [1, 4, 1]], [4, 3, [1.5, -3, -.5], [1, 4, 1], true]];
+const tridentTpl = () => once('trident', async () => {
+  const t = await texture('entity/trident/trident'), pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [];
+  for (const [u, v, at, size, mir] of TRIDENT) { const c = cube(u, v, at, size, 0, !!mir, 32, 32), b = pos.length / 3; pos.push(...c.pos); uv.push(...c.uv); nrm.push(...c.nrm); idx.push(...c.idx.map(i => i + b)); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); geo.setIndex(idx);
+  geo.applyMatrix4(new THREE.Matrix4().makeTranslation(-.5, -.5, -.5).multiply(new THREE.Matrix4().makeScale(1 / 16, -1 / 16, -1 / 16)));
+  return { parts: [{ geo, mat: new THREE.MeshLambertMaterial({ map: t, alphaTest: .1, side: THREE.DoubleSide }) }] };
+});
 // особые модели (в игре — код, геометрия из выгрузки MF-GameDump: public/models/*.json)
 // головы и статуи — как блоки: камера иконок та же; голова в инвентаре игры повёрнута на 45° (блоки — на 225°), отсюда поворот 180°, статуя — переворотом по z;
 // размер — по display.gui их шаблона относительно блока (0.625)
@@ -655,6 +667,7 @@ const HEADS: Record<string, [string, string, number?]> = { skeleton: ['skeleton_
 const SPECIAL: Record<string, (m: any) => Promise<any>> = {
   'minecraft:shield': () => entityTpl('shield', 'entity/shield/shield_base_nopattern', { flip: true, gui: [15, -25, -5], scale: .9 }),
   'minecraft:head': m => HEADS[m.kind] ? entityTpl(HEADS[m.kind][0], HEADS[m.kind][1], { flip: true, world: true, gui: [0, 180, 0], scale: HEADS[m.kind][2] ?? 1.6 }) : Promise.reject('head ' + m.kind),
+  'minecraft:trident': tridentTpl, // только в руке: значок у него плоский
   'minecraft:player_head': () => entityTpl('player_head', 'entity/player/wide/steve', { flip: true, world: true, gui: [0, 180, 0], scale: 1.6 }),
   'minecraft:copper_golem_statue': m => entityTpl('copper_golem' + (m.pose && m.pose !== 'standing' ? '_' + m.pose : ''), rid(m.texture).replace(/^textures\//, '').replace(/\.png$/, ''), { flip: true, world: true, scale: .88 }),
 };
@@ -738,7 +751,8 @@ async function guiLayer(name: string): Promise<IconLayer | null> {
   }
   return parts.length ? { tpl: { parts }, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: true } : null;
 }
-export async function iconSource(name, tint?: number): Promise<{ flat?: HTMLCanvasElement, layers?: IconLayer[] }> {
+/** из чего рисовать предмет: ctx — где (в руке у копья, трезубца и подзорной трубы — своя модель), now — какая модель сейчас */
+export async function iconSource(name, tint?: number, ctx: ItemCtx = 'gui', now?: string): Promise<{ flat?: HTMLCanvasElement, layers?: IconLayer[] }> {
   const full = name, v = varOf(name); name = baseOf(name); if (v != null && VCOLOR[v] != null) tint ??= VCOLOR[v]; tint ??= hue(full) ?? undefined; // зелье, стрела с эффектом — цветом своего зелья
   const layer = async (tpl: any, disp: any, tr?: any, front = false): Promise<IconLayer> => { const local = localM(tr); return { tpl, local, gui: dispM(disp).multiply(local), front }; };
   try {
@@ -747,7 +761,7 @@ export async function iconSource(name, tint?: number): Promise<{ flat?: HTMLCanv
     const top = it.model;
     if (top?.type === 'minecraft:composite' && top.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье — у каждого свои display и сдвиг
       return { layers: await Promise.all(top.models.map(async m => layer(await build([{ model: m.model }], name), (await model(m.model)).display?.gui, m.transformation))) };
-    const def = pickModel(top);
+    const def = now ? { type: 'minecraft:model', model: 'minecraft:item/' + now } as any : pickModel(top, ctx);
     if (def?.type === 'minecraft:special') {
       const g = await guiLayer(full) || await guiLayer(name); if (g) return { layers: [g] }; // как нарисовала игра
       if (SPECIAL[def.model?.type]) { const tpl = await SPECIAL[def.model.type](def.model); return { layers: [{ tpl, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: false }] }; } // без выгрузки — примерно

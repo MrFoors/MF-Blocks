@@ -113,23 +113,37 @@ export function playerTick(p: { x: number, z: number, yaw: number, pitch: number
   S.body += wrap(t - S.body) * .3; const hd = wrap(p.yaw - S.body); if (Math.abs(hd) > 50) S.body += hd - Math.sign(hd) * 50;
 }
 /** взмах рукой (LivingEntity.swing → SwingState.startIfAble): удар, ломание каждый тик, постановка; новый — не раньше середины старого */
-export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = 6; S.swT = 0; }
+export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = STAB[S.shown ?? ''] ?? 6; S.swT = 0; }
+/** копья — не взмах, а укол, у каждого своей длины в тиках (Items: spear → SwingAnimation STAB) */
+const STAB: Record<string, number> = { wooden_spear: 13, stone_spear: 15, copper_spear: 17, iron_spear: 19, golden_spear: 19, diamond_spear: 21, netherite_spear: 23 }, spear = (n: string | null) => !!n && n in STAB;
+/** лук или арбалет натягивают (t — тиков, с долями), loaded — арбалет заряжен */
+export type Use = { kind: 'bow' | 'crossbow', t: number } | { kind: 'loaded' } | null;
+/** какая модель сейчас (items/bow.json, items/crossbow.json) */
+export const useModel = (u: Use): string | undefined => !u ? undefined : u.kind === 'loaded' ? 'crossbow_arrow' : u.kind === 'bow' ? 'bow_pulling_' + (u.t * .05 >= .9 ? 2 : u.t * .05 >= .65 ? 1 : 0) : 'crossbow_pulling_' + (u.t / 25 >= 1 ? 2 : u.t / 25 >= .58 ? 1 : 0);
+const part01 = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a))), inOutSine = (x: number) => -(Math.cos(Math.PI * x) - 1) / 2, outBack = (x: number) => 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2,
+  inOutExpo = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x < .5 ? 2 ** (20 * x - 10) / 2 : (2 - 2 ** (-20 * x + 10)) / 2;
+/** предмет в руку: пока новый грузится, виден прежний (лук не мигает между стадиями); готовые держим — натягивают часто */
+const objs = new Map<string, Promise<THREE.Object3D>>();
+function hold(h: { obj: THREE.Group, name: string | null, load: number }, name: string | null, ctx: mc.ItemCtx, now?: string) {
+  const k = name && [mc.packId, ctx, name, now].join('|'); if (k === h.name) return; h.name = k; const n = ++h.load; if (!name) { h.obj.clear(); return; }
+  let o = objs.get(k!); if (!o) { o = dropObj(name, ctx, now); objs.set(k!, o); o.catch(() => objs.delete(k!)); if (objs.size > 60) objs.delete(objs.keys().next().value!); }
+  o.then(o => { if (n === h.load) { h.obj.clear(); h.obj.add(o); } }).catch(() => {});
+}
 export const resetAnim = () => { S.px = NaN; S.sw = 0; S.swA = S.swAO = S.wSpd = S.wSpdO = S.wPos = S.swim = S.swimO = 0; };
 const D = Math.PI / 180;
 // ─── ПРЕДМЕТ В РУКЕ СО СТОРОНЫ (ItemInHandLayer) ─────────────────────────
 // к правой руке модели (translateToHand; у узкой руки — на 0.5 пикселя наружу), поворот X −90°, Y 180°, сдвиг (1, 2, −10) пикселей,
 // дальше — display.thirdperson_righthand модели предмета. Точки руки — в пикселях, предмет — в блоках (×16)
-const hands3p = ([1, -1] as const).map(side => { const g = new THREE.Group(), obj = new THREE.Group(); g.add(obj); obj.scale.setScalar(16); return { side, g, obj, name: null as string | null, load: 0 }; }), [held3p, off3p] = hands3p.map(h => h.g); // правая и левая (зеркально)
+const hands3p = ([1, -1] as const).map(side => { const g = new THREE.Group(), at = new THREE.Group(), obj = new THREE.Group(); g.add(at); at.add(obj); at.scale.setScalar(16); obj.matrixAutoUpdate = false; return { side, g, at, obj, name: null as string | null, load: 0 }; }), [held3p, off3p] = hands3p.map(h => h.g); // правая и левая (зеркально)
 let slimArm = false;
-function heldItem(h: typeof hands3p[number], name: string | null) {
-  h.g.position.set(slimArm ? .5 * h.side : 0, 0, 0); h.g.rotation.set(-90 * D, 180 * D, 0, 'XYZ'); h.obj.position.set(h.side, 2, -10); // ponytail: сдвиг узкой руки — после её поворота (в игре — до), разница меньше пикселя
-  if (name === h.name) return; h.name = name; h.obj.clear(); const n = ++h.load;
-  if (name) dropObj(name, h.side > 0 ? 'thirdperson_righthand' : 'thirdperson_lefthand').then(o => { if (n === h.load) h.obj.add(o); }).catch(() => {});
+function heldItem(h: typeof hands3p[number], name: string | null, now?: string) {
+  h.g.position.set(slimArm ? .5 * h.side : 0, 0, 0); h.g.rotation.set(-90 * D, 180 * D, 0, 'XYZ'); h.at.position.set(h.side, 2, -10); // ponytail: сдвиг узкой руки — после её поворота (в игре — до), разница меньше пикселя
+  hold(h, name, h.side > 0 ? 'thirdperson_righthand' : 'thirdperson_lefthand', now);
 }
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
-export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
+export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return;
-  heldItem(hands3p[0], p.item); heldItem(hands3p[1], p.off); wearArmor(p.armor);
+  heldItem(hands3p[0], p.item, useModel(p.use)); heldItem(hands3p[1], p.off); wearArmor(p.armor);
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
   const a = p.a, body = S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
@@ -145,21 +159,28 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
   if (p.passenger) { ra.rotation.x -= Math.PI / 5; la.rotation.x -= Math.PI / 5; rl.rotation.set(-1.4137167, Math.PI / 10, .07853982, 'ZYX'); ll.rotation.set(-1.4137167, -Math.PI / 10, -.07853982, 'ZYX'); }
   // руки (правая — главная): лук натянут — обе вперёд по взгляду; в руке предмет — правая чуть вперёд (ArmPose.ITEM)
   la.rotation.y = 0;
-  if (p.bow) { ra.rotation.y = -.1 + head.rotation.y; la.rotation.y = .1 + head.rotation.y + .4; ra.rotation.x = -Math.PI / 2 + head.rotation.x; la.rotation.x = -Math.PI / 2 + head.rotation.x; }
-  else { if (p.item) ra.rotation.x = ra.rotation.x * .5 - Math.PI / 10; if (p.off) la.rotation.x = la.rotation.x * .5 - Math.PI / 10; ra.rotation.y = 0; }
-  if (sw > 0) { // setupAttackAnimation, WHACK
+  const hx = head.rotation.x, hy = head.rotation.y, u = p.use, two = u && (u.kind !== 'loaded' || !S.sw), stab = spear(p.item); // заряженный арбалет держат двумя руками, пока не бьют
+  if (two && u.kind === 'bow') { ra.rotation.y = -.1 + hy; la.rotation.y = .1 + hy + .4; ra.rotation.x = la.rotation.x = -Math.PI / 2 + hx; }
+  else if (two && u.kind === 'crossbow') { const k = Math.min(1, u.t / 25); ra.rotation.y = -.8; ra.rotation.x = -.97079635; la.rotation.y = lerp(k, .4, .85); la.rotation.x = lerp(k, -.97079635, -Math.PI / 2); } // animateCrossbowCharge
+  else if (two) { ra.rotation.y = -.3 + hy; la.rotation.y = .6 + hy; ra.rotation.x = -Math.PI / 2 + hx + .1; la.rotation.x = -1.5 + hx; } // animateCrossbowHold
+  else { if (p.item) ra.rotation.x = ra.rotation.x * .5 - Math.PI / 10; if (p.off) la.rotation.x = la.rotation.x * .5 - Math.PI / 10; ra.rotation.y = 0;
+    for (const [arm, k, on] of [[ra, -1, stab], [la, 1, spear(p.off)]] as const) if (on) { arm.rotation.y = Math.max(-60 * D, Math.min(60 * D, .1 * k + hy)); arm.rotation.x = Math.max(-120 * D, Math.min(30 * D, -Math.PI / 2 + hx + .8 - (swim > 0 ? .9599311 : 0))); } } // копьё — наперевес (SpearAnimations.thirdPersonHandUse)
+  hands3p[0].obj.matrix.identity();
+  if (sw > 0) { // setupAttackAnimation, WHACK; у копья — STAB
     bd.rotation.y = Math.sin(Math.sqrt(sw) * Math.PI * 2) * .2; const by = bd.rotation.y;
     ra.position.z = Math.sin(by) * 5; ra.position.x = -Math.cos(by) * 5; la.position.z = -Math.sin(by) * 5; la.position.x = Math.cos(by) * 5;
     ra.rotation.y += by; la.rotation.y += by; la.rotation.x += by;
-    const aa = Math.sin((1 - (1 - sw) ** 4) * Math.PI), bb = Math.sin(sw * Math.PI) * -(head.rotation.x - .7) * .75;
-    ra.rotation.x -= aa * 1.2 + bb; ra.rotation.y += by * 2; ra.rotation.z += Math.sin(sw * Math.PI) * -.4;
+    if (stab) { const at = part01(sw, .05, .2) ** 2, re = inOutExpo(part01(sw, .4, 1)); ra.rotation.y -= by; la.rotation.y -= by; la.rotation.x -= by; ra.rotation.x += (90 * inOutSine(part01(sw, 0, .05)) - 120 * at + 30 * re) * D;
+      hands3p[0].obj.matrix.copy(T(0, -.125, .125)).multiply(RX(-70 * (at - re))).multiply(T(0, .125, -.125)).multiply(T(0, .38 * (at - re), 0)); } // thirdPersonAttackHand, thirdPersonAttackItem
+    else { const aa = Math.sin((1 - (1 - sw) ** 4) * Math.PI), bb = Math.sin(sw * Math.PI) * -(head.rotation.x - .7) * .75;
+    ra.rotation.x -= aa * 1.2 + bb; ra.rotation.y += by * 2; ra.rotation.z += Math.sin(sw * Math.PI) * -.4; }
   }
   if (p.crouch) { bd.rotation.x = .5; ra.rotation.x += .4; la.rotation.x += .4; rl.position.z += 4; ll.position.z += 4; head.position.y += 4.2; bd.position.y += 3.2; la.position.y += 3.2; ra.position.y += 3.2; }
   for (const [arm, k] of [[ra, 1], [la, -1]] as const) { arm.rotation.z += k * (Math.cos(age * .09) * .05 + .05); arm.rotation.x += k * Math.sin(age * .067) * .05; } // bobModelPart — руки чуть «дышат»
   if (swim > 0) { // setupSwimAnimation
     head.rotation.x = rotLerpR(swim, head.rotation.x, -Math.PI / 4);
-    const sp = pos % 26, rs = sw > 0 ? 0 : swim, ls = swim, q = (x: number) => -65 * x + x * x;
-    if (!p.bow) {
+    const sp = pos % 26, rs = sw > 0 || stab ? 0 : swim, ls = spear(p.off) ? 0 : swim, q = (x: number) => -65 * x + x * x;
+    if (!two) {
       if (sp < 14) { la.rotation.x = rotLerpR(ls, la.rotation.x, 0); ra.rotation.x = lerp(rs, ra.rotation.x, 0); la.rotation.y = rotLerpR(ls, la.rotation.y, Math.PI); ra.rotation.y = lerp(rs, ra.rotation.y, Math.PI);
         la.rotation.z = rotLerpR(ls, la.rotation.z, Math.PI + 1.8707964 * q(sp) / q(14)); ra.rotation.z = lerp(rs, ra.rotation.z, Math.PI - 1.8707964 * q(sp) / q(14)); }
       else if (sp < 22) { const i = (sp - 14) / 8; la.rotation.x = rotLerpR(ls, la.rotation.x, Math.PI / 2 * i); ra.rotation.x = lerp(rs, ra.rotation.x, Math.PI / 2 * i); la.rotation.y = rotLerpR(ls, la.rotation.y, Math.PI); ra.rotation.y = lerp(rs, ra.rotation.y, Math.PI);
@@ -169,7 +190,7 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
     }
     ll.rotation.x = lerp(swim, ll.rotation.x, .3 * Math.cos(pos / 3 + Math.PI)); rl.rotation.x = lerp(swim, rl.rotation.x, .3 * Math.cos(pos / 3));
   }
-  // ponytail: без поз элитр, щита, арбалета, подзорной трубы — когда появятся эти предметы в руке
+  // ponytail: без поз элитр, щита, броска трезубца, взгляда в подзорную трубу — когда ими можно будет пользоваться
 }
 // ─── ИГРОК В ОКНЕ ИНВЕНТАРЯ (InventoryScreen.extractEntityInInventoryFollowsMouse) ───
 const dollScene = new THREE.Scene(), dollTilt = new THREE.Group(), dollCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10); dollScene.add(dollTilt); dollCam.position.z = 5;
@@ -179,7 +200,7 @@ dollScene.add(new THREE.AmbientLight(0xffffff, .5 * Math.PI)); { const l = new T
 export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, dx: number, dy: number, size: number, gh: number, item: string | null, off: string | null, armor: (It | null)[]) {
   if (!parts.head) return; w = Math.round(w); h = Math.round(h); const ax = Math.atan(dx / 40) * 20, ay = Math.atan(dy / 40) * 20, keep = { ...S }, vis = root.visible;
   Object.assign(S, { body: ax, bodyO: ax, wSpd: 0, wSpdO: 0, swA: 0, swAO: 0, swim: 0, swimO: 0 });
-  placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, off, armor, bow: false, inWater: false, swimming: false, passenger: false });
+  placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, off, armor, use: null, inWater: false, swimming: false, passenger: false });
   Object.assign(S, keep); dollTilt.add(root); dollTilt.rotation.x = -ay * D; dollScene.updateMatrixWorld(true);
   const H = gh / size / 2, W = H * w / h, cy = .9 + .0625; Object.assign(dollCam, { left: -W, right: W, top: cy + H, bottom: cy - H }); dollCam.updateProjectionMatrix();
   ir.setSize(w, h, false); ir.render(dollScene, dollCam); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const c = cv.getContext('2d')!; c.clearRect(0, 0, w, h); c.drawImage(ir.domElement, 0, 0);
@@ -233,18 +254,17 @@ export async function skinByNick(nick: string): Promise<{ data: string, slim: bo
 const armRoot = new THREE.Group(), armPx = new THREE.Group(), itemRoot = new THREE.Group(), itemObj = new THREE.Group(), offRoot = new THREE.Group(), offObj = new THREE.Group(), sway = new THREE.Group();
 armRoot.matrixAutoUpdate = itemRoot.matrixAutoUpdate = offRoot.matrixAutoUpdate = false; offRoot.add(offObj); armPx.scale.setScalar(1 / 16); armRoot.add(armPx); itemRoot.add(itemObj);
 sway.add(armRoot, itemRoot, offRoot); hand.scene.add(sway);
-let itemName: string | null = null, itemLoad = 0, offName: string | null = null, offLoad = 0;
+const main1p = { obj: itemObj, name: null as string | null, load: 0 }, off1p = { obj: offObj, name: null as string | null, load: 0 };
 const M = () => new THREE.Matrix4(), T = (x: number, y: number, z: number) => M().makeTranslation(x, y, z), RX = (d: number) => M().makeRotationX(d * D), RY = (d: number) => M().makeRotationY(d * D), RZ = (d: number) => M().makeRotationZ(d * D);
 /** каждый кадр прогулки; null — руки не видно (вид от третьего лица, смерть, прогулка выключена) */
-export function placeHand(p: { a: number, pitch: number, yaw: number, bob: { x: number, y: number, pitch: number, roll: number } } | null) {
+export function placeHand(p: { a: number, pitch: number, yaw: number, bob: { x: number, y: number, pitch: number, roll: number }, use: Use } | null) {
   hand.on = !!p; if (!p) return;
   const a = p.a, h = 1 - lerp(a, S.hhO, S.hh), sw = S.swA >= S.swAO ? lerp(a, S.swAO, S.swA) : lerp(a, S.swAO, S.swA + 1), sq = Math.sqrt(sw);
   hand.cam.position.set(0, 0, 0); hand.cam.rotation.set(-p.bob.pitch * D, 0, p.bob.roll * D, 'YXZ'); hand.cam.translateX(p.bob.x); hand.cam.translateY(p.bob.y); // bobView, bobHurt
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)
-  const name = S.shown;
-  if (name !== itemName) { itemName = name; itemObj.clear(); const n = ++itemLoad; if (name) dropObj(name, 'firstperson_righthand').then(o => { if (n === itemLoad) itemObj.add(o); }).catch(() => {}); }
-  if (S.off !== offName) { offName = S.off; offObj.clear(); const n = ++offLoad; if (offName) dropObj(offName, 'firstperson_lefthand').then(o => { if (n === offLoad) offObj.add(o); }).catch(() => {}); }
-  offRoot.visible = !!offName; offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * .6, -.72)); // вторая рука: пустая не видна
+  const name = S.shown, u = name === 'bow' || name === 'crossbow' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
+  hold(main1p, name, 'firstperson_righthand', useModel(u)); hold(off1p, S.off, 'firstperson_lefthand');
+  offRoot.visible = !!S.off && !u; offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * (spear(S.off) ? 1.95 : 1) * .6, -.72)); // вторая рука: пустая не видна; с натянутым луком и заряженным арбалетом — тоже (evaluateWhichHandsToRender)
   armRoot.visible = !name; itemRoot.visible = !!name;
   if (!name) { // renderPlayerArm, правая рука
     armRoot.matrix.copy(T(.64000005 - .3 * Math.sin(sq * Math.PI), .4 * Math.sin(sq * Math.PI * 2) - .6 - h * .6, -.4 * Math.sin(sw * Math.PI) - .71999997))
@@ -252,8 +272,12 @@ export function placeHand(p: { a: number, pitch: number, yaw: number, bob: { x: 
       .multiply(T(-1, 3.6, 3.5)).multiply(RZ(120)).multiply(RX(200)).multiply(RY(-135)).multiply(T(5.6, 0, 0));
     const arm = armPx.children[0]; if (arm) { const b = arm.userData.base; arm.position.set(b[0], b[1], b[2]); arm.rotation.set(b[3], b[4], .1, 'ZYX'); } // renderHand: resetPose, zRot = 0.1
   } else { // applyItemArmTransform + swingArm (WHACK)
-    itemRoot.matrix.copy(T(.56, -.52 - h * .6, -.72));
-    if (sw > 0) itemRoot.matrix.multiply(T(-.4 * Math.sin(sq * Math.PI), .2 * Math.sin(sq * Math.PI * 2), -.2 * Math.sin(sw * Math.PI)))
+    const m = itemRoot.matrix.copy(T(.56, -.52 - hk * .6, -.72));
+    if (u && u.kind !== 'loaded') { const bow = u.kind === 'bow', k = bow ? Math.min(1, ((u.t / 20) ** 2 + u.t / 20 * 2) / 3) : Math.min(1, u.t / 25), shake = k > .1 ? Math.sin((u.t - .1) * 1.3) * (k - .1) * .004 : 0;
+      m.multiply(bow ? T(-.2785682, .18344387, .15731531) : T(-.4785682, -.094387, .05731531)).multiply(RX(bow ? -13.935 : -11.935)).multiply(RY(bow ? 35.3 : 65.3)).multiply(RZ(-9.785)).multiply(T(0, shake, k * .04)).multiply(M().makeScale(1, 1, 1 + k * .2)).multiply(RY(-45)); }
+    else if (spear(name)) { if (sw > 0) { const s = inOutSine(part01(sw, 0, .05)), q = outBack(part01(sw, .05, .2)), e = inOutExpo(part01(sw, .4, 1)); m.multiply(T(.1 * (s - q), -.075 * (s - e), .65 * (s - q))).multiply(RX(-70 * (s - e))).multiply(T(0, 0, -.25 * (e - q))); } } // SpearAnimations.firstPersonAttack
+    else if (sw > 0) itemRoot.matrix.multiply(T(-.4 * Math.sin(sq * Math.PI), .2 * Math.sin(sq * Math.PI * 2), -.2 * Math.sin(sw * Math.PI)))
       .multiply(RY(45 + Math.sin(sw * sw * Math.PI) * -20)).multiply(RZ(Math.sin(sq * Math.PI) * -20)).multiply(RX(Math.sin(sq * Math.PI) * -80)).multiply(RY(-45));
+    else if (u) m.multiply(T(-.641864, 0, 0)).multiply(RY(10)); // заряженный арбалет — посередине
   }
 }

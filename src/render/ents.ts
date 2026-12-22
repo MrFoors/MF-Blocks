@@ -55,7 +55,7 @@ const unGui = async (name: string, s: any) => s.layers?.some((L: any) => L.slot)
 // предмет в рамке — как ItemFrameRenderer в игре: в 1/16 от стены (у задника рамки), поворот rot × 45° по часовой,
 // уменьшен вдвое и ещё по display.fixed модели (блок — до четверти блока, плоский предмет — полблока, развёрнут к зрителю)
 async function itemObj(name: string, rot: number, r: { x?: number, y?: number }) {
-  const [s, fx]: any = await Promise.all([mc.iconSource(name), mc.itemFixed(name)]), m = new THREE.Group(), un = await unGui(name, s);
+  const [s, fx]: any = await Promise.all([mc.iconSource(name, undefined, 'fixed'), mc.itemFixed(name)]), m = new THREE.Group(), un = await unGui(name, s);
   if (s.flat) {
     const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
     m.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide })));
@@ -117,8 +117,8 @@ function extrude(cv: HTMLCanvasElement) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
 }
-export async function dropObj(name: string, ctx: 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand' = 'ground') {
-  const [s, gr]: any = await Promise.all([mc.iconSource(name), mc.itemDisplay(name, ctx)]), m = new THREE.Group(), un = await unGui(name, s);
+export async function dropObj(name: string, ctx: mc.ItemCtx = 'ground', now?: string) {
+  const [s, gr]: any = await Promise.all([mc.iconSource(name, undefined, ctx, now), mc.itemDisplay(name, ctx, now)]), m = new THREE.Group(), un = await unGui(name, s);
   if (s.flat) { const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
     m.add(new THREE.Mesh(extrude(s.flat), new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); }
   else for (const L of s.layers!) { const o = meshes(L.tpl); o.matrixAutoUpdate = false; o.matrix.copy(L.slot ? un! : L.local); m.add(o); }

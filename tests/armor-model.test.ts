@@ -2,8 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const src = readFileSync(new URL('../src/render/armor.ts', import.meta.url), 'utf8'), a = src.indexOf('export function cube'), b = src.indexOf('type Box');
-const { stripTypeScriptTypes } = await import('node:module'); const { cube } = await import('data:text/javascript,' + encodeURIComponent(stripTypeScriptTypes(src.slice(a, b)))); // сам файл тянет three и браузер
+import { cube } from '../src/core/assets/cube.ts';
 const m = JSON.parse(readFileSync(new URL('../public/models/player.json', import.meta.url), 'utf8'));
 const find = (p: any, n: string): any => p.name === n ? p : (p.children ?? []).map((c: any) => find(c, n)).find(Boolean);
 const key = (p: number[], uv: number[], i: number, flip: boolean) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2], uv[i * 2], flip ? 1 - uv[i * 2 + 1] : uv[i * 2 + 1]].map(v => Math.round(v * 1e4) / 1e4 + 0).join();
