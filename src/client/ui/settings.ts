@@ -3,7 +3,7 @@ import * as mc from '../../core/assets/mc.ts';
 import { st, store } from '../state.ts';
 import { $, T, t, version } from '../text.ts';
 import { DESK, Gfx, applyGfx, gfx } from '../../render/scene.ts';
-import { ori, setOri } from './orientation.ts';
+import { APP, ori, setOri } from './orientation.ts';
 import { esc, menu, toast, ui } from '../../editor/tools.ts';
 import { icon } from '../../render/icons.ts';
 import { PRESETS as BRUSHES, fixBrush, type Brush } from '../../editor/brush.ts';
@@ -54,7 +54,7 @@ function rowHTML(key: string) {
   if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0];
     return `<div class="row"><span>${esc(t('sPreset'))}</span><div class="seg">${Object.keys(PRESETS).map(k => `<button data-pre="${k}"${k === pre ? ' class="on"' : ''}>${esc(t(k))}</button>`).join('')}</div></div>`; }
   if (key === 'pack') return `<div class="row"><button class="pkOpen" data-pk="open"><span>${esc(mc.packName || t('packOff'))}</span><b>›</b></button><small>${esc(t('packH'))}</small></div>`;
-  if (key === 'ori' && DESK.matches) return ''; // на ПК экран не поворачивают
+  if (key === 'ori' && (DESK.matches || !APP)) return ''; // на ПК экран не поворачивают, на сайте — сам игрок
   const r = ROWS.findIndex(x => x[1] === key), [name, , opts] = ROWS[r];
   return `<div class="row"><span>${esc(t(name))}</span><div class="seg">${opts.map(([v, l], i) =>
     `<button data-r="${r}" data-i="${i}"${cur(key) === v ? ' class="on"' : ''}>${esc(T[st.lang][l] ?? l)}</button>`).join('')}</div>${HINT[key] ? `<small>${esc(t(HINT[key]))}</small>` : ''}</div>`;
@@ -112,7 +112,7 @@ function catNow(g: string) {
   const keys = GROUPS.find(([k]) => k === g)![1], out: string[] = [];
   for (const key of keys) {
     if (key === 'pre') { const pre = Object.entries(PRESETS).find(([, p]) => Object.entries(p).every(([k, v]) => gfx[k] === v))?.[0]; if (pre) out.push(t(pre)); continue; }
-    const r = ROWS.find(x => x[1] === key); if (!r || key === 'ori' && DESK.matches) continue;
+    const r = ROWS.find(x => x[1] === key); if (!r || key === 'ori' && (DESK.matches || !APP)) continue;
     const o = r[2].find(([v]) => v === cur(key)); if (!o) continue;
     out.push(o[1] === 'on' || o[1] === 'off' ? t(r[0]) + (o[0] ? ' ✓' : ' ✗') : T[st.lang][o[1]] ?? o[1]); // вкл/выкл — «Счётчик FPS ✓», остальное — само значение
   }

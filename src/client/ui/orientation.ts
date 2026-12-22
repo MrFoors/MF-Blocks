@@ -5,6 +5,9 @@ import { DESK } from '../../render/scene.ts';
 import { menu, toast, ui } from '../../editor/tools.ts';
 
 // ─── ОРИЕНТАЦИЯ ──────────────────────────────────────────────────────────
+/** открыто установленное приложение, а не вкладка браузера. Сайт (решено пользователем 2026-12-22): телефон поворачивает сам игрок, мы только
+ *  подстраиваем вид — без полного экрана и без настройки поворота (во вкладке поворот даётся лишь вместе с полным экраном, а «Назад» его сбрасывает) */
+export const APP = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 // вертикально — как при входе (загрузка всегда вертикальная, манифест: portrait); горизонтально — после загрузки экран ложится.
 // lock() Chrome разрешает установленному приложению, а если откажет — в полноэкранном режиме (нужен тап)
 export const ORI = ['portrait', 'landscape'];
@@ -17,7 +20,7 @@ async function applyOri() {
   try { await Promise.race([so().lock(ori), new Promise(r => setTimeout(r, 1500))]); } catch (e: any) { oriErr = e?.name || String(e); } // lock ждёт поворота — не дольше 1.5 с
   finally { busy = false; }
 }
-const want = () => ori === 'landscape' && !DESK.matches && !right() && $('load').hidden && !document.hidden;
+const want = () => APP && ori === 'landscape' && !DESK.matches && !right() && $('load').hidden && !document.hidden;
 // горизонтально: сразу после загрузки, при возврате из фона и вообще всегда, пока экран стоит не так — проверка раз в секунду
 // (раньше — несколько попыток после загрузки, а неудачу без ошибки считали успехом: экран оставался вертикальным)
 let tries = 0;
@@ -26,13 +29,12 @@ setInterval(() => { if (!want()) { tries = 0; return; } applyOri(); if (++tries 
 document.addEventListener('visibilitychange', oriStartup);
 
 // ─── ВО ВЕСЬ ЭКРАН (только телефон, решено пользователем 2026-12-22) ─────
-// Установленное приложение открывается так само (манифест: display fullscreen); сайту браузер разрешает только по касанию — берём первое же.
+// Установленное приложение открывается так само (манифест: display fullscreen); сайт — обычной вкладкой.
 // Чуть позже касания: иначе полный экран забрал бы «разрешение» у кнопок, открывающих выбор файла
 // Установленному приложению полный экран «от страницы» не включаем: «Назад» сначала выходит из него и роняет экран вертикально. Поворот ему разрешён и так;
 // отказал три раза подряд — тогда всё же через полный экран
-const app = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 export async function goFull() {
-  if (!DESK.matches && !document.fullscreenElement && (!app || tries >= 3 && want())) try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { } // не дал — со следующего касания
+  if (!DESK.matches && !document.fullscreenElement && tries >= 3 && want()) try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { } // не дал — со следующего касания
   if (want()) { busy = false; applyOri(); }
 }
 addEventListener('pointerup', e => { if (e.pointerType === 'touch') setTimeout(goFull, 100); }, { capture: true });
