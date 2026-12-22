@@ -21,6 +21,7 @@ import { inv, openInv, closeInv } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
 import { destroyProgress } from '../core/player/mining.ts';
 import { setCrack } from '../render/crack.ts';
+import { takeTo } from '../render/ents.ts';
 import { breakParticles, hitParticles, preload, splash, sprintDust } from '../render/particles.ts';
 import { ui } from '../editor/tools.ts';
 
@@ -61,7 +62,7 @@ export function enterWalk() {
   w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
   walker = w; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
-  spawn = [tx, top, tz, w.yaw];
+  spawn = [tx, top, tz, w.yaw]; const mid = new THREE.Vector3(); takeTo.f = () => { const v = w.view(walkAcc / TICK); return mid.set(v.x, v.y - w.eye / 2, v.z); }; // куда летит подобранный предмет
   walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
   document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome();
@@ -84,7 +85,7 @@ function stickHome() {
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
 export function exitWalk() {
-  if (!walker) return; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; takeTo.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true;

@@ -121,7 +121,8 @@ export async function dropObj(name: string, ctx: 'ground' | 'firstperson_rightha
     m.add(new THREE.Mesh(extrude(s.flat), new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); }
   else for (const L of s.layers!) { const o = meshes(L.tpl); if (!L.slot) { o.matrixAutoUpdate = false; o.matrix.copy(L.local); } else o.scale.setScalar(1.6); m.add(o); }
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
-  m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16 + (ctx === 'ground' ? .25 * sc[1] : 0), tr[2] / 16);
+  m.rotation.set(ro[0] * D, ro[1] * D, ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(tr[0] / 16, tr[1] / 16, tr[2] / 16);
+  if (ctx === 'ground') { const b = new THREE.Box3().setFromObject(m); if (!b.isEmpty()) m.position.y += 1 / 16 - b.min.y; } // ItemEntityRenderer: низ модели — на 1/16 над точкой предмета (+ качание)
   return m;
 }
 /** ядро: предметы появились или сдвинулись (координаты игры: центр x, z; низ y) и пропали */
@@ -136,6 +137,14 @@ export function setDrops(set: [number, number, number, number, string, number, (
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }
+// подобрал — предмет за 3 тика подлетает к середине игрока, всё быстрее (ItemPickupParticle; ItemPickupParticleGroup: доля пути — квадрат времени)
+const taken = new Set<{ o: THREE.Object3D, from: THREE.Vector3, t: number }>();
+/** середина игрока (между ногами и глазами) — ставит walk.ts */
+export const takeTo: { f: (() => THREE.Vector3) | null } = { f: null };
+export function takeDrop(id: number, all = false) { // all — забрал всю кучку: сама она больше не видна (ядро уберёт её чуть позже)
+  const d = drops.get(id); if (!d || !takeTo.f || !d.o.children.length) return;
+  const o = d.o.clone(); entGroup.add(o); taken.add({ o, from: d.o.position.clone(), t: performance.now() }); if (all) d.o.visible = false;
+}
 /** кадр: плавно между тиками, качание и вращение */
 export function animDrops(now: number) {
   for (const d of drops.values()) {
@@ -146,6 +155,7 @@ export function animDrops(now: number) {
     if (d.dir) { const [x, y, z] = d.dir; b.position.set(0, 0, 0); b.rotation.set(0, Math.atan2(-z, x), Math.atan2(y, Math.hypot(x, z)), 'YZX'); continue; } // стрела: по полёту
     const a = now / 50; b.position.y = Math.sin(a / 10 + d.off) * .1 + .1; b.rotation.y = a / 20 + d.off;
   }
-  return drops.size > 0;
+  for (const p of taken) { const k = (now - p.t) / 150; if (k >= 1 || !takeTo.f) { entGroup.remove(p.o); taken.delete(p); continue; } p.o.position.lerpVectors(p.from, takeTo.f(), k * k); }
+  return drops.size + taken.size > 0;
 }
 frameHooks.push(animDrops);

@@ -514,7 +514,7 @@ export class Core {
         this.send({ t: 'pick', id: e.id, item: e.kind === 'item' ? (e as ItemEnt).item : { id: 'minecraft:arrow', count: 1 } }); continue; }
       if (e.kind === 'arrow') this.xp.remove(e);
       else if (e.kind === 'item') { if ((e as ItemEnt).pickupDelay === 0) this.items.remove(e as ItemEnt); }
-      else if (this.xpDelay === 0) { this.xpDelay = 2; const o = e as Orb; if (--o.count <= 0) this.xp.remove(o); else this.xp.changed.add(o); } }
+      else if (this.xpDelay === 0) { this.xpDelay = 2; const o = e as Orb; this.send({ t: 'took', id: o.id }); if (--o.count <= 0) this.xp.remove(o); else this.xp.changed.add(o); } }
   }
   private tickEnts() {
     for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++;
