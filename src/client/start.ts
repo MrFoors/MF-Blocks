@@ -30,8 +30,8 @@ function gpuCheck() { clearTimeout(gpuT); if (!document.hidden && lost()) gpuT =
   sessionStorage.setItem('mfb-gpu', '' + Date.now());
   if (walker) sessionStorage.setItem('mfb-walk', JSON.stringify([walker.x, walker.y, walker.z, walker.yaw, walker.pitch, walker.flying])); else saveCam();
   await Promise.race([flushWorld().catch(() => {}), new Promise(r => setTimeout(r, 5000))]); leave.ok = true; location.reload(); }, 1500); }
-renderer.domElement.addEventListener('webglcontextlost', gpuCheck); document.addEventListener('visibilitychange', gpuCheck);
-renderer.domElement.addEventListener('webglcontextrestored', () => { clearTimeout(gpuT); renderer.shadowMap.needsUpdate = true; wake(); });
+renderer.domElement.addEventListener('webglcontextlost', gpuCheck); document.addEventListener('visibilitychange', gpuCheck); document.addEventListener('visibilitychange', () => { if (!document.hidden) mc.canvasesWiped(); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { mc.canvasesWiped(); clearTimeout(gpuT); renderer.shadowMap.needsUpdate = true; wake(); });
 function resumeWalk() { const s = sessionStorage.getItem('mfb-walk'); if (!s) return; sessionStorage.removeItem('mfb-walk');
   const [x, y, z, yaw, pitch, fly] = JSON.parse(s); enterWalk(); const w = walker!; w.place(x, y, z); w.yaw = yaw; w.pitch = pitch; w.flying = fly; }
 export async function start() {

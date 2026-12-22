@@ -197,23 +197,22 @@ function tnts(set: [number, number, number, number, number][], gone: number[]) {
 }
 // ─── ВАГОНЕТКИ ──────────────────────────────────────────────────────────
 // сущность в ядре (entity/minecart.ts): модель из чисел игры (MinecartModel, текстура entity/minecart/minecart), плавно между тиками;
-// длинная сторона — вдоль движения (поворот по последнему сдвигу)
-const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=east,type=single,waterlogged=false]', 8], tnt_minecart: ['minecraft:tnt[unstable=false]', 6], furnace_minecart: ['minecraft:furnace[facing=north,lit=false]', 6] };
-type Car = { obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, type: string };
+// длинная сторона — вдоль рельса, на склоне наклонена (поворот считает ядро: Minecarts.pose)
+const SHOWN: Record<string, [string, number]> = { hopper_minecart: ['minecraft:hopper[enabled=true,facing=down]', 1], chest_minecart: ['minecraft:chest[facing=north,type=single,waterlogged=false]', 8], tnt_minecart: ['minecraft:tnt[unstable=false]', 6], furnace_minecart: ['minecraft:furnace[facing=north,lit=false]', 6] };
+type Car = { obj: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, q0: THREE.Quaternion, q1: THREE.Quaternion, t: number, type: string };
 const cars = new Map<number, Car>(); let carT = 0;
-function carts(set: [number, number, number, number, number, string][], gone: number[]) {
+function carts(set: [number, number, number, number, number, number, string][], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, alongX, type] of set) {
-    const to = new THREE.Vector3(x - .5, y + .375 - .5, z - .5); let c = cars.get(id); // центр модели — на 0.375 выше низа (AbstractMinecartRenderer)
-    if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, t: now, type }; cars.set(id, c);
+  for (const [id, x, y, z, rot, tilt, type] of set) {
+    const to = new THREE.Vector3(x - .5, y + .375 - .5, z - .5); const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (180 - rot) * Math.PI / 180, -tilt * Math.PI / 180, 'YZX')); let c = cars.get(id); // центр модели — на 0.375 выше низа (AbstractMinecartRenderer)
+    if (!c) { const obj = new THREE.Group(); obj.position.copy(to); scene.add(obj); c = { obj, from: to.clone(), to, q0: turn, q1: turn, t: now, type }; obj.quaternion.copy(turn); cars.set(id, c);
       mc.entityTpl('minecart', 'entity/minecart/minecart', { flip: true, world: true }).then((tpl: any) => { const g = new THREE.Group();
         for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } g.add(new THREE.Mesh(p.geo, p.mat)); } obj.add(g); wake(); }).catch(() => { });
       const [st, off] = SHOWN[type] ?? []; // блок внутри: × 0.75, низ на (смещение − 8)/16 от центра вагонетки (AbstractMinecartRenderer)
-      if (st) { const inner = new THREE.Group(); inner.scale.setScalar(.75); inner.position.y = .75 * ((off! - 8) / 16 + .5); obj.add(inner);
+      if (st) { const inner = new THREE.Group(); inner.scale.setScalar(.75); inner.rotation.y = Math.PI / 2; inner.position.y = .75 * ((off! - 8) / 16 + .5); obj.add(inner);
         const fill = (tpl: any) => { if (!tpl?.parts) return; for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } inner.add(new THREE.Mesh(p.geo, p.mat)); } wake(); };
         const ready = mc.READY.get(st); if (ready) fill(ready); else mc.template(st).then(fill).catch(() => { }); }
-    } else { c.from.copy(c.obj.position); c.to = to; c.t = now; }
-    if (Math.abs(c.to.x - c.from.x) + Math.abs(c.to.z - c.from.z) > 1e-4) c.obj.rotation.y = alongX ? 0 : Math.PI / 2;
+    } else { c.from.copy(c.obj.position); c.to = to; c.t = now; c.q0 = c.obj.quaternion.angleTo(turn) > Math.PI / 2 ? turn : c.obj.quaternion.clone(); c.q1 = turn; } // развернулась на 180° (стык рельсов) — сразу, не крутится
   }
   for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } setBe('cart:' + id, null); for (const f of cartGone) f(id); }
   if (cars.size && !carT) { carT = 1; requestAnimationFrame(carStep); }
@@ -227,7 +226,7 @@ export function cartAt(r: THREE.Ray, max: number, skip: number | null = null) {
 }
 function carStep() {
   const now = performance.now();
-  for (const c of cars.values()) c.obj.position.lerpVectors(c.from, c.to, Math.max(0, Math.min(1, (now - c.t) / 50)));
+  for (const c of cars.values()) { const k = Math.max(0, Math.min(1, (now - c.t) / 50)); c.obj.position.lerpVectors(c.from, c.to, k); c.obj.quaternion.slerpQuaternions(c.q0, c.q1, k); }
   wake(); if (cars.size) requestAnimationFrame(carStep); else carT = 0;
 }
 let litT = 0;
