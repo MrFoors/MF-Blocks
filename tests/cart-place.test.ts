@@ -20,6 +20,12 @@ assert.equal(carts().length, 1, 'на рельс — встала');
 assert.deepEqual([carts()[0].x, carts()[0].y, carts()[0].z, carts()[0].type], [.5, .0625, .5, 'chest_minecart'], 'над серединой, +0.0625');
 core.handle({ t: 'cart', k: '2,0,0', what: 'minecart' });
 assert.equal(carts()[1].y, .5625, 'на склоне — ещё +0.5');
+// поворот стоящей — вдоль рельса, на склоне — с наклоном, а не «как получится» (Minecarts.pose)
+w.set('0,0,3', 'minecraft:rail[shape=north_south,waterlogged=false]'); w.set('3,0,3', 'minecraft:rail[shape=south_east,waterlogged=false]');
+core.handle({ t: 'edit', cells: [['0,0,3', w.get('0,0,3')], ['3,0,3', w.get('3,0,3')]], raw: true } as any);
+const pose = (x: number, y: number, z: number) => core.carts.pose({ x, y, z } as any).map(v => Math.round(v)), along = (v: number) => ((v % 180) + 180) % 180;
+assert.equal(along(pose(.5, .0625, .5)[0]), 0, 'восток-запад'); assert.equal(along(pose(.5, .0625, 3.5)[0]), 90, 'север-юг'); assert.equal(along(pose(3.7, .0625, 3.7)[0]), 135, 'поворот');
+assert.equal(Math.abs(pose(2.5, .5625, .5)[1]), 45, 'склон'); assert.equal(pose(.5, .0625, .5)[1], 0, 'ровно — без наклона');
 // окно вагонетки с сундуком: открыли — ядро присылает предметы; положили (шаг истории «b:cart:<номер>») — у вагонетки; отмена — пусто
 const cart = carts()[0], key = 'b:cart:' + cart.id, got = () => sent.filter(m => m.t === 'data').flatMap(m => m.changes).filter(([k]: [string]) => k === key).pop();
 core.handle({ t: 'cartOpen', id: cart.id }); assert.deepEqual(got(), [key, null], 'открыли пустую — пусто');

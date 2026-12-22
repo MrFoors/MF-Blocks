@@ -57,7 +57,7 @@ const unGui = async (name: string, s: any) => s.layers?.some((L: any) => L.slot)
 async function itemObj(name: string, rot: number, r: { x?: number, y?: number }) {
   const [s, fx]: any = await Promise.all([mc.iconSource(name, undefined, 'fixed'), mc.itemFixed(name)]), m = new THREE.Group(), un = await unGui(name, s);
   if (s.flat) {
-    const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+    const t = mc.flatTexture(s.flat);
     m.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: .5, side: THREE.DoubleSide })));
   } else for (const L of s.layers!) { const o = meshes(L.tpl); o.matrixAutoUpdate = false; o.matrix.copy(L.slot ? un! : L.local); m.add(o); } // в рамке — своя «fixed»; нарисованное игрой для слота — как есть
   const ro = fx.rotation || [0, 0, 0], sc = fx.scale || [1, 1, 1], tr = fx.translation || [0, 0, 0];
@@ -130,7 +130,7 @@ function extrude(cv: HTMLCanvasElement) {
 }
 export async function dropObj(name: string, ctx: mc.ItemCtx = 'ground', now?: string) {
   const [s, gr]: any = await Promise.all([mc.iconSource(name, undefined, ctx, now), mc.itemDisplay(name, ctx, now)]), m = new THREE.Group(), un = await unGui(name, s);
-  if (s.flat) { const t = new THREE.CanvasTexture(s.flat); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+  if (s.flat) { const t = mc.flatTexture(s.flat);
     m.add(new THREE.Mesh(extrude(s.flat), new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); }
   else for (const L of s.layers!) { const o = meshes(L.tpl); o.matrixAutoUpdate = false; o.matrix.copy(L.slot ? un! : L.local); m.add(o); }
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];

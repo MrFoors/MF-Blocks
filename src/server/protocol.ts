@@ -112,7 +112,7 @@ export type Event =
   | { /** игрок подобрал шар опыта — показать, как подлетает */ t: 'took', id: number }
   | { t: 'pick', id: number, item: { id: string, count: number, components?: unknown } }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
-  | { t: 'carts', set: [number, number, number, number, number, string][], gone: number[] }
+  | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
   /** ядро что-то ещё считает (вода течёт, редстоун тикает) — клиенту не засыпать */

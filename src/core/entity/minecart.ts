@@ -247,6 +247,19 @@ export class Minecarts {
     this.move(e, [e.vx, e.vy, e.vz]);
     if (!e.onGround) { const d = f32(.95); e.vx *= d; e.vy *= d; e.vz *= d; }
   }
+  /** как повёрнута для картинки, градусы: поворот и наклон (AbstractMinecartRenderer.oldRender) — на рельсе по точкам в 0.3 впереди и позади, даже если стоит; не на рельсе — по yRot */
+  pose(e: Cart): [number, number] {
+    const p = this.railPoint(e.x, e.y, e.z); if (!p) return [e.yRot ?? 0, 0];
+    const f = this.posOffs(e.x, e.y, e.z, .3) ?? p, b = this.posOffs(e.x, e.y, e.z, -.3) ?? p, d = [b[0] - f[0], b[1] - f[1], b[2] - f[2]], l = Math.hypot(...d);
+    return l ? [Math.atan2(d[2], d[0]) * 180 / Math.PI, Math.atan(d[1] / l) * 73] : [e.yRot ?? 0, 0];
+  }
+  /** OldMinecartBehavior.getPosOffs: точка на рельсе на offs дальше вдоль него */
+  private posOffs(x: number, y: number, z: number, offs: number) {
+    const X = Math.floor(x), Z = Math.floor(z); let Y = Math.floor(y); if (isRail(this.env.get(X, Y - 1, Z))) Y--;
+    const s = this.env.get(X, Y, Z); if (!isRail(s)) return null; const shape = shapeOf(s!), [a, b] = EXITS[shape], xd = b[0] - a[0], zd = b[2] - a[2], l = Math.sqrt(xd * xd + zd * zd);
+    y = shape.startsWith('ascending') ? Y + 1 : Y; x += xd / l * offs; z += zd / l * offs; const q = [a, b].find(v => v[1] && Math.floor(x) - X === v[0] && Math.floor(z) - Z === v[2]);
+    return this.railPoint(x, q ? y + q[1] : y, z);
+  }
   /** OldMinecartBehavior.getPos: точка на рельсе под x, y, z (null — не рельс) */
   private railPoint(x: number, y: number, z: number): V3 | null {
     const xt = Math.floor(x), zt = Math.floor(z); let yt = Math.floor(y);

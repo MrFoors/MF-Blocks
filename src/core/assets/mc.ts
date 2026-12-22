@@ -248,6 +248,14 @@ async function animOf(path: string, im: { w: number, h: number, data: Uint8Array
     for (let y = 0; y < fh; y++) d.set(im.data.subarray(((y0 + fh - 1 - y) * im.w + x0) * 4, ((y0 + fh - 1 - y) * im.w + x0 + fw) * 4), y * fw * 4); return d; };
   return { seq, interp: !!a.interpolate, frame };
 }
+let wipes = 0;
+/** приложение вернулось из фона: Android мог стереть холсты (картинки из texture().userData.canvas перерисуются при первом обращении) */
+export const canvasesWiped = () => { wipes++; };
+/** картинка с холста — текстурой из обычной памяти: переживает уход в фон (CanvasTexture после него пустая) */
+export function flatTexture(cv: HTMLCanvasElement) {
+  const w = cv.width, h = cv.height, px = cv.getContext('2d')!.getImageData(0, 0, w, h).data, data = new Uint8Array(px.length); for (let y = 0; y < h; y++) data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+  const t = new THREE.DataTexture(data, w, h); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; // DataTexture — уже без сглаживания
+}
 export function texture(path) {
   return once('t' + path, () => new Promise(r => {
     diag.tex++; let fin = false; const ok = t => { if (!fin) { fin = true; diag.texOk++; r(t); } };
@@ -260,7 +268,8 @@ export function texture(path) {
       // пиксели — в обычной памяти: Android, уводя приложение в фон, может стереть холсты, и блоки после возврата были чёрными
       const w = cv.width, h = cv.height, data = new Uint8Array(w * h * 4);
       for (let y = 0; y < h; y++) data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); // строки снизу вверх, как ждёт WebGL
-      const t = new THREE.DataTexture(data, w, h); t.needsUpdate = true; t.userData.canvas = cv;
+      const t = new THREE.DataTexture(data, w, h); t.needsUpdate = true; let seen = wipes;
+      Object.defineProperty(t.userData, 'canvas', { get() { if (seen !== wipes) { seen = wipes; const g = cv.getContext('2d'), im = g.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); g.putImageData(im, 0, 0); } return cv; } }); // вернулись из фона — холст мог быть стёрт: рисуем заново из памяти
       // как в игре: вблизи — чёткие пиксели, вдали — мип-карты (без ряби), анизотропия — ровно под углом
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
       t.userData.alpha = mid > px.length / 64 ? 2 : cut ? 1 : 0; // 2 полупрозрачная, 1 вырезанная
