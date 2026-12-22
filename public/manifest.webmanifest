@@ -5,7 +5,7 @@
   "description": "Редактор построек из блоков Minecraft",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "portrait",
   "background_color": "#16181d",
   "theme_color": "#16181d",
