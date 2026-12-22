@@ -503,8 +503,8 @@ wui.addEventListener('pointerdown', e => {
   } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
     const id = e.pointerId; if (isXbow()) { // арбалет: заряжен — короткий тап стреляет; нет — подержал палец на месте 0.25 с и ещё 1.25 с — заряжен; повёл сразу — поворот
       taps.set(id, { x: e.clientX, y: e.clientY, xbow: true, t: xbowLoaded ? 0 : setTimeout(() => { const tp = taps.get(id); if (tp) { tp.charging = true; xbowStart(); navigator.vibrate?.(10); } }, 250) }); }
-    else if (isBow()) { // лук: подержал палец на месте 0.25 с — натягивается (дальше можно целиться), сразу повёл — просто поворот, без выстрела
-      taps.set(id, { x: e.clientX, y: e.clientY, bow: true, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.charging = true; bowStart(); navigator.vibrate?.(10); } }, 250) }); }
+    else if ((isBow() || isTrident() || isSpear())) { // лук: подержал палец на месте 0.25 с — натягивается (дальше можно целиться), сразу повёл — просто поворот, без выстрела
+      taps.set(id, { x: e.clientX, y: e.clientY, bow: true, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.charging = true; if (isBow()) bowStart(); else holdOn(); navigator.vibrate?.(10); } }, 250) }); }
     else taps.set(id, { x: e.clientX, y: e.clientY, t: setTimeout(() => { const tp = taps.get(id); if (tp) { tp.done = true; breakOn(); navigator.vibrate?.(10); } }, 400) }); }
   wui.setPointerCapture(e.pointerId);
 });
@@ -518,7 +518,7 @@ export const wEnd = (e: PointerEvent) => {
   if (e.pointerId === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; stickHome(); stickFwd(); } // отпустил — джойстик обратно на место
   looks.delete(e.pointerId);
   for (const mb of [$('lmbB'), $('rmbB')]) if (mb.dataset.id === String(e.pointerId)) { delete mb.dataset.id; mb.classList.remove('on'); if (mb.id === 'lmbB') breakOff(); else { if (e.type !== 'pointerup') bowT = 0; useOff(); } }
-  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.xbow) { if (tp.charging) xbowStop(); else if (e.type === 'pointerup' && !reachUses()) xbowFire(); } else if (tp.bow) { if (tp.charging) { if (e.type === 'pointerup') bowRelease(); else bowT = 0; } else if (e.type === 'pointerup') reachUses(); } /* короткий тап с луком — нажать блок под прицелом (рычаг, дверь) */ else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
+  const tp = taps.get(e.pointerId); if (tp) { clearTimeout(tp.t); taps.delete(e.pointerId); if (tp.xbow) { if (tp.charging) xbowStop(); else if (e.type === 'pointerup' && !reachUses()) xbowFire(); } else if (tp.bow) { if (tp.charging) { if (e.type === 'pointerup') { bowRelease(); holdOff(); } else bowT = useAt = 0; } else if (e.type === 'pointerup') reachUses(); } /* короткий тап с луком — нажать блок под прицелом (рычаг, дверь) */ else if (tp.done) breakOff(); else if (e.type === 'pointerup') wUse(); }
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
   if (sneakHeld && $('sneakB').dataset.id === String(e.pointerId)) { sneakHeld = false; $('sneakB').classList.remove('on'); } // в полёте отпустил — не спускаешься
 };
