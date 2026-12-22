@@ -136,8 +136,10 @@ export class Hoppers {
     this.poked = true;
   }
   /** данные клетки поменялись снаружи (вставка, история): проигрыватель — играет ли песня (как loadAdditional) */
-  dataSet(k: string) {
+  dataSet(k: string, hand?: { was?: Container }) {
     this.poked = true; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (!s) return; const q = parse(s), n = base(q.name), p = this.part(k, s);
+    // печь: рукой сменили сырьё — готовка заново (setItem); загрузка данных время не трогает (load: в /data merge без времени первый предмет готов сразу)
+    if (p.kind === 'furnace') { if (!hand) return; const old = hand.was?.Items?.find(i => i.Slot === 0 && i.count > 0), it = this.item1(p, 0); if (!(it && old && same(old, it))) this.cookReset(p, it); return; }
     if (n === 'jukebox') { const it = this.item1(p, 0), has = q.props.has_record === 'true', h = this.list.get(k);
       if (!!it === has) { if (h) h.j = this.entry(k, s).j; return; } // вставка постройки: как сохранено
       this.jukeSet(p, it); return; } // окно: положили или забрали пластинку — как рукой (setTheItem)
@@ -278,8 +280,9 @@ export class Hoppers {
   private furnaceSet(p: Part, slot: number, it: Item | null) {
     const old = this.item1(p, slot), sameIt = !!it && it.count > 0 && !!old && same(old, it);
     this.write(p, slot, it);
-    if (slot === 0 && !sameIt) { const h = this.list.get(p.k)?.f; if (h) { const r = it ? this.recipe(p.block, it.id) : undefined; h.cookTotal = r ? this.totalTime(h, r) : 200; h.cook = 0; } this.notify(p); }
+    if (slot === 0 && !sameIt) { this.cookReset(p, it); this.notify(p); }
   }
+  private cookReset(p: Part, it: Item | null) { const h = this.list.get(p.k)?.f; if (!h) return; const r = it ? this.recipe(p.block, it.id) : undefined; h.cookTotal = r ? this.totalTime(h, r) : 200; h.cook = 0; }
 
   // ─── варочная стойка (BrewingStandBlockEntity.serverTick) ─────────────
   private brewable(c: Cont) { // isBrewable: ингредиент годится и хоть одна бутылка с рецептом

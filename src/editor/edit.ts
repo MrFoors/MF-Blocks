@@ -128,7 +128,7 @@ export function redo() { land(); send({ t: 'redo' }); }
 // сущность: было → стало (null — нет) одним шагом истории
 export const entEdit = (id: number, b: Ent | null, a: Ent | null) => apply([['e:' + id, b && JSON.stringify(b), a && JSON.stringify(a)]]);
 // данные блока (содержимое горшка): было → стало одним шагом истории
-export const beEdit = (k: string, b: BlockData | null, a: BlockData | null) => apply([['b:' + k, b && JSON.stringify(b), a && JSON.stringify(a)]]);
+export const beEdit = (k: string, b: BlockData | null, a: BlockData | null) => send({ t: 'apply', changes: [['b:' + k, b && JSON.stringify(b), a && JSON.stringify(a)]], hand: true });
 // ─── ПАДАЮЩИЕ БЛОКИ ──────────────────────────────────────────────────────
 // падают в ядре сущностями (entity/falling.ts), как в игре: ядро сообщает, какие появились (где и что) и какие пропали (встали блоком
 // или сломались). Здесь летит модель с тем же ускорением (0.04 за тик, сопротивление 0.98) — без столкновений, но не ниже занятой клетки

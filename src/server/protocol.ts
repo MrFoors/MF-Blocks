@@ -60,7 +60,7 @@ export type Action =
   /** костная мука по блоку k (как BoneMealItem.growCrop): выросло — шаг истории */
   | { t: 'bonemeal', k: string }
   /** готовый шаг истории (сущности, данные блоков, вставка голограммы) — ядро добавит то, что отвалится без опоры */
-  | { t: 'apply', changes: Change[] }
+  | { t: 'apply', changes: Change[], hand?: boolean } // hand — игрок положил/забрал в окне (Container.setItem), а не загрузка данных (/data, вставка)
   | { t: 'undo' } | { t: 'redo' }
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
