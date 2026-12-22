@@ -24,7 +24,8 @@ import { holo, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
 import { give, own, pinv, spend, wear } from './inv.ts';
 import { unpackItems } from '../core/world/containers.ts';
-import { blockSound } from './sound.ts';
+import { blockSound, sound } from './sound.ts';
+import { toolSound } from './stateSound.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -114,7 +115,7 @@ export function act(e, tl) {
   if (tl === 'place' && /_(hoe|shovel|axe)$/.test(mc.baseOf(st.cur))) { // мотыга — пашня, лопата — тропинка (и гасит костёр), топор — снять кору, окисление, воск
     const h = cast(e, thruFluid); if (!h?.key) return;
     const p = h.pos, ns = mc.toolUse(mc.baseOf(st.cur), world.get(h.key), world.get(K(p.x, p.y + 1, p.z)), mc.dirOf(h.normal));
-    if (ns) { edit([[h.key, ns]]); wear(); } return;
+    if (ns) { const e2 = toolSound(mc.baseOf(st.cur), world.get(h.key) ?? ''); if (e2) sound(e2, 1, 1, P(h.key)); edit([[h.key, ns]]); wear(); } return;
   }
   if (tl === 'break' && !walking()) { aim(e); const c = cartAt(ray.ray, 1e4), hb = cast(e); if (c && (!hb || c.dist <= hb.dist + .02)) { sendCartHit(c.id, 1, true); return; } } // вагонетка ближе блока — убрать (как удар в творческом)
   if (tl === 'place' && /^(flint_and_steel|fire_charge)$/.test(mc.baseOf(st.cur))) { const h = cast(e, thruFluid); if (h?.key) sendIgnite(h.key, h.normal, /^minecraft:tnt\b/.test(world.get(h.key) ?? '')); return; } // огниво, огненный шар — как в «Прогулке»: TNT поджечь, костёр/свечу зажечь, иначе огонь
@@ -212,8 +213,9 @@ export function act(e, tl) {
 }
 /** где звук: в «Прогулке» — у блока, в редакторе камера далеко — без затухания */
 const soundAt = (k: string) => walking() ? P(k) : undefined;
+const FILLS = /^(water|lava|powder_snow)_bucket$/;
 /** поставил блок: звук и предмет из руки */
-const placed = (k: string, s: string) => { blockSound('place', s, soundAt(k)); usedUp(); };
+const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur))?.[1]; if (b) sound('item.bucket.empty' + (b === 'water' ? '' : '_' + b), 1, 1, soundAt(k)); else blockSound('place', s, soundAt(k)); usedUp(); }; // BucketItem.playEmptySound
 /** поставил предмет из руки: в недавние; в выживании он тратится (от ведра остаётся ведро) */
 const usedUp = () => { const n = mc.baseOf(st.cur); used(st.cur); spend(/^(water|lava|powder_snow)_bucket$/.test(n) ? 'bucket' : undefined); };
 // ─── ГОРШКИ (core/world/pots.ts) ─────────────────────────────────────────────
@@ -228,7 +230,7 @@ export function potUse(k: string) {
   const cur = st.cur;
   mc.maxStack(cur || 'air').then(max => {
     if (world.get(k) !== s) return; // пока грузилось — горшок убрали
-    const d = bes.get(k), be = isPot(d) ? d : null, nb = potInsert(be, cur, max); if (nb) { beEdit(k, be, nb); spend(); }
+    const d = bes.get(k), be = isPot(d) ? d : null, nb = potInsert(be, cur, max); if (nb) { beEdit(k, be, nb); spend(); } sound('block.decorated_pot.insert' + (nb ? '' : '_fail'), 1, nb ? .7 + .5 * nb.count / max : 1, soundAt(k));
     const now = nb ?? be; toast(now ? t('potIn').replace('%', mc.nameOf(now.item) + ' × ' + now.count) : t('potEmpty'));
   });
   return true;
@@ -238,10 +240,13 @@ export function potUse(k: string) {
 // сломать — сначала предмет, потом рамку; средняя кнопка / пипетка — предмет из рамки (или саму рамку). true — тап обработан
 function entAct(e: Ent, tl: string) {
   const frame = e.type !== 'painting';
+  const snd = (w: string) => sound(`entity.${e.type}.${w}`, 1, 1, walking() ? e.pos : undefined);
+  if (tl === 'break') snd(frame && e.item ? 'remove_item' : 'break');
   if (tl === 'break') return entEdit(e.id, e, frame && e.item ? { ...e, item: undefined, rot: 0 } : null), true;
   if (tl === 'pick') return choose(e.item || e.type), true;
   if (tl === 'place' || tl === 'use') {
     if (!frame) return tl === 'use';
+    if (e.item) snd('rotate_item'); else if (st.cur && !isEntItem(mc.baseOf(st.cur))) snd('add_item');
     if (e.item) return entEdit(e.id, e, { ...e, rot: ((e.rot || 0) + 1) % 8 }), true;
     if (st.cur && !isEntItem(mc.baseOf(st.cur))) return entEdit(e.id, e, { ...e, item: st.cur, rot: 0 }), true;
     return true;
@@ -261,7 +266,7 @@ async function placeEnt(h) {
   if (type === 'painting') { await mc.loadPaintings(); e = fitPainting([c.x, c.y, c.z], facing, mc.PAINTINGS!.filter(p => v ? p.id === v : p.placeable !== false), ok); }
   else { e = { id: 0, type, pos: [c.x, c.y, c.z], facing }; if (!ok(e)) e = null; }
   if (!e) return;
-  e.id = newId(); entEdit(e.id, null, e); usedUp();
+  sound(`entity.${e.type}.place`, 1, 1, walking() ? e.pos : undefined); e.id = newId(); entEdit(e.id, null, e); usedUp();
 }
 export function line(a, b) {
   const n = Math.max(Math.abs(b.x-a.x), Math.abs(b.y-a.y), Math.abs(b.z-a.z)), out = [];

@@ -4,6 +4,7 @@ import * as mc from '../core/assets/mc.ts';
 import { st, store } from './state.ts';
 import { Inv, bare, type It } from '../core/player/inventory.ts';
 import { hurt, maxDamage } from '../core/player/gear.ts';
+import { sound } from './sound.ts';
 
 export const pinv = new Inv();
 export const own = { /** сейчас прогулка в выживании */ survival: false, /** перерисовать хотбар (editor/tools.ts: ui) */ ui: () => { }, /** панель поменялась — модели для рук заранее (preload.ts) */ warm: () => { }, /** открыть верстак в клетке (ui/ownwin.ts) */ table: (_k: string) => { }, /** выбросить из рук: walk.ts знает, где игрок; random — в стороны (смерть) */ drop: (_: It, _random?: boolean) => { } };
@@ -28,9 +29,11 @@ export function spend(rest?: string, k = 1) {
   if (rest) { const it = { id: 'minecraft:' + rest, count: 1 }; if (!pinv.items[st.slot]) pinv.items[st.slot] = it; else give(it); }
   toBar();
 }
+/** вещь сломалась (LivingEntity.breakItem) */
+export const broken = () => sound('entity.item.break', .8, .8 + Math.random() * .4);
 /** вещь в руке износилась на n (hurtAndBreak): сломалась — исчезает; в творческом — не изнашивается */
 export function wear(n = 1, slot = st.slot) {
-  const it = pinv.items[slot]; if (!own.survival || !it || n <= 0 || !maxDamage(it)) return; const now = hurt(it, n); pinv.items[slot] = now; if (!now) navigator.vibrate?.(25); toBar();
+  const it = pinv.items[slot]; if (!own.survival || !it || n <= 0 || !maxDamage(it)) return; const now = hurt(it, n); pinv.items[slot] = now; if (!now) { navigator.vibrate?.(25); broken(); } toBar();
 }
 /** дать игроку; не влезло — на землю */
 export function give(it: It) { const l = pinv.add(it); if (l) own.drop(l); toBar(); }

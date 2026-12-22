@@ -18,7 +18,8 @@ import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
 import type { Action, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
-import { sound, tri } from '../client/sound.ts';
+import { hush, loopSound, play, playDisc, sound, stopDisc, tri } from '../client/sound.ts';
+import { discSound, stateSound } from '../client/stateSound.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -107,16 +108,23 @@ let liveWait: ((d: Live) => void)[] = [];
 export const simHooks = { change: () => { } };
 /** что ещё идёт в мире (для сохранения). Сразу после await копия мира здесь — от того же тика: бери её данные до следующего await */
 export const liveDump = () => new Promise<Live>(r => { liveWait.push(r); send({ t: 'liveDump' }); });
+/** пластинку вставили / вынули (JukeboxSongPlayer) — по данным проигрывателя */
+const spinning = new Map<string, string>();
+function disc(k: string, d: any) {
+  const id: string | undefined = d?.RecordItem?.id, was = spinning.get(k); if (id === was) return; if (id) { spinning.set(k, id); playDisc(k, discSound(id), P(k)); } else { spinning.delete(k); stopDisc(k); }
+}
 // ответы ядра
 function onEvent(e: Event) {
   if (e.t === 'falls' || e.t === 'items' || e.t === 'tnts' || e.t === 'carts') simHooks.change();
   switch (e.t) {
     case 'cells':
+      const heard = e.cells.length <= 256; // вставка, большая отмена — молча
       for (const [k, v] of e.cells) {
+        const was = heard && v ? world.get(k) : null; if (was && was !== v) { const [x, y, z] = P(k); play(stateSound(was, v!, world.get(K(x, y + 1, z)) || undefined), [x, y, z]); }
         v ? world.set(k, v) : world.delete(k);
       }
       dirty(); for (const f of cellListeners) f(); break;
-    case 'data': for (const [k, v] of e.changes) { if (k.startsWith('e:')) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (k === 'v:*') world.setBiomeDef(v || 'plains'); else if (k.startsWith('v:')) world.setBiome(k.slice(2), v); else setBe(k.slice(2), v ? JSON.parse(v) : null); } if (world.bioDirty) dirty(); break;
+    case 'data': for (const [k, v] of e.changes) { if (k.startsWith('e:')) setEnt(+k.slice(2), v ? JSON.parse(v) : null); else if (k === 'v:*') world.setBiomeDef(v || 'plains'); else if (k.startsWith('v:')) world.setBiome(k.slice(2), v); else { disc(k.slice(2), v ? JSON.parse(v) : null); setBe(k.slice(2), v ? JSON.parse(v) : null); } } if (world.bioDirty) dirty(); break;
     case 'falls': falls(e.add, e.gone); break;
     case 'items': setDrops(e.set, e.gone); break;
     case 'furnace': furnaceHooks.set(e.k, e.st); break;
@@ -126,7 +134,8 @@ function onEvent(e: Event) {
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
-    case 'tnts': tnts(e.set, e.gone); coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
+    case 'tnts': for (const [id, x, y, z] of e.set) if (!lit.has(id)) sound('entity.tnt.primed', 1, 1, [x - .5, y - .5, z - .5]); tnts(e.set, e.gone); // TntBlock.prime
+      coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
     case 'carts': carts(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
@@ -137,7 +146,7 @@ function onEvent(e: Event) {
   }
 }
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
-export function loadCore(live?: Live, flow: [string, number][] = []) { send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); }
+export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
 export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => send({ t: 'chunk', pal, data, bes: b });
 export const dropCore = (k: number) => send({ t: 'drop', k });
@@ -232,9 +241,19 @@ export function cartAt(r: THREE.Ray, max: number, skip: number | null = null) {
     if (r.intersectBox(b, p)) { const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: c.type, dist: d }; } }
   return best;
 }
+let rollT = 0; const pitches = new Map<number, number>();
+/** MinecartSoundInstance: громкость по скорости (до 0.35 при 0.5 блока за тик), высота медленно растёт; едешь сам — ещё и гул изнутри (RidingMinecartSoundInstance) */
+function roll(id: number, c: { from: THREE.Vector3, to: THREE.Vector3, t: number, obj: THREE.Object3D }, now: number) {
+  const sp = now - c.t > 120 ? 0 : Math.hypot(c.to.x - c.from.x, c.to.z - c.from.z), go = sp >= .01, p = go ? Math.min(1, (pitches.get(id) ?? 0) + .0025) : 0; pitches.set(id, p);
+  loopSound('cart' + id, 'entity.minecart.riding', go ? Math.min(sp, .5) * .7 : 0, p, c.obj.position.toArray());
+  loopSound('in' + id, 'entity.minecart.inside', go && ridden.id === id ? Math.min(1, sp) * .75 : 0, 1);
+}
+/** в какой вагонетке сидит игрок («Прогулка») */
+export const ridden: { id: number | null } = { id: null };
 function carStep() {
   const now = performance.now();
   for (const c of cars.values()) { const k = Math.max(0, Math.min(1, (now - c.t) / 50)); c.obj.position.lerpVectors(c.from, c.to, k); c.obj.quaternion.slerpQuaternions(c.q0, c.q1, k); }
+  if (now - rollT >= 50) { rollT = now; for (const [id, c] of cars) roll(id, c, now); }
   wake(); if (cars.size) requestAnimationFrame(carStep); else carT = 0;
 }
 let litT = 0;

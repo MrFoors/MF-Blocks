@@ -11,6 +11,7 @@ import { collisionOf } from '../core/world/collision.ts';
 import { fluidOf } from '../core/world/fluid.ts';
 import { world, coreHooks } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
+import { blockSound, sound, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
   | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake';
@@ -104,6 +105,8 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : undefined, o: k === 'portal' ? [x, y, z] : undefined, frames: fr, x, y, z, xd, yd, zd, life, q, grav, fric, phys, speedUp });
 }
 // ─── ВЗРЫВ, ШИПЕНИЕ, ДЫМОК (события ядра) ────────────────────────────────
+/** координаты игры → сцены */
+const S = (x: number, y: number, z: number) => [x - .5, y - .5, z - .5];
 const booms: number[][] = []; // большой взрыв — 8 тиков по 6 клубов (HugeExplosionSeedParticle): x, y, z, тик
 /** ClientExplosionTracker: облачка и дым от центра наружу, по одному на задетую клетку (не больше 512), только в воздухе */
 function boom(x: number, y: number, z: number, rad: number, blocks: number) {
@@ -118,13 +121,16 @@ function boom(x: number, y: number, z: number, rad: number, blocks: number) {
 const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 /** картинки заранее: пока горит фитиль — взрыва, вошёл в «Прогулку» — брызг (иначе первый раз частиц не будет) */
 export const preload = (...k: Kind[]) => { for (const q of k) framesOf(q); };
-coreHooks.fx = l => { for (const [t, x, y, z, a, b, c] of l) {
-  if (t === 'boom') boom(x, y, z, a, b);
+coreHooks.fx = l => { for (const f of l) {
+  if (f[0] === 'sound') { sound(f[4], f[5], f[6], S(f[1], f[2], f[3])); continue; }
+  if (f[0] === 'broke') { breakParticles(f[4], f[1], f[2], f[3]); blockSound('break', f[4], [f[1], f[2], f[3]]); continue; } // 2001
+  const [t, x, y, z, a, b, c] = f as ['boom', ...number[]] | ['wake' | 'bubble' | 'splash' | 'fuse' | 'fizz' | 'burnout' | 'shoot', ...number[]];
+  if (t === 'boom') { boom(x, y, z, a, b); sound('entity.generic.explode', 4, (1 + tri() * .2) * .7, S(x, y, z)); }
   else if (t === 'wake' || t === 'bubble') particle(t, x, y, z, a, b, c); // удочка: след рыбы, пузырьки
-  else if (t === 'splash') { if (a === undefined) particle('splash', x, y, z, (r() - .5) * .2, 0, (r() - .5) * .2); else splash(x, y, z, [a, b, c], .25); }
+  else if (t === 'splash') { if (a === undefined) particle('splash', x, y, z, (r() - .5) * .2, 0, (r() - .5) * .2); else { splash(x, y, z, [a, b, c], .25); sound('entity.generic.splash', Math.min(1, Math.hypot(a * Math.sqrt(.2), b, c * Math.sqrt(.2)) * .2), 1 + tri() * .4, S(x, y, z)); } }
   else if (t === 'fuse') { preload('explosion', 'poof'); particle('smoke', x, y + .5, z); } // PrimedTnt.tick: фитиль дымит
-  else if (t === 'fizz') for (let i = 0; i < 8; i++) particle('large_smoke', x + r(), y + 1.2, z + r()); // 1501
-  else if (t === 'burnout') for (let i = 0; i < 5; i++) particle('smoke', x + r() * .6 + .2, y + r() * .6 + .2, z + r() * .6 + .2); // 1502
+  else if (t === 'fizz') { sound('block.lava.extinguish', .5, 2.6 + tri() * .8, [x, y, z]); for (let i = 0; i < 8; i++) particle('large_smoke', x + r(), y + 1.2, z + r()); } // 1501
+  else if (t === 'burnout') { sound('block.redstone_torch.burnout', .5, 2.6 + tri() * .8, [x, y, z]); for (let i = 0; i < 5; i++) particle('smoke', x + r() * .6 + .2, y + r() * .6 + .2, z + r() * .6 + .2); } // 1502
   else for (let i = 0; i < 10; i++) { const p = r() * .2 + .01; // 2000 (shootParticles): дымок из раздатчика
     particle('smoke', x + .5 + a * .61 + (r() - .5) * c * .5, y + .5 + b * .61 + (r() - .5) * b * .5, z + .5 + c * .61 + (r() - .5) * a * .5, a * p + gauss() * .01, b * p + gauss() * .01, c * p + gauss() * .01); }
 } };
@@ -186,7 +192,8 @@ const topOf = (s: string) => { let t = -Infinity; for (const b of (s && collisio
 /** FluidState.animateTick и ClientLevel.trySpawnDripParticles: взвесь в воде, лава плюётся, под потолком — капли */
 function fluidFx(x: number, y: number, z: number, s: string) {
   const f = fluidOf(s); if (!f) return;
-  if (f.t === 'lava') { if (!at(x, y + 1, z) && r() < .01) particle('lava', x + r(), y + 1, z + r()); }
+  if (f.t === 'lava') { if (!at(x, y + 1, z)) { if (r() < .01) { particle('lava', x + r(), y + 1, z + r()); sound('block.lava.pop', .2 + r() * .2, .9 + r() * .15, [x, y, z]); } if (r() < 1 / 200) sound('block.lava.ambient', .2 + r() * .2, .9 + r() * .15, [x, y, z]); } } // LavaFluid.animateTick
+  else if (!f.src && !f.fall && r() < 1 / 64) sound('block.water.ambient', r() * .25 + .75, r() + .5, [x, y, z]); // WaterFluid.animateTick: журчит только текущая
   else if (eyeInWater && (f.src || f.fall) && r() < .1) particle('underwater', x + r(), y + r(), z + r()); // ponytail: взвесь — только когда камера в воде (снаружи её почти не видно)
   if (r() >= .1) return;
   const lo = at(x, y - 1, z); if (fluidOf(lo)) return; const k = f.t === 'water' ? 'drip_water' : 'drip_lava', h = topOf(lo);
@@ -207,10 +214,12 @@ const same = (x: number, y: number, z: number, n: string) => at(x, y, z).startsW
 function animate(x: number, y: number, z: number) {
   const s = at(x, y, z); if (!s) return; const n = s.replace(/^minecraft:/, '').split('[')[0];
   fluidFx(x, y, z, s);
-  if (n === 'bubble_column') { // BubbleColumnBlock: вверх — пузыри (песок душ), вниз — воронка (магма)
+  const at3 = [x, y, z];
+  if (n === 'bubble_column') { if (r() < 1 / 200) sound(prop(s, 'drag') === 'true' ? 'block.bubble_column.whirlpool_ambient' : 'block.bubble_column.upwards_ambient', .2 + r() * .2, .9 + r() * .15, at3); // BubbleColumnBlock: вверх — пузыри (песок душ), вниз — воронка (магма)
     if (prop(s, 'drag') === 'true') particle('current_down', x + .5, y + .8, z); else { particle('bubble_up', x + .5, y, z + .5, 0, .04, 0); particle('bubble_up', x + r(), y + r(), z + r(), 0, .04, 0); } return;
   }
-  if (n === 'nether_portal') { // NetherPortalBlock: 4 искры втягиваются в портал с обеих сторон
+  if (n === 'respawn_anchor') { if (prop(s, 'charges') !== '0' && r() < .01) sound('block.respawn_anchor.ambient', 1, 1, at3); return; }
+  if (n === 'nether_portal') { if (r() < .01) sound('block.portal.ambient', .5, r() * .4 + .8, at3); // NetherPortalBlock: 4 искры втягиваются в портал с обеих сторон
     const ax = !same(x - 1, y, z, n) && !same(x + 1, y, z, n);
     for (let i = 0; i < 4; i++) { const fl = r() < .5 ? -1 : 1, p = [x + r(), y + r(), z + r()], v = [0, 0, 0].map(() => (r() - .5) * .5), a = ax ? 0 : 2; p[a] = (ax ? x : z) + .5 + .25 * fl; v[a] = r() * 2 * fl; particle('portal', p[0], p[1], p[2], v[0], v[1], v[2]); } return;
   }
@@ -235,17 +244,19 @@ function animate(x: number, y: number, z: number) {
   }
   if (/(^|_)candle(_cake)?$/.test(n) && prop(s, 'lit') === 'true') { // AbstractCandleBlock: у каждой свечи огонёк, иногда дым
     for (const o of n.endsWith('_cake') ? [[8, 16, 8]] : CANDLES[prop(s, 'candles') || '1'] || []) { const px = x + o[0] / 16, py = y + o[1] / 16, pz = z + o[2] / 16;
-      if (r() < .3) particle('smoke', px, py, pz); particle('small_flame', px, py, pz); } return;
+      const ch = r(); if (ch < .3) particle('smoke', px, py, pz); if (ch < .17) sound('block.candle.ambient', 1 + r(), r() * .7 + .3, S(px, py, pz)); particle('small_flame', px, py, pz); } return;
   }
-  if (n === 'fire' || n === 'soul_fire') { // BaseFireBlock: на опоре — 3 больших дыма; висит на стене — по 2 у горящих соседей
+  if (n === 'fire' || n === 'soul_fire') { if (r() < 1 / 24) sound('block.fire.ambient', 1 + r(), r() * .7 + .3, at3); // BaseFireBlock: на опоре — 3 больших дыма; висит на стене — по 2 у горящих соседей
     if (solidTop(at(x, y - 1, z))) { for (let i = 0; i < 3; i++) particle('large_smoke', x + r(), y + r() * .5 + .5, z + r()); return; }
     const sides: [number[], () => number[]][] = [[[-1, 0, 0], () => [x + r() * .1, y + r(), z + r()]], [[1, 0, 0], () => [x + 1 - r() * .1, y + r(), z + r()]], [[0, 0, -1], () => [x + r(), y + r(), z + r() * .1]],
       [[0, 0, 1], () => [x + r(), y + r(), z + 1 - r() * .1]], [[0, 1, 0], () => [x + r(), y + 1 - r() * .1, z + r()]]];
     for (const [d, p] of sides) if (at(x + d[0], y + d[1], z + d[2])) for (let i = 0; i < 2; i++) { const q = p(); particle('large_smoke', q[0], q[1], q[2]); } // ponytail: «горит» — любой сосед
     return;
   }
+  if (/campfire$/.test(n) && prop(s, 'lit') === 'true' && r() < .1) sound('block.campfire.crackle', .5 + r(), r() * .7 + .6, at3);
   if (n === 'campfire' && prop(s, 'lit') === 'true' && r() < .2) { particle('lava', x + .5, y + .5, z + .5, r() / 2, 5e-5, r() / 2); return; } // CampfireBlock: искры (душ — без)
   if (/^(furnace|smoker|blast_furnace)$/.test(n) && prop(s, 'lit') === 'true') { // FurnaceBlock: из дверцы дым и огонёк
+    if (r() < .1) sound(n === 'furnace' ? 'block.furnace.fire_crackle' : n === 'smoker' ? 'block.smoker.smoke' : 'block.blastfurnace.fire_crackle', 1, 1, at3);
     const f = FACE[prop(s, 'facing') || 'north'], ss = r() * .6 - .3, dx = f[0] ? f[0] * .52 : ss, dz = f[1] ? f[1] * .52 : ss, dy = r() * 6 / 16;
     particle('smoke', x + .5 + dx, y + dy, z + .5 + dz); if (n === 'furnace') particle('flame', x + .5 + dx, y + dy, z + .5 + dz); // ponytail: у коптильни и плавильни в игре свои
   }

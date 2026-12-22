@@ -34,7 +34,7 @@ export function fishLoot(open: boolean, r: () => number): { id: string, count: n
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
-export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) => void,
+export type XpEnv = { /** звук у сущности; случайная высота — не из random сцены */ sound?: (e: Ent, ev: string, vol: number, pitch: number) => void, /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) => void,
   /** игрок «Прогулки» как сущность, высота его глаз; ignored — умер: шарики к нему не летят */ player?: () => Ent | null, eye?: () => number, ignored?: () => boolean,
   /** сущности, в которые может попасть снаряд (canBeHitByProjectile: вагонетки, зажжённый TNT, падающие блоки), в порядке игры */
   pickable?: (b: number[], /** и предметы — для поплавка */ items?: boolean) => Ent[],
@@ -96,6 +96,7 @@ export class XpEntities {
 
   tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else if (e.kind === 'arrow') this.arrow(e as Arrow); else if (e.kind === 'hook') this.bob(e as Hook); else this.orb(e as Orb); }
 
+  private thud(e: Arrow) { this.env.sound?.(e, e.trident ? 'item.trident.hit_ground' : 'entity.arrow.hit', 1, 1.2 / (Math.random() * .2 + .9)); }
   /** AbstractArrow.tick */
   private arrow(e: Arrow) {
     if ((e.ground ?? 0) > 4) e.dealt = true; // ThrownTrident.tick
@@ -120,7 +121,7 @@ export class XpEntities {
     if (hits.length) { if (!e.removed) for (const h of hits) { this.arrowHit(e, h.t); if (e.removed) break; } } // hitTargetsOrDeflectSelf: пока стрела жива
     else if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
       e.last = get(hit[4], hit[5], hit[6]) ?? null; this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
-      const d = f32(.05); e.x -= Math.sign(e.vx) * d; e.y -= Math.sign(e.vy) * d; e.z -= Math.sign(e.vz) * d; e.vx = e.vy = e.vz = 0; e.inGround = true;
+      const d = f32(.05); e.x -= Math.sign(e.vx) * d; e.y -= Math.sign(e.vy) * d; e.z -= Math.sign(e.vz) * d; e.vx = e.vy = e.vz = 0; e.inGround = true; this.thud(e);
     }
     if (!e.wet) { const k = f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; }
     if (!e.inGround) e.vy -= .05;
@@ -192,7 +193,7 @@ export class XpEntities {
       e.hookedT -= sp;
       if (e.hookedT > 0) { e.angle = F(e.angle + F(R.tri(0, 9.188))); const a = F(e.angle * F(Math.PI / 180)), s = msin(a), c = mcos(a), x = e.x + F(F(s * e.hookedT) * F(.1)), z = e.z + F(F(c * e.hookedT) * F(.1));
         if (water(x, z)) { if (R.float() < F(.15)) this.env.fx?.(['bubble', x, top - .1, z, s * .1, .1, c * .1]); this.env.fx?.(['wake', x, top, z, c * .04, .01, -s * .04]); this.env.fx?.(['wake', x, top, z, -c * .04, .01, s * .04]); } }
-      else { R.float(); R.float(); for (let i = 0; i < 6; i++) { const q = () => (Math.random() - .5) * .5; this.env.fx?.(['bubble', e.x + q(), e.y + .5, e.z + q(), 0, .1, 0]); this.env.fx?.(['wake', e.x + q(), e.y + .5, e.z + q(), q() * .4, .05, q() * .4]); }
+      else { R.float(); R.float(); this.env.sound?.(e, 'entity.fishing_bobber.splash', .25, 1 + (Math.random() - Math.random()) * .4); for (let i = 0; i < 6; i++) { const q = () => (Math.random() - .5) * .5; this.env.fx?.(['bubble', e.x + q(), e.y + .5, e.z + q(), 0, .1, 0]); this.env.fx?.(['wake', e.x + q(), e.y + .5, e.z + q(), q() * .4, .05, q() * .4]); }
         e.nibble = 20 + R.int(21); this.bite(e, true); }
     } else if (e.lured > 0) {
       e.lured -= sp; let ch = F(.15); if (e.lured < 20) ch = F(ch + F((20 - e.lured) * F(.05))); else if (e.lured < 40) ch = F(ch + F((40 - e.lured) * F(.02))); else if (e.lured < 60) ch = F(ch + F((60 - e.lured) * F(.01)));
@@ -286,9 +287,9 @@ export class XpEntities {
   /** AbstractArrow.onHitEntity: урон — ⌈скорость × 2⌉; ранил — стрела исчезает; нет (TNT, падающий блок) — отскок назад (×−0.1),
    *  почти остановилась — падает предметом. Крит (полный лук, арбалет) — ponytail: добавка случайная, у нас без неё */
   private arrowHit(e: Arrow, t: Ent) {
-    if (e.trident) { e.dealt = true; this.env.hitEntity?.(e, t, 8); e.vx *= -.01; e.vy *= -.1; e.vz *= -.01; return; } // ThrownTrident.onHitEntity: отскок REVERSE ×(0.02, 0.2, 0.02)
+    if (e.trident) { e.dealt = true; this.env.sound?.(e, 'item.trident.hit', 1, 1); this.env.hitEntity?.(e, t, 8); e.vx *= -.01; e.vy *= -.1; e.vz *= -.01; return; } // ThrownTrident.onHitEntity: отскок REVERSE ×(0.02, 0.2, 0.02)
     const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * 2));
-    if (this.env.hitEntity?.(e, t, dmg)) { this.remove(e); return; }
+    if (this.env.hitEntity?.(e, t, dmg)) { this.thud(e); this.remove(e); return; }
     e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2
     if (e.vx * e.vx + e.vy * e.vy + e.vz * e.vz < 1e-7) { this.env.dropArrow?.(e.x, e.y + f32(.1), e.z); this.remove(e); }
   }
@@ -331,6 +332,7 @@ export class XpEntities {
   /** ThrownExperienceBottle.onHit: 3…11 очков, шары по ExperienceOrb.awardWithDirection — от грани наружу */
   /** dir: грань блока (номер 0…5) или направление (в сущность — против скорости пузырька, awardWithDirection) */
   private smash(e: Bottle, p: number[], face: number | number[]) {
+    this.env.sound?.(e, 'entity.splash_potion.break', 1, Math.random() * .1 + .9); // 1053
     this.remove(e);
     if (this.orbs) { // сверка: шары этого пузырька — в первом тике записи с шарами, рядом с точкой удара
       const g = this.orbs.find(t => t.length); if (!g) return;

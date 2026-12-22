@@ -35,6 +35,8 @@ export type FallEnv = {
   set: (x: number, y: number, z: number, s: string | null) => void,
   /** нижняя граница мира (ниже — пол редактора, как целый блок) */
   minY: number,
+  /** наковальня упала или разбилась (AnvilBlock.onLand, onBrokenAfterFall) */
+  sound?: (x: number, y: number, z: number, ev: string, vol: number) => void,
   /** случайное 0…1 (у сущности своё — наковальня бьётся с шансом) */
   random?: () => number,
   /** общий список сущностей (порядок тиков) и номер следующей */
@@ -92,14 +94,14 @@ export class FallingBlocks {
     } else {
       const cur = this.env.get(bx, by, bz);
       e.vx *= .7; e.vy *= -.5; e.vz *= .7;
-      if (nm(cur) !== 'moving_piston' && e.cancel) this.remove(e); // BrushableBlock: рассыпался
+      if (nm(cur) !== 'moving_piston' && e.cancel) { if (/anvil$/.test(nm(e.state))) this.env.sound?.(bx, by, bz, 'block.anvil.destroy', 1); this.remove(e); } // BrushableBlock: рассыпался
       else if (nm(cur) !== 'moving_piston') {
         const goOn = isFree(this.env.get(bx, by - 1, bz)) && by - 1 >= this.env.minY && !(isPowder && stuck);
         if (replaceable(cur) && !goOn) {
           let st = e.state; if (/waterlogged=false/.test(st) && isWater(cur) && nm(cur) === 'water') st = st.replace('waterlogged=false', 'waterlogged=true');
-          this.remove(e); this.env.set(bx, by, bz, st);
+          this.remove(e); this.env.set(bx, by, bz, st); if (/anvil$/.test(nm(st))) this.env.sound?.(bx, by, bz, 'block.anvil.land', .3);
           if (isPowder && (isWater(cur) || this.touchesWater(bx, by, bz))) this.env.set(bx, by, bz, hardened(st)); // ConcretePowderBlock.onLand
-        } else this.broke(e); // некуда встать (факел, полублок…) — ломается, выпадает предметом
+        } else { if (/anvil$/.test(nm(e.state))) this.env.sound?.(bx, by, bz, 'block.anvil.destroy', 1); this.broke(e); } // некуда встать (факел, полублок…) — ломается, выпадает предметом
       }
     }
     e.vx *= DRAG; e.vy *= DRAG; e.vz *= DRAG; // getAirDrag (0.98F)
