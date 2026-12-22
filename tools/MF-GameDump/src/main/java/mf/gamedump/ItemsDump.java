@@ -72,6 +72,7 @@ public final class ItemsDump {
 		}
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
 		root.add("craft", craft(server)); root.add("cookBook", cookBook(server));
+		gear(server, level, root);
 		root.add("brew", brew(server, level, pos));
 		JsonArray shelf = new JsonArray(); for (Item item : BuiltInRegistries.ITEM) if (new ItemStack(item).is(ItemTags.BOOKSHELF_BOOKS)) shelf.add(BuiltInRegistries.ITEM.getKey(item).getPath());
 		root.add("bookshelfBooks", shelf);
@@ -169,6 +170,37 @@ public final class ItemsDump {
 			list.add(e);
 		}
 		out.add("ing", ings); out.add("list", list); out.add("book", book); return out;
+	}
+	// вещи с прочностью и броня (5в, шаг 4). gear: предмет → { d — прочность, t — износ за сломанный блок, s — куда надевается, a — вид на игроке,
+	// ar, to — броня и твёрдость, h — изнашивается от ударов, w — надевается из руки, f — урон огнём не портит }
+	// damageTags: урон мимо брони и огненный; armorCheck: [урон, броня, твёрдость, сколько пройдёт]; repairCheck: [предмет, износ 1, износ 2, износ починенного]
+	static void gear(MinecraftServer server, ServerLevel level, JsonObject root) {
+		JsonObject gear = new JsonObject();
+		for (Item item : BuiltInRegistries.ITEM) {
+			ItemStack st = new ItemStack(item); JsonObject o = new JsonObject(); var eq = st.get(DataComponents.EQUIPPABLE); var tool = st.get(DataComponents.TOOL);
+			if (st.isDamageableItem()) { o.addProperty("d", st.getMaxDamage()); if (tool != null && tool.damagePerBlock() > 0) o.addProperty("t", tool.damagePerBlock()); if (!st.canBeHurtBy(level.damageSources().inFire())) o.addProperty("f", 1); }
+			if (eq != null) { o.addProperty("s", eq.slot().getName()); eq.assetId().ifPresent(k -> o.addProperty("a", k.identifier().getPath())); if (eq.damageOnHurt()) o.addProperty("h", 1); if (eq.swappable()) o.addProperty("w", 1);
+				double[] v = new double[2];
+				st.forEachModifier(eq.slot(), (attr, mod) -> { if (attr.is(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)) v[0] += mod.amount(); if (attr.is(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS)) v[1] += mod.amount(); });
+				if (v[0] != 0) o.addProperty("ar", v[0]); if (v[1] != 0) o.addProperty("to", v[1]); }
+			if (o.size() > 0) gear.add(BuiltInRegistries.ITEM.getKey(item).getPath(), o);
+		}
+		root.add("gear", gear);
+		JsonObject tags = new JsonObject(); JsonArray byp = new JsonArray(), fire = new JsonArray();
+		server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE).listElements().forEach(h -> { String id = h.key().identifier().getPath();
+			if (h.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR)) byp.add(id); if (h.is(net.minecraft.tags.DamageTypeTags.IS_FIRE)) fire.add(id); });
+		tags.add("bypassesArmor", byp); tags.add("isFire", fire); root.add("damageTags", tags);
+		JsonArray ac = new JsonArray(); var src = level.damageSources().inFire();
+		for (float dmg : new float[] { 0.5F, 1, 2, 4, 7, 10, 25, 60 }) for (float ar : new float[] { 1, 3, 7, 15, 20, 24 }) for (float to : new float[] { 0, 2, 8, 12 }) {
+			JsonArray a = new JsonArray(); a.add(dmg); a.add(ar); a.add(to); a.add(net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(null, dmg, src, ar, to)); ac.add(a); }
+		root.add("armorCheck", ac);
+		JsonArray rc = new JsonArray();
+		for (Item item : new Item[] { net.minecraft.world.item.Items.IRON_PICKAXE, net.minecraft.world.item.Items.WOODEN_SWORD, net.minecraft.world.item.Items.DIAMOND_CHESTPLATE, net.minecraft.world.item.Items.SHEARS })
+			for (int[] d : new int[][] { { 0, 0 }, { 10, 20 }, { 200, 240 }, { 58, 57 }, { 1, 230 } }) {
+				ItemStack x = new ItemStack(item), y = new ItemStack(item); if (d[0] >= x.getMaxDamage() || d[1] >= x.getMaxDamage()) continue; x.setDamageValue(d[0]); y.setDamageValue(d[1]);
+				ItemStack r = net.minecraft.world.item.crafting.RepairItemRecipe.INSTANCE.assemble(CraftingInput.of(2, 1, List.of(x, y)));
+				JsonArray a = new JsonArray(); a.add(BuiltInRegistries.ITEM.getKey(item).getPath()); a.add(d[0]); a.add(d[1]); a.add(r.getDamageValue()); rc.add(a); }
+		root.add("repairCheck", rc);
 	}
 	// книга рецептов: вкладка и группа («» — без группы); craft.book — рядом с craft.list
 	static JsonArray bookOf(Recipe<?> r) { JsonArray a = new JsonArray(); a.add(BuiltInRegistries.RECIPE_BOOK_CATEGORY.getKey(r.recipeBookCategory()).getPath()); a.add(r.group()); return a; }
