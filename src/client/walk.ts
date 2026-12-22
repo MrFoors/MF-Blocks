@@ -5,7 +5,7 @@ import { Walker, TICK } from '../core/player/physics.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
-import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
+import { LAND, DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
 import { own, pinv, spend, toBar } from './inv.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
@@ -248,7 +248,7 @@ own.drop = (it, random) => {
   const w = walker; if (!w) return; const D = Math.PI / 180, r = Math.random, a = r() * Math.PI * 2, p = r() * .5, q = .02 * r(), sx = Math.sin(w.pitch * D), cx = Math.cos(w.pitch * D), sy = Math.sin(w.yaw * D), cy = Math.cos(w.yaw * D);
   sendDrop([w.x + .5, w.y + .5 + w.eye - .3, w.z + .5], random ? [-Math.sin(a) * p, .2, Math.cos(a) * p] : [-sy * cx * .3 + Math.cos(a) * q, -sx * .3 + .1 + (r() - r()) * .1, cy * cx * .3 + Math.sin(a) * q], it);
 };
-const center = () => { const r = canvas.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; }; // не innerHeight: холст бывает сдвинут (ui/bars.ts)
+const center = () => ({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
 const REACH = 5; // от глаз, как у творческого игрока
 const reach = () => { if (walker?.life?.dead) return null; const h = cast(center(), thruFluid); return h && h.dist <= REACH ? h : null; }; // сквозь воду и лаву, как в игре
 // поставить в себя нельзя — как в игре (BlockItem.canPlace → Level.isUnobstructed): мешает только столкновение ставимого блока
