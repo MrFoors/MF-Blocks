@@ -4,7 +4,7 @@ import * as mc from '../../core/assets/mc.ts';
 import { $, t } from '../text.ts';
 import { store } from '../state.ts';
 import { cam, controls, ghost, renderer, scene } from '../../render/scene.ts';
-import { P, world } from '../../editor/edit.ts';
+import { P, liveDump, world } from '../../editor/edit.ts';
 import { replaceWorld } from '../save.ts';
 import { frameAll } from '../input.ts';
 import { esc, menu, toast, ui } from '../../editor/tools.ts';
@@ -40,7 +40,8 @@ $('saveB').onclick = async () => {
   const name = prompt(t('pname'), proj?.name || t('untitled') + ' ' + new Date().toLocaleDateString())?.trim(); if (!name) return;
   const l = projList(), old = proj && proj.name === name ? l.find(p => p.id === proj.id) : null; // другое название — новый проект
   const p: Proj = { id: old?.id || Date.now().toString(36), name, t: Date.now(), n: world.size, img: thumb(), cam: [...cam.position.toArray(), ...controls.target.toArray()].map(v => Math.round(v * 1000) / 1000) };
-  await pPut(p.id, projData());
+  const live = await liveDump(), data = projData(); // от одного момента
+  await pPut(p.id, data); await dPut(pkey(p.id) + '/s', JSON.stringify(live)); // вагонетки, редстоун в пути — рядом: они всё время меняются, а по projData видно, есть ли несохранённое
   projSave([p, ...l.filter(x => x.id !== p.id)]); setProj(p); toast(t('psaved'));
 };
 $('projB').onclick = () => { menu.hidden = true; showProjs(); };
@@ -51,12 +52,13 @@ $('proj').onclick = async e => {
   const p = projList().find(x => x.id === row.dataset.id); if (!p) return;
   if (el.closest('.del')) {
     if (!confirm(t('delq').replace('%', p.name))) return;
-    projSave(projList().filter(x => x.id !== p.id)); store.set('mfb-p-' + p.id, ''); dataBox.then(c => c?.delete(pkey(p.id))); if (proj?.id === p.id) setProj(null);
+    projSave(projList().filter(x => x.id !== p.id)); store.set('mfb-p-' + p.id, ''); dataBox.then(c => { c?.delete(pkey(p.id)); c?.delete(pkey(p.id) + '/s'); }); if (proj?.id === p.id) setProj(null);
     return showProjs();
   }
   if ((world.size || images.length) && projData() !== (proj ? await pGet(proj.id) : '[]') && !confirm(t('lose'))) return;
   let data: any = [], imgs = [], es = [], bs = {}; try { const d = JSON.parse(await pGet(p.id) || '[]'); if (Array.isArray(d) || d.pal) data = d; else { data = d.w; imgs = d.img || []; es = d.e || []; bs = d.b || {}; } } catch {} // старые проекты — просто список блоков
-  setImages(imgs); replaceWorld(data, es, bs);
+  let live; try { live = JSON.parse(await dGet(pkey(p.id) + '/s') || 'null') ?? undefined; } catch {}
+  setImages(imgs); replaceWorld(data, es, bs, live);
   setProj(p); $('proj').hidden = true;
   if (p.cam) { cam.position.fromArray(p.cam); controls.target.fromArray(p.cam, 3); controls.update(); } else frameAll(); // камера — как была при сохранении
 };

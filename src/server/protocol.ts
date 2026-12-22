@@ -9,6 +9,8 @@
 // Клиент не меняет свою копию мира сам: шлёт действие и рисует то, что ответило ядро. Так у всех игроков общего мира — одно и то же.
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
+import type { Level } from '../core/world/level.ts';
+import type { Redstone } from '../core/world/redstone.ts';
 import type { Dump } from '../core/world/world.ts';
 import type { Variant } from '../core/world/entities.ts';
 
@@ -27,6 +29,12 @@ export type Rules = {
   drops?: boolean,   // сломанные блоки роняют добычу (правило игры doTileDrops; в редакторе по умолчанию выкл — кисть не засыпает мир предметами) // осадки: в холодных биомах копится снег (лёд намерзает и без них)
   grow?: number,     // рост растений: случайных тиков на кусок 16³ за тик (правило игры randomTickSpeed, обычно 3); 0 — не растут
 };
+
+/** всё, что шло в мире в момент сохранения: продолжится после перезахода, как в игре */
+export type Live = {
+  /** живые сущности: вагонетки, предметы на земле, TNT, падающие блоки, стрелы, опыт */ sim: unknown[],
+  /** редстоун: запланированные тики, поршни в пути… (Redstone.save) */ red: ReturnType<Redstone['save']>,
+  /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']> };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { BiomeInfo } from '../core/world/biomes.ts';
@@ -66,7 +74,7 @@ export type Action =
   /** копьё (KineticWeapon, PiercingWeapon): t — тиков с нажатия, −1 — укол с уроном dmg; move — движение игрока за тик */
   | { t: 'stab', item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean }
   /** загрузить мир целиком (новая постройка, шаблон, открыли проект). Историю — с нуля */
-  | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][] }
+  | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean }
   /** поставить / убрать блоки: ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору — одним шагом истории.
    *  raw — без пересчёта соединений (палочка отладки, «Подгонка») */
   | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, id?: number, use?: boolean, /** игрок сломал в выживании этим предметом ('' — рукой): выпадает добыча (Block.playerDestroy) */ dig?: string, /** что лежит в поставленном блоке (шалкер из руки): клетка → предметы */ items?: [string, Stack[]] } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
@@ -79,8 +87,8 @@ export type Action =
   | { t: 'rules', rules: Rules }
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
   | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][] } | { t: 'drop', k: number }
-  /** сохранить: какое течение ещё идёт (ответ — flow) */
-  | { t: 'flowDump' }
+  /** сохранить: что ещё идёт в мире (ответ — live) */
+  | { t: 'liveDump' }
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
    *  [состояние, коробки, целый ли] — клиент шлёт форму каждой модели, как только её собрал, раньше действий, которым она нужна */
   | { t: 'assets', blocks?: Record<string, { props: Record<string, string[]>, def: Record<string, string> }>, palette?: string[], dataVersion?: number,
@@ -123,8 +131,8 @@ export type Event =
   | { t: 'hist', undo: number, redo: number }
   /** ядро что-то ещё считает (вода течёт, редстоун тикает) — клиенту не засыпать */
   | { t: 'busy', busy: boolean }
-  /** течение, которое ещё идёт (на flowDump): клетка → через сколько тиков */
-  | { t: 'flow', dump: [string, number][] };
+  /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
+  | { t: 'live', live: Live };
 
 /** сообщение можно передать в поток и по сети: только простые данные */
 export function plain(v: unknown): boolean {

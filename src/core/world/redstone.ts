@@ -863,6 +863,16 @@ export class Redstone {
   /** после каждого события блока: снаружи — опора и вид от соседей (в игре — сразу в setBlock), новые события — в этом же тике */
   afterEvent: (() => void) | null = null;
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
+  /** запланированное — в сохранение (LevelChunkTicks.pack: через сколько тиков, важность, по порядку) и всё, что ещё идёт: блоки в пути, события поршней, выходы компараторов, перегорающие факелы */
+  save() {
+    return { sched: [...this.sched].sort((a, b) => a[1].seq - b[1].seq).map(([k, v]) => [k, v.t - this.time, v.pr] as [string, number, number]), toggles: this.toggles.map(t => [t.k, t.t - this.time] as [string, number]),
+      out: [...this.out], moving: [...this.moving].map(([k, m]) => [k, { ...m, last: m.last - this.time }] as [string, Moving]), events: this.events.map(e => ({ ...e })) };
+  }
+  restore(s: ReturnType<Redstone['save']>) {
+    for (const [k, d, pr] of s.sched) this.sched.set(k, { t: this.time + d, pr, seq: this.seq++ });
+    this.toggles = s.toggles.map(([k, d]) => ({ k, t: this.time + d })); this.out = new Map(s.out); for (const [k, m] of s.moving) this.moving.set(k, { ...m, last: this.time + m.last });
+    for (const e of s.events) { this.events.push(e); this.evKeys.add(e.k + '|' + e.type); }
+  }
   clear() { this.sched.clear(); this.thisTick.clear(); this.out.clear(); this.toggles.length = 0; this.moving.clear(); this.events.length = 0; this.evKeys.clear(); }
 }
 
