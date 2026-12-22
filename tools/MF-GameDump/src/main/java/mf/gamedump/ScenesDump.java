@@ -298,6 +298,8 @@ public class ScenesDump {
 			BlockState ns = st.cycle(net.minecraft.world.level.block.ComparatorBlock.MODE); level.setBlock(pos, ns, 2);
 			if (level.getBlockState(pos).is(cmp)) ((mf.gamedump.mixin.ComparatorAccess) cmp).mfRefresh(level, pos, ns); }
 		else if (st.getBlock() instanceof net.minecraft.world.level.block.NoteBlock) level.setBlockAndUpdate(pos, st.cycle(net.minecraft.world.level.block.NoteBlock.NOTE)); // NoteBlock.useWithoutItem (без звука)
+		else if (st.getBlock() == Blocks.REDSTONE_WIRE) st.useWithoutItem(level, net.fabricmc.fabric.api.entity.FakePlayer.get(level), // RedstoneWireBlock.useWithoutItem: крест ↔ точка
+			new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
 		else throw new IllegalArgumentException("нажать: " + st);
 	}
 	private static void cmd(MinecraftServer server, String c) { server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), c); }
