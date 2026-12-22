@@ -187,8 +187,8 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 @media (orientation:landscape) and (max-height:340px) and (pointer:coarse){
   #walkUI{--js:60px;--jr:54px;--jb:10px;--ss:36px;--sr:16px;--sb:62px;--st:92px;--kn:42px;--sx:84px;--sy:66px}
   #walkUI #walkX,#walkUI #viewB{width:36px;height:36px;top:8px}#walkUI button,footer #more{min-height:0}#walkUI #viewB{left:calc(max(12px,env(safe-area-inset-left)) + 44px)}
-  #walkUI #jumpB svg{width:26px;height:26px}#walkUI #sneakB svg,#walkUI #hitB svg,#walkUI #viewB svg,#walkUI #walkX svg{width:18px;height:18px}
-  #walkUI #hitB{bottom:calc(var(--sb) + var(--ss) + 10px)}
+  #walkUI #jumpB svg{width:26px;height:26px}#walkUI #sneakB svg,#walkUI #viewB svg,#walkUI #walkX svg{width:18px;height:18px}
+  #walkUI{--ms:44px}#walkUI .mb{bottom:calc(var(--sb) + var(--ss) + 8px)}
   footer #more{width:36px;height:36px}
   #setB{margin-top:0}#menuP{grid-template-columns:repeat(4,auto);max-height:calc(100dvh - 66px);overflow:auto;box-sizing:border-box}
   #modeB{width:58px!important;height:58px!important}
@@ -209,10 +209,11 @@ body.flying #jumpB{border-color:var(--acc)}
 /* прыжок — в правом нижнем углу; красться (телефон): маленькая, выше и правее прыжка, у края (по наброску); нажал — присел, ещё раз — встал; в полёте — держишь — вниз */
 #sneakB{position:absolute;right:max(var(--sr),env(safe-area-inset-right));bottom:calc(var(--sb) + env(safe-area-inset-bottom));width:var(--ss);height:var(--ss);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
 #sneakB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#sneakB.on{background:var(--acc);color:#10140e;border-color:var(--acc)}
-/* удар (телефон): один щелчок ЛКМ — бьёт вагонетку один раз (зажатие по экрану — ломать подряд); над «красться» */
-#hitB{position:absolute;right:max(var(--sr),env(safe-area-inset-right));bottom:calc(var(--sb) + var(--ss) + 14px + env(safe-area-inset-bottom));width:var(--ss);height:var(--ss);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
-#hitB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#hitB:active{background:var(--acc);color:#10140e}
-@media (min-width:900px) and (pointer:fine){#jumpB,#sneakB,#hitB{display:none}}
+/* кнопки мыши (телефон, просил пользователь 2026-12-22): ЛКМ — ударить, держишь — ломать; ПКМ — поставить, использовать, натянуть лук; ведёшь палец по кнопке — поворот камеры */
+.mb{position:absolute;right:max(var(--sr),env(safe-area-inset-right));bottom:calc(var(--sb) + var(--ss) + 14px + env(safe-area-inset-bottom));width:var(--ms,58px);height:var(--ms,58px);min-width:0;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
+#lmbB{right:calc(max(var(--sr),env(safe-area-inset-right)) + var(--ms,58px) + 12px)}
+.mb svg{width:52%;height:52%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.mb .f{fill:var(--acc);stroke:none}.mb.on{background:var(--acc);color:#10140e}.mb.on .f{fill:#10140e}
+@media (min-width:900px) and (pointer:fine){#jumpB,#sneakB,.mb{display:none}}
 /* окошко «Ссылка / Файлы» — растекается из кнопки «Картинка» (форму считает JS) */
 #imgPick{position:fixed;z-index:9;display:grid;gap:6px;padding:8px;min-width:190px;background:#23262d;border-radius:18px;visibility:hidden;pointer-events:none}
 #imgPick.open,#imgPick.closing{visibility:visible}#imgPick.open{pointer-events:auto}
