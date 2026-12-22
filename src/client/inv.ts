@@ -2,17 +2,16 @@
 // Инвентарь один на все режимы, как в игре: в творческом и в редакторе не кончается, в выживании предметы тратятся.
 import * as mc from '../core/assets/mc.ts';
 import { st, store } from './state.ts';
-import { maxStack } from '../core/world/containers.ts';
 import { Inv, bare, type It } from '../core/player/inventory.ts';
 import { hurt, maxDamage } from '../core/player/gear.ts';
 
 export const pinv = new Inv();
 export const own = { /** сейчас прогулка в выживании */ survival: false, /** перерисовать хотбар (editor/tools.ts: ui) */ ui: () => { }, /** открыть верстак в клетке (ui/ownwin.ts) */ table: (_k: string) => { }, /** выбросить из рук: walk.ts знает, где игрок; random — в стороны (смерть) */ drop: (_: It, _random?: boolean) => { } };
 /** название палитры (с вариантом) ↔ предмет игры: id и компоненты варианта */
-export const fromName = (n: string): It => { const c = mc.compOf(n); return { id: 'minecraft:' + mc.baseOf(n), count: maxStack(mc.baseOf(n)), ...(c ? { components: c } : {}) }; };
+export const fromName = (n: string, count = 1): It => { const c = mc.compOf(n); return { id: 'minecraft:' + mc.baseOf(n), count, ...(c ? { components: c } : {}) }; };
 export const nameOf = (it: { id: string, components?: unknown }) => mc.fromComp(bare(it.id), it.components ?? null);
 const save = () => { store.set('mfb-inv', JSON.stringify(pinv.items)); store.set('mfb-hotbar', JSON.stringify(st.hotbar)); };
-/** хотбар поменяли по названиям (творческое окно, пипетка): другой предмет — полная стопка */
+/** хотбар поменяли по названиям (творческое окно, пипетка): другой предмет — один, как в игре */
 export function fromBar() {
   for (let i = 0; i < 9; i++) { const c = pinv.items[i], n = st.hotbar[i] || ''; if ((c ? nameOf(c) : '') !== n) pinv.items[i] = n ? fromName(n) : null; }
   pinv.selected = st.slot; save();

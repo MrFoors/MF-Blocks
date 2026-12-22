@@ -1,7 +1,8 @@
 // Инвентарь игрока и окна со слотами (core/player/inventory.ts) — правила AbstractContainerMenu, InventoryMenu, CraftingMenu. Проверка: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Inv, ownMenu, tableMenu, boxMenu, type It, type Slot } from '../src/core/player/inventory.ts';
+import { Inv, Menu, ownMenu, tableMenu, boxMenu, type It, type Slot, creativePick, invSlot } from '../src/core/player/inventory.ts';
+import { dragCount } from '../src/client/ui/count.ts';
 
 const it = (id: string, count = 1): It => ({ id: 'minecraft:' + id, count }), s = (x: It | null | undefined) => x ? x.id.replace('minecraft:', '') + ':' + x.count : '';
 const G = (n: number): (It | null)[] => Array(n).fill(null);
@@ -42,3 +43,10 @@ test('сундук: Shift туда и обратно; печь: только в 
   m.quick(27); assert.equal(s(box[0]), 'stone:30'); m.quick(0); assert.equal(s(v.items[8]), 'stone:30');
   const f = G(3), p = boxMenu(v, sl(f), x => x.id.endsWith('coal') ? [[1, 2]] : [], () => { }); v.items[0] = it('coal', 4); p.quick(3 + 27); assert.equal(s(f[1]), 'coal:4'); p.quick(3 + 27 + 8); assert.equal(s(v.items[9]), 'stone:30', 'не подходит печи — в инвентарь');
 });
+test('вкладка творческого: один, ещё один, другой — убрать; Shift — полная стопка; выбранное количество', () => {
+  const s = { id: 'minecraft:stone', count: 1 }, d = { id: 'minecraft:dirt', count: 1 }, e = { id: 'minecraft:ender_pearl', count: 1 };
+  assert.equal(creativePick(null, s)!.count, 1); assert.equal(creativePick({ ...s, count: 5 }, s)!.count, 6); assert.equal(creativePick({ ...s, count: 64 }, s)!.count, 64); assert.equal(creativePick({ ...s, count: 5 }, s, true)!.count, 4); assert.equal(creativePick(s, s, true), null);
+  assert.equal(creativePick(s, d), null); assert.equal(creativePick({ ...s, count: 3 }, null), null); assert.equal(creativePick(null, e, false, true)!.count, 16);
+  const inv = new Inv(); inv.items[0] = { ...s, count: 10 }; const m = new Menu(inv, [invSlot(inv, 0)], () => [], () => { }); m.grab(0, 7); assert.equal(m.carried!.count, 7); assert.equal(inv.items[0]!.count, 3);
+});
+test('число от пальца: вся стопка за 220 пикселей, не меньше 0 и не больше стопки', () => { assert.equal(dragCount(1, 0, 64), 1); assert.equal(dragCount(0, 220, 64), 64); assert.equal(dragCount(10, 24, 16), 12); assert.equal(dragCount(5, -500, 64), 0); assert.equal(dragCount(5, 500, 64), 64); });

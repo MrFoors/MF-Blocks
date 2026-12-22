@@ -7,6 +7,7 @@ import { LAND, gfx } from '../../render/scene.ts';
 import { setIcon } from '../../render/icons.ts';
 import { lastBuild, setTool, ui } from '../../editor/tools.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
+import { Count } from './count.ts';
 import { maxStack } from '../../core/world/containers.ts';
 import { bar, damageOf } from '../../core/player/gear.ts';
 import { OFFHAND, type It } from '../../core/player/inventory.ts';
@@ -89,25 +90,19 @@ visualViewport?.addEventListener('resize', () => { const h = visualViewport!.hei
 /** «Прогулка», палец на хотбаре (решено пользователем 2026-12-22): двойной тап — предмет в левую руку и обратно (как клавиша F); держишь — бегут цифры, сколько
  *  выбросить, палец влево-вправо — точнее (0 — не выбрасывать), отпустил — выброшено */
 export const swapOff = () => { const a = pinv.items, i = st.slot; [a[i], a[OFFHAND]] = [a[OFFHAND], a[i]]; toBar(); };
-/** сколько выбросить: ведёт палец на dx пикселей от числа n; вся стопка — за 220 пикселей, но одна штука — не больше 24 */
-export const dropCount = (n: number, dx: number, max: number) => Math.max(0, Math.min(max, n + Math.round(dx / Math.min(24, 220 / max))));
-type Hold = { id: number, slot: number, x: number, at: number, timer: any, on: boolean, max: number, n: number, /** палец повёл: от какого числа и места считать */ from?: [number, number] };
-let hold: Hold | null = null, lastTap = { i: -1, t: 0 }; const dropEl = Object.assign(document.createElement('div'), { id: 'dropN', hidden: true }); document.body.append(dropEl);
-const showDrop = () => { const g = hold!, r = $('hud').getBoundingClientRect(), k = r.width / 182; dropEl.innerHTML = `${g.n || '✕'}<small> / ${g.max}</small><i style="--w:${g.n / g.max * 100}%"></i>`; dropEl.classList.toggle('no', !g.n); dropEl.hidden = false;
-  const w = dropEl.offsetWidth / 2 + 4; dropEl.style.left = Math.max(w, Math.min(innerWidth - w, r.left + (11 + 20 * g.slot) * k)) + 'px'; dropEl.style.top = r.top - 34 * k + 'px'; };
-const endHold = () => { if (hold) { clearTimeout(hold.timer); clearInterval(hold.timer); } hold = null; dropEl.hidden = true; };
+type Hold = { id: number, slot: number, x: number, timer: any, cnt?: Count }; let hold: Hold | null = null, lastTap = { i: -1, t: 0 };
+const endHold = () => { if (hold) clearTimeout(hold.timer); hold?.cnt?.end(); hold = null; };
 $('hud').addEventListener('contextmenu', e => e.preventDefault());
 $('hud').addEventListener('pointerdown', e => {
   const r = $('hud').getBoundingClientRect(), i = Math.min(8, Math.max(0, Math.floor(((e.clientX - r.left) / r.width * 182 - 1) / 20)));
   st.slot = i; st.cur = st.hotbar[i]; if (/break|pick/.test(st.tool)) setTool(lastBuild); else ui();
   if (!walks() || e.pointerType === 'mouse') return; e.preventDefault(); endHold();
   if (lastTap.i === i && e.timeStamp - lastTap.t < 300) { lastTap.i = -1; navigator.vibrate?.(10); return swapOff(); }
-  $('hud').setPointerCapture(e.pointerId); const g: Hold = hold = { id: e.pointerId, slot: i, x: e.clientX, at: e.timeStamp, timer: 0, on: false, max: 0, n: 1 };
-  g.timer = setTimeout(() => { const it = pinv.items[i]; if (hold !== g || !it) return; g.on = true; g.max = own.survival ? it.count : maxStack(it.id); navigator.vibrate?.(10); showDrop();
-    g.timer = setInterval(() => { if (hold !== g || !walks()) return endHold(); if (!g.from && g.n < g.max) { g.n++; showDrop(); } }, Math.max(35, Math.min(220, 2400 / g.max))); }, 350);
+  $('hud').setPointerCapture(e.pointerId); const g: Hold = hold = { id: e.pointerId, slot: i, x: e.clientX, timer: 0 };
+  g.timer = setTimeout(() => { const it = pinv.items[i]; if (hold !== g || !it || !walks()) return; navigator.vibrate?.(10);
+    g.cnt = new Count(1, own.survival ? it.count : maxStack(it.id), () => { const r = $('hud').getBoundingClientRect(), k = r.width / 182; return [r.left + (11 + 20 * i) * k, r.top - 34 * k]; }, true); }, 350);
 });
-$('hud').addEventListener('pointermove', e => { const g = hold; if (!g || e.pointerId !== g.id) return; g.from ??= g.on && Math.abs(e.clientX - g.x) > 8 ? [g.n, e.clientX] : undefined; if (!g.on) { if (Math.abs(e.clientX - g.x) > 14) endHold(); return; }
-  if (g.from) { const n = dropCount(g.from[0], e.clientX - g.from[1], g.max); if (n !== g.n) { g.n = n; showDrop(); } } });
-$('hud').addEventListener('pointerup', e => { const g = hold; if (!g || e.pointerId !== g.id) return; endHold(); if (!g.on) { lastTap = { i: g.slot, t: e.timeStamp }; return; }
-  const it = pinv.items[g.slot], n = Math.min(g.n, own.survival ? it?.count ?? 0 : g.max); if (!it || !n || !walks()) return; if (own.survival) { pinv.shrink(g.slot, n); toBar(); } own.drop({ ...it, count: n }); }); // в творческом предметы не кончаются
+$('hud').addEventListener('pointermove', e => { const g = hold; if (!g || e.pointerId !== g.id || Math.abs(e.clientX - g.x) <= 8) return; if (!g.cnt) { if (Math.abs(e.clientX - g.x) > 14) endHold(); return; } g.x = NaN; g.cnt.move(e.clientX); });
+$('hud').addEventListener('pointerup', e => { const g = hold; if (!g || e.pointerId !== g.id) return; endHold(); if (!g.cnt) { lastTap = { i: g.slot, t: e.timeStamp }; return; }
+  const it = pinv.items[g.slot], n = Math.min(g.cnt.n, own.survival ? it?.count ?? 0 : g.cnt.max); if (!it || !n || !walks()) return; if (own.survival) { pinv.shrink(g.slot, n); toBar(); } own.drop({ ...it, count: n }); }); // в творческом предметы не кончаются
 $('hud').addEventListener('pointercancel', endHold);

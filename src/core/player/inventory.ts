@@ -70,6 +70,8 @@ export class Menu {
       else if (h.count <= this.cap(s, h)) { s.set(h); this.carried = c; s.take?.(c); }
     } else if (same(c, h)) { const got = this.take(s, c.count, max(h) - h.count); if (got) this.carried = { ...h, count: h.count + got.count }; }
   }
+  /** взять ровно k штук (выбор пальцем) */
+  grab(i: number, k: number) { if (!this.carried) this.carried = this.take(this.slots[i], k); }
   /** мимо окна: выбросить всё взятое (правая — одну штуку) */
   out(right = false) { const h = this.carried; if (!h) return; this.drop({ ...h, count: right ? 1 : h.count }); this.carried = right ? n(h, h.count - 1) : null; }
   /** moveItemStackTo: сначала к таким же, потом в один пустой; вернёт остаток */
@@ -117,6 +119,12 @@ export class Menu {
   }
   /** закрыли окно: взятое и сетка крафта — обратно в инвентарь, не влезло — на землю (clearContainer) */
   close(grid: M[] = []) { for (const it of [this.carried, ...grid]) if (it) { const l = this.inv.add(it); if (l) this.drop(l); } this.carried = null; grid.fill(null); }
+}
+
+/** щелчок по предмету во вкладке творческого окна (CreativeModeInventoryScreen.slotClicked): пустой рукой — взять один, тот же — ещё один (правой — на один меньше), другой или пустая клетка — убрать взятое */
+export function creativePick(h: M, it: M, right = false, all = false): M {
+  if (h && it && same(h, it)) return right ? n(h, h.count - 1) : { ...h, count: all ? max(h) : Math.min(max(h), h.count + 1) };
+  if (it && !h) return { ...it, count: all ? max(it) : 1 }; return right && h ? n(h, h.count - 1) : null;
 }
 
 /** сетка крафта w × w (2 — в инвентаре, 3 — верстак) и результат: взял — из каждой клетки по предмету, остатки (ведро…) — на место (ResultSlot.onTake) */

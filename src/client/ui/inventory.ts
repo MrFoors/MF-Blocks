@@ -8,19 +8,24 @@ export { setIcon };
 import { menu, ui } from '../../editor/tools.ts';
 import { G, decor } from './hotbar.ts';
 import { DYES } from '../../core/world/gen/items.ts';
-import { unpackItems, type Stack } from '../../core/world/containers.ts';
+import { maxStack, unpackItems, type Stack } from '../../core/world/containers.ts';
 import { gfx } from '../../render/scene.ts';
 import { damageOf, maxDamage } from '../../core/player/gear.ts';
-import type { It } from '../../core/player/inventory.ts';
+import { Menu, creativePick, invSlot, type It } from '../../core/player/inventory.ts';
+import { fromName, own, pinv, toBar } from '../inv.ts';
+import { Count } from './count.ts';
+import { drawHand, handAt } from './slots.ts';
 
 // ─── ИНВЕНТАРЬ КАК В ТВОРЧЕСКОМ ─────────────────────────────────────────
 // окно 195×136, сетка 9×5 с шагом 18 от (9,18), хотбар на y=112, полоса прокрутки x=175.
 // Вкладки как в игре: сверху 5 (блоки) и поиск справа, снизу 6 (инструменты, бой, еда, ингредиенты, яйца призыва, оператор)
 export const inv = $('inv'), box = $('invBox'), SEARCH = mc.TABS.length, INVT = SEARCH + 1; // INVT — «Инвентарь выживания» (ownwin.ts)
 /** свой инвентарь: own — в выживании вместо творческого окна; tab — нарисовать вкладку поверх окна (null — ушли с неё) */
+/** взятое в творческом окне и слоты хотбара — те же правила, что в игре (Menu.click); во вкладку «сундук» взятое переходит вместе (ownwin.ts) */
+export const hand = new Menu(pinv, Array.from({ length: 9 }, (_, i) => invSlot(pinv, i)), () => [], it => own.drop(it));
 export const invHook: { own?: () => boolean, tab?: (root: HTMLElement | null, scale: () => number) => void } = {};
 
-export let invTab = Math.min(+store.get('mfb-tab') || 0, INVT), pos = 0, list = [], carried = null, S = 2, g = null;
+export let invTab = Math.min(+store.get('mfb-tab') || 0, INVT), pos = 0, list = [], S = 2, g = null;
 const TOP = mc.TABS.filter(t => !t.bottom).length; // вкладок сверху
 export const bottom = (i: number) => i === INVT || i < SEARCH && !!mc.TABS[i].bottom;
 // как в игре: поиск — у правого края сверху; «Инструменты оператора» прижаты вправо снизу (правее в игре — инвентарь выживания), с зазором после яиц призыва
@@ -53,7 +58,7 @@ export function layoutInv() {
   const dp = v => Math.round(v * devicePixelRatio) / devicePixelRatio + 'px'; // ровно по точкам экрана — без полупикселей
   box.style.left = dp((innerWidth - 195 * S) / 2); box.style.top = dp((innerHeight - 136 * S) / 2);
 }
-export function closeInv() { if (invTab === INVT) invHook.tab?.(null, () => S); hover = null; hideTip(); inv.hidden = true; carried = null; $('drag').hidden = true; g = null; stopScroll(); ui(); }
+export function closeInv() { if (invTab === INVT) { invHook.tab?.(null, () => S); if (hand.carried) { pinv.add(hand.carried); toBar(); } } hand.carried = null; drawHand(null, S); g?.cnt?.end(); clearTimeout(g?.timer); hover = null; hideTip(); inv.hidden = true; g = null; stopScroll(); ui(); }
 export let renderTok = 0;
 // окно собирается один раз (и заново — при смене темы, языка, ресурспака): в стороне, ждём все картинки, включая картинки
 // выбранных вкладок и оба фона, и только потом показываем — без мигания. Дальше смена вкладки и открытие — в том же кадре,
@@ -77,7 +82,7 @@ export async function renderInv() {
     // 6 рядов ячеек (5 видно + 1 при прокрутке); рамка ячейки вырезана из той же текстуры окна — едет вместе с блоком
     `<div id="gclip"><div id="gin">` +
     Array.from({ length: 54 }, (_, i) => `<div class="sl" data-g="${i}" style="left:${i % 9 * 18}px;top:${(i / 9 | 0) * 18}px"><img alt=""></div>`).join('') + '</div></div>' +
-    Array.from({ length: 9 }, (_, i) => `<div class="sl" data-h="${i}" style="left:${9 + i * 18}px;top:112px"><img alt=""></div>`).join('') +
+    Array.from({ length: 9 }, (_, i) => `<div class="sl" data-h="${i}" style="left:${9 + i * 18}px;top:112px"><img alt=""><b class="cnt"></b></div>`).join('') +
     `<img id="scroller" class="px" alt=""><div id="cinv" class="win" hidden></div>`;
   for (const im of tpl.querySelectorAll<HTMLImageElement>('[data-icon]')) setIcon(im, im.dataset.icon);
   const q = $<HTMLInputElement>('q'); if (q) tpl.querySelector<HTMLInputElement>('#q').value = q.value; // текст поиска — как был
@@ -113,7 +118,7 @@ export function fillInv(root: HTMLElement = box) {
   const base = Math.floor(pos);
   gin.style.transform = `translateY(${-(pos - base) * 18}px)`;
   for (const el of root.querySelectorAll<HTMLElement>('[data-g]')) setIcon(el.firstChild, list[base * 9 + +el.dataset.g]);
-  for (const el of root.querySelectorAll<HTMLElement>('[data-h]')) setIcon(el.firstChild, st.hotbar[+el.dataset.h]);
+  for (const el of root.querySelectorAll<HTMLElement>('[data-h]')) { setIcon(el.firstChild, st.hotbar[+el.dataset.h]); el.lastElementChild!.innerHTML = decor(pinv.items[+el.dataset.h]); }
   const sc = root.querySelector<HTMLImageElement>('#scroller'), m = rows(), src = G('sprites/container/creative_inventory/scroller' + (m ? '' : '_disabled'));
   if (sc.getAttribute('src') !== src) sc.src = src;
   sc.style.top = 18 + (m ? (112 - 15) * pos / m : 0) + 'px';
@@ -129,7 +134,7 @@ function boxHtml(n: string, items: Stack[], s: number) {
 }
 export const hideTip = () => { tip.hidden = true; };
 function showTip(el: HTMLElement | null, x?: number, y?: number) {
-  tipFor(itemOf(el), el, x, y);
+  tipFor(itemOf(el), el, x, y, S, el?.dataset.h != null ? pinv.items[+el.dataset.h] : null);
 }
 /** подсказка предмета n у слота el (или в точке x, y) */
 export function tipFor(n: string | null, el: HTMLElement | null, x?: number, y?: number, s = S, it?: It | null) {
@@ -148,86 +153,87 @@ export function tipFor(n: string | null, el: HTMLElement | null, x?: number, y?:
   const w = tip.offsetWidth / 2, l = parseFloat(tip.style.left); // не за краем экрана
   if (l - w < 4) tip.style.left = 4 + w + 'px'; else if (l + w > innerWidth - 4) tip.style.left = innerWidth - 4 - w + 'px';
 }
-export function showDrag(n, x, y) { const d = $('drag'); if (!n) { d.hidden = true; return; } setIcon(d, n); d.style.width = d.style.height = 16 * S + 'px'; d.style.left = x + 'px'; d.style.top = y + 'px'; d.hidden = false; }
+/** взятое и хотбар поменялись */
+const changed = (e: { clientX: number, clientY: number }) => { toBar(); saveBar(); handAt(e.clientX, e.clientY); drawHand(hand.carried, S); fillInv(); };
+const pal = (t: HTMLElement): It | null => { const n = itemOf(t); return n ? fromName(n) : null; };
 export const itemOf = el => el?.dataset.g != null ? list[Math.floor(pos) * 9 + +el.dataset.g] : el?.dataset.h != null ? st.hotbar[+el.dataset.h] : null;
+// Палец: тап по предмету — взять один, ещё раз — на один больше; тап по слоту — положить; держать — подсказка, дальше влево-вправо — сколько взять, вниз — потащить.
+inv.addEventListener('contextmenu', e => e.preventDefault());
 inv.addEventListener('pointerdown', e => {
+  if (g?.cnt) { g.cnt.end(); } clearTimeout(g?.timer);
   if (!box.contains(e.target as Node) && e.target === inv) { g = { out: true }; return; }
   if ((e.target as HTMLInputElement).id === 'q') return;
   ($('q') as HTMLInputElement)?.blur(); // тап мимо поля — закончил писать (иначе фокус остаётся, и клавиатура выскакивает снова)
   stopScroll(); // тап во время инерции — остановить, как в телефоне
-  const t = (e.target as HTMLInputElement).closest<HTMLElement>('[data-g],[data-h],[data-tab]') || ((e.target as HTMLInputElement).id === 'scroller' ? e.target as HTMLElement : null);
-  g = { x: e.clientX, y: e.clientY, t, pos0: pos, mode: null, lt: performance.now(), v: 0 };
-  if (t?.dataset.g != null || t?.dataset.h != null) showTip(t); else hideTip();
+  const t = (e.target as HTMLInputElement).closest<HTMLElement>('[data-g],[data-h],[data-tab]') || ((e.target as HTMLInputElement).id === 'scroller' ? e.target as HTMLElement : null), cell = t?.dataset.g != null || t?.dataset.h != null;
+  g = { x: e.clientX, y: e.clientY, t, pos0: pos, mode: null, lt: performance.now(), v: 0 }; const me = g;
+  if (cell) showTip(t); else hideTip();
   const bx = box.getBoundingClientRect(), nx = (e.clientX - bx.left) / S, ny = (e.clientY - bx.top) / S;
   if (nx > 172 && ny > 16 && ny < 132) g.mode = 'bar';
-  if (e.pointerType === 'mouse' && e.button === 0 && (t?.dataset.g != null || t?.dataset.h != null)) mouseDown(e, t); // мышью — как в игре: взять при нажатии
-  if (t?.dataset.g != null || t?.dataset.h != null) g.timer = setTimeout(() => { // долгое нажатие — тащить предмет
-    const n = itemOf(t); if (g && !g.mode && n) { g.mode = 'drag'; g.item = n; navigator.vibrate?.(10); }
-  }, 280);
+  if (e.pointerType === 'mouse' && cell) mouseDown(e, t); // мышью — как в игре: взять при нажатии
+  else if (cell) g.timer = setTimeout(() => { if (g !== me || g.mode) return; navigator.vibrate?.(10);
+    if (hand.carried) { g.mode = 'done'; hideTip(); if (t.dataset.h != null) { hand.click(+t.dataset.h, true); changed(e); } } // со взятым — положить один
+    else if (itemOf(t)) g.mode = 'hold'; }, 280);
   inv.setPointerCapture(e.pointerId); e.preventDefault();
 });
-// мышь, как в игре: нажал — взял (из хотбара — снял со слота), нажал на слот хотбара со взятым — положил (там что-то было — оно теперь в руке),
-// во вкладку — выбросил; отпустил над другим слотом — сразу туда (перетаскивание); Shift — из вкладки в свободный слот / убрать из хотбара
+// мышь, как в игре: нажал — взял (из вкладки — один, ещё щелчок по тому же — на один больше, правой — меньше; Shift — полную стопку в свободный слот), нажал на слот
+// хотбара со взятым — положил, во вкладку — выбросил; отпустил над другим слотом — сразу туда (перетаскивание); Shift по хотбару — убрать
 const key = (t: HTMLElement) => t.dataset.h != null ? 'h' + t.dataset.h : 'g' + (Math.floor(pos) * 9 + +t.dataset.g);
 function mouseDown(e: PointerEvent, t: HTMLElement) {
-  g.mode = 'mouse'; hideTip();
-  const h = t.dataset.h != null ? +t.dataset.h : null;
-  if (e.shiftKey && !carried) { if (h != null) st.hotbar[h] = ''; else { const n = itemOf(t), i = st.hotbar.findIndex(x => !x); if (n && i >= 0) st.hotbar[i] = n; else carried = n; } }
-  else if (carried) { if (h != null) { const old = st.hotbar[h]; st.hotbar[h] = carried; carried = old || null; } else carried = null; }
-  else { carried = itemOf(t) || null; if (h != null) st.hotbar[h] = ''; g.from = key(t); g.fromH = h; }
-  saveBar(); showDrag(carried, e.clientX, e.clientY); fillInv();
+  g.mode = 'mouse'; hideTip(); const h = t.dataset.h != null ? +t.dataset.h : null, had = !!hand.carried, right = e.button === 2; if (e.button > 2) return;
+  if (h != null) { if (e.shiftKey && !had) pinv.items[h] = null; else hand.click(h, right); }
+  else { const it = pal(t), free = pinv.items.slice(0, 9).findIndex(x => !x), all = e.shiftKey || e.button === 1; if (e.shiftKey && !had && it && free >= 0) pinv.items[free] = creativePick(null, it, false, true); else hand.carried = creativePick(hand.carried, it, right, all); }
+  if (!had && hand.carried) { g.from = key(t); g.fromH = h; } changed(e);
 }
+/** положить взятое в слот хотбара; что там лежало — на место, откуда взяли (from), а взятое из вкладки его просто заменяет */
+function put(i: number, from: number | null) { hand.click(i); if (!hand.carried) return; if (from == null) hand.carried = null; else if (!pinv.items[from]) hand.click(from); }
 function mouseUp(e: PointerEvent, G0: any) {
   const to = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-g],[data-h]');
-  if (!G0.from || !carried || !to || key(to) === G0.from) return; // отпустил там же — предмет остаётся в руке
-  if (to.dataset.h != null) { const i = +to.dataset.h, old = st.hotbar[i]; st.hotbar[i] = carried; carried = null; if (old && G0.fromH != null) st.hotbar[G0.fromH] = old; else if (old) carried = old; } // хотбар ↔ хотбар — поменять местами
-  else carried = null; // во вкладку — выбросить
-  saveBar(); showDrag(carried, e.clientX, e.clientY); fillInv();
+  if (!G0.from || !hand.carried || !to || key(to) === G0.from) return; // отпустил там же — предмет остаётся в руке
+  if (to.dataset.h != null) put(+to.dataset.h, G0.fromH); else hand.carried = null; // во вкладку — выбросить
+  changed(e);
 }
 inv.addEventListener('pointermove', e => {
-  if (carried && (!g?.mode || g.mode === 'mouse')) showDrag(carried, e.clientX, e.clientY);
+  if (invTab !== INVT && hand.carried && (e.pointerType === 'mouse' || g?.mode === 'carry')) { handAt(e.clientX, e.clientY); drawHand(hand.carried, S); }
   if (e.pointerType === 'mouse') hover = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-g],[data-h]') || null;
-  if (!g && e.pointerType === 'mouse') hover ? showTip(hover, e.clientX, e.clientY - 8) : hideTip(); // мышь — наведение
+  if (!g && e.pointerType === 'mouse') hover && !hand.carried ? showTip(hover, e.clientX, e.clientY - 8) : hideTip(); // мышь — наведение
   if (!g || g.out) return;
-  g.lx = e.clientX; g.ly = e.clientY;
-  const dy = e.clientY - g.y;
-  if (g.mode === 'drag' && !g.moved) { if (Math.hypot(e.clientX - g.x, dy) <= 8) return; g.moved = true; } // палец держит на месте — читает подсказку
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (g.mode === 'hold') { // палец держал на месте — читал подсказку; влево-вправо — сколько взять, вверх-вниз — потащить
+    if (Math.hypot(dx, dy) <= 10) return; hideTip(); const h = g.t.dataset.h != null ? +g.t.dataset.h : null, it = h != null ? pinv.items[h] : pal(g.t); if (!it) { g.mode = 'done'; return; }
+    g.fromH = h; g.item = it; const max = h != null ? it.count : maxStack(it.id);
+    if (max > 1 && Math.abs(dx) > Math.abs(dy)) { const r = g.t.getBoundingClientRect(); g.mode = 'count'; g.cnt = new Count(h != null ? Math.ceil(max / 2) : 1, max, () => [r.left + r.width / 2, r.top - 10]); return g.cnt.move(e.clientX); }
+    g.mode = 'carry'; if (h != null) hand.click(h); else hand.carried = it; return changed(e);
+  }
+  if (g.mode === 'count') { if (Math.abs(dy) < 44) return g.cnt.move(e.clientX); const n = take(g); g.mode = n ? 'carry' : 'done'; return changed(e); } // увёл от строки — потащил выбранное
   if (g.mode) hideTip(); // прокрутка или перетаскивание — подсказка мешает
-  if (g.mode === 'drag') return showDrag(g.item, e.clientX, e.clientY);
   if (g.mode === 'bar') { const r = box.getBoundingClientRect(); pos = Math.min(1, Math.max(0, ((e.clientY - r.top) / S - 18 - 7.5) / 97)) * rows(); return fillInv(); }
-  if (!g.mode && Math.hypot(e.clientX - g.x, dy) > 8) { clearTimeout(g.timer); g.mode = 'scroll'; g.y = e.clientY; g.pos0 = pos; return; }
+  if (!g.mode && Math.hypot(dx, dy) > 8) { clearTimeout(g.timer); hideTip(); g.mode = 'scroll'; g.y = e.clientY; g.pos0 = pos; return; }
   if (g.mode === 'scroll') { // палец тащит ряды 1:1, скорость — для инерции
     const now = performance.now(), np = clampPos(g.pos0 - dy / (18 * S));
     g.v = g.v * .5 + (np - pos) / Math.max(1, now - g.lt) * 16.7 * .5; g.lt = now; pos = np; fillInv();
   }
 });
+/** выбрал количество — взять столько */
+const take = (G0: any) => { const n = G0.cnt.end(); if (n) { if (G0.fromH != null) hand.grab(G0.fromH, n); else hand.carried = { ...G0.item, count: n }; } return n; };
+inv.addEventListener('pointercancel', () => { g?.cnt?.end(); clearTimeout(g?.timer); g = null; hideTip(); });
 inv.addEventListener('pointerup', e => {
   if (!g) return; clearTimeout(g.timer);
   const G0 = g; g = null; if (e.pointerType !== 'mouse') hideTip(); // палец отпустил — убрать
-  if (G0.out) return e.target === inv && closeInv();
-  if (G0.mode === 'drag' && !G0.moved) return; // только читал
-  if (G0.mode === 'drag') { // отпустил над слотом хотбара — кладём; вынес из хотбара — убираем
-    const to = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-h]');
-    const from = G0.t.dataset.h != null ? +G0.t.dataset.h : null;
-    if (to) { const i = +to.dataset.h; if (from != null) [st.hotbar[i], st.hotbar[from]] = [G0.item, st.hotbar[i]]; else st.hotbar[i] = G0.item; }
-    else if (from != null) st.hotbar[from] = '';
-    showDrag(carried, e.clientX, e.clientY); saveBar(); return fillInv();
-  }
+  if (G0.out) { if (e.target !== inv) return; if (!hand.carried) return closeInv(); if (invTab !== INVT) { own.drop(hand.carried); hand.carried = null; changed(e); } return; } // мимо окна со взятым — выбросить
+  if (G0.mode === 'hold' || G0.mode === 'done') return; // только читал
+  if (G0.mode === 'count') { take(G0); return changed(e); }
+  if (G0.mode === 'carry') { // отпустил над слотом хотбара — кладём; вынес — убираем
+    const to = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-h]'); if (to) put(+to.dataset.h, G0.fromH); else hand.carried = null; return changed(e); }
   if (G0.mode === 'scroll') { vel = performance.now() - G0.lt > 80 ? 0 : G0.v; return scrollAnim(); } // палец остановился перед отпусканием — без инерции
   if (G0.mode === 'bar') return scrollAnim();
   if (G0.mode === 'mouse') return mouseUp(e, G0);
   if (G0.mode) return;
   const t = G0.t;
-  if (t?.dataset.tab != null) { if (+t.dataset.tab === invTab) return; invTab = +t.dataset.tab; store.set('mfb-tab', invTab); stopScroll(); pos = 0; renderInv(); // уже собрано — в этом же кадре
+  if (t?.dataset.tab != null) { if (+t.dataset.tab === invTab) return; invTab = +t.dataset.tab; store.set('mfb-tab', invTab); stopScroll(); pos = 0; handAt(e.clientX, e.clientY); renderInv(); if (invTab !== INVT) drawHand(hand.carried, S); // уже собрано — в этом же кадре
     if (invTab === SEARCH && e.pointerType === 'mouse') $<HTMLInputElement>('q')?.focus(); return; } // на ПК, как в игре: сразу печатать в поиск (на телефоне клавиатура не выскакивает сама)
-  if (e.shiftKey && !carried && (t?.dataset.g != null || t?.dataset.h != null)) { // Shift + клик, как в игре: из хотбара — убрать; из вкладки — в свободный слот хотбара (нет свободного — в руку, как обычно)
-    if (t.dataset.h != null) { st.hotbar[+t.dataset.h] = ''; saveBar(); return fillInv(); }
-    const n = itemOf(t), i = st.hotbar.findIndex(x => !x);
-    if (n && i >= 0) { st.hotbar[i] = n; saveBar(); return fillInv(); }
-  }
-  if (t?.dataset.g != null) carried = carried ? null : itemOf(t) || null; // взять / выбросить взятое
-  else if (t?.dataset.h != null) { const i = +t.dataset.h, old = st.hotbar[i]; st.hotbar[i] = carried || ''; carried = old || null; saveBar(); }
-  showDrag(carried, e.clientX, e.clientY); fillInv();
+  if (t?.dataset.g != null) hand.carried = creativePick(hand.carried, pal(t)); else if (t?.dataset.h != null) hand.click(+t.dataset.h); else return;
+  changed(e);
 });
 inv.addEventListener('wheel', e => { goal = clampPos(Math.round(goal ?? pos) + Math.sign(e.deltaY)); vel = 0; scrollAnim(); }, { passive: true });
 $('more').onclick = openInv;
@@ -238,7 +244,7 @@ addEventListener('keydown', e => {
   if (inv.hidden || !/^Digit[1-9]$/.test(e.code) || (e.target as HTMLElement)?.tagName === 'INPUT') return;
   e.preventDefault(); e.stopImmediatePropagation();
   const i = +e.code[5] - 1; if (!hover) return;
-  if (hover.dataset.h != null) { const h = +hover.dataset.h; [st.hotbar[i], st.hotbar[h]] = [st.hotbar[h], st.hotbar[i]]; }
-  else { const n = itemOf(hover); if (!n) return; st.hotbar[i] = n; }
-  saveBar(); fillInv();
+  if (hover.dataset.h != null) { const h = +hover.dataset.h; [pinv.items[i], pinv.items[h]] = [pinv.items[h], pinv.items[i]]; }
+  else { const it = pal(hover); if (!it) return; pinv.items[i] = creativePick(null, it, false, true); }
+  toBar(); saveBar(); fillInv();
 }, { capture: true });
