@@ -14,7 +14,7 @@ import { bes, cellListeners, setBe, type BlockData } from '../core/world/bes.ts'
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
 import { makeEnv } from '../server/env.ts';
-import type { Action, Cell, Change, Event } from '../server/protocol.ts';
+import type { Action, Cell, Change, Event, Fx } from '../server/protocol.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -56,7 +56,7 @@ const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); 
 const send = (a: Action) => { syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void } = {};
+export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null) => send({ t: 'player', box });
 /** огниво и ведро в «Прогулке» */
 export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
@@ -105,7 +105,8 @@ function onEvent(e: Event) {
     case 'items': setDrops(e.set, e.gone); break;
     case 'furnace': furnaceHooks.set(e.k, e.st); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
-    case 'tnts': tnts(e.set, e.gone); break;
+    case 'tnts': tnts(e.set, e.gone); coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
+    case 'fx': coreHooks.fx?.(e.list); wake(); break;
     case 'carts': carts(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
     case 'busy': if (e.busy) wake(); break;

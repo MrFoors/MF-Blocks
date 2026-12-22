@@ -85,6 +85,8 @@ export type HopperEnv = {
   itemTaken: (e: Ground, it: Item | null) => void,
   /** выбросить предмет (DefaultDispenseItemBehavior.spawnItem): из клетки x, y, z в сторону d */
   spawnItem: (x: number, y: number, z: number, d: number[], it: Item) => void,
+  /** выстрелил (levelEvent 2000 — дымок), куда */
+  shot?: (x: number, y: number, z: number, d: number[]) => void,
   /** раздатчик с TNT: подожжённый TNT в клетке перед ним */
   spawnTnt?: (x: number, y: number, z: number) => void,
   /** раздатчик ставит вагонетку на рельс перед собой (MinecartDispenseItemBehavior); false — рельса нет, выбросить */
@@ -381,9 +383,9 @@ export class Hoppers {
     let rest: Item | null;
     if (name === 'dropper') { // DropperBlock.dispenseFrom: контейнер перед ним — переложить один; нет — выбросить (предмет на земле — Э7)
       const into = this.containerAt(fx, fy, fz);
-      if (!into) { rest = { ...st, count: st.count - 1 }; this.env.spawnItem(x, y, z, [a, b, c], { ...st, count: 1 }); }
+      if (!into) { rest = { ...st, count: st.count - 1 }; this.env.spawnItem(x, y, z, [a, b, c], { ...st, count: 1 }); this.env.shot?.(x, y, z, [a, b, c]); }
       else rest = this.addItem(self, into, { id: st.id, count: 1, components: st.components }, OPP[facing]) ? { ...st, count: st.count - 1 } : st;
-    } else rest = this.behavior(self, st, fx, fy, fz, [a, b, c]);
+    } else { rest = this.behavior(self, st, fx, fy, fz, [a, b, c]); this.env.shot?.(x, y, z, [a, b, c]); }
     this.write(me, slot, rest); this.notify(me); // setItem → setChanged
   }
   /** DispenseItemBehavior: вёдра (вылить, набрать), костная мука; остальное — выбросить (на землю — Э7) */

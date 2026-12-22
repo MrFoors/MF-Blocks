@@ -594,6 +594,8 @@ export class Redstone {
   onFall: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */
   onPrime: ((x: number, y: number, z: number) => void) | null = null;
+  /** факел перегорел (levelEvent 1502) */
+  onBurnout?: (x: number, y: number, z: number) => void;
   private tickAt(k: string) {
     const [x, y, z] = P(k), i = this.of(this.get(x, y, z)); if (!i) return; const n = i.n, p = i.p; this.src = n; if (this.trace) this.trace(['tick', x, y, z, n]);
     if (FALLING.test(n)) { this.onFall?.(x, y, z, this.get(x, y, z)!); return; }
@@ -608,7 +610,7 @@ export class Redstone {
       const often = (add: boolean) => { if (add) this.toggles.push({ k, t: this.time }); return this.toggles.filter(t => t.k === k).length >= 8; };
       // гаснет (setBlockAndUpdate — соседи узнают сразу, до проверки выгорания); перегорел — тик через 8 с. Если сосед уже поставил
       // факелу тик (провод от факела вернулся в его блок), второй тик не ставится — факел ждёт обновления рядом (MC-120938, как в игре)
-      if (p.lit === 'true') { if (sg) { this.setState(x, y, z, i, { lit: 'false' }); this.drain(); if (often(true)) this.schedule(k, 160); } }
+      if (p.lit === 'true') { if (sg) { this.setState(x, y, z, i, { lit: 'false' }); this.drain(); if (often(true)) { this.onBurnout?.(x, y, z); this.schedule(k, 160); } } }
       else if (!sg && !often(false)) this.setState(x, y, z, i, { lit: 'true' });
     } else if (n === 'redstone_lamp') { if (p.lit === 'true' && !this.hasNeighborSignal(x, y, z)) this.setState(x, y, z, i, { lit: 'false' }); }
     else if (n === 'tripwire_hook') this.hookCalc(k, this.get(x, y, z)!, false, true, -1, null);
