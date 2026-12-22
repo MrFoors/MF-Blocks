@@ -1,17 +1,22 @@
-:root{--fh:calc(132px + env(safe-area-inset-bottom));--bg:#16181d;--panel:#22252c;--ink:#eef0f3;--dim:#9aa0aa;--acc:#7fd36a}
+:root{--sat:env(safe-area-inset-top);--sar:env(safe-area-inset-right);--sab:env(safe-area-inset-bottom);--sal:env(safe-area-inset-left);--head:var(--sat)} /* вырезы экрана; --head — верх для шапки и кнопок по краям */
+/* приложение на весь экран (ui/bars.ts): высота страницы своя, а не окна — полосы Android ложатся поверх, ничего не сжимается. Всё position: fixed считается от body (contain) */
+html.app body{position:absolute;left:0;right:0;height:var(--full);top:min(0px,calc(100% - var(--full) + var(--bar,16px)));contain:layout}
+html.app{--head:4px} /* ponytail: камера посередине или сбоку от кнопок; вырез в самом углу закрыл бы крестик — тогда вернуть --sat */
+@media (orientation:portrait){html.app #stat{max-width:calc(50vw - 112px);overflow:hidden;white-space:nowrap}} /* счётчики — не под камеру */
+:root{--fh:calc(132px + var(--sab));--bg:#16181d;--panel:#22252c;--ink:#eef0f3;--dim:#9aa0aa;--acc:#7fd36a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;user-select:none}
 #c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 button{font:inherit;color:inherit;background:#ffffff14;border:0;border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc)}
 button.on{background:var(--acc);color:#10140e;font-weight:600}
-header,footer{position:fixed;left:0;right:0;background:var(--panel);padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
-header{top:0;display:flex;gap:4px;align-items:center;padding-top:max(4px,env(safe-area-inset-top));padding-bottom:4px}
+header,footer{position:fixed;left:0;right:0;background:var(--panel);padding-left:max(8px,var(--sal));padding-right:max(8px,var(--sar))}
+header{top:0;display:flex;gap:4px;align-items:center;padding-top:max(4px,var(--head));padding-bottom:4px}
 header b{font-size:15px}#stat{display:flex;flex-direction:column;line-height:1.25}#cnt,#fps{color:var(--dim);font-size:11px}.sp{flex:1}
 header button{min-width:38px;min-height:38px;padding:0;display:grid;place-items:center}
 
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,var(--sab))}
 #bar{display:flex;align-items:center;justify-content:center;gap:8px}
 .px{image-rendering:pixelated}
 #hudW{position:relative;flex:none}
@@ -33,13 +38,13 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #curName{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 8px);max-width:calc(100% - 120px);transition:opacity .4s;background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 /* меню — узкая полоска иконок под ☰, выезжает с правого края; настройки — панель справа во весь рост */
 #menu{position:fixed;inset:0;z-index:11}#menu[hidden],#set[hidden]{display:none}
-#menuP{position:absolute;right:max(8px,env(safe-area-inset-right));top:calc(58px + env(safe-area-inset-top));display:grid;gap:6px;padding:8px;background:var(--panel);border-radius:22px;box-shadow:0 8px 24px #000a;animation:slideIn .28s cubic-bezier(.2,.9,.3,1)}
+#menuP{position:absolute;right:max(8px,var(--sar));top:calc(58px + var(--head));display:grid;gap:6px;padding:8px;background:var(--panel);border-radius:22px;box-shadow:0 8px 24px #000a;animation:slideIn .28s cubic-bezier(.2,.9,.3,1)}
 #menuP button{width:52px;height:52px;min-width:0;min-height:0;padding:0;display:grid;place-items:center;border-radius:16px;background:#ffffff0d}#menuP button span{display:none}
 #menuP svg{width:26px;height:26px}#setB{margin-top:4px;color:var(--acc)}
 #set{position:fixed;inset:0;z-index:11;background:#0008;animation:dimIn .2s}
-#setBox{position:absolute;top:0;right:0;bottom:0;width:min(340px,88vw);background:var(--panel);border-radius:20px 0 0 20px;box-shadow:-8px 0 28px #000a;padding:calc(10px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) 12px;overflow-y:auto;overscroll-behavior:contain;animation:slideIn .28s cubic-bezier(.2,.9,.3,1)}
+#setBox{position:absolute;top:0;right:0;bottom:0;width:min(340px,88vw);background:var(--panel);border-radius:20px 0 0 20px;box-shadow:-8px 0 28px #000a;padding:calc(10px + var(--sat)) max(12px,var(--sar)) calc(12px + var(--sab)) 12px;overflow-y:auto;overscroll-behavior:contain;animation:slideIn .28s cubic-bezier(.2,.9,.3,1)}
 @keyframes slideIn{from{transform:translateX(calc(100% + 16px))}}@keyframes dimIn{from{background:#0000}}
-#hint{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);width:min(90vw,420px);text-align:center;color:var(--dim);font-size:14px;pointer-events:none}
+#hint{position:fixed;left:50%;top:calc(56px + var(--head));transform:translateX(-50%);width:min(90vw,420px);text-align:center;color:var(--dim);font-size:14px;pointer-events:none}
 /* слои: колба под кнопкой, выпадает с пружинкой; ручку тянешь вверх-вниз */
 #cutW{position:fixed;z-index:5;width:34px;height:min(34vh,210px);padding:6px 0 8px;display:flex;flex-direction:column;align-items:center;gap:4px;background:#23262d;border-radius:17px;box-shadow:0 4px 14px #0008;transform-origin:50% 0;touch-action:none;cursor:ns-resize}
 #cutW:not([hidden]){animation:cutIn .32s cubic-bezier(.3,1.45,.5,1)}
@@ -93,12 +98,12 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 @media (min-width:900px) and (pointer:fine){
   footer{display:flex;justify-content:center;background:transparent;pointer-events:none}
   footer>*{pointer-events:auto}
-  #tools{position:fixed;left:10px;top:calc(56px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:2px;width:190px;background:var(--panel);border-radius:12px;padding:6px}
+  #tools{position:fixed;left:10px;top:calc(56px + var(--head));display:flex;flex-direction:column;gap:2px;width:190px;background:var(--panel);border-radius:12px;padding:6px}
   #tools button{display:flex;align-items:center;gap:10px;padding:0 10px;min-height:38px;font-size:14px;text-align:left}
   #tools span{display:inline;flex:1}#tools kbd{display:inline;font:12px monospace;color:var(--dim)}#tools button.on kbd{color:#10140e}
   #bar{background:var(--panel);border-radius:12px;padding:6px}
 }
-#act{position:fixed;left:0;right:0;bottom:calc(var(--fh) + 6px);display:flex;align-items:flex-end;gap:8px;padding:0 max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));pointer-events:none;z-index:3}
+#act{position:fixed;left:0;right:0;bottom:calc(var(--fh) + 6px);display:flex;align-items:flex-end;gap:8px;padding:0 max(10px,var(--sar)) 0 max(10px,var(--sal));pointer-events:none;z-index:3}
 #act>*{pointer-events:auto}
 #act>button,#toolB{width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
 #modeB{width:64px!important;height:64px!important;background:var(--acc)!important;color:#10140e}#modeB svg{width:30px;height:30px}
@@ -119,7 +124,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 header .sp,header b,#stat{pointer-events:none}
   header button{background:#23262d;border-radius:50%;box-shadow:0 2px 8px #0006}
   /* окно растекается из кнопки 🔧 волнами (форму считает JS): левый нижний угол — на месте кнопки */
-  #tools{--b:46px;position:fixed;left:max(10px,env(safe-area-inset-left));bottom:calc(var(--fh) + 6px);z-index:8;grid-template-columns:repeat(2,66px);gap:4px;padding:8px;background:#23262d;border-radius:18px;max-height:calc(100vh - 70px);overflow:auto;visibility:hidden;pointer-events:none}
+  #tools{--b:46px;position:fixed;left:max(10px,var(--sal));bottom:calc(var(--fh) + 6px);z-index:8;grid-template-columns:repeat(2,66px);gap:4px;padding:8px;background:#23262d;border-radius:18px;max-height:calc(100vh - 70px);overflow:auto;visibility:hidden;pointer-events:none}
   #tools.open,#tools.closing{visibility:visible}
   #tools.open{pointer-events:auto}
   #tools button{opacity:0;transform:translateY(6px) scale(.9);transition:opacity .1s,transform .1s}
@@ -127,25 +132,25 @@ header .sp,header b,#stat{pointer-events:none}
   #tools button{min-height:58px;display:grid;grid-template-rows:auto auto;gap:2px;align-content:center;justify-items:center;border-radius:12px}
   #tools span{display:block;font-size:10.5px;line-height:1.1;text-align:center;overflow:hidden;max-width:60px}
   #selBar,#curName{bottom:calc(var(--fh) + 80px)}
-  footer{padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right))}#bar{gap:4px}#more{width:44px;height:44px}
+  footer{padding-left:max(4px,var(--sal));padding-right:max(4px,var(--sar))}#bar{gap:4px}#more{width:44px;height:44px}
 }
 /* телефон лёжа: хотбар по центру внизу, слева столбик 🔧 ↶ ↷, справа большая «Ставить ⇄ Ломать» — под большие пальцы */
 @media (orientation:landscape) and (max-height:560px) and (pointer:coarse){
   #act{inset:0;padding:0}
   #act>button,#toolW{position:absolute}
-  #toolW{left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom))}
-  #redo{left:max(14px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px)}
-  #undo{left:max(14px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 116px)}
-  #modeB{right:max(16px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 24px)}
+  #toolW{left:max(14px,var(--sal));bottom:max(12px,var(--sab))}
+  #redo{left:max(14px,var(--sal));bottom:calc(max(12px,var(--sab)) + 58px)}
+  #undo{left:max(14px,var(--sal));bottom:calc(max(12px,var(--sab)) + 116px)}
+  #modeB{right:max(16px,var(--sar));bottom:calc(max(12px,var(--sab)) + 24px)}
   #modeB{width:72px!important;height:72px!important}
-  #tools{left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom))}
+  #tools{left:max(14px,var(--sal));bottom:max(12px,var(--sab))}
   #selBar,#curName{bottom:calc(var(--fh) + 10px)}
-  #hint{top:calc(50px + env(safe-area-inset-top))}
+  #hint{top:calc(50px + var(--head))}
 }
 @media (min-width:900px) and (pointer:fine){
   #toolW,#modeB{display:none!important}
   #menuB{margin-left:88px}
-  #act{top:calc(4px + env(safe-area-inset-top));bottom:auto;left:auto;right:calc(max(8px,env(safe-area-inset-right)) + 42px);padding:0;gap:4px;z-index:2}
+  #act{top:calc(4px + var(--head));bottom:auto;left:auto;right:calc(max(8px,var(--sar)) + 42px);padding:0;gap:4px;z-index:2}
   #act button{width:38px;height:38px;border-radius:10px;background:#ffffff14;box-shadow:none}
 }
 /* прогулка от первого лица */
@@ -153,8 +158,8 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 #walkUI{position:fixed;inset:0;z-index:20;touch-action:none;user-select:none;-webkit-user-select:none}
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
-#walkX{position:absolute;left:max(12px,env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
-#viewB{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 56px);top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006;color:#e8eaee}
+#walkX{position:absolute;left:max(12px,var(--sal));top:calc(10px + var(--head));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006}
+#viewB{position:absolute;left:calc(max(12px,var(--sal)) + 56px);top:calc(10px + var(--head));width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262d;box-shadow:0 2px 8px #0006;color:#e8eaee}
 #viewB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#viewB.on{background:var(--acc);color:#10140e}
 /* раскладка прогулки на сенсорном экране — по устройству и повороту (разметка пользователя). j — прыжок, s — «красться» (r — от правого края,
    b — от низа, s — размер); джойстик: st — размер, kn — ручка, sx/sy — центр «на месте» от левого края и от низа. Планшет — обе стороны от 600 px */
@@ -165,7 +170,7 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
 /* сайт на телефоне лёжа: адресная строка съедает высоту (≈270 px вместо 390) — всё меньше */
 @media (orientation:landscape) and (max-height:340px) and (pointer:coarse) and (display-mode:browser){
   #walkUI{--js:60px;--jr:54px;--jb:10px;--ss:36px;--sr:16px;--sb:62px;--st:92px;--kn:42px;--sx:84px;--sy:66px}
-  #walkUI #walkX,#walkUI #viewB{width:36px;height:36px;top:8px}#walkUI button,footer #more{min-height:0}#walkUI #viewB{left:calc(max(12px,env(safe-area-inset-left)) + 44px)}
+  #walkUI #walkX,#walkUI #viewB{width:36px;height:36px;top:8px}#walkUI button,footer #more{min-height:0}#walkUI #viewB{left:calc(max(12px,var(--sal)) + 44px)}
   #walkUI #jumpB svg{width:26px;height:26px}#walkUI #sneakB svg,#walkUI #hitB svg,#walkUI #viewB svg,#walkUI #walkX svg{width:18px;height:18px}
   #walkUI #hitB{bottom:calc(var(--sb) + var(--ss) + 10px)}
   footer #more{width:36px;height:36px}
@@ -174,22 +179,22 @@ body.walking header,body.walking #act,body.walking #hint,body.walking #selBar,bo
   #act #undo,#act #redo,#act #toolW{width:38px;height:38px;min-width:0;min-height:0}#act #redo{bottom:58px}#act #undo{bottom:104px}
 }
 /* кружочек «повернуть экран» (ui/rotate.ts) — вид и место как у кнопки Android: чёрный, слева внизу, поверх всего (на 5 с) */
-#rotB{position:fixed;z-index:60;left:max(22px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:54px;height:54px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:#000000d9;color:#fff;animation:rotIn .2s ease-out}#rotB[hidden]{display:none}
+#rotB{position:fixed;z-index:60;left:max(22px,var(--sal));bottom:max(22px,var(--sab));width:54px;height:54px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:#000000d9;color:#fff;animation:rotIn .2s ease-out}#rotB[hidden]{display:none}
 @keyframes rotIn{from{opacity:0;transform:scale(.6)}}
 #rotB svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #stick{position:absolute;width:var(--st);height:var(--st);margin:calc(var(--st) / -2) 0 0 calc(var(--st) / -2);border-radius:50%;background:#ffffff14;border:2px solid #ffffff30;pointer-events:none}
 #stick.home{opacity:.55} /* не трогаешь — джойстик ждёт на своём месте слева внизу */
 #knob{position:absolute;left:calc(50% - var(--kn) / 2);top:calc(50% - var(--kn) / 2);width:var(--kn);height:var(--kn);border-radius:50%;background:#ffffffb0;transition:background .15s}#knob.run{background:var(--acc)}
-#jumpB{position:absolute;right:calc(max(var(--jr),env(safe-area-inset-right) + var(--jr) - 20px));bottom:calc(var(--jb) + env(safe-area-inset-bottom));width:var(--js);height:var(--js);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff30}
+#jumpB{position:absolute;right:calc(max(var(--jr),var(--sar) + var(--jr) - 20px));bottom:calc(var(--jb) + var(--sab));width:var(--js);height:var(--js);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff30}
 #jumpB svg{width:34px;height:34px}#jumpB.on{background:var(--acc);color:#10140e}
 /* в полёте прыжок — вверх (обводка), «красться» — вниз */
 body.flying #jumpB{border-color:var(--acc)}
-#walkHelp{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
+#walkHelp{position:absolute;left:0;right:0;bottom:calc(16px + var(--sab));text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
 /* прыжок — в правом нижнем углу; красться (телефон): маленькая, выше и правее прыжка, у края (по наброску); нажал — присел, ещё раз — встал; в полёте — держишь — вниз */
-#sneakB{position:absolute;right:max(var(--sr),env(safe-area-inset-right));bottom:calc(var(--sb) + env(safe-area-inset-bottom));width:var(--ss);height:var(--ss);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
+#sneakB{position:absolute;right:max(var(--sr),var(--sar));bottom:calc(var(--sb) + var(--sab));width:var(--ss);height:var(--ss);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
 #sneakB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#sneakB.on{background:var(--acc);color:#10140e;border-color:var(--acc)}
 /* удар (телефон): один щелчок ЛКМ — бьёт вагонетку один раз (зажатие по экрану — ломать подряд); над «красться» */
-#hitB{position:absolute;right:max(var(--sr),env(safe-area-inset-right));bottom:calc(var(--sb) + var(--ss) + 14px + env(safe-area-inset-bottom));width:var(--ss);height:var(--ss);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
+#hitB{position:absolute;right:max(var(--sr),var(--sar));bottom:calc(var(--sb) + var(--ss) + 14px + var(--sab));width:var(--ss);height:var(--ss);min-width:0;padding:0;border-radius:50%;display:grid;place-items:center;background:#23262dcc;border:2px solid #ffffff2e;color:#e8eaee}
 #hitB svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#hitB:active{background:var(--acc);color:#10140e}
 @media (min-width:900px) and (pointer:fine){#jumpB,#sneakB,#hitB{display:none}}
 /* окошко «Ссылка / Файлы» — растекается из кнопки «Картинка» (форму считает JS) */
@@ -219,13 +224,13 @@ body.flying #jumpB{border-color:var(--acc)}
 #genTop{display:grid;gap:4px;text-align:center}#genTitle{font-size:18px}#genStage{color:var(--dim);font-size:13px}
 #runner{width:min(94vw,760px);aspect-ratio:320/120;image-rendering:pixelated;border-radius:12px;cursor:pointer}
 #genHint{color:var(--dim);font-size:12px}
-#genReady{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:#23262d;border-radius:16px;box-shadow:0 6px 20px #000a;white-space:nowrap;animation:slideDown .4s cubic-bezier(.3,1.3,.5,1)}
+#genReady{position:fixed;left:50%;top:calc(12px + var(--sat));transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:#23262d;border-radius:16px;box-shadow:0 6px 20px #000a;white-space:nowrap;animation:slideDown .4s cubic-bezier(.3,1.3,.5,1)}
 @keyframes slideDown{from{transform:translate(-50%,-160%)}}
 #genReady button{background:var(--acc);color:#10140e;font-weight:600;border-radius:12px;min-height:40px;padding:0 16px}
 [hidden]{display:none!important}
-#toast{position:fixed;left:50%;top:calc(100px + env(safe-area-inset-top));transform:translateX(-50%);background:#0b0c0f;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;transition:opacity .3s;z-index:20}
+#toast{position:fixed;left:50%;top:calc(100px + var(--sat));transform:translateX(-50%);background:#0b0c0f;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;transition:opacity .3s;z-index:20}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:12px;text-align:center;background:var(--bg);z-index:30;padding:24px}
-#browser{position:fixed;left:8px;right:8px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:31;display:flex;align-items:center;gap:8px;background:#3a2f12;color:#ffe7a3;border-radius:12px;padding:8px 8px 8px 14px;font-size:13px;line-height:1.35;box-shadow:0 4px 16px #0008}#browser[hidden]{display:none}#browser span{flex:1}#browser button{flex:none;width:32px;height:32px;border-radius:8px;background:#0003;color:inherit}
+#browser{position:fixed;left:8px;right:8px;bottom:calc(10px + var(--sab));z-index:31;display:flex;align-items:center;gap:8px;background:#3a2f12;color:#ffe7a3;border-radius:12px;padding:8px 8px 8px 14px;font-size:13px;line-height:1.35;box-shadow:0 4px 16px #0008}#browser[hidden]{display:none}#browser span{flex:1}#browser button{flex:none;width:32px;height:32px;border-radius:8px;background:#0003;color:inherit}
 #setBox .seg.g3{grid-template-columns:repeat(3,1fr)}#setBox input[type=range]{width:100%;accent-color:var(--acc);height:28px}#setBox .row>span b{color:var(--ink);font-weight:600}#setBox .seg button:disabled{opacity:.4}
 #tplBox .hint{margin:0;font-size:12px;color:var(--dim)}#tplBox .mapf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#tplBox .mapf label{display:grid;gap:4px;font-size:13px;color:var(--dim)}#tplBox .mapf input{background:#ffffff0f;border:0;border-radius:10px;padding:10px;color:var(--ink);font:inherit;width:100%;min-width:0}#tplBox .go{min-height:44px;border-radius:12px;background:var(--acc);color:#10140e;font-weight:600}#tplBox .sizes.s3{grid-template-columns:repeat(3,1fr)}
 #tplBox .go.alt{background:#ffffff14;color:var(--ink)}
@@ -332,7 +337,7 @@ img:not([src]),img[src=""]{visibility:hidden} /* пустой слот (хотб
 /* прогулка: хотбар и инвентарь поверх управления; подсказка — над хотбаром */
 /* в прогулке подвал и полоса хотбара шире самого хотбара и лежат поверх кнопок (прыжок) — нажатия проходят сквозь пустое место, ловят только хотбар и кнопка инвентаря */
 body.walking footer,body.walking #bar{pointer-events:none}body.walking #bar>*{pointer-events:auto}
-body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walking #inv,body.walking #cont,body.walking #own{z-index:22}body.walking #walkHelp{bottom:calc(84px + env(safe-area-inset-bottom))}
+body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walking #inv,body.walking #cont,body.walking #own{z-index:22}body.walking #walkHelp{bottom:calc(84px + var(--sab))}
 
 /* огонь на экране, когда горишь (прогулка) — как в игре: две картинки огня внизу, слева и справа */
 #fireOv { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
@@ -343,7 +348,7 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 @keyframes fireAnim { to { background-position-y: 100%; } }
 
 /* выбор формата экспорта — окошко внизу посередине */
-#fmtPick{position:fixed;z-index:20;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:6px;padding:10px;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;background:#23262d;border-radius:18px;box-shadow:0 8px 30px #0008}
+#fmtPick{position:fixed;z-index:20;left:50%;bottom:calc(90px + var(--sab));transform:translateX(-50%);display:grid;gap:6px;padding:10px;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;background:#23262d;border-radius:18px;box-shadow:0 8px 30px #0008}
 #fmtPick[hidden]{display:none}
 #fmtPick b{padding:4px 8px 2px;font-size:14px;color:var(--dim);font-weight:600}
 #fmtPick button{display:grid;gap:2px;text-align:left;padding:10px 14px;border-radius:12px;background:#ffffff0f;min-height:48px}

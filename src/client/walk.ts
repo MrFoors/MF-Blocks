@@ -82,7 +82,7 @@ let sneakOn = false, sneakHeld = false; // кнопка «красться» (т
 function stickHome() {
   const s = $('stick'), touch = !matchMedia('(min-width:900px) and (pointer:fine)').matches;
   s.hidden = !touch; s.classList.add('home'); $('knob').style.transform = '';
-  s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
+  s.style.left = 'calc(var(--sx) + var(--sal))'; s.style.top = 'calc(100% - var(--sy) - var(--sab))';
 }
 export function exitWalk() {
   if (!walker) return; takeTo.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');

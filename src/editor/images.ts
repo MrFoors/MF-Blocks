@@ -86,7 +86,7 @@ pick.onclick = e => {
   if (b.dataset.p === 'url') {                                    // окошко превращается в поле для ссылки — повыше, чтобы не закрыла клавиатура
     // «богатое» поле (contenteditable): клавиатура (Gboard) вставляет в него картинки из своего буфера — в обычное <input> не даёт
     pick.innerHTML = `<div id="imgUrl" contenteditable="true" inputmode="url" spellcheck="false" autocapitalize="off" data-ph="${esc(t('imgUrlHint'))}"></div><div class="two"><button data-p="clip">${esc(t('imgClip'))}</button><button data-p="add" class="p">${esc(t('imgAdd'))}</button></div>`;
-    pick.style.bottom = ''; pick.style.top = 'calc(70px + env(safe-area-inset-top))'; pick.style.left = Math.max(8, (innerWidth - pick.offsetWidth) / 2) + 'px';
+    pick.style.bottom = ''; pick.style.top = 'calc(70px + var(--sat))'; pick.style.left = Math.max(8, (innerWidth - pick.offsetWidth) / 2) + 'px';
     morph(pick, true, undefined, .3); setTimeout(() => $('imgUrl').focus(), 250);
   }
   if (b.dataset.p === 'add') addFromPick();
