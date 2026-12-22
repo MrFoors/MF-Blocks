@@ -170,33 +170,37 @@ function mayPlace(slot: number, it: Item) {
   const kd = open!.kind, id = it.id.replace(/^minecraft:/, '');
   if (kd.brew) return slot === 4 ? !!BREW.fuel[id] : slot === 3 ? BREW.reagents.includes(id) : BREW.inputs.includes(id) && !get(slot); // BrewingStandBlockEntity.canPlaceItem
   if (kd.accept) return kd.accept(it.id) && !get(slot);
-  if (kd.crafter) return !disabledOf().includes(slot); const f = open!.kind.furnace; if (!f) return true; if (slot === 2) return false; return slot !== 1 || fuelOf(it) || it.id === 'minecraft:bucket'; }
+  if (kd.crafter) return !disabledOf().includes(slot); if (kd.tex === 'container/shulker_box') return !/(^|_)shulker_box$/.test(id); // шалкер в шалкер нельзя (ShulkerBoxSlot, canFitInsideContainerItems)
+  const f = kd.furnace; if (!f) return true; if (slot === 2) return false; if (slot === 1) return fuelOf(it) || id === 'bucket';
+  return !!COOK[f]?.[id]; } // сырьё: только то, что плавится в этой печи. НЕ как в игре (там рукой ляжет любое) — решено пользователем 2026-12-22; воронка сверху — как в игре
+/** сколько влезет в слот: бутылки в стойке и ведро в топливе печи — по одному (PotionSlot, FurnaceFuelSlot.getMaxStackSize) */
+const maxIn = (slot: number, it: Item) => open!.kind.brew && slot < 3 || open!.kind.furnace && slot === 1 && it.id === 'minecraft:bucket' ? 1 : max(it);
 /** тап по слоту контейнера (левая кнопка в игре) */
 function click(slot: number) {
   const cur = get(slot);
   if (!carried && !cur && open!.kind.crafter) return toggle(slot);
   if (!carried) { if (cur) { carried = { ...cur }; set(slot, null); } return; }
   if (!mayPlace(slot, carried)) { if (cur && same(cur, carried) && carried.count + cur.count <= max(cur)) { carried = { ...carried, count: carried.count + cur.count }; set(slot, null); } return; } // из результата — к взятому
-  if (!cur) { const n = Math.min(carried.count, max(carried)); set(slot, { ...carried, count: n }); carried = carried.count - n > 0 ? { ...carried, count: carried.count - n } : null; return; }
-  if (same(cur, carried)) { const n = Math.min(max(cur) - cur.count, carried.count); if (n > 0) { set(slot, { ...cur, count: cur.count + n }); carried = carried.count - n > 0 ? { ...carried, count: carried.count - n } : null; } return; }
-  if (carried.count > max(carried)) return; set(slot, carried); carried = { ...cur };
+  if (!cur) { const n = Math.min(carried.count, maxIn(slot, carried)); set(slot, { ...carried, count: n }); carried = carried.count - n > 0 ? { ...carried, count: carried.count - n } : null; return; }
+  if (same(cur, carried)) { const n = Math.min(maxIn(slot, cur) - cur.count, carried.count); if (n > 0) { set(slot, { ...cur, count: cur.count + n }); carried = carried.count - n > 0 ? { ...carried, count: carried.count - n } : null; } return; }
+  if (carried.count > maxIn(slot, carried)) return; set(slot, carried); carried = { ...cur };
 }
 /** долгое нажатие / правая кнопка: со взятым — положить один, без — взять половину */
 function click2(slot: number) {
   const cur = get(slot);
   if (!carried) { if (cur) { const h = Math.ceil(cur.count / 2); carried = { ...cur, count: h }; set(slot, cur.count - h ? { ...cur, count: cur.count - h } : null); } return; }
   if (!mayPlace(slot, carried)) return;
-  if (!cur) set(slot, { ...carried, count: 1 }); else if (same(cur, carried) && cur.count < max(cur)) set(slot, { ...cur, count: cur.count + 1 }); else return;
+  if (!cur) set(slot, { ...carried, count: 1 }); else if (same(cur, carried) && cur.count < maxIn(slot, cur)) set(slot, { ...cur, count: cur.count + 1 }); else return;
   carried = carried.count > 1 ? { ...carried, count: carried.count - 1 } : null;
 }
 /** долгое нажатие по предмету снизу (Shift+клик): полная стопка — в первый слот, куда влезает */
 function quick(n: string) {
   const it = fromName(n), size = open!.parts.reduce((a, p) => a + p.size, 0), f = open!.kind.furnace, dis = open!.kind.crafter ? disabledOf() : [];
   if (f) { const s = COOK[f]?.[mc.baseOf(n)] ? 0 : fuelOf(it) ? 1 : -1; if (s < 0) return; // печь, как Shift+клик (AbstractFurnaceMenu.quickMoveStack):
-    const c = get(s); // что плавится — в сырьё, топливо — в топливо, остальное не кладётся (вручную в сырьё можно любое — у слота нет запрета)
+    const c = get(s); // что плавится — в сырьё, топливо — в топливо, остальное не кладётся (рукой тоже — mayPlace)
     if (!c) return set(s, it); if (same(c, it) && c.count < max(c)) return set(s, { ...c, count: max(c) }); return; }
   for (let s = 0; s < size; s++) { const c = get(s); if (c && same(c, it) && c.count < max(c) && (!open!.kind.brew || s > 2)) return set(s, { ...c, count: max(c) }); }
-  for (let s = 0; s < size; s++) if (!get(s) && !dis.includes(s) && mayPlace(s, it)) return set(s, it);
+  for (let s = 0; s < size; s++) if (!get(s) && !dis.includes(s) && mayPlace(s, it)) return set(s, { ...it, count: Math.min(it.count, maxIn(s, it)) });
 }
 
 // ─── окно ─────────────────────────────────────────────────────────────
