@@ -9,7 +9,6 @@ import { closePick, editImg, imgEdit, pick } from '../../editor/images.ts';
 import { endHolo, holo, showSel } from '../../editor/selection.ts';
 import { exitWalk, leave, walker } from '../walk.ts';
 import { DESK } from '../../render/scene.ts';
-import { bySystem, goFull, oriStartup } from './orientation.ts';
 
 // ─── КНОПКА «НАЗАД» (Android, браузер) ───────────────────────────────────
 // В истории браузера лежат записи-«сторожа» (до пяти): «Назад» снимает одну, и мы сами решаем, что делать, —
@@ -41,9 +40,5 @@ const MAX = 5; // окон друг над другом без касаний м
 let depth = history.state?.mfb ?? 0, quiet = false; // номер текущей записи-сторожа (0 — сама страница)
 function topUp() { leave.ok = false; while (depth < MAX) history.pushState({ mfb: ++depth }, '', location.href); }
 for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, topUp, true); // в этих событиях браузер считает запись делом человека
-/** true — закрыли окно; false — закрывать нечего, следующее «Назад» — выход */
-function back() { if (closeTop()) return true; leave.ok = true; if (depth) { quiet = true; history.go(-depth); } return false; }
+function back() { if (closeTop()) return; leave.ok = true; if (depth) { quiet = true; history.go(-depth); } } // закрывать нечего — следующее «Назад» выход
 addEventListener('popstate', e => { depth = e.state?.mfb ?? 0; if (quiet) { quiet = false; return; } back(); });
-// в полном экране первое «Назад» браузер тратит на выход из него и popstate не шлёт — это и есть «Назад»; закрыли окно — возвращаем полный экран
-// (можно только вскоре после касания, иначе — со следующего)
-document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement || DESK.matches || document.hidden || bySystem()) return; if (back()) goFull(); else oriStartup(); });
