@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { Walker, TICK } from '../core/player/physics.ts';
 import { collisionOf } from '../core/world/collision.ts';
+import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
 import { DESK, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Src } from '../core/player/life.ts';
@@ -11,7 +12,7 @@ import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
-import { act, cast, castRay, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
+import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
 import { placePlayer, placeHand, setSkin, playerTick, swingArm, resetAnim } from '../render/player.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv } from './ui/inventory.ts';
@@ -357,6 +358,14 @@ function setView(n: number) {
   if (!n) placePlayer(null);
 }
 const back = new THREE.Vector3(), eyeP = new THREE.Vector3(), jit = new THREE.Vector3();
+const FLOOR = new THREE.Box3(new THREE.Vector3(-1e6, -20, -1e6), new THREE.Vector3(1e6, -.5, 1e6)); // пол сцены
+/** обо что упирается камера от третьего лица (Camera.getMaxZoom: Block.VISUAL, Fluid.NONE): форма столкновения; вода, трава, стекло, решётки, панели
+ *  и рыхлый снег не мешают (getVisualShape — пусто), у забора, снега, песка душ и грязи — контур */
+function visualAt(x: number, y: number, z: number): number[][] {
+  const s = world.at(x, y, z); if (!s) return []; const n = mc.parse(s).name.replace('minecraft:', '');
+  if (/glass$|_pane$|_bars$|copper_grate$|^powder_snow$/.test(n)) return [];
+  return (/_fence$|^(snow|soul_sand|mud)$/.test(n) ? info(s)?.outline : collisionOf(s) ?? (mc.READY.get(s) as any)?.boxes) ?? [];
+}
 function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
   const swimming = w.swimming || w.crawling;
@@ -364,11 +373,12 @@ function thirdPerson(v: { x: number, y: number, z: number }) {
     inWater: w.inWater, swimming, passenger: riding !== null, red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
-  let d = 4; // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
+  const d0 = 4, bs: THREE.Box3[] = [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
+  for (let x = lo.x; x <= hi.x; x++) for (let y = lo.y; y <= hi.y; y++) for (let z = lo.z; z <= hi.z; z++) for (const b of visualAt(x, y, z)) bs.push(new THREE.Box3(new THREE.Vector3(b[0] + x, b[1] + y, b[2] + z), new THREE.Vector3(b[3] + x, b[4] + y, b[5] + z)));
+  let d = d0; const hit = new THREE.Vector3(), line = new THREE.Ray(jit, back);
   for (let i = 0; i < 8; i++) {
-    jit.set(((i & 1) * 2 - 1) * .1, ((i >> 1 & 1) * 2 - 1) * .1, ((i >> 2 & 1) * 2 - 1) * .1).add(eyeP);
-    ray.ray.origin.copy(jit); ray.ray.direction.copy(back); const h = castRay(undefined, d + 1);
-    if (h?.point) { const q = h.point.distanceTo(eyeP); if (q < d) d = q; }
+    jit.set(((i & 1) * 2 - 1) * .1, ((i >> 1 & 1) * 2 - 1) * .1, ((i >> 2 & 1) * 2 - 1) * .1).add(eyeP); const far = d;
+    for (const b of bs) { const p = b.containsPoint(jit) ? jit : line.intersectBox(b, hit); if (p && p.distanceTo(jit) <= far) d = Math.min(d, p.distanceTo(eyeP)); }
   }
   cam.translateZ(d);
 }
