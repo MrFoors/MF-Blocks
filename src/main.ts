@@ -1,4 +1,5 @@
 import './style.css';
+import './client/ui/bars.ts'; // раньше всех: следит за resize
 
 // Без WebGL 2 (LibreWolf и некоторые браузеры выключают его ради приватности) 3D не запустится — вместо вечной загрузки говорим, что делать
 const L = (navigator.language || 'en').slice(0, 2), say = (m: Record<string, string>) => { document.getElementById('loadT').textContent = m[L] || m.en; };
