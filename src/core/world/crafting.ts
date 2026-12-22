@@ -2,8 +2,9 @@
 // первый подходящий. Сетка 3×3 обрезается до занятых клеток (CraftingInput.ofPositioned); рецепт с формой — та же ширина и высота,
 // клетка за клеткой, можно зеркально (если форма не симметрична); без формы — столько же предметов, каждому свой ингредиент
 // (StackedContents: подбор с возвратом). Ингредиент проверяет только предмет, не компоненты (Ingredient.test).
-// Особые рецепты (фейерверки, покраска, копия книги, починка…) пока не крафтятся.
+// Из особых рецептов есть починка (две одинаковые вещи); фейерверки, покраска, копия книги… пока не крафтятся.
 import { CRAFT, REMAINDER } from './gen/items.ts';
+import { repair } from '../player/gear.ts';
 
 export type Slot = { id: string, count: number, components?: unknown } | null;
 type Shaped = ['shaped', number, number, number[], string, number, unknown?];
@@ -50,7 +51,10 @@ export function craft(grid: Slot[]): { result: { id: string, count: number, comp
   prep(); const inp = input(grid); if (!inp) return null;
   const list = CRAFT.list as Entry[];
   for (let i = 0; i < list.length; i++) {
-    const e = list[i]; if (e[0] === 'special' || !fits(i, inp)) continue;
+    const e = list[i];
+    if (e[0] === 'special') { // из особых — починка; ponytail: покраска, фейерверки, копии книг и флагов — позже
+      const two = e[1] === 'repair_item' && inp.n === 2 ? inp.cells.filter(Boolean) as NonNullable<Slot>[] : null, r = two && repair(two[0], two[1]); if (r) return { result: r, rest: grid.map(() => null) }; continue; }
+    if (!fits(i, inp)) continue;
     const [res, cnt, comp] = (e[0] === 'shaped' ? e.slice(4) : e.slice(2)) as [string, number, unknown?];
     // CraftingRecipe.getRemainingItems: у каждого предмета сетки — его остаток (ведро, бутылка)
     const rest = grid.map(s => { const r = s && REMAINDER[base(s.id)]; return r ? { id: 'minecraft:' + r, count: 1 } : null; });

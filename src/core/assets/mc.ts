@@ -599,6 +599,8 @@ export function warm(n): Promise<unknown> {
 // как предмет стоит в рамке (display.fixed его модели): у блоков — уменьшен вдвое, у плоских — развёрнут на 180°
 export async function itemFixed(name: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> { return itemDisplay(name, 'fixed'); }
 /** как предмет показывают (display.<ctx> его модели): fixed — в рамке, ground — на земле, firstperson_righthand — в руке от первого лица */
+/** как броня выглядит на игроке (assets/equipment/<вид>.json): слои — текстура и цвет некрашеной кожи */
+export const equipment = (id: string): Promise<{ layers: Record<string, { texture: string, dyeable?: { color_when_undyed?: number } }[]> }> => json(BASE + 'equipment/' + id + '.json');
 export async function itemDisplay(name: string, ctx: 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand'): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
   name = baseOf(name);
   try { const it = await json(BASE + 'items/' + name + '.json'), d = pickModel(it.model, ctx), m = d?.type?.endsWith('model') && await model(d.model); if (m?.display?.[ctx]) return m.display[ctx]; } catch {}

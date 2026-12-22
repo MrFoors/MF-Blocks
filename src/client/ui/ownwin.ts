@@ -13,6 +13,7 @@ import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './b
 import { bindSlots, drawSlots, slotHtml, L } from './slots.ts';
 import { hideTip, invHook, tipFor } from './inventory.ts';
 import { drawDoll, parts, setSkin } from '../../render/player.ts';
+import { armorReady } from '../../render/armor.ts';
 import { ir } from '../../render/icons.ts';
 import { mySkin } from '../walk.ts';
 import { st } from '../state.ts';
@@ -48,7 +49,7 @@ addEventListener('keydown', e => { if (menu && (e.code === 'Escape' || e.code ==
 // ─── вкладка творческого окна (CreativeModeInventoryScreen.selectTab, тип INVENTORY) ───
 let cm: Menu | null = null, cs = () => 2, croot: HTMLElement | null = null; const none: (It | null)[] = [null, null, null, null];
 const cdraw = () => { if (croot) { drawSlots(croot, cm, cs()); doll(croot, cs()); } };
-own.table = openOwn;
+own.table = openOwn; armorReady.f = () => { if (menu) doll(obox, S); else if (croot && cm) doll(croot, cs()); };
 invHook.own = () => { if (!own.survival) return false; openOwn(); return true; };
 invHook.tab = (root, scale) => { // root — слой поверх окна 195×136
   cs = scale; if (!root) { if (cm) { cm.close(); toBar(); drawSlots(obox, null, 1); } cm = null; return; }
@@ -61,5 +62,5 @@ invHook.tab = (root, scale) => { // root — слой поверх окна 195�
 /** игрок в окошке: смотрит на палец / мышь (InventoryScreen.extractEntityInInventoryFollowsMouse) */
 let mx = innerWidth / 2, my = innerHeight / 2, dollT = 0;
 function doll(root: HTMLElement, s: number) { const c = root.querySelector<HTMLCanvasElement>('.doll'); if (!c) return; if (!parts.head) { setSkin(mySkin()).then(() => { if (menu || cm) doll(root, s); }).catch(() => { }); return; } // в редакторе скин ещё не загружен
-  const r = c.getBoundingClientRect(); if (r.width) drawDoll(ir, c, r.width * devicePixelRatio, r.height * devicePixelRatio, (r.left + r.width / 2 - mx) / s, (r.top + r.height / 2 - my) / s, c.offsetHeight > 60 ? 30 : 20, c.offsetHeight, st.cur || null); }
+  const r = c.getBoundingClientRect(); if (r.width) drawDoll(ir, c, r.width * devicePixelRatio, r.height * devicePixelRatio, (r.left + r.width / 2 - mx) / s, (r.top + r.height / 2 - my) / s, c.offsetHeight > 60 ? 30 : 20, c.offsetHeight, st.cur || null, pinv.items.slice(36, 40)); }
 addEventListener('pointermove', e => { if (!menu && !cm) return; mx = e.clientX; my = e.clientY; if (!dollT) dollT = requestAnimationFrame(() => { dollT = 0; if (menu) doll(obox, S); else if (croot && cm) doll(croot, cs()); }); }, { capture: true });

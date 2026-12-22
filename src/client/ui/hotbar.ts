@@ -7,12 +7,17 @@ import { LAND, gfx } from '../../render/scene.ts';
 import { setIcon } from '../../render/icons.ts';
 import { lastBuild, setTool, ui } from '../../editor/tools.ts';
 import { own, pinv } from '../inv.ts';
+import { bar, damageOf } from '../../core/player/gear.ts';
+import type { It } from '../../core/player/inventory.ts';
 import { inv, layoutInv } from './inventory.ts';
 
 // ─── ХОТБАР НА ЭКРАНЕ (текстуры игры) ────────────────────────────────────
 // тёмный интерфейс — свой: те же текстуры игры, перекрашенные прямо в браузере (в репозитории чужих картинок нет)
 const GRAY_ONLY = /_progress$/;
-export const DARK = new Set(['recipe_book', ...['tab', 'tab_selected', 'overlay_recipe', 'button'].map(n => 'sprites/recipe_book/' + n), ...['furnace', 'blast_furnace', 'smoker'].flatMap(f => [`sprites/container/${f}/lit_progress`, `sprites/container/${f}/burn_progress`]), 'container/generic_54', 'container/hopper', 'container/dispenser', 'container/shulker_box', 'container/furnace', 'container/blast_furnace', 'container/smoker', 'container/crafter', 'container/brewing_stand', 'container/inventory', 'container/crafting_table', 'container/creative_inventory/tab_inventory', 'sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`)), ...[1,2,3,4,5,6].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_bottom_${k}${i}`))]);
+// книга рецептов: клетки, варианты и кнопки — серое темнеет, цветное (красное «не хватает», значки, сама книжка) остаётся цветным, чтобы различать; [серое, цветное]
+const BOOK = ['slot_craftable', 'slot_uncraftable', 'slot_many_craftable', 'slot_many_uncraftable', ...['crafting_overlay', 'crafting_overlay_disabled', 'filter_disabled', 'filter_enabled'].flatMap(n => [n, n.replace('crafting_', 'furnace_').replace(/^filter/, 'furnace_filter')]), 'button', 'button_highlighted', 'page_forward', 'page_backward'];
+const BOOK_K = (p: string): [number, number] | null => /recipe_book\/(slot_|crafting_overlay|furnace_overlay)/.test(p) ? [.24, .5] : /recipe_book\/(furnace_)?filter/.test(p) ? [.3, .85] : /recipe_book\/(button|page)/.test(p) ? [.52, 1] : null;
+export const DARK = new Set(['recipe_book', ...['tab', 'tab_selected', 'overlay_recipe', ...BOOK].map(n => 'sprites/recipe_book/' + n), ...['furnace', 'blast_furnace', 'smoker'].flatMap(f => [`sprites/container/${f}/lit_progress`, `sprites/container/${f}/burn_progress`]), 'container/generic_54', 'container/hopper', 'container/dispenser', 'container/shulker_box', 'container/furnace', 'container/blast_furnace', 'container/smoker', 'container/crafter', 'container/brewing_stand', 'container/inventory', 'container/crafting_table', 'container/creative_inventory/tab_inventory', 'sprites/hud/hotbar', 'sprites/hud/hotbar_selection', 'container/creative_inventory/tab_items', 'container/creative_inventory/tab_item_search', 'sprites/container/creative_inventory/scroller', 'sprites/container/creative_inventory/scroller_disabled', ...[1,2,3,4,5,7].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_top_${k}${i}`)), ...[1,2,3,4,5,6].flatMap(i => ['selected_', 'unselected_'].map(k => `sprites/container/creative_inventory/tab_bottom_${k}${i}`))]);
 document.documentElement.classList.toggle('light', !st.dark);
 const darkUrl = new Map<string, string>();
 export const darkTone = (v: number, k = .24) => Math.round(22 + v * k); // светло-серое окно игры → тёмно-серое, объём (свет/тень) сохраняется
@@ -20,8 +25,9 @@ export function makeDark() { // один раз при загрузке; не в
   return Promise.all([...DARK].map(async p => {
     const r = await mc.cfetch(mc.texUrl('gui/' + p)); if (!r.ok) return;
     const im = await decodePNG(await r.arrayBuffer()), k = p.endsWith('selection') ? .55 : .24, d = new Uint8ClampedArray(im.data.subarray(0, im.w * im.h * 4));
+    const bk = BOOK_K(p); if (bk) for (let i = 0; i < d.length; i += 4) { const col = Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 14; if (col && bk[1] === 1) continue; for (let c = 0; c < 3; c++) d[i + c] = col ? d[i + c] * bk[1] : d[i + c] < 12 ? d[i + c] : darkTone(d[i + c], bk[0]); }
     const gray = GRAY_ONLY.test(p); // огонёк и стрелка печи: темнеет только серый фон, огонь и белое — как есть
-    for (let i = 0; i < d.length; i += 4) { if (gray && (d[i] !== d[i + 1] || d[i + 1] !== d[i + 2] || d[i] >= 250)) continue; d[i] = darkTone(d[i], k); d[i + 1] = darkTone(d[i + 1], k); d[i + 2] = darkTone(d[i + 2], k); } // рамка выбора — светлее, чтобы читалась
+    if (!bk) for (let i = 0; i < d.length; i += 4) { if (gray && (d[i] !== d[i + 1] || d[i + 1] !== d[i + 2] || d[i] >= 250)) continue; d[i] = darkTone(d[i], k); d[i + 1] = darkTone(d[i + 1], k); d[i + 2] = darkTone(d[i + 2], k); } // рамка выбора — светлее, чтобы читалась
     const c = document.createElement('canvas'); c.width = im.w; c.height = im.h; c.getContext('2d').putImageData(new ImageData(d, im.w, im.h), 0, 0);
     darkUrl.set(p, c.toDataURL());
   }).map(x => x.catch(mc.noteErr)));
@@ -36,6 +42,9 @@ export function countHtml(n: number) {
   const g = (ch: string, x: number, y: number, sh: boolean) => { const c = ch.charCodeAt(0); return `<i class="${sh ? 'sh' : ''}" style="left:${x}px;top:${y}px;background-image:url('${url}');background-position:${-(c % 16) * 8}px ${-(c >> 4) * 8}px"></i>`; };
   return [...s].map((ch, i) => g(ch, x0 + i * 6 + 1, 10, true)).join('') + [...s].map((ch, i) => g(ch, x0 + i * 6, 9, false)).join('');
 }
+/** полоска прочности (GuiGraphics.itemBar): 13×2 снизу, поверх — число */
+export const barHtml = (it: It | null | undefined) => { const b = it && bar(it); return b ? `<u class="dur"><s style="width:${b.w}px;background:hsl(${b.hue} 100% 50%)"></s></u>` : ''; };
+export const decor = (it: It | null | undefined) => it ? barHtml(it) + countHtml(it.count) : '';
 let hudDark: boolean | null = null;
 export function hud() {
   const h = $('hud');
@@ -45,7 +54,7 @@ export function hud() {
       st.hotbar.map((_, i) => `<img class="it" data-i="${i}" style="left:${3 + 20 * i}px" alt="">`).join('') + st.hotbar.map((_, i) => `<b class="cnt" style="left:${3 + 20 * i}px;top:3px"></b>`).join('');
   }
   (h.children[1] as HTMLElement).style.left = 20 * st.slot - 1 + 'px';
-  for (let i = 0; i < 9; i++) { setIcon(h.children[2 + i], st.hotbar[i]); const n = own.survival ? pinv.items[i]?.count ?? 0 : 0, b = h.children[11 + i] as HTMLElement; if (b.dataset.n !== String(n)) { b.dataset.n = String(n); b.innerHTML = countHtml(n); } } // числа — в выживании: там предметы тратятся
+  for (let i = 0; i < 9; i++) { setIcon(h.children[2 + i], st.hotbar[i]); const it = pinv.items[i], n = own.survival ? it?.count ?? 0 : 0, b = h.children[11 + i] as HTMLElement, k = n + '|' + (it ? damageOf(it) + it.id : ''); if (b.dataset.n !== k) { b.dataset.n = k; b.innerHTML = barHtml(it) + countHtml(n); } } // числа — в выживании: там предметы тратятся
 }
 export function sizeHud() {
   // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку

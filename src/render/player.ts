@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { scene, hand } from './scene.ts';
 import { dropObj } from './ents.ts';
+import { wearArmor } from './armor.ts';
+import type { It } from '../core/player/inventory.ts';
 
 export const SKINS = ['steve', 'alex', 'ari', 'efe', 'kai', 'makena', 'noor', 'sunny', 'zuri']; // DefaultPlayerSkin: 9 скинов × широкие/узкие руки
 export type Skin = { name: string, slim: boolean, own?: string, d3?: boolean }; // d3 — объёмный второй слой // own — свой скин (картинка data:)
@@ -124,9 +126,9 @@ function heldItem(name: string | null) {
   if (name) dropObj(name, 'thirdperson_righthand').then(o => { if (n === held3pLoad) held3pObj.add(o); }).catch(() => {});
 }
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
-export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
+export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], bow: boolean, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return;
-  heldItem(p.item);
+  heldItem(p.item); wearArmor(p.armor);
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
   const a = p.a, body = S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
@@ -173,10 +175,10 @@ const dollScene = new THREE.Scene(), dollTilt = new THREE.Group(), dollCam = new
 dollScene.add(new THREE.AmbientLight(0xffffff, .5 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .6 * Math.PI); l.position.set(-.3, .8, 1); dollScene.add(l); }
 /** нарисовать игрока в canvas w × h точек: dx, dy — от курсора до середины окошка (пиксели игры), size — пикселей игры на блок, gh — высота окошка в них.
  *  Рисует отрисовщик иконок (свой WebGL), модель — та же, что в мире: на время кадра переезжает в свою сцену */
-export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, dx: number, dy: number, size: number, gh: number, item: string | null) {
+export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, dx: number, dy: number, size: number, gh: number, item: string | null, armor: (It | null)[]) {
   if (!parts.head) return; w = Math.round(w); h = Math.round(h); const ax = Math.atan(dx / 40) * 20, ay = Math.atan(dy / 40) * 20, keep = { ...S }, vis = root.visible;
   Object.assign(S, { body: ax, bodyO: ax, wSpd: 0, wSpdO: 0, swA: 0, swAO: 0, swim: 0, swimO: 0 });
-  placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, bow: false, inWater: false, swimming: false, passenger: false });
+  placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, armor, bow: false, inWater: false, swimming: false, passenger: false });
   Object.assign(S, keep); dollTilt.add(root); dollTilt.rotation.x = -ay * D; dollScene.updateMatrixWorld(true);
   const H = gh / size / 2, W = H * w / h, cy = .9 + .0625; Object.assign(dollCam, { left: -W, right: W, top: cy + H, bottom: cy - H }); dollCam.updateProjectionMatrix();
   ir.setSize(w, h, false); ir.render(dollScene, dollCam); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const c = cv.getContext('2d')!; c.clearRect(0, 0, w, h); c.drawImage(ir.domElement, 0, 0);

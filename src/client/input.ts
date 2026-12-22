@@ -22,7 +22,7 @@ import { openContainer } from './ui/container.ts';
 import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
-import { give, own, spend } from './inv.ts';
+import { give, own, spend, wear } from './inv.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -112,7 +112,7 @@ export function act(e, tl) {
   if (tl === 'place' && /_(hoe|shovel|axe)$/.test(mc.baseOf(st.cur))) { // мотыга — пашня, лопата — тропинка (и гасит костёр), топор — снять кору, окисление, воск
     const h = cast(e, thruFluid); if (!h?.key) return;
     const p = h.pos, ns = mc.toolUse(mc.baseOf(st.cur), world.get(h.key), world.get(K(p.x, p.y + 1, p.z)), mc.dirOf(h.normal));
-    if (ns) edit([[h.key, ns]]); return;
+    if (ns) { edit([[h.key, ns]]); wear(); } return;
   }
   if (tl === 'break' && !walking()) { aim(e); const c = cartAt(ray.ray, 1e4), hb = cast(e); if (c && (!hb || c.dist <= hb.dist + .02)) { sendCartHit(c.id, 1, true); return; } } // вагонетка ближе блока — убрать (как удар в творческом)
   if (tl === 'place' && /^(flint_and_steel|fire_charge)$/.test(mc.baseOf(st.cur))) { const h = cast(e, thruFluid); if (h?.key) sendIgnite(h.key, h.normal, /^minecraft:tnt\b/.test(world.get(h.key) ?? '')); return; } // огниво, огненный шар — как в «Прогулке»: TNT поджечь, костёр/свечу зажечь, иначе огонь

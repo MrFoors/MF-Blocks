@@ -8,7 +8,7 @@ import { st } from '../state.ts';
 import { $ } from '../text.ts';
 import { setIcon } from '../../render/icons.ts';
 import { gfx } from '../../render/scene.ts';
-import { G, countHtml } from './hotbar.ts';
+import { G, decor } from './hotbar.ts';
 import { bookBack, bookFit, closeBook, openBook, refresh as bookDraw } from './book.ts';
 import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
@@ -224,7 +224,7 @@ function fill() {
   furnaceShow();
   const pg = $('cpage'); if (pg) { const [page, n] = pageOf(); pg.textContent = n ? `${page + 1} / ${n}` : ''; }
   if (open.kind.crafter) { const dis = disabledOf(); for (const el of cbox.querySelectorAll<HTMLElement>('.cdis')) el.hidden = !dis.includes(+el.dataset.d!);
-    const r = craft(Array.from({ length: 9 }, (_, i) => get(i))), res = $('cres'); setIcon(res.firstChild, r ? nameOf(r.result) : ''); (res.lastChild as HTMLElement).innerHTML = r ? countHtml(r.result.count) : ''; }
+    const r = craft(Array.from({ length: 9 }, (_, i) => get(i))), res = $('cres'); setIcon(res.firstChild, r ? nameOf(r.result) : ''); (res.lastChild as HTMLElement).innerHTML = decor(r?.result); }
   drawSlots(cbox, menu, S); if (open.kind.furnace) bookDraw();
 }
 /** кафедра: страница и сколько страниц в книге (LecternBlockEntity: страница не дальше последней) */
