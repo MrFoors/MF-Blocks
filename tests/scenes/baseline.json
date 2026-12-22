@@ -176,5 +176,6 @@
   "player-fishing-catch": 0,
   "player-fishing-cart": 0,
   "player-hit-arrows": 0,
-  "player-hit-blast": 0
+  "player-hit-blast": 0,
+  "xp-follow": 0
 }

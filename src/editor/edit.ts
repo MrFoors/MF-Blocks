@@ -64,7 +64,7 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, stabbed?: () => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -90,6 +90,7 @@ export const sendCartUse = (id: number, item: string, pos: number[]) => send({ t
 export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what });
 /** игрок бросает или стреляет из лука — ядро создаёт снаряд (ноги и всё — в координатах ядра) */
 export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, item?: any }) => send({ t: 'throw', ...a });
+export const sendXp = (pos: number[], n: number) => send({ t: 'xp', pos, n });
 export const sendRod = (a: { pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }) => send({ t: 'rod', ...a });
 export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean }) => send({ t: 'stab', ...a });
 // правила мира — из настроек (вода, огонь, падение); поменялись — ядру
@@ -119,7 +120,7 @@ function onEvent(e: Event) {
     case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
-    case 'took': takeDrop(e.id); break;
+    case 'took': takeDrop(e.id); coreHooks.xp?.(e.xp); break;
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) takeDrop(e.id, !own.survival || !l?.count); toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
     case 'tnts': tnts(e.set, e.gone); coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;

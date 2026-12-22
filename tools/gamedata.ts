@@ -167,7 +167,10 @@ export function renderItems(root: string) {
 // Сколько предметов в стопке (max_stack_size по умолчанию), у кого не 64; всего предметов в игре: ${d.items}
 export const STACK: Record<string, number> = {${keys.map(k => `${k}:${d.stack[k]}`).join(',')}};
 // печи (Э6, шаг 5): рецепт — предмет → [результат, сколько, тиков], топливо — предмет → [тиков горит, ускорение]; у каждой печи свои
-export const COOK: Record<string, Record<string, [string, number, number]>> = ${JSON.stringify(d.cook)};
+export const COOK: Record<string, Record<string, [string, number, number, number?]>> = ${JSON.stringify(d.cook)};
+// еда: [сытость, насыщение, можно ли сытому, тиков, пить ли, что остаётся]; опыт из руды: [от, до] (MF-GameDump, ItemsDump.food). Четвёртое у рецептов печи — опыт
+export const FOOD: Record<string, [number, number, number, number, number, string?]> = ${JSON.stringify((d as any).food ?? {})};
+export const ORE_XP: Record<string, [number, number]> = ${JSON.stringify((d as any).oreXp ?? {})};
 export const FUEL: Record<string, Record<string, [number, number]>> = ${JSON.stringify(d.fuel)};
 // рецепты печей для книги: [предметы, результат, вкладка, группа] по порядку игры
 export const COOK_BOOK: Record<string, [string[], string, string, string][]> = ${JSON.stringify(d.cookBook ?? {})};

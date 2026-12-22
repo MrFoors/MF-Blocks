@@ -148,6 +148,15 @@ async function crumb(state: string, x: number, y: number, z: number, xa: number,
   add({ k: 'terrain', tex: null, c: [], frames: null, x, y, z, xd, yd, zd, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5) * 2 / 2 * scale, grav: 1, fric: .98, phys: true, speedUp: false },
     new THREE.SpriteMaterial({ map: tx, color: new THREE.Color(t.ptint ?? 0xffffff).multiplyScalar(.6), alphaTest: .1 }));
 }
+/** ест (LivingEntity.spawnItemParticles): n крошек предмета у рта; x, y, z — глаза (координаты игры), поворот в градусах */
+export async function eatParticles(item: string, x: number, y: number, z: number, yaw: number, pitch: number, n: number) {
+  const base = await tex('item/' + item).catch(() => null); if (!base) return; const P = -pitch * Math.PI / 180, Y = -yaw * Math.PI / 180;
+  const turn = (v: number[]) => { const c = Math.cos(P), s = Math.sin(P), a = [v[0], v[1] * c + v[2] * s, v[2] * c - v[1] * s], c2 = Math.cos(Y), s2 = Math.sin(Y); return [a[0] * c2 + a[2] * s2, a[1], a[2] * c2 - a[0] * s2]; };
+  for (let i = 0; i < n && list.length < MAX; i++) {
+    const d = turn([(r() - .5) * .1, r() * .1 + .1, 0]), p = turn([(r() - .5) * .3, -r() * .6 - .3, .6]), b = baseVel(0, 0, 0), tx = base.clone(); tx.repeat.set(.25, .25); tx.offset.set(r() * 3 / 4, r() * 3 / 4); tx.needsUpdate = true;
+    add({ k: 'terrain', tex: null, c: [], frames: null, x: x + p[0], y: y + p[1], z: z + p[2], xd: b[0] * .1 + d[0], yd: b[1] * .1 + d[1] + .05, zd: b[2] * .1 + d[2], life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5), grav: 1, fric: .98, phys: true, speedUp: false }, new THREE.SpriteMaterial({ map: tx, alphaTest: .1 })); // BreakingItemParticle
+  }
+}
 const shapeOf = (state: string) => info(state)?.outline?.length ? info(state)!.outline : [[-.5, -.5, -.5, .5, .5, .5]];
 /** блок сломан: x, y, z — клетка (координаты редактора) */
 export function breakParticles(state: string, x: number, y: number, z: number) {

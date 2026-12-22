@@ -96,6 +96,13 @@ async function arrowObj() {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); g.scale(.9 / 16, .9 / 16, .9 / 16);
   const m = new THREE.Group(); m.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); return m;
 }
+/** шар опыта (ExperienceOrbRenderer): картинка по числу очков (клетка 16×16 из 64×64), 0.3 блока, переливается зелёным и жёлтым */
+const ORB = [3, 7, 17, 37, 73, 149, 307, 617, 1237, 2477];
+async function orbObj(value: number) {
+  const i = ORB.filter(v => value >= v).length, g = new THREE.PlaneGeometry(.3, .3), u = g.attributes.uv; for (let k = 0; k < 4; k++) u.setXY(k, (i % 4 + u.getX(k)) / 4, 1 - ((i >> 2) + 1 - u.getY(k)) / 4);
+  g.translate(0, .175, 0); const m = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ map: await mc.texture('entity/experience/experience_orb'), transparent: true, alphaTest: .1, depthWrite: false }), o = new THREE.Mesh(g, mat);
+  o.onBeforeRender = () => { const a = performance.now() / 100; mat.color.setRGB((Math.sin(a) + 1) * .5, 1, (Math.sin(a + Math.PI * 4 / 3) + 1) * .1, THREE.SRGBColorSpace); }; m.add(o); return m;
+}
 /** поплавок (FishingHookRenderer): картинка 0.5 блока, всегда к камере */
 async function bobberObj() { const m = new THREE.Group(), o = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshLambertMaterial({ map: await mc.texture('entity/fishing/fishing_hook'), alphaTest: .1 })); m.add(o); return m; }
 const LINE = 16, line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array((LINE + 1) * 3), 3)), new THREE.LineBasicMaterial({ color: 0 })); line.frustumCulled = false; line.visible = false; scene.add(line);
@@ -142,12 +149,12 @@ export async function dropObj(name: string, ctx: mc.ItemCtx = 'ground', now?: st
 /** ядро: предметы появились или сдвинулись (координаты игры: центр x, z; низ y) и пропали */
 export function setDrops(set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, item, , dir] of set) {
+  for (const [id, x, y, z, item, n, dir] of set) {
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let d = drops.get(id);
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
     d.dir = dir;
-    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:fishing_bobber' ? bobberObj() : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
+    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }

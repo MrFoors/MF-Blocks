@@ -31,8 +31,8 @@ export type Rules = {
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { BiomeInfo } from '../core/world/biomes.ts';
 import type { Stack } from '../core/world/containers.ts';
-/** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз */
-export type Guard = { inv: boolean, hot?: number, shield?: number, eye: number };
+/** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
+export type Guard = { inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
@@ -55,6 +55,8 @@ export type Action =
   | { t: 'ride', id: number, yaw: number }
   | { t: 'rideInput', fwd: number, side: number, yaw: number }
   | { t: 'dismount' }
+  /** опыт рассыпался (игрок умер): место и сколько */
+  | { t: 'xp', pos: number[], n: number }
   /** игрок поставил вагонетку на рельс (MinecartItem.useOn): клетка рельса и вид вагонетки */
   | { t: 'cart', k: string, what: string }
   /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */
@@ -113,7 +115,7 @@ export type Event =
   /** события, которые видны частицами (координаты игры): взрыв (центр, сила, сколько клеток задето), лава зашипела, факел перегорел, раздатчик выстрелил (куда) */
   | { t: 'fx', list: Fx[] }
   /** игрок коснулся предмета на земле: влезет ли — решает его инвентарь, ответ — «taken» */
-  | { /** игрок подобрал шар опыта — показать, как подлетает */ t: 'took', id: number }
+  | { /** игрок подобрал шар опыта — показать, как подлетает */ t: 'took', id: number, /** очков */ xp: number }
   | { t: 'pick', id: number, item: { id: string, count: number, components?: unknown } }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }

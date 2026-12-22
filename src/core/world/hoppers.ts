@@ -36,7 +36,7 @@ type Cont = { parts: Part[], size: number, shulker: boolean, furnace: boolean, u
 /** шанс слоя по правилу игры (ContextIntProviders.compostable: 30, 50, 65, 85, 100 %) */
 const CHANCE: Record<string, number> = { 'compostable/low': 30, 'compostable/low_medium': 50, 'compostable/medium': 65, 'compostable/medium_high': 85, 'compostable/always_add_one': 100 };
 type Item = { id: string, count: number, components?: unknown };
-type Furnace = { lit: number, litTotal: number, cook: number, cookTotal: number, speed: number };
+type Furnace = { /** сколько раз что приготовлено, пока результат не забрали (recipesUsed) — за это опыт. ponytail: после перезагрузки сайта забывается */ used?: Map<string, number>, lit: number, litTotal: number, cook: number, cookTotal: number, speed: number };
 type Brew = { fuel: number, totalFuel: number, speed: number, time: number, total: number, ing: string | null, last: string | null };
 /** j — проигрыватель: тиков с начала песни (null — не играет) */
 type Entry = { cool: number, ticked: number, f?: Furnace, craft?: number, b?: Brew, j?: number | null };
@@ -235,9 +235,11 @@ export class Hoppers {
 
   // ─── печь (AbstractFurnaceBlockEntity.serverTick) ─────────────────────
   private recipe(block: string, id: string) { return COOK[block]?.[base(id)]; }
+  /** опыт за приготовленное в печи k (getRecipesToAwardAndPopExperience): по рецептам, дробь — шансом; список сумм, счёт обнуляется */
+  furnaceXp(k: string, block: string, rnd: () => number) { const f = this.list.get(k)?.f, out: number[] = []; for (const [id, n] of f?.used ?? []) { const v = Math.fround(n * Math.fround(COOK[block]?.[id]?.[3] ?? 0)), w = Math.floor(v); out.push(w + (v > w && rnd() < v - w ? 1 : 0)); } if (f) f.used = undefined; return out; }
   /** печь в клетке: [осталось гореть, всего гореть, готовится, всего готовить] (окно печи — огонёк и стрелка) */
   furnaceState(k: string) { const f = this.list.get(k)?.f; return f ? [f.lit, f.litTotal, f.cook, f.cookTotal] : null; }
-  private totalTime(f: Furnace, r: [string, number, number]) { return f.speed > 0 ? Math.ceil(Math.fround(r[2] / Math.fround(f.speed))) : r[2]; }
+  private totalTime(f: Furnace, r: [string, number, number, number?]) { return f.speed > 0 ? Math.ceil(Math.fround(r[2] / Math.fround(f.speed))) : r[2]; }
   private furnaceTick(x: number, y: number, z: number, k: string, s: string, f: Furnace) {
     const q = parse(s), block = base(q.name), c: Cont = { parts: [{ x, y, z, k, size: 3, kind: 'furnace', block }], size: 3, shulker: false, furnace: true }, me = c.parts[0];
     let changed = false, wasLit = false, isLit = false;
@@ -264,6 +266,7 @@ export class Hoppers {
               f.cook++;
               if (f.cook >= f.cookTotal) { // burn: результат в слот 2, мокрая губка с ведром в топливе — ведро воды, сырьё − 1
                 f.cook = 0; f.cookTotal = this.totalTime(f, r);
+                (f.used ??= new Map()).set(base(ing.id), (f.used.get(base(ing.id)) ?? 0) + 1);
                 this.write(me, 2, out ? { ...out, count: out.count + res.count } : res);
                 const fu = this.item(c, 1); if (base(ing.id) === 'wet_sponge' && fu && base(fu.id) === 'bucket') this.write(me, 1, { id: 'minecraft:water_bucket', count: 1 });
                 this.write(me, 0, { ...ing, count: ing.count - 1 });
