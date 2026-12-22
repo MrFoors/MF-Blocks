@@ -8,7 +8,7 @@ import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Difficulty, type Src } from '../core/player/life.ts';
 import { give, nameOf, own, pinv, spend, toBar, wear } from './inv.ts';
-import { swapOff } from './ui/hotbar.ts';
+import { G, swapOff } from './ui/hotbar.ts';
 import { attackDamage, attackDelay, attackScale, SHIELD_DELAY, shieldWear, SPEARS } from '../core/player/weapons.ts';
 import { armorOf, damageOf, guard, maxDamage, mineWear } from '../core/player/gear.ts';
 import { OFFHAND, equipSlot } from '../core/player/inventory.ts';
@@ -214,12 +214,25 @@ function gmKey() {
 }
 function gmClose(apply: boolean) { const m = gmSel; gmSel = null; gmEl.hidden = true; if (apply && m && walker) setMode(m); }
 function gmDraw() {
-  const S = parseFloat(/scale\(([\d.]+)\)/.exec($('hud').style.transform)?.[1] ?? '2') || 2, W = GM.length * 31 - 5, name = GM.find(g => g[0] === gmSel)!;
-  gmEl.hidden = false; gmEl.style.setProperty('--s', String(S));
-  gmEl.innerHTML = `<div class="gm"><img class="px bg" src="${mc.texUrl('gui/container/gamemode_switcher')}" alt=""><b>${N(name[1], name[0])}</b>` +
-    GM.map(([m], i) => `<i style="left:${62 - W / 2 + i * 31}px"><img class="px" src="${mc.texUrl('gui/sprites/gamemode_switcher/slot')}" alt="">${m === gmSel ? `<img class="px" src="${mc.texUrl('gui/sprites/gamemode_switcher/selection')}" alt="">` : ''}<img class="it" data-m="${m}" alt=""></i>`).join('') + '</div>'; // без подсказки «[ F4 ] — дальше»
-  GM.forEach(([m, , it]) => icon(it).then((u: string) => { const im = gmEl.querySelector<HTMLImageElement>(`[data-m="${m}"]`); if (im) im.src = u; }));
+  const name = GM.find(g => g[0] === gmSel)!;
+  if (gmEl.hidden) { // открылось — собрать один раз, дальше меняются только имя и рамка
+    const S = guiS(), W = GM.length * 31 - 5; gmEl.hidden = false; gmEl.style.setProperty('--s', String(S)); gmX = innerWidth / 2; gmY = innerHeight / 2;
+    gmEl.innerHTML = `<div class="gm"><img class="px bg" src="${G('container/gamemode_switcher')}" alt=""><b></b>` +
+      GM.map(([m], i) => `<i data-gm="${m}" style="left:${62 - W / 2 + i * 31}px"><img class="px" src="${G('sprites/gamemode_switcher/slot')}" alt=""><img class="px sel" src="${G('sprites/gamemode_switcher/selection')}" alt=""><img class="it" data-m="${m}" alt=""></i>`).join('') + '</div><svg id="gmCur" viewBox="0 0 12 19" hidden><path d="M.5.5v15l3.6-3.4 2.4 5.9 2.6-1.1-2.4-5.7h4.8z" fill="#fff" stroke="#000"/></svg>'; // без подсказки «[ F4 ] — дальше»
+    GM.forEach(([m, , it]) => icon(it).then((u: string) => { const im = gmEl.querySelector<HTMLImageElement>(`[data-m="${m}"]`); if (im) im.src = u; }));
+  }
+  gmEl.querySelector('b')!.textContent = N(name[1], name[0]); gmEl.querySelectorAll<HTMLElement>('i').forEach(e => e.classList.toggle('on', e.dataset.gm === gmSel));
 }
+/** мышь над окном выбора: навёл на режим — выбран (отпустишь F3 — сменится). Мышь захвачена прогулкой, поэтому стрелку рисуем сами */
+let gmX = 0, gmY = 0;
+function gmMouse(e: MouseEvent) {
+  const lock = !!document.pointerLockElement, cur = gmEl.querySelector<SVGElement>('#gmCur')!;
+  if (lock) { gmX = Math.max(0, Math.min(innerWidth, gmX + e.movementX)); gmY = Math.max(0, Math.min(innerHeight, gmY + e.movementY)); } else { gmX = e.clientX; gmY = e.clientY; }
+  cur.toggleAttribute('hidden', !lock); cur.style.transform = `translate(${gmX}px,${gmY}px)`;
+  for (const el of gmEl.querySelectorAll<HTMLElement>('i')) { const r = el.getBoundingClientRect(); if (gmX >= r.left && gmX < r.right && gmY >= r.top && gmY < r.bottom && el.dataset.gm !== gmSel) { gmSel = el.dataset.gm as Mode; gmDraw(); } }
+}
+/** масштаб интерфейса — как у хотбара */
+const guiS = () => parseFloat(/scale\(([\d.]+)\)/.exec($('hud').style.transform)?.[1] ?? '2') || 2;
 // экран смерти (DeathScreen): красный фон, «Вы умерли!», причина (строки игры), «Возродиться» — через секунду
 const deathEl = document.createElement('div'); deathEl.id = 'deathOv'; deathEl.hidden = true; $('walkUI').append(deathEl);
 const MSG: Record<Src, string> = { fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', stalagmite: 'death.attack.stalagmite', arrow: 'death.attack.arrow', trident: 'death.attack.trident', explosion: 'death.attack.explosion', starve: 'death.attack.starve' };
@@ -231,7 +244,10 @@ function showDeath(src: Src | null) {
   { const w = walker!, L = w.life!, n = Math.min(L.lvl * 7, 100); if (n) sendXp([w.x + .5, w.y + .5, w.z + .5], n); L.lvl = 0; L.xp = 0; } // getBaseExperienceReward: уровень × 7, не больше 100; остальное пропало
   if (document.pointerLockElement) document.exitPointerLock();
   const why = src ? N(MSG[src], '').replace(/%2\$s/, N(KILLER[src] ?? '', '')).replace(/%(1\$)?s/, t('pName')) : '';
-  deathEl.innerHTML = `<h1>${N('deathScreen.title', 'You Died!')}</h1><p>${why}</p><button id="respawnB" disabled>${N('deathScreen.respawn', 'Respawn')}</button><button id="deathX" disabled>${t('deathExit')}</button>`;
+  // места — как в игре, в точках интерфейса: заголовок ×2 на 60, причина 85, счёт 100, кнопки 200×20 на высота/4 + 72 и + 96; экран ниже — всё выше, но не налезая
+  const S = Math.min(guiS(), innerHeight / 170, innerWidth / 210), H = innerHeight / S, up = Math.max(0, 60 - H / 4), btn = (id: string, y: number, s: string) => `<button id="${id}" style="top:${y}px" disabled>${s}</button>`, top = Math.min(H / 4 + 72, H - 48);
+  deathEl.style.setProperty('--s', String(S)); for (const n of ['', '_highlighted', '_disabled']) deathEl.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);
+  deathEl.innerHTML = `<div class="ds"><h1 style="top:${60 - up}px">${N('deathScreen.title', 'You Died!')}</h1><p style="top:${85 - up}px">${why}</p><p style="top:${100 - up}px">${N('deathScreen.score.value', 'Score: %s').replace(/%(1\$)?s/, `<em>${walker!.life!.score}</em>`)}</p>${btn('respawnB', top, N('deathScreen.respawn', 'Respawn'))}${btn('deathX', top + 24, t('deathExit'))}</div>`;
   deathEl.hidden = false;
   setTimeout(() => deathEl.querySelectorAll('button').forEach(b => b.disabled = false), 1000); // как в игре: кнопки — через 20 тиков
   ($('respawnB') as HTMLButtonElement).onclick = respawn; ($('deathX') as HTMLButtonElement).onclick = exitWalk;
@@ -525,7 +541,7 @@ document.addEventListener('pointerlockchange', () => { // Esc снял захв�
   if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
 { const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
-document.addEventListener('mousemove', e => { if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
+document.addEventListener('mousemove', e => { if (walker && gmSel) return gmMouse(e); if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
 // бег с джойстика — как двойное W (и как в Minecraft на телефоне): толкнул вперёд — идёшь (хоть до края);
 // отпустил (или вернул к центру) и быстро толкнул вперёд снова — бежишь, пока ведёшь вперёд
 const RUN_GAP = 350; // мс от «отпустил» до второго толчка
@@ -538,8 +554,8 @@ function stickFwd() {
 }
 export const wui = $('walkUI'), taps = new Map<number, any>();
 wui.addEventListener('contextmenu', e => e.preventDefault());
-wui.addEventListener('wheel', e => { if (walker) slot(st.slot + Math.sign(e.deltaY)); }, { passive: true });
-wui.addEventListener('pointerdown', e => {
+wui.addEventListener('wheel', e => { if (walker && !gmSel) slot(st.slot + Math.sign(e.deltaY)); }, { passive: true });
+wui.addEventListener('pointerdown', e => { if (gmSel) return;
   const tg = e.target as HTMLElement;
   if (tg.closest('#walkX') || tg.closest('#viewB') || tg.closest('#deathOv')) return; // кнопки выхода и вида — не тап по миру
   e.preventDefault();

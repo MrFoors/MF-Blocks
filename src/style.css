@@ -379,12 +379,18 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 #life .xpL { position: absolute; left: 0; width: 182px; top: -13px; text-align: center; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #80ff20; text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000; }
 #life img { position: absolute; width: 9px; height: 9px; image-rendering: pixelated; }
 /* экран смерти — как в игре: красная заливка сверху вниз */
-#deathOv { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  background: linear-gradient(#50000060, #803030a0); color: #fff; text-align: center; padding: 20px; }
-#deathOv h1 { margin: 0 0 4px; font-size: clamp(28px, 7vw, 48px); text-shadow: 3px 3px 0 #3f3f3f; font-weight: 600; }
-#deathOv p { margin: 0 0 18px; font-size: 16px; text-shadow: 2px 2px 0 #3f3f3f; }
-#deathOv button { min-width: 240px; padding: 12px 18px; font-size: 16px; border-radius: 10px; background: #23262dee; color: #e8eaee; border: 2px solid #ffffff30; }
-#deathOv button:disabled { opacity: .45; }
+#deathOv { position: absolute; inset: 0; z-index: 30; background: linear-gradient(#50000060, #803030a0); color: #fff; overflow: hidden; }
+#deathOv .ds { position: absolute; left: 50%; top: 0; width: 200px; margin-left: -100px; transform: scale(var(--s)); transform-origin: 50% 0; font-size: 8px; line-height: 9px; text-align: center; white-space: nowrap; }
+#deathOv .ds > * { position: absolute; left: 50%; margin: 0; text-shadow: 1px 1px 0 #3f3f3f; transform: translateX(-50%); }
+#deathOv h1 { font-size: 16px; line-height: 18px; font-weight: 400; text-shadow: 2px 2px 0 #3f3f3f; }
+#deathOv em { font-style: normal; color: #ff5; text-shadow: 1px 1px 0 #3f3f15; }
+/* умер — под экраном смерти не видно ни хотбара, ни кнопок, ни перекрестия: на телефоне лёжа они налезали бы на кнопки */
+body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidden])) > :not(#deathOv) { visibility: hidden; }
+/* кнопка игры (AbstractButton): 200×20, картинки обычная / под курсором / выключена */
+#deathOv button { display: block; min-width: 0; min-height: 0; width: 200px; height: 20px; padding: 0; border: 0; border-radius: 0; background: var(--b) 0 0 / 200px 20px no-repeat; image-rendering: pixelated; color: #fff; font-size: 8px; line-height: 20px; }
+#deathOv button:active:enabled, #deathOv button:focus-visible { background-image: var(--b_highlighted); }
+@media (hover: hover) { #deathOv button:hover:enabled { background-image: var(--b_highlighted); } }
+#deathOv button:disabled { background-image: var(--b_disabled); color: #a0a0a0; text-shadow: 1px 1px 0 #282828; }
 /* выбор режима F3+F4 — как GameModeSwitcherScreen: фон 125×75, ячейки 26 через 31, в масштабе интерфейса */
 #gmSw, #deathOv, #deathOv button { font-family: 'MF Minecraft', 'Pixelify Sans', monospace; }
 #gmSw { position: absolute; inset: 0; z-index: 25; pointer-events: none; display: grid; place-items: center; }
@@ -393,5 +399,9 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 #gmSw b { position: absolute; left: -60px; right: -60px; top: 7px; text-align: center; font-weight: 400; }
 #gmSw i { position: absolute; top: 27px; width: 26px; height: 26px; }
 #gmSw i img { position: absolute; left: 0; top: 0; width: 26px; height: 26px; }
+#gmSw i img.sel { visibility: hidden; }
+#gmSw i.on img.sel { visibility: visible; }
+#gmCur { position: absolute; left: 0; top: 0; width: 12px; height: 19px; }
+#gmCur[hidden] { display: none; }
 #gmSw i img.it { left: 5px; top: 5px; width: 16px; height: 16px; }
 #bench{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#0b0c0fee;color:#fff;padding:14px 16px;border-radius:14px;white-space:pre-line;font-size:14px;line-height:1.5;max-width:calc(100% - 32px);box-shadow:0 8px 24px #000a}
