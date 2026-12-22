@@ -71,7 +71,7 @@ public final class ItemsDump {
 			cook.add(name, c); fuel.add(name, f);
 		}
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
-		root.add("craft", craft(server));
+		root.add("craft", craft(server)); root.add("cookBook", cookBook(server));
 		root.add("brew", brew(server, level, pos));
 		JsonArray shelf = new JsonArray(); for (Item item : BuiltInRegistries.ITEM) if (new ItemStack(item).is(ItemTags.BOOKSHELF_BOOKS)) shelf.add(BuiltInRegistries.ITEM.getKey(item).getPath());
 		root.add("bookshelfBooks", shelf);
@@ -143,7 +143,7 @@ public final class ItemsDump {
 	// ing — списки предметов (ингредиент = любой из списка), list — [«shaped», ш, в, [ингредиент|-1…], результат, число, компоненты?]
 	// или [«shapeless», [ингредиент…], результат, число, компоненты?]; особые (фейерверки, покраска, копия книги…) — [«special», id]
 	static JsonObject craft(MinecraftServer server) throws Exception {
-		JsonObject out = new JsonObject(); JsonArray ings = new JsonArray(), list = new JsonArray();
+		JsonObject out = new JsonObject(); JsonArray ings = new JsonArray(), list = new JsonArray(), book = new JsonArray();
 		Map<String, Integer> seen = new HashMap<>();
 		java.util.function.Function<Ingredient, Integer> ing = in -> { List<String> ids = new ArrayList<>();
 			in.items().forEach(h -> ids.add(BuiltInRegistries.ITEM.getKey(h.value()).getPath())); ids.sort(null);
@@ -151,7 +151,7 @@ public final class ItemsDump {
 		var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 		java.lang.reflect.Field shapeless = ShapelessRecipe.class.getDeclaredField("ingredients"); shapeless.setAccessible(true);
 		for (RecipeHolder<?> h : server.getRecipeManager().getRecipes()) {
-			if (!(h.value() instanceof CraftingRecipe r)) continue;
+			if (!(h.value() instanceof CraftingRecipe r)) continue; book.add(bookOf(r));
 			JsonArray e = new JsonArray(); List<ItemStack> grid = new ArrayList<>(); int w, hgt;
 			if (r instanceof ShapedRecipe sr) {
 				e.add("shaped"); w = sr.getWidth(); hgt = sr.getHeight(); e.add(w); e.add(hgt); JsonArray cells = new JsonArray();
@@ -168,7 +168,23 @@ public final class ItemsDump {
 			DataComponentPatch p = res.getComponentsPatch(); if (!p.isEmpty()) e.add(DataComponentPatch.CODEC.encodeStart(ops, p).getOrThrow());
 			list.add(e);
 		}
-		out.add("ing", ings); out.add("list", list); return out;
+		out.add("ing", ings); out.add("list", list); out.add("book", book); return out;
+	}
+	// книга рецептов: вкладка и группа («» — без группы); craft.book — рядом с craft.list
+	static JsonArray bookOf(Recipe<?> r) { JsonArray a = new JsonArray(); a.add(BuiltInRegistries.RECIPE_BOOK_CATEGORY.getKey(r.recipeBookCategory()).getPath()); a.add(r.group()); return a; }
+	// рецепты печей по одному в порядке игры: печь → [[[предметы…], результат, вкладка, группа]…]
+	static JsonObject cookBook(MinecraftServer server) {
+		JsonObject out = new JsonObject(); Object[][] kinds = { { "furnace", RecipeType.SMELTING }, { "blast_furnace", RecipeType.BLASTING }, { "smoker", RecipeType.SMOKING } };
+		for (Object[] k : kinds) { JsonArray list = new JsonArray();
+			for (RecipeHolder<?> h : server.getRecipeManager().getRecipes()) {
+				if (!(h.value() instanceof AbstractCookingRecipe r) || r.getType() != k[1]) continue;
+				List<String> ids = new ArrayList<>(); r.placementInfo().ingredients().get(0).items().forEach(i -> ids.add(BuiltInRegistries.ITEM.getKey(i.value()).getPath())); ids.sort(null);
+				JsonArray e = new JsonArray(), in = new JsonArray(); ids.forEach(in::add); e.add(in);
+				e.add(BuiltInRegistries.ITEM.getKey(r.assemble(new SingleRecipeInput(new ItemStack(r.placementInfo().ingredients().get(0).items().findFirst().get()))).getItem()).getPath());
+				e.addAll(bookOf(r)); list.add(e);
+			}
+			out.add((String) k[0], list); }
+		return out;
 	}
 
 	// варочная стойка: что кладётся вниз (зелья, бутылки), что сверху (ингредиенты), топливо (варок, ускорение) и рецепты:
