@@ -66,14 +66,14 @@ public final class ItemsDump {
 				SingleRecipeInput in = new SingleRecipeInput(st);
 				Optional<RecipeHolder<AbstractCookingRecipe>> rec = server.getRecipeManager().getRecipeFor(type, in, level, (ResourceKey<Recipe<?>>) null);
 				if (rec.isPresent()) { ItemStack res = rec.get().value().assemble(in); JsonArray a = new JsonArray();
-					a.add(BuiltInRegistries.ITEM.getKey(res.getItem()).getPath()); a.add(res.getCount()); a.add(rec.get().value().cookingTime()); c.add(id, a); }
+					a.add(BuiltInRegistries.ITEM.getKey(res.getItem()).getPath()); a.add(res.getCount()); a.add(rec.get().value().cookingTime()); a.add(rec.get().value().experience()); c.add(id, a); }
 				if (st.has(DataComponents.COOKING_FUEL)) { JsonArray a = new JsonArray(); a.add(be.mfBurn(level, st)); a.add(be.mfSpeed(level, st)); f.add(id, a); }
 			}
 			cook.add(name, c); fuel.add(name, f);
 		}
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
 		root.add("craft", craft(server)); root.add("cookBook", cookBook(server));
-		gear(server, level, root); special(server, level, root);
+		food(server, level, root); gear(server, level, root); special(server, level, root);
 		root.add("brew", brew(server, level, pos));
 		JsonArray shelf = new JsonArray(); for (Item item : BuiltInRegistries.ITEM) if (new ItemStack(item).is(ItemTags.BOOKSHELF_BOOKS)) shelf.add(BuiltInRegistries.ITEM.getKey(item).getPath());
 		root.add("bookshelfBooks", shelf);
@@ -241,6 +241,29 @@ public final class ItemsDump {
 	// ar, to — броня и твёрдость, h — изнашивается от ударов, w — надевается из руки, f — урон огнём не портит,
 	// dm, sp — прибавка к урону и скорости удара, wt — износ за удар, nc — в творческом не ломает блоки }
 	// damageTags: урон мимо брони и огненный; armorCheck: [урон, броня, твёрдость, сколько пройдёт]; repairCheck: [предмет, износ 1, износ 2, износ починенного]
+	// еда и опыт (5г). food: предмет → [сытость, насыщение, можно ли сытому, тиков, пить ли, что остаётся]; oreXp: блок → [от, до];
+	// foodCheck: [сытость, насыщение, истощение, прибавка за тик, сложность] → каждые 20 тиков [сытость, насыщение, истощение] (FoodData.tick, 600 тиков); xpCheck: [сколько дали, уровень, доля] подряд
+	static void food(MinecraftServer server, ServerLevel level, JsonObject root) {
+		JsonObject food = new JsonObject();
+		for (Item item : BuiltInRegistries.ITEM) { ItemStack st = new ItemStack(item); var f = st.get(DataComponents.FOOD); var c = st.get(DataComponents.CONSUMABLE); if (f == null || c == null) continue;
+			JsonArray a = new JsonArray(); a.add(f.nutrition()); a.add(f.saturation()); a.add(f.canAlwaysEat() ? 1 : 0); a.add(c.consumeTicks()); a.add(c.animation() == net.minecraft.world.item.ItemUseAnimation.DRINK ? 1 : 0);
+			var r = st.get(DataComponents.USE_REMAINDER); if (r != null) a.add(BuiltInRegistries.ITEM.getKey(r.convertInto().create().getItem()).getPath()); food.add(BuiltInRegistries.ITEM.getKey(item).getPath(), a); }
+		root.add("food", food);
+		JsonObject ore = new JsonObject();
+		for (Block b : BuiltInRegistries.BLOCK) if (b instanceof net.minecraft.world.level.block.DropExperienceBlock) { var x = (net.minecraft.util.valueproviders.IntProvider) ScenesDump.field(net.minecraft.world.level.block.DropExperienceBlock.class, "xpRange", b);
+			var rnd = net.minecraft.util.RandomSource.create(1); int lo = Integer.MAX_VALUE, hi = 0; for (int i = 0; i < 2000; i++) { int v = x.sample(rnd); lo = Math.min(lo, v); hi = Math.max(hi, v); } if (hi > 0) { JsonArray a = new JsonArray(); a.add(lo); a.add(hi); ore.add(BuiltInRegistries.BLOCK.getKey(b).getPath(), a); } }
+		root.add("oreXp", ore);
+		var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); JsonArray fc = new JsonArray(); var was = level.getDifficulty();
+		for (var diff : new net.minecraft.world.Difficulty[] { net.minecraft.world.Difficulty.PEACEFUL, net.minecraft.world.Difficulty.NORMAL }) { server.setDifficulty(diff, true);
+			for (float[] s : new float[][] { { 20, 5, 0, .1F }, { 20, 20, 0, 0 }, { 19, 2, 3.9F, .05F }, { 18, 0, 0, .2F }, { 7, 1, 0, .3F }, { 1, 0, 3.5F, .1F } }) {
+				var f = new net.minecraft.world.food.FoodData(); f.setFoodLevel((int) s[0]); f.setSaturation(s[1]); f.addExhaustion(s[2]); JsonArray run = new JsonArray(), head = new JsonArray(); for (float v : s) head.add(v); head.add(diff == net.minecraft.world.Difficulty.PEACEFUL ? 0 : 2); run.add(head);
+				for (int t = 1; t <= 600; t++) { pl.setHealth(10); f.addExhaustion(s[3]); f.tick(pl); if (t % 20 == 0) { JsonArray a = new JsonArray(); a.add(f.getFoodLevel()); a.add(f.getSaturationLevel()); a.add((Float) ScenesDump.field(net.minecraft.world.food.FoodData.class, "exhaustionLevel", f)); a.add(pl.getHealth()); run.add(a); } }
+				fc.add(run); } }
+		pl.setHealth(20); server.setDifficulty(was, true); root.add("foodCheck", fc);
+		JsonArray xc = new JsonArray(); pl.experienceLevel = 0; pl.experienceProgress = 0; pl.totalExperience = 0;
+		for (int n : new int[] { 1, 3, 3, 7, 17, 37, 73, 149, 307, 5, 617, 1237, 2477, 11 }) { pl.giveExperiencePoints(n); JsonArray a = new JsonArray(); a.add(n); a.add(pl.experienceLevel); a.add(pl.experienceProgress); xc.add(a); }
+		pl.experienceLevel = 0; pl.experienceProgress = 0; root.add("xpCheck", xc);
+	}
 	static void gear(MinecraftServer server, ServerLevel level, JsonObject root) {
 		JsonObject gear = new JsonObject();
 		for (Item item : BuiltInRegistries.ITEM) {

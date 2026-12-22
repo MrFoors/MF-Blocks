@@ -35,7 +35,7 @@ export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number 
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
 type Spawn = [number, string, number, number, number, number, number, number, string?];
 export type XpEnv = { /** снаряд попал в блок: клетка, грань, точка — onProjectileHit */ hit?: (x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) => void,
-  /** игрок «Прогулки» как сущность */ player?: () => Ent | null,
+  /** игрок «Прогулки» как сущность, высота его глаз; ignored — умер: шарики к нему не летят */ player?: () => Ent | null, eye?: () => number, ignored?: () => boolean,
   /** сущности, в которые может попасть снаряд (canBeHitByProjectile: вагонетки, зажжённый TNT, падающие блоки), в порядке игры */
   pickable?: (b: number[], /** и предметы — для поплавка */ items?: boolean) => Ent[],
   /** снаряд попал в сущность с уроном (hurtOrSimulate): удалось ли ранить (вагонетка — да, TNT и падающий блок — нет) */
@@ -216,7 +216,7 @@ export class XpEntities {
       this.env.fish?.(e.x, e.y, e.z, this.caught?.shift() ?? fishLoot(e.open, R), [d[0] * .1, d[1] * .1 + Math.sqrt(Math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)) * .08, d[2] * .1]);
       const o = this.orbs?.find(t => t.length)?.shift(); // шарик опыта у игрока
       if (o) { const [value, count] = (o[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(o[0], o[2], o[3], o[4], [o[5], o[6], o[7]]), kind: 'xp', value, count, age: 0 }); }
-      else this.add<Orb>({ ...this.base(0, x, y + .5, z + .5, [(R() * .2 - .1) * 2, R() * .2 * 2, (R() * .2 - .1) * 2]), kind: 'xp', value: 1 + Math.floor(R() * 6), count: 1, age: 0 }); }
+      else this.award(x, y + .5, z + .5, 1 + Math.floor(R() * 6)); }
     if (e.onGround) dmg = 2; this.remove(e); return dmg;
   }
 
@@ -341,10 +341,14 @@ export class XpEntities {
       return;
     }
     const R = this.env.random, n = [0, 0, 0]; if (Array.isArray(face)) n.splice(0, 3, ...face); else n[face >> 1] = face & 1 ? 1 : -1;
-    for (let left = 3 + Math.floor(R() * 5) + Math.floor(R() * 5); left > 0;) {
+    this.award(p[0] + n[0] * .25, p[1] + n[1] * .25, p[2] + n[2] * .25, 3 + Math.floor(R() * 5) + Math.floor(R() * 5), n);
+  }
+  /** ExperienceOrb.awardWithDirection: очки — самыми крупными шарами, разлетаются в сторону n */
+  award(x: number, y: number, z: number, left: number, n = [0, 0, 0]) {
+    const R = this.env.random; while (left > 0) {
       const v = orbValue(left); left -= v;
       let m = [(R() * .2 - .1) * 2, R() * .2 * 2, (R() * .2 - .1) * 2]; if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0) m = m.map(q => -q);
-      this.add<Orb>({ ...this.base(0, p[0] + n[0] * .25, p[1] + n[1] * .25, p[2] + n[2] * .25, m), kind: 'xp', value: v, count: 1, age: 0 }); // ponytail: без tryMergeToExisting и unstuck
+      this.add<Orb>({ ...this.base(0, x, y, z, m), kind: 'xp', value: v, count: 1, age: 0 }); // ponytail: без tryMergeToExisting и unstuck
     }
   }
 
@@ -359,6 +363,9 @@ export class XpEntities {
     else if (!inside) e.vy -= .03;
     if (e.tickCount % 20 === 1) this.mergeNear(e);
     if (e.removed) return;
+    const pl = this.env.player?.(); // followNearbyPlayer: игрок в 8 блоках — летит к середине его роста, ближе — быстрее
+    if (pl && !this.env.ignored?.()) { const d = [pl.x - e.x, pl.y + (this.env.eye?.() ?? f32(1.62)) / 2 - e.y, pl.z - e.z], far = (pl.x - e.x) ** 2 + (pl.y - e.y) ** 2 + (pl.z - e.z) ** 2;
+      if (far < 64) { const l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), p = 1 - l / 8, k = p * p * .1; if (l > f32(1e-5)) { e.vx += d[0] / l * k; e.vy += d[1] / l * k; e.vz += d[2] / l * k; } } }
     const fall = e.vy;
     move(e, get, this.env.minY, .03);
     let fr = f32(.98); if (e.onGround) { const p = onPos(e, f32(.999999), get); fr = f32(fr * friction(get(p[0], p[1], p[2]))); }

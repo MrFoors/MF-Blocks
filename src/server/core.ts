@@ -29,6 +29,7 @@ import { containerSignal, packItems, type Container, type Stack } from '../core/
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import { INERT } from '../core/world/gen/inert.ts';
 import { SPEARS, charge } from '../core/player/weapons.ts';
+import { ORE_XP } from '../core/world/gen/items.ts';
 import type { Action, Cell, Change, Event, Fx, Guard, Rules } from './protocol.ts';
 
 /** что ядру даёт хозяин: формы блоков (пока — из моделей клиента; позже ядро прочитает их из файлов игры само) */
@@ -52,6 +53,9 @@ const isE = (k: string) => k.startsWith('e:'), isB = (k: string) => k.startsWith
 export const SIDES: Record<string, number[]> = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
 const TICK = 50; // мс — 20 тиков в секунду, как в игре
 
+const nmOf = (s: string | null | undefined) => (s ?? '').replace(/^minecraft:/, '').replace(/\[.*/, '');
+/** опыт за блок (spawnAfterBreak): руда — по таблице игры, редстоун — 1…5, рассадник, скалк */
+const oreXp = (b: string, r: () => number) => { const o = ORE_XP[b]; return o ? o[0] + Math.floor(r() * (o[1] - o[0] + 1)) : /redstone_ore$/.test(b) ? 1 + Math.floor(r() * 5) : b === 'spawner' ? 15 + Math.floor(r() * 15) + Math.floor(r() * 15) : /^(calibrated_)?sculk_sensor$|^sculk_(shrieker|catalyst)$/.test(b) ? 5 : 0; };
 export class Core {
   readonly world = Object.assign(new World(), { track: false }); // мир ядра: картинку не рисует, проект не пишет — без учёта задетых клеток
   readonly bes = new Map<string, unknown>();
@@ -125,7 +129,7 @@ export class Core {
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       player: () => this.hero(), eye: () => this.guard?.eye ?? 1.62, blast: (dmg, push, at) => { this.strike('explosion', dmg, at, { push }); }, entitiesIn: b => this.entitiesIn(b) });
     this.xp = new XpEntities({ fx: l => this.fx.push(l), sky: (x, y, z) => { for (let h = y; h <= w.maxY(); h++) { const s = w.at(x, h, z); if (s && this.red.conductorAt(x, h, z)) return false; } return true; }, rain: () => !!this.rules.weather, fish: (x, y, z, it, v) => { this.items.spawn(x, y, z, it, v); }, hit: (x, y, z, face, pt, e) => this.projectileHit(x, y, z, face, pt, e),
-      pickable: (b, items) => this.entitiesIn(b).filter(o => !o.removed && (items && o.kind === 'item' || o.kind === 'minecart' || o.kind === 'tnt' || o.kind === 'falling')).concat(this.hitsPlayer(b)), player: () => this.hero(), // isPickable: вагонетки, зажжённый TNT, падающие блоки
+      pickable: (b, items) => this.entitiesIn(b).filter(o => !o.removed && (items && o.kind === 'item' || o.kind === 'minecart' || o.kind === 'tnt' || o.kind === 'falling')).concat(this.hitsPlayer(b)), player: () => this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), ignored: () => !!this.guard?.dead, // isPickable: вагонетки, зажжённый TNT, падающие блоки
       hitEntity: (p, t, dmg) => t.kind === 'player' ? dmg > 0 && this.strike((p as Arrow).trident ? 'trident' : 'arrow', dmg, p, { dir: [p.vx, p.vz], fire: p.fire > 0 ? 100 : undefined }) : t.kind === 'minecart' ? this.carts.shot(t as Cart, dmg, p.kind === 'arrow' && p.fire > 0, p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) : false, // TNT и падающий блок: hurtServer — false
       dropArrow: (x, y, z) => { this.items.spawn(x, y, z, { id: 'minecraft:arrow', count: 1 }, undefined, 10); }, teleport: (x, y, z) => { if (this.player) this.send({ t: 'teleport', pos: [x, y, z], dmg: 5 }); },
       inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s) return true; const plate = /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s); if (!plate && !/_button\[/.test(s)) return true;
@@ -204,6 +208,7 @@ export class Core {
       case 'dropItem': this.items.spawn(a.pos[0], a.pos[1], a.pos[2], a.item, a.v as [number, number, number], 40); this.wake(); break;
       case 'throw': this.xp.shootFrom(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held, a.item); this.wake(); break;
       case 'stab': this.stab(a); break;
+      case 'xp': this.xp.award(a.pos[0], a.pos[1], a.pos[2], a.n); this.wake(); break;
       case 'rod': { const h = this.hook; if (h) { h.owner = a.pos; let wear = 0; if (a.off) this.xp.remove(h); else wear = this.xp.reel(h); this.hook = null; this.send({ t: 'hook', id: null, wear }); }
         else if (!a.off) { this.hook = this.xp.cast(a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch); this.send({ t: 'hook', id: this.hook.id }); } this.wake(); break; }
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
@@ -228,11 +233,16 @@ export class Core {
   private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
   private fx: Fx[] = []; // события для частиц (взрывы, шипение) — клиенту вместе с клетками
   private hand = false; // правка — рукой в окне (или отмена/повтор): печь начинает готовку заново
+  /** забрал результат из печи (FurnaceResultSlot.onTake) — опыт у ног игрока */
+  private smelted(k: string, was: unknown, v: string | null) {
+    const m = /^minecraft:(furnace|smoker|blast_furnace)\[/.exec(this.world.get(k) ?? ''), p = this.player, n = (b: any) => b?.Items?.find((i: Item & { Slot: number }) => i.Slot === 2)?.count ?? 0; if (!m || !p || n(was) <= n(v ? JSON.parse(v) : null)) return;
+    for (const x of this.hop.furnaceXp(k, m[1], this.env.random || Math.random)) this.xp.award((p[0] + p[3]) / 2, p[1], (p[2] + p[5]) / 2, x);
+  }
   private setData(k: string, v: string | null) {
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
     else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.wake(); } // холодный биом — пойдут лёд и снег
     else if (k.startsWith('b:cart:')) { const c = this.cartOf(k.slice(2)); if (c) c.cont = v ? JSON.parse(v) : undefined; this.wake(); } // окно вагонетки с сундуком / воронкой (отмена — тоже); вагонетки уже нет — ничего
-    else { const c = k.slice(2), was = this.bes.get(c); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.dataSet(c, this.hand ? { was: was as Container | undefined } : undefined); }
+    else { const c = k.slice(2), was = this.bes.get(c); if (this.hand) this.smelted(c, was, v); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.dataSet(c, this.hand ? { was: was as Container | undefined } : undefined); }
     this.dataOut.set(k, v);
   }
   /** отдать накопленное клиенту: клетки, данные, историю, занятость */
@@ -264,7 +274,7 @@ export class Core {
     if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
     if (this.fx.length) { this.send({ t: 'fx', list: this.fx }); this.fx = []; }
     const it = this.items; if (it.changed.size || it.gone.length) { this.send({ t: 'items', set: [...it.changed].map(e => [e.id, e.x, e.y, e.z, e.item.id, e.item.count] as [number, number, number, number, string, number]), gone: it.gone }); it.changed.clear(); it.gone = []; } // предметы на земле — показать
-    const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'hook' ? 'minecraft:fishing_bobber' : e.kind === 'bottle' ? 'minecraft:' + (e as any).what : e.kind === 'arrow' ? (e as Arrow).trident ? 'minecraft:trident' : 'minecraft:arrow' : 'minecraft:experience_bottle', e.kind === 'xp' ? (e as Orb).value : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : e.kind === 'bottle' || e.kind === 'hook' ? ['thrown'] : [])] as [number, number, number, number, string, number, (number[] | 'thrown')?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
+    const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'hook' ? 'minecraft:fishing_bobber' : e.kind === 'bottle' ? 'minecraft:' + (e as any).what : e.kind === 'arrow' ? (e as Arrow).trident ? 'minecraft:trident' : 'minecraft:arrow' : 'minecraft:experience_orb', e.kind === 'xp' ? (e as Orb).value : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : e.kind === 'bottle' || e.kind === 'hook' || e.kind === 'xp' ? ['thrown'] : [])] as [number, number, number, number, string, number, (number[] | 'thrown')?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
     const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
     const ca = this.carts; if (ca.changed.size || ca.gone.length) { this.send({ t: 'carts', set: [...ca.changed].map(e => [e.id, e.x, e.y, e.z, ...ca.pose(e as Cart), e.type] as [number, number, number, number, number, number, string]), gone: ca.gone }); ca.changed.clear(); ca.gone = []; } // вагонетки — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать
@@ -483,10 +493,11 @@ export class Core {
   /** игрок сломал в выживании (ServerPlayerGameMode.destroyBlock): добыча, если предмет годен (hasCorrectToolForDrops), и всё, что лежало в контейнере
    *  (Containers.dropContents); шалкер уносит содержимое с собой (loot) */
   private dig(cells: Cell[], tool: string) {
-    const out: [number, number, number, Item][] = [];
-    for (const [k, to] of cells) { const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
+    const out: [number, number, number, Item][] = [], R = this.env.random || Math.random; let xp: [string, number][] = [];
+    for (const [k, to] of cells) { const b0 = nmOf(this.world.get(k)); if (!to && correctTool(tool, this.world.get(k) ?? '')) xp.push([k, oreXp(b0, R)]); if (!to && /^(furnace|smoker|blast_furnace)$/.test(b0)) for (const n of this.hop.furnaceXp(k, b0, R)) xp.push([k, n]);
+      const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
       const d = this.bes.get(k) as Record<string, unknown> | undefined; if (!/shulker_box\b/.test(s)) for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
-    this.edit(cells); for (const [x, y, z, it] of out) this.pop(x, y, z, it);
+    this.edit(cells); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience
   }
   /** таблица добычи блока (взрыв силы explosion — с потерями) */
   private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number, tool?: string): Item[] {
@@ -543,7 +554,7 @@ export class Core {
   private picks = false; private asked = new Map<number, number>(); // спросили инвентарь игрока: сущность → до какого тика не спрашивать снова
   private playerPickup() {
     const h = this.hook, q = this.player; if (h && q) h.owner = [(q[0] + q[3]) / 2, q[1], (q[2] + q[5]) / 2]; if (h && h.removed) { this.hook = null; this.send({ t: 'hook', id: null }); }
-    const a = this.player; if (!a) return; if (this.xpDelay > 0) this.xpDelay--;
+    const a = this.player; if (!a || this.guard?.dead) return; if (this.xpDelay > 0) this.xpDelay--;
     const p = [a[0] - 1, a[1] - .5, a[2] - 1, a[3] + 1, a[4] + .5, a[5] + 1];
     for (const e of [...this.sim]) { if (e.removed || e.kind !== 'item' && e.kind !== 'xp' && !(e.kind === 'arrow' && (e as any).inGround)) continue; // стрела — воткнутая (ponytail: без shakeTime 7 тиков)
       const b = box(e); if (!(p[0] < b[3] && p[3] > b[0] && p[1] < b[4] && p[4] > b[1] && p[2] < b[5] && p[5] > b[2])) continue;
@@ -551,7 +562,7 @@ export class Core {
         this.send({ t: 'pick', id: e.id, item: e.kind === 'item' ? (e as ItemEnt).item : (e as Arrow).trident ?? { id: 'minecraft:arrow', count: 1 } }); continue; }
       if (e.kind === 'arrow') this.xp.remove(e);
       else if (e.kind === 'item') { if ((e as ItemEnt).pickupDelay === 0) this.items.remove(e as ItemEnt); }
-      else if (this.xpDelay === 0) { this.xpDelay = 2; const o = e as Orb; this.send({ t: 'took', id: o.id }); if (--o.count <= 0) this.xp.remove(o); else this.xp.changed.add(o); } }
+      else if (this.xpDelay === 0) { this.xpDelay = 2; const o = e as Orb; this.send({ t: 'took', id: o.id, xp: o.value }); if (--o.count <= 0) this.xp.remove(o); else this.xp.changed.add(o); } }
   }
   private tickEnts() {
     for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++;

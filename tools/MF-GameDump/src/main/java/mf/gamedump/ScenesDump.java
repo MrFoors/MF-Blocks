@@ -188,6 +188,9 @@ public class ScenesDump {
 					double mx = x.get(2).getAsDouble(), my = x.get(3).getAsDouble() < -999 ? 2000 : x.get(3).getAsDouble(), mz = x.get(4).getAsDouble(); // убранный — высоко в небе (убитый живёт ещё 20 тиков и нажимает плиту)
 					cmd(server, "execute unless entity @e[tag=mfmob] run summon minecraft:villager " + mx + " " + my + " " + mz + " {NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,Tags:[\"mfmob\"]}");
 					cmd(server, "tp @e[tag=mfmob] " + mx + " " + my + " " + mz); continue; }
+				else if (kind.equals("hero")) { // [тик, "hero", x, y, z] — игрок (FakePlayer) стоит здесь и виден шарам опыта (ServerLevel.players); y < -999 — убрать. Подбирать он не подбирает (не тикает)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); @SuppressWarnings("unchecked") var list = (java.util.List<net.minecraft.server.level.ServerPlayer>) field(ServerLevel.class, "players", level); list.remove(pl);
+					if (x.get(3).getAsDouble() < -999) continue; pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0); pl.setHealth(20); list.add(pl); continue; }
 				else if (kind.equals("victim")) { // [тик, "victim", x, y, z, yaw, щит 0/1] — житель вместо игрока, его можно ранить (здоровья — с запасом), со щитом смотрит на yaw; y < -999 — убрать
 					if (victim != null) { victim.discard(); victim = null; } if (x.get(3).getAsDouble() < -999) continue;
 					var v = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND); float yaw = x.get(5).getAsFloat();
@@ -318,6 +321,7 @@ public class ScenesDump {
 		}
 		r.add("moving", moving);
 		r.add("spawns", spawnTicks); // spawns[i] — сущности, появившиеся за тик i+1 (с начальной скоростью)
+		((java.util.List<?>) field(ServerLevel.class, "players", level)).clear();
 		if (hurts != null && !hurts.isEmpty()) r.add("hurts", hurts); hurts = null; if (victim != null) { victim.discard(); victim = null; }
 		r.add("tapes", tapeTicks); // tapes[i] — ленты случайного за тик i+1 (костная мука…): [что, x, y, z, [[вид, число]…]]
 		r.add("rands", randTicks); // rands[i] — застрявшие в блоке сущности за тик i+1: [номер, случайное число выталкивания]
