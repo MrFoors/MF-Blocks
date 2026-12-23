@@ -1,5 +1,5 @@
 // Зомби (Zombie) и кадавр (Husk). ponytail: кадавр в воде не становится зомби
-import { f32 } from '../base.ts';
+import { f32, nm } from '../base.ts';
 import { drop, monster, type Kind } from '../mob.ts';
 import { JUMP, MOVE, dist2, type Brain } from '../ai/brain.ts';
 import type { Path } from '../ai/path.ts';
@@ -18,7 +18,9 @@ function prowl(b: Brain, prio: number) {
     can: () => {
       if (seen.length > 15) seen.shift(); const c = b.cell(); if (!env.night() || env.places.far(c) > 6) return false;
       const p = b.pick(15, 7, true, q => { const s = env.places.village(q) && spot(q); return s ? -((s[0] - c[0]) ** 2 + (s[1] - c[1]) ** 2 + (s[2] - c[2]) ** 2) : -Infinity; }), s = p && spot(p); if (!s) return false;
-      to = s; path = b.create(s, 0); if (!path) { const q = b.toward(s[0] + .5 - b.e.x, s[2] + .5 - b.e.z, 10, 7); path = q && b.create(q, 0); } return !!path;
+      to = s; b.doors = false; path = b.create(s, 0); b.doors = true; // дальше в игре он так и считает двери проходимыми: стоит у закрытой
+      if (!path) { const q = b.toward(s[0] + .5 - b.e.x, s[2] + .5 - b.e.z, 10, 7); if (!q) return false; b.doors = false; path = b.create(q, 0); b.doors = true; }
+      const door = path?.nodes.find(n => /(?<!iron)_door$/.test(nm(env.get(n.x, n.y + 1, n.z)))); if (door) path = b.create([door.x, door.y, door.z], 0); return !!path;
     },
     go: () => !b.done() && !near(b.e.wide! * 2 + 4), start: () => { b.walkOn(path, 1); }, stop: () => { if (b.done() || near(4)) seen.push(to.join()); },
   });
