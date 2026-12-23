@@ -37,7 +37,7 @@ import { breakParticles, hitParticles, preload, splash, sprintDust } from '../re
 import { ui } from '../editor/tools.ts';
 import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
-import { anyMobs, mobAt, tameMob } from '../render/mobs.ts';
+import { anyMobs, mobAt, mobShove, tameMob } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedUse } from './rideMob.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -128,6 +128,7 @@ const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
 let stepped: Walker | null = null;
 function stepFx() {
   walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5]; w.tick(walkInput());
+  if (!w.life?.dead && !w.climbing) { const [px, pz] = mobShove([w.x - .3, w.y, w.z - .3, w.x + .3, w.y + w.height(), w.z + .3], w.x, w.z); w.vx += px; w.vz += pz; }
   const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble', 'crit', 'damage', 'sweep'); return; } // первый шаг — брызг нет (firstTick)
   if (w.inWater && !was) { splash(P[0], P[1], P[2], v); const n = Math.min(1, Math.hypot(v[0] * Math.sqrt(.2), v[1], v[2] * Math.sqrt(.2)) * .2); sound(n < .25 ? 'entity.player.splash' : 'entity.player.splash.high_speed', n, 1 + tri() * .4); } else if (w.sprinting && !w.inWater && !w.inLava && !w.sneaking) sprintDust(P[0], P[1], P[2], v);
 }

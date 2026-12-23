@@ -9,7 +9,10 @@ type Lambert = THREE.MeshLambertMaterial;
 const tpls = new Map<string, Promise<Tpl>>(), geos = new Map<any, THREE.BufferGeometry>();
 export const lookKey = (layers: Layer[]) => layers.map(l => l.m + ' ' + l.t).join('|');
 
-async function layer(l: Layer) {
+const ready = new Map<string, ReturnType<typeof make>>();
+/** слой грузится один раз: надели броню — тело лошади не ждёт заново */
+export function layer(l: Layer) { const k = JSON.stringify(l); let p = ready.get(k); if (!p) { ready.set(k, p = make(l)); p.catch(() => ready.delete(k)); } return p; }
+async function make(l: Layer) {
   const [json, map] = await Promise.all([fetch(`models/mob/${l.m}.json`).then(r => { if (!r.ok) throw Error('mob ' + l.m); return r.json(); }), mc.texture('entity/' + l.t) as Promise<THREE.Texture>]);
   if (l.glow) { const m = new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); return { json, skin: [m, m] as Skin, dye: l.dye }; }
   const base = { map, alphaTest: .1, side: THREE.DoubleSide, transparent: !!l.veil };

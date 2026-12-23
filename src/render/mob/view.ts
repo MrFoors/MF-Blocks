@@ -18,6 +18,8 @@ export type Pose = { P: Parts, pt: number, pos: number, a: number, spd: number, 
 /** как выглядит вид */
 export type MobLook = {
   layers: (v: View) => Layer[],
+  /** что могут надеть — грузится заранее, чтобы надетое было видно сразу */
+  ahead?: Layer[],
   /** setupAnim: повернуть части (голова уже повёрнута) */ pose: (v: View, p: Pose) => void,
   /** модель собрана — навесить своё (лук, грибы) */ built?: (v: View) => void, /** сменил окрас или занятие */ changed?: (v: View, was: { act: number, coat: string }) => void, /** материалы: краска, шерсть (обычные уже стоят) */ dress?: (v: View) => void,
   /** раз в 50 мс; каждый кадр */ tick?: (v: View) => void, frame?: (v: View, pt: number) => void, /** перерисовывать, даже когда стоит */ moves?: (v: View) => boolean, /** умирая, падает на спину, а не набок */ onBack?: boolean,
