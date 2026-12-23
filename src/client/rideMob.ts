@@ -3,19 +3,21 @@
 import * as mc from '../core/assets/mc.ts';
 import { MOBS } from '../core/entity/kinds.ts';
 import type { Input, Walker } from '../core/player/physics.ts';
-import { sendRideInput } from '../editor/edit.ts';
+import { sendRideInput, sendStable } from '../editor/edit.ts';
 import { horseCoat, rearing } from '../render/mob/animal/horse.ts';
-import { mobView } from '../render/mobs.ts';
+import { mobView, part } from '../render/mobs.ts';
 
 let sent = '', charge = 0, ticks = 0, was = false;
 const seatOf = (type: string) => MOBS[type]?.seat;
-/** на этого моба садятся или кормят его — нажатие уходит ядру; приручённая и присел — окно лошади (ponytail: его ещё нет) */
-export const steedUse = (id: number, type: string, sneak: boolean) => { const v = mobView(id); return !!v && !!seatOf(type) && !(sneak && !v.baby && horseCoat(v).tame); };
+/** на этого моба садятся или кормят его — нажатие уходит ядру */
+export const steedUse = (id: number) => { const v = mobView(id); return !!v && !!seatOf(v.type); };
+/** присел и нажал на приручённую взрослую — окно (AbstractHorse.mobInteract), что бы ни было в руке */
+export function stableUse(id: number) { const v = mobView(id); if (!v || !seatOf(v.type) || v.baby || !horseCoat(v).tame) return false; sendStable(id, { open: true }); return true; }
 /** ядро ответило «сел»: взгляд — как у лошади (doPlayerRide) */
 export function mounted(id: number, w: Walker) { sent = ''; charge = ticks = 0; was = false; const v = mobView(id); if (v) { w.yaw = v.yaw; w.pitch = v.pitch; } }
 /** где сидит (координаты сцены, ноги игрока): точка посадки, на дыбах — выше и назад (getPassengerAttachmentPoint) */
 export function mobSeat(id: number) {
-  const v = mobView(id), s = v && seatOf(v.type); if (!v || !s) return null; const p = v.obj.position, up = rearing(v), a = v.yaw * Math.PI / 180;
+  const v = mobView(id), s = v && seatOf(v.type); if (!v || !s) return null; const p = v.obj.position, up = rearing(v, part), a = v.yaw * Math.PI / 180;
   return { x: p.x + Math.sin(a) * .7 * up, y: p.y + s - .6 + .15 * up, z: p.z - Math.cos(a) * .7 * up };
 }
 /** тик верхом: held — прыжок зажат. false — это не моб */

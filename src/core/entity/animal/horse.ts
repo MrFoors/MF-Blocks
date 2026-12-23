@@ -1,9 +1,10 @@
-// Лошадь, осёл, мул (AbstractHorse, Horse, AbstractChestedHorse, Donkey, Mule): корм и нрав, приручение верхом, наследование, езда, прыжок с зарядом.
-// ponytail: сундука у осла и мула и окна лошади ещё нет — седло и броню снимают ножницами (так можно и в игре)
-import { boxesNear, f32, nm, onPos } from '../base.ts';
+// Лошадь, осёл, мул (AbstractHorse, Horse, AbstractChestedHorse, Donkey, Mule): корм и нрав, приручение верхом, наследование, езда, прыжок с зарядом;
+// окно (HorseInventoryMenu): седло, броня, сундук осла и мула — инвентарь игрока и сами слоты у клиента (client/ui/stable.ts), что на лошади — здесь
+import { box, boxesNear, f32, nm, onPos } from '../base.ts';
 import { mcos, msin } from '../xp.ts';
-import { animal, drop, shaky, type Kind, type Mob, type MobEnv } from '../mob.ts';
+import { animal, drop, shaky, type Kind, type Mob, type MobEnv, type Stable } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
+import type { ItemEnt } from '../items.ts';
 import { info } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { SOUND_OF, SOUND_TYPES } from '../../world/gen/sounds.ts';
@@ -12,7 +13,7 @@ import { breed, followParent, tempt } from '../ai/goal/animal.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { float, panic, stroll } from '../ai/goal/move.ts';
 
-const S = state(() => ({ /** ест траву (сколько уже), на дыбах (сколько ещё), рот открыт */ eats: false, eatT: 0, stand: 0, mouth: 0, /** прыжок: заряд, на дыбах можно ехать; шагов вскачь */ leap: 0, slide: false, gallops: 0 }));
+const S = state(() => ({ /** ест траву (сколько уже), на дыбах (сколько ещё), рот открыт */ eats: false, eatT: 0, stand: 0, mouth: 0, /** прыжок: заряд, на дыбах можно ехать; шагов вскачь */ leap: 0, slide: false, gallops: 0, /** окно открыто */ open: false }));
 type State = ReturnType<typeof S>;
 export const COATS = ['white', 'creamy', 'chestnut', 'brown', 'black', 'gray', 'darkbrown'], MARKS = ['', 'white', 'whitefield', 'whitedots', 'blackdots'];
 /** корм (handleEating): здоровье, на сколько секунд подрастёт, нрав; золотое — ещё и любовь */
@@ -111,6 +112,19 @@ function tread(w: Mobs, e: Mob, b: Brain, leg: string) {
   if (e.rider && e.type === 'horse') { if (++s.gallops <= 5) say('horse.step_wood'); else if (s.gallops % 3 === 0) { say('horse.gallop'); if (b.rnd.int(10) === 0) say(voice(e) + '.breathe', f32(.6)); } }
   else say(WOODEN.test(T[3]) ? 'horse.step_wood' : e.age < 0 ? 'baby_horse.step' : 'horse.step');
 }
+/** onEquipItem: звук — только когда надели; его зерно — из случайного моба (nextLong) */
+const worn = (w: Mobs, e: Mob, b: Brain, what: string) => { w.env.sound(e, 'entity.horse.' + what, 1, 1); b.rnd.double(); };
+/** окно: открыть (openCustomInventoryScreen: приручена), положить или забрать; закрывается само — погибла или игрок дальше 7 блоков (stillValid) */
+const CHESTED = /^(donkey|mule)$/; export const PACK = 15;
+const shut = (w: Mobs, e: Mob, b: Brain) => { const s = S(b); if (s.open) { s.open = false; w.env.gear(e, null); } };
+function stable(w: Mobs, e: Mob, b: Brain, a: Stable) {
+  const s = S(b); if (a.open === false) { s.open = false; return; }
+  if (a.open) { if (e.tame && e.age >= 0 && e.hp > 0) { s.open = true; w.env.gear(e, { saddle: !!e.saddle, barding: e.barding ?? '', pack: e.pack ?? null }); } return; }
+  if (!s.open || e.hp <= 0 || a.slot === undefined) return; const it = a.it && a.it.count > 0 ? a.it : null, id = it?.id.replace('minecraft:', '') ?? '';
+  if (a.slot === 0) { if (it && id !== 'saddle') return; e.saddle = !!it; if (it) worn(w, e, b, 'saddle'); }
+  else if (a.slot === 1) { const m = /^(\w+)_horse_armor$/.exec(id)?.[1]; if (e.type !== 'horse' || it && !ARMOR[m!]) return; e.barding = it ? m : undefined; e.guard = it ? ARMOR[m!] : undefined; if (it) worn(w, e, b, 'armor'); }
+  else if (e.pack && a.slot < 2 + PACK) { const n = a.slot - 2; e.pack = [...e.pack.filter(i => i.Slot !== n), ...(it ? [{ Slot: n, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) }] : [])].sort((p, q) => p.Slot - q.Slot); }
+}
 const seat = (e: Mob) => e.y + (e.type === 'horse' ? horse : e.type === 'mule' ? mule : donkey).seat! - .6;
 
 const baseHorse: Omit<Kind, 'w' | 'h' | 'eye'> = {
@@ -125,9 +139,11 @@ const baseHorse: Omit<Kind, 'w' | 'h' | 'eye'> = {
     if (item === 'shears' && (e.barding || e.saddle)) { // attemptToShearEquipment: сперва броня
       const dy = seat(e) + .6 - e.y; if (e.barding) { w.env.drop(e, dy, e.barding + '_horse_armor', 1); e.barding = undefined; e.guard = undefined; w.env.sound(e, 'item.horse_armor.unequip', 1, 1); } else { w.env.drop(e, dy, 'saddle', 1); e.saddle = false; w.env.sound(e, 'item.saddle.unequip', 1, 1); } return 'shear';
     }
-    if (FEED[item]) return feed(w, e, b, item) ? 'fed' : null; if (item && !e.tame) { mad(w, e, b); return 'sit'; } if (e.age < 0) return null;
-    if (item === 'saddle' && !e.saddle) { e.saddle = true; w.env.sound(e, 'entity.horse.saddle', 1, 1); return 'fed'; }
-    if (armor && ARMOR[armor] && e.type === 'horse' && !e.barding) { e.barding = armor; e.guard = ARMOR[armor]; w.env.sound(e, 'entity.horse.armor', 1, 1); return 'fed'; }
+    if (FEED[item]) return feed(w, e, b, item) ? 'fed' : null; if (item && !e.tame) { mad(w, e, b); return 'sit'; }
+    if (item === 'chest' && CHESTED.test(e.type) && !e.pack) { e.pack = []; w.env.sound(e, `entity.${e.type}.chest`, 1, f32(f32(f32(b.rnd.float() - b.rnd.float()) * f32(.2)) + 1)); return 'fed'; } // equipChest
+    if (e.age < 0) return null;
+    if (item === 'saddle' && !e.saddle) { e.saddle = true; worn(w, e, b, 'saddle'); return 'fed'; }
+    if (armor && ARMOR[armor] && e.type === 'horse' && !e.barding) { e.barding = armor; e.guard = ARMOR[armor]; worn(w, e, b, 'armor'); return 'fed'; }
     s.eats = false; s.stand = 0; return 'ride'; // doPlayerRide
   },
   wake: (_w, _e, b) => { b.rnd.int(200); }, // хвост — его машет отрисовка
@@ -135,7 +151,9 @@ const baseHorse: Omit<Kind, 'w' | 'h' | 'eye'> = {
     if (e.hp <= 0) return; const s = S(b), r = b.rnd; if (r.int(900) === 0) heal(e, 1);
     if (!s.eats && !e.rider && r.int(300) === 0 && nm(b.block(-1)) === 'grass_block') s.eats = true; if (s.eats && ++s.eatT > 50) { s.eatT = 0; s.eats = false; }
   },
+  stable, gone: shut,
   tick: (w, e, b) => {
+    if (S(b).open) { const p = w.env.player(), a = box(e), y = p ? p.y + w.env.eye() : 0, d = (v: number, i: number) => Math.max(a[i] - v, 0, v - a[i + 3]); if (e.hp <= 0 || !p || d(p.x, 0) ** 2 + d(y, 1) ** 2 + d(p.z, 2) ** 2 >= 49) shut(w, e, b); }
     if (e.hp > full(e)) e.hp = full(e); /* родился с 53 — в первый же тик станет своё */ const s = S(b); if (s.mouth > 0 && ++s.mouth > 30) s.mouth = 0; if (s.stand > 0) s.stand--; if (!s.stand) s.slide = false;
     if (e.rider) { const y = seat(e) + w.env.eye(), f = fluidOf(w.env.get(Math.floor(e.x), Math.floor(y), Math.floor(e.z)) ?? undefined); if (f?.t === 'water' && y < Math.floor(y) + (f.src ? 1 : f.a / 9)) w.unride(e); } // DISMOUNTS_UNDERWATER
   },
@@ -144,8 +162,11 @@ const baseHorse: Omit<Kind, 'w' | 'h' | 'eye'> = {
     const n = Math.floor((e.fall + 1e-6 - 6) * .5); if (n <= 0 || e.hp <= 0) return; if (e.rider) w.env.riderFell(Math.floor(e.fall + 1e-6 - 3)); w.hurt(e, n, { fall: true });
   },
   hurt: (_e, _by, b, harm) => { const ok = harm(); if (ok && b.rnd.int(3) === 0) rear(S(b)); return ok; },
-  dies: (w, e) => { if (e.barding) w.env.drop(e, 0, e.barding + '_horse_armor', 1); if (e.saddle) w.env.drop(e, 0, 'saddle', 1); e.barding = undefined; e.saddle = false; },
-  /** «окрас:отметины:приручена:седло:броня» */ coat: e => [e.skin ?? 'white', e.marks ?? '', e.tame ? 1 : '', e.saddle ? 1 : '', e.barding ?? ''].join(':'),
+  dies: (w, e) => { // dropEquipment: броня, седло, что в сундуке, сам сундук
+    if (e.barding) w.env.drop(e, 0, e.barding + '_horse_armor', 1); if (e.saddle) w.env.drop(e, 0, 'saddle', 1); e.barding = undefined; e.saddle = false;
+    for (const { Slot: _, ...it } of e.pack ?? []) (w.env.drop(e, 0, it.id.replace('minecraft:', ''), it.count) as ItemEnt).item = it; if (e.pack) w.env.drop(e, 0, 'chest', 1); e.pack = undefined;
+  },
+  /** «окрас:отметины:приручена:седло:броня:сундук» */ coat: e => [e.skin ?? 'white', e.marks ?? '', e.tame ? 1 : '', e.saddle ? 1 : '', e.barding ?? '', e.pack ? 1 : ''].join(':'),
   act: (e, b) => { const s = S(b); return (s.eats ? 16 : 0) | (s.stand > 0 ? 64 : 0) | (s.mouth ? 128 : 0) | (e.rider ? 256 : 0) | (e.water > 0 ? 512 : 0); },
 };
 const W = f32(1.3964844), size = (h: number, eye: number, k: number) => ({ w: W, h, eye, baby: [f32(W * f32(k)), f32(f32(h) * f32(k)), f32(f32(eye) * f32(k))] });

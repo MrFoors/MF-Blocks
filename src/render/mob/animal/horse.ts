@@ -4,10 +4,10 @@ import { lerp, state, type Layer, type MobLook, type Skin, type View } from '../
 
 const S = state(() => ({ /** опустила голову, встала на дыбы, открыла рот (0…1); хвост: тиков взмаха */ eat: 0, eatO: 0, stand: 0, standO: 0, mouth: 0, mouthO: 0, tail: 0 }));
 const EATS = 16, STANDS = 64, MOUTH = 128, RIDDEN = 256, WET = 512, { PI, sin, cos, min, max } = Math;
-/** «окрас:отметины:приручена:седло:броня» (coat в ядре) */
-export const horseCoat = (v: Pick<View, 'coat'>) => { const [skin, marks, tame, saddle, armor] = v.coat.split(':'); return { skin, marks, tame: !!tame, saddle: !!saddle, armor }; };
-/** насколько на дыбах — всадник отъезжает назад */
-export const rearing = (v: View) => S(v).standO;
+/** «окрас:отметины:приручена:седло:броня:сундук» (coat в ядре) */
+export const horseCoat = (v: Pick<View, 'coat'>) => { const [skin, marks, tame, saddle, armor, pack] = v.coat.split(':'); return { skin, marks, tame: !!tame, saddle: !!saddle, armor, pack: !!pack }; };
+/** насколько на дыбах сейчас (pt — доля тика, как у самой модели: иначе камера всадника отъезжает рывками) — всадник отъезжает назад */
+export const rearing = (v: View, pt: number) => lerp(pt, S(v).standO, S(v).stand);
 
 const layers = (type: string) => (v: View): Layer[] => {
   const { skin, marks, saddle, armor } = horseCoat(v), b = v.baby ? '_baby' : '', horse = type === 'horse', l: Layer[] = [{ m: horse ? 'horse' + b : v.baby ? 'donkey_baby' : type, t: `horse/${horse ? 'horse_' + skin : type}${b}` }];
@@ -25,7 +25,7 @@ const look = (type: string): MobLook => ({
   dress: v => {
     const leather = horseCoat(v).armor === 'leather'; for (const [m, s] of v.dyed) m.material = (leather ? tanned(s) : s)[v.red];
     for (const n of ['left_saddle_line', 'right_saddle_line']) if (v.parts[n]) v.parts[n].visible = !!(v.act & RIDDEN); // поводья — только под всадником
-    for (const n of ['left_chest', 'right_chest']) if (v.parts[n]) v.parts[n].visible = false; // ponytail: сундука ещё нет
+    for (const n of ['left_chest', 'right_chest']) if (v.parts[n]) v.parts[n].visible = horseCoat(v).pack;
   },
   tick: v => { // AbstractHorse.tick
     const s = S(v); s.eatO = s.eat; s.standO = s.stand; s.mouthO = s.mouth; s.eat = toward(s.eat, !!(v.act & EATS), .4); s.mouth = toward(s.mouth, !!(v.act & MOUTH), .7);

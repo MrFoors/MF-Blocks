@@ -205,9 +205,17 @@ export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: numb
   Object.assign(S, { body: ax, bodyO: ax, wSpd: 0, wSpdO: 0, swA: 0, swAO: 0, swim: 0, swimO: 0 });
   placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, off, armor, use: null, inWater: false, swimming: false, passenger: false });
   Object.assign(S, keep); dollTilt.add(root); dollTilt.rotation.x = -ay * D; dollScene.updateMatrixWorld(true);
-  const H = gh / size / 2, W = H * w / h, cy = .9 + .0625; Object.assign(dollCam, { left: -W, right: W, top: cy + H, bottom: cy - H }); dollCam.updateProjectionMatrix();
+  shot(ir, cv, w, h, size, gh, .9 + .0625);
+  scene.add(root); root.visible = vis; root.updateMatrixWorld(true);
+}
+/** моб в окошке (окно лошади): obj — его модель, уже повёрнутая; tall — рост. Стоит у нуля; куда вернуть — забота того, кто звал */
+export function drawMobDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, tiltDeg: number, size: number, gh: number, tall: number, obj: THREE.Object3D) {
+  dollTilt.add(obj); dollTilt.rotation.x = tiltDeg * D; dollScene.updateMatrixWorld(true); shot(ir, cv, Math.round(w), Math.round(h), size, gh, tall / 2 + .25);
+}
+function shot(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, size: number, gh: number, cy: number) {
+  const H = gh / size / 2, W = H * w / h; Object.assign(dollCam, { left: -W, right: W, top: cy + H, bottom: cy - H }); dollCam.updateProjectionMatrix();
   ir.setSize(w, h, false); ir.render(dollScene, dollCam); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const c = cv.getContext('2d')!; c.clearRect(0, 0, w, h); c.drawImage(ir.domElement, 0, 0);
-  ir.setSize(128, 128); scene.add(root); root.visible = vis; root.updateMatrixWorld(true);
+  ir.setSize(128, 128);
 }
 // ─── СКИН ИЗ КАРТИНКИ И ПО НИКУ ─────────────────────────────────────────
 // Как SkinTextureDownloader.processLegacySkin: 64×32 (старые) → 64×64 (ноги и руки копируются зеркально на левую сторону),
