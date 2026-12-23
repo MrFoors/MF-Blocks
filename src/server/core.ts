@@ -24,7 +24,7 @@ import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/p
 import { Fluids } from '../core/world/fluid.ts';
 import { wireState } from '../core/world/block/wire.ts';
 import { Redstone } from '../core/world/redstone.ts';
-import { Growth, ticks as growTicks } from '../core/world/grow.ts';
+import { Growth, earthy, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
@@ -384,6 +384,8 @@ export class Core {
     // растения, которым нужны случайные тики (посевы, тростник, пашня…) — в список роста
     const gid = new Set<number>(); this.world.pal.forEach((st, i) => { if (st && growTicks(st)) gid.add(i); });
     if (gid.size) { const keys: string[] = []; for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (gid.has(l[i])) keys.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6))); this.grow.touch(keys); }
+    const eid = new Set<number>(); this.world.pal.forEach((st, i) => { if (earthy(st ?? undefined)) eid.add(i); }); // дёрн и земля
+    if (eid.size) for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (eid.has(l[i])) this.grow.earth(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6));
     // воронки и печи — в очередь тиков блок-сущностей
     const hid = new Set<number>(); this.world.pal.forEach((st, i) => { if (ticking(st)) hid.add(i); });
     const hk: [string, string][] = []; if (hid.size) for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (hid.has(l[i])) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), this.world.pal[l[i]]!]);

@@ -1,7 +1,7 @@
 // Блоки как данные: состояния, предмет ↔ блок, установка, соединение, поворот, «нажать». Без браузера и three.js —
 // этим пользуются и редактор, и будущий встроенный сервер (src/server). Данные блоков игры загружает core/assets/mc.ts (setBlocks).
 import { modelOf } from './shapes.ts';
-import { info, sturdy } from './game.ts';
+import { FLAG, info, sturdy } from './game.ts';
 import { FENCE, WOODEN, WALL, BARS, GATE, EXCEPTION, POST_OVERRIDE } from './gen/connect.ts';
 
 export let BLOCKS: Record<string, { props: Record<string, string[]>, def: Record<string, string> }> = {};   // name -> {props:{k:[v]}, def:{k:v}}
@@ -53,6 +53,12 @@ export function stackOnto(cur: string | null | undefined, block: string | null, 
   const r = STACK.find(([re]) => re.test(name)), n = r ? +props[r[1]] : NaN; if (!r || !(n < r[2])) return null;
   if (name === 'snow' && clicked && face !== 'up') return null;
   return str(name, { ...props, [r[1]]: String(n + 1) });
+}
+
+/** блок уступает место тому, что ставят (BlockBehaviour.canBeReplaced): трава, папоротник, сухой куст, лозы, огонь, вода, один слой снега… — но не цветы. Тем же предметом — нет (стопки — stackOnto) */
+export function yields(cur: string | null | undefined, block: string) {
+  if (!cur) return true; const { name, props } = parse(cur); if (name === 'snow') return props.layers === '1' && block !== 'snow';
+  return !!((info(cur)?.flags ?? 0) & (FLAG.air | FLAG.replaceable)) && (block !== name || /^(water|lava|bubble_column)$/.test(name));
 }
 
 const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };

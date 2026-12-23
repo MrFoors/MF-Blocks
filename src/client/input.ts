@@ -87,10 +87,12 @@ export const thruFluid = (x: number, y: number, z: number) => /^minecraft:(water
 // в клетку можно ставить: пусто или заменяемое (вода, лава, трава, огонь… — как тег replaceable)
 /** «Прогулка»: блок не ставится, если его столкновение задевает игрока (BlockItem.canPlace → isUnobstructed) */
 export const hooks: { blocked: ((list: [string, string][]) => boolean) | null } = { blocked: null }; const blocked = (l: any) => hooks.blocked?.(l);
-const room = (k: string) => !world.has(k) || free(world.get(k));
+const room = (k: string) => !world.has(k) || mc.yields(world.get(k), '');
 // поставили в воду-источник блок, который можно залить, — он залит (как getStateForPlacement в игре)
 const soak = (k: string, s: string) => world.get(k) === 'minecraft:water[level=0]' && /waterlogged=false/.test(s) ? s.replace('waterlogged=false', 'waterlogged=true') : s;
 export const target = h => h.key ? h.pos.clone().add(new THREE.Vector3(...h.normal)) : h.pos;
+/** куда встанет блок (BlockPlaceContext): нажатая клетка сама уступает место (трава, снежок…) — в неё, иначе — рядом с гранью */
+export const spot = (h: any, block: string) => h.key && mc.yields(world.get(h.key), block) ? h.pos.clone() : target(h);
 export const ctx = h => ({ normal:h.normal, look:cam.getWorldDirection(new THREE.Vector3()).toArray(), hitY:h.point.y - h.pos.y + .5 });
 export function partner(k) { // вторая половина двери / кровати / высокого цветка
   const { props } = mc.parse(world.get(k)), p = P(k);
@@ -143,14 +145,14 @@ export function act(e, tl) {
     if (h.key && mc.parse(world.get(h.key)).name === 'redstone_wire') { const ns = mc.use(world.get(h.key)); if (ns) return edit([[h.key, ns]], true); } // как в игре: нажал на провод с чем угодно в руке — точка ↔ крест
     { // свеча на свечу, огурец на огурец, снег на снег… — в ту же клетку на один больше (сначала — нажатая клетка, потом — куда ставишь)
       const sc = h.key ? stackOnto(world.get(h.key), cb, true, mc.dirOf(h.normal)) : null; if (sc) { edit([[h.key, sc]]); placed(h.key, sc); return; }
-      const b0 = target(h), k0 = K(b0.x, b0.y, b0.z), sn = stackOnto(world.get(k0), cb, false, ''); if (sn) { edit([[k0, sn]]); placed(k0, sn); return; }
+      const b0 = spot(h, cb!), k0 = K(b0.x, b0.y, b0.z), sn = stackOnto(world.get(k0), cb, false, ''); if (sn) { edit([[k0, sn]]); placed(k0, sn); return; }
     }
     if (h.key) { // плита на плиту — двойная
       const { name, props } = mc.parse(world.get(h.key)), up = h.normal[1];
       if (name === cb && mc.BLOCKS[name]?.props.type?.includes('double') && ((props.type === 'bottom' && up > 0) || (props.type === 'top' && up < 0)))
         { const s2 = mc.str(name, { ...props, type:'double' }); edit([[h.key, s2]]); placed(h.key, s2); return; }
     }
-    const b = target(h); if (b.y < 0) return;
+    const b = spot(h, cb!); if (b.y < 0) return;
     const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
     if (list.some(([k]) => !room(k) || P(k)[1] < 0) || blocked?.(list)) return;
     for (const it of list) it[1] = soak(it[0], it[1]);
@@ -174,7 +176,7 @@ export function act(e, tl) {
     edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); placed(list[0][0], list[0][1]); return;
   }
   if (tl === 'line' || tl === 'box') {
-    const b = st.rep ? (h.key ? h.pos : null) : target(h); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
+    const b = st.rep ? (h.key ? h.pos : null) : spot(h, cb!); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
     if (!mark.visible) { mark.position.copy(b); mark.visible = true; toast(t('second')); return; }
     mark.visible = false;
     const a = mark.position, s = mc.vary(st.cur, mc.place(cb, ctx(h))[0][3]);
@@ -492,7 +494,7 @@ canvas.addEventListener('pointermove', e => {
   // кисть: просто наведение — кубик одного блока (клик ставит один); сфера кисти — только пока зажата кнопка и рисуешь
   if (st.tool === 'brush' && st.brush.mode === 'stamp') { ghost.visible = false; return; }
   bGhost.visible = false; ghost.visible = !!h;
-  if (h) ghost.position.copy(/place|brush|line|box/.test(st.tool) && !st.rep && !(st.tool === 'brush' && st.brush.mode === 'erase') ? target(h) : h.pos);
+  if (h) ghost.position.copy(/place|brush|line|box/.test(st.tool) && !st.rep && !(st.tool === 'brush' && st.brush.mode === 'erase') ? spot(h, mc.blockOf(st.cur) ?? '') : h.pos);
 });
 // зум к точке под пальцами / курсором (как в картах): камера летит к тому, что под ними, без «центра», к которому всё сжимается.
 // Ось вращения встаёт на глубину этой точки посреди экрана — крутиться вокруг того, куда смотришь, взгляд не дёргается
