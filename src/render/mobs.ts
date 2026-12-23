@@ -26,8 +26,8 @@ function geo(polys: number[][]) {
   g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); geos.set(polys, g); return g;
 }
 type Parts = Record<string, THREE.Group>;
-type View = { type: string, obj: THREE.Group, inner: THREE.Group, parts: Parts, meshes: [THREE.Mesh, Skin][], from: THREE.Vector3, to: THREE.Vector3, t: number, yaw: number, yawO: number, head: number, headO: number, pitch: number, pitchO: number, /** овца жуёт траву: 40 тиков до конца */ eat: number, eating: boolean, red: number, dead: number, deadT: number, ground: boolean,
-  /** WalkAnimationState */ pos: number, spd: number, spdO: number, px: number, pz: number, /** Chicken: взмах крыльев */ flap: number, flapO: number, fs: number, fsO: number, fling: number, age: number };
+type View = { type: string, obj: THREE.Group, inner: THREE.Group, parts: Parts, meshes: [THREE.Mesh, Skin][], from: THREE.Vector3, to: THREE.Vector3, /** шаги ядра, которые ещё не показаны: место, на земле ли */ q: [THREE.Vector3, boolean][], /** куда поворачивается: тело, голова, наклон; через сколько тиков дойдёт */ want: number[], turn: number[], steps: number, yaw: number, yawO: number, head: number, headO: number, pitch: number, pitchO: number, /** овца жуёт траву: 40 тиков до конца */ eat: number, eating: boolean, red: number, dead: number, deadT: number, ground: boolean,
+  /** WalkAnimationState */ pos: number, spd: number, spdO: number, /** Chicken: взмах крыльев */ flap: number, flapO: number, fs: number, fsO: number, fling: number, age: number };
 const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 
 function build(v: View, tpl: Tpl) {
@@ -48,28 +48,33 @@ export function setMobs(set: [number, number, number, number, number, number, nu
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let v = mobs.get(id);
     if (!v) { if (!LOOK[type]) continue; const obj = new THREE.Group(), inner = new THREE.Group(); obj.add(inner); obj.position.copy(to); obj.rotation.order = 'YZX'; scene.add(obj);
       inner.matrixAutoUpdate = false; inner.matrix.makeScale(-1, -1, 1).multiply(new THREE.Matrix4().makeTranslation(0, -1.501, 0)).multiply(new THREE.Matrix4().makeScale(1 / 16, 1 / 16, 1 / 16)); // LivingEntityRenderer.submit
-      v = { type, obj, inner, parts: {}, meshes: [], from: to.clone(), to, t: now, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, eat: 0, eating: false, red, dead, deadT: now, ground: !!ground, pos: 0, spd: 0, spdO: 0, px: to.x, pz: to.z, flap: 0, flapO: 0, fs: 0, fsO: 0, fling: 1, age: Math.random() * 1000 }; mobs.set(id, v);
+      v = { type, obj, inner, parts: {}, meshes: [], from: to.clone(), to, q: [], want: [yaw, head, pitch], turn: [yaw, head, pitch], steps: 0, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, eat: 0, eating: false, red, dead, deadT: now, ground: !!ground, pos: 0, spd: 0, spdO: 0, flap: 0, flapO: 0, fs: 0, fsO: 0, fling: 1, age: Math.random() * 1000 }; mobs.set(id, v);
       const w = v; load(type).then(t => { if (mobs.get(id) === w) build(w, t); }).catch(mc.noteErr); }
-    v.from.copy(v.obj.position); v.to = to; v.t = now; v.yawO = v.yaw; v.yaw = yaw; v.headO = v.head; v.head = head; v.pitchO = v.pitch; v.pitch = pitch; if (eat && !v.eating) v.eat = 40; v.eating = eat > 0; v.ground = !!ground; if (dead && !v.dead) v.deadT = now; v.dead = dead;
-    if (red !== v.red) { v.red = red; for (const [m, s] of v.meshes) m.material = s[red]; }
+    v.q.push([to, !!ground]); v.want = [yaw, head, pitch]; if (eat && !v.eating) v.eat = 40; v.eating = eat > 0;  if (dead && !v.dead) v.deadT = now; v.dead = dead;
+    if (red !== v.red) { if (red) v.spd = 1.5; /* LivingEntity.handleDamageEvent: ударили — ноги засеменили */ v.red = red; for (const [m, s] of v.meshes) m.material = s[red]; }
   }
   for (const id of gone) { const v = mobs.get(id); if (v) { scene.remove(v.obj); mobs.delete(id); } }
   wake(); if (mobs.size && !raf) { ticked = now; raf = requestAnimationFrame(step); }
 }
 const lerp = (a: number, x: number, y: number) => x + a * (y - x), wrap = (d: number) => { d %= 360; return d >= 180 ? d - 360 : d < -180 ? d + 360 : d; };
-/** раз в 50 мс: шаг ходьбы (LivingEntity.calculateEntityAnimation: сдвиг × 4, не больше 1, сглаживание 0.4), крылья (Chicken.aiStep) */
+/** раз в 50 мс — следующий шаг ядра (идут по порядку и ровно, даже если пришли пачкой; отстали больше чем на 3 — догоняем) и повороты: в игре клиент получает их
+ *  раз в 3 тика и растягивает на 3 (SteppedInterpolationHandler, lerpHeadTo); шаг ходьбы (LivingEntity.calculateEntityAnimation: сдвиг × 4, не больше 1, сглаживание 0.4), крылья (Chicken.aiStep) */
 function tick(v: View) {
+  v.from.copy(v.to); for (let n = v.q.length > 3 ? 2 : 1; n > 0 && v.q.length; n--) [v.to, v.ground] = v.q.shift()!;
+  if (v.steps <= 0 && v.want.some((w, i) => w !== v.turn[i])) { v.turn = v.want; v.steps = 3; }
+  v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch;
+  if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
   if (v.eat > 0) v.eat--;
-  v.age++; const d = v.dead ? 0 : Math.min(Math.hypot(v.to.x - v.px, v.to.z - v.pz) * 4, 1); v.px = v.to.x; v.pz = v.to.z; v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd;
+  v.age++; const d = Math.min(Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z) * 4, 1); v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd;
   if (v.type === 'chicken') { v.flapO = v.flap; v.fsO = v.fs; v.fs = Math.max(0, Math.min(1, v.fs + (v.ground ? -1 : 4) * .3)); if (!v.ground && v.fling < 1) v.fling = 1; v.fling *= .9; v.flap += v.fling * 2; }
 }
 function step() {
   const now = performance.now(); let n = Math.floor((now - ticked) / 50); if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
   const pt = Math.min(1, (now - ticked) / 50); let live = false;
   for (const v of mobs.values()) {
-    const k = Math.min(1, (now - v.t) / 50), moving = !v.obj.position.equals(v.to); v.obj.position.lerpVectors(v.from, v.to, k);
+    const moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0; v.obj.position.lerpVectors(v.from, v.to, pt);
     if (moving || v.spd || v.spdO || v.dead || v.fs || v.eat || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || /zombie|skeleton/.test(v.type)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
-    const yaw = v.yawO + wrap(v.yaw - v.yawO) * k; const head = v.headO + wrap(v.head - v.headO) * k, pitch = v.pitchO + (v.pitch - v.pitchO) * k; if (k >= 1) { v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch; }
+    const yaw = lerp(pt, v.yawO, v.yaw), head = lerp(pt, v.headO, v.head), pitch = lerp(pt, v.pitchO, v.pitch);
     v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
     if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (v.type === 'spider' ? Math.PI : Math.PI / 2); // падает набок (паук — на спину)
     pose(v, pt, yaw, head, pitch);
