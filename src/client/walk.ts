@@ -130,9 +130,9 @@ function stepFx() {
   const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble', 'crit', 'damage', 'sweep'); return; } // первый шаг — брызг нет (firstTick)
   if (w.inWater && !was) { splash(P[0], P[1], P[2], v); const n = Math.min(1, Math.hypot(v[0] * Math.sqrt(.2), v[1], v[2] * Math.sqrt(.2)) * .2); sound(n < .25 ? 'entity.player.splash' : 'entity.player.splash.high_speed', n, 1 + tri() * .4); } else if (w.sprinting && !w.inWater && !w.inLava && !w.sneaking) sprintDust(P[0], P[1], P[2], v);
 }
-export function walkFrame() {
+export function walkFrame(now: number) {
   ridden.id = riding;
-  mobRideFrame(riding, walker); const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
+  mobRideFrame(riding, walker); walkAcc += Math.max(0, Math.min(250, now - walkLast)); walkLast = now;
   while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
     if ((i as any).sneak) { riding = null; sendDismount(); break; } // присел — слезть (место пришлёт ядро)
     if (!mobRide(riding, walker, i, i.jump || wKeys.has('Space') || $('jumpB').classList.contains('on'))) { const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); } }

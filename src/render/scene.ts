@@ -119,8 +119,11 @@ addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { capture
 controls.addEventListener('change', wake);
 // ошибка в кадре не должна останавливать сцену: three.js при исключении больше не зовёт следующий кадр (сцена замирает, а меню работает).
 // Ловим, пишем в консоль и один раз показываем текст ошибки внизу — чтобы прислать его разработчику
+/** время показа кадра (аргумент requestAnimationFrame) — кадры идут ровно, а performance.now() в расчёте гуляет на миллисекунды, и на скорости это видно как дрожь.
+ *  У некоторых браузеров своя точка отсчёта — тогда обычное время */
+export const frameTime = (t: number) => { const n = performance.now(); return Math.abs(n - t) < 200 ? t : n; };
 let frameErr = '';
-renderer.setAnimationLoop(() => { try { frame(); } catch (e: any) {
+renderer.setAnimationLoop(t => { try { frame(frameTime(t)); } catch (e: any) {
   console.error(e); const m = String(e?.message || e);
   if (m !== frameErr) { frameErr = m; const el = document.createElement('div'); el.className = 'frameErr'; el.textContent = '⚠ ' + m + ' — ' + String(e?.stack || '').split('\n').slice(1, 3).map(l => l.trim()).join(' / ');
     Object.assign(el.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', zIndex: '99', background: '#7a1f1f', color: '#fff', padding: '8px 10px', borderRadius: '8px', font: '12px system-ui', userSelect: 'text' });
@@ -128,7 +131,7 @@ renderer.setAnimationLoop(() => { try { frame(); } catch (e: any) {
 } });
 /** анимации каждого кадра (предметы на земле): true — ещё что-то движется, кадры не реже обычного */
 export const frameHooks: ((now: number) => boolean)[] = [];
-function frame() { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
+function frame(at: number) { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now();
   for (const h of frameHooks) if (h(now)) active = now;
   if (bench.on || held.size) active = now;
@@ -151,7 +154,7 @@ function frame() { if (!genEl.hidden) return; // под экраном загр�
     fpsEl.textContent = fps + ' FPS' + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
   }
   let t0 = performance.now(); lod(); took('lod', t0);
-  if (walker) walkFrame(); else { controls.update(); keepAbove(); }
+  if (walker) walkFrame(at); else { controls.update(); keepAbove(); }
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);

@@ -11,7 +11,7 @@ iscene.add(new THREE.AmbientLight(0xffffff, .4 * Math.PI)); { const l = new THRE
 export const icam = new THREE.OrthographicCamera(-.5, .5, .5, -.5, -10, 10); icam.position.set(0, 0, 5); icam.lookAt(0, 0, 0);
 const BLOCK_GUI = mc.dispM({ rotation: [30, 225, 0], scale: [.625, .625, .625] });
 export const icons = new Map(), ready = new Map(); export let iq: Promise<unknown> = Promise.resolve();
-export const ICON_V = 18, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${mc.packId}/${encodeURIComponent(n)}`; // «light#15»: «#» в адресе — якорь, без кодирования все уровни делили одну иконку // ICON_V менять, когда меняется отрисовка иконок; свой ресурспак — свои иконки (ponytail: иконки старого пака остаются в кэше)
+export const ICON_V = 19, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${mc.packId}/${encodeURIComponent(n)}`; // «light#15»: «#» в адресе — якорь, без кодирования все уровни делили одну иконку // ICON_V менять, когда меняется отрисовка иконок; свой ресурспак — свои иконки (ponytail: иконки старого пака остаются в кэше)
 export function icon(n) {
   if (!icons.has(n)) icons.set(n, mc.cacheGet(iconKey(n)).then(hit => hit ? (ready.set(n, hit), hit) : drawIcon(n)));
   return icons.get(n);
