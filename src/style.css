@@ -66,7 +66,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 /* торговля с жителем (ui/trade.ts) */
 .vs{position:absolute;background:0 0 no-repeat;image-rendering:pixelated;pointer-events:none}.vt{transform:translateX(-50%)}
 #vList{position:absolute;left:5px;top:18px;width:88px;height:140px;overflow:hidden auto;touch-action:pan-y;scrollbar-width:none;overscroll-behavior:contain}#vList::-webkit-scrollbar{display:none}
-#vList button{position:relative;display:block;width:88px;height:20px;margin:0;padding:0;box-sizing:border-box;border:0;border-radius:0;background:none;touch-action:pan-y}#vList button::before{content:'';position:absolute;inset:0;border:3px solid;border-image:var(--vb) 3 fill;image-rendering:pixelated}#vList button.on::before,#vList button:active::before{border-image-source:var(--vh)}@media(hover:hover){#vList button:hover::before{border-image-source:var(--vh)}}
+#vList button{position:relative;display:block;width:88px;height:20px;min-width:0;min-height:0;margin:0;padding:0;box-sizing:border-box;border:0;border-radius:0;background:none;touch-action:pan-y}#vList button::before{content:'';position:absolute;inset:0;border:3px solid;border-image:var(--vb) 3 fill;image-rendering:pixelated}#vList button.on::before,#vList button:active::before{border-image-source:var(--vh)}@media(hover:hover){#vList button:hover::before{border-image-source:var(--vh)}}
 #vList button>.cnt{position:absolute;width:16px;height:16px}
 /* слоты со своим инвентарём (ui/slots.ts): картинка пустого слота, предмет, число шрифтом игры */
 .sl .bgi,.sl .ic{position:absolute;left:0;top:0;width:16px;height:16px;pointer-events:none}.sl.full .bgi{display:none}.doll{position:absolute;pointer-events:none}#cinv{position:absolute;inset:0;touch-action:none}
