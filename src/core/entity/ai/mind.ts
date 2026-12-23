@@ -15,12 +15,12 @@ export type Memory = {
   home: number[], job: number[], /** присмотрел рабочее место, ещё не дошёл */ maybe: number[], meeting: number[], woken: number, // сохраняются
   /** живые рядом — от ближнего; видимые; дети; враг; блоки для работы (грядки) */ living: Ent[], seen: Seen, kids: Mob[], hostile: Ent, fields: number[][], bed: number[],
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
-  look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number,
+  look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
 };
 export type Key = keyof Memory;
 export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
-const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken']);
+const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
 const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return (h ^ h >>> 16) & 15; };
 

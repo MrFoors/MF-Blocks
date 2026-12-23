@@ -1,5 +1,5 @@
 // Сделки жителя (VillagerTrade, TradeSet, MerchantOffer, MerchantOffers): какие бывают — gen/trades.ts (из игры), здесь — выбрать, посчитать цену, проверить плату.
-// ponytail: карты сокровищ пропускаются (построек-ориентиров в мире нет — в игре без них такой сделки тоже нет); скидок (сплетни, «Герой деревни») нет
+// ponytail: карты сокровищ пропускаются (построек-ориентиров в мире нет — в игре без них такой сделки тоже нет); скидки «Герой деревни» нет
 import { f32 } from '../base.ts';
 import { TRADES } from '../../world/gen/trades.ts';
 import { DYES } from '../../world/gen/items.ts';
@@ -10,7 +10,7 @@ import type { Folk } from './job.ts';
 
 export type Good = { id: string, count: number, components?: unknown };
 /** сделка: цена A (без спроса) и B, товар, сколько раз купили и из скольких, опыт жителю, множитель цены, спрос */
-export type Deal = { a: Good, b?: Good, out: Good, uses: number, max: number, xp: number, k: number, demand: number };
+export type Deal = { a: Good, b?: Good, out: Good, uses: number, max: number, xp: number, k: number, demand: number, /** скидка (меньше нуля) или наценка за сплетни — только пока торгуют (specialPriceDiff) */ cut?: number };
 /** NEXT_LEVEL_XP_THRESHOLDS */
 export const RANKS = [0, 10, 70, 150, 250];
 const M = 'minecraft:', PAINTS = Object.values(DYES).map(d => d[0]), clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -57,8 +57,8 @@ export function stock(v: Folk, r: LootRandom): Deal[] {
   while (out.length < n && left.length) { const d = offer(TRADES.list[left.splice(r.int(left.length), 1)[0]], v.type, r); if (d) out.push(d); }
   return out;
 }
-/** getCostA: дороже, пока раскупают (спрос × множитель) */
-export const cost = (d: Deal) => clamp(d.a.count + Math.max(0, Math.floor(f32(f32(d.a.count * d.demand) * d.k))), 1, maxStack(d.a.id));
+/** getCostA: дороже, пока раскупают (спрос × множитель), и за дурную славу; за добрую — дешевле */
+export const cost = (d: Deal) => clamp(d.a.count + Math.max(0, Math.floor(f32(f32(d.a.count * d.demand) * d.k))) + (d.cut ?? 0), 1, maxStack(d.a.id));
 export const sold = (d: Deal) => d.uses >= d.max;
 type Pay = Good | null;
 /** satisfiedBy: x и y — что лежит в двух слотах */

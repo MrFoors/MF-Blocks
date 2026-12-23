@@ -27,7 +27,7 @@ export class Mobs extends MobBody {
     this.ai = {
       ...env, places: this.places, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? (env.night() ? 18000 : 10 + env.time() % 11990),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0), p = this.ghost ? null : env.player(), a = box(e); return p && env.touches([a[0] - r, a[1] - r, a[2] - r, a[3] + r, a[4] + r, a[5] + r]) ? [...l, p] : l; },
-      throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
+      throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
       find: id => (list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,
       alert: (e, foe, range) => { for (const o of this.ai.kin(e, range, 10)) { const b = this.brain(o); if (o !== e && b.foe === null && !o.tame === !e.tame && !(o.tame && foe === -1)) b.foe = foe; } },
       feud: () => { if (this.struck && env.time() - this.struck.at > 100) this.struck = null; return { by: this.struck, hit: this.hit }; },
@@ -62,6 +62,8 @@ export class Mobs extends MobBody {
     const head = +(String(this.replay?.[0]?.[8]).split(':')[3] ?? NaN), c = this.spawn(type, x, y, z, 0)!;
     c.head = f32(head >= 0 ? head : Math.random() * Math.PI * 2); if (this.replay) this.brain(c).rnd.seed(0n); return c;
   }
+  /** SpawnUtil.trySpawnMob: появился повёрнутым */
+  private summon(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */
   egg(type: string, x: number, y: number, z: number, d: number[]) {
     const { get, minY } = this.env, m = MOBS[type]; if (!m) return null;

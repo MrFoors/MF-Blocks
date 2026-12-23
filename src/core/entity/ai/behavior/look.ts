@@ -1,4 +1,5 @@
 // Поведения: смотреть, подойти поболтать, играть
+import { tell } from '../../npc/gossip.ts';
 import type { Ent } from '../../base.ts';
 import { f32 } from '../../base.ts';
 import type { Mob } from '../../mob.ts';
@@ -28,10 +29,10 @@ export const socialize = (b: Brain) => once(b, ['meeting', 'seen', '!mate'], (_t
 });
 /** BehaviorUtils.lockGazeAndWalkToEachOther */
 function together(b: Brain, o: Mob) { const q = b.env.mind(o); approach(b, o, .5, 2, true); if (mindOf(q)) approach(q, b.e, .5, 2, true); }
-/** TradeWithVillager: сходятся и смотрят друг на друга. ponytail: еду не передают и не сплетничают — вместе с инвентарём жителя */
+/** TradeWithVillager: сходятся и смотрят друг на друга. Рядом — сплетничают. ponytail: еду не передают — вместе с инвентарём жителя */
 export function chat(b: Brain): Act {
   const can = () => { const m = mindOf(b), o = m.get('mate') as Mob | undefined; return !!o && o.type === 'villager' && o.hp > 0 && !o.removed && m.get('seen')!.has(o); };
-  return lasting(b, ['mate', 'seen'], { can, keep: () => { const m = mindOf(b); return m.has('mate') && m.has('seen') && can(); }, start: () => together(b, mindOf(b).get('mate') as Mob), tick: () => { const o = mindOf(b).get('mate') as Mob; if (b.far(o) <= 5) together(b, o); }, stop: () => mindOf(b).forget('mate') });
+  return lasting(b, ['mate', 'seen'], { can, keep: () => { const m = mindOf(b); return m.has('mate') && m.has('seen') && can(); }, start: () => together(b, mindOf(b).get('mate') as Mob), tick: t => { const o = mindOf(b).get('mate') as Mob; if (b.far(o) <= 5) { together(b, o); tell(b, o, t); } }, stop: () => mindOf(b).forget('mate') });
 }
 /** PlayTagWithOtherKids: догоняет того, за кем гонятся, или кого-нибудь; гонятся за ним — убегает */
 export const tag = (b: Brain) => once(b, ['kids', '!walk'], (_t, m) => {

@@ -4,6 +4,7 @@ import type { Mob } from '../mob.ts';
 import type { Brain } from './brain.ts';
 import { Seen, mindOf, now, type Sensor } from './mind.ts';
 import { ownPath } from './behavior/place.ts';
+import { sawGolem } from '../npc/gossip.ts';
 
 const is = (type: string) => (o: Ent) => (o as Mob).type === type;
 /** NearestLivingEntitySensor */
@@ -22,6 +23,8 @@ const FEARS: Record<string, number> = { drowned: 8, evoker: 12, husk: 8, illusio
 export const hostiles = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b); m.set('hostile', m.get('seen')?.first(o => b.far(o) <= (FEARS[(o as Mob).type] ?? -1) ** 2 && (o as Mob).type in FEARS)); } });
 /** VillagerBabiesSensor */
 export const kids = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b); m.set('kids', m.get('seen')?.all(o => is('villager')(o) && (o as Mob).age < 0) as Mob[] | undefined); } });
+/** GolemSensor: железный голем рядом — раз в 10 секунд */
+export const golems = (b: Brain): Sensor => ({ rate: 200, run: () => { const m = mindOf(b); if (m.get('living')?.some(is('iron_golem'))) sawGolem(m, b.env.time()); } });
 /** SecondaryPoiSensor: блоки вокруг, у которых тоже есть работа (у фермера — грядки) */
 export const fields = (b: Brain, block: () => string | null): Sensor => ({ rate: 40, run: () => {
   const want = block(), out: number[][] = [], [x, y, z] = b.cell();

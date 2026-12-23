@@ -409,7 +409,7 @@ public class ScenesDump {
 		r.add("items", itemTicks); // items[i] — что поменялось в контейнерах за тик i+1: [x,y,z, "слот:предмет:число;…"], "" — пусто
 		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
-		if (!trades.isEmpty()) { r.add("trades", trades); r.addProperty("clock", t0); } // clock — время мира до первого тика (от него — новый день у торговца)
+		if (!trades.isEmpty()) r.add("trades", trades); if (!trades.isEmpty() || sc.has("clock")) r.addProperty("clock", t0); // clock — время мира до первого тика (от него — новый день у торговца)
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
 		r.addProperty("time", level.getGameTime() - t0);
 		r.addProperty("runs", level.tickRateManager().runsNormally());
