@@ -49,15 +49,14 @@ const bounds = (polys: number[][]) => { const b = [Infinity, Infinity, Infinity,
   for (const q of polys) for (let i = 0; i < 4; i++) for (let a = 0; a < 3; a++) { b[a] = Math.min(b[a], q[i * 5 + a]); b[a + 3] = Math.max(b[a + 3], q[i * 5 + a]); } return b; };
 function voxels(polys: number[][], pb: number[], pos: number[], uv: number[], nrm: number[], idx: number[], k: number[]) {
   const start = pos.length, c = [0, 1, 2].map(a => (pb[a] + pb[a + 3]) / 2);
-  const cb = bounds(polys), dil = [0, 1, 2].map(a => (cb[a + 3] - cb[a] - (pb[a + 3] - pb[a])) / 2);
   const quad = (c: number[][], n: number[], uvs: number[][]) => { const b = pos.length / 3; for (let k = 0; k < 4; k++) { pos.push(...c[k]); uv.push(uvs[k][0], 1 - uvs[k][1]); nrm.push(...n); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
   for (const q of polys) {
-    const n = [q[20], q[21], q[22]], ax = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs))), V = [0, 1, 2, 3].map(i => ({ p: [q[i * 5], q[i * 5 + 1], q[i * 5 + 2]], u: q[i * 5 + 3], v: q[i * 5 + 4] }));
+    const n = [q[20], q[21], q[22]], V = [0, 1, 2, 3].map(i => ({ p: [0, 1, 2].map(a => Math.max(pb[a], Math.min(pb[a + 3], q[i * 5 + a]))), /* грань — на само тело: иначе слой шире брони */ u: q[i * 5 + 3], v: q[i * 5 + 4] }));
     const u0 = Math.min(...V.map(x => x.u)), u1 = Math.max(...V.map(x => x.u)), v0 = Math.min(...V.map(x => x.v)), v1 = Math.max(...V.map(x => x.v)), near = (a: number, b: number) => Math.abs(a - b) < 1e-4;
     const A = V.find(x => near(x.u, u0) && near(x.v, v0)), B = V.find(x => near(x.u, u1) && near(x.v, v0)), C = V.find(x => near(x.u, u0) && near(x.v, v1)); if (!A || !B || !C) continue;
     const tx = Math.round(u0 * 64), ty = Math.round(v0 * 64), W = Math.round(u1 * 64) - tx, H = Math.round(v1 * 64) - ty; if (W <= 0 || H <= 0) continue;
     const P = (s: number, t: number, k: number) => [0, 1, 2].map(a => A.p[a] + s * (B.p[a] - A.p[a]) + t * (C.p[a] - A.p[a]) + n[a] * k);
-    const inn = -dil[ax] - 1, out = -dil[ax], on = (i: number, j: number) => i >= 0 && j >= 0 && i < W && j < H && alphaAt!(tx + i, ty + j) > 0;
+    const inn = -1, out = 0, on = (i: number, j: number) => i >= 0 && j >= 0 && i < W && j < H && alphaAt!(tx + i, ty + j) > 0;
     const dirU = [0, 1, 2].map(a => B.p[a] - A.p[a]), dirV = [0, 1, 2].map(a => C.p[a] - A.p[a]), unit = (d: number[], k: number) => { const l = Math.hypot(...d); return d.map(x => x / l * k); };
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       if (!on(i, j)) continue;

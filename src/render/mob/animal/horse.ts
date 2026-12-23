@@ -9,11 +9,11 @@ export const horseCoat = (v: Pick<View, 'coat'>) => { const [skin, marks, tame, 
 /** насколько на дыбах сейчас (pt — доля тика, как у самой модели: иначе камера всадника отъезжает рывками) — всадник отъезжает назад */
 export const rearing = (v: View, pt: number) => lerp(pt, S(v).standO, S(v).stand);
 
-const plate = (a: string): Layer[] => [{ m: 'horse_armor', t: 'equipment/horse_body/' + (a === 'golden' ? 'gold' : a), dye: 'armor' }, ...a === 'leather' ? [{ m: 'horse_armor', t: 'equipment/horse_body/leather_overlay', veil: true }] : []];
-const girth = (type: string): Layer => ({ m: type + '_saddle', t: `equipment/${type}_saddle/saddle` });
+const plate = (a: string): Layer[] => [{ m: 'horse_armor', t: 'equipment/horse_body/' + (a === 'golden' ? 'gold' : a), dye: 'armor', lift: 2 }, ...a === 'leather' ? [{ m: 'horse_armor', t: 'equipment/horse_body/leather_overlay', veil: true, lift: 3 }] : []];
+const girth = (type: string): Layer => ({ m: type + '_saddle', t: `equipment/${type}_saddle/saddle`, lift: 4 });
 const layers = (type: string) => (v: View): Layer[] => {
   const { skin, marks, saddle, armor } = horseCoat(v), b = v.baby ? '_baby' : '', horse = type === 'horse', l: Layer[] = [{ m: horse ? 'horse' + b : v.baby ? 'donkey_baby' : type, t: `horse/${horse ? 'horse_' + skin : type}${b}` }];
-  if (horse && marks) l.push({ m: 'horse' + b, t: `horse/horse_markings_${marks}${b}`, veil: true });
+  if (horse && marks) l.push({ m: 'horse' + b, t: `horse/horse_markings_${marks}${b}`, veil: true, lift: 1 });
   if (armor && horse) l.push(...plate(armor));
   if (saddle && !v.baby) l.push(girth(type));
   return l;
