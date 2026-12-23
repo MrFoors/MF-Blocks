@@ -7,6 +7,7 @@ import type { Mobs } from './mobs.ts';
 import type { Folk } from './npc/job.ts';
 import type { Places } from './ai/poi.ts';
 import type { World } from '../world/world.ts';
+import type { Stack } from '../world/containers.ts';
 
 export type Mob = Ent & {
   kind: 'mob', type: string, hp: number,
@@ -25,7 +26,7 @@ export type Mob = Ent & {
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
-  marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number },
+  marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number }, /** сундук осла и мула: что в нём (нет — сундука нет) */ pack?: Stack[],
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках */
@@ -45,6 +46,10 @@ export type Blow = {
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
 export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride';
 
+/** окно лошади (HorseInventoryMenu): слот 0 — седло, 1 — конская броня, с 2 — сундук; что в нём сейчас */
+export type Gear = { saddle: boolean, barding: string, /** сундука нет — null */ pack: Stack[] | null };
+/** что игрок делает в окне лошади: open — открыть или закрыть; slot — положил it (null — забрал) */
+export type Stable = { open?: boolean, slot?: number, it?: { id: string, count: number, components?: unknown } | null };
 /** что игрок делает в окне торговли: buy — купил сделку номер… (n — которая это покупка за окно); say — положил цену: сошлась ли; close — закрыл */
 export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean };
 
@@ -70,7 +75,7 @@ export type Kind = {
   /** перед умом (начало aiStep); часть ума после пути (customServerAiStep) */ wake?: (w: Mobs, e: Mob, b: Brain) => void, think?: (b: Brain) => void,
   /** не двигается сам (isImmobile вместо «умер»); правит всадник (travelRidden); шаг вместо обычного звука */ still?: (e: Mob, b: Brain) => boolean, ridden?: (w: Mobs, e: Mob, b: Brain) => void, tread?: (w: Mobs, e: Mob, b: Brain, s: string) => void,
   /** конец aiStep; конец тика */ live?: (w: Mobs, e: Mob, b: Brain) => void, tick?: (w: Mobs, e: Mob, b: Brain) => void,
-  /** нажали предметом (mobInteract): null — ничего, undefined — дальше общее (корм) */ use?: (w: Mobs, e: Mob, item: string, b: Brain) => Used | null | undefined, /** торговля (MerchantMenu): купил сделку, положил в слоты цену, закрыл окно */ trade?: (w: Mobs, e: Mob, b: Brain, what: Bargain) => void, /** поел корм */ ate?: (w: Mobs, e: Mob) => void,
+  /** нажали предметом (mobInteract): null — ничего, undefined — дальше общее (корм) */ use?: (w: Mobs, e: Mob, item: string, b: Brain) => Used | null | undefined, /** торговля (MerchantMenu): купил сделку, положил в слоты цену, закрыл окно */ trade?: (w: Mobs, e: Mob, b: Brain, what: Bargain) => void, /** окно лошади */ stable?: (w: Mobs, e: Mob, b: Brain, what: Stable) => void, /** поел корм */ ate?: (w: Mobs, e: Mob) => void,
   /** какой детёныш у a и b (getBreedOffspring); каким появляется из яйца (finalizeSpawn) */ child?: (w: Mobs, a: Mob, b: Mob, r: Brain['rnd']) => Partial<Mob>, hatch?: (w: Mobs, e: Mob, x: number, y: number, z: number) => void,
   /** какой звук издаёт */ sound?: (e: Mob, b: Brain, what: 'ambient' | 'hurt' | 'death') => string,
   /** hurtServer: harm — обычный урон */ hurt?: (e: Mob, by: Blow, b: Brain, harm: () => boolean) => boolean, /** чего пугается */ fears?: (by: Blow) => boolean, /** что ещё падает (dropCustomDeathLoot) */ dies?: (w: Mobs, e: Mob) => void, /** приземлился */ fell?: (e: Mob, w: Mobs) => void, /** моба убирают из мира */ gone?: (w: Mobs, e: Mob, b: Brain) => void,
@@ -98,6 +103,7 @@ export type MobEnv = {
   // звук и искры: сердечки (или блёстки роста), дымок — не приручился, облачка вокруг (исчез), одно облачко, брызги, шаг, след переноса
   sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean) => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,
   /** окно торговли: показать сделки, как сейчас (n — сколько покупок учтено); null — закрыть */ shop: (e: Mob, n: number | null) => void,
+  /** окно лошади: что в нём; null — закрыть */ gear: (e: Mob, g: Gear | null) => void,
   /** всадник слез — вот куда; ушибся вместе с лошадью */ unride: (at: number[]) => void, riderFell: (dmg: number) => void,
 };
 export type Feud = { id: number, at: number } | null;

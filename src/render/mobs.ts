@@ -6,6 +6,7 @@ import * as mc from '../core/assets/mc.ts';
 import { MOBS, bodyOf } from '../core/entity/kinds.ts';
 import type { MobView } from '../core/entity/mob.ts';
 import { cam, frameTime, scene, wake } from './scene.ts';
+import { drawMobDoll } from './player.ts';
 import { burn, flicker } from './mob/flame.ts';
 import { LOOKS } from './mob/kinds.ts';
 import { geo, load, lookKey, type Tpl } from './mob/skins.ts';
@@ -13,6 +14,7 @@ import { STAND, lerp, wrap, type View } from './mob/view.ts';
 export { sparks } from './mob/view.ts';
 
 const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
+/** доля тика в показанном кадре */ export let part = 0;
 
 function build(v: View, tpl: Tpl) {
   for (const { json, skin, dye, over } of tpl) {
@@ -76,7 +78,7 @@ function tick(v: View) {
 }
 function step(at: number) {
   const now = frameTime(at); let n = Math.floor((now - ticked) / 50), live = false; if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
-  const pt = Math.max(0, Math.min(1, (now - ticked) / 50)); flicker(now);
+  const pt = part = Math.max(0, Math.min(1, (now - ticked) / 50)); flicker(now);
   for (const v of mobs.values()) {
     const L = LOOKS[v.type], moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0;
     if (moving || v.spd || v.spdO || v.dead || v.sw || v.flame || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || L.moves?.(v)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
@@ -98,6 +100,13 @@ function pose(v: View, pt: number, yaw: number) {
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };
 /** где моб (координаты игры, низ) и его размер — для искр */
 export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
+/** моб в окошке (InventoryScreen.extractEntityInInventoryFollowsMouse, 17 пикселей на блок): смотрит на курсор; ax, ay — углы от курсора. На один снимок переезжает из мира в окно */
+export function mobDoll(id: number, ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, gh: number, ax: number, ay: number) {
+  const v = mobs.get(id); if (!v?.parts.root) return; const o = v.obj, at = o.position.clone(), turn = o.rotation.clone(), was = [v.yaw, v.yawO, v.head, v.headO, v.pitch, v.pitchO] as const;
+  v.yaw = v.yawO = ax; v.head = v.headO = ax * 2; v.pitch = v.pitchO = -ay; pose(v, 1, ax); o.position.set(0, 0, 0); o.rotation.set(0, (180 - ax) * Math.PI / 180, 0);
+  drawMobDoll(ir, cv, w, h, -ay, 17, gh, bodyOf(v.type, v.baby).h, o);
+  [v.yaw, v.yawO, v.head, v.headO, v.pitch, v.pitchO] = was; scene.add(o); o.position.copy(at); o.rotation.copy(turn); pose(v, part, lerp(part, v.yawO, v.yaw)); o.updateMatrixWorld(true);
+}
 /** моб на экране — для седока (client/rideMob.ts) */
 export const mobView = (id: number) => mobs.get(id);
 export const anyMobs = () => mobs.size > 0;
