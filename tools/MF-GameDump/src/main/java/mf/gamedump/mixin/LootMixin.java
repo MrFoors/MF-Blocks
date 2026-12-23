@@ -22,6 +22,8 @@ public abstract class LootMixin {
 
 	@ModifyVariable(method = "create", at = @At("STORE"), ordinal = 0)
 	private RandomSource mfRandom(RandomSource random) {
+		// сделки жителя сцены — от зерна «номер × 31 + уровень», ядро делает так же
+		if (params.contextMap().get(LootContextParams.THIS_ENTITY) instanceof net.minecraft.world.entity.npc.villager.Villager v && ScenesDump.folk.contains(v)) return RandomSource.create(v.getId() * 31L + v.getVillagerData().level());
 		if (ScenesDump.tapes == null) return random;
 		Vec3 o = params.contextMap().get(LootContextParams.ORIGIN);
 		if (o == null) return random;

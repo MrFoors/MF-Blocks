@@ -225,6 +225,17 @@ export const MOSS_REPLACEABLE: string[] = ${JSON.stringify(d.mossReplaceable ?? 
 `;
 }
 
+/** gen/trades.ts: торговля жителей (items.json → trades, MF-GameDump ItemsDump.trades) */
+export function renderTrades(root: string) {
+  const clean = (v: any): any => typeof v === 'string' ? v.replace(/^(#?)minecraft:/, '$1') : Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'components' ? x : clean(x)])) : v;
+  return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump, ItemsDump.trades) — не править руками.
+// Торговля жителей: sets — «профессия/уровень» → сколько сделок и какие (по порядку), list — сделка как в данных игры (VillagerTrade); enchants — чары: w — вес, max — уровней,
+// lo, hi — цена [от, за уровень], items — на какие товары ложится, not — с чем не бывает; enchantable — зачаровываемость товара; tags — списки по порядку игры
+type Ench = { w: number, max: number, lo: number[], hi: number[], items: string[], not: string[] };
+export const TRADES: { sets: Record<string, { amount: any, dup: boolean, list: string[] }>, list: Record<string, any>, enchants: Record<string, Ench>, enchantable: Record<string, number>, tags: Record<string, string[]> } = ${JSON.stringify(clean((readItems(root) as any).trades))};
+`;
+}
+
 /** gen/loot.ts: таблицы добычи блоков (items.json → loot, MF-GameDump ItemsDump.loot); «1» — блок роняет сам себя, если пережил взрыв */
 export function renderLoot(root: string) {
   const d = readItems(root) as { loot?: Record<string, any> };
@@ -251,5 +262,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(`${root}src/core/world/gen/sounds.ts`, renderSounds(g));
   writeFileSync(`${root}src/core/world/gen/items.ts`, renderItems(root));
   writeFileSync(`${root}src/core/world/gen/loot.ts`, renderLoot(root));
+  writeFileSync(`${root}src/core/world/gen/trades.ts`, renderTrades(root));
   console.log('inert.ts:', Object.keys(inert(g)).length, 'блоков');
 }

@@ -33,11 +33,6 @@ export function chat(b: Brain): Act {
   const can = () => { const m = mindOf(b), o = m.get('mate') as Mob | undefined; return !!o && o.type === 'villager' && o.hp > 0 && !o.removed && m.get('seen')!.has(o); };
   return lasting(b, ['mate', 'seen'], { can, keep: () => { const m = mindOf(b); return m.has('mate') && m.has('seen') && can(); }, start: () => together(b, mindOf(b).get('mate') as Mob), tick: () => { const o = mindOf(b).get('mate') as Mob; if (b.far(o) <= 5) together(b, o); }, stop: () => mindOf(b).forget('mate') });
 }
-/** ShowTradesToPlayer: смотрит на игрока 2 секунды. ponytail: товар в руках не показывает — вместе с торговлей */
-export function show(b: Brain): Act {
-  let left = 0; const can = () => { const o = mindOf(b).get('mate'), p = o && now(b, o); return !!p && p.kind === 'player' && b.e.hp > 0 && b.e.age >= 0 && b.far(p) <= 17; }, look = () => { const o = mindOf(b).get('mate')!; mindOf(b).set('look', onEnt(b, o)); };
-  return lasting(b, ['mate'], { min: 400, max: 1600, can, start: () => { look(); left = 40; }, keep: () => can() && left > 0, tick: () => { look(); left--; }, stop: () => mindOf(b).forget('mate') });
-}
 /** PlayTagWithOtherKids: догоняет того, за кем гонятся, или кого-нибудь; гонятся за ним — убегает */
 export const tag = (b: Brain) => once(b, ['kids', '!walk'], (_t, m) => {
   if (m.lvl.int(10) !== 0) return false; const kids = m.get('kids')!, prey = (o: Mob) => mindOf(b.env.mind(o))?.get('mate');

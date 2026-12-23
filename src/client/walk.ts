@@ -18,6 +18,7 @@ import { attackDamage, attackDelay, attackScale, SHIELD_DELAY } from '../core/pl
 import { armorOf, guard, mineWear } from '../core/player/gear.ts';
 import { GEAR, HARDNESS } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
+import './ui/trade.ts';
 import { asks, sendXp, world, sendDrop, sendPlayer, sendCartHit, sendMobHit, sendMobUse, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';

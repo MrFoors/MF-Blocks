@@ -136,6 +136,7 @@ public final class ItemsDump {
 		root.add("mossReplaceable", mossRep);
 		root.add("fireProof", fireProof); root.add("blastProof", blastProof); root.add("fluidBlocking", fluidBlocking);
 		root.add("loot", loot(server));
+		root.add("trades", trades(server));
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
 		Files.createDirectories(out.getParent());
 		Files.writeString(out, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root));
@@ -335,6 +336,27 @@ public final class ItemsDump {
 	}
 
 	/** Таблицы добычи блоков (Э7): { блок: таблица как в игре (LootTable.DIRECT_CODEC) } — без таблицы блок ничего не роняет. */
+	// торговля жителей. sets: «профессия/уровень» → { amount — сколько сделок, dup — можно ли повторять, list — сделки по порядку }; list: сделка → как в данных игры (VillagerTrade.CODEC);
+	// enchants: чара → { w — вес, max — уровней, lo, hi — цена [от, за уровень], items — на что ложится (из товаров), not — с чем не бывает }; enchantable: товар → зачаровываемость; tags: списки по порядку
+	static JsonObject trades(MinecraftServer server) {
+		JsonObject out = new JsonObject(), sets = new JsonObject(), list = new JsonObject(), enchants = new JsonObject(), able = new JsonObject(), tags = new JsonObject();
+		var reg = server.registryAccess(); var ops = reg.createSerializationContext(JsonOps.INSTANCE); java.util.Set<String> goods = new java.util.TreeSet<>();
+		for (var job : BuiltInRegistries.VILLAGER_PROFESSION) for (int lvl = 1; lvl <= 5; lvl++) { var key = job.getTrades(lvl); if (key == null) continue;
+			var set = reg.lookupOrThrow(net.minecraft.core.registries.Registries.TRADE_SET).getOptional(key).orElse(null); if (set == null) continue; JsonObject o = new JsonObject(); JsonArray l = new JsonArray();
+			o.add("amount", net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders.CODEC.encodeStart(ops, set.amount()).getOrThrow()); o.addProperty("dup", set.allowDuplicates());
+			for (var h : set.trades()) { String id = h.unwrapKey().get().identifier().getPath(); l.add(id); if (list.has(id)) continue; JsonObject j = net.minecraft.world.item.trading.VillagerTrade.CODEC.encodeStart(ops, h.value()).getOrThrow().getAsJsonObject(); list.add(id, j);
+				var g = j.get("gives"); goods.add((g.isJsonObject() ? g.getAsJsonObject().get("id") : g).getAsString()); }
+			o.add("list", l); sets.add(BuiltInRegistries.VILLAGER_PROFESSION.getKey(job).getPath() + "/" + lvl, o); }
+		List<ItemStack> stacks = new ArrayList<>(); for (String id : goods) { ItemStack s = new ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(id))); stacks.add(s); var e = s.get(DataComponents.ENCHANTABLE); if (e != null) able.addProperty(BuiltInRegistries.ITEM.getKey(s.getItem()).getPath(), e.value()); }
+		var ench = reg.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+		ench.listElements().forEach(h -> { var e = h.value(); JsonObject o = new JsonObject(); o.addProperty("w", e.getWeight()); o.addProperty("max", e.getMaxLevel());
+			JsonArray lo = new JsonArray(), hi = new JsonArray(), items = new JsonArray(), not = new JsonArray(); lo.add(e.getMinCost(1)); lo.add(e.getMinCost(2) - e.getMinCost(1)); hi.add(e.getMaxCost(1)); hi.add(e.getMaxCost(2) - e.getMaxCost(1)); o.add("lo", lo); o.add("hi", hi);
+			for (ItemStack s : stacks) if (able.has(BuiltInRegistries.ITEM.getKey(s.getItem()).getPath()) && e.isPrimaryItem(s)) items.add(BuiltInRegistries.ITEM.getKey(s.getItem()).getPath()); o.add("items", items);
+			for (var x : e.exclusiveSet()) not.add(x.unwrapKey().get().identifier().getPath()); o.add("not", not); enchants.add(h.key().identifier().getPath(), o); });
+		for (var t : List.of(net.minecraft.tags.EnchantmentTags.TRADEABLE, net.minecraft.tags.EnchantmentTags.ON_TRADED_EQUIPMENT, net.minecraft.tags.EnchantmentTags.DOUBLE_TRADE_PRICE)) { JsonArray l = new JsonArray(); for (var h : ench.getOrThrow(t)) l.add(h.unwrapKey().get().identifier().getPath()); tags.add("enchantment/" + t.location().getPath(), l); }
+		{ JsonArray l = new JsonArray(); for (var h : BuiltInRegistries.POTION.getOrThrow(net.minecraft.tags.PotionTags.TRADEABLE)) l.add(h.unwrapKey().get().identifier().getPath()); tags.add("potion/tradeable", l); }
+		out.add("sets", sets); out.add("list", list); out.add("enchants", enchants); out.add("enchantable", able); out.add("tags", tags); return out;
+	}
 	static JsonObject loot(MinecraftServer server) {
 		JsonObject o = new JsonObject();
 		var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
