@@ -23,7 +23,7 @@ const tan = new Map<Skin, Skin>(), tanned = (s: Skin) => { let w = tan.get(s); i
 const toward = (v: number, on: boolean, k: number) => max(0, min(1, v + ((on ? 1 : 0) - v) * k + (on ? .05 : -.05)));
 
 const look = (type: string): MobLook => ({
-  layers: layers(type), ahead: [girth(type), ...type === 'horse' ? ['leather', 'copper', 'iron', 'golden', 'diamond', 'netherite'].flatMap(plate) : []],
+  trot: true, layers: layers(type), ahead: [girth(type), ...type === 'horse' ? ['leather', 'copper', 'iron', 'golden', 'diamond', 'netherite'].flatMap(plate) : []],
   dress: v => {
     const leather = horseCoat(v).armor === 'leather'; for (const [m, s] of v.dyed) m.material = (leather ? tanned(s) : s)[v.red];
     for (const n of ['left_saddle_line', 'right_saddle_line']) if (v.parts[n]) v.parts[n].visible = !!(v.act & RIDDEN); // поводья — только под всадником

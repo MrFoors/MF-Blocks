@@ -9,7 +9,7 @@ export type Parts = Record<string, THREE.Group>;
 export type View = {
   type: string, baby: boolean, /** окрас и что делает — см. MobView в core/entity/mob.ts */ coat: string, act: number, red: number, dead: number, deadT: number, ground: boolean,
   obj: THREE.Group, inner: THREE.Group, /** какие слои собраны, части модели, детали и их материалы, крашеные детали */ look: string, parts: Parts, meshes: [THREE.Mesh, Skin][], dyed: [THREE.Mesh, Skin, Layer['dye']][], flame: THREE.Group | null,
-  from: THREE.Vector3, to: THREE.Vector3, /** шаги ядра, которые ещё не показаны: место, на земле ли, повороты (вместе — иначе идёт в одну сторону, а смотрит в другую), жуёт ли */ q: [THREE.Vector3, boolean, number[], number][],
+  from: THREE.Vector3, to: THREE.Vector3, /** последнее место от ядра; куда едет сейчас и сколько тиков осталось */ goal: THREE.Vector3, aim: THREE.Vector3, left: number, /** шаги ядра, которые ещё не показаны: место, на земле ли, повороты (вместе — иначе идёт в одну сторону, а смотрит в другую), жуёт ли */ q: [THREE.Vector3, boolean, number[], number][],
   /** куда поворачивается: тело, голова, наклон; через сколько тиков дойдёт */ want: number[], turn: number[], steps: number, yaw: number, yawO: number, head: number, headO: number, pitch: number, pitchO: number,
   /** WalkAnimationState */ pos: number, spd: number, spdO: number, /** ударов всего; взмах: тик 0…6 */ hits: number, sw: number, swO: number, /** сколько тиков показан */ age: number, /** овца жуёт траву: 40 тиков до конца */ eat: number, eating: boolean,
 };
@@ -18,6 +18,8 @@ export type Pose = { P: Parts, pt: number, pos: number, a: number, spd: number, 
 /** как выглядит вид */
 export type MobLook = {
   layers: (v: View) => Layer[],
+  /** на тихом ходу ноги переступают заметнее, чем в игре: там у медленной лошади они отклоняются на 4–7° и кажется, что она едет (просил пользователь 2026-12-23) */
+  trot?: boolean,
   /** что могут надеть — грузится заранее, чтобы надетое было видно сразу */
   ahead?: Layer[],
   /** setupAnim: повернуть части (голова уже повёрнута) */ pose: (v: View, p: Pose) => void,
