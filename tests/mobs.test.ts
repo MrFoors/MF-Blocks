@@ -50,7 +50,7 @@ const mk2 = c.mobs.spawn('cow', 18.5, 1, 6.5)!; assert.equal(use(mk2, 'bucket'),
 c.handle({ t: 'liveDump' }); const live = JSON.parse(JSON.stringify(sent.pop().live)), d = mk(); d.c.handle({ t: 'load', world: w.dump(), live }); d.c.stop();
 const list = (q: Core) => q.sim.filter(e => e.kind === 'mob').map((e: any) => [e.type, e.x, e.y, e.z, e.hp, e.yaw, e.age ?? 0, e.color ?? 'white', !!e.shorn]).sort(); assert.deepEqual(list(d.c), list(c)); assert.ok(list(c).length >= 6); assert.ok(d.sent.some(m => m.t === 'mobs'));
 // редактор: убрать сразу
-c.handle({ t: 'mobHit', id: z.id, dmg: 0, creative: true }); c.stop(); assert.ok(!c.sim.includes(z)); assert.equal(Object.keys(MOBS).length, 17);
+c.handle({ t: 'mobHit', id: z.id, dmg: 0, creative: true }); c.stop(); assert.ok(!c.sim.includes(z)); assert.equal(Object.keys(MOBS).length, 19);
 // монстры нападают (ум — настоящий): на творческого и на мирной — нет; крипер взрывается; днём зомби сгорает, ночью — нет
 Brain.prototype.step = step;
 const arena = (type: string, o: { inv?: boolean, diff?: number, night?: boolean, z?: number }, n: number) => { const { c, sent } = mk(), w = new World(); for (let x = 0; x < 20; x++) for (let z = 0; z < 20; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); c.stop(); c.rules.night = o.night ?? true;
@@ -77,3 +77,11 @@ console.log('mobs ok');
   e.carry = 'minecraft:sand'; (c.mobs.env as any).put(e, 30, 0, 30); assert.equal(c.world.get('30,0,30'), 'minecraft:sand');
   e.x = .5; e.z = .5; c.mobs.brain(e).hurtBy = null; put(5); c.handle({ t: 'player', box: [4.7, 0, .2, 5.3, 1.8, .8], guard: { inv: false, diff: 2, eye: 1.62, look: [90, -Math.atan2(.93, 4.5) * 180 / Math.PI] } }); for (let i = 0; i < 16 && !c.mobs.brain(e).creepy; i++) { e.x = .5; e.z = .5; e.y = 0; c.stop(); c.tick(1); }
   let near = 1e9; put(45); for (let i = 0; i < 600; i++) { c.stop(); c.tick(1); near = Math.min(near, Math.hypot(e.x - 45, e.z - .5)); } c.stop(); assert.ok(near < 16, 'догнал: ' + near); }
+// волк и кошка: приручение, «сидеть», хозяина не трогают, заступаются, лечатся едой, кошка убегает от игрока; окрас и хозяин — в сохранении
+{ const set = (type: string, hold = '') => { const { c } = mk(), w = new World(); for (let x = -40; x <= 40; x++) for (let z = -40; z <= 40; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); const at = (x: number, z = .5) => c.handle({ t: 'player', box: [x - .3, 1, z - .3, x + .3, 2.8, z + .3], guard: { inv: false, diff: 2, eye: 1.62, hold: [hold], look: [0, 0] } }); at(3); const e = c.mobs.spawn(type, .5, 1, .5, 0)!; return { c, e, at, run: (n: number) => { for (let i = 0; i < n; i++) { c.stop(); c.tick(1); } c.stop(); } }; };
+  for (const [type, treat, hp] of [['wolf', 'bone', 40], ['cat', 'cod', 10]] as const) { const { c, e, at, run } = set(type); let n = 0; while (!e.tame && n++ < 100) assert.equal(c.mobs.use(e, treat), 'fed'); assert.ok(e.tame && e.sit); assert.equal(e.hp, hp);
+    run(4); assert.ok(e.pose); at(30); run(200); assert.ok(Math.hypot(e.x - .5, e.z - .5) < 1, 'сидит на месте'); assert.equal(c.mobs.use(e, 'stick'), 'sit'); run(300); assert.ok(Math.hypot(e.x - 30, e.z - .5) < 11, type + ' пришёл к хозяину'); assert.equal(c.mobs.use(e, 'blue_dye'), 'dye'); assert.equal(e.color, 'blue');
+    e.hp = 5; assert.equal(c.mobs.use(e, type === 'wolf' ? 'beef' : 'salmon'), 'fed'); assert.ok(e.hp > 5); }
+  { const { c, e, run } = set('wolf'); e.tame = true; run(3); const z = c.mobs.spawn('zombie', 6.5, 1, .5, 0)!; c.mobs.struck = { id: z.id, at: c.level.time }; run(12); assert.equal(c.mobs.brain(e).foe, z.id, 'заступился за хозяина'); c.mobs.hurt(e, 1, { player: true, by: -1, dir: [1, 0] }); run(4); assert.notEqual(c.mobs.brain(e).foe, -1, 'на хозяина не злится'); }
+  { const { c, e, run } = set('wolf'); run(3); c.mobs.hurt(e, 1, { player: true, by: -1, dir: [1, 0] }); run(4); assert.equal(c.mobs.brain(e).foe, -1, 'дикий злится'); }
+  { const { e, run } = set('cat'); run(120); assert.ok(Math.hypot(e.x - 3, e.z - .5) > 6, 'кошка ушла от игрока'); } }
