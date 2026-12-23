@@ -105,6 +105,7 @@
  "mob-golem-build": 0,
  "mob-golem-defend": 0,
  "mob-golem-player": 0,
+ "mob-golem-roam": 0,
  "mob-golem-village": 0,
  "mob-herd": 0,
  "mob-horse": 0,

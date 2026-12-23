@@ -23,7 +23,7 @@ export type Ent = {
   id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart' | 'bottle' | 'xp' | 'arrow' | 'hook' | 'player' | 'mob', x: number, y: number, z: number, vx: number, vy: number, vz: number,
   xo: number, yo: number, zo: number, tickCount: number, removed: boolean, onGround: boolean,
   /** опорный блок (mainSupportingBlockPos), null — нет */
-  support: [number, number, number] | null,
+  support: [number, number, number] | null, /** на земле, а опоры не нашлось (onGroundNoBlocks) */ ledge?: boolean,
   /** застрял (паутина, рыхлый снег): следующий шаг умножается на это (Entity.makeStuckInBlock) */
   stuck?: number[],
   /** путь за тик (для блоков, через которые прошла) */
@@ -137,7 +137,10 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; if (!push) e.path.push([...from, e.x, e.y, e.z, ...m]); } // поршень: removeLatestMovementRecording // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
   e.hcol = xc || zc; e.onGround = below; // setOnGroundWithMovement (на сервере — всегда, isLocalInstanceAuthoritative)
-  if (below) e.support = findSupport(boxesNear(get, minY, box(e), [0, -1e-6, 0]), box(e), e); else e.support = null; // checkSupportingBlock
+  if (below) { // checkSupportingBlock: сошёл с края — первый тик опорой ещё прежний блок
+    const find = (x: number, z: number) => { const q = box(e); q[0] -= x; q[3] -= x; q[2] -= z; q[5] -= z; return findSupport(boxesNear(get, minY, q, [0, -1e-6, 0]), q, e); };
+    e.support = find(0, 0) ?? (e.ledge ? null : find(r[0], r[2])); e.ledge = !e.support;
+  } else { e.support = null; e.ledge = false; }
   const effPos = onPos(e, f32(.2), get), effState = get(effPos[0], effPos[1], effPos[2]);
   if (vert && Math.abs(m[1]) > 0 || xc || zc) { // restituteMovementAfterCollisions
     let rest = 0; const cur = [e.vx, e.vy, e.vz], nv = [...cur];

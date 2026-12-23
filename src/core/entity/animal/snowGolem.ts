@@ -11,7 +11,7 @@ import { prey } from '../ai/goal/target.ts';
 const HOT = /^((windswept_)?savanna|savanna_plateau|desert|(eroded_|wooded_)?badlands|nether_wastes|crimson_forest|warped_forest|soul_sand_valley|basalt_deltas)$/, SNOW = 'minecraft:snow[layers=1]';
 
 export const snow_golem: Kind = {
-  w: .7, h: 1.9, eye: 1.7, hp: 4, quiet: 120, xp: 0, swims: false, noFall: true, speed: f32(.2), loot: [drop('snowball', 0, 15)],
+  value: () => 0, w: .7, h: 1.9, eye: 1.7, hp: 4, quiet: 120, xp: 0, swims: false, noFall: true, speed: f32(.2), loot: [drop('snowball', 0, 15)],
   goals: b => { ranged(b, 1, 1.25, 20, 10); stroll(b, 2, 1, f32(1.0000001e-5)); watch(b, 3, 6); idle(b, 4); prey(b, 1, ENEMY); },
   throws: (w, e, t, b) => { w.env.lob(e, t); w.env.sound(e, 'entity.snow_golem.shoot', 1, f32(f32(.4) / f32(f32(b.rnd.float() * f32(.4)) + f32(.8)))); },
   live: (w, e) => {

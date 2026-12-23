@@ -52,6 +52,7 @@ const cracks = (e: Mob) => { const k = e.hp / 100; return k < .25 ? 3 : k < .5 ?
 
 export const iron_golem: Kind = {
   w: 1.4, h: 2.7, eye: f32(f32(2.7) * f32(.85)), hp: 100, step: 1, quiet: 120, mute: true, xp: 0, swims: false, gills: true, noFall: true, heavy: 1, speed: .25, loot: [drop('poppy', 0, 2), drop('iron_ingot', 3, 5)],
+  value: () => 0,
   goals: b => {
     melee(b, 1, { always: true }); chase(b, 2, .9, 32); goBack(b, 2); patrol(b, 4); offer(b, 5); watch(b, 7, 6); idle(b, 8);
     defend(b, 1); avenge(b, 2); player(b, 3, () => false, () => !b.e.made && atPlayer(b)); prey(b, 3, ENEMY, false, 3);
