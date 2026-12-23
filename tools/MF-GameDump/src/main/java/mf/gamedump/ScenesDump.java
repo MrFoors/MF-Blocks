@@ -162,6 +162,8 @@ public class ScenesDump {
 		if (sc.has("time")) for (BlockPos p : BlockPos.betweenClosed(-32, a.getY() - 8, -32, 47, 200, 47)) if (!level.getBlockState(p).isAir()) level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET); // постройки прошлых сцен дают тень
 		level.getBlockTicks().clearArea(wide); level.getFluidTicks().clearArea(wide);
 		for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(16).setMinY(level.getMinY() - 64).setMaxY(level.getMaxY() + 64), e -> !(e instanceof Player))) { if (e instanceof net.minecraft.world.Container c) c.clearContent(); e.discard(); } // весь столб по высоте: TNT прошлой сцены, упавший вниз, взорвётся в этой; вагонетка с воронкой при удалении высыпает содержимое — опустошить
+		// «далеко ли деревня» (PoiManager) помнит участки, где раньше жил житель, и без него: ночью зомби там ищут деревню — забыть
+		Object villages = field(net.minecraft.world.entity.ai.village.poi.PoiManager.class, "distanceTracker", level.getPoiManager()); level.getPoiManager().sectionsToVillage(net.minecraft.core.SectionPos.of(a)); ((Map<?, ?>) field(villages.getClass(), "levels", villages)).clear();
 		level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, sc.has("randomTickSpeed") ? sc.get("randomTickSpeed").getAsInt() : 0, server);
 		level.getGameRules().set(GameRules.BLOCK_DROPS, sc.has("drops") && sc.get("drops").getAsBoolean(), server); // "drops": true — блоки выпадают предметами (фермы); по умолчанию нет
 		// "time": время суток (18000 — ночь, 6000 — полдень) и сложность «нормально» — для монстров; без него — как было

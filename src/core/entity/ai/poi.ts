@@ -36,7 +36,7 @@ export class Places {
   }
   type(c: number[]) { return this.find().get(K(c))?.type; }
   /** места не дальше d — от ближнего */
-  near(c: number[], d: number, ok: (type: string) => boolean, free = false) { return [...this.find().values()].filter(p => ok(p.type) && (!free || p.free > 0) && sq(p.at, c) <= d * d).sort((a, b) => sq(a.at, c) - sq(b.at, c)); }
+  near(c: number[], d: number, ok: (type: string) => boolean, want?: 'free' | 'taken') { return [...this.find().values()].filter(p => ok(p.type) && (!want || (want === 'free' ? p.free > 0 : p.free < room(p.type))) && sq(p.at, c) <= d * d).sort((a, b) => sq(a.at, c) - sq(b.at, c)); }
   take(c: number[]) { const p = this.find().get(K(c)); if (p && p.free > 0) p.free--; }
   release(c: number[]) { const p = this.find().get(K(c)); if (p && p.free < room(p.type)) p.free++; }
   /** сколько участков до деревни (sectionsToVillage): 0…6, 7 — далеко */

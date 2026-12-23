@@ -113,7 +113,7 @@ export function acquire(b: Brain, fit: Fit, key: Memo, o: { adult?: boolean, joy
   return once(b, o.unless ? [`!${o.unless}`, `!${key}`] : [`!${key}`], (t, m) => {
     if (o.adult && b.e.age < 0) return false; if (next === null) { next = t + m.lvl.int(20); return false; } if (t < next) return false; next = t + 20 + m.lvl.int(20);
     for (const [k, q] of tried) if (t - q.at >= 400) tried.delete(k);
-    const l = b.env.places.near(b.cell(), 48, fit, true).filter(p => { const q = tried.get(p.at.join()); if (!q) return true; if (t < q.next) return false; mark(q, t); return true; }).slice(0, 5).filter(p => o.ok?.(p.at) ?? true);
+    const l = b.env.places.near(b.cell(), 48, fit, 'free').filter(p => { const q = tried.get(p.at.join()); if (!q) return true; if (t < q.next) return false; mark(q, t); return true; }).slice(0, 5).filter(p => o.ok?.(p.at) ?? true);
     const path = l.length ? b.createTo(l.map(p => p.at), Math.max(...l.map(p => reachOf(p.type)))) : null;
     if (path?.ok) { b.env.places.take(path.target); m.set(key, path.target); if (o.joy) happy(b); tried.clear(); }
     else for (const p of l) { const k = p.at.join(); if (!tried.has(k)) { const q = { at: 0, wait: 0, next: 0 }; mark(q, t); tried.set(k, q); } }
