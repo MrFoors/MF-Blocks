@@ -34,10 +34,10 @@ function open(e: number, g: Gear) {
     + `<div class="ct" style="left:8px;top:6px">${L('entity.minecraft.' + v.type, v.type)}</div><div class="ct" style="left:8px;top:72px">${L('container.inventory', 'Inventory')}</div><canvas class="doll" id="steed" style="left:26px;top:18px;width:52px;height:52px"></canvas>`
     + slotHtml(0, 8, 18, ghost('saddle')) + (v.type === 'horse' ? slotHtml(1, 8, 36, ghost('horse_armor')) : '') + own1.slice(2).map((_, i) => slotHtml(2 + i, 80 + i % 5 * 18, 18 + Math.floor(i / 5) * 18)).join('')
     + Array.from({ length: 36 }, (_, k) => slotHtml(n + k, 8 + k % 9 * 18, k < 27 ? 84 + Math.floor(k / 9) * 18 : 142)).join('');
-  cont.hidden = false; layout(); draw(); timer = setInterval(doll, 100); // ходит, машет хвостом, надели седло — видно в окошке
+  cont.hidden = false; layout(); draw(); const live = () => { timer = requestAnimationFrame(live); doll(); }; timer = requestAnimationFrame(live); // каждый кадр: следит за мышью, машет хвостом, надели седло — видно сразу
 }
-let timer: ReturnType<typeof setInterval> | undefined, mx = innerWidth / 2, my = innerHeight / 2;
-function close(tell = true) { if (!menu) return; clearInterval(timer); if (tell) sendStable(id, { open: false }); menu.close(); menu = null; hideTip(); drawSlots(cbox, null, S); cont.hidden = true; cbox.innerHTML = ''; toBar(); }
+let timer = 0, mx = innerWidth / 2, my = innerHeight / 2;
+function close(tell = true) { if (!menu) return; cancelAnimationFrame(timer); if (tell) sendStable(id, { open: false }); menu.close(); menu = null; hideTip(); drawSlots(cbox, null, S); cont.hidden = true; cbox.innerHTML = ''; toBar(); }
 const more = guest.close; guest.close = () => { more(); close(); };
 coreHooks.gear = (e, g) => { if (g) open(e, g); else if (e === id) close(false); };
 function layout() {

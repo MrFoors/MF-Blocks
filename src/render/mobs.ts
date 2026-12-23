@@ -9,7 +9,7 @@ import { cam, frameTime, scene, wake } from './scene.ts';
 import { drawMobDoll } from './player.ts';
 import { burn, flicker } from './mob/flame.ts';
 import { LOOKS } from './mob/kinds.ts';
-import { geo, load, lookKey, type Tpl } from './mob/skins.ts';
+import { geo, layer, load, lookKey, type Tpl } from './mob/skins.ts';
 import { STAND, lerp, wrap, type View } from './mob/view.ts';
 export { sparks } from './mob/view.ts';
 
@@ -41,6 +41,7 @@ function shape(v: View, grew: boolean) {
 }
 function create(type: string, to: THREE.Vector3, turn: number[], o: Pick<View, 'baby' | 'coat' | 'red' | 'dead' | 'ground' | 'hits'>): View {
   const obj = new THREE.Group(), inner = new THREE.Group(), [yaw, head, pitch] = turn; obj.add(inner); obj.position.copy(to); obj.rotation.order = 'YZX'; scene.add(obj); inner.matrixAutoUpdate = false; inner.matrix.copy(STAND);
+  for (const l of LOOKS[type].ahead ?? []) layer(l).catch(mc.noteErr);
   return { type, ...o, act: 0, deadT: performance.now(), obj, inner, look: '', parts: {}, meshes: [], dyed: [], flame: null, from: to.clone(), to, q: [], want: turn, turn, steps: 0, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, pos: 0, spd: 0, spdO: 0, sw: 0, swO: 0, age: Math.random() * 1000, eat: 0, eating: false };
 }
 /** от ядра: кто где (координаты игры) */
@@ -96,6 +97,14 @@ function pose(v: View, pt: number, yaw: number) {
   LOOKS[v.type].pose(v, { P, pt, pos, a: pos * .6662, spd: Math.min(1, lerp(pt, v.spdO, v.spd)), age: v.age + pt, sw: v.sw || v.swO ? lerp(pt, v.swO, v.sw || 7) / 6 : 0 });
 }
 
+/** мобы отодвигают игрока (LivingEntity.pushEntities на клиенте, Entity.push): b — его коробка (координаты сцены, как у walker). Без этого он стоит стеной, и моб перед ним ползёт на месте */
+export function mobShove(b: number[], x: number, z: number) {
+  let vx = 0, vz = 0; for (const v of mobs.values()) {
+    const p = v.obj.position, m = bodyOf(v.type, v.baby), h = m.w / 2; if (v.dead || !(p.x - h < b[3] && p.x + h > b[0] && p.y < b[4] && p.y + m.h > b[1] && p.z - h < b[5] && p.z + h > b[2])) continue;
+    const dx = x - p.x, dz = z - p.z, far = Math.max(Math.abs(dx), Math.abs(dz)); if (far < .01) continue; const d = Math.sqrt(far), k = Math.min(1, 1 / d) / d * Math.fround(.05); vx += dx * k; vz += dz * k;
+  }
+  return [vx, vz];
+}
 /** приручён ли моб под прицелом — нажатие велит сесть или встать */
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };
 /** где моб (координаты игры, низ) и его размер — для искр */

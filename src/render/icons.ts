@@ -36,7 +36,7 @@ export function drawIcon(n) {
       } else { o.matrixAutoUpdate = false; o.matrix.copy(L.gui); }
       g.add(o);
     }
-    iscene.add(g); ir.render(iscene, icam); iscene.remove(g);
+    if (ir.domElement.width !== 128 || ir.domElement.height !== 128) ir.setSize(128, 128); iscene.add(g); ir.render(iscene, icam); iscene.remove(g);
     return ir.domElement.toDataURL();
   })().catch(e => { mc.noteErr(e); return ''; }), 15000, () => mc.noteErr('icon ' + n)))).then(u => { u = u || ''; ready.set(n, u); if (!u) icons.delete(n); // не нарисовалась (зависла, ошибка) — в следующий раз попробуем снова, а не пустая навсегда
     if (u) mc.cachePut(iconKey(n), u); return u; });

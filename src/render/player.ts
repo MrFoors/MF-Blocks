@@ -214,8 +214,7 @@ export function drawMobDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: n
 }
 function shot(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, size: number, gh: number, cy: number) {
   const H = gh / size / 2, W = H * w / h; Object.assign(dollCam, { left: -W, right: W, top: cy + H, bottom: cy - H }); dollCam.updateProjectionMatrix();
-  ir.setSize(w, h, false); ir.render(dollScene, dollCam); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const c = cv.getContext('2d')!; c.clearRect(0, 0, w, h); c.drawImage(ir.domElement, 0, 0);
-  ir.setSize(128, 128);
+  if (ir.domElement.width !== w || ir.domElement.height !== h) ir.setSize(w, h, false); ir.render(dollScene, dollCam); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } const c = cv.getContext('2d')!; c.clearRect(0, 0, w, h); c.drawImage(ir.domElement, 0, 0);
 }
 // ─── СКИН ИЗ КАРТИНКИ И ПО НИКУ ─────────────────────────────────────────
 // Как SkinTextureDownloader.processLegacySkin: 64×32 (старые) → 64×64 (ноги и руки копируются зеркально на левую сторону),
