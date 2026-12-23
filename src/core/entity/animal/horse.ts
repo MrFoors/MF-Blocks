@@ -112,6 +112,8 @@ function tread(w: Mobs, e: Mob, b: Brain, leg: string) {
   if (e.rider && e.type === 'horse') { if (++s.gallops <= 5) say('horse.step_wood'); else if (s.gallops % 3 === 0) { say('horse.gallop'); if (b.rnd.int(10) === 0) say(voice(e) + '.breathe', f32(.6)); } }
   else say(WOODEN.test(T[3]) ? 'horse.step_wood' : e.age < 0 ? 'baby_horse.step' : 'horse.step');
 }
+/** onEquipItem: звук — только когда надели; его зерно — из случайного моба (nextLong) */
+const worn = (w: Mobs, e: Mob, b: Brain, what: string) => { w.env.sound(e, 'entity.horse.' + what, 1, 1); b.rnd.double(); };
 /** окно: открыть (openCustomInventoryScreen: приручена), положить или забрать; закрывается само — погибла или игрок дальше 7 блоков (stillValid) */
 const CHESTED = /^(donkey|mule)$/; export const PACK = 15;
 const shut = (w: Mobs, e: Mob, b: Brain) => { const s = S(b); if (s.open) { s.open = false; w.env.gear(e, null); } };
@@ -119,8 +121,8 @@ function stable(w: Mobs, e: Mob, b: Brain, a: Stable) {
   const s = S(b); if (a.open === false) { s.open = false; return; }
   if (a.open) { if (e.tame && e.age >= 0 && e.hp > 0) { s.open = true; w.env.gear(e, { saddle: !!e.saddle, barding: e.barding ?? '', pack: e.pack ?? null }); } return; }
   if (!s.open || e.hp <= 0 || a.slot === undefined) return; const it = a.it && a.it.count > 0 ? a.it : null, id = it?.id.replace('minecraft:', '') ?? '';
-  if (a.slot === 0) { if (it && id !== 'saddle') return; e.saddle = !!it; if (it) w.env.sound(e, 'entity.horse.saddle', 1, 1); } // onEquipItem: звук — только когда надели
-  else if (a.slot === 1) { const m = /^(\w+)_horse_armor$/.exec(id)?.[1]; if (e.type !== 'horse' || it && !ARMOR[m!]) return; e.barding = it ? m : undefined; e.guard = it ? ARMOR[m!] : undefined; if (it) w.env.sound(e, 'entity.horse.armor', 1, 1); }
+  if (a.slot === 0) { if (it && id !== 'saddle') return; e.saddle = !!it; if (it) worn(w, e, b, 'saddle'); }
+  else if (a.slot === 1) { const m = /^(\w+)_horse_armor$/.exec(id)?.[1]; if (e.type !== 'horse' || it && !ARMOR[m!]) return; e.barding = it ? m : undefined; e.guard = it ? ARMOR[m!] : undefined; if (it) worn(w, e, b, 'armor'); }
   else if (e.pack && a.slot < 2 + PACK) { const n = a.slot - 2; e.pack = [...e.pack.filter(i => i.Slot !== n), ...(it ? [{ Slot: n, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) }] : [])].sort((p, q) => p.Slot - q.Slot); }
 }
 const seat = (e: Mob) => e.y + (e.type === 'horse' ? horse : e.type === 'mule' ? mule : donkey).seat! - .6;
@@ -140,8 +142,8 @@ const baseHorse: Omit<Kind, 'w' | 'h' | 'eye'> = {
     if (FEED[item]) return feed(w, e, b, item) ? 'fed' : null; if (item && !e.tame) { mad(w, e, b); return 'sit'; }
     if (item === 'chest' && CHESTED.test(e.type) && !e.pack) { e.pack = []; w.env.sound(e, `entity.${e.type}.chest`, 1, f32(f32(f32(b.rnd.float() - b.rnd.float()) * f32(.2)) + 1)); return 'fed'; } // equipChest
     if (e.age < 0) return null;
-    if (item === 'saddle' && !e.saddle) { e.saddle = true; w.env.sound(e, 'entity.horse.saddle', 1, 1); return 'fed'; }
-    if (armor && ARMOR[armor] && e.type === 'horse' && !e.barding) { e.barding = armor; e.guard = ARMOR[armor]; w.env.sound(e, 'entity.horse.armor', 1, 1); return 'fed'; }
+    if (item === 'saddle' && !e.saddle) { e.saddle = true; worn(w, e, b, 'saddle'); return 'fed'; }
+    if (armor && ARMOR[armor] && e.type === 'horse' && !e.barding) { e.barding = armor; e.guard = ARMOR[armor]; worn(w, e, b, 'armor'); return 'fed'; }
     s.eats = false; s.stand = 0; return 'ride'; // doPlayerRide
   },
   wake: (_w, _e, b) => { b.rnd.int(200); }, // хвост — его машет отрисовка
@@ -160,8 +162,10 @@ const baseHorse: Omit<Kind, 'w' | 'h' | 'eye'> = {
     const n = Math.floor((e.fall + 1e-6 - 6) * .5); if (n <= 0 || e.hp <= 0) return; if (e.rider) w.env.riderFell(Math.floor(e.fall + 1e-6 - 3)); w.hurt(e, n, { fall: true });
   },
   hurt: (_e, _by, b, harm) => { const ok = harm(); if (ok && b.rnd.int(3) === 0) rear(S(b)); return ok; },
-  dies: (w, e) => { for (const i of e.pack ?? []) (w.env.drop(e, 0, i.id.replace('minecraft:', ''), i.count) as ItemEnt).item = { id: i.id, count: i.count, ...(i.components !== undefined ? { components: i.components } : {}) }; if (e.pack) w.env.drop(e, 0, 'chest', 1); e.pack = undefined;
-    if (e.barding) w.env.drop(e, 0, e.barding + '_horse_armor', 1); if (e.saddle) w.env.drop(e, 0, 'saddle', 1); e.barding = undefined; e.saddle = false; },
+  dies: (w, e) => { // dropEquipment: броня, седло, что в сундуке, сам сундук
+    if (e.barding) w.env.drop(e, 0, e.barding + '_horse_armor', 1); if (e.saddle) w.env.drop(e, 0, 'saddle', 1); e.barding = undefined; e.saddle = false;
+    for (const { Slot: _, ...it } of e.pack ?? []) (w.env.drop(e, 0, it.id.replace('minecraft:', ''), it.count) as ItemEnt).item = it; if (e.pack) w.env.drop(e, 0, 'chest', 1); e.pack = undefined;
+  },
   /** «окрас:отметины:приручена:седло:броня:сундук» */ coat: e => [e.skin ?? 'white', e.marks ?? '', e.tame ? 1 : '', e.saddle ? 1 : '', e.barding ?? '', e.pack ? 1 : ''].join(':'),
   act: (e, b) => { const s = S(b); return (s.eats ? 16 : 0) | (s.stand > 0 ? 64 : 0) | (s.mouth ? 128 : 0) | (e.rider ? 256 : 0) | (e.water > 0 ? 512 : 0); },
 };
