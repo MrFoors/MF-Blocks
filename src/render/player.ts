@@ -136,7 +136,7 @@ const recoil = (t: number) => .4 * (outQuart(part01(t, 1, 3)) - inOutSine(part01
 const around = (r: THREE.Matrix4, x: number, y: number, z: number) => T(x, y, z).multiply(r).multiply(T(-x, -y, -z));
 /** предмет в руку: пока новый грузится, виден прежний (лук не мигает между стадиями); готовые держим — натягивают часто */
 const objs = new Map<string, Promise<THREE.Object3D>>();
-function held(name: string, ctx: mc.ItemCtx, now?: string) {
+export function held(name: string, ctx: mc.ItemCtx, now?: string) {
   const k = [mc.packId, ctx, name, now].join('|'); let o = objs.get(k); if (o) return { k, o };
   o = dropObj(name, ctx, now).then(o => { // сразу и в видеокарту: иначе первый показ — рывок
     o.traverse(m => { const t = ((m as THREE.Mesh).material as THREE.MeshLambertMaterial)?.map; if (t) renderer.initTexture(t); }); try { (renderer as any).compile(o, hand.cam, hand.scene); } catch (e) { mc.noteErr(e); } return o; });

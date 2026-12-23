@@ -104,7 +104,7 @@ export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: num
 let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
-  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
+  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, night: !!gfx.night, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки

@@ -10,7 +10,7 @@ export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW
 /** цена клетки (PathType.getMalus): меньше нуля — нельзя */
 const MALUS = [-1, 0, 0, 0, 0, -1, 0, -1, -1, 8, 8, 0, -1, 8, 16, 8, -1, 0, -1, -1, 4, -1, 8, 0, 0, 0, 4];
 /** чем моб отличается: свои цены, умеет ли плавать (canFloat) */
-export type Walker = { get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number };
+export type Walker = { get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number };
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
@@ -70,7 +70,7 @@ export function findPath(w: Walker, target: number[], reach: number, maxLen: num
       const cx = x - dir[0] + .5, cz = z - dir[1] + .5; return hits([cx - width / 2, level(Math.floor(cx), y + 1, Math.floor(cz)) + .001, cz - width / 2, cx + width / 2, ht + level(up.x, up.y, up.z) - .002, cz + width / 2]) ? null : up;
     }
     if (t === PT.WATER && !w.float) { for (let q = y - 1; q > minY; q--) { const l = type(x, q, z); if (l !== PT.WATER) return best; best = upd(x, q, z, l, cost(l)); } return best; } // tryFindFirstNonWaterBelow
-    if (t === PT.OPEN) { for (let q = y - 1; q >= minY; q--) { if (y - q > 3) return blocked(x, q, z); const l = type(x, q, z); if (l !== PT.OPEN) return cost(l) >= 0 ? upd(x, q, z, l, cost(l)) : blocked(x, q, z); } return blocked(x, y, z); } // tryFindFirstGroundNodeBelow
+    if (t === PT.OPEN) { for (let q = y - 1; q >= minY; q--) { if (y - q > (w.drop ?? 3)) return blocked(x, q, z); const l = type(x, q, z); if (l !== PT.OPEN) return cost(l) >= 0 ? upd(x, q, z, l, cost(l)) : blocked(x, q, z); } return blocked(x, y, z); } // tryFindFirstGroundNodeBelow
     if (partial(t) && !best) { best = node(x, y, z); best.closed = true; best.type = t; best.malus = MALUS[t]; }
     return best;
   };
