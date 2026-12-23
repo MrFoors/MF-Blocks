@@ -26,7 +26,7 @@ export function open(b: Brain): Used | null {
   s.open = true; s.n = 0; reprice(b); b.env.shop(e, 0); return 'sit';
 }
 /** stopTrading */
-export function quit(b: Brain) { const s = tradeOf(b); if (s.open) { s.open = false; reprice(b); b.env.shop(b.e, null); } }
+export function quit(b: Brain) { const s = tradeOf(b); if (s.open) { s.open = false; b.env.shop(b.e, null); } }
 /** stillValid: игрок рядом (3 блока руки + 4), житель жив */
 export function check(b: Brain) {
   if (!tradeOf(b).open || b.env.taped()) return; const p = b.env.player(), a = box(b.e), y = p ? p.y + b.env.eye() : 0, d = (v: number, i: number) => Math.max(a[i] - v, 0, v - a[i + 3]);
@@ -34,11 +34,11 @@ export function check(b: Brain) {
 }
 /** что сделали в окне */
 export function act(b: Brain, w: Bargain) {
-  const e = b.e, v = folk(e), s = tradeOf(b); if (w.close) { s.open = false; reprice(b); return; } if (!s.open || e.hp <= 0) return;
+  const e = b.e, v = folk(e), s = tradeOf(b); if (w.close) { s.open = false; return; } if (!s.open || e.hp <= 0) return;
   if (w.say !== undefined) { if (e.voice > -QUIET + 20) { e.voice = -QUIET; b.env.say(e, 'entity.villager.' + (w.say ? 'yes' : 'no')); } return; } // notifyTradeUpdated
   s.n = w.n ?? s.n; const d = deals(b)[w.buy!]; if (d && !sold(d)) { // notifyTrade, rewardTradeXp
     d.uses++; e.voice = -QUIET; let xp = 3 + b.rnd.int(4); v.xp += d.xp; s.bought = true;
-    if (v.rank < 5 && v.xp >= RANKS[v.rank]) { v.rank++; more(b); v.heal = 200; xp += 5; }
+    if (v.rank < 5 && v.xp >= RANKS[v.rank]) { v.rank++; more(b); reprice(b); v.heal = 200; xp += 5; }
     b.env.xp({ ...e, y: e.y + .5 }, xp, true);
   }
   b.env.shop(e, s.n);

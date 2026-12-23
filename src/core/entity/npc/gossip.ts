@@ -33,8 +33,8 @@ function hear(b: Brain, o: Mob) {
   for (let i = 0; i < 10; i++) { let c = b.rnd.int(all); got.add(l.find(q => (c -= q.n * Math.abs(KINDS[q.k][0])) < 0)!); }
   for (const { who, k, n } of got) { const v = n - KINDS[k][3]; if (v >= 2) { const g = book(b.e)[who] ??= {}; g[k] = Math.max(g[k] ?? 0, v); } }
 }
-/** updateSpecialPrices: скидка или наценка — пока игрок торгует */
-export function reprice(b: Brain) { const n = opinion(b.e); for (const d of folk(b.e).deals ?? []) d.cut = tradeOf(b).open && n ? -Math.floor(f32(n * d.k)) : 0; }
+/** updateSpecialPrices: скидка или наценка — когда открыл торговлю и пока торгует; закрыл — остаётся */
+export function reprice(b: Brain) { const n = opinion(b.e); for (const d of folk(b.e).deals ?? []) d.cut = n ? -Math.floor(f32(n * d.k)) : 0; }
 /** Villager.gossip: не чаще раза в минуту у обоих */
 export function tell(b: Brain, o: Mob, t: number) {
   const a = S(b), c = S(b.env.mind(o)), busy = (s: { told: number | null }) => s.told !== null && t >= s.told && t < s.told + 1200; if (busy(a) || busy(c)) return;

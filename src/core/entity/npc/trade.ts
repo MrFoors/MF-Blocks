@@ -10,7 +10,7 @@ import type { Folk } from './job.ts';
 
 export type Good = { id: string, count: number, components?: unknown };
 /** сделка: цена A (без спроса) и B, товар, сколько раз купили и из скольких, опыт жителю, множитель цены, спрос */
-export type Deal = { a: Good, b?: Good, out: Good, uses: number, max: number, xp: number, k: number, demand: number, /** скидка (меньше нуля) или наценка за сплетни — только пока торгуют (specialPriceDiff) */ cut?: number };
+export type Deal = { a: Good, b?: Good, out: Good, uses: number, max: number, xp: number, k: number, demand: number, /** скидка (меньше нуля) или наценка за сплетни (specialPriceDiff) */ cut?: number };
 /** NEXT_LEVEL_XP_THRESHOLDS */
 export const RANKS = [0, 10, 70, 150, 250];
 const M = 'minecraft:', PAINTS = Object.values(DYES).map(d => d[0]), clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));

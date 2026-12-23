@@ -6,6 +6,7 @@ import { MOBS, eyeH } from './kinds.ts';
 import { info, FLAG } from '../world/game.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { msin, mcos } from '../mth.ts';
+import { fallDamage } from '../world/landing.ts';
 import { box, boxesNear, eachInside, f32, fluidPush, friction, move, nm, onPos, secTouch, type Ent } from './base.ts';
 
 const CLIMB = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/, GRAVITY = .08, D = f32(Math.PI / 180);
@@ -74,9 +75,9 @@ export abstract class MobBody {
     e.walk = f32(e.walk + d); if (!(e.walk > (e.next ?? 1))) return; const get = this.env.get, at = get(...onPos(e, f32(1e-5), get)), leg = get(...onPos(e, f32(.2), get));
     if (!at || !e.onGround && !(e.water > 0)) return; e.next = Math.trunc(e.walk) + 1; if (e.onGround) { if (leg) this.tread(e, b, leg); } else { b.rnd.float(); b.rnd.float(); } // в воздухе шаг ждёт земли
   }
-  /** causeFallDamage: дальше 3 блоков — по урону за блок; курица — нет. ponytail: сено, слизь и мёд не смягчают — шаг 2 */
+  /** causeFallDamage: дальше 3 блоков — по урону за блок; курица — нет */
   protected land(e: Mob) {
-    const n = Math.floor(e.fall + 1e-6 - 3); this.fell(e); e.fall = 0; if (n <= 0 || MOBS[e.type].noFall || e.hp <= 0) return;
+    const n = fallDamage(e.fall, this.env.get(...onPos(e, f32(.2), this.env.get))).dmg; this.fell(e); e.fall = 0; if (n <= 0 || MOBS[e.type].noFall || e.hp <= 0) return;
     this.env.sound(e, MOBS[e.type].monster ? n > 4 ? 'entity.hostile.big_fall' : 'entity.hostile.small_fall' : n > 4 ? 'entity.generic.big_fall' : 'entity.generic.small_fall', 1, 1); this.hurt(e, n, { fall: true });
   }
   /** LivingEntity.randomTeleport: вниз до первого твёрдого блока; там должно быть свободно, сухо и безопасно */
