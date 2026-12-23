@@ -65,7 +65,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0, drops: !!sc.drops } }); core.stop();
   { const ord = [...new Set((sc.setup || []).filter(t => t.length === 4 || t.length === 5).map(t => `${t[0]},${t[1]},${t[2]}`))].filter(k => core.hop.has(k)); // блок-сущности тикают в порядке постановки (у игры — как добавлены в мир)
     if (ord.length) core.hop.load(ord.map(k => [k, core.world.get(k)!])); }
-  let hero = false; const stand = (a: any[]) => { const [x, y, z] = [+a[2], +a[3], +a[4]]; core.handle({ t: 'player', box: hero ? [x - .3, y, z - .3, x + .3, y + 1.8, z + .3] : null, guard: { inv: true, eye: 1.62 } }); };
+  let hero = false, hold = '', at: any[] = []; const stand = (a: any[]) => { at = a; const [x, y, z] = [+a[2], +a[3], +a[4]]; core.handle({ t: 'player', box: hero ? [x - .3, y, z - .3, x + .3, y + 1.8, z + .3] : null, guard: { inv: true, eye: 1.62, hold: [hold] } }); };
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); } return m; };
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
@@ -74,6 +74,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle' || s[1] === 'snowball' || s[1] === 'egg' || s[1] === 'ender_pearl' || s[1] === 'arrow' || s[1] === 'trident' || s[1] === 'fishing_bobber') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
   if (rec?.spawns && sc.actions?.some(a => a[1] === 'rod')) core.xp.caught = rec.spawns.flat().filter(s => s[1] === 'item').map(s => { const [id, n] = String(s[8]).split(':'); return { id: 'minecraft:' + id, count: +n }; });
   if (rec?.spawns) core.carts.replay = rec.spawns.flat().filter(s => /minecart$/.test(s[1] as string)) as any; // вагонетки — номер из записи // TNT: толчок при поджоге и короткий фитиль — случайные
+  core.mobs.ghost = true; if ((rec as any)?.tapes) core.mobs.counts = (rec as any).tapes.flat().filter((t: any[]) => t[0] === 'loot' && t[4].length).map((t: any[]) => t[4][0][1]); // стрижка: сколько шерсти
   if (rec?.spawns) core.mobs.replay = rec.spawns.flat().filter(s => String(s[8]).split(':').length === 5) as any; // мобы: номер — из записи, случайное — от зерна сцены
   if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat();
   if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flat(); // ленты случайного (костная мука…) — из записи
@@ -109,7 +110,9 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (cart) core.handle({ t: 'ride', id: cart.id, yaw: +a[5] }); }
       else if (a[1] === 'input') core.handle({ t: 'rideInput', fwd: +a[2], side: +a[3], yaw: +a[4] });
       else if (a[1] === 'dismount') core.handle({ t: 'dismount' });
-      else if (a[1] === 'beast') { const e = core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6])!; core.mobs.brain(e).rnd.seed(BigInt(a[7])); }
+      else if (a[1] === 'beast') { const e = core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6])!; if (a[8]) core.mobs.setAge(e, +a[8]); core.mobs.brain(e).rnd.seed(BigInt(a[7])); }
+      else if (a[1] === 'hold') { hold = String(a[2]).replace('minecraft:', ''); if (hero) stand(at); }
+      else if (a[1] === 'feed') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; if (e) core.mobs.use(e, String(a[5]).replace('minecraft:', '')); }
       else if (a[1] === 'beat') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; if (e) core.mobs.hurt(e, +a[5], { dir: [+a[2] - e.x, +a[4] - e.z], player: true }); }
       else if (a[1] === 'interact' || a[1] === 'attack') { const c = [+a[6], +a[7], +a[8]]; // как «Прогулка»: ближайшая вагонетка у точки
         const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 1.5 && Math.abs(e.y - c[1]) <= 1.5 && Math.abs(e.z - c[2]) <= 1.5).sort((p, q) => ((p.x - c[0]) ** 2 + (p.y - c[1]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.y - c[1]) ** 2 + (q.z - c[2]) ** 2))[0];

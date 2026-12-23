@@ -37,9 +37,17 @@ const s1 = c.mobs.spawn('pig', 3.5, 1, 7.5)!, s2 = c.mobs.spawn('pig', 4.6, 1, 7
 const fx = () => { const l = sent.filter(m => m.t === 'fx').flatMap(m => m.list); sent.length = 0; return l; };
 hit(s1, 6, undefined, 'sweep'); near(s1.hp, 4, 'цель'); near(s2.hp, 9, 'сосед'); near(s3.hp, 10, 'дальний'); let l = fx(); assert.ok(l.some(f => f[0] === 'sweep')); assert.deepEqual(l.find(f => f[0] === 'hit'), ['hit', s1.id, 0, 3]);
 hit(s1, 1); assert.ok(fx().some(f => f[4] === 'entity.player.attack.nodamage')); hit(s3, 9, undefined, 'crit'); assert.deepEqual(fx().find(f => f[0] === 'hit'), ['hit', s3.id, 1, 4]);
+// добыча: игрок убил — кожа и мясо; детёныш — ничего и без опыта. random = .5
+const items = () => c.sim.filter(e => e.kind === 'item') as any[], use = (e: any, item: string) => { sent.length = 0; c.handle({ t: 'mobUse', id: e.id, item }); c.stop(); return sent.find(m => m.t === 'mobUsed')?.what; };
+const c1 = c.mobs.spawn('cow', 6.5, 1, 1.5)!, i0 = items().length; hit(c1, 100); assert.ok(items().slice(i0).some(e => /beef/.test(JSON.stringify(e))), 'говядина');
+const c2 = c.mobs.spawn('cow', 6.5, 1, 1.5)!; c.mobs.setAge(c2, -24000); const i1 = items().length, x1 = xp(); hit(c2, 100); ticks(20); assert.equal(items().length, i1); assert.equal(xp(), x1);
+// стрижка: раз — шерсть, второй раз — нет; краска; корм, молоко; чужая еда не подходит
+const sh = c.mobs.spawn('sheep', 16.5, 1, 6.5)!; sh.color = 'white'; assert.equal(use(sh, 'red_dye'), 'dye'); assert.equal(use(sh, 'red_dye'), undefined); const i2 = items().length; assert.equal(use(sh, 'shears'), 'shear'); assert.equal(use(sh, 'shears'), undefined);
+assert.ok(items().slice(i2).length >= 1 && items().slice(i2).every(e => /red_wool/.test(JSON.stringify(e)))); assert.equal(use(sh, 'carrot'), undefined); assert.equal(use(sh, 'wheat'), 'fed'); assert.equal(use(sh, 'wheat'), undefined);
+const mk2 = c.mobs.spawn('cow', 18.5, 1, 6.5)!; assert.equal(use(mk2, 'bucket'), 'milk'); assert.equal(use(mk2, 'cow_spawn_egg'), 'egg'); const calf = last(); assert.ok(calf.type === 'cow' && calf.age < 0); assert.equal(use(calf, 'bucket'), undefined); const g0 = calf.age; assert.equal(use(calf, 'wheat'), 'fed'); assert.ok(calf.age > g0 + 2000, 'подрос');
 // перезаход
 c.handle({ t: 'liveDump' }); const live = JSON.parse(JSON.stringify(sent.pop().live)), d = mk(); d.c.handle({ t: 'load', world: w.dump(), live }); d.c.stop();
-const list = (q: Core) => q.sim.filter(e => e.kind === 'mob').map((e: any) => [e.type, e.x, e.y, e.z, e.hp, e.yaw]).sort(); assert.deepEqual(list(d.c), list(c)); assert.ok(list(c).length >= 6); assert.ok(d.sent.some(m => m.t === 'mobs'));
+const list = (q: Core) => q.sim.filter(e => e.kind === 'mob').map((e: any) => [e.type, e.x, e.y, e.z, e.hp, e.yaw, e.age ?? 0, e.color ?? 'white', !!e.shorn]).sort(); assert.deepEqual(list(d.c), list(c)); assert.ok(list(c).length >= 6); assert.ok(d.sent.some(m => m.t === 'mobs'));
 // редактор: убрать сразу
 c.handle({ t: 'mobHit', id: z.id, dmg: 0, creative: true }); c.stop(); assert.ok(!c.sim.includes(z)); assert.equal(Object.keys(MOBS).length, 8);
 console.log('mobs ok');

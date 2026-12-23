@@ -23,39 +23,53 @@ export function atan2(y: number, x: number) {
 }
 const yawTo = (dx: number, dz: number) => f32(f32(atan2(dz, dx) * DEG) - 90);
 
-export type AiEnv = { get: Get, minY: number, time: () => number, player: () => Ent | null, /** глаза игрока над ногами */ eye: () => number, /** свет в клетке 0…15 */ light: (x: number, y: number, z: number) => number,
+export type AiEnv = { get: Get, minY: number, time: () => number, player: () => Ent | null, /** глаза игрока над ногами */ eye: () => number, /** глаза моба над ногами */ eyeOf: (e: Mob) => number, /** свет в клетке 0…15 */ light: (x: number, y: number, z: number) => number,
+  /** что у игрока в руках (без minecraft:) */ hold: () => string[], /** мобы того же вида рядом: [полукоробка по ширине, по высоте] */ kin: (e: Mob, w: number, h: number) => Mob[], /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void,
   /** луч между точками упирается в блок */ blocked: (a: number[], b: number[]) => boolean, /** овца съела траву: в своей клетке или дёрн под ней */ eat: (e: Mob, x: number, y: number, z: number, below: boolean) => void };
 /** чем виды отличаются (EntityTypes, registerGoals): скорость, во сколько раз быстрее убегает, гуляет, на сколько блоков смотрит */
-export type Mind = { speed: number, panic?: number, stroll: number, look: number, float: boolean, eats?: boolean, monster?: boolean, malus?: Record<number, number>, range?: number, /** сначала смотрит, потом гуляет (Zombie.registerGoals) */ lookFirst?: boolean };
+export type Mind = { speed: number, panic?: number, stroll: number, look: number, float: boolean, eats?: boolean, monster?: boolean, malus?: Record<number, number>, range?: number, /** чем кормить (и на что идёт), во сколько раз быстрее идёт за едой и за мамой */ food?: RegExp, tempt?: number, follow?: number, /** сначала смотрит, потом гуляет (Zombie.registerGoals) */ lookFirst?: boolean };
 const MOVE = 1, LOOK = 2, JUMP = 4;
 type Goal = { prio: number, flags: number, on: boolean, every?: boolean, can: () => boolean, go: () => boolean, start?: () => void, stop?: () => void, tick?: () => void };
 
 const EDIBLE = /^(short_grass|fern|short_dry_grass|tall_dry_grass)$/;
 export class Brain {
   rnd: GameRandom; xxa = 0; zza = 0; speed = 0; jumping = false; noJump = 0; noAction = 0; /** когда напугали (тик мира) */ scared = -1e9; /** сколько ещё жуёт траву */ eating = 0; first = true; wet = false;
-  private e: Mob; private env: AiEnv; private m: Mind; private eye: number; private goals: Goal[] = []; private lock: (Goal | null)[] = [null, null, null];
+  private e: Mob; private env: AiEnv; private m: Mind; private eyeOf: () => number; private goals: Goal[] = []; private lock: (Goal | null)[] = [null, null, null];
   // PathNavigation
   path: Path | null = null; private sm = 1; private target: number[] | null = null; private reach = 1; private navT = 0; private stuckT = 0; private stuckPos = [0, 0, 0]; private node = '0,0,0'; private timer = 0; private lastCheck = 0; private timeLimit = 0; private later = false; private lastPath = 0;
   // MoveControl, LookControl, JumpControl, BodyRotationControl
-  private op: 'wait' | 'move' | 'jump' = 'wait'; private want = [0, 0, 0]; private wantSpeed = 0; private look = [0, 0, 0]; private lookT = 0; private jump = false; private stable = 0; private stableHead = 0;
+  private op: 'wait' | 'move' | 'jump' = 'wait'; private want = [0, 0, 0]; private wantSpeed = 0; private look = [0, 0, 0]; private lookT = 0; private lookSpeed = 10; private jump = false; private stable = 0; private stableHead = 0;
 
-  constructor(e: Mob, env: AiEnv, m: Mind, eye: number, seed: number) {
-    this.e = e; this.env = env; this.m = m; this.eye = eye; this.rnd = new GameRandom(BigInt(Math.floor(seed))); const r = this.rnd;
+  constructor(e: Mob, env: AiEnv, m: Mind, eyeOf: () => number, seed: number) {
+    this.e = e; this.env = env; this.m = m; this.eyeOf = eyeOf; this.rnd = new GameRandom(BigInt(Math.floor(seed))); const r = this.rnd;
     const add = (prio: number, flags: number, g: Omit<Goal, 'prio' | 'flags' | 'on'>) => { this.goals.push({ prio, flags, on: false, ...g }); };
     const stroll = () => { let to: number[] | null = null; add(6, MOVE, { // WaterAvoidingRandomStrollGoal: в среднем раз в 6 секунд
       can: () => this.noAction < 100 && r.int(60) === 0 && !!(to = e.water > 0 ? this.land(15, 7) ?? this.anywhere(10, 7) : r.float() >= f32(.001) ? this.land(10, 7) : this.anywhere(10, 7)),
       go: () => !this.done(), start: () => { this.moveTo(to!, m.stroll); }, stop: () => { this.path = null; } }); };
-    if (m.float) add(0, JUMP, { every: true, can: () => e.water > (eye < .4 ? 0 : .4) || e.lava > 0, go: () => e.water > (eye < .4 ? 0 : .4) || e.lava > 0, tick: () => { if (r.float() < f32(.8)) this.jump = true; } }); // FloatGoal
+    if (m.float) add(0, JUMP, { every: true, can: () => e.water > (this.eye < .4 ? 0 : .4) || e.lava > 0, go: () => e.water > (this.eye < .4 ? 0 : .4) || e.lava > 0, tick: () => { if (r.float() < f32(.8)) this.jump = true; } }); // FloatGoal
     if (m.panic) { let to: number[] | null = null; add(1, MOVE, { can: () => env.time() - this.scared <= 40 && !!(to = this.anywhere(5, 4)), go: () => !this.done(), start: () => { this.moveTo(to!, m.panic!); } }); } // PanicGoal
-    if (m.eats) add(5, MOVE | LOOK | JUMP, { can: () => r.int(500) === 0 && (EDIBLE.test(nm(this.block(0))) || nm(this.block(-1)) === 'grass_block'), go: () => this.eating > 0, start: () => { this.eating = 20; this.path = null; }, stop: () => { this.eating = 0; }, // EatBlockGoal
+    const far = (o: Ent) => (o.x - e.x) ** 2 + (o.y - e.y) ** 2 + (o.z - e.z) ** 2, foot = (o: Ent) => [Math.floor(o.x), Math.floor(o.y), Math.floor(o.z)];
+    if (m.food) {
+      { let mate: Mob | null = null, t = 0; add(2, MOVE | LOOK, { // BreedGoal: влюблённые идут друг к другу и смотрят; через 3 секунды рядом — детёныш
+        can: () => { if (e.love <= 0) return false; mate = null; let d = Infinity; for (const o of env.kin(e, 8, 8)) if (o !== e && o.hp > 0 && far(o) <= 64 && o.love > 0  && !env.panics(o) && far(o) < d) { mate = o; d = far(o); } return !!mate; },
+        go: () => mate!.hp > 0 && !mate!.removed && mate!.love > 0 && t < 60, stop: () => { mate = null; t = 0; },
+        tick: () => { this.lookAt(mate!.x, mate!.y + this.env.eyeOf(mate!), mate!.z, 10); this.moveToward(foot(mate!), 1); if (++t >= 30 && far(mate!) < 9) env.birth(e, mate!); } }); }
+      { let calm = 0; const near = () => { if (calm > 0) { calm--; return false; } const p = env.player(); return !!p && far(p) <= 100 && env.hold().some(h => m.food!.test(h)); }; // TemptGoal: видит еду ближе 10 блоков — идёт; убрали — 5 секунд не реагирует
+        add(3, MOVE | LOOK, { can: near, go: near, stop: () => { this.path = null; calm = 50; }, tick: () => { const p = env.player(); if (!p) return; this.lookAt(p.x, p.y + env.eye(), p.z, 95); if (far(p) < 6.25) this.path = null; else this.moveToward(foot(p), m.tempt!); } }); }
+      { let mum: Mob | null = null, t = 0; add(4, 0, { // FollowParentGoal: детёныш дальше 3 блоков от взрослого — за ним
+        can: () => { if (e.age >= 0) return false; mum = null; let d = Infinity; for (const o of env.kin(e, 8, 4)) if (o.age >= 0 && !(far(o) > d)) { d = far(o); mum = o; } return !!mum && d >= 9; },
+        go: () => e.age < 0 && mum!.hp > 0 && !mum!.removed && far(mum!) >= 9 && far(mum!) <= 256, start: () => { t = 0; }, stop: () => { mum = null; }, tick: () => { if (--t <= 0) { t = 5; this.moveToward(foot(mum!), m.follow!); } } }); }
+    }
+    if (m.eats) add(5, MOVE | LOOK | JUMP, { can: () => r.int(e.age < 0 ? 25 : 500) === 0 && (EDIBLE.test(nm(this.block(0))) || nm(this.block(-1)) === 'grass_block'), go: () => this.eating > 0, start: () => { this.eating = 20; this.path = null; }, stop: () => { this.eating = 0; }, // EatBlockGoal
       tick: () => { this.eating = Math.max(0, this.eating - 1); if (this.eating !== 2) return; const [x, y, z] = this.cell(); if (EDIBLE.test(nm(this.block(0)))) env.eat(e, x, y, z, false); else if (nm(this.block(-1)) === 'grass_block') env.eat(e, x, y - 1, z, true); } });
     if (!m.lookFirst) stroll();
     { let t = 0; const near = () => { const p = env.player(); return p && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2; }; // LookAtPlayerGoal
-      add(7, LOOK, { can: () => { if (r.float() >= f32(.02)) return false; const p = env.player(), d = near(); return d !== null && d <= m.look * m.look && !env.blocked([e.x, e.y + eye, e.z], [p!.x, p!.y + env.eye(), p!.z]); }, go: () => { const d = near(); return d !== null && d <= m.look * m.look && t > 0; },
+      add(7, LOOK, { can: () => { if (r.float() >= f32(.02)) return false; const p = env.player(), d = near(); return d !== null && d <= m.look * m.look && !env.blocked([e.x, e.y + this.eye, e.z], [p!.x, p!.y + env.eye(), p!.z]); }, go: () => { const d = near(); return d !== null && d <= m.look * m.look && t > 0; },
         start: () => { t = Math.ceil((40 + r.int(40)) / 2); }, tick: () => { const p = env.player(); if (p) { this.lookAt(p.x, p.y + env.eye(), p.z); t--; } } }); }
-    { let t = 0, x = 0, z = 0; add(m.monster ? 7 : 8, MOVE | LOOK, { every: true, can: () => r.float() < f32(.02), go: () => t >= 0, start: () => { const a = Math.PI * 2 * r.double(); x = Math.cos(a); z = Math.sin(a); t = 20 + r.int(20); }, tick: () => { t--; this.lookAt(e.x + x, e.y + eye, e.z + z); } }); } // RandomLookAroundGoal
+    { let t = 0, x = 0, z = 0; add(m.monster ? 7 : 8, MOVE | LOOK, { every: true, can: () => r.float() < f32(.02), go: () => t >= 0, start: () => { const a = Math.PI * 2 * r.double(); x = Math.cos(a); z = Math.sin(a); t = 20 + r.int(20); }, tick: () => { t--; this.lookAt(e.x + x, e.y + this.eye, e.z + z); } }); } // RandomLookAroundGoal
     if (m.lookFirst) stroll();
   }
+  private get eye() { return this.eyeOf(); }
   private cell() { return [Math.floor(this.e.x), Math.floor(this.e.y), Math.floor(this.e.z)]; }
   private block(dy: number) { const [x, y, z] = this.cell(); return this.env.get(x, y + dy, z); }
   private walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.float, malus: this.m.malus, range: (this.m.range ?? 16) * 16 }; }
@@ -102,6 +116,7 @@ export class Brain {
   }
 
   // ─── путь (PathNavigation, GroundPathNavigation) ───
+  get panics() { return this.goals.some(g => g.on && g.prio === 1); }
   done() { return !this.path || this.path.next >= this.path.nodes.length; }
   private canUpdate() { return this.e.onGround || this.e.water > 0 || this.e.lava > 0; }
   private create(p: number[], reach: number) {
@@ -111,8 +126,10 @@ export class Brain {
     if (!this.done() && this.target && this.target[0] === x && this.target[1] === y && this.target[2] === z) return this.path;
     const r = findPath(this.walker(), [x, y, z], reach, Math.max(this.m.range ?? 16, 16)); this.target = [x, y, z]; this.reach = reach; this.resetTimeout(); return r;
   }
-  moveTo(p: number[], speed: number) {
-    const n = this.create(p, 1); if (!n) { this.path = null; return; }
+  /** к сущности: пути нет (моб в воздухе) — старый остаётся */
+  private moveToward(p: number[], speed: number) { this.moveTo(p, speed, true); }
+  moveTo(p: number[], speed: number, keep = false) {
+    const n = this.create(p, 1); if (!n) { if (!keep) this.path = null; return; }
     const o = this.path; if (!o || o.nodes.length !== n.nodes.length || !o.nodes.every((a, i) => a.x === n.nodes[i].x && a.y === n.nodes[i].y && a.z === n.nodes[i].z)) this.path = n;
     if (this.done()) return; this.sm = speed; this.stuckT = this.navT; this.stuckPos = this.pos();
   }
@@ -169,11 +186,11 @@ export class Brain {
       if (yd > f32(.6) && xd * xd + zd * zd < Math.max(1, f32(dims(e)[0] * 2)) || c?.length && e.y < top + y && !/_door$|_fence$/.test(n)) { this.jump = true; this.op = 'jump'; }
     } else if (this.op === 'jump') { this.setSpeed(this.wantSpeed * this.m.speed); if (e.onGround || e.water > 0 || e.lava > 0) this.op = 'wait'; } else this.zza = 0;
   }
-  private lookAt(x: number, y: number, z: number) { this.look = [x, y, z]; this.lookT = 2; }
+  private lookAt(x: number, y: number, z: number, speed = 10) { this.look = [x, y, z]; this.lookT = 2; this.lookSpeed = speed; }
   private turnHead() { // LookControl.tick
     const e = this.e; e.pitch = 0;
     if (this.lookT > 0) { this.lookT--; const x = this.look[0] - e.x, y = this.look[1] - (e.y + this.eye), z = this.look[2] - e.z, h = Math.sqrt(x * x + z * z), eps = f32(1e-5);
-      if (Math.abs(z) > eps || Math.abs(x) > eps) e.head = towards(e.head, yawTo(x, z), 10); if (Math.abs(y) > eps || Math.abs(h) > eps) e.pitch = towards(e.pitch, f32(-(atan2(y, h) * DEG)), 40); }
+      if (Math.abs(z) > eps || Math.abs(x) > eps) e.head = towards(e.head, yawTo(x, z), this.lookSpeed); if (Math.abs(y) > eps || Math.abs(h) > eps) e.pitch = towards(e.pitch, f32(-(atan2(y, h) * DEG)), 40); }
     else e.head = towards(e.head, e.yaw, 10);
     if (!this.done()) e.head = limit(e.head, e.yaw, 75);
   }

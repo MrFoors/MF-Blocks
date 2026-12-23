@@ -56,6 +56,7 @@ public class ScenesDump {
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns == null) return; JsonArray a = ent(e); spawns.add(a);
+		if (e instanceof net.minecraft.world.entity.AgeableMob g && log != null) { ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; } // родился в тике — случайное от зерна 0
 		if (e instanceof net.minecraft.world.entity.projectile.FishingHook h) { // поплавок: дальше всё случайное (качание, поклёвка) — от зерна 0; второе зерно — от UUID и времени мира: их младшие 48 бит
 			((net.minecraft.util.RandomSource) field(Entity.class, "random", h)).setSeed(0);
 			a.set(8, new com.google.gson.JsonPrimitive((h.getUUID().getLeastSignificantBits() & 0xFFFFFFFFFFFFL) + ":" + (h.level().getGameTime() & 0xFFFFFFFFFFFFL))); } }
@@ -174,7 +175,7 @@ public class ScenesDump {
 		JsonArray startItems = new JsonArray();
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
 		r.add("startItems", startItems);
-		hurts = new JsonArray(); victim = null;
+		hurts = new JsonArray(); victim = null; net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
 		JsonArray tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
@@ -213,8 +214,18 @@ public class ScenesDump {
 					var m = (net.minecraft.world.entity.Mob) BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.parse(x.get(2).getAsString())).create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND); float yaw = x.get(6).getAsFloat();
 					m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); m.setYHeadRot(yaw); m.yBodyRot = yaw; m.setPersistenceRequired();
 					if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000;
+					if (x.size() > 8 && m instanceof net.minecraft.world.entity.AgeableMob g) { g.setAge(x.get(8).getAsInt()); m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); } // 9-е — возраст: меньше нуля — детёныш
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(m); preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
+					String id = x.get(2).getAsString(); net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, id.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(id)), 64)); continue; }
+				else if (kind.equals("feed")) { // [тик, "feed", x, y, z, предмет] — игрок жмёт предметом по мобу, ближайшему к точке (Player.interactOn): накормить, постричь; в руке потом — то, что было
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var hand = net.minecraft.world.InteractionHand.MAIN_HAND; var had = pl.getItemInHand(hand).copy(); var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
+					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(c, c).inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null);
+					pl.setItemInHand(hand, new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), 1));
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray();
+					if (m != null) pl.interactOn(m, hand, m.position());
+					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; pl.setItemInHand(hand, had); continue; }
 				else if (kind.equals("beat")) { // [тик, "beat", x, y, z, урон] — игрок (FakePlayer) из этой точки бьёт ближайшего моба (hurtServer)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var was = pl.position(); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0);
 					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, pl.getBoundingBox().inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(pl))).orElse(null);

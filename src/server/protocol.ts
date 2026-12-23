@@ -39,8 +39,9 @@ export type Live = {
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { BiomeInfo } from '../core/world/biomes.ts';
 import type { Stack } from '../core/world/containers.ts';
+import type { MobView } from '../core/entity/mob.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
-export type Guard = { inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number };
+export type Guard = { inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[] };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
@@ -55,6 +56,8 @@ export type Action =
   /** игрок ударил вагонетку / нажал по ней предметом (топливо в печку): номер сущности, предмет, ноги игрока */
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[] }
+  /** нажали на моба предметом (Mob.interact) */
+  | { t: 'mobUse', id: number, item: string }
   /** удар по мобу: урон, где бьющий и куда смотрит, какой удар (run — с разбега, толчок сильнее; sweep — размах, задевает соседей; charge — заряд 0…1); creative — убрать сразу (редактор) */
   | { t: 'mobHit', id: number, dmg: number, pos?: number[], yaw?: number, how?: Blow, run?: boolean, charge?: number, creative?: boolean }
   | { t: 'cartHit', id: number, dmg: number, creative: boolean, /** ударил с разбега — толчок по взгляду (Player.causeExtraKnockback) */ yaw?: number }
@@ -102,6 +105,7 @@ export type Action =
 export type Blow = 'crit' | 'sweep' | 'strong' | 'weak';
 export type Fx = ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof', ...number[]]
   | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
+  | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (или блёстки: подрос от еды)
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
   | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
@@ -136,7 +140,9 @@ export type Event =
   | { t: 'pick', id: number, item: { id: string, count: number, components?: unknown } }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
-  | { t: 'mobs', set: [number, number, number, number, number, number, number, string, number, number, number, number][], gone: number[] }
+  | { t: 'mobs', set: MobView[], gone: number[] }
+  /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
