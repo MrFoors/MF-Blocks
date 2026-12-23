@@ -17,7 +17,7 @@ const evs: Event[] = [
   { t: 'cells', cells: [['0,1,0', 'minecraft:torch'], ['0,0,0', null]] },
   { t: 'data', changes: [['b:0,1,0', null]] },
   { t: 'falls', add: [[1, 0.5, 5, 0.5, 'minecraft:sand']], gone: [1] },
-  { t: 'mobs', set: [[3, .5, 1, .5, 90, 90, 0, 'cow', 0, 0, 1]], gone: [2] },
+  { t: 'mobs', set: [[3, .5, 1, .5, 90, 90, 0, 'cow', 0, 0, 1, 0]], gone: [2] },
   { t: 'hist', undo: 3, redo: 0 }, { t: 'busy', busy: true }, { t: 'live', live: { sim: [{ id: 1, kind: 'minecart', x: .5 }], red: { sched: [['0,1,0', 2, -1]], toggles: [], out: [], moving: [], events: [] }, ticks: [[], []] } },
 ];
 for (const m of [...acts, ...evs]) {

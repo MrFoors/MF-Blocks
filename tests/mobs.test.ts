@@ -1,11 +1,13 @@
 // Мобы (5е, шаг 1): появляются из яйца, падают, получают урон с перезарядкой и толчком, умирают за 20 тиков, отдают опыт, переживают перезаход.
-// Числа — из кода игры (LivingEntity, SpawnEggItem, CombatRules); сцены, записанные игрой, — вместе с поведением (шаг 2).
+// Числа — из кода игры (LivingEntity, SpawnEggItem, CombatRules).
 import assert from 'node:assert/strict';
 import { Core } from '../src/server/core.ts';
 import { collisionOf } from '../src/core/world/collision.ts';
 import { World } from '../src/core/world/world.ts';
+import { Brain } from '../src/core/entity/ai.ts';
 import { MOBS } from '../src/core/entity/mob.ts';
 
+Brain.prototype.step = () => {}; // здесь — тело без ума: стоят, где поставили; ходьба — в сценах mob-* (tests/scenes.test.ts)
 const mk = () => { const sent: any[] = [], c = new Core({ boxes: s => collisionOf(s) ?? null, full: () => true, variants: () => new Map(), random: () => .5 }, m => sent.push(m)); return { c, sent }; };
 const w = new World(); for (let x = 0; x < 20; x++) for (let z = 0; z < 9; z++) w.set(`${x},0,${z}`, 'minecraft:stone');
 w.set('10,1,4', 'minecraft:oak_slab[type=bottom,waterlogged=false]'); w.set('14,1,4', 'minecraft:short_grass');
@@ -19,7 +21,7 @@ assert.ok(sent.some(m => m.t === 'mobs' && m.set.some((s: any) => s[7] === 'cow'
 ticks(3); assert.ok(cow.onGround);
 // удар с юга: 0.4 на север и вверх; второй сразу — только разница
 const hit = (e: any, dmg: number, yaw?: number, how?: any) => { c.handle({ t: 'mobHit', id: e.id, dmg, pos: [e.x, 1, e.z + 2], yaw, how, run: yaw !== undefined }); c.stop(); };
-hit(cow, 4); near(cow.hp, 6, 'удар'); near(cow.vz, -.4, 'толчок'); assert.ok(cow.vy > .3 && cow.vy <= .4); hit(cow, 4); near(cow.hp, 6, 'перезарядка'); hit(cow, 5); near(cow.hp, 5, 'разница');
+hit(cow, 4); near(cow.hp, 6, 'удар'); near(cow.vz, -Math.fround(.4), 'толчок'); assert.ok(cow.vy > .3 && cow.vy <= .4); hit(cow, 4); near(cow.hp, 6, 'перезарядка'); hit(cow, 5); near(cow.hp, 5, 'разница');
 const z0 = cow.z; ticks(15); assert.ok(cow.z < z0 - 1, 'отлетела'); assert.ok(cow.onGround);
 // смерть: 20 тиков лежит, потом опыт 1–3
 hit(cow, 100); assert.ok(cow.hp <= 0); const xp = () => c.sim.filter(e => e.kind === 'xp').length; ticks(19); assert.ok(!cow.removed); ticks(1); assert.ok(cow.removed && !c.sim.includes(cow)); assert.ok(xp() > 0, 'опыт');

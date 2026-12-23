@@ -26,7 +26,7 @@ function geo(polys: number[][]) {
   g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); geos.set(polys, g); return g;
 }
 type Parts = Record<string, THREE.Group>;
-type View = { type: string, obj: THREE.Group, inner: THREE.Group, parts: Parts, meshes: [THREE.Mesh, Skin][], from: THREE.Vector3, to: THREE.Vector3, t: number, yaw: number, yawO: number, head: number, pitch: number, red: number, dead: number, deadT: number, ground: boolean,
+type View = { type: string, obj: THREE.Group, inner: THREE.Group, parts: Parts, meshes: [THREE.Mesh, Skin][], from: THREE.Vector3, to: THREE.Vector3, t: number, yaw: number, yawO: number, head: number, headO: number, pitch: number, pitchO: number, /** овца жуёт траву: 40 тиков до конца */ eat: number, eating: boolean, red: number, dead: number, deadT: number, ground: boolean,
   /** WalkAnimationState */ pos: number, spd: number, spdO: number, px: number, pz: number, /** Chicken: взмах крыльев */ flap: number, flapO: number, fs: number, fsO: number, fling: number, age: number };
 const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 
@@ -42,15 +42,15 @@ function build(v: View, tpl: Tpl) {
   wake();
 }
 /** от ядра: кто где (координаты игры) */
-export function setMobs(set: [number, number, number, number, number, number, number, string, number, number, number][], gone: number[]) {
+export function setMobs(set: [number, number, number, number, number, number, number, string, number, number, number, number][], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground] of set) {
+  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat] of set) {
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let v = mobs.get(id);
     if (!v) { if (!LOOK[type]) continue; const obj = new THREE.Group(), inner = new THREE.Group(); obj.add(inner); obj.position.copy(to); obj.rotation.order = 'YZX'; scene.add(obj);
       inner.matrixAutoUpdate = false; inner.matrix.makeScale(-1, -1, 1).multiply(new THREE.Matrix4().makeTranslation(0, -1.501, 0)).multiply(new THREE.Matrix4().makeScale(1 / 16, 1 / 16, 1 / 16)); // LivingEntityRenderer.submit
-      v = { type, obj, inner, parts: {}, meshes: [], from: to.clone(), to, t: now, yaw, yawO: yaw, head, pitch, red, dead, deadT: now, ground: !!ground, pos: 0, spd: 0, spdO: 0, px: to.x, pz: to.z, flap: 0, flapO: 0, fs: 0, fsO: 0, fling: 1, age: Math.random() * 1000 }; mobs.set(id, v);
+      v = { type, obj, inner, parts: {}, meshes: [], from: to.clone(), to, t: now, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, eat: 0, eating: false, red, dead, deadT: now, ground: !!ground, pos: 0, spd: 0, spdO: 0, px: to.x, pz: to.z, flap: 0, flapO: 0, fs: 0, fsO: 0, fling: 1, age: Math.random() * 1000 }; mobs.set(id, v);
       const w = v; load(type).then(t => { if (mobs.get(id) === w) build(w, t); }).catch(mc.noteErr); }
-    v.from.copy(v.obj.position); v.to = to; v.t = now; v.yawO = v.yaw; v.yaw = yaw; v.head = head; v.pitch = pitch; v.ground = !!ground; if (dead && !v.dead) v.deadT = now; v.dead = dead;
+    v.from.copy(v.obj.position); v.to = to; v.t = now; v.yawO = v.yaw; v.yaw = yaw; v.headO = v.head; v.head = head; v.pitchO = v.pitch; v.pitch = pitch; if (eat && !v.eating) v.eat = 40; v.eating = eat > 0; v.ground = !!ground; if (dead && !v.dead) v.deadT = now; v.dead = dead;
     if (red !== v.red) { v.red = red; for (const [m, s] of v.meshes) m.material = s[red]; }
   }
   for (const id of gone) { const v = mobs.get(id); if (v) { scene.remove(v.obj); mobs.delete(id); } }
@@ -59,6 +59,7 @@ export function setMobs(set: [number, number, number, number, number, number, nu
 const lerp = (a: number, x: number, y: number) => x + a * (y - x), wrap = (d: number) => { d %= 360; return d >= 180 ? d - 360 : d < -180 ? d + 360 : d; };
 /** раз в 50 мс: шаг ходьбы (LivingEntity.calculateEntityAnimation: сдвиг × 4, не больше 1, сглаживание 0.4), крылья (Chicken.aiStep) */
 function tick(v: View) {
+  if (v.eat > 0) v.eat--;
   v.age++; const d = v.dead ? 0 : Math.min(Math.hypot(v.to.x - v.px, v.to.z - v.pz) * 4, 1); v.px = v.to.x; v.pz = v.to.z; v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd;
   if (v.type === 'chicken') { v.flapO = v.flap; v.fsO = v.fs; v.fs = Math.max(0, Math.min(1, v.fs + (v.ground ? -1 : 4) * .3)); if (!v.ground && v.fling < 1) v.fling = 1; v.fling *= .9; v.flap += v.fling * 2; }
 }
@@ -67,19 +68,20 @@ function step() {
   const pt = Math.min(1, (now - ticked) / 50); let live = false;
   for (const v of mobs.values()) {
     const k = Math.min(1, (now - v.t) / 50), moving = !v.obj.position.equals(v.to); v.obj.position.lerpVectors(v.from, v.to, k);
-    if (moving || v.spd || v.spdO || v.dead || v.fs || v.yaw !== v.yawO || /zombie|skeleton/.test(v.type)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
-    const yaw = v.yawO + wrap(v.yaw - v.yawO) * k; if (k >= 1) v.yawO = v.yaw;
+    if (moving || v.spd || v.spdO || v.dead || v.fs || v.eat || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || /zombie|skeleton/.test(v.type)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
+    const yaw = v.yawO + wrap(v.yaw - v.yawO) * k; const head = v.headO + wrap(v.head - v.headO) * k, pitch = v.pitchO + (v.pitch - v.pitchO) * k; if (k >= 1) { v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch; }
     v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
     if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (v.type === 'spider' ? Math.PI : Math.PI / 2); // падает набок (паук — на спину)
-    pose(v, pt, yaw);
+    pose(v, pt, yaw, head, pitch);
   }
   if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
 }
-function pose(v: View, pt: number, yaw: number) {
+function pose(v: View, pt: number, yaw: number, head: number, pitch: number) {
   const P = v.parts, D = Math.PI / 180, { cos, sin, PI } = Math; if (!P.head) return;
   for (const n in P) { const b = P[n].userData.base; P[n].position.set(b[0], b[1], b[2]); P[n].rotation.set(b[3], b[4], b[5]); }
   const spd = Math.min(1, lerp(pt, v.spdO, v.spd)), pos = v.pos - v.spd * (1 - pt), a = pos * .6662, age = v.age + pt, c = cos(a) * 1.4 * spd, x = (n: string, r: number) => { P[n].rotation.x = r; }; // WalkAnimationState.position
-  P.head.rotation.x = v.pitch * D; P.head.rotation.y = wrap(v.head - yaw) * D;
+  P.head.rotation.x = pitch * D; P.head.rotation.y = wrap(head - yaw) * D;
+  if (v.eat > 0) { const t = v.eat; P.head.position.y += 9 * (t >= 4 && t <= 36 ? 1 : t < 4 ? (t - pt) / 4 : -(t - 40 - pt) / 4); P.head.rotation.x = PI / 5 + (t > 4 && t <= 36 ? .21991149 * sin((t - 4 - pt) / 32 * 28.7) : 0); } // Sheep.getHeadEatPositionScale, getHeadEatAngleScale
   if (v.type === 'spider') {
     const leg = (n: string, ph: number) => { const sw = -(cos(a * 2 + ph) * .4) * spd, st = Math.abs(sin(a + ph) * .4) * spd; for (const [s, k] of [['right_', 1], ['left_', -1]] as const) { const r = P[s + n].rotation; r.y += k * sw; r.z += k * st; } };
     leg('hind_leg', 0); leg('middle_hind_leg', PI); leg('middle_front_leg', PI / 2); leg('front_leg', PI * 1.5); return;
