@@ -22,7 +22,7 @@ export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: 
   rider?: { fwd: number, side: number, yaw: number } };
 
 export type CartEnv = {
-  get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
+  get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number, /** MinecartTNT.primeFuse — звук */ primed?: (x: number, y: number, z: number) => void,
   /** блок — проводник редстоуна (isRedstoneConductor) */
   conductor: (x: number, y: number, z: number) => boolean,
   /** Entity.spawnAtLocation: предмет в точке (скорость случайная, задержка подбора 10) */
@@ -141,7 +141,7 @@ export class Minecarts {
   /** activateMinecart (активирующий рельс): воронка выключается под сигналом, TNT поджигается */
   private activate(e: Cart, on: boolean) {
     if (e.type === 'hopper_minecart') e.off = on;
-    else if (e.type === 'tnt_minecart' && on && e.fuse! < 0) e.fuse = 80;
+    else if (e.type === 'tnt_minecart' && on && e.fuse! < 0) { e.fuse = 80; this.env.primed?.(e.x, e.y, e.z); }
   }
   /** MinecartTNT.explode: сила 4 + случайное × 1.5 × скорость (до 5) */
   private boom(e: Cart, sq = e.vx * e.vx + e.vz * e.vz) {

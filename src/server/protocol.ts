@@ -95,7 +95,9 @@ export type Action =
       variants?: Variant[], shapes?: [state: string, boxes: number[][], full: boolean][], biomes?: [string, BiomeInfo][] }; // biomes — данные биомов игры (температура, цвета)
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
-export type Fx = ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse', ...number[]];
+export type Fx = ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse', ...number[]]
+  | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
+  | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
 export type Event =
   /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */
   | { t: 'error', msg: string }

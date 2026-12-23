@@ -21,6 +21,8 @@ import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } f
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
 import { craft } from '../../core/world/crafting.ts';
 import type { BookType } from '../../core/player/book.ts';
+import { play, sound } from '../sound.ts';
+import { lidSound } from '../stateSound.ts';
 
 export const cont = $('cont'), cbox = $('contBox');
 type Kind = { tex: string, w: number, h: number, slots: [number, number][], inv: number, rows?: number, furnace?: string, crafter?: boolean,
@@ -71,8 +73,10 @@ export function openContainer(k: string) {
   if (!mc.PALETTE.length) return false;
   open = { k, parts, kind, title: title(n, parts.length > 1) };
   document.exitPointerLock?.(); mc.loadTips();
-  cont.hidden = false; build(); return true;
+  cont.hidden = false; build(); lid(true); return true;
 }
+/** крышка: сундук, бочка, шалкер */
+const lid = (o: boolean) => { const k = open!.k, s = world.get(k); if (s) play(lidSound(mc.parse(s).name.replace('minecraft:', ''), o), k.split(',').map(Number)); };
 /** окно вагонетки с сундуком (27 слотов, как сундук) или с воронкой (5) — AbstractMinecartContainer.interact: открывается всегда, и присев тоже.
  *  Предметы живут в ядре: просим прислать, правки — шагами истории с ключом «b:cart:<номер>» */
 export function openCart(id: number, type: string) {
@@ -85,6 +89,7 @@ cartGone.add(id => { if (open?.k === 'cart:' + id) closeContainer(); });
  *  true — нажатие съедено. Полка под сигналом (обмен всего хотбара) — пока окном/не делаем. */
 export function handUse(h: { key: string, pos: { x: number, y: number, z: number }, hp: { x: number, y: number, z: number }, hf: string }, sneak: boolean): boolean {
   const s = world.get(h.key); if (!s || sneak) return false;
+  const snd = (ev: string) => sound(ev, 1, 1, h.key.split(',').map(Number));
   const { name, props } = mc.parse(s), held = st.cur ? fromName(st.cur) : null, one = (i: Item) => ({ ...i, count: 1 });
   const field = (f: 'RecordItem' | 'Book', it: Item | null) => { const was = getBe(h.key) as Record<string, unknown> | undefined, { [f]: _, Page: __, ...rest } = was || {};
     const now = it ? { ...rest, [f]: one(it), ...(f === 'Book' ? { Page: 0 } : {}) } : Object.keys(rest).length ? rest : null;
@@ -113,7 +118,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
         st.hotbar[hs] = cur ? nameOf(cur as unknown as Item) : ''; any = true; }
       list.sort((a, b) => a.Slot - b.Slot); const now = list.length ? { ...(was || {}), Items: list } : null;
       beEdit(k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(k, now as BlockData | null); });
-    if (own.survival) toBar(); st.cur = st.hotbar[st.slot]; if (any) ui(); return true;
+    if (own.survival) toBar(); st.cur = st.hotbar[st.slot]; if (any) { ui(); snd('block.shelf.multi_swap'); } return true;
   }
   const rx = h.hp.x - (h.pos.x - .5), ry = h.hp.y - (h.pos.y - .5), rz = h.hp.z - (h.pos.z - .5), cols = bs ? 3 : 3, rows = bs ? 2 : 1;
   const x = ({ north: 1 - rx, south: rx, west: rz, east: 1 - rz } as Record<string, number>)[h.hf];
@@ -131,10 +136,10 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   }
   // полка (swapSingleItem): рука ↔ слот; пустая рука — забрать, пустой слот — положить
   if (!held && !cur) return false;
-  if (own.survival) { const h = pinv.items[st.slot]; write(h ? [...rest, { Slot: slot, ...h }] : rest); pinv.items[st.slot] = cur ? { id: cur.id, count: cur.count, ...(cur.components !== undefined ? { components: cur.components } : {}) } : null; toBar(); return true; } // стопка целиком
-  write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
+  if (own.survival) { const h = pinv.items[st.slot]; snd(cur ? h ? 'block.shelf.single_swap' : 'block.shelf.take_item' : 'block.shelf.place_item'); write(h ? [...rest, { Slot: slot, ...h }] : rest); pinv.items[st.slot] = cur ? { id: cur.id, count: cur.count, ...(cur.components !== undefined ? { components: cur.components } : {}) } : null; toBar(); return true; } // стопка целиком
+  snd(cur ? held ? 'block.shelf.single_swap' : 'block.shelf.take_item' : 'block.shelf.place_item'); write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
 }
-export function closeContainer() { if (!open) return; closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
+export function closeContainer() { if (!open) return; lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];

@@ -85,6 +85,7 @@ export type HopperEnv = {
   itemTaken: (e: Ground, it: Item | null) => void,
   /** выбросить предмет (DefaultDispenseItemBehavior.spawnItem): из клетки x, y, z в сторону d */
   spawnItem: (x: number, y: number, z: number, d: number[], it: Item) => void,
+  /** звук блока (LevelEvent 1000–1002, 1035, 1049, 1050) */ sound?: (x: number, y: number, z: number, ev: string, pitch: number) => void,
   /** выстрелил (levelEvent 2000 — дымок), куда */
   shot?: (x: number, y: number, z: number, d: number[]) => void,
   /** раздатчик с TNT: подожжённый TNT в клетке перед ним */
@@ -305,7 +306,7 @@ export class Hoppers {
     const ok = this.brewable(c), ing = this.item(c, 3);
     if (b.time > 0) {
       b.time--;
-      if (b.time === 0 && ok) this.doBrew(me, c);
+      if (b.time === 0 && ok) { this.doBrew(me, c); this.env.sound?.(x, y, z, 'block.brewing_stand.brew', 1); }
       else if (!ok || !ing || base(ing.id) !== b.ing) b.time = 0;
       this.notify(me);
     } else if (ok && b.fuel > 0) {
@@ -356,7 +357,8 @@ export class Hoppers {
    *  из каждого занятого слота — минус один; «крафтит» на 6 тиков (флаг 2: соседи не узнают, но форма — наблюдатель видит) */
   crafterFire(x: number, y: number, z: number, s: string) {
     const k = K(x, y, z), me: Part = { x, y, z, k, size: 9, kind: 'crafter', block: 'crafter' }, self: Cont = { parts: [me], size: 9, shulker: false, furnace: false };
-    const grid: Slot[] = Array.from({ length: 9 }, (_, i) => this.item(self, i)), r = craft(grid); if (!r) return; // нет рецепта — щелчок
+    const grid: Slot[] = Array.from({ length: 9 }, (_, i) => this.item(self, i)), r = craft(grid); if (!r) { this.env.sound?.(x, y, z, 'block.crafter.fail', 1); return; } // нет рецепта — щелчок
+    this.env.sound?.(x, y, z, 'block.crafter.craft', 1);
     const h = this.list.get(k); if (h) h.craft = 6;
     this.env.quiet(x, y, z, s.replace(/crafting=(true|false)/, 'crafting=true'));
     const front = (parse(s).props.orientation || 'north_up').split('_')[0], [a, b, c] = D[front] || D.north;
@@ -381,14 +383,16 @@ export class Hoppers {
   /** тик сработавшего раздатчика или выбрасывателя (через 4 тика после сигнала) */
   dispense(x: number, y: number, z: number, s: string) {
     const q = parse(s), k = K(x, y, z), name = base(q.name), self: Cont = { parts: [{ x, y, z, k, size: 9, kind: 'base', block: name }], size: 9, shulker: false, furnace: false }, me = self.parts[0];
-    const slot = this.randomSlot(self, x, y, z); if (slot < 0) return; // пусто — щелчок (звук)
+    const slot = this.randomSlot(self, x, y, z); if (slot < 0) { this.env.sound?.(x, y, z, 'block.dispenser.fail', 1.2); return; } // пусто — щелчок
     const st = this.item(self, slot)!, facing = q.props.facing || 'north', [a, b, c] = D[facing] || D.north, fx = x + a, fy = y + b, fz = z + c;
     let rest: Item | null;
     if (name === 'dropper') { // DropperBlock.dispenseFrom: контейнер перед ним — переложить один; нет — выбросить (предмет на земле — Э7)
       const into = this.containerAt(fx, fy, fz);
-      if (!into) { rest = { ...st, count: st.count - 1 }; this.env.spawnItem(x, y, z, [a, b, c], { ...st, count: 1 }); this.env.shot?.(x, y, z, [a, b, c]); }
+      if (!into) { rest = { ...st, count: st.count - 1 }; this.env.spawnItem(x, y, z, [a, b, c], { ...st, count: 1 }); this.env.shot?.(x, y, z, [a, b, c]); this.env.sound?.(x, y, z, 'block.dispenser.dispense', 1); }
       else rest = this.addItem(self, into, { id: st.id, count: 1, components: st.components }, OPP[facing]) ? { ...st, count: st.count - 1 } : st;
-    } else { rest = this.behavior(self, st, fx, fy, fz, [a, b, c]); this.env.shot?.(x, y, z, [a, b, c]); }
+    } else { rest = this.behavior(self, st, fx, fy, fz, [a, b, c]); this.env.shot?.(x, y, z, [a, b, c]);
+      const id = base(st.id), fly = /^(experience_bottle|arrow|snowball|egg|blue_egg|brown_egg)$/.test(id), fail = rest === st; // ProjectileDispenseBehavior — 1002; OptionalDispenseItemBehavior не вышло — 1001
+      this.env.sound?.(x, y, z, fly ? 'block.dispenser.launch' : fail ? 'block.dispenser.fail' : 'block.dispenser.dispense', fly || fail ? 1.2 : 1); }
     this.write(me, slot, rest); this.notify(me); // setItem → setChanged
   }
   /** DispenseItemBehavior: вёдра (вылить, набрать), костная мука; остальное — выбросить (на землю — Э7) */

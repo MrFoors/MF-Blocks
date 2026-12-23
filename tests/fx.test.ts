@@ -16,6 +16,6 @@ const boom = run({ '0,0,0': 'stone', '0,1,0': 'tnt[unstable=false]' }, [['1,1,0'
 assert.equal(boom.filter(f => f[0] === 'boom').length, 1, 'один взрыв'); assert.equal(boom[0][4], 4, 'сила 4'); assert.ok(boom[0][5] > 50, 'задетые клетки');
 assert.deepEqual(run({ '0,0,0': 'stone', '1,0,0': 'stone', '0,1,0': 'lava[level=0]' }, [['1,1,0', 'water[level=0]']], 5)[0], ['fizz', 0, 1, 0]);
 const shot = run({ '0,1,0': 'dispenser[facing=east,triggered=false]' }, [['0,2,0', 'redstone_block']], 6, [['0,1,0', { Items: [{ Slot: 0, id: 'minecraft:stone', count: 1 }] }]]);
-assert.deepEqual(shot, [['shoot', 0, 1, 0, 1, 0, 0]], 'раздатчик — дымок на восток');
-assert.deepEqual(run({ '0,1,0': 'dispenser[facing=east,triggered=false]' }, [['0,2,0', 'redstone_block']], 6), [], 'пустой — без дымка');
+assert.deepEqual(shot, [['shoot', 0, 1, 0, 1, 0, 0], ['sound', .5, 1.5, .5, 'block.dispenser.dispense', 1, 1]], 'раздатчик — дымок на восток');
+assert.deepEqual(run({ '0,1,0': 'dispenser[facing=east,triggered=false]' }, [['0,2,0', 'redstone_block']], 6), [['sound', .5, 1.5, .5, 'block.dispenser.fail', 1, 1.2]], 'пустой — без дымка, только щелчок');
 console.log('ok — события для частиц'); process.exit(0);
