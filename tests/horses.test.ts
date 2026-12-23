@@ -60,7 +60,7 @@ const near = (a: number, b: number, m: string, e = 1e-6) => assert.ok(Math.abs(a
 }
 { // перезаход: нрав, седло, окрас, сила — на месте, всадника нет
   const { c, sent, use, spawn } = make(), h = spawn(); Object.assign(h, { tame: true, saddle: true, skin: 'gray', marks: 'whitedots', temper: 35, full: 20, hp: 17, speed: .3, leap: .9 }); use(h, ''); c.handle({ t: 'liveDump' }); c.stop(); const live = JSON.parse(JSON.stringify(sent.pop().live)), q = make(live), e = q.c.sim.find(e => e.kind === 'mob') as any;
-  for (const k of ['tame', 'saddle', 'skin', 'marks', 'temper', 'full', 'hp', 'speed', 'leap']) assert.equal(e[k], h[k], k); assert.ok(!e.rider); q.tick(); assert.ok(q.c.mobs.pack(e)[13] === 'gray:whitedots:1:1:');
+  for (const k of ['tame', 'saddle', 'skin', 'marks', 'temper', 'full', 'hp', 'speed', 'leap']) assert.equal(e[k], h[k], k); assert.ok(!e.rider); q.tick(); assert.ok(q.c.mobs.pack(e)[13] === 'gray:whitedots:1:1::');
 }
 { // окно: не приручена — нет; седло и броня из слотов; далеко, погибла — закрылось; сундук только у осла и мула, вещи — с компонентами, сохраняются и выпадают
   const { c, sent, clear, stand, tick, use, spawn, sounds } = make(), h = spawn(), say = (e: any, a: any) => { c.handle({ t: 'stable', id: e.id, ...a }); c.stop(); }, gear = () => sent.filter(m => m.t === 'gear').at(-1), M = (id: string, count = 1, components?: unknown) => ({ id: 'minecraft:' + id, count, ...(components ? { components } : {}) });
