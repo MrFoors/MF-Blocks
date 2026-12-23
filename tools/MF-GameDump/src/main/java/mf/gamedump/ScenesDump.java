@@ -258,7 +258,7 @@ public class ScenesDump {
 					if (x.get(5).isJsonNull()) { v.setTradingPlayer(null); continue; }
 					spawns = preSpawns != null ? preSpawns : new JsonArray();
 					if (!v.isTrading()) pl.interactOn(v, hand, v.position());
-					if (v.isTrading()) for (JsonElement el2 : x.getAsJsonArray(5)) { int i = el2.getAsInt(); if (i >= v.getOffers().size()) continue;
+					if (v.isTrading()) for (JsonElement el2 : x.get(5).getAsJsonArray()) { int i = el2.getAsInt(); if (i >= v.getOffers().size()) continue;
 						var menu = new net.minecraft.world.inventory.MerchantMenu(0, pl.getInventory(), v); var of = v.getOffers().get(i); menu.setSelectionHint(i);
 						menu.getSlot(0).set(of.getCostA().copy()); if (!of.getCostB().isEmpty()) menu.getSlot(1).set(of.getCostB().copy());
 						var res = menu.getSlot(2); if (res.hasItem() && res.mayPickup(pl)) res.onTake(pl, res.remove(res.getItem().getCount())); }
