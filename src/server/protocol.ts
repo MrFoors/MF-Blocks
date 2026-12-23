@@ -69,7 +69,7 @@ export type Action =
   | { t: 'watch', k: string | null }
   /** игрок садится в вагонетку (Minecart.interact), жмёт кнопки (вперёд/назад, влево +1/вправо −1, поворот в градусах), слезает (присел) — место слезания придёт «teleport» */
   | { t: 'ride', id: number, yaw: number }
-  | { t: 'rideInput', fwd: number, side: number, yaw: number }
+  | { t: 'rideInput', fwd: number, side: number, yaw: number, /** верхом: наклон взгляда; отпустил прыжок — заряд 0…100 */ pitch?: number, jump?: number }
   | { t: 'dismount' }
   /** опыт рассыпался (игрок умер): место и сколько */
   | { t: 'xp', pos: number[], n: number }
@@ -143,7 +143,9 @@ export type Event =
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride', id: number }
+  /** лошадь упала с всадником — и ему урон */
+  | { t: 'rideFell', dmg: number }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }

@@ -242,6 +242,15 @@ public class ScenesDump {
 					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, pl.getBoundingBox().inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(pl))).orElse(null);
 					if (m != null) { pl.tickCount = (int) level.getGameTime(); pl.setLastHurtMob(m); m.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat()); } // Player.attack: волк заступается
 					pl.snapTo(was.x, was.y, was.z, wy, wp); pl.setYHeadRot(wy); continue; }
+				else if (kind.equals("tame")) { // [тик, "tame", x, y, z] — ближайшая к точке лошадь (осёл, мул) приручена игроком (AbstractHorse.tameWithName)
+					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
+					level.getEntitiesOfClass(net.minecraft.world.entity.animal.equine.AbstractHorse.class, new AABB(c, c).inflate(16)).stream().min(java.util.Comparator.comparingDouble(m -> m.position().distanceToSqr(c))).ifPresent(m -> m.tameWithName(net.fabricmc.fabric.api.entity.FakePlayer.get(level))); continue; }
+				else if (kind.equals("mount")) { // [тик, "mount", x, y, z] — игрок с пустой рукой садится на ближайшую лошадь (mobInteract; дальше — как "ride"); уже верхом — ничего
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); if (pl.isPassenger()) continue; var hand = net.minecraft.world.InteractionHand.MAIN_HAND; var had = pl.getItemInHand(hand).copy();
+					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
+					var m = level.getEntitiesOfClass(net.minecraft.world.entity.animal.equine.AbstractHorse.class, new AABB(c, c).inflate(16)).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); if (m == null) continue;
+					pl.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY); pl.interactOn(m, hand, m.position()); pl.setItemInHand(hand, had); pl.setPose(net.minecraft.world.entity.Pose.STANDING);
+					((mf.gamedump.mixin.RideAccess) pl).mfSetVehicle(m); ((mf.gamedump.mixin.RideAccess) m).mfAddPassenger(pl); continue; }
 				else if (kind.equals("ride")) { // [тик, "ride", cx, cy, cz, поворот] — игрок (FakePlayer) садится в ближайшую к точке вагонетку (Minecart.interact → startRiding)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
 					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());

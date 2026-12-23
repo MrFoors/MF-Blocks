@@ -31,6 +31,7 @@ export class Brain {
 
   // ввод для ходьбы (xxa — вбок, zza — вперёд), прыжок
   xxa = 0; zza = 0; speed = 0; jumping = false; jump = false; noJump = 0;
+  /** скорость в воздухе (getFlyingSpeed: под всадником — своя) */ air = f32(.02);
   /** сколько тиков игрок далеко (дальше 100 — не гуляет); первый тик; был в воде */
   noAction = 0; first = true; wet = false;
   /** когда напугали (тик мира), убегает ли сейчас */
@@ -81,7 +82,7 @@ export class Brain {
     const e = this.e, hp = this.m.maxHp?.(e) ?? this.m.hp; if (!this.enemy()) return 3; const brave = this.m.brave?.(e); if (brave !== undefined) return 3 + brave;
     return 3 + Math.max(0, Math.trunc(f32(e.hp - f32(hp * f32(.33)))) - (3 - this.env.diff()) * 4);
   }
-  private get gait() { const v = this.m.speed + this.bonus; return this.sprint ? v * (1 + f32(.3)) : v; }
+  private get gait() { const v = (this.e.speed ?? this.m.speed) + this.bonus; return this.sprint ? v * (1 + f32(.3)) : v; }
   /** Mob.lookAt: повернуться сразу, но не больше чем на max */
   face(t: Ent, max: number) {
     const e = this.e, x = t.x - e.x, z = t.z - e.z;
