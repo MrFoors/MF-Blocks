@@ -97,12 +97,14 @@ function pose(v: View, pt: number, yaw: number) {
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };
 /** где моб (координаты игры, низ) и его размер — для искр */
 export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
+/** моб на экране — для седока (client/rideMob.ts) */
+export const mobView = (id: number) => mobs.get(id);
 export const anyMobs = () => mobs.size > 0;
 /** моб под лучом (его коробка по видимому месту) ближе max; мёртвого не задеть */
-export function mobAt(r: THREE.Ray, max: number) {
+export function mobAt(r: THREE.Ray, max: number, skip: number | null = null) {
   let best: { id: number, type: string, dist: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
   for (const [id, v] of mobs) {
-    if (v.dead) continue; const m = bodyOf(v.type, v.baby), o = v.obj.position, h = m.w / 2; b.min.set(o.x - h, o.y, o.z - h); b.max.set(o.x + h, o.y + m.h, o.z + h);
+    if (v.dead || id === skip) continue; const m = bodyOf(v.type, v.baby), o = v.obj.position, h = m.w / 2; b.min.set(o.x - h, o.y, o.z - h); b.max.set(o.x + h, o.y + m.h, o.z + h);
     if (b.containsPoint(r.origin)) p.copy(r.origin); else if (!r.intersectBox(b, p)) continue; const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: v.type, dist: d };
   }
   return best;
