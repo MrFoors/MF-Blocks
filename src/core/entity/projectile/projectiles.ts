@@ -1,0 +1,22 @@
+// Снаряды и шарики опыта мира: кто как тикает. Новый снаряд — свой файл рядом; брошенное рукой — ещё и строчка в throwable.ts
+import type { Ent } from '../base.ts';
+import { award, hurtOrb, oneOrb, tickOrb, type Orb } from '../experienceOrb.ts';
+import { mobShot, tickArrow, type Arrow } from './arrow.ts';
+import { cast, reel, tickHook, type Hook } from './fishingHook.ts';
+import { Shots } from './projectile.ts';
+import { dispense, shootFrom } from './shoot.ts';
+import type { Thrown } from './throw.ts';
+import { tickThrown } from './throwable.ts';
+
+type Rest<F> = F extends (w: Shots, ...a: infer A) => infer R ? (...a: A) => R : never;
+export class Projectiles extends Shots {
+  tick(e: Ent) { if (e.kind === 'bottle') tickThrown(this, e as Thrown); else if (e.kind === 'arrow') tickArrow(this, e as Arrow); else if (e.kind === 'hook') tickHook(this, e as Hook); else tickOrb(this, e as Orb); }
+  hurt(e: Ent, d: number) { if (e.kind === 'xp') hurtOrb(this, e, d); } // снаряды не ранятся (Projectile.hurtServer — false)
+  dispense: Rest<typeof dispense> = (...a) => dispense(this, ...a);
+  shootFrom: Rest<typeof shootFrom> = (...a) => shootFrom(this, ...a);
+  mobShot: Rest<typeof mobShot> = (...a) => mobShot(this, ...a);
+  cast: Rest<typeof cast> = (...a) => cast(this, ...a);
+  reel: Rest<typeof reel> = (...a) => reel(this, ...a);
+  one: Rest<typeof oneOrb> = (...a) => oneOrb(this, ...a);
+  award: Rest<typeof award> = (...a) => award(this, ...a);
+}

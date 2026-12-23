@@ -6,7 +6,7 @@ import { info, FLAG } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { GameRandom } from '../../random.ts';
 import { box, dims, f32, nm, type Ent } from '../base.ts';
-import { mcos, msin } from '../xp.ts';
+import { mcos, msin } from '../../mth.ts';
 import { DEG, atan2, clamp, limit, towards, wrap, yawTo } from './angles.ts';
 import { findPath, floorLevel, malusOf, pathType, PT, type Path, type Walker } from './path.ts';
 import type { AiEnv, Kind, Mob } from '../mob.ts';

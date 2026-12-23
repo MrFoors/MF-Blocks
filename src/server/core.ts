@@ -17,7 +17,12 @@ import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core
 import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { CART_SLOTS, Minecarts, type Cart } from '../core/entity/minecart.ts';
-import { XpEntities, mcos, msin, type Arrow, type Bottle, type Hook, type Orb } from '../core/entity/xp.ts';
+import { mcos, msin } from '../core/mth.ts';
+import { Projectiles } from '../core/entity/projectile/projectiles.ts';
+import type { Arrow } from '../core/entity/projectile/arrow.ts';
+import type { Hook } from '../core/entity/projectile/fishingHook.ts';
+import type { Thrown } from '../core/entity/projectile/throw.ts';
+import type { Orb } from '../core/entity/experienceOrb.ts';
 import { MOBS, Mobs, type Mob } from '../core/entity/mobs.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
@@ -78,7 +83,7 @@ export class Core {
   mobs!: Mobs;
   /** хозяин сущности: кто её двигает и о ком говорит клиенту */
   private store(e: SimEnt) { return e.kind === 'item' ? this.items : e.kind === 'tnt' ? this.tnt : e.kind === 'minecart' ? this.carts : e.kind === 'mob' ? this.mobs : this.xp; }
-  xp!: XpEntities;
+  xp!: Projectiles;
   /** живые сущности ядра (падающие блоки, предметы) — в порядке появления (так их тикает игра) */
   sim: SimEnt[] = [];
   private entId = 1;
@@ -137,7 +142,7 @@ export class Core {
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       player: () => this.hero(), eye: () => this.guard?.eye ?? 1.62, blast: (dmg, push, at) => { this.strike('explosion', dmg, at, { push }); }, entitiesIn: b => this.entitiesIn(b) });
-    this.xp = new XpEntities({ fx: l => this.fx.push(l), sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), sky: (x, y, z) => { for (let h = y; h <= w.maxY(); h++) { const s = w.at(x, h, z); if (s && this.red.conductorAt(x, h, z)) return false; } return true; }, rain: () => !!this.rules.weather, fish: (x, y, z, it, v) => { this.items.spawn(x, y, z, it, v); }, hit: (x, y, z, face, pt, e) => this.projectileHit(x, y, z, face, pt, e),
+    this.xp = new Projectiles({ fx: l => this.fx.push(l), sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), sky: (x, y, z) => { for (let h = y; h <= w.maxY(); h++) { const s = w.at(x, h, z); if (s && this.red.conductorAt(x, h, z)) return false; } return true; }, rain: () => !!this.rules.weather, fish: (x, y, z, it, v) => { this.items.spawn(x, y, z, it, v); }, hit: (x, y, z, face, pt, e) => this.projectileHit(x, y, z, face, pt, e as Arrow | Thrown),
       pickable: (b, items) => this.entitiesIn(b).filter(o => !o.removed && (items && o.kind === 'item' || o.kind === 'minecart' || o.kind === 'tnt' || o.kind === 'falling' || o.kind === 'mob' && (o as Mob).hp > 0)).concat(this.hitsPlayer(b)), player: () => this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), ignored: () => !!this.guard?.dead, // isPickable: вагонетки, зажжённый TNT, падающие блоки
       hitEntity: (p, t, dmg) => t.kind === 'mob' ? this.shotMob(p as Arrow, t as Mob, dmg) : t.kind === 'player' ? dmg > 0 && (this.shotBy(p as Arrow), true) && this.strike((p as Arrow).trident ? 'trident' : 'arrow', dmg, p, { dir: [p.vx, p.vz], by: this.kindOf((p as Arrow).own), bane: this.bane((p as Arrow).from), fire: p.fire > 0 ? 100 : undefined }) : t.kind === 'minecart' ? this.carts.shot(t as Cart, dmg, p.kind === 'arrow' && p.fire > 0, p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) : false, // TNT и падающий блок: hurtServer — false
       dropArrow: (x, y, z) => { this.items.spawn(x, y, z, { id: 'minecraft:arrow', count: 1 }, undefined, 10); }, teleport: (x, y, z) => { if (this.player) this.send({ t: 'teleport', pos: [x, y, z], dmg: 5 }); },
@@ -307,7 +312,7 @@ export class Core {
   /** поджечь TNT в клетке k (как огнивом: TntBlock.prime, блок — в воздух) */
   /** снаряд попал в блок (Block.onProjectileHit). Хозяина у снарядов из раздатчика нет — mayInteract да; ломают блоки только «ударные»
    *  (тег impact_projectiles: стрелы, снежок, яйцо; пузырёк опыта — нет), правило projectiles_can_break_blocks — да */
-  private projectileHit(x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Bottle) {
+  private projectileHit(x: number, y: number, z: number, face: number, pt: number[], e: Arrow | Thrown) {
     const s = this.world.at(x, y, z); if (!s) return; // пол редактора (ниже мира) — блока нет
     const i = B.parse(s), n = i.name.replace(/^minecraft:/, ''), p = i.props, fire = e.fire > 0;
     const impact = e.kind === 'arrow' || e.what === 'snowball' || e.what === 'egg', lit = (v: string) => this.red.setBlockAndUpdate(x, y, z, s.replace(/lit=(true|false)/, 'lit=' + v));

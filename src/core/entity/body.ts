@@ -5,7 +5,7 @@ import type { Blow, Mob, MobEnv } from './mob.ts';
 import { MOBS, eyeH } from './kinds.ts';
 import { info, FLAG } from '../world/game.ts';
 import { fluidOf } from '../world/fluid.ts';
-import { msin, mcos } from './xp.ts';
+import { msin, mcos } from '../mth.ts';
 import { box, boxesNear, eachInside, f32, fluidPush, friction, move, nm, onPos, secTouch, type Ent } from './base.ts';
 
 const CLIMB = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/, GRAVITY = .08, D = f32(Math.PI / 180);

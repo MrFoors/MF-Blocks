@@ -1,6 +1,6 @@
 // Эндермен (Enderman): злится от взгляда в глаза, перемещается, носит блоки, боится воды
 import { box, boxesNear, clipBox, dims, f32, nm, type Ent } from '../base.ts';
-import { mcos, msin } from '../xp.ts';
+import { mcos, msin } from '../../mth.ts';
 import { drop, monster, type Kind } from '../mob.ts';
 import { JUMP, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { atPlayer, updateAnger } from '../ai/anger.ts';
