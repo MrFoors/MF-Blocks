@@ -43,7 +43,7 @@ export abstract class MobBody {
   sunlit(e: Mob) { return this.env.sky(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z)); }
   /** LivingEntity.travel: ввод (zza — вперёд) → скорость; в воздухе — трение блока × 0.91, вниз 0.08, × 0.98; в воде — × 0.8, вниз 0.08 / 16; в лаве — × 0.5, вниз 0.08 / 4 */
   protected travel(e: Mob, b: Brain, water: boolean, lava: boolean) {
-    const get = this.env.get, falling = e.vy <= 0, y0 = e.y, x0 = e.x, z0 = e.z, deep = water ? e.water : e.lava; let fr = 1;
+    const get = this.env.get, falling = e.vy <= 0, y0 = e.y, x0 = e.x, z0 = e.z; let fr = 1;
     if (!water && !lava && e.onGround) { const p = onPos(e, f32(.500001), get); fr = f32(friction(get(p[0], p[1], p[2]))); }
     { const sp = water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed, l = b.xxa * b.xxa + b.zza * b.zza; // moveRelative
       if (l >= 1e-7) { const k = l > 1 ? 1 / Math.sqrt(l) : 1, X = b.xxa * k * sp, Z = b.zza * k * sp, s = msin(f32(e.rot * D)), c = mcos(f32(e.rot * D)); e.vx += X * c - Z * s; e.vz += Z * c + X * s; } }
@@ -54,7 +54,7 @@ export abstract class MobBody {
     if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32(Math.hypot(e.x - x0, e.z - z0) * f32(.6)));
     if (water) { const k = f32(.8); e.vx *= k; e.vy *= k; e.vz *= k; e.vy = this.sink(e, falling); this.climbOut(e, y0); }
-    else if (lava) { if (deep <= (eyeH(e) < .4 ? 0 : .4)) { e.vx *= .5; e.vy *= f32(.8); e.vz *= .5; e.vy = this.sink(e, falling); } else { e.vx *= .5; e.vy *= .5; e.vz *= .5; } e.vy -= GRAVITY / 4; this.climbOut(e, y0); }
+    else if (lava) { if (e.lava <= (eyeH(e) < .4 ? 0 : .4)) { e.vx *= .5; e.vy *= f32(.8); e.vz *= .5; e.vy = this.sink(e, falling); } else { e.vx *= .5; e.vy *= .5; e.vz *= .5; } e.vy -= GRAVITY / 4; this.climbOut(e, y0); }
     if ((water || lava) && e.rider && (water ? e.water : e.lava) > .4) e.vy += f32(.04); // floatInLiquidWhileRidden
     if (air) { const k = f32(fr * f32(.91)); e.vx *= k; e.vy = (e.vy - GRAVITY) * f32(.98); e.vz *= k; }
   }

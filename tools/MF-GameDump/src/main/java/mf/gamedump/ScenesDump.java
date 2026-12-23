@@ -248,7 +248,8 @@ public class ScenesDump {
 				else if (kind.equals("beat")) { // [тик, "beat", x, y, z, урон] — игрок (FakePlayer) из этой точки бьёт ближайшего моба (hurtServer)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var was = pl.position(); float wy = pl.getYRot(), wp = pl.getXRot(); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0);
 					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, pl.getBoundingBox().inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(pl))).orElse(null);
-					if (m != null) { pl.tickCount = (int) level.getGameTime(); pl.setLastHurtMob(m); m.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat()); } // Player.attack: волк заступается
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); // добыча и опыт с убитого — в запись
+					if (m != null) { pl.tickCount = (int) level.getGameTime(); pl.setLastHurtMob(m); m.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat()); } preSpawns = spawns; spawns = null; // Player.attack: волк заступается
 					pl.snapTo(was.x, was.y, was.z, wy, wp); pl.setYHeadRot(wy); continue; }
 				else if (kind.equals("job")) { // [тик, "job", x, y, z, профессия, одежда, уровень] — ближайшему жителю дали профессию (Villager.setVillagerData): прежние сделки забыты
 					var v = trader(level, x); if (v == null) continue; var ra = level.registryAccess(); var id = net.minecraft.resources.Identifier.withDefaultNamespace(x.get(5).getAsString());

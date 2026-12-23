@@ -44,7 +44,7 @@ function tick(w: Mobs, e: Mob, b: Brain) {
 /** умер большим (remove): 2–4 вдвое меньших */
 function split(w: Mobs, e: Mob, b: Brain) {
   const size = sizeOf(e); if (size <= 1 || e.hp > 0) return; const r = b.rnd, d = f32(f32(e.wide! * 2) / 2);
-  for (let i = 0, n = 2 + r.int(3); i < n; i++) { const c = w.born(e.type, e.x + f32((i % 2 - .5) * d), e.y + .5, e.z + f32((Math.trunc(i / 2) - .5) * d)); c.yaw = c.head; S(w.brain(c)).dir = f32(f32(180 * c.head) / f32(Math.PI)); c.rot = f32(r.float() * 360); setSize(c, Math.trunc(size / 2), w.kind(e)); }
+  for (let i = 0, n = 2 + r.int(3); i < n; i++) { const c = w.born(e.type, e.x + f32((i % 2 - .5) * d), e.y + .5, e.z + f32((Math.trunc(i / 2) - .5) * d)); c.yaw = size > 3 ? c.head : 0; S(w.brain(c)).dir = f32(f32(180 * c.head) / f32(Math.PI)); c.rot = f32(r.float() * 360); setSize(c, Math.trunc(size / 2), w.kind(e)); }
 }
 const cube: Kind = {
   w: .52, h: .52, eye: .325, hp: 1, quiet: 80, mute: true, swims: true, speed: f32(.3), loot: [], xp: sizeOf, vol: 1, goals, steer: steer(1), tick, gone: split, power: sizeOf,

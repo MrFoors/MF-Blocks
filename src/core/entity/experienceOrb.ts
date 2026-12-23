@@ -21,6 +21,8 @@ export function oneOrb(w: Shots, x: number, y: number, z: number, value: number)
 export function award(w: Shots, x: number, y: number, z: number, left: number, n = [0, 0, 0]) {
   const R = w.env.random; while (left > 0) {
     const v = orbValue(left); left -= v;
+    const g = w.orbs?.find(t => t.length), i = g?.findIndex(s => s[1] === 'experience_orb' && s[8] === v + ':1' && Math.hypot(s[2] - x, s[4] - z) < 1) ?? -1; // сверка: разлёт — из записи
+    if (i >= 0) { const s = g!.splice(i, 1)[0]; w.add<Orb>({ ...w.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: 1, age: 0 }); continue; }
     let m = [(R() * .2 - .1) * 2, R() * .2 * 2, (R() * .2 - .1) * 2]; if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0) m = m.map(q => -q);
     w.add<Orb>({ ...w.base(0, x, y, z, m), kind: 'xp', value: v, count: 1, age: 0 }); // ponytail: без tryMergeToExisting и unstuck
   }
