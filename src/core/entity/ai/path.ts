@@ -1,5 +1,5 @@
 // Поиск пути мобов — как в игре: вид клетки (PathType — из данных игры, у каждого состояния), WalkNodeEvaluator (соседи: шаг, прыжок на 1.125,
-// спуск до 3 блоков, углы), PathFinder (A* с запасом 1.5 и двоичной кучей — порядок равных клеток от неё). Не хватает: двери открывать не умеют (зомби — позже).
+// спуск до 3 блоков, углы), PathFinder (A* с запасом 1.5 и двоичной кучей — порядок равных клеток от неё). Двери открывает только житель.
 import { info } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { boxesNear, dims, f32, type Ent, type Get } from '../base.ts';
@@ -10,7 +10,7 @@ export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW
 /** цена клетки (PathType.getMalus): меньше нуля — нельзя */
 const MALUS = [-1, 0, 0, 0, 0, -1, 0, -1, -1, 8, 8, 0, -1, 8, 16, 8, -1, 0, -1, -1, 4, -1, 8, 0, 0, 0, 4];
 /** чем моб отличается: свои цены, умеет ли плавать (canFloat) */
-export type Walker = { get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number };
+export type Walker = { get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean };
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
@@ -33,13 +33,13 @@ export function floorLevel(get: Get, minY: number, x: number, y: number, z: numb
   if (c) for (const b of c) top = Math.max(top, b[4] + .5); return y - 1 + top;
 }
 export type Node = { x: number, y: number, z: number, i: number, g: number, h: number, f: number, from: Node | null, closed: boolean, walked: number, malus: number, type: number };
-export type Path = { nodes: Node[], next: number, target: number[] };
+export type Path = { nodes: Node[], next: number, target: number[], /** дошёл ли до цели (canReach) */ ok: boolean };
 const dist = (a: Node, b: { x: number, y: number, z: number }) => { const x = f32(b.x - a.x), y = f32(b.y - a.y), z = f32(b.z - a.z); return f32(Math.sqrt(f32(f32(f32(x * x) + f32(y * y)) + f32(z * z)))); };
 /** Direction.Plane.HORIZONTAL: север, восток, юг, запад — по часовой */
 const H = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
-/** PathFinder.findPath: до клетки target (или рядом — reach); null не бывает: не дошёл — путь к ближайшей */
-export function findPath(w: Walker, target: number[], reach: number, maxLen: number): Path {
+/** PathFinder.findPath: до клетки target (или рядом — reach); целей несколько — до той, что ближе; null не бывает: не дошёл — путь к ближайшей */
+export function findPath(w: Walker, target: number[] | number[][], reach: number, maxLen: number): Path {
   const { get, minY, e } = w, [hw, ht] = dims(e), width = f32(hw * 2), W = Math.floor(f32(width + 1)), HT = Math.floor(f32(f32(ht) + 1)), cost = (t: number) => malusOf(w, t);
   const nodes = new Map<string, Node>(), types = new Map<string, number>(), at = (x: number, y: number, z: number) => pathType(get, minY, x, y, z);
   const node = (x: number, y: number, z: number) => { const k = x + ',' + y + ',' + z; let n = nodes.get(k); if (!n) nodes.set(k, n = { x, y, z, i: -1, g: 0, h: 0, f: 0, from: null, closed: false, walked: 0, malus: 0, type: PT.BLOCKED }); return n; };
@@ -47,7 +47,7 @@ export function findPath(w: Walker, target: number[], reach: number, maxLen: num
   /** getPathTypeOfMob: всё, что заденет коробка моба, — самое дорогое */
   const type = (x: number, y: number, z: number) => { const k = x + ',' + y + ',' + z, c = types.get(k); if (c !== undefined) return c; const r = ofMob(x, y, z); types.set(k, r); return r; };
   const ofMob = (x: number, y: number, z: number) => {
-    const set = new Set<number>(); for (let a = 0; a < W; a++) for (let b = 0; b < HT; b++) for (let c = 0; c < W; c++) { let t = at(x + a, y + b, z + c); if (t === PT.RAIL && !onRail) t = PT.NO_RAIL; set.add(t); }
+    const set = new Set<number>(); for (let a = 0; a < W; a++) for (let b = 0; b < HT; b++) for (let c = 0; c < W; c++) { let t = at(x + a, y + b, z + c); if (t === PT.RAIL && !onRail) t = PT.NO_RAIL; if (t === PT.DOOR_WOOD && w.doors) t = PT.DOOR; set.add(t); }
     if (set.size === 1) return [...set][0]; if (set.has(PT.FENCE)) return PT.FENCE; if (set.has(PT.NO_RAIL)) return PT.NO_RAIL;
     let hi: number = PT.BLOCKED, m = cost(hi); for (const t of [...set].sort((p, q) => p - q)) { const v = cost(t); if (v < 0) return t; if (v >= m) { m = v; hi = t; } }
     const cur = at(x, y, z); if (W > 1) return cost(cur) < m && cost(PT.NEAR_DANGER_BIG) < m ? PT.NEAR_DANGER_BIG : hi;
@@ -96,12 +96,12 @@ export function findPath(w: Walker, target: number[], reach: number, maxLen: num
   const heap: Node[] = [];
   const up = (i: number) => { const n = heap[i]; while (i > 0) { const p = i - 1 >> 1; if (!(n.f < heap[p].f)) break; heap[i] = heap[p]; heap[i].i = i; i = p; } heap[i] = n; n.i = i; };
   const down = (i: number) => { const n = heap[i]; for (;;) { const l = 1 + (i << 1), r = l + 1; if (l >= heap.length) break; const lf = heap[l].f, rf = r < heap.length ? heap[r].f : Infinity, c = lf < rf ? l : r; if (!(Math.min(lf, rf) < n.f)) break; heap[i] = heap[c]; heap[i].i = i; i = c; } heap[i] = n; n.i = i; };
-  const T = { x: target[0], y: target[1], z: target[2] }; let best: Node | null = null, bh = Infinity;
-  const est = (n: Node) => { const h = dist(n, T); if (h < bh) { bh = h; best = n; } return h; };
+  const goals = (typeof target[0] === 'number' ? [target as number[]] : target as number[][]).map(c => ({ c, x: c[0], y: c[1], z: c[2], best: null as Node | null, h: Infinity })), far = (n: Node, t: typeof goals[0]) => Math.abs(t.x - n.x) + Math.abs(t.y - n.y) + Math.abs(t.z - n.z); let met: typeof goals = [];
+  const est = (n: Node) => { let r = Infinity; for (const t of goals) { const h = dist(n, t); if (h < t.h) { t.h = h; t.best = n; } r = Math.min(r, h); } return r; };
   const from = start(); from.h = est(from); from.f = from.h; heap.push(from); from.i = 0;
   for (let count = 1; heap.length && count < w.range; count++) {
     const cur = heap[0], last = heap.pop()!; if (heap.length) { heap[0] = last; down(0); } cur.i = -1; cur.closed = true;
-    if (Math.abs(T.x - cur.x) + Math.abs(T.y - cur.y) + Math.abs(T.z - cur.z) <= reach) break;
+    met = goals.filter(t => far(cur, t) <= reach); if (met.length) break;
     if (dist(cur, from) >= maxLen) continue;
     for (const n of near(cur)) {
       const d = dist(cur, n), g = f32(f32(cur.g + d) + n.malus); n.walked = f32(cur.walked + d);
@@ -109,5 +109,6 @@ export function findPath(w: Walker, target: number[], reach: number, maxLen: num
         if (n.i >= 0) { const old = n.f; n.f = f; if (f < old) up(n.i); else down(n.i); } else { n.f = f; heap.push(n); up(heap.length - 1); } }
     }
   }
-  const list: Node[] = []; for (let n: Node | null = best; n; n = n.from) list.unshift(n); return { nodes: list, next: 0, target };
+  const ok = met.length > 0, all = (ok ? met : goals).map(t => { const nodes: Node[] = []; for (let n: Node | null = t.best; n; n = n.from) nodes.unshift(n); return { nodes, next: 0, target: t.c, ok, d: ok ? 0 : far(nodes[nodes.length - 1], t) }; });
+  const { d: _, ...path } = all.reduce((a, b) => b.d < a.d || b.d === a.d && b.nodes.length < a.nodes.length ? b : a); return path;
 }

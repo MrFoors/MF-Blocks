@@ -354,7 +354,7 @@ const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|to
 coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
 coreHooks.mobUsed = (what, id) => { if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : undefined); };
 function use(): unknown {
-  const mob = mobAim(); if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || mob.type === 'cat' && /^(cod|salmon)$/.test(held()) || tameMob(mob.id) || steedUse(mob.id, mob.type, crouched()))) { sendMobUse(mob.id, held()); return true; }
+  const mob = mobAim(); if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || mob.type === 'cat' && /^(cod|salmon)$/.test(held()) || tameMob(mob.id) || steedUse(mob.id, mob.type, crouched()) || mob.type === 'villager')) { sendMobUse(mob.id, held()); return true; }
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
     if (c.type === 'minecart' && w && !crouched() && riding === null) { riding = c.id; rideSent = ''; sendRide(c.id, w.yaw); rideSeat(); return; } if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();

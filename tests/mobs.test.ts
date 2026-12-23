@@ -51,7 +51,7 @@ const mk2 = c.mobs.spawn('cow', 18.5, 1, 6.5)!; assert.equal(use(mk2, 'bucket'),
 c.handle({ t: 'liveDump' }); const live = JSON.parse(JSON.stringify(sent.pop().live)), d = mk(); d.c.handle({ t: 'load', world: w.dump(), live }); d.c.stop();
 const list = (q: Core) => q.sim.filter(e => e.kind === 'mob').map((e: any) => [e.type, e.x, e.y, e.z, e.hp, e.yaw, e.age ?? 0, e.color ?? 'white', !!e.shorn]).sort(); assert.deepEqual(list(d.c), list(c)); assert.ok(list(c).length >= 6); assert.ok(d.sent.some(m => m.t === 'mobs'));
 // редактор: убрать сразу
-c.handle({ t: 'mobHit', id: z.id, dmg: 0, creative: true }); c.stop(); assert.ok(!c.sim.includes(z)); assert.equal(Object.keys(MOBS).length, 22);
+c.handle({ t: 'mobHit', id: z.id, dmg: 0, creative: true }); c.stop(); assert.ok(!c.sim.includes(z)); assert.equal(Object.keys(MOBS).length, 23);
 // монстры нападают (ум — настоящий): на творческого и на мирной — нет; крипер взрывается; днём зомби сгорает, ночью — нет
 Brain.prototype.step = step;
 const arena = (type: string, o: { inv?: boolean, diff?: number, night?: boolean, z?: number }, n: number) => { const { c, sent } = mk(), w = new World(); for (let x = 0; x < 20; x++) for (let z = 0; z < 20; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); c.stop(); c.rules.night = o.night ?? true;

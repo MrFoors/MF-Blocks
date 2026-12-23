@@ -44,6 +44,7 @@ account/           позже: аккаунты MF-Blocks и вход через
 1. `core/entity/animal/` или `monster/` — файл вида, строчка в `core/entity/kinds.ts`. Цели — из `ai/goal/`; своё состояние — `state()`.
 2. `render/mob/animal/` или `monster/` — слои, поза, своя анимация, строчка в `render/mob/kinds.ts`.
 3. Сцена `tests/scenes/mob-*.json`, запись игры (Actions «Данные игры»), сверка тик в тик. Общие файлы (`mobs`, `brain`) менять, только если правило общее.
+4. Моб с умом-памятью (Brain игры: житель) — вместо целей план занятий: `core/entity/npc/villager.ts` (образец), ум — `ai/mind.ts`, поведения — `ai/behavior/`, датчики — `ai/sensor.ts`, места деревни — `ai/poi.ts`.
 
 ## Новый предмет
 

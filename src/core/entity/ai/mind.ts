@@ -1,0 +1,152 @@
+// Ум с памятью (Brain): память, датчики и поведения по занятиям — у жителя (потом и у других мобов с Brain). Обычные цели — brain.ts, поверх него
+// и работает: путь, руль и взгляд — его. Порядок тика — как в игре: забыть старое → датчики → начать, что можно → продолжить начатое.
+// Поведения — в behavior/, датчики — sensor.ts, какие из них у моба — в его файле (npc/).
+import { GameRandom } from '../../random.ts';
+import { f32, type Ent } from '../base.ts';
+import type { Mob } from '../mob.ts';
+import { state, type Brain } from './brain.ts';
+import type { Path } from './path.ts';
+
+/** куда смотреть или идти (PositionTracker): точка, клетка, видно ли; who — если это кто-то */
+export type Spot = { at: () => number[], cell: () => number[], seen: () => boolean, who?: Ent };
+export type Walk = { to: Spot, speed: number, /** насколько близко подойти (клеток по осям) */ near: number };
+/** память (MemoryModuleType) */
+export type Memory = {
+  home: number[], job: number[], /** присмотрел рабочее место, ещё не дошёл */ maybe: number[], meeting: number[], woken: number, // сохраняются
+  /** живые рядом — от ближнего; видимые; дети; враг; блоки для работы (грядки) */ living: Ent[], seen: Seen, kids: Mob[], hostile: Ent, fields: number[][], bed: number[],
+  /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
+  look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number,
+};
+export type Key = keyof Memory;
+export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic';
+/** что остаётся после перезахода и смены профессии (canSerialize) */
+const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken']);
+/** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
+const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return (h ^ h >>> 16) & 15; };
+
+/** поведение (BehaviorControl) */
+export type Act = { on: boolean, go: (t: number) => boolean, tick: (t: number) => void, stop: (t: number) => void, /** сработать разом, без «начато» (Trigger) */ fire?: (t: number) => boolean };
+/** условие: память есть; «!» — нет */
+export type Need = Key | `!${Key}`;
+export type Sensor = { rate: number, run: () => void };
+export type Plan = { sensors: Sensor[], acts: [Activity, [number, Act][]][], /** без какой памяти занятие невозможно */ needs: Partial<Record<Activity, Key>>, /** расписание: с какого времени суток что делать */ day: [number, Activity][] };
+
+const minds = state(() => ({ mind: null as Mind | null }));
+/** ум моба; после смены профессии — уже новый, поэтому поведения спрашивают его каждый раз */
+export const mindOf = (b: Brain) => minds(b).mind!;
+
+export class Mind {
+  private b: Brain; private mem = new Map<Key, unknown>(); private plan: Plan; private left: number[]; private order: [number, Activity, Act[]][] = [];
+  private active = new Set<Activity>(['core', 'idle']); private checked = -1e9;
+  /** случайное мира (level.random); перемешивание списков — своё у каждого списка */ lvl: GameRandom;
+
+  constructor(b: Brain, make: () => Plan, lvl: GameRandom, time: number) {
+    this.b = b; this.lvl = lvl; this.plan = make(); this.left = this.plan.sensors.map(s => b.rnd.int(s.rate)); // randomlyDelayStart
+    for (const [a, list] of this.plan.acts) for (const [prio, act] of list) { let l = this.order.find(o => o[0] === prio && o[1] === a); if (!l) this.order.push(l = [prio, a, []]); l[2].push(act); }
+    this.order.sort((p, q) => p[0] - q[0] || slot(p[1]) - slot(q[1]));
+    for (const [k, v] of Object.entries(b.e.mem ?? {})) this.mem.set(k as Key, v);
+    minds(b).mind = this; this.schedule(time);
+  }
+
+  // ─── память ───
+  has(k: Key) { return this.mem.has(k); }
+  get<K extends Key>(k: K) { return this.mem.get(k) as Memory[K] | undefined; }
+  set<K extends Key>(k: K, v: Memory[K] | null | undefined) {
+    if (v === null || v === undefined || Array.isArray(v) && !v.length) this.mem.delete(k); else this.mem.set(k, v);
+    if (KEEP.has(k)) { const m = this.b.e.mem ??= {}; if (this.mem.has(k)) m[k] = v; else delete m[k]; }
+  }
+  forget(...ks: Key[]) { for (const k of ks) this.set(k, null); }
+  met(need: Need[]) { return need.every(n => n[0] === '!' ? !this.has(n.slice(1) as Key) : this.has(n as Key)); }
+
+  // ─── занятия ───
+  busy(a: Activity) { return this.active.has(a); }
+  /** чем занят, кроме основного */
+  get doing() { return [...this.active].find(a => a !== 'core'); }
+  /** setActiveActivityIfPossible: нельзя — просто гуляет */
+  begin(a: Activity) { const n = this.plan.needs[a], ok = this.plan.acts.some(p => p[0] === a) && (!n || this.has(n)); if (!ok) a = 'idle'; if (!this.busy(a)) this.active = new Set(['core', a]); }
+  /** updateActivityFromSchedule: не чаще раза в секунду */
+  schedule(t: number) {
+    if (t - this.checked <= 20) return; this.checked = t; const day = this.plan.day, now = this.b.env.clock(); let a = day[day.length - 1][1];
+    for (const [from, what] of day) if (now >= from) a = what; if (!this.busy(a)) this.begin(a);
+  }
+
+  // ─── тик ───
+  tick() {
+    const t = this.b.env.time();
+    this.plan.sensors.forEach((s, i) => { if (--this.left[i] <= 0) { this.left[i] = s.rate; s.run(); } });
+    for (const [, a, list] of this.order) if (this.active.has(a)) for (const act of list) if (!act.on) act.go(t);
+    for (const act of this.running()) act.tick(t);
+  }
+  private running() { return this.order.flatMap(o => o[2].filter(a => a.on)); }
+  stopAll() { const t = this.b.env.time(); for (const a of this.running()) a.stop(t); }
+}
+
+/** живые вокруг, которых видно (NearestVisibleLivingEntities): видно ли — смотрит, когда спросят, и помнит до следующего обхода датчика */
+export class Seen {
+  private b: Brain; private list: Ent[]; private memo = new Map<number, boolean>();
+  constructor(b: Brain, list: Ent[]) { this.b = b; this.list = list; }
+  /** Sensor.isEntityTargetable: ближе 16 (присевший игрок — на 20 % ближе), не за стеной */
+  private sees(o: Ent) {
+    let v = this.memo.get(o.id); if (v !== undefined) return v; const b = this.b, n = now(b, o), h = b.env.eye(), k = o.kind === 'player' && h > 1 && h < 1.5 ? .8 : 1;
+    v = !!n && b.far(n) <= Math.max(b.range * k, 2) ** 2 && b.see(n); this.memo.set(o.id, v); return v;
+  }
+  all(ok: (o: Ent) => boolean) { return this.list.filter(o => ok(o) && this.sees(o)); }
+  first(ok: (o: Ent) => boolean) { return this.list.find(o => ok(o) && this.sees(o)); }
+  has(o: Ent) { return this.list.some(q => q.id === o.id) && this.sees(o); }
+}
+
+/** кто это сейчас: игрок каждый раз новый; мёртв или пропал — null */
+export const now = (b: Brain, o: Ent): Ent | null => o.kind === 'player' ? b.env.player() : o.removed || (o as Mob).hp <= 0 ? null : o;
+/** EntityTracker: следит за живым; eyes — за глазами */
+export function onEnt(b: Brain, o: Ent, eyes = true): Spot {
+  const p = () => now(b, o) ?? o;
+  return { who: o, at: () => { const q = p(); return [q.x, eyes ? b.eyesOf(q) : q.y, q.z]; }, cell: () => { const q = p(); return [Math.floor(q.x), Math.floor(q.y), Math.floor(q.z)]; }, seen: () => !!now(b, o) && !!mindOf(b).get('seen')?.has(o) };
+}
+/** BlockPosTracker */
+export const onCell = (c: number[]): Spot => ({ at: () => [c[0] + .5, c[1] + .5, c[2] + .5], cell: () => c, seen: () => true });
+/** closerToCenterThan: середина клетки ближе d */
+export const within = (b: Brain, c: number[], d: number) => (c[0] + .5 - b.e.x) ** 2 + (c[1] + .5 - b.e.y) ** 2 + (c[2] + .5 - b.e.z) ** 2 < d * d;
+/** distManhattan */
+export const steps = (a: number[], b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+
+// ─── из чего собраны поведения ───
+/** Behavior: длится от min до max тиков, пока keep */
+export function lasting(b: Brain, need: Need[], o: { min?: number, max?: number, /** без срока */ endless?: boolean, can?: (t: number) => boolean, start?: (t: number) => void, keep?: (t: number) => boolean, tick?: (t: number) => void, stop?: (t: number) => void }): Act {
+  const min = o.min ?? 60, max = o.max ?? min; let end = 0;
+  const act: Act = {
+    on: false,
+    go: t => { const m = mindOf(b); if (!m.met(need) || o.can && !o.can(t)) return false; act.on = true; end = t + min + m.lvl.int(max + 1 - min); o.start?.(t); return true; },
+    tick: t => { if ((o.endless || t <= end) && o.keep?.(t)) o.tick?.(t); else act.stop(t); },
+    stop: t => { act.on = false; o.stop?.(t); },
+  };
+  return act;
+}
+/** OneShot (BehaviorBuilder): срабатывает разом */
+export function once(b: Brain, need: Need[], run: (t: number, m: Mind) => boolean): Act {
+  const fire = (t: number) => { const m = mindOf(b); return m.met(need) && run(t, m); };
+  const act: Act = { on: false, fire, go: t => act.on = fire(t), tick: () => { act.on = false; }, stop: () => { act.on = false; } }; return act;
+}
+/** DoNothing */
+export function nothing(b: Brain, min: number, max: number): Act {
+  let end = 0; const act: Act = { on: false, go: t => { act.on = true; end = t + min + mindOf(b).lvl.int(max + 1 - min); return true; }, tick: t => { if (t > end) act.on = false; }, stop: () => { act.on = false; } }; return act;
+}
+/** чего ещё нет: не начинается, но место в списке (и его случайное) занимает */
+export const never: () => Act = () => ({ on: false, go: () => false, fire: () => false, tick: () => {}, stop: () => {} });
+
+/** ShufflingList: порядок — случайный, чем больше вес, тем чаще раньше; перемешивает прошлый порядок */
+function shuffler(b: Brain, list: [Act, number][]) {
+  const r = new GameRandom(b.env.taped() ? 0n : BigInt(Math.floor(b.env.random() * 2 ** 48))); let l = list.map(([act, w]) => ({ act, w, k: 0 }));
+  return { all: () => l.map(e => e.act), mix: () => { for (const e of l) e.k = -Math.pow(r.float(), f32(1 / e.w)); l.sort((p, q) => p.k - q.k); } };
+}
+/** GateBehavior, RunOne: одно из списка — первое, что смогло начаться; shuffled — вразнобой; drop — что забыть в конце */
+export function gate(b: Brain, need: Need[], list: [Act, number][], shuffled = true, drop: Key[] = []): Act {
+  const l = shuffler(b, list);
+  const act: Act = {
+    on: false, go: t => { if (!mindOf(b).met(need)) return false; act.on = true; if (shuffled) l.mix(); l.all().find(a => !a.on && a.go(t)); return true; },
+    tick: t => { for (const a of l.all()) if (a.on) a.tick(t); if (!l.all().some(a => a.on)) act.stop(t); },
+    stop: t => { act.on = false; for (const a of l.all()) if (a.on) a.stop(t); mindOf(b).forget(...drop); },
+  };
+  return act;
+}
+/** TriggerGate.triggerOneShuffled */
+export function either(b: Brain, list: [Act, number][]) { const l = shuffler(b, list); return once(b, [], t => { l.mix(); l.all().find(a => a.fire!(t)); return true; }); }
