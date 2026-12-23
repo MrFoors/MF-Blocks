@@ -9,8 +9,8 @@ import type { Mobs } from '../mobs.ts';
 const S = state(() => ({ /** куда повернуться, зол ли (прыгает втрое чаще); тиков до прыжка; стоял ли на земле в прошлом тике; когда ударил */ dir: 0, mad: false, wait: 0, ground: false, hit: -1e9 }));
 const sizeOf = (e: Mob) => e.size ?? 1, tiny = (e: Mob) => sizeOf(e) <= 1;
 /** setSize: здоровье — квадрат размера, скорость 0.2 + 0.1 за размер, коробка — во столько же раз больше */
-export function setSize(e: Mob, size: number, m: Kind) {
-  e.size = size; e.hp = e.full = size * size; e.speed = f32(f32(.2) + f32(f32(.1) * size)); e.wide = f32(f32(m.w) * size) / 2; e.tall = f32(f32(m.h) * size); if (m.fireproof) e.guard = [size * 3, 0];
+export function setSize(e: Mob, size: number, m: Kind, b?: Brain, dir = 0) {
+  if (b) S(b).dir = dir;   e.size = size; e.hp = e.full = size * size; e.speed = f32(f32(.2) + f32(f32(.1) * size)); e.wide = f32(f32(m.w) * size) / 2; e.tall = f32(f32(m.h) * size); if (m.fireproof) e.guard = [size * 3, 0];
 }
 /** ход (CubeMobMoveControl): поворачивается к выбранной стороне, на земле ждёт и прыгает, в воздухе летит вперёд */
 const steer = (delay: number) => (b: Brain) => {
@@ -44,11 +44,11 @@ function tick(w: Mobs, e: Mob, b: Brain) {
 /** умер большим (remove): 2–4 вдвое меньших */
 function split(w: Mobs, e: Mob, b: Brain) {
   const size = sizeOf(e); if (size <= 1 || e.hp > 0) return; const r = b.rnd, d = f32(f32(e.wide! * 2) / 2);
-  for (let i = 0, n = 2 + r.int(3); i < n; i++) { const c = w.born(e.type, e.x + f32((i % 2 - .5) * d), e.y + .5, e.z + f32((Math.trunc(i / 2) - .5) * d)); c.yaw = c.head; c.rot = f32(r.float() * 360); setSize(c, Math.trunc(size / 2), w.kind(e)); }
+  for (let i = 0, n = 2 + r.int(3); i < n; i++) { const c = w.born(e.type, e.x + f32((i % 2 - .5) * d), e.y + .5, e.z + f32((Math.trunc(i / 2) - .5) * d)); c.yaw = c.head; S(w.brain(c)).dir = f32(f32(180 * c.head) / f32(Math.PI)); c.rot = f32(r.float() * 360); setSize(c, Math.trunc(size / 2), w.kind(e)); }
 }
 const cube: Kind = {
   w: .52, h: .52, eye: .325, hp: 1, quiet: 80, mute: true, swims: true, speed: f32(.3), loot: [], xp: sizeOf, vol: 1, goals, steer: steer(1), tick, gone: split, power: sizeOf,
-  scale: sizeOf, hatch: (w, e) => setSize(e, 1 << Math.floor(w.env.random() * 3), w.kind(e)), maxHp: e => sizeOf(e) ** 2, coat: e => String(sizeOf(e)),
+  scale: sizeOf, hatch: (w, e) => { setSize(e, 1 << Math.floor(w.env.random() * 3), w.kind(e)); S(w.brain(e)).dir = w.env.random() * 360; }, maxHp: e => sizeOf(e) ** 2, coat: e => String(sizeOf(e)),
   sound: (e, _b, what) => `${e.type}.${what}${tiny(e) ? '_small' : ''}`, loud: e => f32(f32(.4) * sizeOf(e)), tone: (e, r) => f32(shaky(r) * f32(tiny(e) ? 1.4 : .8)),
 };
 const spill = (w: Mobs, e: Mob, id: string, lo: number, hi: number) => { const n = lo + Math.floor(w.env.random() * (hi - lo + 1)); if (n > 0) w.env.drop(e, 0, id, n); };

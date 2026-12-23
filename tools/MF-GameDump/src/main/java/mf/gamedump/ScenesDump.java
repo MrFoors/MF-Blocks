@@ -230,7 +230,7 @@ public class ScenesDump {
 					m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); m.setYHeadRot(yaw); m.yBodyRot = yaw; m.setPersistenceRequired();
 					if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000;
 					if (x.size() > 8 && m instanceof net.minecraft.world.entity.AgeableMob g) { g.setAge(x.get(8).getAsInt()); m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); } // 9-е — возраст: меньше нуля — детёныш
-					if (x.size() > 9 && m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob cube) cube.setSize(x.get(9).getAsInt(), true); // размер слизня
+					if (x.size() > 9 && m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob cube) { cube.setSize(x.get(9).getAsInt(), true); var mc = cube.getMoveControl(); var fy = mc.getClass().getDeclaredField("yRot"); fy.setAccessible(true); fy.setFloat(mc, yaw); } // размер слизня; сторона хода — из зерна не восстановить, ставим как поворот
 					if (m instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW)); // create без finalizeSpawn лук не даёт
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
 					if (m instanceof net.minecraft.world.entity.npc.villager.Villager v) { folk.add(v); v.refreshBrain(level); } // ум заново: задержки датчиков — от зерна; случайное мира и перемешивание — VillagerMixin, ShuffleMixin
