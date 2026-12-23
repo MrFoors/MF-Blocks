@@ -16,6 +16,8 @@ export const falling: Block = { shaped: (r, _x, _y, _z, _i, k) => r.schedule(k, 
 /** FarmBlock.canSurvive: сверху не твёрдое, или калитка, или движущийся блок; иначе через тик — земля (ponytail: без подброса сущностей сверху — добавить со сценой) */
 const farmOk = (s: string | undefined) => !s || !((info(s)?.flags ?? 0) & FLAG.solid) || /^minecraft:(\w+_fence_gate|moving_piston)\[/.test(s);
 export const farmland: Block = { shaped: (r, x, y, z, _i, k, d) => { if (d === 'up' && !farmOk(r.get(x, y + 1, z))) r.schedule(k, 1); }, tick: (r, x, y, z) => { if (!farmOk(r.get(x, y + 1, z))) r.setBlockAndUpdate(x, y, z, 'minecraft:dirt'); } };
+/** SnowyBlock: сверху снег — бок дёрна, подзола, мицелия белый */
+export const snowy: Block = { shaped: (r, x, y, z, i, k, d) => { const on = String(/^minecraft:(snow|snow_block|powder_snow)\b/.test(r.get(x, y + 1, z) ?? '')); if (d === 'up' && i.p.snowy !== on) r.setQuiet(k, str(i.n, { ...i.p, snowy: on })); } };
 /** ComposterBlock: на 7 — через 20 тиков костная мука (8) */
 export const composter: Block = {
   analog: (_r, _x, _y, _z, i) => +i.p.level || 0, arrive: (r, _x, _y, _z, i, k) => { if (i.p.level === '7') r.schedule(k, 20); }, tick: (r, x, y, z, i) => { if (i.p.level === '7') r.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, level: '8' })); },

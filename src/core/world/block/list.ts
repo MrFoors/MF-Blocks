@@ -18,7 +18,7 @@ import { detectorRail, poweredRail, rail } from './rail.ts';
 import { pumpkin } from './pumpkin.ts';
 import { repeater } from './repeater.ts';
 import { shelf } from './shelf.ts';
-import { beehive, cake, candleCake, cauldron, composter, connected, falling, farmland, golemStatue, lavaCauldron, liquid, noteBlock, portalFrame, redstoneBlock, respawnAnchor, silent, silentBox, tnt } from './simple.ts';
+import { beehive, cake, candleCake, cauldron, composter, connected, falling, farmland, golemStatue, lavaCauldron, liquid, noteBlock, portalFrame, redstoneBlock, respawnAnchor, silent, silentBox, snowy, tnt } from './simple.ts';
 import { target } from './target.ts';
 import { torch, wallTorch } from './torch.ts';
 import { tripwire } from './tripwire.ts';
@@ -29,7 +29,7 @@ const ONE: Record<string, Block> = {
   carved_pumpkin: pumpkin, jack_o_lantern: pumpkin, redstone_wire: wire, redstone_torch: torch, redstone_wall_torch: wallTorch, redstone_block: redstoneBlock, redstone_lamp: lamp, repeater, comparator, observer, lever, target, tripwire, tripwire_hook: tripwireHook,
   piston, sticky_piston: piston, piston_head: pistonHead, rail, powered_rail: poweredRail, activator_rail: poweredRail, detector_rail: detectorRail,
   chest: pairedChest, trapped_chest: pairedChest, barrel: container, furnace: container, blast_furnace: container, smoker: container, brewing_stand: container, hopper, dispenser, dropper: dispenser, crafter,
-  lectern, jukebox, chiseled_bookshelf: bookshelf, decorated_pot: silentBox, creaking_heart: silentBox, note_block: noteBlock, tnt, water: liquid, lava: liquid, big_dripleaf: dripleaf, farmland, composter,
+  lectern, jukebox, chiseled_bookshelf: bookshelf, decorated_pot: silentBox, creaking_heart: silentBox, note_block: noteBlock, tnt, water: liquid, lava: liquid, big_dripleaf: dripleaf, farmland, composter, grass_block: snowy, podzol: snowy, mycelium: snowy,
   cake, cauldron, water_cauldron: cauldron, powder_snow_cauldron: cauldron, lava_cauldron: lavaCauldron, respawn_anchor: respawnAnchor, end_portal_frame: portalFrame, beehive, bee_nest: beehive,
   command_block: silent, chain_command_block: silent, repeating_command_block: silent, sculk_sensor: silent, calibrated_sculk_sensor: silent, stone_button: stoneButton, polished_blackstone_button: stoneButton,
 };
