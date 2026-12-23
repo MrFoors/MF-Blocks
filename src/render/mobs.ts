@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { bodyOf, type MobView } from '../core/entity/mob.ts';
 import { DYES } from '../core/world/gen/items.ts';
-import { scene, wake } from './scene.ts';
+import { cam, scene, wake } from './scene.ts';
+import { held } from './player.ts';
 
 /** слои: модель, текстура; glow — глаза паука (светятся в темноте); dye — цвета шерсти: wool — у нестриженой, under — подшёрсток у цветной взрослой (виден и после стрижки) */
 type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'under' };
@@ -34,7 +35,7 @@ function geo(polys: number[][]) {
 }
 type Parts = Record<string, THREE.Group>;
 type View = { type: string, obj: THREE.Group, inner: THREE.Group, parts: Parts, meshes: [THREE.Mesh, Skin][], /** детали шерсти: сетка, её обычные материалы, какая */ wool: [THREE.Mesh, Skin, 'wool' | 'under'][], tpl: Tpl | null, baby: boolean, coat: string, from: THREE.Vector3, to: THREE.Vector3, /** шаги ядра, которые ещё не показаны: место, на земле ли, повороты (вместе — иначе идёт в одну сторону, а смотрит в другую) */ q: [THREE.Vector3, boolean, number[], number][], /** куда поворачивается: тело, голова, наклон; через сколько тиков дойдёт */ want: number[], turn: number[], steps: number, yaw: number, yawO: number, head: number, headO: number, pitch: number, pitchO: number, /** овца жуёт траву: 40 тиков до конца */ eat: number, eating: boolean, red: number, dead: number, deadT: number, ground: boolean,
-  /** WalkAnimationState */ pos: number, spd: number, spdO: number, /** Chicken: взмах крыльев */ flap: number, flapO: number, fs: number, fsO: number, fling: number, age: number };
+  /** WalkAnimationState */ pos: number, spd: number, spdO: number, /** Chicken: взмах крыльев */ flap: number, flapO: number, /** что делает (MobView): 1 — руки подняты, 2 — горит, 4 — натягивает лук, 8 — шипит */ act: number, /** ударов всего; взмах: тик 0…6; шипение 0…30 (swell); тиков натяжения */ hits: number, sw: number, swO: number, fuse: number, fuseO: number, pull: number, bow: THREE.Group | null, bowKey: string, flame: THREE.Group | null, white: boolean,  fs: number, fsO: number, fling: number, age: number };
 const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 
 function build(v: View, tpl: Tpl) {
@@ -46,25 +47,46 @@ function build(v: View, tpl: Tpl) {
     };
     walk(json, v.inner, 'root');
   }
+  if (v.type === 'skeleton' && v.parts.right_arm) { const g = v.bow = new THREE.Group(), at = new THREE.Group(); g.position.x = 1; g.rotation.set(-PI / 2, PI, 0, 'XYZ'); at.position.set(1, 2, -10); at.scale.setScalar(16); g.add(at); v.parts.right_arm.add(g); v.bowKey = ''; bow(v); } // ItemInHandLayer, SkeletonModel.translateToHand
   dress(v); wake();
 }
+const PI = Math.PI;
+/** лук в руке скелета: пока натягивает — своя модель на каждой стадии */
+function bow(v: View) {
+  if (!v.bow) return; const k = v.act & 4 ? 'bow_pulling_' + (v.pull * .05 >= .9 ? 2 : v.pull * .05 >= .65 ? 1 : 0) : 'bow'; if (k === v.bowKey) return; v.bowKey = k; const at = v.bow.children[0];
+  held('bow', 'thirdperson_righthand', k === 'bow' ? undefined : k).o.then(o => { if (v.bowKey === k) { at.clear(); at.add(o.clone()); wake(); } }).catch(mc.noteErr);
+}
+/** огонь на горящем мобе (FlameFeatureRenderer): плоскости друг над другом лицом к камере, кадры fire_0 и fire_1 по очереди */
+let fires: Promise<THREE.MeshBasicMaterial[]> | null = null, fireMats: THREE.MeshBasicMaterial[] = [];
+const loadFire = () => fires ??= Promise.all(['fire_0', 'fire_1'].map(async n => { const b = await createImageBitmap(await (await mc.cfetch(mc.texUrl('block/' + n))).blob()), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d')!; x.drawImage(b, 0, 0);
+  const t = new THREE.DataTexture(new Uint8Array(x.getImageData(0, 0, b.width, b.height).data), b.width, b.height); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.wrapT = THREE.RepeatWrapping; t.repeat.y = b.width / b.height; t.needsUpdate = true;
+  return new THREE.MeshBasicMaterial({ map: t, alphaTest: .1, side: THREE.DoubleSide }); })).then(m => fireMats = m);
+function burn(v: View, on: boolean) {
+  if (!on) { if (v.flame) { v.obj.remove(v.flame); v.flame = null; } return; } if (v.flame) return; const g = v.flame = new THREE.Group(); v.obj.add(g);
+  loadFire().then(mats => { const m = bodyOf(v.type, v.baby), s = m.w * 1.4; let h = m.h / s, r = .5, y = 0, z = .3 - Math.trunc(h) * .02; g.scale.setScalar(s);
+    for (let i = 0; h > 0; i++, h -= .45, y += .45, r *= .9, z -= .03) { const [a, b] = (i >> 1) % 2 === 0 ? [1, 0] : [0, 1], q = new THREE.BufferGeometry(); // вершины как в игре: (−r, низ), (r, низ), (r, верх), (−r, верх)
+      q.setAttribute('position', new THREE.Float32BufferAttribute([-r, y, z, r, y, z, r, y + 1.4, z, -r, y + 1.4, z], 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute([a, .99, b, .99, b, .01, a, .01], 2)); q.setIndex([0, 1, 2, 0, 2, 3]); g.add(new THREE.Mesh(q, mats[i % 2])); } wake(); }).catch(mc.noteErr);
+}
+/** крипер перед взрывом мигает белым (getWhiteOverlayProgress) */
+const whites = new Map<Skin, THREE.Material>(); const whiteSkin = (s: Skin) => { let m = whites.get(s); if (!m) { const c = (s[0] as THREE.MeshLambertMaterial).clone(); c.color.setScalar(.5); c.emissive.setScalar(.4); whites.set(s, m = c); } return m; };
 /** цвет шерсти, стрижка, краснота */
 function dress(v: View) {
-  for (const [m, s] of v.meshes) m.material = s[v.red]; const bare = v.coat[0] === '-', color = bare ? v.coat.slice(1) : v.coat || 'white';
+  for (const [m, s] of v.meshes) m.material = v.white ? whiteSkin(s) : s[v.red]; const bare = v.coat[0] === '-', color = bare ? v.coat.slice(1) : v.coat || 'white';
   for (const [m, s, k] of v.wool) { m.visible = k === 'under' ? color !== 'white' : !bare; m.material = woolSkin(s, color)[v.red]; }
 }
 /** вырос — другая модель */
-function shape(v: View) { v.inner.clear(); v.parts = {}; v.meshes = []; v.wool = []; const was = v.baby; load(v.type + (was ? '_baby' : '')).then(t => { if (v.baby === was && !v.meshes.length) build(v, t); }).catch(mc.noteErr); }
+function shape(v: View) { v.bow = null; v.inner.clear(); v.parts = {}; v.meshes = []; v.wool = []; const was = v.baby; load(v.type + (was ? '_baby' : '')).then(t => { if (v.baby === was && !v.meshes.length) build(v, t); }).catch(mc.noteErr); }
 /** от ядра: кто где (координаты игры) */
 export function setMobs(set: MobView[], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat, baby, coat] of set) {
+  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat, baby, coat, act, hits] of set) {
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let v = mobs.get(id);
     if (!v) { if (!LOOK[type]) continue; const obj = new THREE.Group(), inner = new THREE.Group(); obj.add(inner); obj.position.copy(to); obj.rotation.order = 'YZX'; scene.add(obj);
       inner.matrixAutoUpdate = false; inner.matrix.makeScale(-1, -1, 1).multiply(new THREE.Matrix4().makeTranslation(0, -1.501, 0)).multiply(new THREE.Matrix4().makeScale(1 / 16, 1 / 16, 1 / 16)); // LivingEntityRenderer.submit
-      v = { type, obj, inner, parts: {}, meshes: [], wool: [], tpl: null, baby: !!baby, coat, from: to.clone(), to, q: [], want: [yaw, head, pitch], turn: [yaw, head, pitch], steps: 0, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, eat: 0, eating: false, red, dead, deadT: now, ground: !!ground, pos: 0, spd: 0, spdO: 0, flap: 0, flapO: 0, fs: 0, fsO: 0, fling: 1, age: Math.random() * 1000 }; mobs.set(id, v);
+      v = { type, obj, inner, parts: {}, meshes: [], wool: [], tpl: null, baby: !!baby, coat, from: to.clone(), to, q: [], want: [yaw, head, pitch], turn: [yaw, head, pitch], steps: 0, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, eat: 0, eating: false, red, dead, deadT: now, ground: !!ground, pos: 0, spd: 0, spdO: 0, flap: 0, flapO: 0, act: 0, hits, sw: 0, swO: 0, fuse: 0, fuseO: 0, pull: 0, bow: null, bowKey: '', flame: null, white: false, fs: 0, fsO: 0, fling: 1, age: Math.random() * 1000 }; mobs.set(id, v);
       shape(v); } else if (!!baby !== v.baby) { v.baby = !!baby; shape(v); }
-    v.q.push([to, !!ground, [yaw, head, pitch], eat]); if (v.q.length > 6) { const l = v.q.pop()!; [v.to, v.ground, v.want] = l; chew(v, l[3]); v.q = []; v.from.copy(v.to); v.turn = v.want; v.steps = 0; [v.yaw, v.head, v.pitch] = v.want; [v.yawO, v.headO, v.pitchO] = v.want; } /* был в фоне или подвис — сразу туда, где моб сейчас */ if (dead && !v.dead) v.deadT = now; v.dead = dead;
+    v.q.push([to, !!ground, [yaw, head, pitch], eat]); if (v.q.length > 6) { const l = v.q.pop()!; [v.to, v.ground, v.want] = l; chew(v, l[3]); v.q = []; v.from.copy(v.to); v.turn = v.want; v.steps = 0; [v.yaw, v.head, v.pitch] = v.want; [v.yawO, v.headO, v.pitchO] = v.want; } /* был в фоне или подвис — сразу туда, где моб сейчас */ if (hits !== v.hits) { v.hits = hits; if (!v.sw) v.sw = 1; } if (act !== v.act) { if (!(v.act & 4)) v.pull = 0; v.act = act; burn(v, !!(act & 2)); bow(v); }
+    if (dead && !v.dead) v.deadT = now; v.dead = dead;
     if (red !== v.red) { if (red) v.spd = 1.5; /* LivingEntity.handleDamageEvent: ударили — ноги засеменили */ v.red = red; dress(v); } if (coat !== v.coat) { v.coat = coat; dress(v); }
   }
   for (const id of gone) { const v = mobs.get(id); if (v) { scene.remove(v.obj); mobs.delete(id); } }
@@ -81,18 +103,21 @@ function tick(v: View) {
   if (v.steps <= 0 && v.want.some((w, i) => w !== v.turn[i])) { v.turn = v.want; v.steps = 3; }
   v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch;
   if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
+  v.swO = v.sw; if (v.sw) v.sw = (v.sw + 1) % 7; v.fuseO = v.fuse; v.fuse = Math.max(0, Math.min(30, v.fuse + (v.act & 8 ? 1 : -1))); if (v.act & 4) { v.pull++; bow(v); }
   v.age++; const d = Math.min(Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z) * 4, 1); v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
   if (v.type === 'chicken') { v.flapO = v.flap; v.fsO = v.fs; v.fs = Math.max(0, Math.min(1, v.fs + (v.ground ? -1 : 4) * .3)); if (!v.ground && v.fling < 1) v.fling = 1; v.fling *= .9; v.flap += v.fling * 2; }
 }
 function step() {
   const now = performance.now(); let n = Math.floor((now - ticked) / 50); if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
-  const pt = Math.min(1, (now - ticked) / 50); let live = false;
+  const pt = Math.min(1, (now - ticked) / 50); let live = false; for (const m of fireMats) m.map!.offset.y = Math.floor(now / 50) % Math.round(1 / m.map!.repeat.y) * m.map!.repeat.y;
   for (const v of mobs.values()) {
     const moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0; v.obj.position.lerpVectors(v.from, v.to, pt);
-    if (moving || v.spd || v.spdO || v.dead || v.fs || v.eat || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || /zombie|skeleton/.test(v.type)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
+    if (moving || v.spd || v.spdO || v.dead || v.fs || v.eat || v.act || v.sw || v.fuse || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || /zombie|skeleton/.test(v.type)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
     const yaw = lerp(pt, v.yawO, v.yaw), head = lerp(pt, v.headO, v.head), pitch = lerp(pt, v.pitchO, v.pitch);
     v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
     if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (v.type === 'spider' ? Math.PI : Math.PI / 2); // падает набок (паук — на спину)
+    if (v.flame) v.flame.rotation.y = Math.atan2(cam.position.x - v.obj.position.x, cam.position.z - v.obj.position.z) - v.obj.rotation.y;
+    if (v.type === 'creeper') { let g = lerp(pt, v.fuseO, v.fuse) / 28; const wob = 1 + Math.sin(g * 100) * g * .01, w = Math.trunc(g * 10) % 2 !== 0; if (w !== v.white) { v.white = w; dress(v); } g = Math.min(1, g) ** 4; const s = (1 + g * .4) * wob; v.obj.scale.set(s, (1 + g * .1) / wob, s); } // CreeperRenderer.scale
     pose(v, pt, yaw, head, pitch);
   }
   if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
@@ -110,7 +135,10 @@ function pose(v: View, pt: number, yaw: number, head: number, pitch: number) {
   if (v.type === 'chicken') { x('right_leg', c); x('left_leg', -c); const f = (sin(lerp(pt, v.flapO, v.flap)) + 1) * lerp(pt, v.fsO, v.fs); P.right_wing.rotation.z = f; P.left_wing.rotation.z = -f; return; }
   if (P.right_hind_leg) { x('right_hind_leg', c); x('left_hind_leg', -c); x('right_front_leg', -c); x('left_front_leg', c); return; } // QuadrupedModel, CreeperModel
   x('right_leg', c); x('left_leg', -c); P.right_leg.rotation.y = P.right_leg.rotation.z = .005; P.left_leg.rotation.y = P.left_leg.rotation.z = -.005;
-  const z = v.type === 'zombie', arm = cos(a) * spd; x('right_arm', z ? -PI / 2.25 : -arm); x('left_arm', z ? -PI / 2.25 : arm); if (z) { P.right_arm.rotation.y = -.1; P.left_arm.rotation.y = .1; }
+  const z = v.type === 'zombie', arm = cos(a) * spd; x('right_arm', -arm); x('left_arm', arm);
+  const sw = v.sw || v.swO ? lerp(pt, v.swO, v.sw || 7) / 6 : 0;
+  if (z) { const s = sin(Math.min(1, sw) * PI), q = sin((1 - (1 - sw) ** 2) * PI), rx = -PI / (v.act & 1 ? 1.5 : 2.25) + s * 1.2 - q * .4, ry = .1 - s * .6; P.right_arm.rotation.set(rx, -ry, 0); P.left_arm.rotation.set(rx, ry, 0); } // animateZombieArms
+  else if (v.bow) { if (v.act & 1) { const hx = P.head.rotation.x, hy = P.head.rotation.y; P.right_arm.rotation.y = -.1 + hy; P.left_arm.rotation.y = .5 + hy; P.right_arm.rotation.x = P.left_arm.rotation.x = -PI / 2 + hx; } else P.right_arm.rotation.x = P.right_arm.rotation.x * .5 - PI / 10; } // BOW_AND_ARROW, ITEM
   const bz = cos(age * .09) * .05 + .05, bx = sin(age * .067) * .05; P.right_arm.rotation.z += bz; P.right_arm.rotation.x += bx; P.left_arm.rotation.z -= bz; P.left_arm.rotation.x -= bx; // AnimationUtils.bobArms
 }
 /** где моб (координаты игры, низ) и его размер — для искр */

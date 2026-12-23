@@ -1,4 +1,4 @@
-// Мобы (5е): LivingEntity — ходит (поведение — ai.ts), падает, скользит, плавает, получает урон и толчок, умирает (20 тиков лежит). Нападать — шаг 4.
+// Мобы (5е): LivingEntity — ходит (поведение — ai.ts), падает, скользит, плавает, получает урон и толчок, умирает (20 тиков лежит). Горит, лазает, шипит (шаг 4).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, serverAiStep, прыжок,
 // travel) → блоки, через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
 import { bubble } from './tnt.ts';
@@ -11,16 +11,16 @@ import { msin, mcos } from './xp.ts';
 import { box, boxesNear, eachInside, f32, fluidPush, friction, move, nm, onPos, secTouch, type Ent, type Get } from './base.ts';
 
 export type Mob = Ent & { kind: 'mob', type: string, /** поворот тела (yBodyRot), куда идёт (yRot), голова и её наклон (градусы) */ yaw: number, rot: number, head: number, pitch: number, hp: number,
-  /** damageCooldownTime, lastHurt, hurtTime, deathTime */ cd: number, last: number, hurt: number, dead: number, fall: number, /** ambientSoundTime */ voice: number, water: number, lava: number, /** воздух под водой */ air: number, /** пройдено (для звука шагов) */ walk: number, /** возраст: < 0 — детёныш (тиков до взрослого), > 0 — отдых после детёныша; любовь (600 тиков); добавка к возрасту от еды и блёстки */ age: number, love: number, extra: number, glint: number, /** овца: пострижена, цвет; курица: тиков до яйца */ shorn: boolean, color: string, egg: number, /** последним бил игрок */ byPlayer?: number };
+  /** damageCooldownTime, lastHurt, hurtTime, deathTime */ cd: number, last: number, hurt: number, dead: number, fall: number, /** ambientSoundTime */ voice: number, water: number, lava: number, /** воздух под водой */ air: number, /** пройдено (для звука шагов) */ walk: number, /** возраст: < 0 — детёныш (тиков до взрослого), > 0 — отдых после детёныша; любовь (600 тиков); добавка к возрасту от еды и блёстки */ age: number, love: number, extra: number, glint: number, /** овца: пострижена, цвет; курица: тиков до яйца */ shorn: boolean, color: string, egg: number, /** последним бил игрок */ byPlayer?: number, /** сколько тиков гореть; крипер: сколько уже шипит (взрыв на 30) */ fire?: number, fuse?: number };
 type Drop = { id: string, min: number, max: number, player?: boolean, chance?: number };
-type Kind = { w: number, h: number, eye: number, hp: number, armor?: number, xp: 'animal' | number, /** громкость голоса */ vol?: number, /** getAmbientSoundInterval */ quiet: number, mute?: boolean, /** FloatGoal */ swims: boolean, noFall?: boolean, /** детёныш: ширина, высота, глаза */ baby?: number[], /** что падает: предмет, от, до; player — только если убил игрок, chance — с какой вероятностью */ loot: Drop[], /** дышит под водой (нежить) */ gills?: boolean } & Omit<Mind, 'float'>;
+type Kind = { w: number, h: number, eye: number, hp: number, armor?: number, xp: 'animal' | number, /** громкость голоса */ vol?: number, /** getAmbientSoundInterval */ quiet: number, mute?: boolean, /** FloatGoal */ swims: boolean, noFall?: boolean, /** детёныш: ширина, высота, глаза */ baby?: number[], /** что падает: предмет, от, до; player — только если убил игрок, chance — с какой вероятностью */ loot: Drop[], /** дышит под водой (нежить) */ gills?: boolean, /** горит на солнце */ undead?: boolean } & Omit<Mind, 'float'>;
 const drop = (id: string, min: number, max: number, o: Partial<Drop> = {}): Drop => ({ id, min, max, ...o }); // числа — из таблиц игры loot_table/entities/<вид>. ponytail: руками для восьми; для остальных мобов — выгрузить MF-GameDump
 const animal = { quiet: 120, xp: 'animal' as const, swims: true, stroll: 1, look: 6, malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 } }, monster = { quiet: 80, xp: 5, monster: true, stroll: 1, look: 8 };
 export const MOBS: Record<string, Kind> = {
   cow: { ...animal, w: .9, h: 1.4, eye: 1.3, hp: 10, vol: .4, speed: f32(.2), panic: 2, baby: [.45, .7, .69], food: /^wheat$/, tempt: 1.25, follow: 1.25, loot: [drop('leather', 0, 2), drop('beef', 1, 3)] }, pig: { ...animal, w: .9, h: .9, eye: .765, hp: 10, speed: .25, panic: 1.25, baby: [.45, .45, .40625], food: /^(carrot|potato|beetroot|carrot_on_a_stick)$/, tempt: 1.2, follow: 1.1, loot: [drop('porkchop', 1, 3)] }, sheep: { ...animal, w: .9, h: 1.3, eye: 1.235, hp: 8, speed: f32(.23), panic: 1.25, eats: true, baby: [.45, .65, .65625], food: /^wheat$/, tempt: 1.1, follow: 1.1, loot: [drop('mutton', 1, 2)] },
   chicken: { ...animal, w: .4, h: .7, eye: .644, hp: 4, noFall: true, speed: .25, panic: 1.4, baby: [.3, .4, .28125], food: /^(wheat|melon|pumpkin|beetroot|torchflower)_seeds$|^pitcher_pod$/, tempt: 1, follow: 1.1, loot: [drop('feather', 0, 2), drop('chicken', 1, 1)], malus: { ...animal.malus, [PT.WATER]: 0 } },
-  zombie: { ...monster, w: .6, h: 1.95, eye: 1.74, hp: 20, armor: 2, swims: false, gills: true, speed: f32(.23), range: 35, lookFirst: true, loot: [drop('rotten_flesh', 0, 2), drop('iron_ingot|carrot|potato', 1, 1, { player: true, chance: .025 })] }, skeleton: { ...monster, w: .6, h: 1.99, eye: 1.74, hp: 20, swims: false, gills: true, speed: .25, loot: [drop('arrow', 0, 2), drop('bone', 0, 2)] },
-  creeper: { ...monster, w: .6, h: 1.7, eye: 1.445, hp: 20, swims: true, mute: true, speed: .25, stroll: .8, loot: [drop('gunpowder', 0, 2)] }, spider: { ...monster, w: 1.4, h: .9, eye: .65, hp: 16, swims: true, speed: f32(.3), stroll: .8, loot: [drop('string', 0, 2), drop('spider_eye', -1, 1, { player: true })] },
+  zombie: { ...monster, hunt: 'zombie', undead: true, w: .6, h: 1.95, eye: 1.74, hp: 20, armor: 2, swims: false, gills: true, speed: f32(.23), range: 35, loot: [drop('rotten_flesh', 0, 2), drop('iron_ingot|carrot|potato', 1, 1, { player: true, chance: .025 })] }, skeleton: { ...monster, hunt: 'bow', undead: true, w: .6, h: 1.99, eye: 1.74, hp: 20, swims: false, gills: true, speed: .25, loot: [drop('arrow', 0, 2), drop('bone', 0, 2)] },
+  creeper: { ...monster, hunt: 'creeper', w: .6, h: 1.7, eye: 1.445, hp: 20, swims: true, mute: true, speed: .25, stroll: .8, loot: [drop('gunpowder', 0, 2)] }, spider: { ...monster, hunt: 'spider', w: 1.4, h: .9, eye: .65, hp: 16, swims: true, speed: f32(.3), stroll: .8, loot: [drop('string', 0, 2), drop('spider_eye', -1, 1, { player: true })] },
 };
 /** размер сейчас: у детёныша — свой */
 export const bodyOf = (type: string, baby: boolean) => { const m = MOBS[type], b = baby && m.baby; return b ? { w: b[0], h: b[1], eye: b[2] } : { w: m.w, h: m.h, eye: m.eye }; };
@@ -29,11 +29,12 @@ const eyeH = (e: Mob) => f32(bodyOf(e.type, e.age < 0).eye);
 const WOOL: [string, number][] = [['black', 5], ['gray', 5], ['light_gray', 5], ['brown', 3], ['white', 81.836], ['pink', .164]];
 /** ягнёнок от двух цветов: краски, которые смешиваются в крафте, — смесь, иначе — цвет одного из родителей (DyeColor.getMixedColor) */
 const MIX: Record<string, string> = { 'red yellow': 'orange', 'blue white': 'light_blue', 'red white': 'pink', 'black white': 'gray', 'gray white': 'light_gray', 'blue green': 'cyan', 'blue red': 'purple', 'pink purple': 'magenta', 'green white': 'lime' };
-/** для показа: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву, детёныш ли, шерсть (цвет; «-» — пострижена) */
-export type MobView = [number, number, number, number, number, number, number, string, number, number, number, number, number, string];
+/** для показа: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву, детёныш ли, шерсть (цвет; «-» — пострижена), что делает (1 — руки подняты, 2 — горит, 4 — натягивает лук, 8 — шипит), сколько раз ударил */
+export type MobView = [number, number, number, number, number, number, number, string, number, number, number, number, number, string, number, number];
 /** удар: dir — откуда (сущность → бьющий), нет — без толчка */
-export type Blow = { dir?: number[], player?: boolean, /** упал — не пугается (PANIC_CAUSES) */ fall?: boolean };
-export type MobEnv = Omit<AiEnv, 'eyeOf' | 'panics' | 'kin' | 'birth'> & {
+export type Blow = { dir?: number[], player?: boolean, /** упал — не пугается (PANIC_CAUSES) */ fall?: boolean, /** кто: номер моба, −1 — игрок */ by?: number };
+export type MobEnv = Omit<AiEnv, 'eyeOf' | 'panics' | 'kin' | 'birth' | 'alert' | 'find'> & {
+  /** крипер взорвался */ boom: (e: Mob) => void, /** идёт дождь */ rain: () => boolean,
   random: () => number, list: Ent[], nextId: () => number,
   sound: (e: Mob, ev: string, vol: number, pitch: number) => void,
   /** исчез после смерти (событие 60 — облачка) */ poof: (e: Mob) => void,
@@ -42,17 +43,19 @@ export type MobEnv = Omit<AiEnv, 'eyeOf' | 'panics' | 'kin' | 'birth'> & {
   /** нить и плиты (true — клетка пройдена) */ inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,
   /** вошёл в воду (doWaterSplashEffect) */ splash: (e: Mob, v: number[]) => void, /** шаг по блоку */ step: (e: Mob, s: string) => void,
 };
+const CLIMB = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/, COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', potato: 'baked_potato' }; // furnace_smelt: умер горящим
 const GRAVITY = .08, D = f32(Math.PI / 180);
 
 export class Mobs {
   env: MobEnv; changed = new Set<Mob>(); gone: number[] = []; private sent = new Map<number, string>(); private brains = new WeakMap<Mob, Brain>(); /** сцена из игры: номера мобов и их зёрна */ replay?: any[][];
   /** ум моба: после загрузки мира — новый */
-  brain(e: Mob) { let b = this.brains.get(e); if (!b) { const m = MOBS[e.type]; e.rot ??= e.yaw; e.air ??= 300; e.walk ??= 0; e.step ??= .6; e.age ??= 0; e.love ??= 0; e.extra ??= 0; e.glint ??= 0; e.shorn ??= false; e.color ??= 'white'; this.brains.set(e, b = new Brain(e, this.ai, { ...m, float: m.swims }, () => eyeH(e), this.env.random() * 2 ** 48)); e.egg ??= b.rnd.int(6000) + 6000; } return b; }
+  brain(e: Mob) { let b = this.brains.get(e); if (!b) { const m = MOBS[e.type]; e.rot ??= e.yaw; e.air ??= 300; e.walk ??= 0; e.step ??= .6; e.age ??= 0; e.love ??= 0; e.extra ??= 0; e.glint ??= 0; e.shorn ??= false; e.color ??= 'white'; this.brains.set(e, b = new Brain(e, this.ai, { ...m, float: m.swims, maxHp: m.hp }, () => eyeH(e), this.env.random() * 2 ** 48)); e.egg ??= b.rnd.int(6000) + 6000; } return b; }
   private ai: AiEnv;
   /** в клетке поменялась форма — кто через неё шёл, ищет путь заново */
   blockChanged(x: number, y: number, z: number) { for (const e of this.env.list) if (e.kind === 'mob') this.brains.get(e as Mob)?.blockChanged(x, y, z); }
   constructor(env: MobEnv) { this.env = env; this.ai = { ...env, eyeOf: eyeH, panics: e => this.brain(e).panics, eat: (e, x, y, z, below) => { env.eat(e, x, y, z, below); e.shorn = false; if (e.age < 0) this.ageUp(e, 60, false); this.changed.add(e); }, // Sheep.ate: шерсть отросла
-    birth: (a, b) => this.birth(a, b),
+    birth: (a, b) => this.birth(a, b), find: id => (env.list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,
+    alert: (e, foe, range) => { for (const o of this.ai.kin(e, range, 10)) { const b = this.brain(o); if (o !== e && b.foe === null) b.foe = foe; } },
     kin: (e, w, h) => { const a = box(e); return env.list.filter(o => { if (o.kind !== 'mob' || (o as Mob).type !== e.type || o.removed) return false; const b = box(o); return b[0] < a[3] + w && b[3] > a[0] - w && b[1] < a[4] + h && b[4] > a[1] - h && b[2] < a[5] + w && b[5] > a[2] - w; }) as Mob[]; } }; }
   /** setAge: стал взрослым или детёнышем — другой размер */
   setAge(e: Mob, age: number) { const was = e.age < 0; e.age = age; if (was !== age < 0) { const b = bodyOf(e.type, age < 0); e.wide = f32(b.w) / 2; e.tall = f32(b.h); this.changed.add(e); } }
@@ -65,9 +68,10 @@ export class Mobs {
   }
   private child(a: Mob, color: string) { const head = +(String(this.replay?.[0]?.[8]).split(':')[3] ?? NaN), c = this.spawn(a.type, a.x, a.y, a.z, 0)!; c.color = color; c.head = f32(head >= 0 ? head : Math.random() * Math.PI * 2); this.setAge(c, -24000); if (this.replay) { this.brain(c).rnd.seed(0n); } return c; }
   /** нажали предметом (Mob.interact, mobInteract): что вышло — ответ клиенту, он тратит предмет; null — ничего */
-  use(e: Mob, item: string): 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | null {
+  use(e: Mob, item: string): 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | null {
     if (e.hp <= 0 || e.removed) return null; const m = MOBS[e.type], b = this.brain(e), baby = e.age < 0; this.changed.add(e);
     if (item === e.type + '_spawn_egg') { if (!m.baby) return null; if (e.type !== 'sheep') b.rnd.int(2); this.child(e, e.color); return 'egg'; }
+    if (e.type === 'creeper' && /^(flint_and_steel|fire_charge)$/.test(item)) { this.env.sound(e, item === 'fire_charge' ? 'item.firecharge.use' : 'item.flintandsteel.use', 1, f32(f32(b.rnd.float() * f32(.4)) + f32(.8))); b.lit = true; return 'lit'; }
     if (e.type === 'sheep' && item === 'shears') { if (e.shorn || baby) return null; const r = b.rnd; this.env.sound(e, 'entity.sheep.shear', 1, 1);
       for (let n = 1 + (this.counts?.shift() ?? Math.floor(this.env.random() * 3)); n > 0; n--) { const i = this.env.drop(e, 1, e.color + '_wool', 1), q = () => f32(f32(r.float() - r.float()) * f32(.1)); i.vx += q(); i.vy += f32(r.float() * f32(.05)); i.vz += q(); } e.shorn = true; return 'shear'; }
     if (e.type === 'cow' && item === 'bucket' && !baby) { this.env.sound(e, 'entity.cow.milk', 1, 1); return 'milk'; }
@@ -116,14 +120,17 @@ export class Mobs {
   }
   tick(e: Mob) {
     const m = MOBS[e.type], b = this.brain(e), r = b.rnd, p = this.env.player(); e.xo = e.x; e.yo = e.y; e.zo = e.z;
+    if (e.type === 'creeper' && e.hp > 0) { const f = e.fuse ?? 0; if (b.lit) b.swell = 1; if (b.swell > 0 && !f) this.env.sound(e, 'entity.creeper.primed', 1, .5); e.fuse = Math.max(0, f + b.swell); if (e.fuse >= 30) { this.remove(e); this.env.boom(e); return; } } // Creeper.tick
     if (!p || (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2 < 1024) b.noAction = 0; // checkDespawn: дальше 32 блоков от игрока не гуляют; игрока нет (редактор) — гуляют все
-    this.fluid(e, b); if (e.lava > 0) { e.fall *= .5; this.hurt(e, 4); } b.first = false; // baseTick; lavaHurt. ponytail: не горит — огонь на мобах позже
+    this.fluid(e, b); if (e.water > 0 || this.env.rain() && this.sunlit(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0)) this.hurt(e, 1); e.fire!--; } // baseTick: горит — урон раз в секунду
+    if (e.lava > 0) { e.fall *= .5; this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false; // lavaHurt
     if (e.y < this.env.minY - 64) { this.remove(e); return; }
     if (e.hp > 0) { if (this.inWall(e)) this.hurt(e, 1, { fall: true }); const h = e.y + eyeH(e), s = this.env.get(Math.floor(e.x), Math.floor(h), Math.floor(e.z)) ?? undefined, f = m.gills ? null : fluidOf(s); // тонет: воздуха на 15 секунд, потом 2 урона в секунду
       if (f?.t === 'water' && nm(s) !== 'bubble_column' && h < Math.floor(h) + (f.src ? 1 : f.a / 9)) { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else if (e.air < 300) e.air = Math.min(300, e.air + 4); }
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
     if (e.hp <= 0) { if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
     else if (r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); }
+    if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p : this.ai.find(b.hurtBy.id)))) b.hurtBy = null; if (b.pull >= 0) b.pull++;
     if (b.noJump > 0) b.noJump--; // aiStep
     if (Math.abs(e.vx) < .003) e.vx = 0; if (Math.abs(e.vy) < .003) e.vy = 0; if (Math.abs(e.vz) < .003) e.vz = 0;
     b.xxa = f32(b.xxa * f32(.98)); b.zza = f32(b.zza * f32(.98)); // applyInput
@@ -136,13 +143,15 @@ export class Mobs {
     this.effects(e); if (e.removed) return;
     if (e.hp > 0) this.pushOthers(e);
     if (m.baby) this.grow(e, r);
+    if (m.undead && e.hp > 0 && !this.env.night()) { const br = b.magic(); if (br > .5 && f32(r.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e)) e.fire = Math.max(e.fire ?? 0, 160); } // burnUndead: 8 секунд
     if (e.type === 'chicken' && !e.onGround && e.vy < 0) e.vy *= .6; // Chicken.aiStep
     if (e.type === 'chicken' && e.hp > 0 && e.age >= 0 && --e.egg <= 0) { this.env.drop(e, 0, 'egg', 1); this.env.sound(e, 'entity.chicken.egg', 1, f32(f32(f32(r.float() - r.float()) * f32(.2)) + 1)); e.egg = r.int(6000) + 6000; }
-    b.turnBody(); // tickHeadTurn
+    b.turnBody(); /* tickHeadTurn */ if (e.type === 'spider') b.climbing = !!e.hcol;
     if (JSON.stringify(this.pack(e)) !== this.sent.get(e.id)) this.changed.add(e); // стоит — клиенту слать нечего
   }
+  private sunlit(e: Mob) { return this.env.sky(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z)); }
   /** что видит клиент */
-  pack(e: Mob) { return [e.id, e.x, e.y, e.z, e.yaw, e.head, e.pitch, e.type, e.hurt > 0 || e.hp <= 0 ? 1 : 0, e.hp <= 0 ? e.dead + 1 : 0, e.onGround ? 1 : 0, this.brains.get(e)?.eating ?? 0, e.age < 0 ? 1 : 0, e.type === 'sheep' ? (e.shorn ? '-' : '') + e.color : ''] as MobView; }
+  pack(e: Mob) { const b = this.brains.get(e); return [e.id, e.x, e.y, e.z, e.yaw, e.head, e.pitch, e.type, e.hurt > 0 || e.hp <= 0 ? 1 : 0, e.hp <= 0 ? e.dead + 1 : 0, e.onGround ? 1 : 0, this.brains.get(e)?.eating ?? 0, e.age < 0 ? 1 : 0, e.type === 'sheep' ? (e.shorn ? '-' : '') + e.color : '', (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (b && b.pull >= 0 ? 4 : 0) | (b && b.swell > 0 ? 8 : 0), b?.swings ?? 0] as MobView; }
   take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, JSON.stringify(p)); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
 
   /** LivingEntity.travel: ввод (zza — вперёд) → скорость; в воздухе — трение блока × 0.91, вниз 0.08, × 0.98; в воде — × 0.8, вниз 0.08 / 16; в лаве — × 0.5, вниз 0.08 / 4 */
@@ -151,7 +160,9 @@ export class Mobs {
     if (!water && !lava && e.onGround) { const p = onPos(e, f32(.500001), get); fr = friction(get(p[0], p[1], p[2])); }
     { const sp = water || lava || !e.onGround ? f32(.02) : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed, l = b.xxa * b.xxa + b.zza * b.zza; // moveRelative
       if (l >= 1e-7) { const k = l > 1 ? 1 / Math.sqrt(l) : 1, X = b.xxa * k * sp, Z = b.zza * k * sp, s = msin(f32(e.rot * D)), c = mcos(f32(e.rot * D)); e.vx += X * c - Z * s; e.vz += Z * c + X * s; } }
-    e.path = []; move(e, get, this.env.minY, GRAVITY);
+    const ladder = () => b.climbing || CLIMB.test(nm(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)))), air = !water && !lava, L = f32(.15);
+    if (air && ladder()) { e.fall = 0; e.vx = Math.max(-L, Math.min(L, e.vx)); e.vz = Math.max(-L, Math.min(L, e.vz)); e.vy = Math.max(e.vy, -L); } // handleOnClimbable
+    e.path = []; move(e, get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && ladder()) e.vy = .2;
     if (!(e.water > 0)) this.fluid(e, b); // checkFallDamage
     if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32(Math.hypot(e.x - x0, e.z - z0) * f32(.6)));
@@ -175,7 +186,7 @@ export class Mobs {
   }
   /** causeFallDamage: дальше 3 блоков — по урону за блок; курица — нет. ponytail: сено, слизь и мёд не смягчают — шаг 2 */
   private land(e: Mob) {
-    const n = Math.floor(e.fall + 1e-6 - 3); e.fall = 0; if (n <= 0 || MOBS[e.type].noFall || e.hp <= 0) return;
+    const n = Math.floor(e.fall + 1e-6 - 3); if (e.type === 'creeper' && e.fall > 0) e.fuse = Math.min(25, (e.fuse ?? 0) + Math.trunc(e.fall * 1.5)); e.fall = 0; if (n <= 0 || MOBS[e.type].noFall || e.hp <= 0) return;
     this.env.sound(e, MOBS[e.type].xp === 5 ? n > 4 ? 'entity.hostile.big_fall' : 'entity.hostile.small_fall' : n > 4 ? 'entity.generic.big_fall' : 'entity.generic.small_fall', 1, 1); this.hurt(e, n, { fall: true });
   }
   private say(e: Mob, what: 'ambient' | 'hurt' | 'death') { this.env.sound(e, `entity.${e.age < 0 && /^(pig|chicken)$/.test(e.type) ? 'baby_' : ''}${e.type}.${what}`, MOBS[e.type].vol ?? 1, this.pitch(e, this.brain(e).rnd)); }
@@ -187,7 +198,7 @@ export class Mobs {
     if (e.hp <= 0 || e.removed) return false; dmg = Math.max(0, dmg); const b = this.brain(e); b.noAction = 0; let full = true, d = dmg;
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
     e.last = dmg; const ar = MOBS[e.type].armor ?? 0; if (ar && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / 2)) / 25; // CombatRules.getDamageAfterAbsorb
-    e.hp = f32(e.hp - d); if (by.player) e.byPlayer = this.env.time(); e.love = 0; /* Animal.actuallyHurt */ if (!by.fall) b.scared = this.env.time();
+    e.hp = f32(e.hp - d); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null) b.hurtBy = { id: who, at: e.tickCount }; e.love = 0; /* Animal.actuallyHurt */ if (!by.fall) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
     if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.loot(e); } else if (full) { e.voice = -MOBS[e.type].quiet; this.say(e, 'hurt'); }
     this.changed.add(e); return true;
@@ -195,7 +206,7 @@ export class Mobs {
   /** dropAllDeathLoot: добыча и опыт (детёныш — ничего); «убил игрок» — бил не позже 5 секунд назад */
   private loot(e: Mob) {
     if (e.age < 0) return; const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100;
-    for (const d of m.loot) { if (d.player && !mine || d.chance && R() >= d.chance) continue; const n = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'); if (n > 0) this.env.drop(e, 0, ids[Math.floor(R() * ids.length)], n); }
+    for (const d of m.loot) { if (d.player && !mine || d.chance && R() >= d.chance) continue; const n = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'); const id = ids[Math.floor(R() * ids.length)]; if (n > 0) this.env.drop(e, 0, e.fire! > 0 && COOKED[id] || id, n); }
     if (e.type === 'sheep' && !e.shorn) this.env.drop(e, 0, e.color + '_wool', 1);
     if (mine) this.env.xp(e, m.xp === 'animal' ? 1 + Math.floor(R() * 3) : m.xp);
   }
@@ -220,7 +231,7 @@ export class Mobs {
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
     eachInside(e, e.path, (x, y, z, _it, precise, from, to) => {
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s);
-      if (n === 'cobweb') { e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      if ((n === 'fire' || n === 'soul_fire') && !(e.water > 0)) { e.fire = Math.max(e.fire ?? 0, 160); this.hurt(e, n === 'fire' ? 1 : 2); } else if (n === 'cobweb') { if (e.type === 'spider') return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
       else if (n === 'bubble_column') { if (precise) bubble(e, s, this.env.get, x, y, z); } else if (n === 'cactus') this.hurt(e, 1);
       else return this.env.inside(x, y, z, s, e, from, to);
       return true;

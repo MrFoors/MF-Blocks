@@ -26,6 +26,7 @@ export type Rules = {
   gravity: boolean,  // песок, гравий, бетонный порошок, наковальни падают
   redstone: boolean, // редстоун работает
   weather?: boolean,
+  night?: boolean,   // ночь: монстры не горят, паук нападает
   drops?: boolean,   // сломанные блоки роняют добычу (правило игры doTileDrops; в редакторе по умолчанию выкл — кисть не засыпает мир предметами) // осадки: в холодных биомах копится снег (лёд намерзает и без них)
   grow?: number,     // рост растений: случайных тиков на кусок 16³ за тик (правило игры randomTickSpeed, обычно 3); 0 — не растут
 };
@@ -41,7 +42,7 @@ import type { BiomeInfo } from '../core/world/biomes.ts';
 import type { Stack } from '../core/world/containers.ts';
 import type { MobView } from '../core/entity/mob.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
-export type Guard = { inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[] };
+export type Guard = { inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
@@ -125,7 +126,7 @@ export type Event =
   | { t: 'furnace', k: string, /** осталось гореть, всего гореть, готовится, всего готовить */ st: number[] }
   /** копьё наперевес кого-то задело — отдача в руке */
   /** по игроку ударило: урон (blocked — принял щит), dir — куда летел снаряд (отбрасывает), push — толчок взрывом, fire — поджигает на столько тиков */
-  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion', dmg: number, blocked: boolean, dir?: [number, number], push?: number[], fire?: number }
+  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob', dmg: number, blocked: boolean, /** какой моб */ by?: string, dir?: [number, number], push?: number[], fire?: number }
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
@@ -142,7 +143,7 @@ export type Event =
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }

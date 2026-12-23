@@ -14,7 +14,7 @@ const ix = (v: number) => ((Math.trunc(v) % 65536) + 65536) % 65536;
 export const msin = (r: number) => SIN[ix(r * 10430.378350470453)], mcos = (r: number) => SIN[ix(r * 10430.378350470453 + 16384)];
 export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string, /** remainingFireTicks: > 0 — горит */ fire: number } & Shot;
 /** снаряд игрока: пока не отлетел (left), в него самого не попадает (Projectile.leftOwner) */
-type Shot = { mine?: boolean, left?: boolean };
+type Shot = { mine?: boolean, left?: boolean, /** номер моба, который стрелял; урон на единицу скорости */ own?: number, base?: number };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
 export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[],
   /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean } & Shot;
@@ -92,6 +92,14 @@ export class XpEntities {
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === kind); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; } }
     if (bow || trident) return this.add<Arrow>({ mine: true, ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : {}) });
     return this.add<Bottle>({ mine: true, ...this.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0 });
+  }
+
+  /** скелет стреляет (AbstractSkeleton.performRangedAttack): от глаз − 0.1 в треть роста цели, чем дальше — тем выше; сила 1.6, разброс и урон — по сложности */
+  mobShot(e: Ent, eye: number, t: Ent, diff: number) {
+    const R = this.env.random, tri = () => .0172275 * f32(14 - diff * 4) * (R() - R()), y = e.y + eye - f32(.1); let base = 2 + diff * .11 + .57425 * (R() - R()); const xd = t.x - e.x, zd = t.z - e.z, yd = t.y + dims(t)[1] * .3333333333333333 - y + Math.sqrt(xd * xd + zd * zd) * f32(.2), l = Math.hypot(xd, yd, zd) || 1;
+    let p = [e.x, y, e.z], v = [xd, yd, zd].map(q => (q / l + tri()) * f32(1.6)), id = 0;
+    if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'arrow'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; base = +(s[8] || 2); } }
+    return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', own: e.id, base, inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
   }
 
   tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else if (e.kind === 'arrow') this.arrow(e as Arrow); else if (e.kind === 'hook') this.bob(e as Hook); else this.orb(e as Orb); }
@@ -240,9 +248,9 @@ export class XpEntities {
       if (e.what === 'experience_bottle') this.smash(e, hit, hit[3]); else this.remove(e); } else this.leave(e); // onHitBlock → onProjectileHit; снежок и яйцо исчезают (яйцо: цыплёнок 1/8 — мобов нет)
   }
   /** Projectile.checkLeftOwner: коробка снаряда, растянутая на скорость и на 1, больше не задевает хозяина */
-  private leave(e: Ent & Shot) { if (!e.mine || e.left) return; const p = this.env.player?.(); if (!p) return; const a = this.searchBox(e), b = box(p); e.left = !(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]); }
+  private leave(e: Ent & Shot) { if (!e.mine && e.own === undefined || e.left) return; const p = e.mine ? this.env.player?.() : this.env.list.find(o => o.id === e.own); if (!e.mine && !p) e.left = true; if (!p) return; const a = this.searchBox(e), b = box(p); e.left = !(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]); }
   /** в кого можно попасть: свой снаряд, пока не отлетел, хозяина не заденет; поплавок игрока не цепляет */
-  private targets(e: Ent & Shot, items = false) { return (this.env.pickable?.(this.searchBox(e), items) ?? []).filter(o => o.kind !== 'player' || e.kind !== 'hook' && !(e.mine && !e.left)); }
+  private targets(e: Ent & Shot, items = false) { return (this.env.pickable?.(this.searchBox(e), items) ?? []).filter(o => o.kind !== 'player' || e.kind !== 'hook' && !(e.mine && !e.left)).filter(o => e.own === undefined || o.id !== e.own || e.left); }
   /** ExperienceOrb.hurtServer: здоровье 5, урон отнимается целым — кончилось — шар исчезает (взрыв). Снаряды не ранятся (Projectile.hurtServer — false) */
   hurt(e: Ent, d: number) { if (e.kind !== 'xp' || e.removed) return; const o = e as Orb & { health?: number }; o.health = Math.trunc((o.health ?? 5) - d); if (o.health <= 0) this.remove(o); }
   /** ProjectileUtil.computeMargin: коробка цели шире на (тиков − 2) / 20, но не больше 0.3 (первые 2 тика — без запаса) */
@@ -286,7 +294,7 @@ export class XpEntities {
    *  почти остановилась — падает предметом. Крит (полный лук, арбалет) — ponytail: добавка случайная, у нас без неё */
   private arrowHit(e: Arrow, t: Ent) {
     if (e.trident) { e.dealt = true; this.env.sound?.(e, 'item.trident.hit', 1, 1); this.env.hitEntity?.(e, t, 8); e.vx *= -.01; e.vy *= -.1; e.vz *= -.01; return; } // ThrownTrident.onHitEntity: отскок REVERSE ×(0.02, 0.2, 0.02)
-    const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * 2));
+    const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * (e.base ?? 2)));
     if (this.env.hitEntity?.(e, t, dmg)) { this.thud(e); this.remove(e); return; }
     e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2
     if (e.vx * e.vx + e.vy * e.vy + e.vz * e.vz < 1e-7) { this.env.dropArrow?.(e.x, e.y + f32(.1), e.z); this.remove(e); }

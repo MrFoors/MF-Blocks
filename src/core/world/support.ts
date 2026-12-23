@@ -81,6 +81,24 @@ export function bright(nb: (dx: number, dy: number, dz: number) => string | unde
   }
   return false;
 }
+const EMIT = new Map<string, number>(), glow = (s: string | undefined) => { if (!s) return 0; let v = EMIT.get(s); if (v === undefined) EMIT.set(s, v = emits(s)); return v; };
+const SEEN = new Uint32Array(31 ** 3), Q = new Int8Array(3 * 31 ** 3); let mark = 0;
+/** уровень света 0…15 в клетке — тот же обход, что у bright, но сразу наибольший (мобам — каждый тик, поэтому на массивах) */
+export function lightLevel(nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top: number, skyOn = true) {
+  const sky = (dx: number, dy: number, dz: number) => { let l = 15, below = nb(dx, dy, dz); for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a) || occludes(a, below, 'down')) return 0; if (!skyDown(a)) l -= Math.max(1, damp(a)); if (l <= 0) return 0; below = a; } return l; };
+  const s0 = nb(0, 0, 0); if (y < 0 || opaque(s0)) return y < 0 ? 0 : glow(s0); // внутри глухого блока темно
+  mark++; SEEN[15 * 961 + 15 * 31 + 15] = mark; Q[0] = Q[1] = Q[2] = 0; let best = 0, from = 0, to = 1;
+  for (let d = 0; from < to && 15 - d > best; d++) {
+    const end = to; for (; from < end; from++) {
+      const x = Q[from * 3], yy = Q[from * 3 + 1], z = Q[from * 3 + 2], here = nb(x, yy, z); best = Math.max(best, glow(here) - d); if (skyOn && 15 - d > best) best = Math.max(best, sky(x, yy, z) - d);
+      if (d < 14) for (const [a, b, c, dir] of STEP) { const X = x + a, Y = yy + b, Z = z + c, i = (Y + 15) * 961 + (Z + 15) * 31 + X + 15; if (SEEN[i] === mark || y + Y < 0) continue; SEEN[i] = mark; const st = nb(X, Y, Z); if (st && (opaque(st) && !glow(st)) || occludes(here, st, dir)) continue; Q[to * 3] = X; Q[to * 3 + 1] = Y; Q[to * 3 + 2] = Z; to++; }
+    }
+  }
+  return best;
+}
+const STEP = [[1, 0, 0, 'east'], [-1, 0, 0, 'west'], [0, 1, 0, 'up'], [0, -1, 0, 'down'], [0, 0, 1, 'south'], [0, 0, -1, 'north']] as [number, number, number, string][];
+/** есть ли в мире хоть один светящийся блок (по палитре) */
+export const anyGlow = (pal: string[], cnt: number[]) => { for (let i = 1; i < pal.length; i++) if (cnt[i] > 0 && glow(pal[i])) return true; return false; };
 /**
  * блок после обновления соседей (updateShape): то же состояние, другое (у лиан и лишайника отпадают грани без опоры) или null — ломается.
  * Лианы (VineBlock): грань держится за целую грань соседа, боковая — ещё и за такую же лиану сверху; верх — за блок сверху; граней нет — ломается.

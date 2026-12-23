@@ -7,7 +7,7 @@ import { World } from '../src/core/world/world.ts';
 import { Brain } from '../src/core/entity/ai.ts';
 import { MOBS } from '../src/core/entity/mob.ts';
 
-Brain.prototype.step = () => {}; // здесь — тело без ума: стоят, где поставили; ходьба — в сценах mob-* (tests/scenes.test.ts)
+const step = Brain.prototype.step; Brain.prototype.step = () => {}; // здесь — тело без ума: стоят, где поставили; ходьба — в сценах mob-* (tests/scenes.test.ts)
 const mk = () => { const sent: any[] = [], c = new Core({ boxes: s => collisionOf(s) ?? null, full: () => true, variants: () => new Map(), random: () => .5 }, m => sent.push(m)); return { c, sent }; };
 const w = new World(); for (let x = 0; x < 20; x++) for (let z = 0; z < 9; z++) w.set(`${x},0,${z}`, 'minecraft:stone');
 w.set('10,1,4', 'minecraft:oak_slab[type=bottom,waterlogged=false]'); w.set('14,1,4', 'minecraft:short_grass');
@@ -50,4 +50,11 @@ c.handle({ t: 'liveDump' }); const live = JSON.parse(JSON.stringify(sent.pop().l
 const list = (q: Core) => q.sim.filter(e => e.kind === 'mob').map((e: any) => [e.type, e.x, e.y, e.z, e.hp, e.yaw, e.age ?? 0, e.color ?? 'white', !!e.shorn]).sort(); assert.deepEqual(list(d.c), list(c)); assert.ok(list(c).length >= 6); assert.ok(d.sent.some(m => m.t === 'mobs'));
 // редактор: убрать сразу
 c.handle({ t: 'mobHit', id: z.id, dmg: 0, creative: true }); c.stop(); assert.ok(!c.sim.includes(z)); assert.equal(Object.keys(MOBS).length, 8);
+// монстры нападают (ум — настоящий): на творческого и на мирной — нет; крипер взрывается; днём зомби сгорает, ночью — нет
+Brain.prototype.step = step;
+const arena = (type: string, o: { inv?: boolean, diff?: number, night?: boolean, z?: number }, n: number) => { const { c, sent } = mk(), w = new World(); for (let x = 0; x < 20; x++) for (let z = 0; z < 20; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); c.stop(); c.rules.night = o.night ?? true;
+  c.handle({ t: 'player', box: [9.7, 1, 9.7, 10.3, 2.8, 10.3], guard: { inv: !!o.inv, diff: o.diff ?? 2, eye: 1.62 } }); c.stop(); const e = c.mobs.spawn(type, 10.5, 1, o.z ?? 7.5)!; for (let i = 0; i < n; i++) c.level.tick(); c.stop(); return { e, hits: sent.filter(m => m.t === 'hit') }; };
+assert.ok(arena('zombie', {}, 80).hits.some(h => h.src === 'mob' && h.by === 'zombie' && h.dmg === 3)); assert.ok(arena('spider', {}, 80).hits.some(h => h.by === 'spider' && h.dmg === 2)); assert.ok(arena('skeleton', { z: 3.5 }, 200).hits.some(h => h.src === 'arrow' && h.by === 'skeleton'));
+assert.equal(arena('zombie', { inv: true }, 80).hits.length, 0); assert.equal(arena('zombie', { diff: 0 }, 80).hits.length, 0);
+{ const r = arena('creeper', {}, 120); assert.ok(r.e.removed && r.hits.some(h => h.src === 'explosion' && h.by === 'creeper'), 'взрыв'); } assert.ok(arena('zombie', { inv: true, night: false }, 700).e.removed, 'сгорел'); assert.equal(arena('zombie', { inv: true }, 700).e.hp, 20);
 console.log('mobs ok');
