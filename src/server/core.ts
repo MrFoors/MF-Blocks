@@ -144,7 +144,7 @@ export class Core {
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId });
     this.mobs = new Mobs({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId, player: () => this.guard?.dead ? null : this.hero(),
       sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), poof: e => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); },
-      xp: (e, n) => this.xp.award(e.x, e.y, e.z, n), time: () => this.level.time, eye: () => f32(this.guard?.eye ?? 1.62),
+      xp: (e, n, one) => one ? this.xp.one(e.x, e.y, e.z, n) : this.xp.award(e.x, e.y, e.z, n), time: () => this.level.time, hold: () => this.guard?.hold ?? [], drop: (e, dy, id, count) => this.items.spawn(e.x, e.y + dy, e.z, { id: 'minecraft:' + id, count }, undefined, 10), hearts: (e, n, glint) => { this.fx.push(['hearts', e.id, n, glint ? 1 : 0]); }, eye: () => f32(this.guard?.eye ?? 1.62),
       light: (x, y, z) => { let l = 0; for (let b = 8; b; b >>= 1) if (bright((a, c, d) => w.at(x + a, y + c, z + d) ?? undefined, y, w.maxY(), l + b)) l += b; return l; }, // двоичный поиск уровня
       blocked: (a, b) => boxesNear((x, y, z) => w.at(x, y, z), 0, [...a, ...a], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]).some(c => clipBox(c, a, b)),
       eat: (e, x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
@@ -213,6 +213,7 @@ export class Core {
         else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
       case 'egg': { const p = P3(a.k); if (this.mobs.egg(a.type, p[0], p[1], p[2], a.d)) this.wake(); break; }
+      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { this.send({ t: 'mobUsed', what }); this.wake(); } break; }
       case 'mobHit': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (!e) break; if (a.creative) { this.mobs.remove(e); break; }
         const p = a.pos, hp = e.hp, r = f32(f32(a.yaw ?? 0) * f32(Math.PI / 180)), say = (n: string) => { if (p) this.snd(p[0], p[1], p[2], 'entity.player.attack.' + n); }; this.wake(); // Player.attack
         if (!this.mobs.hurt(e, a.dmg, { dir: p && [p[0] - e.x, p[2] - e.z], player: true })) { say('nodamage'); break; }

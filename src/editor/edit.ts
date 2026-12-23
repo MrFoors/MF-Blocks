@@ -67,7 +67,7 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -77,6 +77,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 export const sendEgg = (type: string, k: string, d: number[]) => send({ t: 'egg', type, k, d });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
+export const sendMobUse = (id: number, item: string) => send({ t: 'mobUse', id, item });
 export const sendCartHit = (id: number, dmg: number, creative: boolean, yaw?: number) => send({ t: 'cartHit', id, dmg, creative, yaw });
 /** окно печи: следить за огнём и готовкой (null — закрыли) */
 export const sendWatch = (k: string | null) => send({ t: 'watch', k });
@@ -135,6 +136,7 @@ function onEvent(e: Event) {
     case 'hook': coreHooks.hook?.(e.id, e.wear ?? 0); break;
     case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
+    case 'mobUsed': coreHooks.mobUsed?.(e.what); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)

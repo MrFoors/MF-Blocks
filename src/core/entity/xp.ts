@@ -215,9 +215,7 @@ export class XpEntities {
     if (e.hooked) { const t = e.hooked; t.vx += d[0] * .1; t.vy += d[1] * .1; t.vz += d[2] * .1; dmg = t.kind === 'item' ? 3 : 5; }
     else if (e.nibble > 0) { const R = this.env.random; dmg = 1;
       this.env.fish?.(e.x, e.y, e.z, this.caught?.shift() ?? fishLoot(e.open, R), [d[0] * .1, d[1] * .1 + Math.sqrt(Math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2)) * .08, d[2] * .1]);
-      const o = this.orbs?.find(t => t.length)?.shift(); // шарик опыта у игрока
-      if (o) { const [value, count] = (o[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(o[0], o[2], o[3], o[4], [o[5], o[6], o[7]]), kind: 'xp', value, count, age: 0 }); }
-      else this.award(x, y + .5, z + .5, 1 + Math.floor(R() * 6)); }
+      this.one(x, y + .5, z + .5, 1 + Math.floor(R() * 6)); } // шарик опыта у игрока
     if (e.onGround) dmg = 2; this.remove(e); return dmg;
   }
 
@@ -344,6 +342,12 @@ export class XpEntities {
     }
     const R = this.env.random, n = [0, 0, 0]; if (Array.isArray(face)) n.splice(0, 3, ...face); else n[face >> 1] = face & 1 ? 1 : -1;
     this.award(p[0] + n[0] * .25, p[1] + n[1] * .25, p[2] + n[2] * .25, 3 + Math.floor(R() * 5) + Math.floor(R() * 5), n);
+  }
+  /** new ExperienceOrb: один шарик, очки не делятся (улов, детёныш) */
+  one(x: number, y: number, z: number, value: number) {
+    const R = this.env.random, o = this.orbs?.find(t => t.length)?.shift();
+    if (o) { const [v, count] = (o[8] ?? '1:1').split(':').map(Number); this.add<Orb>({ ...this.base(o[0], o[2], o[3], o[4], [o[5], o[6], o[7]]), kind: 'xp', value: v, count, age: 0 }); }
+    else this.add<Orb>({ ...this.base(0, x, y, z, [(R() * .2 - .1) * 2, R() * .2 * 2, (R() * .2 - .1) * 2]), kind: 'xp', value, count: 1, age: 0 });
   }
   /** ExperienceOrb.awardWithDirection: очки — самыми крупными шарами, разлетаются в сторону n */
   award(x: number, y: number, z: number, left: number, n = [0, 0, 0]) {
