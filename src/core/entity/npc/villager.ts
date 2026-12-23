@@ -26,7 +26,7 @@ const calm = (b: Brain) => once(b, [], (t, m) => { const o = m.get('hurtBy'); if
 
 /** что житель делает: занятие → [важность, поведение] */
 function plan(b: Brain): Plan {
-  const v = folk(b.e), baby = b.e.age < 0, free = v.job === 'none', own = (t: string) => t === v.job, want = free ? isJob : own, farmer = v.job === 'farmer', wild = (o: any) => o.kind === 'mob' && o.type !== 'villager' && !MOBS[o.type].monster, again = () => { v.deals = undefined; renew(b, b.env.time()); };
+  const v = folk(b.e), baby = b.e.age < 0, free = v.job === 'none', own = (t: string) => t === v.job, want = free ? isJob : own, farmer = v.job === 'farmer', wild = (o: any) => o.kind === 'mob' && !/^(villager|\w+_golem)$/.test(o.type) && !MOBS[o.type].monster, again = () => { v.deals = undefined; renew(b, b.env.time()); };
   const glance = (): [number, Act] => [5, gate(b, [], [[lookAt(b, kind('villager')), 2], [lookAt(b, kind('player')), 2], [nothing(b, 30, 60), 8]])];
   const gaze = (): [number, Act] => [5, gate(b, [], [[lookAt(b, kind('cat')), 8], [lookAt(b, kind('villager')), 2], [lookAt(b, kind('player')), 2], [lookAt(b, wild), 1], [never(), 1], [never(), 1], [never(), 1], [never(), 1], [lookAt(b, o => o.kind === 'mob' && !!MOBS[(o as Mob).type].monster), 1], [nothing(b, 30, 60), 2]])];
   const byDay = (): [number, Act] => [99, once(b, [], (t, m) => { m.schedule(t); return true; })];
