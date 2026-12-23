@@ -67,7 +67,7 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number) => void, rideFell?: (dmg: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -90,7 +90,7 @@ export const cartGone = new Set<(id: number) => void>();
 /** вагонетка: где её модель сейчас (центр низа, координаты редактора: игра − 0.5) — камера седока */
 export const cartView = (id: number) => { const c = cars.get(id); return c ? { x: c.obj.position.x, y: c.obj.position.y - .375, z: c.obj.position.z } : null; };
 export const sendRide = (id: number, yaw: number) => send({ t: 'ride', id, yaw });
-export const sendRideInput = (fwd: number, side: number, yaw: number) => send({ t: 'rideInput', fwd, side, yaw });
+export const sendRideInput = (fwd: number, side: number, yaw: number, pitch?: number, jump?: number) => send({ t: 'rideInput', fwd, side, yaw, pitch, jump });
 export const sendDismount = () => send({ t: 'dismount' });
 export const sendCartUse = (id: number, item: string, pos: number[]) => send({ t: 'cartUse', id, item, pos });
 /** игрок ставит вагонетку на рельс */
@@ -136,7 +136,8 @@ function onEvent(e: Event) {
     case 'hook': coreHooks.hook?.(e.id, e.wear ?? 0); break;
     case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
-    case 'mobUsed': coreHooks.mobUsed?.(e.what); break;
+    case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id); break;
+    case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)

@@ -36,6 +36,7 @@ import { ui } from '../editor/tools.ts';
 import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
 import { anyMobs, mobAt, tameMob } from '../render/mobs.ts';
+import { mobRide, mobRideFrame, mobSeat, mounted, steedUse } from './rideMob.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
 // от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
@@ -98,7 +99,7 @@ function stickHome() {
 }
 export function exitWalk() {
   ridden.id = null;
-  if (!walker) return; saveLife(); leaveAll(); takeTo.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; saveLife(); leaveAll(); takeTo.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
@@ -130,10 +131,10 @@ function stepFx() {
 }
 export function walkFrame() {
   ridden.id = riding;
-  const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
+  mobRideFrame(riding, walker); const now = performance.now(); walkAcc += Math.min(250, now - walkLast); walkLast = now;
   while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
     if ((i as any).sneak) { riding = null; sendDismount(); break; } // присел — слезть (место пришлёт ядро)
-    const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); }
+    if (!mobRide(riding, walker, i, i.jump || wKeys.has('Space') || $('jumpB').classList.contains('on'))) { const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); } }
     rideSeat(); sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); }
   if (riding !== null) { walkAcc = Math.min(walkAcc, TICK); rideSeat(); }
   while (walkAcc >= TICK && riding === null) { stepFx(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); } // 20 тиков в секунду, как в игре
@@ -321,7 +322,7 @@ hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.he
 // у этих блоков в игре по ПКМ открывается окно (сундук, верстак, печь…) — блок на них ставится только с Shift
 const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|composter|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf)$/;
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
-coreHooks.teleport = (p, dmg) => { const w = walker; if (!w) return; w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', dmg); } }; // жемчуг (урон 5) или слез с вагонетки
+coreHooks.teleport = (p, dmg) => { const w = walker; if (!w) return; if (riding !== null && mobSeat(riding)) riding = null; /* лошадь сбросила */ w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', dmg); } }; // жемчуг (урон 5) или слез с вагонетки
 let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
 coreHooks.xp = n => { const L = walker?.life; if (!L) return; const was = L.lvl; L.giveXp(n); if (L.lvl > was && L.lvl % 5 === 0 && performance.now() - lvlAt > 5000) { lvlAt = performance.now(); sound('entity.player.levelup', Math.min(1, L.lvl / 30) * .75); } };
 /** ядру: чем игрок защищён */
@@ -350,9 +351,10 @@ const crouched = () => !!(wIn as any).sneak;
 export function wUse() { const n = asks, r = riding; const did = use() === true || asks !== n || riding !== r || anyWin(); if (did) swingArm(); return did; }
 /** на что моб откликается (Mob.interact); подошло ли — решит ядро */
 const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|bucket|flint_and_steel|fire_charge|bowl|\w+_dye|\w+_spawn_egg)$/, WOLF_USE = /^(bone|(cooked_)?(beef|chicken|mutton|porkchop|rabbit|cod|salmon)|rotten_flesh|tropical_fish|pufferfish|rabbit_stew)$/;
-coreHooks.mobUsed = what => { if (what === 'sit') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : undefined); };
+coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
+coreHooks.mobUsed = (what, id) => { if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : undefined); };
 function use(): unknown {
-  const mob = mobAim(); if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || mob.type === 'cat' && /^(cod|salmon)$/.test(held()) || tameMob(mob.id))) { sendMobUse(mob.id, held()); return true; }
+  const mob = mobAim(); if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || mob.type === 'cat' && /^(cod|salmon)$/.test(held()) || tameMob(mob.id) || steedUse(mob.id, mob.type, crouched()))) { sendMobUse(mob.id, held()); return true; }
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
     if (c.type === 'minecart' && w && !crouched() && riding === null) { riding = c.id; rideSent = ''; sendRide(c.id, w.yaw); rideSeat(); return; } if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();
@@ -377,7 +379,7 @@ const useOn = () => {
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
 /** моб под прицелом — ближе блока и вагонетки */
-const mobAim = () => { const h = reach(), d = Math.min(h?.dist ?? 3, 3), c = cartAt(ray.ray, d, riding); return mobAt(ray.ray, c?.dist ?? d); };
+const mobAim = () => { const h = reach(), d = Math.min(h?.dist ?? 3, 3), c = cartAt(ray.ray, d, riding); return mobAt(ray.ray, c?.dist ?? d, riding); };
 /** вагонетка под прицелом ближе блока, в досягаемости игрока до сущностей (3 блока — entity_interaction_range) */
 const cartAim = () => { const h = reach(); const c = cartAt(ray.ray, Math.min(h?.dist ?? 3, 3), riding); return c; }; // свою вагонетку не видно
 // ─── ЕЗДА В ВАГОНЕТКЕ ───────────────────────────────────────────────────
@@ -386,7 +388,7 @@ const cartAim = () => { const h = reach(); const c = cartAt(ray.ray, Math.min(h?
 // слезания считает ядро (сбоку, сзади, спереди; нет места — на крышу). Вагонетку сломали — слез на месте
 let riding: number | null = null, rideSent = '';
 const sgn = (v: number) => v > .3 ? 1 : v < -.3 ? -1 : 0;
-function rideSeat() { const v = riding === null ? null : cartView(riding), w = walker; if (!w) return; if (!v) { riding = null; return; } w.place(v.x, v.y + .1875 - .6, v.z); w.fallDist = 0; w.bob = w.oBob = 0; w.vx = w.vy = w.vz = 0; }
+function rideSeat() { const m = riding === null ? null : mobSeat(riding); if (m && walker) { walker.place(m.x, m.y, m.z); walker.fallDist = 0; walker.bob = walker.oBob = 0; return; } const v = riding === null ? null : cartView(riding), w = walker; if (!w) return; if (!v) { riding = null; return; } w.place(v.x, v.y + .1875 - .6, v.z); w.fallDist = 0; w.bob = w.oBob = 0; w.vx = w.vy = w.vz = 0; }
 cartGone.add(id => { if (riding === id) riding = null; });
 let hitDone = false; // удар по сущности — раз за нажатие (зажатая кнопка ломает только блоки)
 // ─── ЛОМАНИЕ (MultiPlayerGameMode) ──────────────────────────────────────

@@ -2,6 +2,7 @@
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
 import type { GameRandom } from '../random.ts';
+import { dismountAt, mad } from './animal/horse.ts';
 import { Brain } from './ai/brain.ts';
 import { MobBody } from './body.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
@@ -22,7 +23,7 @@ export class Mobs extends MobBody {
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env;
     this.ai = {
-      ...env, eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e),
+      ...env, eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
       find: id => (list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,
       alert: (e, foe, range) => { for (const o of this.ai.kin(e, range, 10)) { const b = this.brain(o); if (o !== e && b.foe === null && !o.tame === !e.tame && !(o.tame && foe === -1)) b.foe = foe; } },
       feud: () => { if (this.struck && env.time() - this.struck.at > 100) this.struck = null; return { by: this.struck, hit: this.hit }; },
@@ -64,16 +65,16 @@ export class Mobs extends MobBody {
       for (const b of boxesNear(get, minY, a, [0, 0, 0])) if (b[0] < a[3] && b[3] > a[0] && b[2] < a[5] && b[5] > a[2] && b[4] <= y + 1 + 1e-7 && b[4] > top) top = b[4]; }
     const e = this.spawn(type, x + .5, top, z + .5, this.env.random() * 360)!; m.hatch?.(this, e, x, y, z); return e;
   }
-  remove(e: Ent) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Mob); this.sent.delete(e.id); this.gone.push(e.id); }
+  remove(e: Ent) { if ((e as Mob).rider) { (e as Mob).rider = undefined; this.env.unride([e.x, e.y + 1, e.z]); } e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Mob); this.sent.delete(e.id); this.gone.push(e.id); }
 
   // ─── возраст и детёныши ───
   /** setAge: стал взрослым или детёнышем — другой размер */
   setAge(e: Mob, age: number) { const was = e.age < 0; e.age = age; if (was !== age < 0) { const b = bodyOf(e.type, age < 0); e.wide = f32(b.w) / 2; e.tall = f32(b.h); this.changed.add(e); } }
   /** AgeableMob.ageUp: на сколько секунд подрос; от еды (fed) — ещё и добавка к отдыху, блёстки */
-  private ageUp(e: Mob, sec: number, fed: boolean) { const n = Math.min(0, e.age + sec * 20), d = n - e.age; this.setAge(e, n); if (fed) { e.extra += d; if (!e.glint) e.glint = 40; } if (e.age === 0) this.setAge(e, e.extra); }
+  ageUp(e: Mob, sec: number, fed: boolean) { const n = Math.min(0, e.age + sec * 20), d = n - e.age; this.setAge(e, n); if (fed) { e.extra += d; if (!e.glint) e.glint = 40; } if (e.age === 0) this.setAge(e, e.extra); }
   /** каким будет детёныш; у обычных — вид (тёплый, холодный) от одного из родителей */
   private traits(a: Mob, b: Mob) { const r = this.brain(a).rnd, m = MOBS[a.type]; if (m.child) return m.child(this, a, b, r); r.int(2); return {}; }
-  private child(a: Mob, traits: Partial<Mob>) { const c = this.born(a.type, a.x, a.y, a.z); Object.assign(c, traits); this.setAge(c, -24000); return c; }
+  private child(a: Mob, traits: Partial<Mob>) { const c = this.born(traits.type ?? a.type, a.x, a.y, a.z); Object.assign(c, traits); this.setAge(c, -24000); return c; }
   /** Animal.spawnChildFromBreeding: опыт — раньше детёныша */
   private birth(a: Mob, b: Mob) {
     const traits = this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); a.love = b.love = 0; this.env.hearts(a, 7); this.env.xp(a, this.brain(a).rnd.int(7) + 1, true); this.child(a, traits);
@@ -95,6 +96,11 @@ export class Mobs extends MobBody {
     m.ate?.(this, e); return 'fed';
   }
 
+  /** слез или сбросили (dismountVehicle) */
+  unride(e: Mob) { if (!e.rider) return; e.rider = undefined; this.changed.add(e); this.env.unride(dismountAt(e, this.env)); }
+  protected tread(e: Mob, b: Brain, s: string) { const t = MOBS[e.type].tread; if (t) t(this, e, b, s); else this.env.step(e, s); }
+  protected fell(e: Mob) { MOBS[e.type].fell?.(e, this); }
+
   // ─── тик ───
   tick(e: Mob) {
     const m = MOBS[e.type], b = this.brain(e), r = b.rnd, p = this.env.player(); e.xo = e.x; e.yo = e.y; e.zo = e.z; if (m.worm) e.yaw = e.rot;
@@ -113,7 +119,7 @@ export class Mobs extends MobBody {
     m.wake?.(this, e, b); if (b.noJump > 0) b.noJump--;
     if (Math.abs(e.vx) < .003) e.vx = 0; if (Math.abs(e.vy) < .003) e.vy = 0; if (Math.abs(e.vz) < .003) e.vz = 0;
     b.xxa = f32(b.xxa * f32(.98)); b.zza = f32(b.zza * f32(.98)); // applyInput
-    if (e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; } else b.step();
+    if (m.still ? m.still(e, b) : e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; } else b.step(); m.ridden?.(this, e, b);
     this.walk(e, b); this.effects(e); if (e.removed) return;
     if (e.hp > 0) this.pushOthers(e);
     if (m.baby) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
@@ -144,7 +150,7 @@ export class Mobs extends MobBody {
   private harm(e: Mob, dmg: number, by: Blow) {
     if (e.hp <= 0 || e.removed) return false; dmg = Math.max(0, dmg); const m = MOBS[e.type], b = this.brain(e); b.noAction = 0; let full = true, d = dmg;
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
-    e.last = dmg; const ar = m.armor ?? 0; if (ar && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / 2)) / 25; // CombatRules.getDamageAfterAbsorb
+    e.last = dmg; const [ar, tough] = e.guard ?? [m.armor ?? 0, 0]; if (ar && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
     e.hp = f32(e.hp - d); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (m.fears ? m.fears(by) : !by.fall) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);

@@ -376,6 +376,8 @@ body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walk
 /* здоровье, сытость и воздух над хотбаром (выживание) — масштаб как у хотбара */
 #life { position: absolute; left: 0; top: 0; width: 182px; height: 22px; transform-origin: 0 0; pointer-events: none; }
 #life .xpB { position: absolute; left: 0; top: -7px; height: 5px; background: 0 0 / 182px 5px no-repeat; image-rendering: pixelated; }
+#jumpBar { position: absolute; z-index: 1; left: 0; top: 0; width: 182px; height: 22px; transform-origin: 0 0; pointer-events: none; }
+#jumpBar i { position: absolute; left: 0; top: -7px; width: 182px; height: 5px; background: 0 0 / 182px 5px no-repeat; image-rendering: pixelated; }
 #life .xpL { position: absolute; left: 0; width: 182px; top: -13px; text-align: center; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; color: #80ff20; text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000; }
 #life img { position: absolute; width: 9px; height: 9px; image-rendering: pixelated; }
 /* экран смерти — как в игре: красная заливка сверху вниз */

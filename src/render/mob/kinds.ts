@@ -3,6 +3,7 @@ import type { MobLook } from './view.ts';
 import { cat } from './animal/cat.ts';
 import { chicken } from './animal/chicken.ts';
 import { cow } from './animal/cow.ts';
+import { donkey, horse, mule } from './animal/horse.ts';
 import { mooshroom } from './animal/mooshroom.ts';
 import { pig } from './animal/pig.ts';
 import { sheep } from './animal/sheep.ts';
@@ -15,4 +16,4 @@ import { bogged, parched, skeleton, stray } from './monster/skeleton.ts';
 import { cave_spider, spider } from './monster/spider.ts';
 import { husk, zombie } from './monster/zombie.ts';
 
-export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite };
+export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule };

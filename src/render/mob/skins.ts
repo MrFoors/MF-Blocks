@@ -12,7 +12,7 @@ export const lookKey = (layers: Layer[]) => layers.map(l => l.m + ' ' + l.t).joi
 async function layer(l: Layer) {
   const [json, map] = await Promise.all([fetch(`models/mob/${l.m}.json`).then(r => { if (!r.ok) throw Error('mob ' + l.m); return r.json(); }), mc.texture('entity/' + l.t) as Promise<THREE.Texture>]);
   if (l.glow) { const m = new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); return { json, skin: [m, m] as Skin, dye: l.dye }; }
-  const base = { map, alphaTest: .1, side: THREE.DoubleSide };
+  const base = { map, alphaTest: .1, side: THREE.DoubleSide, transparent: !!l.over };
   const red = new THREE.MeshLambertMaterial({ ...base, color: new THREE.Color(.93, .45, .45), emissive: new THREE.Color(.073, 0, 0) }); // OverlayTexture: 30 % красного (числа — для линейного цвета)
   return { json, skin: [new THREE.MeshLambertMaterial(base), red] as Skin, dye: l.dye };
 }
