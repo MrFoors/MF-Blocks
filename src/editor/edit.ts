@@ -20,6 +20,7 @@ import type { It } from '../core/player/inventory.ts';
 import type { Action, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
 import { hush, loopSound, play, playDisc, sound, stopDisc, tri } from '../client/sound.ts';
 import { discSound, stateSound } from '../client/stateSound.ts';
+import { setMobs } from '../render/mobs.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -73,6 +74,9 @@ export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dro
 export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
 /** игрок бьёт вагонетку / жмёт по ней предметом */
+/** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
+export const sendEgg = (type: string, k: string, d: number[]) => send({ t: 'egg', type, k, d });
+export const sendMobHit = (id: number, dmg: number, pos?: number[], yaw?: number) => send({ t: 'mobHit', id, dmg, pos, yaw, creative: !pos });
 export const sendCartHit = (id: number, dmg: number, creative: boolean, yaw?: number) => send({ t: 'cartHit', id, dmg, creative, yaw });
 /** окно печи: следить за огнём и готовкой (null — закрыли) */
 export const sendWatch = (k: string | null) => send({ t: 'watch', k });
@@ -115,7 +119,7 @@ function disc(k: string, d: any) {
 }
 // ответы ядра
 function onEvent(e: Event) {
-  if (e.t === 'falls' || e.t === 'items' || e.t === 'tnts' || e.t === 'carts') simHooks.change();
+  if (e.t === 'falls' || e.t === 'items' || e.t === 'tnts' || e.t === 'carts' || e.t === 'mobs') simHooks.change();
   switch (e.t) {
     case 'cells':
       const heard = e.cells.length <= 256; // вставка, большая отмена — молча
@@ -137,6 +141,7 @@ function onEvent(e: Event) {
     case 'tnts': for (const [id, x, y, z] of e.set) if (!lit.has(id)) sound('entity.tnt.primed', 1, 1, [x - .5, y - .5, z - .5]); tnts(e.set, e.gone); // TntBlock.prime
       coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
+    case 'mobs': setMobs(e.set, e.gone); break;
     case 'carts': carts(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
     case 'busy': if (e.busy) wake(); break;

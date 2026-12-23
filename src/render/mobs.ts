@@ -1,0 +1,99 @@
+// Мобы (5е): модели — из игры (MF-GameDump → public/models/mob/<вид>.json), текстуры — из файлов игры, анимации — setupAnim классов моделей
+// (QuadrupedModel, HumanoidModel + animateZombieArms, ChickenModel, SpiderModel). Где моб и что с ним — решает ядро (core/entity/mob.ts), здесь только показ.
+// ponytail: у каждого моба свои 6–12 деталей (вызовов отрисовки) — на ферме в сотни мобов собрать в InstancedMesh.
+import * as THREE from 'three';
+import * as mc from '../core/assets/mc.ts';
+import { MOBS } from '../core/entity/mob.ts';
+import { scene, wake } from './scene.ts';
+
+/** слои: модель, текстура; glow — глаза паука (светятся в темноте) */
+const LOOK: Record<string, { m: string, t: string, glow?: boolean }[]> = {
+  cow: [{ m: 'cow', t: 'cow/cow_temperate' }], pig: [{ m: 'pig', t: 'pig/pig_temperate' }], chicken: [{ m: 'chicken', t: 'chicken/chicken_temperate' }], sheep: [{ m: 'sheep', t: 'sheep/sheep' }, { m: 'sheep_wool', t: 'sheep/sheep_wool' }],
+  zombie: [{ m: 'zombie', t: 'zombie/zombie' }], skeleton: [{ m: 'skeleton', t: 'skeleton/skeleton' }], creeper: [{ m: 'creeper', t: 'creeper/creeper' }], spider: [{ m: 'spider', t: 'spider/spider' }, { m: 'spider', t: 'spider/spider_eyes', glow: true }],
+};
+type Skin = [normal: THREE.Material, hurt: THREE.Material];
+type Tpl = { json: any, skin: Skin }[];
+const tpls = new Map<string, Promise<Tpl>>(), geos = new Map<any, THREE.BufferGeometry>();
+const load = (type: string) => { let p = tpls.get(type); if (!p) { tpls.set(type, p = Promise.all(LOOK[type].map(async l => {
+  const [json, map] = await Promise.all([fetch(`models/mob/${l.m}.json`).then(r => { if (!r.ok) throw Error('mob ' + l.m); return r.json(); }), mc.texture('entity/' + l.t) as Promise<THREE.Texture>]);
+  const mat = l.glow ? new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }) : new THREE.MeshLambertMaterial({ map, alphaTest: .1, side: THREE.DoubleSide });
+  const red = l.glow ? mat : new THREE.MeshLambertMaterial({ map, alphaTest: .1, side: THREE.DoubleSide, color: new THREE.Color(.93, .45, .45), emissive: new THREE.Color(.073, 0, 0) }); // OverlayTexture: 30 % красного (числа — для линейного цвета)
+  return { json, skin: [mat, red] as Skin };
+}))); p.catch(() => tpls.delete(type)); } return p; };
+function geo(polys: number[][]) {
+  let g = geos.get(polys); if (g) return g; const pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [];
+  for (const q of polys) { const b = pos.length / 3; for (let i = 0; i < 4; i++) { pos.push(q[i * 5], q[i * 5 + 1], q[i * 5 + 2]); uv.push(q[i * 5 + 3], 1 - q[i * 5 + 4]); nrm.push(q[20], q[21], q[22]); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); geos.set(polys, g); return g;
+}
+type Parts = Record<string, THREE.Group>;
+type View = { type: string, obj: THREE.Group, inner: THREE.Group, parts: Parts, meshes: [THREE.Mesh, Skin][], from: THREE.Vector3, to: THREE.Vector3, t: number, yaw: number, yawO: number, head: number, pitch: number, red: number, dead: number, deadT: number, ground: boolean,
+  /** WalkAnimationState */ pos: number, spd: number, spdO: number, px: number, pz: number, /** Chicken: взмах крыльев */ flap: number, flapO: number, fs: number, fsO: number, fling: number, age: number };
+const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
+
+function build(v: View, tpl: Tpl) {
+  for (const { json, skin } of tpl) {
+    const walk = (p: any, parent: THREE.Group, name: string) => {
+      let g = v.parts[name]; if (!g) { g = v.parts[name] = new THREE.Group(); g.position.set(p.x || 0, p.y || 0, p.z || 0); g.rotation.set(p.xRot || 0, p.yRot || 0, p.zRot || 0, 'ZYX'); g.userData.base = [...g.position.toArray(), g.rotation.x, g.rotation.y, g.rotation.z]; parent.add(g); } // второй слой (шерсть, глаза) — на те же части
+      if (p.polys) { const m = new THREE.Mesh(geo(p.polys), skin[v.red]); g.add(m); v.meshes.push([m, skin]); }
+      for (const c of p.children || []) walk(c, g, c.name);
+    };
+    walk(json, v.inner, 'root');
+  }
+  wake();
+}
+/** от ядра: кто где (координаты игры) */
+export function setMobs(set: [number, number, number, number, number, number, number, string, number, number, number][], gone: number[]) {
+  const now = performance.now();
+  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground] of set) {
+    const to = new THREE.Vector3(x - .5, y - .5, z - .5); let v = mobs.get(id);
+    if (!v) { if (!LOOK[type]) continue; const obj = new THREE.Group(), inner = new THREE.Group(); obj.add(inner); obj.position.copy(to); obj.rotation.order = 'YZX'; scene.add(obj);
+      inner.matrixAutoUpdate = false; inner.matrix.makeScale(-1, -1, 1).multiply(new THREE.Matrix4().makeTranslation(0, -1.501, 0)).multiply(new THREE.Matrix4().makeScale(1 / 16, 1 / 16, 1 / 16)); // LivingEntityRenderer.submit
+      v = { type, obj, inner, parts: {}, meshes: [], from: to.clone(), to, t: now, yaw, yawO: yaw, head, pitch, red, dead, deadT: now, ground: !!ground, pos: 0, spd: 0, spdO: 0, px: to.x, pz: to.z, flap: 0, flapO: 0, fs: 0, fsO: 0, fling: 1, age: Math.random() * 1000 }; mobs.set(id, v);
+      const w = v; load(type).then(t => { if (mobs.get(id) === w) build(w, t); }).catch(mc.noteErr); }
+    v.from.copy(v.obj.position); v.to = to; v.t = now; v.yawO = v.yaw; v.yaw = yaw; v.head = head; v.pitch = pitch; v.ground = !!ground; if (dead && !v.dead) v.deadT = now; v.dead = dead;
+    if (red !== v.red) { v.red = red; for (const [m, s] of v.meshes) m.material = s[red]; }
+  }
+  for (const id of gone) { const v = mobs.get(id); if (v) { scene.remove(v.obj); mobs.delete(id); } }
+  wake(); if (mobs.size && !raf) { ticked = now; raf = requestAnimationFrame(step); }
+}
+const lerp = (a: number, x: number, y: number) => x + a * (y - x), wrap = (d: number) => { d %= 360; return d >= 180 ? d - 360 : d < -180 ? d + 360 : d; };
+/** раз в 50 мс: шаг ходьбы (LivingEntity.calculateEntityAnimation: сдвиг × 4, не больше 1, сглаживание 0.4), крылья (Chicken.aiStep) */
+function tick(v: View) {
+  v.age++; const d = v.dead ? 0 : Math.min(Math.hypot(v.to.x - v.px, v.to.z - v.pz) * 4, 1); v.px = v.to.x; v.pz = v.to.z; v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd;
+  if (v.type === 'chicken') { v.flapO = v.flap; v.fsO = v.fs; v.fs = Math.max(0, Math.min(1, v.fs + (v.ground ? -1 : 4) * .3)); if (!v.ground && v.fling < 1) v.fling = 1; v.fling *= .9; v.flap += v.fling * 2; }
+}
+function step() {
+  const now = performance.now(); let n = Math.floor((now - ticked) / 50); if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
+  const pt = Math.min(1, (now - ticked) / 50); let live = false;
+  for (const v of mobs.values()) {
+    const k = Math.min(1, (now - v.t) / 50), moving = !v.obj.position.equals(v.to); v.obj.position.lerpVectors(v.from, v.to, k);
+    if (moving || v.spd || v.spdO || v.dead || v.fs || v.yaw !== v.yawO || /zombie|skeleton/.test(v.type)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
+    const yaw = v.yawO + wrap(v.yaw - v.yawO) * k; if (k >= 1) v.yawO = v.yaw;
+    v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
+    if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (v.type === 'spider' ? Math.PI : Math.PI / 2); // падает набок (паук — на спину)
+    pose(v, pt, yaw);
+  }
+  if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
+}
+function pose(v: View, pt: number, yaw: number) {
+  const P = v.parts, D = Math.PI / 180, { cos, sin, PI } = Math; if (!P.head) return;
+  for (const n in P) { const b = P[n].userData.base; P[n].position.set(b[0], b[1], b[2]); P[n].rotation.set(b[3], b[4], b[5]); }
+  const spd = Math.min(1, lerp(pt, v.spdO, v.spd)), pos = v.pos - v.spd * (1 - pt), a = pos * .6662, age = v.age + pt, c = cos(a) * 1.4 * spd, x = (n: string, r: number) => { P[n].rotation.x = r; }; // WalkAnimationState.position
+  P.head.rotation.x = v.pitch * D; P.head.rotation.y = wrap(v.head - yaw) * D;
+  if (v.type === 'spider') {
+    const leg = (n: string, ph: number) => { const sw = -(cos(a * 2 + ph) * .4) * spd, st = Math.abs(sin(a + ph) * .4) * spd; for (const [s, k] of [['right_', 1], ['left_', -1]] as const) { const r = P[s + n].rotation; r.y += k * sw; r.z += k * st; } };
+    leg('hind_leg', 0); leg('middle_hind_leg', PI); leg('middle_front_leg', PI / 2); leg('front_leg', PI * 1.5); return;
+  }
+  if (v.type === 'chicken') { x('right_leg', c); x('left_leg', -c); const f = (sin(lerp(pt, v.flapO, v.flap)) + 1) * lerp(pt, v.fsO, v.fs); P.right_wing.rotation.z = f; P.left_wing.rotation.z = -f; return; }
+  if (P.right_hind_leg) { x('right_hind_leg', c); x('left_hind_leg', -c); x('right_front_leg', -c); x('left_front_leg', c); return; } // QuadrupedModel, CreeperModel
+  x('right_leg', c); x('left_leg', -c); P.right_leg.rotation.y = P.right_leg.rotation.z = .005; P.left_leg.rotation.y = P.left_leg.rotation.z = -.005;
+  const z = v.type === 'zombie', arm = cos(a) * spd; x('right_arm', z ? -PI / 2.25 : -arm); x('left_arm', z ? -PI / 2.25 : arm); if (z) { P.right_arm.rotation.y = -.1; P.left_arm.rotation.y = .1; }
+  const bz = cos(age * .09) * .05 + .05, bx = sin(age * .067) * .05; P.right_arm.rotation.z += bz; P.right_arm.rotation.x += bx; P.left_arm.rotation.z -= bz; P.left_arm.rotation.x -= bx; // AnimationUtils.bobArms
+}
+/** моб под лучом (его коробка по видимому месту) ближе max; мёртвого не задеть */
+export function mobAt(r: THREE.Ray, max: number) {
+  let best: { id: number, type: string, dist: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
+  for (const [id, v] of mobs) { if (v.dead) continue; const m = MOBS[v.type], o = v.obj.position, h = m.w / 2; b.min.set(o.x - h, o.y, o.z - h); b.max.set(o.x + h, o.y + m.h, o.z + h);
+    if (b.containsPoint(r.origin)) p.copy(r.origin); else if (!r.intersectBox(b, p)) continue; const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: v.type, dist: d }; }
+  return best;
+}

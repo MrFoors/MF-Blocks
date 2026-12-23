@@ -124,7 +124,8 @@ export const preload = (...k: Kind[]) => { for (const q of k) framesOf(q); };
 coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'sound') { sound(f[4], f[5], f[6], S(f[1], f[2], f[3])); continue; }
   if (f[0] === 'broke') { breakParticles(f[4], f[1], f[2], f[3]); blockSound('break', f[4], [f[1], f[2], f[3]]); continue; } // 2001
-  const [t, x, y, z, a, b, c] = f as ['boom', ...number[]] | ['wake' | 'bubble' | 'splash' | 'fuse' | 'fizz' | 'burnout' | 'shoot', ...number[]];
+  const [t, x, y, z, a, b, c] = f as ['boom', ...number[]] | ['poof' | 'wake' | 'bubble' | 'splash' | 'fuse' | 'fizz' | 'burnout' | 'shoot', ...number[]];
+  if (t === 'poof') { particle('poof', ...(S(x, y, z) as [number, number, number]), gauss() * .02, gauss() * .02, gauss() * .02); continue; } // LivingEntity.makePoofParticles
   if (t === 'boom') { boom(x, y, z, a, b); sound('entity.generic.explode', 4, (1 + tri() * .2) * .7, S(x, y, z)); }
   else if (t === 'wake' || t === 'bubble') particle(t, x, y, z, a, b, c); // удочка: след рыбы, пузырьки
   else if (t === 'splash') { if (a === undefined) particle('splash', x, y, z, (r() - .5) * .2, 0, (r() - .5) * .2); else { splash(x, y, z, [a, b, c], .25); sound('entity.generic.splash', Math.min(1, Math.hypot(a * Math.sqrt(.2), b, c * Math.sqrt(.2)) * .2), 1 + tri() * .4, S(x, y, z)); } }

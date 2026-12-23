@@ -9,6 +9,7 @@
 // сценой берётся из записи игры. Выпадение блоков (таблицы добычи) — позже: сцены взрывов — со стеклом и обсидианом.
 import { STACK } from '../world/gen/items.ts';
 import type { Item } from './items.ts';
+import { MOBS, type Mob } from './mob.ts';
 import { box, DRAG, eachInside, secTouch, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { info } from '../world/game.ts';
@@ -148,7 +149,7 @@ export class TntEntities {
     for (const e of near) {
       if (e === source || e.removed) continue;
       const dist = Math.sqrt((e.x - cx) ** 2 + (e.y - cy) ** 2 + (e.z - cz) ** 2) / dr; if (dist > 1) continue;
-      const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : EYE[e.kind]);
+      const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : e.kind === 'mob' ? MOBS[(e as Mob).type].eye : EYE[e.kind]);
       let dx = e.x - cx, dy = oy - cy, dz = e.z - cz; const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (l < f32(1e-5)) dx = dy = dz = 0; else { dx /= l; dy /= l; dz /= l; }
       const exposure = seenPercent(cx, cy, cz, e, this.env.get);

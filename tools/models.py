@@ -11,6 +11,7 @@ def part(p, name=None):
     ch = [part(c, k) for k, c in p.get('children', {}).items()] # имя части — для анимаций (head, right_arm…)
     if ch: o['children'] = ch
     return o
+# мобы: python3 tools/models.py data/game/26.3/models.json.gz cow=minecraft:cow#main … → public/models/mob/<вид>.json — mob/ в имени
 for arg in sys.argv[2:]:
     name, layer = arg.split('=', 1)
     json.dump(part(d['layers'][layer]), open(f'public/models/{name}.json', 'w'), separators=(',', ':'))

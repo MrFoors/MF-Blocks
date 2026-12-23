@@ -19,8 +19,8 @@ const bounce = (s: string | null | undefined) => BLOCK_PHYS[nm(s)]?.[3] ?? 0;
 export type Get = (x: number, y: number, z: number) => string | null | undefined;
 export type Ent = {
   /** horizontalCollision: последний сдвиг упёрся вбок */
-  hcol?: boolean, /** высота игрока: присел, ползёт — ниже */ tall?: number,
-  id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart' | 'bottle' | 'xp' | 'arrow' | 'hook' | 'player', x: number, y: number, z: number, vx: number, vy: number, vz: number,
+  hcol?: boolean, /** высота игрока: присел, ползёт — ниже */ tall?: number, /** полширины моба — у каждого своя */ wide?: number,
+  id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart' | 'bottle' | 'xp' | 'arrow' | 'hook' | 'player' | 'mob', x: number, y: number, z: number, vx: number, vy: number, vz: number,
   xo: number, yo: number, zo: number, tickCount: number, removed: boolean, onGround: boolean,
   /** опорный блок (mainSupportingBlockPos), null — нет */
   support: [number, number, number] | null,
@@ -49,7 +49,7 @@ export function entityOrder<T extends Ent>(list: T[]): T[] {
   return list.map(e => [e, key(e)] as const).sort(([p, a], [q, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || p.secSeq! - q.secSeq!).map(([e]) => e);
 }
 /** половина ширины и высота (EntityType: предмет 0.25 × 0.25, падающий блок и TNT 0.98 × 0.98, вагонетка 0.98 × 0.7 — у TNT и вагонетки во float, как в игре) */
-export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)], minecart: [f32(.98) / 2, f32(.7)], bottle: [.125, .25], xp: [.25, .5], arrow: [.25, .5], hook: [.125, .25], player: [.3, 1.8] };
+export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [.49, .98], item: [.125, .25], tnt: [f32(.98) / 2, f32(.98)], minecart: [f32(.98) / 2, f32(.7)], bottle: [.125, .25], xp: [.25, .5], arrow: [.25, .5], hook: [.125, .25], player: [.3, 1.8], mob: [.3, 1.8] };
 
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 /** движущиеся блоки поршня: форма клетки (в долях, от её угла) — задаёт ядро; noclip — направление толчка поршнем сейчас */
@@ -79,7 +79,9 @@ function clip(boxes: number[][], a: number[], ax: number, d: number) {
   }
   return d;
 }
-export const box = (e: Ent): number[] => { const h = SIZE[e.kind][0], ht = e.tall ?? SIZE[e.kind][1]; return [e.x - h, e.y, e.z - h, e.x + h, e.y + ht, e.z + h]; };
+/** полширины и высота сущности */
+export const dims = (e: Ent): readonly [number, number] => [e.wide ?? SIZE[e.kind][0], e.tall ?? SIZE[e.kind][1]];
+export const box = (e: Ent): number[] => { const [h, ht] = dims(e); return [e.x - h, e.y, e.z - h, e.x + h, e.y + ht, e.z + h]; };
 
 /** Level.findSupportingBlock: блок под сущностью (коробка на 1e-6 ниже), ближайший к ней по центру */
 function findSupport(boxes: number[][], a: number[], e: Ent): [number, number, number] | null {
@@ -98,7 +100,7 @@ export function onPos(e: Ent, offset: number, get: Get): [number, number, number
   return [Math.floor(e.x), Math.floor(e.y - offset), Math.floor(e.z)];
 }
 
-const GRAVITY: Record<Ent['kind'], number> = { item: .04, tnt: .04, falling: .04, minecart: .04, bottle: .07, xp: .03, arrow: .05, hook: f32(.03), player: .08 };
+const GRAVITY: Record<Ent['kind'], number> = { item: .04, tnt: .04, falling: .04, minecart: .04, bottle: .07, xp: .03, arrow: .05, hook: f32(.03), player: .08, mob: .08 };
 /** Entity.move(PISTON): сдвиг поршнем — не больше 0,51 за тик по оси (limitPistonMovement), сквозь сам толкающий блок (NOCLIP) */
 export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: number, time: number, noclip = dir) { // moveEntityByPiston(noclip, e, amount, dir)
   const ax = dir === 'east' || dir === 'west' ? 0 : dir === 'up' || dir === 'down' ? 1 : 2, v = (dir === 'west' || dir === 'down' || dir === 'north' ? -1 : 1) * amount;
@@ -129,7 +131,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
     let rest = 0; const cur = [e.vx, e.vy, e.vz], nv = [...cur];
     if (xc) nv[0] = -cur[0] * rest; if (zc) nv[2] = -cur[2] * rest;
     if (vert) {
-      if (below) rest = !(-cur[1] <= gravity) && !NOBOUNCE.has(nm(effState)) ? Math.max(rest, f32(bounce(effState) * f32(.8))) : 0; // не живое — отскок × 0.8
+      if (below) rest = !(-cur[1] <= gravity) && !NOBOUNCE.has(nm(effState)) ? Math.max(rest, f32(bounce(effState) * (e.kind === 'mob' ? 1 : f32(.8)))) : 0; // не живое — отскок × 0.8
       let gc = 0, dr = 1; if (rest > 0) { const part = r[1] / cur[1]; gc = part * gravity; dr = 1 + part * (DRAG - 1); }
       nv[1] = (gc - cur[1]) * dr * rest;
     }
@@ -141,7 +143,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
 
 /** блоки, в которых побывала сущность за тик (applyEffectsFromBlocks: коробка на 1e-5 меньше, вдоль пути) */
 export function insideCells(e: Ent): [number, number, number][] {
-  const [h, ht] = SIZE[e.kind], seen = new Set<string>(), out: [number, number, number][] = [];
+  const [h, ht] = dims(e), seen = new Set<string>(), out: [number, number, number][] = [];
   const steps = e.path.length ? e.path : [[e.x, e.y, e.z, e.x, e.y, e.z]];
   for (const [x0, y0, z0, x1, y1, z1] of steps) {
     const ax = Math.floor(Math.min(x0, x1) - h + 1e-5), bx = Math.floor(Math.max(x0, x1) + h - 1e-5), ay = Math.floor(Math.min(y0, y1) + 1e-5), by = Math.floor(Math.max(y0, y1) + ht - 1e-5);
@@ -210,7 +212,7 @@ function blocksBetween(from: number[], to: number[], a: number[], visit: (x: num
 /** Entity.checkInsideBlocks: по каждому сдвигу за тик (сдвиг с запрошенным движением — по осям: Y, потом бо́льшая из X/Z) — клетки на пути,
  *  не больше 16 шагов; visit(x, y, z, шаг, точно, from, to) — true: клетка «внутри», больше за этот тик её не трогают */
 export function eachInside(e: Ent, moves: number[][], visit: (x: number, y: number, z: number, it: number, precise: boolean, from: number[], to: number[]) => boolean) {
-  const [h, ht] = SIZE[e.kind], done = new Set<string>(), d5 = f32(1e-5);
+  const [h, ht] = dims(e), done = new Set<string>(), d5 = f32(1e-5);
   const check = (from: number[], to: number[], max: number) => {
     const a = [to[0] - h + d5, to[1] + d5, to[2] - h + d5, to[0] + h - d5, to[1] + ht - d5, to[2] + h - d5];
     const far = (to[0] - from[0]) ** 2 + (to[1] - from[1]) ** 2 + (to[2] - from[2]) ** 2 > .9999900000002526 ** 2; let last = 0;
@@ -292,7 +294,7 @@ export function fluidPush(e: Ent, get: Get, push = true): FluidHit {
 }
 /** AABB.collidedAlongVector: коробка сущности, сдвигаемая из from в to, задевает коробку c */
 export function sweptHits(e: Ent, from: number[], to: number[], c: number[]) {
-  const [h, ht] = SIZE[e.kind], f = [from[0], from[1] + ht / 2, from[2]], t = [to[0], to[1] + ht / 2, to[2]], hs = [h - 1e-7, ht / 2 - 1e-7, h - 1e-7];
+  const [h, ht] = dims(e), f = [from[0], from[1] + ht / 2, from[2]], t = [to[0], to[1] + ht / 2, to[2]], hs = [h - 1e-7, ht / 2 - 1e-7, h - 1e-7];
   const b = [c[0] - hs[0], c[1] - hs[1], c[2] - hs[2], c[3] + hs[0], c[4] + hs[1], c[5] + hs[2]];
   const inside = (p: number[]) => p[0] >= b[0] && p[0] < b[3] && p[1] >= b[1] && p[1] < b[4] && p[2] >= b[2] && p[2] < b[5];
   return inside(t) || inside(f) || !!clipBox(b, f, t);

@@ -53,6 +53,10 @@ export type Action =
   /** ведро: fill = false — набрать (источник воды/лавы, снег, вода из залитого блока); true — залить водой блок (SimpleWaterloggedBlock.placeLiquid) */
   | { t: 'bucket', k: string, fill: boolean }
   /** игрок ударил вагонетку / нажал по ней предметом (топливо в печку): номер сущности, предмет, ноги игрока */
+  /** яйцо призыва по блоку k с грани d */
+  | { t: 'egg', type: string, k: string, d: number[] }
+  /** удар по мобу: урон, где бьющий; yaw — с разбега (толчок сильнее); creative — убрать сразу (редактор) */
+  | { t: 'mobHit', id: number, dmg: number, pos?: number[], yaw?: number, creative?: boolean }
   | { t: 'cartHit', id: number, dmg: number, creative: boolean, /** ударил с разбега — толчок по взгляду (Player.causeExtraKnockback) */ yaw?: number }
   | { t: 'cartUse', id: number, item: string, pos: number[] }
   /** открыли окно вагонетки с сундуком / воронкой — прислать её предметы (данные «b:cart:<номер>»; правка — тем же ключом через историю) */
@@ -95,7 +99,7 @@ export type Action =
       variants?: Variant[], shapes?: [state: string, boxes: number[][], full: boolean][], biomes?: [string, BiomeInfo][] }; // biomes — данные биомов игры (температура, цвета)
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
-export type Fx = ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse', ...number[]]
+export type Fx = ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof', ...number[]]
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
   | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
 export type Event =
@@ -128,6 +132,8 @@ export type Event =
   | { /** игрок подобрал шар опыта — показать, как подлетает */ t: 'took', id: number, /** очков */ xp: number }
   | { t: 'pick', id: number, item: { id: string, count: number, components?: unknown } }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
+  /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли */
+  | { t: 'mobs', set: [number, number, number, number, number, number, number, string, number, number, number][], gone: number[] }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
