@@ -43,7 +43,7 @@ export class Brain {
   bonus = 0; sprint = false; malus: Record<number, number> | undefined; shade = false;
 
   // PathNavigation
-  path: Path | null = null; sm = 1; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null;
+  path: Path | null = null; sm = 1; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck) */ stuck = false;
   // MoveControl, LookControl, BodyRotationControl
   op: 'wait' | 'move' | 'jump' | 'strafe' = 'wait'; want = [0, 0, 0]; wantSpeed = 0; side = [0, 0]; look = [0, 0, 0]; lookT = 0; lookSpeed = 10; lookPitch = 40; stable = 0; stableHead = 0;
   private aim: number | null = null; private seen = new Map<number, boolean>();
@@ -75,7 +75,7 @@ export class Brain {
   enemy(id = this.foe): Ent | null { return id === null ? null : id < 0 ? this.env.safe() || this.e.tame ? null : this.env.player() : this.env.find(id); }
   cell() { return foot(this.e); }
   block(dy: number) { const [x, y, z] = this.cell(); return this.env.get(x, y + dy, z); }
-  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: this.range * 16, drop: this.maxDrop() }; }
+  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.m.doors }; }
   /** getMaxFallDistance: за целью спрыгнет и выше 3 блоков — сколько здоровья не жалко */
   private maxDrop() {
     const e = this.e, hp = this.m.maxHp?.(e) ?? this.m.hp; if (!this.enemy()) return 3; const brave = this.m.brave?.(e); if (brave !== undefined) return 3 + brave;
@@ -109,22 +109,26 @@ export class Brain {
   }
 
   // ─── куда пойти (RandomPos): 10 попыток, лучшая по весу клетки (животные любят траву) ───
-  pick(h: number, v: number, land: boolean) {
+  pick(h: number, v: number, land: boolean, weigh = (c: number[]) => this.value(c[0], c[1], c[2])) {
     const { e, env, rnd: r } = this, { get, minY } = env, w = this.walker(); let best = -Infinity, pos: number[] | null = null;
     for (let i = 0; i < 10; i++) {
       const dx = r.int(2 * h + 1) - h, dy = r.int(2 * v + 1) - v, dz = r.int(2 * h + 1) - h, x = Math.floor(dx + e.x), z = Math.floor(dz + e.z); let y = Math.floor(dy + e.y);
       if (y < minY || !this.solidUnder(x, y, z)) continue;
       if (land) { while (y <= 1023 && this.solid(x, y, z)) y++; if (fluidOf(get(x, y, z) ?? undefined)?.t === 'water') continue; } // movePosUpOutOfSolid
       if (malusOf(w, pathType(get, minY, x, y, z)) !== 0) continue;
-      const q = this.value(x, y, z); if (q > best) { best = q; pos = [x, y, z]; }
+      const q = weigh([x, y, z]); if (q > best) { best = q; pos = [x, y, z]; }
     }
     return pos;
   }
   /** DefaultRandomPos.getPosAway: наугад в сторону от p (до 90° в обе стороны) */
-  away(p: Ent, h: number, v: number) {
-    const e = this.e, r = this.rnd, { get, minY } = this.env, w = this.walker(), mid = atan2(e.z - p.z, e.x - p.x) - f32(Math.PI / 2); let best = -Infinity, pos: number[] | null = null;
+  away(p: Ent, h: number, v: number) { return this.toward(this.e.x - p.x, this.e.z - p.z, h, v); }
+  /** RandomPos.generateRandomDirectionWithinRadians: наугад в сторону (dx, dz); land — не в воду, из блока — наверх (LandRandomPos) */
+  toward(dx: number, dz: number, h: number, v: number, land = false) {
+    const e = this.e, r = this.rnd, { get, minY } = this.env, w = this.walker(), mid = atan2(dz, dx) - f32(Math.PI / 2); let best = -Infinity, pos: number[] | null = null;
     for (let i = 0; i < 10; i++) { const a = mid + f32(f32(2 * r.float()) - 1) * f32(Math.PI / 2), d = Math.sqrt(r.double()) * h * f32(Math.sqrt(2)), X = -d * Math.sin(a), Z = d * Math.cos(a); if (Math.abs(X) > h || Math.abs(Z) > h) continue;
-      const Y = r.int(2 * v + 1) - v, x = Math.floor(Math.floor(X) + e.x), y = Math.floor(Y + e.y), z = Math.floor(Math.floor(Z) + e.z); if (y < minY || !this.solidUnder(x, y, z) || malusOf(w, pathType(get, minY, x, y, z)) !== 0) continue;
+      const Y = r.int(2 * v + 1) - v, x = Math.floor(Math.floor(X) + e.x), z = Math.floor(Math.floor(Z) + e.z); let y = Math.floor(Y + e.y); if (y < minY || !this.solidUnder(x, y, z)) continue;
+      if (land) { while (y <= 1023 && this.solid(x, y, z)) y++; if (fluidOf(get(x, y, z) ?? undefined)?.t === 'water') continue; }
+      if (malusOf(w, pathType(get, minY, x, y, z)) !== 0) continue;
       const q = this.value(x, y, z); if (q > best) { best = q; pos = [x, y, z]; } }
     return pos;
   }
@@ -152,7 +156,12 @@ export class Brain {
     if (air(y)) { let q = y - 1; while (air(q)) q--; y = q + 1; } else while (y <= 1023 && this.solid(x, y, z)) y++;
     if (this.e.y < minY || !this.canUpdate()) return null;
     if (!this.done() && this.target && this.target[0] === x && this.target[1] === y && this.target[2] === z) return this.path;
-    const r = findPath(this.walker(), [x, y, z], reach, Math.max(this.m.range ?? 16, 16)); this.target = [x, y, z]; this.reach = reach; this.resetTimeout(); return r;
+    const r = findPath(this.walker(), [x, y, z], reach, Math.max(this.m.range ?? 16, this.m.trek ?? 16)); this.target = [x, y, z]; this.reach = reach; this.resetTimeout(); return r;
+  }
+  /** до ближайшей из клеток (createPath со списком: цель — как есть, без поиска поверхности) */
+  createTo(l: number[][], reach: number) {
+    if (this.e.y < this.env.minY || !this.canUpdate()) return null; const t = this.target; if (!this.done() && t && l.some(c => c[0] === t[0] && c[1] === t[1] && c[2] === t[2])) return this.path;
+    const r = findPath(this.walker(), l, reach, Math.max(this.m.range ?? 16, this.m.trek ?? 16)); this.target = r.target; this.reach = reach; this.resetTimeout(); return r;
   }
   /** к сущности: пути нет (моб в воздухе) — старый остаётся */
   moveToward(p: number[], speed: number, reach = 1) { const n = this.create(p, reach); return !!n && this.walkOn(n, speed); }
@@ -173,7 +182,7 @@ export class Brain {
     if (this.env.time() - this.lastPath <= 20 || !this.canUpdate()) this.later = true;
     else if (this.target) { this.path = null; this.path = this.create(this.target, this.reach); this.lastPath = this.env.time(); this.later = false; }
   }
-  resetTimeout() { this.node = '0,0,0'; this.timer = 0; this.timeLimit = 0; }
+  resetTimeout() { this.node = '0,0,0'; this.timer = 0; this.timeLimit = 0; this.stuck = false; }
   /** getTempMobPos: в воде — у поверхности */
   pos() {
     const e = this.e; let y = Math.floor(e.y + .5);
@@ -199,7 +208,7 @@ export class Brain {
     const e = this.e, p = this.path!, w = f32(dims(e)[0] * 2), max = w > .75 ? w / 2 : f32(.75 - w / 2), n = p.nodes[p.next], m = this.pos();
     if (Math.abs(e.x - n.x - .5) < max && Math.abs(e.z - n.z - .5) < max && Math.abs(e.y - n.y) < 1 || n.type !== PT.NEAR_FIRE && n.type !== PT.NEAR_DAMAGE && n.type !== PT.DOOR && this.cut(m)) p.next++;
     if (this.navT - this.stuckT > 100) { const s = this.speed >= 1 ? this.speed : f32(this.speed * this.speed), th = f32(f32(s * 100) * .25); // doStuckDetection
-      if ((m[0] - this.stuckPos[0]) ** 2 + (m[1] - this.stuckPos[1]) ** 2 + (m[2] - this.stuckPos[2]) ** 2 < f32(th * th)) this.path = null; this.stuckT = this.navT; this.stuckPos = m; }
+      if ((m[0] - this.stuckPos[0]) ** 2 + (m[1] - this.stuckPos[1]) ** 2 + (m[2] - this.stuckPos[2]) ** 2 < f32(th * th)) { this.stuck = true; this.path = null; } else this.stuck = false; this.stuckT = this.navT; this.stuckPos = m; }
     if (this.done()) return; const q = this.path!.nodes[this.path!.next], k = q.x + ',' + q.y + ',' + q.z, time = this.env.time();
     if (k === this.node) this.timer += time - this.lastCheck; else { this.node = k; this.timeLimit = this.speed > 0 ? Math.hypot(m[0] - q.x - .5, m[1] - q.y, m[2] - q.z - .5) / this.speed * 20 : 0; }
     if (this.timeLimit > 0 && this.timer > this.timeLimit * 3) { this.resetTimeout(); this.path = null; } this.lastCheck = time;

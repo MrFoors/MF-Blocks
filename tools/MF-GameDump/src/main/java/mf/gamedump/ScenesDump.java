@@ -96,6 +96,8 @@ public class ScenesDump {
 		JsonArray e = new JsonArray(); e.add(what); e.add(p.getX()); e.add(p.getY()); e.add(p.getZ()); e.add(name); if (type >= 0) e.add(type); log.add(e);
 	}
 
+	/** живые жители сцены (beast): случайное мира в их тик — от зерна (VillagerMixin) */
+	public static final java.util.Set<Entity> folk = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 	static boolean timed; static net.minecraft.world.Difficulty usual;
 	static void dump(MinecraftServer server, Path in, Path out) throws Exception {
 		usual = server.overworld().getDifficulty();
@@ -227,7 +229,9 @@ public class ScenesDump {
 					if (x.size() > 8 && m instanceof net.minecraft.world.entity.AgeableMob g) { g.setAge(x.get(8).getAsInt()); m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); } // 9-е — возраст: меньше нуля — детёныш
 					if (m instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW)); // create без finalizeSpawn лук не даёт
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
+					if (m instanceof net.minecraft.world.entity.npc.villager.Villager v) { folk.add(v); v.refreshBrain(level); } // ум заново: задержки датчиков — от зерна; случайное мира и перемешивание — VillagerMixin, ShuffleMixin
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(m); preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("time")) { cmd(server, "time set " + x.get(2).getAsInt()); continue; } // [тик, "time", время суток]
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
 					String id = x.get(2).getAsString(); net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, id.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(id)), 64)); continue; }
 				else if (kind.equals("feed")) { // [тик, "feed", x, y, z, предмет] — игрок жмёт предметом по мобу, ближайшему к точке (Player.interactOn): накормить, постричь; в руке потом — то, что было

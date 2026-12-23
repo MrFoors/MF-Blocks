@@ -4,6 +4,9 @@ import { f32, type Ent, type Get } from './base.ts';
 import { PT } from './ai/path.ts';
 import type { Brain } from './ai/brain.ts';
 import type { Mobs } from './mobs.ts';
+import type { Folk } from './npc/job.ts';
+import type { Places } from './ai/poi.ts';
+import type { World } from '../world/world.ts';
 
 export type Mob = Ent & {
   kind: 'mob', type: string, hp: number,
@@ -25,6 +28,8 @@ export type Mob = Ent & {
   shorn: boolean, color: string,
   /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках */
   egg: number, fuse?: number, life?: number, carry?: string,
+  /** ум с памятью (ai/mind.ts): что помнит после перезахода; житель: одежда и профессия; спит: кровать и куда она головой */
+  mem?: Record<string, any>, vil?: Folk, bed?: number[], bedSide?: string,
 };
 /** эффект и на сколько тиков — по сложности (0…3) */
 export type Bane = { id: string, ticks: number[] };
@@ -50,7 +55,7 @@ export type Kind = {
   // удар: урон, чем отравит удар или стрела, горящий поджигает
   hit?: number, bane?: Bane, ignites?: boolean,
   // ходьба: скорость, как далеко видит цель, штрафы клеток пути, всплывает ли (FloatGoal), лазает по стенам, тело поворачивается сразу за ходом (чешуйница, эндермит)
-  speed: number, range?: number, malus?: Record<number, number>, swims: boolean, climbs?: boolean, worm?: boolean,
+  speed: number, /** как далеко ищет путь, если дальше, чем видит; открывает двери */ trek?: number, doors?: boolean, range?: number, malus?: Record<number, number>, swims: boolean, climbs?: boolean, worm?: boolean,
   /** любит темноту; любимый блок вместо дёрна; чем кормить; приручается (TamableAnimal) */
   monster?: boolean, likes?: string, food?: RegExp, tame?: boolean,
 
@@ -61,7 +66,7 @@ export type Kind = {
   /** нажали предметом (mobInteract): null — ничего, undefined — дальше общее (корм) */ use?: (w: Mobs, e: Mob, item: string, b: Brain) => Used | null | undefined, /** поел корм */ ate?: (w: Mobs, e: Mob) => void,
   /** какой детёныш у a и b (getBreedOffspring); каким появляется из яйца (finalizeSpawn) */ child?: (w: Mobs, a: Mob, b: Mob, r: Brain['rnd']) => Partial<Mob>, hatch?: (w: Mobs, e: Mob, x: number, y: number, z: number) => void,
   /** какой звук издаёт */ sound?: (e: Mob, b: Brain, what: 'ambient' | 'hurt' | 'death') => string,
-  /** hurtServer: harm — обычный урон */ hurt?: (e: Mob, by: Blow, b: Brain, harm: () => boolean) => boolean, /** чего пугается */ fears?: (by: Blow) => boolean, /** что ещё падает (dropCustomDeathLoot) */ dies?: (w: Mobs, e: Mob) => void, /** приземлился */ fell?: (e: Mob) => void,
+  /** hurtServer: harm — обычный урон */ hurt?: (e: Mob, by: Blow, b: Brain, harm: () => boolean) => boolean, /** чего пугается */ fears?: (by: Blow) => boolean, /** что ещё падает (dropCustomDeathLoot) */ dies?: (w: Mobs, e: Mob) => void, /** приземлился */ fell?: (e: Mob) => void, /** моба убирают из мира */ gone?: (w: Mobs, e: Mob, b: Brain) => void,
   /** сменил цель (setTarget); вес клетки (getWalkTargetValue); больше здоровья у приручённого; насколько ниже 3 блоков спрыгнет за целью */ target?: (b: Brain, v: number | null) => void, value?: (b: Brain, x: number, y: number, z: number) => number | undefined, maxHp?: (e: Mob) => number, brave?: (e: Mob) => number,
   /** для показа: окрас (coat), что делает (act), сколько ещё жуёт траву — см. MobView */ coat?: (e: Mob) => string, act?: (e: Mob, b: Brain) => number, eating?: (b: Brain) => number,
 };
@@ -73,7 +78,7 @@ export type MobView = [number, number, number, number, number, number, number, s
 
 /** что мобам нужно от мира — даёт ядро (server/core.ts) */
 export type MobEnv = {
-  get: Get, minY: number, list: Ent[], nextId: () => number, random: () => number, time: () => number,
+  world: World, get: Get, minY: number, list: Ent[], nextId: () => number, random: () => number, time: () => number,
   // мир: свет 0…15, открытое небо, ночь, дождь, биом; луч упирается в блок
   light: (x: number, y: number, z: number) => number, sky: (x: number, y: number, z: number) => boolean, night: () => boolean, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
   // игрок: глаза над ногами, что в руках, куда смотрит (в тыкве — null), в этой ли коробке; творческий или мирная сложность — не трогать; сложность 0…3
@@ -92,6 +97,8 @@ export type AiEnv = MobEnv & {
   eyeOf: (e: Mob) => number, /** живой моб по номеру */ find: (id: number) => Mob | null, /** мобы рядом (без type — того же вида): насколько шире и выше своей коробки */ kin: (e: Mob, w: number, h: number, type?: RegExp) => Mob[],
   /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number) => void,
   /** кто последним ранил игрока и кого последним ударил он */ feud: () => { by: Feud, hit: Feud }, /** переместиться на пол под точкой (randomTeleport) */ warp: (e: Mob, x: number, y: number, z: number) => boolean, /** моба больше нет */ remove: (e: Mob) => void,
+  /** живые рядом, и игрок */ living: (e: Mob, r: number) => Ent[], /** места деревни */ places: Places, /** ум другого моба */ mind: (e: Mob) => Brain, /** сказать своим голосом */ say: (e: Mob, ev: string) => void,
+  /** время суток, 0…23999 */ clock: () => number, /** сверка с записью игры: случайное — от зёрен записи */ taped: () => boolean,
 };
 /** краски, которые смешиваются в крафте, — смесь, иначе — цвет одного из родителей (DyeColor.getMixedColor) */
 const MIX: Record<string, string> = { 'red yellow': 'orange', 'blue white': 'light_blue', 'red white': 'pink', 'black white': 'gray', 'gray white': 'light_gray', 'blue green': 'cyan', 'blue red': 'purple', 'pink purple': 'magenta', 'green white': 'lime' };

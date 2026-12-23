@@ -1,0 +1,61 @@
+{
+ "_": "Встреча у колокола",
+ "time": 9500,
+ "ticks": 600,
+ "area": [
+  -16,
+  10,
+  -16,
+  16,
+  12,
+  16
+ ],
+ "setup": [
+  [
+   -24,
+   8,
+   -24,
+   24,
+   9,
+   24,
+   "minecraft:dirt"
+  ],
+  [
+   -24,
+   10,
+   -24,
+   24,
+   10,
+   24,
+   "minecraft:grass_block[snowy=false]"
+  ],
+  [
+   5,
+   11,
+   3,
+   "minecraft:bell[attachment=floor,facing=north,powered=false]"
+  ]
+ ],
+ "actions": [
+  [
+   1,
+   "beast",
+   "minecraft:villager",
+   0.5,
+   11,
+   0.5,
+   0,
+   571
+  ],
+  [
+   1,
+   "beast",
+   "minecraft:villager",
+   -6.5,
+   11,
+   -3.5,
+   0,
+   572
+  ]
+ ]
+}

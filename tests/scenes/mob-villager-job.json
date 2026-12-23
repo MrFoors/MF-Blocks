@@ -1,0 +1,67 @@
+{
+ "_": "Безработный занимает компостер, работает; блок убрали — снова безработный, занимает камнерез",
+ "time": 6000,
+ "ticks": 1100,
+ "area": [
+  -16,
+  10,
+  -16,
+  16,
+  12,
+  16
+ ],
+ "setup": [
+  [
+   -24,
+   8,
+   -24,
+   24,
+   9,
+   24,
+   "minecraft:dirt"
+  ],
+  [
+   -24,
+   10,
+   -24,
+   24,
+   10,
+   24,
+   "minecraft:grass_block[snowy=false]"
+  ],
+  [
+   7,
+   11,
+   2,
+   "minecraft:composter[level=0]"
+  ]
+ ],
+ "actions": [
+  [
+   1,
+   "beast",
+   "minecraft:villager",
+   0.5,
+   11,
+   0.5,
+   0,
+   521
+  ],
+  [
+   600,
+   "setblock",
+   7,
+   11,
+   2,
+   ""
+  ],
+  [
+   620,
+   "setblock",
+   -5,
+   11,
+   -4,
+   "minecraft:stonecutter[facing=north]"
+  ]
+ ]
+}

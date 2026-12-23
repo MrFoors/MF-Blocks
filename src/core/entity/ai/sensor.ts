@@ -1,0 +1,37 @@
+// Датчики (ai/sensing): раз в секунду обходят окрестности и пишут в память
+import type { Ent } from '../base.ts';
+import type { Mob } from '../mob.ts';
+import type { Brain } from './brain.ts';
+import { Seen, mindOf, now, type Sensor } from './mind.ts';
+import { ownPath } from './behavior/place.ts';
+
+const is = (type: string) => (o: Ent) => (o as Mob).type === type;
+/** NearestLivingEntitySensor */
+export const living = (b: Brain): Sensor => ({ rate: 20, run: () => {
+  const l = b.env.living(b.e, b.range).sort((p, q) => b.far(p) - b.far(q)), m = mindOf(b); m.set('living', l); m.set('seen', new Seen(b, l));
+} });
+/** чего датчик ищет, жителю пока не нужно: только занимает место (первый обход у каждого — со случайной задержкой) */
+export const idleSensor = (rate = 20): Sensor => ({ rate, run: () => {} });
+/** HurtBySensor: ранен не больше 2 секунд назад; who — номер того, кто ранил */
+export const hurt = (b: Brain, last: () => { at: number, who: number | null } | null): Sensor => ({ rate: 20, run: () => {
+  const m = mindOf(b), h = last(); if (h && b.env.time() - h.at <= 40) { m.set('hurt', true); const who = h.who === null ? null : h.who < 0 ? b.env.player() : b.env.find(h.who); if (who) m.set('hurtBy', who); } else m.forget('hurt');
+  const by = m.get('hurtBy'); if (by && !now(b, by)) m.forget('hurtBy');
+} });
+/** VillagerHostilesSensor: кого и с какого расстояния боится */
+const FEARS: Record<string, number> = { drowned: 8, evoker: 12, husk: 8, illusioner: 12, pillager: 15, ravager: 12, vex: 8, vindicator: 10, zoglin: 10, zombie: 8, zombie_villager: 8 };
+export const hostiles = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b); m.set('hostile', m.get('seen')?.first(o => b.far(o) <= (FEARS[(o as Mob).type] ?? -1) ** 2 && (o as Mob).type in FEARS)); } });
+/** VillagerBabiesSensor */
+export const kids = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b); m.set('kids', m.get('seen')?.all(o => is('villager')(o) && (o as Mob).age < 0) as Mob[] | undefined); } });
+/** SecondaryPoiSensor: блоки вокруг, у которых тоже есть работа (у фермера — грядки) */
+export const fields = (b: Brain, block: () => string | null): Sensor => ({ rate: 40, run: () => {
+  const want = block(), out: number[][] = [], [x, y, z] = b.cell();
+  if (want) for (let i = -4; i <= 4; i++) for (let j = -2; j <= 2; j++) for (let k = -4; k <= 4; k++) if (b.env.get(x + i, y + j, z + k)?.startsWith('minecraft:' + want)) out.push([x + i, y + j, z + k]);
+  mindOf(b).set('fields', out);
+} });
+/** NearestBedSensor: детям — попрыгать. Не больше 4 новых кроватей за раз, проверенные — пропускает */
+export function beds(b: Brain): Sensor {
+  const tried = new Map<string, number>();
+  return { rate: 20, run: () => {
+    if (b.e.age >= 0) return; const m = mindOf(b), t = b.env.time() + m.lvl.int(20), p = ownPath(b, 'home', tried, t); if (p) m.set('bed', p);
+  } };
+}

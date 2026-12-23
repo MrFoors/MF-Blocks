@@ -147,7 +147,7 @@ export class Core {
     const day = (x: number, y: number, z: number, sky = true) => { if (ver !== w.ver) { ver = w.ver; lights[0].clear(); lights[1].clear(); glowing = anyGlow(w.pal, w.cnt); } if (!sky && !glowing) return 0;
       const m = lights[+sky], k = K(x, y, z); let l = m.get(k); if (l === undefined) { if (m.size > 2e4) m.clear(); m.set(k, l = lightLevel((a, c, d) => w.at(x + a, y + c, z + d) ?? undefined, y, w.maxY(), sky)); } return l; };
     const near = (e: Mob) => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); };
-    this.mobs = new Mobs({
+    this.mobs = new Mobs({ world: w,
       get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId, time: () => this.level.time,
       light: (x, y, z) => { const l = day(x, y, z); return this.rules.night && l > 0 ? Math.max(l - 11, day(x, y, z, false)) : l; }, // ночью небо светит на 11 слабее (skyDarken)
       sky: (x, y, z) => day(x, y, z) >= 15, night: () => !!this.rules.night, rain: () => !!this.rules.weather, biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''),
@@ -272,7 +272,7 @@ export class Core {
 
   // ─── МИР ───────────────────────────────────────────────────────────────
   /** форма клетки другая — мобам пора искать путь заново (sendBlockUpdated) */
-  private reshaped(x: number, y: number, z: number, was: string | null | undefined, s: string | null | undefined) { const f = (q: string | null | undefined) => { const c = q ? info(q)?.collision : null; return c?.length ? c : null; }; if (this.sim.length && f(was) !== f(s)) this.mobs.blockChanged(x, y, z); }
+  private reshaped(x: number, y: number, z: number, was: string | null | undefined, s: string | null | undefined) { const f = (q: string | null | undefined) => { const c = q ? info(q)?.collision : null; return c?.length ? c : null; }; if (this.sim.length) this.mobs.places.put(x, y, z, s); if (this.sim.length && f(was) !== f(s)) this.mobs.blockChanged(x, y, z); }
   private put(k: string, s: string | null) { if (this.sim.length) { const p = P3(k); this.reshaped(p[0], p[1], p[2], this.world.get(k), s); } if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
   private snd(x: number, y: number, z: number, ev: string, vol = 1, pitch = 1) { this.fx.push(['sound', x, y, z, ev, vol, pitch]); }
   private broke(x: number, y: number, z: number, s: string) { if (this.fx.length < 64) this.fx.push(['broke', x, y, z, s]); } // снесли опору у сотни факелов — хватит и части
