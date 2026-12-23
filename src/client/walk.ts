@@ -164,7 +164,7 @@ function rnd(seed: number) { let x = (seed ^ 0x5DEECE66D) >>> 0; return () => { 
 const effEl = document.createElement('div'); effEl.id = 'effs'; effEl.hidden = true; $('walkUI').append(effEl); let effKey = '';
 function effHud() {
   const E = walker?.life?.eff ?? {}, l = Object.keys(E), a = (t: number) => t > 200 ? 1 : Math.max(0, Math.min(.5, t / 100)) + Math.cos(t * Math.PI / 5) * Math.max(0, Math.min(.25, (10 - Math.floor(t / 20)) / 40)); // Hud: альфа значка
-  const key = guiS() + l.map(k => k + (E[k] > 200 ? '' : E[k])).join(); if (key === effKey) return; effKey = key; effEl.hidden = !l.length; effEl.style.zoom = String(guiS());
+  const key = guiS() + l.map(k => k + (E[k] > 200 ? '' : E[k])).join(); if (key === effKey) return; effKey = key; effEl.hidden = !l.length; effEl.style.transform = `scale(${guiS()})`; // не zoom: он умножал бы и отступ под вырез экрана
   effEl.innerHTML = l.map(k => `<i style="background-image:url(${spr('effect_background')})"><img class="px" src="${mc.texUrl('mob_effect/' + k)}" style="opacity:${a(E[k]).toFixed(2)}" alt=""></i>`).join('');
 }
 function lifeHud() {
