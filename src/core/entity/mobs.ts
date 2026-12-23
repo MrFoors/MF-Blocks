@@ -130,7 +130,7 @@ export class Mobs extends MobBody {
     if (m.still ? m.still(e, b) : e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; } else b.step(); m.ridden?.(this, e, b);
     this.walk(e, b); this.effects(e); if (e.removed) return;
     if (e.hp > 0) this.pushOthers(e);
-    if (m.baby) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
+    if (m.baby && !m.ageless) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     m.live?.(this, e, b); b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
     if (JSON.stringify(this.pack(e)) !== this.sent.get(e.id)) this.changed.add(e); // стоит — клиенту слать нечего
   }
@@ -152,7 +152,7 @@ export class Mobs extends MobBody {
   /** hurtServer. Ответ — ранило ли */
   hurt(e: Mob, dmg: number, by: Blow = {}): boolean {
     if (by.player) this.hit = { id: e.id, at: this.env.time() }; const m = MOBS[e.type], harm = () => this.harm(e, dmg, by);
-    return m.hurt ? m.hurt(e, by, this.brain(e), harm) : harm();
+    const alive = e.hp > 0, ok = m.hurt ? m.hurt(e, by, this.brain(e), harm) : harm(), k = alive && e.hp <= 0 && (by.by ?? -1) >= 0 ? this.ai.find(by.by!) : null; if (k) MOBS[k.type].slew?.(this, k, e, this.brain(k)); return ok;
   }
   /** 10 тиков после удара — только если сильнее прошлого (на разницу); броня; толчок 0.4 от бьющего */
   private harm(e: Mob, dmg: number, by: Blow) {
@@ -167,7 +167,7 @@ export class Mobs extends MobBody {
   }
   /** dropAllDeathLoot: добыча и опыт (детёныш — ничего); «убил игрок» — бил не позже 5 секунд назад */
   private loot(e: Mob) {
-    if (e.age < 0) return; const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100;
+    const m = MOBS[e.type]; if (e.age < 0 && !m.monster) return; const R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100;
     for (const d of m.loot) {
       if (d.player && !mine || d.chance && R() >= d.chance) continue; const n = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'), id = ids[Math.floor(R() * ids.length)];
       if (n > 0) this.env.drop(e, 0, e.fire! > 0 && COOKED[id] || id, n);

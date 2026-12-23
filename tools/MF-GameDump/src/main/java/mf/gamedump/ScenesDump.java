@@ -56,7 +56,7 @@ public class ScenesDump {
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns == null) return; JsonArray a = ent(e); spawns.add(a);
-		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish) && log != null || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; } // родился в тике — случайное от зерна 0
+		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish) && log != null || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem || e instanceof net.minecraft.world.entity.monster.zombie.ZombieVillager && log != null) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; } // родился в тике — случайное от зерна 0
 		if (e instanceof net.minecraft.world.entity.projectile.FishingHook h) { // поплавок: дальше всё случайное (качание, поклёвка) — от зерна 0; второе зерно — от UUID и времени мира: их младшие 48 бит
 			((net.minecraft.util.RandomSource) field(Entity.class, "random", h)).setSeed(0);
 			a.set(8, new com.google.gson.JsonPrimitive((h.getUUID().getLeastSignificantBits() & 0xFFFFFFFFFFFFL) + ":" + (h.level().getGameTime() & 0xFFFFFFFFFFFFL))); } }
@@ -230,6 +230,7 @@ public class ScenesDump {
 					m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); m.setYHeadRot(yaw); m.yBodyRot = yaw; m.setPersistenceRequired();
 					if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000;
 					if (x.size() > 8 && m instanceof net.minecraft.world.entity.AgeableMob g) { g.setAge(x.get(8).getAsInt()); m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); } // 9-е — возраст: меньше нуля — детёныш
+					if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.zombie.Zombie z) z.setBaby(true);
 					if (x.size() > 9 && m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob cube) { cube.setSize(x.get(9).getAsInt(), true); var mc = cube.getMoveControl(); var fy = mc.getClass().getDeclaredField("yRot"); fy.setAccessible(true); fy.setFloat(mc, yaw); } // размер слизня; сторона хода — из зерна не восстановить, ставим как поворот
 					if (m instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW)); // create без finalizeSpawn лук не даёт
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
