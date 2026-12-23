@@ -253,6 +253,8 @@ public class ScenesDump {
 					var v = trader(level, x); if (v == null) continue; var ra = level.registryAccess(); var id = net.minecraft.resources.Identifier.withDefaultNamespace(x.get(5).getAsString());
 					v.setVillagerData(v.getVillagerData().withProfession(ra, net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.VILLAGER_PROFESSION, id))
 						.withType(ra, net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.VILLAGER_TYPE, net.minecraft.resources.Identifier.withDefaultNamespace(x.get(6).getAsString()))).withLevel(x.get(7).getAsInt())); continue; }
+				else if (kind.equals("greet")) { var v = trader(level, x); // [тик, "greet", x, y, z] — ближайший житель заметил игрока (память INTERACTION_TARGET): болванчика датчики не видят
+					if (v != null) v.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.INTERACTION_TARGET, net.fabricmc.fabric.api.entity.FakePlayer.get(level)); continue; }
 				else if (kind.equals("trade")) { // [тик, "trade", x, y, z, [номера сделок]] — игрок открывает торговлю с ближайшим жителем (если ещё не открыл) и покупает по очереди (MerchantMenu: выбрал, положил цену, взял товар); null — закрыл
 					var v = trader(level, x); if (v == null) continue; var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
 					if (x.get(5).isJsonNull()) { v.setTradingPlayer(null); continue; }

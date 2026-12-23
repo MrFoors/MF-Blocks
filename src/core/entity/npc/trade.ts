@@ -14,7 +14,8 @@ export type Deal = { a: Good, b?: Good, out: Good, uses: number, max: number, xp
 /** NEXT_LEVEL_XP_THRESHOLDS */
 export const RANKS = [0, 10, 70, 150, 250];
 const M = 'minecraft:', PAINTS = Object.values(DYES).map(d => d[0]), clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const tagged = (v: string | string[]) => Array.isArray(v) ? v : v[0] === '#' ? TRADES.tags[v.slice(1).replace(M, '')] ?? [] : [v];
+/** «#тег» → список */
+const tagged = (v: string | string[], of = 'enchantment') => Array.isArray(v) ? v : v[0] === '#' ? TRADES.tags[of + '/' + v.slice(1)] : [v];
 
 /** EnchantmentHelper.selectEnchantment */
 function enchant(r: LootRandom, item: string, cost: number, from: string[]) {
@@ -32,7 +33,7 @@ function shape(f: any, it: Good, r: LootRandom): [Good, number] | null {
     case 'enchant_randomly': { const l = tagged(f.options), e = l[r.int(l.length)], max = TRADES.enchants[e].max, lv = r.int(max) + 1; return [put(id === 'enchanted_book' ? 'stored_enchantments' : 'enchantments', { [M + e]: lv }), f.include_additional_cost_component ? 2 + r.int(5 + lv * 10) + 3 * lv : 0]; }
     case 'enchant_with_levels': { const cost = n(f.levels), l = enchant(r, id, cost, tagged(f.options)); return [l.length ? put('enchantments', Object.fromEntries(l.map(([e, lv]) => [M + e, lv]))) : it, f.include_additional_cost_component && cost > 0 ? cost : 0]; }
     case 'set_random_dyes': { const k = n(f.number_of_dyes); return [k > 0 ? put('dyed_color', mix(undefined, Array.from({ length: k }, () => PAINTS[r.int(PAINTS.length)]))) : it, 0]; }
-    case 'set_random_potion': { const l = tagged(f.options); return [put('potion_contents', { potion: M + l[r.int(l.length)] }), 0]; }
+    case 'set_random_potion': { const l = tagged(f.options, 'potion'); return [put('potion_contents', { potion: M + l[r.int(l.length)] }), 0]; }
     case 'set_stew_effect': { const e = f.effects[r.int(f.effects.length)], t = n(e.duration); return [put('suspicious_stew_effects', [{ id: M + e.type, duration: e.type === 'saturation' ? t : t * 20 }]), 0]; } // мгновенные эффекты — в тиках
     case 'filtered': return Object.keys(c).some(k => /(enchantments|dyed_color|map_id)$/.test(k)) ? [it, 0] : null; // discardItemIfItsNot: чар или краски не вышло
     case 'exploration_map': return [it, 0];
@@ -41,7 +42,7 @@ function shape(f: any, it: Good, r: LootRandom): [Good, number] | null {
 }
 /** VillagerTrade.getOffer; type — одежда жителя */
 export function offer(t: any, type: string, r: LootRandom): Deal | null {
-  const who = t.merchant_predicate?.predicate; if (who && !tagged(variants(who)).includes(type)) return null;
+  const who = t.merchant_predicate?.predicate; if (who && !variants(who).includes(type)) return null;
   const good = (v: any): Good => ({ id: M + (v.id ?? v), count: v.count ?? 1, ...(v.components ? { components: v.components } : {}) }), price = (v: any, more: number): Good => ({ ...good(v), count: clamp(num(v.count ?? 1, { rnd: r }) + more, 0, maxStack(v.id)) });
   let out = good(t.gives), more = 0; for (const f of [t.given_item_modifier ?? []].flat()) { const s = shape(f, out, r); if (!s) return null; out = s[0]; more += s[1]; }
   const book = (out.components as any)?.[M + 'stored_enchantments']; if (book && t.double_trade_price_enchantments && Object.keys(book).some(e => tagged(t.double_trade_price_enchantments).includes(e.replace(M, '')))) more *= 2;
@@ -49,7 +50,7 @@ export function offer(t: any, type: string, r: LootRandom): Deal | null {
   return { a, ...(b ? { b } : {}), out, uses: 0, max: Math.max(num(t.max_uses ?? 4, { rnd: r }), 1), xp: Math.max(num(t.xp ?? 1, { rnd: r }), 0), k: f32(Math.max(num(t.reputation_discount ?? 0, { rnd: r }), 0)), demand: 0 };
 }
 /** какая одежда подходит (VillagerTypePredicate) */
-const variants = (p: any): string[] => { for (const [k, v] of Object.entries(p)) { if (k === M + 'villager/variant') return v as string[]; if (v && typeof v === 'object' && !Array.isArray(v)) { const l = variants(v); if (l.length) return l; } } return []; };
+const variants = (p: any): string[] => { for (const [k, v] of Object.entries(p)) { if (k === M + 'villager/variant') return [v].flat() as string[]; if (v && typeof v === 'object' && !Array.isArray(v)) { const l = variants(v); if (l.length) return l; } } return []; };
 /** addOffersFromTradeSet: сделки уровня — наугад, без повторов; не вышла — следующая */
 export function stock(v: Folk, r: LootRandom): Deal[] {
   const s = TRADES.sets[v.job + '/' + v.rank], out: Deal[] = []; if (!s) return out; const n = num(s.amount, { rnd: r }), left = [...s.list];
