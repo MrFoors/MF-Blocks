@@ -1,8 +1,8 @@
 // Поиск пути мобов — как в игре: вид клетки (PathType — из данных игры, у каждого состояния), WalkNodeEvaluator (соседи: шаг, прыжок на 1.125,
 // спуск до 3 блоков, углы), PathFinder (A* с запасом 1.5 и двоичной кучей — порядок равных клеток от неё). Не хватает: двери открывать не умеют (зомби — позже).
-import { info } from '../world/game.ts';
-import { fluidOf } from '../world/fluid.ts';
-import { boxesNear, dims, f32, type Ent, type Get } from './base.ts';
+import { info } from '../../world/game.ts';
+import { fluidOf } from '../../world/fluid.ts';
+import { boxesNear, dims, f32, type Ent, type Get } from '../base.ts';
 
 /** PathType.ordinal */
 export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW: 5, ON_SNOW: 6, FENCE: 7, LAVA: 8, WATER: 9, WATER_BORDER: 10, RAIL: 11, NO_RAIL: 12, NEAR_FIRE: 13, FIRE: 14, NEAR_DAMAGE: 15, DAMAGE: 16, DOOR_OPEN: 17, DOOR_WOOD: 18, DOOR_IRON: 19,

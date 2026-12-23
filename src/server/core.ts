@@ -18,7 +18,7 @@ import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { CART_SLOTS, Minecarts, type Cart } from '../core/entity/minecart.ts';
 import { XpEntities, mcos, msin, type Arrow, type Bottle, type Hook, type Orb } from '../core/entity/xp.ts';
-import { MOBS, Mobs, type Mob } from '../core/entity/mob.ts';
+import { MOBS, Mobs, type Mob } from '../core/entity/mobs.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -61,9 +61,6 @@ const TICK = 50; // мс — 20 тиков в секунду, как в игре
 const nmOf = (s: string | null | undefined) => (s ?? '').replace(/^minecraft:/, '').replace(/\[.*/, '');
 /** опыт за блок (spawnAfterBreak): руда — по таблице игры, редстоун — 1…5, рассадник, скалк */
 const oreXp = (b: string, r: () => number) => { const o = ORE_XP[b]; return o ? o[0] + Math.floor(r() * (o[1] - o[0] + 1)) : /redstone_ore$/.test(b) ? 1 + Math.floor(r() * 5) : b === 'spawner' ? 15 + Math.floor(r() * 15) + Math.floor(r() * 15) : /^(calibrated_)?sculk_sensor$|^sculk_(shrieker|catalyst)$/.test(b) ? 5 : 0; };
-/** что берёт эндермен (тег enderman_holdable) и как этот блок стоит по умолчанию */
-const HOLDABLE = /^(dandelion|(open|closed)_eyeblossom|golden_dandelion|poppy|blue_orchid|allium|azure_bluet|(red|orange|white|pink)_tulip|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|torchflower|dirt|coarse_dirt|rooted_dirt|mud|muddy_mangrove_roots|moss_block|pale_moss_block|grass_block|podzol|mycelium|sand|red_sand|gravel|brown_mushroom|red_mushroom|tnt|cactus|cactus_flower|clay|pumpkin|carved_pumpkin|melon|(crimson|warped)_(fungus|nylium|roots))$/;
-const HELD: Record<string, string> = { grass_block: '[snowy=false]', podzol: '[snowy=false]', mycelium: '[snowy=false]', cactus: '[age=0]', carved_pumpkin: '[facing=north]', tnt: '[unstable=false]', muddy_mangrove_roots: '[axis=y]' };
 export class Core {
   readonly world = Object.assign(new World(), { track: false }); // мир ядра: картинку не рисует, проект не пишет — без учёта задетых клеток
   readonly bes = new Map<string, unknown>();
@@ -149,24 +146,25 @@ export class Core {
     const lights = [new Map<string, number>(), new Map<string, number>()]; let ver = -1, glowing = false;
     const day = (x: number, y: number, z: number, sky = true) => { if (ver !== w.ver) { ver = w.ver; lights[0].clear(); lights[1].clear(); glowing = anyGlow(w.pal, w.cnt); } if (!sky && !glowing) return 0;
       const m = lights[+sky], k = K(x, y, z); let l = m.get(k); if (l === undefined) { if (m.size > 2e4) m.clear(); m.set(k, l = lightLevel((a, c, d) => w.at(x + a, y + c, z + d) ?? undefined, y, w.maxY(), sky)); } return l; };
-    this.mobs = new Mobs({ safe: () => !this.guard || this.guard.inv || this.guard.diff === 0, night: () => !!this.rules.night, diff: () => this.guard?.diff ?? 2, rain: () => !!this.rules.weather, sky: (x, y, z) => day(x, y, z) >= 15,
-      strike: (e, t) => this.mobStrike(e, t), shoot: (e, t) => { this.xp.mobShot(e, f32(1.74), t, this.guard?.diff ?? 2); this.snd(e.x, e.y, e.z, 'entity.skeleton.shoot', 1, 1 / (this.mobs.brain(e).rnd.float() * .4 + .8)); }, burst: (x, y, z) => { this.fx.push(['poof', x, y, z]); }, hatch: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); },
-      hide: (e, x, y, z) => { const s = w.at(x, y, z); if (!s) return; this.red.setBlockAndUpdate(x, y, z, s.replace('minecraft:', 'minecraft:infested_')); for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); this.mobs.remove(e); this.wake(); },
-      boom: e => { this.tnt.explode(e.x, e.y, e.z, 3, e); }, touches: b => this.hitsPlayer(b).length > 0, gaze: () => this.guard?.look ?? null, biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''), smoke: e => { this.fx.push(['hearts', e.id, 7, 2]); }, warped: (e, from) => { this.fx.push(['warp', ...from, e.x, e.y, e.z]); this.snd(e.x, e.y, e.z, 'entity.enderman.teleport', 1, 1); },
-      grab: (e, x, y, z) => { const s = w.at(x, y, z), n = s?.replace(/^minecraft:|\[.*/g, ''); if (!s || !HOLDABLE.test(n!)) return; const a = [Math.floor(e.x) + .5, y + .5, Math.floor(e.z) + .5], b = [x + .5, y + .5, z + .5]; // видно ли блок от него
-        if (boxesNear((X, Y, Z) => w.at(X, Y, Z), 0, [...a, ...a], [b[0] - a[0], 0, b[2] - a[2]]).some(c => !(c[6] === x && c[7] === y && c[8] === z) && (clipBox(c, a, b) || a.every((v, i) => v > c[i] && v < c[i + 3])))) return;
-        this.red.setBlockAndUpdate(x, y, z, null); e.carry = 'minecraft:' + n + (HELD[n!] ?? ''); this.wake(); },
-      put: (e, x, y, z) => { const below = w.at(x, y - 1, z); if (!e.carry || w.at(x, y, z) || y > 0 && (!below || /^minecraft:bedrock\b/.test(below) || !((info(below)?.flags ?? 0) & FLAG.collisionFull))) return; // пол сцены — тоже опора
-        const s = w.pal[this.level.updateFromNeighbourShapes(w.id(e.carry), x, y, z)]; if (!s || !stands(s, (a, b, c) => w.at(x + a, y + b, z + c) ?? undefined, y, w.maxY()) || this.entitiesIn([x, y, z, x + 1, y + 1, z + 1]).some(o => o !== e) || this.hitsPlayer([x, y, z, x + 1, y + 1, z + 1]).length) return;
-        this.red.setBlockAndUpdate(x, y, z, s); e.carry = undefined; this.wake(); },
-      get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId, player: () => this.guard?.dead ? null : this.hero(),
-      sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), poof: e => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); },
-      xp: (e, n, one) => one ? this.xp.one(e.x, e.y, e.z, n) : this.xp.award(e.x, e.y, e.z, n), time: () => this.level.time, hold: () => this.guard?.hold ?? [], drop: (e, dy, id, count) => this.items.spawn(e.x, e.y + dy, e.z, { id: 'minecraft:' + id.split('#')[0], count, ...(id.includes('#') ? { components: { 'minecraft:potion_contents': { potion: 'minecraft:' + id.split('#')[1] } } } : {}) }, undefined, 10), hearts: (e, n, glint) => { this.fx.push(['hearts', e.id, n, glint ? 1 : 0]); }, eye: () => f32(this.guard?.eye ?? 1.62),
+    const near = (e: Mob) => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); };
+    this.mobs = new Mobs({
+      get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId, time: () => this.level.time,
       light: (x, y, z) => { const l = day(x, y, z); return this.rules.night && l > 0 ? Math.max(l - 11, day(x, y, z, false)) : l; }, // ночью небо светит на 11 слабее (skyDarken)
+      sky: (x, y, z) => day(x, y, z) >= 15, night: () => !!this.rules.night, rain: () => !!this.rules.weather, biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''),
       blocked: (a, b) => boxesNear((x, y, z) => w.at(x, y, z), 0, [...a, ...a], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]).some(c => clipBox(c, a, b)),
-      eat: (e, x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
-      splash: (e, v) => { this.fx.push(['splash', e.x, e.y, e.z, ...v]); }, step: (e, s) => { const own = !/^(creeper|enderman|cat)$/.test(e.type), name = MOBS[e.type].voice ?? e.type, t = SOUND_TYPES[SOUND_OF[s.replace(/^minecraft:|\[.*/g, '')] ?? 0]; this.snd(e.x, e.y, e.z, own ? `entity.${name}.step` : t[3], own ? .15 : t[0] * .15, own ? 1 : t[1]); },
-      inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; } });
+      player: () => this.guard?.dead ? null : this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), hold: () => this.guard?.hold ?? [], gaze: () => this.guard?.look ?? null, touches: b => this.hitsPlayer(b).length > 0,
+      safe: () => !this.guard || this.guard.inv || this.guard.diff === 0, diff: () => this.guard?.diff ?? 2,
+      set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); }, place: (e, x, y, z, s) => this.mobPlaces(e, x, y, z, s),
+      eat: (x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
+      explode: (e, r) => { this.tnt.explode(e.x, e.y, e.z, r, e); },
+      inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
+      strike: (e, t) => this.mobStrike(e, t), shoot: (e, t) => { this.xp.mobShot(e, f32(1.74), t, this.guard?.diff ?? 2); this.snd(e.x, e.y, e.z, 'entity.skeleton.shoot', 1, 1 / (this.mobs.brain(e).rnd.float() * .4 + .8)); },
+      drop: (e, dy, id, count) => this.items.spawn(e.x, e.y + dy, e.z, { id: 'minecraft:' + id.split('#')[0], count, ...(id.includes('#') ? { components: { 'minecraft:potion_contents': { potion: 'minecraft:' + id.split('#')[1] } } } : {}) }, undefined, 10),
+      xp: (e, n, one) => one ? this.xp.one(e.x, e.y, e.z, n) : this.xp.award(e.x, e.y, e.z, n),
+      sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), hearts: (e, n, glint) => { this.fx.push(['hearts', e.id, n, glint ? 1 : 0]); }, smoke: e => { this.fx.push(['hearts', e.id, 7, 2]); }, poof: near, puff: (x, y, z) => { this.fx.push(['poof', x, y, z]); },
+      splash: (e, v) => { this.fx.push(['splash', e.x, e.y, e.z, ...v]); }, trail: (e, from) => { this.fx.push(['warp', ...from, e.x, e.y, e.z]); this.snd(e.x, e.y, e.z, 'entity.enderman.teleport', 1, 1); },
+      step: (e, s) => { const m = MOBS[e.type], own = !m.plainSteps, t = SOUND_TYPES[SOUND_OF[s.replace(/^minecraft:|\[.*/g, '')] ?? 0]; this.snd(e.x, e.y, e.z, own ? `entity.${m.voice ?? e.type}.step` : t[3], own ? .15 : t[0] * .15, own ? 1 : t[1]); },
+    });
     this.carts = new Minecarts({ shake: e => { this.fx.push(['shake', e.id, e.damage]); }, primed: (x, y, z) => this.snd(x, y, z, 'entity.tnt.primed'), get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       conductor: (x, y, z) => this.red.conductorAt(x, y, z), drop: (x, y, z, it) => { this.items.spawn(x, y, z, it, undefined, 10); }, suck: e => { if (this.hop.cartSuck(e.id, e.x, e.y, e.z)) this.wake(); }, inside: (x, y, z) => { if (this.rules.redstone) this.red.entityInside(x, y, z); },
       explode: (e, x, y, z, r, primed) => { this.tnt.explode(x, y, z, r, e, primed); this.wake(); },
@@ -607,11 +605,19 @@ export class Core {
   private shotBy(p: Arrow) { if (p.own !== undefined) this.mobs.struck = { id: p.own, at: this.level.time }; }
   /** снаряд попал в моба: злится на того, кто стрелял */
   private shotMob(p: Arrow, t: Mob, dmg: number) { if (p.kind === 'arrow' && p.fire > 0) t.fire = Math.max(t.fire ?? 0, 100); return this.mobs.hurt(t, dmg, { shot: true, dir: [-p.vx, -p.vz], player: !!p.mine, by: p.mine ? -1 : p.own }); }
+  /** моб ставит блок из рук (EndermanLeaveBlockGoal.canPlaceBlock): клетка пуста, под ней целый блок (не коренная порода) или пол сцены, блок там устоит, никто не стоит */
+  private mobPlaces(e: Mob, x: number, y: number, z: number, carry: string) {
+    const w = this.world, below = w.at(x, y - 1, z), cell = [x, y, z, x + 1, y + 1, z + 1];
+    if (w.at(x, y, z) || y > 0 && (!below || /^minecraft:bedrock\b/.test(below) || !((info(below)?.flags ?? 0) & FLAG.collisionFull))) return false;
+    const s = w.pal[this.level.updateFromNeighbourShapes(w.id(carry), x, y, z)];
+    if (!s || !stands(s, (a, b, c) => w.at(x + a, y + b, z + c) ?? undefined, y, w.maxY()) || this.entitiesIn(cell).some(o => o !== e) || this.hitsPlayer(cell).length) return false;
+    this.red.setBlockAndUpdate(x, y, z, s); this.wake(); return true;
+  }
   /** Mob.doHurtTarget: зомби — 3, паук — 2; горящий зомби может поджечь (Zombie.doHurtTarget) */
   private mobStrike(e: Mob, t: SimEnt) {
     const m = MOBS[e.type], dmg = m.hit ?? 2;
     if (t.kind === 'mob') { this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id }); return; }
-    const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], by: e.type, bane: this.bane(e.type), fire: m.hunt === 'zombie' && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); // ponytail: местная сложность — как в новом мире
+    const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], by: e.type, bane: this.bane(e.type), fire: m.ignites && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); // ponytail: местная сложность — как в новом мире
   }
   private hook: Hook | null = null;
   private stabbed = new Map<number, number>(); private stabT = 0; // кого копьё уже задело (номер → тик): повторно — через 10 тиков; новое нажатие — заново

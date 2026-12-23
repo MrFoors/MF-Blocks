@@ -9,7 +9,8 @@
 // сценой берётся из записи игры. Выпадение блоков (таблицы добычи) — позже: сцены взрывов — со стеклом и обсидианом.
 import { STACK } from '../world/gen/items.ts';
 import type { Item } from './items.ts';
-import { MOBS, type Mob } from './mob.ts';
+import { MOBS } from './kinds.ts';
+import type { Mob } from './mob.ts';
 import { box, DRAG, eachInside, secTouch, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { info } from '../world/game.ts';

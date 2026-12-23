@@ -13,12 +13,17 @@ core/              общее для всего
                    pots (горшки), bes (данные блок-сущностей), entities (рамки, картины)
                    gen/ — СГЕНЕРИРОВАНО из данных игры (tools/gamedata.ts ← data/game/<версия>/states.json.gz, выгружает
                    сервер игры в GitHub Actions, workflow «Данные игры»): тихие состояния (inert), поршень (push)
+  entity/          сущности — БЕЗ браузера: base (физика), items, xp, tnt, вагонетки, снаряды и мобы:
+                   mobs (тик, урон, добыча — общее), mob (что умеет вид), body (движение), kinds (список видов),
+                   animal/ и monster/ — каждый вид в своём файле (числа, добыча, цели, стрижка…),
+                   ai/ — brain (цели, путь, взгляд), path, anger; ai/goal/ — общие цели: move, look, animal, target, attack, owner
   player/          игрок — БЕЗ браузера: physics (ходьба, как в игре), life (здоровье, урон, воздух),
                    inventory (инвентарь и правила слотов окон: взять, перекинуть, крафт)
   assets/          ресурсы игры: mc (модели и текстуры → three.js, вкладки, иконки), ctm, packs (ресурспаки),
                    tabs (вкладки творческого), mips, png, zip
 render/            рисование: scene, chunks (сборка кусков), texarr (массивы текстур), anim (анимации текстур),
-                   bubbles (частицы), ents (сущности), icons, prof (замер)
+                   bubbles (частицы), ents (сущности), icons, prof (замер),
+                   mobs (движение и кадры мобов); mob/ — view, pose (общие позы), skins, flame, kinds и animal/, monster/ — как выглядит каждый вид
 client/            оболочка: boot, start, state (общее состояние), text (переводы), input, save, walk (прогулка),
                    inv (инвентарь игрока и хотбар), ui/ (хотбар, inventory — творческое окно, book — книга рецептов, ownwin — свой инвентарь и
                    верстак, slots — щелчки по слотам, container — окна контейнеров, настройки, проекты, импорт/экспорт, ориентация, «Назад»)
@@ -32,6 +37,12 @@ net/mc/            позже: протокол серверов Minecraft Java
 play/              позже: игра на серверах (HUD, чат, мобы — то, чего нет в редакторе)
 account/           позже: аккаунты MF-Blocks и вход через Microsoft
 ```
+
+## Новый моб
+
+1. `core/entity/animal/` или `monster/` — файл вида, строчка в `core/entity/kinds.ts`. Цели — из `ai/goal/`; своё состояние — `state()`.
+2. `render/mob/animal/` или `monster/` — слои, поза, своя анимация, строчка в `render/mob/kinds.ts`.
+3. Сцена `tests/scenes/mob-*.json`, запись игры (Actions «Данные игры»), сверка тик в тик. Общие файлы (`mobs`, `brain`) менять, только если правило общее.
 
 ## Правила
 

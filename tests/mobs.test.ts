@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { Core } from '../src/server/core.ts';
 import { collisionOf } from '../src/core/world/collision.ts';
 import { World } from '../src/core/world/world.ts';
-import { Brain } from '../src/core/entity/ai.ts';
+import { Brain } from '../src/core/entity/ai/brain.ts';
 import { Life } from '../src/core/player/life.ts';
-import { MOBS } from '../src/core/entity/mob.ts';
+import { grab, isCreepy, put as setDown } from '../src/core/entity/monster/enderman.ts';
+import { MOBS } from '../src/core/entity/kinds.ts';
 
 const step = Brain.prototype.step; Brain.prototype.step = () => {}; // здесь — тело без ума: стоят, где поставили; ходьба — в сценах mob-* (tests/scenes.test.ts)
 const mk = () => { const sent: any[] = [], c = new Core({ boxes: s => collisionOf(s) ?? null, full: () => true, variants: () => new Map(), random: () => .5 }, m => sent.push(m)); return { c, sent }; };
@@ -67,15 +68,15 @@ for (const dig of ['', undefined]) { const { c } = mk(), w = new World(); w.set(
 console.log('mobs ok');
 // эндермен: посмотрел в глаза — злится, в тыкве — нет; стрела не ранит — уходит; блок в руках: ставит только на целый блок, роняет при смерти, хранится в сохранении
 { const set = (look?: number[]) => { const { c } = mk(), w = new World(); for (let x = -40; x <= 40; x++) for (let z = -40; z <= 40; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); c.rules.night = true; c.handle({ t: 'player', box: [9.7, 1, .2, 10.3, 2.8, .8], guard: { inv: false, diff: 2, eye: 1.62, look } }); const e = c.mobs.spawn('enderman', .5, 1, .5, 0)!; return { c, e, run: (n: number) => { for (let i = 0; i < n; i++) { c.stop(); c.tick(1); } c.stop(); } }; };
-  const eyes = [90, -Math.atan2(.93, 9.5) * 180 / Math.PI]; for (const [look, mad] of [[eyes, true], [[90, 40], false], [undefined, false]] as const) { const { c, e, run } = set(look as number[] | undefined); run(16); assert.equal(c.mobs.brain(e).creepy, mad); }
+  const eyes = [90, -Math.atan2(.93, 9.5) * 180 / Math.PI]; for (const [look, mad] of [[eyes, true], [[90, 40], false], [undefined, false]] as const) { const { c, e, run } = set(look as number[] | undefined); run(16); assert.equal(isCreepy(c.mobs.brain(e)), mad); }
   { const { c, e } = set(); const at = [e.x, e.z]; assert.equal(c.mobs.hurt(e, 9, { shot: true, by: -1, player: true }), false); assert.equal(e.hp, 40); assert.notDeepEqual([e.x, e.z], at); c.stop(); }
-  { const { c, e } = set(), env = c.mobs.env as any; e.carry = 'minecraft:sand'; env.put(e, 3, 2, 3); assert.equal(e.carry, 'minecraft:sand'); env.put(e, 3, 1, 3); assert.equal(e.carry, undefined); assert.equal(c.world.get('3,1,3'), 'minecraft:sand'); env.grab(e, 3, 1, 3); assert.equal(e.carry, 'minecraft:sand'); assert.ok(!c.world.get('3,1,3')); env.grab(e, 1, 0, 1); assert.ok(c.world.get('1,0,1'));
+  { const { c, e } = set(), env = { put: (_: any, x: number, y: number, z: number) => setDown(c.mobs.brain(e), x, y, z), grab: (_: any, x: number, y: number, z: number) => grab(c.mobs.brain(e), x, y, z) }; e.carry = 'minecraft:sand'; env.put(e, 3, 2, 3); assert.equal(e.carry, 'minecraft:sand'); env.put(e, 3, 1, 3); assert.equal(e.carry, undefined); assert.equal(c.world.get('3,1,3'), 'minecraft:sand'); env.grab(e, 3, 1, 3); assert.equal(e.carry, 'minecraft:sand'); assert.ok(!c.world.get('3,1,3')); env.grab(e, 1, 0, 1); assert.ok(c.world.get('1,0,1'));
     c.mobs.hurt(e, 99, { player: true, by: -1 }); assert.ok(c.sim.some((o: any) => o.kind === 'item' && o.item.id === 'minecraft:sand')); c.stop(); } }
 // на полу сцены (без блоков) эндермен тоже перемещается: от стрелы и к игроку, который ушёл далеко; и ставит блок
 { const { c } = mk(); c.handle({ t: 'load', world: new World().dump() }); c.rules.night = true; const put = (x: number) => c.handle({ t: 'player', box: [x - .3, 0, .2, x + .3, 1.8, .8], guard: { inv: false, diff: 2, eye: 1.62, look: [0, 80] } }); put(5); const e = c.mobs.spawn('enderman', .5, 0, .5, 0)!;
   const at = [e.x, e.z]; c.mobs.hurt(e, 9, { shot: true, by: -1, player: true }); assert.notDeepEqual([e.x, e.z], at); assert.equal(Math.floor(e.y), 0);
-  e.carry = 'minecraft:sand'; (c.mobs.env as any).put(e, 30, 0, 30); assert.equal(c.world.get('30,0,30'), 'minecraft:sand');
-  e.x = .5; e.z = .5; c.mobs.brain(e).hurtBy = null; put(5); c.handle({ t: 'player', box: [4.7, 0, .2, 5.3, 1.8, .8], guard: { inv: false, diff: 2, eye: 1.62, look: [90, -Math.atan2(.93, 4.5) * 180 / Math.PI] } }); for (let i = 0; i < 16 && !c.mobs.brain(e).creepy; i++) { e.x = .5; e.z = .5; e.y = 0; c.stop(); c.tick(1); }
+  e.carry = 'minecraft:sand'; setDown(c.mobs.brain(e), 30, 0, 30); assert.equal(c.world.get('30,0,30'), 'minecraft:sand');
+  e.x = .5; e.z = .5; c.mobs.brain(e).hurtBy = null; put(5); c.handle({ t: 'player', box: [4.7, 0, .2, 5.3, 1.8, .8], guard: { inv: false, diff: 2, eye: 1.62, look: [90, -Math.atan2(.93, 4.5) * 180 / Math.PI] } }); for (let i = 0; i < 16 && !isCreepy(c.mobs.brain(e)); i++) { e.x = .5; e.z = .5; e.y = 0; c.stop(); c.tick(1); }
   let near = 1e9; put(45); for (let i = 0; i < 600; i++) { c.stop(); c.tick(1); near = Math.min(near, Math.hypot(e.x - 45, e.z - .5)); } c.stop(); assert.ok(near < 16, 'догнал: ' + near); }
 // волк и кошка: приручение, «сидеть», хозяина не трогают, заступаются, лечатся едой, кошка убегает от игрока; окрас и хозяин — в сохранении
 { const set = (type: string, hold = '') => { const { c } = mk(), w = new World(); for (let x = -40; x <= 40; x++) for (let z = -40; z <= 40; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); const at = (x: number, z = .5) => c.handle({ t: 'player', box: [x - .3, 1, z - .3, x + .3, 2.8, z + .3], guard: { inv: false, diff: 2, eye: 1.62, hold: [hold], look: [0, 0] } }); at(3); const e = c.mobs.spawn(type, .5, 1, .5, 0)!; return { c, e, at, run: (n: number) => { for (let i = 0; i < n; i++) { c.stop(); c.tick(1); } c.stop(); } }; };

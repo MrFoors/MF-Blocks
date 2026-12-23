@@ -27,7 +27,7 @@ import { unpackItems } from '../core/world/containers.ts';
 import { blockSound, sound } from './sound.ts';
 import { toolSound } from './stateSound.ts';
 import { mobAt } from '../render/mobs.ts';
-import { MOBS } from '../core/entity/mob.ts';
+import { MOBS } from '../core/entity/kinds.ts';
 
 // ─── ВВОД ────────────────────────────────────────────────────────────────
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
