@@ -238,7 +238,7 @@ export class Mobs {
   /** LivingEntity.randomTeleport: вниз до первого твёрдого блока; там должно быть свободно, сухо и безопасно */
   private warp(e: Mob, x: number, y: number, z: number) {
     const { get, minY } = this.env, X = Math.floor(x), Z = Math.floor(z); let q = Math.floor(y), s: string | undefined; const bad = (s: string | null | undefined) => /^(bedrock|fire|soul_fire|lava_cauldron|campfire|soul_campfire|cactus|magma_block|sweet_berry_bush|wither_rose|pointed_dripstone|powder_snow)$/.test(nm(s ?? undefined));
-    for (;; y--) { if (q <= minY) return false; s = get(X, --q, Z) ?? undefined; if (s && (info(s)?.flags ?? 0) & FLAG.solid && !/^(cobweb|bamboo_sapling)$/.test(nm(s))) break; } if (bad(s)) return false;
+    if (q < minY) return false; for (;; y--) { if (q <= minY) { if (this.ghost) return false; s = undefined; break; } /* пол сцены — тоже опора; в записях игры под постройкой пусто */ s = get(X, --q, Z) ?? undefined; if (s && (info(s)?.flags ?? 0) & FLAG.solid && !/^(cobweb|bamboo_sapling)$/.test(nm(s))) break; } if (bad(s)) return false;
     const w = e.wide!, a = [x - w, y, z - w, x + w, y + e.tall!, z + w]; if (boxesNear(get, minY, a, [0, 0, 0]).some(b => b[0] < a[3] - 1e-7 && b[3] > a[0] + 1e-7 && b[1] < a[4] - 1e-7 && b[4] > a[1] + 1e-7 && b[2] < a[5] - 1e-7 && b[5] > a[2] + 1e-7)) return false;
     for (let i = Math.floor(a[0]); i < Math.ceil(a[3]); i++) for (let j = Math.floor(a[1]); j < Math.ceil(a[4]); j++) for (let k = Math.floor(a[2]); k < Math.ceil(a[5]); k++) { const c = get(i, j, k) ?? undefined; if (c && (fluidOf(c) || bad(c))) return false; }
     if (fluidOf(get(X, Math.floor(y) - 1, Z) ?? undefined)?.t === 'water') return false;

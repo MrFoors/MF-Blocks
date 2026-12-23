@@ -156,7 +156,7 @@ export class Core {
       grab: (e, x, y, z) => { const s = w.at(x, y, z), n = s?.replace(/^minecraft:|\[.*/g, ''); if (!s || !HOLDABLE.test(n!)) return; const a = [Math.floor(e.x) + .5, y + .5, Math.floor(e.z) + .5], b = [x + .5, y + .5, z + .5]; // видно ли блок от него
         if (boxesNear((X, Y, Z) => w.at(X, Y, Z), 0, [...a, ...a], [b[0] - a[0], 0, b[2] - a[2]]).some(c => !(c[6] === x && c[7] === y && c[8] === z) && (clipBox(c, a, b) || a.every((v, i) => v > c[i] && v < c[i + 3])))) return;
         this.red.setBlockAndUpdate(x, y, z, null); e.carry = 'minecraft:' + n + (HELD[n!] ?? ''); this.wake(); },
-      put: (e, x, y, z) => { const below = w.at(x, y - 1, z); if (!e.carry || w.at(x, y, z) || !below || /^minecraft:bedrock\b/.test(below) || !((info(below)?.flags ?? 0) & FLAG.collisionFull)) return;
+      put: (e, x, y, z) => { const below = w.at(x, y - 1, z); if (!e.carry || w.at(x, y, z) || y > 0 && (!below || /^minecraft:bedrock\b/.test(below) || !((info(below)?.flags ?? 0) & FLAG.collisionFull))) return; // пол сцены — тоже опора
         const s = w.pal[this.level.updateFromNeighbourShapes(w.id(e.carry), x, y, z)]; if (!s || !stands(s, (a, b, c) => w.at(x + a, y + b, z + c) ?? undefined, y, w.maxY()) || this.entitiesIn([x, y, z, x + 1, y + 1, z + 1]).some(o => o !== e) || this.hitsPlayer([x, y, z, x + 1, y + 1, z + 1]).length) return;
         this.red.setBlockAndUpdate(x, y, z, s); e.carry = undefined; this.wake(); },
       get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId, player: () => this.guard?.dead ? null : this.hero(),
