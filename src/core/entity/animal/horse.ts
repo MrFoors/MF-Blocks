@@ -69,7 +69,7 @@ export function inherit(a: number, b: number, [lo, hi]: number[], d: () => numbe
 }
 const traits = (a: Mob, b: Mob, r: Brain['rnd']) => {
   const d = () => r.double(), own = (e: Mob) => { const k = e.type === 'horse' ? horse : donkey; return [e.full ?? 53, e.leap ?? k.leap!, e.speed ?? k.speed]; }, p = own(a), q = own(b);
-  const [life, leap, speed] = LIMITS.map((l, i) => inherit(p[i], q[i], l, d)); return { full: life, hp: f32(life), leap, speed };
+  const [life, leap, speed] = LIMITS.map((l, i) => inherit(p[i], q[i], l, d)); return { full: life, leap, speed };
 };
 
 /** getDismountLocationForPassenger: справа, потом слева — стоя, присев, ползком; некуда — на месте */
@@ -136,7 +136,7 @@ const baseHorse: Omit<Kind, 'w' | 'h' | 'eye'> = {
     if (!s.eats && !e.rider && r.int(300) === 0 && nm(b.block(-1)) === 'grass_block') s.eats = true; if (s.eats && ++s.eatT > 50) { s.eatT = 0; s.eats = false; }
   },
   tick: (w, e, b) => {
-    const s = S(b); if (s.mouth > 0 && ++s.mouth > 30) s.mouth = 0; if (s.stand > 0) s.stand--; if (!s.stand) s.slide = false;
+    if (e.hp > full(e)) e.hp = full(e); /* родился с 53 — в первый же тик станет своё */ const s = S(b); if (s.mouth > 0 && ++s.mouth > 30) s.mouth = 0; if (s.stand > 0) s.stand--; if (!s.stand) s.slide = false;
     if (e.rider) { const y = seat(e) + w.env.eye(), f = fluidOf(w.env.get(Math.floor(e.x), Math.floor(y), Math.floor(e.z)) ?? undefined); if (f?.t === 'water' && y < Math.floor(y) + (f.src ? 1 : f.a / 9)) w.unride(e); } // DISMOUNTS_UNDERWATER
   },
   fell: (e, w) => { // causeFallDamage: дальше 6 блоков, вполовину; седоку — как от своего падения

@@ -88,7 +88,7 @@ export abstract class MobBody {
   }
   /** LivingEntity.knockback: (x, z) — откуда ударили */
   knock(e: Mob, power: number, x: number, z: number) {
-    while (x * x + z * z < f32(1e-5)) { x = (Math.random() - Math.random()) * .01; z = (Math.random() - Math.random()) * .01; } const l = Math.hypot(x, z);
+    while (x * x + z * z < f32(1e-5)) { x = (Math.random() - Math.random()) * .01; z = (Math.random() - Math.random()) * .01; } const l = Math.sqrt(x * x + z * z); // не hypot: он иногда расходится с игрой в последнем знаке
     e.vx = e.vx / 2 - x / l * power; e.vz = e.vz / 2 - z / l * power; if (e.onGround) e.vy = Math.min(.4, e.vy / 2 + power);
   }
   /** сцены: болванчик записи — не сущность, толкаться не может */ ghost = false;
@@ -98,7 +98,7 @@ export abstract class MobBody {
     for (const o of p ? [...this.env.list, p] : this.env.list) {
       if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && (o as Mob).hp <= 0 || (o as Mob).rider || e.rider && o === p || !hit(o)) continue;
       let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
-      dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd) * f32(.05); xa *= k; za *= k;
+      dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1
       if (!e.rider) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { o.vx += xa; o.vz += za; } else { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
     }
   }
