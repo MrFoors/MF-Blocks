@@ -1,0 +1,35 @@
+// Цели нападения: догнать и ударить, прыгнуть на цель
+import { f32 } from '../../base.ts';
+import { JUMP, LOOK, MOVE, dist2, foot, type Brain } from '../brain.ts';
+import type { Path } from '../path.ts';
+
+/** MeleeAttackGoal: always — идёт, даже если не видит; quit — сейчас бросает цель; arms — руки поднимает не сразу (ZombieAttackGoal); strikes — бьёт ли (крипер только подходит) */
+export function melee(b: Brain, prio: number, o: { always?: boolean, quit?: () => boolean, arms?: boolean, strikes?: boolean } = {}) {
+  const { env, rnd: r } = b; let last = -1e9, path: Path | null = null, at = [0, 0, 0], again = 0, hit = 0, raised = 0;
+  b.goal(prio, MOVE | LOOK, {
+    every: true,
+    can: () => { const time = env.time(); if (time - last < 20) return false; last = time; const t = b.enemy(); if (!t) return false; path = b.create(foot(t), 0); return !!path || b.near(t); },
+    go: () => { if (o.quit?.()) { b.foe = null; return false; } return !!b.enemy() && (!!o.always || !b.done()); },
+    start: () => { b.walkOn(path, 1); b.angry = true; again = hit = raised = 0; }, stop: () => { b.angry = false; b.path = null; },
+    tick: () => {
+      const t = b.enemy();
+      if (t) {
+        b.watch(t, 30, 30); again = Math.max(again - 1, 0);
+        if ((o.always || b.see(t)) && again <= 0 && (!at[0] && !at[1] && !at[2] || dist2(t, at[0], at[1], at[2]) >= 1 || r.float() < f32(.05))) { // путь заново — не каждый тик, а чем дальше, тем реже
+          at = [t.x, t.y, t.z]; again = 4 + r.int(7); const d = b.far(t); if (d > 1024) again += 10; else if (d > 256) again += 5; if (!b.moveToward(foot(t), 1, 0)) again += 15;
+        }
+        hit = Math.max(hit - 1, 0); if (hit <= 0 && b.near(t) && b.see(t)) { hit = 20; b.swings++; if (o.strikes !== false) env.strike(b.e, t); }
+      }
+      if (o.arms) { raised++; b.angry = raised >= 5 && hit < 10; }
+    },
+  });
+}
+
+/** LeapAtTargetGoal: с 2–4 блоков прыгает на цель */
+export function leap(b: Brain, prio: number) {
+  const { e } = b;
+  b.goal(prio, JUMP | MOVE, {
+    can: () => { const t = b.enemy(); if (!t) return false; const d = b.far(t); return !(d < 4 || d > 16) && e.onGround && b.rnd.int(3) === 0; }, go: () => !e.onGround,
+    start: () => { const t = b.enemy()!; let x = t.x - e.x, z = t.z - e.z; const l = x * x + z * z; if (l > 1e-7) { const k = Math.sqrt(l); x = x / k * .4 + e.vx * .2; z = z / k * .4 + e.vz * .2; } e.vx = x; e.vy = f32(.4); e.vz = z; },
+  });
+}
