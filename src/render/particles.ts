@@ -9,12 +9,13 @@ import * as mc from '../core/assets/mc.ts';
 import { info, sturdy } from '../core/world/game.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { fluidOf } from '../core/world/fluid.ts';
-import { world, coreHooks } from '../editor/edit.ts';
+import { mobSpot } from './mobs.ts';
+import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { blockSound, sound, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
-  | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake';
+  | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake' | 'crit' | 'damage' | 'sweep';
 /** s — свой спрайт (крошки); остальные рисуются пачкой: по картинке tex, цвету c, прозрачности op (дым костра) */
 type P = { k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
@@ -27,6 +28,7 @@ const PICK = new Set<Kind>(['splash', 'wake', 'campfire', 'signal', 'portal']); 
 const SPRITES: Partial<Record<Kind, string[]>> = { splash: seq('splash', 4), wake: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
   drip_water: ['particle/drip_hang'], drip_lava: ['particle/drip_hang'], fall_water: ['particle/drip_fall'], fall_lava: ['particle/drip_fall'], land_lava: ['particle/drip_land'],
   campfire: seq('big_smoke', 12), signal: seq('big_smoke', 12), explosion: seq('explosion', 16), poof: GENERIC, portal: seq('generic', 8),
+  crit: ['particle/critical_hit'], damage: ['particle/damage'], sweep: seq('sweep', 8),
   flame: ['particle/flame'], small_flame: ['particle/flame'], soul_fire_flame: ['particle/soul_fire_flame'],
   copper_fire_flame: ['particle/copper_fire_flame'], smoke: GENERIC, large_smoke: GENERIC, lava: ['particle/lava'], dust: GENERIC };
 /** все картинки частиц — загрузить заранее (client/preload.ts) */
@@ -101,6 +103,9 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   } else if (k === 'explosion') { xd = yd = zd = 0; life = 6 + Math.floor(r() * 4); const g = r() * .6 + .4; c = [g, g, g]; q = 2 * (1 - xa * .5); phys = false; // xa — размер
   } else if (k === 'poof') { grav = -.1; fric = .9; [xd, yd, zd] = [xa, ya, za].map(v => v + (r() * 2 - 1) * .05); const g = r() * .3 + .7; c = [g, g, g]; q = .1 * (r() * r() * 6 + 1); life = Math.floor(16 / (r() * .8 + .2)) + 2;
   } else if (k === 'portal') { xd = xa; yd = ya; zd = za; q = .1 * (r() * .2 + .5); const b = r() * .6 + .4; c = [b * .9, b * .3, b]; life = Math.floor(r() * 10) + 40; phys = false; }
+  else if (k === 'crit' || k === 'damage') { // CritParticle: разлетаются, быстро тормозят, желтеют
+    [xd, yd, zd] = baseVel(0, 0, 0).map((v, i) => v * .1 + [xa, ya + (k === 'damage' ? 1 : 0), za][i] * .4); const g = r() * .3 + .6; c = [g, g, g]; q *= .75; life = k === 'damage' ? 20 : Math.max(1, Math.floor(6 / (r() * .8 + .6))); grav = .5; fric = .7; phys = false;
+  } else if (k === 'sweep') { xd = yd = zd = 0; q = 1; life = 4; fric = 1; phys = false; const g = r() * .6 + .4; c = [g, g, g]; } // AttackSweepParticle
   const fr = PICK.has(k) ? [f[Math.floor(r() * f.length)]] : f;
   add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : undefined, o: k === 'portal' ? [x, y, z] : undefined, frames: fr, x, y, z, xd, yd, zd, life, q, grav, fric, phys, speedUp });
 }
@@ -118,10 +123,15 @@ function boom(x: number, y: number, z: number, rad: number, blocks: number) {
     particle(poof ? 'poof' : 'smoke', x + d[0] * R * s, y + d[1] * R * s, z + d[2] * R * s, d[0] * v, d[1] * v, d[2] * v);
   }
 }
+/** TrackingEmitter: 3 тика искры вокруг моба (номер, сколько осталось) */
+const crits: number[][] = [];
 const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 /** картинки заранее: пока горит фитиль — взрыва, вошёл в «Прогулку» — брызг (иначе первый раз частиц не будет) */
 export const preload = (...k: Kind[]) => { for (const q of k) framesOf(q); };
 coreHooks.fx = l => { for (const f of l) {
+  if (f[0] === 'shake') { shakeCart(f[1], f[2]); continue; }
+  if (f[0] === 'sweep') { particle('sweep', ...(S(f[1], f[2], f[3]) as [number, number, number])); continue; }
+  if (f[0] === 'hit') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < f[3]; i++) particle('damage', m.x + gauss() * .1, m.y + m.h / 2, m.z + gauss() * .1, gauss() * .2, gauss() * .2, gauss() * .2); if (f[2]) crits.push([f[1], 3]); continue; }
   if (f[0] === 'sound') { sound(f[4], f[5], f[6], S(f[1], f[2], f[3])); continue; }
   if (f[0] === 'broke') { breakParticles(f[4], f[1], f[2], f[3]); blockSound('break', f[4], [f[1], f[2], f[3]]); continue; } // 2001
   const [t, x, y, z, a, b, c] = f as ['boom', ...number[]] | ['poof' | 'wake' | 'bubble' | 'splash' | 'fuse' | 'fizz' | 'burnout' | 'shoot', ...number[]];
@@ -285,6 +295,7 @@ function tick() {
     if (p.k === 'current_down') { const a = (p.age - 1) * .08; p.xd = (p.xd + .6 * Math.cos(a)) * .07; p.zd = (p.zd + .6 * Math.sin(a)) * .07; }
     else if (p.k === 'campfire' || p.k === 'signal') { p.xd += r() / 5000 * (r() < .5 ? 1 : -1); p.zd += r() / 5000 * (r() < .5 ? 1 : -1); if (p.age >= p.life - 60 && p.op! > .01) { p.op! -= .015; if (p.op! <= 0) { kill(i); continue; } } }
     else if (p.k === 'drip_lava') p.c = [1, 16 / (p.age + 16), 4 / (p.age + 8)]; // CoolingDripHangParticle: остывает
+    else if (p.k === 'crit' || p.k === 'damage') { p.c[1] *= .96; p.c[2] *= .9; }
     p.yd -= .04 * p.grav;
     if (!p.stopped) { // ponytail: столкновение только сверху вниз (с полом и блоками под частицей), по бокам — сквозь
       let ya = p.yd; if (p.phys && ya < 0) { const fl = floorBelow(p.x, p.y, p.y + ya, p.z); if (fl > p.y + ya) ya = fl - p.y; }
@@ -301,6 +312,9 @@ function tick() {
     } else if ((p.k.startsWith('bubble') || p.k === 'current_down') && !wetAt(p.x, p.y, p.z)) { kill(i); continue; } // вне воды — лопнул
     if (p.k === 'lava' && r() > p.age / p.life) particle('smoke', p.x, p.y, p.z, p.xd, p.yd, p.zd); // лава дымит, к концу реже
   }
+  for (let i = crits.length - 1; i >= 0; i--) { const e = crits[i], m = mobSpot(e[0]);
+    if (m) for (let j = 0; j < 16; j++) { const [a, b, c] = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1]; if (a * a + b * b + c * c <= 1) particle('crit', m.x + m.w * a / 4, m.y + m.h * (.5 + b / 4), m.z + m.w * c / 4, a, b + .2, c); }
+    if (!m || --e[1] <= 0) crits.splice(i, 1); }
   for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i], q = () => (r() - r()) * 4; for (let j = 0; j < 6; j++) particle('explosion', b[0] + q(), b[1] + q(), b[2] + q(), b[3] / 8); if (++b[3] === 8) booms.splice(i, 1); }
   { const c = cam.position; eyeInWater = wetAt(c.x + .5, c.y + .5, c.z + .5) > 0; }
   // ClientLevel.animateTick: 667 раз по клетке в ±16 и в ±32 от камеры (у игры — от игрока)
@@ -310,7 +324,7 @@ function tick() {
 }
 // размер на экране (getQuadSize): огонь к концу меньше, дым и пыль сначала растут, лава тает
 const size = (p: P, a: number) => { const s = (p.age + a) / p.life;
-  return p.k.endsWith('flame') ? p.q * (1 - s * s * .5) : p.k === 'lava' ? p.q * (1 - s * s) : p.k === 'portal' ? p.q * (1 - (1 - s) * (1 - s)) : /smoke$|^dust$/.test(p.k) ? p.q * Math.min(1, Math.max(0, s * 32)) : p.q; };
+  return p.k.endsWith('flame') ? p.q * (1 - s * s * .5) : p.k === 'lava' ? p.q * (1 - s * s) : p.k === 'portal' ? p.q * (1 - (1 - s) * (1 - s)) : /smoke$|^dust$|^crit$|^damage$/.test(p.k) ? p.q * Math.min(1, Math.max(0, s * 32)) : p.q; };
 let acc = 0, last = performance.now();
 frameHooks.push(now => {
   acc += Math.min(250, now - last); last = now; while (acc >= 50) { acc -= 50; tick(); }

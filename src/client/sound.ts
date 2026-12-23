@@ -97,7 +97,7 @@ const warmed = new Set<unknown>();
 export const warmBlock = (s: string) => { const T = typeOf(s); if (warmed.has(T)) return; warmed.add(T); warm(T[4], T[3], T[5], T[2]); };
 /** чаще всего звучит — чтобы и первый раз не пропал (меньше мегабайта) */
 const COMMON = ['entity.item.pickup', 'entity.player.hurt', 'entity.player.small_fall', 'entity.experience_orb.pickup', ...['wooden_door.open', 'wooden_door.close', 'wooden_trapdoor.open', 'wooden_trapdoor.close', 'lever.click', 'stone_button.click_on', 'wooden_button.click_on', 'chest.open', 'chest.close', 'piston.extend', 'piston.contract', 'dispenser.dispense', 'fire.ambient'].map(n => 'block.' + n),
-  'entity.tnt.primed', 'entity.generic.explode', 'entity.arrow.shoot', 'entity.arrow.hit', 'entity.generic.eat', 'entity.player.burp', 'item.bucket.fill', 'item.bucket.empty', 'entity.minecart.riding', 'item.shield.block', 'entity.player.attack.strong', 'entity.player.attack.weak', 'entity.player.splash', 'entity.player.swim'];
+  'entity.tnt.primed', 'entity.generic.explode', 'entity.arrow.shoot', 'entity.arrow.hit', 'entity.generic.eat', 'entity.player.burp', 'item.bucket.fill', 'item.bucket.empty', 'entity.minecart.riding', 'item.shield.block', 'entity.player.attack.strong', 'entity.player.attack.weak', 'entity.player.attack.crit', 'entity.player.attack.sweep', 'entity.player.splash', 'entity.player.swim'];
 /** частое и блоки с панели */
 export const warmSounds = (blocks: string[]) => { if (!warmed.has('')) { warmed.add(''); warm(...COMMON); } blocks.forEach(warmBlock); };
 /** готовый набор (stateSound.ts) в точке */

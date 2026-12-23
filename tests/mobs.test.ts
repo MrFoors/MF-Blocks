@@ -14,11 +14,11 @@ const near = (a: number, b: number, m: string) => assert.ok(Math.abs(a - b) < 1e
 // яйцо: на верх блока, на полблока, в траву (без формы — в её клетку), сбоку
 const egg = (type: string, k: string, d: number[]) => { c.handle({ t: 'egg', type, k, d }); c.stop(); return last(); };
 const cow = egg('cow', '4,0,4', [0, 1, 0]); near(cow.y, 1, 'на блоке'); near(cow.x, 4.5, 'по центру'); near(egg('pig', '10,1,4', [0, 1, 0]).y, 1.5, 'на полублоке'); near(egg('chicken', '14,1,4', [0, 1, 0]).y, 1, 'в траве'); near(egg('sheep', '0,0,4', [-1, 0, 0]).x, -.5, 'сбоку');
-const n0 = c.sim.length; egg('enderman', '4,0,4', [0, 1, 0]); assert.equal(c.sim.length, n0, 'ещё нет — не появится');
+const fl = egg('pig', '-8,0,4', [0, 1, 0]); near(fl.y, 0, 'на полу сцены'); ticks(5); near(fl.y, 0, 'и не провалилась'); assert.ok(fl.onGround); const n0 = c.sim.length; egg('enderman', '4,0,4', [0, 1, 0]); assert.equal(c.sim.length, n0, 'ещё нет — не появится');
 assert.ok(sent.some(m => m.t === 'mobs' && m.set.some((s: any) => s[7] === 'cow')), 'показать корову');
 ticks(3); assert.ok(cow.onGround);
 // удар с юга: 0.4 на север и вверх; второй сразу — только разница
-const hit = (e: any, dmg: number, yaw?: number) => { c.handle({ t: 'mobHit', id: e.id, dmg, pos: [e.x, 1, e.z + 2], yaw }); c.stop(); };
+const hit = (e: any, dmg: number, yaw?: number, how?: any) => { c.handle({ t: 'mobHit', id: e.id, dmg, pos: [e.x, 1, e.z + 2], yaw, how, run: yaw !== undefined }); c.stop(); };
 hit(cow, 4); near(cow.hp, 6, 'удар'); near(cow.vz, -.4, 'толчок'); assert.ok(cow.vy > .3 && cow.vy <= .4); hit(cow, 4); near(cow.hp, 6, 'перезарядка'); hit(cow, 5); near(cow.hp, 5, 'разница');
 const z0 = cow.z; ticks(15); assert.ok(cow.z < z0 - 1, 'отлетела'); assert.ok(cow.onGround);
 // смерть: 20 тиков лежит, потом опыт 1–3
@@ -30,6 +30,11 @@ assert.ok(sent.some(m => m.t === 'mobs' && m.gone.includes(cow.id)));
 const sk = c.mobs.spawn('skeleton', 2.5, 11, 2.5)!, ch = c.mobs.spawn('chicken', 8.5, 11, 2.5)!; ticks(30); near(sk.hp, 13, 'падение'); assert.ok(!ch.onGround, 'курица планирует'); ticks(100); assert.ok(ch.onGround); near(ch.hp, 4, 'курица цела');
 // в один блок не помещаются — расходятся
 const a = c.mobs.spawn('creeper', 12.5, 1, 2.5)!, b = c.mobs.spawn('creeper', 12.7, 1, 2.5)!; ticks(40); assert.ok(b.x - a.x > .5, 'расталкивают: ' + (b.x - a.x));
+// размах меча: соседу 1 урона, дальнему — ничего; крит — искры, урон больше 2 — сердечки; удар в перезарядку — без урона
+const s1 = c.mobs.spawn('pig', 3.5, 1, 7.5)!, s2 = c.mobs.spawn('pig', 4.6, 1, 7.5)!, s3 = c.mobs.spawn('pig', 8.5, 1, 7.5)!; ticks(2); sent.length = 0;
+const fx = () => { const l = sent.filter(m => m.t === 'fx').flatMap(m => m.list); sent.length = 0; return l; };
+hit(s1, 6, undefined, 'sweep'); near(s1.hp, 4, 'цель'); near(s2.hp, 9, 'сосед'); near(s3.hp, 10, 'дальний'); let l = fx(); assert.ok(l.some(f => f[0] === 'sweep')); assert.deepEqual(l.find(f => f[0] === 'hit'), ['hit', s1.id, 0, 3]);
+hit(s1, 1); assert.ok(fx().some(f => f[4] === 'entity.player.attack.nodamage')); hit(s3, 9, undefined, 'crit'); assert.deepEqual(fx().find(f => f[0] === 'hit'), ['hit', s3.id, 1, 4]);
 // перезаход
 c.handle({ t: 'liveDump' }); const live = JSON.parse(JSON.stringify(sent.pop().live)), d = mk(); d.c.handle({ t: 'load', world: w.dump(), live }); d.c.stop();
 const list = (q: Core) => q.sim.filter(e => e.kind === 'mob').map((e: any) => [e.type, e.x, e.y, e.z, e.hp, e.yaw]).sort(); assert.deepEqual(list(d.c), list(c)); assert.ok(list(c).length >= 6); assert.ok(d.sent.some(m => m.t === 'mobs'));
