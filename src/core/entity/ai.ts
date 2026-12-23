@@ -28,21 +28,24 @@ export type AiEnv = { get: Get, minY: number, time: () => number, player: () => 
   /** что у игрока в руках (без minecraft:) */ hold: () => string[], /** мобы того же вида рядом: [полукоробка по ширине, по высоте] */ kin: (e: Mob, w: number, h: number) => Mob[], /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void,
   /** луч между точками упирается в блок */ blocked: (a: number[], b: number[]) => boolean, /** овца съела траву: в своей клетке или дёрн под ней */ eat: (e: Mob, x: number, y: number, z: number, below: boolean) => void,
   /** игрока не трогать: творческий режим или мирная сложность */ safe: () => boolean, /** живой моб по номеру */ find: (id: number) => Mob | null, /** ночь: монстры не горят */ night: () => boolean, /** над клеткой открытое небо */ sky: (x: number, y: number, z: number) => boolean, /** сложность 0…3 */ diff: () => number,
-  /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number) => void, /** ударил (doHurtTarget) */ strike: (e: Mob, t: Ent) => void, /** скелет выстрелил */ shoot: (e: Mob, t: Ent) => void };
+  /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number) => void, /** ударил (doHurtTarget) */ strike: (e: Mob, t: Ent) => void, /** заражённый блок сломать — вылезет чешуйница */ hatch: (x: number, y: number, z: number) => void, /** чешуйница спряталась в камень */ hide: (e: Mob, x: number, y: number, z: number) => void, /** скелет выстрелил */ shoot: (e: Mob, t: Ent) => void };
 /** чем виды отличаются (EntityTypes, registerGoals): скорость, во сколько раз быстрее убегает, гуляет, на сколько блоков смотрит */
-export type Mind = { speed: number, panic?: number, stroll: number, look: number, float: boolean, eats?: boolean, monster?: boolean, malus?: Record<number, number>, range?: number, /** чем кормить (и на что идёт), во сколько раз быстрее идёт за едой и за мамой */ food?: RegExp, tempt?: number, follow?: number, /** сначала смотрит, потом гуляет (Zombie.registerGoals) */ lookFirst?: boolean, /** как нападает */ hunt?: 'zombie' | 'bow' | 'creeper' | 'spider', maxHp?: number };
+export type Mind = { speed: number, panic?: number, stroll: number, look: number, float: boolean, eats?: boolean, monster?: boolean, malus?: Record<number, number>, range?: number, /** чем кормить (и на что идёт), во сколько раз быстрее идёт за едой и за мамой */ food?: RegExp, tempt?: number, follow?: number, /** сначала смотрит, потом гуляет (Zombie.registerGoals) */ lookFirst?: boolean, /** как нападает */ hunt?: 'zombie' | 'bow' | 'creeper' | 'spider' | 'silverfish' | 'endermite', maxHp?: number, /** болотник и иссушённый: перерыв между выстрелами длиннее */ slowBow?: boolean, /** тело поворачивается сразу за ходом (чешуйница, эндермит) */ worm?: boolean, /** любимый блок вместо дёрна */ likes?: string };
 const MOVE = 1, LOOK = 2, JUMP = 4, TARGET = 8;
 /** Mob.DEFAULT_ATTACK_REACH: насколько дальше своей коробки достаёт */
+const SIDES = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 const REACH = Math.sqrt(f32(2.04)) - f32(.6);
 const d2 = (o: { x: number, y: number, z: number }, x: number, y: number, z: number) => (o.x - x) ** 2 + (o.y - y) ** 2 + (o.z - z) ** 2, foot = (o: Ent) => [Math.floor(o.x), Math.floor(o.y), Math.floor(o.z)];
 type Goal = { prio: number, flags: number, on: boolean, every?: boolean, can: () => boolean, go: () => boolean, start?: () => void, stop?: () => void, tick?: () => void };
 
+/** камни, в которых живут чешуйницы (InfestedBlock) */
+export const HOST = /^(stone|cobblestone|stone_bricks|mossy_stone_bricks|cracked_stone_bricks|chiseled_stone_bricks|deepslate)$/;
 const EDIBLE = /^(short_grass|fern|short_dry_grass|tall_dry_grass)$/;
 export class Brain {
   rnd: GameRandom; xxa = 0; zza = 0; speed = 0; jumping = false; noJump = 0; noAction = 0; /** когда напугали (тик мира) */ scared = -1e9; /** сколько ещё жуёт траву */ eating = 0; first = true; wet = false;
   private e: Mob; private env: AiEnv; private m: Mind; private eyeOf: () => number; private goals: Goal[] = []; /** выбор цели (targetSelector) — раньше остальных */ private hunts: Goal[] = []; private lock: (Goal | null)[] = [null, null, null, null];
   /** цель: номер моба, −1 — игрок */ foe: number | null = null; /** кто ранил последним (lastHurtByMob) и на каком своём тике */ hurtBy: { id: number, at: number } | null = null; private seen = new Map<number, boolean>();
-  /** руки подняты (isAggressive), сколько раз ударил, натягивает лук (тиков, −1 — нет), крипер шипит (1) или гаснет (−1), паук упёрся в стену — лезет */ angry = false; swings = 0; pull = -1; swell = -1; climbing = false; /** крипера подожгли огнивом */ lit = false; private shade = false; private climbTo: number[] | null = null; private side = [0, 0];
+  /** руки подняты (isAggressive), сколько раз ударил, натягивает лук (тиков, −1 — нет), крипер шипит (1) или гаснет (−1), паук упёрся в стену — лезет */ angry = false; swings = 0; pull = -1; swell = -1; climbing = false; /** крипера подожгли огнивом */ lit = false; /** чешуйница ранена: через сколько проверок разбудит соседок */ friends = 0; private shade = false; private climbTo: number[] | null = null; private side = [0, 0];
   // PathNavigation
   path: Path | null = null; private sm = 1; private target: number[] | null = null; private reach = 1; private navT = 0; private stuckT = 0; private stuckPos = [0, 0, 0]; private node = '0,0,0'; private timer = 0; private lastCheck = 0; private timeLimit = 0; private later = false; private lastPath = 0;
   // MoveControl, LookControl, JumpControl, BodyRotationControl
@@ -92,7 +95,7 @@ export class Brain {
     const keep = (st: { un: number, lim: number, id: number | null }) => { const t = this.enemy() ?? this.enemy(st.id); if (!t || far(t) > range * range) return false; if (this.see(t)) st.un = 0; else if (++st.un > st.lim) return false; this.foe = t.id; return true; };
     const avenge = (prio: number) => { const st = { un: 0, lim: 150, id: null as number | null }; let at = 0; hunt(prio, { // HurtByTargetGoal: кто ударил — тот и цель; зомби зовёт соседей
       can: () => { const h = this.hurtBy; return !!h && h.at !== at && !!this.enemy(h.id); }, go: () => keep(st), stop: () => { this.foe = st.id = null; },
-      start: () => { const h = this.hurtBy!; this.foe = st.id = h.id; at = h.at; st.un = 0; if (m.hunt === 'zombie') env.alert(e, h.id, range); } }); };
+      start: () => { const h = this.hurtBy!; this.foe = st.id = h.id; at = h.at; st.un = 0; if (m.hunt === 'zombie' || m.worm) env.alert(e, h.id, range); } }); };
     const player = (prio: number) => { const st = { un: 0, lim: 30, id: null }; hunt(prio, { // NearestAttackableTargetGoal<Player>; паук на свету не нападает
       can: () => { if (spider && this.magic() >= .5 || r.int(5) !== 0 || env.safe()) return false; const p = env.player(); if (!p) return false; const h = env.eye(), d = Math.max(range * (h > 1 && h < 1.5 ? .8 : 1), 2); return far(p) <= d * d && this.see(p); }, // присел — заметен на 20 % ближе (по высоте глаз)
       go: () => keep(st), start: () => { this.foe = -1; st.un = 0; }, stop: () => { this.foe = null; } }); };
@@ -121,13 +124,22 @@ export class Brain {
           if (st >= 20) { if (r.float() < .3) cw = !cw; if (r.float() < .3) back = !back; st = 0; }
           if (st > -1) { if (d > R2 * .75) back = false; else if (d < R2 * .25) back = true; this.op = 'strafe'; this.side = [back ? -.5 : .5, cw ? .5 : -.5];
             const x = t.x - e.x, z = t.z - e.z; e.pitch = towards(e.pitch, f32(-f32(atan2(this.eyesOf(t) - (e.y + this.eye), Math.sqrt(x * x + z * z)) * DEG)), 30); e.rot = towards(e.rot, yawTo(x, z), 30); } else this.lookAt(t.x, this.eyesOf(t), t.z, 30, 30); // Mob.lookAt
-          if (this.pull >= 0) { if (!see && seen < -60) this.pull = -1; else if (see && this.pull >= 20) { this.pull = -1; env.shoot(e, t); wait = env.diff() === 3 ? 20 : 40; } }
+          if (this.pull >= 0) { if (!see && seen < -60) this.pull = -1; else if (see && this.pull >= 20) { this.pull = -1; env.shoot(e, t); wait = m.slowBow ? env.diff() === 3 ? 50 : 70 : env.diff() === 3 ? 20 : 40; } }
           else if (--wait <= 0 && seen >= -60) this.pull = 0; } }); }
       avenge(1); player(2); others(3); others(3);
     } else if (m.hunt === 'creeper') {
       { let id: number | null = null; add(2, MOVE, { every: true, can: () => { const t = this.enemy(); return this.swell > 0 || !!t && far(t) < 9; }, go: () => { const t = this.enemy(); return this.swell > 0 || !!t && far(t) < 9; }, start: () => { this.path = null; id = this.foe; }, stop: () => { id = null; }, // SwellGoal
         tick: () => { const t = this.enemy(id); this.swell = !t || far(t) > 49 || !this.see(t) ? -1 : 1; } }); }
       melee(4); stroll(5); watch(6); idle(6); player(1); avenge(2);
+    } else if (m.hunt === 'endermite') { melee(2); stroll(3); watch(7); idle(8); avenge(1); player(2);
+    } else if (m.hunt === 'silverfish') {
+      add(3, 0, { can: () => this.friends > 0, go: () => this.friends > 0, tick: () => { if (--this.friends > 0) return; const c = foot(e), next = (o: number) => (o <= 0 ? 1 : 0) - o; // SilverfishWakeUpFriendsGoal: 0, 1, −1, 2, −2…
+        for (let y = 0; y <= 5 && y >= -5; y = next(y)) for (let x = 0; x <= 10 && x >= -10; x = next(x)) for (let z = 0; z <= 10 && z >= -10; z = next(z)) if (/^infested_/.test(nm(env.get(c[0] + x, c[1] + y, c[2] + z)))) { env.hatch(c[0] + x, c[1] + y, c[2] + z); if (r.int(2)) return; } } });
+      melee(4);
+      { let at: number[] | null = null, to: number[] | null = null; const cell = () => [Math.floor(e.x), Math.floor(e.y + .5), Math.floor(e.z)]; add(5, MOVE, { // SilverfishMergeWithStoneGoal: гуляет или прячется в соседний камень
+        can: () => { if (this.enemy() || !this.done()) return false; at = null; if (r.int(5) === 0) { const d = SIDES[r.int(6)], q = cell().map((v, i) => v + d[i]); if (HOST.test(nm(env.get(q[0], q[1], q[2])))) { at = q; return true; } }
+          return this.noAction < 100 && r.int(5) === 0 && !!(to = this.anywhere(10, 7)); }, go: () => !at && !this.done(), start: () => { if (at) env.hide(e, at[0], at[1], at[2]); else this.moveTo(to!, 1); }, stop: () => { this.path = null; } }); }
+      avenge(1); player(2);
     } else {
       add(3, JUMP | MOVE, { can: () => { const t = this.enemy(); if (!t) return false; const d = far(t); return !(d < 4 || d > 16) && e.onGround && r.int(3) === 0; }, go: () => !e.onGround, // LeapAtTargetGoal
         start: () => { const t = this.enemy()!; let x = t.x - e.x, z = t.z - e.z; const l = x * x + z * z; if (l > 1e-7) { const k = Math.sqrt(l); x = x / k * .4 + e.vx * .2; z = z / k * .4 + e.vz * .2; } e.vx = x; e.vy = f32(.4); e.vz = z; } });
@@ -182,7 +194,8 @@ export class Brain {
   /** светло ли у глаз (getLightLevelDependentMagicValue): 0…1 */
   magic() { const e = this.e; return this.shine(Math.floor(e.x), Math.floor(e.y + this.eye), Math.floor(e.z)); }
   private value(x: number, y: number, z: number) {
-    if (!this.m.monster && y > this.env.minY && nm(this.env.get(x, y - 1, z)) === 'grass_block') return 10;
+    if (!this.m.monster && y > this.env.minY && nm(this.env.get(x, y - 1, z)) === (this.m.likes ?? 'grass_block')) return 10;
+    if (this.m.hunt === 'silverfish' && HOST.test(nm(this.env.get(x, y - 1, z)))) return 10;
     const c = f32(this.shine(x, y, z) - .5); return this.m.monster ? -c : c;
   }
 

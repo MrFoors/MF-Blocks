@@ -9,7 +9,7 @@ import * as mc from '../core/assets/mc.ts';
 import { info, sturdy } from '../core/world/game.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { fluidOf } from '../core/world/fluid.ts';
-import { mobSpot } from './mobs.ts';
+import { mobSpot, sparks } from './mobs.ts';
 import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { blockSound, sound, tri } from '../client/sound.ts';
@@ -335,3 +335,4 @@ frameHooks.push(now => {
   drawPacks(a);
   return list.length > 0 || booms.length > 0;
 });
+sparks.portal = (x, y, z, v) => particle('portal', x, y, z, v[0], v[1], v[2]);

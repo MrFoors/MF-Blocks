@@ -14,7 +14,7 @@ const ix = (v: number) => ((Math.trunc(v) % 65536) + 65536) % 65536;
 export const msin = (r: number) => SIN[ix(r * 10430.378350470453)], mcos = (r: number) => SIN[ix(r * 10430.378350470453 + 16384)];
 export type Bottle = Ent & { kind: 'bottle', wet: boolean, what: string, /** remainingFireTicks: > 0 — горит */ fire: number } & Shot;
 /** снаряд игрока: пока не отлетел (left), в него самого не попадает (Projectile.leftOwner) */
-type Shot = { mine?: boolean, left?: boolean, /** номер моба, который стрелял; урон на единицу скорости */ own?: number, base?: number };
+type Shot = { mine?: boolean, left?: boolean, /** номер моба, который стрелял; урон на единицу скорости */ own?: number, base?: number, /** вид стрелявшего (эффект стрелы) */ from?: string };
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
 export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[],
   /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean } & Shot;
@@ -99,7 +99,7 @@ export class XpEntities {
     const R = this.env.random, tri = () => .0172275 * f32(14 - diff * 4) * (R() - R()), y = e.y + eye - f32(.1); let base = 2 + diff * .11 + .57425 * (R() - R()); const xd = t.x - e.x, zd = t.z - e.z, yd = t.y + dims(t)[1] * .3333333333333333 - y + Math.sqrt(xd * xd + zd * zd) * f32(.2), l = Math.hypot(xd, yd, zd) || 1;
     let p = [e.x, y, e.z], v = [xd, yd, zd].map(q => (q / l + tri()) * f32(1.6)), id = 0;
     if (this.replay) { const i = this.replay.findIndex(s => s[1] === 'arrow'); if (i >= 0) { const s = this.replay.splice(i, 1)[0]; id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; base = +(s[8] || 2); } }
-    return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', own: e.id, base, inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
+    return this.add<Arrow>({ ...this.base(id, p[0], p[1], p[2], v), kind: 'arrow', own: e.id, base, from: (e as { type?: string }).type, inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
   }
 
   tick(e: Ent) { if (e.kind === 'bottle') this.fly(e as Bottle); else if (e.kind === 'arrow') this.arrow(e as Arrow); else if (e.kind === 'hook') this.bob(e as Hook); else this.orb(e as Orb); }

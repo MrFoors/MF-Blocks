@@ -3,7 +3,7 @@
 // ponytail: у каждого моба свои 6–12 деталей (вызовов отрисовки) — на ферме в сотни мобов собрать в InstancedMesh.
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
-import { bodyOf, type MobView } from '../core/entity/mob.ts';
+import { bodyOf, MOBS, type MobView } from '../core/entity/mob.ts';
 import { DYES } from '../core/world/gen/items.ts';
 import { cam, scene, wake } from './scene.ts';
 import { held } from './player.ts';
@@ -13,6 +13,9 @@ type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'under' };
 const LOOK: Record<string, Layer[]> = {
   cow_baby: [{ m: 'cow_baby', t: 'cow/cow_temperate_baby' }], pig_baby: [{ m: 'pig_baby', t: 'pig/pig_temperate_baby' }], chicken_baby: [{ m: 'chicken_baby', t: 'chicken/chicken_temperate_baby' }], sheep_baby: [{ m: 'sheep_baby', t: 'sheep/sheep_baby' }, { m: 'sheep_wool_baby', t: 'sheep/sheep_wool_baby', dye: 'wool' }],
   cow: [{ m: 'cow', t: 'cow/cow_temperate' }], pig: [{ m: 'pig', t: 'pig/pig_temperate' }], chicken: [{ m: 'chicken', t: 'chicken/chicken_temperate' }], sheep: [{ m: 'sheep', t: 'sheep/sheep' }, { m: 'sheep_wool_undercoat', t: 'sheep/sheep_wool_undercoat', dye: 'under' }, { m: 'sheep_wool', t: 'sheep/sheep_wool', dye: 'wool' }],
+  husk: [{ m: 'husk', t: 'zombie/husk' }], stray: [{ m: 'stray', t: 'skeleton/stray' }, { m: 'stray_outer', t: 'skeleton/stray_overlay' }], bogged: [{ m: 'bogged', t: 'skeleton/bogged' }, { m: 'bogged_outer', t: 'skeleton/bogged_overlay' }], parched: [{ m: 'parched', t: 'skeleton/parched' }],
+  cave_spider: [{ m: 'cave_spider', t: 'spider/cave_spider' }, { m: 'cave_spider', t: 'spider/spider_eyes', glow: true }], silverfish: [{ m: 'silverfish', t: 'silverfish/silverfish' }], endermite: [{ m: 'endermite', t: 'endermite/endermite' }],
+  mooshroom: [{ m: 'mooshroom', t: 'cow/mooshroom_red' }], mooshroom_baby: [{ m: 'mooshroom_baby', t: 'cow/mooshroom_red_baby' }], mooshroom_brown: [{ m: 'mooshroom', t: 'cow/mooshroom_brown' }], mooshroom_baby_brown: [{ m: 'mooshroom_baby', t: 'cow/mooshroom_brown_baby' }],
   zombie: [{ m: 'zombie', t: 'zombie/zombie' }], skeleton: [{ m: 'skeleton', t: 'skeleton/skeleton' }], creeper: [{ m: 'creeper', t: 'creeper/creeper' }], spider: [{ m: 'spider', t: 'spider/spider' }, { m: 'spider', t: 'spider/spider_eyes', glow: true }],
 };
 type Skin = [normal: THREE.Material, hurt: THREE.Material];
@@ -47,10 +50,22 @@ function build(v: View, tpl: Tpl) {
     };
     walk(json, v.inner, 'root');
   }
-  if (v.type === 'skeleton' && v.parts.right_arm) { const g = v.bow = new THREE.Group(), at = new THREE.Group(); g.position.x = 1; g.rotation.set(-PI / 2, PI, 0, 'XYZ'); at.position.set(1, 2, -10); at.scale.setScalar(16); g.add(at); v.parts.right_arm.add(g); v.bowKey = ''; bow(v); } // ItemInHandLayer, SkeletonModel.translateToHand
-  dress(v); wake();
+  if (hunts(v) === 'bow' && v.parts.right_arm) { const g = v.bow = new THREE.Group(), at = new THREE.Group(); g.position.x = 1; g.rotation.set(-PI / 2, PI, 0, 'XYZ'); at.position.set(1, 2, -10); at.scale.setScalar(16); g.add(at); v.parts.right_arm.add(g); v.bowKey = ''; bow(v); } // ItemInHandLayer, SkeletonModel.translateToHand
+  shrooms(v); dress(v); wake();
 }
-const PI = Math.PI;
+const PI = Math.PI, hunts = (v: View) => MOBS[v.type]?.hunt;
+/** портальные искры эндермита — ставит particles.ts */
+export const sparks: { portal?: (x: number, y: number, z: number, v: number[]) => void } = {};
+/** грибы на муумке (MushroomCowMushroomLayer): два на спине, один на голове */
+let cross: THREE.BufferGeometry | null = null;
+function shrooms(v: View) {
+  if (v.type !== 'mooshroom' || v.baby || !v.parts.head) return; const at = v.parts, brown = v.coat === 'brown';
+  if (!cross) { cross = new THREE.BufferGeometry(); const p: number[] = [], u: number[] = [], n: number[] = []; for (const [a, b, c, d] of [[.05, .05, .95, .95], [.05, .95, .95, .05]]) { p.push(a, 0, b, c, 0, d, c, 1, d, a, 1, b); u.push(0, 0, 1, 0, 1, 1, 0, 1); for (let i = 0; i < 4; i++) n.push(0, 1, 0); }
+    cross.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); cross.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); cross.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); cross.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); }
+  (mc.texture('block/' + (brown ? 'brown' : 'red') + '_mushroom') as Promise<THREE.Texture>).then(map => { if (v.parts !== at) return; const T = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z), RY = (a: number) => new THREE.Matrix4().makeRotationY(a * PI / 180), end = new THREE.Matrix4().makeScale(-1, -1, 1).multiply(T(-.5, -.5, -.5)), mat = new THREE.MeshLambertMaterial({ map, alphaTest: .1, side: THREE.DoubleSide });
+    const put = (g: THREE.Object3D, ...m: THREE.Matrix4[]) => { const o = new THREE.Mesh(cross!, mat); o.matrixAutoUpdate = false; o.matrix.makeScale(16, 16, 16); for (const q of [...m, end]) o.matrix.multiply(q); g.add(o); };
+    put(v.inner, T(.2, -.35, .5), RY(-48)); put(v.inner, T(.2, -.35, .5), RY(42), T(.1, 0, -.6), RY(-48)); put(at.head, T(0, -.7, -.2), RY(-78)); wake(); }).catch(mc.noteErr);
+}
 /** лук в руке скелета: пока натягивает — своя модель на каждой стадии */
 function bow(v: View) {
   if (!v.bow) return; const k = v.act & 4 ? 'bow_pulling_' + (v.pull * .05 >= .9 ? 2 : v.pull * .05 >= .65 ? 1 : 0) : 'bow'; if (k === v.bowKey) return; v.bowKey = k; const at = v.bow.children[0];
@@ -71,11 +86,12 @@ function burn(v: View, on: boolean) {
 const whites = new Map<Skin, THREE.Material>(); const whiteSkin = (s: Skin) => { let m = whites.get(s); if (!m) { const c = (s[0] as THREE.MeshLambertMaterial).clone(); c.color.setScalar(.5); c.emissive.setScalar(.4); whites.set(s, m = c); } return m; };
 /** цвет шерсти, стрижка, краснота */
 function dress(v: View) {
+  if (v.parts.mushrooms) v.parts.mushrooms.visible = v.coat !== '-'; // болотника постригли
   for (const [m, s] of v.meshes) m.material = v.white ? whiteSkin(s) : s[v.red]; const bare = v.coat[0] === '-', color = bare ? v.coat.slice(1) : v.coat || 'white';
   for (const [m, s, k] of v.wool) { m.visible = k === 'under' ? color !== 'white' : !bare; m.material = woolSkin(s, color)[v.red]; }
 }
 /** вырос — другая модель */
-function shape(v: View) { v.bow = null; v.inner.clear(); v.parts = {}; v.meshes = []; v.wool = []; const was = v.baby; load(v.type + (was ? '_baby' : '')).then(t => { if (v.baby === was && !v.meshes.length) build(v, t); }).catch(mc.noteErr); }
+function shape(v: View) { v.bow = null; v.inner.clear(); v.parts = {}; v.meshes = []; v.wool = []; const was = v.baby; load(v.type + (was ? '_baby' : '') + (v.type === 'mooshroom' && v.coat === 'brown' ? '_brown' : '')).then(t => { if (v.baby === was && !v.meshes.length) build(v, t); }).catch(mc.noteErr); }
 /** от ядра: кто где (координаты игры) */
 export function setMobs(set: MobView[], gone: number[]) {
   const now = performance.now();
@@ -105,6 +121,7 @@ function tick(v: View) {
   if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
   v.swO = v.sw; if (v.sw) v.sw = (v.sw + 1) % 7; v.fuseO = v.fuse; v.fuse = Math.max(0, Math.min(30, v.fuse + (v.act & 8 ? 1 : -1))); if (v.act & 4) { v.pull++; bow(v); }
   v.age++; const d = Math.min(Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z) * 4, 1); v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
+  if (v.type === 'endermite' && !v.dead) for (let i = 0; i < 2; i++) sparks.portal?.(v.to.x + .5 + (Math.random() - .5) * .4, v.to.y + .5 + Math.random() * .3, v.to.z + .5 + (Math.random() - .5) * .4, [(Math.random() - .5) * 2, -Math.random(), (Math.random() - .5) * 2]);
   if (v.type === 'chicken') { v.flapO = v.flap; v.fsO = v.fs; v.fs = Math.max(0, Math.min(1, v.fs + (v.ground ? -1 : 4) * .3)); if (!v.ground && v.fling < 1) v.fling = 1; v.fling *= .9; v.flap += v.fling * 2; }
 }
 function step() {
@@ -112,10 +129,10 @@ function step() {
   const pt = Math.min(1, (now - ticked) / 50); let live = false; for (const m of fireMats) m.map!.offset.y = Math.floor(now / 50) % Math.round(1 / m.map!.repeat.y) * m.map!.repeat.y;
   for (const v of mobs.values()) {
     const moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0; v.obj.position.lerpVectors(v.from, v.to, pt);
-    if (moving || v.spd || v.spdO || v.dead || v.fs || v.eat || v.act || v.sw || v.fuse || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || /zombie|skeleton/.test(v.type)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
+    if (moving || v.spd || v.spdO || v.dead || v.fs || v.eat || v.act || v.sw || v.fuse || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || /^(zombie|husk|silverfish|endermite)$/.test(v.type) || v.bow) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
     const yaw = lerp(pt, v.yawO, v.yaw), head = lerp(pt, v.headO, v.head), pitch = lerp(pt, v.pitchO, v.pitch);
     v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
-    if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (v.type === 'spider' ? Math.PI : Math.PI / 2); // падает набок (паук — на спину)
+    if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (/spider|silverfish|endermite/.test(v.type) ? Math.PI : Math.PI / 2); // падает набок (паук — на спину)
     if (v.flame) v.flame.rotation.y = Math.atan2(cam.position.x - v.obj.position.x, cam.position.z - v.obj.position.z) - v.obj.rotation.y;
     if (v.type === 'creeper') { let g = lerp(pt, v.fuseO, v.fuse) / 28; const wob = 1 + Math.sin(g * 100) * g * .01, w = Math.trunc(g * 10) % 2 !== 0; if (w !== v.white) { v.white = w; dress(v); } g = Math.min(1, g) ** 4; const s = (1 + g * .4) * wob; v.obj.scale.set(s, (1 + g * .1) / wob, s); } // CreeperRenderer.scale
     pose(v, pt, yaw, head, pitch);
@@ -123,19 +140,21 @@ function step() {
   if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
 }
 function pose(v: View, pt: number, yaw: number, head: number, pitch: number) {
-  const P = v.parts, D = Math.PI / 180, { cos, sin, PI } = Math; if (!P.body && !P.body0) return;
+  const P = v.parts, D = Math.PI / 180, { cos, sin, PI } = Math; if (!P.body && !P.body0 && !P.segment0) return;
   for (const n in P) { const b = P[n].userData.base; P[n].position.set(b[0], b[1], b[2]); P[n].rotation.set(b[3], b[4], b[5]); }
   const spd = Math.min(1, lerp(pt, v.spdO, v.spd)), pos = v.pos - v.spd * (v.baby ? 3 : 1) * (1 - pt), a = pos * .6662, age = v.age + pt, c = cos(a) * 1.4 * spd, x = (n: string, r: number) => { P[n].rotation.x = r; }; // WalkAnimationState.position
   if (P.head) P.head.rotation.x = pitch * D, P.head.rotation.y = wrap(head - yaw) * D;
   if (v.eat > 0) { const t = v.eat; P.head.position.y += (v.baby ? 4.5 : 9) * (t >= 4 && t <= 36 ? 1 : t < 4 ? (t - pt) / 4 : -(t - 40 - pt) / 4); P.head.rotation.x = PI / 5 + (t > 4 && t <= 36 ? .21991149 * sin((t - 4 - pt) / 32 * 28.7) : 0); } // Sheep.getHeadEatPositionScale, getHeadEatAngleScale
-  if (v.type === 'spider') {
+  if (P.segment0) { const n = P.segment6 ? 7 : 4, [ka, kb] = n === 7 ? [.05, .2] : [.01, .1]; for (let i = 0; i < n; i++) { const p = P['segment' + i], q = age * .9 + i * .15 * PI; p.rotation.y = cos(q) * PI * ka * (1 + Math.abs(i - 2)); p.position.x = sin(q) * PI * kb * Math.abs(i - 2); } // SilverfishModel, EndermiteModel
+    if (P.layer0) { P.layer0.rotation.y = P.segment2.rotation.y; for (const [l, k] of [['layer1', 'segment4'], ['layer2', 'segment1']]) { P[l].rotation.y = P[k].rotation.y; P[l].position.x = P[k].position.x; } } return; }
+  if (hunts(v) === 'spider') {
     const leg = (n: string, ph: number) => { const sw = -(cos(a * 2 + ph) * .4) * spd, st = Math.abs(sin(a + ph) * .4) * spd; for (const [s, k] of [['right_', 1], ['left_', -1]] as const) { const r = P[s + n].rotation; r.y += k * sw; r.z += k * st; } };
     leg('hind_leg', 0); leg('middle_hind_leg', PI); leg('middle_front_leg', PI / 2); leg('front_leg', PI * 1.5); return;
   }
   if (v.type === 'chicken') { x('right_leg', c); x('left_leg', -c); const f = (sin(lerp(pt, v.flapO, v.flap)) + 1) * lerp(pt, v.fsO, v.fs); P.right_wing.rotation.z = f; P.left_wing.rotation.z = -f; return; }
   if (P.right_hind_leg) { x('right_hind_leg', c); x('left_hind_leg', -c); x('right_front_leg', -c); x('left_front_leg', c); return; } // QuadrupedModel, CreeperModel
   x('right_leg', c); x('left_leg', -c); P.right_leg.rotation.y = P.right_leg.rotation.z = .005; P.left_leg.rotation.y = P.left_leg.rotation.z = -.005;
-  const z = v.type === 'zombie', arm = cos(a) * spd; x('right_arm', -arm); x('left_arm', arm);
+  const z = hunts(v) === 'zombie', arm = cos(a) * spd; x('right_arm', -arm); x('left_arm', arm);
   const sw = v.sw || v.swO ? lerp(pt, v.swO, v.sw || 7) / 6 : 0;
   if (z) { const s = sin(Math.min(1, sw) * PI), q = sin((1 - (1 - sw) ** 2) * PI), rx = -PI / (v.act & 1 ? 1.5 : 2.25) + s * 1.2 - q * .4, ry = .1 - s * .6; P.right_arm.rotation.set(rx, -ry, 0); P.left_arm.rotation.set(rx, ry, 0); } // animateZombieArms
   else if (v.bow) { if (v.act & 1) { const hx = P.head.rotation.x, hy = P.head.rotation.y; P.right_arm.rotation.y = -.1 + hy; P.left_arm.rotation.y = .5 + hy; P.right_arm.rotation.x = P.left_arm.rotation.x = -PI / 2 + hx; } else P.right_arm.rotation.x = P.right_arm.rotation.x * .5 - PI / 10; } // BOW_AND_ARROW, ITEM
