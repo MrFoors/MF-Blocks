@@ -1,5 +1,4 @@
 // Слизень (SlimeRenderer: тело с глазами и прозрачная оболочка) и лавовый куб (MagmaCubeModel: 8 пластов разъезжаются): плющатся и вытягиваются на прыжке.
-// ponytail: лавовый куб в темноте не светится — добавить, когда мобам понадобится свой свет
 import * as THREE from 'three';
 import { lerp, sparks, state, type MobLook, type View } from '../view.ts';
 
@@ -18,4 +17,4 @@ const cube = (relax: number, splash: (x: number, y: number, z: number) => void, 
   },
 });
 export const slime: MobLook = { ...cube(.6, (x, y, z) => sparks.goo?.(x, y, z), .999), layers: () => [{ m: 'slime', t: 'slime/slime' }, { m: 'slime_outer', t: 'slime/slime', veil: true }] };
-export const magma_cube: MobLook = { ...cube(.9, (x, y, z) => sparks.flame?.(x, y, z), 1), layers: () => [{ m: 'magma_cube', t: 'slime/magmacube' }] };
+export const magma_cube: MobLook = { ...cube(.9, (x, y, z) => sparks.flame?.(x, y, z), 1), layers: () => [{ m: 'magma_cube', t: 'slime/magmacube', bright: true }] };
