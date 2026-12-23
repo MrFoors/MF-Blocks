@@ -369,7 +369,7 @@ function cake(k: string, s: string) {
 let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
 coreHooks.xp = n => { const L = walker?.life; if (!L) return; const was = L.lvl; L.giveXp(n); if (L.lvl > was && L.lvl % 5 === 0 && performance.now() - lvlAt > 5000) { lvlAt = performance.now(); sound('entity.player.levelup', Math.min(1, L.lvl / 30) * .75); } };
 /** ядру: чем игрок защищён */
-const guarded = () => { const w = walker!, L = w.life, u = using(); return { inv: !L || L.dead, dead: L?.dead, hot: L && L.cooldown > 10 ? L.lastHurt : undefined, eye: w.eye, diff: diff(), hold: [held(), offHeld() ?? ''], shield: u?.kind === 'shield' && u.t >= SHIELD_DELAY ? w.yaw : undefined }; };
+const guarded = () => { const w = walker!, L = w.life, u = using(); return { inv: !L || L.dead, dead: L?.dead, hot: L && L.cooldown > 10 ? L.lastHurt : undefined, eye: w.eye, look: /^minecraft:carved_pumpkin$/.test(pinv.items[39]?.id ?? '') ? undefined : [w.yaw, w.pitch], diff: diff(), hold: [held(), offHeld() ?? ''], shield: u?.kind === 'shield' && u.t >= SHIELD_DELAY ? w.yaw : undefined }; };
 // по игроку ударило: стрела, трезубец, взрыв (LivingEntity.hurtServer, knockback)
 let killer = ''; // какой моб ударил последним
 coreHooks.hit = e => {

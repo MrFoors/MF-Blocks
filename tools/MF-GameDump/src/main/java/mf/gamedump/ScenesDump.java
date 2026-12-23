@@ -200,9 +200,9 @@ public class ScenesDump {
 					double mx = x.get(2).getAsDouble(), my = x.get(3).getAsDouble() < -999 ? 2000 : x.get(3).getAsDouble(), mz = x.get(4).getAsDouble(); // убранный — высоко в небе (убитый живёт ещё 20 тиков и нажимает плиту)
 					cmd(server, "execute unless entity @e[tag=mfmob] run summon minecraft:villager " + mx + " " + my + " " + mz + " {NoAI:1b,NoGravity:1b,Invulnerable:1b,Silent:1b,Tags:[\"mfmob\"]}");
 					cmd(server, "tp @e[tag=mfmob] " + mx + " " + my + " " + mz); continue; }
-				else if (kind.equals("hero")) { // [тик, "hero", x, y, z] — игрок (FakePlayer) стоит здесь и виден шарам опыта (ServerLevel.players); y < -999 — убрать. Подбирать он не подбирает (не тикает)
+				else if (kind.equals("hero")) { // [тик, "hero", x, y, z, поворот, наклон] (взгляд — по желанию) — игрок (FakePlayer) стоит здесь и виден шарам опыта (ServerLevel.players); y < -999 — убрать. Подбирать он не подбирает (не тикает)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); @SuppressWarnings("unchecked") var list = (java.util.List<net.minecraft.server.level.ServerPlayer>) field(ServerLevel.class, "players", level); list.remove(pl);
-					if (x.get(3).getAsDouble() < -999) continue; pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0); pl.setHealth(20); list.add(pl); continue; }
+					if (x.get(3).getAsDouble() < -999) continue; float hy = x.size() > 5 ? x.get(5).getAsFloat() : 0, hp = x.size() > 6 ? x.get(6).getAsFloat() : 0; pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), hy, hp); pl.setYHeadRot(hy); pl.yHeadRotO = hy; pl.setHealth(20); list.add(pl); continue; }
 				else if (kind.equals("victim")) { // [тик, "victim", x, y, z, yaw, щит 0/1] — житель вместо игрока, его можно ранить (здоровья — с запасом), со щитом смотрит на yaw; y < -999 — убрать
 					if (victim != null) { victim.discard(); victim = null; } if (x.get(3).getAsDouble() < -999) continue;
 					var v = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND); float yaw = x.get(5).getAsFloat();
@@ -238,10 +238,10 @@ public class ScenesDump {
 					if (m != null) pl.interactOn(m, hand, m.position());
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; pl.setItemInHand(hand, had); continue; }
 				else if (kind.equals("beat")) { // [тик, "beat", x, y, z, урон] — игрок (FakePlayer) из этой точки бьёт ближайшего моба (hurtServer)
-					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var was = pl.position(); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0);
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var was = pl.position(); float wy = pl.getYRot(), wp = pl.getXRot(); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0);
 					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, pl.getBoundingBox().inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(pl))).orElse(null);
 					if (m != null) m.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat());
-					pl.snapTo(was.x, was.y, was.z, 0, 0); continue; }
+					pl.snapTo(was.x, was.y, was.z, wy, wp); pl.setYHeadRot(wy); continue; }
 				else if (kind.equals("ride")) { // [тик, "ride", cx, cy, cz, поворот] — игрок (FakePlayer) садится в ближайшую к точке вагонетку (Minecart.interact → startRiding)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
 					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
