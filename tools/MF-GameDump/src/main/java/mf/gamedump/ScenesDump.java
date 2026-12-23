@@ -235,7 +235,7 @@ public class ScenesDump {
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
 					if (m instanceof net.minecraft.world.entity.animal.golem.IronGolem g) { folk.add(g); if (x.size() > 9) g.setPlayerCreated(true); }
 					if (m instanceof net.minecraft.world.entity.npc.villager.Villager v) { folk.add(v); v.refreshBrain(level); } // ум заново: задержки датчиков — от зерна; случайное мира и перемешивание — VillagerMixin, ShuffleMixin
-					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(m); preSpawns = spawns; spawns = null; continue; }
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(m); if (m instanceof net.minecraft.world.entity.animal.golem.AbstractGolem) ((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong()); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("time")) { cmd(server, "time set " + x.get(2).getAsInt()); continue; } // [тик, "time", время суток]
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
 					String id = x.get(2).getAsString(); net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, id.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(id)), 64)); continue; }

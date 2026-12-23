@@ -13,7 +13,7 @@ function field() {
 }
 test('ударил голема: собранный игроком терпит, деревенский — бьёт в ответ', () => {
   for (const made of [true, false]) {
-    const { c, sent, hero, tick } = field(), g = c.mobs.spawn('iron_golem', .5, 1, .5)!; if (made) g.made = true; hero(); c.mobs.hurt(g, 5, { dir: [1, 0], player: true }); tick(60);
+    const { c, sent, hero, tick } = field(), g = c.mobs.spawn('iron_golem', .5, 1, .5)!; if (made) g.made = true; hero(); tick(5); c.mobs.hurt(g, 5, { dir: [1, 0], player: true }); tick(60);
     assert.equal(sent.some(m => m.t === 'hit'), !made, String(made)); c.stop();
   }
 });
