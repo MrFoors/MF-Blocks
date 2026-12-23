@@ -160,15 +160,22 @@ const lifeEl = document.createElement('div'); lifeEl.id = 'life'; lifeEl.hidden 
 const spr = (p: string) => mc.texUrl('gui/sprites/hud/' + p);
 let lastHp = 20, shownHp = 20, blinkT = 0, lastHpT = 0, lifeKey = '';
 function rnd(seed: number) { let x = (seed ^ 0x5DEECE66D) >>> 0; return () => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return x >>> 16; }; }
+// эффекты справа вверху (Hud.extractEffects): плашка 24×24 и значок 18×18, последние 10 секунд мигает
+const effEl = document.createElement('div'); effEl.id = 'effs'; effEl.hidden = true; $('walkUI').append(effEl); let effKey = '';
+function effHud() {
+  const E = walker?.life?.eff ?? {}, l = Object.keys(E), a = (t: number) => t > 200 ? 1 : Math.max(0, Math.min(.5, t / 100)) + Math.cos(t * Math.PI / 5) * Math.max(0, Math.min(.25, (10 - Math.floor(t / 20)) / 40)); // Hud: альфа значка
+  const key = guiS() + l.map(k => k + (E[k] > 200 ? '' : E[k])).join(); if (key === effKey) return; effKey = key; effEl.hidden = !l.length; effEl.style.zoom = String(guiS());
+  effEl.innerHTML = l.map(k => `<i style="background-image:url(${spr('effect_background')})"><img class="px" src="${mc.texUrl('mob_effect/' + k)}" style="opacity:${a(E[k]).toFixed(2)}" alt=""></i>`).join('');
+}
 function lifeHud() {
-  const L = walker?.life; if (!L) { lifeEl.hidden = true; return; }
+  effHud(); const L = walker?.life; if (!L) { lifeEl.hidden = true; return; }
   lifeEl.hidden = false; lifeEl.style.transform = $('hud').style.transform;
   const hp = Math.ceil(L.hp), now = performance.now(), tc = L.ticks;
   if (hp < lastHp && L.cooldown > 0) { lastHpT = now; blinkT = tc + 20; } else if (hp > lastHp && L.cooldown > 0) { lastHpT = now; blinkT = tc + 10; }
   if (now - lastHpT > 1000) { shownHp = hp; lastHpT = now; }
   lastHp = hp;
   const blink = blinkT > tc && Math.floor((blinkT - tc) / 3) % 2 === 1, eye = walker!.eyeInWater(), air = Math.max(0, Math.min(L.air, MAX_AIR));
-  const key = [hp, shownHp, blink, hp <= 4 ? tc : 0, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0]].join();
+  const key = [hp, shownHp, blink, hp <= 4 ? tc : 0, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.eff.poison ? 1 : 0, L.eff.hunger ? 1 : 0].join(), sick = L.eff.poison ? 'poisoned_' : '', hun = L.eff.hunger ? '_hunger' : '';
   if (key === lifeKey) return; lifeKey = key;
   const r = rnd(tc * 312871), img = (src: string, x: number, y: number) => `<img class="px" src="${src}" style="left:${x}px;top:${y}px" alt="">`;
   let h = ''; const ar = Math.floor(armorOf(pinv.items)[0]);
@@ -176,10 +183,10 @@ function lifeHud() {
   for (let i = 9; i >= 0; i--) {
     const x = i * 8; let y = -17; if (hp <= 4) y += r() % 2;
     h += img(spr('heart/container' + (blink ? '_blinking' : '')), x, y);
-    if (blink && i * 2 < shownHp) h += img(spr('heart/' + (i * 2 + 1 === shownHp ? 'half' : 'full') + '_blinking'), x, y);
-    if (i * 2 < hp) h += img(spr('heart/' + (i * 2 + 1 === hp ? 'half' : 'full')), x, y);
+    if (blink && i * 2 < shownHp) h += img(spr('heart/' + sick + (i * 2 + 1 === shownHp ? 'half' : 'full') + '_blinking'), x, y);
+    if (i * 2 < hp) h += img(spr('heart/' + sick + (i * 2 + 1 === hp ? 'half' : 'full')), x, y);
   }
-  for (let i = 0; i < 10; i++) { const x = 182 - i * 8 - 9, y = -17 + (L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? r() % 3 - 1 : 0); h += img(spr('food_empty'), x, y); if (i * 2 + 1 < L.food) h += img(spr('food_full'), x, y); else if (i * 2 + 1 === L.food) h += img(spr('food_half'), x, y); } // насыщение кончилось — окорочка дрожат
+  for (let i = 0; i < 10; i++) { const x = 182 - i * 8 - 9, y = -17 + (L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? r() % 3 - 1 : 0); h += img(spr('food_empty' + hun), x, y); if (i * 2 + 1 < L.food) h += img(spr('food_full' + hun), x, y); else if (i * 2 + 1 === L.food) h += img(spr('food_half' + hun), x, y); } // насыщение кончилось — окорочка дрожат
   h += `<div class="xpB" style="width:182px;background-image:url(${spr('experience_bar_background')})"></div><div class="xpB" style="width:${Math.floor(L.xp * 183)}px;background-image:url(${spr('experience_bar_progress')})"></div>` + (L.lvl ? `<div class="xpL">${L.lvl}</div>` : ''); // ExperienceBar
   if (eye || air < MAX_AIR) { // Hud.extractAirBubbles
     const b = (o: number) => Math.ceil((air + o) * 10 / MAX_AIR), full = b(-2), pop = b(0), empty = 10 - b(air !== 0 && eye ? 1 : 0);
@@ -245,7 +252,7 @@ function gmMouse(e: MouseEvent) {
 const guiS = () => parseFloat(/scale\(([\d.]+)\)/.exec($('hud').style.transform)?.[1] ?? '2') || 2;
 // экран смерти (DeathScreen): красный фон, «Вы умерли!», причина (строки игры), «Возродиться» — через секунду
 const deathEl = document.createElement('div'); deathEl.id = 'deathOv'; deathEl.hidden = true; $('walkUI').append(deathEl);
-const MSG: Record<Src, string> = { mob: 'death.attack.mob', fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', stalagmite: 'death.attack.stalagmite', arrow: 'death.attack.arrow', trident: 'death.attack.trident', explosion: 'death.attack.explosion', starve: 'death.attack.starve' };
+const MSG: Record<Src, string> = { magic: 'death.attack.magic', mob: 'death.attack.mob', fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', stalagmite: 'death.attack.stalagmite', arrow: 'death.attack.arrow', trident: 'death.attack.trident', explosion: 'death.attack.explosion', starve: 'death.attack.starve' };
 const KILLER: Partial<Record<Src, string>> = { arrow: 'entity.minecraft.arrow', trident: 'entity.minecraft.trident' }; // кто убил, если не известен стрелок, — сам снаряд
 const N = (k: string, d: string) => (mc.NAMES as any)[k] || d;
 // палец: кнопка под ним светится, как под мышью (можно вести с одной на другую), отпустил — нажата; быстрый тап — вспышка видна 0,12 с
@@ -344,12 +351,13 @@ let shieldAt = 0, shieldOff = false;
 const shieldUp = (off: boolean) => { shieldAt = performance.now(); shieldOff = off; };
 // еда (Consumable, FoodProperties): держишь ПКМ — ест, если не сыт (или еда такая, что можно всегда); в творческом — всегда и не тратится
 let eatAt = 0, eatOff = false, eatItem = '', eatTick = 0;
+FOOD.milk_bucket ??= [0, 0, 1, 32, 1, 'bucket']; // молоко — не еда (в данных игры его тут нет): пьётся всегда, снимает эффекты
 const canEat = (n: string | null) => { const f = n && FOOD[n], L = walker?.life; return !!f && (!L || !!f[2] || L.food < 20); };
 const eatOn = (off: boolean) => { eatItem = (off ? offHeld() : held())!; eatOff = off; eatTick = 0; eatAt = performance.now(); };
 const crumbs = (n: number) => { const w = walker!, dr = FOOD[eatItem][4]; sound(eatItem === 'honey_bottle' ? 'item.honey_bottle.drink' : dr ? 'entity.generic.drink' : 'entity.generic.eat', dr ? .5 : Math.random() < .5 ? .5 : 1, dr ? .9 + Math.random() * .1 : 1 + tri() * .2); if (!FOOD[eatItem][4]) eatParticles(eatItem, w.x + .5, w.y + .5 + w.eye, w.z + .5, w.yaw, w.pitch, n); };
 function eatStep(t: number, n: number) {
   for (const to = Math.min(n, Math.floor(t)); eatTick < to;) { eatTick++; if (eatTick > Math.floor(n * .21875) && (n - eatTick) % 4 === 0) crumbs(5); }
-  if (t < n) return; crumbs(16); const f = FOOD[eatItem], slot = eatOff ? OFFHAND : st.slot; walker!.life?.eat(f[0], f[1]); sound('entity.player.burp', .5, Math.random() * .1 + .9);
+  if (t < n) return; crumbs(16); const f = FOOD[eatItem], slot = eatOff ? OFFHAND : st.slot; { const L = walker!.life; if (L) { L.eat(f[0], f[1]); if (eatItem === 'milk_bucket') L.eff = {}; else if (eatItem === 'honey_bottle') delete L.eff.poison; } if (eatItem !== 'milk_bucket') sound('entity.player.burp', .5, Math.random() * .1 + .9); }
   if (own.survival) { const it = pinv.items[slot]; pinv.shrink(slot, 1); if (f[5]) { const rest = { id: 'minecraft:' + f[5], count: 1 }; if ((it?.count ?? 0) <= 1) pinv.items[slot] = rest; else give(rest); } toBar(); } // UseRemainder: миска, бутылочка
   if (canEat(eatOff ? offHeld() : held())) eatOn(eatOff); else eatAt = 0; // держит дальше — ест следующее
 }
@@ -368,7 +376,7 @@ coreHooks.hit = e => {
   const w = walker; if (!w) return; const L = w.life, fresh = !L || L.cooldown <= 10; if (e.by) killer = e.by; else if (!e.blocked) killer = ''; if ((e.src === 'explosion' || e.by) && L) e = { ...e, dmg: L.diff === 0 ? 0 : L.diff === 1 ? Math.min(e.dmg / 2 + 1, e.dmg) : L.diff === 3 ? e.dmg * 1.5 : e.dmg }; // взрывы и мобы — по сложности (scalesWithDifficulty)
   if (e.blocked) { sound('item.shield.block', 1, .8 + Math.random() * .4); wear(shieldWear(e.dmg), shieldOff ? OFFHAND : st.slot); if (!using()) shieldAt = 0; L?.blocked(); }
   else if (L?.hurt(e.src, e.dmg)) {
-    if (e.fire) w.fire = Math.max(w.fire, e.fire);
+    if (e.fire) w.fire = Math.max(w.fire, e.fire); if (e.bane) L.affect(...e.bane);
     if (e.dir && fresh && riding === null) { const l = Math.hypot(...e.dir); if (l > .003) { w.vx = w.vx / 2 + e.dir[0] / l * .4; w.vz = w.vz / 2 + e.dir[1] / l * .4; if (w.onGround) w.vy = Math.min(.4, w.vy / 2 + .4); } } // отбросило по полёту снаряда
   }
   if (e.push && riding === null && !(w.flying && !L)) { w.vx += e.push[0]; w.vy += e.push[1]; w.vz += e.push[2]; }
@@ -417,8 +425,8 @@ const bowStart = () => { if (arrow(false)) bowT = performance.now(); }, bowRelea
 /** нажать ПКМ: сначала блок, потом предмет в руке; сработало — взмах (InteractionResult.Success) */
 export function wUse() { const n = asks, r = riding; const did = use() === true || asks !== n || riding !== r || anyWin(); if (did) swingArm(); return did; }
 /** на что моб откликается (Mob.interact); подошло ли — решит ядро */
-const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|bucket|flint_and_steel|fire_charge|\w+_dye|\w+_spawn_egg)$/;
-coreHooks.mobUsed = what => { if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(); else spend(what === 'milk' ? 'milk_bucket' : undefined); };
+const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|bucket|flint_and_steel|fire_charge|bowl|\w+_dye|\w+_spawn_egg)$/;
+coreHooks.mobUsed = what => { if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : undefined); };
 function use(): unknown {
   const mob = MOB_USE.test(held()) && mobAim(); if (mob) { sendMobUse(mob.id, held()); return true; }
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
@@ -487,7 +495,7 @@ function mineStart() { // startDestroyBlock
   const mob = mobAim(); if (mob) { if (!hitDone) { // Player.attack
       hitDone = true; const w = walker!, k = attackScale(it, atk + .5), strong = k > .9, run = w.sprinting && strong, crit = strong && w.fallDist > 0 && !w.onGround && !w.inWater && !w.sprinting && riding === null,
         how = crit ? 'crit' : strong && !run && w.onGround && /_sword$/.test(it) && Math.hypot(w.vx, w.vz) < .25 ? 'sweep' : strong ? 'strong' : 'weak'; // isSweepAttack: стоит или идёт, не бежит
-      sendMobHit(mob.id, attackDamage(it, k, w.fallDist) * (crit ? 1.5 : 1), { pos: [w.x + .5, w.y + .5, w.z + .5], yaw: w.yaw, how, run, charge: k });
+      sendMobHit(mob.id, Math.max(0, attackDamage(it, k, w.fallDist) - (w.life?.eff.weakness ? 4 * (.2 + k * k * .8) : 0)) * (crit ? 1.5 : 1), { pos: [w.x + .5, w.y + .5, w.z + .5], yaw: w.yaw, how, run, charge: k });
       if (run) sound('entity.player.attack.knockback'); atk = 0; // остальное озвучит ядро: попал — crit, sweep…, мимо защиты — nodamage
        life?.addExh(.1); if (GEAR[it]?.dm) wear(/_(axe|pickaxe|shovel|hoe)$/.test(it) ? 2 : 1); if (run) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; }
   const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; const w = walker!, k = attackScale(it, atk + .5), run = w.sprinting && k > .9; sendCartHit(c.id, attackDamage(it, k, w.fallDist), !life, run ? w.yaw : undefined); if (run) sound('entity.player.attack.knockback'); sound(k > .9 ? 'entity.player.attack.strong' : 'entity.player.attack.weak'); atk = 0; life?.addExh(.1);

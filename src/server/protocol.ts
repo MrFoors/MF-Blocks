@@ -126,7 +126,7 @@ export type Event =
   | { t: 'furnace', k: string, /** осталось гореть, всего гореть, готовится, всего готовить */ st: number[] }
   /** копьё наперевес кого-то задело — отдача в руке */
   /** по игроку ударило: урон (blocked — принял щит), dir — куда летел снаряд (отбрасывает), push — толчок взрывом, fire — поджигает на столько тиков */
-  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob', dmg: number, blocked: boolean, /** какой моб */ by?: string, dir?: [number, number], push?: number[], fire?: number }
+  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob', dmg: number, blocked: boolean, /** какой моб */ by?: string, /** эффект: какой, сколько тиков */ bane?: [string, number], dir?: [number, number], push?: number[], fire?: number }
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
@@ -143,7 +143,7 @@ export type Event =
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
