@@ -297,7 +297,7 @@ export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
 // номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
 let editSeq = 0; export let editAck = 0;
-export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string, items?: [string, Stack[]]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
+export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[]]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
   const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use, dig, items });
   return id;

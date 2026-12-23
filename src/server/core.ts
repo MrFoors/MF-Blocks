@@ -560,7 +560,11 @@ export class Core {
   }
   /** игрок сломал в выживании (ServerPlayerGameMode.destroyBlock): добыча, если предмет годен (hasCorrectToolForDrops), и всё, что лежало в контейнере
    *  (Containers.dropContents); шалкер уносит содержимое с собой (loot) */
-  private dig(cells: Cell[], tool: string) {
+  private dig(cells: Cell[], tool: string | null) {
+    if (tool === null) { // творческий: добычи нет, но шалкер с вещами выпадает целиком (ShulkerBoxBlock.playerWillDestroy) — ровно из середины
+      const boxes = cells.flatMap(([k, to]) => { const s = this.world.get(k), c = !to && /shulker_box\b/.test(s ?? '') && packItems((this.bes.get(k) as Container | undefined)?.Items); return c ? [[P3(k), { id: B.parse(s!).name.replace(/^(minecraft:)?/, 'minecraft:'), count: 1, components: c }] as [number[], Item]] : []; });
+      this.edit(cells); for (const [[x, y, z], it] of boxes) { this.items.spawn(x + .5, y + .5, z + .5, it, undefined, 10); this.wake(); } return;
+    }
     const out: [number, number, number, Item][] = [], bugs: [number, number, number, string][] = [], R = this.env.random || Math.random; let xp: [string, number][] = [];
     for (const [k, to] of cells) { const b0 = nmOf(this.world.get(k)); if (!to && correctTool(tool, this.world.get(k) ?? '')) xp.push([k, oreXp(b0, R)]); if (!to && /^(furnace|smoker|blast_furnace)$/.test(b0)) for (const n of this.hop.furnaceXp(k, b0, R)) xp.push([k, n]);
       const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); bugs.push([x, y, z, s]); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
