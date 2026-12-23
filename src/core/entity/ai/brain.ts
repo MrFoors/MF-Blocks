@@ -106,7 +106,7 @@ export class Brain {
   step() {
     const e = this.e; if (this.m.monster && this.magic() > .5) this.noAction += 2; this.noAction++; this.seen.clear();
     if ((e.tickCount + e.id) % 2 !== 0 && e.tickCount > 1) this.run(false); else { this.select(this.hunts); this.select(); }
-    this.navigate(); this.m.think?.(this); this.steer(); this.turnHead(); this.jumping = this.jump; this.jump = false;
+    this.navigate(); this.m.think?.(this); if (this.m.steer) this.m.steer(this); else this.steer(); this.turnHead(); this.jumping = this.jump; this.jump = false;
   }
 
   // ─── куда пойти (RandomPos): 10 попыток, лучшая по весу клетки (животные любят траву) ───

@@ -32,9 +32,9 @@ export abstract class MobBody {
   protected walk(e: Mob, b: Brain) {
     if (b.jumping) {
       const water = e.water > 0, lava = e.lava > 0, h = lava ? e.lava : e.water, th = eyeH(e) < .4 ? 0 : .4, wet = water && h > 0;
-      if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) e.vy += f32(.04); // jumpInLiquid
+      if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) { const own = lava && MOBS[e.type].hop?.(e, true).set; if (own) e.vy = own; else e.vy += f32(.04); } // jumpInLiquid
       else if ((e.onGround || wet && h <= th) && b.noJump === 0) { // jumpFromGround; на бегу — ещё и вперёд
-        e.vy = Math.max(f32(f32(e.leap ?? MOBS[e.type].leap ?? .42) * (nm(this.env.get(...onPos(e, f32(.500001), this.env.get))) === 'honey_block' ? .5 : 1)), e.vy); b.noJump = 10;
+        e.vy = Math.max(f32(f32(e.leap ?? MOBS[e.type].leap ?? .42) * (nm(this.env.get(...onPos(e, f32(.500001), this.env.get))) === 'honey_block' ? .5 : 1)), e.vy); b.noJump = 10; const more = MOBS[e.type].hop?.(e, false).add; if (more) e.vy = f32(e.vy + more);
         if (b.sprint) { const a = f32(e.rot * D); e.vx += -msin(a) * .2; e.vz += mcos(a) * .2; }
       }
     } else b.noJump = 0;
@@ -43,7 +43,7 @@ export abstract class MobBody {
   sunlit(e: Mob) { return this.env.sky(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z)); }
   /** LivingEntity.travel: ввод (zza — вперёд) → скорость; в воздухе — трение блока × 0.91, вниз 0.08, × 0.98; в воде — × 0.8, вниз 0.08 / 16; в лаве — × 0.5, вниз 0.08 / 4 */
   protected travel(e: Mob, b: Brain, water: boolean, lava: boolean) {
-    const get = this.env.get, falling = e.vy <= 0, y0 = e.y, x0 = e.x, z0 = e.z, deep = water ? e.water : e.lava; let fr = 1;
+    const get = this.env.get, falling = e.vy <= 0, y0 = e.y, x0 = e.x, z0 = e.z; let fr = 1;
     if (!water && !lava && e.onGround) { const p = onPos(e, f32(.500001), get); fr = f32(friction(get(p[0], p[1], p[2]))); }
     { const sp = water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed, l = b.xxa * b.xxa + b.zza * b.zza; // moveRelative
       if (l >= 1e-7) { const k = l > 1 ? 1 / Math.sqrt(l) : 1, X = b.xxa * k * sp, Z = b.zza * k * sp, s = msin(f32(e.rot * D)), c = mcos(f32(e.rot * D)); e.vx += X * c - Z * s; e.vz += Z * c + X * s; } }
@@ -54,7 +54,7 @@ export abstract class MobBody {
     if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32(Math.hypot(e.x - x0, e.z - z0) * f32(.6)));
     if (water) { const k = f32(.8); e.vx *= k; e.vy *= k; e.vz *= k; e.vy = this.sink(e, falling); this.climbOut(e, y0); }
-    else if (lava) { if (deep <= (eyeH(e) < .4 ? 0 : .4)) { e.vx *= .5; e.vy *= f32(.8); e.vz *= .5; e.vy = this.sink(e, falling); } else { e.vx *= .5; e.vy *= .5; e.vz *= .5; } e.vy -= GRAVITY / 4; this.climbOut(e, y0); }
+    else if (lava) { if (e.lava <= (eyeH(e) < .4 ? 0 : .4)) { e.vx *= .5; e.vy *= f32(.8); e.vz *= .5; e.vy = this.sink(e, falling); } else { e.vx *= .5; e.vy *= .5; e.vz *= .5; } e.vy -= GRAVITY / 4; this.climbOut(e, y0); }
     if ((water || lava) && e.rider && (water ? e.water : e.lava) > .4) e.vy += f32(.04); // floatInLiquidWhileRidden
     if (air) { const k = f32(fr * f32(.91)); e.vx *= k; e.vy = (e.vy - GRAVITY) * f32(.98); e.vz *= k; }
   }
@@ -108,7 +108,7 @@ export abstract class MobBody {
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
     eachInside(e, e.path, (x, y, z, _it, precise, from, to) => {
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s);
-      if ((n === 'fire' || n === 'soul_fire') && !(e.water > 0)) { e.fire = Math.max(e.fire ?? 0, 160); this.hurt(e, n === 'fire' ? 1 : 2); } else if (n === 'cobweb') { if (MOBS[e.type].climbs) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      if (n === 'fire' || n === 'soul_fire') { if (e.water > 0 || MOBS[e.type].fireproof) return true; e.fire = Math.max(e.fire ?? 0, 160); this.hurt(e, n === 'fire' ? 1 : 2); } else if (n === 'cobweb') { if (MOBS[e.type].climbs) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
       else if (n === 'bubble_column') { if (precise) bubble(e, s, this.env.get, x, y, z); } else if (n === 'cactus') this.hurt(e, 1);
       else return this.env.inside(x, y, z, s, e, from, to);
       return true;
