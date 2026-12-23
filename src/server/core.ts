@@ -131,7 +131,7 @@ export class Core {
     this.red.entityCount = (b, living) => (living ? 0 : this.entitiesIn(b).filter(e => e.kind !== 'falling' && e.kind !== 'mob').length) + this.entitiesIn(b).filter(e => e.kind === 'mob' && (e as Mob).hp > 0).length + hitP(b); // живые — игрок «Прогулки» и мобы
     this.tnt = new TntEntities({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       destroy: (x, y, z) => { const k = K(x, y, z); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); },
-      drops: (x, y, z, s) => this.loot(x, y, z, s), pop: (x, y, z, it) => this.pop(x, y, z, it), // TNT: правило tntExplosionDropDecay выкл (по умолчанию) — добыча без потерь
+      drops: (x, y, z, s) => { if (this.rules.drops) this.infest(x, y, z, s); return this.loot(x, y, z, s); }, pop: (x, y, z, it) => this.pop(x, y, z, it), // TNT: правило tntExplosionDropDecay выкл (по умолчанию) — добыча без потерь
       hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); else if (e.kind === 'minecart') this.carts.hurt(e as Cart, d, true); else if (e.kind === 'mob') this.mobs.hurt(e as Mob, d); else this.xp.hurt(e, d); }, // взрыв — поджигает TNT-вагонетку; шары опыта — здоровье 5
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
         if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
@@ -528,8 +528,10 @@ export class Core {
    *  Случайное добычи — лентой из записи игры (сверка со сценой), иначе своё */
   private dropLoot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k)) {
     for (const it of this.loot(x, y, z, s, get)) this.pop(x, y, z, it);
-    if (this.rules.drops && /^minecraft:infested_/.test(s)) this.mobs.born('silverfish', x + .5, y, z + .5); // InfestedBlock.spawnAfterBreak
+    if (this.rules.drops) this.infest(x, y, z, s);
   }
+  /** InfestedBlock.spawnAfterBreak: из сломанного заражённого блока вылезает чешуйница */
+  private infest(x: number, y: number, z: number, s: string) { if (/^minecraft:infested_/.test(s)) { this.mobs.born('silverfish', x + .5, y, z + .5); this.wake(); } }
   /** Block.popResource: центр ± 0.25 (по высоте — минус полпредмета), задержка подбора 10 */
   private pop(x: number, y: number, z: number, it: Item) {
     const R = this.env.random || Math.random;
@@ -544,11 +546,11 @@ export class Core {
   /** игрок сломал в выживании (ServerPlayerGameMode.destroyBlock): добыча, если предмет годен (hasCorrectToolForDrops), и всё, что лежало в контейнере
    *  (Containers.dropContents); шалкер уносит содержимое с собой (loot) */
   private dig(cells: Cell[], tool: string) {
-    const out: [number, number, number, Item][] = [], R = this.env.random || Math.random; let xp: [string, number][] = [];
+    const out: [number, number, number, Item][] = [], bugs: [number, number, number, string][] = [], R = this.env.random || Math.random; let xp: [string, number][] = [];
     for (const [k, to] of cells) { const b0 = nmOf(this.world.get(k)); if (!to && correctTool(tool, this.world.get(k) ?? '')) xp.push([k, oreXp(b0, R)]); if (!to && /^(furnace|smoker|blast_furnace)$/.test(b0)) for (const n of this.hop.furnaceXp(k, b0, R)) xp.push([k, n]);
-      const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
+      const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); bugs.push([x, y, z, s]); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
       const d = this.bes.get(k) as Record<string, unknown> | undefined; if (!/shulker_box\b/.test(s)) for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
-    this.edit(cells); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience
+    this.edit(cells); for (const b of bugs) this.infest(...b); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience
   }
   /** таблица добычи блока (взрыв силы explosion — с потерями) */
   private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number, tool?: string): Item[] {
