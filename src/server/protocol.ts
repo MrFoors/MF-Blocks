@@ -143,7 +143,7 @@ export type Event =
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
