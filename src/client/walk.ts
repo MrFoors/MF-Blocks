@@ -496,7 +496,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return exitWalk(); }
   if (e.code === 'KeyQ' && own.survival && !e.repeat) { const it = pinv.items[st.slot]; if (it) { const n = e.ctrlKey ? it.count : 1; pinv.shrink(st.slot, n); toBar(); own.drop({ ...it, count: n }); } return; } // выбросить (Ctrl — всю стопку)
   if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
-  if (e.code === 'KeyE') { document.exitPointerLock?.(); return openInv(); }
+  if (e.code === 'KeyE') { openInv(); if (anyWin()) document.exitPointerLock?.(); return; } // окно лошади откроется позже (ждёт ядро) и отпустит мышь само: отпустить раньше — прогулка решит, что вышли
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
   if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
   if (!e.repeat) { wPress.add(e.code); if (e.code === 'Space') jumpQ++; } wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
