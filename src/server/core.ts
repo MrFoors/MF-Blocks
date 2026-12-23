@@ -632,7 +632,7 @@ export class Core {
   }
   /** Mob.doHurtTarget: зомби — 3, паук — 2; горящий зомби может поджечь (Zombie.doHurtTarget) */
   private mobStrike(e: Mob, t: SimEnt) {
-    const m = MOBS[e.type], dmg = m.hit ?? 2;
+    const m = MOBS[e.type], dmg = m.power?.(e) ?? m.hit ?? 2;
     if (t.kind === 'mob') { this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id }); return; }
     const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], by: e.type, bane: this.bane(e.type), fire: m.ignites && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); // ponytail: местная сложность — как в новом мире
   }

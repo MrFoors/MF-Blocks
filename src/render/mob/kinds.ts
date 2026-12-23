@@ -8,6 +8,7 @@ import { mooshroom } from './animal/mooshroom.ts';
 import { pig } from './animal/pig.ts';
 import { sheep } from './animal/sheep.ts';
 import { wolf } from './animal/wolf.ts';
+import { magma_cube, slime } from './monster/cubemob.ts';
 import { creeper } from './monster/creeper.ts';
 import { enderman } from './monster/enderman.ts';
 import { endermite } from './monster/endermite.ts';
@@ -17,4 +18,4 @@ import { cave_spider, spider } from './monster/spider.ts';
 import { husk, zombie } from './monster/zombie.ts';
 import { villager } from './npc/villager.ts';
 
-export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager };
+export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube };

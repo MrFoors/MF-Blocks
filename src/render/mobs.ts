@@ -103,7 +103,7 @@ function pose(v: View, pt: number, yaw: number) {
 /** мобы отодвигают игрока (LivingEntity.pushEntities на клиенте, Entity.push): b — его коробка (координаты сцены, как у walker). Без этого он стоит стеной, и моб перед ним ползёт на месте */
 export function mobShove(b: number[], x: number, z: number) {
   let vx = 0, vz = 0; for (const v of mobs.values()) {
-    const p = v.obj.position, m = bodyOf(v.type, v.baby), h = m.w / 2; if (v.dead || !(p.x - h < b[3] && p.x + h > b[0] && p.y < b[4] && p.y + m.h > b[1] && p.z - h < b[5] && p.z + h > b[2])) continue;
+    const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)), h = m.w / 2; if (v.dead || !(p.x - h < b[3] && p.x + h > b[0] && p.y < b[4] && p.y + m.h > b[1] && p.z - h < b[5] && p.z + h > b[2])) continue;
     const dx = x - p.x, dz = z - p.z, far = Math.max(Math.abs(dx), Math.abs(dz)); if (far < .01) continue; const d = Math.sqrt(far), k = Math.min(1, 1 / d) / d * Math.fround(.05); vx += dx * k; vz += dz * k;
   }
   return [vx, vz];
@@ -111,12 +111,12 @@ export function mobShove(b: number[], x: number, z: number) {
 /** приручён ли моб под прицелом — нажатие велит сесть или встать */
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };
 /** где моб (координаты игры, низ) и его размер — для искр */
-export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
+export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
 /** моб в окошке (InventoryScreen.extractEntityInInventoryFollowsMouse, 17 пикселей на блок): смотрит на курсор; ax, ay — углы от курсора. На один снимок переезжает из мира в окно */
 export function mobDoll(id: number, ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, gh: number, ax: number, ay: number) {
   const v = mobs.get(id); if (!v?.parts.root) return; const o = v.obj, at = o.position.clone(), turn = o.rotation.clone(), was = [v.yaw, v.yawO, v.head, v.headO, v.pitch, v.pitchO] as const;
   v.yaw = v.yawO = ax; v.head = v.headO = ax * 2; v.pitch = v.pitchO = -ay; pose(v, 1, ax); o.position.set(0, 0, 0); o.rotation.set(0, (180 - ax) * Math.PI / 180, 0);
-  drawMobDoll(ir, cv, w, h, -ay, 17, gh, bodyOf(v.type, v.baby).h, o);
+  drawMobDoll(ir, cv, w, h, -ay, 17, gh, bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)).h, o);
   [v.yaw, v.yawO, v.head, v.headO, v.pitch, v.pitchO] = was; scene.add(o); o.position.copy(at); o.rotation.copy(turn); pose(v, part, lerp(part, v.yawO, v.yaw)); o.updateMatrixWorld(true);
 }
 /** моб на экране — для седока (client/rideMob.ts) */
@@ -126,7 +126,7 @@ export const anyMobs = () => mobs.size > 0;
 export function mobAt(r: THREE.Ray, max: number, skip: number | null = null) {
   let best: { id: number, type: string, dist: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
   for (const [id, v] of mobs) {
-    if (v.dead || id === skip) continue; const m = bodyOf(v.type, v.baby), o = v.obj.position, h = m.w / 2; b.min.set(o.x - h, o.y, o.z - h); b.max.set(o.x + h, o.y + m.h, o.z + h);
+    if (v.dead || id === skip) continue; const m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)), o = v.obj.position, h = m.w / 2; b.min.set(o.x - h, o.y, o.z - h); b.max.set(o.x + h, o.y + m.h, o.z + h);
     if (b.containsPoint(r.origin)) p.copy(r.origin); else if (!r.intersectBox(b, p)) continue; const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: v.type, dist: d };
   }
   return best;

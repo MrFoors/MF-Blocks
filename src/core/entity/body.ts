@@ -32,9 +32,9 @@ export abstract class MobBody {
   protected walk(e: Mob, b: Brain) {
     if (b.jumping) {
       const water = e.water > 0, lava = e.lava > 0, h = lava ? e.lava : e.water, th = eyeH(e) < .4 ? 0 : .4, wet = water && h > 0;
-      if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) e.vy += f32(.04); // jumpInLiquid
+      if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) { const own = lava && MOBS[e.type].hop?.(e, true).set; if (own) e.vy = own; else e.vy += f32(.04); } // jumpInLiquid
       else if ((e.onGround || wet && h <= th) && b.noJump === 0) { // jumpFromGround; на бегу — ещё и вперёд
-        e.vy = Math.max(f32(f32(e.leap ?? MOBS[e.type].leap ?? .42) * (nm(this.env.get(...onPos(e, f32(.500001), this.env.get))) === 'honey_block' ? .5 : 1)), e.vy); b.noJump = 10;
+        e.vy = Math.max(f32(f32(e.leap ?? MOBS[e.type].leap ?? .42) * (nm(this.env.get(...onPos(e, f32(.500001), this.env.get))) === 'honey_block' ? .5 : 1)), e.vy); b.noJump = 10; const more = MOBS[e.type].hop?.(e, false).add; if (more) e.vy = f32(e.vy + more);
         if (b.sprint) { const a = f32(e.rot * D); e.vx += -msin(a) * .2; e.vz += mcos(a) * .2; }
       }
     } else b.noJump = 0;
@@ -108,7 +108,7 @@ export abstract class MobBody {
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
     eachInside(e, e.path, (x, y, z, _it, precise, from, to) => {
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s);
-      if ((n === 'fire' || n === 'soul_fire') && !(e.water > 0)) { e.fire = Math.max(e.fire ?? 0, 160); this.hurt(e, n === 'fire' ? 1 : 2); } else if (n === 'cobweb') { if (MOBS[e.type].climbs) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      if (n === 'fire' || n === 'soul_fire') { if (e.water > 0 || MOBS[e.type].fireproof) return true; e.fire = Math.max(e.fire ?? 0, 160); this.hurt(e, n === 'fire' ? 1 : 2); } else if (n === 'cobweb') { if (MOBS[e.type].climbs) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
       else if (n === 'bubble_column') { if (precise) bubble(e, s, this.env.get, x, y, z); } else if (n === 'cactus') this.hurt(e, 1);
       else return this.env.inside(x, y, z, s, e, from, to);
       return true;

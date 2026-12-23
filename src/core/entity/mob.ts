@@ -29,6 +29,7 @@ export type Mob = Ent & {
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number }, /** сундук осла и мула: что в нём (нет — сундука нет) */ pack?: Stack[],
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
+  /** слизень и лавовый куб: размер (1, 2, 4) */ size?: number,
   /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках */
   egg: number, fuse?: number, life?: number, carry?: string,
   /** ум с памятью (ai/mind.ts): что помнит после перезахода; житель: одежда и профессия; спит: кровать и куда она головой */
@@ -61,15 +62,17 @@ export type Kind = {
   // голос: громкость, пауза (getAmbientSoundInterval), молчит, чей голос (муумка — коровы), у детёныша свой; шаги — звук блока, а не свой
   vol?: number, quiet: number, mute?: boolean, voice?: string, babyVoice?: boolean, plainSteps?: boolean,
   // после смерти
-  loot: Drop[], xp: 'animal' | number,
+  loot: Drop[], xp: 'animal' | number | ((e: Mob) => number),
   // удар: урон, чем отравит удар или стрела, горящий поджигает
-  hit?: number, bane?: Bane, ignites?: boolean,
+  hit?: number, /** урон, если у каждого свой */ power?: (e: Mob) => number, bane?: Bane, ignites?: boolean,
   // ходьба: скорость, как далеко видит цель, штрафы клеток пути, всплывает ли (FloatGoal), лазает по стенам, тело поворачивается сразу за ходом (чешуйница, эндермит)
   speed: number, /** как далеко ищет путь, если дальше, чем видит; открывает двери */ trek?: number, doors?: boolean, range?: number, malus?: Record<number, number>, swims: boolean, climbs?: boolean, worm?: boolean,
   /** сила прыжка (JUMP_STRENGTH, обычно 0.42); не лазает по лестницам; ездят верхом: на какой высоте сидят */ leap?: number, noClimb?: boolean, seat?: number,
   /** любит темноту; любимый блок вместо дёрна; чем кормить; приручается (TamableAnimal) */
   monster?: boolean, likes?: string, food?: RegExp, tame?: boolean,
 
+  /** во сколько раз больше обычного; огонь и лава не жгут; прыгает иначе: прибавка, а в лаве — своя скорость вверх; свой руль вместо MoveControl; громкость и высота голоса */
+  scale?: (e: Mob) => number, fireproof?: boolean, hop?: (e: Mob, lava: boolean) => { set?: number, add?: number }, steer?: (b: Brain) => void, loud?: (e: Mob) => number, tone?: (e: Mob, r: Brain['rnd']) => number,
   /** registerGoals */ goals: (b: Brain) => void,
   /** начало тика; true — моба больше нет */ begin?: (w: Mobs, e: Mob, b: Brain) => boolean | void,
   /** перед умом (начало aiStep); часть ума после пути (customServerAiStep) */ wake?: (w: Mobs, e: Mob, b: Brain) => void, think?: (b: Brain) => void,
