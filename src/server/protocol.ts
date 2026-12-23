@@ -55,8 +55,8 @@ export type Action =
   /** игрок ударил вагонетку / нажал по ней предметом (топливо в печку): номер сущности, предмет, ноги игрока */
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[] }
-  /** удар по мобу: урон, где бьющий; yaw — с разбега (толчок сильнее); creative — убрать сразу (редактор) */
-  | { t: 'mobHit', id: number, dmg: number, pos?: number[], yaw?: number, creative?: boolean }
+  /** удар по мобу: урон, где бьющий и куда смотрит, какой удар (run — с разбега, толчок сильнее; sweep — размах, задевает соседей; charge — заряд 0…1); creative — убрать сразу (редактор) */
+  | { t: 'mobHit', id: number, dmg: number, pos?: number[], yaw?: number, how?: Blow, run?: boolean, charge?: number, creative?: boolean }
   | { t: 'cartHit', id: number, dmg: number, creative: boolean, /** ударил с разбега — толчок по взгляду (Player.causeExtraKnockback) */ yaw?: number }
   | { t: 'cartUse', id: number, item: string, pos: number[] }
   /** открыли окно вагонетки с сундуком / воронкой — прислать её предметы (данные «b:cart:<номер>»; правка — тем же ключом через историю) */
@@ -99,7 +99,10 @@ export type Action =
       variants?: Variant[], shapes?: [state: string, boxes: number[][], full: boolean][], biomes?: [string, BiomeInfo][] }; // biomes — данные биомов игры (температура, цвета)
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
+export type Blow = 'crit' | 'sweep' | 'strong' | 'weak';
 export type Fx = ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof', ...number[]]
+  | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
+  | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
   | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
 export type Event =

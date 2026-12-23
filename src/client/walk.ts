@@ -31,7 +31,7 @@ import { breakParticles, eatParticles, hitParticles, preload, splash, sprintDust
 import { ui } from '../editor/tools.ts';
 import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { equipSound, noteSound } from './stateSound.ts';
-import { mobAt } from '../render/mobs.ts';
+import { anyMobs, mobAt } from '../render/mobs.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
 // от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
@@ -121,7 +121,7 @@ const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
 let stepped: Walker | null = null;
 function stepFx() {
   walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5]; w.tick(walkInput());
-  const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble'); return; } // первый шаг — брызг нет (firstTick)
+  const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble', 'crit', 'damage', 'sweep'); return; } // первый шаг — брызг нет (firstTick)
   if (w.inWater && !was) { splash(P[0], P[1], P[2], v); const n = Math.min(1, Math.hypot(v[0] * Math.sqrt(.2), v[1], v[2] * Math.sqrt(.2)) * .2); sound(n < .25 ? 'entity.player.splash' : 'entity.player.splash.high_speed', n, 1 + tri() * .4); } else if (w.sprinting && !w.inWater && !w.inLava && !w.sneaking) sprintDust(P[0], P[1], P[2], v);
 }
 export function walkFrame() {
@@ -389,8 +389,8 @@ function weaponTick() {
   if (u?.kind === 'eat') eatStep(u.t, u.n);
   if (xbowTimer) { const k = (performance.now() - xbowT) / 1250; if (k >= .2 && !xbowSaid) { xbowSaid = 1; sound('item.crossbow.loading_start', .5); } if (k >= .5 && xbowSaid < 2) { xbowSaid = 2; sound('item.crossbow.loading_middle', .5); } } // CrossbowItem.onUseTick
   for (let i = 36; i < 40; i++) { const id = pinv.items[i]?.id ?? ''; if (id !== dressed[i]) { if (id && dressed[i] !== undefined) sound(equipSound(id)); dressed[i] = id; } } // LivingEntity.onEquipItem — из руки и из окна
-  const k = attackScale(atkItem, atk), el = $('atkI'); if (el.hidden !== !(k < 1 && attackDelay(atkItem) > 5)) { el.hidden = !el.hidden; if (!el.childElementCount) el.innerHTML = ['background', 'progress'].map(n => `<div style="background-image:url(${spr('crosshair_attack_indicator_' + n)})"></div>`).join(''); } // полоска перезарядки под перекрестием (Hud.extractCrosshair)
-  if (!el.hidden) (el.lastElementChild as HTMLElement).style.width = Math.floor(k * 17) / 16 * 100 + '%';
+  const k = attackScale(atkItem, atk), el = $('atkI'), full = k >= 1 && attackDelay(atkItem) > 5 && anyMobs() && !!mobAim(), show = k < 1 || full; if (el.hidden === show) { el.hidden = !show; if (!el.childElementCount) el.innerHTML = ['full', 'background', 'progress'].map(n => `<div style="background-image:url(${spr('crosshair_attack_indicator_' + n)})"></div>`).join(''); } // полоска перезарядки под перекрестием (Hud.extractCrosshair)
+  if (show) { el.classList.toggle('full', full); (el.lastElementChild as HTMLElement).style.width = Math.floor(k * 17) / 16 * 100 + '%'; }
   if (u?.kind === 'spear' && u.t >= SPEARS[held()].delay && u.t <= SPEARS[held()].delay + SPEARS[held()].hurt[0]) stab(Math.floor(u.t));
 }
 const xbowFire = () => { if (!xbowLoaded) return false; xbowLoaded = false; shoot('crossbow'); wear(); return true; };
@@ -479,10 +479,11 @@ function mineStart() { // startDestroyBlock
   if (isSpear()) { if (hitDone || atk < attackDelay(it)) return; hitDone = true; swingArm(); stab(-1, attackDamage(it, 1)); atk = 0; return; } // копьё блоки не ломает; пока не готово (MINIMUM_ATTACK_CHARGE 1) — не бьёт
   if (!hitDone || reach()) swingArm(); // взмах при любом ударе, даже мимо — но мимо только один раз за нажатие
   const mob = mobAim(); if (mob) { if (!hitDone) { // Player.attack
-      hitDone = true; const w = walker!, k = attackScale(it, atk + .5), strong = k > .9, run = w.sprinting && strong, crit = strong && w.fallDist > 0 && !w.onGround && !w.inWater && !w.sprinting && riding === null;
-      sendMobHit(mob.id, attackDamage(it, k, w.fallDist) * (crit ? 1.5 : 1), [w.x + .5, w.y + .5, w.z + .5], run ? w.yaw : undefined);
-      if (run) sound('entity.player.attack.knockback'); sound(crit ? 'entity.player.attack.crit' : strong ? 'entity.player.attack.strong' : 'entity.player.attack.weak');
-      atk = 0; life?.addExh(.1); if (GEAR[it]?.dm) wear(/_(axe|pickaxe|shovel|hoe)$/.test(it) ? 2 : 1); if (run) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; }
+      hitDone = true; const w = walker!, k = attackScale(it, atk + .5), strong = k > .9, run = w.sprinting && strong, crit = strong && w.fallDist > 0 && !w.onGround && !w.inWater && !w.sprinting && riding === null,
+        how = crit ? 'crit' : strong && !run && w.onGround && /_sword$/.test(it) && Math.hypot(w.vx, w.vz) < .25 ? 'sweep' : strong ? 'strong' : 'weak'; // isSweepAttack: стоит или идёт, не бежит
+      sendMobHit(mob.id, attackDamage(it, k, w.fallDist) * (crit ? 1.5 : 1), { pos: [w.x + .5, w.y + .5, w.z + .5], yaw: w.yaw, how, run, charge: k });
+      if (run) sound('entity.player.attack.knockback'); atk = 0; // остальное озвучит ядро: попал — crit, sweep…, мимо защиты — nodamage
+       life?.addExh(.1); if (GEAR[it]?.dm) wear(/_(axe|pickaxe|shovel|hoe)$/.test(it) ? 2 : 1); if (run) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; }
   const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; const w = walker!, k = attackScale(it, atk + .5), run = w.sprinting && k > .9; sendCartHit(c.id, attackDamage(it, k, w.fallDist), !life, run ? w.yaw : undefined); if (run) sound('entity.player.attack.knockback'); sound(k > .9 ? 'entity.player.attack.strong' : 'entity.player.attack.weak'); atk = 0; life?.addExh(.1);
       if (run) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; } // Player.attack: сила по перезарядке, с разбега — толчок
   const h = reach(), s = h?.key ? world.get(h.key) : undefined; if (!h?.key || !s) { mk = ''; crackOff(); if (!hitDone) atk = swapT = 0; hitDone = true; return; } // мимо — удар заряжается заново

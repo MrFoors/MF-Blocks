@@ -24,6 +24,7 @@ export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: 
 export type CartEnv = {
   get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number, /** MinecartTNT.primeFuse — звук */ primed?: (x: number, y: number, z: number) => void,
   /** блок — проводник редстоуна (isRedstoneConductor) */
+  /** ударили — трясётся (markHurt) */ shake?: (e: Cart) => void,
   conductor: (x: number, y: number, z: number) => boolean,
   /** Entity.spawnAtLocation: предмет в точке (скорость случайная, задержка подбора 10) */
   drop: (x: number, y: number, z: number, it: Item) => void,
@@ -231,7 +232,7 @@ export class Minecarts {
    *  (shouldSourceDestroy) и поджигает; без огня на скорости ≥ 0.1 — тоже поджигает (фитиль 0…38), иначе роняет себя */
   hurt(e: Cart, amount: number, fire = false) {
     if (e.removed) return;
-    e.damage = f32(e.damage + f32(amount * 10));
+    e.damage = f32(e.damage + f32(amount * 10)); this.env.shake?.(e);
     if (e.type === 'tnt_minecart' && (fire || e.damage > 40)) {
       if (fire || e.vx * e.vx + e.vz * e.vz >= f32(.01)) { if (e.fuse! < 0) e.fuse = Math.floor(this.env.random() * 20) + Math.floor(this.env.random() * 20); return; }
     }

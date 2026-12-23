@@ -90,6 +90,9 @@ function pose(v: View, pt: number, yaw: number) {
   const z = v.type === 'zombie', arm = cos(a) * spd; x('right_arm', z ? -PI / 2.25 : -arm); x('left_arm', z ? -PI / 2.25 : arm); if (z) { P.right_arm.rotation.y = -.1; P.left_arm.rotation.y = .1; }
   const bz = cos(age * .09) * .05 + .05, bx = sin(age * .067) * .05; P.right_arm.rotation.z += bz; P.right_arm.rotation.x += bx; P.left_arm.rotation.z -= bz; P.left_arm.rotation.x -= bx; // AnimationUtils.bobArms
 }
+/** где моб (координаты игры, низ) и его размер — для искр */
+export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = MOBS[v.type]; return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
+export const anyMobs = () => mobs.size > 0;
 /** моб под лучом (его коробка по видимому месту) ближе max; мёртвого не задеть */
 export function mobAt(r: THREE.Ray, max: number) {
   let best: { id: number, type: string, dist: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();

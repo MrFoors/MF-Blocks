@@ -144,7 +144,7 @@ export class Core {
       sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), poof: e => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); },
       xp: (e, n) => this.xp.award(e.x, e.y, e.z, n),
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; } });
-    this.carts = new Minecarts({ primed: (x, y, z) => this.snd(x, y, z, 'entity.tnt.primed'), get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
+    this.carts = new Minecarts({ shake: e => { this.fx.push(['shake', e.id, e.damage]); }, primed: (x, y, z) => this.snd(x, y, z, 'entity.tnt.primed'), get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       conductor: (x, y, z) => this.red.conductorAt(x, y, z), drop: (x, y, z, it) => { this.items.spawn(x, y, z, it, undefined, 10); }, suck: e => { if (this.hop.cartSuck(e.id, e.x, e.y, e.z)) this.wake(); }, inside: (x, y, z) => { if (this.rules.redstone) this.red.entityInside(x, y, z); },
       explode: (e, x, y, z, r, primed) => { this.tnt.explode(x, y, z, r, e, primed); this.wake(); },
       unride: e => { const p = this.player; if (p) this.send({ t: 'teleport', pos: [(p[0] + p[3]) / 2, Math.max(p[1], e.y), (p[2] + p[5]) / 2] }); } }); // вагонетки нет — слезает на месте (не ниже её)
@@ -208,7 +208,13 @@ export class Core {
         else break; this.wake(); break; }
       case 'egg': { const p = P3(a.k); if (this.mobs.egg(a.type, p[0], p[1], p[2], a.d)) this.wake(); break; }
       case 'mobHit': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (!e) break; if (a.creative) { this.mobs.remove(e); break; }
-        if (this.mobs.hurt(e, a.dmg, { dir: a.pos && [a.pos[0] - e.x, a.pos[2] - e.z], player: true }) && a.yaw !== undefined) { const r = f32(f32(a.yaw) * f32(Math.PI / 180)); this.mobs.knock(e, .5, msin(r), -mcos(r)); } this.wake(); break; } // causeExtraKnockback
+        const p = a.pos, hp = e.hp, r = f32(f32(a.yaw ?? 0) * f32(Math.PI / 180)), say = (n: string) => { if (p) this.snd(p[0], p[1], p[2], 'entity.player.attack.' + n); }; this.wake(); // Player.attack
+        if (!this.mobs.hurt(e, a.dmg, { dir: p && [p[0] - e.x, p[2] - e.z], player: true })) { say('nodamage'); break; }
+        if (a.run) this.mobs.knock(e, .5, msin(r), -mcos(r)); // causeExtraKnockback
+        if (p && a.how === 'sweep') { const b = box(e); // doSweepAttack: 1 урона (зачарований нет) всем живым рядом с целью, ближе 3 блоков от игрока
+          for (const o of this.entitiesIn([b[0] - 1, b[1] - .25, b[2] - 1, b[3] + 1, b[4] + .25, b[5] + 1])) if (o !== e && o.kind === 'mob' && (o.x - p[0]) ** 2 + (o.y - p[1]) ** 2 + (o.z - p[2]) ** 2 < 9 && this.mobs.hurt(o as Mob, a.charge ?? 1, { dir: [p[0] - o.x, p[2] - o.z], player: true })) this.mobs.knock(o as Mob, .4, msin(r), -mcos(r));
+          this.fx.push(['sweep', p[0] - msin(r), p[1] + .9, p[2] + mcos(r)]); }
+        say(a.how ?? 'strong'); const lost = hp - Math.max(0, e.hp); this.fx.push(['hit', e.id, a.how === 'crit' ? 1 : 0, lost > 2 ? Math.floor(lost * .5) : 0]); break; } // damageStatsAndHearts
       case 'cartHit': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c) { this.carts.playerHit(c, a.dmg, a.creative); if (a.yaw !== undefined) this.shove(c, a.yaw, .5); this.wake(); } break; }
       case 'watch': this.watch = a.k; this.watchSent = ''; if (a.k) this.flushNow(); break;
       case 'cartOpen': { const c = this.cartOf('cart:' + a.id); if (c) { this.dataOut.set('b:cart:' + a.id, c.cont ? JSON.stringify(c.cont) : null); this.flushNow(); } break; } // открыли окно вагонетки — её предметы клиенту
