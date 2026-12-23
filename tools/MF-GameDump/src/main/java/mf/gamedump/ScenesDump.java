@@ -96,6 +96,8 @@ public class ScenesDump {
 		JsonArray e = new JsonArray(); e.add(what); e.add(p.getX()); e.add(p.getY()); e.add(p.getZ()); e.add(name); if (type >= 0) e.add(type); log.add(e);
 	}
 
+	/** живые жители сцены (beast): случайное мира в их тик — от зерна (VillagerMixin) */
+	public static final java.util.Set<Entity> folk = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 	static boolean timed; static net.minecraft.world.Difficulty usual;
 	static void dump(MinecraftServer server, Path in, Path out) throws Exception {
 		usual = server.overworld().getDifficulty();
@@ -160,6 +162,8 @@ public class ScenesDump {
 		if (sc.has("time")) for (BlockPos p : BlockPos.betweenClosed(-32, a.getY() - 8, -32, 47, 200, 47)) if (!level.getBlockState(p).isAir()) level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET); // постройки прошлых сцен дают тень
 		level.getBlockTicks().clearArea(wide); level.getFluidTicks().clearArea(wide);
 		for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(16).setMinY(level.getMinY() - 64).setMaxY(level.getMaxY() + 64), e -> !(e instanceof Player))) { if (e instanceof net.minecraft.world.Container c) c.clearContent(); e.discard(); } // весь столб по высоте: TNT прошлой сцены, упавший вниз, взорвётся в этой; вагонетка с воронкой при удалении высыпает содержимое — опустошить
+		// «далеко ли деревня» (PoiManager) помнит участки, где раньше жил житель, и без него: ночью зомби там ищут деревню — забыть
+		Object villages = field(net.minecraft.world.entity.ai.village.poi.PoiManager.class, "distanceTracker", level.getPoiManager()); level.getPoiManager().sectionsToVillage(net.minecraft.core.SectionPos.of(a)); ((Map<?, ?>) field(villages.getClass(), "levels", villages)).clear();
 		level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, sc.has("randomTickSpeed") ? sc.get("randomTickSpeed").getAsInt() : 0, server);
 		level.getGameRules().set(GameRules.BLOCK_DROPS, sc.has("drops") && sc.get("drops").getAsBoolean(), server); // "drops": true — блоки выпадают предметами (фермы); по умолчанию нет
 		// "time": время суток (18000 — ночь, 6000 — полдень) и сложность «нормально» — для монстров; без него — как было
@@ -183,7 +187,7 @@ public class ScenesDump {
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
 		r.add("startItems", startItems);
 		hurts = new JsonArray(); victim = null; net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
-		JsonArray tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
+		JsonArray seedTicks = new JsonArray(), tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime(); subBase = -1;
@@ -227,7 +231,9 @@ public class ScenesDump {
 					if (x.size() > 8 && m instanceof net.minecraft.world.entity.AgeableMob g) { g.setAge(x.get(8).getAsInt()); m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); } // 9-е — возраст: меньше нуля — детёныш
 					if (m instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW)); // create без finalizeSpawn лук не даёт
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
+					if (m instanceof net.minecraft.world.entity.npc.villager.Villager v) { folk.add(v); v.refreshBrain(level); } // ум заново: задержки датчиков — от зерна; случайное мира и перемешивание — VillagerMixin, ShuffleMixin
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(m); preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("time")) { cmd(server, "time set " + x.get(2).getAsInt()); continue; } // [тик, "time", время суток]
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
 					String id = x.get(2).getAsString(); net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, id.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(id)), 64)); continue; }
 				else if (kind.equals("feed")) { // [тик, "feed", x, y, z, предмет] — игрок жмёт предметом по мобу, ближайшему к точке (Player.interactOn): накормить, постричь; в руке потом — то, что было
@@ -348,6 +354,9 @@ public class ScenesDump {
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
 			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.Mob && e != victim && !e.entityTags().contains("mfmob") || e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow || e instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident || e instanceof net.minecraft.world.entity.projectile.FishingHook)) es.add(ent(e));
 			entTicks.add(es);
+			if (sc.has("seeds")) { JsonArray sd = new JsonArray(); // "seeds": true — для разбора: состояние случайного каждого моба после тика
+				for (net.minecraft.world.entity.Mob m : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, AABB.of(wide).inflate(4))) { JsonArray q = new JsonArray(); q.add(m.getId()); q.add(field(net.minecraft.world.level.levelgen.LegacyRandomSource.class, "seed", field(Entity.class, "random", m)).toString()); sd.add(q); }
+				seedTicks.add(sd); }
 			JsonArray ch = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
 				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); ch.add(c); } }
@@ -362,7 +371,7 @@ public class ScenesDump {
 				c.add(m.isExtending()); c.add(m.isSourcePiston()); c.add(m.getProgress(0)); mv.add(c); }
 			moving.add(mv);
 		}
-		r.add("moving", moving);
+		r.add("moving", moving); if (sc.has("seeds")) r.add("seeds", seedTicks);
 		r.add("spawns", spawnTicks); // spawns[i] — сущности, появившиеся за тик i+1 (с начальной скоростью)
 		((java.util.List<?>) field(ServerLevel.class, "players", level)).clear();
 		if (hurts != null && !hurts.isEmpty()) r.add("hurts", hurts); hurts = null; if (victim != null) { victim.discard(); victim = null; }

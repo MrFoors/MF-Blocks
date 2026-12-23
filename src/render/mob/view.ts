@@ -2,8 +2,8 @@
 // движение и кадры — ../mobs.ts, материалы — skins.ts, общие позы — pose.ts
 import * as THREE from 'three';
 
-/** слой: модель (public/models/mob), картинка (entity/…); glow — светится в темноте (глаза); dye — красится: wool, under (подшёрсток), collar (ошейник), armor (конская броня); over — полупрозрачный поверх прошлого (отметины) */
-export type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'under' | 'collar' | 'armor', over?: boolean };
+/** слой: модель (public/models/mob), картинка (entity/…); glow — светится в темноте (глаза); dye — красится: wool, under (подшёрсток), collar (ошейник), armor (конская броня); veil — полупрозрачный поверх прошлого (отметины) */
+export type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'under' | 'collar' | 'armor', veil?: boolean, /** который по счёту слой на той же модели: рисовать позже нижних */ over?: number };
 export type Skin = [normal: THREE.Material, hurt: THREE.Material];
 export type Parts = Record<string, THREE.Group>;
 export type View = {

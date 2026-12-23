@@ -1,0 +1,72 @@
+{
+ "_": "За стеной с дверью — рабочее место: открывает, проходит, закрывает",
+ "time": 6000,
+ "ticks": 500,
+ "area": [
+  -16,
+  10,
+  -16,
+  16,
+  12,
+  16
+ ],
+ "setup": [
+  [
+   -24,
+   8,
+   -24,
+   24,
+   9,
+   24,
+   "minecraft:dirt"
+  ],
+  [
+   -24,
+   10,
+   -24,
+   24,
+   10,
+   24,
+   "minecraft:grass_block[snowy=false]"
+  ],
+  [
+   4,
+   11,
+   -24,
+   4,
+   13,
+   24,
+   "minecraft:stone"
+  ],
+  [
+   4,
+   11,
+   0,
+   "minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]"
+  ],
+  [
+   4,
+   12,
+   0,
+   "minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]"
+  ],
+  [
+   8,
+   11,
+   2,
+   "minecraft:smithing_table"
+  ]
+ ],
+ "actions": [
+  [
+   1,
+   "beast",
+   "minecraft:villager",
+   0.5,
+   11,
+   0.5,
+   0,
+   561
+  ]
+ ]
+}

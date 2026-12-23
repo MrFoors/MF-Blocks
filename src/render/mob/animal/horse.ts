@@ -11,8 +11,8 @@ export const rearing = (v: View) => S(v).standO;
 
 const layers = (type: string) => (v: View): Layer[] => {
   const { skin, marks, saddle, armor } = horseCoat(v), b = v.baby ? '_baby' : '', horse = type === 'horse', l: Layer[] = [{ m: horse ? 'horse' + b : v.baby ? 'donkey_baby' : type, t: `horse/${horse ? 'horse_' + skin : type}${b}` }];
-  if (horse && marks) l.push({ m: 'horse' + b, t: `horse/horse_markings_${marks}${b}`, over: true });
-  if (armor && horse) { l.push({ m: 'horse_armor', t: 'equipment/horse_body/' + armor, dye: 'armor' }); if (armor === 'leather') l.push({ m: 'horse_armor', t: 'equipment/horse_body/leather_overlay', over: true }); }
+  if (horse && marks) l.push({ m: 'horse' + b, t: `horse/horse_markings_${marks}${b}`, veil: true });
+  if (armor && horse) { l.push({ m: 'horse_armor', t: 'equipment/horse_body/' + armor, dye: 'armor' }); if (armor === 'leather') l.push({ m: 'horse_armor', t: 'equipment/horse_body/leather_overlay', veil: true }); }
   if (saddle && !v.baby) l.push({ m: type + '_saddle', t: `equipment/${type}_saddle/saddle` });
   return l;
 };
