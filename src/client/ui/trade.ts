@@ -17,10 +17,10 @@ import type { It } from '../../core/player/inventory.ts';
 
 type Info = { n: number, deals: Deal[], job: string, rank: number, xp: number };
 const W = 276, H = 166, VIEW = 140, spr = (n: string) => G('sprites/container/villager/' + n), px = (n: string, x: number, y: number, w: number, h: number, full = w, from = 0) => `<div class="px vs" style="background-size:${full}px ${h}px;background-position:${-from}px 0;left:${x}px;top:${y}px;width:${w}px;height:${h}px;background-image:url('${spr(n)}')"></div>`; // full, from — картинка шире показанного куска
-let shop: Shop | null = null, id = 0, sent = 0, info: Info, S = 2, list: HTMLElement;
+let again = false, shop: Shop | null = null, id = 0, sent = 0, info: Info, S = 2, list: HTMLElement;
 
 function open(e: number, i: Info) {
-  if (!cont.hidden) return; id = e; sent = 0; info = i; mc.loadTips(); document.exitPointerLock?.();
+  if (!cont.hidden) return; again = false; id = e; sent = 0; info = i; mc.loadTips(); document.exitPointerLock?.();
   shop = new Shop(pinv, i.deals, { buy: k => { info.xp += shop!.deals[k].xp; sendTrade(id, { buy: k, n: ++sent }); }, say: ok => sendTrade(id, { say: ok }), drop: it => own.drop(it) });
   cbox.innerHTML = `<div class="cbg win" style="width:${W}px;height:${H}px;background-image:url('${G('container/villager')}');background-size:512px 256px"></div><div class="ct vt" style="left:53px;top:6px">${L('merchant.trades', 'Trades')}</div><div class="ct vt" id="vTitle" style="left:187px;top:6px"></div>`
     + `<div class="ct" style="left:107px;top:72px">${L('container.inventory', 'Inventory')}</div><div id="vXp"></div><div id="vOut" hidden>${px('out_of_stock', 182, 35, 28, 21)}</div><div id="vList"></div><div id="vBar"></div>`
@@ -62,12 +62,17 @@ cont.addEventListener('pointerdown', e => { if (!shop) return; const r = cbox.ge
 
 // ─── список: нажал — выбрал; навёл мышь или держишь палец — подсказка о предмете ───
 let timer: ReturnType<typeof setTimeout> | undefined, told = false;
-const tip = (e: Event, x?: number, y?: number) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-g]'), b = el?.closest<HTMLElement>('[data-d]'), it = b && shop?.deals[+b.dataset.d!]?.[el!.dataset.g as 'a' | 'b' | 'out']; tipFor(it ? nameOf(it) : null, el, x, y, S, it as It); return !!it; };
+/** предмет под мышью; под пальцем — ближайший в строке: картинка мелкая */
+const goodAt = (e: PointerEvent) => { const t = e.target as HTMLElement, el = t.closest<HTMLElement>('[data-g]'); if (el || e.pointerType === 'mouse') return el; const far = (q: HTMLElement) => { const r = q.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - e.clientX); }; return [...t.closest('[data-d]')?.querySelectorAll<HTMLElement>('[data-g]') ?? []].sort((a, b) => far(a) - far(b))[0] ?? null; };
+const tip = (e: PointerEvent, x?: number, y?: number) => { const el = goodAt(e), b = el?.closest<HTMLElement>('[data-d]'), it = b && shop?.deals[+b.dataset.d!]?.[el!.dataset.g as 'a' | 'b' | 'out']; tipFor(it ? nameOf(it) : null, el, x, y, S, it as It); return !!it; };
 const inList = (e: Event) => !!shop && !!(e.target as HTMLElement).closest?.('#vList');
 cont.addEventListener('pointerdown', e => { if (!inList(e)) return; told = false; clearTimeout(timer); if (e.pointerType !== 'mouse') timer = setTimeout(() => { told = tip(e); if (told) navigator.vibrate?.(10); }, 350); }, { capture: true });
-cont.addEventListener('pointermove', e => { if (inList(e) && e.pointerType === 'mouse') tip(e, e.clientX, e.clientY - 8); });
+cont.addEventListener('touchmove', e => { if (told && inList(e) && e.cancelable) e.preventDefault(); }, { passive: false }); // подсказка открыта, палец дрогнул — список не листать
 for (const n of ['pointerup', 'pointercancel'] as const) cont.addEventListener(n, () => { clearTimeout(timer); if (told) hideTip(); }, { capture: true });
-cont.addEventListener('click', e => { const b = inList(e) && (e.target as HTMLElement).closest<HTMLElement>('[data-d]'); if (!b || told) return; sound('ui.button.click', .25); shop!.choose(+b.dataset.d!); toBar(); draw(); });
+const choose = (i: number) => { sound('ui.button.click', .25); shop!.choose(i); toBar(); draw(); };
+cont.addEventListener('click', e => { const b = inList(e) && (e.target as HTMLElement).closest<HTMLElement>('[data-d]'); if (!b || told) return; again = true; choose(+b.dataset.d!); });
 bindSlots(cont, { menu: () => shop?.menu ?? null, S: () => S, changed: () => { toBar(); draw(); }, close: () => close(), tip: (it, el, x, y) => tipFor(it && nameOf(it), el, x, y, S, it) });
+cont.addEventListener('pointermove', e => { if (inList(e) && e.pointerType === 'mouse' && !shop!.menu.carried) tip(e, e.clientX, e.clientY - 8); }); // после bindSlots: он вне слотов подсказку прячет
+addEventListener('keydown', e => { if (shop && again && /^(Space|Enter|NumpadEnter)$/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); choose(shop.pick); } }, { capture: true }); // нажатая сделка в фокусе: пробел — ещё раз
 addEventListener('keydown', e => { if (shop && (e.code === 'Escape' || e.code === 'KeyE')) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, { capture: true });
 addEventListener('resize', () => { if (shop) { layout(); draw(); } });

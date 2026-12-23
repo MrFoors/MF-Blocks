@@ -11,6 +11,7 @@ import { nameOf, own, pinv } from '../inv.ts';
 import { L } from './slots.ts';
 import { hideTip, tipFor } from './inventory.ts';
 import { FUEL } from '../../core/world/gen/items.ts';
+import { sound } from '../sound.ts';
 import { TABS, amounts, canCraft, collections, place, shows, spread, type Amounts, type BookType, type Recipe } from '../../core/player/book.ts';
 import type { It, Menu } from '../../core/player/inventory.ts';
 
@@ -19,7 +20,7 @@ const LEFT = 149, W = 147; // книга — на 149 левее окна (вк�
 /** раскрыта, «только доступные» — у каждого вида окна своё, помнится */
 const saved: Record<string, [boolean, boolean]> = (() => { try { return JSON.parse(store.get('mfb-book') || '{}'); } catch { return {}; } })();
 const opt = (t: BookType) => saved[t] ??= [false, false], save = () => store.set('mfb-book', JSON.stringify(saved));
-let h: Host | null = null, el: HTMLElement | null = null, tab = 0, page = 0, query = '', wide = false, tick = 0, timer: any, list: Recipe[][] = [], have: Amounts = new Map(), over: Recipe[] | null = null, ghost = new Map<number, It[]>();
+let h: Host | null = null, el: HTMLElement | null = null, tab = 0, page = 0, query = '', wide = false, tick = 0, timer: any, list: Recipe[][] = [], have: Amounts = new Map(), over: Recipe[] | null = null, ghost = new Map<number, It[]>(), last: Recipe | null = null;
 const spr = (n: string) => G('sprites/recipe_book/' + n), T = (k: string, d: string) => L('gui.recipebook.' + k, d), it = (id: string): It => ({ id: 'minecraft:' + id, count: 1 });
 const isOpen = () => !!h && opt(h.type)[0];
 const fit = (r: Recipe) => shows(r, h!.gw, h!.grid.length / h!.gw);
@@ -31,7 +32,7 @@ export function bookFit(w0: number, S0: number): [number, number] {
 }
 /** окно открылось: кнопка и сама книга */
 export function openBook(host: Host) {
-  closeBook(); h = host; tab = page = 0; query = ''; over = null; ghost.clear();
+  closeBook(); last = null; h = host; tab = page = 0; query = ''; over = null; ghost.clear();
   host.box.insertAdjacentHTML('beforeend', `<img class="px rbB" data-act="book" src="${spr('button')}" alt="" style="left:${host.at[0]}px;top:${host.at[1]}px"><div id="rbook" class="win" data-act="rb" hidden></div>`);
   el = host.box.querySelector('#rbook'); timer = setInterval(() => { tick++; if (isOpen()) { icons(); } drawGhost(); }, 1500); // TICKS_TO_SWAP_SLOT = 30
   build(); host.relayout();
@@ -91,11 +92,14 @@ function drawGhost() {
     if (!g) { s.insertAdjacentHTML('beforeend', `<div class="rbG${i === h.result && h.big ? ' big' : ''}"><img class="ic" alt=""></div>`); g = s.querySelector('.rbG')!; } setIcon(g.firstChild, nameOf(its[tick % its.length])); }
 }
 function put(r: Recipe, all: boolean) {
+  last = r;
   const m = h!.menu(); if (!m) return; const cell = (i: number) => m.slots[i], fur = h!.type !== 'crafting';
   ghost.clear(); const res = place({ inv: pinv, gw: h!.gw, gh: h!.grid.length / h!.gw, grid: h!.grid.map(cell), clear: (fur ? [0, 2] : h!.grid).map(cell), extra: (fur ? [0, 1, 2] : h!.grid).map(cell), creative: !own.survival, drop: x => own.drop(x) }, r, all);
   if (res === 'ghost') { ghost.set(h!.result, [r.result]); for (const [c, g] of spread(r, h!.gw, h!.grid.length / h!.gw)) ghost.set(h!.grid[c], r.ings[g].map(it)); if (fur && !m.slots[1].get()) ghost.set(1, Object.keys(FUEL[h!.type]).map(it)); }
   over = null; hideTip(); if (!wide) { opt(h!.type)[0] = false; save(); build(); h!.relayout(); } h!.changed(); refresh();
 }
+// пробел или Enter — прошлый рецепт ещё раз (RecipeBookComponent.keyPressed: lastRecipe), с Shift — сколько хватит. В игре — при открытой книге, у нас и при закрытой: на узком экране она закрывается сама
+addEventListener('keydown', e => { if (!h || !last || !/^(Space|Enter|NumpadEnter)$/.test(e.code) || (e.target as HTMLElement).tagName === 'INPUT') return; e.preventDefault(); e.stopImmediatePropagation(); sound('ui.button.click', .25); put(last, e.shiftKey); }, { capture: true });
 // нажатия: тап; долгое (или правая кнопка) — варианты группы, у одиночного рецепта — «сколько хватит»
 let press: { t: HTMLElement, timer: any, done: boolean } | null = null;
 const long = (t: HTMLElement) => { const c = t.dataset.r != null ? list[page * 20 + +t.dataset.r] : null;

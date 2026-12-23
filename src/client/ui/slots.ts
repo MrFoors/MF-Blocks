@@ -1,6 +1,6 @@
 // Щелчки по слотам окна (правила — core/player/inventory.ts: Menu) и показ. Слот — элемент с data-m="номер".
 // Мышь — как в игре (AbstractContainerScreen): левая — взять / положить, правая — половина / один, Shift — перекинуть, провёл взятым — разложить
-// поровну (правой — по одному), двойной щелчок — собрать такие же, цифры — в слот хотбара, Q — выбросить (Ctrl — всё), мимо окна — выбросить.
+// поровну (правой — по одному, колесиком в творческом — по полной стопке), двойной щелчок — собрать такие же, цифры — в слот хотбара, Q — выбросить (Ctrl — всё), мимо окна — выбросить.
 // Телефон: тап — взять / положить; держать — подсказка о предмете, дальше влево-вправо — выбрать, сколько взять (count.ts), вверх-вниз — потащить (выбранное или половину; результат крафта — скрафтить всё); со взятым держать —
 // положить один; двойной тап — перекинуть (как Shift);
 // крестик творческого окна (решено пользователем 2026-12-22): двойной тап — удалить всё; держать его и вторым пальцем отметить вещи (ещё раз — снять) —
@@ -28,24 +28,24 @@ export function drawSlots(root: HTMLElement, m: Menu | null, S: number) {
   drawHand(m?.carried ?? null, S);
 }
 export function bindSlots(root: HTMLElement, o: Opt) {
-  type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, mouse: boolean, mode: '' | 'done' | 'tip' | 'count' | 'spread' | 'carry', list: number[], timer?: any, cnt?: Count };
+  type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, /** колесиком в творческом */ clone: boolean, mouse: boolean, mode: '' | 'done' | 'tip' | 'count' | 'spread' | 'carry', list: number[], timer?: any, cnt?: Count };
   let g: G | null = null, last = { i: -1, t: 0, took: false }, hover: HTMLElement | null = null;
   let trash: { id: number, t: number, marks: Set<number> } | null = null, wipe = 0; // палец на крестике и что отмечено; когда был первый тап
   const paint = () => { for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) el.classList.toggle('del', !!trash && trash.marks.has(num(el))); };
   const slotAt = (x: number, y: number) => { const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-m]') ?? null; return el && root.contains(el) ? el : null; }, num = (el: HTMLElement | null) => el ? +el.dataset.m! : -1;
   const mark = (l: number[]) => { for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) el.classList.toggle('hl', l.includes(+el.dataset.m!)); };
   const poke = (i: number) => { const m = o.menu()!; return !m.carried && !m.slots[i].get() && !!o.poke?.(i); };
-  const addSpread = (x: number, y: number) => { const m = o.menu()!, i = num(slotAt(x, y)); if (i >= 0 && !g!.list.includes(i) && m.canDrag(i, g!.list.length)) { g!.list.push(i); mark(g!.list); } };
+  const addSpread = (x: number, y: number) => { const m = o.menu()!, i = num(slotAt(x, y)); if (i >= 0 && !g!.list.includes(i) && m.canDrag(i, g!.list.length, g!.clone)) { g!.list.push(i); mark(g!.list); } };
   root.addEventListener('pointerdown', e => {
     const m = o.menu(); if (!m) return; at = { x: e.clientX, y: e.clientY }; const el = (e.target as HTMLElement).closest<HTMLElement>('[data-m]'), i = num(el), mouse = e.pointerType === 'mouse', right = mouse && e.button === 2;
     if (trash) { e.preventDefault(); e.stopPropagation(); if (i >= 0 && (trash.marks.has(i) || !m.slots[i].clear && m.slots[i].get())) { if (!trash.marks.delete(i)) trash.marks.add(i); navigator.vibrate?.(10); paint(); } return; }
     if (!mouse && i >= 0 && m.slots[i].clear && !m.carried) { e.preventDefault(); e.stopPropagation(); if (g) { clearTimeout(g.timer); g = null; mark([]); } o.tip?.(null, null); root.setPointerCapture(e.pointerId); trash = { id: e.pointerId, t: e.timeStamp, marks: new Set() }; return; }
     if ((e.target as HTMLElement).closest('[data-act]')) return; if (g) { clearTimeout(g.timer); g.cnt?.end(); mark([]); }
     o.tip?.(null, null); e.preventDefault(); e.stopPropagation(); root.setPointerCapture(e.pointerId); const now = e.timeStamp; // время касания, а не обработки: на слабом телефоне кадр долгий
-    g = { x: e.clientX, y: e.clientY, el, i, win: !!(e.target as HTMLElement).closest('.win'), right, mouse, mode: '', list: [] };
+    g = { x: e.clientX, y: e.clientY, el, i, win: !!(e.target as HTMLElement).closest('.win'), right, clone: mouse && e.button === 1 && !own.survival, mouse, mode: '', list: [] };
     if (i < 0) return;
     if (mouse) {
-      if (e.button === 1) { g.mode = 'done'; const it = m.slots[i].get(); if (it && !m.carried && !own.survival) m.carried = { ...it, count: maxStack(it.id) }; } // CLONE: творческий, средняя кнопка — копия полной стопкой
+      if (e.button === 1) { if (g.clone && m.carried) return; g.mode = 'done'; const it = m.slots[i].get(); if (it && g.clone) m.carried = { ...it, count: maxStack(it.id) }; } // CLONE: творческий, средняя кнопка — копия полной стопкой
       else if (e.shiftKey) { g.mode = 'done'; if (m.slots[i].clear) m.slots[i].clear!(); else m.quick(i); }
       else if (!m.carried) { g.mode = 'done'; if (!poke(i)) m.click(i, right); last = { i, t: now, took: true }; }
       else if (last.i === i && now - last.t < 250 && last.took && !right) { g.mode = 'done'; m.all(); last.i = -1; }
@@ -74,7 +74,7 @@ export function bindSlots(root: HTMLElement, o: Opt) {
     if (G0.mode === 'count') { const n = G0.cnt!.end(); if (e.type !== 'pointercancel' && n) m.grab(G0.i, n); return o.changed(); }
     if (e.type === 'pointercancel') return o.changed();
     if (G0.i < 0) { if (!G0.win) { if (m.carried) { m.out(G0.right); o.changed(); } else o.close?.(); } return; }
-    if (G0.mode === 'spread') { m.drag(G0.list, G0.right); return o.changed(); }
+    if (G0.mode === 'spread') { m.drag(G0.list, G0.right, G0.clone); return o.changed(); } if (G0.clone) return; // колесиком щёлкнул на месте — ничего
     if (G0.mode === 'carry') { const el = slotAt(e.clientX, e.clientY), i = num(el); if (i >= 0) { if (i !== G0.i || !m.slots[i].result) m.click(i); if (m.carried && !m.slots[G0.i].get() && i !== G0.i) m.click(G0.i); } // занято другим — поменялись местами
       else if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.win')) m.out(); return o.changed(); }
     const had = !!m.carried; if (!poke(G0.i)) m.click(G0.i, G0.right); last = { i: G0.i, t: e.timeStamp, took: !had && !!m.carried }; o.changed();
