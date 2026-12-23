@@ -93,10 +93,10 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const out = [snap()], its = [items()], es = [ents()], trades: any[] = [], dealt = new Map<number, string>();
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
   const tr = +(process.env.MF_TRACE || -1), mine: (string | number)[][] = []; if (tr >= 0 && !paste) core.red.trace = core.level.ftrace = e => { if (core.level.time <= tr + 1) mine.push([core.level.time - 1, ...e]); };
-  let now = 0; if ((sc as any).loot && rec?.spawns) { const M = core.mobs as any; M.loot = (e: any) => { // добыча — вся из записи: сколько выпало, случайно
-    for (const s of (rec.spawns as any[][])[now - 1] ?? []) if (s[1] === 'item' && Math.hypot(s[2] - e.x, s[4] - e.z) < 1.5) { const [id, n] = String(s[8]).split(':'); M.env.drop(e, 0, id, +n); }
+  let tickNo = 0; if ((sc as any).loot && rec?.spawns) { const M = core.mobs as any; M.loot = (e: any) => { // добыча — вся из записи: сколько выпало, случайно
+    for (const s of (rec.spawns as any[][])[tickNo - 1] ?? []) if (s[1] === 'item' && Math.hypot(s[2] - e.x, s[4] - e.z) < 1.5) { const [id, n] = String(s[8]).split(':'); M.env.drop(e, 0, id, +n); }
     if (core.level.time - (e.byPlayer ?? -1e9) < 100) M.env.xp(e, typeof M.kind(e).xp === 'function' ? M.kind(e).xp(e) : M.kind(e).xp); }; }
-  for (let t = 1; t <= sc.ticks; t++) { now = t;
+  for (let t = 1; t <= sc.ticks; t++) { tickNo = t;
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
       if (a[1] === 'setblock') { const s = norm(a[5] as string); core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, s || null]] }); }
