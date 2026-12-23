@@ -3,7 +3,7 @@ import { drop, monster, type Kind } from '../mob.ts';
 import { LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { avoid, nearest, stroll } from '../ai/goal/move.ts';
-import { avenge, nobody, player } from '../ai/goal/target.ts';
+import { avenge, nobody, player, prey } from '../ai/goal/target.ts';
 
 const S = state(() => ({ /** сколько тиков натягивает лук, −1 — нет */ pull: -1 }));
 
@@ -38,7 +38,7 @@ function bow(b: Brain, prio: number, rest: [number, number]) {
 }
 const archer = (rest: [number, number]) => (b: Brain) => {
   stayInShade(b, 2); fleeSun(b, 3); avoid(b, 3, 6, 1, 1.2, nearest(b, /^wolf$/, 6)); stroll(b, 5); watch(b, 6, 8); idle(b, 6); bow(b, 4, rest);
-  avenge(b, 1); player(b, 2); nobody(b, 3); nobody(b, 3);
+  avenge(b, 1); player(b, 2); prey(b, 3, /^iron_golem$/); nobody(b, 3);
 };
 const bones = [drop('arrow', 0, 2), drop('bone', 0, 2)], tipped = (potion: string) => [...bones, drop('tipped_arrow#' + potion, 0, 1, { player: true })];
 

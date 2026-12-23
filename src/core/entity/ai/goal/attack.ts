@@ -1,5 +1,5 @@
 // Цели нападения: догнать и ударить, прыгнуть на цель
-import { f32 } from '../../base.ts';
+import { f32, type Ent } from '../../base.ts';
 import { JUMP, LOOK, MOVE, dist2, foot, type Brain } from '../brain.ts';
 import type { Path } from '../path.ts';
 
@@ -31,5 +31,22 @@ export function leap(b: Brain, prio: number) {
   b.goal(prio, JUMP | MOVE, {
     can: () => { const t = b.enemy(); if (!t) return false; const d = b.far(t); return !(d < 4 || d > 16) && e.onGround && b.rnd.int(3) === 0; }, go: () => !e.onGround,
     start: () => { const t = b.enemy()!; let x = t.x - e.x, z = t.z - e.z; const l = x * x + z * z; if (l > 1e-7) { const k = Math.sqrt(l); x = x / k * .4 + e.vx * .2; z = z / k * .4 + e.vz * .2; } e.vx = x; e.vy = f32(.4); e.vz = z; },
+  });
+}
+
+/** MoveTowardsTargetGoal: цель далеко — идёт примерно в её сторону */
+export function chase(b: Brain, prio: number, speed: number, within: number) {
+  let t: Ent | null = null, to: number[] | null = null;
+  b.goal(prio, MOVE, { can: () => { t = b.enemy(); return !!t && b.far(t) <= within * within && !!(to = b.toward(t.x - b.e.x, t.z - b.e.z, 16, 7)); }, go: () => !b.done() && !!b.enemy(t!.id) && b.far(t!) < within * within, start: () => { b.moveTo(to!, speed); }, stop: () => { t = null; } });
+}
+/** RangedAttackGoal: ближе radius — стоит и бросает раз в every тиков */
+export function ranged(b: Brain, prio: number, speed: number, every: number, radius: number) {
+  let t: Ent | null = null, wait = -1, seen = 0; const can = () => { const e = b.enemy(); if (e) t = e; return !!e; };
+  b.goal(prio, MOVE | LOOK, {
+    every: true, can, go: () => can() || !!t && !t.removed && !((t as { hp?: number }).hp! <= 0) && !b.done(), stop: () => { t = null; seen = 0; wait = -1; },
+    tick: () => {
+      const d = b.far(t!), see = b.see(t!); seen = see ? seen + 1 : 0; if (!(d > radius * radius) && seen >= 5) b.path = null; else b.moveToward(foot(t!), speed); b.watch(t!, 30, 30);
+      if (--wait === 0) { if (!see) return; b.env.throwAt(b.e, t!); wait = every; } else if (wait < 0) wait = every;
+    },
   });
 }

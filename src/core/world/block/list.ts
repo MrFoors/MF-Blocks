@@ -15,6 +15,7 @@ import { observer } from './observer.ts';
 import { piston, pistonHead } from './piston.ts';
 import { plate } from './plate.ts';
 import { detectorRail, poweredRail, rail } from './rail.ts';
+import { pumpkin } from './pumpkin.ts';
 import { repeater } from './repeater.ts';
 import { shelf } from './shelf.ts';
 import { beehive, cake, candleCake, cauldron, composter, connected, falling, farmland, golemStatue, lavaCauldron, liquid, noteBlock, portalFrame, redstoneBlock, respawnAnchor, silent, silentBox, tnt } from './simple.ts';
@@ -25,7 +26,7 @@ import { tripwireHook } from './tripwireHook.ts';
 import { wire } from './wire.ts';
 
 const ONE: Record<string, Block> = {
-  redstone_wire: wire, redstone_torch: torch, redstone_wall_torch: wallTorch, redstone_block: redstoneBlock, redstone_lamp: lamp, repeater, comparator, observer, lever, target, tripwire, tripwire_hook: tripwireHook,
+  carved_pumpkin: pumpkin, jack_o_lantern: pumpkin, redstone_wire: wire, redstone_torch: torch, redstone_wall_torch: wallTorch, redstone_block: redstoneBlock, redstone_lamp: lamp, repeater, comparator, observer, lever, target, tripwire, tripwire_hook: tripwireHook,
   piston, sticky_piston: piston, piston_head: pistonHead, rail, powered_rail: poweredRail, activator_rail: poweredRail, detector_rail: detectorRail,
   chest: pairedChest, trapped_chest: pairedChest, barrel: container, furnace: container, blast_furnace: container, smoker: container, brewing_stand: container, hopper, dispenser, dropper: dispenser, crafter,
   lectern, jukebox, chiseled_bookshelf: bookshelf, decorated_pot: silentBox, creaking_heart: silentBox, note_block: noteBlock, tnt, water: liquid, lava: liquid, big_dripleaf: dripleaf, farmland, composter,

@@ -93,7 +93,10 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const out = [snap()], its = [items()], es = [ents()], trades: any[] = [], dealt = new Map<number, string>();
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
   const tr = +(process.env.MF_TRACE || -1), mine: (string | number)[][] = []; if (tr >= 0 && !paste) core.red.trace = core.level.ftrace = e => { if (core.level.time <= tr + 1) mine.push([core.level.time - 1, ...e]); };
-  for (let t = 1; t <= sc.ticks; t++) {
+  let now = 0; if ((sc as any).loot && rec?.spawns) { const M = core.mobs as any; M.loot = (e: any) => { // добыча — вся из записи: сколько выпало, случайно
+    for (const s of (rec.spawns as any[][])[now - 1] ?? []) if (s[1] === 'item' && Math.hypot(s[2] - e.x, s[4] - e.z) < 1.5) { const [id, n] = String(s[8]).split(':'); M.env.drop(e, 0, id, +n); }
+    if (core.level.time - (e.byPlayer ?? -1e9) < 100) M.env.xp(e, typeof M.kind(e).xp === 'function' ? M.kind(e).xp(e) : M.kind(e).xp); }; }
+  for (let t = 1; t <= sc.ticks; t++) { now = t;
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
       if (a[1] === 'setblock') { const s = norm(a[5] as string); core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, s || null]] }); }
@@ -113,7 +116,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (cart) core.handle({ t: 'ride', id: cart.id, yaw: +a[5] }); }
       else if (a[1] === 'input') core.handle({ t: 'rideInput', fwd: +a[2], side: +a[3], yaw: +a[4] });
       else if (a[1] === 'dismount') core.handle({ t: 'dismount' });
-      else if (a[1] === 'beast') { const e = core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6])!; if (a[8]) core.mobs.setAge(e, +a[8]); if (a[9]) setSize(e, +a[9], core.mobs.kind(e), core.mobs.brain(e), +a[6]); core.mobs.brain(e).rnd.seed(BigInt(a[7])); tradeClock(e, (rec as any)?.clock); }
+      else if (a[1] === 'beast') { const e = core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6])!; if (a[8]) core.mobs.setAge(e, +a[8]); if (a[9] && e.type === 'iron_golem') e.made = true; else if (a[9]) setSize(e, +a[9], core.mobs.kind(e), core.mobs.brain(e), +a[6]); core.mobs.brain(e).rnd.seed(BigInt(a[7])); tradeClock(e, (rec as any)?.clock); }
       else if (tradeAct(core, a as any[])) { }
       else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^(horse|donkey|mule)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
       else if (a[1] === 'time') { core.mobs.clock = +a[2]; core.rules.night = +a[2] > 12542; }

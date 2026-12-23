@@ -13,6 +13,7 @@ const CLIMB = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_
 export abstract class MobBody {
   env!: MobEnv; changed = new Set<Mob>();
   protected abstract tread(e: Mob, b: Brain, s: string): void; protected abstract fell(e: Mob): void;
+  protected abstract bump(e: Mob, o: Mob): void;
   abstract hurt(e: Mob, dmg: number, by?: Blow): boolean;
 
   /** LivingEntity.isInWall: глаза в глухом блоке */
@@ -89,6 +90,7 @@ export abstract class MobBody {
   }
   /** LivingEntity.knockback: (x, z) — откуда ударили */
   knock(e: Mob, power: number, x: number, z: number) {
+    power *= 1 - (MOBS[e.type].heavy ?? 0); if (!(power > 0)) return;
     while (x * x + z * z < f32(1e-5)) { x = (Math.random() - Math.random()) * .01; z = (Math.random() - Math.random()) * .01; } const l = Math.sqrt(x * x + z * z); // не hypot: он иногда расходится с игрой в последнем знаке
     e.vx = e.vx / 2 - x / l * power; e.vz = e.vz / 2 - z / l * power; if (e.onGround) e.vy = Math.min(.4, e.vy / 2 + power);
   }
@@ -98,7 +100,7 @@ export abstract class MobBody {
     const a = box(e), hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }, p = this.ghost ? null : this.env.player();
     for (const o of p ? [...this.env.list, p] : this.env.list) {
       if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed) || (o as Mob).rider || e.rider && o === p || !hit(o)) continue;
-      let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
+      if (o.kind === 'mob') this.bump(e, o as Mob); let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1
       if (!e.rider) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { o.vx += xa; o.vz += za; } else { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
     }

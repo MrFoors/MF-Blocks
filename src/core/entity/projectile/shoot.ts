@@ -1,6 +1,6 @@
 // Кто и как запускает снаряды: раздатчик (ProjectileDispenseBehavior), игрок (shootFromRotation). Скелет — в arrow.ts (mobShot), удочка — в fishingHook.ts
 import { mcos, msin } from '../../mth.ts';
-import { f32 } from '../base.ts';
+import { f32, type Ent } from '../base.ts';
 import type { Arrow } from './arrow.ts';
 import type { Shots } from './projectile.ts';
 import { plain, type Thrown } from './throw.ts';
@@ -33,4 +33,10 @@ export function shootFrom(w: Shots, what: string, x: number, y: number, z: numbe
   const s = w.taped(kind); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
   if (bow || trident) return w.add<Arrow>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : {}) });
   return w.add<Thrown>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0 });
+}
+/** снежный голем бросает (SnowGolem.performRangedAttack): от глаз − 0.1 туда, где глаза цели − 1.1, чем дальше — тем выше; сила 1.6, разброс 12 */
+export function mobThrow(w: Shots, what: string, e: Ent, eye: number, t: Ent, teye: number) {
+  const R = w.env.random, tri = () => .0172275 * f32(12) * (R() - R()), y = e.y + eye - f32(.1), xd = t.x - e.x, zd = t.z - e.z, yd = teye - f32(1.1) + Math.sqrt(xd * xd + zd * zd) * f32(.2) - y, l = Math.hypot(xd, yd, zd) || 1;
+  let p = [e.x, y, e.z], v = [xd, yd, zd].map(q => (q / l + tri()) * f32(1.6)), id = 0; const s = w.taped(what); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
+  return w.add<Thrown>({ own: e.id, ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0 });
 }

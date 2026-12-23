@@ -8,7 +8,7 @@ import { quadruped } from '../pose.ts';
 const RY = (a: number) => new THREE.Matrix4().makeRotationY(a * Math.PI / 180);
 /** гриб: две плоскости накрест (модель cross) */
 let cross: THREE.BufferGeometry | null = null;
-function crossed() {
+export function crossed() {
   if (cross) return cross; cross = new THREE.BufferGeometry(); const p: number[] = [], u: number[] = [], n: number[] = [];
   for (const [a, b, c, d] of [[.05, .05, .95, .95], [.05, .95, .95, .05]]) { p.push(a, 0, b, c, 0, d, c, 1, d, a, 1, b); u.push(0, 0, 1, 0, 1, 1, 0, 1); for (let i = 0; i < 4; i++) n.push(0, 1, 0); }
   cross.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); cross.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); cross.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); cross.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); return cross;

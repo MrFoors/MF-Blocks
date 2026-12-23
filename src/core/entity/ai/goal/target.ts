@@ -36,12 +36,12 @@ export const nobody = (b: Brain, prio: number, calm: () => boolean = () => false
 /** ближайший (от глаз) моб вида, которого видно */
 function find(b: Brain, type: RegExp) {
   const { e } = b, d = (o: Mob) => dist2(o, e.x, e.y + b.eye, e.z); let t: Mob | null = null;
-  for (const o of b.env.kin(e, b.range, b.range, type)) if (o.hp > 0 && b.far(o) <= b.range * b.range && b.see(o) && (!t || d(o) < d(t))) t = o; return t;
+  for (const o of b.env.kin(e, b.range, b.range, type)) if (o.hp > 0 && !b.m.spares?.(e, o.id, o) && b.far(o) <= b.range * b.range && b.see(o) && (!t || d(o) < d(t))) t = o; return t;
 }
 /** NearestAttackableTargetGoal: на мобов вида; must — бросает, если давно не видно */
-export function prey(b: Brain, prio: number, type: RegExp, must = true) {
+export function prey(b: Brain, prio: number, type: RegExp, must = true, odds = 5, calm: () => boolean = () => false) {
   const st: Memo = { un: 0, lim: 30, id: null }; let t: Mob | null = null;
-  b.hunt(prio, { can: () => b.rnd.int(5) === 0 && !!(t = find(b, type)), go: () => keep(b, st, must), start: () => { b.foe = t!.id; st.un = 0; }, stop: () => { b.foe = null; } });
+  b.hunt(prio, { can: () => !calm() && b.rnd.int(odds) === 0 && !!(t = find(b, type)), go: () => keep(b, st, must), start: () => { b.foe = t!.id; st.un = 0; }, stop: () => { b.foe = null; } });
 }
 /** NonTameRandomTargetGoal: охотится, пока не приручён */
 export function wildPrey(b: Brain, prio: number, type: RegExp) {
