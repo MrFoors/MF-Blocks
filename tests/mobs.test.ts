@@ -17,7 +17,7 @@ const near = (a: number, b: number, m: string) => assert.ok(Math.abs(a - b) < 1e
 // яйцо: на верх блока, на полблока, в траву (без формы — в её клетку), сбоку
 const egg = (type: string, k: string, d: number[]) => { c.handle({ t: 'egg', type, k, d }); c.stop(); return last(); };
 const cow = egg('cow', '4,0,4', [0, 1, 0]); near(cow.y, 1, 'на блоке'); near(cow.x, 4.5, 'по центру'); near(egg('pig', '10,1,4', [0, 1, 0]).y, 1.5, 'на полублоке'); near(egg('chicken', '14,1,4', [0, 1, 0]).y, 1, 'в траве'); near(egg('sheep', '0,0,4', [-1, 0, 0]).x, -.5, 'сбоку');
-const fl = egg('pig', '-8,0,4', [0, 1, 0]); near(fl.y, 0, 'на полу сцены'); ticks(5); near(fl.y, 0, 'и не провалилась'); assert.ok(fl.onGround); const n0 = c.sim.length; egg('enderman', '4,0,4', [0, 1, 0]); assert.equal(c.sim.length, n0, 'ещё нет — не появится');
+const fl = egg('pig', '-8,0,4', [0, 1, 0]); near(fl.y, 0, 'на полу сцены'); ticks(5); near(fl.y, 0, 'и не провалилась'); assert.ok(fl.onGround); const n0 = c.sim.length; egg('ender_dragon', '4,0,4', [0, 1, 0]); assert.equal(c.sim.length, n0, 'ещё нет — не появится');
 assert.ok(sent.some(m => m.t === 'mobs' && m.set.some((s: any) => s[7] === 'cow')), 'показать корову');
 ticks(3); assert.ok(cow.onGround);
 // удар с юга: 0.4 на север и вверх; второй сразу — только разница
@@ -50,7 +50,7 @@ const mk2 = c.mobs.spawn('cow', 18.5, 1, 6.5)!; assert.equal(use(mk2, 'bucket'),
 c.handle({ t: 'liveDump' }); const live = JSON.parse(JSON.stringify(sent.pop().live)), d = mk(); d.c.handle({ t: 'load', world: w.dump(), live }); d.c.stop();
 const list = (q: Core) => q.sim.filter(e => e.kind === 'mob').map((e: any) => [e.type, e.x, e.y, e.z, e.hp, e.yaw, e.age ?? 0, e.color ?? 'white', !!e.shorn]).sort(); assert.deepEqual(list(d.c), list(c)); assert.ok(list(c).length >= 6); assert.ok(d.sent.some(m => m.t === 'mobs'));
 // редактор: убрать сразу
-c.handle({ t: 'mobHit', id: z.id, dmg: 0, creative: true }); c.stop(); assert.ok(!c.sim.includes(z)); assert.equal(Object.keys(MOBS).length, 16);
+c.handle({ t: 'mobHit', id: z.id, dmg: 0, creative: true }); c.stop(); assert.ok(!c.sim.includes(z)); assert.equal(Object.keys(MOBS).length, 17);
 // монстры нападают (ум — настоящий): на творческого и на мирной — нет; крипер взрывается; днём зомби сгорает, ночью — нет
 Brain.prototype.step = step;
 const arena = (type: string, o: { inv?: boolean, diff?: number, night?: boolean, z?: number }, n: number) => { const { c, sent } = mk(), w = new World(); for (let x = 0; x < 20; x++) for (let z = 0; z < 20; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); c.stop(); c.rules.night = o.night ?? true;
@@ -65,3 +65,9 @@ assert.deepEqual(arena('cave_spider', {}, 80).hits.find(h => h.by === 'cave_spid
 for (const dig of ['', undefined]) { const { c } = mk(), w = new World(); w.set('4,0,4', 'minecraft:stone'); w.set('4,1,4', 'minecraft:infested_stone'); c.handle({ t: 'load', world: w.dump() }); c.stop(); c.handle({ t: 'edit', cells: [['4,1,4', null]], dig }); c.stop(); assert.equal(c.sim.filter((e: any) => e.type === 'silverfish').length, dig === undefined ? 0 : 1); } // сломал игрок: в выживании вылезает, в творческом — нет
 { const m = c.mobs.spawn('mooshroom', 18.5, 1, 1.5)!; m.color = 'red'; assert.equal(use(m, 'bowl'), 'stew'); const n = items().length; assert.equal(use(m, 'shears'), 'shear'); assert.ok(m.removed && last && c.sim.some((e: any) => e.type === 'cow' && e.x === 18.5)); assert.equal(items().length, n + 5); }
 console.log('mobs ok');
+// эндермен: посмотрел в глаза — злится, в тыкве — нет; стрела не ранит — уходит; блок в руках: ставит только на целый блок, роняет при смерти, хранится в сохранении
+{ const set = (look?: number[]) => { const { c } = mk(), w = new World(); for (let x = -40; x <= 40; x++) for (let z = -40; z <= 40; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() }); c.rules.night = true; c.handle({ t: 'player', box: [9.7, 1, .2, 10.3, 2.8, .8], guard: { inv: false, diff: 2, eye: 1.62, look } }); const e = c.mobs.spawn('enderman', .5, 1, .5, 0)!; return { c, e, run: (n: number) => { for (let i = 0; i < n; i++) { c.stop(); c.tick(1); } c.stop(); } }; };
+  const eyes = [90, -Math.atan2(.93, 9.5) * 180 / Math.PI]; for (const [look, mad] of [[eyes, true], [[90, 40], false], [undefined, false]] as const) { const { c, e, run } = set(look as number[] | undefined); run(16); assert.equal(c.mobs.brain(e).creepy, mad); }
+  { const { c, e } = set(); const at = [e.x, e.z]; assert.equal(c.mobs.hurt(e, 9, { shot: true, by: -1, player: true }), false); assert.equal(e.hp, 40); assert.notDeepEqual([e.x, e.z], at); c.stop(); }
+  { const { c, e } = set(), env = c.mobs.env as any; e.carry = 'minecraft:sand'; env.put(e, 3, 2, 3); assert.equal(e.carry, 'minecraft:sand'); env.put(e, 3, 1, 3); assert.equal(e.carry, undefined); assert.equal(c.world.get('3,1,3'), 'minecraft:sand'); env.grab(e, 3, 1, 3); assert.equal(e.carry, 'minecraft:sand'); assert.ok(!c.world.get('3,1,3')); env.grab(e, 1, 0, 1); assert.ok(c.world.get('1,0,1'));
+    c.mobs.hurt(e, 99, { player: true, by: -1 }); assert.ok(c.sim.some((o: any) => o.kind === 'item' && o.item.id === 'minecraft:sand')); c.stop(); } }

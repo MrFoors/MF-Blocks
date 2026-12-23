@@ -13,7 +13,7 @@ export const newId = () => nextId++;
 export const vmap = (): Map<string, Variant> => new Map((mc.PAINTINGS || []).map(v => [v.id, v]));
 const objs = new Map<number, THREE.Object3D>();
 const sent = new WeakSet<THREE.Texture>(); // текстура модели в основной сцене ещё не была (куски мира — из массива текстур): загрузить
-const meshes = (tpl: any) => { const g = new THREE.Group(); for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } g.add(new THREE.Mesh(p.geo, p.mat)); } return g; };
+export const meshes = (tpl: any) => { const g = new THREE.Group(); for (const p of tpl.parts) { const t = (p.mat as any).map; if (t && !sent.has(t)) { t.needsUpdate = true; sent.add(t); } g.add(new THREE.Mesh(p.geo, p.mat)); } return g; };
 const D = Math.PI / 180, HIDE = new THREE.MeshBasicMaterial({ visible: false });
 const turn = (r: { x?: number, y?: number }) => new THREE.Matrix4().makeRotationY(-(r.y || 0) * D).multiply(new THREE.Matrix4().makeRotationX(-(r.x || 0) * D)); // как в mc.ts build()
 
