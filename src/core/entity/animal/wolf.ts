@@ -1,6 +1,6 @@
 // Волк (Wolf): приручается костью, заступается за хозяина, просит еду, отряхивается; дикий охотится и злится стаей. ponytail: волчьей брони ещё нет
 import { f32 } from '../base.ts';
-import { msin } from '../xp.ts';
+import { msin } from '../../mth.ts';
 import { animal, dyeOf, mixed, shaky, type Kind } from '../mob.ts';
 import { FOOD } from '../../world/gen/items.ts';
 import { LOOK, state, type Brain } from '../ai/brain.ts';

@@ -1,7 +1,7 @@
 // Поведения у мест деревни: занять кровать, работу, колокол; работать; спать; двери
 import { boxesNear, f32, nm, secTouch, type Ent } from '../../base.ts';
 import { info } from '../../../world/game.ts';
-import { msin, mcos } from '../../xp.ts';
+import { msin, mcos } from '../../../mth.ts';
 import type { Mob } from '../../mob.ts';
 import { JOBS, jobOf, type Job } from '../../npc/job.ts';
 import { reachOf } from '../poi.ts';

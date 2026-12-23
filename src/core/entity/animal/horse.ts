@@ -1,7 +1,7 @@
 // Лошадь, осёл, мул (AbstractHorse, Horse, AbstractChestedHorse, Donkey, Mule): корм и нрав, приручение верхом, наследование, езда, прыжок с зарядом;
 // окно (HorseInventoryMenu): седло, броня, сундук осла и мула — инвентарь игрока и сами слоты у клиента (client/ui/stable.ts), что на лошади — здесь
 import { box, boxesNear, f32, nm, onPos } from '../base.ts';
-import { mcos, msin } from '../xp.ts';
+import { mcos, msin } from '../../mth.ts';
 import { animal, drop, shaky, type Kind, type Mob, type MobEnv, type Stable } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import type { ItemEnt } from '../items.ts';

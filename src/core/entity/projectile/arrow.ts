@@ -1,0 +1,57 @@
+// Стрела (AbstractArrow, Arrow): летит, втыкается, ранит; трезубец — та же стрела со своими отличиями (trident.ts)
+import { dims, boxesNear, f32, fluidPush, type Ent } from '../base.ts';
+import type { Owned, Shots } from './projectile.ts';
+import { stab } from './trident.ts';
+
+/** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
+export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[],
+  /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean } & Owned;
+
+export function thud(w: Shots, e: Arrow) { w.env.sound?.(e, e.trident ? 'item.trident.hit_ground' : 'entity.arrow.hit', 1, 1.2 / (Math.random() * .2 + .9)); }
+/** AbstractArrow.tick */
+export function tickArrow(w: Shots, e: Arrow) {
+  if ((e.ground ?? 0) > 4) e.dealt = true; // ThrownTrident.tick
+  const get = w.env.get, X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z), here = get(X, Y, Z) ?? null;
+  if (here && Y >= w.env.minY && boxesNear(get, w.env.minY, [e.x, e.y, e.z, e.x, e.y, e.z], [0, 0, 0]).some(b => b[6] === X && b[7] === Y && b[8] === Z && b[0] <= e.x && e.x < b[3] && b[1] <= e.y && e.y < b[4] && b[2] <= e.z && e.z < b[5])) { e.vx = e.vy = e.vz = 0; e.inGround = true; } // форма блока только своей клетки содержит точку (AABB.contains)
+  e.xo = e.x; e.yo = e.y; e.zo = e.z;
+  if (e.wet) e.fire = Math.min(0, e.fire); // isInWaterOrRain → clearFire (дождя в сценах нет — ponytail)
+  if (!e.inGround) e.ground = 0; else {
+    e.ground = (e.ground ?? 0) + 1;
+    const a = [e.x - .06, e.y - .06, e.z - .06, e.x + .06, e.y + .06, e.z + .06];
+    if (e.last !== here && !boxesNear(get, w.env.minY, a, [0, 0, 0]).some(b => b[0] < a[3] && b[3] > a[0] && b[1] < a[4] && b[4] > a[1] && b[2] < a[5] && b[5] > a[2])) { // shouldFall → startFalling
+      const R = w.env.random; e.inGround = false; e.vx *= f32(R() * .2); e.vy *= f32(R() * .2); e.vz *= f32(R() * .2); e.life = 0;
+    } else if (++e.life >= 1200) { w.remove(e); return; } // tickDespawn
+    w.effects(e, [e.x, e.y, e.z], [e.x, e.y, e.z]); // воткнутая: огонь не убывает (baseTick не идёт) — горит, пока лежит
+    return;
+  }
+  w.leave(e); const mv = [e.vx, e.vy, e.vz]; if (e.vx || e.vy || e.vz) e.dir = mv; // шаг и поворот — по скорости в начале тика
+  if (e.wet) { const k = f32(e.trident ? .99 : .6); e.vx *= k; e.vy *= k; e.vz *= k; } // getWaterInertia — скорость тормозит, но шаг этого тика — прежний (movement взят до неё)
+  const from = [e.x, e.y, e.z], end = [e.x + mv[0], e.y + mv[1], e.z + mv[2]], hit = w.clip(from, end), bt = hit ? hit.slice(0, 3) : end;
+  const one = e.trident && !e.dealt ? w.nearestTarget(e, from, bt) : null, hits = e.trident ? one ? [one] : [] : w.arrowTargets(e, from, bt), to = hits.length ? hits[0].p : bt; // stepMoveAndHit: сущности на пути до блока — ближайшая (по её позиции) первой
+  e.x = to[0]; e.y = to[1]; e.z = to[2]; w.effects(e, from, to); // сначала блоки на пути, потом попадание
+  if (hits.length) { if (!e.removed) for (const h of hits) { arrowHit(w, e, h.t); if (e.removed) break; } } // hitTargetsOrDeflectSelf: пока стрела жива
+  else if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
+    e.last = get(hit[4], hit[5], hit[6]) ?? null; w.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
+    const d = f32(.05); e.x -= Math.sign(e.vx) * d; e.y -= Math.sign(e.vy) * d; e.z -= Math.sign(e.vz) * d; e.vx = e.vy = e.vz = 0; e.inGround = true; thud(w, e);
+  }
+  if (!e.wet) { const k = f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; }
+  if (!e.inGround) e.vy -= .05;
+  e.wet = fluidPush(e, get, !e.inGround).water > 0; w.changed.add(e); // super.tick → baseTick: течение толкает, пока летит (isPushedByFluid = !inGround)
+  if (e.fire > 0) e.fire--; // baseTick: горит — убывает (урон снаряду ничего не делает)
+}
+/** AbstractArrow.onHitEntity: урон — ⌈скорость × 2⌉; ранил — стрела исчезает; нет (TNT, падающий блок) — отскок назад (×−0.1),
+ *  почти остановилась — падает предметом. Крит (полный лук, арбалет) — ponytail: добавка случайная, у нас без неё */
+function arrowHit(w: Shots, e: Arrow, t: Ent) {
+  if (e.trident) return stab(w, e, t);
+  const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * (e.base ?? 2)));
+  if (w.env.hitEntity?.(e, t, dmg)) { thud(w, e); w.remove(e); return; }
+  e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2
+  if (e.vx * e.vx + e.vy * e.vy + e.vz * e.vz < 1e-7) { w.env.dropArrow?.(e.x, e.y + f32(.1), e.z); w.remove(e); }
+}
+/** скелет стреляет (AbstractSkeleton.performRangedAttack): от глаз − 0.1 в треть роста цели, чем дальше — тем выше; сила 1.6, разброс и урон — по сложности */
+export function mobShot(w: Shots, e: Ent, eye: number, t: Ent, diff: number) {
+  const R = w.env.random, tri = () => .0172275 * f32(14 - diff * 4) * (R() - R()), y = e.y + eye - f32(.1); let base = 2 + diff * .11 + .57425 * (R() - R()); const xd = t.x - e.x, zd = t.z - e.z, yd = t.y + dims(t)[1] * .3333333333333333 - y + Math.sqrt(xd * xd + zd * zd) * f32(.2), l = Math.hypot(xd, yd, zd) || 1;
+  let p = [e.x, y, e.z], v = [xd, yd, zd].map(q => (q / l + tri()) * f32(1.6)), id = 0;
+  const s = w.taped('arrow'); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; base = +(s[8] || 2); }
+  return w.add<Arrow>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', own: e.id, base, from: (e as { type?: string }).type, inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
+}

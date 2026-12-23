@@ -11,7 +11,7 @@ import { containerSignal, type Container } from '../world/containers.ts';
 import { eachInside, f32, fluidHeight, fluidPush, move, MOVING, nm, onPos, SIZE, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { info } from '../world/game.ts';
-import { msin, mcos } from './xp.ts';
+import { msin, mcos } from '../mth.ts';
 
 export type Cart = Ent & { kind: 'minecart', type: string, damage: number, wet: boolean, /** Entity.fallDistance */ fall?: number, /** печка: тики топлива и толчок */ fuel?: number, push?: number[], cont?: Container,
   /** TNT: фитиль (−1 — не горит); воронка: выключена активирующим рельсом */
