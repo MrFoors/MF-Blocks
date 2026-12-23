@@ -1,11 +1,14 @@
 // Профессии и одежда жителя (VillagerProfession, VillagerType)
+import type { Deal } from './trade.ts';
+
 export const JOBS = ['armorer', 'butcher', 'cartographer', 'cleric', 'farmer', 'fisherman', 'fletcher', 'leatherworker', 'librarian', 'mason', 'shepherd', 'toolsmith', 'weaponsmith'] as const;
 export type Job = typeof JOBS[number];
 /** профессия места; у кровати и колокола её нет */
 export const jobOf = (place?: string) => JOBS.find(j => j === place);
 
 /** данные жителя (VillagerData): одежда, профессия, уровень 1…5, опыт торговли; сколько ещё качает головой */
-export type Folk = { type: string, job: string, rank: number, xp: number, no?: number };
+export type Folk = { type: string, job: string, rank: number, xp: number, no?: number,
+  /** сделки; когда пополнял (тик мира) и сколько раз за день; сколько тиков лечится (новый уровень) */ deals?: Deal[], stock?: number, stocked?: number, heal?: number };
 
 const CLOTHES: Record<string, string> = {
   desert: 'badlands desert eroded_badlands wooded_badlands', jungle: 'bamboo_jungle jungle sparse_jungle', savanna: 'savanna_plateau savanna windswept_savanna', swamp: 'swamp mangrove_swamp',

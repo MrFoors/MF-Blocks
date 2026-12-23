@@ -191,6 +191,7 @@ public class ScenesDump {
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime(); subBase = -1;
+		JsonArray trades = new JsonArray(); Map<Integer, String> deals = new HashMap<>();
 		if (sc.has("time")) { // свет считается в фоне — дождаться теней
 			var light = level.getChunkSource().getLightEngine();
 			for (int i = 0; i < 200 && (i < 5 || light.hasLightWork()); i++) { light.tryScheduleUpdate(); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); } }
@@ -248,6 +249,22 @@ public class ScenesDump {
 					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, pl.getBoundingBox().inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(pl))).orElse(null);
 					if (m != null) { pl.tickCount = (int) level.getGameTime(); pl.setLastHurtMob(m); m.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat()); } // Player.attack: волк заступается
 					pl.snapTo(was.x, was.y, was.z, wy, wp); pl.setYHeadRot(wy); continue; }
+				else if (kind.equals("job")) { // [тик, "job", x, y, z, профессия, одежда, уровень] — ближайшему жителю дали профессию (Villager.setVillagerData): прежние сделки забыты
+					var v = trader(level, x); if (v == null) continue; var ra = level.registryAccess(); var id = net.minecraft.resources.Identifier.withDefaultNamespace(x.get(5).getAsString());
+					v.setVillagerData(v.getVillagerData().withProfession(ra, net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.VILLAGER_PROFESSION, id))
+						.withType(ra, net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.VILLAGER_TYPE, net.minecraft.resources.Identifier.withDefaultNamespace(x.get(6).getAsString()))).withLevel(x.get(7).getAsInt())); continue; }
+				else if (kind.equals("greet")) { var v = trader(level, x); // [тик, "greet", x, y, z] — ближайший житель заметил игрока (память INTERACTION_TARGET): болванчика датчики не видят
+					if (v != null) v.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.INTERACTION_TARGET, net.fabricmc.fabric.api.entity.FakePlayer.get(level)); continue; }
+				else if (kind.equals("trade")) { // [тик, "trade", x, y, z, [номера сделок]] — игрок открывает торговлю с ближайшим жителем (если ещё не открыл) и покупает по очереди (MerchantMenu: выбрал, положил цену, взял товар); null — закрыл
+					var v = trader(level, x); if (v == null) continue; var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+					if (x.get(5).isJsonNull()) { v.setTradingPlayer(null); continue; }
+					spawns = preSpawns != null ? preSpawns : new JsonArray();
+					if (!v.isTrading()) pl.interactOn(v, hand, v.position());
+					if (v.isTrading()) for (JsonElement el2 : x.get(5).getAsJsonArray()) { int i = el2.getAsInt(); if (i >= v.getOffers().size()) continue;
+						var menu = new net.minecraft.world.inventory.MerchantMenu(0, pl.getInventory(), v); var of = v.getOffers().get(i); menu.setSelectionHint(i);
+						menu.getSlot(0).set(of.getCostA().copy()); if (!of.getCostB().isEmpty()) menu.getSlot(1).set(of.getCostB().copy());
+						var res = menu.getSlot(2); if (res.hasItem() && res.mayPickup(pl)) res.onTake(pl, res.remove(res.getItem().getCount())); }
+					preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("tame")) { // [тик, "tame", x, y, z] — ближайшая к точке лошадь (осёл, мул) приручена игроком (AbstractHorse.tameWithName)
 					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
 					level.getEntitiesOfClass(net.minecraft.world.entity.animal.equine.AbstractHorse.class, new AABB(c, c).inflate(16)).stream().min(java.util.Comparator.comparingDouble(m -> m.position().distanceToSqr(c))).ifPresent(m -> m.tameWithName(net.fabricmc.fabric.api.entity.FakePlayer.get(level))); continue; }
@@ -354,6 +371,13 @@ public class ScenesDump {
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
 			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.Mob && e != victim && !e.entityTags().contains("mfmob") || e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow || e instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident || e instanceof net.minecraft.world.entity.projectile.FishingHook)) es.add(ent(e));
 			entTicks.add(es);
+			for (Entity f : folk) if (f instanceof net.minecraft.world.entity.npc.villager.Villager v && !v.isRemoved() && v.level() == level) { // торговля: что поменялось — [тик, номер, профессия, уровень, опыт, пополнений, торгует ли, что в руке, сделки: [цена A, сейчас, цена B, товар, сколько раз, из скольких, опыт, множитель, спрос]]
+				var offers = (net.minecraft.world.item.trading.MerchantOffers) field(net.minecraft.world.entity.npc.villager.AbstractVillager.class, "offers", v); if (offers == null) continue;
+				JsonArray q = new JsonArray(), l = new JsonArray(); q.add(v.getId()); q.add(v.getVillagerData().profession().unwrapKey().get().identifier().getPath()); q.add(v.getVillagerData().level()); q.add(v.getVillagerXp());
+				q.add((Integer) field(net.minecraft.world.entity.npc.villager.Villager.class, "numberOfRestocksToday", v)); q.add(v.isTrading()); q.add(stack(v.getMainHandItem()));
+				for (var o : offers) { JsonArray w = new JsonArray(); w.add(stack(o.getBaseCostA())); w.add(o.getCostA().getCount()); w.add(stack(o.getCostB())); w.add(net.minecraft.world.item.ItemStack.CODEC.encodeStart(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), o.getResult()).getOrThrow());
+					w.add(o.getUses()); w.add(o.getMaxUses()); w.add(o.getXp()); w.add(o.getPriceMultiplier()); w.add(o.getDemand()); l.add(w); }
+				q.add(l); String key = q.toString(); if (key.equals(deals.put(v.getId(), key))) continue; JsonArray full = new JsonArray(); full.add(t); full.addAll(q); trades.add(full); }
 			if (sc.has("seeds")) { JsonArray sd = new JsonArray(); // "seeds": true — для разбора: состояние случайного каждого моба после тика
 				for (net.minecraft.world.entity.Mob m : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, AABB.of(wide).inflate(4))) { JsonArray q = new JsonArray(); q.add(m.getId()); q.add(field(net.minecraft.world.level.levelgen.LegacyRandomSource.class, "seed", field(Entity.class, "random", m)).toString()); sd.add(q); }
 				seedTicks.add(sd); }
@@ -382,6 +406,7 @@ public class ScenesDump {
 		r.add("items", itemTicks); // items[i] — что поменялось в контейнерах за тик i+1: [x,y,z, "слот:предмет:число;…"], "" — пусто
 		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
+		if (!trades.isEmpty()) { r.add("trades", trades); r.addProperty("clock", t0); } // clock — время мира до первого тика (от него — новый день у торговца)
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
 		r.addProperty("time", level.getGameTime() - t0);
 		r.addProperty("runs", level.tickRateManager().runsNormally());
@@ -401,6 +426,11 @@ public class ScenesDump {
 			new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
 		else throw new IllegalArgumentException("нажать: " + st);
 	}
+	/** «предмет:число», пусто — "" */
+	private static String stack(net.minecraft.world.item.ItemStack st) { return st.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(st.getItem()).getPath() + ":" + st.getCount(); }
+	/** ближайший к точке (x, y, z — со 2-го по 4-е) живой житель сцены */
+	private static net.minecraft.world.entity.npc.villager.Villager trader(ServerLevel level, JsonArray x) { var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
+		return level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, new AABB(c, c).inflate(16), e -> folk.contains(e)).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); }
 	private static void cmd(MinecraftServer server, String c) { server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), c); }
 	private static JsonArray cell(BlockPos p, String s) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); return c; }
 	/** содержимое контейнера в клетке: «слот:предмет:число» через «;», только непустые слоты; не контейнер — "" */

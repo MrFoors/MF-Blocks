@@ -22,7 +22,7 @@ jobs:
         run: |
           mkdir -p run
           echo "eula=true" > run/eula.txt
-          printf 'level-type=minecraft\\:flat\ngenerate-structures=false\nonline-mode=false\nspawn-protection=0\nview-distance=2\nsimulation-distance=2\n' > run/server.properties
+          printf 'level-type=minecraft\\:flat\ngenerate-structures=false\nonline-mode=false\nspawn-protection=0\nview-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n' > run/server.properties
       - name: Выгрузка
         run: |
           V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V"; mkdir -p "$D"
