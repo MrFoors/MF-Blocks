@@ -3,12 +3,12 @@ import { LOOK, MOVE, foot, type Brain } from '../brain.ts';
 import type { Mob } from '../../mob.ts';
 
 /** BreedGoal: влюблённые идут друг к другу и смотрят; через 3 секунды рядом — детёныш */
-export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolean = () => true, ready: () => boolean = () => true) {
+export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolean = () => true, ready: () => boolean = () => true, type?: RegExp) {
   const { e, env } = b; let mate: Mob | null = null, t = 0;
   b.goal(prio, MOVE | LOOK, {
     can: () => {
       if (e.love <= 0 || !ready()) return false; mate = null; let d = Infinity;
-      for (const o of env.kin(e, 8, 8)) if (o !== e && o.hp > 0 && b.far(o) <= 64 && o.love > 0 && fit(o) && !env.panics(o) && b.far(o) < d) { mate = o; d = b.far(o); }
+      for (const o of env.kin(e, 8, 8, type)) if (o !== e && o.hp > 0 && b.far(o) <= 64 && o.love > 0 && fit(o) && !env.panics(o) && b.far(o) < d) { mate = o; d = b.far(o); }
       return !!mate;
     },
     go: () => mate!.hp > 0 && !mate!.removed && mate!.love > 0 && t < 60, stop: () => { mate = null; t = 0; },
@@ -17,8 +17,8 @@ export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolea
 }
 
 /** TemptGoal: видит еду ближе 10 блоков — идёт; убрали — 5 секунд не реагирует */
-export function tempt(b: Brain, prio: number, speed: number) {
-  let calm = 0; const near = () => { if (calm > 0) { calm--; return false; } const p = b.env.player(); return !!p && b.far(p) <= 100 && b.env.hold().some(h => b.m.food!.test(h)); };
+export function tempt(b: Brain, prio: number, speed: number, food = b.m.food!) {
+  let calm = 0; const near = () => { if (calm > 0) { calm--; return false; } const p = b.env.player(); return !!p && b.far(p) <= 100 && b.env.hold().some(h => food.test(h)); };
   b.goal(prio, MOVE | LOOK, {
     can: near, go: near, stop: () => { b.path = null; calm = 50; },
     tick: () => { const p = b.env.player(); if (!p) return; b.watch(p, 95); if (b.far(p) < 6.25) b.path = null; else b.moveToward(foot(p), speed); },

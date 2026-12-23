@@ -163,6 +163,7 @@ export class Core {
       xp: (e, n, one) => one ? this.xp.one(e.x, e.y, e.z, n) : this.xp.award(e.x, e.y, e.z, n),
       sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), hearts: (e, n, glint) => { this.fx.push(['hearts', e.id, n, glint ? 1 : 0]); }, smoke: e => { this.fx.push(['hearts', e.id, 7, 2]); }, poof: near, puff: (x, y, z) => { this.fx.push(['poof', x, y, z]); },
       splash: (e, v) => { this.fx.push(['splash', e.x, e.y, e.z, ...v]); }, trail: (e, from) => { this.fx.push(['warp', ...from, e.x, e.y, e.z]); this.snd(e.x, e.y, e.z, 'entity.enderman.teleport', 1, 1); },
+      unride: at => { const h = this.player; if (!h) return; this.player = [at[0] - .3, at[1], at[2] - .3, at[0] + .3, at[1] + 1.8, at[2] + .3]; this.send({ t: 'teleport', pos: at }); }, riderFell: dmg => { if (dmg > 0) this.send({ t: 'rideFell', dmg }); },
       step: (e, s) => { const m = MOBS[e.type], own = !m.plainSteps, t = SOUND_TYPES[SOUND_OF[s.replace(/^minecraft:|\[.*/g, '')] ?? 0]; this.snd(e.x, e.y, e.z, own ? `entity.${m.voice ?? e.type}.step` : t[3], own ? .15 : t[0] * .15, own ? 1 : t[1]); },
     });
     this.carts = new Minecarts({ shake: e => { this.fx.push(['shake', e.id, e.damage]); }, primed: (x, y, z) => this.snd(x, y, z, 'entity.tnt.primed'), get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
@@ -211,10 +212,10 @@ export class Core {
     this.catchUp();
     switch (a.t) {
       case 'load': this.load(a); break;
-      case 'player': this.player = a.box; this.guard = a.guard ?? null; this.picks = !!a.pick; if (a.box) this.wake(); else for (const e of this.sim) if (e.kind === 'minecart') (e as Cart).rider = undefined; break;
-      case 'ride': { const c = this.cartOf('cart:' + a.id); if (c && this.carts.mount(c, 0, 0, a.yaw)) this.wake(); break; }
-      case 'rideInput': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider) c.rider = { fwd: a.fwd, side: a.side, yaw: a.yaw }; } break;
-      case 'dismount': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider && !c.removed) { c.rider = undefined; this.send({ t: 'teleport', pos: this.carts.dismountAt(c) }); this.wake(); } } break;
+      case 'player': this.player = a.box; this.guard = a.guard ?? null; this.picks = !!a.pick; if (a.box) this.wake(); if (!a.box || this.guard?.dead) for (const e of this.sim) if (e.kind === 'mob' || !a.box && e.kind === 'minecart') (e as Cart).rider = undefined; break;
+      case 'ride': { const c = this.cartOf('cart:' + a.id); if (c && this.carts.mount(c, 0, 0, a.yaw)) this.wake(); const m = this.sim.find(e => e.id === a.id && e.kind === 'mob') as Mob | undefined; if (m && this.mobs.use(m, '') === 'ride') { m.rider = { fwd: 0, side: 0, yaw: m.rot, pitch: 0 }; this.wake(); } break; }
+      case 'rideInput': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider) c.rider = { fwd: a.fwd, side: a.side, yaw: a.yaw }; else if (e.kind === 'mob' && (e as Mob).rider) (e as Mob).rider = { fwd: a.fwd, side: a.side, yaw: a.yaw, pitch: a.pitch ?? 0, jump: a.jump ?? (e as Mob).rider!.jump }; } break;
+      case 'dismount': for (const e of this.sim) { const c = e as Cart; if (c.kind === 'minecart' && c.rider && !c.removed) { c.rider = undefined; this.send({ t: 'teleport', pos: this.carts.dismountAt(c) }); this.wake(); } else if (e.kind === 'mob' && (e as Mob).rider) { this.mobs.unride(e as Mob); this.wake(); } } break;
       case 'ignite': { const s = this.world.get(a.k), [x, y, z] = a.k.split(',').map(Number); if (!s) break;
         const n = B.parse(s).name.replace(/^minecraft:/, ''), p = B.parse(s).props;
         if (a.tnt && n === 'tnt') { this.prime(a.k); this.wake(); break; } // TntBlock.useItemOn: поджечь, блок убрать
@@ -228,7 +229,7 @@ export class Core {
         else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
       case 'egg': { const p = P3(a.k); if (this.mobs.egg(a.type, p[0], p[1], p[2], a.d)) this.wake(); break; }
-      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { this.send({ t: 'mobUsed', what }); this.wake(); } break; }
+      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id }); this.wake(); } break; }
       case 'mobHit': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (!e) break; if (a.creative) { this.mobs.remove(e); break; }
         const p = a.pos, hp = e.hp, r = f32(f32(a.yaw ?? 0) * f32(Math.PI / 180)), say = (n: string) => { if (p) this.snd(p[0], p[1], p[2], 'entity.player.attack.' + n); }; this.wake(); // Player.attack
         if (!this.mobs.hurt(e, a.dmg, { dir: p && [p[0] - e.x, p[2] - e.z], player: true })) { say('nodamage'); break; }
