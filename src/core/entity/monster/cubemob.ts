@@ -1,5 +1,5 @@
 // Слизень (Slime) и лавовый куб (MagmaCube) — AbstractCubeMob: ходят прыжками без пути, бьют касанием, большой после смерти делится
-import { box, f32 } from '../base.ts';
+import { box, f32, type Ent } from '../base.ts';
 import { shaky, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
 import { wrap } from '../ai/angles.ts';
@@ -41,13 +41,15 @@ function tick(w: Mobs, e: Mob, b: Brain) {
   s.ground = e.onGround; if (!p || e.hp <= 0 || !harms(e) || w.env.safe() || w.env.time() - s.hit < 10) return; const a = box(e);
   if (w.env.touches([a[0] - 1, a[1] - .5, a[2] - 1, a[3] + 1, a[4] + .5, a[5] + 1]) && b.near(p) && b.see(p)) { s.hit = w.env.time(); w.env.strike(e, p); w.env.sound(e, 'entity.slime.attack', 1, shaky(r)); }
 }
+/** AbstractCubeMob.push: толкнул железный голем — ранит его */
+function bumped(w: Mobs, e: Mob, by: Ent, b: Brain) { if (e.hp > 0 && harms(e) && b.near(by) && b.see(by) && w.hurt(by as Mob, w.kind(e).power!(e, b), { dir: [e.x - by.x, e.z - by.z], by: e.id })) w.env.sound(e, 'entity.slime.attack', 1, shaky(b.rnd)); }
 /** умер большим (remove): 2–4 вдвое меньших */
 function split(w: Mobs, e: Mob, b: Brain) {
   const size = sizeOf(e); if (size <= 1 || e.hp > 0) return; const r = b.rnd, d = f32(f32(e.wide! * 2) / 2);
   for (let i = 0, n = 2 + r.int(3); i < n; i++) { const c = w.born(e.type, e.x + f32((i % 2 - .5) * d), e.y + .5, e.z + f32((Math.trunc(i / 2) - .5) * d)); c.yaw = size > 3 ? c.head : 0; S(w.brain(c)).dir = f32(f32(180 * c.head) / f32(Math.PI)); c.rot = f32(r.float() * 360); setSize(c, Math.trunc(size / 2), w.kind(e)); }
 }
 const cube: Kind = {
-  w: .52, h: .52, eye: .325, hp: 1, quiet: 80, mute: true, swims: true, speed: f32(.3), loot: [], xp: sizeOf, vol: 1, goals, steer: steer(1), tick, gone: split, power: sizeOf,
+  w: .52, h: .52, eye: .325, hp: 1, quiet: 80, mute: true, swims: true, speed: f32(.3), loot: [], xp: sizeOf, vol: 1, goals, steer: steer(1), tick, bumped, gone: split, power: sizeOf,
   scale: sizeOf, hatch: (w, e) => { setSize(e, 1 << Math.floor(w.env.random() * 3), w.kind(e)); S(w.brain(e)).dir = w.env.random() * 360; }, maxHp: e => sizeOf(e) ** 2, coat: e => String(sizeOf(e)),
   sound: (e, _b, what) => `${e.type}.${what}${tiny(e) ? '_small' : ''}`, loud: e => f32(f32(.4) * sizeOf(e)), tone: (e, r) => f32(shaky(r) * f32(tiny(e) ? 1.4 : .8)),
 };

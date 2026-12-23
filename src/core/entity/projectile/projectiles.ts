@@ -4,7 +4,7 @@ import { award, hurtOrb, oneOrb, tickOrb, type Orb } from '../experienceOrb.ts';
 import { mobShot, tickArrow, type Arrow } from './arrow.ts';
 import { cast, reel, tickHook, type Hook } from './fishingHook.ts';
 import { Shots } from './projectile.ts';
-import { dispense, shootFrom } from './shoot.ts';
+import { dispense, mobThrow, shootFrom } from './shoot.ts';
 import type { Thrown } from './throw.ts';
 import { tickThrown } from './throwable.ts';
 
@@ -15,6 +15,7 @@ export class Projectiles extends Shots {
   dispense: Rest<typeof dispense> = (...a) => dispense(this, ...a);
   shootFrom: Rest<typeof shootFrom> = (...a) => shootFrom(this, ...a);
   mobShot: Rest<typeof mobShot> = (...a) => mobShot(this, ...a);
+  mobThrow: Rest<typeof mobThrow> = (...a) => mobThrow(this, ...a);
   cast: Rest<typeof cast> = (...a) => cast(this, ...a);
   reel: Rest<typeof reel> = (...a) => reel(this, ...a);
   one: Rest<typeof oneOrb> = (...a) => oneOrb(this, ...a);
