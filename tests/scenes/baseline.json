@@ -121,6 +121,8 @@
  "mob-obstacles": 0,
  "mob-panic": 0,
  "mob-reroute": 0,
+ "mob-roam-day": 0,
+ "mob-roam-night": 0,
  "mob-shear": 0,
  "mob-silverfish": 0,
  "mob-skeleton": 0,
