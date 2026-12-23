@@ -19,7 +19,7 @@ const bounce = (s: string | null | undefined) => BLOCK_PHYS[nm(s)]?.[3] ?? 0;
 export type Get = (x: number, y: number, z: number) => string | null | undefined;
 export type Ent = {
   /** horizontalCollision: последний сдвиг упёрся вбок */
-  hcol?: boolean, /** высота игрока: присел, ползёт — ниже */ tall?: number, /** полширины моба — у каждого своя */ wide?: number,
+  hcol?: boolean, /** высота игрока: присел, ползёт — ниже */ tall?: number, /** полширины моба — у каждого своя */ wide?: number, /** на какую ступеньку поднимается (maxUpStep: мобы 0.6) */ step?: number,
   id: number, kind: 'falling' | 'item' | 'tnt' | 'minecart' | 'bottle' | 'xp' | 'arrow' | 'hook' | 'player' | 'mob', x: number, y: number, z: number, vx: number, vy: number, vz: number,
   xo: number, yo: number, zo: number, tickCount: number, removed: boolean, onGround: boolean,
   /** опорный блок (mainSupportingBlockPos), null — нет */
@@ -111,6 +111,17 @@ export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: numb
   const m = [0, 0, 0]; m[ax] = d; MOVING.noclip = noclip;
   try { move(e, get, minY, GRAVITY[e.kind], m); } finally { MOVING.noclip = null; }
 }
+/** Entity.collide: упёрся вбок, а под ногами земля — пробует подняться на верх каждого блока рядом, не выше ступеньки; r — сдвиг без подъёма */
+function stepUp(e: Ent, get: Get, minY: number, m: number[], r: number[]) {
+  const a = box(e), land = r[1] !== m[1] && m[1] < 0, g = land ? a.map((v, i) => i % 3 === 1 ? v + r[1] : v) : a, st = f32(e.step!);
+  const z = [g[0] + Math.min(0, m[0]), g[1] - (land ? 0 : f32(1e-5)), g[2] + Math.min(0, m[2]), g[3] + Math.max(0, m[0]), g[4] + st, g[5] + Math.max(0, m[2])], all = boxesNear(get, minY, z, [0, 0, 0]);
+  const cell = (b: number[]) => b[6] + ',' + b[7] + ',' + b[8], near = new Set(all.filter(b => b[0] < z[3] - 1e-7 && b[3] > z[0] + 1e-7 && b[1] < z[4] - 1e-7 && b[4] > z[1] + 1e-7 && b[2] < z[5] - 1e-7 && b[5] > z[2] + 1e-7).map(cell)), boxes = all.filter(b => near.has(cell(b)));
+  const hs = [...new Set(boxes.flatMap(b => [f32(b[1] - g[1]), f32(b[4] - g[1])]))].filter(h => h >= 0 && h !== f32(r[1]) && h <= st).sort((p, q) => p - q);
+  for (const h of hs) { const c = [...g], o = [0, 0, 0], v = [m[0], h, m[2]], go = (ax: number) => { o[ax] = clip(boxes, c, ax, v[ax]); c[ax] += o[ax]; c[ax + 3] += o[ax]; };
+    go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); }
+    if (o[0] * o[0] + o[2] * o[2] > r[0] * r[0] + r[2] * r[2]) return [o[0], o[1] - (a[1] - g[1]), o[2]]; }
+  return null;
+}
 /** Entity.move (MoverType.SELF; push — сдвиг поршнем): застревание, столкновения, на земле ли, отскок (restituteMovementAfterCollisions), замедление блока */
 export function move(e: Ent, get: Get, minY: number, gravity: number, push?: number[]) {
   let m = push ?? [e.vx, e.vy, e.vz];
@@ -121,6 +132,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   const s = [0, 1, 2].map(i => a[i] + Math.min(0, m[i])).concat([0, 1, 2].map(i => a[i + 3] + Math.max(0, m[i]))); // коробка, растянутая на сдвиг: в ней пусто — сдвиг как есть (collideBoundingBox), даже меньше 1e-7
   if (!boxes.some(b => b[0] < s[3] && b[3] > s[0] && b[1] < s[4] && b[4] > s[1] && b[2] < s[5] && b[5] > s[2])) { r[0] = m[0]; r[1] = m[1]; r[2] = m[2]; }
   else { go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); } }
+  if (e.step && !push && (r[1] !== m[1] && m[1] < 0 || e.onGround) && (r[0] !== m[0] || r[2] !== m[2])) { const u = stepUp(e, get, minY, m, r); if (u) { r[0] = u[0]; r[1] = u[1]; r[2] = u[2]; } }
   const len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], dl = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
   if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; if (!push) e.path.push([...from, e.x, e.y, e.z, ...m]); } // поршень: removeLatestMovementRecording // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;

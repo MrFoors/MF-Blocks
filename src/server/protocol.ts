@@ -135,8 +135,8 @@ export type Event =
   | { /** игрок подобрал шар опыта — показать, как подлетает */ t: 'took', id: number, /** очков */ xp: number }
   | { t: 'pick', id: number, item: { id: string, count: number, components?: unknown } }
   /** вагонетки: [номер, x, y, z (координаты игры), вдоль x — 1 / вдоль z — 0] */
-  /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли */
-  | { t: 'mobs', set: [number, number, number, number, number, number, number, string, number, number, number][], gone: number[] }
+  /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
+  | { t: 'mobs', set: [number, number, number, number, number, number, number, string, number, number, number, number][], gone: number[] }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }

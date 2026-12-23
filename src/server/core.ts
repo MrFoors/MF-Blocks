@@ -8,7 +8,9 @@ import * as B from '../core/world/blocks.ts';
 import { correctTool } from '../core/player/mining.ts';
 import { isRail, placeRail } from '../core/world/rails.ts';
 import { blockDrops } from '../core/world/loot.ts';
-import { needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
+import { SOUND_OF, SOUND_TYPES } from '../core/world/gen/sounds.ts';
+import { info } from '../core/world/game.ts';
+import { bright, needsFloor, needsSupport, settle as settleSupport } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
@@ -17,7 +19,7 @@ import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { CART_SLOTS, Minecarts, type Cart } from '../core/entity/minecart.ts';
 import { XpEntities, mcos, msin, type Arrow, type Bottle, type Hook, type Orb } from '../core/entity/xp.ts';
 import { Mobs, type Mob } from '../core/entity/mob.ts';
-import { MOVING, box, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
+import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
 import { Redstone, wireState } from '../core/world/redstone.ts';
@@ -106,7 +108,7 @@ export class Core {
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
     this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);
-    this.level.onChange = (x, y, z) => { const k = K(x, y, z), v = this.world.get(k) || null; this.out.set(k, v); if (this.hop.size || ticking(v)) this.hop.sync(k, v); }; // Level.setBlock в обход put (огонь от огнива, треснувший горшок) — клиенту и воронкам
+    this.level.onChange = (x, y, z, old, now) => { this.reshaped(x, y, z, w.pal[old], w.pal[now]); const k = K(x, y, z), v = this.world.get(k) || null; this.out.set(k, v); if (this.hop.size || ticking(v)) this.hop.sync(k, v); }; // Level.setBlock в обход put (огонь от огнива, треснувший горшок) — клиенту и воронкам
     this.level.randomTickSpeed = 0; // случайные тики пока у роста свои (grow.ts) — переедут в Э4
     this.red.afterEvent = () => { const rc = this.red.take(); if (!rc.length) return; const ch = this.settle(rc); this.evCh.push(...rc, ...ch); if (ch.length) this.red.touch(ch); }; // кнопка на выдвинутом поршне отваливается сразу — короткий импульс
     this.level.onBlockTicks = () => { if (this.red.busy) this.tickRedstone(1); else this.red.skip(); }; // время редстоуна идёт всегда
@@ -142,7 +144,11 @@ export class Core {
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId });
     this.mobs = new Mobs({ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId, player: () => this.guard?.dead ? null : this.hero(),
       sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), poof: e => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); },
-      xp: (e, n) => this.xp.award(e.x, e.y, e.z, n),
+      xp: (e, n) => this.xp.award(e.x, e.y, e.z, n), time: () => this.level.time, eye: () => f32(this.guard?.eye ?? 1.62),
+      light: (x, y, z) => { let l = 0; for (let b = 8; b; b >>= 1) if (bright((a, c, d) => w.at(x + a, y + c, z + d) ?? undefined, y, w.maxY(), l + b)) l += b; return l; }, // двоичный поиск уровня
+      blocked: (a, b) => boxesNear((x, y, z) => w.at(x, y, z), 0, [...a, ...a], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]).some(c => clipBox(c, a, b)),
+      eat: (e, x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
+      splash: (e, v) => { this.fx.push(['splash', e.x, e.y, e.z, ...v]); }, step: (e, s) => { const own = e.type !== 'creeper', t = SOUND_TYPES[SOUND_OF[s.replace(/^minecraft:|\[.*/g, '')] ?? 0]; this.snd(e.x, e.y, e.z, own ? `entity.${e.type}.step` : t[3], own ? .15 : t[0] * .15, own ? 1 : t[1]); },
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; } });
     this.carts = new Minecarts({ shake: e => { this.fx.push(['shake', e.id, e.damage]); }, primed: (x, y, z) => this.snd(x, y, z, 'entity.tnt.primed'), get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
       conductor: (x, y, z) => this.red.conductorAt(x, y, z), drop: (x, y, z, it) => { this.items.spawn(x, y, z, it, undefined, 10); }, suck: e => { if (this.hop.cartSuck(e.id, e.x, e.y, e.z)) this.wake(); }, inside: (x, y, z) => { if (this.rules.redstone) this.red.entityInside(x, y, z); },
@@ -212,7 +218,7 @@ export class Core {
         if (!this.mobs.hurt(e, a.dmg, { dir: p && [p[0] - e.x, p[2] - e.z], player: true })) { say('nodamage'); break; }
         if (a.run) this.mobs.knock(e, .5, msin(r), -mcos(r)); // causeExtraKnockback
         if (p && a.how === 'sweep') { const b = box(e); // doSweepAttack: 1 урона (зачарований нет) всем живым рядом с целью, ближе 3 блоков от игрока
-          for (const o of this.entitiesIn([b[0] - 1, b[1] - .25, b[2] - 1, b[3] + 1, b[4] + .25, b[5] + 1])) if (o !== e && o.kind === 'mob' && (o.x - p[0]) ** 2 + (o.y - p[1]) ** 2 + (o.z - p[2]) ** 2 < 9 && this.mobs.hurt(o as Mob, a.charge ?? 1, { dir: [p[0] - o.x, p[2] - o.z], player: true })) this.mobs.knock(o as Mob, .4, msin(r), -mcos(r));
+          for (const o of this.entitiesIn([b[0] - 1, b[1] - .25, b[2] - 1, b[3] + 1, b[4] + .25, b[5] + 1])) if (o !== e && o.kind === 'mob' && (o.x - p[0]) ** 2 + (o.y - p[1]) ** 2 + (o.z - p[2]) ** 2 < 9 && this.mobs.hurt(o as Mob, a.charge ?? 1, { dir: [p[0] - o.x, p[2] - o.z], player: true })) this.mobs.knock(o as Mob, f32(.4), msin(r), -mcos(r));
           this.fx.push(['sweep', p[0] - msin(r), p[1] + .9, p[2] + mcos(r)]); }
         say(a.how ?? 'strong'); const lost = hp - Math.max(0, e.hp); this.fx.push(['hit', e.id, a.how === 'crit' ? 1 : 0, lost > 2 ? Math.floor(lost * .5) : 0]); break; } // damageStatsAndHearts
       case 'cartHit': { const c = this.sim.find(e => e.id === a.id && e.kind === 'minecart' && !e.removed) as Cart | undefined; if (c) { this.carts.playerHit(c, a.dmg, a.creative); if (a.yaw !== undefined) this.shove(c, a.yaw, .5); this.wake(); } break; }
@@ -249,7 +255,9 @@ export class Core {
   stop() { clearInterval(this.clock); this.clock = 0; }
 
   // ─── МИР ───────────────────────────────────────────────────────────────
-  private put(k: string, s: string | null) { if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
+  /** форма клетки другая — мобам пора искать путь заново (sendBlockUpdated) */
+  private reshaped(x: number, y: number, z: number, was: string | null | undefined, s: string | null | undefined) { if (this.sim.length && (was ? info(was)?.collision : undefined) !== (s ? info(s)?.collision : undefined)) this.mobs.blockChanged(x, y, z); }
+  private put(k: string, s: string | null) { if (this.sim.length) { const p = P3(k); this.reshaped(p[0], p[1], p[2], this.world.get(k), s); } if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
   private snd(x: number, y: number, z: number, ev: string, vol = 1, pitch = 1) { this.fx.push(['sound', x, y, z, ev, vol, pitch]); }
   private broke(x: number, y: number, z: number, s: string) { if (this.fx.length < 64) this.fx.push(['broke', x, y, z, s]); } // снесли опору у сотни факелов — хватит и части
   private fx: Fx[] = []; // события для частиц (взрывы, шипение) — клиенту вместе с клетками
