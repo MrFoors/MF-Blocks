@@ -32,7 +32,7 @@ export function mobRide(id: number, w: Walker, i: Input, held: boolean) {
 const bar = document.createElement('div'); bar.id = 'jumpBar'; bar.hidden = true; document.getElementById('hudW')!.append(bar);
 export function mobRideFrame(id: number | null, w: Walker | null) {
   const v = id === null ? undefined : mobView(id), on = !!v && !!w && !!seatOf(v.type) && horseCoat(v).saddle; if (bar.hidden === on) bar.hidden = !on; if (!on) return;
-  const yaw = v.yaw + ((w.yaw - v.yaw) % 360 + 540) % 360 - 180; v.yaw = v.yawO = v.head = v.headO = yaw; v.pitch = v.pitchO = w.pitch * .5; v.want = v.turn = [yaw, yaw, v.pitch]; v.steps = 0; for (const q of v.q) q[2] = v.want;
+  const yaw = v.yaw + ((w.yaw - v.yaw) % 360 + 540) % 360 - 180; v.yaw = v.yawO = v.head = v.headO = yaw; v.pitch = v.pitchO = w.pitch * .5; v.want = v.turn = [yaw, yaw, v.pitch]; v.steps = 0; for (const q of v.q) q[2] = v.want; v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
   if (!bar.innerHTML) bar.innerHTML = ['background', 'progress'].map(n => `<i style="background-image:url(${mc.texUrl('gui/sprites/hud/jump_bar_' + n)})"></i>`).join('');
   bar.style.transform = document.getElementById('hud')!.style.transform; (bar.lastChild as HTMLElement).style.width = Math.floor(charge * 183) + 'px';
 }

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { MOBS, bodyOf } from '../core/entity/kinds.ts';
 import type { MobView } from '../core/entity/mob.ts';
-import { cam, scene, wake } from './scene.ts';
+import { cam, frameTime, scene, wake } from './scene.ts';
 import { burn, flicker } from './mob/flame.ts';
 import { LOOKS } from './mob/kinds.ts';
 import { geo, load, lookKey, type Tpl } from './mob/skins.ts';
@@ -74,9 +74,9 @@ function tick(v: View) {
   const d = Math.min(Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z) * 4, 1); v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
   LOOKS[v.type].tick?.(v);
 }
-function step() {
-  const now = performance.now(); let n = Math.floor((now - ticked) / 50), live = false; if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
-  const pt = Math.min(1, (now - ticked) / 50); flicker(now);
+function step(at: number) {
+  const now = frameTime(at); let n = Math.floor((now - ticked) / 50), live = false; if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
+  const pt = Math.max(0, Math.min(1, (now - ticked) / 50)); flicker(now);
   for (const v of mobs.values()) {
     const L = LOOKS[v.type], moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0;
     if (moving || v.spd || v.spdO || v.dead || v.sw || v.flame || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || L.moves?.(v)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки

@@ -94,7 +94,7 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 .sl{position:absolute;width:16px;height:16px}.sl img{left:0;top:0;width:16px;height:16px}
 #gclip{position:absolute;left:8px;top:17px;width:162px;height:90px;overflow:hidden}#gin{position:absolute;inset:0}
 #gin .sl{width:18px;height:18px;background:var(--slot) -8px -17px/256px 256px;image-rendering:pixelated}#gin .sl img{left:1px;top:1px}
-.sl.hl{background:#ffffff70}.sl.del{background:#e2483cc0;box-shadow:0 0 0 1px #ff8a7d}
+.sl.hl{background:#ffffff1c}.light .sl.hl{background:#ffffff70}.sl.del{background:#e2483cc0;box-shadow:0 0 0 1px #ff8a7d}
 #invTitle{position:absolute;left:8px;top:6px;color:#e0e0e0;white-space:nowrap;pointer-events:none}
 .light #invTitle{color:#404040}
 #proj{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden]{display:none}

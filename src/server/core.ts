@@ -272,7 +272,7 @@ export class Core {
     if (a.t === 'edit' && a.id) this.send({ t: 'ack', id: a.id });
   }
   /** остановить тики (тесты, выгрузка мира) */
-  stop() { clearInterval(this.clock); this.clock = 0; }
+  stop() { clearTimeout(this.clock); this.clock = 0; }
 
   // ─── МИР ───────────────────────────────────────────────────────────────
   /** форма клетки другая — мобам пора искать путь заново (sendBlockUpdated) */
@@ -699,11 +699,13 @@ export class Core {
   private wake() {
     if (this.clock || !this.busyAny()) return;
     this.clockLast = Date.now();
-    this.clock = setInterval(() => {
-      const now = Date.now(), n = Math.min(20, Math.floor((now - this.clockLast) / TICK)); if (!n) return;
-      this.clockLast = n === 20 ? now : this.clockLast + n * TICK;
-      this.tick(n); if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false);
-    }, TICK);
+    const run = () => { // следующий тик — ровно к своему времени; отстали — каждый тик отдельным сообщением, иначе на экране рывок (склеенные шаги)
+      const me = this.clock, now = Date.now(), n = Math.min(20, Math.floor((now - this.clockLast + 1) / TICK)); // +1: часы целые, таймер мог сработать на долю мс раньше
+      if (n) { this.clockLast = n === 20 ? now : this.clockLast + n * TICK; if (n > 3) this.tick(n); else for (let i = 0; i < n; i++) { if (i) this.flush(false); this.tick(1); }
+        if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false); }
+      if (this.clock === me) this.clock = setTimeout(run, Math.max(0, this.clockLast + TICK - Date.now()));
+    };
+    this.clock = setTimeout(run, TICK);
   }
   /** n тиков мира (тесты и замер зовут напрямую) */
   tick(n = 1) { for (let i = 0; i < n; i++) this.level.tick(); }

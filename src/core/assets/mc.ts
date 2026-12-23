@@ -427,7 +427,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
       const N = new THREE.Matrix3().getNormalMatrix(M);
       for (const dir in e.faces) {
         if (!FACE[dir]) continue;
-        const f = e.faces[dir], tp = resolve(m.textures, f.texture);
+        const f = e.faces[dir], tp = resolve(m.textures, f.texture in m.textures ? '#' + f.texture : f.texture); // имя без «#» игра тоже понимает (heavy_core)
         if (!tp) continue;
         n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
         const tc = f.tintindex != null ? tint(name, props) : 0xffffff; if (f.tintindex != null && tp === particle) ptint = tc; // листва — крошки той же окраски
