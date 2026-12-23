@@ -14,7 +14,7 @@ import { armorOf, damageOf, guard, maxDamage, mineWear } from '../core/player/ge
 import { OFFHAND, equipSlot } from '../core/player/inventory.ts';
 import { FOOD, GEAR, HARDNESS } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
-import { asks, edit, sendXp, world, sendDrop, sendPlayer, sendThrow, sendCart, sendIgnite, sendBucket, sendCartHit, sendCartUse, sendRod, sendStab, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
+import { asks, edit, sendXp, world, sendDrop, sendPlayer, sendThrow, sendCart, sendIgnite, sendBucket, sendCartHit, sendMobHit, sendCartUse, sendRod, sendStab, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -31,6 +31,7 @@ import { breakParticles, eatParticles, hitParticles, preload, splash, sprintDust
 import { ui } from '../editor/tools.ts';
 import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { equipSound, noteSound } from './stateSound.ts';
+import { mobAt } from '../render/mobs.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
 // от первого лица по своей постройке: физика как в игре (walk.ts), столкновения — по частям моделей блоков
@@ -449,6 +450,8 @@ const useOn = () => { useOff(); if (isBow()) { if (!reachUses()) bowStart(); ret
   if (!wUse()) { if (canEat(held())) return eatOn(false); if (offHeld() === 'shield') return shieldUp(true); if (canEat(offHeld())) return eatOn(true); } if (anyWin() || held() === 'fishing_rod') return; useT = setInterval(() => { if (anyWin()) useOff(); else wUse(); }, 200); }, useOff = () => { if (useT) clearInterval(useT); useT = null; bowRelease(); xbowStop(); holdOff(); shieldAt = eatAt = 0; };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
+/** моб под прицелом — ближе блока и вагонетки */
+const mobAim = () => { const h = reach(), d = Math.min(h?.dist ?? 3, 3), c = cartAt(ray.ray, d, riding); return mobAt(ray.ray, c?.dist ?? d); };
 /** вагонетка под прицелом ближе блока, в досягаемости игрока до сущностей (3 блока — entity_interaction_range) */
 const cartAim = () => { const h = reach(); const c = cartAt(ray.ray, Math.min(h?.dist ?? 3, 3), riding); return c; }; // свою вагонетку не видно
 // ─── ЕЗДА В ВАГОНЕТКЕ ───────────────────────────────────────────────────
@@ -475,6 +478,11 @@ function mineStart() { // startDestroyBlock
   const it = held(), life = walker!.life; // Minecraft.startAttack
   if (isSpear()) { if (hitDone || atk < attackDelay(it)) return; hitDone = true; swingArm(); stab(-1, attackDamage(it, 1)); atk = 0; return; } // копьё блоки не ломает; пока не готово (MINIMUM_ATTACK_CHARGE 1) — не бьёт
   if (!hitDone || reach()) swingArm(); // взмах при любом ударе, даже мимо — но мимо только один раз за нажатие
+  const mob = mobAim(); if (mob) { if (!hitDone) { // Player.attack
+      hitDone = true; const w = walker!, k = attackScale(it, atk + .5), strong = k > .9, run = w.sprinting && strong, crit = strong && w.fallDist > 0 && !w.onGround && !w.inWater && !w.sprinting && riding === null;
+      sendMobHit(mob.id, attackDamage(it, k, w.fallDist) * (crit ? 1.5 : 1), [w.x + .5, w.y + .5, w.z + .5], run ? w.yaw : undefined);
+      if (run) sound('entity.player.attack.knockback'); sound(crit ? 'entity.player.attack.crit' : strong ? 'entity.player.attack.strong' : 'entity.player.attack.weak');
+      atk = 0; life?.addExh(.1); if (GEAR[it]?.dm) wear(/_(axe|pickaxe|shovel|hoe)$/.test(it) ? 2 : 1); if (run) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; }
   const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; const w = walker!, k = attackScale(it, atk + .5), run = w.sprinting && k > .9; sendCartHit(c.id, attackDamage(it, k, w.fallDist), !life, run ? w.yaw : undefined); if (run) sound('entity.player.attack.knockback'); sound(k > .9 ? 'entity.player.attack.strong' : 'entity.player.attack.weak'); atk = 0; life?.addExh(.1);
       if (run) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; } // Player.attack: сила по перезарядке, с разбега — толчок
   const h = reach(), s = h?.key ? world.get(h.key) : undefined; if (!h?.key || !s) { mk = ''; crackOff(); if (!hitDone) atk = swapT = 0; hitDone = true; return; } // мимо — удар заряжается заново
@@ -488,7 +496,7 @@ function mineStart() { // startDestroyBlock
 function mineTick() { // continueDestroyBlock — каждый тик, пока зажато
   if (isSpear()) return; if (reach()) swingArm(); // continueAttack: ломаешь — взмах (новый — не раньше середины старого), и в паузе между блоками тоже
   if (mDelay > 0) { mDelay--; return; }
-  const h = reach(); if (cartAim() || !h?.key) { mineStart(); return; }
+  const h = reach(); if (cartAim() || mobAim() || !h?.key) { mineStart(); return; }
   if (!walker!.life && GEAR[held()]?.nc) return;
   if (!walker!.life) { const s0 = world.get(h.key); if (s0) breakParticles(s0, ...(h.key.split(',').map(Number) as [number, number, number])); act(center(), 'break'); mDelay = 5; return; }
   if (h.key !== mk) { mineStart(); return; }

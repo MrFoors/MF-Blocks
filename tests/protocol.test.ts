@@ -10,13 +10,14 @@ const acts: Action[] = [
   { t: 'edit', cells: [['0,1,0', 'minecraft:torch'], ['0,0,0', null]] },
   { t: 'edit', cells: [['5,0,5', 'minecraft:oak_fence']], raw: true },
   { t: 'apply', changes: [['e:7', null, JSON.stringify({ id: 7, type: 'painting' })]] },
-  { t: 'undo' }, { t: 'redo' }, { t: 'liveDump' }, { t: 'drop', k: 5 }, { t: 'chunk', pal: ['', 'minecraft:stone'], data: w.dump().c[0] },
+  { t: 'undo' }, { t: 'redo' }, { t: 'liveDump' }, { t: 'drop', k: 5 }, { t: 'egg', type: 'cow', k: '0,0,0', d: [0, 1, 0] }, { t: 'mobHit', id: 3, dmg: 4, pos: [0, 1, 0] }, { t: 'chunk', pal: ['', 'minecraft:stone'], data: w.dump().c[0] },
   { t: 'rules', rules: { flow: true, fire: false, gravity: true, redstone: true } },
 ];
 const evs: Event[] = [
   { t: 'cells', cells: [['0,1,0', 'minecraft:torch'], ['0,0,0', null]] },
   { t: 'data', changes: [['b:0,1,0', null]] },
   { t: 'falls', add: [[1, 0.5, 5, 0.5, 'minecraft:sand']], gone: [1] },
+  { t: 'mobs', set: [[3, .5, 1, .5, 90, 90, 0, 'cow', 0, 0, 1]], gone: [2] },
   { t: 'hist', undo: 3, redo: 0 }, { t: 'busy', busy: true }, { t: 'live', live: { sim: [{ id: 1, kind: 'minecart', x: .5 }], red: { sched: [['0,1,0', 2, -1]], toggles: [], out: [], moving: [], events: [] }, ticks: [[], []] } },
 ];
 for (const m of [...acts, ...evs]) {

@@ -5,7 +5,7 @@
 import { GEAR } from '../world/gen/items.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { GameRandom } from '../random.ts';
-import { SIZE, box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, friction, move, nm, onPos, secTouch, sweptHits, type Ent, type Get } from './base.ts';
+import { SIZE, dims, box, boxesNear, clipBox, eachInside, f32, fluidHeight, fluidPush, friction, move, nm, onPos, secTouch, sweptHits, type Ent, type Get } from './base.ts';
 
 /** брошенное (ThrowableProjectile): пузырёк опыта (тяжесть 0.07) или снежок/яйцо (0.03) */
 /** Mth.sin / Mth.cos — по таблице из 65536 значений, как в игре */
@@ -172,7 +172,7 @@ export class XpEntities {
       const from = [e.x, e.y, e.z], to = [e.x + e.vx, e.y + e.vy, e.z + e.vz], hit = this.clip(from, to), ent = this.nearestTarget(e, from, hit ? hit.slice(0, 3) : to); // checkCollision
       if (ent) e.hooked = ent.t;
       else if (hit) { this.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e as unknown as Bottle); const l = Math.hypot(e.vx, e.vy, e.vz), k = l < 1e-5 ? 0 : ((hit[0] - e.x) ** 2 + (hit[1] - e.y) ** 2 + (hit[2] - e.z) ** 2) / l; e.vx *= k; e.vy *= k; e.vz *= k; }
-    } else if (e.state === 1) { const t = e.hooked!; if (t.removed) { e.hooked = null; e.state = 0; } else { e.x = t.x; e.y = t.y + SIZE[t.kind][1] * .8; e.z = t.z; } return; }
+    } else if (e.state === 1) { const t = e.hooked!; if (t.removed) { e.hooked = null; e.state = 0; } else { e.x = t.x; e.y = t.y + dims(t)[1] * .8; e.z = t.z; } return; }
     else {
       let force = e.y + e.vy - Y - h; if (Math.abs(force) < .01) force += Math.sign(force) * .1;
       e.vx *= .9; e.vy -= force * R.float() * .2; e.vz *= .9;
