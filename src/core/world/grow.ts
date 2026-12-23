@@ -6,9 +6,10 @@
 // Свет (растениям нужен ≥ 9) — как в support.ts: небо или источник рядом; погоды нет — дождь пашню не мочит.
 // BambooStalkBlock, BambooSaplingBlock: бамбук до 16 блоков, листья и толщина — как в игре.
 // Саженцы → деревья (SaplingBlock: 1 из 7 при свете ≥ 9 — стадия, потом дерево; trees.ts).
-// Пока нет: трава и мицелий по земле, грибы, лозы, хорус, кувшинка (pitcher) — в TODO.
+// Дёрн и мицелий (SpreadingSnowyBlock): накрыли — через время земля; светло и рядом открытая земля — зарастает.
+// Пока нет: грибы, лозы, хорус, кувшинка (pitcher) — в TODO.
 import { parse, str } from './blocks.ts';
-import { bright } from './support.ts';
+import { airy, bright } from './support.ts';
 import { growTree, SAPLINGS } from './trees.ts';
 
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P = (k: string) => k.split(',').map(Number);
@@ -37,6 +38,8 @@ export function ticks(s: string | undefined) {
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
 
+const TURF = /^minecraft:(grass_block|mycelium)\b/, DIRT = 'minecraft:dirt', SNOW = /^minecraft:(snow|snow_block|powder_snow)\b/;
+/** дёрн, мицелий, земля — за ними следит Growth.soil */ export const earthy = (s: string | undefined) => !!s && (s === DIRT || TURF.test(s));
 const AIRS = /^minecraft:(air|cave_air|void_air)$/;
 const MOSS_REP = new Set(MOSS_REPLACEABLE);
 /** опора растений: supports_vegetation (трава) и supports_azalea (азалия) — земля, мох, глина… */
@@ -51,13 +54,32 @@ export function javaHashOrder<T extends [number, number, number]>(list: T[]): T[
 }
 export class Growth {
   speed = 3; // правило игры randomTickSpeed; 0 — растения не растут
+  /** накрытый дёрн и открытая земля: где есть чему меняться. Полей бывает на десятки тысяч клеток, поэтому не бросаем жребий каждой, а берём столько случайных, сколько в среднем выпало бы */
+  private soil: string[] = []; private inSoil = new Set<string>();
   private list = new Set<string>(); private changed = new Set<string>();
   private get: Get; private put: (x: number, y: number, z: number, s: string | null) => void; private rnd: () => number; private top: () => number;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd: () => number, top: () => number) { this.get = get; this.put = put; this.rnd = rnd; this.top = top; }
-  get busy() { return this.speed > 0 && this.list.size > 0; }
+  get busy() { return this.speed > 0 && this.list.size + this.soil.length > 0; }
   /** клетки поменялись: тем, кому нужны тики, — в список */
-  touch(keys: Iterable<string>) { for (const k of keys) if (ticks(this.get(...P(k) as [number, number, number]))) this.list.add(k); }
-  clear() { this.list.clear(); this.changed.clear(); }
+  touch(keys: Iterable<string>) { let n = 0; for (const k of keys) { const [x, y, z] = P(k); if (ticks(this.get(x, y, z))) this.list.add(k); this.earth(x, y, z); this.earth(x, y - 1, z); if (n++ < 2000) this.around(x, y, z); } } // ponytail: огромная правка — соседнюю землю не ищем, зарастёт после следующей правки рядом
+  /** клетка с землёй или дёрном: есть ли ей чему меняться */
+  earth(x: number, y: number, z: number) { const s = this.get(x, y, z); if (!earthy(s) || (s === DIRT) !== this.open(x, y, z, s!)) return; const k = K(x, y, z); if (!this.inSoil.has(k)) { this.inSoil.add(k); this.soil.push(k); } }
+  /** canStayAlive; земле ещё и не под водой (canPropagate) */
+  private open(x: number, y: number, z: number, s: string) { const over = this.get(x, y + 1, z); return airy(over) && (s !== DIRT || !wet(over)); }
+  /** появился живой дёрн — открытая земля, до которой он достаёт */
+  private around(x: number, y: number, z: number) { const s = this.get(x, y, z); if (!s || !TURF.test(s) || !this.open(x, y, z, s)) return; for (let a = -1; a <= 1; a++) for (let b = -3; b <= 1; b++) for (let c = -1; c <= 1; c++) if (this.get(x + a, y + b, z + c) === DIRT) this.earth(x + a, y + b, z + c); }
+  /** случайные тики дёрна: сам дёрн — speed / 4096 за тик; земле — вчетверо чаще (у дёрна 4 попытки по 45 клеткам вокруг): берём одну из 45, где мог стоять дёрн */
+  private stepSoil() {
+    const m = this.soil.length * 4 * this.speed / 4096; for (let n = Math.floor(m) + (this.rnd() < m % 1 ? 1 : 0); n > 0 && this.soil.length; n--) {
+      const i = this.int(this.soil.length), k = this.soil[i], [x, y, z] = P(k), s = this.get(x, y, z), out = () => { this.inSoil.delete(k); const l = this.soil.pop()!; if (i < this.soil.length) this.soil[i] = l; };
+      if (!earthy(s) || (s === DIRT) !== this.open(x, y, z, s!)) { out(); continue; }
+      if (s !== DIRT) { if (this.int(4) === 0) { out(); this.set(x, y, z, DIRT); } continue; }
+      const from = (a: number, b: number, c: number) => { const q = this.get(x - a, y - b, z - c); return q && TURF.test(q) && this.open(x - a, y - b, z - c, q) ? q : null; }, a = this.int(3) - 1, b = this.int(5) - 3, c = this.int(3) - 1, q = from(a, b, c);
+      if (q && this.light(x - a, y - b + 1, z - c, 9)) { out(); this.set(x, y, z, `${q.split('[')[0]}[snowy=${SNOW.test(this.get(x, y + 1, z) ?? '')}]`); this.around(x, y, z); continue; } // ponytail: ночью в игре не растёт — часов в мире нет
+      let any = false; for (let a = -1; a <= 1 && !any; a++) for (let b = -3; b <= 1 && !any; b++) for (let c = -1; c <= 1 && !any; c++) any = !!from(a, b, c); if (!any) out(); // дёрна рядом нет — ждать нечего (появится — around)
+    }
+  }
+  clear() { this.soil = []; this.inSoil.clear(); this.list.clear(); this.changed.clear(); }
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   private set(x: number, y: number, z: number, s: string | null) { const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); if (ticks(s || undefined)) this.list.add(k); }
   private int(n: number) { return Math.floor(this.rnd() * n); }
@@ -71,7 +93,7 @@ export class Growth {
   quiet = false;
   /** один тик игры */
   step() {
-    const ch = this.speed / 4096, whole = Math.floor(ch), part = ch - whole;
+    if (this.soil.length) this.stepSoil(); const ch = this.speed / 4096, whole = Math.floor(ch), part = ch - whole;
     for (const k of [...this.list]) {
       const [x, y, z] = P(k), s = this.get(x, y, z);
       if (!ticks(s)) { this.list.delete(k); continue; }

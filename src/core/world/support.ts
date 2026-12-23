@@ -2,6 +2,7 @@
 import { parse, str } from './blocks.ts';
 import { FV, centerSupport, faceFull, shapeOf } from './shapes.ts';
 import { FLAG, info } from './game.ts';
+import { fluidOf } from './fluid.ts';
 
 
 export const needsFloor = (n: string) => /_door$/.test(n); // ставится только на целый верх (в игре — дверь)
@@ -68,6 +69,8 @@ const dimsOld = (state: string | undefined) => !!state && (/^minecraft:(water|bu
 /** свет в клетке (getRawBrightness без смены дня) не меньше need: с неба или от блока; top — до какой высоты есть блоки.
  *  Источник дальше 15 − need клеток не дотянется — смотрим только эту окрестность (свет обходит непрозрачные блоки) */
 const DIR6: Record<string, string> = { '1,0,0': 'east', '-1,0,0': 'west', '0,1,0': 'up', '0,-1,0': 'down', '0,0,1': 'south', '0,0,-1': 'north' };
+/** SpreadingSnowyBlock.canStayAlive: над дёрном или мицелием светло — не вода и не то, что закрывает его верх или совсем не пускает свет; один слой снега — можно */
+export const airy = (over: string | undefined) => !over || /^minecraft:snow\[layers=1\]/.test(over) || !((fluidOf(over)?.a ?? 0) >= 8) && !opaque(over) && !occludes(over, 'minecraft:grass_block[snowy=false]', 'down');
 export function bright(nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top: number, need = 13, skyOn = true) { // skyOn: false — только свет блоков (LightLayer.BLOCK)
   const sky = (dx: number, dy: number, dz: number) => { if (!skyOn) return 0; let l = 15, below = nb(dx, dy, dz); for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a) || occludes(a, below, 'down')) return 0; if (!skyDown(a)) l -= Math.max(1, damp(a)); if (l <= 0) return 0; below = a; } return l; };
   const seen = new Set(['0,0,0']); let front = [[0, 0, 0]];
