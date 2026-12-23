@@ -14,5 +14,6 @@ import { silverfish } from './monster/silverfish.ts';
 import { bogged, parched, skeleton, stray } from './monster/skeleton.ts';
 import { cave_spider, spider } from './monster/spider.ts';
 import { husk, zombie } from './monster/zombie.ts';
+import { villager } from './npc/villager.ts';
 
-export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite };
+export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, villager };

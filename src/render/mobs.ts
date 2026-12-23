@@ -15,14 +15,14 @@ export { sparks } from './mob/view.ts';
 const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 
 function build(v: View, tpl: Tpl) {
-  for (const { json, skin, dye } of tpl) {
+  for (const { json, skin, dye, over } of tpl) {
     const walk = (p: any, parent: THREE.Group, name: string) => {
       let g = v.parts[name];
       if (!g) { // второй слой (шерсть, глаза) — на те же части
         g = v.parts[name] = new THREE.Group(); g.position.set(p.x || 0, p.y || 0, p.z || 0); g.rotation.set(p.xRot || 0, p.yRot || 0, p.zRot || 0, 'ZYX'); if (p.scale) g.scale.fromArray(p.scale);
         g.userData.base = [...g.position.toArray(), g.rotation.x, g.rotation.y, g.rotation.z]; parent.add(g);
       }
-      if (p.polys) { const m = new THREE.Mesh(geo(p.polys), skin[v.red]); g.add(m); if (dye === 'collar') m.renderOrder = 1; if (dye) v.dyed.push([m, skin, dye]); else v.meshes.push([m, skin]); }
+      if (p.polys) { const m = new THREE.Mesh(geo(p.polys), skin[v.red]); g.add(m); m.renderOrder = over ?? (dye === 'collar' ? 1 : 0); if (dye) v.dyed.push([m, skin, dye]); else v.meshes.push([m, skin]); }
       for (const c of p.children || []) walk(c, g, c.name);
     };
     walk(json, v.inner, 'root');

@@ -12,13 +12,19 @@ import type { Node, Path } from '../path.ts';
 import { release } from './walk.ts';
 
 const isBed = (s?: string | null) => !!s && /_bed\[/.test(s) && !s.startsWith('minecraft:straw'), taken = (s?: string | null) => isBed(s) && /occupied=true/.test(s!);
+const SIDE: Record<string, number[]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
+/** дверь или кровать — обе половины (вторая повторяет первую: updateShape) */
+function setBoth(b: Brain, c: number[], prop: string, on: boolean) {
+  const { get, set } = b.env, s = get(c[0], c[1], c[2])!, f = SIDE[/facing=(\w+)/.exec(s)![1]], d = /part=head/.test(s) ? [-f[0], 0, -f[1]] : /part=foot/.test(s) ? [f[0], 0, f[1]] : [0, /half=lower/.test(s) ? 1 : -1, 0], o = [c[0] + d[0], c[1] + d[1], c[2] + d[2]], t = get(o[0], o[1], o[2]);
+  const flip = (q: string) => q.replace(RegExp(prop + '=\\w+'), prop + '=' + on); set(c[0], c[1], c[2], flip(s)); if (t && nm(t) === nm(s)) set(o[0], o[1], o[2], flip(t));
+}
 const happy = (b: Brain) => b.env.hearts(b.e, 5, true);
 const data = (e: Mob) => e.vil!;
 
 // ─── двери (InteractWithDoor) ───
 const isDoor = (s?: string | null) => /_door$/.test(nm(s ?? undefined)) && nm(s!) !== 'iron_door', opened = (s: string) => /open=true/.test(s);
 function setDoor(b: Brain, c: number[], open: boolean) {
-  b.env.set(c[0], c[1], c[2], b.env.get(c[0], c[1], c[2])!.replace(/open=\w+/, 'open=' + open)); mindOf(b).lvl.float(); // высота звука; сам звук — у клиента, по смене состояния (stateSound.ts)
+  setBoth(b, c, 'open', open); mindOf(b).lvl.float(); // высота звука; сам звук — у клиента, по смене состояния (stateSound.ts)
 }
 const cellOf = (n?: Node | null) => n ? [n.x, n.y, n.z] : null, same = (a: number[] | null, c: number[]) => !!a && a[0] === c[0] && a[1] === c[1] && a[2] === c[2];
 /** closeDoorsThatIHaveOpenedOrPassedThrough: прошёл — закрыл; далеко, сломана или кто-то идёт следом — забыл */
@@ -40,19 +46,18 @@ export function doors(b: Brain): Act {
 }
 
 // ─── сон ───
-const SIDE: Record<string, number[]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
 const sized = (b: Brain) => { const e = b.e, s = e.bed ? [.2, .2] : e.age < 0 ? b.m.baby! : [b.m.w, b.m.h]; e.wide = f32(s[0]) / 2; e.tall = f32(s[1]); };
 /** LivingEntity.startSleeping */
 function lie(b: Brain, c: number[]) {
   const e = b.e, s = b.env.get(c[0], c[1], c[2]); if (!isBed(s)) return false; const top = Math.max(...info(s!)!.outline.map(q => q[4])) + .5;
-  e.x = c[0] + .5; e.y = c[1] + top + .125; e.z = c[2] + .5; b.env.set(c[0], c[1], c[2], s!.replace(/occupied=\w+/, 'occupied=true')); e.bed = c; e.bedSide = /facing=(\w+)/.exec(s!)![1]; sized(b); e.vx = e.vy = e.vz = 0; secTouch(e); return true;
+  e.x = c[0] + .5; e.y = c[1] + top + .125; e.z = c[2] + .5; setBoth(b, c, 'occupied', true); e.bed = c; e.bedSide = /facing=(\w+)/.exec(s!)![1]; sized(b); e.vx = e.vy = e.vz = 0; secTouch(e); return true;
 }
 /** LivingEntity.stopSleeping: встаёт рядом с кроватью, где свободно (AbstractBedBlock.findStandUpPosition). ponytail: двухъярусная кровать — как обычная; опасные клетки не отличает */
 export function rise(b: Brain) {
   const e = b.e, c = e.bed; if (!c) return; const { get, minY } = b.env, s = get(c[0], c[1], c[2]); e.bed = undefined; sized(b);
   if (isBed(s)) {
     const f = SIDE[/facing=(\w+)/.exec(s!)![1]], right = [-f[1], f[0]], a = f32(e.rot * f32(Math.PI / 180)), d = f32(f32(right[0] * -msin(a)) + f32(right[1] * mcos(a))) > 0 ? [-right[0], -right[1]] : right;
-    b.env.set(c[0], c[1], c[2], s!.replace(/occupied=\w+/, 'occupied=false'));
+    setBoth(b, c, 'occupied', false);
     const at = [[1, 0], [1, -1], [1, -2], [0, -2], [-1, -2], [-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [0, 0], [0, -1]].map(([p, q]) => [c[0] + d[0] * p + f[0] * q, c[2] + d[1] * p + f[1] * q]);
     const spot = ([x, z]: number[]) => { // DismountHelper.findSafeDismountLocation
       const y = c[1], top = (h: number) => { const q = h < minY ? null : get(x, h, z); return h < minY ? 1 : q ? Math.max(-Infinity, ...info(q)?.collision.map(v => v[4] + .5) ?? []) : -Infinity; }; let h = top(y);

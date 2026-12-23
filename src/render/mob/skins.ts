@@ -4,7 +4,7 @@ import * as mc from '../../core/assets/mc.ts';
 import { DYES } from '../../core/world/gen/items.ts';
 import type { Layer, Skin } from './view.ts';
 
-export type Tpl = { json: any, skin: Skin, dye?: Layer['dye'] }[];
+export type Tpl = { json: any, skin: Skin, dye?: Layer['dye'], over?: number }[];
 type Lambert = THREE.MeshLambertMaterial;
 const tpls = new Map<string, Promise<Tpl>>(), geos = new Map<any, THREE.BufferGeometry>();
 export const lookKey = (layers: Layer[]) => layers.map(l => l.m + ' ' + l.t).join('|');
@@ -14,7 +14,7 @@ async function layer(l: Layer) {
   if (l.glow) { const m = new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); return { json, skin: [m, m] as Skin, dye: l.dye }; }
   const base = { map, alphaTest: .1, side: THREE.DoubleSide };
   const red = new THREE.MeshLambertMaterial({ ...base, color: new THREE.Color(.93, .45, .45), emissive: new THREE.Color(.073, 0, 0) }); // OverlayTexture: 30 % красного (числа — для линейного цвета)
-  return { json, skin: [new THREE.MeshLambertMaterial(base), red] as Skin, dye: l.dye };
+  return { json, skin: [new THREE.MeshLambertMaterial(base), red] as Skin, dye: l.dye, over: l.over };
 }
 export function load(layers: Layer[]) {
   const k = lookKey(layers); let p = tpls.get(k); if (!p) { tpls.set(k, p = Promise.all(layers.map(layer))); p.catch(() => tpls.delete(k)); } return p;

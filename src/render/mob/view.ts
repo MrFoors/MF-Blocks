@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 /** слой: модель (public/models/mob), картинка (entity/…); glow — светится в темноте (глаза); dye — красится: wool, under (подшёрсток), collar (ошейник) */
-export type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'under' | 'collar' };
+export type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'under' | 'collar', /** который по счёту слой на той же модели: рисовать позже нижних */ over?: number };
 export type Skin = [normal: THREE.Material, hurt: THREE.Material];
 export type Parts = Record<string, THREE.Group>;
 export type View = {
