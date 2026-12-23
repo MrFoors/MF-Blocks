@@ -18,7 +18,7 @@ import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
 import type { Action, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
-import { hush, loopSound, play, playDisc, sound, stopDisc, tri } from '../client/sound.ts';
+import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from '../client/sound.ts';
 import { discSound, stateSound } from '../client/stateSound.ts';
 import { setMobs } from '../render/mobs.ts';
 
@@ -236,7 +236,7 @@ function carts(set: [number, number, number, number, number, number, string][], 
         const ready = mc.READY.get(st); if (ready) fill(ready); else mc.template(st).then(fill).catch(() => { }); }
     } else { c.from.copy(c.obj.position); c.to = to; c.t = now; c.q0 = c.obj.quaternion.angleTo(turn) > Math.PI / 2 ? turn : c.obj.quaternion.clone(); c.q1 = turn; } // развернулась на 180° (стык рельсов) — сразу, не крутится
   }
-  for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } setBe('cart:' + id, null); for (const f of cartGone) f(id); }
+  for (const id of gone) { const c = cars.get(id); if (c) { scene.remove(c.obj); cars.delete(id); } stopLoop('cart' + id); stopLoop('in' + id); pitches.delete(id); setBe('cart:' + id, null); for (const f of cartGone) f(id); }
   if (cars.size && !carT) { carT = 1; requestAnimationFrame(carStep); }
 }
 /** вагонетка под лучом (коробка 0.98 × 0.7, как в ядре — по видимому положению) ближе max: номер, вид, расстояние */

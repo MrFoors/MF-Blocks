@@ -52,16 +52,16 @@ export async function sound(ev: string, volume = 1, pitch = 1, at?: number[]) {
 
 // ─── ДЛИННЫЕ: качение вагонетки (по кругу) и пластинки ───────────────────
 type Loop = { src: AudioBufferSourceNode, g: GainNode, p: StereoPannerNode, s: Snd, idle: number };
-const loops = new Map<unknown, Loop | null>(); // null — качается
+const loops = new Map<unknown, Loop | symbol>(); // метка — качается: пока качался, звук могли выключить и включить снова — тогда этот уже лишний
 /** звук по кругу: зовётся каждый тик, громкость 0 — молчит, секунду молчит — выключить */
 export function loopSound(key: unknown, ev: string, volume: number, pitch: number, at?: number[]) {
   const l = loops.get(key), master = gfx.vol ?? 1, [k, side] = at ? hear(at, 16) : [1, 0], v = Math.min(1, volume) * master * k;
-  if (l) { l.g.gain.value = Math.min(1, v * l.s.volume); l.p.pan.value = side; l.src.playbackRate.value = Math.max(.5, Math.min(2, pitch * l.s.pitch)); l.idle = v ? 0 : l.idle + 1; if (l.idle > 20) stopLoop(key); return; }
-  if (l === null || !v || !ctx) return; loops.set(key, null);
-  sounds(ev).then(async s => { const b = s[0] && await load(s[0][0].name); if (!b || !ctx || !loops.has(key)) { loops.delete(key); return; }
-    const src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(); src.buffer = b; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(p); p.connect(ctx.destination); src.start(); loops.set(key, { src, g, p, s: s[0][0], idle: 0 }); }).catch(() => loops.delete(key));
+  if (typeof l === 'object') { l.g.gain.value = Math.min(1, v * l.s.volume); l.p.pan.value = side; l.src.playbackRate.value = Math.max(.5, Math.min(2, pitch * l.s.pitch)); l.idle = v ? 0 : l.idle + 1; if (l.idle > 20) stopLoop(key); return; }
+  if (l || !v || !ctx) return; const mine = Symbol(); loops.set(key, mine);
+  sounds(ev).then(async s => { const b = s[0] && await load(s[0][0].name); if (loops.get(key) !== mine) return; if (!b || !ctx) { loops.delete(key); return; }
+    const src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(); src.buffer = b; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(p); p.connect(ctx.destination); src.start(); loops.set(key, { src, g, p, s: s[0][0], idle: 0 }); }).catch(() => { if (loops.get(key) === mine) loops.delete(key); });
 }
-export function stopLoop(key: unknown) { const l = loops.get(key); loops.delete(key); try { l?.src.stop(); } catch { } }
+export function stopLoop(key: unknown) { const l = loops.get(key); loops.delete(key); try { if (typeof l === 'object') l.src.stop(); } catch { } }
 // пластинка — минуты музыки: тегом audio (читает файл по ходу), а не целиком в памяти. Слышно на 64 блока (JukeboxSongPlayer: громкость 4)
 const discs = new Map<string, { el: HTMLAudioElement, url: string, vol: number, at: number[] } | null>(); let discT: ReturnType<typeof setInterval> | 0 = 0;
 const discVol = () => { for (const d of discs.values()) if (d) d.el.volume = Math.min(1, d.vol * (gfx.vol ?? 1) * hear(d.at, 64)[0]); if (!discs.size) { clearInterval(discT); discT = 0; } };
