@@ -181,6 +181,7 @@ inv.addEventListener('pointerdown', e => {
 const key = (t: HTMLElement) => t.dataset.h != null ? 'h' + t.dataset.h : 'g' + (Math.floor(pos) * 9 + +t.dataset.g);
 function mouseDown(e: PointerEvent, t: HTMLElement) {
   g.mode = 'mouse'; hideTip(); const h = t.dataset.h != null ? +t.dataset.h : null, had = !!hand.carried, right = e.button === 2; if (e.button > 2) return;
+  if (e.button === 1 && had && h != null) { g.mode = 'clone'; g.list = [h]; return; } // колесиком по хотбару — по полной стопке в каждый
   if (h != null) { if (e.shiftKey && !had) pinv.items[h] = null; else hand.click(h, right); }
   else { const it = pal(t), free = pinv.items.slice(0, 9).findIndex(x => !x), all = e.shiftKey || e.button === 1; if (e.shiftKey && !had && it && free >= 0) pinv.items[free] = creativePick(null, it, false, true); else hand.carried = creativePick(hand.carried, it, right, all); }
   if (!had && hand.carried) { g.from = key(t); g.fromH = h; } changed(e);
@@ -198,6 +199,7 @@ inv.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') hover = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-g],[data-h]') || null;
   if (!g && e.pointerType === 'mouse') hover && !hand.carried ? showTip(hover, e.clientX, e.clientY - 8) : hideTip(); // мышь — наведение
   if (!g || g.out) return;
+  if (g.mode === 'clone') { const h = hover?.dataset.h; if (h != null && !g.list.includes(+h) && hand.canDrag(+h, 0, true)) g.list.push(+h); return; }
   const dx = e.clientX - g.x, dy = e.clientY - g.y;
   if (g.mode === 'hold') { // палец держал на месте — читал подсказку; влево-вправо — сколько взять, вверх-вниз — потащить
     if (Math.hypot(dx, dy) <= 10) return; hideTip(); const h = g.t.dataset.h != null ? +g.t.dataset.h : null, it = h != null ? pinv.items[h] : pal(g.t); if (!it) { g.mode = 'done'; return; }
@@ -228,6 +230,7 @@ inv.addEventListener('pointerup', e => {
   if (G0.mode === 'scroll') { vel = performance.now() - G0.lt > 80 ? 0 : G0.v; return scrollAnim(); } // палец остановился перед отпусканием — без инерции
   if (G0.mode === 'bar') return scrollAnim();
   if (G0.mode === 'mouse') return mouseUp(e, G0);
+  if (G0.mode === 'clone') { hand.drag(G0.list, false, true); return changed(e); }
   if (G0.mode) return;
   const t = G0.t;
   if (t?.dataset.tab != null) { if (+t.dataset.tab === invTab) return; invTab = +t.dataset.tab; store.set('mfb-tab', invTab); stopScroll(); pos = 0; handAt(e.clientX, e.clientY); renderInv(); if (invTab !== INVT) drawHand(hand.carried, S); // уже собрано — в этом же кадре

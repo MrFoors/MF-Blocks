@@ -50,3 +50,7 @@ test('вкладка творческого: один, ещё один, друг
   const inv = new Inv(); inv.items[0] = { ...s, count: 10 }; const m = new Menu(inv, [invSlot(inv, 0)], () => [], () => { }); m.grab(0, 7); assert.equal(m.carried!.count, 7); assert.equal(inv.items[0]!.count, 3);
 });
 test('число от пальца: вся стопка за 220 пикселей, не меньше 0 и не больше стопки', () => { assert.equal(dragCount(1, 0, 64), 1); assert.equal(dragCount(0, 220, 64), 64); assert.equal(dragCount(10, 24, 16), 12); assert.equal(dragCount(5, -500, 64), 0); assert.equal(dragCount(5, 500, 64), 64); });
+test('колесико в творческом: в каждый слот по полной стопке; один слот — ничего', () => {
+  const v = new Inv(), m = new Menu(v, [0, 1, 2, 3].map(i => invSlot(v, i)), () => [], () => { }); m.carried = it('emerald', 1); v.items[1] = it('emerald', 5); v.items[3] = it('dirt', 1);
+  m.drag([0], false, true); assert.equal(v.items[0], null); assert.ok(m.canDrag(2, 9, true)); assert.ok(!m.canDrag(3, 0, true)); m.drag([0, 1, 2, 3], false, true); assert.deepEqual(v.items.slice(0, 4).map(s), ['emerald:64', 'emerald:64', 'emerald:64', 'dirt:1']); assert.equal(m.carried, null);
+});

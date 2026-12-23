@@ -738,6 +738,7 @@ export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, 
   if (fw?.explosions) { rec = [rec[0]]; gray(fmt(N['item.minecraft.firework_rocket.flight_duration'], fw.flight_duration ?? 1)); const es: [any, number][] = []; for (const e of fw.explosions) { const l = es.at(-1); if (l && JSON.stringify(l[0]) === JSON.stringify(e)) l[1]++; else es.push([e, 1]); }
     for (const [e, n] of es) { const nm = N[S + '.shape.' + e.shape]; gray(n > 1 ? fmt(N['item.minecraft.firework_rocket.multiple_stars'], n, nm) : nm); more(e); } }
   if (ex) { gray(N[S + '.shape.' + ex.shape]); more(ex); }
+  if (c['minecraft:stored_enchantments']) rec = [rec[0]]; // у чародейской книги чары уже есть в записи игры
   for (const en of [c['minecraft:stored_enchantments'], c['minecraft:enchantments']]) if (en) for (const [id, l] of Object.entries(en.levels ?? en)) { const k = 'enchantment.minecraft.' + key(id); out.push([{ t: (N[k] || key(id)) + (l === 1 && ONE.has(key(id)) ? '' : ' ' + (N['enchantment.level.' + l] || l)), c: /_curse$/.test(id) ? 0xff5555 : 0xaaaaaa }]); }
   if (c['minecraft:dyed_color'] != null) gray(N['item.dyed'], true);
   out.push(...rec.slice(1)); while (!out.at(-1)!.length) out.pop(); // пустой хвост (у еды)

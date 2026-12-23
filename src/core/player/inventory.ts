@@ -102,12 +102,12 @@ export class Menu {
   }
   /** THROW (Q над слотом): одну штуку или всё */
   toss(i: number, all: boolean) { if (this.carried) return; const s = this.slots[i], c = s.get(); if (!c) return; const got = this.take(s, all ? c.count : 1); if (got) this.drop(got); }
-  /** QUICK_CRAFT: провёл взятым по слотам — разложить поровну (one — по одной) */
-  canDrag(i: number, already: number) { const h = this.carried, s = this.slots[i], c = s.get(); return !!h && this.may(s, h) && (!c || same(c, h) && c.count < max(h)) && h.count > already; }
-  drag(list: number[], one: boolean) {
-    const h = this.carried; if (!h || !list.length) return; if (list.length === 1) return this.click(list[0], one);
-    const each = one ? 1 : Math.floor(h.count / list.length); let left = h.count;
-    for (const i of list) { const s = this.slots[i], c = s.get(); if (!this.may(s, h) || c && !same(c, h) || h.count < list.length) continue;
+  /** QUICK_CRAFT: провёл взятым по слотам — разложить поровну (one — по одной; clone — творческий, колесико: в каждый по полной стопке) */
+  canDrag(i: number, already: number, clone = false) { const h = this.carried, s = this.slots[i], c = s.get(); return !!h && this.may(s, h) && (!c || same(c, h) && c.count < max(h)) && (clone || h.count > already); }
+  drag(list: number[], one: boolean, clone = false) {
+    const h = this.carried; if (!h || !list.length) return; if (list.length === 1) { if (!clone) this.click(list[0], one); return; }
+    const each = clone ? max(h) : one ? 1 : Math.floor(h.count / list.length); let left = h.count;
+    for (const i of list) { const s = this.slots[i], c = s.get(); if (!this.may(s, h) || c && !same(c, h) || !clone && h.count < list.length) continue;
       const have = c?.count ?? 0, to = Math.min(each + have, this.cap(s, h)); if (to <= have) continue; left -= to - have; s.set({ ...h, count: to }); }
     this.carried = n(h, left);
   }

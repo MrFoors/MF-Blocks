@@ -32,9 +32,10 @@ function build(v: View, tpl: Tpl) {
 /** материалы: обычный или красный, дальше — своё у вида */
 function dress(v: View) { for (const [m, s] of v.meshes) m.material = s[v.red]; LOOKS[v.type].dress?.(v); }
 /** другая модель или картинка (вырос, приручён, разозлился) — собрать заново */
-function shape(v: View) {
-  const layers = LOOKS[v.type].layers(v), look = lookKey(layers); if (look === v.look) return; v.look = look; v.inner.clear(); v.parts = {}; v.meshes = []; v.dyed = [];
-  load(layers).then(t => { if (v.look === look && !v.parts.root) build(v, t); }).catch(mc.noteErr);
+function shape(v: View, grew: boolean) {
+  const layers = LOOKS[v.type].layers(v), look = lookKey(layers); if (look === v.look) return; v.look = look;
+  const clear = () => { v.inner.clear(); v.parts = {}; v.meshes = []; v.dyed = []; }; if (grew) clear(); // у детёныша другие части
+  load(layers).then(t => { if (v.look !== look) return; clear(); build(v, t); pose(v, 1, v.yaw); }).catch(mc.noteErr); // пока грузится — виден прежний, иначе моб мигнёт
 }
 function create(type: string, to: THREE.Vector3, turn: number[], o: Pick<View, 'baby' | 'coat' | 'red' | 'dead' | 'ground' | 'hits'>): View {
   const obj = new THREE.Group(), inner = new THREE.Group(), [yaw, head, pitch] = turn; obj.add(inner); obj.position.copy(to); obj.rotation.order = 'YZX'; scene.add(obj); inner.matrixAutoUpdate = false; inner.matrix.copy(STAND);
@@ -49,8 +50,8 @@ export function setMobs(set: MobView[], gone: number[]) {
     v.q.push([to, !!ground, turn, eat]); if (v.q.length > 6) jumpTo(v);
     if (hits !== v.hits) { v.hits = hits; if (!v.sw) v.sw = 1; }
     if (dead && !v.dead) v.deadT = now; v.dead = dead; if (red && !v.red) v.spd = 1.5; // LivingEntity.handleDamageEvent: ударили — ноги засеменили
-    const was = { act: v.act, coat: v.coat }, other = act !== was.act || coat !== was.coat, blush = red !== v.red; v.baby = !!baby; v.act = act; v.coat = coat; v.red = red;
-    shape(v); if (other) { burn(v, !!(act & 2)); L.changed?.(v, was); } if (other || blush) dress(v);
+    const was = { act: v.act, coat: v.coat }, other = act !== was.act || coat !== was.coat, blush = red !== v.red, grew = v.baby !== !!baby; v.baby = !!baby; v.act = act; v.coat = coat; v.red = red;
+    shape(v, grew); if (other) { burn(v, !!(act & 2)); L.changed?.(v, was); } if (other || blush) dress(v);
   }
   for (const id of gone) { const v = mobs.get(id); if (v) { scene.remove(v.obj); mobs.delete(id); } }
   wake(); if (mobs.size && !raf) { ticked = now; raf = requestAnimationFrame(step); }
