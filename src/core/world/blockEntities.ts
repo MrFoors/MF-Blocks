@@ -1,0 +1,112 @@
+// Блок-сущности с предметами — как в игре, каждый тик мира (после сущностей, ServerLevel.tickBlockEntities) по очереди постановки. Здесь — общее: очередь тиков и правила
+// контейнеров (взять, положить, вернуть, кого оповестить). Чем отличается воронка, печь, стойка… — в их файлах, block/entity/ (список — list.ts).
+// Каждая смена содержимого — «setChanged» в тех же местах, что в игре: компараторы рядом узнают. Полка (ShelfBlockEntity) — три слота, как сундук.
+import { CART_SLOTS } from '../entity/minecart.ts';
+import { K, base, same, type Box, type Cont, type Entry, type Env, type Ground, type Item, type Part } from './block/entity/box.ts';
+import { fire } from './block/entity/crafter.ts';
+import { dispense } from './block/entity/dispenser.ts';
+import { furnace, furnaceXp, type Furnace } from './block/entity/furnace.ts';
+import { cartSuck, touched } from './block/entity/hopper.ts';
+import { boxOf, cart } from './block/entity/list.ts';
+import { parse } from './blocks.ts';
+import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
+
+const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter|brewing_stand)\b|^minecraft:jukebox\[(.*,)?has_record=true/;
+/** у блока есть тикер (getTicker): воронка, печи, крафтер, стойка; проигрыватель — пока в нём пластинка */
+export const ticking = (s: string | null | undefined) => !!s && TICKING.test(s);
+const HOLDS = /^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/;
+
+export class BlockEntities {
+  /** в порядке постановки (Level.blockEntityTickers) */ private list = new Map<string, Entry>(); private poked = true; private active = false; env: Env;
+  constructor(env: Env) { this.env = env; }
+  get size() { return this.list.size; }
+  has(k: string) { return this.list.has(k); }
+  entry(k: string) { return this.list.get(k); }
+  /** что-то в мире или в содержимом поменялось — есть смысл проверить */
+  poke() { this.poked = true; }
+  /** есть работа: воронка перезаряжается, печь горит или остывает, что-то сдвинулось в прошлом тике или мир поменялся */
+  get busy() { if (!this.list.size) return false; if (this.poked || this.active) return true; for (const h of this.list.values()) if (h.box.busy?.(h)) return true; return false; }
+  clear() { this.list.clear(); this.poked = true; this.active = false; }
+  private part(k: string, s: string): Part { const [x, y, z] = k.split(',').map(Number), n = base(parse(s).name); return { x, y, z, k, size: slotsOf(s), box: boxOf(n), block: n }; }
+  private add(k: string, s: string) { const p = this.part(k, s); this.list.set(k, { box: p.box, cool: -1, ticked: 0, own: p.box.load?.(this, p) }); }
+  /** в клетке поставили или убрали (смена свойств — та же блок-сущность, место в очереди сохраняется) */
+  sync(k: string, s: string | null | undefined) {
+    this.poked = true; if (!ticking(s)) { this.list.delete(k); return; } const was = this.list.get(k); if (was?.box === boxOf(parse(s!).name)) return; this.list.delete(k); this.add(k, s!);
+  }
+  /** данные клетки поменялись снаружи (вставка, история); hand — из окна */
+  dataSet(k: string, hand?: { was?: Container }) { this.poked = true; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (!s) return; const p = this.part(k, s); p.box.data?.(this, p, s, parse(s).props, hand); }
+  /** загрузка мира: тикают в порядке cells (в игре — как блок-сущности добавлены в мир; в сцене — порядок постановки) */
+  load(cells: [string, string][]) { this.list.clear(); for (const [k, s] of cells) this.add(k, s); this.poked = true; }
+  /** Level.tickBlockEntities */
+  tick() {
+    this.poked = false; this.active = false;
+    for (const [k, h] of [...this.list]) { if (this.list.get(k) !== h) continue; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (ticking(s) && h.box.tick?.(this, this.part(k, s!), s!, h)) this.active = true; }
+  }
+
+  // ─── что спрашивает ядро ───
+  /** предмет коснулся воронки; eb — его коробка */
+  entityInside(x: number, y: number, z: number, e: Ground, eb: number[]) { if (touched(this, x, y, z, e, eb)) this.active = true; }
+  /** вагонетка с воронкой тянет предмет */
+  cartSuck(id: number, x: number, y: number, z: number) { return cartSuck(this, this.cart(id, 'hopper_minecart'), x, y, z); }
+  crafterFire(x: number, y: number, z: number, s: string) { fire(this, this.part(K(x, y, z), s), s); }
+  dispense(x: number, y: number, z: number, s: string) { dispense(this, this.part(K(x, y, z), s), s); }
+  private furnace(k: string) { const h = this.list.get(k); return h?.box === furnace ? h.own as Furnace : undefined; }
+  furnaceXp(k: string, block: string, rnd: () => number) { return furnaceXp(this.furnace(k), block, rnd); }
+  /** [осталось гореть, всего гореть, готовится, всего готовить] (окно печи — огонёк и стрелка) */
+  furnaceState(k: string) { const f = this.furnace(k); return f ? [f.lit, f.litTotal, f.cook, f.cookTotal] : null; }
+
+  // ─── контейнеры (Container, CompoundContainer, WorldlyContainer) ───
+  private cart(id: number, type: string): Part { return { x: 0, y: 0, z: 0, k: 'cart:' + id, size: CART_SLOTS[type], box: cart, block: type }; }
+  /** HopperBlockEntity.getContainerAt: блок-сущность-контейнер; двойной сундук — оба (правая половина первой), «заблокирован» — не важно; нет блока — сущность-контейнер в клетке */
+  containerAt(x: number, y: number, z: number, c = [x + .5, y + .5, z + .5]): Cont | null {
+    const s = this.env.get(x, y, z), n = s ? base(parse(s).name) : '';
+    if (!s || !CHESTS.test(n) && !HOLDS.test(n)) {
+      const es = this.env.carts?.([c[0] - .5, c[1] - .5, c[2] - .5, c[0] + .5, c[1] + .5, c[2] + .5]) ?? []; if (!es.length) return null; // getEntityContainer
+      const e = es.length > 1 ? es[Math.floor(this.env.random() * es.length)] : es[0], p = this.cart(e.id, e.type); return { parts: [p], size: p.size };
+    }
+    const me = this.part(K(x, y, z), s), d = CHESTS.test(n) && chestPartner(s); if (me.box.single) me.size = 1; // компостер — один слот (вход или мука)
+    if (d) { const X = x + d[0], Z = z + d[1], ns = this.env.get(X, y, Z), o = ns && parse(ns), q = parse(s).props; if (o && base(o.name) === n && o.props.type !== 'single' && o.props.type !== q.type && o.props.facing === q.facing) { const other = this.part(K(X, y, Z), ns!); return { parts: q.type === 'right' ? [me, other] : [other, me], size: 54 }; } }
+    return { parts: [me], size: me.size };
+  }
+  /** WorldlyContainer.getSlotsForFace; у обычных — все слоты по порядку */
+  slots(c: Cont, face: string | null): number[] { return c.parts[0].box.slots?.(this, c, face) ?? Array.from({ length: c.size }, (_, i) => i); }
+  anyEmpty(c: Cont) { for (let i = 0; i < c.size; i++) if (!this.item(c, i)) return true; return false; }
+  isEmpty(c: Cont) { for (const p of c.parts) if (this.env.data(p.k)?.Items?.some(i => i.count > 0)) return false; return true; }
+  /** isFullContainer (по слотам этой стороны), inventoryFull: во всех слотах полные стопки */
+  isFull(c: Cont, face: string | null) { for (const s of this.slots(c, face)) { const it = this.item(c, s); if (!it || it.count < maxStack(it.id)) return false; } return true; }
+  private at(c: Cont, slot: number): [Part, number] { const a = c.parts[0]; return slot >= a.size ? [c.parts[1], slot - a.size] : [a, slot]; }
+  item(c: Cont, slot: number): Item | null { const [p, s] = this.at(c, slot); return this.read(p, s); }
+  read(p: Part, slot: number): Item | null { if (p.box.read) return p.box.read(this, p, slot); const st = this.env.data(p.k)?.Items?.find(i => i.Slot === slot); return st && st.count > 0 ? st : null; }
+  write(p: Part, slot: number, it: Item | null) {
+    if (p.box.write) return p.box.write(this, p, slot, it); const { Items, ...rest } = this.env.data(p.k) || {} as Container, items: Stack[] = (Items || []).filter(i => i.Slot !== slot && i.count > 0);
+    if (it && it.count > 0) items.push({ Slot: slot, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) });
+    items.sort((a, b) => a.Slot - b.Slot); this.env.setData(p.k, items.length || Object.keys(rest).length ? { ...rest, Items: items } : null);
+  }
+  /** Container.setItem */
+  set(p: Part, slot: number, it: Item | null) { if (p.box.set) return p.box.set(this, p, slot, it); this.write(p, slot, it); if (!p.box.hush) this.notify(p); }
+  /** BlockEntity.setChanged */
+  notify(p: Part) { if (!p.box.mute) this.env.changed(p.x, p.y, p.z); }
+  /** у двойного сундука — обе половины */
+  setChanged(c: Cont) { for (const p of c.parts) this.notify(p); }
+  /** removeItem(slot, 1) */
+  removeOne(c: Cont, slot: number): Item {
+    const [p, s] = this.at(c, slot), st = this.item(c, slot)!; if (p.box.take) { p.box.take(this, p, s, c); return { ...st }; }
+    this.write(p, s, { ...st, count: st.count - 1 }); if (!p.box.hush) this.notify(p); return { id: st.id, count: 1, components: st.components };
+  }
+  /** не влезло — вернуть как было (была одна — это setItem); компостер уже опустошён */
+  restore(c: Cont, slot: number, st: Item) { const [p, s] = this.at(c, slot); if (p.box.single) return; if (st.count === 1 || p.box.whole) this.set(p, s, { ...st }); else this.write(p, s, { ...st }); }
+  /** HopperBlockEntity.addItem, tryMoveInItem: по слотам этой стороны, пока не кончится; пустой — вся стопка (лишнее сверх размера пропадает, как в игре), такой же — сколько влезет.
+   *  Остаток или null — всё легло */
+  addStack(from: Cont | null, to: Cont, it: Item, face: string | null): Item | null {
+    const { box } = to.parts[0]; let rest: Item | null = it;
+    for (const slot of this.slots(to, face)) {
+      if (!rest) break; if (box.canPlace?.(this, to, slot, rest) === false) continue; if (box.single) { this.set(to.parts[0], 0, { ...rest, count: 1 }); to.used = true; return rest.count > 1 ? { ...rest, count: rest.count - 1 } : null; }
+      const [p, s] = this.at(to, slot), cur = this.item(to, slot), wasEmpty = this.isEmpty(to), max = maxStack(rest.id);
+      if (!cur) { this.set(p, s, { ...rest, count: Math.min(rest.count, Math.min(99, max)) }); rest = null; }
+      else { const n = same(cur, rest) ? Math.min(rest.count, max - cur.count) : 0; if (n <= 0) continue; this.write(p, s, { ...cur, count: cur.count + n }); rest = rest.count > n ? { ...rest, count: rest.count - n } : null; }
+      if (wasEmpty) p.box.filled?.(this, p, from?.parts[0]); this.setChanged(to);
+    }
+    return rest;
+  }
+}
+export type { Box };

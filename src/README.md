@@ -46,6 +46,15 @@ account/           позже: аккаунты MF-Blocks и вход через
 3. Сцена `tests/scenes/mob-*.json`, запись игры (Actions «Данные игры»), сверка тик в тик. Общие файлы (`mobs`, `brain`) менять, только если правило общее.
 4. Моб с умом-памятью (Brain игры: житель) — вместо целей план занятий: `core/entity/npc/villager.ts` (образец), ум — `ai/mind.ts`, поведения — `ai/behavior/`, датчики — `ai/sensor.ts`, места деревни — `ai/poi.ts`.
 
+## Новый блок
+
+1. `core/world/block/` — файл блока: крючки из `block.ts` (`signal`, `changed` — сосед сменился, `tick`, `event`, `shaped`, `placed`, `removed`, `clicked`…), строчка в `list.ts`.
+   Общее — сигнал, порядок оповещений, очередь тиков — в `core/world/redstone.ts`.
+2. С предметами внутри (воронка, печь, стойка…) — ещё файл в `core/world/block/entity/`: крючки из `box.ts` (`tick`, `slots`, `canPlace`, `canTake`, `set`…), строчка в `entity/list.ts`.
+   Общие правила контейнеров и порядок тиков — `core/world/blockEntities.ts`.
+3. Вода, огонь, рост, опора — правила сразу для многих блоков, лежат по темам: `fluid`, `fire`, `grow`, `support`.
+4. Сцена `tests/scenes/*.json`, запись игры, сверка тик в тик.
+
 ## Новый предмет
 
 1. `client/item/` — файл предмета: крючки из `item.ts` (`use` — нажал, `hold`/`release` — держит, `place` — тап в редакторе, `tick`, `thrust`…), строчка в `items.ts`.

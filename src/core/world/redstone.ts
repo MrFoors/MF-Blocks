@@ -36,7 +36,7 @@ export class Redstone {
   /** соседу сменили форму: ядро проверяет опору (растение, факел…); сломалось — true */ onShapeSupport?: (k: string, s: string) => boolean;
   /** шаг движущегося блока (moveCollidedEntities): ядро толкает сущности */ onPush?: (k: string, moved: string, dir: Dir, extending: boolean, source: boolean, p: number, np: number) => void;
   /** поршень сломал блок (добыча, Block.dropResources) */ onBreak?: (x: number, y: number, z: number, s: string) => void;
-  /** тик раздатчика, выбрасывателя и крафтера — предметы у Core (hoppers.ts) */ onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
+  /** тик раздатчика, выбрасывателя и крафтера — предметы у Core (blockEntities.ts) */ onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** жидкость узнала о соседе */ onLiquid?: (x: number, y: number, z: number) => void;
   /** тик сыпучего блока — падающие блоки (entity/falling.ts) */ onFall: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */ onPrime: ((x: number, y: number, z: number) => void) | null = null;

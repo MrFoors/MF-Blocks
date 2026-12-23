@@ -1,4 +1,4 @@
-// Воронка (HopperBlock.checkPoweredState): под сигналом выключена — флаг 2 (соседи не узнают, наблюдатель видит). Предметы — ../hoppers.ts
+// Воронка (HopperBlock.checkPoweredState): под сигналом выключена — флаг 2 (соседи не узнают, наблюдатель видит). Предметы — ../blockEntities.ts
 import { str } from '../blocks.ts';
 import type { Block } from './block.ts';
 import { container } from './container.ts';
