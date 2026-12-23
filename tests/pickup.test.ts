@@ -44,3 +44,7 @@ test('шалкер: поставлен с содержимым одним шаг
   c.handle({ t: 'undo' }); c.stop(); assert.equal(c.world.get(k), undefined); assert.equal((c as any).bes.get(k), undefined); c.handle({ t: 'redo' }); c.stop(); assert.deepEqual((c as any).bes.get(k), { Items: items });
   c.handle({ t: 'edit', cells: [[k, null]], dig: '' }); c.stop(); assert.deepEqual(c.sim.map((e: any) => e.item), [{ id: 'minecraft:shulker_box', count: 1, components: { 'minecraft:container': [{ slot: 3, item: { id: 'minecraft:diamond', count: 7 } }] } }]);
 });
+test('шалкер в творческом: с вещами — выпадает с ними, пустой — нет; остальное без добычи', () => {
+  const run = (s: string, Items?: unknown[]) => { const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {}), k = '0,99,0'; c.handle({ t: 'load', world: new World().dump() } as any); c.stop(); c.handle({ t: 'edit', cells: [[k, s]], ...(Items ? { items: [k, Items] } : {}) } as any); c.handle({ t: 'edit', cells: [[k, null]], dig: null }); c.stop(); assert.equal(c.world.get(k), undefined); return c.sim.map((e: any) => [e.item, e.x, e.z]); };
+  assert.deepEqual(run('minecraft:red_shulker_box[facing=up]', [{ Slot: 3, id: 'minecraft:diamond', count: 7 }]), [[{ id: 'minecraft:red_shulker_box', count: 1, components: { 'minecraft:container': [{ slot: 3, item: { id: 'minecraft:diamond', count: 7 } }] } }, .5, .5]]); assert.deepEqual(run('minecraft:shulker_box[facing=up]'), []); assert.deepEqual(run('minecraft:stone'), []);
+});

@@ -202,7 +202,7 @@ export function act(e, tl) {
   }
   if (tl === 'break') { const o = partner(h.key), ks = [h.key, ...(o && world.has(o) ? [o] : [])], s0 = world.get(h.key); if (s0) blockSound('break', s0, soundAt(h.key));
     // игра убирает блок сразу, не дожидаясь сервера (MultiPlayerGameMode.destroyBlock); мы ждали ядро — 2 кадра он стоял целый, уже без трещин, и предмет вылезал из него
-    if (edit(ks.map(k => [k, null]), undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : undefined) && walking()) {
+    if (edit(ks.map(k => [k, null]), undefined, undefined, undefined, own.survival ? mc.baseOf(st.cur || '') : walking() ? null : undefined) && walking()) {
       for (const k of ks) if (!/waterlogged=true|^minecraft:(kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(world.get(k) ?? '')) world.delete(k); rebuild(); } } // останется вода — её пришлёт ядро
   if (tl === 'paint') edit([[h.key, mc.vary(st.cur, mc.place(cb, ctx(h))[0][3])]]);
   if (tl === 'pick') { pickBlock(h.key); if (st.tool === 'pick') setTool('brush'); }
