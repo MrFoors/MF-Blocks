@@ -45,6 +45,10 @@ export const iron_golem: Kind = {
     avenge(b, 2); player(b, 3, () => false, () => !b.e.made && atPlayer(b)); prey(b, 3, ENEMY, false, 3);
   },
   spares: (e, id, o) => id < 0 ? !!e.made : o?.type === 'creeper', // canAttack: собранный игроком его не тронет, крипера — никто из них
+  begin: (w, e, b) => { // canSpawnSprintParticle: на ходу изредка крошки из-под ног. ponytail: только тратит случайное, крошек пока не видно
+    if (e.vx * e.vx + e.vz * e.vz > f32(2.5000003e-7) && b.rnd.int(5) === 0) { const s = w.env.get(Math.floor(e.x), Math.floor(e.y - f32(.2)), Math.floor(e.z)); if (s && !/^(minecraft:)?(air|water|lava|barrier|light|structure_void)\b/.test(s)) { b.rnd.double(); b.rnd.double(); } }
+    return false;
+  },
   power: (_e, b) => 7.5 + b.rnd.int(15), lift: f32(.4), swing: 'iron_golem.attack',
   bumps: (w, e, o, b) => { if (ENEMY.test(o.type) && b.rnd.int(20) === 0) b.foe = o.id; w.kind(o).bumped?.(w, o, e as Ent, w.brain(o)); }, // doPush
   live: (_w, _e, b) => updateAnger(b), tread: (w, e) => w.env.sound(e, 'entity.iron_golem.step', 1, 1),

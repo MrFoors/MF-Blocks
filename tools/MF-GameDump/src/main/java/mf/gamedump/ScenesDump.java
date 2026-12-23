@@ -56,7 +56,7 @@ public class ScenesDump {
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns == null) return; JsonArray a = ent(e); spawns.add(a);
-		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem) && log != null) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; } // родился в тике — случайное от зерна 0
+		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish) && log != null || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; } // родился в тике — случайное от зерна 0
 		if (e instanceof net.minecraft.world.entity.projectile.FishingHook h) { // поплавок: дальше всё случайное (качание, поклёвка) — от зерна 0; второе зерно — от UUID и времени мира: их младшие 48 бит
 			((net.minecraft.util.RandomSource) field(Entity.class, "random", h)).setSeed(0);
 			a.set(8, new com.google.gson.JsonPrimitive((h.getUUID().getLeastSignificantBits() & 0xFFFFFFFFFFFFL) + ":" + (h.level().getGameTime() & 0xFFFFFFFFFFFFL))); } }
