@@ -1,0 +1,36 @@
+// Блоки в одну-две строки
+import { str } from '../blocks.ts';
+import { FLAG, info } from '../game.ts';
+import { AXIS, type Block, type Info } from './block.ts';
+import { container } from './container.ts';
+
+export const redstoneBlock: Block = { side: true, signal: () => 15 };
+/** NoteBlock.neighborChanged: сигнал пришёл или ушёл — powered, соседи узнают; наблюдатель видит */
+export const noteBlock: Block = { changed: (r, x, y, z, i) => { const sg = r.hasNeighborSignal(x, y, z); if (sg !== (i.p.powered === 'true')) r.setState(x, y, z, i, { powered: String(sg) }); } };
+/** TntBlock.neighborChanged, onPlace: сигнал — поджечь (сущность), блок — в воздух */
+export const tnt: Block = { changed: (r, x, y, z) => { if (r.hasNeighborSignal(x, y, z)) r.onPrime?.(x, y, z); } };
+/** LiquidBlock.neighborChanged — сразу, по порядку оповещений (../fluid.ts) */
+export const liquid: Block = { changed: (r, x, y, z) => { r.onLiquid?.(x, y, z); } };
+/** песок, гравий… (FallingBlock): через 2 тика проверить падение (entity/falling.ts) */
+export const falling: Block = { shaped: (r, _x, _y, _z, _i, k) => r.schedule(k, 2), tick: (r, x, y, z) => { r.onFall?.(x, y, z, r.get(x, y, z)!); } };
+/** FarmBlock.canSurvive: сверху не твёрдое, или калитка, или движущийся блок; иначе через тик — земля (ponytail: без подброса сущностей сверху — добавить со сценой) */
+const farmOk = (s: string | undefined) => !s || !((info(s)?.flags ?? 0) & FLAG.solid) || /^minecraft:(\w+_fence_gate|moving_piston)\[/.test(s);
+export const farmland: Block = { shaped: (r, x, y, z, _i, k, d) => { if (d === 'up' && !farmOk(r.get(x, y + 1, z))) r.schedule(k, 1); }, tick: (r, x, y, z) => { if (!farmOk(r.get(x, y + 1, z))) r.setBlockAndUpdate(x, y, z, 'minecraft:dirt'); } };
+/** ComposterBlock: на 7 — через 20 тиков костная мука (8) */
+export const composter: Block = {
+  analog: (_r, _x, _y, _z, i) => +i.p.level || 0, arrive: (r, _x, _y, _z, i, k) => { if (i.p.level === '7') r.schedule(k, 20); }, tick: (r, x, y, z, i) => { if (i.p.level === '7') r.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, level: '8' })); },
+};
+/** стена, забор, панель, решётка, ступени (updateShape): связь с соседом — сразу, и дальше по цепочке (флаг 2). Меняется только сторона d (FenceBlock, IronBarsBlock);
+ *  у стены — ещё и up (WallBlock.sideUpdate, topUpdate), у ступеней — форма целиком. Саму связь считает ядро (blocks.ts, connect) */
+export const connected: Block = {
+  shaped: (r, _x, _y, _z, i, k, d, s) => {
+    if (!r.onConnect) return; const full = r.of(r.onConnect(k, s))!, wall = i.n.endsWith('_wall'), keep = i.n.endsWith('_stairs') ? (AXIS[d] === 'y' ? [] : ['shape']) : d === 'down' ? [] : d === 'up' ? (wall ? ['up'] : []) : wall ? [d, 'up'] : [d];
+    const ns = keep.length ? str(i.n, { ...i.p, ...Object.fromEntries(keep.map(q => [q, full.p[q]])) }) : s; if (ns !== s) r.setQuiet(k, ns);
+  },
+};
+/** число для компаратора — в самом состоянии */
+const counts = (f: (p: Info['p']) => number): Block => ({ analog: (_r, _x, _y, _z, i) => f(i.p) });
+export const cake = counts(p => (7 - (+p.bites || 0)) * 2), candleCake = counts(() => 14), cauldron = counts(p => +p.level || 0), lavaCauldron = counts(() => 3), beehive = counts(p => +p.honey_level || 0),
+  respawnAnchor = counts(p => Math.floor((+p.charges || 0) / 4 * 15)), portalFrame = counts(p => p.eye === 'true' ? 15 : 0), golemStatue = counts(p => ['standing', 'sitting', 'running', 'star'].indexOf(p.copper_golem_pose) + 1 || 1);
+/** «счёт» есть, но пока всегда 0: командный блок, датчик скалка… */
+export const silent = counts(() => 0), silentBox: Block = { ...container, ...silent };

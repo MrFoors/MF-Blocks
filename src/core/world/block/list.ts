@@ -1,0 +1,40 @@
+// Какой блок на что откликается: новый блок — новый файл и строчка здесь. Кого нет в списке — не откликается ни на что
+import { CHESTS } from '../containers.ts';
+import type { Block } from './block.ts';
+import { bookshelf, jukebox, lectern } from './book.ts';
+import { stoneButton, woodButton } from './button.ts';
+import { comparator } from './comparator.ts';
+import { chest, container, pairedChest } from './container.ts';
+import { crafter, dispenser } from './dispenser.ts';
+import { door, hatch } from './door.ts';
+import { dripleaf } from './dripleaf.ts';
+import { hopper } from './hopper.ts';
+import { copperBulb, lamp } from './lamp.ts';
+import { lever } from './lever.ts';
+import { observer } from './observer.ts';
+import { piston, pistonHead } from './piston.ts';
+import { plate } from './plate.ts';
+import { detectorRail, poweredRail, rail } from './rail.ts';
+import { repeater } from './repeater.ts';
+import { shelf } from './shelf.ts';
+import { beehive, cake, candleCake, cauldron, composter, connected, falling, farmland, golemStatue, lavaCauldron, liquid, noteBlock, portalFrame, redstoneBlock, respawnAnchor, silent, silentBox, tnt } from './simple.ts';
+import { target } from './target.ts';
+import { torch, wallTorch } from './torch.ts';
+import { tripwire } from './tripwire.ts';
+import { tripwireHook } from './tripwireHook.ts';
+import { wire } from './wire.ts';
+
+const ONE: Record<string, Block> = {
+  redstone_wire: wire, redstone_torch: torch, redstone_wall_torch: wallTorch, redstone_block: redstoneBlock, redstone_lamp: lamp, repeater, comparator, observer, lever, target, tripwire, tripwire_hook: tripwireHook,
+  piston, sticky_piston: piston, piston_head: pistonHead, rail, powered_rail: poweredRail, activator_rail: poweredRail, detector_rail: detectorRail,
+  chest: pairedChest, trapped_chest: pairedChest, barrel: container, furnace: container, blast_furnace: container, smoker: container, brewing_stand: container, hopper, dispenser, dropper: dispenser, crafter,
+  lectern, jukebox, chiseled_bookshelf: bookshelf, decorated_pot: silentBox, creaking_heart: silentBox, note_block: noteBlock, tnt, water: liquid, lava: liquid, big_dripleaf: dripleaf, farmland, composter,
+  cake, cauldron, water_cauldron: cauldron, powder_snow_cauldron: cauldron, lava_cauldron: lavaCauldron, respawn_anchor: respawnAnchor, end_portal_frame: portalFrame, beehive, bee_nest: beehive,
+  command_block: silent, chain_command_block: silent, repeating_command_block: silent, sculk_sensor: silent, calibrated_sculk_sensor: silent, stone_button: stoneButton, polished_blackstone_button: stoneButton,
+};
+const MANY: [RegExp, Block][] = [
+  [/_button$/, woodButton], [/_pressure_plate$/, plate], [/_trapdoor$|_fence_gate$/, hatch], [/_door$/, door], [/(^|_)copper_bulb$/, copperBulb], [/^[a-z_]+_shelf$/, shelf], [CHESTS, chest], [/(^|_)shulker_box$/, container],
+  [/candle_cake$/, candleCake], [/copper_golem_statue$/, golemStatue], [/^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg)$/, falling], [/(_wall|_fence|_pane|_bars|_stairs)$/, connected],
+];
+const NONE: Block = {}, known = new Map<string, Block>();
+export function blockOf(n: string): Block { let b = known.get(n); if (!b) known.set(n, b = ONE[n] ?? MANY.find(([re]) => re.test(n))?.[1] ?? NONE); return b; }
