@@ -642,6 +642,12 @@ export const wEnd = (e: PointerEvent) => {
   if ($('jumpB').dataset.id === String(e.pointerId)) $('jumpB').classList.remove('on');
   if (sneakHeld && $('sneakB').dataset.id === String(e.pointerId)) { sneakHeld = false; $('sneakB').classList.remove('on'); } // в полёте отпустил — не спускаешься
 };
+// второй палец: пока на экране держат первый (джойстик), браузер не шлёт click — крестик, глаз, «…» не нажимались. Отпустил на той же кнопке — нажимаем сами
+{ const down = new Map<number, HTMLElement>(), btn = (el: Element | null) => el?.closest<HTMLElement>('button:enabled:not(#deathOv button)') ?? null; let made = -1; // экран смерти нажимает кнопки сам
+  addEventListener('pointerdown', e => { const b = e.pointerType === 'touch' && !e.isPrimary && btn(e.target as Element); if (b) down.set(e.pointerId, b); }, true);
+  addEventListener('pointerup', e => { const b = down.get(e.pointerId); down.delete(e.pointerId); if (b && b.contains(e.target as Node) && btn(document.elementFromPoint(e.clientX, e.clientY)) === b) { made = e.pointerId; b.click(); } }); // после обработчиков самой кнопки
+  addEventListener('pointercancel', e => down.delete(e.pointerId), true);
+  addEventListener('click', e => { if (e.isTrusted && (e as PointerEvent).pointerId === made) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); } // браузер всё-таки прислал свой — второй раз не нажимаем
 // отпустил кнопку мыши над окном (сундук, печь) — тоже отпустил: иначе зажатая ПКМ снова открывала окно после закрытия
 addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.target instanceof Node && !wui.contains(e.target)) { if (e.button === 0) breakOff(); if (e.button === 2) useOff(); } }, true);
 wui.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && e.button === 0) breakOff(); if (e.pointerType === 'mouse' && e.button === 2) useOff(); wEnd(e); }); wui.addEventListener('pointercancel', wEnd);
