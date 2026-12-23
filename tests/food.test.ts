@@ -16,5 +16,5 @@ test('опыт: уровни как в игре', () => { const l = new Life(); 
 test('голодает: на нормальной — до половины сердца, на мирной сытость растёт', () => {
   const l = new Life(); l.food = 0; l.sat = 0; for (let i = 0; i < 4000; i++) { l.tickStart(); l.foodTick(); } assert.equal(l.hp, 1); assert.equal(l.last, 'starve');
   const p = new Life(); p.diff = 0; p.food = 5; p.hp = 5; for (let i = 0; i < 400; i++) { p.tickStart(); p.regen(); p.foodTick(); } assert.equal(p.food, 20); assert.equal(p.hp, 20);
-  const s = new Life(); s.load({ hp: 7, food: 3, sat: 9, exh: 1, lvl: 4, xp: .5, score: 9 }); assert.deepEqual(s.save(), { hp: 7, food: 3, sat: 3, exh: 1, lvl: 4, xp: .5, score: 9 }); s.load({ hp: 0 }); assert.equal(s.hp, 7, 'мёртвого не загружаем');
+  const s = new Life(); s.load({ hp: 7, food: 3, sat: 9, exh: 1, lvl: 4, xp: .5, score: 9 }); assert.deepEqual(s.save(), { hp: 7, food: 3, sat: 3, eff: {}, exh: 1, lvl: 4, xp: .5, score: 9 }); s.load({ hp: 0 }); assert.equal(s.hp, 7, 'мёртвого не загружаем');
 });
