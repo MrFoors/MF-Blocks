@@ -1,0 +1,7 @@
+{
+ "_": "Мобы: ягнёнок идёт за взрослой овцой и по дороге жуёт траву (EatBlockGoal и FollowParentGoal друг другу не мешают)",
+ "ticks": 300,
+ "area": [-12, 8, -12, 12, 13, 12],
+ "setup": [[-12, 8, -12, 12, 9, 12, "minecraft:dirt"], [-12, 10, -12, 12, 10, 12, "minecraft:grass_block[snowy=false]"]],
+ "actions": [[1, "hero", 9.5, 11, 9.5], [1, "beast", "minecraft:sheep", -8.5, 11, 0.5, 0, 7], [1, "beast", "minecraft:sheep", -0.5, 11, 0.5, 0, 13, -24000]]
+}

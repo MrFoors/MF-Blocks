@@ -33,7 +33,7 @@ function geo(polys: number[][]) {
   g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); geos.set(polys, g); return g;
 }
 type Parts = Record<string, THREE.Group>;
-type View = { type: string, obj: THREE.Group, inner: THREE.Group, parts: Parts, meshes: [THREE.Mesh, Skin][], /** детали шерсти: сетка, её обычные материалы, какая */ wool: [THREE.Mesh, Skin, 'wool' | 'under'][], tpl: Tpl | null, baby: boolean, coat: string, from: THREE.Vector3, to: THREE.Vector3, /** шаги ядра, которые ещё не показаны: место, на земле ли, повороты (вместе — иначе идёт в одну сторону, а смотрит в другую) */ q: [THREE.Vector3, boolean, number[]][], /** куда поворачивается: тело, голова, наклон; через сколько тиков дойдёт */ want: number[], turn: number[], steps: number, yaw: number, yawO: number, head: number, headO: number, pitch: number, pitchO: number, /** овца жуёт траву: 40 тиков до конца */ eat: number, eating: boolean, red: number, dead: number, deadT: number, ground: boolean,
+type View = { type: string, obj: THREE.Group, inner: THREE.Group, parts: Parts, meshes: [THREE.Mesh, Skin][], /** детали шерсти: сетка, её обычные материалы, какая */ wool: [THREE.Mesh, Skin, 'wool' | 'under'][], tpl: Tpl | null, baby: boolean, coat: string, from: THREE.Vector3, to: THREE.Vector3, /** шаги ядра, которые ещё не показаны: место, на земле ли, повороты (вместе — иначе идёт в одну сторону, а смотрит в другую) */ q: [THREE.Vector3, boolean, number[], number][], /** куда поворачивается: тело, голова, наклон; через сколько тиков дойдёт */ want: number[], turn: number[], steps: number, yaw: number, yawO: number, head: number, headO: number, pitch: number, pitchO: number, /** овца жуёт траву: 40 тиков до конца */ eat: number, eating: boolean, red: number, dead: number, deadT: number, ground: boolean,
   /** WalkAnimationState */ pos: number, spd: number, spdO: number, /** Chicken: взмах крыльев */ flap: number, flapO: number, fs: number, fsO: number, fling: number, age: number };
 const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 
@@ -64,21 +64,23 @@ export function setMobs(set: MobView[], gone: number[]) {
       inner.matrixAutoUpdate = false; inner.matrix.makeScale(-1, -1, 1).multiply(new THREE.Matrix4().makeTranslation(0, -1.501, 0)).multiply(new THREE.Matrix4().makeScale(1 / 16, 1 / 16, 1 / 16)); // LivingEntityRenderer.submit
       v = { type, obj, inner, parts: {}, meshes: [], wool: [], tpl: null, baby: !!baby, coat, from: to.clone(), to, q: [], want: [yaw, head, pitch], turn: [yaw, head, pitch], steps: 0, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, eat: 0, eating: false, red, dead, deadT: now, ground: !!ground, pos: 0, spd: 0, spdO: 0, flap: 0, flapO: 0, fs: 0, fsO: 0, fling: 1, age: Math.random() * 1000 }; mobs.set(id, v);
       shape(v); } else if (!!baby !== v.baby) { v.baby = !!baby; shape(v); }
-    v.q.push([to, !!ground, [yaw, head, pitch]]); if (v.q.length > 6) { [v.to, v.ground, v.want] = v.q.pop()!; v.q = []; v.from.copy(v.to); v.turn = v.want; v.steps = 0; [v.yaw, v.head, v.pitch] = v.want; [v.yawO, v.headO, v.pitchO] = v.want; } /* был в фоне или подвис — сразу туда, где моб сейчас */ if (eat && !v.eating) v.eat = 40; v.eating = eat > 0;  if (dead && !v.dead) v.deadT = now; v.dead = dead;
+    v.q.push([to, !!ground, [yaw, head, pitch], eat]); if (v.q.length > 6) { const l = v.q.pop()!; [v.to, v.ground, v.want] = l; chew(v, l[3]); v.q = []; v.from.copy(v.to); v.turn = v.want; v.steps = 0; [v.yaw, v.head, v.pitch] = v.want; [v.yawO, v.headO, v.pitchO] = v.want; } /* был в фоне или подвис — сразу туда, где моб сейчас */ if (dead && !v.dead) v.deadT = now; v.dead = dead;
     if (red !== v.red) { if (red) v.spd = 1.5; /* LivingEntity.handleDamageEvent: ударили — ноги засеменили */ v.red = red; dress(v); } if (coat !== v.coat) { v.coat = coat; dress(v); }
   }
   for (const id of gone) { const v = mobs.get(id); if (v) { scene.remove(v.obj); mobs.delete(id); } }
   wake(); if (mobs.size && !raf) { ticked = now; raf = requestAnimationFrame(step); }
 }
 const lerp = (a: number, x: number, y: number) => x + a * (y - x), wrap = (d: number) => { d %= 360; return d >= 180 ? d - 360 : d < -180 ? d + 360 : d; };
+/** жуёт траву: голова — вместе с шагом, на котором овца остановилась; пошла раньше времени — голову поднимает сразу */
+function chew(v: View, eat: number) { if (eat && !v.eating) v.eat = 40; else if (!eat && v.eat > 4) v.eat = 4; v.eating = eat > 0; }
 /** раз в 50 мс — следующий шаг ядра (идут по порядку и ровно, даже если пришли пачкой; отстали больше чем на 3 — догоняем) и повороты: в игре клиент получает их
  *  раз в 3 тика и растягивает на 3 (SteppedInterpolationHandler, lerpHeadTo); шаг ходьбы (LivingEntity.calculateEntityAnimation: сдвиг × 4, не больше 1, сглаживание 0.4), крылья (Chicken.aiStep) */
 function tick(v: View) {
-  v.from.copy(v.to); for (let n = v.q.length > 3 ? 2 : 1; n > 0 && v.q.length; n--) [v.to, v.ground, v.want] = v.q.shift()!;
+  if (v.eat > 0) v.eat--;
+  v.from.copy(v.to); for (let n = v.q.length > 3 ? 2 : 1; n > 0 && v.q.length; n--) { const s = v.q.shift()!; [v.to, v.ground, v.want] = s; chew(v, s[3]); }
   if (v.steps <= 0 && v.want.some((w, i) => w !== v.turn[i])) { v.turn = v.want; v.steps = 3; }
   v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch;
   if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
-  if (v.eat > 0) v.eat--;
   v.age++; const d = Math.min(Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z) * 4, 1); v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
   if (v.type === 'chicken') { v.flapO = v.flap; v.fsO = v.fs; v.fs = Math.max(0, Math.min(1, v.fs + (v.ground ? -1 : 4) * .3)); if (!v.ground && v.fling < 1) v.fling = 1; v.fling *= .9; v.flap += v.fling * 2; }
 }
