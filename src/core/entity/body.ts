@@ -55,7 +55,7 @@ export abstract class MobBody {
     if (!(e.water > 0)) this.fluid(e, b); // checkFallDamage
     if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32(Math.hypot(e.x - x0, e.z - z0) * f32(.6)));
-    if (water) { const k = f32(.8); e.vx *= k; e.vy *= k; e.vz *= k; e.vy = this.sink(e, falling); this.climbOut(e, y0); }
+    if (water) { const k = f32(MOBS[e.type].wade ?? .8); e.vx *= k; e.vy *= f32(.8); e.vz *= k; e.vy = this.sink(e, falling); this.climbOut(e, y0); }
     else if (lava) { if (e.lava <= (eyeH(e) < .4 ? 0 : .4)) { e.vx *= .5; e.vy *= f32(.8); e.vz *= .5; e.vy = this.sink(e, falling); } else { e.vx *= .5; e.vy *= .5; e.vz *= .5; } e.vy -= GRAVITY / 4; this.climbOut(e, y0); }
     if ((water || lava) && e.rider && (water ? e.water : e.lava) > .4) e.vy += f32(.04); // floatInLiquidWhileRidden
     if (air) { const k = f32(fr * f32(.91)); e.vx *= k; e.vy = (e.vy - GRAVITY) * f32(.98); e.vz *= k; }

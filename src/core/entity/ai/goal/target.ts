@@ -4,17 +4,17 @@ import type { Mob } from '../../mob.ts';
 
 type Memo = { /** тиков не видно, сколько можно */ un: number, lim: number, id: number | null };
 /** TargetGoal.canContinueToUse: далеко или давно не видно — бросает */
-export function keep(b: Brain, st: Memo, must = true) {
-  const t = b.enemy() ?? b.enemy(st.id); if (!t || b.far(t) > b.range * b.range) return false;
+export function keep(b: Brain, st: Memo, must = true, range = b.range) {
+  const t = b.enemy() ?? b.enemy(st.id); if (!t || b.far(t) > range * range) return false;
   if (!must || b.see(t)) st.un = 0; else if (++st.un > st.lim) return false; b.foe = t.id; return true;
 }
 
-/** HurtByTargetGoal: кто ударил — тот и цель; alert — зовёт соседей своего вида */
-export function avenge(b: Brain, prio: number, alert = false) {
+/** HurtByTargetGoal: кто ударил — тот и цель; alert — зовёт соседей своего вида; meek — детёныш: зовёт взрослых, а сам не дерётся */
+export function avenge(b: Brain, prio: number, alert = false, meek: () => boolean = () => false) {
   const st: Memo = { un: 0, lim: 150, id: null }; let at = 0;
   b.hunt(prio, {
     can: () => { const h = b.hurtBy; return !!h && h.at !== at && !!b.enemy(h.id); }, go: () => keep(b, st), stop: () => { b.foe = st.id = null; },
-    start: () => { const h = b.hurtBy!; b.foe = st.id = h.id; at = h.at; st.un = 0; if (alert) b.env.alert(b.e, h.id, b.range); },
+    start: () => { const h = b.hurtBy!; b.foe = st.id = h.id; at = h.at; st.un = 0; if (alert || meek()) b.env.alert(b.e, h.id, b.range, meek()); if (meek()) b.foe = st.id = null; },
   });
 }
 
