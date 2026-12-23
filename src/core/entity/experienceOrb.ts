@@ -31,12 +31,13 @@ export function award(w: Shots, x: number, y: number, z: number, left: number, n
 /** ExperienceOrb.tick */
 export function tickOrb(w: Shots, e: Orb) {
   const get = w.env.get;
-  fluidPush(e, get); // baseTick: течение толкает
+  if (fluidPush(e, get).lava > 0) { hurtOrb(w, e, 4); if (e.removed) return; } // baseTick: течение толкает, лава сжигает за 2 тика
   e.xo = e.x; e.yo = e.y; e.zo = e.z;
   const a = box(e).map((v, i) => v + (i < 3 ? 1e-7 : -1e-7));
   const inside = boxesNear(get, w.env.minY, a, [0, 0, 0]).some(b => b[0] < a[3] && b[3] > a[0] && b[1] < a[4] && b[4] > a[1] && b[2] < a[5] && b[5] > a[2]);
   if (eyeInWater(w, e)) { e.vx *= f32(.99); e.vy = Math.min(e.vy + f32(5e-4), f32(.06)); e.vz *= f32(.99); } // setUnderwaterMovement
   else if (!inside) e.vy -= .03;
+  if (fluidOf(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)) ?? undefined)?.t === 'lava') { const R = () => (w.env.random() - w.env.random()) * f32(.2); e.vx = R(); e.vy = f32(.2); e.vz = R(); }
   if (e.tickCount % 20 === 1) mergeNear(w, e);
   if (e.removed) return;
   const pl = w.env.player?.(); // followNearbyPlayer: игрок в 8 блоках — летит к середине его роста, ближе — быстрее
