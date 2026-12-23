@@ -22,12 +22,13 @@ import { MOBS, Mobs, type Mob } from '../core/entity/mobs.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
-import { Redstone, wireState } from '../core/world/redstone.ts';
+import { wireState } from '../core/world/block/wire.ts';
+import { Redstone } from '../core/world/redstone.ts';
 import { Growth, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
-import { Hoppers, ticking } from '../core/world/hoppers.ts';
+import { BlockEntities, ticking } from '../core/world/blockEntities.ts';
 import { containerSignal, packItems, type Container, type Stack } from '../core/world/containers.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import { INERT } from '../core/world/gen/inert.ts';
@@ -67,7 +68,7 @@ export class Core {
   readonly ents = new Map<number, Ent>();
   hist: Change[][] = []; fut: Change[][] = [];
   rules: Rules = { flow: true, fire: true, gravity: true, redstone: true, grow: 3 };
-  readonly fluids: Fluids; readonly red: Redstone; readonly hop: Hoppers; readonly grow: Growth; readonly weather: Weather; private coldVer = -1; private coldAny = false;
+  readonly fluids: Fluids; readonly red: Redstone; readonly hop: BlockEntities; readonly grow: Growth; readonly weather: Weather; private coldVer = -1; private coldAny = false;
   /** падающие блоки (сущности, Э7) */
   falling!: FallingBlocks;
   /** предметы на земле (сущности, Э7) */
@@ -91,7 +92,7 @@ export class Core {
     const w = this.world;
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z));
-    this.hop = new Hoppers({ get: (x, y, z) => w.at(x, y, z), data: k => k.startsWith('cart:') ? this.cartOf(k)?.cont : this.bes.get(k) as Container | undefined, time: () => this.level.time,
+    this.hop = new BlockEntities({ get: (x, y, z) => w.at(x, y, z), data: k => k.startsWith('cart:') ? this.cartOf(k)?.cont : this.bes.get(k) as Container | undefined, time: () => this.level.time,
       setData: (k, v) => { if (k.startsWith('cart:')) { const c = this.cartOf(k); if (c) { c.cont = v ?? undefined; this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); } return; } if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
       changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
       random: env.random || Math.random, lootRnd: (x, y, z, what) => this.lootRnd(x, y, z, what), moving: (x, y, z) => !!this.red.movingAt(`${x},${y},${z}`), destroy: (x, y, z) => this.level.destroyBlock(x, y, z), neighbors: (x, y, z) => this.red.neighborsAt(x, y, z), schedule: (x, y, z, d) => this.red.scheduleAt(x, y, z, d), place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
