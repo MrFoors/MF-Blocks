@@ -45,6 +45,9 @@ export type Blow = {
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
 export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride';
 
+/** что игрок делает в окне торговли: buy — купил сделку номер… (n — которая это покупка за окно); say — положил цену: сошлась ли; close — закрыл */
+export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean };
+
 /** вид моба (EntityTypes, createAttributes, registerGoals): числа и своё поведение. w — все мобы, b — ум */
 export type Kind = {
   // тело
@@ -67,12 +70,12 @@ export type Kind = {
   /** перед умом (начало aiStep); часть ума после пути (customServerAiStep) */ wake?: (w: Mobs, e: Mob, b: Brain) => void, think?: (b: Brain) => void,
   /** не двигается сам (isImmobile вместо «умер»); правит всадник (travelRidden); шаг вместо обычного звука */ still?: (e: Mob, b: Brain) => boolean, ridden?: (w: Mobs, e: Mob, b: Brain) => void, tread?: (w: Mobs, e: Mob, b: Brain, s: string) => void,
   /** конец aiStep; конец тика */ live?: (w: Mobs, e: Mob, b: Brain) => void, tick?: (w: Mobs, e: Mob, b: Brain) => void,
-  /** нажали предметом (mobInteract): null — ничего, undefined — дальше общее (корм) */ use?: (w: Mobs, e: Mob, item: string, b: Brain) => Used | null | undefined, /** поел корм */ ate?: (w: Mobs, e: Mob) => void,
+  /** нажали предметом (mobInteract): null — ничего, undefined — дальше общее (корм) */ use?: (w: Mobs, e: Mob, item: string, b: Brain) => Used | null | undefined, /** торговля (MerchantMenu): купил сделку, положил в слоты цену, закрыл окно */ trade?: (w: Mobs, e: Mob, b: Brain, what: Bargain) => void, /** поел корм */ ate?: (w: Mobs, e: Mob) => void,
   /** какой детёныш у a и b (getBreedOffspring); каким появляется из яйца (finalizeSpawn) */ child?: (w: Mobs, a: Mob, b: Mob, r: Brain['rnd']) => Partial<Mob>, hatch?: (w: Mobs, e: Mob, x: number, y: number, z: number) => void,
   /** какой звук издаёт */ sound?: (e: Mob, b: Brain, what: 'ambient' | 'hurt' | 'death') => string,
   /** hurtServer: harm — обычный урон */ hurt?: (e: Mob, by: Blow, b: Brain, harm: () => boolean) => boolean, /** чего пугается */ fears?: (by: Blow) => boolean, /** что ещё падает (dropCustomDeathLoot) */ dies?: (w: Mobs, e: Mob) => void, /** приземлился */ fell?: (e: Mob, w: Mobs) => void, /** моба убирают из мира */ gone?: (w: Mobs, e: Mob, b: Brain) => void,
   /** сменил цель (setTarget); вес клетки (getWalkTargetValue); больше здоровья у приручённого; насколько ниже 3 блоков спрыгнет за целью */ target?: (b: Brain, v: number | null) => void, value?: (b: Brain, x: number, y: number, z: number) => number | undefined, maxHp?: (e: Mob) => number, brave?: (e: Mob) => number,
-  /** для показа: окрас (coat), что делает (act), сколько ещё жуёт траву — см. MobView */ coat?: (e: Mob) => string, act?: (e: Mob, b: Brain) => number, eating?: (b: Brain) => number,
+  /** для показа: окрас (coat), что делает (act), сколько ещё жуёт траву — см. MobView */ coat?: (e: Mob, b?: Brain) => string, act?: (e: Mob, b: Brain) => number, eating?: (b: Brain) => number,
 };
 export const animal = { quiet: 120, xp: 'animal' as const, swims: true, malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 } as Record<number, number> };
 export const monster = { quiet: 80, xp: 5, monster: true };
@@ -94,6 +97,7 @@ export type MobEnv = {
   /** предмет выпал из моба; опыт (one — одним шариком) */ drop: (e: Mob, dy: number, id: string, count: number) => Ent, xp: (e: Mob, n: number, one?: boolean) => void,
   // звук и искры: сердечки (или блёстки роста), дымок — не приручился, облачка вокруг (исчез), одно облачко, брызги, шаг, след переноса
   sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean) => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,
+  /** окно торговли: показать сделки, как сейчас (n — сколько покупок учтено); null — закрыть */ shop: (e: Mob, n: number | null) => void,
   /** всадник слез — вот куда; ушибся вместе с лошадью */ unride: (at: number[]) => void, riderFell: (dmg: number) => void,
 };
 export type Feud = { id: number, at: number } | null;

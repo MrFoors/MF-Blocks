@@ -86,13 +86,14 @@ function blockIs(k: any, name: string, props: Record<string, string>) {
 }
 
 /** числа (NumberProvider): константа, «от и до», биномиальное */
-function num(v: any, c: LootCtx): number {
+export function num(v: any, c: Pick<LootCtx, 'rnd'>): number {
   if (typeof v === 'number') return v;
   switch (strip(v.type)) {
     case 'constant': return v.value;
     case 'uniform': { const a = num(v.min, c), b = num(v.max, c); return Number.isInteger(a) && Number.isInteger(b) ? (a >= b ? a : c.rnd.int(b - a + 1) + a) : (a >= b ? a : Math.fround(Math.fround(c.rnd.float() * Math.fround(b - a)) + a)); }
     case 'binomial': { const n = num(v.n, c), p = Math.fround(num(v.p, c)); let r = 0; for (let i = 0; i < n; i++) if (c.rnd.float() < p) r++; return r; }
   }
+  if (strip(v.type) === 'sum') return v.inputs.reduce((s: number, x: any) => s + num(x, c), 0);
   throw new Error('loot: число ' + v.type);
 }
 
