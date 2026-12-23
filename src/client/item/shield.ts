@@ -1,0 +1,16 @@
+// Щит (ShieldItem, BlocksAttacks): держишь ПКМ — закрыт; в левой руке — если правой нажимать нечего
+import { OFFHAND } from '../../core/player/inventory.ts';
+import { shieldWear } from '../../core/player/weapons.ts';
+import { wear } from '../inv.ts';
+import { sound } from '../sound.ts';
+import { st } from '../state.ts';
+import { held, offHeld, since, type Item } from './item.ts';
+
+let from = 0, left = false;
+const up = () => !!from && (left ? offHeld() : held()) === 'shield';
+export const shield: Item = {
+  aims: true, off: true, hold: off => { from = performance.now(); left = off; return true; }, release: () => { from = 0; },
+  using: () => up() ? { kind: 'shield', t: since(from), off: left } : null,
+};
+/** принял удар: изнашивается; сломался — рука свободна */
+export function blocked(dmg: number) { sound('item.shield.block', 1, .8 + Math.random() * .4); wear(shieldWear(dmg), left ? OFFHAND : st.slot); if (!up()) from = 0; }

@@ -1,0 +1,37 @@
+// Какой предмет что умеет: новый предмет — новый файл и строчка здесь (сверху — важнее)
+import { FOOD, GEAR } from '../../core/world/gen/items.ts';
+import type { Use } from '../../render/player.ts';
+import { held, offHeld, type Item } from './item.ts';
+import { armor } from './armor.ts';
+import { boneMeal } from './boneMeal.ts';
+import { bow } from './bow.ts';
+import { bucket, waterBucket } from './bucket.ts';
+import { crossbow } from './crossbow.ts';
+import { fishingRod } from './fishingRod.ts';
+import { food } from './food.ts';
+import { fireCharge, flint } from './igniter.ts';
+import { minecart } from './minecart.ts';
+import { shield } from './shield.ts';
+import { spawnEgg } from './spawnEgg.ts';
+import { spear } from './spear.ts';
+import { pearl, throwable } from './throwable.ts';
+import { tool } from './tool.ts';
+import { trident } from './trident.ts';
+
+const ONE: Record<string, Item> = {
+  bow, crossbow, trident, shield, bucket, fishing_rod: fishingRod, water_bucket: waterBucket, flint_and_steel: flint, fire_charge: fireCharge, bone_meal: boneMeal,
+  ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable,
+};
+const MANY: [(n: string) => boolean, Item][] = [
+  [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
+];
+const NONE: Item = {}, known = new Map<string, Item>();
+export function itemOf(n: string | null): Item { if (!n) return NONE; let i = known.get(n); if (!i) known.set(n, i = ONE[n] ?? MANY.find(([is]) => is(n))?.[1] ?? NONE); return i; }
+export const inHand = () => itemOf(held()), inOff = () => itemOf(offHeld());
+
+// у каждого своё состояние (натянут, заброшен, закрыт) — спрашиваем всех, кто что-то помнит; порядок — кто важнее
+const BUSY = [shield, food, trident, spear, fishingRod, bow, crossbow], ALL = [...BUSY, armor];
+/** чем занята рука */
+export function using(): Use { for (const i of BUSY) { const u = i.using!(); if (u) return u; } return null; }
+export const releaseAll = () => { for (const i of BUSY) i.release?.(); }, cancelAll = () => { for (const i of BUSY) i.cancel?.(); };
+export const tickAll = (u: Use) => { for (const i of ALL) i.tick?.(u); }, leaveAll = () => { for (const i of ALL) i.leave?.(); };
