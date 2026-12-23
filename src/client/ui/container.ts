@@ -139,7 +139,9 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   if (own.survival) { const h = pinv.items[st.slot]; snd(cur ? h ? 'block.shelf.single_swap' : 'block.shelf.take_item' : 'block.shelf.place_item'); write(h ? [...rest, { Slot: slot, ...h }] : rest); pinv.items[st.slot] = cur ? { id: cur.id, count: cur.count, ...(cur.components !== undefined ? { components: cur.components } : {}) } : null; toBar(); return true; } // стопка целиком
   snd(cur ? held ? 'block.shelf.single_swap' : 'block.shelf.take_item' : 'block.shelf.place_item'); write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
 }
-export function closeContainer() { if (!open) return; lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
+/** другое окно в том же слое (торговля — trade.ts) */
+export const guest = { close: () => { } };
+export function closeContainer() { if (!open) return guest.close(); lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];

@@ -1,13 +1,24 @@
 // Житель (VillagerRenderer, VillagerProfessionLayer, VillagerModel): одежда по биому, поверх — профессия и камешек уровня на поясе; качает головой; спит
 import * as THREE from 'three';
-import { STAND, T, type Layer, type MobLook, type View } from '../view.ts';
+import * as mc from '../../../core/assets/mc.ts';
+import { held } from '../../player.ts';
+import { wake } from '../../scene.ts';
+import { STAND, T, attach, type Layer, type MobLook, type View } from '../view.ts';
 
 /** у чьей картинки своя шапка (villager.hat в её .mcmeta): под полной шапкой мастера шапку одежды не видно, под неполной — видно, если та сама не полная */
 const FULL = /^(farmer|fisherman|fletcher|librarian|shepherd)$/, PART = /^butcher$/, COLD = /^(desert|snow)$/;
 const GEM = ['stone', 'iron', 'gold', 'emerald', 'diamond'], NO = 4096, { PI, sin, cos } = Math;
 /** куда кровать головой: сторона и поворот (sleepDirectionToRotation) */
 const SIDE: Record<string, [number, number, number]> = { south: [0, 1, 90], west: [-1, 0, 0], north: [0, -1, 270], east: [1, 0, 180] };
-const look = (v: View) => v.coat.split(':');
+const look = (v: View) => v.coat.split(':', 4);
+/** товар в руках, пока показывает (CrossedArmsItemLayer): пятое поле окраса — предмет */
+function ware(v: View) {
+  const arms = v.parts.arms, was = arms?.getObjectByName('ware'), s = v.coat.split(':').slice(4).join(':'); if (!arms) return; if (was) arms.remove(was); if (!s) { wake(); return; }
+  const it = JSON.parse(s), M = THREE.Matrix4; held(mc.fromComp(it.id.replace('minecraft:', ''), it.components ?? null), 'ground').o.then(o => {
+    if (v.parts.arms !== arms || v.coat.split(':').slice(4).join(':') !== s || arms.getObjectByName('ware')) return; const g = o.clone(); g.name = 'ware';
+    attach(arms, g, new M().makeRotationX(.75), new M().makeScale(1.07, 1.07, 1.07), T(0, .13, -.34), new M().makeRotationX(PI)); wake();
+  }).catch(mc.noteErr);
+}
 
 export const villager: MobLook = {
   layers: v => {
@@ -23,5 +34,5 @@ export const villager: MobLook = {
     const bed = SIDE[look(v)[3]], m = v.inner.matrix, D = PI / 180, h = (v.baby ? .63 : 1.62) - .1; v.inner.matrixWorldNeedsUpdate = true; if (!bed) { m.copy(STAND); return; }
     v.obj.rotation.y = 0; m.copy(T(-bed[0] * h, 0, -bed[1] * h)).multiply(new THREE.Matrix4().makeRotationY(bed[2] * D)).multiply(new THREE.Matrix4().makeRotationZ(PI / 2)).multiply(new THREE.Matrix4().makeRotationY(270 * D)).multiply(STAND); // LivingEntityRenderer.setupRotations: лежит на спине
   },
-  moves: v => !!(v.act & NO),
+  moves: v => !!(v.act & NO), built: ware, changed: (v, was) => { if (v.coat !== was.coat) ware(v); },
 };
