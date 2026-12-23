@@ -273,7 +273,7 @@ export class Core {
   // ─── МИР ───────────────────────────────────────────────────────────────
   /** форма клетки другая — мобам пора искать путь заново (sendBlockUpdated) */
   private reshaped(x: number, y: number, z: number, was: string | null | undefined, s: string | null | undefined) { const f = (q: string | null | undefined) => { const c = q ? info(q)?.collision : null; return c?.length ? c : null; }; if (this.sim.length) this.mobs.places.put(x, y, z, s); if (this.sim.length && f(was) !== f(s)) this.mobs.blockChanged(x, y, z); }
-  private put(k: string, s: string | null) { if (this.sim.length) { const p = P3(k); this.reshaped(p[0], p[1], p[2], this.world.get(k), s); } if (s) this.world.set(k, s); else this.world.delete(k); this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
+  private put(k: string, s: string | null) { const was = this.sim.length ? this.world.get(k) : null; if (s) this.world.set(k, s); else this.world.delete(k); if (this.sim.length) { const p = P3(k); this.reshaped(p[0], p[1], p[2], was, s); } /* путь заново — уже по новому миру */ this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
   private snd(x: number, y: number, z: number, ev: string, vol = 1, pitch = 1) { this.fx.push(['sound', x, y, z, ev, vol, pitch]); }
   private broke(x: number, y: number, z: number, s: string) { if (this.fx.length < 64) this.fx.push(['broke', x, y, z, s]); } // снесли опору у сотни факелов — хватит и части
   private fx: Fx[] = []; // события для частиц (взрывы, шипение) — клиенту вместе с клетками
