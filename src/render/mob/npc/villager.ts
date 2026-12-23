@@ -14,8 +14,8 @@ const look = (v: View) => v.coat.split(':', 4);
 /** товар в руках, пока показывает (CrossedArmsItemLayer): пятое поле окраса — предмет */
 function ware(v: View) {
   const arms = v.parts.arms, was = arms?.getObjectByName('ware'), s = v.coat.split(':').slice(4).join(':'); if (!arms) return; if (was) arms.remove(was); if (!s) { wake(); return; }
-  const it = JSON.parse(s), M = THREE.Matrix4; held(mc.fromComp(it.id.replace('minecraft:', ''), it.components ?? null), 'ground').o.then(o => {
-    if (v.parts.arms !== arms || v.coat.split(':').slice(4).join(':') !== s || arms.getObjectByName('ware')) return; const g = o.clone(); g.name = 'ware';
+  const it = JSON.parse(s), M = THREE.Matrix4, n = mc.fromComp(it.id.replace('minecraft:', ''), it.components ?? null); Promise.all([held(n, 'ground').o, mc.itemDisplay(n, 'ground')]).then(([o, d]: [THREE.Object3D, any]) => {
+    if (v.parts.arms !== arms || v.coat.split(':').slice(4).join(':') !== s || arms.getObjectByName('ware')) return; const g = new THREE.Group(), c = o.clone(); g.name = 'ware'; c.position.y = (d.translation?.[1] ?? 0) / 16; g.add(c); // модель для земли приподнята — тут как в display
     attach(arms, g, new M().makeRotationX(.75), new M().makeScale(1.07, 1.07, 1.07), T(0, .13, -.34), new M().makeRotationX(PI)); wake();
   }).catch(mc.noteErr);
 }
