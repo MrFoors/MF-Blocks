@@ -1,6 +1,6 @@
 // Железный голем (IronGolem): бьёт монстров, подбрасывая; бродит по деревне, дарит мак; ранят его медленно, чинится слитком. Собирают — block/pumpkin.ts
 // В деревне его зовут жители — npc/gossip.ts
-import { box, f32 } from '../base.ts';
+import { box, f32, onPos } from '../base.ts';
 import { opinion, wantsGolem } from '../npc/gossip.ts';
 import { GameRandom } from '../../random.ts';
 import { ENEMY, drop, shaky, type Ent, type Kind, type Mob } from '../mob.ts';
@@ -58,7 +58,7 @@ export const iron_golem: Kind = {
   },
   spares: (e, id, o) => id < 0 ? !!e.made : o?.type === 'creeper', // canAttack: собранный игроком его не тронет, крипера — никто из них
   begin: (w, e, b) => { // canSpawnSprintParticle: на ходу изредка крошки из-под ног. ponytail: только тратит случайное, крошек пока не видно
-    if (e.vx * e.vx + e.vz * e.vz > f32(2.5000003e-7) && b.rnd.int(5) === 0) { const s = w.env.get(Math.floor(e.x), Math.floor(e.y - f32(.2)), Math.floor(e.z)); if (s && !/^(minecraft:)?(air|water|lava|barrier|light|structure_void)\b/.test(s)) { b.rnd.double(); b.rnd.double(); } }
+    if (e.vx * e.vx + e.vz * e.vz > f32(2.5000003e-7) && b.rnd.int(5) === 0) { const s = w.env.get(...onPos(e, f32(.2), w.env.get)); if (s && !/^(minecraft:)?(air|water|lava|barrier|light|structure_void)\b/.test(s)) { b.rnd.double(); b.rnd.double(); } }
     return false;
   },
   power: (_e, b) => 7.5 + b.rnd.int(15), lift: f32(.4), swing: 'iron_golem.attack',

@@ -20,7 +20,7 @@ test('слава: удары и убийство портят, покупки у
 });
 test('обидел — в торговле дороже', () => {
   const { c, sent } = field(), v = c.mobs.spawn('villager', .5, 1, .5)!; v.vil = { type: 'plains', job: 'farmer', rank: 1, xp: 1 }; c.handle({ t: 'player', box: [1.7, 1, .2, 2.3, 2.8, .8], guard: { inv: false, diff: 2, eye: 1.62, hold: [''] } } as any); c.stop();
-  for (let i = 0; i < 4; i++) { v.cd = 0; c.mobs.hurt(v, 1, { player: true }); } c.mobs.use(v, ''); const d = sent.findLast(m => m.t === 'shop').shop.deals[0]; assert.ok(cost(d) > d.a.count); c.stop();
+  for (let i = 0; i < 4; i++) { v.cd = 0; c.mobs.hurt(v, 1, { player: true }); } c.mobs.use(v, ''); const d = sent.filter(m => m.t === 'shop').pop().shop.deals[0]; assert.ok(cost(d) > d.a.count); c.stop();
 });
 test('падение: кровать вдвое, сено — пятая часть, слизь — ничего, сталагмит — больно', () => {
   assert.deepEqual(['stone', 'red_bed[part=head]', 'hay_block[axis=y]', 'slime_block', 'pointed_dripstone[thickness=tip,vertical_direction=up]'].map(s => fallDamage(13, 'minecraft:' + s).dmg), [10, 3, 2, 0, 25]);
