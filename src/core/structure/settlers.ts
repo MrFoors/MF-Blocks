@@ -1,0 +1,12 @@
+// Жильцы постройки (ведьма, житель…): появляются вместе с ней, пропадают с отменой. Стоят в той же записи истории, что и зона.
+import type { Mobs } from '../entity/mobs.ts';
+import type { Mob } from './site.ts';
+
+const born = new WeakMap<Mobs, Map<string, number[]>>();
+/** ключ истории зоны и её запись: появилась — заселить, отменили — убрать тех же */
+export function settlers(w: Mobs, key: string, v: string | null) {
+  let all = born.get(w); if (!all) born.set(w, all = new Map());
+  for (const id of all.get(key) ?? []) { const e = w.env.list.find(e => e.id === id && !e.removed); if (e) w.remove(e); }
+  all.delete(key); if (!v) return;
+  all.set(key, ((JSON.parse(v).mobs ?? []) as Mob[]).flatMap(m => { const e = w.spawn(m.type, m.x, m.y, m.z, m.yaw); if (!e) return []; if (m.skin) e.skin = m.skin; return [e.id]; }));
+}

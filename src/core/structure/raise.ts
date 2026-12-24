@@ -1,0 +1,26 @@
+// Постройка в мире редактора: собрать, узнать высоту, подровнять землю, поставить. Мир не трогает — отдаёт клетки одной правкой.
+import type { World, Zone } from '../world/world.ts';
+import { KINDS, assemble, hull, place } from './list.ts';
+import { landOf, level } from './land.ts';
+import { Site, type Box, type Mob } from './site.ts';
+
+export type Raised = { /** [клетка | «b:клетка», состояние | данные | null] */ cells: [string, string | null][], zone: Zone & { mobs: Mob[] }, /** части — для коробки-призрака */ boxes: Box[], /** часть ушла под дно мира */ lost: boolean };
+
+/** x, z — середина постройки (куда нажали). Сборка всегда в чанке 0,0: одно число — одна и та же постройка в любом месте, до трещины.
+ *  Каждый шаг — чанк: вызывающий может отдать кадр */
+export function* raise(w: World, kind: string, seed: bigint, x: number, z: number, even: boolean): Generator<void, Raised> {
+  const k = KINDS[kind], main = k.main(assemble(kind, seed, 0, 0)).box, ox = x - (main[0] + main[3] >> 1), oz = z - (main[2] + main[5] >> 1);
+  let land = landOf(w, ox, oz), parts = assemble(kind, seed, 0, 0), site = new Site(land); yield* place(kind, seed, parts, site);
+  const all = new Map<string, string | null>();
+  if (even) { // высота известна — подровнять и поставить заново на ровное
+    const l = level(land, [k.main(parts).box], k.ground(parts), (a, b) => w.top(a + ox, b + oz));
+    if (l.cells.size) { for (const [c, s] of l.cells) all.set(c, s); land = l.land; parts = assemble(kind, seed, 0, 0); site = new Site(land); yield* place(kind, seed, parts, site); }
+  }
+  for (const [c, s] of site.cells) all.set(c, s);
+  const cells: [string, string | null][] = [];
+  const at = (c: string) => { const [a, b, d] = c.split(',').map(Number); return `${a + ox},${b},${d + oz}`; };
+  for (const [c, s] of all) { const q = at(c); if ((w.get(q) ?? null) !== s) cells.push([q, s]); }
+  for (const [c, d] of site.data) cells.push(['b:' + at(c), JSON.stringify(d)]);
+  const move = (b: Box): Box => [b[0] + ox, b[1], b[2] + oz, b[3] + ox, b[4], b[5] + oz], boxes = parts.map(p => move(p.box));
+  return { cells, boxes, lost: parts.some(p => p.box[1] < land.min), zone: { id: kind, seed: String(seed), boxes: k.zone === 'full' ? [move(hull(parts))] : boxes, ...(k.zone === 'full' ? { full: true } : {}), mobs: site.mobs.filter(m => m.y >= 0).map(m => ({ ...m, x: m.x + ox, z: m.z + oz })) } };
+}

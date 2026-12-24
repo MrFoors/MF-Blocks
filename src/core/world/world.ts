@@ -16,13 +16,16 @@ export function P3(k: string): [number, number, number] {
 /** клетка одним числом (Э2): x, z — ±2^20, y — 0…1023; ключ Map без строк */
 export const pack = (x: number, y: number, z: number) => ((x + 1048576) * 1024 + y) * 2097152 + (z + 1048576);
 type Chunk = { x: number, z: number, layers: Map<number, Uint16Array>, ln: Map<number, number> }; // ln — блоков в слое (пустой слой удаляется)
-export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
+/** зона структуры игры: какая, при каком числе, коробки (клетки, включая обе) и считается ли вся коробка целиком (StructureSpawnOverride) */
+export type Zone = { id: string, seed: string, boxes: number[][], full?: boolean };
+export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string, z?: [string, Zone][] }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
 
 export class World {
   pal: string[] = ['']; cnt: number[] = [0]; private pid = new Map<string, number>();
   chunks = new Map<number, Chunk>(); size = 0; ver = 0;
   // биомы — клетками 4×4×4, как в игре (ключ «x/4,y/4,z/4»); нет записи — биом мира (bioDef). bioVer — менялись ли (кэш цветов картинки)
   bio = new Map<string, string>(); bioDef = 'plains'; bioVer = 0; bioDirty = false;
+  zones = new Map<string, Zone>(); // зоны структур (номер → зона): core/structure
   touched = new Set<number>(); unsaved = new Set<number>(); // куски для пересборки / для записи
   // случайные тики (Э3): сколько тикающих блоков в каждой секции 16×16×16 (LevelChunkSection.tickingBlockCount) — секции без них
   // пропускаются. Столбец 16×16 → счётчики по y/16. Включает Level (ядро), в главном потоке не ведётся
@@ -79,6 +82,7 @@ export class World {
   biomeAt(x: number, y: number, z: number) { return this.bio.size ? this.bio.get((x >> 2) + ',' + (y >> 2) + ',' + (z >> 2)) ?? this.bioDef : this.bioDef; }
   /** клетка биома q («x/4,y/4,z/4»): b — биом (null или биом мира — как у мира); картинка кусков рядом пересоберётся (цвета смешиваются на 2 блока) */
   setBiome(q: string, b: string | null) {
+    if (q.startsWith('s:')) { if (b) { const { mobs, ...z } = JSON.parse(b); this.zones.set(q.slice(2), z); } else this.zones.delete(q.slice(2)); this.bioDirty = true; return; } // зона структуры — той же дорогой: история и сохранение у них общие
     if (b && b !== this.bioDef) { if (this.bio.get(q) === b) return; this.bio.set(q, b); } else if (!this.bio.delete(q)) return;
     this.bioVer++; this.bioDirty = true; const [qx, , qz] = q.split(',').map(Number);
     for (const cx of new Set([(qx * 4 - 2) >> 6, (qx * 4 + 5) >> 6])) for (const cz of new Set([(qz * 4 - 2) >> 6, (qz * 4 + 5) >> 6])) if (this.chunks.has(ck(cx, cz))) this.touch(ck(cx, cz));
@@ -122,13 +126,13 @@ export class World {
   dump(): Dump {
     const map = new Map<number, number>(), pal = [''], m = (v: number) => { let r = map.get(v); if (r == null) { map.set(v, r = pal.length); pal.push(this.pal[v]); } return r; };
     const c = [...this.chunks].sort((a, b) => a[0] - b[0]).map(([, ch]) => [ch.x, ch.z, [...ch.layers].sort((a, b) => a[0] - b[0]).map(([y, l]) => [y, this.rle(l, m)])] as Dump['c'][number]);
-    const d: Dump = { pal, c }; if (this.bio.size) d.v = [...this.bio].sort((a, b) => a[0] < b[0] ? -1 : 1); if (this.bioDef !== 'plains') d.vd = this.bioDef;
+    const d: Dump = { pal, c }; if (this.bio.size) d.v = [...this.bio].sort((a, b) => a[0] < b[0] ? -1 : 1); if (this.bioDef !== 'plains') d.vd = this.bioDef; if (this.zones.size) d.z = [...this.zones];
     return d;
   }
   load(d: Dump) { // заменяет мир; '' в палитре — пусто
     this.clear(); const m = d.pal.map(s => this.id(s));
     for (const c of d.c) { this.decode(m, c); this.unsaved.add(ck(c[0], c[1])); }
-    this.bio = new Map(d.v || []); this.bioDef = d.vd || 'plains'; this.bioVer++;
+    this.bio = new Map(d.v || []); this.bioDef = d.vd || 'plains'; this.bioVer++; this.zones = new Map(d.z || []);
   }
   private decode(m: number[], [cx, cz, ls]: Dump['c'][number]) {
     for (const [y, r] of ls) {
