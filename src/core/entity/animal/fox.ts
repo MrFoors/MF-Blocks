@@ -3,14 +3,14 @@
 import { SNOWY, f32, nm, type Ent } from '../base.ts';
 import { info, FLAG } from '../../world/game.ts';
 import { FOOD } from '../../world/gen/items.ts';
-import { animal, type Kind, type Mob } from '../mob.ts';
+import { MONSTER, animal, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { DEG, wrap } from '../ai/angles.ts';
 import { breed, followParent } from '../ai/goal/animal.ts';
 import { leap, melee } from '../ai/goal/attack.ts';
 import { watch } from '../ai/goal/look.ts';
 import { avoid, hide, nearest, panic, player, stroll, visit } from '../ai/goal/move.ts';
-import { nobody, prey } from '../ai/goal/target.ts';
+import { eggling, prey } from '../ai/goal/target.ts';
 import { PT } from '../ai/path.ts';
 
 const S = state(() => ({ sits: false, crouch: false, keen: false, pounce: false, sleeps: false, stuck: false, /** заступается */ guards: false, /** насколько пригнулась 0…5; тиков с еды; через сколько уснёт (−1 — ещё не решено) */ low: 0, ate: 0, nap: -1 }));
@@ -25,7 +25,7 @@ function clearTo(b: Brain, t: Ent) {
 }
 /** alertable: рядом тот, при ком не спит и не сидит */
 function wary(b: Brain) {
-  const { e, env } = b; if (env.kin(e, 12, 6, /^(chicken|rabbit|wolf|cat|parrot|zombie|zombie_villager|husk|zombified_piglin|skeleton|stray|bogged|parched|wither_skeleton|creeper|spider|cave_spider|enderman|silverfish|endermite)$/).some(o => o.hp > 0 && !o.tame && b.far(o) <= 144)) return true;
+  const { e, env } = b; if (env.kin(e, 12, 6, /./).some(o => ALARMS(o.type) && o.hp > 0 && !o.tame && b.far(o) <= 144)) return true;
   const p = env.safe() || e.tame || sneaks(b) ? null : env.player(); return !!p && b.far(p) <= 144 && env.touches([e.x - e.wide! - 12, e.y - 6, e.z - e.wide! - 12, e.x + e.wide! + 12, e.y + e.tall! + 6, e.z + e.wide! + 12]);
 }
 const sneaks = (b: Brain) => { const h = b.env.eye(); return h > 1 && h < 1.5; };
@@ -92,6 +92,8 @@ function berries(b: Brain, prio: number) { // FoxEatBerriesGoal
     },
   });
 }
+/** AlertableEntitiesSelector */
+const ALARMS = (t: string) => MONSTER.test(t) || /^(chicken|rabbit|wolf|cat|parrot)$/.test(t);
 /** DefendTrustedTargetGoal: ударили игрока, которому доверяет */
 function defend(b: Brain, prio: number) {
   const s = S(b), { e, env } = b; let at = 0;
@@ -112,7 +114,7 @@ export const fox: Kind = {
     stalk(b, 5); pounce(b, 6); shelter(b, 6);
     melee(b, 7, { always: true, speed: f32(1.2), may: () => !s.sits && !s.sleeps && !s.crouch && !s.stuck, begin: () => { s.keen = false; }, lunge: (o, wait) => { if (wait > 0 || !b.near(o) || !b.see(o)) return wait; b.env.strike(e, o); b.env.sound(e, 'entity.fox.bite', 1, 1); return 20; } });
     nap(b, 7); followParent(b, 8, 1.25, () => !s.guards, () => clear(s)); prowl(b, 9); berries(b, 10); leap(b, 10); stroll(b, 11); fetch(b, 11); watch(b, 12, 24, () => !s.stuck && !s.keen); perch(b, 13);
-    defend(b, 3); const land = (p: number) => { prey(b, p, /^(chicken|rabbit)$/, false); nobody(b, p); }, fish = (p: number) => prey(b, p, /^(cod|salmon|tropical_fish)$/, false, 10);
+    defend(b, 3); const land = (p: number) => { prey(b, p, /^(chicken|rabbit)$/, false); eggling(b, p, false); }, fish = (p: number) => prey(b, p, /^(cod|salmon|tropical_fish)$/, false, 10);
     if (e.skin === 'snow') { fish(4); land(6); } else { land(4); fish(6); }
   },
   target: (b, v) => { if (v === null) S(b).guards = false; },

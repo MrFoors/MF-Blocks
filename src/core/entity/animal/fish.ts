@@ -6,20 +6,11 @@ import { drop, tone, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import { MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { clamp, wrap, yawTo } from '../ai/angles.ts';
-import { avoid, panic, player } from '../ai/goal/move.ts';
+import { avoid, paddle, panic, player } from '../ai/goal/move.ts';
 import { PT } from '../ai/path.ts';
 import { gasp } from './water.ts';
 
 const S = state(() => ({ /** за кем плывёт; сколько в стае с ним; первая попытка найти стаю */ lead: null as Mob | null, size: 1, next: -1, /** фугу: сколько раздувается, сколько сдувается */ up: 0, down: 0 }));
-const watery = (b: Brain, p: number[]) => fluidOf(b.env.get(p[0], p[1], p[2]) ?? undefined)?.t === 'water';
-/** FishSwimGoal: плывёт куда глаза глядят */
-function swim(b: Brain, prio: number) {
-  let to: number[] | null = null;
-  b.goal(prio, MOVE, {
-    can: () => { if (led(b) || b.noAction >= 100 || b.rnd.int(20) !== 0) return false; to = b.anywhere(10, 7); for (let i = 0; to && !watery(b, to) && i++ < 10;) to = b.anywhere(10, 7); return !!to; },
-    go: () => !b.done(), start: () => { b.moveTo(to!, 1); }, stop: () => { b.path = null; },
-  });
-}
 const led = (b: Brain) => { const l = S(b).lead; return !!l && l.hp > 0 && !l.removed; };
 /** FollowFlockLeaderGoal: раз в 10 секунд ищет вожака рядом или становится им */
 export const nextFlock = (b: Brain) => Math.ceil((200 + b.rnd.int(200) % 20) / 2);
@@ -42,7 +33,7 @@ function steer(b: Brain) {
   const x = b.want[0] - e.x, y = b.want[1] - e.y, z = b.want[2] - e.z; if (y !== 0) e.vy += b.speed * (y / Math.sqrt(x * x + y * y + z * z)) * .1;
   if (x !== 0 || z !== 0) { let r = f32(e.rot + clamp(wrap(f32(yawTo(x, z) - e.rot)), 90)); if (r < 0) r = f32(r + 360); else if (r > 360) r = f32(r - 360); e.rot = e.yaw = r; }
 }
-const base = (b: Brain) => { panic(b, 1.25); avoid(b, 2, 8, 1.6, 1.4, player(b, 8, true)); swim(b, 4); };
+const base = (b: Brain) => { panic(b, 1.25); avoid(b, 2, 8, 1.6, 1.4, player(b, 8, true)); paddle(b, 4, 20, () => !led(b)); };
 const catchable = (id: string) => [drop(id, 1, 1), drop('bone_meal', 1, 1, { chance: .05 })];
 const fish = {
   hp: 3, quiet: 120, xp: 'animal' as const, speed: f32(.7), swims: false, gills: true, steady: true, nav: 'swim' as const, malus: { [PT.WATER]: 0 }, value: () => 0, steer, tread: () => {},

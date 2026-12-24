@@ -238,6 +238,8 @@ public class ScenesDump {
 						if (w) { m.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE).setBaseValue(4); ((net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) m).reassessWeaponGoal(); } }
 					else if (m instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW)); // create без finalizeSpawn лук не даёт
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
+					if (m instanceof net.minecraft.world.entity.animal.turtle.Turtle tu) tu.setHomePos(tu.blockPosition()); // дом — где появилась (finalizeSpawn)
+					if (x.size() > 9 && m instanceof net.minecraft.world.entity.animal.dolphin.Dolphin d) d.setAirSupply(x.get(9).getAsInt()); // 10-е у дельфина — сколько воздуха
 					if (m instanceof net.minecraft.world.entity.animal.fox.Fox) call(net.minecraft.world.entity.animal.fox.Fox.class, "setTargetGoals", m); // на кого охотится — ставит finalizeSpawn
 					for (var wg : ((net.minecraft.world.entity.ai.goal.GoalSelector) field(net.minecraft.world.entity.Mob.class, "goalSelector", m)).getAvailableGoals()) try { // случайное из конструкторов целей — тоже от зерна
 						var g = wg.getGoal(); String gn = g.getClass().getSimpleName(); if (!gn.equals("FollowFlockLeaderGoal") && !gn.equals("SleepGoal")) continue;

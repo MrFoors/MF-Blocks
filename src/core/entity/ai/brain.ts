@@ -77,7 +77,7 @@ export class Brain {
   private other(id: number) { const o = this.env.find(id); return o && this.m.spares?.(this.e, id, o) ? null : o; }
   cell() { return foot(this.e); }
   block(dy: number) { const [x, y, z] = this.cell(); return this.env.get(x, y + dy, z); }
-  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, rnd: this.rnd }; }
+  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, breach: this.m.breach, rnd: this.rnd }; }
   /** getMaxFallDistance: за целью спрыгнет и выше 3 блоков — сколько здоровья не жалко */
   private maxDrop() {
     const e = this.e, hp = this.m.maxHp?.(e) ?? this.m.hp; if (!this.enemy()) return 3; const brave = this.m.brave?.(e); if (brave !== undefined) return 3 + brave;
@@ -125,9 +125,9 @@ export class Brain {
   /** DefaultRandomPos.getPosAway: наугад в сторону от p (до 90° в обе стороны) */
   away(p: Ent, h: number, v: number) { return this.toward(this.e.x - p.x, this.e.z - p.z, h, v); }
   /** RandomPos.generateRandomDirectionWithinRadians: наугад в сторону (dx, dz); land — не в воду, из блока — наверх (LandRandomPos) */
-  toward(dx: number, dz: number, h: number, v: number, land = false) {
+  toward(dx: number, dz: number, h: number, v: number, land = false, wide = f32(Math.PI / 2)) {
     const e = this.e, r = this.rnd, { get, minY } = this.env, w = this.walker(), mid = atan2(dz, dx) - f32(Math.PI / 2); let best = -Infinity, pos: number[] | null = null;
-    for (let i = 0; i < 10; i++) { const a = mid + f32(f32(2 * r.float()) - 1) * f32(Math.PI / 2), d = Math.sqrt(r.double()) * h * f32(Math.sqrt(2)), X = -d * Math.sin(a), Z = d * Math.cos(a); if (Math.abs(X) > h || Math.abs(Z) > h) continue;
+    for (let i = 0; i < 10; i++) { const a = mid + f32(f32(2 * r.float()) - 1) * wide, d = Math.sqrt(r.double()) * h * f32(Math.sqrt(2)), X = -d * Math.sin(a), Z = d * Math.cos(a); if (Math.abs(X) > h || Math.abs(Z) > h) continue;
       const Y = r.int(2 * v + 1) - v, x = Math.floor(Math.floor(X) + e.x), z = Math.floor(Math.floor(Z) + e.z); let y = Math.floor(Y + e.y); if (y < minY || !this.solidUnder(x, y, z)) continue;
       if (land) { while (y <= 1023 && this.solid(x, y, z)) y++; if (fluidOf(get(x, y, z) ?? undefined)?.t === 'water') continue; }
       if (malusOf(w, pathType(get, minY, x, y, z)) !== 0) continue;
@@ -139,6 +139,7 @@ export class Brain {
   solid(x: number, y: number, z: number) { if (y < this.env.minY) return true; const s = this.env.get(x, y, z); return !!s && !!((info(s)?.flags ?? 0) & FLAG.solid); }
   /** isStableDestination: под клеткой — сплошной блок (isSolidRender: непрозрачный и целый) */
   solidUnder(x: number, y: number, z: number) {
+    if (this.m.lands) return this.m.lands(this, x, y, z);
     if (this.m.nav) { const s = y < this.env.minY ? null : this.env.get(x, y, z), i = s ? info(s) : null; return this.m.nav === 'swim' ? !(i && i.flags & FLAG.occlude && i.flags & FLAG.collisionFull) : y < this.env.minY || !!i && i.collision.some(b => b[0] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[5] >= .5 && b[4] >= .5); } // рыбам — не глухой блок, птицам — на который можно сесть
     if (y - 1 < this.env.minY) return true; const s = this.env.get(x, y - 1, z), i = s ? info(s) : null; if (!i || !(i.flags & FLAG.occlude)) return false; const o = i.occlusion; return o.length === 1 && o[0].every((v, j) => v === (j < 3 ? -.5 : .5)); }
   /** getWalkTargetValue: животные — дёрн 10, иначе по свету; монстры — чем темнее, тем лучше */
@@ -153,7 +154,7 @@ export class Brain {
 
   // ─── путь (PathNavigation, GroundPathNavigation) ───
   done() { return !this.path || this.path.next >= this.path.nodes.length; }
-  canUpdate() { return this.m.nav ? this.m.nav === 'fly' || this.e.water > 0 || this.e.lava > 0 : this.e.onGround || this.e.water > 0 || this.e.lava > 0; }
+  canUpdate() { return this.m.nav ? this.m.nav !== 'swim' || this.m.breach || this.e.water > 0 || this.e.lava > 0 : this.e.onGround || this.e.water > 0 || this.e.lava > 0; }
   create(p: number[], reach: number) {
     if (this.m.climbs) this.climbTo = p;
     let [x, y, z] = p; const { get, minY } = this.env, air = (q: number) => q >= minY && !get(x, q, z); // findSurfacePosition
@@ -189,7 +190,7 @@ export class Brain {
   resetTimeout() { this.node = '0,0,0'; this.timer = 0; this.timeLimit = 0; this.stuck = false; }
   /** getTempMobPos: в воде — у поверхности */
   pos() {
-    const e = this.e; if (this.m.nav) return [e.x, this.m.nav === 'swim' ? e.y + dims(e)[1] * .5 : e.y, e.z]; let y = Math.floor(e.y + .5);
+    const e = this.e; if (this.m.nav) return [e.x, this.m.nav === 'fly' ? e.y : e.y + dims(e)[1] * .5, e.z]; let y = Math.floor(e.y + .5);
     if ((e.water > 0 || e.lava > 0) && this.m.swims) { const [x, y0, z] = this.cell(); y = y0; let n = 0; while (fluidOf(this.env.get(x, y, z) ?? undefined)) { y++; if (++n > 16) { y = y0; break; } } }
     return [e.x, y, e.z];
   }
@@ -220,7 +221,7 @@ export class Brain {
   cut(m: number[]) { // shouldTargetNextNodeInDirection
     const p = this.path!; if (p.next + 1 >= p.nodes.length) return false; const a = p.nodes[p.next], b = p.nodes[p.next + 1];
     const u = [a.x + .5 - m[0], a.y - m[1], a.z + .5 - m[2]], v = [b.x + .5 - m[0], b.y - m[1], b.z + .5 - m[2]], uu = u[0] * u[0] + u[1] * u[1] + u[2] * u[2], vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-    if (!(uu < 4)) return false; if (this.m.nav) { const q = this.at(p.next), to = [q[0], q[1] + dims(this.e)[1] * .5, q[2]]; if (!this.env.blocked(m, to) && !(this.m.nav === 'fly' && this.wetWay(m, to))) return true; } // canMoveDirectly
+    if (!(uu < 4)) return false; if (this.m.nav && (this.m.nav !== 'amphi' || this.e.water > 0 || this.e.lava > 0)) { const q = this.at(p.next), to = [q[0], q[1] + dims(this.e)[1] * .5, q[2]]; if (!this.env.blocked(m, to) && !(this.m.nav === 'fly' && this.wetWay(m, to))) return true; } // canMoveDirectly
     if (!(vv < uu) && !(uu < .5)) return false; const lu = Math.sqrt(uu), lv = Math.sqrt(vv); if (lu < 1e-5 || lv < 1e-5) return false; // Vec3.normalize: почти ноль — ноль
     return v[0] / lv * (u[0] / lu) + v[1] / lv * (u[1] / lu) + v[2] / lv * (u[2] / lu) < 0;
   }
@@ -245,19 +246,19 @@ export class Brain {
       if (yd > f32(e.step!) && xd * xd + zd * zd < Math.max(1, f32(dims(e)[0] * 2)) || c?.length && e.y < top + y && !/_door$|_fence$/.test(n)) { this.jump = true; this.op = 'jump'; }
     } else if (this.op === 'jump') { this.setSpeed(this.wantSpeed * this.gait); if (e.onGround || e.water > 0 || e.lava > 0) this.op = 'wait'; } else this.zza = 0;
   }
-  lookAt(x: number, y: number, z: number, speed = 10, pitch = this.e.pose ? 20 : 40) { this.look = [x, y, z]; this.lookT = 2; this.lookSpeed = speed; this.lookPitch = pitch; }
+  lookAt(x: number, y: number, z: number, speed = 10, pitch = this.m.nod ?? (this.e.pose ? 20 : 40)) { this.look = [x, y, z]; this.lookT = 2; this.lookSpeed = speed; this.lookPitch = pitch; }
   turnHead() { // LookControl.tick
-    const e = this.e, own = this.m.heads?.(this); if (own === 'still') return; if (own !== 'keep') e.pitch = 0;
+    if (this.m.gaze) return this.m.gaze(this); const e = this.e, neck = this.m.neck ?? 75, own = this.m.heads?.(this); if (own === 'still') return; if (own !== 'keep') e.pitch = 0;
     if (this.lookT > 0) { this.lookT--; const x = this.look[0] - e.x, y = this.look[1] - (e.y + this.eye), z = this.look[2] - e.z, h = Math.sqrt(x * x + z * z), eps = f32(1e-5);
       if (Math.abs(z) > eps || Math.abs(x) > eps) e.head = towards(e.head, yawTo(x, z), this.lookSpeed); if (Math.abs(y) > eps || Math.abs(h) > eps) e.pitch = towards(e.pitch, f32(-(atan2(y, h) * DEG)), this.lookPitch); }
     else e.head = towards(e.head, e.yaw, 10);
-    if (!this.done()) e.head = limit(e.head, e.yaw, 75);
+    if (!this.done()) e.head = limit(e.head, e.yaw, neck);
   }
   /** BodyRotationControl.clientTick: идёт — тело по ходу; стоит — голова тянет тело за собой */
   turnBody() {
-    const e = this.e, x = e.x - e.xo, z = e.z - e.zo;
-    if (x * x + z * z > f32(2.5000003e-7)) { e.yaw = e.rot; e.head = limit(e.head, e.yaw, 75); this.stableHead = e.head; this.stable = 0; return; }
-    if (Math.abs(f32(e.head - this.stableHead)) > 15) { this.stable = 0; this.stableHead = e.head; e.yaw = limit(e.yaw, e.head, 75); }
-    else if (++this.stable > 10) e.yaw = limit(e.yaw, e.head, f32(75 * f32(1 - Math.min(1, f32((this.stable - 10) / 10)))));
+    const e = this.e, neck = this.m.neck ?? 75, x = e.x - e.xo, z = e.z - e.zo;
+    if (x * x + z * z > f32(2.5000003e-7)) { e.yaw = e.rot; e.head = limit(e.head, e.yaw, neck); this.stableHead = e.head; this.stable = 0; return; }
+    if (Math.abs(f32(e.head - this.stableHead)) > 15) { this.stable = 0; this.stableHead = e.head; e.yaw = limit(e.yaw, e.head, neck); }
+    else if (++this.stable > 10) e.yaw = limit(e.yaw, e.head, f32(neck * f32(1 - Math.min(1, f32((this.stable - 10) / 10)))));
   }
 }

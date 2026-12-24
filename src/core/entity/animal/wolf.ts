@@ -10,7 +10,7 @@ import { leap, melee } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { float, panic, stroll } from '../ai/goal/move.ts';
 import { followOwner, keepOwner, protect, sit } from '../ai/goal/owner.ts';
-import { avenge, nobody, player, prey, wildPrey } from '../ai/goal/target.ts';
+import { avenge, hatchling, player, prey, wildPrey } from '../ai/goal/target.ts';
 import { PT } from '../ai/path.ts';
 import { hungry, petCoat, petVoice } from './pet.ts';
 
@@ -46,7 +46,7 @@ export const wolf: Kind = {
   goals: b => {
     float(b); panic(b, 1.5, keepOwner(b)); sit(b, 2); leap(b, 4); melee(b, 5, { always: true }); followOwner(b, 6, 2); breed(b, 7, 1, o => !!o.tame && !o.pose, () => !!b.e.tame); stroll(b, 8); beg(b, 9); watch(b, 10, 8); idle(b, 10);
     protect(b, 1, 'by'); protect(b, 2, 'hit'); avenge(b, 3, true); player(b, 4, () => false, () => atPlayer(b));
-    wildPrey(b, 5, /^(sheep|rabbit|fox)$/); nobody(b, 6, () => !!b.e.tame); prey(b, 7, /^(skeleton|stray|bogged|parched|wither_skeleton)$/, false); // черепах ещё нет
+    wildPrey(b, 5, /^(sheep|rabbit|fox)$/); wildPrey(b, 6, /^turtle$/, hatchling); prey(b, 7, /^(skeleton|stray|bogged|parched|wither_skeleton)$/, false);
   },
   maxHp: e => e.tame ? 40 : 8,
   hatch: (w, e, x, y, z) => { e.color = 'red'; e.skin = PELT.find(p => p[1].test(w.env.biome(x, y, z)))?.[0] ?? ''; e.voiced = VOICES[Math.floor(w.env.random() * 7)]; },

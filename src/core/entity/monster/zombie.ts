@@ -9,7 +9,7 @@ import type { Path } from '../ai/path.ts';
 import { melee } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { stroll } from '../ai/goal/move.ts';
-import { avenge, nobody, player, prey } from '../ai/goal/target.ts';
+import { avenge, eggling, player, prey } from '../ai/goal/target.ts';
 
 /** ZombieAttackTurtleEggGoal: яиц черепах не топчет — ищет впустую, но случайное тратит */
 export function turtleEggs(b: Brain, prio: number) { let next = 0; b.goal(prio, MOVE | JUMP, { can: () => { if (next > 0) next--; else next = Math.ceil((200 + b.rnd.int(200)) / 2); return false; }, go: () => false }); }
@@ -40,7 +40,7 @@ export const zombie: Kind = {
   ...monster, w: .6, h: 1.95, eye: 1.74, hp: 20, armor: 2, swims: false, gills: true, undead: true, ignites: true, speed: f32(.23), range: 35, hit: 3,
   baby: [.49, .98, .775], ageless: true, xp: e => e.age < 0 ? 12 : 5, slew: infect, hatch: (w, e) => { if (w.env.random() < .05) w.setAge(e, -1); }, // getSpawnAsBabyOdds
   loot: [drop('rotten_flesh', 0, 2), drop('iron_ingot|carrot|potato', 1, 1, { player: true, chance: .025 })],
-  goals: b => { turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); melee(b, 3, { arms: true }); prowl(b, 6); stroll(b, 7); avenge(b, 1, true); player(b, 2); prey(b, 3, /^villager$/, false); prey(b, 3, /^iron_golem$/); nobody(b, 5); },
+  goals: b => { turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); melee(b, 3, { arms: true }); prowl(b, 6); stroll(b, 7); avenge(b, 1, true); player(b, 2); prey(b, 3, /^villager$/, false); prey(b, 3, /^iron_golem$/); eggling(b, 5); },
 };
 export const husk: Kind = { ...zombie, undead: false, baby: [.49, .98, .825], bane: { id: 'hunger', ticks: [0, 0, 140, 280] } };
 export const zombie_villager: Kind = {

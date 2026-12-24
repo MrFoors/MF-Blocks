@@ -5,6 +5,7 @@
 import { info, sturdy } from '../world/game.ts';
 import { fluidOf, type Fl } from '../world/fluid.ts';
 import { BLOCK_PHYS, FLUID_BLOCKING, NO_BOUNCE } from '../world/gen/items.ts';
+import { mcos, msin } from '../mth.ts';
 
 export const f32 = Math.fround;
 export const DRAG = f32(.98); // getAirDrag: 0.98F
@@ -123,6 +124,11 @@ function stepUp(e: Ent, get: Get, minY: number, m: number[], r: number[]) {
   return null;
 }
 /** Entity.move (MoverType.SELF; push — сдвиг поршнем): застревание, столкновения, на земле ли, отскок (restituteMovementAfterCollisions), замедление блока */
+/** Entity.moveRelative: ввод (вбок, вверх, вперёд; длиннее 1 — до 1) × сила, повёрнутый по ходу, — к скорости */
+export function moveRelative(e: Ent, x: number, y: number, z: number, sp: number) {
+  const l = x * x + y * y + z * z; if (l < 1e-7) return; const k = l > 1 ? Math.sqrt(l) : 1, X = x / k * sp, Z = z / k * sp, a = f32((e as Ent & { rot: number }).rot * f32(Math.PI / 180)), s = msin(a), c = mcos(a);
+  if (y) e.vy += y / k * sp; e.vx += X * c - Z * s; e.vz += Z * c + X * s;
+}
 /** заснеженные биомы: белые кролики и лисы (SPAWNS_WHITE_RABBITS, SPAWNS_SNOW_FOXES) */
 export const SNOWY = /^(snowy_plains|ice_spikes|(deep_)?frozen_ocean|snowy_taiga|frozen_river|snowy_beach|frozen_peaks|jagged_peaks|snowy_slopes|grove)$/;
 export function move(e: Ent, get: Get, minY: number, gravity: number, push?: number[]) {

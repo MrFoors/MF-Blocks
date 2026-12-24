@@ -156,6 +156,7 @@ export type Event =
   | { t: 'shop', id: number, shop?: { n: number, deals: Deal[], job: string, rank: number, xp: number } }
   /** лошадь упала с всадником — и ему урон */
   | { t: 'rideFell', dmg: number }
+  | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }

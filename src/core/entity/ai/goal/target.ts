@@ -34,20 +34,23 @@ export function player(b: Brain, prio: number, calm: () => boolean = () => false
 export const nobody = (b: Brain, prio: number, calm: () => boolean = () => false) => b.hunt(prio, { can: () => { if (!calm()) b.rnd.int(5); return false; }, go: () => false });
 
 /** ближайший (от глаз) моб вида, которого видно */
-function find(b: Brain, type: RegExp) {
+function find(b: Brain, type: RegExp, fits: (o: Mob) => boolean = () => true) {
   const { e } = b, d = (o: Mob) => dist2(o, e.x, e.y + b.eye, e.z); let t: Mob | null = null;
-  for (const o of b.env.kin(e, b.range, b.range, type)) if (o.hp > 0 && !b.m.spares?.(e, o.id, o) && b.far(o) <= b.range * b.range && b.see(o) && (!t || d(o) < d(t))) t = o; return t;
+  for (const o of b.env.kin(e, b.range, b.range, type)) if (o.hp > 0 && fits(o) && !b.m.spares?.(e, o.id, o) && b.far(o) <= b.range * b.range && b.see(o) && (!t || d(o) < d(t))) t = o; return t;
 }
 /** NearestAttackableTargetGoal: на мобов вида; must — бросает, если давно не видно */
-export function prey(b: Brain, prio: number, type: RegExp, must = true, odds = 5, calm: () => boolean = () => false) {
+export function prey(b: Brain, prio: number, type: RegExp, must = true, odds = 5, calm: () => boolean = () => false, fits?: (o: Mob) => boolean) {
   const st: Memo = { un: 0, lim: 30, id: null }; let t: Mob | null = null;
-  b.hunt(prio, { can: () => !calm() && b.rnd.int(odds) === 0 && !!(t = find(b, type)), go: () => keep(b, st, must), start: () => { b.foe = t!.id; st.un = 0; }, stop: () => { b.foe = null; } });
+  b.hunt(prio, { can: () => !calm() && b.rnd.int(odds) === 0 && !!(t = find(b, type, fits)), go: () => keep(b, st, must), start: () => { b.foe = t!.id; st.un = 0; }, stop: () => { b.foe = null; } });
 }
+/** черепашонок на суше (Turtle.BABY_ON_LAND_SELECTOR) */
+export const eggling = (b: Brain, prio: number, must = true) => prey(b, prio, /^turtle$/, must, 5, undefined, hatchling);
+export const hatchling = (o: Mob) => o.age < 0 && !(o.water > 0);
 /** NonTameRandomTargetGoal: охотится, пока не приручён */
-export function wildPrey(b: Brain, prio: number, type: RegExp) {
+export function wildPrey(b: Brain, prio: number, type: RegExp, fits?: (o: Mob) => boolean) {
   let t: Mob | null = null;
   b.hunt(prio, {
-    can: () => !b.e.tame && b.rnd.int(5) === 0 && !!(t = find(b, type)), go: () => !!t && t.hp > 0 && !t.removed && b.far(t) <= b.range * b.range && b.see(t),
+    can: () => !b.e.tame && b.rnd.int(5) === 0 && !!(t = find(b, type, fits)), go: () => !!t && t.hp > 0 && !t.removed && b.far(t) <= b.range * b.range && b.see(t),
     start: () => { b.foe = t!.id; }, stop: () => { b.foe = null; },
   });
 }
