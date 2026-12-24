@@ -19,7 +19,7 @@ export type Pose = { P: Parts, pt: number, pos: number, a: number, spd: number, 
 export type MobLook = {
   layers: (v: View) => Layer[],
   /** во сколько раз больше обычного (слизень) */ size?: (v: View) => number,
-  /** во сколько раз шаг больше сдвига (updateWalkAnimation; обычно 4) */ stride?: (v: View) => number,
+  /** во сколько раз шаг больше сдвига (updateWalkAnimation; обычно 4) */ stride?: (v: View) => number, /** как быстро ноги набирают ход (обычно 0.4) */ ease?: number,
   /** на тихом ходу ноги переступают заметнее, чем в игре: там у медленной лошади они отклоняются на 4–7° и кажется, что она едет (просил пользователь 2026-12-23) */
   trot?: boolean,
   /** что могут надеть — грузится заранее, чтобы надетое было видно сразу */

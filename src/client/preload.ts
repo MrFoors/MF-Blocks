@@ -8,7 +8,7 @@ import { warmSounds } from './sound.ts';
 import { own, pinv, nameOf } from './inv.ts';
 import { mySkin } from './walk.ts';
 
-const HUD = ['heart/container', 'heart/container_blinking', 'heart/full', 'heart/full_blinking', 'heart/half', 'heart/half_blinking', 'food_empty', 'food_full', 'food_half', 'experience_bar_background', 'experience_bar_progress', 'jump_bar_background', 'jump_bar_progress', 'air', 'air_bursting', 'air_empty', 'armor_full', 'armor_half', 'armor_empty'].map(n => 'hud/' + n);
+const HUD = ['heart/container', 'heart/container_blinking', 'heart/full', 'heart/full_blinking', 'heart/half', 'heart/half_blinking', 'food_empty', 'food_full', 'food_half', 'experience_bar_background', 'experience_bar_progress', 'jump_bar_background', 'jump_bar_progress', 'jump_bar_cooldown', 'air', 'air_bursting', 'air_empty', 'armor_full', 'armor_half', 'armor_empty'].map(n => 'hud/' + n);
 const SPRITES = [...HUD, ...['helmet', 'chestplate', 'leggings', 'boots', 'shield'].map(n => 'container/slot/' + n), 'container/crafter/disabled_slot', 'icon/search', 'gamemode_switcher/slot', 'widget/button', 'widget/button_highlighted', 'widget/button_disabled', 'gamemode_switcher/selection'];
 const keep: HTMLImageElement[] = []; // держим ссылки — браузер не выбросит из памяти
 const image = (p: string) => new Promise<void>(r => { const im = new Image(); im.onload = im.onerror = () => r(); im.src = mc.texUrl('gui/sprites/' + p); keep.push(im); });

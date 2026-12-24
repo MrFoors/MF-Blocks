@@ -85,7 +85,7 @@ export class Mobs extends MobBody {
 
   // ─── возраст и детёныши ───
   /** setAge: стал взрослым или детёнышем — другой размер */
-  setAge(e: Mob, age: number) { const was = e.age < 0; e.age = age; if (was !== age < 0) { const b = bodyOf(e.type, age < 0); e.wide = f32(b.w) / 2; e.tall = f32(b.h); this.changed.add(e); if (was) MOBS[e.type].grew?.(this, e); } }
+  setAge(e: Mob, age: number) { const was = e.age < 0; e.age = age; if (was !== age < 0) { const b = bodyOf(e.type, age < 0), [w, h] = MOBS[e.type].posed?.(e) ?? [b.w, b.h]; e.wide = f32(w) / 2; e.tall = f32(h); this.changed.add(e); if (was) MOBS[e.type].grew?.(this, e); } }
   /** AgeableMob.ageUp: на сколько секунд подрос; от еды (fed) — ещё и добавка к отдыху, блёстки */
   ageUp(e: Mob, sec: number, fed: boolean) { const n = Math.min(0, e.age + sec * 20), d = n - e.age; this.setAge(e, n); if (fed) { e.extra += d; if (!e.glint) e.glint = 40; } if (e.age === 0) this.setAge(e, e.extra); }
   /** каким будет детёныш; у обычных — вид (тёплый, холодный) от одного из родителей */
