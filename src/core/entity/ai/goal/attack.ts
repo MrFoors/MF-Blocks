@@ -53,7 +53,7 @@ export function ranged(b: Brain, prio: number, speed: number, every: number, rad
   b.goal(prio, MOVE | LOOK, {
     every: true, can, start: o.begin, go: () => can() || !!t && !t.removed && !((t as { hp?: number }).hp! <= 0) && !b.done(), stop: () => { t = null; seen = 0; wait = -1; o.over?.(); },
     tick: () => {
-      const d = b.far(t!), see = b.see(t!); seen = see ? seen + 1 : 0; if (!(d > radius * radius) && seen >= 5) b.path = null; else b.moveToward(foot(t!), speed); b.watch(t!, 30, 30);
+      if (t!.kind === 'player') t = b.env.player() ?? t; const d = b.far(t!), see = b.see(t!); seen = see ? seen + 1 : 0; if (!(d > radius * radius) && seen >= 5) b.path = null; else b.moveToward(foot(t!), speed); b.watch(t!, 30, 30);
       if (--wait === 0) { if (!see) return; b.env.throwAt(b.e, t!); wait = every; } else if (wait < 0) wait = every;
     },
   });

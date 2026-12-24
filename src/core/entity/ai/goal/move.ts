@@ -64,7 +64,7 @@ export function avoid(b: Brain, prio: number, dist: number, walk: number, run: n
       if (!p || dist2(t, p[0] + .5, p[1], p[2] + .5) < b.far(t)) return false;
       path = b.create(p, 0); return !!path;
     },
-    go: () => !brave() && !b.done(), start: () => { b.walkOn(path, walk); }, stop: () => { t = null; }, tick: () => { b.sm = b.far(t!) < 49 ? run : walk; },
+    go: () => !brave() && !b.done(), start: () => { b.walkOn(path, walk); }, stop: () => { t = null; }, tick: () => { if (t!.kind === 'player') t = b.env.player() ?? t; b.sm = b.far(t!) < 49 ? run : walk; },
   });
 }
 /** ближайший моб вида, которого видно (для avoid) */

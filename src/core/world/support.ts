@@ -88,7 +88,7 @@ const EMIT = new Map<string, number>(), glow = (s: string | undefined) => { if (
 const SEEN = new Uint32Array(31 ** 3), Q = new Int8Array(3 * 31 ** 3); let mark = 0;
 /** уровень света 0…15 в клетке — тот же обход, что у bright, но сразу наибольший (мобам — каждый тик, поэтому на массивах) */
 export function lightLevel(nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top: number, skyOn = true) {
-  const sky = (dx: number, dy: number, dz: number) => { let l = 15, below = nb(dx, dy, dz); for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a) || occludes(a, below, 'down')) return 0; if (!skyDown(a)) l -= Math.max(1, damp(a)); if (l <= 0) return 0; below = a; } return l; };
+  const sky = (dx: number, dy: number, dz: number) => { let below = nb(dx, dy, dz), l = 15; if (below && !skyDown(below)) l -= Math.max(1, damp(below)); /* сама клетка (вода) тоже гасит */ for (let h = dy + 1; y + h <= top; h++) { const a = nb(dx, h, dz); if (opaque(a) || occludes(a, below, 'down')) return 0; if (!skyDown(a)) l -= Math.max(1, damp(a)); if (l <= 0) return 0; below = a; } return l; };
   const s0 = nb(0, 0, 0); if (y < 0 || opaque(s0)) return y < 0 ? 0 : glow(s0); // внутри глухого блока темно
   mark++; SEEN[15 * 961 + 15 * 31 + 15] = mark; Q[0] = Q[1] = Q[2] = 0; let best = 0, from = 0, to = 1;
   for (let d = 0; from < to && 15 - d > best; d++) {

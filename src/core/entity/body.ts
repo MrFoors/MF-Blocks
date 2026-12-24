@@ -37,7 +37,7 @@ export abstract class MobBody {
   protected walk(e: Mob, b: Brain) {
     if (b.jumping) {
       const water = e.water > 0, lava = e.lava > 0, h = lava ? e.lava : e.water, th = eyeH(e) < .4 ? 0 : .4, wet = water && h > 0;
-      if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) { const own = lava && MOBS[e.type].hop?.(e, true).set; if (own) e.vy = own; else e.vy += f32(.04); } // jumpInLiquid
+      if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) { const own = lava && MOBS[e.type].hop?.(e, true).set; if (own) e.vy = own; else e.vy += lava || MOBS[e.type].swims ? f32(.04) : .3; } // jumpInLiquid
       else if ((e.onGround || wet && h <= th) && b.noJump === 0) { // jumpFromGround; на бегу — ещё и вперёд
         e.vy = Math.max(f32(f32(MOBS[e.type].spring?.(e, b) ?? e.leap ?? MOBS[e.type].leap ?? .42) * (nm(this.env.get(...onPos(e, f32(.500001), this.env.get))) === 'honey_block' ? .5 : 1)), e.vy); b.noJump = 10; const more = MOBS[e.type].hop?.(e, false).add; if (more) e.vy = f32(e.vy + more); MOBS[e.type].sprung?.(e, b);
         if (b.sprint) { const a = f32(e.rot * D); e.vx += -msin(a) * .2; e.vz += mcos(a) * .2; }
@@ -124,6 +124,6 @@ export abstract class MobBody {
       else return this.env.inside(x, y, z, s, e, from, to);
       return true;
     });
-    e.path = [];
+    e.path = []; if (e.fire! > 0 && (e.water > 0 || this.env.rain() && this.sunlit(e))) { const r = this.brain(e).rnd; e.fire = 0; this.env.sound(e, 'entity.generic.extinguish_fire', .7, 1.6 + (r.float() - r.float()) * .4); }
   }
 }
