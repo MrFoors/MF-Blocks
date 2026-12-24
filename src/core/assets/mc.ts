@@ -286,12 +286,12 @@ export function texture(path) {
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
       diag.png++; const im = await decodePNG(buf).catch(e => { noteErr(e); return null; }); if (im) diag.pngOk++;
       if (im) {
-        const s = im.w, h = Math.min(im.h, s), px = new Uint8ClampedArray(s * h * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр (дальше — anim); шире, чем выше (сущности 64×32) — как есть
+        const s = im.w, h = path.startsWith('entity/') ? im.h : Math.min(im.h, s), px = new Uint8ClampedArray(s * h * 4); px.set(im.data.subarray(0, px.length)); // анимированные — первый кадр (дальше — anim); у сущностей кадров нет, картинка целиком (страйдер 64×128)
         const cv = document.createElement('canvas'); cv.width = s; cv.height = h; cv.getContext('2d').putImageData(new ImageData(px, s, h), 0, 0);
         return done(cv, px, im.h > im.w ? await animOf(path, im).catch(() => null) : undefined);
       }
       const img = await createImageBitmap(new Blob([buf])); // редкий PNG (16 бит, чересстрочный) — как раньше, через холст
-      const s = img.width, cv = document.createElement('canvas'); cv.width = s; cv.height = Math.min(img.height, s);
+      const s = img.width, cv = document.createElement('canvas'); cv.width = s; cv.height = path.startsWith('entity/') ? img.height : Math.min(img.height, s);
       cv.getContext('2d').drawImage(img, 0, 0); done(cv);
     }).catch(e => { noteErr(e); done(missing()); });
   }));
