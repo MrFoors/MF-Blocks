@@ -21,6 +21,7 @@ import type { Action, Blow, Cell, Change, Event, Fx, Guard, Live } from '../serv
 import type { Bargain, Gear, Stable } from '../core/entity/mob.ts';
 import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from '../client/sound.ts';
 import { discSound, stateSound } from '../client/stateSound.ts';
+import { sparks } from '../render/mob/view.ts';
 import { setMobs } from '../render/mobs.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
@@ -119,8 +120,10 @@ export const liveDump = () => new Promise<Live>(r => { liveWait.push(r); send({ 
 /** пластинку вставили / вынули (JukeboxSongPlayer) — по данным проигрывателя */
 const spinning = new Map<string, string>();
 function disc(k: string, d: any) {
-  const id: string | undefined = d?.RecordItem?.id, was = spinning.get(k); if (id === was) return; if (id) { spinning.set(k, id); playDisc(k, discSound(id), P(k)); } else { spinning.delete(k); stopDisc(k); }
+  const id: string | undefined = typeof d?.ticks_since_song_started === 'number' ? d.RecordItem?.id : undefined, was = spinning.get(k); if (id === was) return; if (id) { spinning.set(k, id); playDisc(k, discSound(id), P(k)); } else { spinning.delete(k); stopDisc(k); }
 }
+/** попугай танцует, пока играет пластинка рядом (setRecordPlayingNearby): доиграла — остановится */
+sparks.disco = (x, y, z) => [...spinning.keys()].some(k => { const [X, Y, Z] = k.split(',').map(Number); return (X + .5 - x) ** 2 + (Y + .5 - y) ** 2 + (Z + .5 - z) ** 2 < 11.9716; });
 // ответы ядра
 function onEvent(e: Event) {
   if (e.t === 'falls' || e.t === 'items' || e.t === 'tnts' || e.t === 'carts' || e.t === 'mobs') simHooks.change();
