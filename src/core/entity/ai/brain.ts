@@ -68,7 +68,7 @@ export class Brain {
     v = dist2(t, e.x, e.y, e.z) <= 16384 && !this.env.blocked([e.x, e.y + this.eye, e.z], [t.x, this.eyesOf(t), t.z]); this.seen.set(t.id, v); return v;
   }
   /** isWithinMeleeAttackRange */
-  near(t: Ent) { const a = box(this.e), b = box(t); return a[0] - REACH < b[3] && a[3] + REACH > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] - REACH < b[5] && a[5] + REACH > b[2]; }
+  near(t: Ent) { const a = box(this.e), b = box(t), r = REACH + (this.m.reach ?? 0); return a[0] - r < b[3] && a[3] + r > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] - r < b[5] && a[5] + r > b[2]; }
   /** цель: номер моба, −1 — игрок (setTarget) */
   get foe() { return this.aim; }
   set foe(v: number | null) { const was = this.aim; this.aim = v; this.m.target?.(this, v, was); }
