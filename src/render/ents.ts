@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { sparks } from './mob/view.ts';
+import { flame, flicker } from './mob/flame.ts';
 import { ROT, DIR, type Ent, type Variant } from '../core/world/entities.ts';
 
 // ─── СУЩНОСТИ В СЦЕНЕ ────────────────────────────────────────────────────
@@ -155,7 +156,7 @@ export function setDrops(set: [number, number, number, number, string, number, (
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
     d.dir = dir; d.big = item === 'minecraft:fire_charge' && n === 3; if (item === 'minecraft:fire_charge' && dir) sparks.smoke?.(x, y + .5, z); // след огненного шара
-    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
+    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); if (dir) m.position.y -= m.userData.lift ?? 0; /* летит — не приподнят (ThrownItemRenderer) */ const b = new THREE.Group(); b.add(m); dd.o.add(b); if (dir && item === 'minecraft:fire_charge') { const k = dd.big ? 1 : .3125; m.traverse(q => { const w = (q as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (w?.map) (q as THREE.Mesh).material = new THREE.MeshBasicMaterial({ map: w.map, alphaTest: .5, side: THREE.DoubleSide }); }); /* светится сам */ dd.o.add(flame(k, k)); } }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }
@@ -171,7 +172,9 @@ export function takeDrop(id: number, all = false) { // all — забрал вс
 export function ballAt(r: THREE.Ray, max: number) { const b = new THREE.Box3(), p = new THREE.Vector3(); for (const [id, d] of drops) { if (!d.big) continue; const o = d.o.position; b.min.set(o.x - .5, o.y, o.z - .5); b.max.set(o.x + .5, o.y + 1, o.z + .5); if (b.containsPoint(r.origin) || r.intersectBox(b, p) && p.distanceTo(r.origin) <= max) return id; } return null; }
 /** кадр: плавно между тиками, качание и вращение */
 export function animDrops(now: number) {
+  let hot = false;
   for (const d of drops.values()) {
+    const f = d.o.children[1]; if (f) { hot = true; f.rotation.y = Math.atan2(cam.position.x - d.o.position.x, cam.position.z - d.o.position.z); } // огненный шар горит
     const k = Math.min(1, (now - d.t) / 50); d.o.position.lerpVectors(d.from, d.to, k);
     const b = d.o.children[0]; if (!b) continue;
     if (d.dir === 'thrown') { // брошенный предмет (ThrownItemRenderer): к камере, не качается; первые 2 тика у самых глаз (ближе 3.5) не виден (ThrowableProjectile; поплавок и опыт — не он)
@@ -179,6 +182,7 @@ export function animDrops(now: number) {
     if (d.dir) { const [x, y, z] = d.dir; b.position.set(0, 0, 0); b.rotation.set(0, Math.atan2(-z, x), Math.atan2(y, Math.hypot(x, z)), 'YZX'); continue; } // стрела: по полёту
     const a = now / 50; b.position.y = Math.sin(a / 10 + d.off) * .1 + .1; b.rotation.y = a / 20 + d.off;
   }
+  if (hot) flicker(now);
   for (const p of taken) { const k = (now - p.t) / 150; if (k >= 1 || !takeTo.f) { entGroup.remove(p.o); taken.delete(p); continue; } p.o.position.lerpVectors(p.from, takeTo.f(), k * k); }
   return drops.size + taken.size > 0;
 }
