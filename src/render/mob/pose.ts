@@ -10,6 +10,10 @@ export function quadruped(_v: View, { P, a, spd }: Pose) {
 export function humanoid({ P, a, spd }: Pose) {
   const c = cos(a) * 1.4 * spd, arm = cos(a) * spd; P.right_leg.rotation.set(c, .005, .005); P.left_leg.rotation.set(-c, -.005, -.005); P.right_arm.rotation.x = -arm; P.left_arm.rotation.x = arm;
 }
+/** AnimationUtils.swingWeaponDown: замах оружием сверху */
+export function chop({ P, sw, age }: Pose) {
+  const s = sin(Math.min(1, sw) * PI), q = sin((1 - (1 - sw) ** 2) * PI); P.right_arm.rotation.set(-1.8849558 + cos(age * .09) * .15 + s * 2.2 - q * .4, PI / 20, 0); P.left_arm.rotation.set(cos(age * .19) * .5 + s * 1.2 - q * .4, -PI / 20, 0);
+}
 /** AnimationUtils.bobArms: руки чуть покачиваются */
 export function bobArms({ P, age }: Pose) {
   const z = cos(age * .09) * .05 + .05, x = sin(age * .067) * .05, r = P.right_arm.rotation, l = P.left_arm.rotation; r.z += z; r.x += x; l.z -= z; l.x -= x;

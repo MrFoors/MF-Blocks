@@ -14,13 +14,15 @@ export type Walk = { to: Spot, speed: number, /** насколько близк�
 export type Memory = {
   home: number[], job: number[], /** присмотрел рабочее место, ещё не дошёл */ maybe: number[], meeting: number[], woken: number, // сохраняются
   /** живые рядом — от ближнего; видимые; дети; враг; блоки для работы (грядки) */ living: Ent[], seen: Seen, kids: Mob[], hostile: Ent, fields: number[][], bed: number[],
-  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, /** сыт — на рыбу не охотится */ sated: boolean, /** сколько ещё притворяется мёртвым */ limp: number, hoglins: Mob[], piglins: Mob[],
+  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, /** сколько ещё притворяется мёртвым */ limp: number, hoglins: Mob[], piglins: Mob[],
+  /** пиглины: на кого зол; недавно охотился; рассматривает золото, обижен — не берёт; какой предмет хочет, сколько тиков к нему идёт, надоело; где празднует, танцует; недавно ел; кто рядом: игрок на виду, иссушитель, зомбифицированный, хоглин для охоты, игрок без золота, игрок с золотом в руке, взрослые пиглины */
+  mad: Ent, sated: boolean, admire: boolean, spoiled: boolean, item: Ent, reach: number, dull: boolean, party: number[], dance: boolean, ate: boolean, guest: Ent, nemesis: Ent, rotten: Ent, game: Ent, naked: Ent, rich: Ent, kin: Mob[],
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
   /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,
 };
 export type Key = keyof Memory;
-export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'play_dead';
+export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate' | 'play_dead';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
 const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
@@ -111,7 +113,7 @@ export const now = (b: Brain, o: Ent): Ent | null => o.kind === 'player' ? b.env
 /** EntityTracker: следит за живым; eyes — за глазами */
 export function onEnt(b: Brain, o: Ent, eyes = true): Spot {
   const p = () => now(b, o) ?? o;
-  return { who: o, at: () => { const q = p(); return [q.x, eyes ? b.eyesOf(q) : q.y, q.z]; }, cell: () => { const q = p(); return [Math.floor(q.x), Math.floor(q.y), Math.floor(q.z)]; }, seen: () => !!now(b, o) && !!mindOf(b).get('seen')?.has(o) };
+  return { who: o, at: () => { const q = p(); return [q.x, eyes ? b.eyesOf(q) : q.y, q.z]; }, cell: () => { const q = p(); return [Math.floor(q.x), Math.floor(q.y), Math.floor(q.z)]; }, seen: () => o.kind === 'item' || !!now(b, o) && !!mindOf(b).get('seen')?.has(o) };
 }
 /** BlockPosTracker */
 export const onCell = (c: number[]): Spot => ({ at: () => [c[0] + .5, c[1] + .5, c[2] + .5], cell: () => c, seen: () => true });
@@ -137,6 +139,8 @@ export function once(b: Brain, need: Need[], run: (t: number, m: Mind) => boolea
   const fire = (t: number) => { const m = mindOf(b); return m.met(need) && run(t, m); };
   const act: Act = { on: false, fire, go: t => act.on = fire(t), tick: () => { act.on = false; }, stop: () => { act.on = false; } }; return act;
 }
+/** BehaviorBuilder.triggerIf: только если ok */
+export const when = <A extends Pick<Act, 'go'>>(ok: () => boolean, a: A): A => { const go = a.go; a.go = t => ok() && go(t); return a; };
 /** DoNothing */
 export function nothing(b: Brain, min: number, max: number): Act {
   let end = 0; const act: Act = { on: false, go: t => { act.on = true; end = t + min + mindOf(b).lvl.int(max + 1 - min); return true; }, tick: t => { if (t > end) act.on = false; }, stop: () => { act.on = false; } }; return act;

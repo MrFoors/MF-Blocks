@@ -5,7 +5,7 @@ import { idle, watch } from '../ai/goal/look.ts';
 import { avoid, hide, nearest, stroll } from '../ai/goal/move.ts';
 import { melee } from '../ai/goal/attack.ts';
 import { PT } from '../ai/path.ts';
-import { avenge, eggling, nobody, player, prey } from '../ai/goal/target.ts';
+import { avenge, eggling, player, prey } from '../ai/goal/target.ts';
 
 const S = state(() => ({ /** сколько тиков натягивает лук, −1 — нет */ pull: -1 }));
 
@@ -57,8 +57,8 @@ export const bogged: Kind = {
   },
 };
 export const parched: Kind = { ...skeleton, hp: 16, undead: false, goals: archer([50, 70]), bane: { id: 'weakness', ticks: [600, 600, 600, 600] }, loot: tipped('weakness') };
-/** ponytail: иссушение получает только игрок — у мобов эффектов пока нет; на пиглинов охотиться не на кого */
+/** ponytail: иссушение получает только игрок — у мобов эффектов пока нет */
 export const wither_skeleton: Kind = {
   ...monster, w: .7, h: 2.4, eye: 2.1, hp: 20, swims: false, gills: true, fireproof: true, speed: .25, hit: 8, bane: { id: 'wither', ticks: [200, 200, 200, 200] }, malus: { [PT.LAVA]: 8 },
-  goals: bony(b => melee(b, 4, { speed: 1.2 }), b => nobody(b, 3)), loot: [drop('coal', -1, 1), drop('bone', 0, 2), drop('wither_skeleton_skull', 1, 1, { player: true, chance: .025 })],
+  goals: bony(b => melee(b, 4, { speed: 1.2 }), b => prey(b, 3, /^piglin(_brute)?$/)), loot: [drop('coal', -1, 1), drop('bone', 0, 2), drop('wither_skeleton_skull', 1, 1, { player: true, chance: .025 })],
 };

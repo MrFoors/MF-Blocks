@@ -30,7 +30,13 @@ export const tempting = (b: Brain): Sensor => ({ rate: 20, run: () => {
   const p = b.env.player(), h = b.env.eye(), d = h > 1 && h < 1.5 ? 8 : 10; mindOf(b).set('tempt', p && b.far(p) <= d * d && b.env.hold().some(i => b.m.food!.test(i)) ? p : null);
 } });
 /** PlayerSensor: игрок, на которого можно напасть, на виду */
-export const prey = (b: Brain): Sensor => ({ rate: 20, run: () => { const p = b.env.safe() ? null : b.env.player(), h = b.env.eye(), k = h > 1 && h < 1.5 ? .8 : 1; mindOf(b).set('prey', p && b.far(p) <= Math.max(b.range * k, 2) ** 2 && b.see(p) ? p : null); } });
+export const prey = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b), h = b.env.eye(), k = h > 1 && h < 1.5 ? .8 : 1, q = b.env.player(), p = q && b.far(q) <= Math.max(b.range * k, 2) ** 2 && b.see(q) ? q : null; m.set('guest', p); m.set('prey', b.env.safe() ? null : p); } });
+/** ближайший по клеткам блок вокруг: до 8 вбок, до 4 вверх и вниз (findBlocksInBoxByManhattanDistance) */
+export function nearest(b: Brain, ok: (s: string) => boolean) {
+  const [X, Y, Z] = b.cell();
+  for (let d = 0; d <= 20; d++) for (let x = -Math.min(8, d); x <= Math.min(8, d); x++) { const h = Math.min(4, d - Math.abs(x)); for (let y = -h; y <= h; y++) { const z = d - Math.abs(x) - Math.abs(y); if (z > 8) continue; for (const q of z ? [z, -z] : [0]) { const s = b.env.get(X + x, Y + y, Z + q); if (s && ok(s)) return [X + x, Y + y, Z + q]; } } }
+  return null;
+}
 /** GolemSensor: железный голем рядом — раз в 10 секунд */
 export const golems = (b: Brain): Sensor => ({ rate: 200, run: () => { const m = mindOf(b); if (m.get('living')?.some(is('iron_golem'))) sawGolem(m, b.env.time()); } });
 /** SecondaryPoiSensor: блоки вокруг, у которых тоже есть работа (у фермера — грядки) */

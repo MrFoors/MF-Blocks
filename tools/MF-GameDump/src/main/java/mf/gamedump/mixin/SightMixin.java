@@ -11,12 +11,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-// Сцена с "watch": игрок сцены (FakePlayer) не в мире — датчик живых его не видит; козе показываем, чтобы записать, как она на него смотрит
+// Сцена с "watch": игрок сцены (FakePlayer) не в мире — датчик живых его не видит; козе и пиглинам показываем, чтобы записать, как она на него смотрит
 @Mixin(NearestLivingEntitySensor.class)
 public abstract class SightMixin {
 	@ModifyVariable(method = "doTick", at = @At("STORE"), ordinal = 0)
 	private List<LivingEntity> mfSee(List<LivingEntity> list, ServerLevel level, LivingEntity body) {
-		if (ScenesDump.watched && (body instanceof Goat || ScenesDump.pet(body))) { var p = FakePlayer.get(level); if (level.players().contains(p) && p.getBoundingBox().intersects(body.getBoundingBox().inflate(16))) list.add(p); }
+		if (ScenesDump.watched && (body instanceof Goat || ScenesDump.pet(body) || body instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin)) { var p = FakePlayer.get(level); if (level.players().contains(p) && p.getBoundingBox().intersects(body.getBoundingBox().inflate(body.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE)))) list.add(p); }
 		return list;
 	}
 }
