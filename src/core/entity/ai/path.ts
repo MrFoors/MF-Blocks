@@ -10,7 +10,7 @@ export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW
 /** цена клетки (PathType.getMalus): меньше нуля — нельзя */
 const MALUS = [-1, 0, 0, 0, 0, -1, 0, -1, -1, 8, 8, 0, -1, 8, 16, 8, -1, 0, -1, -1, 4, -1, 8, 0, 0, 0, 4];
 /** чем моб отличается: свои цены, умеет ли плавать (canFloat) */
-export type Walker = { /** ходит по лаве */ wades?: boolean, get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
+export type Walker = { /** цена шага — без высоты: подъём не дороже (хранитель) */ flat?: boolean, /** ходит по лаве */ wades?: boolean, get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
@@ -55,6 +55,7 @@ export function floorLevel(get: Get, minY: number, x: number, y: number, z: numb
 export type Node = { x: number, y: number, z: number, i: number, g: number, h: number, f: number, from: Node | null, closed: boolean, walked: number, malus: number, type: number };
 export type Path = { nodes: Node[], next: number, target: number[], /** дошёл ли до цели (canReach) */ ok: boolean };
 const dist = (a: Node, b: { x: number, y: number, z: number }) => { const x = f32(b.x - a.x), y = f32(b.y - a.y), z = f32(b.z - a.z); return f32(Math.sqrt(f32(f32(f32(x * x) + f32(y * y)) + f32(z * z)))); };
+const flatDist = (a: Node, b: Node) => { const x = f32(b.x - a.x), z = f32(b.z - a.z); return f32(Math.sqrt(f32(f32(x * x) + f32(z * z)))); }; // Node.distanceToXZ
 /** Direction.Plane.HORIZONTAL: север, восток, юг, запад — по часовой */
 const H = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
@@ -139,7 +140,7 @@ export function findPath(w: Walker, target: number[] | number[][], reach: number
     met = goals.filter(t => far(cur, t) <= reach); if (met.length) break;
     if (dist(cur, from) >= maxLen) continue;
     for (const n of next(cur)) {
-      const d = dist(cur, n), g = f32(f32(cur.g + d) + n.malus); n.walked = f32(cur.walked + d);
+      const d = (w.flat ? flatDist : dist)(cur, n), g = f32(f32(cur.g + d) + n.malus); n.walked = f32(cur.walked + d);
       if (n.walked < maxLen && (n.i < 0 || g < n.g)) { n.from = cur; n.g = g; n.h = f32(est(n) * 1.5); const f = f32(n.g + n.h);
         if (n.i >= 0) { const old = n.f; n.f = f; if (f < old) up(n.i); else down(n.i); } else { n.f = f; heap.push(n); up(heap.length - 1); } }
     }
