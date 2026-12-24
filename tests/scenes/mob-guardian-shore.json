@@ -1,0 +1,1 @@
+{"_": "Страж на берегу бьётся и подпрыгивает", "time": 6000, "loot": true, "seeds": true, "ticks": 200, "area": [-14, 10, -14, 14, 24, 14], "setup": [[-24, 8, -24, 24, 9, 24, "minecraft:dirt"], [-24, 10, -24, 24, 10, 24, "minecraft:sand"]], "actions": [[1, "beast", "minecraft:guardian", 0.5, 11, 0.5, 0, 1161], [1, "beast", "minecraft:elder_guardian", 7.5, 11, 7.5, 0, 1162]]}

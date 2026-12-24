@@ -7,7 +7,7 @@ import { info, FLAG } from '../world/game.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { msin, mcos } from '../mth.ts';
 import { fallDamage } from '../world/landing.ts';
-import { box, boxesNear, eachInside, f32, fluidPush, friction, move, moveRelative, nm, onPos, secTouch, type Ent } from './base.ts';
+import { box, boxesNear, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, onPos, secTouch, type Ent } from './base.ts';
 
 const CLIMB = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/, GRAVITY = .08, D = f32(Math.PI / 180);
 
@@ -18,6 +18,8 @@ export abstract class MobBody {
   abstract brain(e: Mob): Brain;
   abstract hurt(e: Mob, dmg: number, by?: Blow): boolean;
 
+  /** глаза под водой (isEyeInFluid) */
+  dunked(e: Mob) { const h = e.y + eyeH(e), [x, y, z] = [e.x, h, e.z].map(Math.floor), f = fluidOf(this.env.get(x, y, z) ?? undefined); return f?.t === 'water' && h < y + fluidHeight(this.env.get, x, y, z, f); }
   /** LivingEntity.isInWall: глаза в глухом блоке */
   protected inWall(e: Mob) {
     if (e.bed) return false;
@@ -48,15 +50,16 @@ export abstract class MobBody {
   protected travel(e: Mob, b: Brain, water: boolean, lava: boolean) {
     const get = this.env.get, falling = e.vy <= 0, y0 = e.y, x0 = e.x, z0 = e.z; let fr = 1;
     if (MOBS[e.type].drifts) { e.path = []; move(e, get, this.env.minY, GRAVITY); if (!(e.water > 0)) this.fluid(e, b); if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e); if (MOBS[e.type].glides) { const k = f32(water ? .8 : lava ? .5 : .91); e.vx *= k; e.vy *= k; e.vz *= k; } return; }
+    const swum = water && (MOBS[e.type].nav === 'swim' || MOBS[e.type].nav === 'amphi' && (MOBS[e.type].dives?.(b) ?? true));
     if (!water && !lava && e.onGround) { const p = onPos(e, f32(.500001), get); fr = f32(friction(get(p[0], p[1], p[2]))); }
-    { const sp = water && MOBS[e.type].breach ? b.speed : water && MOBS[e.type].nav === 'swim' ? f32(MOBS[e.type].stroke ?? .01) : water && MOBS[e.type].stroke ? f32(MOBS[e.type].stroke!) : water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed; moveRelative(e, b.xxa, b.yya, b.zza, sp); }
+    { const sp = water && MOBS[e.type].breach ? b.speed : swum ? f32(MOBS[e.type].stroke ?? .01) : water && MOBS[e.type].stroke ? f32(MOBS[e.type].stroke!) : water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed; moveRelative(e, b.xxa, b.yya, b.zza, sp); }
     const ladder = () => !MOBS[e.type].noClimb && (b.climbing || CLIMB.test(nm(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))))), air = !water && !lava, L = f32(.15);
     if (air && ladder()) { e.fall = 0; e.vx = Math.max(-L, Math.min(L, e.vx)); e.vz = Math.max(-L, Math.min(L, e.vz)); e.vy = Math.max(e.vy, -L); } // handleOnClimbable
     e.path = []; move(e, get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && ladder()) e.vy = .2;
     if (!(e.water > 0)) this.fluid(e, b); // checkFallDamage
     if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32(Math.hypot(e.x - x0, e.z - z0) * f32(.6)));
-    if (water && (MOBS[e.type].nav === 'swim' || MOBS[e.type].nav === 'amphi')) { e.vx *= .9; e.vy *= .9; e.vz *= .9; if (!b.enemy() && (MOBS[e.type].sinks?.(b) ?? true)) e.vy -= .005; } // AbstractFish.travelInWater
+    if (swum) { e.vx *= .9; e.vy *= .9; e.vz *= .9; if (!b.enemy() && (MOBS[e.type].sinks?.(b) ?? true)) e.vy -= .005; } // AbstractFish.travelInWater
     else if (water) { const k = f32(MOBS[e.type].wade ?? .8); e.vx *= k; e.vy *= f32(.8); e.vz *= k; if (!b.light) e.vy = this.sink(e, falling); this.climbOut(e, y0); }
     else if (lava) { if (e.lava <= (eyeH(e) < .4 ? 0 : .4)) { e.vx *= .5; e.vy *= f32(.8); e.vz *= .5; e.vy = this.sink(e, falling); } else { e.vx *= .5; e.vy *= .5; e.vz *= .5; } e.vy -= GRAVITY / 4; this.climbOut(e, y0); }
     if ((water || lava) && e.rider && (water ? e.water : e.lava) > .4) e.vy += f32(.04); // floatInLiquidWhileRidden

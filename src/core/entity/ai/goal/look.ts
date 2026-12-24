@@ -1,6 +1,7 @@
 // Цели взгляда: на игрока и по сторонам
 import { f32 } from '../../base.ts';
-import { LOOK, MOVE, type Brain } from '../brain.ts';
+import { LOOK, MOVE, dist2, type Brain } from '../brain.ts';
+import type { Mob } from '../../mob.ts';
 
 /** LookAtPlayerGoal: игрок ближе range — иногда смотрит на него 2–4 секунды */
 export function watch(b: Brain, prio: number, range: number, may: () => boolean = () => true) {
@@ -8,6 +9,15 @@ export function watch(b: Brain, prio: number, range: number, may: () => boolean 
   b.goal(prio, LOOK, {
     can: () => { if (b.rnd.float() >= f32(.02)) return false; const p = b.e.rider ? null : near(); return !!p && !b.env.blocked([b.e.x, b.e.y + b.eye, b.e.z], [p.x, p.y + b.env.eye(), p.z]) && may(); },
     go: () => !!near() && t > 0 && may(), start: () => { t = Math.ceil((40 + b.rnd.int(40)) / 2); }, tick: () => { const p = b.env.player(); if (p) { b.watch(p); t--; } },
+  });
+}
+
+/** то же, но на мобов */
+export function watchMob(b: Brain, prio: number, range: number, type: RegExp, odds: number) {
+  const { e, env, rnd: r } = b, high = (o: Mob) => dist2(o, e.x, e.y + b.eye, e.z); let t = 0, who: Mob | null = null;
+  b.goal(prio, LOOK, {
+    can: () => { if (r.float() >= odds) return false; who = null; for (const o of env.kin(e, range, 3, type)) if (o !== e && o.hp > 0 && b.far(o) <= range * range && b.see(o) && (!who || high(o) < high(who))) who = o; return !!who; },
+    go: () => who!.hp > 0 && b.far(who!) <= range * range && t > 0, start: () => { t = Math.ceil((40 + r.int(40)) / 2); }, tick: () => { if (who!.hp > 0) { b.watch(who!); t--; } },
   });
 }
 

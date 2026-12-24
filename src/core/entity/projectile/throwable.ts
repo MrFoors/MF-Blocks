@@ -3,12 +3,13 @@ import { f32, fluidPush } from '../base.ts';
 import { egg } from './egg.ts';
 import { ender_pearl } from './enderPearl.ts';
 import { experience_bottle } from './experienceBottle.ts';
+import { fireball } from './fireball.ts';
 import type { Shots } from './projectile.ts';
 import { small_fireball } from './smallFireball.ts';
 import { snowball } from './snowball.ts';
 import type { Throw, Thrown } from './throw.ts';
 
-export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball };
+export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball, fireball };
 
 /** ThrowableProjectile.tick */
 export function tickThrown(w: Shots, e: Thrown) {

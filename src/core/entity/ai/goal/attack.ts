@@ -4,12 +4,12 @@ import { JUMP, LOOK, MOVE, dist2, foot, type Brain } from '../brain.ts';
 import type { Path } from '../path.ts';
 
 /** MeleeAttackGoal: always — идёт, даже если не видит; quit — сейчас бросает цель; arms — руки поднимает не сразу (ZombieAttackGoal); strikes — бьёт ли (крипер только подходит); speed — как быстро; lunge — бьёт по-своему: получает, сколько ждать до удара, отдаёт новое; over — бросил */
-export function melee(b: Brain, prio: number, o: { always?: boolean, quit?: () => boolean, arms?: boolean, strikes?: boolean, speed?: number, lunge?: (t: Ent, wait: number) => number, over?: () => void, /** можно ли начать; начал */ may?: () => boolean, begin?: () => void } = {}) {
+export function melee(b: Brain, prio: number, o: { always?: boolean, quit?: () => boolean, arms?: boolean, strikes?: boolean, speed?: number, lunge?: (t: Ent, wait: number) => number, over?: () => void, /** можно ли начать; не бросить ли; начал */ may?: () => boolean, holds?: () => boolean, begin?: () => void } = {}) {
   const { env, rnd: r } = b; let last = -1e9, path: Path | null = null, at = [0, 0, 0], again = 0, hit = 0, raised = 0; const fast = o.speed ?? 1;
   b.goal(prio, MOVE | LOOK, {
     every: true,
-    can: () => { if (o.may && !o.may()) return false; const time = env.time(); if (time - last < 20) return false; last = time; const t = b.enemy(); if (!t) return false; path = b.create(foot(t), 0); return !!path || b.near(t); },
-    go: () => { if (o.quit?.()) { b.foe = null; return false; } return !!b.enemy() && (!!o.always || !b.done()); },
+    can: () => { if (o.may && !o.may()) return false; const time = env.time(); if (time - last < 20) return false; last = time; const t = b.enemy(); if (!t) return false; path = b.create(foot(t), 0); return (!!path || b.near(t)) && (o.holds?.() ?? true); },
+    go: () => { if (o.quit?.()) { b.foe = null; return false; } return !!b.enemy() && (!!o.always || !b.done()) && (o.holds?.() ?? true); },
     start: () => { o.begin?.(); b.walkOn(path, fast); b.angry = true; again = hit = raised = 0; }, stop: () => { b.angry = false; b.path = null; o.over?.(); },
     tick: () => {
       const t = b.enemy();
@@ -48,10 +48,10 @@ export function chase(b: Brain, prio: number, speed: number, within: number) {
   b.goal(prio, MOVE, { can: () => { t = b.enemy(); return !!t && b.far(t) <= within * within && !!(to = b.toward(t.x - b.e.x, t.z - b.e.z, 16, 7)); }, go: () => !b.done() && !!b.enemy(t!.id) && b.far(t!) < within * within, start: () => { b.moveTo(to!, speed); }, stop: () => { t = null; } });
 }
 /** RangedAttackGoal: ближе radius — стоит и бросает раз в every тиков */
-export function ranged(b: Brain, prio: number, speed: number, every: number, radius: number) {
-  let t: Ent | null = null, wait = -1, seen = 0; const can = () => { const e = b.enemy(); if (e) t = e; return !!e; };
+export function ranged(b: Brain, prio: number, speed: number, every: number, radius: number, o: { may?: () => boolean, begin?: () => void, over?: () => void } = {}) {
+  let t: Ent | null = null, wait = -1, seen = 0; const can = () => { const e = b.enemy(); if (e) t = e; return !!e && (o.may?.() ?? true); };
   b.goal(prio, MOVE | LOOK, {
-    every: true, can, go: () => can() || !!t && !t.removed && !((t as { hp?: number }).hp! <= 0) && !b.done(), stop: () => { t = null; seen = 0; wait = -1; },
+    every: true, can, start: o.begin, go: () => can() || !!t && !t.removed && !((t as { hp?: number }).hp! <= 0) && !b.done(), stop: () => { t = null; seen = 0; wait = -1; o.over?.(); },
     tick: () => {
       const d = b.far(t!), see = b.see(t!); seen = see ? seen + 1 : 0; if (!(d > radius * radius) && seen >= 5) b.path = null; else b.moveToward(foot(t!), speed); b.watch(t!, 30, 30);
       if (--wait === 0) { if (!see) return; b.env.throwAt(b.e, t!); wait = every; } else if (wait < 0) wait = every;

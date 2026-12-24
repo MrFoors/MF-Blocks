@@ -48,10 +48,10 @@ function arrowHit(w: Shots, e: Arrow, t: Ent) {
   e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2
   if (e.vx * e.vx + e.vy * e.vy + e.vz * e.vz < 1e-7) { w.env.dropArrow?.(e.x, e.y + f32(.1), e.z); w.remove(e); }
 }
-/** скелет стреляет (AbstractSkeleton.performRangedAttack): от глаз − 0.1 в треть роста цели, чем дальше — тем выше; сила 1.6, разброс и урон — по сложности */
-export function mobShot(w: Shots, e: Ent, eye: number, t: Ent, diff: number) {
+/** скелет стреляет (AbstractSkeleton.performRangedAttack), утопленник бросает трезубец (Drowned — так же): от глаз − 0.1 в треть роста цели, чем дальше — тем выше; сила 1.6, разброс и урон — по сложности */
+export function mobShot(w: Shots, e: Ent, eye: number, t: Ent, diff: number, trident = false) {
   const R = w.env.random, tri = () => .0172275 * f32(14 - diff * 4) * (R() - R()), y = e.y + eye - f32(.1); let base = 2 + diff * .11 + .57425 * (R() - R()); const xd = t.x - e.x, zd = t.z - e.z, yd = t.y + dims(t)[1] * .3333333333333333 - y + Math.sqrt(xd * xd + zd * zd) * f32(.2), l = Math.hypot(xd, yd, zd) || 1;
   let p = [e.x, y, e.z], v = [xd, yd, zd].map(q => (q / l + tri()) * f32(1.6)), id = 0;
-  const s = w.taped('arrow'); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; base = +(s[8] || 2); }
-  return w.add<Arrow>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', own: e.id, base, from: (e as { type?: string }).type, inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
+  const s = w.taped(trident ? 'trident' : 'arrow'); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; base = +(s[8] || 2); }
+  return w.add<Arrow>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', own: e.id, base, from: (e as { type?: string }).type, inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: { id: 'minecraft:trident', count: 1 } } : {}) });
 }

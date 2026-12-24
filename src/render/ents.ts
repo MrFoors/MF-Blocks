@@ -77,7 +77,7 @@ export { DIR };
 
 // ─── ПРЕДМЕТЫ НА ЗЕМЛЕ (ядро: entity/items.ts) ───────────────────────────
 // как ItemEntityRenderer: качается вверх-вниз (0…0.2) и крутится; модель — по display.ground (блок — четверть, плоский — половина)
-const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number }>();
+const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number, /** шар гаста */ big?: boolean }>();
 /** стрела — модель игры (ArrowModel, текстура entity/projectiles/arrow 32×32): две скрещённые полоски 16×4 пикс. (x от −12 до 4, под 45° и 135°
  *  вокруг древка; текстура 16×5 — оперение у u=0, наконечник у u=16) и крестик оперения 5×5 сзади (x = −11, повёрнут на 45°, размер 0.8); всё ×0.9.
  *  +x — вперёд по полёту: наконечник на 0.225 впереди точки стрелы, хвост — на 0.675 позади. Не качается и не крутится */
@@ -154,7 +154,7 @@ export function setDrops(set: [number, number, number, number, string, number, (
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let d = drops.get(id);
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
-    d.dir = dir; if (item === 'minecraft:fire_charge' && dir) sparks.smoke?.(x, y + .5, z); // след огненного шара
+    d.dir = dir; d.big = item === 'minecraft:fire_charge' && n === 3; if (item === 'minecraft:fire_charge' && dir) sparks.smoke?.(x, y + .5, z); // след огненного шара
     if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
@@ -167,13 +167,15 @@ export function takeDrop(id: number, all = false) { // all — забрал вс
   const d = drops.get(id); if (!d || !takeTo.f || !d.o.children.length) return;
   const o = d.o.clone(); entGroup.add(o); taken.add({ o, from: d.o.position.clone(), t: performance.now() }); if (all) d.o.visible = false;
 }
+/** шар гаста под лучом ближе max (коробка 1×1) */
+export function ballAt(r: THREE.Ray, max: number) { const b = new THREE.Box3(), p = new THREE.Vector3(); for (const [id, d] of drops) { if (!d.big) continue; const o = d.o.position; b.min.set(o.x - .5, o.y, o.z - .5); b.max.set(o.x + .5, o.y + 1, o.z + .5); if (b.containsPoint(r.origin) || r.intersectBox(b, p) && p.distanceTo(r.origin) <= max) return id; } return null; }
 /** кадр: плавно между тиками, качание и вращение */
 export function animDrops(now: number) {
   for (const d of drops.values()) {
     const k = Math.min(1, (now - d.t) / 50); d.o.position.lerpVectors(d.from, d.to, k);
     const b = d.o.children[0]; if (!b) continue;
     if (d.dir === 'thrown') { // брошенный предмет (ThrownItemRenderer): к камере, не качается; первые 2 тика у самых глаз (ближе 3.5) не виден (ThrowableProjectile; поплавок и опыт — не он)
-      b.position.set(0, 0, 0); b.quaternion.copy(cam.quaternion); b.visible = d.n >= 2 || /bobber|orb/.test(d.item) || d.o.position.distanceToSquared(cam.position) >= 12.25; continue; }
+      b.position.set(0, 0, 0); b.quaternion.copy(cam.quaternion); b.visible = d.n >= 2 || /bobber|orb/.test(d.item) || d.o.position.distanceToSquared(cam.position) >= 12.25; if (d.item === 'minecraft:fire_charge') b.scale.setScalar(d.big ? 3 : .75); continue; }
     if (d.dir) { const [x, y, z] = d.dir; b.position.set(0, 0, 0); b.rotation.set(0, Math.atan2(-z, x), Math.atan2(y, Math.hypot(x, z)), 'YZX'); continue; } // стрела: по полёту
     const a = now / 50; b.position.y = Math.sin(a / 10 + d.off) * .1 + .1; b.rotation.y = a / 20 + d.off;
   }

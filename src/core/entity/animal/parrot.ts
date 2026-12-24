@@ -37,7 +37,7 @@ function tail(b: Brain, prio: number) {
     tick: () => { if (!o) return; b.watch(o, 10); if (--t > 0) return; t = 5; const d = b.far(o); if (!(d <= 9)) { b.moveToward(foot(o), 1); return; } b.path = null; const l = env.mind(o).look; if (d <= 3 || l[0] === e.x && l[1] === e.y && l[2] === e.z) b.moveTo([Math.floor(e.x - (o.x - e.x)), Math.floor(e.y), Math.floor(e.z - (o.z - e.z))], 1); },
   });
 }
-const COPY = /^(blaze|phantom|bogged|creeper|endermite|husk|magma_cube|parched|silverfish|skeleton|slime|(cave_)?spider|stray|wither_skeleton|zombie|zombie_villager)$/;
+const COPY = /^(blaze|phantom|bogged|creeper|drowned|(elder_)?guardian|endermite|ghast|husk|magma_cube|parched|silverfish|skeleton|slime|(cave_)?spider|stray|wither_skeleton|zombie|zombie_villager)$/;
 const SKINS = ['red_blue', 'blue', 'green', 'yellow_blue', 'grey'];
 
 export const parrot: Kind = {

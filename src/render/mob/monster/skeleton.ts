@@ -14,8 +14,8 @@ function bow(v: View) {
   held('bow', 'thirdperson_righthand', k === 'bow' ? undefined : k).o.then(o => { if (s.key === k && s.hand === at) { at.clear(); at.add(o.clone()); wake(); } }).catch(mc.noteErr);
 }
 /** место предмета в правой руке (ItemInHandLayer, translateToHand; у скелета рука тоньше — на пиксель вбок) */
-export function palm(v: View, side = 0) {
-  const g = new THREE.Group(), at = new THREE.Group(); g.position.x = side; g.rotation.set(-PI / 2, PI, 0, 'XYZ'); at.position.set(1, 2, -10); at.scale.setScalar(16); g.add(at); v.parts.right_arm.add(g); return at;
+export function palm(v: View, side = 0, arm = 'right_arm') {
+  const g = new THREE.Group(), at = new THREE.Group(); g.position.x = side; g.rotation.set(-PI / 2, PI, 0, 'XYZ'); at.position.set(arm === 'left_arm' ? -1 : 1, 2, -10); at.scale.setScalar(16); g.add(at); v.parts[arm].add(g); return at;
 }
 /** меч в руке */
 export const sword = (item: string, side = 0) => (v: View) => { const at = palm(v, side); held(item, 'thirdperson_righthand').o.then(o => { at.add(o.clone()); wake(); }).catch(mc.noteErr); };

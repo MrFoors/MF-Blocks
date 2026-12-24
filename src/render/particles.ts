@@ -347,6 +347,7 @@ sparks.burn = (x, y, z) => { sound('entity.blaze.burn', 1 + r(), r() * .7 + .3, 
 sparks.spore = (x, y, z) => particle('spore', x, y, z);
 sparks.flap = (x, y, z) => { sound('entity.phantom.flap', .95 + r() * .05, .95 + r() * .05, [x, y, z]); };
 sparks.glow = (x, y, z) => particle('glow', x, y, z, 0, 0, 0);
+sparks.bubble = (x, y, z) => particle('bubble', x, y, z, 0, 0, 0);
 sparks.drop = (x, y, z) => particle('splash', x, y, z, 0, 0, 0);
 sparks.portal = (x, y, z, v) => particle('portal', x, y, z, v[0], v[1], v[2]);
 sparks.flame = (x, y, z) => particle('flame', x, y, z);
