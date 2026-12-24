@@ -34,7 +34,7 @@ export type Mob = Ent & {
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },
-  /** верблюд: лежит ли (или ложится), сколько тиков в этой позе */ kneel?: { down: boolean, t: number },
+  /** нюхач копает — пригнулся */ low?: boolean, /** верблюд: лежит ли (или ложится), сколько тиков в этой позе */ kneel?: { down: boolean, t: number },
   /** броненосец: сворачивается, клубком, разворачивается */ curl?: 'rolling' | 'scared' | 'unrolling', /** притворился мёртвым — его не трогают (аксолотль) */ limp?: boolean, /** голема собрал игрок: его не тронет */ made?: boolean,
   /** слизень и лавовый куб: размер (1, 2, 4); коза в прыжке — 0.7 */ size?: number, /** рога козы: 1 — левый, 2 — правый; нет — оба */ horns?: number,
   /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках, утопленник, пиглин — предмет */
@@ -64,7 +64,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 /** вид моба (EntityTypes, createAttributes, registerGoals): числа и своё поведение. w — все мобы, b — ум */
 export type Kind = {
   // тело
-  w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** размер в этой позе (верблюд лёг) */ posed?: (e: Mob) => [number, number, number], /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean | 'slow', /** …или своя прибавка: маленький пиглин — в 1.2 раза */ hasty?: number, /** на какую высоту поднимается без прыжка */ step?: number,
+  w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** размер в этой позе (верблюд лёг) */ posed?: (e: Mob) => [number, number, number] | undefined, /** сколько детёнышу расти (getBabyStartAge, обычно −24000) */ youth?: number, /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean | 'slow', /** …или своя прибавка: маленький пиглин — в 1.2 раза */ hasty?: number, /** на какую высоту поднимается без прыжка */ step?: number,
   hp: number, armor?: number, /** какая доля магии доходит (ведьма — 0.15, а своя — совсем нет) */ ward?: number, /** не ранится при падении */ noFall?: boolean, /** checkFallDamage пустой: что в воде, узнаёт только в начале тика */ aloof?: boolean, /** всплывает, только когда вода выше (getFluidJumpThreshold, обычно 0.4) */ dip?: number, /** всплывает по-своему (jumpInLiquid) */ buoy?: number, /** ушла в улей, превратился — в этот тик ещё толкает соседей */ nudges?: boolean, /** дышит под водой */ gills?: boolean, /** как тормозит в воде (getWaterSlowDown): нет — 0.8 */ wade?: number, /** горит на солнце */ undead?: boolean,
   // голос: громкость, пауза (getAmbientSoundInterval), молчит, чей голос (муумка — коровы), у детёныша свой; шаги — звук блока, а не свой
   vol?: number, quiet: number, mute?: boolean, voice?: string, babyVoice?: boolean, plainSteps?: boolean,

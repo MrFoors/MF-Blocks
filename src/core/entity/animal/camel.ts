@@ -1,7 +1,7 @@
 // Верблюд (Camel, CamelAi) и кадавр верблюда (CamelHusk): ум с памятью – гуляет, перешагивает заборы, раз в 20 секунд может лечь или встать; кактус – корм, пара, детёныш.
 // Верхом (без приручения, седло): вместо прыжка – рывок с отдыхом 55 тиков, лежачего поднимает «вперёд», бегом – быстрее. Окно, седло, падение – как у лошади (horse.ts)
 // ponytail: второй седок не садится (игрок у нас один), караваны кадавров с наездниками сами не появляются
-import { boxesNear, f32, freePosition, nm, onPos, secTouch, speedFactor } from '../base.ts';
+import { boxesNear, f32, nm, onPos, speedFactor, stretch } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { drop, tone, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
@@ -23,11 +23,8 @@ const kneel = (e: Mob) => e.kneel ??= { down: false, t: UP + 1 }, sits = (e: Mob
 /** refuseToMove: лежит, ложится или встаёт */
 const refuses = (e: Mob) => sits(e) || turning(e), ridden = (e: Mob) => !!e.rider && !!e.saddle;
 const size = (baby: boolean, down: boolean): [number, number, number] => baby ? down ? [PUP, f32(.425), f32(.41)] : [PUP, f32(1.4), f32(1.38)] : down ? [W, LOW, f32(.845)] : [W, TALL, f32(2.275)];
-/** setPose: другая высота; встаёт в тесноте — сдвигается (fudgePositionAfterSizeChange) */
-function pose(w: Pick<Mobs['env'], 'get' | 'minY'>, e: Mob, down: boolean, t: number) {
-  const was = sits(e), h = e.tall!, [, H] = size(e.age < 0, down); e.kneel = { down, t }; if (was === down) return; e.tall = H; if (down) return;
-  const p = freePosition(w.get, w.minY, [e.x, e.y + h / 2, e.z], [1e-6, f32(H - h) + 1e-6], [e.wide! * 2, H]); if (p) { e.x = p[0]; e.y = p[1] - H / 2; e.z = p[2]; secTouch(e); }
-}
+/** setPose */
+function pose(w: Pick<Mobs['env'], 'get' | 'minY'>, e: Mob, down: boolean, t: number) { const was = sits(e); e.kneel = { down, t }; if (was !== down) stretch(w, e, size(e.age < 0, down)[1]); }
 const say = (b: Brain, what: string) => b.env.sound(b.e, `entity.${b.e.type}.${what}`, f32(.8), tone(b.e, b.rnd));
 function sit(b: Brain) { if (sits(b.e)) return; say(b, 'sit'); pose(b.env, b.e, true, 0); }
 function stand(b: Brain) { if (!sits(b.e)) return; say(b, 'stand'); pose(b.env, b.e, false, 0); }

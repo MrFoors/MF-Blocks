@@ -23,13 +23,14 @@ export type Memory = {
   /** вихрь: куда прыгнет, набирает воздух, отдых от прыжка, прыгнул из воды; пора бросать ветер, замах, после броска, отдых от броска */
   spot: number[], inhale: boolean, jumpRest: boolean, leaving: boolean, gust: boolean, gustUp: boolean, gustDown: boolean, gustRest: boolean,
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
+  /** нюхач: копает, куда идёт копать, отдыхает от раскопок, доволен, где уже копал */ digs: boolean, sniffAt: number[], sniffCd: boolean, happy: boolean, dug: number[][],
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
   /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,
 };
 export type Key = keyof Memory;
-export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate' | 'play_dead' | 'swim' | 'lay_spawn' | 'tongue';
+export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate' | 'play_dead' | 'sniff' | 'dig' | 'swim' | 'lay_spawn' | 'tongue';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
-const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd', 'pregnant']);
+const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd', 'dug', 'pregnant']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
 const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return (h ^ h >>> 16) & 15; };
 
@@ -131,13 +132,13 @@ export const steps = (a: number[], b: number[]) => Math.abs(a[0] - b[0]) + Math.
 
 // ─── из чего собраны поведения ───
 /** Behavior: длится от min до max тиков, пока keep */
-export function lasting(b: Brain, need: Need[], o: { min?: number, max?: number, /** без срока */ endless?: boolean, can?: (t: number) => boolean, start?: (t: number) => void, keep?: (t: number) => boolean, tick?: (t: number) => void, stop?: (t: number) => void }): Act {
+export function lasting(b: Brain, need: Need[], o: { min?: number, max?: number, /** без срока */ endless?: boolean, can?: (t: number) => boolean, start?: (t: number) => void, keep?: (t: number) => boolean, tick?: (t: number) => void, stop?: (t: number, /** вышел срок (timedOut) */ late: boolean) => void }): Act {
   const min = o.min ?? 60, max = o.max ?? min; let end = 0;
   const act: Act = {
     on: false,
     go: t => { const m = mindOf(b); if (!m.met(need) || o.can && !o.can(t)) return false; act.on = true; end = t + min + m.lvl.int(max + 1 - min); o.start?.(t); return true; },
     tick: t => { if ((o.endless || t <= end) && o.keep?.(t)) o.tick?.(t); else act.stop(t); },
-    stop: t => { act.on = false; o.stop?.(t); },
+    stop: t => { act.on = false; o.stop?.(t, t > end); },
   };
   return act;
 }
