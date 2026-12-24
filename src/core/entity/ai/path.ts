@@ -10,7 +10,7 @@ export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW
 /** цена клетки (PathType.getMalus): меньше нуля — нельзя */
 const MALUS = [-1, 0, 0, 0, 0, -1, 0, -1, -1, 8, 8, 0, -1, 8, 16, 8, -1, 0, -1, -1, 4, -1, 8, 0, 0, 0, 4];
 /** чем моб отличается: свои цены, умеет ли плавать (canFloat) */
-export type Walker = { /** цена шага — без высоты: подъём не дороже (хранитель) */ flat?: boolean, /** ходит по лаве */ wades?: boolean, get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** по-лягушачьи: над кувшинкой и капельником — пусто, на них прыгают (FrogNodeEvaluator) */ frogs?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
+export type Walker = { /** цена шага — без высоты: подъём не дороже (хранитель) */ flat?: boolean, /** ходит по лаве */ wades?: boolean, /** перешагивает заборы */ fences?: boolean, get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** по-лягушачьи: над кувшинкой и капельником — пусто, на них прыгают (FrogNodeEvaluator) */ frogs?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
@@ -83,11 +83,11 @@ export function findPath(w: Walker, target: number[] | number[][], reach: number
     let a = [e.x - hw, e.y, e.z - hw, e.x + hw, e.y + ht, e.z + hw]; for (let i = 1; i <= n; i++) { a = a.map((v, j) => v + d[j % 3] * f32(1 / n)); if (hits(a)) return false; } return true; };
   /** findAcceptedNode: можно ли в соседнюю клетку — так, прыжком выше или спрыгнув */
   const accept = (x: number, y: number, z: number, jump: number, h: number, dir: number[], cur: number): Node | null => {
-    if (level(x, y, z) - h > 1.125) return null;
+    if (level(x, y, z) - h > Math.max(1.125, e.kind === 'mob' ? e.step ?? 0 : 0)) return null;
     const t = type(x, y, z), c = cost(t); let best: Node | null = c >= 0 ? upd(x, y, z, t, c) : null;
     if (partial(cur) && best && best.malus >= 0 && !reachable(best)) best = null;
     if (t === PT.WALKABLE || amphi && t === PT.WATER) return best;
-    if ((!best || best.malus < 0) && jump > 0 && t !== PT.FENCE && t !== PT.NO_RAIL && t !== PT.TRAPDOOR && t !== PT.SNOW) { // tryJumpOn
+    if ((!best || best.malus < 0) && jump > 0 && (t !== PT.FENCE || w.fences) && t !== PT.NO_RAIL && t !== PT.TRAPDOOR && t !== PT.SNOW) { // tryJumpOn
       const up = accept(x, y + 1, z, jump - 1, h, dir, cur); if (!up || width >= 1 || up.type !== PT.OPEN && up.type !== PT.WALKABLE) return up;
       const cx = x - dir[0] + .5, cz = z - dir[1] + .5; return hits([cx - width / 2, level(Math.floor(cx), y + 1, Math.floor(cz)) + .001, cz - width / 2, cx + width / 2, ht + level(up.x, up.y, up.z) - .002, cz + width / 2]) ? null : up;
     }

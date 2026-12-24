@@ -77,7 +77,7 @@ export class Brain {
   private other(id: number) { const o = this.env.find(id); return o && (o.limp || this.m.spares?.(this.e, id, o)) ? null : o; }
   cell() { return foot(this.e); }
   block(dy: number) { const [x, y, z] = this.cell(); return this.env.get(x, y + dy, z); }
-  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, breach: this.m.breach, frogs: this.m.frogs, wades: this.m.wades, flat: this.m.flat, rnd: this.rnd }; }
+  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, breach: this.m.breach, frogs: this.m.frogs, wades: this.m.wades, flat: this.m.flat, fences: this.m.fences, rnd: this.rnd }; }
   /** getMaxFallDistance: за целью спрыгнет и выше 3 блоков — сколько здоровья не жалко */
   private maxDrop() {
     const e = this.e, hp = this.m.maxHp?.(e) ?? this.m.hp; if (!this.enemy()) return 3; const brave = this.m.brave?.(e); if (brave !== undefined) return 3 + brave;

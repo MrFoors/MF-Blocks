@@ -100,7 +100,7 @@ export const cartView = (id: number) => { const c = cars.get(id); return c ? { x
 /** игрок шумнул — вибрация (ядро решит, кто слышит); at — где, координаты игры */
 export const sendNoise = (ev: Extract<Action, { t: 'noise' }>['ev'], state?: string, at?: number[]) => send({ t: 'noise', ev, state, at });
 export const sendRide = (id: number, yaw: number) => send({ t: 'ride', id, yaw });
-export const sendRideInput = (fwd: number, side: number, yaw: number, pitch?: number, jump?: number) => send({ t: 'rideInput', fwd, side, yaw, pitch, jump });
+export const sendRideInput = (fwd: number, side: number, yaw: number, pitch?: number, jump?: number, run?: boolean) => send({ t: 'rideInput', fwd, side, yaw, pitch, jump, run });
 export const sendDismount = () => send({ t: 'dismount' });
 export const sendCartUse = (id: number, item: string, pos: number[]) => send({ t: 'cartUse', id, item, pos });
 /** игрок ставит вагонетку на рельс */

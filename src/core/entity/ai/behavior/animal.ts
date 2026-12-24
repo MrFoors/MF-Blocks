@@ -29,8 +29,8 @@ export function glance(b: Brain, dist: number, every: readonly number[], who: (o
   });
 }
 /** AnimalMakeLove: влюблённые сходятся и через 3–5 секунд рядом — детёныш */
-export function court(b: Brain, speed = 1, near = 2): Act {
-  const { e, env } = b; let birth = 0; const fits = (o: Ent) => (o as Mob).type === e.type && o !== e && e.love > 0 && (o as Mob).love > 0;
+export function court(b: Brain, speed = 1, near = 2, /** может ли эта пара (canMate) */ may: (o: Mob) => boolean = () => true): Act {
+  const { e, env } = b; let birth = 0; const fits = (o: Ent) => (o as Mob).type === e.type && o !== e && e.love > 0 && (o as Mob).love > 0 && may(o as Mob);
   return lasting(b, ['seen', '!breed', '!panic'], {
     min: 110, can: () => e.love > 0 && !!mate(),
     start: t => { const o = mate()!; mindOf(b).set('breed', o); mindOf(env.mind(o))?.set('breed', b.e); together(b, o, speed, near); birth = t + 60 + b.rnd.int(50); },

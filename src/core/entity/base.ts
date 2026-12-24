@@ -96,6 +96,11 @@ export function freePosition(get: Get, minY: number, c: number[], room: number[]
   return best;
 }
 
+/** refreshDimensions: стал другой высоты; вырос в тесноте — сдвигается (fudgePositionAfterSizeChange) */
+export function stretch(w: { get: Get, minY: number }, e: Ent, H: number) {
+  const h = e.tall!, W = e.wide! * 2; e.tall = H; if (H <= h) return; const p = freePosition(w.get, w.minY, [e.x, e.y + h / 2, e.z], [1e-6, f32(H - h) + 1e-6], [W, H]); if (p) { e.x = p[0]; e.y = p[1] - H / 2; e.z = p[2]; secTouch(e); }
+}
+
 /** Level.findSupportingBlock: блок под сущностью (коробка на 1e-6 ниже), ближайший к ней по центру */
 function findSupport(boxes: number[][], a: number[], e: Ent): [number, number, number] | null {
   const t = [a[0], a[1] - 1e-6, a[2], a[3], a[1], a[5]]; let best: [number, number, number] | null = null, bd = Infinity;

@@ -50,7 +50,7 @@ const near = (a: number, b: number, m: string, e = 1e-6) => assert.ok(Math.abs(a
   for (const y of [1, 2, 3, 4]) for (let z = -3; z <= 4; z++) c.world.set(`-1,${y},${z}`, 'minecraft:stone'); h.x = .75; h.z = .5; assert.equal(use(h, ''), 'ride'); clear(); c.handle({ t: 'dismount' }); c.stop(); assert.ok(sent.find(m => m.t === 'teleport').pos[0] > h.x + .9, 'стена — на другую сторону');
 }
 { // упала с всадником: ей (h − 6) / 2, ему — h − 3; умерла под всадником — слез; седло и броня выпали
-  const { c, sent, clear, tick, use, spawn } = make(), h = spawn('horse', .5, 13); h.tame = h.saddle = true; assert.equal(use(h, 'iron_horse_armor'), 'fed'); assert.equal(use(h, ''), 'ride'); c.rules.drops = true; clear(); tick(60); assert.equal(h.hp, 50); assert.equal(sent.find(m => m.t === 'rideFell')?.dmg, 9);
+  const { c, sent, clear, tick, use, spawn } = make(), h = spawn('horse', .5, 13); h.tame = h.saddle = true; assert.equal(use(h, 'iron_horse_armor'), 'fed'); assert.equal(use(h, ''), 'ride'); c.rules.drops = true; clear(); let least = h.hp; tick(60, () => { least = Math.min(least, h.hp); }); assert.equal(least, 50); h.hp = 50; /* изредка подлечивается сама */ assert.equal(sent.find(m => m.t === 'rideFell')?.dmg, 9);
   c.handle({ t: 'mobHit', id: h.id, dmg: 10, pos: [h.x, 1, h.z + 2] }); near(h.hp, Math.fround(50 - 10 * (1 - 1 / 25)), 'броня: 5 очков, но не меньше пятой части', 1e-4); tick(20); c.handle({ t: 'mobHit', id: h.id, dmg: 500, pos: [h.x, 1, h.z + 2] }); tick(25); assert.ok(h.removed && !h.rider); assert.ok(sent.some(m => m.t === 'teleport'));
   const drops = JSON.stringify(c.sim.filter(e => e.kind === 'item').map((e: any) => e.item.id)); assert.match(drops, /minecraft:saddle/); assert.match(drops, /minecraft:iron_horse_armor/);
 }

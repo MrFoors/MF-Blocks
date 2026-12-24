@@ -73,6 +73,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); } return m; };
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
+  { const env = core.mobs.env, toss = env.toss; env.toss = (id, ...a) => toss(/^(torchflower_seeds|pitcher_pod)$/.test(String(id)) ? String((core.items.replay as any)?.[0]?.[8] ?? id).split(':')[0] : id, ...a); } // что выкопал нюхач — из записи
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item' && s[8] !== 'air:0') as any;
   core.barter = () => { const [id, n] = String((core.items.replay as any)?.[0]?.[8] ?? 'gravel:1').split(':'); return [{ id: 'minecraft:' + id, count: +n }]; }; // что отдал пиглин — из записи
   if (rec?.spawns) core.tnt.replay = rec.spawns.flat().filter(s => s[1] === 'tnt') as any;
