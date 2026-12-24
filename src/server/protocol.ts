@@ -43,7 +43,7 @@ import type { Stack } from '../core/world/containers.ts';
 import type { Bargain, Gear, MobView, Stable } from '../core/entity/mob.ts';
 import type { Deal } from '../core/entity/npc/trade.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
-export type Guard = { /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
+export type Guard = { /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** в золотой броне: пиглины не трогают */ gold?: boolean, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
@@ -60,6 +60,8 @@ export type Action =
   | { t: 'egg', type: string, k: string, d: number[], /** окрас рыбы из ведра */ skin?: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'mobUse', id: number, item: string }
+  /** открыл сундук (seen) или сломал золотой блок: пиглины рядом злятся */
+  | { t: 'pique', seen: boolean }
   /** окно лошади: открыть, закрыть, положить в слот или забрать */
   | { t: 'stable', id: number } & Stable
   /** окно торговли с жителем: купил, положил цену, закрыл */

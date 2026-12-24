@@ -1,7 +1,7 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
-import type { GameRandom } from '../random.ts';
+import { GameRandom } from '../random.ts';
 import { dismountAt, mad } from './animal/horse.ts';
 import { Brain } from './ai/brain.ts';
 import { MobBody } from './body.ts';
@@ -21,13 +21,13 @@ const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_
 export class Mobs extends MobBody {
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
   /** кто последним ранил игрока, кого последним ударил игрок */ struck: Feud = null; private hit: Feud = null;
-  /** места деревни; время суток сцены (нет — днём идёт по кругу от утра до вечера, ночью — полночь). ponytail: часов в мире нет, есть «день» и «ночь» */ places: Places; clock?: number;
+  /** места деревни; время суток сцены (нет — днём идёт по кругу от утра до вечера, ночью — полночь). ponytail: часов в мире нет, есть «день» и «ночь» */ places: Places; clock?: number; private luck = new GameRandom(BigInt(Math.floor(Math.random() * 2 ** 48)));
   private sent = new Map<number, string>(); private brains = new WeakMap<Mob, Brain>(); private ai: AiEnv;
 
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
     this.ai = {
-      ...env, places: this.places, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? (env.night() ? 18000 : 10 + env.time() % 11990),
+      ...env, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? (env.night() ? 18000 : 10 + env.time() % 11990),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && env.touches([a[0] - r, a[1] - r, a[2] - r, a[3] + r, a[4] + r, a[5] + r]) ? [...l, p] : l; },
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), convert: (e, type) => { turn(this, e, type); }, shells: this.shells, dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
       find: id => (list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,

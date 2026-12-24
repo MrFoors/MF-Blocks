@@ -4,7 +4,7 @@ import * as mc from '../../../core/assets/mc.ts';
 import { held } from '../../player.ts';
 import { wake } from '../../scene.ts';
 import { lerp, sparks, state, type MobLook, type Pose, type View } from '../view.ts';
-import { bobArms } from '../pose.ts';
+import { bobArms, chop } from '../pose.ts';
 import { palm } from './skeleton.ts';
 
 const S = state(() => ({ hand: null as THREE.Group | null, key: '', pull: 0 })), PULLS = 4, LOADED = 512, { PI, sin, cos } = Math;
@@ -22,8 +22,7 @@ function stand({ P, a, spd }: Pose, crossed: boolean) {
 export const vindicator: MobLook = {
   layers: () => [{ m: 'vindicator', t: 'illager/vindicator' }], built: v => { take(v); put(v, 'iron_axe'); }, moves: v => !!(v.act & 1),
   pose: (v, p) => {
-    stand(p, !(v.act & 1)); if (!(v.act & 1)) return; const { right_arm: r, left_arm: l } = p.P, s = sin(Math.min(1, p.sw) * PI), q = sin((1 - (1 - p.sw) ** 2) * PI); // swingWeaponDown
-    r.rotation.set(-1.8849558 + cos(p.age * .09) * .15 + s * 2.2 - q * .4, PI / 20, 0); l.rotation.set(cos(p.age * .19) * .5 + s * 1.2 - q * .4, -PI / 20, 0); bobArms(p);
+    stand(p, !(v.act & 1)); if (v.act & 1) { chop(p); bobArms(p); }
   },
 };
 /** вызыватель колдует — руки вверх, из них цветные искры (SpellcasterIllager.tick) */

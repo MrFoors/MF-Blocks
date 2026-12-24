@@ -4,6 +4,8 @@ import { f32, type Ent, type Get } from './base.ts';
 export type { Ent };
 import { PT } from './ai/path.ts';
 import type { Brain } from './ai/brain.ts';
+import type { GameRandom } from '../random.ts';
+import type { Item } from './items.ts';
 import type { Mobs } from './mobs.ts';
 import type { Folk } from './npc/job.ts';
 import type { Places } from './ai/poi.ts';
@@ -23,17 +25,17 @@ export type Mob = Ent & {
   /** возраст: < 0 — детёныш (тиков до взрослого), > 0 — отдых после детёныша; любовь (600 тиков); добавка к возрасту от еды и блёстки */
   age: number, love: number, extra: number, glint: number,
   /** последним бил игрок (тик мира); сколько тиков гореть */
-  byPlayer?: number, fire?: number, /** иссушён, отравлен: сколько тиков */ wither?: number, poison?: number, /** остальные эффекты — сколько тиков: slowness, weakness, speed, fire_resistance, water_breathing */ fx?: Record<string, number>, /** рыба фугу: раздута 0…2; лиса: что в пасти */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
+  byPlayer?: number, fire?: number, /** иссушён, отравлен: сколько тиков */ wither?: number, poison?: number, /** остальные эффекты — сколько тиков: slowness, weakness, speed, fire_resistance, water_breathing */ fx?: Record<string, number>, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
-  marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number }, /** сундук осла и мула: что в нём (нет — сундука нет) */ pack?: Stack[],
+  marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрал пиглин */ pack?: Stack[],
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },
   /** голема собрал игрок: его не тронет */ made?: boolean,
   /** слизень и лавовый куб: размер (1, 2, 4); коза в прыжке — 0.7 */ size?: number, /** рога козы: 1 — левый, 2 — правый; нет — оба */ horns?: number,
-  /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках, утопленник — предмет */
+  /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках, утопленник, пиглин — предмет */
   egg: number, fuse?: number, life?: number, carry?: string,
   /** ум с памятью (ai/mind.ts): что помнит после перезахода; житель: одежда и профессия; спит: кровать и куда она головой */
   mem?: Record<string, any>, vil?: Folk, bed?: number[], bedSide?: string,
@@ -60,7 +62,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 /** вид моба (EntityTypes, createAttributes, registerGoals): числа и своё поведение. w — все мобы, b — ум */
 export type Kind = {
   // тело
-  w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean | 'slow', /** на какую высоту поднимается без прыжка */ step?: number,
+  w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean | 'slow', /** …или своя прибавка: маленький пиглин — в 1.2 раза */ hasty?: number, /** на какую высоту поднимается без прыжка */ step?: number,
   hp: number, armor?: number, /** какая доля магии доходит (ведьма — 0.15, а своя — совсем нет) */ ward?: number, /** не ранится при падении */ noFall?: boolean, /** дышит под водой */ gills?: boolean, /** как тормозит в воде (getWaterSlowDown): нет — 0.8 */ wade?: number, /** горит на солнце */ undead?: boolean,
   // голос: громкость, пауза (getAmbientSoundInterval), молчит, чей голос (муумка — коровы), у детёныша свой; шаги — звук блока, а не свой
   vol?: number, quiet: number, mute?: boolean, voice?: string, babyVoice?: boolean, plainSteps?: boolean,
@@ -98,7 +100,7 @@ export type Kind = {
 };
 export const animal = { quiet: 120, xp: 'animal' as const, swims: true, malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 } as Record<number, number> };
 /** монстры (Monster) — новый вид пиши сюда: их боятся кролик и лиса */
-const MONSTERS = 'zombie|zombie_villager|husk|skeleton|stray|bogged|parched|creeper|spider|cave_spider|enderman|silverfish|endermite|wither_skeleton|zombified_piglin|blaze|vindicator|pillager|evoker|vex|witch|ravager|drowned|guardian|elder_guardian|zoglin';
+const MONSTERS = 'zombie|zombie_villager|husk|skeleton|stray|bogged|parched|creeper|spider|cave_spider|enderman|silverfish|endermite|wither_skeleton|zombified_piglin|blaze|vindicator|pillager|evoker|vex|witch|ravager|drowned|guardian|elder_guardian|zoglin|piglin|piglin_brute';
 export const MONSTER = new RegExp(`^(${MONSTERS})$`);
 /** враги (Enemy) — ещё и те, кто не Monster: на них нападают големы */
 export const ENEMY = new RegExp(`^(${MONSTERS}|slime|magma_cube|phantom|ghast|hoglin|shulker)$`);
@@ -117,7 +119,7 @@ export type MobEnv = {
   // мир: свет 0…15, открытое небо, ночь, дождь, биом; луч упирается в блок
   light: (x: number, y: number, z: number) => number, sky: (x: number, y: number, z: number) => boolean, night: () => boolean, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
   // игрок: глаза над ногами, что в руках, куда смотрит (в тыкве — null), в этой ли коробке; творческий или мирная сложность — не трогать; сложность 0…3
-  player: () => Ent | null, eye: () => number, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, diff: () => number,
+  player: () => Ent | null, eye: () => number, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, diff: () => number, /** надето ли на нём золото (PIGLIN_SAFE_ARMOR) */ gold: () => boolean,
   // менять мир: поставить блок с обновлением, сломать, поставить, если встанет (рука эндермена), съесть траву (below — дёрн), взорваться
   set: (x: number, y: number, z: number, s: string | null) => void, destroy: (x: number, y: number, z: number) => void, place: (e: Mob, x: number, y: number, z: number, s: string) => boolean, eat: (x: number, y: number, z: number, below: boolean) => void, explode: (e: Mob, r: number) => void,
   /** нить и плиты (true — клетка пройдена) */ inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,
@@ -125,7 +127,7 @@ export type MobEnv = {
   /** пуля шалкера */ bullet: (e: Mob, t: Ent, axis: number) => void, /** переместился: откуда и куда — портальные искры */ blink: (from: number[], to: number[]) => void,
   /** клыки из земли: где, куда смотрят (радианы), через сколько тиков; бросил зелье; здоровье и эффекты цели; искры ведьмы */ fangs: (e: Mob, x: number, y: number, z: number, a: number, warm: number) => void, potion: (e: Mob, t: Ent, id: string) => void, vitals: (t: Ent) => { hp: number, fx: (id: string) => boolean }, spell: (e: Mob, what: 'witch') => void,
   /** сел игроку на плечо */ perch: (e: Mob) => boolean,
-  /** предметы рядом, которые можно поднять (насколько шире и выше своей коробки); моб взял один (all — всю стопку), остальное — на землю */ loose: (e: Mob, w: number, h: number) => Ent[], grab: (e: Mob, i: Ent, all?: boolean) => string, /** выпадают ли вещи из блоков (BLOCK_DROPS) */ spills: () => boolean, /** выбросил предмет (откуда, сколько тиков не поднять) */ toss: (id: string, at: number[], wait?: number, v?: [number, number, number]) => void, /** игрок плывёт (isSwimming); дать ему эффект */ swims: () => boolean, bless: (id: string, ticks: number) => void,
+  /** предметы рядом, которые можно поднять (насколько шире и выше своей коробки); any — и только что брошенные; моб взял один (all — всю стопку, one — один, а стопка лежит, где лежала), остальное — на землю */ loose: (e: Mob, w: number, h: number, any?: boolean) => Ent[], grab: (e: Mob, i: Ent, all?: boolean | 'one') => string, /** обмен с пиглином: что даст за слиток */ barter: () => Item[], /** выпадают ли вещи из блоков (BLOCK_DROPS) */ spills: () => boolean, /** выбросил предмет (откуда, сколько тиков не поднять) */ toss: (id: string | Item, at: number[], wait?: number, v?: [number, number, number]) => void, /** игрок плывёт (isSwimming); дать ему эффект */ swims: () => boolean, bless: (id: string, ticks: number) => void,
   /** предмет выпал из моба; опыт (one — одним шариком) */ drop: (e: Mob, dy: number, id: string, count: number) => Ent, xp: (e: Mob, n: number, one?: boolean) => void,
   // звук и искры: сердечки (или блёстки роста), дымок — не приручился, облачка вокруг (исчез), одно облачко, брызги, шаг, след переноса
   sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean | 'angry') => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,
@@ -140,7 +142,7 @@ export type AiEnv = MobEnv & {
   eyeOf: (e: Mob) => number, /** живой моб по номеру */ find: (id: number) => Mob | null, /** мобы рядом (без type — того же вида): насколько шире и выше своей коробки */ kin: (e: Mob, w: number, h: number, type?: RegExp) => Mob[],
   /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void, /** появился сам (trySpawnMob) */ summon: (type: string, x: number, y: number, z: number, yaw: number) => void, /** призван (голова — случайно) */ born: (type: string, x: number, y: number, z: number) => Mob, /** превратился (Mob.convertTo) */ convert: (e: Mob, type: string) => void, /** шалкеры рядом — твёрдые */ shells: Set<Mob>, /** перекрасить */ dye: (e: Mob, color: string) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number, grown?: boolean) => void,
   /** кто последним ранил игрока и кого последним ударил он */ feud: () => { by: Feud, hit: Feud }, /** переместиться на пол под точкой (randomTeleport) */ warp: (e: Mob, x: number, y: number, z: number) => boolean, /** моба больше нет */ remove: (e: Mob) => void, /** сбросила всадника */ buck: (e: Mob) => void,
-  /** живые рядом, и игрок */ living: (e: Mob, r: number) => Ent[], /** места деревни */ places: Places, /** ум другого моба */ mind: (e: Mob) => Brain, /** сказать своим голосом */ say: (e: Mob, ev: string) => void,
+  /** живые рядом, и игрок */ living: (e: Mob, r: number) => Ent[], /** места деревни */ places: Places, /** случайное мира (level.random) */ luck: GameRandom, /** ум другого моба */ mind: (e: Mob) => Brain, /** сказать своим голосом */ say: (e: Mob, ev: string) => void,
   /** время суток, 0…23999 */ clock: () => number, /** сверка с записью игры: случайное — от зёрен записи */ taped: () => boolean,
 };
 /** краски, которые смешиваются в крафте, — смесь, иначе — цвет одного из родителей (DyeColor.getMixedColor) */

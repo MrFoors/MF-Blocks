@@ -61,7 +61,7 @@ export class Brain {
   /** насколько далеко видит цель (FOLLOW_RANGE) */
   get range() { return this.m.range ?? 16; }
   far(o: Ent) { return dist2(o, this.e.x, this.e.y, this.e.z); }
-  eyesOf(t: Ent) { return t.y + (t.kind === 'mob' ? this.env.eyeOf(t as Mob) : this.env.eye()); }
+  eyesOf(t: Ent) { return t.y + (t.kind === 'mob' ? this.env.eyeOf(t as Mob) : t.kind === 'item' ? f32(.2125) : this.env.eye()); }
   /** Sensing.hasLineOfSight: раз за тик */
   see(t: Ent) {
     let v = this.seen.get(t.id); if (v !== undefined) return v; const e = this.e;
@@ -83,7 +83,7 @@ export class Brain {
     const e = this.e, hp = this.m.maxHp?.(e) ?? this.m.hp; if (!this.enemy()) return 3; const brave = this.m.brave?.(e); if (brave !== undefined) return 3 + brave;
     return 3 + Math.max(0, Math.trunc(f32(e.hp - f32(hp * f32(.33)))) - (3 - this.env.diff()) * 4);
   }
-  private get gait() { const fx = this.e.fx, v = ((this.e.speed ?? this.m.speed) * (this.m.ageless === true && this.e.age < 0 ? 1.5 : 1) + this.bonus) * (fx?.slowness ? 1 - f32(.15) : 1) * (fx?.speed ? 1 + f32(.2) : 1); return this.sprint ? v * (1 + f32(.3)) : v; }
+  private get gait() { const fx = this.e.fx, v = ((this.e.speed ?? this.m.speed) * (this.e.age < 0 ? this.m.ageless === true ? 1.5 : this.m.hasty ?? 1 : 1) + this.bonus) * (fx?.slowness ? 1 - f32(.15) : 1) * (fx?.speed ? 1 + f32(.2) : 1); return this.sprint ? v * (1 + f32(.3)) : v; }
   /** Mob.lookAt: повернуться сразу, но не больше чем на max */
   face(t: Ent, max: number) {
     const e = this.e, x = t.x - e.x, z = t.z - e.z;

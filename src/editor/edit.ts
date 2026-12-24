@@ -81,6 +81,8 @@ export const sendEgg = (type: string, k: string, d: number[], skin?: string) => 
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 export const sendMobUse = (id: number, item: string) => send({ t: 'mobUse', id, item });
+/** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */
+export const pique = (s: string, seen: boolean) => { if (/^minecraft:(barrel|(ender_|trapped_|\w*copper_)?chest|(\w+_)?shulker_box|(raw_)?gold_block|gilded_blackstone|(\w+_)?gold_ore)\b/.test(s)) send({ t: 'pique', seen }); };
 export const sendStable = (id: number, what: Stable) => send({ t: 'stable', id, ...what });
 export const sendTrade = (id: number, what: Bargain) => send({ t: 'trade', id, ...what });
 export const sendCartHit = (id: number, dmg: number, creative: boolean, yaw?: number) => send({ t: 'cartHit', id, dmg, creative, yaw });
