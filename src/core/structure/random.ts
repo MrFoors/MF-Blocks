@@ -45,9 +45,9 @@ export const legacyAt = (seed: bigint, x: number, y: number, z: number) => new G
 
 /** WorldgenRandom поверх Xoroshiro: числа берутся по bits, как у старого генератора, а биты — из нового */
 class XoroBits extends GameRandom {
-  private g!: Xoro;
-  override seed(v: bigint) { super.seed(v); this.g = upgrade(v); }
-  protected override next(bits: number) { return Number(this.g.long() >> BigInt(64 - bits)); }
+  private declare x: Xoro;
+  override seed(v: bigint) { super.seed(v); this.x = upgrade(v); }
+  protected override next(bits: number) { return Number(this.x.long() >> BigInt(64 - bits)); }
 }
 
 /** случайное сборки структуры: число мира и чанк (setLargeFeatureSeed) */
