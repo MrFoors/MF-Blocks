@@ -14,7 +14,7 @@ import { drawLine } from './item/fishingRod.ts';
 import { cake } from './item/food.ts';
 import { held, me, offHeld } from './item/item.ts';
 import { cancelAll, inHand, inOff, itemOf, leaveAll, releaseAll, tickAll, using } from './item/items.ts';
-import { blocked } from './item/shield.ts';
+import { blocked, disarm } from './item/shield.ts';
 import { G, swapOff } from './ui/hotbar.ts';
 import { attackDamage, attackDelay, attackScale, SHIELD_DELAY } from '../core/player/weapons.ts';
 import { armorOf, guard, mineWear } from '../core/player/gear.ts';
@@ -339,7 +339,7 @@ const guarded = () => { const w = walker!, L = w.life, u = using(); return { inv
 let killer = ''; // какой моб ударил последним
 coreHooks.hit = e => {
   const w = walker; if (!w) return; const L = w.life, fresh = !L || L.cooldown <= 10; if (e.by) killer = e.by; else if (!e.blocked) killer = ''; if ((e.src === 'explosion' || e.by) && L) e = { ...e, dmg: L.diff === 0 ? 0 : L.diff === 1 ? Math.min(e.dmg / 2 + 1, e.dmg) : L.diff === 3 ? e.dmg * 1.5 : e.dmg }; // взрывы и мобы — по сложности (scalesWithDifficulty)
-  if (e.blocked) { blocked(e.dmg); L?.blocked(); }
+  if (e.blocked) { blocked(e.dmg); if (e.by === 'vindicator' && e.src === 'mob') disarm(); L?.blocked(); }
   else if (L?.hurt(e.src, e.dmg)) {
     if (e.fire) w.fire = Math.max(w.fire, e.fire); if (e.bane) L.affect(...e.bane);
     if (e.dir && fresh && riding === null) { const l = Math.hypot(...e.dir); if (l > .003) { w.vx = w.vx / 2 + e.dir[0] / l * .4; w.vz = w.vz / 2 + e.dir[1] / l * .4; if (w.onGround) w.vy = Math.min(.4, w.vy / 2 + .4); } } // отбросило по полёту снаряда

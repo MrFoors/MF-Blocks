@@ -25,6 +25,8 @@ import { magma_cube, slime } from './monster/cubemob.ts';
 import { creeper } from './monster/creeper.ts';
 import { enderman } from './monster/enderman.ts';
 import { endermite } from './monster/endermite.ts';
+import { pillager, vindicator } from './monster/illager.ts';
+import { ravager } from './monster/ravager.ts';
 import { silverfish } from './monster/silverfish.ts';
 import { phantom } from './monster/phantom.ts';
 import { bogged, parched, skeleton, stray, wither_skeleton } from './monster/skeleton.ts';
@@ -35,4 +37,4 @@ import { cave_spider, spider } from './monster/spider.ts';
 import { husk, zombie, zombie_villager, zombified_piglin } from './monster/zombie.ts';
 import { villager } from './npc/villager.ts';
 
-export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat };
+export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat };
