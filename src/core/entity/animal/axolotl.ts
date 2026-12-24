@@ -29,12 +29,12 @@ function plan(b: Brain): Plan {
   return {
     sensors: [living(b), adult(b), hurt(b, () => S(b).blow), quarry(b), tempting(b)], needs: { play_dead: 'limp', fight: 'target' }, day: [[0, 'idle']], first: [['play_dead', ['limp']], ['fight', ['target']], ['idle', []]],
     acts: [
-      ['core', [[0, lookOut(b)], [0, walkOut(b)], [0, limpCount(b)], [0, countdown(b, 'temptCd')]]],
+      ['core', [[0, lookOut(b)], [1, walkOut(b)], [2, limpCount(b)], [3, countdown(b, 'temptCd')]]],
       ['idle', [
         [0, glance(b, 6, [30, 60])], [1, court(b, .2)], [2, gate(b, [], [[tempted(b, pace(.5)), 1], [followAdult(b, [5, 16], pace(.6)), 1]])], [3, attack(b, () => breeds() ? null : mindOf(b).get('prey'))], [3, seek(b, 6, .15)],
         [4, gate(b, ['!walk'], [[paddle(b, .5), 2], [stroll(b, .15, () => !wet(b)), 2], [follow(b, pace(.5), 3, () => sea(b, mindOf(b).get('look')!.cell()) === wet(b)), 3]], false, [], true)],
       ]],
-      ['fight', [[0, giveUp(b, o => thank(b, o))], [0, chase(b, pace(.6))], [0, strike(b, 20, () => true, o => b.env.strike(b.e, o))], [0, drop(b, 'target', breeds)]]],
+      ['fight', [[0, giveUp(b, o => thank(b, o))], [1, chase(b, pace(.6))], [2, strike(b, 20, () => true, o => b.env.strike(b.e, o))], [3, drop(b, 'target', breeds)]]],
       ['play_dead', [[0, limp(b)], [1, drop(b, 'limp', breeds)]]],
     ],
   };
