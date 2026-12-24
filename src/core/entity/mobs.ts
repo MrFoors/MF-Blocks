@@ -128,7 +128,7 @@ export class Mobs extends MobBody {
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
     if (e.hp <= 0) { if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
     else if (r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); }
-    if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } if (e.fx && e.hp > 0) for (const id in e.fx) if (--e.fx[id] <= 0) delete e.fx[id]; // tickEffects
+    if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } if (e.fx && e.hp > 0) for (const id in e.fx) { if (id === 'healing') e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 4); if (--e.fx[id] <= 0) delete e.fx[id]; } // tickEffects
     if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p || this.replay : this.ai.find(b.hurtBy.id)))) b.hurtBy = null;
     // aiStep
     m.wake?.(this, e, b); if (b.noJump > 0) b.noJump--;

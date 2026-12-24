@@ -17,7 +17,7 @@ export const witch: Kind = {
   goals: b => { float(b); ranged(b, 2, 1, 60, 10); stroll(b, 2); watch(b, 3, 8); idle(b, 3); avenge(b, 1, false, undefined, RAIDER); b.hunt(2, { can: () => { b.rnd.int(2); return false; }, go: () => false }); player(b, 3); },
   wake: (w, e, b) => { // Witch.aiStep
     if (e.hp <= 0) return; const s = S(b), r = b.rnd, has = (id: string) => !!e.fx?.[id];
-    if (s.potion) { if (s.left-- <= 0) { if (s.potion === 'healing') e.hp = Math.min(26, e.hp + 4); else w.afflict(e, { swiftness: 'speed' }[s.potion] ?? s.potion, 3600); s.potion = ''; e.speed = undefined; } }
+    if (s.potion) { if (s.left-- <= 0) { w.afflict(e, { swiftness: 'speed' }[s.potion] ?? s.potion, s.potion === 'healing' ? 1 : 3600); s.potion = ''; e.speed = undefined; } }
     else {
       const t = b.enemy(), p = r.float() < f32(.15) && w.dunked(e) && !has('water_breathing') ? 'water_breathing' : r.float() < f32(.15) && e.fire! > 0 && !has('fire_resistance') ? 'fire_resistance' : r.float() < f32(.05) && e.hp < 26 ? 'healing' : r.float() < .5 && t && !has('speed') && b.far(t) > 121 ? 'swiftness' : '';
       if (p) { s.potion = p; s.left = 32; e.speed = 0; w.env.sound(e, 'entity.witch.drink', 1, f32(f32(.8) + f32(r.float() * f32(.4)))); }
