@@ -34,7 +34,7 @@ function ballUp(b: Brain): Act {
     tick: () => {
       if (peek > 0) peek--; if (e.curl === 'rolling' && s.t > LASTS.rolling) { turnTo(b, 'scared'); if (e.onGround) env.sound(e, 'entity.armadillo.land', 1, 1); return; }
       const left = mindOf(b).lasts('danger'), near = left > 75; if (near !== was) peek = later(); was = near;
-      if (e.curl === 'scared') { if (peek === 0 && e.onGround && near) { s.peeks++; peek = later(); } if (left < LASTS.unrolling) { env.sound(e, 'entity.armadillo.unroll_start', 1, 1); turnTo(b, 'unrolling'); } }
+      if (e.curl === 'scared') { if (peek === 0 && e.onGround && near) { s.peeks++; env.sound(e, 'entity.armadillo.peek', 1, 1); peek = later(); } if (left < LASTS.unrolling) { env.sound(e, 'entity.armadillo.unroll_start', 1, 1); turnTo(b, 'unrolling'); } }
       else if (e.curl === 'unrolling' && left > LASTS.unrolling) turnTo(b, 'scared');
     },
   });
