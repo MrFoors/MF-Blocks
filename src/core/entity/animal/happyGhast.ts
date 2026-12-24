@@ -99,7 +99,7 @@ export const happy_ghast: Kind = {
   gills: e => e.age < 0, loud: e => e.age < 0 ? 1 : 4, tone: () => 1, tread: () => {},
   value: (b, x, y, z) => { const no = (q: number) => q >= b.env.minY && !b.env.get(x, q, z); return !no(y) ? 0 : no(y - 1) && !no(y - 2) ? 10 : 5; },
   goals: b => { b.goal(3, JUMP, { every: true, can: () => grown(b) && !(S(b).still > 0) && (b.e.water > .4 || b.e.lava > 0), go: () => !(S(b).still > 0) && (b.e.water > .4 || b.e.lava > 0), tick: () => { if (b.rnd.float() < f32(.8)) b.jump = true; } }); lured(b, 4); wander(b, 5); },
-  begin: (w, e, b) => { if (e.age < 0) return start(w, e, b); }, think: b => { if (!grown(b)) think(b).choose(); settle(b); },
+  begin: (w, e, b) => start(w, e, b), think: b => { if (!grown(b)) think(b).choose(); settle(b); },
   steer: b => { if (grown(b)) hover(b); else glide(b, 180, FLY, FLY); }, heads: b => grown(b) ? 'still' : undefined, ridden,
   live: (w, e, b) => { if (e.hp > 0 && e.hp < 20 && e.tickCount % (w.env.rain() && w.sunlit(e) ? 20 : 600) === 0) { e.hp = Math.min(20, e.hp + 1); w.changed.add(e); } void b; },
   tick: (w, e, b) => {

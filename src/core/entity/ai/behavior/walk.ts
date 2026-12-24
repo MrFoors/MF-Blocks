@@ -65,7 +65,7 @@ export function seek(b: Brain, r: number, speed: number): Act {
   });
 }
 /** RandomStroll.fly: по воздуху, куда смотрит */
-export const flutter = (b: Brain, speed: number) => once(b, ['!walk'], () => { const a = f32(-b.e.rot * f32(Math.PI / 180)), c = f32(b.e.pitch * f32(Math.PI / 180)), k = mcos(c); go(b, air(b, { x: f32(msin(a) * k), z: f32(mcos(a) * k), h: 10, v: 7, up: -2 }), speed, 0); return true; });
+export const flutter = (b: Brain, speed: number) => once(b, ['!walk'], () => { const a = f32(-b.e.head * f32(Math.PI / 180)), c = f32(b.e.pitch * f32(Math.PI / 180)), k = mcos(c); go(b, air(b, { x: f32(msin(a) * k), z: f32(mcos(a) * k), h: 10, v: 7, up: -2 }), speed, 0); return true; });
 /** VillageBoundRandomStroll: гуляет; вне деревни — в сторону ближайшей */
 export const wander = (b: Brain, speed: number, h = 10, v = 7) => once(b, ['!walk'], () => {
   const pl = b.env.places, c = b.cell(); let p: number[] | null = null;
