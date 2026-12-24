@@ -76,6 +76,9 @@ export class Mobs extends MobBody {
   }
   remove(e: Ent) { if ((e as Mob).rider) { (e as Mob).rider = undefined; this.env.unride([e.x, e.y + 1, e.z]); } const m = MOBS[(e as Mob).type]; if (m?.gone && !e.removed) m.gone(this, e as Mob, this.brain(e as Mob)); e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Mob); this.sent.delete(e.id); this.gone.push(e.id); }
 
+  /** слетел с плеча — снова в мире; ум заново */
+  back(e: Mob) { this.brains.delete(e); this.gone = this.gone.filter(i => i !== e.id); this.env.list.push(e); secTouch(e); this.changed.add(e); }
+
   // ─── возраст и детёныши ───
   /** setAge: стал взрослым или детёнышем — другой размер */
   setAge(e: Mob, age: number) { const was = e.age < 0; e.age = age; if (was !== age < 0) { const b = bodyOf(e.type, age < 0); e.wide = f32(b.w) / 2; e.tall = f32(b.h); this.changed.add(e); if (was) MOBS[e.type].grew?.(this, e); } }

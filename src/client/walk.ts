@@ -18,17 +18,17 @@ import { blocked, disarm } from './item/shield.ts';
 import { G, swapOff } from './ui/hotbar.ts';
 import { attackDamage, attackDelay, attackScale, SHIELD_DELAY } from '../core/player/weapons.ts';
 import { armorOf, guard, mineWear } from '../core/player/gear.ts';
-import { GEAR, HARDNESS } from '../core/world/gen/items.ts';
+import { GEAR, HARDNESS, STACK } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
 import './ui/trade.ts';
 import './ui/stable.ts';
-import { asks, sendXp, world, sendDrop, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
+import { asks, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
-import { placePlayer, placeHand, setSkin, playerTick, swingArm, resetAnim } from '../render/player.ts';
+import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, resetAnim } from '../render/player.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv, invHook } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
@@ -85,10 +85,12 @@ export function enterWalk() {
   document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome(); ui(); // вторая рука — у хотбара
   if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
     lockMouse(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; if (walker && !document.pointerLockElement) lockMouse(); return (navigator as any).keyboard?.lock?.(); }).catch(() => {});
-    else (navigator as any).keyboard?.lock?.().catch(() => {});
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; if (walker && !document.pointerLockElement) lockMouse(); return lockKeys(); }).catch(() => {});
+    else lockKeys();
   }
 }
+/** в полном экране — нам, а не браузеру: Esc и те, что с Ctrl закрывают и открывают вкладки (бежать — Ctrl+W). Остальные не трогаем: иначе не работают Win+Shift+S, Win+Пробел, Alt+Tab (просил пользователь 2026-12-24) */
+const lockKeys = () => (navigator as any).keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ'])?.catch(() => {});
 let spawn = [0, 0, 0, 0]; // где вошёл в прогулку — там и возрождаешься
 let ourFull = false; // полный экран включила прогулка — она и выключит
 // Ctrl в прогулке — быстрый полёт; Ctrl+W браузер даёт перехватить только во весь экран — иначе (не дал полный экран) он спросит «Покинуть сайт?»
@@ -173,7 +175,7 @@ function rnd(seed: number) { let x = (seed ^ 0x5DEECE66D) >>> 0; return () => { 
 // эффекты справа вверху (Hud.extractEffects): плашка 24×24 и значок 18×18, последние 10 секунд мигает
 const effEl = document.createElement('div'); effEl.id = 'effs'; effEl.hidden = true; $('walkUI').append(effEl); let effKey = '';
 function effHud() {
-  const E = walker?.life?.eff ?? {}, l = Object.keys(E), a = (t: number) => t > 200 ? 1 : Math.max(0, Math.min(.5, t / 100)) + Math.cos(t * Math.PI / 5) * Math.max(0, Math.min(.25, (10 - Math.floor(t / 20)) / 40)); // Hud: альфа значка
+  const E = walker?.eff ?? {}, l = Object.keys(E), a = (t: number) => t > 200 ? 1 : Math.max(0, Math.min(.5, t / 100)) + Math.cos(t * Math.PI / 5) * Math.max(0, Math.min(.25, (10 - Math.floor(t / 20)) / 40)); // Hud: альфа значка
   const key = guiS() + l.map(k => k + (E[k] > 200 ? '' : E[k])).join(); if (key === effKey) return; effKey = key; effEl.hidden = !l.length; effEl.style.transform = `scale(${guiS()})`; // не zoom: он умножал бы и отступ под вырез экрана
   effEl.innerHTML = l.map(k => `<i style="background-image:url(${spr('effect_background')})"><img class="px" src="${mc.texUrl('mob_effect/' + k)}" style="opacity:${a(E[k]).toFixed(2)}" alt=""></i>`).join('');
 }
@@ -310,6 +312,9 @@ function fireOverlay(on: boolean) {
 /** открыто окно: творческое, контейнер, свой инвентарь */
 const anyWin = () => !inv.hidden || !cont.hidden || !ownEl.hidden;
 /** LivingEntity.createItemStackToDrop: из рук вперёд по взгляду; random — в стороны (умер) */
+/** попугай: можно ли сесть на плечо; пора ли слететь (LivingEntity.handleShoulderEntities) */
+const shoulders = (w: NonNullable<typeof walker>) => ({ perch: w.onGround && !w.inWater && !w.flying && riding === null, shed: w.fallDist > .5 || w.inWater || w.flying || !!w.life && (w.life.dead || w.life.cooldown > 10) });
+coreHooks.perch = setPerch;
 own.drop = (it, random) => {
   const w = walker; if (!w) return; const D = Math.PI / 180, r = Math.random, a = r() * Math.PI * 2, p = r() * .5, q = .02 * r(), sx = Math.sin(w.pitch * D), cx = Math.cos(w.pitch * D), sy = Math.sin(w.yaw * D), cy = Math.cos(w.yaw * D);
   sendDrop([w.x + .5, w.y + .5 + w.eye - .3, w.z + .5], random ? [-Math.sin(a) * p, .2, Math.cos(a) * p] : [-sy * cx * .3 + Math.cos(a) * q, -sx * .3 + .1 + (r() - r()) * .1, cy * cx * .3 + Math.sin(a) * q], it);
@@ -332,7 +337,7 @@ coreHooks.teleport = (p, dmg) => { const w = walker; if (!w) return; if (riding 
 let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
 coreHooks.xp = n => { const L = walker?.life; if (!L) return; const was = L.lvl; L.giveXp(n); if (L.lvl > was && L.lvl % 5 === 0 && performance.now() - lvlAt > 5000) { lvlAt = performance.now(); sound('entity.player.levelup', Math.min(1, L.lvl / 30) * .75); } };
 /** ядру: чем игрок защищён */
-const guarded = () => { const w = walker!, L = w.life, u = using(); return { inv: !L || L.dead, dead: L?.dead, hot: L && L.cooldown > 10 ? L.lastHurt : undefined, eye: w.eye, look: /^minecraft:carved_pumpkin$/.test(pinv.items[39]?.id ?? '') ? undefined : [w.yaw, w.pitch], diff: diff(), hold: [held(), offHeld() ?? ''], shield: u?.kind === 'shield' && u.t >= SHIELD_DELAY ? w.yaw : undefined }; };
+const guarded = () => { const w = walker!, L = w.life, u = using(); return { ...shoulders(w), inv: !L || L.dead, dead: L?.dead, hot: L && L.cooldown > 10 ? L.lastHurt : undefined, eye: w.eye, look: /^minecraft:carved_pumpkin$/.test(pinv.items[39]?.id ?? '') ? undefined : [w.yaw, w.pitch], diff: diff(), hold: [held(), offHeld() ?? ''], shield: u?.kind === 'shield' && u.t >= SHIELD_DELAY ? w.yaw : undefined }; };
 // по игроку ударило: стрела, трезубец, взрыв (LivingEntity.hurtServer, knockback)
 let killer = ''; // какой моб ударил последним
 coreHooks.hit = e => {
@@ -359,7 +364,7 @@ export function wUse() { const n = asks, r = riding; const did = use() === true 
 /** на что моб откликается (Mob.interact); подошло ли — решит ядро */
 const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|bucket|flint_and_steel|fire_charge|bowl|iron_ingot|\w+_dye|\w+_spawn_egg)$/, WOLF_USE = /^(bone|(cooked_)?(beef|chicken|mutton|porkchop|rabbit|cod|salmon)|rotten_flesh|tropical_fish|pufferfish|rabbit_stew)$/;
 { const plain = invHook.own; invHook.own = () => { if (riding === null || !mobSeat(riding)) return !!plain?.(); stableUse(riding); return true; }; } // верхом инвентарь — окно лошади (HasCustomInventoryScreen); не приручена — ничего, как в игре
-coreHooks.effect = (id, ticks) => { const L = walker?.life; if (!L) return; if (id === 'mining_fatigue') { if (L.eff[id] >= 1200) return; sound('entity.elder_guardian.curse'); } L.affect(id, ticks); }; // addEffectToPlayersAround: заново — когда осталось меньше минуты
+coreHooks.effect = (id, ticks) => { const w = walker; if (!w) return; if (id === 'mining_fatigue') { if (w.eff[id] >= 1200) return; sound('entity.elder_guardian.curse'); } w.affect(id, ticks); }; // addEffectToPlayersAround: заново — когда осталось меньше минуты
 coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
 coreHooks.mobUsed = (what, id, fish) => { if (fish) return caught(fish[0], fish[1]); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : undefined); };
 function use(): unknown {
@@ -430,7 +435,7 @@ function mineStart() { // startDestroyBlock
   const kxyz = h.key.split(',').map(Number) as [number, number, number], crumble = () => breakParticles(s, ...kxyz); // крошки (LevelEvent 2001)
   if (!walker!.life) { crumble(); act(center(), 'break'); mDelay = 5; mk = ''; return; } // творческий — сразу
   if (progress(s) >= 1) { walker!.life.addExh(.005); crumble(); /* Block.playerDestroy */ act(center(), 'break'); dugWith(s); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
-  if (/^minecraft:note_block\[/.test(s)) play(noteSound(s, world.get(`${kxyz[0]},${kxyz[1] + 1},${kxyz[2]}`) || undefined), kxyz); // NoteBlock.attack
+  if (/^minecraft:note_block\[/.test(s)) { const n = noteSound(s, world.get(`${kxyz[0]},${kxyz[1] + 1},${kxyz[2]}`) || undefined); play(n, kxyz); if (n) noteOver(s, ...kxyz); } // NoteBlock.attack
   mk = h.key; mProg = 0; mTicks = 0; warmBlock(s); blockSound('hit', s, kxyz); if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
 }
 function mineTick() { // continueDestroyBlock — каждый тик, пока зажато
@@ -501,7 +506,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
   if (e.code === 'F4' && wKeys.has('F3') && !walker.life?.dead) { if (!e.repeat) gmKey(); return; }
   if (e.code === 'Escape') { if (gmSel) return gmClose(false); return exitWalk(); }
-  if (e.code === 'KeyQ' && own.survival && !e.repeat) { const it = pinv.items[st.slot]; if (it) { const n = e.ctrlKey ? it.count : 1; pinv.shrink(st.slot, n); toBar(); own.drop({ ...it, count: n }); } return; } // выбросить (Ctrl — всю стопку)
+  if (e.code === 'KeyQ' && !e.metaKey && !e.altKey) { const it = pinv.items[st.slot]; if (!it || walker.life?.dead || e.repeat && e.ctrlKey) return; const n = !e.ctrlKey ? 1 : own.survival ? it.count : STACK[it.id.replace('minecraft:', '')] ?? 64; if (own.survival) { pinv.shrink(st.slot, n); toBar(); } own.drop({ ...it, count: n }); swingArm(); return; } // выбросить: держишь — по одному, Ctrl — всю стопку; в творческом предмет остаётся в руке
   if (e.code === 'KeyF' && !e.repeat && !walker.life?.dead) return swapOff(); // в другую руку
   if (e.code === 'KeyE') { openInv(); if (anyWin()) document.exitPointerLock?.(); return; } // окно лошади откроется позже (ждёт ядро) и отпустит мышь само: отпустить раньше — прогулка решит, что вышли
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);

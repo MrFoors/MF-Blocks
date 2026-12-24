@@ -1,6 +1,5 @@
 // Попугай (Parrot): летает от дерева к дереву и за другими мобами, приручается семенами, передразнивает монстров; печенье для него — яд.
-// ponytail: на плечо не садится
-import { f32, nm } from '../base.ts';
+import { box, f32, nm } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { animal, drop, shaky, type Kind, type Mob } from '../mob.ts';
@@ -37,12 +36,17 @@ function tail(b: Brain, prio: number) {
     tick: () => { if (!o) return; b.watch(o, 10); if (--t > 0) return; t = 5; const d = b.far(o); if (!(d <= 9)) { b.moveToward(foot(o), 1); return; } b.path = null; const l = env.mind(o).look; if (d <= 3 || l[0] === e.x && l[1] === e.y && l[2] === e.z) b.moveTo([Math.floor(e.x - (o.x - e.x)), Math.floor(e.y), Math.floor(e.z - (o.z - e.z))], 1); },
   });
 }
+/** LandOnOwnersShoulderGoal: задел хозяина — сел ему на плечо; слетел — 5 секунд не садится */
+function shoulder(b: Brain, prio: number) {
+  const { e, env } = b, from = e.tickCount, can = () => !!e.tame && !e.sit && e.tickCount - from > 100 && !!env.player();
+  b.goal(prio, 0, { can, go: can, tick: () => { const a = box(e); if (!e.pose && env.touches(a)) env.perch(e); } });
+}
 const COPY = /^(blaze|phantom|bogged|creeper|drowned|(elder_)?guardian|endermite|ghast|husk|magma_cube|parched|pillager|ravager|vindicator|silverfish|skeleton|slime|(cave_)?spider|stray|wither_skeleton|zombie|zombie_villager)$/;
 const SKINS = ['red_blue', 'blue', 'green', 'yellow_blue', 'grey'];
 
 export const parrot: Kind = {
   ...animal, w: .5, h: .9, eye: f32(.54), hp: 6, speed: WALK, hit: 3, noFall: true, tame: true, nav: 'fly', loot: [drop('feather', 1, 2)], malus: { ...animal.malus, [PT.NEAR_FIRE]: -1, [PT.FIRE]: -1, [PT.COCOA]: -1 },
-  goals: b => { panic(b, 1.25, keepOwner(b)); float(b); watch(b, 1, 8); sit(b, 2); followOwner(b, 2, 1, 5); wander(b, 2); tail(b, 3); },
+  goals: b => { panic(b, 1.25, keepOwner(b)); float(b); watch(b, 1, 8); sit(b, 2); followOwner(b, 2, 1, 5); wander(b, 2); shoulder(b, 3); tail(b, 3); },
   steer: b => { // FlyingMoveControl
     const { e } = b; if (b.op !== 'move') { b.light = false; b.yya = b.zza = 0; return; } b.op = 'wait'; b.light = true; const x = b.want[0] - e.x, y = b.want[1] - e.y, z = b.want[2] - e.z; if (x * x + y * y + z * z < f32(2.5000003e-7)) { b.yya = b.zza = 0; return; }
     let r = f32(e.rot + clamp(wrap(f32(yawTo(x, z) - e.rot)), 90)); if (r < 0) r = f32(r + 360); else if (r > 360) r = f32(r - 360); e.rot = r; const v = f32(b.wantSpeed * (e.onGround ? WALK : FLY)), h = Math.sqrt(x * x + z * z); b.setSpeed(v);

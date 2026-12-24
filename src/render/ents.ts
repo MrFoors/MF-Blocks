@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { sparks } from './mob/view.ts';
+import { SHINY } from '../core/player/inventory.ts';
 import { flame, flicker } from './mob/flame.ts';
 import { ROT, DIR, type Ent, type Variant } from '../core/world/entities.ts';
 
@@ -137,10 +138,18 @@ function extrude(cv: HTMLCanvasElement) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setIndex(idx); return g;
 }
+/** переливание (enchanted_glint_item): поверх цвета предмета бежит узор. ponytail: только всегда переливающиеся — зачарованным вещам в руке нужны компоненты, сюда приходит одно название */
+const foil = { glintT: { value: null as THREE.Texture | null }, glintO: { value: new THREE.Vector2() } };
+function shine(m: THREE.MeshLambertMaterial) {
+  if (!foil.glintT.value) { foil.glintT.value = new THREE.Texture(); (mc.texture('misc/enchanted_glint_item') as Promise<THREE.Texture>).then(t => { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.minFilter = c.magFilter = THREE.LinearFilter; c.generateMipmaps = false; c.needsUpdate = true; foil.glintT.value = c; }).catch(mc.noteErr); }
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, foil); s.fragmentShader = 'uniform sampler2D glintT; uniform vec2 glintO;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `vec2 gu = mat2(.985, .174, -.174, .985) * (vMapUv * vec2(.125, .25)) + glintO; vec3 gl = pow(texture2D(glintT, gu).rgb, vec3(1. / 2.2)) * .75; outgoingLight = pow(pow(outgoingLight, vec3(1. / 2.2)) + gl * gl, vec3(2.2)); // прибавляется, как в игре, к цвету экрана
+#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'foil'; return m;
+}
+frameHooks.push(now => { foil.glintO.value.set(-(now % 27500) / 27500, (now % 7500) / 7500); return false; });
 export async function dropObj(name: string, ctx: mc.ItemCtx = 'ground', now?: string) {
   const [s, gr]: any = await Promise.all([mc.iconSource(name, undefined, ctx, now), mc.itemDisplay(name, ctx, now)]), m = new THREE.Group(), un = await unGui(name, s);
   if (s.flat) { const t = mc.flatTexture(s.flat);
-    m.add(new THREE.Mesh(extrude(s.flat), new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }))); }
+    const mat = new THREE.MeshLambertMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide }); m.add(new THREE.Mesh(extrude(s.flat), SHINY.test(name) ? shine(mat) : mat)); }
   else for (const L of s.layers!) { const o = meshes(L.tpl); o.matrixAutoUpdate = false; o.matrix.copy(L.slot ? un! : L.local); m.add(o); }
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
   const l = ctx.endsWith('lefthand') ? -1 : 1; // левая рука — зеркально (ItemTransform.apply)

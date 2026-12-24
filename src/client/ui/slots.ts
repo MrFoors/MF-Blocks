@@ -13,7 +13,7 @@ import { decor } from './hotbar.ts';
 import { nameOf, own } from '../inv.ts';
 import { maxStack } from '../../core/world/containers.ts';
 import { Count } from './count.ts';
-import type { It, Menu } from '../../core/player/inventory.ts';
+import { shines, type It, type Menu } from '../../core/player/inventory.ts';
 
 type Opt = { menu: () => Menu | null, S: () => number, changed: () => void, /** нажал мимо с пустыми руками */ close?: () => void, /** пустой рукой по пустому слоту (крафтер) — true: съедено */ poke?: (i: number) => boolean, tip?: (it: It | null, el: HTMLElement | null, x?: number, y?: number) => void };
 let at = { x: 0, y: 0 };
@@ -22,9 +22,9 @@ const dragEl = () => $('ownDrag');
 export const handAt = (x: number, y: number) => { at = { x, y }; };
 /** взятое — у пальца или мыши */
 export function drawHand(h: It | null, S: number) { const d = dragEl(); if (!h) { d.hidden = true; return; }
-  setIcon(d.querySelector('.ic'), nameOf(h)); d.querySelector('b')!.innerHTML = decor(h); Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: at.x + 'px', top: at.y + 'px' }); d.hidden = false; }
+  setIcon(d.querySelector('.ic'), nameOf(h), shines(h)); d.querySelector('b')!.innerHTML = decor(h); Object.assign(d.style, { transform: `translate(-50%,-50%) scale(${S})`, left: at.x + 'px', top: at.y + 'px' }); d.hidden = false; }
 export function drawSlots(root: HTMLElement, m: Menu | null, S: number) {
-  if (m) for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) { const it = m.slots[+el.dataset.m!]?.get() ?? null; setIcon(el.querySelector('.ic'), it ? nameOf(it) : ''); el.querySelector('b')!.innerHTML = decor(it); el.classList.toggle('full', !!it); }
+  if (m) for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) { const it = m.slots[+el.dataset.m!]?.get() ?? null; setIcon(el.querySelector('.ic'), it ? nameOf(it) : '', shines(it)); el.querySelector('b')!.innerHTML = decor(it); el.classList.toggle('full', !!it); }
   drawHand(m?.carried ?? null, S);
 }
 export function bindSlots(root: HTMLElement, o: Opt) {

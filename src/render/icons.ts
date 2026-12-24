@@ -2,6 +2,7 @@ import '../client/input.ts'; // сначала выполняется преды
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { version } from '../client/text.ts';
+import { SHINY } from '../core/player/inventory.ts';
 
 // ─── ИКОНКИ ──────────────────────────────────────────────────────────────
 export const ir = new THREE.WebGLRenderer({ alpha:true, antialias:true, preserveDrawingBuffer:true }); ir.setSize(128, 128);
@@ -41,9 +42,18 @@ export function drawIcon(n) {
   })().catch(e => { mc.noteErr(e); return ''; }), 15000, () => mc.noteErr('icon ' + n)))).then(u => { u = u || ''; ready.set(n, u); if (!u) icons.delete(n); // не нарисовалась (зависла, ошибка) — в следующий раз попробуем снова, а не пустая навсегда
     if (u) mc.cachePut(iconKey(n), u); return u; });
 }
+/** узор переливания для иконок — один на страницу (--foil): в игре он прибавляется к цвету в квадрате и на три четверти (glintStrength) */
+let foiled = false;
+function foil() {
+  if (foiled) return; foiled = true;
+  mc.texture('misc/enchanted_glint_item').then((t: any) => { const { width: w, height: h, data } = t.image, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d')!, im = g.createImageData(w, h);
+    for (let i = 0; i < w * h * 4; i++) im.data[i] = i % 4 === 3 ? 255 : (data[i] * .75) ** 2 / 255; g.putImageData(im, 0, 0); document.documentElement.style.setProperty('--foil', `url("${cv.toDataURL()}")`); }).catch(e => { foiled = false; mc.noteErr(e); });
+}
 // иконка в <img>: готовая — сразу, в этом же кадре; иначе слот пуст, пока рисуется (раньше висела старая)
-export function setIcon(im, n) {
-  n = n || ''; if (im.dataset.n === n && (!n || im.getAttribute('src'))) return; // уже стоит — не трогаем (прокрутка 60 раз в секунду)
+export function setIcon(im, n, shiny = SHINY.test(n || '')) {
+  n = n || ''; if (im.dataset.foil !== (n && shiny ? '1' : undefined)) { if (n && shiny) im.dataset.foil = '1'; else { delete im.dataset.foil; im.style.removeProperty('--ic'); } delete im.dataset.n; }
+  if (im.dataset.n === n && (!n || im.getAttribute('src'))) return; // уже стоит — не трогаем (прокрутка 60 раз в секунду)
   im.dataset.n = n; if (!n) return im.removeAttribute('src');
-  if (ready.has(n)) im.src = ready.get(n); else { im.removeAttribute('src'); icon(n).then(u => { if (im.dataset.n === n) im.src = u; }); }
+  const put = u => { im.src = u; if (im.dataset.foil) { im.style.setProperty('--ic', `url("${u}")`); foil(); } };
+  if (ready.has(n)) put(ready.get(n)); else { im.removeAttribute('src'); icon(n).then(u => { if (im.dataset.n === n && u) put(u); }); }
 }

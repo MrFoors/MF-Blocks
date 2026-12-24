@@ -3,7 +3,8 @@
 // Положение — как LivingEntityRenderer: поворот по Y на 180° − поворот тела, scale(-1, -1, 1), × 0.9375 (AvatarRenderer.scale), сдвиг −1.501
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
-import { scene, hand, renderer } from './scene.ts';
+import { scene, hand, renderer, wake } from './scene.ts';
+import { geo, load as mobSkin } from './mob/skins.ts';
 import { dropObj } from './ents.ts';
 import { wearArmor } from './armor.ts';
 import { SPEARS } from '../core/player/weapons.ts';
@@ -145,6 +146,15 @@ function heldItem(h: typeof hands3p[number], name: string | null, now?: string) 
   h.g.position.set(slimArm ? .5 * h.side : 0, 0, 0); h.g.rotation.set(-90 * D, 180 * D, 0, 'XYZ'); h.at.position.set(h.side, 2, -10); // ponytail: сдвиг узкой руки — после её поворота (в игре — до), разница меньше пикселя
   hold(h, name, h.side > 0 ? 'thirdperson_righthand' : 'thirdperson_lefthand', now);
 }
+// попугаи на плечах (ParrotOnShoulderLayer): видно со стороны
+const birds = [new THREE.Group(), new THREE.Group()]; let birdKey = '';
+export function setPerch(l: string[]) {
+  if (l.join() === birdKey) return; birdKey = l.join(); const key = birdKey;
+  birds.forEach((g, i) => { g.clear(); g.userData.head = null; if (!l[i]) return; mobSkin([{ m: 'parrot', t: 'parrot/parrot_' + l[i] }]).then(([{ json, skin }]) => {
+    if (birdKey !== key) return; const walk = (p: any): THREE.Group => { const q = new THREE.Group(); q.position.set(p.x || 0, p.y || 0, p.z || 0); q.rotation.set(p.xRot || 0, p.yRot || 0, p.zRot || 0, 'ZYX'); if (p.name === 'left_wing') q.rotation.z = -.0873; if (p.name === 'right_wing') q.rotation.z = .0873; if (p.name === 'head') g.userData.head = q; if (p.polys) q.add(new THREE.Mesh(geo(p.polys), skin[0])); for (const c of p.children || []) q.add(walk(c)); return q; };
+    g.add(walk(json)); wake();
+  }).catch(mc.noteErr); });
+}
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
 export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return;
@@ -169,6 +179,7 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
     if (p.item) ra.rotation.x = ra.rotation.x * .5 - Math.PI / 10; if (p.off) la.rotation.x = la.rotation.x * .5 - Math.PI / 10; ra.rotation.y = 0;
     if (u && u.kind !== 'spear' && !pose!.both) pose!.third?.(u, arms); if (stab) carried(ra.rotation, -1, arms, swim > 0); if (spear(p.off)) carried(la.rotation, 1, arms, swim > 0);
   }
+  birds.forEach((g, i) => { if (!g.children.length) return; if (g.parent !== inner) inner.add(g); g.position.set(i ? -6.4 : 6.4, p.crouch ? -20.8 : -24, 0); g.userData.head?.rotation.set(head.rotation.x, head.rotation.y, 0); });
   hands3p[0].obj.matrix.identity();
   if (two || u?.kind === 'spear') pose!.third!(u, arms);
   if (sw > 0) { // setupAttackAnimation, WHACK; у копья — STAB

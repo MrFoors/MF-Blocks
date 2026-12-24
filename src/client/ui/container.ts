@@ -15,7 +15,7 @@ import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
-import { beEdit, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
+import { beEdit, sendDrop, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
 import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
@@ -96,7 +96,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
     beEdit(h.key, (was ?? null) as BlockData | null, now as BlockData | null); setBe(h.key, now as BlockData | null); };
   const inHand = (it: Item) => { if (own.survival) return give({ ...it, count: it.count ?? 1 }); st.hotbar[st.slot] = nameOf(it); st.cur = st.hotbar[st.slot]; ui(); }; // достал — в руку (творческий: рука не пустеет)
   if (name === 'jukebox') {
-    if (props.has_record === 'true') { const r = (getBe(h.key) as Record<string, Item> | undefined)?.RecordItem; field('RecordItem', null); if (r) inHand(r); return true; }
+    if (props.has_record === 'true') { const r = (getBe(h.key) as Record<string, Item> | undefined)?.RecordItem; field('RecordItem', null); if (r) { const [x, y, z] = h.key.split(',').map(Number), off = () => (Math.random() - .5) * .7; sendDrop([x + .5 + off(), y + 1.01, z + .5 + off()], undefined, one(r)); } return true; } // popOutTheItem: выпрыгивает сверху
     if (held && SONGS[held.id.replace(/^minecraft:/, '')]) { field('RecordItem', held); spend(); return true; }
     return false;
   }

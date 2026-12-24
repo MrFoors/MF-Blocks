@@ -412,3 +412,8 @@ body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidde
 #gmSw i img.it { left: 5px; top: 5px; width: 16px; height: 16px; }
 #bench{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#0b0c0fee;color:#fff;padding:14px 16px;border-radius:14px;white-space:pre-line;font-size:14px;line-height:1.5;max-width:calc(100% - 32px);box-shadow:0 8px 24px #000a}
 #effs{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));transform-origin:100% 0;display:flex;flex-direction:row-reverse;gap:1px;pointer-events:none;z-index:5}#effs[hidden]{display:none}#effs i{width:24px;height:24px;background-size:24px 24px;image-rendering:pixelated}#effs img{width:18px;height:18px;margin:3px;display:block}
+
+/* зачарованное переливается: узор поверх картинки, обрезан по ней; сама картинка — фоном (предмет: enchanted_glint_item, время — как TextureTransform). ponytail: без поворота узора на 10° */
+img[data-foil] { object-position: -999px 0; image-rendering: auto; background: var(--foil), var(--ic); background-size: 800% 400%, 100% 100%; background-blend-mode: screen; -webkit-mask: var(--ic) 0 0 / 100% 100%; mask: var(--ic) 0 0 / 100% 100%; animation: foilX 27.5s linear infinite, foilY 7.5s linear infinite; }
+@keyframes foilX { from { background-position-x: 0, 0 } to { background-position-x: 114.2857%, 0 } }
+@keyframes foilY { from { background-position-y: 0, 0 } to { background-position-y: -133.3333%, 0 } }

@@ -84,6 +84,7 @@ export function castRay(skip?: (x: number, y: number, z: number) => boolean, far
 }
 export const walking = () => document.body.classList.contains('walking');
 export const thruFluid = (x: number, y: number, z: number) => /^minecraft:(water|lava)\[/.test(world.at(x, y, z) || ''); // клетка жидкости — луч мимо
+const flowing = (x: number, y: number, z: number) => thruFluid(x, y, z) && !/\[level=0\]/.test(world.at(x, y, z) || '');
 // в клетку можно ставить: пусто или заменяемое (вода, лава, трава, огонь… — как тег replaceable)
 /** «Прогулка»: блок не ставится, если его столкновение задевает игрока (BlockItem.canPlace → isUnobstructed) */
 export const hooks: { blocked: ((list: [string, string][]) => boolean) | null } = { blocked: null }; const blocked = (l: any) => hooks.blocked?.(l);
@@ -118,7 +119,7 @@ export function act(e, tl) {
   if (tl === 'place' && !walking() && st.cur.endsWith('_spawn_egg')) { // в редакторе яйцо по такому же мобу — детёныш (в прогулке — walk.ts, use)
     const hb = cast(e, thruFluid), m = mobAt(ray.ray, hb ? hb.dist + .02 : 1e4); if (m && st.cur.endsWith(m.type + '_spawn_egg')) { sendMobUse(m.id, m.type + '_spawn_egg'); return; }
   }
-  if (tl === 'place') { const it = inHand(); if (it.place) { const h = cast(e, it.wet ? undefined : thruFluid); if (h) it.place(h); return; } } // мотыга, ведро, яйцо призыва… — client/item
+  if (tl === 'place') { const it = inHand(); if (it.place) { const h = cast(e, it.wet === true ? undefined : it.wet && !walking() ? flowing : thruFluid); if (h) it.place(h); return; } } // мотыга, ведро, яйцо призыва… — client/item
   if (tl === 'break' && !walking()) { aim(e); const c = cartAt(ray.ray, 1e4), hb = cast(e), m = mobAt(ray.ray, Math.min(c?.dist ?? 1e4, hb ? hb.dist + .02 : 1e4)); if (m) { sendMobHit(m.id, 0); return; } if (c && (!hb || c.dist <= hb.dist + .02)) { sendCartHit(c.id, 1, true); return; } } // вагонетка ближе блока — убрать (как удар в творческом)
   const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)
   if (!cb && !(tl === 'place' && isEntItem(mc.baseOf(st.cur))) && /place|line|box|paint/.test(tl)) return;

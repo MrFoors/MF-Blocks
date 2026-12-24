@@ -47,3 +47,11 @@ for (let i = 0; i < 40; i++) {
 }
 assert.ok(flips > 4, 'сигнал ходит по кругу: ' + flips);
 console.log('keep-ents ok');
+{ // приручённый попугай садится на плечо, в сохранении остаётся, в воде слетает
+  const f = new World(); for (let x = 0; x < 9; x++) for (let z = 0; z < 9; z++) f.set(`${x},0,${z}`, 'minecraft:stone');
+  const p = mk(), me = (g: object) => p.c.handle({ t: 'player', box: [4.2, 1, 4.2, 4.8, 2.8, 4.8], guard: { inv: true, eye: 1.62, ...g } }); p.c.handle({ t: 'load', world: f.dump() }); p.c.stop();
+  me({ perch: true }); p.c.handle({ t: 'egg', type: 'parrot', k: '4,0,4', d: [0, 1, 0] }); const bird = p.c.sim[0] as any; bird.tame = true;
+  for (let i = 0; i < 400 && p.c.sim.length; i++) { bird.x = 4.5; bird.z = 4.5; bird.y = 1; p.c.level.tick(); } p.c.stop();
+  assert.equal(p.c.sim.length, 0, 'сел'); assert.equal(p.dump().sim.length, 1, 'в сохранении есть');
+  for (let i = 0; i < 25; i++) p.c.level.tick(); me({ shed: true }); p.c.stop(); assert.equal(p.c.sim.length, 1, 'слетел');
+}

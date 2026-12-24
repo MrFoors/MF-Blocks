@@ -33,6 +33,9 @@ export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: tr
 			float s01 = texture2DCompare( shadowMap, b0 + vec2( 0.0, texelSize.y ), shadowCoord.z ), s11 = texture2DCompare( shadowMap, b0 + texelSize, shadowCoord.z );
 			shadow = mix( mix( s00, s10, f.x ), mix( s01, s11, f.x ), f.y );
 		` + src.slice(b); }
+// сглаживание краёв берёт цвет чуть за краем грани — туда попадал соседний ряд текстуры: тонкие пунктирные линии над травой, на спинах лошадей
+// (заметил пользователь 2026-12-24). centroid — брать только внутри грани
+for (const k of ['uv_pars_vertex', 'uv_pars_fragment']) { const c = THREE.ShaderChunk as any; c[k] = c[k].replace('varying vec2 vMapUv', 'centroid varying vec2 vMapUv'); }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
 // ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
