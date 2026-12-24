@@ -15,7 +15,7 @@ import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
-import { beEdit, sendDrop, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
+import { beEdit, pique, sendDrop, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
 import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
@@ -73,7 +73,7 @@ export function openContainer(k: string) {
   if (!mc.PALETTE.length) return false;
   open = { k, parts, kind, title: title(n, parts.length > 1) };
   document.exitPointerLock?.(); mc.loadTips();
-  cont.hidden = false; build(); lid(true); return true;
+  cont.hidden = false; build(); lid(true); pique(s, true); return true;
 }
 /** крышка: сундук, бочка, шалкер */
 const lid = (o: boolean) => { const k = open!.k, s = world.get(k); if (s) play(lidSound(mc.parse(s).name.replace('minecraft:', ''), o), k.split(',').map(Number)); };
@@ -81,7 +81,7 @@ const lid = (o: boolean) => { const k = open!.k, s = world.get(k); if (s) play(l
  *  Предметы живут в ядре: просим прислать, правки — шагами истории с ключом «b:cart:<номер>» */
 export function openCart(id: number, type: string) {
   const size = type === 'hopper_minecart' ? 5 : 27, kind = kindOf(type === 'hopper_minecart' ? 'hopper' : 'chest', size); if (!kind || !mc.PALETTE.length) return false;
-  const k = 'cart:' + id; open = { k, parts: [{ k, size }], kind, title: mc.nameOf(type) }; sendCartOpen(id);
+  const k = 'cart:' + id; open = { k, parts: [{ k, size }], kind, title: mc.nameOf(type) }; sendCartOpen(id); pique('minecraft:chest', true);
   document.exitPointerLock?.(); cont.hidden = false; build(); return true;
 }
 cartGone.add(id => { if (open?.k === 'cart:' + id) closeContainer(); });
