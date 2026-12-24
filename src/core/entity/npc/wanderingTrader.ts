@@ -10,7 +10,7 @@ import { sold } from './trade.ts';
 import { PT } from '../ai/path.ts';
 
 export const TRADER = 'wandering_trader';
-const S = state(() => ({ /** сколько тиков ещё пьёт */ left: 0 })), QUIET = monster.quiet, M = 'minecraft:';
+const S = state(() => ({ /** сколько тиков ещё пьёт */ left: 0, /** невидим ли: видно только со следующего тика — поэтому пьёт дважды, как в игре */ hid: false })), QUIET = monster.quiet, M = 'minecraft:';
 
 /** UseItemGoal: взял в руку, выпил за 32 тика, убрал */
 function drink(b: Brain, item: string, done: string, need: () => boolean) {
@@ -37,15 +37,15 @@ function act(b: Brain, w: Bargain) {
   s.n = w.n ?? s.n; const d = deals(b)[w.buy!]; if (d && !sold(d)) { d.uses++; e.voice = -QUIET; env.xp({ ...e, y: e.y + .5 }, 3 + b.rnd.int(4), true); } env.shop(e, s.n);
 }
 export const wandering_trader: Kind = {
-  w: .6, h: 1.95, eye: 1.62, hp: 20, speed: f32(.7), swims: true, malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 }, quiet: QUIET, plainSteps: true, loot: [], xp: 0, value: () => 0,
+  w: .6, h: 1.95, eye: 1.62, hp: 20, speed: .7, swims: true, malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 }, quiet: QUIET, plainSteps: true, loot: [], xp: 0, value: () => 0,
   goals: b => {
-    const e = b.e, unseen = () => !!e.fx?.invisibility, foe = (type: RegExp, dist: number) => avoid(b, 1, dist, .5, .5, nearest(b, type, dist)); folk(e).job = TRADER;
+    const e = b.e, unseen = () => S(b).hid, foe = (type: RegExp, dist: number) => avoid(b, 1, dist, .5, .5, nearest(b, type, dist)); folk(e).job = TRADER;
     float(b); drink(b, 'potion', 'disappeared', () => b.env.night() && !unseen()); drink(b, 'milk_bucket', 'reappeared', () => !b.env.night() && unseen());
     serve(b); foe(/^(zombie|husk|drowned|zombie_villager|zombified_piglin)$/, 8); foe(/^evoker$/, 12); foe(/^vindicator$/, 8); foe(/^vex$/, 8); foe(/^pillager$/, 15); foe(/^zoglin$/, 10);
-    panic(b, .5); gaze(b); stroll(b, 8, f32(.35)); watch(b, 9, 3, undefined, 1, false, MOVE | LOOK); watchMob(b, 10, 8, /./, f32(.02));
+    panic(b, .5); gaze(b); stroll(b, 8, .35); watch(b, 9, 3, undefined, 1, false, MOVE | LOOK); watchMob(b, 10, 8, /./, f32(.02));
   },
   wake: (w, e, b) => { // updatingUsingItem: глоток раз в 4 тика, допил — подействовало
-    const s = S(b), h = tradeOf(b); if (!(s.left > 0) || !h.hand) return; if (s.left < 25 && s.left % 4 === 0) gulp(b);
+    const s = S(b), h = tradeOf(b); s.hid = !!e.fx?.invisibility; if (!(s.left > 0) || !h.hand) return; if (s.left < 25 && s.left % 4 === 0) gulp(b);
     if (--s.left === 0) { gulp(b); const potion = h.hand.id === M + 'potion'; if (potion) w.afflict(e, 'invisibility', 3600); else e.fx = undefined; h.hand = { id: M + (potion ? 'glass_bottle' : 'bucket'), count: 1 }; }
   },
   use: (_w, e, _item, b) => { const s = tradeOf(b); if (s.open || !deals(b).length) return null; s.open = true; s.n = 0; b.env.shop(e, 0); return 'sit'; }, trade: (_w, _e, b, what) => act(b, what),
