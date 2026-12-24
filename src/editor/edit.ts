@@ -69,9 +69,9 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
-export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dropItem', pos, v, item });
+export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
 export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t: 'ignite', k, face, tnt });
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
@@ -113,6 +113,8 @@ function syncRules(a?: Action) {
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки
+/** нота над нотным блоком (NoteBlock.triggerEvent) */
+export const noteOver = (s: string, x: number, y: number, z: number) => { if (/^minecraft:note_block\[/.test(s)) sparks.note?.(x + .5, y + 1.2, z + .5, +(/note=(\d+)/.exec(s)?.[1] ?? 0) / 24); };
 let liveWait: ((d: Live) => void)[] = [];
 /** сущности (вагонетки, предметы на земле…) появились, сдвинулись, пропали — сохранить (client/save.ts) */
 export const simHooks = { change: () => { } };
@@ -123,6 +125,8 @@ const spinning = new Map<string, string>();
 function disc(k: string, d: any) {
   const id: string | undefined = typeof d?.ticks_since_song_started === 'number' ? d.RecordItem?.id : undefined, was = spinning.get(k); if (id === was) return; if (id) { spinning.set(k, id); playDisc(k, discSound(id), P(k)); } else { spinning.delete(k); stopDisc(k); }
 }
+/** над играющим проигрывателем раз в секунду — нота случайного цвета (JukeboxSongPlayer.spawnMusicParticles) */
+setInterval(() => { if (!document.hidden) for (const k of spinning.keys()) { const [x, y, z] = P(k); sparks.note?.(x + .5, y + 1.2, z + .5, Math.floor(Math.random() * 4) / 24); } }, 1000);
 /** попугай танцует, пока играет пластинка рядом (setRecordPlayingNearby): доиграла — остановится */
 sparks.disco = (x, y, z) => [...spinning.keys()].some(k => { const [X, Y, Z] = k.split(',').map(Number); return (X + .5 - x) ** 2 + (Y + .5 - y) ** 2 + (Z + .5 - z) ** 2 < 11.9716; });
 // ответы ядра
@@ -132,7 +136,7 @@ function onEvent(e: Event) {
     case 'cells':
       const heard = e.cells.length <= 256; // вставка, большая отмена — молча
       for (const [k, v] of e.cells) {
-        const was = heard && v ? world.get(k) : null; if (was && was !== v) { const [x, y, z] = P(k); play(stateSound(was, v!, world.get(K(x, y + 1, z)) || undefined), [x, y, z]); }
+        const was = heard && v ? world.get(k) : null; if (was && was !== v) { const [x, y, z] = P(k); const s = stateSound(was, v!, world.get(K(x, y + 1, z)) || undefined); play(s, [x, y, z]); if (s) noteOver(v!, x, y, z); }
         v ? world.set(k, v) : world.delete(k);
       }
       dirty(); for (const f of cellListeners) f(); break;
@@ -146,6 +150,7 @@ function onEvent(e: Event) {
     case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id, e.fish); break;
     case 'gear': coreHooks.gear?.(e.id, e.gear); break;
     case 'shop': coreHooks.shop?.(e.id, e.shop); break;
+    case 'perch': coreHooks.perch?.(e.birds); break;
     case 'effect': coreHooks.effect?.(e.id, e.ticks); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;

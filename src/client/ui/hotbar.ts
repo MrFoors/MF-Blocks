@@ -10,7 +10,7 @@ import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { Count } from './count.ts';
 import { maxStack } from '../../core/world/containers.ts';
 import { bar, damageOf } from '../../core/player/gear.ts';
-import { OFFHAND, type It } from '../../core/player/inventory.ts';
+import { OFFHAND, shines, type It } from '../../core/player/inventory.ts';
 import { inv, layoutInv } from './inventory.ts';
 
 // ─── ХОТБАР НА ЭКРАНЕ (текстуры игры) ────────────────────────────────────
@@ -64,10 +64,10 @@ export function hud() {
       `<img class="offbg px" src="${G('sprites/hud/hotbar_offhand_left')}" alt="" hidden><img class="offit" alt=""><b class="cnt" style="left:-26px;top:3px"></b>`; // вторая рука — слева (Hud.extractItemHotbar)
   }
   own.warm();
-  const off = walks() ? pinv.items[OFFHAND] : null, [obg, oit, ocnt] = [20, 21, 22].map(i => h.children[i] as HTMLElement); obg.hidden = !off; setIcon(oit, off ? nameOf(off) : ''); oit.style.display = off ? '' : 'none'; ocnt.innerHTML = off ? decor(off) : '';
+  const off = walks() ? pinv.items[OFFHAND] : null, [obg, oit, ocnt] = [20, 21, 22].map(i => h.children[i] as HTMLElement); obg.hidden = !off; setIcon(oit, off ? nameOf(off) : '', shines(off)); oit.style.display = off ? '' : 'none'; ocnt.innerHTML = off ? decor(off) : '';
   if (offOn !== !!off) { offOn = !!off; sizeHud(); }
   (h.children[1] as HTMLElement).style.left = 20 * st.slot - 1 + 'px';
-  for (let i = 0; i < 9; i++) { setIcon(h.children[2 + i], st.hotbar[i]); const it = pinv.items[i], n = it?.count ?? 0, b = h.children[11 + i] as HTMLElement, k = n + '|' + (it ? damageOf(it) + it.id : ''); if (b.dataset.n !== k) { b.dataset.n = k; b.innerHTML = barHtml(it) + countHtml(n); } } // числа — всегда, как в игре (просил пользователь 2026-12-22)
+  for (let i = 0; i < 9; i++) { const it = pinv.items[i]; setIcon(h.children[2 + i], st.hotbar[i], it ? shines(it) : undefined); const n = it?.count ?? 0, b = h.children[11 + i] as HTMLElement, k = n + '|' + (it ? damageOf(it) + it.id : ''); if (b.dataset.n !== k) { b.dataset.n = k; b.innerHTML = barHtml(it) + countHtml(n); } } // числа — всегда, как в игре (просил пользователь 2026-12-22)
 }
 export function sizeHud() {
   // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку

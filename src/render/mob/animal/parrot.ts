@@ -6,7 +6,7 @@ export const parrot: MobLook = {
   layers: v => [{ m: 'parrot', t: 'parrot/parrot_' + (v.coat.split(':')[0] || 'red_blue') }],
   tick: v => { // calculateFlapping
     const s = S(v); s.flapO = s.flap; s.spO = s.sp; s.sp = Math.max(0, Math.min(1, s.sp + (v.ground ? -.3 : 1.2))); if (!v.ground && s.k < 1) s.k = 1; s.k *= .9; s.flap += s.k * 2;
-    if (v.age % 10 === 0) s.party = !!sparks.disco?.(v.to.x + .5, v.to.y + .5, v.to.z + .5);
+    if (Math.floor(v.age) % 10 === 0) s.party = !!sparks.disco?.(v.to.x + .5, v.to.y + .5, v.to.z + .5);
   },
   moves: v => { const s = S(v); return !v.ground || s.sp > 0 || s.party; },
   pose: (v, { P, pt, a, spd, age }) => {

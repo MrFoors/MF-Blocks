@@ -7,7 +7,9 @@ import { sound } from '../sound.ts';
 import { st } from '../state.ts';
 import { held, usedUp, type Hit, type Item } from './item.ts';
 
-const SOURCE = /^minecraft:(water|lava)\[level=0\]$/, full = (s: string) => /waterlogged=true/.test(s) || s === 'minecraft:powder_snow', REACH = 5;
+/** источник воды или лавы */
+export const SOURCE = /^minecraft:(water|lava)\[level=0\]$/;
+const full = (s: string) => /waterlogged=true/.test(s) || s === 'minecraft:powder_snow', REACH = 5;
 /** по лучу — первый источник или блок (ClipContext.Fluid.SOURCE_ONLY): текущая вода луч не останавливает */
 function find(h: Hit | null) {
   const o = ray.ray.origin, d = ray.ray.direction, end = Math.min(h?.dist ?? REACH, REACH);

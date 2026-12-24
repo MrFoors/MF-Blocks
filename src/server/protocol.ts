@@ -43,14 +43,14 @@ import type { Stack } from '../core/world/containers.ts';
 import type { Bargain, Gear, MobView, Stable } from '../core/entity/mob.ts';
 import type { Deal } from '../core/entity/npc/trade.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
-export type Guard = { inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
+export type Guard = { /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
   /** ответ на «pick»: сколько из стопки не влезло в инвентарь (0 — забрал всё) */
   | { t: 'taken', id: number, left: number }
   /** игрок выбросил предмет (LivingEntity.createItemStackToDrop): откуда, скорость; подобрать — через 40 тиков */
-  | { t: 'dropItem', pos: number[], v: number[], item: { id: string, count: number, components?: unknown } }
+  | { t: 'dropItem', pos: number[], /** нет — выпал из блока: в сторону наугад, подобрать — через 10 тиков */ v?: number[], item: { id: string, count: number, components?: unknown } }
   /** огниво / огненный шар (FlintAndSteelItem, FireChargeItem): клетка, грань (куда поставить огонь); tnt — блок ещё не «отказался» (TntBlock.useItemOn: поджечь) */
   | { t: 'ignite', k: string, face: number[], tnt: boolean }
   /** ведро: fill = false — набрать (источник воды/лавы, снег, вода из залитого блока); true — залить водой блок (SimpleWaterloggedBlock.placeLiquid) */
@@ -157,6 +157,7 @@ export type Event =
   | { t: 'shop', id: number, shop?: { n: number, deals: Deal[], job: string, rank: number, xp: number } }
   /** лошадь упала с всадником — и ему урон */
   | { t: 'rideFell', dmg: number }
+  | { /** попугаи на плечах игрока: окрас, левое и правое */ t: 'perch', birds: string[] }
   | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */

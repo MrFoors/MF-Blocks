@@ -11,7 +11,7 @@ import { DYES } from '../../core/world/gen/items.ts';
 import { maxStack, unpackItems, type Stack } from '../../core/world/containers.ts';
 import { gfx } from '../../render/scene.ts';
 import { damageOf, maxDamage } from '../../core/player/gear.ts';
-import { Menu, creativePick, invSlot, type It } from '../../core/player/inventory.ts';
+import { Menu, creativePick, invSlot, shines, type It } from '../../core/player/inventory.ts';
 import { fromName, own, pinv, toBar } from '../inv.ts';
 import { Count } from './count.ts';
 import { drawHand, handAt } from './slots.ts';
@@ -118,7 +118,7 @@ export function fillInv(root: HTMLElement = box) {
   const base = Math.floor(pos);
   gin.style.transform = `translateY(${-(pos - base) * 18}px)`;
   for (const el of root.querySelectorAll<HTMLElement>('[data-g]')) setIcon(el.firstChild, list[base * 9 + +el.dataset.g]);
-  for (const el of root.querySelectorAll<HTMLElement>('[data-h]')) { setIcon(el.firstChild, st.hotbar[+el.dataset.h]); el.lastElementChild!.innerHTML = decor(pinv.items[+el.dataset.h]); }
+  for (const el of root.querySelectorAll<HTMLElement>('[data-h]')) { setIcon(el.firstChild, st.hotbar[+el.dataset.h], pinv.items[+el.dataset.h] ? shines(pinv.items[+el.dataset.h]) : undefined); el.lastElementChild!.innerHTML = decor(pinv.items[+el.dataset.h]); }
   const sc = root.querySelector<HTMLImageElement>('#scroller'), m = rows(), src = G('sprites/container/creative_inventory/scroller' + (m ? '' : '_disabled'));
   if (sc.getAttribute('src') !== src) sc.src = src;
   sc.style.top = 18 + (m ? (112 - 15) * pos / m : 0) + 'px';

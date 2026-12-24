@@ -8,6 +8,11 @@ export type It = { id: string, count: number, components?: unknown };
 type M = It | null;
 export const OFFHAND = 40, SIZE = 41;
 export const bare = (id: string) => id.replace(/^minecraft:/, '');
+/** переливается всегда (enchantment_glint_override в Items) */
+export const SHINY = /^(enchanted_golden_apple|enchanted_book|written_book|experience_bottle|nether_star|end_crystal|debug_stick)(?![a-z_])/;
+/** переливается ли предмет (ItemStack.hasFoil): особый или зачарованный */
+export const shines = (it: { id: string, components?: unknown } | null | undefined) => { if (!it) return false; const c = (it.components ?? {}) as Record<string, any>, e = c['minecraft:enchantments'] ?? c.enchantments;
+  return c['minecraft:enchantment_glint_override'] ?? (SHINY.test(bare(it.id)) || !!e && Object.keys(e.levels ?? e).length > 0); };
 export const same = (a: It, b: It) => a.id === b.id && JSON.stringify(a.components ?? null) === JSON.stringify(b.components ?? null);
 const max = (it: It) => Math.min(99, maxStack(it.id)), n = (it: It, count: number): M => count > 0 ? { ...it, count } : null;
 /** куда надевается (Equippable.slot): 39 шлем, 38 нагрудник, 37 поножи, 36 ботинки, 40 вторая рука; −1 — никуда. ponytail: по имени — выгрузить компонент equippable, когда появится броня */

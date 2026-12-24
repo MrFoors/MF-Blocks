@@ -15,7 +15,7 @@ function bow(v: View) {
 }
 /** место предмета в правой руке (ItemInHandLayer, translateToHand; у скелета рука тоньше — на пиксель вбок) */
 export function palm(v: View, side = 0, arm = 'right_arm') {
-  const g = new THREE.Group(), at = new THREE.Group(); g.position.x = side; g.rotation.set(-PI / 2, PI, 0, 'XYZ'); at.position.set(arm === 'left_arm' ? -1 : 1, 2, -10); at.scale.setScalar(16); g.add(at); v.parts[arm].add(g); return at;
+  const g = new THREE.Group(), at = new THREE.Group(); g.position.x = side; g.rotation.set(-PI / 2, PI, 0, 'XYZ'); if (v.baby) at.position.set(0, 1, -4.5); /* рука короче */ else at.position.set(arm === 'left_arm' ? -1 : 1, 2, -10); at.scale.setScalar(16); g.add(at); v.parts[arm].add(g); return at;
 }
 /** меч в руке */
 export const sword = (item: string, side = 0) => (v: View) => { const at = palm(v, side); held(item, 'thirdperson_righthand').o.then(o => { at.add(o.clone()); wake(); }).catch(mc.noteErr); };
