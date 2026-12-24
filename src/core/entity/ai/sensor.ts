@@ -29,6 +29,8 @@ export const adult = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = m
 export const tempting = (b: Brain): Sensor => ({ rate: 20, run: () => {
   const p = b.env.player(), h = b.env.eye(), d = h > 1 && h < 1.5 ? 8 : 10; mindOf(b).set('tempt', p && b.far(p) <= d * d && b.env.hold().some(i => b.m.food!.test(i)) ? p : null);
 } });
+/** PlayerSensor: игрок, на которого можно напасть, на виду */
+export const prey = (b: Brain): Sensor => ({ rate: 20, run: () => { const p = b.env.safe() ? null : b.env.player(), h = b.env.eye(), k = h > 1 && h < 1.5 ? .8 : 1; mindOf(b).set('prey', p && b.far(p) <= Math.max(b.range * k, 2) ** 2 && b.see(p) ? p : null); } });
 /** GolemSensor: железный голем рядом — раз в 10 секунд */
 export const golems = (b: Brain): Sensor => ({ rate: 200, run: () => { const m = mindOf(b); if (m.get('living')?.some(is('iron_golem'))) sawGolem(m, b.env.time()); } });
 /** SecondaryPoiSensor: блоки вокруг, у которых тоже есть работа (у фермера — грядки) */
