@@ -12,6 +12,8 @@ import { LOOKS } from './mob/kinds.ts';
 import { geo, layer, load, lookKey, type Tpl } from './mob/skins.ts';
 import { STAND, lerp, wrap, type View } from './mob/view.ts';
 export { sparks } from './mob/view.ts';
+import { sparks } from './mob/view.ts';
+import { takeTo } from './ents.ts';
 
 const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 /** доля тика в показанном кадре */ export let part = 0;
@@ -86,7 +88,7 @@ function step(at: number) {
   for (const v of mobs.values()) {
     const L = LOOKS[v.type], moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0 || v.left > 0 || !v.to.equals(v.goal);
     if (moving || v.spd || v.spdO || v.dead || v.sw || v.flame || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || L.moves?.(v)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
-    v.obj.position.lerpVectors(v.from, v.to, pt); const yaw = lerp(pt, v.yawO, v.yaw); v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
+    v.obj.position.lerpVectors(v.from, v.to, pt); const yaw = lerp(pt, v.yawO, v.yaw) + (v.act & 64 && LOOKS[v.type].shakes ? Math.cos(Math.floor(v.age) * 3.25) * Math.PI * .4 : 0); v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
     if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (L.onBack ? Math.PI : Math.PI / 2); // падает набок
     if (v.flame) v.flame.rotation.y = Math.atan2(cam.position.x - v.obj.position.x, cam.position.z - v.obj.position.z) - v.obj.rotation.y;
     L.frame?.(v, pt); if (v.parts.root) pose(v, pt, yaw);
@@ -110,6 +112,7 @@ export function mobShove(b: number[], x: number, z: number) {
 }
 /** приручён ли моб под прицелом — нажатие велит сесть или встать */
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };
+sparks.middle = id => { if (id < 0) return takeTo.f?.() ?? null; const v = mobs.get(id); return v ? v.obj.position.clone().setY(v.obj.position.y + bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)).h / 2) : null; };
 /** где моб (координаты игры, низ) и его размер — для искр */
 export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
 /** моб в окошке (InventoryScreen.extractEntityInInventoryFollowsMouse, 17 пикселей на блок): смотрит на курсор; ax, ay — углы от курсора. На один снимок переезжает из мира в окно */

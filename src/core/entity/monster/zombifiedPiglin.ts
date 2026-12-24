@@ -12,7 +12,7 @@ import { turtleEggs, zombie } from './zombie.ts';
 
 const S = state(() => ({ /** через сколько тиков зарычит; позовёт своих */ growl: 0, call: 0 }));
 export const zombified_piglin: Kind = {
-  ...zombie, eye: 1.79, baby: [.49, .98, .78], undead: false, fireproof: true, hit: 8, malus: { [PT.LAVA]: 8 }, loot: [drop('rotten_flesh', 0, 1), drop('gold_nugget', 0, 1), drop('gold_ingot', 1, 1, { player: true, chance: .025 })],
+  ...zombie, tick: undefined, eye: 1.79, baby: [.49, .98, .78], undead: false, fireproof: true, hit: 8, malus: { [PT.LAVA]: 8 }, loot: [drop('rotten_flesh', 0, 1), drop('gold_nugget', 0, 1), drop('gold_ingot', 1, 1, { player: true, chance: .025 })],
   goals: b => { turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); melee(b, 2, { arms: true }); stroll(b, 7); avenge(b, 1, true); player(b, 2, () => false, () => atPlayer(b)); },
   target: (b, v, was) => { if (v === null || was !== null) return; const s = S(b); s.growl = b.rnd.int(21); s.call = 80 + b.rnd.int(41); },
   think: b => { // customServerAiStep

@@ -13,7 +13,7 @@ import { MOBS } from './kinds.ts';
 import type { Mob } from './mob.ts';
 import { box, DRAG, eachInside, secTouch, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
-import { info } from '../world/game.ts';
+import { FLAG, info } from '../world/game.ts';
 import { BLAST } from '../world/gen/items.ts';
 
 export type Tnt = Ent & { kind: 'tnt', fuse: number };
@@ -21,7 +21,7 @@ export type Tnt = Ent & { kind: 'tnt', fuse: number };
 export type Boom = { c: number[], r: number, rays: number[], order: number[][] };
 
 export type TntEnv = {
-  get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,
+  get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number, /** огонь в клетку (createFire) */ fire?: (x: number, y: number, z: number) => void,
   /** блок ломается взрывом (setBlockAndUpdate — воздух) */
   destroy: (x: number, y: number, z: number) => void,
   /** добыча блока при взрыве силы r (таблица добычи с EXPLOSION_RADIUS) и выпадение кучки (Block.popResource) */
@@ -91,7 +91,7 @@ export class TntEntities {
 
   // ─── ВЗРЫВ (ServerExplosion.explode) ─────────────────────────────────────────
   /** keepRails — горящая TNT-вагонетка: рельсы и блоки под рельсами не ломаются (и лучи через них идут как через прочность 0) */
-  explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false) {
+  explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false, fire = false) {
     const rec = this.booms ? this.booms.shift() ?? null : null;
     if (rec && source?.kind === 'minecart') r = rec.r; // ponytail: сила вагонетки случайна (её random) — в сверке из записи
     const blow = this.rays(cx, cy, cz, r, rec, keepRails); this.onBoom?.(cx, cy, cz, r, blow.size);
@@ -114,6 +114,7 @@ export class TntEntities {
       if (nm(s) === 'tnt') this.primeShort(x, y, z); // TntBlock.wasExploded
     }
     for (const [x, y, z, it] of piles) this.env.pop?.(x, y, z, it);
+    if (fire) for (const [x, y, z] of order) { if (Math.floor(this.env.random() * 3) !== 0 || this.env.get(x, y, z)) continue; const f = (s => s ? info(s)?.flags ?? 0 : 0)(this.env.get(x, y - 1, z)); if (f & FLAG.occlude && f & FLAG.collisionFull) this.env.fire?.(x, y, z); }
   }
   /** calculateExplodedPositions: какие клетки ломаются */
   private rays(cx: number, cy: number, cz: number, r: number, rec: Boom | null, keepRails = false) {

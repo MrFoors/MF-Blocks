@@ -65,6 +65,7 @@ export type Action =
   /** окно торговли с жителем: купил, положил цену, закрыл */
   | { t: 'trade', id: number } & Bargain
   /** удар по мобу: урон, где бьющий и куда смотрит, какой удар (run — с разбега, толчок сильнее; sweep — размах, задевает соседей; charge — заряд 0…1); creative — убрать сразу (редактор) */
+  | /** отбил шар гаста: куда смотрит */ { t: 'swat', id: number, v: [number, number, number] }
   | { t: 'mobHit', id: number, dmg: number, pos?: number[], yaw?: number, how?: Blow, run?: boolean, charge?: number, creative?: boolean }
   | { t: 'cartHit', id: number, dmg: number, creative: boolean, /** ударил с разбега — толчок по взгляду (Player.causeExtraKnockback) */ yaw?: number }
   | { t: 'cartUse', id: number, item: string, pos: number[] }
@@ -132,7 +133,7 @@ export type Event =
   | { t: 'furnace', k: string, /** осталось гореть, всего гореть, готовится, всего готовить */ st: number[] }
   /** копьё наперевес кого-то задело — отдача в руке */
   /** по игроку ударило: урон (blocked — принял щит), dir — куда летел снаряд (отбрасывает), push — толчок взрывом, fire — поджигает на столько тиков */
-  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob', dmg: number, blocked: boolean, /** какой моб */ by?: string, /** эффект: какой, сколько тиков */ bane?: [string, number], dir?: [number, number], push?: number[], /** протаранила коза: откуда бежала (x, z) и сила толчка */ ram?: number[], fire?: number }
+  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob' | 'magic', dmg: number, blocked: boolean, /** какой моб */ by?: string, /** эффект: какой, сколько тиков */ bane?: [string, number], dir?: [number, number], push?: number[], /** протаранила коза: откуда бежала (x, z) и сила толчка */ ram?: number[], fire?: number }
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }

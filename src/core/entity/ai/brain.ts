@@ -110,12 +110,18 @@ export class Brain {
     this.navigate(); this.m.think?.(this); if (this.m.steer) this.m.steer(this); else this.steer(); this.turnHead(); if (this.m.springs) this.m.springs(this); else { this.jumping = this.jump; this.jump = false; }
   }
 
+  /** isWithinHome: дом недалеко (у кого он есть) */
+  atHome(p: number[]) { const h = this.m.area && this.e.mem?.home; return !h || (p[0] - h[0]) ** 2 + (p[1] - h[1]) ** 2 + (p[2] - h[2]) ** 2 < this.m.area! ** 2; }
+  /** generateRandomPosTowardDirection: у кого есть дом — ближе к нему; far — так далеко от дома, что уже всё равно (mobRestricted) */
+  private homing(x: number, z: number, h: number) { const c = this.m.area && this.e.mem?.home, { e, rnd: r } = this; if (!c || h <= 1) return [x, z]; x += (e.x > c[0] ? -1 : 1) * (r.double() * h / 2); z += (e.z > c[2] ? -1 : 1) * (r.double() * h / 2); return [x, z]; }
+  private strays(h: number) { const c = this.m.area && this.e.mem?.home; return !c || !(dist2(this.e, c[0] + .5, c[1] + .5, c[2] + .5) < (this.m.area! + h + 1) ** 2); }
+
   // ─── куда пойти (RandomPos): 10 попыток, лучшая по весу клетки (животные любят траву) ───
   pick(h: number, v: number, land: boolean, weigh = (c: number[]) => this.value(c[0], c[1], c[2])) {
-    const { e, env, rnd: r } = this, { get, minY } = env, w = this.walker(); let best = -Infinity, pos: number[] | null = null;
+    const { e, env, rnd: r } = this, { get, minY } = env, w = this.walker(), stray = this.strays(h); let best = -Infinity, pos: number[] | null = null;
     for (let i = 0; i < 10; i++) {
-      const dx = r.int(2 * h + 1) - h, dy = r.int(2 * v + 1) - v, dz = r.int(2 * h + 1) - h, x = Math.floor(dx + e.x), z = Math.floor(dz + e.z); let y = Math.floor(dy + e.y);
-      if (y < minY || !this.solidUnder(x, y, z)) continue;
+      const dx = r.int(2 * h + 1) - h, dy = r.int(2 * v + 1) - v, dz = r.int(2 * h + 1) - h, [X, Z] = this.homing(dx, dz, h), x = Math.floor(X + e.x), z = Math.floor(Z + e.z); let y = Math.floor(dy + e.y);
+      if (y < minY || !stray && !this.atHome([x, y, z]) || !this.solidUnder(x, y, z)) continue;
       if (land) { while (y <= 1023 && this.solid(x, y, z)) y++; if (fluidOf(get(x, y, z) ?? undefined)?.t === 'water') continue; } // movePosUpOutOfSolid
       if (malusOf(w, pathType(get, minY, x, y, z)) !== 0) continue;
       const q = weigh([x, y, z]); if (q > best) { best = q; pos = [x, y, z]; }
@@ -126,9 +132,9 @@ export class Brain {
   away(p: Ent, h: number, v: number) { return this.toward(this.e.x - p.x, this.e.z - p.z, h, v); }
   /** RandomPos.generateRandomDirectionWithinRadians: наугад в сторону (dx, dz); land — не в воду, из блока — наверх (LandRandomPos) */
   toward(dx: number, dz: number, h: number, v: number, land = false, wide = f32(Math.PI / 2)) {
-    const e = this.e, r = this.rnd, { get, minY } = this.env, w = this.walker(), mid = atan2(dz, dx) - f32(Math.PI / 2); let best = -Infinity, pos: number[] | null = null;
+    const e = this.e, r = this.rnd, { get, minY } = this.env, w = this.walker(), mid = atan2(dz, dx) - f32(Math.PI / 2), stray = this.strays(h); let best = -Infinity, pos: number[] | null = null;
     for (let i = 0; i < 10; i++) { const a = mid + f32(f32(2 * r.float()) - 1) * wide, d = Math.sqrt(r.double()) * h * f32(Math.sqrt(2)), X = -d * Math.sin(a), Z = d * Math.cos(a); if (Math.abs(X) > h || Math.abs(Z) > h) continue;
-      const Y = r.int(2 * v + 1) - v, x = Math.floor(Math.floor(X) + e.x), z = Math.floor(Math.floor(Z) + e.z); let y = Math.floor(Y + e.y); if (y < minY || !this.solidUnder(x, y, z)) continue;
+      const Y = r.int(2 * v + 1) - v, [x1, z1] = this.homing(Math.floor(X), Math.floor(Z), h), x = Math.floor(x1 + e.x), z = Math.floor(z1 + e.z); let y = Math.floor(Y + e.y); if (y < minY || !stray && !this.atHome([x, y, z]) || !this.solidUnder(x, y, z)) continue;
       if (land) { while (y <= 1023 && this.solid(x, y, z)) y++; if (fluidOf(get(x, y, z) ?? undefined)?.t === 'water') continue; }
       if (malusOf(w, pathType(get, minY, x, y, z)) !== 0) continue;
       const q = this.value(x, y, z); if (q > best) { best = q; pos = [x, y, z]; } }

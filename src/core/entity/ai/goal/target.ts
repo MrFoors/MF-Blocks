@@ -2,18 +2,18 @@
 import { dist2, type Brain } from '../brain.ts';
 import type { Mob } from '../../mob.ts';
 
-type Memo = { /** тиков не видно, сколько можно */ un: number, lim: number, id: number | null };
+export type Memo = { /** тиков не видно, сколько можно */ un: number, lim: number, id: number | null };
 /** TargetGoal.canContinueToUse: далеко или давно не видно — бросает */
 export function keep(b: Brain, st: Memo, must = true, range = b.range) {
   const t = b.enemy() ?? b.enemy(st.id); if (!t || b.far(t) > range * range) return false;
   if (!must || b.see(t)) st.un = 0; else if (++st.un > st.lim) return false; b.foe = t.id; return true;
 }
 
-/** HurtByTargetGoal: кто ударил — тот и цель; alert — зовёт соседей своего вида; meek — детёныш: зовёт взрослых, а сам не дерётся */
-export function avenge(b: Brain, prio: number, alert = false, meek: () => boolean = () => false) {
+/** HurtByTargetGoal: кто ударил — тот и цель; alert — зовёт соседей своего вида; friend — чьи удары прощает; meek — детёныш: зовёт взрослых, а сам не дерётся */
+export function avenge(b: Brain, prio: number, alert = false, meek: () => boolean = () => false, friend?: RegExp) {
   const st: Memo = { un: 0, lim: 150, id: null }; let at = 0;
   b.hunt(prio, {
-    can: () => { const h = b.hurtBy; return !!h && h.at !== at && !!b.enemy(h.id); }, go: () => keep(b, st), stop: () => { b.foe = st.id = null; },
+    can: () => { const h = b.hurtBy; return !!h && h.at !== at && !!b.enemy(h.id) && !(friend && friend.test((b.enemy(h.id) as Mob).type)); }, go: () => keep(b, st), stop: () => { b.foe = st.id = null; },
     start: () => { const h = b.hurtBy!; b.foe = st.id = h.id; at = h.at; st.un = 0; if (alert || meek()) b.env.alert(b.e, h.id, b.range, meek()); if (meek()) b.foe = st.id = null; },
   });
 }
@@ -34,7 +34,7 @@ export function player(b: Brain, prio: number, calm: () => boolean = () => false
 export const nobody = (b: Brain, prio: number, calm: () => boolean = () => false) => b.hunt(prio, { can: () => { if (!calm()) b.rnd.int(5); return false; }, go: () => false });
 
 /** ближайший (от глаз) моб вида, которого видно */
-function find(b: Brain, type: RegExp, fits: (o: Mob) => boolean = () => true) {
+export function find(b: Brain, type: RegExp, fits: (o: Mob) => boolean = () => true) {
   const { e } = b, d = (o: Mob) => dist2(o, e.x, e.y + b.eye, e.z); let t: Mob | null = null;
   for (const o of b.env.kin(e, b.range, b.range, type)) if (o.hp > 0 && fits(o) && !b.m.spares?.(e, o.id, o) && b.far(o) <= b.range * b.range && b.see(o) && (!t || d(o) < d(t))) t = o; return t;
 }
