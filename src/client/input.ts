@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendMobHit, cartAt } from '../editor/edit.ts';
+import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
 import { M4, pending, queued, rebuild } from '../render/chunks.ts';
@@ -115,6 +115,9 @@ export function act(e, tl) {
     if (imgEdit) return;
   }
   { aim(e); const eh = entAt(ray); if (eh) { const hb = cast(e); if ((!hb || eh.dist <= hb.dist + .02) && entAct(eh.e, tl)) return; } } // рамка или картина ближе блока
+  if (tl === 'place' && !walking() && st.cur.endsWith('_spawn_egg')) { // в редакторе яйцо по такому же мобу — детёныш (в прогулке — walk.ts, use)
+    const hb = cast(e, thruFluid), m = mobAt(ray.ray, hb ? hb.dist + .02 : 1e4); if (m && st.cur.endsWith(m.type + '_spawn_egg')) { sendMobUse(m.id, m.type + '_spawn_egg'); return; }
+  }
   if (tl === 'place') { const it = inHand(); if (it.place) { const h = cast(e, it.wet ? undefined : thruFluid); if (h) it.place(h); return; } } // мотыга, ведро, яйцо призыва… — client/item
   if (tl === 'break' && !walking()) { aim(e); const c = cartAt(ray.ray, 1e4), hb = cast(e), m = mobAt(ray.ray, Math.min(c?.dist ?? 1e4, hb ? hb.dist + .02 : 1e4)); if (m) { sendMobHit(m.id, 0); return; } if (c && (!hb || c.dist <= hb.dist + .02)) { sendCartHit(c.id, 1, true); return; } } // вагонетка ближе блока — убрать (как удар в творческом)
   const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)

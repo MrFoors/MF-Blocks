@@ -315,8 +315,11 @@ own.drop = (it, random) => {
   sendDrop([w.x + .5, w.y + .5 + w.eye - .3, w.z + .5], random ? [-Math.sin(a) * p, .2, Math.cos(a) * p] : [-sy * cx * .3 + Math.cos(a) * q, -sx * .3 + .1 + (r() - r()) * .1, cy * cx * .3 + Math.sin(a) * q], it);
 };
 const center = () => { const r = canvas.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
-const REACH = 5; // от глаз, как у творческого игрока
-const reach = () => { if (walker?.life?.dead) return null; const h = cast(center(), thruFluid); return h && h.dist <= REACH ? h : null; }; // сквозь воду и лаву, как в игре
+/** докуда достаёт (block_interaction_range, entity_interaction_range): в творческом — 5 и 5, в выживании — 4.5 и 3 */
+const arm = () => walker?.life ? { block: 4.5, mob: 3 } : { block: 5, mob: 5 };
+const seen = () => { if (walker?.life?.dead) return null; const h = cast(center(), thruFluid); return h && h.dist <= arm().block ? h : null; };
+/** блок под прицелом; заслонил моб или вагонетка — блока нет, даже если до них не достать (LocalPlayer.pick) */
+const reach = () => { const h = seen(), d = h?.dist ?? 0; return h && !cartAt(ray.ray, d, riding) && !mobAt(ray.ray, d, riding) ? h : null; }; // сквозь воду и лаву, как в игре
 // поставить в себя нельзя — как в игре (BlockItem.canPlace → Level.isUnobstructed): мешает только столкновение ставимого блока
 // (провод, факел, кнопка, ковёр под ногами — можно; целый блок впритык — тоже: касание не пересечение)
 hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.height();
@@ -353,7 +356,7 @@ const crouched = () => !!(wIn as any).sneak;
 /** нажать ПКМ: сначала блок, потом предмет в руке; сработало — взмах (InteractionResult.Success) */
 export function wUse() { const n = asks, r = riding; const did = use() === true || asks !== n || riding !== r || anyWin(); if (did) swingArm(); return did; }
 /** на что моб откликается (Mob.interact); подошло ли — решит ядро */
-const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|bucket|flint_and_steel|fire_charge|bowl|\w+_dye|\w+_spawn_egg)$/, WOLF_USE = /^(bone|(cooked_)?(beef|chicken|mutton|porkchop|rabbit|cod|salmon)|rotten_flesh|tropical_fish|pufferfish|rabbit_stew)$/;
+const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|bucket|flint_and_steel|fire_charge|bowl|iron_ingot|\w+_dye|\w+_spawn_egg)$/, WOLF_USE = /^(bone|(cooked_)?(beef|chicken|mutton|porkchop|rabbit|cod|salmon)|rotten_flesh|tropical_fish|pufferfish|rabbit_stew)$/;
 { const plain = invHook.own; invHook.own = () => { if (riding === null || !mobSeat(riding)) return !!plain?.(); stableUse(riding); return true; }; } // верхом инвентарь — окно лошади (HasCustomInventoryScreen); не приручена — ничего, как в игре
 coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
 coreHooks.mobUsed = (what, id) => { if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : undefined); };
@@ -384,9 +387,9 @@ const useOn = () => {
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
 /** моб под прицелом — ближе блока и вагонетки */
-const mobAim = () => { const h = reach(), d = Math.min(h?.dist ?? 3, 3), c = cartAt(ray.ray, d, riding); return mobAt(ray.ray, c?.dist ?? d, riding); };
-/** вагонетка под прицелом ближе блока, в досягаемости игрока до сущностей (3 блока — entity_interaction_range) */
-const cartAim = () => { const h = reach(); const c = cartAt(ray.ray, Math.min(h?.dist ?? 3, 3), riding); return c; }; // свою вагонетку не видно
+const mobAim = () => { const h = seen(), m = arm().mob, d = Math.min(h?.dist ?? m, m), c = cartAt(ray.ray, d, riding); return mobAt(ray.ray, c?.dist ?? d, riding); };
+/** вагонетка под прицелом ближе блока, докуда достаёт игрок */
+const cartAim = () => { const h = seen(), m = arm().mob; return cartAt(ray.ray, Math.min(h?.dist ?? m, m), riding); }; // свою вагонетку не видно
 // ─── ЕЗДА В ВАГОНЕТКЕ ───────────────────────────────────────────────────
 // Minecart.interact: нажал по обычной вагонетке (не присев) — сел. Седок — на 0.1875 выше её низа минус 0.6 (точка посадки игрока), камера едет с моделью
 // вагонетки. Кнопки вперёд/назад/вбок уходят ядру: почти стоящую вагонетку они подталкивают по взгляду (OldMinecartBehavior). Присел — слез: место
