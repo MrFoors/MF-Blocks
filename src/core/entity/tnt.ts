@@ -27,6 +27,7 @@ export type TntEnv = {
   /** добыча блока при взрыве силы r (таблица добычи с EXPLOSION_RADIUS) и выпадение кучки (Block.popResource) */
   drops?: (x: number, y: number, z: number, s: string, r: number) => Item[],
   pop?: (x: number, y: number, z: number, it: Item) => void,
+  /** взрыв слышно (вибрации) */ noise?: (ev: 'explode', at: number[], who: Ent | null) => void,
   /** урон сущности от взрыва (предмет — здоровье) */
   hurt: (e: Ent, dmg: number) => void,
   /** TNT коснулся блока (нажимная плита, нить) */
@@ -95,7 +96,7 @@ export class TntEntities {
   explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false, fire = false, /** ветер: никого не ранит и ничего не ломает — толкает (во сколько раз сильнее) и нажимает */ wind = 0) {
     const rec = this.booms ? this.booms.shift() ?? null : null;
     if (rec && source?.kind === 'minecart') r = rec.r; // ponytail: сила вагонетки случайна (её random) — в сверке из записи
-    const blow = this.rays(cx, cy, cz, r, rec, keepRails, !!wind); if (wind) this.onGale?.(cx, cy, cz, r); else this.onBoom?.(cx, cy, cz, r, blow.size);
+    const blow = this.rays(cx, cy, cz, r, rec, keepRails, !!wind); if (wind) this.onGale?.(cx, cy, cz, r); else this.onBoom?.(cx, cy, cz, r, blow.size); this.env.noise?.('explode', [cx, cy, cz], source);
     this.hurtEntities(cx, cy, cz, r, source, wind);
     // interactWithBlocks: в случайном порядке (Util.shuffle) — в сверке порядок из записи
     let order = [...blow.values()];
@@ -151,7 +152,7 @@ export class TntEntities {
     const b = [Math.floor(cx - dr - 1), Math.floor(cy - dr - 1), Math.floor(cz - dr - 1), Math.floor(cx + dr + 1), Math.floor(cy + dr + 1), Math.floor(cz + dr + 1)];
     const pl = this.env.player?.(), near = this.env.entitiesIn(b); if (pl) near.push(pl); // игрок: урон и толчок считает его программа (щит, броня)
     for (const e of near) {
-      if (e === source || e.removed || wind && e.kind === 'item') continue; // ItemEntity.ignoreExplosion: ветер предметы не трогает
+      if (e === source || e.removed || (e as Mob).sunk || wind && e.kind === 'item') continue; // ItemEntity.ignoreExplosion: ветер предметы не трогает
       const dist = Math.sqrt((e.x - cx) ** 2 + (e.y - cy) ** 2 + (e.z - cz) ** 2) / dr; if (dist > 1) continue;
       const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : e.kind === 'mob' ? MOBS[(e as Mob).type].eye : EYE[e.kind]);
       let dx = e.x - cx, dy = oy - cy, dz = e.z - cz; const l = Math.sqrt(dx * dx + dy * dy + dz * dz);

@@ -39,6 +39,7 @@ export class Redstone {
   /** тик раздатчика, выбрасывателя и крафтера — предметы у Core (blockEntities.ts) */ onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** жидкость узнала о соседе */ onLiquid?: (x: number, y: number, z: number) => void;
   /** тик сыпучего блока — падающие блоки (entity/falling.ts) */ onFall: ((x: number, y: number, z: number, s: string) => void) | null = null;
+  /** сердце скрипуна: сила сигнала, ночь ли */ onHeart: ((x: number, y: number, z: number) => { signal: number, awake: boolean }) | null = null;
   /** икра созрела (block/frogspawn.ts), яйцо нюхача лопнуло (snifferEgg.ts) */ onSpawn: ((x: number, y: number, z: number) => void) | null = null;
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */ onPrime: ((x: number, y: number, z: number) => void) | null = null;
   /** факел перегорел (levelEvent 1502) */ onBurnout?: (x: number, y: number, z: number) => void;

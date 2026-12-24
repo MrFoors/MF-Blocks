@@ -21,7 +21,7 @@ let id = 0, menu: Menu | null = null, S = 2;
 function slots(type: string, g: Gear): Slot[] {
   const tell = (slot: number, it: It | null) => sendStable(id, { slot, it });
   let saddle: It | null = g.saddle ? { id: M + 'saddle', count: 1 } : null, armor: It | null = g.barding ? { id: M + g.barding + (lama(type) ? '_carpet' : '_horse_armor'), count: 1 } : null; const pack: (It | null)[] = Array(g.room).fill(null); for (const { Slot: n, ...it } of g.pack ?? []) pack[n] = it;
-  return [{ get: () => saddle, set: v => { saddle = v; tell(0, v); }, place: it => !lama(type) && bare(it.id) === 'saddle', max: () => 1 }, { get: () => armor, set: v => { armor = v; tell(1, v); }, place: it => lama(type) ? carpetOf(it) : type === 'horse' && !!armorOf(it), max: () => 1 },
+  return [{ get: () => saddle, set: v => { saddle = v; tell(0, v); }, place: it => !lama(type) && bare(it.id) === 'saddle', max: () => 1 }, { get: () => armor, set: v => { armor = v; tell(1, v); }, place: it => lama(type) ? carpetOf(it) : /^(zombie_)?horse$/.test(type) && !!armorOf(it), max: () => 1 },
     ...(g.pack ? pack.map((_, i): Slot => ({ get: () => pack[i], set: v => { pack[i] = v; tell(2 + i, v); } })) : [])];
 }
 function open(e: number, g: Gear) {
@@ -29,7 +29,7 @@ function open(e: number, g: Gear) {
   // quickMoveStack: броня и седло — в свой пустой слот, остальное — в сундук, полон — хотбар ↔ инвентарь
   menu = boxMenu(pinv, own1, it => [1, 0].filter(i => own1[i].place!(it) && !own1[i].get()).map(i => [i, i + 1] as [number, number]).slice(0, 1).concat(own1.slice(2).some(s => { const c = s.get(); return !c || same(c, it) && c.count < maxStack(it.id); }) ? [[2, n]] : []), it => own.drop(it));
   const spr = (p: string, x: number, y: number, w: number, h: number) => `<div class="px vs" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background-size:100% 100%;background-image:url('${G('sprites/container/' + p)}')"></div>`, ghost = (p: string) => `<img class="px bgi" src="${mc.texUrl('gui/sprites/container/slot/' + p)}" alt="">`;
-  const body = v.type === 'horse' || lama(v.type);
+  const body = /^(zombie_)?horse$/.test(v.type) || lama(v.type);
   cbox.innerHTML = `<div class="cbg win" style="width:${W}px;height:${H}px;background-image:url('${G('container/horse')}')"></div>` + (g.pack ? spr('horse/chest_slots', 79, 17, g.room / 3 * 18, 54).replace('100% 100%', '90px 54px') : '') + (lama(v.type) ? '' : spr('slot', 7, 17, 18, 18)) + (body ? spr('slot', 7, 35, 18, 18) : '')
     + `<div class="ct" style="left:8px;top:6px">${L('entity.minecraft.' + v.type, v.type)}</div><div class="ct" style="left:8px;top:72px">${L('container.inventory', 'Inventory')}</div><canvas class="doll" id="steed" style="left:26px;top:18px;width:52px;height:52px"></canvas>`
     + (lama(v.type) ? '' : slotHtml(0, 8, 18, ghost('saddle'))) + (body ? slotHtml(1, 8, 36, ghost(lama(v.type) ? 'llama_armor' : 'horse_armor')) : '') + own1.slice(2).map((_, i) => slotHtml(2 + i, 80 + i % (g.room / 3) * 18, 18 + Math.floor(i / (g.room / 3)) * 18)).join('')

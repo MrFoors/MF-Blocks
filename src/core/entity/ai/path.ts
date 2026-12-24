@@ -10,7 +10,7 @@ export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW
 /** цена клетки (PathType.getMalus): меньше нуля — нельзя */
 const MALUS = [-1, 0, 0, 0, 0, -1, 0, -1, -1, 8, 8, 0, -1, 8, 16, 8, -1, 0, -1, -1, 4, -1, 8, 0, 0, 0, 4];
 /** чем моб отличается: свои цены, умеет ли плавать (canFloat) */
-export type Walker = { /** ходит по лаве */ wades?: boolean, /** перешагивает заборы */ fences?: boolean, get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** по-лягушачьи: над кувшинкой и капельником — пусто, на них прыгают (FrogNodeEvaluator) */ frogs?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
+export type Walker = { /** цена шага — без высоты: подъём не дороже (хранитель) */ flat?: boolean, /** ходит по лаве */ wades?: boolean, /** перешагивает заборы */ fences?: boolean, /** дальше 32 блоков отсюда не уходит (скрипун — от сердца) */ tied?: number[], get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** по-лягушачьи: над кувшинкой и капельником — пусто, на них прыгают (FrogNodeEvaluator) */ frogs?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
@@ -55,6 +55,7 @@ export function floorLevel(get: Get, minY: number, x: number, y: number, z: numb
 export type Node = { x: number, y: number, z: number, i: number, g: number, h: number, f: number, from: Node | null, closed: boolean, walked: number, malus: number, type: number };
 export type Path = { nodes: Node[], next: number, target: number[], /** дошёл ли до цели (canReach) */ ok: boolean };
 const dist = (a: Node, b: { x: number, y: number, z: number }) => { const x = f32(b.x - a.x), y = f32(b.y - a.y), z = f32(b.z - a.z); return f32(Math.sqrt(f32(f32(f32(x * x) + f32(y * y)) + f32(z * z)))); };
+const flatDist = (a: Node, b: Node) => { const x = f32(b.x - a.x), z = f32(b.z - a.z); return f32(Math.sqrt(f32(f32(x * x) + f32(z * z)))); }; // Node.distanceToXZ
 /** Direction.Plane.HORIZONTAL: север, восток, юг, запад — по часовой */
 const H = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
@@ -62,7 +63,7 @@ const AROUND = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0,
 /** PathFinder.findPath: до клетки target (или рядом — reach); целей несколько — до той, что ближе; null не бывает: не дошёл — путь к ближайшей */
 export function findPath(w: Walker, target: number[] | number[][], reach: number, maxLen: number): Path {
   const { get, minY, e } = w, amphi = w.nav === 'amphi', [hw, ht] = dims(e); if (amphi) w = { ...w, malus: { ...w.malus, [PT.WATER]: 0, [PT.WALKABLE]: 6, [PT.WATER_BORDER]: 4 } }; const width = f32(hw * 2), W = Math.floor(f32(width + 1)), HT = Math.floor(f32(f32(ht) + 1)), cost = (t: number) => malusOf(w, t);
-  const nodes = new Map<string, Node>(), types = new Map<string, number>(), own = [Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)], at = (x: number, y: number, z: number) => w.nav === 'fly' ? flyType(get, minY, x, y, z, own) : w.frogs && /^minecraft:(lily_pad|big_dripleaf)\b/.test(get(x, y - 1, z) ?? '') ? PT.OPEN : amphi && raw(get, minY, x, y, z) === PT.WATER ? AROUND.some(d => raw(get, minY, x + d[0], y + d[1], z + d[2]) === PT.BLOCKED) ? PT.WATER_BORDER : PT.WATER : pathType(get, minY, x, y, z);
+  const nodes = new Map<string, Node>(), types = new Map<string, number>(), own = [Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)], away = (c: number[], x: number, y: number, z: number) => (c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2, at = (x: number, y: number, z: number) => w.tied && away(w.tied, x, y, z) > 1024 && away(w.tied, x, y, z) >= away(w.tied, own[0], own[1], own[2]) ? PT.BLOCKED : w.nav === 'fly' ? flyType(get, minY, x, y, z, own) : w.frogs && /^minecraft:(lily_pad|big_dripleaf)\b/.test(get(x, y - 1, z) ?? '') ? PT.OPEN : amphi && raw(get, minY, x, y, z) === PT.WATER ? AROUND.some(d => raw(get, minY, x + d[0], y + d[1], z + d[2]) === PT.BLOCKED) ? PT.WATER_BORDER : PT.WATER : pathType(get, minY, x, y, z);
   const node = (x: number, y: number, z: number) => { const k = x + ',' + y + ',' + z; let n = nodes.get(k); if (!n) nodes.set(k, n = { x, y, z, i: -1, g: 0, h: 0, f: 0, from: null, closed: false, walked: 0, malus: 0, type: PT.BLOCKED }); return n; };
   const bx = Math.floor(e.x), by = Math.floor(e.y), bz = Math.floor(e.z), onRail = at(bx, by, bz) === PT.RAIL || at(bx, by - 1, bz) === PT.RAIL;
   /** getPathTypeOfMob: всё, что заденет коробка моба, — самое дорогое */
@@ -139,7 +140,7 @@ export function findPath(w: Walker, target: number[] | number[][], reach: number
     met = goals.filter(t => far(cur, t) <= reach); if (met.length) break;
     if (dist(cur, from) >= maxLen) continue;
     for (const n of next(cur)) {
-      const d = dist(cur, n), g = f32(f32(cur.g + d) + n.malus); n.walked = f32(cur.walked + d);
+      const d = (w.flat ? flatDist : dist)(cur, n), g = f32(f32(cur.g + d) + n.malus); n.walked = f32(cur.walked + d);
       if (n.walked < maxLen && (n.i < 0 || g < n.g)) { n.from = cur; n.g = g; n.h = f32(est(n) * 1.5); const f = f32(n.g + n.h);
         if (n.i >= 0) { const old = n.f; n.f = f; if (f < old) up(n.i); else down(n.i); } else { n.f = f; heap.push(n); up(heap.length - 1); } }
     }

@@ -18,7 +18,7 @@ export const blow = () => { const u = performance.now() / 50 * .02 % 1; for (con
 async function make(l: Layer) {
   const [json, map] = await Promise.all([fetch(`models/mob/${l.m}.json`).then(r => { if (!r.ok) throw Error('mob ' + l.m); return r.json(); }), mc.texture('entity/' + l.t) as Promise<THREE.Texture>]);
   if (l.wind) { const t = map.clone(); t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; winds.push(t); const m = new THREE.MeshLambertMaterial({ map: t, alphaTest: .1, transparent: true, depthWrite: false, side: THREE.DoubleSide }); return { json, skin: [m, m] as Skin, dye: l.dye }; }
-  if (l.glow) { const m = new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); return { json, skin: [m, m] as Skin, dye: l.dye }; }
+  if (l.glow) { const m = new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); return { json, skin: [m, m] as Skin, dye: l.dye, over: l.over }; }
   const base = { map, alphaTest: .1, side: THREE.DoubleSide, transparent: !!l.veil, ...l.bright ? { emissiveMap: map, emissive: new THREE.Color(.6, .6, .6) } : {}, ...l.lift ? { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -l.lift } : {} };
   const red = new THREE.MeshLambertMaterial({ ...base, color: new THREE.Color(.93, .45, .45), emissive: new THREE.Color(.073, 0, 0) }); // OverlayTexture: 30 % красного (числа — для линейного цвета)
   return { json, skin: [new THREE.MeshLambertMaterial(base), red] as Skin, dye: l.dye, over: l.over };

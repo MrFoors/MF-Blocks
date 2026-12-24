@@ -94,4 +94,4 @@ export const camel: Kind = {
   hatch: undefined, child: () => ({}), coat: e => ['', '', 1, e.saddle ? 1 : '', '', ''].join(':'),
   act: (e, b) => (sits(e) ? 64 : 0) | (turning(e) ? 128 : 0) | (e.rider ? 256 : 0) | (S(b).dash ? 512 : 0) | (S(b).rest > 0 ? 1024 : 0),
 };
-export const camel_husk: Kind = { ...camel, baby: undefined, food: /^rabbit_foot$/, loot: [drop('rotten_flesh', 2, 3)] };
+export const camel_husk: Kind = { ...camel, baby: undefined, gills: true, food: /^rabbit_foot$/, loot: [drop('rotten_flesh', 2, 3)] };

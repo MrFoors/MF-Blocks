@@ -341,12 +341,14 @@ public final class ItemsDump {
 	static JsonObject trades(MinecraftServer server) {
 		JsonObject out = new JsonObject(), sets = new JsonObject(), list = new JsonObject(), enchants = new JsonObject(), able = new JsonObject(), tags = new JsonObject();
 		var reg = server.registryAccess(); var ops = reg.createSerializationContext(JsonOps.INSTANCE); java.util.Set<String> goods = new java.util.TreeSet<>();
-		for (var job : BuiltInRegistries.VILLAGER_PROFESSION) for (int lvl = 1; lvl <= 5; lvl++) { var key = job.getTrades(lvl); if (key == null) continue;
+		var keys = new java.util.LinkedHashMap<String, ResourceKey<net.minecraft.world.item.trading.TradeSet>>(); for (var job : BuiltInRegistries.VILLAGER_PROFESSION) for (int lvl = 1; lvl <= 5; lvl++) if (job.getTrades(lvl) != null) keys.put(BuiltInRegistries.VILLAGER_PROFESSION.getKey(job).getPath() + "/" + lvl, job.getTrades(lvl));
+		for (var key : List.of(net.minecraft.world.item.trading.TradeSets.WANDERING_TRADER_BUYING,net.minecraft.world.item.trading.TradeSets.WANDERING_TRADER_UNCOMMON,net.minecraft.world.item.trading.TradeSets.WANDERING_TRADER_COMMON)) keys.put(key.identifier().getPath(), key); // странствующий торговец
+		for (var en : keys.entrySet()) { var key = en.getValue();
 			var set = reg.lookupOrThrow(net.minecraft.core.registries.Registries.TRADE_SET).getOptional(key).orElse(null); if (set == null) continue; JsonObject o = new JsonObject(); JsonArray l = new JsonArray();
 			o.add("amount", net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders.CODEC.encodeStart(ops, set.amount()).getOrThrow()); o.addProperty("dup", set.allowDuplicates());
 			for (var h : set.trades()) { String id = h.unwrapKey().get().identifier().getPath(); l.add(id); if (list.has(id)) continue; JsonObject j = net.minecraft.world.item.trading.VillagerTrade.CODEC.encodeStart(ops, h.value()).getOrThrow().getAsJsonObject(); list.add(id, j);
 				var g = j.get("gives"); goods.add((g.isJsonObject() ? g.getAsJsonObject().get("id") : g).getAsString()); }
-			o.add("list", l); sets.add(BuiltInRegistries.VILLAGER_PROFESSION.getKey(job).getPath() + "/" + lvl, o); }
+			o.add("list", l); sets.add(en.getKey(), o); }
 		List<ItemStack> stacks = new ArrayList<>(); for (String id : goods) { ItemStack s = new ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(id))); stacks.add(s); var e = s.get(DataComponents.ENCHANTABLE); if (e != null) able.addProperty(BuiltInRegistries.ITEM.getKey(s.getItem()).getPath(), e.value()); }
 		var ench = reg.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
 		ench.listElements().forEach(h -> { var e = h.value(); JsonObject o = new JsonObject(); o.addProperty("w", e.getWeight()); o.addProperty("max", e.getMaxLevel());

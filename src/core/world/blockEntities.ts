@@ -4,6 +4,7 @@
 import { CART_SLOTS } from '../entity/minecart.ts';
 import { K, base, same, type Box, type Cont, type Entry, type Env, type Ground, type Item, type Part } from './block/entity/box.ts';
 import { drain, empty, hiveAt, isHive, type Why } from './block/entity/beehive.ts';
+import { holds, isHeart, release, struck } from './block/entity/creakingHeart.ts';
 import { fire } from './block/entity/crafter.ts';
 import { dispense } from './block/entity/dispenser.ts';
 import { furnace, furnaceXp, type Furnace } from './block/entity/furnace.ts';
@@ -12,7 +13,7 @@ import { boxOf, cart } from './block/entity/list.ts';
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 
-const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest)\b|^minecraft:jukebox\[(.*,)?has_record=true/;
+const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:jukebox\[(.*,)?has_record=true/;
 /** у блока есть тикер (getTicker): воронка, печи, крафтер, стойка; проигрыватель — пока в нём пластинка */
 export const ticking = (s: string | null | undefined) => !!s && TICKING.test(s);
 const HOLDS = /^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/;
@@ -32,7 +33,7 @@ export class BlockEntities {
   private add(k: string, s: string) { const p = this.part(k, s); this.list.set(k, { box: p.box, cool: -1, ticked: 0, own: p.box.load?.(this, p) }); }
   /** в клетке поставили или убрали (смена свойств — та же блок-сущность, место в очереди сохраняется) */
   sync(k: string, s: string | null | undefined) {
-    this.poked = true; if (!ticking(s)) { this.list.delete(k); return; } const was = this.list.get(k); if (was?.box === boxOf(parse(s!).name)) return; this.list.delete(k); this.add(k, s!);
+    this.poked = true; if (!ticking(s)) { const h = this.list.get(k); this.list.delete(k); if (h?.box.gone) h.box.gone(this, { ...this.part(k, 'minecraft:air'), box: h.box }, h.own); return; } const was = this.list.get(k); if (was?.box === boxOf(parse(s!).name)) return; this.list.delete(k); this.add(k, s!);
   }
   /** данные клетки поменялись снаружи (вставка, история); hand — из окна */
   dataSet(k: string, hand?: { was?: Container }) { this.poked = true; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (!s) return; const p = this.part(k, s); p.box.data?.(this, p, s, parse(s).props, hand); }
@@ -51,6 +52,8 @@ export class BlockEntities {
   cartSuck(id: number, x: number, y: number, z: number) { return cartSuck(this, this.cart(id, 'hopper_minecart'), x, y, z); }
   /** улей в клетке — для пчелы */
   hive(x: number, y: number, z: number) { const k = K(x, y, z), s = this.env.get(x, y, z); return isHive(s) && this.list.has(k) ? hiveAt(this, this.part(k, s!)) : null; }
+  /** сердце скрипуна в клетке — для него самого */
+  heart(x: number, y: number, z: number) { const k = K(x, y, z), s = this.env.get(x, y, z); if (!isHeart(s) || !this.list.has(k)) return null; const p = this.part(k, s!); return { holds: (id: number) => holds(this, p, id), struck: () => struck(this, p), smash: () => release(this, p, true) }; }
   /** забрать мёд: улей пуст, пчёлы вылетают; null — мёда нет */
   drain(x: number, y: number, z: number, why: Why | null) { const s = this.env.get(x, y, z); if (!isHive(s) || !/honey_level=5/.test(s!)) return null; const p = this.part(K(x, y, z), s!); if (why) return drain(this, p, s!, why); this.env.place(x, y, z, s!.replace('honey_level=5', 'honey_level=0')); return []; }
   /** пчёл — вон (огонь, взрыв); own — улья уже нет: пчёлы, взятые заранее (s — каким был) */
