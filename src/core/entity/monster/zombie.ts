@@ -36,7 +36,7 @@ function infect(w: Mobs, e: Mob, o: Mob, b: Brain) {
 }
 /** Mob.convertTo: стал другим мобом */
 export function turn(w: Mobs, o: Mob, type: string) {
-  const c = w.born(type, o.x, o.y, o.z); for (const k of ['rot', 'yaw', 'pitch', 'vx', 'vy', 'vz', 'fall', 'onGround', 'hurt', 'cd', 'byPlayer', 'vil'] as const) (c as any)[k] = o[k];
+  const c = w.born(type, o.x, o.y, o.z); for (const k of ['rot', 'yaw', 'pitch', 'vx', 'vy', 'vz', 'fall', 'onGround', 'hurt', 'cd', 'byPlayer', 'vil', 'wither', 'poison', 'fx'] as const) (c as any)[k] = o[k];
   if (o.age < 0) w.setAge(c, -1); w.remove(o); return c;
 }
 /** глаза под водой: сейчас и тик назад (wasEyeInWater); был ли в воде в начале тика */

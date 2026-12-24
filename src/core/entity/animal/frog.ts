@@ -1,6 +1,5 @@
 // Лягушка (Frog, FrogAi): ум с памятью — квакает, прыгает далеко (охотнее на кувшинки), плавает и ищет берег; ловит языком мелких слизней и лавовых кубов
 // (из куба — жаброцвет по её окрасу); после любви икру откладывает на воду у берега (block/frogspawn.ts), из икры — головастики (tadpole.ts).
-import { GameRandom } from '../../random.ts';
 import { f32 } from '../base.ts';
 import { FLAG, info } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
@@ -8,8 +7,9 @@ import { animal, type Kind, type Mob } from '../mob.ts';
 import { state, type Brain } from '../ai/brain.ts';
 import { PT, malusOf, pathType } from '../ai/path.ts';
 import { swimmer } from '../ai/swim.ts';
-import { Mind, gate, mindOf, once, type Plan, type Sensor } from '../ai/mind.ts';
+import { gate, mindOf, once, type Plan, type Sensor } from '../ai/mind.ts';
 import { hurt, living, soaked, tempting } from '../ai/sensor.ts';
+import { born, think } from '../monster/hoglin.ts';
 import { countdown, court, glance, panic, tempted } from '../ai/behavior/animal.ts';
 import { attack, giveUp } from '../ai/behavior/fight.ts';
 import { ashore, croak, lay, sip, tongue } from '../ai/behavior/frog.ts';
@@ -57,8 +57,8 @@ export const frog: Kind = {
   goals: b => { // первый же путь снимает штраф воды насовсем (AmphibiousNodeEvaluator.prepare)
     const dry = () => { b.malus = { ...b.malus, [PT.WATER]: 0 }; }, one = b.create.bind(b), any = b.createTo.bind(b); b.create = (p, r) => { const n = one(p, r); if (n) dry(); return n; }; b.createTo = (l, r, len) => { const n = any(l, r, len); if (n) dry(); return n; };
   },
-  begin: (_w, _e, b) => { if (!mindOf(b)) new Mind(b, () => plan(b), new GameRandom(BigInt(Math.floor(b.env.random() * 2 ** 48))), b.env.time() - 1); },
-  think: b => { const m = mindOf(b); if (b.env.taped()) m.lvl.seed(BigInt(b.e.tickCount * 31 + b.e.id)); m.tick(); m.choose(); },
+  begin: born(plan),
+  think: b => think(b).choose(),
   hurt: (_e, by, b, harm) => { const ok = harm(); if (ok) S(b).blow = { at: b.env.time(), scary: !by.fall && !by.mild }; return ok; },
   bears: (_w, _a, b) => mindOf(b).set('pregnant', true), ate: (w, e) => w.env.sound(e, 'entity.frog.eat', 2, 1), tread: (w, e) => w.env.sound(e, 'entity.frog.step', .15, 1),
   hatch: (w, e) => { e.skin = frogSkin(w.env.biome(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))); e.mem = { jumpCd: 100 + Math.floor(w.env.random() * 41) }; },

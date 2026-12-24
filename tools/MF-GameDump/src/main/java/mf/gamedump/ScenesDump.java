@@ -76,7 +76,7 @@ public class ScenesDump {
 	static void bullet(net.minecraft.world.entity.projectile.ShulkerBullet b) { try { ((net.minecraft.util.RandomSource) field(Entity.class, "random", b)).setSeed(0); Class<?> c = net.minecraft.world.entity.projectile.ShulkerBullet.class;
 		if (!(b.getOwner() instanceof net.minecraft.world.entity.monster.Shulker s) || s.getTarget() == null) return; var d = c.getDeclaredField("currentMoveDirection"); d.setAccessible(true); d.set(b, net.minecraft.core.Direction.UP);
 		var m = c.getDeclaredMethod("selectNextMoveDirection", net.minecraft.core.Direction.Axis.class, Entity.class); m.setAccessible(true); m.invoke(b, s.getAttachFace().getAxis(), s.getTarget()); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
-	static boolean hog(Entity e) { return e instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || e instanceof net.minecraft.world.entity.monster.Zoglin || pet(e); }
+	static boolean hog(Entity e) { return e instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || e instanceof net.minecraft.world.entity.monster.Zoglin || e instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || pet(e); }
 	/** животные с памятью: ум заново, случайное мира — PetMixin */
 	public static boolean pet(Entity e) { return e instanceof net.minecraft.world.entity.animal.axolotl.Axolotl || e instanceof net.minecraft.world.entity.animal.frog.Frog || e instanceof net.minecraft.world.entity.animal.frog.Tadpole; }
 	/** "watch": true в сцене — датчики козы видят игрока сцены (он не в мире, NearestLivingEntitySensor его не находит) — SightMixin */
@@ -261,7 +261,9 @@ public class ScenesDump {
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
 					if (m instanceof net.minecraft.world.entity.animal.turtle.Turtle tu) tu.setHomePos(tu.blockPosition()); // дом — где появилась (finalizeSpawn)
 					if (m instanceof net.minecraft.world.entity.monster.illager.Vindicator || m instanceof net.minecraft.world.entity.monster.illager.Pillager) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(m instanceof net.minecraft.world.entity.monster.illager.Pillager ? net.minecraft.world.item.Items.CROSSBOW : net.minecraft.world.item.Items.IRON_AXE)); // оружие ставит finalizeSpawn
-					if (hog(m)) { if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.Zoglin z) z.setBaby(true); rebrain(m); }
+					if (hog(m)) { if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.Zoglin z) z.setBaby(true); if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.piglin.Piglin z) z.setBaby(true);
+						if (m instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin) { String arm = x.size() > 9 ? x.get(9).getAsString() : m instanceof net.minecraft.world.entity.monster.piglin.Piglin ? "golden_sword" : "golden_axe"; m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(arm)))); } // 10-е у пиглина — оружие (ставит finalizeSpawn)
+						rebrain(m); }
 					if (x.size() > 9 && m instanceof net.minecraft.world.entity.animal.axolotl.Axolotl ax) ax.setAirSupply(x.get(9).getAsInt()); // 10-е у аксолотля — сколько воздуха
 					if (x.size() > 9 && m instanceof net.minecraft.world.entity.animal.frog.Frog fr) fr.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS, x.get(9).getAsInt()); // у лягушки — отсчёт прыжка
 					if (x.size() > 9 && m instanceof net.minecraft.world.entity.animal.frog.Tadpole) put(net.minecraft.world.entity.animal.frog.Tadpole.class, "age", m, x.get(9).getAsInt()); // у головастика — возраст
@@ -285,6 +287,8 @@ public class ScenesDump {
 						if (!o.get(1).isJsonNull()) { int[] h = ints(o.get(1).getAsJsonArray(), 0, 3); q.setHivePos(new BlockPos(h[0], h[1], h[2])); } if (o.size() > 2) put(net.minecraft.world.entity.animal.bee.Bee.class, "ticksWithoutNectarSinceExitingHive", q, o.get(2).getAsInt()); } }
 					preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("time")) { cmd(server, "time set " + x.get(2).getAsInt()); continue; } // [тик, "time", время суток]
+				else if (kind.equals("item")) { // [тик, "item", x, y, z, предмет, сколько] — предмет лежит (без скорости)
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), x.get(6).getAsInt()), 0, 0, 0)); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
 					String id = x.get(2).getAsString(); net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, id.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(id)), 64)); continue; }
 				else if (kind.equals("feed")) { // [тик, "feed", x, y, z, предмет] — игрок жмёт предметом по мобу, ближайшему к точке (Player.interactOn): накормить, постричь; в руке потом — то, что было

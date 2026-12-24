@@ -40,7 +40,7 @@ export function swim(b: Brain): Act {
 const go = (b: Brain, p: number[] | null, speed: number, near: number) => mindOf(b).set('walk', p && { to: onCell(p), speed: f32(speed), near });
 
 /** RandomStroll: куда глаза глядят */
-export const stroll = (b: Brain, speed: number, may: () => boolean = () => true) => once(b, ['!walk'], () => { if (!may()) return false; go(b, b.land(10, 7), speed, 0); return true; });
+export const stroll = (b: Brain, speed: number, h = 10, v = 7, may: () => boolean = () => true) => once(b, ['!walk'], () => { if (!may()) return false; go(b, b.land(h, v), speed, 0); return true; });
 const TIERS = [[1, 1], [3, 3], [5, 5], [6, 5], [7, 7], [10, 7]];
 /** RandomStroll.swim: наугад в воде, и дальше в ту же сторону, пока там вода */
 export const paddle = (b: Brain, speed: number) => once(b, ['!walk'], () => {
@@ -73,11 +73,11 @@ export const wander = (b: Brain, speed: number, h = 10, v = 7) => once(b, ['!wal
   p = b.land(h, v); go(b, p, speed, 0); return true;
 });
 /** StrollAroundPoi: недалеко от места — раз в 9 секунд */
-export function strollAround(b: Brain, key: 'job' | 'meeting', speed: number, max: number): Act {
+export function strollAround(b: Brain, key: 'job' | 'meeting' | 'home', speed: number, max: number): Act {
   let next = -1; return once(b, [key], (t, m) => { if (!near(b, m.get(key)!, max)) return false; if (t > next) { go(b, b.land(8, 6), speed, 1); next = t + 180; } return true; });
 }
 /** StrollToPoi: подойти к месту — раз в 4 секунды */
-export function strollTo(b: Brain, key: 'job', speed: number, close: number, max: number): Act {
+export function strollTo(b: Brain, key: 'job' | 'home', speed: number, close: number, max: number): Act {
   let next = -1; return once(b, [key], (t, m) => { if (!near(b, m.get(key)!, max)) return false; if (t > next) { go(b, m.get(key)!, speed, close); next = t + 80; } return true; });
 }
 /** StrollToPoiList: к одной из грядок — раз в 5 секунд */
