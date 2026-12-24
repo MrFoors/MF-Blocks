@@ -30,7 +30,7 @@ function shoot(b: Brain, prio: number) {
         if (++load === 10) call('warn');
         if (load === 20) {
           const p = f32(e.pitch * D), y = f32(-e.head * D), v = [f32(msin(y) * mcos(p)), f32(mcos(y) * mcos(p))], mid = e.y + dims(e)[1] * .5; call('shoot');
-          env.spit(e, [e.x + v[0] * 4, mid + .5, e.z + v[1] * 4], [t.x - (e.x + v[0] * 4), t.y + dims(t)[1] * .5 - (.5 + mid), t.z - (e.z + v[1] * 4)], 'fireball'); load = -40;
+          env.spit(e, [e.x + v[0] * 4, mid + .5, e.z + v[1] * 4], [t.x - (e.x + v[0] * 4), t.y + f32(dims(t)[1]) * .5 - (.5 + mid), t.z - (e.z + v[1] * 4)], 'fireball'); load = -40;
         }
       } else if (load > 0) load--;
       s.hot = load > 10;
