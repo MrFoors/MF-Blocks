@@ -417,7 +417,7 @@ export class Core {
   private saveEnt(e: SimEnt) { const { sec, secSeq, rider, ...o } = e as any; return { ...o, path: [], ...(o.lastPath ? { lastPath: [] } : {}) } as SimEnt; }
   /** вернуть в мир — с новым номером: старый мог достаться другой */
   private restoreEnts(l: SimEnt[]) {
-    for (const s of l) { const e = { ...s, id: this.entId++ } as SimEnt; this.sim.push(e); secTouch(e);
+    for (const s of l) { if (s.kind === 'mob' && !MOBS[(s as Mob).type]) { this.waiting.push(s); continue; } /* мир из версии новее: такого моба ещё не знаем — не показываем, но и не теряем */ const e = { ...s, id: this.entId++ } as SimEnt; this.sim.push(e); secTouch(e);
       if (e.kind === 'falling') this.falling.added.push([e.id, e.x, e.y, e.z, (e as Falling).state]); else (this.store(e).changed as Set<SimEnt>).add(e); }
   }
   private goneEnt(e: SimEnt) { e.removed = true; (e.kind === 'falling' ? this.falling : this.store(e)).gone.push(e.id); }
