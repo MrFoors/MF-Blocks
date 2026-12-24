@@ -44,6 +44,8 @@ const beNBT = (d?: BlockData) => { if (!d) return undefined;
     if (dis?.length) o.disabled_slots = [11, dis]; // крафтер: отключённые слоты
     const r = d as Record<string, any>, item = (i: any) => [10, { id: [8, i.id], count: [3, i.count ?? 1], ...(i.components ? { components: tag(i.components) } : {}) }];
     if (r.Book) o.Book = item(r.Book); if (r.RecordItem) o.RecordItem = item(r.RecordItem); // кафедра, проигрыватель
+    const typed = (v: any): any => ({ ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? [8, x] : Array.isArray(x) ? [11, x] : typeof x === 'object' && x ? [10, typed(x)] : [k === 'Health' ? 5 : 3, x]])) });
+    if (r.bees) o.bees = [9, [10, r.bees.map(typed)]]; if (r.flower_pos) o.flower_pos = [11, r.flower_pos]; // улей с пчёлами
     for (const f of BE_NUMS) if (typeof r[f] === 'number') o[f] = f === 'speed_multiplier' ? [5, r[f]] : f === 'ticks_since_song_started' ? [4, BigInt(r[f])] : [3, r[f]];
     return Object.keys(o).length ? o : undefined; }
   const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };
