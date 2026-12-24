@@ -26,6 +26,7 @@ import type { Hook } from '../core/entity/projectile/fishingHook.ts';
 import type { Thrown } from '../core/entity/projectile/throw.ts';
 import type { Orb } from '../core/entity/experienceOrb.ts';
 import { MOBS, Mobs, type Mob } from '../core/entity/mobs.ts';
+import type { Chest } from '../core/entity/mob.ts';
 import { eyeH } from '../core/entity/kinds.ts';
 import { memOf } from '../core/entity/animal/bee.ts';
 import { smoky } from '../core/world/block/entity/beehive.ts';
@@ -42,7 +43,7 @@ import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
 import { BlockEntities, ticking } from '../core/world/blockEntities.ts';
-import { containerSignal, packItems, type Container, type Stack } from '../core/world/containers.ts';
+import { CHESTS, containerSignal, maxStack, packItems, type Container, type Stack } from '../core/world/containers.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
 import { INERT } from '../core/world/gen/inert.ts';
 import { SPEARS, charge } from '../core/player/weapons.ts';
@@ -185,6 +186,7 @@ export class Core {
       set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); const i = this.red.of(s ?? undefined); i?.b.arrive?.(this.red, x, y, z, i, K(x, y, z)); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); }, place: (e, x, y, z, s) => this.mobPlaces(e, x, y, z, s),
       eat: (x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
       tend: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.fx.push(['bloom', x, y, z]); this.wake(); },
+      chests: (a, b) => this.chestsIn(a, b), chest: at => this.chestAt(at), lidStuck: at => this.lidStuck(at),
       hive: (x, y, z) => { const h = this.hop.hive(x, y, z); return h && { full: h.full, fire: h.fire, enter: e => { const m = memOf(e); // Occupant.of
         h.enter({ ...(e.age ? { Age: e.age } : {}), ...(e.extra ? { ForcedAge: e.extra } : {}), ...(e.love > 0 ? { InLove: e.love } : {}), Health: e.hp, HasNectar: m.nectar ? 1 : 0, ...(m.flower ? { flower_pos: [...m.flower] } : {}) }, m.flower); this.mobs.remove(e); this.wake(); } }; },
       nibble: (x, y, z, s) => { this.broke(x, y, z, w.at(x, y, z)!); this.level.setBlock(x, y, z, w.id(s), 2); this.wake(); }, dig: (x, y, z, s) => this.broke(x, y, z, s), ink: (e, d, glow) => { this.fx.push(['ink', e.x + d[0], e.y + d[1] + .5, e.z + d[2], d[0], d[1], d[2], glow ? 1 : 0, e.age < 0 ? .1 : .3]); },
@@ -220,7 +222,7 @@ export class Core {
     this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
       drop: (x, y, z, it) => { this.items.drop(x, y, z, it); }, sound: (x, y, z, ev, vol) => this.snd(x + .5, y + .5, z + .5, ev, vol, Math.random() * .1 + .9) });
     // добыча из сломанных блоков (таблицы добычи, правило игры doTileDrops): поршень, вода, потеря опоры, Level.destroyBlock
-    this.red.onVanish = (x, y, z, s) => this.broke(x, y, z, s); this.red.onGolem = (type, x, y, z) => { const e = this.mobs.born(type, x + .5, y + .05, z + .5); if (type === 'iron_golem') e.made = true; this.wake(); };
+    this.red.onVanish = (x, y, z, s) => this.broke(x, y, z, s); this.red.onGolem = (type, x, y, z, rust) => { const e = this.mobs.born(type, x + .5, y + .05, z + .5); if (type === 'iron_golem') e.made = true; if (rust) e.rust = rust; if (type === 'copper_golem') this.snd(e.x, e.y, e.z, 'entity.copper_golem.spawn'); this.wake(); };
     this.red.onBreak = (x, y, z, s) => { if (!/^minecraft:(soul_)?fire\b/.test(s)) this.broke(x, y, z, s); this.dropLoot(x, y, z, s); };
     this.fluids.onFizz = (x, y, z) => this.fx.push(['fizz', x, y, z]); this.red.onBurnout = (x, y, z) => this.fx.push(['burnout', x, y, z]); this.tnt.onBoom = (...a) => this.fx.push(['boom', ...a]); this.tnt.onGale = (...a) => this.fx.push(['gust', ...a]);
     this.fluids.onWash = (x, y, z, s) => this.dropLoot(x, y, z, s);
@@ -621,6 +623,27 @@ export class Core {
       const d = this.bes.get(k) as Record<string, unknown> | undefined; if (!/shulker_box\b/.test(s)) for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
     const hives = cells.flatMap(([k, to]) => { const s = this.world.get(k), own = this.hop.entry(k)?.own; return !to && /^minecraft:(beehive|bee_nest)\[/.test(s ?? '') && own ? [[P3(k), s, own] as const] : []; });
     this.edit(cells); for (const [[x, y, z], s, own] of hives) { this.roused(this.hop.evict(x, y, z, s, own), smoky((a, b, c) => this.world.at(a, b, c), x, y, z)); this.enrage(x, y, z); } for (const b of bugs) this.infest(...b); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience
+  }
+  // ─── СУНДУКИ для медного голема ───
+  /** в порядке игры: по кускам 16×16 (сначала x). ponytail: внутри куска порядок свой — важно только при равном расстоянии */
+  private chestsIn(a: number[], b: number[]) {
+    const w = this.world, ids = new Set<number>(); w.pal.forEach((s, i) => { if (i && w.cnt[i] > 0 && /chest\[/.test(s) && CHESTS.test(nmOf(s))) ids.add(i); }); const l: number[][] = []; if (!ids.size) return l;
+    for (let cz = a[2] >> 4; cz <= b[2] >> 4; cz++) for (let cx = a[0] >> 4; cx <= b[0] >> 4; cx++) for (let y = Math.max(0, a[1]); y <= b[1]; y++) for (let z = Math.max(a[2], cz * 16); z <= Math.min(b[2], cz * 16 + 15); z++) for (let x = Math.max(a[0], cx * 16); x <= Math.min(b[0], cx * 16 + 15); x++) if (ids.has(w.idAt(x, y, z))) l.push([x, y, z]);
+    return l;
+  }
+  /** ChestBlock.isChestBlockedAt: сверху проводящий блок или сидит кошка */
+  private lidStuck([x, y, z]: number[]) { return this.red.conductorAt(x, y + 1, z) || this.entitiesIn([x, y + 1, z, x + 1, y + 2, z + 1]).some(e => e.kind === 'mob' && (e as Mob).type === 'cat' && !!(e as Mob).sit); }
+  private chestAt([x, y, z]: number[]): Chest | null {
+    const c = this.hop.containerAt(x, y, z); if (!c || !CHESTS.test(c.parts[0].block) || c.parts.some(p => this.lidStuck([p.x, p.y, p.z]))) return null; const h = this.hop, own = c.parts.find(p => p.x === x && p.z === z)!;
+    const set = (i: number, it: Item | null) => { const p = c.parts[i < c.parts[0].size ? 0 : 1]; h.set(p, i % 27, it); };
+    return {
+      cells: [own, ...c.parts.filter(p => p !== own)].map(p => [p.x, p.y, p.z]), empty: () => h.isEmpty(c), has: id => { for (let i = 0; i < c.size; i++) if (h.item(c, i)?.id === id) return true; return false; },
+      take: n => { for (let i = 0; i < c.size; i++) { const it = h.item(c, i); if (!it) continue; const k = Math.min(n, it.count), { Slot: _, ...one } = it as Item & { Slot?: number }; set(i, it.count > k ? { ...it, count: it.count - k } : null); return { ...one, count: k }; } return null; },
+      put: it => { // addItemsToContainer: в первый пустой слот или к такому же
+        let n = it.count; for (let i = 0; i < c.size; i++) { const q = h.item(c, i); if (!q) { set(i, { ...it, count: n }); return null; } const max = Math.min(99, maxStack(q.id)); if (q.id !== it.id || JSON.stringify(q.components ?? null) !== JSON.stringify(it.components ?? null) || q.count >= max) continue; const k = Math.min(max - q.count, n); set(i, { ...q, count: q.count + k }); n -= k; if (n <= 0) return null; } return { ...it, count: n };
+      },
+      lid: open => { const [p, q] = c.parts, o = open ? 'open' : 'close'; this.snd((p.x + (q ?? p).x) / 2 + .5, y + .5, (p.z + (q ?? p).z) / 2 + .5, /copper_chest$/.test(p.block) ? `block.copper_chest${/(weathered|oxidized)_/.exec(p.block)?.[1].replace(/^/, '_') ?? ''}.${o}` : 'block.chest.' + o, .5, .9 + (this.env.random || Math.random)() * .1); },
+    };
   }
   // ─── ПЧЁЛЫ (BeehiveBlock) ──────────────────────────────────────────────
   /** гнездо на выросшем дереве — с двумя-тремя пчёлами (BeehiveDecorator) */

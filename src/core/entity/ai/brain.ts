@@ -44,6 +44,7 @@ export class Brain {
   bonus = 0; sprint = false; malus: Record<number, number> | undefined; shade = false;
 
   // PathNavigation
+  /** ищет путь к самой цели, даже если она в блоке (setCanPathToTargetsBelowSurface) */ deep = false;
   path: Path | null = null; /** speedModifier: пока никуда не шёл — 0 */ sm = 0; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
   // MoveControl, LookControl, BodyRotationControl
   op: 'wait' | 'move' | 'jump' | 'strafe' = 'wait'; want = [0, 0, 0]; wantSpeed = 0; side = [0, 0]; look = [0, 0, 0]; lookT = 0; lookSpeed = 0; lookPitch = 40; stable = 0; stableHead = 0;
@@ -164,7 +165,7 @@ export class Brain {
   create(p: number[], reach: number) {
     if (this.m.climbs) this.climbTo = p;
     let [x, y, z] = p; const { get, minY } = this.env, air = (q: number) => q >= minY && !get(x, q, z); // findSurfacePosition
-    if (this.m.nav) { /* цель — как есть */ } else if (air(y)) { let q = y - 1; while (air(q)) q--; y = q + 1; } else while (y <= 1023 && this.solid(x, y, z)) y++;
+    if (this.m.nav || this.deep) { /* цель — как есть */ } else if (air(y)) { let q = y - 1; while (air(q)) q--; y = q + 1; } else while (y <= 1023 && this.solid(x, y, z)) y++;
     if (this.e.y < minY || !this.canUpdate()) return null;
     if (!this.done() && this.target && this.target[0] === x && this.target[1] === y && this.target[2] === z) return this.path;
     const r = findPath(this.walker(), [x, y, z], reach, Math.max(this.m.range ?? 16, this.m.trek ?? 16)); this.target = [x, y, z]; this.reach = reach; this.resetTimeout(); return r;

@@ -38,7 +38,7 @@ export type Mob = Ent & {
   /** броненосец: сворачивается, клубком, разворачивается */ curl?: 'rolling' | 'scared' | 'unrolling', /** притворился мёртвым — его не трогают (аксолотль) */ limp?: boolean, /** голема собрал игрок: его не тронет */ made?: boolean,
   /** слизень и лавовый куб: размер (1, 2, 4); коза в прыжке — 0.7 */ size?: number, /** рога козы: 1 — левый, 2 — правый; нет — оба */ horns?: number,
   /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках, утопленник, пиглин — предмет */
-  egg: number, fuse?: number, life?: number, carry?: string,
+  egg: number, fuse?: number, life?: number, carry?: string, /** медный голем: что держит (со всеми свойствами), окисление 0…3, мак на макушке */ grip?: Item, rust?: number, bloom?: boolean,
   /** ум с памятью (ai/mind.ts): что помнит после перезахода; житель: одежда и профессия; спит: кровать и куда она головой */
   mem?: Record<string, any>, vil?: Folk, bed?: number[], bedSide?: string,
 };
@@ -125,6 +125,7 @@ export type MobEnv = {
   // менять мир: поставить блок с обновлением, сломать, поставить, если встанет (рука эндермена), съесть траву (below — дёрн), взорваться
   set: (x: number, y: number, z: number, s: string | null) => void, destroy: (x: number, y: number, z: number) => void, place: (e: Mob, x: number, y: number, z: number, s: string) => boolean, eat: (x: number, y: number, z: number, below: boolean) => void, explode: (e: Mob, r: number) => void,
   /** нить и плиты (true — клетка пройдена) */ inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,
+  /** сундуки в коробке клеток; сундук в клетке — обе половины, вещи, крышка (со звуком); null — заперт сверху блоком или кошкой; заперт ли он сам */ chests: (a: number[], b: number[]) => number[][], chest: (at: number[]) => Chest | null, lidStuck: (at: number[]) => boolean,
   /** улей в клетке: войти; подрастить посев (и искры) */ hive: (x: number, y: number, z: number) => { full: Hive['full'], fire: Hive['fire'], enter: (e: Mob) => void } | null, tend: (x: number, y: number, z: number, s: string) => void,
   /** ударил (doHurtTarget) — ранил ли; выстрелил */ strike: (e: Mob, t: Ent) => boolean | void, shoot: (e: Mob, t: Ent) => void, /** протаранил: урон, сила толчка, откуда бежал (x, z) */ ram: (e: Mob, t: Ent, dmg: number, power: number, dir: number[]) => void, /** откусил от ростка: стало s */ nibble: (x: number, y: number, z: number, s: string) => void, /** крошки из-под лап: клетка и что роет */ dig: (x: number, y: number, z: number, s: string) => void, /** облако чернил в сторону d */ ink: (e: Mob, d: number[], glow: boolean) => void, /** бросил огненный шар: откуда и в какую сторону */ spit: (e: Mob, at: number[], d: number[], what?: 'fireball') => void, /** бросил трезубец; выстрелил из арбалета (bolt) */ hurl: (e: Mob, t: Ent, what?: 'trident' | 'bolt') => void, /** ранил издали (луч) или уколол (thorns) */ zap: (e: Mob, t: Ent, dmg: number, thorns?: boolean, push?: number[]) => void, /** первая свободная клетка над блоками (Heightmap) */ roof: (x: number, z: number) => number, /** бросил снежок; плюнул */ lob: (e: Mob, t: Ent, what?: 'llama_spit') => void,
   /** вихрь бросил заряд ветра: откуда и в какую сторону */ gust: (e: Mob, at: number[], d: number[]) => void, /** первая форма блока на пути (ClipContext.COLLIDER): точка, грань, клетка */ clip: (a: number[], b: number[]) => number[] | null,
@@ -139,6 +140,7 @@ export type MobEnv = {
   /** окно лошади: что в нём; null — закрыть */ gear: (e: Mob, g: Gear | null) => void,
   /** всадник слез — вот куда; ушибся вместе с лошадью */ unride: (at: number[]) => void, riderFell: (dmg: number) => void,
 };
+export type Chest = { cells: number[][], empty: () => boolean, has: (id: string) => boolean, /** взять из первого занятого слота */ take: (n: number) => Item | null, /** положить; остаток */ put: (it: Item) => Item | null, lid: (open: boolean) => void };
 export type Feud = { id: number, at: number } | null;
 /** то же и другие мобы — для ума */
 export type AiEnv = MobEnv & {
