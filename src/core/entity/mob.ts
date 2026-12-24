@@ -60,7 +60,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 export type Kind = {
   // тело
   w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean, /** на какую высоту поднимается без прыжка */ step?: number,
-  hp: number, armor?: number, /** не ранится при падении */ noFall?: boolean, /** дышит под водой */ gills?: boolean, /** горит на солнце */ undead?: boolean,
+  hp: number, armor?: number, /** не ранится при падении */ noFall?: boolean, /** дышит под водой */ gills?: boolean, /** как тормозит в воде (getWaterSlowDown): нет — 0.8 */ wade?: number, /** горит на солнце */ undead?: boolean,
   // голос: громкость, пауза (getAmbientSoundInterval), молчит, чей голос (муумка — коровы), у детёныша свой; шаги — звук блока, а не свой
   vol?: number, quiet: number, mute?: boolean, voice?: string, babyVoice?: boolean, plainSteps?: boolean,
   // после смерти
@@ -86,7 +86,7 @@ export type Kind = {
   /** убил моба (killedEntity) */ slew?: (w: Mobs, e: Mob, o: Mob, b: Brain) => void,
   /** какой детёныш у a и b (getBreedOffspring); каким появляется из яйца (finalizeSpawn) */ child?: (w: Mobs, a: Mob, b: Mob, r: Brain['rnd']) => Partial<Mob>, hatch?: (w: Mobs, e: Mob, x: number, y: number, z: number) => void,
   /** какой звук издаёт */ sound?: (e: Mob, b: Brain, what: 'ambient' | 'hurt' | 'death') => string,
-  /** hurtServer: harm — обычный урон */ hurt?: (e: Mob, by: Blow, b: Brain, harm: () => boolean) => boolean, /** чего пугается */ fears?: (by: Blow) => boolean, /** что ещё падает (dropCustomDeathLoot) */ dies?: (w: Mobs, e: Mob) => void, /** приземлился */ fell?: (e: Mob, w: Mobs) => void, /** моба убирают из мира */ gone?: (w: Mobs, e: Mob, b: Brain) => void,
+  /** hurtServer: harm — обычный урон */ hurt?: (e: Mob, by: Blow, b: Brain, harm: () => boolean) => boolean, /** чего пугается */ fears?: (by: Blow, e: Mob) => boolean, /** что ещё падает (dropCustomDeathLoot) */ dies?: (w: Mobs, e: Mob) => void, /** приземлился */ fell?: (e: Mob, w: Mobs) => void, /** моба убирают из мира */ gone?: (w: Mobs, e: Mob, b: Brain) => void,
   /** сменил цель (setTarget); вес клетки (getWalkTargetValue); больше здоровья у приручённого; насколько ниже 3 блоков спрыгнет за целью */ target?: (b: Brain, v: number | null) => void, value?: (b: Brain, x: number, y: number, z: number) => number | undefined, maxHp?: (e: Mob) => number, brave?: (e: Mob) => number,
   /** для показа: окрас (coat), что делает (act), сколько ещё жуёт траву — см. MobView */ coat?: (e: Mob, b?: Brain) => string, act?: (e: Mob, b: Brain) => number, eating?: (b: Brain) => number,
 };
@@ -121,7 +121,7 @@ export type Feud = { id: number, at: number } | null;
 export type AiEnv = MobEnv & {
   /** бросить в цель (Kind.throws) */ throwAt: (e: Mob, t: Ent) => void,
   eyeOf: (e: Mob) => number, /** живой моб по номеру */ find: (id: number) => Mob | null, /** мобы рядом (без type — того же вида): насколько шире и выше своей коробки */ kin: (e: Mob, w: number, h: number, type?: RegExp) => Mob[],
-  /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void, /** появился сам (trySpawnMob) */ summon: (type: string, x: number, y: number, z: number, yaw: number) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number) => void,
+  /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void, /** появился сам (trySpawnMob) */ summon: (type: string, x: number, y: number, z: number, yaw: number) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number, grown?: boolean) => void,
   /** кто последним ранил игрока и кого последним ударил он */ feud: () => { by: Feud, hit: Feud }, /** переместиться на пол под точкой (randomTeleport) */ warp: (e: Mob, x: number, y: number, z: number) => boolean, /** моба больше нет */ remove: (e: Mob) => void, /** сбросила всадника */ buck: (e: Mob) => void,
   /** живые рядом, и игрок */ living: (e: Mob, r: number) => Ent[], /** места деревни */ places: Places, /** ум другого моба */ mind: (e: Mob) => Brain, /** сказать своим голосом */ say: (e: Mob, ev: string) => void,
   /** время суток, 0…23999 */ clock: () => number, /** сверка с записью игры: случайное — от зёрен записи */ taped: () => boolean,

@@ -8,6 +8,7 @@ import { donkey, horse, mule } from './animal/horse.ts';
 import { iron_golem } from './animal/ironGolem.ts';
 import { mooshroom } from './animal/mooshroom.ts';
 import { pig } from './animal/pig.ts';
+import { polar_bear } from './animal/polarBear.ts';
 import { sheep } from './animal/sheep.ts';
 import { snow_golem } from './animal/snowGolem.ts';
 import { wolf } from './animal/wolf.ts';
@@ -21,7 +22,7 @@ import { silverfish } from './monster/silverfish.ts';
 import { husk, zombie, zombie_villager } from './monster/zombie.ts';
 import { villager } from './npc/villager.ts';
 
-export const MOBS: Record<string, Kind> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager };
+export const MOBS: Record<string, Kind> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear };
 /** размер сейчас: у детёныша — свой */
 export const bodyOf = (type: string, baby: boolean, size = 1) => { const m = MOBS[type], b = baby && m.baby; return b ? { w: b[0], h: b[1], eye: b[2] } : { w: m.w * size, h: m.h * size, eye: m.eye * size }; };
 export const eyeH = (e: Mob) => f32(e.bed ? .2 : f32(bodyOf(e.type, e.age < 0).eye) * (MOBS[e.type].scale?.(e) ?? 1));
