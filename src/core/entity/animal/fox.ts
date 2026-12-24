@@ -5,7 +5,7 @@ import { info, FLAG } from '../../world/game.ts';
 import { FOOD } from '../../world/gen/items.ts';
 import { animal, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
-import { wrap } from '../ai/angles.ts';
+import { DEG, wrap } from '../ai/angles.ts';
 import { breed, followParent } from '../ai/goal/animal.ts';
 import { leap, melee } from '../ai/goal/attack.ts';
 import { watch } from '../ai/goal/look.ts';
@@ -47,7 +47,7 @@ function pounce(b: Brain, prio: number) { // FoxPounceGoal
     stop: () => { s.crouch = s.keen = s.pounce = false; s.low = 0; },
     tick: () => {
       const t = b.enemy(); if (t) b.watch(t, 60, 30);
-      if (!s.stuck) { if (e.vy * e.vy < f32(.03) && e.pitch !== 0) e.pitch = f32(e.pitch + f32(f32(.2) * wrap(f32(0 - e.pitch)))); else { const d = Math.sqrt(e.vx * e.vx + e.vz * e.vz), y = e.vy * (b.jumping && e.vy > 0 ? 6.5 : 1), l = Math.sqrt(d * d + y * y); if (l > f32(1e-5)) e.pitch = f32(Math.sign(-y) * Math.acos(d / l) * 180 / f32(Math.PI)); } }
+      if (!s.stuck) { if (e.vy * e.vy < f32(.03) && e.pitch !== 0) e.pitch = f32(e.pitch + f32(f32(.2) * wrap(f32(0 - e.pitch)))); else { const d = Math.sqrt(e.vx * e.vx + e.vz * e.vz), y = e.vy * (b.jumping && e.vy > 0 ? 6.5 : 1), l = Math.sqrt(d * d + y * y); if (l > f32(1e-5)) e.pitch = f32(Math.sign(-y) * Math.acos(d / l) * DEG); } }
       if (t && f32(Math.sqrt(b.far(t))) <= 2) env.strike(e, t); else if (e.pitch > 0 && e.onGround && f32(e.vy) !== 0 && nm(b.block(0)) === 'snow') { e.pitch = 60; b.foe = null; s.stuck = true; } // носом в снег
     },
   });
@@ -88,7 +88,7 @@ function berries(b: Brain, prio: number) { // FoxEatBerriesGoal
     at: (there, c) => {
       if (!there) { if (r.float() < f32(.05)) env.sound(e, 'entity.fox.sniff', 1, 1); return; } if (waited < 40) { waited++; return; }
       const a = age(c); if (!a) return; let n = 1 + Math.floor(env.random() * 2) + (a === 3 ? 1 : 0); if (!e.mouth) { e.mouth = 'sweet_berries'; n--; }
-      while (n-- > 0) env.toss('sweet_berries', [c[0] + .5, c[1] + .5, c[2] + .5], 10); env.sound(e, 'block.sweet_berry_bush.pick_berries', 1, 1); env.set(c[0], c[1], c[2], 'minecraft:sweet_berry_bush[age=1]');
+      while (n-- > 0 && env.spills()) env.toss('sweet_berries', [c[0] + .5, c[1] + .5, c[2] + .5], 10); env.sound(e, 'block.sweet_berry_bush.pick_berries', 1, 1); env.set(c[0], c[1], c[2], 'minecraft:sweet_berry_bush[age=1]');
     },
   });
 }
@@ -120,7 +120,7 @@ export const fox: Kind = {
   begin: (_w, _e, b) => { const s = S(b); if (s.nap < 0) s.nap = b.rnd.int(70); },
   wake: (w, e, b) => { // Fox.aiStep: ест найденное через полминуты
     const s = S(b); if (e.hp > 0) {
-      s.ate++; if (tasty(e.mouth) && !b.enemy() && e.onGround && !s.sleeps) { if (s.ate > 600) { e.mouth = undefined; s.ate = 0; } else if (s.ate > 560 && b.rnd.float() < f32(.1)) w.env.sound(e, 'entity.fox.eat', 1, 1); }
+      s.ate++; if (tasty(e.mouth) && !b.enemy() && e.onGround && !s.sleeps) { if (s.ate > 600) { const bad = /^(chicken|rotten_flesh|poisonous_potato|spider_eye|pufferfish|(enchanted_)?golden_apple)$/.test(e.mouth!); e.mouth = undefined; s.ate = 0; w.env.sound(e, 'entity.fox.eat', 1, 1); for (let i = bad ? 71 : 70; i > 0; i--) b.rnd.float(); /* крошки, звук, вероятность отравиться */ } else if (s.ate > 560 && b.rnd.float() < f32(.1)) w.env.sound(e, 'entity.fox.eat', 1, 1); }
       if (!b.enemy()) s.crouch = s.keen = false;
     }
     if (s.sleeps || e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; }
@@ -137,6 +137,6 @@ export const fox: Kind = {
     e.skin = SNOWY.test(w.env.biome(x, y, z)) ? 'snow' : 'red'; const r = w.env.random; if (r() >= .2) return; const o = r(); e.mouth = o < .05 ? 'emerald' : o < .2 ? 'egg' : o < .4 ? r() < .5 ? 'rabbit_foot' : 'rabbit_hide' : o < .6 ? 'wheat' : o < .8 ? 'leather' : 'feather';
   },
   child: (_w, a, o, r) => ({ skin: (r.int(2) ? a : o).skin, tame: true }), dies: (w, e) => { if (e.mouth) { w.env.toss(e.mouth, [e.x, e.y, e.z], 10); e.mouth = undefined; } },
-  sound: (e, b, what) => { if (what !== 'ambient') return 'fox.' + what; if (S(b).sleeps) return 'fox.sleep'; if (b.env.night() && b.rnd.float() < f32(.1) && !b.env.touches([e.x - 16.3, e.y - 16, e.z - 16.3, e.x + 16.3, e.y + 16.7, e.z + 16.3])) return 'fox.screech'; return 'fox.ambient'; },
+  sound: (e, b, what) => { if (what !== 'ambient') return 'fox.' + what; if (S(b).sleeps) return 'fox.sleep'; const cry = () => b.env.night() && b.rnd.float() < f32(.1) && !b.env.touches([e.x - 16.3, e.y - 16, e.z - 16.3, e.x + 16.3, e.y + 16.7, e.z + 16.3]); return cry() || cry() ? 'fox.screech' : 'fox.ambient'; },
   coat: e => `${e.skin ?? 'red'}:${e.mouth ?? ''}`, act: (_e, b) => { const s = S(b); return (s.sits ? 32 : 0) | (s.keen ? 64 : 0) | (s.pounce ? 128 : 0) | (s.stuck ? 256 : 0) | (s.sleeps ? 512 : 0) | (s.crouch ? 1024 : 0); },
 };

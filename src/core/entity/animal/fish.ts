@@ -1,6 +1,6 @@
 // Рыбы (AbstractFish): треска, лосось и тропическая рыба — стаями, фугу раздувается; на суше прыгают; водой из ведра — поймать.
 // ponytail: тропические в стае не одного окраса (стаи сами пока не появляются)
-import { f32, fluidHeight, type Ent } from '../base.ts';
+import { boxesNear, f32, fluidHeight, secTouch, type Ent } from '../base.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { drop, tone, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
@@ -78,7 +78,7 @@ export const tropical_fish: Kind = {
 /** кого фугу боится: игрока и всех, кроме водных (NOT_SCARY_FOR_PUFFERFISH) */
 const CALM = /^(turtle|(elder_)?guardian|cod|pufferfish|salmon|tropical_fish|dolphin|(glow_)?squid|tadpole|(zombie_)?nautilus)$/;
 const scary = (b: Brain, r: number) => b.env.living(b.e, r).filter(o => o.kind === 'mob' ? !CALM.test((o as Mob).type) : !b.env.safe());
-const puffed = (w: Mobs, e: Mob, to: number, what: string) => { e.puff = to; fit(e, pufferfish); w.env.sound(e, 'entity.puffer_fish.' + what, 1, tone(e, w.brain(e).rnd)); w.changed.add(e); };
+const puffed = (w: Mobs, e: Mob, to: number, what: string) => { const h = e.tall!; e.puff = to; fit(e, pufferfish); if (e.tall! > h) { const y = e.y + f32(h) / 2 - f32(e.tall!) / 2, W = e.wide!, a = [e.x - W, y, e.z - W, e.x + W, y + e.tall!, e.z + W]; if (!boxesNear(w.env.get, w.env.minY, a, [0, 0, 0]).some(b => b[0] < a[3] && b[3] > a[0] && b[1] < a[4] && b[4] > a[1] && b[2] < a[5] && b[5] > a[2])) { e.y = y; secTouch(e); } } /* fudgePositionAfterSizeChange: растёт из середины. ponytail: тесно — остаётся на месте */ w.env.sound(e, 'entity.puffer_fish.' + what, 1, tone(e, w.brain(e).rnd)); w.changed.add(e); };
 export const pufferfish: Kind = {
   ...fish, voice: 'puffer_fish', w: .7, h: .7, eye: f32(.455), loot: catchable('pufferfish'), scale: e => [.5, .7, 1][e.puff ?? 0], coat: e => String(e.puff ?? 0),
   sound: (_e, _b, what) => what === 'ambient' ? '' : 'puffer_fish.' + what, power: e => 1 + (e.puff ?? 0), baneOf: e => ({ id: 'poison', ticks: [60, 60, 60, 60].map(t => t * (e.puff ?? 0)) }),
