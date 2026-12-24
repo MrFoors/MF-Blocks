@@ -2,6 +2,7 @@
 import { f32 } from './base.ts';
 import type { Kind, Mob } from './mob.ts';
 import { bat } from './animal/bat.ts';
+import { bee } from './animal/bee.ts';
 import { cat } from './animal/cat.ts';
 import { chicken } from './animal/chicken.ts';
 import { cow } from './animal/cow.ts';
@@ -48,7 +49,7 @@ import { vex } from './monster/vex.ts';
 import { witch } from './monster/witch.ts';
 import { villager } from './npc/villager.ts';
 
-export const MOBS: Record<string, Kind> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider };
+export const MOBS: Record<string, Kind> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee };
 /** размер сейчас: у детёныша — свой */
 export const bodyOf = (type: string, baby: boolean, size = 1) => { const m = MOBS[type], b = baby && m.baby; return b ? { w: b[0], h: b[1], eye: b[2] } : { w: m.w * size, h: m.h * size, eye: m.eye * size }; };
 export const eyeH = (e: Mob) => f32(e.bed ? .2 : f32(bodyOf(e.type, e.age < 0).eye) * (MOBS[e.type].scale?.(e) ?? 1));
