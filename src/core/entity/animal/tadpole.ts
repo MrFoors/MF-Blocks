@@ -18,7 +18,7 @@ const GROWS = 24000, S = state(() => ({ blow: null as { at: number, scary: boole
 const plan = (b: Brain): Plan => ({
   sensors: [living(b), idleSensor(), hurt(b, () => { const w = S(b).blow; return w?.scary ? { at: w.at, who: null } : null; }), tempting(b)], needs: {}, day: [[0, 'idle']], first: [['idle', []]],
   acts: [
-    ['core', [[0, panic(b, 2)], [0, lookOut(b)], [0, walkOut(b)], [0, countdown(b, 'temptCd')]]],
+    ['core', [[0, panic(b, 2)], [1, lookOut(b)], [2, walkOut(b)], [3, countdown(b, 'temptCd')]]],
     ['idle', [[0, glance(b, 6, [30, 60])], [1, tempted(b, 1.25)], [2, gate(b, ['!walk'], [[paddle(b, .5), 2], [follow(b, .5, 3), 3]], false, [], true)]]],
   ],
 });
@@ -34,9 +34,9 @@ export const tadpole: Kind = {
   think: b => { const m = mindOf(b); if (b.env.taped()) m.lvl.seed(BigInt(b.e.tickCount * 31 + b.e.id)); m.tick(); m.choose(); },
   hurt: (_e, by, b, harm) => { const ok = harm(); if (ok) S(b).blow = { at: b.env.time(), scary: !by.fall && !by.mild }; return ok; },
   live: (w, e) => age(w, e, ageOf(e) + 1),
-  use: (w, e, item) => {
+  use: (w, e, item, b) => {
     if (item === 'water_bucket') { w.env.sound(e, 'item.bucket.fill_tadpole', 1, 1); w.remove(e); return 'fish'; } if (item !== 'slime_ball') return null;
-    w.env.hearts(e, 1, true); age(w, e, ageOf(e) + Math.trunc(f32(Math.trunc(Math.max(0, GROWS - ageOf(e)) / 20) * f32(.1))) * 20); return 'fed';
+    for (let i = 0; i < 3; i++) b.rnd.double(); w.env.hearts(e, 1, true); age(w, e, ageOf(e) + Math.trunc(f32(Math.trunc(Math.max(0, GROWS - ageOf(e)) / 20) * f32(.1))) * 20); return 'fed';
   },
   sound: (_e, _b, what) => what === 'ambient' ? '' : 'tadpole.' + what, act: e => e.water > 0 ? 512 : 0,
 };

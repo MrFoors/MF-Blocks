@@ -37,12 +37,12 @@ function plan(b: Brain): Plan {
     sensors: [living(b), hurt(b, () => { const w = S(b).blow; return w?.scary ? { at: w.at, who: null } : null; }), bugs(b), tempting(b), soaked(b)], needs: { tongue: 'target' }, day: [[0, 'idle']],
     first: [['tongue', ['target']], ['lay_spawn', ['!air', 'pregnant']], ['long_jump', ['!tempt', '!breed', '!jumpCd', '!wet']], ['swim', ['!air', 'wet']], ['idle', ['!air', '!wet']]],
     acts: [
-      ['core', [[0, panic(b, 2)], [0, lookOut(b)], [0, walkOut(b)], [0, countdown(b, 'temptCd')], [0, countdown(b, 'jumpCd')]]],
+      ['core', [[0, panic(b, 2)], [1, lookOut(b)], [2, walkOut(b)], [3, countdown(b, 'temptCd')], [4, countdown(b, 'jumpCd')]]],
       ['idle', [[0, look()], [0, court(b)], [1, tempted(b, 1.25)], [2, hunt()], [3, ashore(b, 6, 1)], [4, gate(b, ['!walk'], [[stroll(b, 1), 1], [follow(b, 1, 3), 1], [croak(b), 3], [ground(), 2]])]]],
       ['swim', [[0, look()], [1, tempted(b, 1.25)], [2, hunt()], [3, ashore(b, 8, 1.5)], [5, gate(b, ['!walk'], [[paddle(b, .75), 1], [stroll(b, 1), 1], [follow(b, 1, 3), 1]], false, [], true)]]],
       ['lay_spawn', [[0, look()], [1, hunt()], [2, sip(b, 8, 1)], [3, lay(b)], [4, gate(b, [], [[stroll(b, 1), 2], [follow(b, 1, 3), 1], [croak(b), 2], [ground(), 1]])]]],
       ['long_jump', [[0, fly(b, JUMPS, on => { POSE(b).is = on ? 'jump' : 'stand'; })], [1, leap(b, { every: JUMPS, wide: 4, high: 2, power: f32(f32(.42) * f32(3.5714288)), size, say: () => env.sound(e, 'entity.frog.long_jump', 1, 1), lands: p => lands(b, p), likes: p => PAD.test(env.get(p[0], p[1] - 1, p[2]) ?? '') })]]],
-      ['tongue', [[0, giveUp(b)], [0, tongue(b)]]],
+      ['tongue', [[0, giveUp(b)], [1, tongue(b)]]],
     ],
   };
 }
