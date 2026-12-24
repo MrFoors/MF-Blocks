@@ -45,7 +45,7 @@ export function tickArrow(w: Shots, e: Arrow) {
 function arrowHit(w: Shots, e: Arrow, t: Ent) {
   if (repelled(w, e, t)) return; if (e.trident) return stab(w, e, t);
   const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * (e.base ?? 2)));
-  if (w.env.hitEntity?.(e, t, dmg)) { thud(w, e); w.remove(e); return; }
+  const hurt = w.env.hitEntity?.(e, t, dmg); w.env.struck?.(e); if (hurt) { thud(w, e); w.remove(e); return; }
   e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2
   if (e.vx * e.vx + e.vy * e.vy + e.vz * e.vz < 1e-7) { w.env.dropArrow?.(e.x, e.y + f32(.1), e.z); w.remove(e); }
 }
