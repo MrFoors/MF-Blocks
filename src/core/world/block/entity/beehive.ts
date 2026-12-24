@@ -23,8 +23,8 @@ const load = (r: BlockEntities, p: Part): Own => { const d = r.env.data(p.k) as 
   return { bees: l.slice(0, 3).map((b: any) => ({ data: { ...b?.entity_data }, ticks: +b?.ticks_in_hive || 0, min: +(b?.min_ticks_in_hive ?? 600) })), flower: Array.isArray(d?.flower_pos) ? d!.flower_pos.map(Number) : undefined }; };
 export const packHive = (o: Own) => o.bees.length || o.flower ? { ...(o.bees.length ? { bees: o.bees.map(b => ({ entity_data: { id: 'minecraft:bee', ...b.data }, ticks_in_hive: b.ticks, min_ticks_in_hive: b.min })) } : {}), ...(o.flower ? { flower_pos: o.flower } : {}) } : null;
 const save = (r: BlockEntities, p: Part, o: Own) => r.env.setData(p.k, packHive(o) as Container | null);
-/** isFireNearby: огонь в кубе 3×3×3 */
-export const burns = (r: BlockEntities, x: number, y: number, z: number) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if (/^minecraft:(soul_)?fire\b/.test(r.env.get(x + a, y + b, z + c) ?? '')) return true; return false; };
+/** isFireNearby: огонь (не огонь душ) в кубе 3×3×3 */
+export const burns = (r: BlockEntities, x: number, y: number, z: number) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) if (/^minecraft:fire\b/.test(r.env.get(x + a, y + b, z + c) ?? '')) return true; return false; };
 /** CampfireBlock.isSmokeyPos: под ульем, не дальше 5 блоков, горит костёр и дым не перекрыт */
 export function smoky(get: (x: number, y: number, z: number) => string | undefined, x: number, y: number, z: number) {
   const lit = (s: string | undefined) => /campfire\[.*lit=true/.test(s ?? '');

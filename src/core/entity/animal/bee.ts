@@ -115,7 +115,7 @@ function sting(b: Brain, t: Ent) {
 type Calm = (prio: number, flags: number, g: GoalDef) => void;
 
 export const bee: Kind = {
-  ...animal, w: .55, h: .5, eye: f32(.3), baby: [f32(f32(.55) * .5), .25, f32(f32(.3) * .5)], hp: 10, speed: WALK, trek: 48, hit: 2, bane: { id: 'poison', ticks: [0, 0, 200, 360] }, noFall: true, mute: true, nav: 'fly', vol: .4, buoy: .01, food: FLOWER, loot: [],
+  ...animal, w: .55, h: .5, eye: f32(.3), baby: [f32(f32(.55) * .5), .25, f32(f32(.3) * .5)], hp: 10, speed: WALK, trek: 48, hit: 2, bane: { id: 'poison', ticks: [0, 0, 200, 360] }, noFall: true, aloof: true, mute: true, nav: 'fly', vol: .4, buoy: .01, food: FLOWER, loot: [],
   malus: { ...animal.malus, [PT.WATER]: -1, [PT.WATER_BORDER]: 16, [PT.COCOA]: -1, [PT.FENCE]: -1 },
   goals: b => {
     const s = S(b), { e, env } = b, m = memOf(e), walker = b.walker.bind(b), follow = b.navigate.bind(b); let hiveAt = -1, flowerAt = -1;
