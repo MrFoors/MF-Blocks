@@ -21,6 +21,8 @@ export const dashes = () => rides?.type === 'strider' && leads(rides);
 let rides: ReturnType<typeof mobView>;
 /** ядро ответило «сел»: взгляд — как у лошади (doPlayerRide) */
 export function mounted(id: number, w: Walker) { sent = ''; charge = ticks = 0; was = false; const v = mobView(id); if (v) { w.yaw = v.yaw; w.pitch = v.pitch; } }
+/** как повёрнут моб под седоком на экране */
+export const steedYaw = (id: number) => { const v = mobView(id); return v && v.yawO + ((v.yaw - v.yawO) % 360 + 540) % 360 * part - 180 * part; };
 /** где сидит (координаты сцены, ноги игрока): точка посадки, на дыбах — выше и назад (getPassengerAttachmentPoint) */
 export function mobSeat(id: number) {
   const v = mobView(id), s = v && seatOf(v.type); if (!v || !s) return null; const p = v.obj.position, up = rearing(v, part), back = .7 * up + (MOBS[v.type].seatBack ?? 0), a = v.yaw * Math.PI / 180;
