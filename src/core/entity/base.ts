@@ -123,6 +123,8 @@ function stepUp(e: Ent, get: Get, minY: number, m: number[], r: number[]) {
   return null;
 }
 /** Entity.move (MoverType.SELF; push — сдвиг поршнем): застревание, столкновения, на земле ли, отскок (restituteMovementAfterCollisions), замедление блока */
+/** заснеженные биомы: белые кролики и лисы (SPAWNS_WHITE_RABBITS, SPAWNS_SNOW_FOXES) */
+export const SNOWY = /^(snowy_plains|ice_spikes|(deep_)?frozen_ocean|snowy_taiga|frozen_river|snowy_beach|frozen_peaks|jagged_peaks|snowy_slopes|grove)$/;
 export function move(e: Ent, get: Get, minY: number, gravity: number, push?: number[]) {
   let m = push ?? [e.vx, e.vy, e.vz];
   if (e.stuck) { if (!push) m = [m[0] * e.stuck[0], m[1] * e.stuck[1], m[2] * e.stuck[2]]; e.stuck = undefined; e.vx = e.vy = e.vz = 0; }

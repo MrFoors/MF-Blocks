@@ -3,11 +3,11 @@ import { f32 } from '../../base.ts';
 import { LOOK, MOVE, type Brain } from '../brain.ts';
 
 /** LookAtPlayerGoal: игрок ближе range — иногда смотрит на него 2–4 секунды */
-export function watch(b: Brain, prio: number, range: number) {
+export function watch(b: Brain, prio: number, range: number, may: () => boolean = () => true) {
   let t = 0; const near = () => { const p = b.env.player(); return p && b.far(p) <= range * range ? p : null; };
   b.goal(prio, LOOK, {
-    can: () => { if (b.rnd.float() >= f32(.02)) return false; const p = b.e.rider ? null : near(); return !!p && !b.env.blocked([b.e.x, b.e.y + b.eye, b.e.z], [p.x, p.y + b.env.eye(), p.z]); },
-    go: () => !!near() && t > 0, start: () => { t = Math.ceil((40 + b.rnd.int(40)) / 2); }, tick: () => { const p = b.env.player(); if (p) { b.watch(p); t--; } },
+    can: () => { if (b.rnd.float() >= f32(.02)) return false; const p = b.e.rider ? null : near(); return !!p && !b.env.blocked([b.e.x, b.e.y + b.eye, b.e.z], [p.x, p.y + b.env.eye(), p.z]) && may(); },
+    go: () => !!near() && t > 0 && may(), start: () => { t = Math.ceil((40 + b.rnd.int(40)) / 2); }, tick: () => { const p = b.env.player(); if (p) { b.watch(p); t--; } },
   });
 }
 

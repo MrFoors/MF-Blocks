@@ -2,7 +2,7 @@
 import { drop, monster, type Kind } from '../mob.ts';
 import { LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { idle, watch } from '../ai/goal/look.ts';
-import { avoid, nearest, stroll } from '../ai/goal/move.ts';
+import { avoid, hide, nearest, stroll } from '../ai/goal/move.ts';
 import { melee } from '../ai/goal/attack.ts';
 import { PT } from '../ai/path.ts';
 import { avenge, nobody, player, prey } from '../ai/goal/target.ts';
@@ -13,12 +13,11 @@ const S = state(() => ({ /** сколько тиков натягивает лу
 const stayInShade = (b: Brain, prio: number) => b.goal(prio, 0, { can: () => !b.env.night(), go: () => !b.env.night(), start: () => { b.shade = true; }, stop: () => { b.shade = false; } });
 /** FleeSunGoal: горит — ищет тень */
 function fleeSun(b: Brain, prio: number) {
-  const { e, env, rnd: r } = b; let to: number[] | null = null;
+  const { e, env } = b; let to: number[] | null = null;
   b.goal(prio, MOVE, {
     can: () => {
       to = null; if (b.enemy() || env.night() || !((e.fire ?? 0) > 0)) return false; const c = foot(e); if (!env.sky(c[0], c[1], c[2])) return false;
-      for (let i = 0; i < 10; i++) { const x = c[0] + r.int(20) - 10, y = c[1] + r.int(6) - 3, z = c[2] + r.int(20) - 10; if (!env.sky(x, y, z) && b.value(x, y, z) < 0) { to = [x, y, z]; return true; } }
-      return false;
+      return !!(to = hide(b));
     },
     go: () => !b.done(), start: () => { b.moveTo(to!, 1); },
   });

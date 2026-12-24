@@ -4,13 +4,13 @@ import { JUMP, LOOK, MOVE, dist2, foot, type Brain } from '../brain.ts';
 import type { Path } from '../path.ts';
 
 /** MeleeAttackGoal: always — идёт, даже если не видит; quit — сейчас бросает цель; arms — руки поднимает не сразу (ZombieAttackGoal); strikes — бьёт ли (крипер только подходит); speed — как быстро; lunge — бьёт по-своему: получает, сколько ждать до удара, отдаёт новое; over — бросил */
-export function melee(b: Brain, prio: number, o: { always?: boolean, quit?: () => boolean, arms?: boolean, strikes?: boolean, speed?: number, lunge?: (t: Ent, wait: number) => number, over?: () => void } = {}) {
+export function melee(b: Brain, prio: number, o: { always?: boolean, quit?: () => boolean, arms?: boolean, strikes?: boolean, speed?: number, lunge?: (t: Ent, wait: number) => number, over?: () => void, /** можно ли начать; начал */ may?: () => boolean, begin?: () => void } = {}) {
   const { env, rnd: r } = b; let last = -1e9, path: Path | null = null, at = [0, 0, 0], again = 0, hit = 0, raised = 0; const fast = o.speed ?? 1;
   b.goal(prio, MOVE | LOOK, {
     every: true,
-    can: () => { const time = env.time(); if (time - last < 20) return false; last = time; const t = b.enemy(); if (!t) return false; path = b.create(foot(t), 0); return !!path || b.near(t); },
+    can: () => { if (o.may && !o.may()) return false; const time = env.time(); if (time - last < 20) return false; last = time; const t = b.enemy(); if (!t) return false; path = b.create(foot(t), 0); return !!path || b.near(t); },
     go: () => { if (o.quit?.()) { b.foe = null; return false; } return !!b.enemy() && (!!o.always || !b.done()); },
-    start: () => { b.walkOn(path, fast); b.angry = true; again = hit = raised = 0; }, stop: () => { b.angry = false; b.path = null; o.over?.(); },
+    start: () => { o.begin?.(); b.walkOn(path, fast); b.angry = true; again = hit = raised = 0; }, stop: () => { b.angry = false; b.path = null; o.over?.(); },
     tick: () => {
       const t = b.enemy();
       if (t) {

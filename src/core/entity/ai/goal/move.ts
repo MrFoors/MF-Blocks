@@ -2,6 +2,7 @@
 import { box, f32, type Ent } from '../../base.ts';
 import { JUMP, MOVE, dist2, type Brain } from '../brain.ts';
 import type { Path } from '../path.ts';
+import type { Mob } from '../../mob.ts';
 
 /** FloatGoal: всплывает */
 export function float(b: Brain) {
@@ -10,10 +11,10 @@ export function float(b: Brain) {
 }
 
 /** PanicGoal: напугали — 2 секунды ищет, куда убежать; onRun — что ещё делает на бегу */
-export function panic(b: Brain, speed: number, onRun?: () => void) {
+export function panic(b: Brain, speed: number, onRun?: () => void, may: () => boolean = () => true) {
   let to: number[] | null = null;
   b.goal(1, MOVE, {
-    can: () => b.env.time() - b.scared <= 40 && !!(to = b.anywhere(5, 4)), go: () => !b.done(),
+    can: () => may() && b.env.time() - b.scared <= 40 && !!(to = b.anywhere(5, 4)), go: () => !b.done(),
     start: () => { b.panicking = true; b.moveTo(to!, speed); }, stop: () => { b.panicking = false; }, tick: onRun,
   });
 }
@@ -23,6 +24,21 @@ export function stroll(b: Brain, prio: number, speed = 1, odds = f32(.001)) {
   const { e, rnd: r } = b; let to: number[] | null = null;
   const pick = () => e.water > 0 ? b.land(15, 7) ?? b.anywhere(10, 7) : r.float() >= odds ? b.land(10, 7) : b.anywhere(10, 7);
   b.goal(prio, MOVE, { can: () => b.noAction < 100 && r.int(60) === 0 && !!(to = pick()), go: () => !b.done(), start: () => { b.moveTo(to!, speed); }, stop: () => { b.path = null; } });
+}
+
+/** FleeSunGoal.getHidePos: 10 попыток найти тёмную клетку без неба */
+export function hide(b: Brain) {
+  const { env, rnd: r } = b, c = b.cell();
+  for (let i = 0; i < 10; i++) { const x = c[0] + r.int(20) - 10, y = c[1] + r.int(6) - 3, z = c[2] + r.int(20) - 10; if (!env.sky(x, y, z) && b.value(x, y, z) < 0) return [x, y, z]; } return null;
+}
+/** MoveToBlockGoal: ищет блок рядом, идёт на него; near — насколько близко — «дошёл», every — раз во сколько тиков путь заново; at — раз в тик: дошёл ли в прошлый раз */
+export function visit(b: Brain, prio: number, o: { speed: number, range: number, high: number, near: number, every: number, fits: (x: number, y: number, z: number) => boolean, may: () => boolean, start: () => void, at: (there: boolean, c: number[]) => void }) {
+  const { e, rnd: r } = b; let next = 0, tries = 0, stay = 0, there = false, at = [0, 0, 0]; const turn = (v: number) => v > 0 ? -v : 1 - v, walk = () => b.moveTo([at[0], at[1] + 1, at[2]], o.speed);
+  const find = () => { const c = b.cell(); for (let y = 0; y <= o.high; y = turn(y)) for (let q = 0; q < o.range; q++) for (let x = 0; x <= q; x = turn(x)) for (let z = x < q && x > -q ? q : 0; z <= q; z = turn(z)) if (o.fits(c[0] + x, c[1] + y - 1, c[2] + z)) { at = [c[0] + x, c[1] + y - 1, c[2] + z]; return true; } return false; };
+  b.goal(prio, MOVE | JUMP, {
+    every: true, can: () => { if (!o.may()) return false; if (next > 0) { next--; return false; } next = Math.ceil((200 + r.int(200)) / 2); return find(); }, go: () => tries >= -stay && tries <= 1200 && o.fits(at[0], at[1], at[2]),
+    start: () => { o.start(); walk(); tries = 0; stay = r.int(r.int(1200) + 1200) + 1200; }, tick: () => { o.at(there, at); there = dist2(e, at[0] + .5, at[1] + 1.5, at[2] + .5) < o.near * o.near; if (there) tries--; else if (++tries % o.every === 0) walk(); },
+  });
 }
 
 /** RandomStrollGoal: гуляет куда угодно, воды не сторонится */
@@ -43,11 +59,11 @@ export function avoid(b: Brain, prio: number, dist: number, walk: number, run: n
   });
 }
 /** ближайший моб вида, которого видно (для avoid) */
-export const nearest = (b: Brain, type: RegExp, dist: number) => () => {
-  let t: Ent | null = null; for (const o of b.env.kin(b.e, dist, 3, type)) if (o.hp > 0 && b.far(o) <= dist * dist && b.see(o) && (!t || b.far(o) < b.far(t))) t = o; return t;
+export const nearest = (b: Brain, type: RegExp, dist: number, fits: (o: Mob) => boolean = () => true) => () => {
+  let t: Ent | null = null; for (const o of b.env.kin(b.e, dist, 3, type)) if (o.hp > 0 && fits(o) && b.far(o) <= dist * dist && b.see(o) && (!t || b.far(o) < b.far(t))) t = o; return t;
 };
 /** игрок рядом, которого видно (для avoid); присел — заметен на 20 % ближе */
-export const player = (b: Brain, dist: number) => () => {
-  const p = b.env.safe() ? null : b.env.player(); if (!p) return null; const a = box(b.e), h = b.env.eye(), k = h > 1 && h < 1.5 ? .8 : 1;
+export const player = (b: Brain, dist: number, any = false) => () => { // any — и творческого
+  const p = !any && b.env.safe() ? null : b.env.player(); if (!p) return null; const a = box(b.e), h = b.env.eye(), k = h > 1 && h < 1.5 ? .8 : 1;
   return b.env.touches([a[0] - dist, a[1] - 3, a[2] - dist, a[3] + dist, a[4] + 3, a[5] + dist]) && b.far(p) <= (dist * k) ** 2 && b.see(p) ? p : null;
 };

@@ -7,10 +7,11 @@ import { JUMP, MOVE, dist2, state, type Brain } from '../ai/brain.ts';
 import { yawTo } from '../ai/angles.ts';
 import { breed, tempt } from '../ai/goal/animal.ts';
 import { watch } from '../ai/goal/look.ts';
+import { SNOWY } from '../base.ts';
 import { avoid, float, nearest, panic, player, stroll } from '../ai/goal/move.ts';
 
 const S = state(() => ({ /** прыжок: тик и длина, сколько стоять после, стоял ли на земле, можно ли прыгать (canJump); скорость следующего прыжка; сыт морковью; прыжков всего */ t: 0, len: 0, wait: 0, ground: false, may: false, next: 0, full: 0, hops: 0 }));
-const FLEE = 2.2, FOES = /^(zombie|zombie_villager|husk|zombified_piglin|skeleton|stray|bogged|parched|wither_skeleton|creeper|spider|cave_spider|enderman|silverfish|endermite)$/, SNOWY = /^(snowy_plains|ice_spikes|(deep_)?frozen_ocean|snowy_taiga|frozen_river|snowy_beach|frozen_peaks|jagged_peaks|snowy_slopes|grove)$/;
+const FLEE = 2.2, FOES = /^(zombie|zombie_villager|husk|zombified_piglin|skeleton|stray|bogged|parched|wither_skeleton|creeper|spider|cave_spider|enderman|silverfish|endermite)$/;
 
 function jumping(b: Brain, on: boolean) { b.jumping = on; if (on) { const r = b.rnd; b.env.sound(b.e, 'entity.rabbit.jump', 1, f32(f32(f32(f32(r.float() - r.float()) * f32(.2)) + 1) * f32(.8))); } }
 function spring(b: Brain) { const s = S(b); jumping(b, true); s.len = 15; s.t = 0; }
