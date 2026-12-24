@@ -57,7 +57,7 @@ export abstract class MobBody {
   }
   private go(e: Mob, b: Brain, water: boolean, lava: boolean, falling: boolean, y0: number, x0: number, z0: number, fr: number) {
     const get = this.env.get;
-    if (MOBS[e.type].drifts) { e.path = []; move(e, get, this.env.minY, GRAVITY); if (!(e.water > 0)) this.fluid(e, b); if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e); if (MOBS[e.type].glides) { const k = f32(water ? .8 : lava ? .5 : .91); e.vx *= k; e.vy *= k; e.vz *= k; } return; }
+    if (MOBS[e.type].drifts) { e.path = []; if (MOBS[e.type].glides === 'steered') moveRelative(e, b.xxa, b.yya, b.zza, water || lava ? f32(.02) : b.speed); /* travelFlying */ move(e, get, this.env.minY, GRAVITY); if (!(e.water > 0) && !MOBS[e.type].aloof) this.fluid(e, b); if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e); if (MOBS[e.type].glides) { const k = f32(water ? .8 : lava ? .5 : .91); e.vx *= k; e.vy *= k; e.vz *= k; } return; }
     const swum = water && (MOBS[e.type].nav === 'swim' || MOBS[e.type].nav === 'amphi' && (MOBS[e.type].dives?.(b) ?? true));
     if (!water && !lava && e.onGround) { const p = onPos(e, f32(.500001), get); fr = f32(friction(get(p[0], p[1], p[2]))); }
     { const sp = water && MOBS[e.type].breach ? b.speed : swum ? f32(MOBS[e.type].stroke ?? .01) : water && MOBS[e.type].stroke ? f32(MOBS[e.type].stroke!) : water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed; moveRelative(e, b.xxa, b.yya, b.zza, sp); }

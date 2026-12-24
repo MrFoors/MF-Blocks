@@ -6,7 +6,7 @@ import { container } from './container.ts';
 
 export const redstoneBlock: Block = { side: true, signal: () => 15 };
 /** NoteBlock.neighborChanged: сигнал пришёл или ушёл — powered, соседи узнают; наблюдатель видит */
-export const noteBlock: Block = { changed: (r, x, y, z, i) => { const sg = r.hasNeighborSignal(x, y, z); if (sg !== (i.p.powered === 'true')) r.setState(x, y, z, i, { powered: String(sg) }); } };
+export const noteBlock: Block = { changed: (r, x, y, z, i) => { const sg = r.hasNeighborSignal(x, y, z); if (sg !== (i.p.powered === 'true')) { if (sg) r.onNote?.(x, y, z); r.setState(x, y, z, i, { powered: String(sg) }); } } };
 /** TntBlock.neighborChanged, onPlace: сигнал — поджечь (сущность), блок — в воздух */
 export const tnt: Block = { changed: (r, x, y, z) => { if (r.hasNeighborSignal(x, y, z)) r.onPrime?.(x, y, z); } };
 /** LiquidBlock.neighborChanged — сразу, по порядку оповещений (../fluid.ts) */

@@ -39,6 +39,7 @@ export type Live = {
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { BiomeInfo } from '../core/world/biomes.ts';
+import type { Item } from '../core/entity/items.ts';
 import type { Stack } from '../core/world/containers.ts';
 import type { Bargain, Gear, MobView, Stable } from '../core/entity/mob.ts';
 import type { Deal } from '../core/entity/npc/trade.ts';
@@ -61,7 +62,8 @@ export type Action =
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** нажали на моба предметом (Mob.interact) */
-  | { t: 'mobUse', id: number, item: string }
+  | { t: 'mobUse', id: number, item: string, /** сам предмет, если важны его свойства */ it?: Item }
+  | { t: 'ring', /** ударил по нотному блоку */ k: string }
   /** открыл сундук (seen) или сломал золотой блок: пиглины рядом злятся */
   | { t: 'pique', seen: boolean }
   /** окно лошади: открыть, закрыть, положить в слот или забрать */

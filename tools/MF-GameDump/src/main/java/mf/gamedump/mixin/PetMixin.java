@@ -3,6 +3,7 @@ package mf.gamedump.mixin;
 import mf.gamedump.ScenesDump;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.allay.Allay;
 import net.minecraft.world.entity.animal.armadillo.Armadillo;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.entity.animal.camel.Camel;
@@ -15,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 // Животные сцены: случайное мира — каждый тик от зерна, как у козы (GoatMixin)
-@Mixin({ Axolotl.class, Frog.class, Tadpole.class, Armadillo.class, Camel.class, Sniffer.class })
+@Mixin({ Axolotl.class, Frog.class, Tadpole.class, Armadillo.class, Camel.class, Sniffer.class, Allay.class })
 public abstract class PetMixin {
 	@Inject(method = "customServerAiStep", at = @At("HEAD"))
 	private void mfSeed(ServerLevel level, CallbackInfo ci) { Mob g = (Mob) (Object) this; if (ScenesDump.folk.contains(g)) level.getRandom().setSeed(g.tickCount * 31L + g.getId()); }

@@ -1,4 +1,5 @@
 import '../render/scene.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
+import type { Item } from '../core/entity/items.ts';
 import type { Stack } from '../core/world/containers.ts';
 import * as mc from '../core/assets/mc.ts';
 import { BIOMES } from '../core/world/biomes.ts';
@@ -81,7 +82,9 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
-export const sendMobUse = (id: number, item: string) => send({ t: 'mobUse', id, item });
+export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
+/** ударил по нотному блоку */
+export const sendRing = (k: string) => send({ t: 'ring', k });
 /** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */
 export const pique = (s: string, seen: boolean) => { if (/^minecraft:(barrel|(ender_|trapped_|\w*copper_)?chest|(\w+_)?shulker_box|(raw_)?gold_block|gilded_blackstone|(\w+_)?gold_ore)\b/.test(s)) send({ t: 'pique', seen }); };
 export const sendStable = (id: number, what: Stable) => send({ t: 'stable', id, ...what });

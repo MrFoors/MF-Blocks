@@ -42,6 +42,7 @@ export type Env = {
   setData: (k: string, v: Container | null) => void,
   /** BlockEntity.setChanged → Level.updateNeighbourForOutputSignal */
   changed: (x: number, y: number, z: number) => void,
+  /** проигрыватель играет (раз в секунду) или замолчал */ tune?: (x: number, y: number, z: number, on: boolean) => void,
   time: () => number,
   random: () => number,
   /** клетка занята движущимся блоком поршня (moving_piston: формы столкновения у самого блока нет) */

@@ -10,6 +10,7 @@ import { wrap } from './ai/angles.ts';
 import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
 import { UNDEAD, tone } from './mob.ts';
+import type { Item } from './items.ts';
 import type { AiEnv, Blow, Feud, Mob, MobEnv, MobView, Used } from './mob.ts';
 import { box, boxesNear, f32, nm, onPos, secTouch, type Ent } from './base.ts';
 
@@ -103,14 +104,17 @@ export class Mobs extends MobBody {
     if (e.age !== 0) e.love = 0; if (e.love > 0 && --e.love % 10 === 0) { r.gauss(); r.gauss(); r.gauss(); spot(); this.env.hearts(e, 1); }
   }
   /** нажали предметом (Mob.interact, mobInteract): что вышло — ответ клиенту, он тратит предмет; null — ничего */
-  use(e: Mob, item: string): Used | null {
+  use(e: Mob, item: string, it?: Item): Used | null {
     if (e.hp <= 0 || e.removed) return null; const m = MOBS[e.type], baby = e.age < 0; this.changed.add(e);
     if (item === e.type + '_spawn_egg') { if (!m.baby) return null; this.child(e, this.traits(e, e)); return 'egg'; }
-    const own = m.use?.(this, e, item, this.brain(e)); if (own !== undefined) return own;
+    const own = m.use?.(this, e, item, this.brain(e), it); if (own !== undefined) return own;
     if (!m.food?.test(item) || item === 'carrot_on_a_stick') return null; // Animal.mobInteract: корм
     if (e.age === 0 && e.love <= 0) { e.love = 600; this.env.hearts(e, 7); } else if (baby) this.ageUp(e, Math.trunc(f32(Math.trunc(-e.age / 20) * f32(.1))), true); else return null;
     m.ate?.(this, e); return 'fed';
   }
+
+  /** нотный блок, проигрыватель: кто слушает (GameEvent) */
+  tune(x: number, y: number, z: number, what: 'note' | 'play' | 'stop') { for (const e of this.env.list as Mob[]) if (e.kind === 'mob' && !e.removed) MOBS[e.type].tune?.(e, this.brain(e), [x, y, z], what); }
 
   /** слез или сбросили (dismountVehicle) */
   unride(e: Mob) { if (!e.rider) return; e.rider = undefined; this.changed.add(e); this.env.unride(dismountAt(e, this.env)); }

@@ -17,7 +17,7 @@ export function panic(b: Brain, speed: number): Act {
   });
 }
 /** CountDownCooldownTicks */
-export function countdown(b: Brain, key: 'temptCd' | 'jumpCd' | 'ramCd' | 'gazeCd'): Act {
+export function countdown(b: Brain, key: 'temptCd' | 'jumpCd' | 'ramCd' | 'gazeCd' | 'noteCd' | 'grabCd'): Act {
   return lasting(b, [key], { endless: true, keep: () => (mindOf(b).get(key) ?? 0) > 0, tick: () => { const m = mindOf(b); m.set(key, m.get(key)! - 1); }, stop: () => mindOf(b).forget(key) });
 }
 /** SetEntityLookTargetSometimes: на игрока (who — на кого) ближе dist — раз в столько-то тиков */
