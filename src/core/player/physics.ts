@@ -84,6 +84,7 @@ export class Walker {
 
   place(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = 0; }
 
+  /** твёрдые мобы рядом (шалкеры) */ solids: (() => number[][]) | null = null;
   private gather(a: Box): Box[] {
     const out: Box[] = this.floor ? [[a[0] - 2, FLOOR - 100, a[2] - 2, a[3] + 2, FLOOR, a[5] + 2]] : []; // бесконечный пол (в сверке с записью игры — без него)
     for (let x = Math.round(a[0]) - 1; x <= Math.round(a[3]) + 1; x++)
@@ -93,7 +94,7 @@ export class Walker {
             if (!this.sneaking && this.y >= y + .5 - 1e-5) out.push([x - .5, y + .375, z - .5, x + .5, y + .5, z + .5]); continue; }
           const bs = this.boxesAt(x, y, z); if (bs) for (const b of bs) out.push(b);
         }
-    return out;
+    for (const b of this.solids?.() ?? []) out.push(b as Box); return out;
   }
 
   // как Shapes.collide в игре: по одной оси, коробки, которые пересекаются по двум другим
@@ -337,7 +338,7 @@ export class Walker {
       this.minor = this.hcol && d2 >= 1e-5 && d3 >= 1e-5 && Math.acos(Math.max(-1, Math.min(1, (d0 * mv[0] + d1 * mv[2]) / Math.sqrt(d2 * d3)))) < .13962634; }
     if (wall && !this.minor) this.sprinting = false; // упёрся в стену — бег прекращается
     if ((wall || i.jump) && onClimb()) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх; как в игре, лестница проверяется уже после шага (вылез наверх — не толкает)
-    this.vy = (this.vy - GRAVITY) * AIR_DRAG;
+    this.vy = (this.eff.levitation ? this.vy + (.05 - this.vy) * .2 : this.vy - GRAVITY) * AIR_DRAG; if (this.eff.levitation) this.fallDist = 0;
     this.vx *= fr; this.vz *= fr;
     // покачивание камеры и поле зрения при беге — как в игре
     const hs = Math.hypot(this.x - this.px, this.z - this.pz);

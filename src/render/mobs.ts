@@ -8,6 +8,7 @@ import type { MobView } from '../core/entity/mob.ts';
 import { cam, frameTime, scene, wake } from './scene.ts';
 import { drawMobDoll } from './player.ts';
 import { burn, flicker } from './mob/flame.ts';
+import { lid } from './mob/monster/shulker.ts';
 import { LOOKS } from './mob/kinds.ts';
 import { geo, layer, load, lookKey, type Tpl } from './mob/skins.ts';
 import { STAND, lerp, wrap, type View } from './mob/view.ts';
@@ -110,6 +111,8 @@ export function mobShove(b: number[], x: number, z: number) {
   }
   return [vx, vz];
 }
+/** твёрдые мобы (шалкеры) — коробки сцены для игрока: на них стоят */
+export function solidMobs() { const out: number[][] = []; for (const v of mobs.values()) if (v.type === 'shulker' && !v.dead) { const { face, peek } = lid(v), k = .5 - Math.sin((.5 + peek) * Math.PI) * .5, b = [v.to.x - .5, v.to.y, v.to.z - .5, v.to.x + .5, v.to.y + 1, v.to.z + .5], ax = [1, 2, 0][face >> 1]; if (face & 1) b[ax] -= k; else b[ax + 3] += k; out.push(b); } return out; }
 /** приручён ли моб под прицелом — нажатие велит сесть или встать */
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };
 sparks.middle = id => { if (id < 0) return takeTo.f?.() ?? null; const v = mobs.get(id); return v ? v.obj.position.clone().setY(v.obj.position.y + bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)).h / 2) : null; };

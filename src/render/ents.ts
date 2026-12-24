@@ -3,6 +3,7 @@ import * as mc from '../core/assets/mc.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { sparks } from './mob/view.ts';
 import { geo as mobGeo, load as mobSkin } from './mob/skins.ts';
+import { bulletObj } from './shulkerBullet.ts';
 import { fangsObj } from './fangs.ts';
 import { SHINY } from '../core/player/inventory.ts';
 import { flame, flicker } from './mob/flame.ts';
@@ -81,7 +82,7 @@ export { DIR };
 
 // ─── ПРЕДМЕТЫ НА ЗЕМЛЕ (ядро: entity/items.ts) ───────────────────────────
 // как ItemEntityRenderer: качается вверх-вниз (0…0.2) и крутится; модель — по display.ground (блок — четверть, плоский — половина)
-const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number, /** шар гаста */ big?: boolean }>();
+const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number, /** можно ударить: размер шара гаста, пули шалкера */ big?: number }>();
 /** стрела — модель игры (ArrowModel, текстура entity/projectiles/arrow 32×32): две скрещённые полоски 16×4 пикс. (x от −12 до 4, под 45° и 135°
  *  вокруг древка; текстура 16×5 — оперение у u=0, наконечник у u=16) и крестик оперения 5×5 сзади (x = −11, повёрнут на 45°, размер 0.8); всё ×0.9.
  *  +x — вперёд по полёту: наконечник на 0.225 впереди точки стрелы, хвост — на 0.675 позади. Не качается и не крутится */
@@ -168,8 +169,8 @@ export function setDrops(set: [number, number, number, number, string, number, (
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let d = drops.get(id);
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
-    d.dir = dir; d.big = item === 'minecraft:fire_charge' && n === 3; if (item === 'minecraft:fire_charge' && dir) sparks.smoke?.(x, y + .5, z); // след огненного шара
-    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:evoker_fangs' ? fangsObj((dir as number[])[0]) : item === 'minecraft:llama_spit' ? spitObj() : item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); if (dir) m.position.y -= m.userData.lift ?? 0; /* летит — не приподнят (ThrownItemRenderer) */ const b = new THREE.Group(); b.add(m); dd.o.add(b); if (dir && item === 'minecraft:fire_charge') { const k = dd.big ? 1 : .3125; m.traverse(q => { const w = (q as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (w?.map) (q as THREE.Mesh).material = new THREE.MeshBasicMaterial({ map: w.map, alphaTest: .5, side: THREE.DoubleSide }); }); /* светится сам */ dd.o.add(flame(k, k)); } }).catch(mc.noteErr); }
+    d.dir = dir; d.big = item === 'minecraft:fire_charge' && n === 3 ? 1 : item === 'minecraft:shulker_bullet' ? .3125 : 0; if (item === 'minecraft:fire_charge' && dir) sparks.smoke?.(x, y + .5, z); // след огненного шара
+    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:shulker_bullet' ? bulletObj() : item === 'minecraft:evoker_fangs' ? fangsObj((dir as number[])[0]) : item === 'minecraft:llama_spit' ? spitObj() : item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); if (dir) m.position.y -= m.userData.lift ?? 0; /* летит — не приподнят (ThrownItemRenderer) */ const b = new THREE.Group(); b.add(m); dd.o.add(b); if (dir && item === 'minecraft:fire_charge') { const k = dd.big ? 1 : .3125; m.traverse(q => { const w = (q as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (w?.map) (q as THREE.Mesh).material = new THREE.MeshBasicMaterial({ map: w.map, alphaTest: .5, side: THREE.DoubleSide }); }); /* светится сам */ dd.o.add(flame(k, k)); } }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }
@@ -181,8 +182,8 @@ export function takeDrop(id: number, all = false) { // all — забрал вс
   const d = drops.get(id); if (!d || !takeTo.f || !d.o.children.length) return;
   const o = d.o.clone(); entGroup.add(o); taken.add({ o, from: d.o.position.clone(), t: performance.now() }); if (all) d.o.visible = false;
 }
-/** шар гаста под лучом ближе max (коробка 1×1) */
-export function ballAt(r: THREE.Ray, max: number) { const b = new THREE.Box3(), p = new THREE.Vector3(); for (const [id, d] of drops) { if (!d.big) continue; const o = d.o.position; b.min.set(o.x - .5, o.y, o.z - .5); b.max.set(o.x + .5, o.y + 1, o.z + .5); if (b.containsPoint(r.origin) || r.intersectBox(b, p) && p.distanceTo(r.origin) <= max) return id; } return null; }
+/** шар гаста или пуля шалкера под лучом ближе max */
+export function ballAt(r: THREE.Ray, max: number) { const b = new THREE.Box3(), p = new THREE.Vector3(); for (const [id, d] of drops) { if (!d.big) continue; const o = d.o.position, h = d.big / 2; b.min.set(o.x - h, o.y, o.z - h); b.max.set(o.x + h, o.y + d.big, o.z + h); if (b.containsPoint(r.origin) || r.intersectBox(b, p) && p.distanceTo(r.origin) <= max) return id; } return null; }
 /** кадр: плавно между тиками, качание и вращение */
 export function animDrops(now: number) {
   let hot = false;
