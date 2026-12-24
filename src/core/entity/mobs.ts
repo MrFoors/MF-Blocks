@@ -8,7 +8,7 @@ import { MobBody } from './body.ts';
 import { wrap } from './ai/angles.ts';
 import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
-import { tone } from './mob.ts';
+import { UNDEAD, tone } from './mob.ts';
 import type { AiEnv, Blow, Feud, Mob, MobEnv, MobView, Used } from './mob.ts';
 import { box, boxesNear, f32, nm, onPos, secTouch, type Ent } from './base.ts';
 
@@ -28,7 +28,7 @@ export class Mobs extends MobBody {
     this.ai = {
       ...env, places: this.places, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? (env.night() ? 18000 : 10 + env.time() % 11990),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && env.touches([a[0] - r, a[1] - r, a[2] - r, a[3] + r, a[4] + r, a[5] + r]) ? [...l, p] : l; },
-      shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
+      shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
       find: id => (list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,
       alert: (e, foe, range, grown) => { for (const o of this.ai.kin(e, range, 10, e.type === 'zombie' ? /^(zombie|husk|zombie_villager|drowned)$/ : undefined)) { // ищет по классу: у зомби — и наследников
         const b = this.brain(o); if (o !== e && (MOBS[o.type].heeds?.(o) ?? true) && !(grown && o.age < 0) && b.foe === null && !o.tame === !e.tame && !(o.tame && foe === -1)) b.foe = foe; } },
@@ -121,14 +121,14 @@ export class Mobs extends MobBody {
     if (!p && !this.replay || p && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2 < 1024) b.noAction = 0; // checkDespawn: дальше 32 блоков от игрока не гуляют; игрока нет (редактор; в записи игры — нет) — гуляют все
     if (b.sprint && !(e.water > 0) && !(e.lava > 0) && e.hp > 0 && this.env.get(...onPos(e, f32(.2), this.env.get))) { r.double(); r.double(); } // spawnSprintParticle. ponytail: крошек пока не видно
     // baseTick: огонь — урон раз в секунду, лава, пустота, удушье
-    this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0)) this.hurt(e, 1); e.fire!--; }
-    if (m.fireproof) { e.fire = 0; if (e.lava > 0) e.fall *= .5; } else if (e.lava > 0) { e.fall *= .5; this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false;
+    this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0) && !e.fx?.fire_resistance) this.hurt(e, 1); e.fire!--; }
+    if (m.fireproof) { e.fire = 0; if (e.lava > 0) e.fall *= .5; } else if (e.lava > 0) { e.fall *= .5; if (!e.fx?.fire_resistance) this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false;
     if (e.y < this.env.minY - 64) { this.remove(e); return; }
     if (e.hp > 0) this.breathe(e);
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
     if (e.hp <= 0) { if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
     else if (r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); }
-    if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } // tickEffects. ponytail: у мобов из эффектов — только иссушение и яд фугу
+    if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } if (e.fx && e.hp > 0) for (const id in e.fx) if (--e.fx[id] <= 0) delete e.fx[id]; // tickEffects
     if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p || this.replay : this.ai.find(b.hurtBy.id)))) b.hurtBy = null;
     // aiStep
     m.wake?.(this, e, b); if (b.noJump > 0) b.noJump--;
@@ -146,7 +146,7 @@ export class Mobs extends MobBody {
   /** задыхается в стене; тонет: воздуха на 15 секунд, потом 2 урона в секунду */
   private breathe(e: Mob) {
     if (this.inWall(e)) this.hurt(e, 1, { fall: true });
-    if (!MOBS[e.type].gills && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
+    if (!MOBS[e.type].gills && !e.fx?.water_breathing && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
   }
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {
@@ -164,13 +164,18 @@ export class Mobs extends MobBody {
   private harm(e: Mob, dmg: number, by: Blow) {
     if (e.hp <= 0 || e.removed) return false; dmg = Math.max(0, dmg); const m = MOBS[e.type], b = this.brain(e); b.noAction = 0; let full = true, d = dmg;
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
-    e.last = dmg; const [ar, tough] = e.guard ?? [m.armor ?? 0, 0]; if (ar && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
+    e.last = dmg; const [ar, tough] = e.guard ?? [m.armor ?? 0, 0]; if (ar && !by.magic && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
+    if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
     e.hp = f32(e.hp - d); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
     if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.loot(e); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     this.changed.add(e); return true;
   }
+  /** addEffect: дольше прежнего — заменяет; нежить и пауков яд не берёт */
+  afflict(e: Mob, id: string, ticks: number) { if (id === 'poison') { if (!UNDEAD.test(e.type) && !/spider$/.test(e.type)) e.poison = Math.max(e.poison ?? 0, ticks); } else (e.fx ??= {})[id] = Math.max(e.fx[id] ?? 0, ticks); }
+  /** магический вред (HealOrHarmMobEffect): нежить лечит */
+  harming(e: Mob, dmg: number, by: Blow) { if (UNDEAD.test(e.type)) { const m = MOBS[e.type]; if (e.hp > 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + Math.trunc(dmg / 6 * 4 + .5)); } else this.hurt(e, dmg, by); }
   /** dropAllDeathLoot: добыча и опыт (детёныш — ничего); «убил игрок» — бил не позже 5 секунд назад */
   private loot(e: Mob) {
     const m = MOBS[e.type]; if (e.age < 0 && !m.monster) return; const R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100;
