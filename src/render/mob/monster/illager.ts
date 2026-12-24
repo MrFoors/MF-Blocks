@@ -1,9 +1,9 @@
-// Поборник и разбойник (IllagerModel): руки скрещены, у поборника топор виден, когда нападает; разбойник держит, заряжает и целится из арбалета
+// Поборник, разбойник и вызыватель (IllagerModel): руки скрещены, у поборника топор виден, когда нападает; разбойник держит, заряжает и целится из арбалета
 import * as THREE from 'three';
 import * as mc from '../../../core/assets/mc.ts';
 import { held } from '../../player.ts';
 import { wake } from '../../scene.ts';
-import { lerp, state, type MobLook, type Pose, type View } from '../view.ts';
+import { lerp, sparks, state, type MobLook, type Pose, type View } from '../view.ts';
 import { bobArms } from '../pose.ts';
 import { palm } from './skeleton.ts';
 
@@ -25,6 +25,13 @@ export const vindicator: MobLook = {
     stand(p, !(v.act & 1)); if (!(v.act & 1)) return; const { right_arm: r, left_arm: l } = p.P, s = sin(Math.min(1, p.sw) * PI), q = sin((1 - (1 - p.sw) ** 2) * PI); // swingWeaponDown
     r.rotation.set(-1.8849558 + cos(p.age * .09) * .15 + s * 2.2 - q * .4, PI / 20, 0); l.rotation.set(cos(p.age * .19) * .5 + s * 1.2 - q * .4, -PI / 20, 0); bobArms(p);
   },
+};
+/** вызыватель колдует — руки вверх, из них цветные искры (SpellcasterIllager.tick) */
+const SPELLS: Record<number, number[]> = { 512: [.7, .7, .8], 1024: [.4, .3, .35], 2048: [.7, .5, .2] }, spellOf = (v: View) => SPELLS[v.act & 3584];
+export const evoker: MobLook = {
+  layers: () => [{ m: 'evoker', t: 'illager/evoker' }], moves: v => !!spellOf(v),
+  tick: v => { const c = spellOf(v); if (!c || v.dead) return; const a = v.yaw * PI / 180 + cos(v.age * .6662) * .25, { x, y, z } = v.to; for (const s of [.6, -.6]) sparks.magic?.(x + .5 + cos(a) * s, y + .5 + 1.8, z + .5 + sin(a) * s, c); },
+  pose: (v, p) => { const c = !!spellOf(v); stand(p, !c); if (!c) return; const { right_arm: r, left_arm: l } = p.P, x = cos(p.age * .6662) * .25; r.position.set(-5, r.position.y, 0); l.position.set(5, l.position.y, 0); r.rotation.set(x, 0, PI * .75); l.rotation.set(x, 0, -PI * .75); },
 };
 export const pillager: MobLook = {
   layers: () => [{ m: 'pillager', t: 'illager/pillager' }], built: v => { take(v); bow(v); }, moves: v => !!(v.act & PULLS), changed: (v, was) => { if (!(was.act & PULLS)) S(v).pull = 0; bow(v); }, tick: v => { if (v.act & PULLS) { S(v).pull++; bow(v); } },
