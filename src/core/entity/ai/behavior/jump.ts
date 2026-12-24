@@ -46,15 +46,16 @@ function aim(b: Brain, to: number[], power: number, size: number[]) {
   const l = [...ANGLES]; if (!b.env.taped()) for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(b.env.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
   for (const a of l) { const v = arc(b, to, power, a, size); if (v) return v; } return null;
 }
-function arc(b: Brain, to: number[], power: number, angle: number, [w, h]: number[]): number[] | null {
+/** calculateJumpVectorForAngle; size — примерить, не заденет ли по дороге */
+export function arc(b: Brain, to: number[], power: number, angle: number, size?: number[]): number[] | null {
   const { e, env } = b; let X = to[0] - e.x, Z = to[2] - e.z; const l = Math.sqrt(X * X + Z * Z), k = l < f32(1e-5) ? 0 : 1 / l;
   X = to[0] - (k ? X / l : 0) * .5 - e.x; Z = to[2] - (k ? Z / l : 0) * .5 - e.z; const y = to[1] - e.y; // полблока не долетая
   const a = f32(f32(angle * f32(Math.PI)) / 180), dir = Math.atan2(Z, X), r2 = X * X + Z * Z, r = Math.sqrt(r2), sin = Math.sin(a), cos = Math.cos(a), sx = Math.sin(dir), cx = Math.cos(dir), q = r2 * G / (r * Math.sin(f32(2 * a)) - 2 * y * (cos * cos));
   if (!(q >= 0)) return null; const v0 = Math.sqrt(q); if (v0 > power) return null; const vr = v0 * cos, vy = v0 * sin, n = Math.ceil(r / vr) * 2; let d = 0, was: number[] | null = null;
-  for (let i = 0; i < n - 1; i++) { d += r / n; const p = [e.x + d * cx, e.y + (sin / cos * d - d * d * G / (2 * q * (cos * cos))), e.z + d * sx]; if (was && !clear(was, p)) return null; was = p; }
+  if (size) for (let i = 0; i < n - 1; i++) { d += r / n; const p = [e.x + d * cx, e.y + (sin / cos * d - d * d * G / (2 * q * (cos * cos))), e.z + d * sx]; if (was && !clear(was, p)) return null; was = p; }
   const s = f32(.95); return [vr * cx * s, vy * s, vr * sx * s];
   function clear(from: number[], p: number[]) { // isClearTransition
-    const D = p.map((v, i) => v - from[i]), len = Math.sqrt(D[0] * D[0] + D[1] * D[1] + D[2] * D[2]), min = Math.min(w, h), steps = Math.ceil(len / min); let c = from;
+    const D = p.map((v, i) => v - from[i]), len = Math.sqrt(D[0] * D[0] + D[1] * D[1] + D[2] * D[2]), [w, h] = size!, min = Math.min(w, h), steps = Math.ceil(len / min); let c = from;
     for (let i = 0; i < steps; i++) { c = i === steps - 1 ? p : c.map((v, j) => v + D[j] / len * (min * f32(.9))); const B = [c[0] - w / 2, c[1], c[2] - w / 2, c[0] + w / 2, c[1] + h, c[2] + w / 2];
       if (boxesNear(env.get, env.minY, B, [0, 0, 0]).some(o => o[0] < B[3] - 1e-7 && o[3] > B[0] + 1e-7 && o[1] < B[4] - 1e-7 && o[4] > B[1] + 1e-7 && o[2] < B[5] - 1e-7 && o[5] > B[2] + 1e-7)) return false; }
     return true;

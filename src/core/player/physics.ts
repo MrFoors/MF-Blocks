@@ -219,7 +219,9 @@ export class Walker {
     } else if (this.inWater) { this.nextStep = Math.floor(this.moveDist) + 1; swim(); }
   }
   // Block.fallOn → causeFallDamage; крадёшься — слизь не спасает
+  /** подбросил свой заряд ветра: где он лопнул (causeFallDamage) — падение считается только ниже */ gust: number | null = null;
   private fallOn() {
+    if (this.gust !== null) { this.fallDist = Math.min(this.fallDist, this.gust - this.y); this.gust = null; if (this.fallDist <= 0) return; }
     const L = this.life; if (!L) return; // творческий (mayfly) — урона нет (Player.causeFallDamage)
     const [x, y, z] = this.onPos(), s = this.blockAt(x, y, z) ?? '', n = s.replace(/^minecraft:/, '').replace(/\[.*$/, '');
     const soft = this.sneaking && n === 'slime_block' ? null : s, { dmg, tip } = fallDamage(this.fallDist, soft), src: Src = tip ? 'stalagmite' : 'fall';
