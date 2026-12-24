@@ -33,12 +33,12 @@ export function hide(b: Brain) {
   for (let i = 0; i < 10; i++) { const x = c[0] + r.int(20) - 10, y = c[1] + r.int(6) - 3, z = c[2] + r.int(20) - 10; if (!env.sky(x, y, z) && b.value(x, y, z) < 0) return [x, y, z]; } return null;
 }
 /** MoveToBlockGoal: ищет блок рядом, идёт на него; near — насколько близко — «дошёл», every — раз во сколько тиков путь заново; at — раз в тик: дошёл ли в прошлый раз */
-export function visit(b: Brain, prio: number, o: { speed: number, range: number, high: number, near: number, every: number, /** с какой высоты искать; сколько ждёт на месте — случайно (нет — уходит сразу) */ from?: number, waits?: boolean, /** после тика: дошёл ли теперь */ then?: (there: boolean, c: number[]) => void, /** место нашлось — идти ли */ found?: () => boolean, fits: (x: number, y: number, z: number) => boolean, may: () => boolean, start: () => void, at: (there: boolean, c: number[]) => void }) {
-  const { e, rnd: r } = b; let next = 0, tries = 0, stay = 0, there = false, at = [0, 0, 0]; const turn = (v: number) => v > 0 ? -v : 1 - v, walk = () => b.moveTo([at[0], at[1] + 1, at[2]], o.speed);
+export function visit(b: Brain, prio: number, o: { speed: number, range: number, high: number, near: number, every: number, /** с какой высоты искать; сколько ждёт на месте — случайно (нет — уходит сразу) */ from?: number, waits?: boolean, /** после тика: дошёл ли теперь */ then?: (there: boolean, c: number[]) => void, /** цель — сам блок, а не над ним; пока можно — не бросает, сколько бы ни шёл */ own?: boolean, stays?: () => boolean, /** место нашлось — идти ли */ found?: () => boolean, fits: (x: number, y: number, z: number) => boolean, may: () => boolean, start: () => void, at: (there: boolean, c: number[]) => void }) {
+  const { e, rnd: r } = b; let next = 0, tries = 0, stay = 0, there = false, at = [0, 0, 0]; const turn = (v: number) => v > 0 ? -v : 1 - v, up = o.own ? 0 : 1, walk = (dy = up) => b.moveTo([at[0], at[1] + dy, at[2]], o.speed);
   const find = () => { const c = b.cell(); for (let y = o.from ?? 0; y <= o.high; y = turn(y)) for (let q = 0; q < o.range; q++) for (let x = 0; x <= q; x = turn(x)) for (let z = x < q && x > -q ? q : 0; z <= q; z = turn(z)) if (o.fits(c[0] + x, c[1] + y - 1, c[2] + z)) { at = [c[0] + x, c[1] + y - 1, c[2] + z]; return true; } return false; };
   b.goal(prio, MOVE | JUMP, {
-    every: true, can: () => { if (!o.may()) return false; if (next > 0) { next--; return false; } next = Math.ceil((200 + r.int(200)) / 2); return find() && (o.found?.() ?? true); }, go: () => (o.waits === false ? !(e.water > 0) : tries >= -stay) && tries <= 1200 && o.fits(at[0], at[1], at[2]),
-    start: () => { o.start(); walk(); tries = 0; stay = r.int(r.int(1200) + 1200) + 1200; }, tick: () => { o.at(there, at); there = dist2(e, at[0] + .5, at[1] + 1.5, at[2] + .5) < o.near * o.near; if (there) tries--; else if (++tries % o.every === 0) walk(); o.then?.(there, at); },
+    every: true, can: () => { if (!o.may()) return false; if (next > 0) { next--; return false; } next = Math.ceil((200 + r.int(200)) / 2); return find() && (o.found?.() ?? true); }, go: () => o.stays ? o.stays() && o.fits(at[0], at[1], at[2]) : (o.waits === false ? !(e.water > 0) : tries >= -stay) && tries <= 1200 && o.fits(at[0], at[1], at[2]),
+    start: () => { o.start(); walk(1); tries = 0; stay = r.int(r.int(1200) + 1200) + 1200; }, tick: () => { o.at(there, at); there = dist2(e, at[0] + .5, at[1] + .5 + up, at[2] + .5) < o.near * o.near; if (there) tries--; else if (++tries % o.every === 0) walk(); o.then?.(there, at); },
   });
 }
 
@@ -56,15 +56,15 @@ export function paddle(b: Brain, prio: number, odds: number, may: () => boolean 
 }
 
 /** AvoidEntityGoal: увидел ближе dist — уходит (ближе 7 блоков — быстрее); threat — от кого */
-export function avoid(b: Brain, prio: number, dist: number, walk: number, run: number, threat: () => Ent | null, brave: () => boolean = () => false) {
+export function avoid(b: Brain, prio: number, dist: number, walk: number, run: number, threat: () => Ent | null, brave: () => boolean = () => false, /** путь есть — уходить ли; пока уходит */ then: (t: Ent) => boolean = () => true, each?: () => void) {
   let t: Ent | null = null, path: Path | null = null;
   b.goal(prio, MOVE, {
     can: () => {
       t = threat(); if (!t) return false; const p = b.away(t, 16, 7);
       if (!p || dist2(t, p[0] + .5, p[1], p[2] + .5) < b.far(t)) return false;
-      path = b.create(p, 0); return !!path;
+      path = b.create(p, 0); return !!path && then(t);
     },
-    go: () => !brave() && !b.done(), start: () => { b.walkOn(path, walk); }, stop: () => { t = null; }, tick: () => { if (t!.kind === 'player') t = b.env.player() ?? t; b.sm = b.far(t!) < 49 ? run : walk; },
+    go: () => !brave() && !b.done(), start: () => { each?.(); b.walkOn(path, walk); }, stop: () => { t = null; }, tick: () => { each?.(); if (t!.kind === 'player') t = b.env.player() ?? t; b.sm = b.far(t!) < 49 ? run : walk; },
   });
 }
 /** ближайший моб вида, которого видно (для avoid) */

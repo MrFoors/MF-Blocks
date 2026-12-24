@@ -1,14 +1,14 @@
 // Волк (Wolf): приручается костью, заступается за хозяина, просит еду, отряхивается; дикий охотится и злится стаей. ponytail: волчьей брони ещё нет
 import { f32 } from '../base.ts';
 import { msin } from '../../mth.ts';
-import { animal, dyeOf, mixed, shaky, type Kind } from '../mob.ts';
+import { animal, dyeOf, mixed, shaky, type Kind, type Mob } from '../mob.ts';
 import { FOOD } from '../../world/gen/items.ts';
 import { LOOK, state, type Brain } from '../ai/brain.ts';
 import { atPlayer, isAngry, updateAnger } from '../ai/anger.ts';
 import { breed } from '../ai/goal/animal.ts';
 import { leap, melee } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
-import { float, panic, stroll } from '../ai/goal/move.ts';
+import { avoid, float, nearest, panic, stroll } from '../ai/goal/move.ts';
 import { followOwner, keepOwner, protect, sit } from '../ai/goal/owner.ts';
 import { avenge, hatchling, player, prey, wildPrey } from '../ai/goal/target.ts';
 import { PT } from '../ai/path.ts';
@@ -44,7 +44,9 @@ const calm = (b: Brain) => { b.path = null; b.foe = null; b.jumping = false; };
 export const wolf: Kind = {
   ...animal, w: .6, h: .85, eye: .68, baby: [.3, .425, .34375], hp: 8, vol: .4, speed: f32(.3), hit: 4, tame: true, food: FOODS, loot: [], malus: { ...animal.malus, [PT.SNOW]: -1, [PT.ON_SNOW]: -1 },
   goals: b => {
-    float(b); panic(b, 1.5, keepOwner(b)); sit(b, 2); leap(b, 4); melee(b, 5, { always: true }); followOwner(b, 6, 2); breed(b, 7, 1, o => !!o.tame && !o.pose, () => !!b.e.tame); stroll(b, 8); beg(b, 9); watch(b, 10, 8); idle(b, 10);
+    float(b); panic(b, 1.5, keepOwner(b)); sit(b, 2);
+    avoid(b, 3, 24, 1.5, 1.5, nearest(b, /^(trader_)?llama$/, 24), undefined, t => !b.e.tame && ((t as Mob).might ?? 3) >= b.rnd.int(5), () => { b.foe = null; }); // чем сильнее лама, тем скорее дикий волк уйдёт
+    leap(b, 4); melee(b, 5, { always: true }); followOwner(b, 6, 2); breed(b, 7, 1, o => !!o.tame && !o.pose, () => !!b.e.tame); stroll(b, 8); beg(b, 9); watch(b, 10, 8); idle(b, 10);
     protect(b, 1, 'by'); protect(b, 2, 'hit'); avenge(b, 3, true); player(b, 4, () => false, () => atPlayer(b));
     wildPrey(b, 5, /^(sheep|rabbit|fox)$/); wildPrey(b, 6, /^turtle$/, hatchling); prey(b, 7, /^(skeleton|stray|bogged|parched|wither_skeleton)$/, false);
   },

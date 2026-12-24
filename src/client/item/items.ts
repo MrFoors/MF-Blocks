@@ -10,6 +10,7 @@ import { crossbow } from './crossbow.ts';
 import { fishingRod } from './fishingRod.ts';
 import { food } from './food.ts';
 import { fireCharge, flint } from './igniter.ts';
+import { onStick } from './onStick.ts';
 import { minecart } from './minecart.ts';
 import { shield } from './shield.ts';
 import { spawnEgg } from './spawnEgg.ts';
@@ -19,7 +20,7 @@ import { tool } from './tool.ts';
 import { trident } from './trident.ts';
 
 const ONE: Record<string, Item> = {
-  bow, crossbow, trident, shield, bucket, fishing_rod: fishingRod, water_bucket: waterBucket, flint_and_steel: flint, fire_charge: fireCharge, bone_meal: boneMeal,
+  warped_fungus_on_a_stick: onStick,  bow, crossbow, trident, shield, bucket, fishing_rod: fishingRod, water_bucket: waterBucket, flint_and_steel: flint, fire_charge: fireCharge, bone_meal: boneMeal,
   ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable,
 };
 const MANY: [(n: string) => boolean, Item][] = [

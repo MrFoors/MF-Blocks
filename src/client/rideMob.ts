@@ -5,6 +5,7 @@ import { MOBS } from '../core/entity/kinds.ts';
 import type { Input, Walker } from '../core/player/physics.ts';
 import { sendRideInput, sendStable } from '../editor/edit.ts';
 import { horseCoat, rearing } from '../render/mob/animal/horse.ts';
+import { held, offHeld } from './item/item.ts';
 import { mobView, part } from '../render/mobs.ts';
 
 let sent = '', charge = 0, ticks = 0, was = false;
@@ -13,27 +14,32 @@ const seatOf = (type: string) => MOBS[type]?.seat;
 export const steedUse = (id: number) => { const v = mobView(id); return !!v && !!seatOf(v.type); };
 /** присел и нажал на приручённую взрослую — окно (AbstractHorse.mobInteract), что бы ни было в руке */
 export function stableUse(id: number) { const v = mobView(id); if (!v || !seatOf(v.type) || v.baby || !horseCoat(v).tame) return false; sendStable(id, { open: true }); return true; }
+/** в седле; страйдером — ещё и с удочкой в руке */
+const onStick = () => [held(), offHeld()].some(n => n === 'warped_fungus_on_a_stick'), leads = (v: { type: string, coat: string }) => horseCoat(v).saddle && (v.type !== 'strider' || onStick());
+/** сидит на страйдере с удочкой — может рвануть */
+export const dashes = () => rides?.type === 'strider' && leads(rides);
+let rides: ReturnType<typeof mobView>;
 /** ядро ответило «сел»: взгляд — как у лошади (doPlayerRide) */
 export function mounted(id: number, w: Walker) { sent = ''; charge = ticks = 0; was = false; const v = mobView(id); if (v) { w.yaw = v.yaw; w.pitch = v.pitch; } }
 /** где сидит (координаты сцены, ноги игрока): точка посадки, на дыбах — выше и назад (getPassengerAttachmentPoint) */
 export function mobSeat(id: number) {
-  const v = mobView(id), s = v && seatOf(v.type); if (!v || !s) return null; const p = v.obj.position, up = rearing(v, part), a = v.yaw * Math.PI / 180;
-  return { x: p.x + Math.sin(a) * .7 * up, y: p.y + s - .6 + .15 * up, z: p.z - Math.cos(a) * .7 * up };
+  const v = mobView(id), s = v && seatOf(v.type); if (!v || !s) return null; const p = v.obj.position, up = rearing(v, part), back = .7 * up + (MOBS[v.type].seatBack ?? 0), a = v.yaw * Math.PI / 180;
+  return { x: p.x + Math.sin(a) * back, y: p.y + s - .6 + .15 * up, z: p.z - Math.cos(a) * back };
 }
-/** тик верхом: held — прыжок зажат. false — это не моб */
-export function mobRide(id: number, w: Walker, i: Input, held: boolean) {
-  const v = mobView(id); if (!v || !seatOf(v.type)) return false; if (!horseCoat(v).saddle) return true; // без седла не управляешь
+/** тик верхом: press — прыжок зажат. false — это не моб */
+export function mobRide(id: number, w: Walker, i: Input, press: boolean) {
+  const v = rides = mobView(id); if (!v || !seatOf(v.type)) return false; if (!leads(v)) return true; if (v.type === 'strider') press = was = false; // без седла не управляешь; страйдер не прыгает
   let jump: number | undefined; // LocalPlayer.aiStep: зажал — заряд растёт 10 тиков до полного, передержал — чуть меньше; отпустил — прыжок
   if (ticks < 0 && ++ticks === 0) charge = 0;
-  if (was && !held) { ticks = -10; jump = Math.floor(charge * 100); } else if (!was && held) ticks = charge = 0; else if (was) charge = ++ticks < 10 ? ticks * .1 : .8 + 2 / (ticks - 9) * .1;
-  was = held; const r = (n: number) => Math.round(n * 20) / 20, a = { fwd: r(i.fwd), side: r(i.side), yaw: Math.round(w.yaw * 10) / 10, pitch: Math.round(w.pitch * 10) / 10 }, k = JSON.stringify(a);
+  if (was && !press) { ticks = -10; jump = Math.floor(charge * 100); } else if (!was && press) ticks = charge = 0; else if (was) charge = ++ticks < 10 ? ticks * .1 : .8 + 2 / (ticks - 9) * .1;
+  was = press; const r = (n: number) => Math.round(n * 20) / 20, a = { fwd: r(i.fwd), side: r(i.side), yaw: Math.round(w.yaw * 10) / 10, pitch: Math.round(w.pitch * 10) / 10 }, k = JSON.stringify(a);
   if (k !== sent || jump !== undefined) { sent = k; sendRideInput(a.fwd, a.side, a.yaw, a.pitch, jump); }
   return true;
 }
 /** каждый кадр: лошадь под всадником повёрнута, как он, — без задержки; полоска прыжка (JumpableVehicleBar) */
 const bar = document.createElement('div'); bar.id = 'jumpBar'; bar.hidden = true; document.getElementById('hudW')!.append(bar);
 export function mobRideFrame(id: number | null, w: Walker | null) {
-  const v = id === null ? undefined : mobView(id), on = !!v && !!w && !!seatOf(v.type) && horseCoat(v).saddle; if (bar.hidden === on) bar.hidden = !on; if (!on) return;
+  const v = id === null ? undefined : mobView(id), _ = v ?? (rides = undefined), on = !!v && !!w && !!seatOf(v.type) && leads(v), hop = on && v.type !== 'strider'; if (bar.hidden === hop) bar.hidden = !hop; if (!on) return;
   const yaw = v.yaw + ((w.yaw - v.yaw) % 360 + 540) % 360 - 180; v.yaw = v.yawO = v.head = v.headO = yaw; v.pitch = v.pitchO = w.pitch * .5; v.want = v.turn = [yaw, yaw, v.pitch]; v.steps = 0; for (const q of v.q) q[2] = v.want; v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
   if (!bar.innerHTML) bar.innerHTML = ['background', 'progress'].map(n => `<i style="background-image:url(${mc.texUrl('gui/sprites/hud/jump_bar_' + n)})"></i>`).join('');
   bar.style.transform = document.getElementById('hud')!.style.transform; (bar.lastChild as HTMLElement).style.width = Math.floor(charge * 183) + 'px';
