@@ -1,6 +1,7 @@
 // Датчики (ai/sensing): раз в секунду обходят окрестности и пишут в память
 import type { Ent } from '../base.ts';
 import type { Mob } from '../mob.ts';
+import { around } from './around.ts';
 import type { Brain } from './brain.ts';
 import { Seen, mindOf, now, type Sensor } from './mind.ts';
 import { ownPath } from './behavior/place.ts';
@@ -32,11 +33,7 @@ export const tempting = (b: Brain): Sensor => ({ rate: 20, run: () => {
 /** PlayerSensor: игрок, на которого можно напасть, на виду */
 export const prey = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b), h = b.env.eye(), k = h > 1 && h < 1.5 ? .8 : 1, q = b.env.player(), p = q && b.far(q) <= Math.max(b.range * k, 2) ** 2 && b.see(q) ? q : null; m.set('guest', p); m.set('prey', b.env.safe() ? null : p); } });
 /** ближайший по клеткам блок вокруг: до 8 вбок, до 4 вверх и вниз (findBlocksInBoxByManhattanDistance) */
-export function nearest(b: Brain, ok: (s: string) => boolean) {
-  const [X, Y, Z] = b.cell();
-  for (let d = 0; d <= 20; d++) for (let x = -Math.min(8, d); x <= Math.min(8, d); x++) { const h = Math.min(4, d - Math.abs(x)); for (let y = -h; y <= h; y++) { const z = d - Math.abs(x) - Math.abs(y); if (z > 8) continue; for (const q of z ? [z, -z] : [0]) { const s = b.env.get(X + x, Y + y, Z + q); if (s && ok(s)) return [X + x, Y + y, Z + q]; } } }
-  return null;
-}
+export const nearest = (b: Brain, ok: (s: string) => boolean) => { for (const p of around(b.cell(), 8, 4)) { const s = b.env.get(p[0], p[1], p[2]); if (s && ok(s)) return p; } return null; };
 /** GolemSensor: железный голем рядом — раз в 10 секунд */
 export const golems = (b: Brain): Sensor => ({ rate: 200, run: () => { const m = mindOf(b); if (m.get('living')?.some(is('iron_golem'))) sawGolem(m, b.env.time()); } });
 /** SecondaryPoiSensor: блоки вокруг, у которых тоже есть работа (у фермера — грядки) */

@@ -9,6 +9,9 @@ import type { Path } from './path.ts';
 
 /** куда смотреть или идти (PositionTracker): точка, клетка, видно ли; who — если это кто-то */
 export type Spot = { at: () => number[], cell: () => number[], seen: () => boolean, who?: Ent };
+/** скорость: число или по обстановке */
+export type Pace = number | (() => number);
+export const paceOf = (v: Pace) => typeof v === 'number' ? v : v();
 export type Walk = { to: Spot, speed: number, /** насколько близко подойти (клеток по осям) */ near: number };
 /** память (MemoryModuleType) */
 export type Memory = {
