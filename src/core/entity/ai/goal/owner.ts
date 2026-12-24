@@ -1,6 +1,7 @@
 // Цели приручённых (TamableAnimal): сидеть, идти за хозяином, заступаться. Хозяин — всегда игрок
 import { box, boxesNear, nm, secTouch } from '../../base.ts';
 import { JUMP, LOOK, MOVE, foot, type Brain } from '../brain.ts';
+import { owned } from '../../mob.ts';
 import { keep } from './target.ts';
 import { PT, pathType } from '../path.ts';
 
@@ -43,7 +44,7 @@ export function followOwner(b: Brain, prio: number, near: number, from = 10) {
 export function protect(b: Brain, prio: number, who: 'by' | 'hit') {
   const { e, env } = b, st = { un: 0, lim: 0, id: null as number | null }; let at = 0;
   b.hunt(prio, {
-    can: () => { if (!e.tame || e.sit || !owner(b)) return false; const f = env.feud()[who], t = f && env.find(f.id); return !!f && f.at !== at && !!t && t !== e && b.see(t) && t.type !== 'creeper' && !t.tame; },
+    can: () => { if (!e.tame || e.sit || !owner(b)) return false; const f = env.feud()[who], t = f && env.find(f.id); return !!f && f.at !== at && !!t && t !== e && b.see(t) && t.type !== 'creeper' && !owned(t); },
     go: () => keep(b, st, false), stop: () => { b.foe = st.id = null; }, start: () => { const f = env.feud()[who]!; b.foe = st.id = f.id; at = f.at; },
   });
 }

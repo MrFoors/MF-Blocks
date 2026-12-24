@@ -1,6 +1,6 @@
 // Дельфин (Dolphin): выпрыгивает из воды, играет с предметами, плывёт рядом с игроком и ускоряет его; без воды сохнет, под водой раз в 4 минуты дышит.
 // ponytail: к сокровищам не ведёт (построек игры в мире нет), за лодкой не плывёт (лодок нет)
-import { f32, move, moveRelative, type Ent } from '../base.ts';
+import { f32, moveRelative, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { FLAG, info } from '../../world/game.ts';
@@ -27,7 +27,7 @@ function breathe(b: Brain) {
     for (const [x, z] of [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]) { for (let y = 0; y <= 8 && !to; y++) { const p = [c[0] + x, c[1] + y, c[2] + z], s = env.get(p[0], p[1], p[2]) ?? undefined; if (!s || !fluidOf(s) && !((info(s)?.flags ?? 0) & FLAG.collisionFull) || /^minecraft:bubble_column\b/.test(s)) to = p; } if (to) break; }
     to ??= [Math.floor(e.x), Math.floor(e.y + 8), Math.floor(e.z)]; b.moveTo([to[0], to[1] + 1, to[2]], 1);
   };
-  b.goal(0, MOVE | LOOK, { firm: true, can, go: can, start: () => { b.path = null; up(); }, tick: () => { up(); moveRelative(e, b.xxa, b.yya, b.zza, f32(.02)); move(e, env.get, env.minY, .08); } });
+  b.goal(0, MOVE | LOOK, { firm: true, can, go: can, start: () => { b.path = null; up(); }, tick: () => { up(); moveRelative(e, b.xxa, b.yya, b.zza, f32(.02)); env.shift(e); } });
 }
 /** TryFindLiquidGoal: на берегу — к воде рядом */
 function shore(b: Brain) {

@@ -46,7 +46,7 @@ export class Brain {
   // PathNavigation
   path: Path | null = null; sm = 1; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
   // MoveControl, LookControl, BodyRotationControl
-  op: 'wait' | 'move' | 'jump' | 'strafe' = 'wait'; want = [0, 0, 0]; wantSpeed = 0; side = [0, 0]; look = [0, 0, 0]; lookT = 0; lookSpeed = 10; lookPitch = 40; stable = 0; stableHead = 0;
+  op: 'wait' | 'move' | 'jump' | 'strafe' = 'wait'; want = [0, 0, 0]; wantSpeed = 0; side = [0, 0]; look = [0, 0, 0]; lookT = 0; lookSpeed = 0; lookPitch = 40; stable = 0; stableHead = 0;
   private aim: number | null = null; private seen = new Map<number, boolean>();
 
   constructor(e: Mob, env: AiEnv, m: Kind, seed: number) {

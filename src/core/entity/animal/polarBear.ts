@@ -1,5 +1,4 @@
 // Белый медведь (PolarBear): сам не трогает, пока рядом с медвежонком нет игрока; ударили — злится, медвежонка — вступаются взрослые; перед ударом встаёт на дыбы
-// ponytail: на лис охотиться не на кого — лисы ещё нет
 import { f32 } from '../base.ts';
 import { drop, animal, type Kind } from '../mob.ts';
 import { state, type Brain } from '../ai/brain.ts';
@@ -8,7 +7,7 @@ import { followParent } from '../ai/goal/animal.ts';
 import { melee } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { float, panic, ramble } from '../ai/goal/move.ts';
-import { avenge, keep, nobody, player } from '../ai/goal/target.ts';
+import { avenge, keep, prey, player } from '../ai/goal/target.ts';
 
 const S = state(() => ({ /** на дыбах; через сколько тиков снова зарычит */ up: false, roar: 0 }));
 
@@ -36,7 +35,7 @@ export const polar_bear: Kind = {
   ...animal, w: 1.4, h: 1.4, eye: f32(f32(1.4) * f32(.85)), baby: [.7, .7, .34375], hp: 30, speed: .25, range: 20, hit: 6, wade: .98, loot: [drop('cod|cod|cod|salmon', 0, 2)],
   goals: b => {
     float(b); maul(b, 1); panic(b, 2); followParent(b, 4, 1.25); ramble(b, 5); watch(b, 6, 6); idle(b, 7);
-    avenge(b, 1, false, () => b.e.age < 0); guard(b, 2); player(b, 3, () => false, () => atPlayer(b)); nobody(b, 4);
+    avenge(b, 1, false, () => b.e.age < 0); guard(b, 2); player(b, 3, () => false, () => atPlayer(b)); prey(b, 4, /^fox$/, true, 5, undefined, () => b.e.age >= 0);
   },
   fears: (by, e) => e.age < 0 ? !by.fall : !(by.fall || by.dir || by.blast || by.player || by.by !== undefined), // взрослый пугается только огня, лавы и кактуса
   tick: (_w, _e, b) => { const s = S(b); if (s.roar > 0) s.roar--; updateAnger(b); },

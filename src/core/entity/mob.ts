@@ -97,6 +97,8 @@ const MONSTERS = 'zombie|zombie_villager|husk|skeleton|stray|bogged|parched|cree
 export const MONSTER = new RegExp(`^(${MONSTERS})$`);
 /** враги (Enemy) — ещё и те, кто не Monster: на них нападают големы */
 export const ENEMY = new RegExp(`^(${MONSTERS}|slime|magma_cube|phantom)$`);
+/** чей-то питомец: лиса и оцелот игроку только доверяют */
+export const owned = (o: Mob) => !!o.tame && !/^(fox|ocelot)$/.test(o.type);
 export const monster = { quiet: 80, xp: 5, monster: true };
 
 /** для показа: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву, детёныш ли, шерсть (цвет; «-» — пострижена), что делает (1 — руки подняты, 2 — горит, 4 — натягивает лук, 8 — шипит, 16 — эндермен или волк зол, 32 — сидит, 64 — просит еду, 128 — отряхивается, 256 — мокрый, кошка: 512 — лежит, 1024 — крадётся, 2048 — бежит), сколько раз ударил */
@@ -124,7 +126,7 @@ export type MobEnv = {
 export type Feud = { id: number, at: number } | null;
 /** то же и другие мобы — для ума */
 export type AiEnv = MobEnv & {
-  /** бросить в цель (Kind.throws) */ throwAt: (e: Mob, t: Ent) => void,
+  /** сдвинуть на его скорость прямо сейчас (Entity.move) */ shift: (e: Mob) => void, /** бросить в цель (Kind.throws) */ throwAt: (e: Mob, t: Ent) => void,
   eyeOf: (e: Mob) => number, /** живой моб по номеру */ find: (id: number) => Mob | null, /** мобы рядом (без type — того же вида): насколько шире и выше своей коробки */ kin: (e: Mob, w: number, h: number, type?: RegExp) => Mob[],
   /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void, /** появился сам (trySpawnMob) */ summon: (type: string, x: number, y: number, z: number, yaw: number) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number, grown?: boolean) => void,
   /** кто последним ранил игрока и кого последним ударил он */ feud: () => { by: Feud, hit: Feud }, /** переместиться на пол под точкой (randomTeleport) */ warp: (e: Mob, x: number, y: number, z: number) => boolean, /** моба больше нет */ remove: (e: Mob) => void, /** сбросила всадника */ buck: (e: Mob) => void,

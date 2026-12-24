@@ -19,7 +19,7 @@ function swell(b: Brain, prio: number) {
 }
 export const creeper: Kind = {
   ...monster, w: .6, h: 1.7, eye: 1.445, hp: 20, swims: true, mute: true, plainSteps: true, speed: .25, loot: [drop('gunpowder', 0, 2)],
-  goals: b => { float(b); swell(b, 2); avoid(b, 3, 6, 1, 1.2, nearest(b, /^cat$/, 6)); melee(b, 4, { strikes: false }); stroll(b, 5, .8); watch(b, 6, 8); idle(b, 6); player(b, 1); avenge(b, 2); },
+  goals: b => { float(b); swell(b, 2); avoid(b, 3, 6, 1, 1.2, nearest(b, /^ocelot$/, 6)); avoid(b, 3, 6, 1, 1.2, nearest(b, /^cat$/, 6)); melee(b, 4, { strikes: false }); stroll(b, 5, .8); watch(b, 6, 8); idle(b, 6); player(b, 1); avenge(b, 2); },
   begin: (w, e, b) => { // Creeper.tick
     if (e.hp <= 0) return; const s = S(b), f = e.fuse ?? 0; if (s.lit) s.swell = 1; if (s.swell > 0 && !f) w.env.sound(e, 'entity.creeper.primed', 1, .5);
     e.fuse = Math.max(0, f + s.swell); if (e.fuse >= 30) { w.remove(e); w.env.explode(e, 3); return true; }
