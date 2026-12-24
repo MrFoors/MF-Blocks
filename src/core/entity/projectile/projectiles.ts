@@ -11,6 +11,7 @@ import { bullet, burst, tickBullet, type Bullet } from './shulkerBullet.ts';
 import { spit } from './smallFireball.ts';
 import { lob } from './splashPotion.ts';
 import type { Thrown } from './throw.ts';
+import { puff } from './windCharge.ts';
 import { tickThrown } from './throwable.ts';
 
 type Rest<F> = F extends (w: Shots, ...a: infer A) => infer R ? (...a: A) => R : never;
@@ -22,6 +23,7 @@ export class Projectiles extends Shots {
   mobShot: Rest<typeof mobShot> = (...a) => mobShot(this, ...a);
   mobThrow: Rest<typeof mobThrow> = (...a) => mobThrow(this, ...a);
   spit: Rest<typeof spit> = (...a) => spit(this, ...a);
+  puff: Rest<typeof puff> = (...a) => puff(this, ...a);
   spew: Rest<typeof spew> = (...a) => spew(this, ...a);
   fangs: Rest<typeof fangs> = (...a) => fangs(this, ...a);
   burst: Rest<typeof burst> = (...a) => burst(this, ...a);

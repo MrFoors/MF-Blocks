@@ -10,7 +10,7 @@ import type { Path } from '../path.ts';
 const there = (b: Brain, w: Walk) => steps(w.to.cell(), b.cell()) <= w.near;
 
 /** MoveToTargetSink: идёт туда, что записано в память; не вышло — забывает */
-export function walkOut(b: Brain, min = 150, max = 250): Act {
+export function walkOut(b: Brain, min = 150, max = 250, on?: { start: () => void, stop: () => void }): Act {
   let path: Path | null = null, last: number[] | null = null, speed = 1, rest = 0;
   const plan = (w: Walk, t: number) => {
     const m = mindOf(b), c = w.to.cell(); path = b.create(c, 0); speed = w.speed;
@@ -18,7 +18,7 @@ export function walkOut(b: Brain, min = 150, max = 250): Act {
     if (path?.ok) m.forget('lost'); else if (!m.has('lost')) m.set('lost', t);
     if (path) return true; const p = b.toward(c[0] + .5 - b.e.x, c[2] + .5 - b.e.z, 10, 7); path = p && b.create(p, 0); return !!path;
   };
-  const start = () => { mindOf(b).set('path', path); b.walkOn(path, speed); };
+  const start = () => { mindOf(b).set('path', path); b.walkOn(path, speed); on?.start(); };
   return lasting(b, ['!path', 'walk'], {
     min, max, start,
     can: t => {
@@ -30,12 +30,12 @@ export function walkOut(b: Brain, min = 150, max = 250): Act {
       if (path !== b.path) { path = b.path; mindOf(b).set('path', path); } const w = mindOf(b).get('walk')!; if (!path) return;
       const c = w.to.cell(); if ((c[0] - last![0]) ** 2 + (c[1] - last![1]) ** 2 + (c[2] - last![2]) ** 2 > 4 && plan(w, t)) { last = w.to.cell(); start(); }
     },
-    stop: () => { const m = mindOf(b), w = m.get('walk'); if (w && !there(b, w) && b.stuck) rest = m.lvl.int(40); b.path = null; m.forget('walk', 'path'); path = null; },
+    stop: () => { const m = mindOf(b), w = m.get('walk'); if (w && !there(b, w) && b.stuck) rest = m.lvl.int(40); b.path = null; m.forget('walk', 'path'); path = null; on?.stop(); },
   });
 }
 /** Swim: всплывает */
-export function swim(b: Brain): Act {
-  const deep = () => b.e.water > .4 || b.e.lava > 0; return lasting(b, [], { can: deep, keep: deep, tick: () => { if (b.rnd.float() < f32(.8)) b.jump = true; } });
+export function swim(b: Brain, deep = () => b.e.water > .4 || b.e.lava > 0): Act {
+  return lasting(b, [], { can: deep, keep: deep, tick: () => { if (b.rnd.float() < f32(.8)) b.jump = true; } });
 }
 const go = (b: Brain, p: number[] | null, speed: number, near: number) => mindOf(b).set('walk', p && { to: onCell(p), speed: f32(speed), near });
 

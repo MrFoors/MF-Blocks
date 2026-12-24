@@ -20,6 +20,8 @@ export type Memory = {
   /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, /** сколько ещё притворяется мёртвым */ limp: number, hoglins: Mob[], piglins: Mob[],
   /** пиглины: на кого зол; недавно охотился; рассматривает золото, обижен — не берёт; какой предмет хочет, сколько тиков к нему идёт, надоело; где празднует, танцует; недавно ел; кто рядом: игрок на виду, иссушитель, зомбифицированный, хоглин для охоты, игрок без золота, игрок с золотом в руке, взрослые пиглины */
   mad: Ent, sated: boolean, admire: boolean, spoiled: boolean, item: Ent, reach: number, dull: boolean, party: number[], dance: boolean, ate: boolean, guest: Ent, nemesis: Ent, rotten: Ent, game: Ent, naked: Ent, rich: Ent, kin: Mob[],
+  /** вихрь: куда прыгнет, набирает воздух, отдых от прыжка, прыгнул из воды; пора бросать ветер, замах, после броска, отдых от броска */
+  spot: number[], inhale: boolean, jumpRest: boolean, leaving: boolean, gust: boolean, gustUp: boolean, gustDown: boolean, gustRest: boolean,
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
   /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,

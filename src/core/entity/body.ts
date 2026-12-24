@@ -38,7 +38,7 @@ export abstract class MobBody {
   /** ввод ума → прыжок и ходьба (LivingEntity.aiStep) */
   protected walk(e: Mob, b: Brain) {
     if (b.jumping) {
-      const water = e.water > 0, lava = e.lava > 0, h = lava ? e.lava : e.water, th = eyeH(e) < .4 ? 0 : .4, wet = water && h > 0;
+      const water = e.water > 0, lava = e.lava > 0, h = lava ? e.lava : e.water, th = MOBS[e.type].dip ?? (eyeH(e) < .4 ? 0 : .4), wet = water && h > 0;
       if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) { const own = lava && MOBS[e.type].hop?.(e, true).set; if (own) e.vy = own; else e.vy += MOBS[e.type].buoy ?? (lava || MOBS[e.type].swims ? f32(.04) : .3); } // jumpInLiquid
       else if ((e.onGround || wet && h <= th) && b.noJump === 0) { // jumpFromGround; на бегу — ещё и вперёд
         e.vy = Math.max(f32(f32(MOBS[e.type].spring?.(e, b) ?? e.leap ?? MOBS[e.type].leap ?? .42) * (nm(this.env.get(...onPos(e, f32(.500001), this.env.get))) === 'honey_block' ? .5 : 1)), e.vy); b.noJump = 10; const more = MOBS[e.type].hop?.(e, false).add; if (more) e.vy = f32(e.vy + more); MOBS[e.type].sprung?.(e, b);
