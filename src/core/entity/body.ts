@@ -70,7 +70,7 @@ export abstract class MobBody {
     if (swum) { e.vx *= .9; e.vy *= .9; e.vz *= .9; if (!b.enemy() && (MOBS[e.type].sinks?.(b) ?? true)) e.vy -= .005; } // AbstractFish.travelInWater
     else if (water) { const k = f32(MOBS[e.type].wade ?? .8); e.vx *= k; e.vy *= f32(.8); e.vz *= k; if (!b.light) e.vy = this.sink(e, falling); this.climbOut(e, y0); }
     else if (lava) { if (e.lava <= (eyeH(e) < .4 ? 0 : .4)) { e.vx *= .5; e.vy *= f32(.8); e.vz *= .5; e.vy = this.sink(e, falling); } else { e.vx *= .5; e.vy *= .5; e.vz *= .5; } e.vy -= GRAVITY / 4; this.climbOut(e, y0); }
-    if ((water || lava) && e.rider && (water ? e.water : e.lava) > .4) e.vy += f32(.04); // floatInLiquidWhileRidden
+    if ((water || lava) && e.rider && !MOBS[e.type].sinksRidden && (water ? e.water : e.lava) > .4) e.vy += f32(.04); // floatInLiquidWhileRidden
     if (air && b.slick) e.vy -= GRAVITY; else if (air) { const k = f32(fr * f32(.91)); e.vx *= k; e.vy = (e.fx?.levitation ? e.vy + (.05 - e.vy) * .2 : e.vy - (b.light ? 0 : GRAVITY)) * f32(MOBS[e.type].nav === 'fly' ? .91 : .98); e.vz *= k; }
   }
   /** Entity.move вне travel (дельфин всплывает за воздухом): сдвиг и всплеск */

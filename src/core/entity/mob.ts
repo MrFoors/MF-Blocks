@@ -76,6 +76,7 @@ export type Kind = {
   // ходьба: скорость, как далеко видит цель, штрафы клеток пути, всплывает ли (FloatGoal), лазает по стенам, тело поворачивается сразу за ходом (чешуйница, эндермит)
   speed: number, /** как далеко ищет путь, если дальше, чем видит; открывает двери */ trek?: number, doors?: boolean, range?: number, malus?: Record<number, number>, swims: boolean, climbs?: boolean, worm?: boolean,
   /** сила прыжка (JUMP_STRENGTH, обычно 0.42); не лазает по лестницам; ездят верхом: на какой высоте сидят и насколько сзади */ leap?: number, noClimb?: boolean, seat?: number, seatBack?: number,
+  /** под всадником не всплывает (нет в CAN_FLOAT_WHILE_RIDDEN) */ sinksRidden?: boolean,
   /** любит темноту; любимый блок вместо дёрна; чем кормить; приручается (TamableAnimal) */
   monster?: boolean, /** сам светится: для него всегда светло */ shines?: boolean, likes?: string, food?: RegExp, tame?: boolean,
 
@@ -107,7 +108,7 @@ export const MONSTER = new RegExp(`^(${MONSTERS})$`);
 /** враги (Enemy) — ещё и те, кто не Monster: на них нападают големы */
 export const ENEMY = new RegExp(`^(${MONSTERS}|slime|magma_cube|phantom|ghast|hoglin|shulker)$`);
 /** нежить: вред её лечит, яд не берёт */
-export const UNDEAD = /^(zombie|zombie_villager|husk|drowned|zombified_piglin|skeleton|stray|bogged|parched|wither_skeleton|phantom|zoglin|camel_husk)$/;
+export const UNDEAD = /^(zombie|zombie_villager|husk|drowned|zombified_piglin|skeleton|stray|bogged|parched|wither_skeleton|phantom|zoglin|camel_husk|skeleton_horse|zombie_horse)$/;
 /** чей-то питомец: лиса и оцелот игроку только доверяют */
 export const owned = (o: Mob) => !!o.tame && !/^(fox|ocelot)$/.test(o.type);
 export const monster = { quiet: 80, xp: 5, monster: true };

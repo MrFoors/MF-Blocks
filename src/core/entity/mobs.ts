@@ -155,7 +155,7 @@ export class Mobs extends MobBody {
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {
     if (this.env.night()) return; const br = b.magic();
-    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e)) e.fire = Math.max(e.fire ?? 0, 160);
+    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e) && !e.barding /* броня зомби-лошади (sunProtectionSlot) */) e.fire = Math.max(e.fire ?? 0, 160);
   }
 
   // ─── урон ───
