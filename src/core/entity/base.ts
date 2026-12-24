@@ -222,7 +222,7 @@ export function clipBox(c: number[], f: number[], t: number[]): number[] | null 
   return hit ? [f[0] + sc * d[0], f[1] + sc * d[1], f[2] + sc * d[2]] : null;
 }
 /** BlockGetter.forEachBlockIntersectedBetween: клетки, которые задела коробка на пути from→to (коробка — в конце пути), с номером шага */
-function blocksBetween(from: number[], to: number[], a: number[], visit: (x: number, y: number, z: number, it: number) => boolean) {
+export function blocksBetween(from: number[], to: number[], a: number[], visit: (x: number, y: number, z: number, it: number) => boolean) {
   const tr = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   if (tr[0] * tr[0] + tr[1] * tr[1] + tr[2] * tr[2] < f32(1e-5) ** 2) { // BlockPos.betweenClosed: x, потом y, потом z
     const lo = fl3(a, 0), hi = fl3(a, 3);

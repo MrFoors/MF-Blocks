@@ -1,5 +1,6 @@
 // Как выглядит каждый вид: новый моб — новый файл и строчка здесь
 import type { MobLook } from './view.ts';
+import { happy_ghast } from './animal/happyGhast.ts';
 import { armadillo } from './animal/armadillo.ts';
 import { axolotl } from './animal/axolotl.ts';
 import { bat } from './animal/bat.ts';
@@ -52,4 +53,4 @@ import { vex } from './monster/vex.ts';
 import { witch } from './monster/witch.ts';
 import { villager } from './npc/villager.ts';
 
-export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, piglin, piglin_brute, breeze, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee, axolotl, frog, tadpole, armadillo, camel, camel_husk, sniffer };
+export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, piglin, piglin_brute, breeze, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee, axolotl, frog, tadpole, armadillo, camel, camel_husk, sniffer, happy_ghast };

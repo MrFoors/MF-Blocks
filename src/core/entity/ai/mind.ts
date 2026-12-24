@@ -119,9 +119,9 @@ export class Seen {
 /** кто это сейчас: игрок каждый раз новый; мёртв или пропал — null */
 export const now = (b: Brain, o: Ent): Ent | null => o.kind === 'player' ? b.env.player() : o.removed || (o as Mob).hp <= 0 ? null : o;
 /** EntityTracker: следит за живым; eyes — за глазами */
-export function onEnt(b: Brain, o: Ent, eyes = true): Spot {
+export function onEnt(b: Brain, o: Ent, eyes = true, /** идёт к глазам, а не к ногам (targetEyeHeight) */ high = false): Spot {
   const p = () => now(b, o) ?? o;
-  return { who: o, at: () => { const q = p(); return [q.x, eyes ? b.eyesOf(q) : q.y, q.z]; }, cell: () => { const q = p(); return [Math.floor(q.x), Math.floor(q.y), Math.floor(q.z)]; }, seen: () => o.kind === 'item' || !!now(b, o) && !!mindOf(b).get('seen')?.has(o) };
+  return { who: o, at: () => { const q = p(); return [q.x, eyes ? b.eyesOf(q) : q.y, q.z]; }, cell: () => { const q = p(); return [Math.floor(q.x), Math.floor(high ? b.eyesOf(q) : q.y), Math.floor(q.z)]; }, seen: () => o.kind === 'item' || !!now(b, o) && !!mindOf(b).get('seen')?.has(o) };
 }
 /** BlockPosTracker */
 export const onCell = (c: number[]): Spot => ({ at: () => [c[0] + .5, c[1] + .5, c[2] + .5], cell: () => c, seen: () => true });

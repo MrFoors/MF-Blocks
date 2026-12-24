@@ -26,6 +26,9 @@ export const hostiles = (b: Brain): Sensor => ({ rate: 20, run: () => { const m 
 export const kids = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b); m.set('kids', m.get('seen')?.all(o => is('villager')(o) && (o as Mob).age < 0) as Mob[] | undefined); } });
 /** AdultSensor: ближайший взрослый своего вида */
 export const adult = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b), s = m.get('seen'); if (s) m.set('adult', s.first(o => is(b.e.type)(o) && (o as Mob).age >= 0)); } });
+/** AdultSensorAnyType: ближний взрослый из дружелюбных (FOLLOWABLE_FRIENDLY_MOBS) */
+const PALS = /^(armadillo|bee|camel|cat|chicken|cow|donkey|fox|goat|happy_ghast|horse|skeleton_horse|llama|mule|ocelot|panda|parrot|pig|polar_bear|rabbit|sheep|sniffer|strider|villager|wolf)$/;
+export const friends = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b), s = m.get('seen'); if (s) m.set('adult', s.first(o => PALS.test((o as Mob).type) && !((o as Mob).age < 0))); } });
 /** TemptingSensor: игрок с кормом ближе 10 (присел — 8), хоть и за стеной */
 export const tempting = (b: Brain): Sensor => ({ rate: 20, run: () => {
   const p = b.env.player(), h = b.env.eye(), d = h > 1 && h < 1.5 ? 8 : 10; mindOf(b).set('tempt', p && b.far(p) <= d * d && b.env.hold().some(i => b.m.food!.test(i)) ? p : null);

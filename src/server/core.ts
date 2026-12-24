@@ -227,6 +227,7 @@ export class Core {
     this.level.onDrop = (x, y, z, s) => { this.broke(x, y, z, s); this.dropLoot(x, y, z, s); };
     this.red.onSpawn = (x, y, z) => { // FrogspawnBlock.hatchFrogspawn: 2–5 головастиков; SnifferEggBlock.tick — детёныш нюхача
       if (/^minecraft:sniffer_egg\b/.test(w.at(x, y, z) ?? '')) { this.level.destroyBlock(x, y, z, false); const e = this.mobs.spawn('sniffer', x + .5, y + .5, z + .5, Math.random() * 360); if (e) { this.mobs.setAge(e, MOBS.sniffer.youth!); this.mobs.env.sound(e, 'block.sniffer_egg.hatch', f32(.7), .9 + Math.random() * .2); } this.wake(); return; }
+      const dry = /^minecraft:dried_ghast\[.*facing=(\w+)/.exec(w.at(x, y, z) ?? ''); if (dry) { this.red.setBlockAndUpdate(x, y, z, 'minecraft:water[level=0]'); const e = this.mobs.spawn('happy_ghast', x + .5, y, z + .5, { south: 0, west: 90, north: 180, east: -90 }[dry[1]] ?? 0); if (e) { this.mobs.setAge(e, -24000); this.mobs.env.sound(e, 'entity.ghastling.spawn', 1, 1); } this.wake(); return; } // spawnGhastling; вода из блока остаётся
       this.level.destroyBlock(x, y, z, false); const R = Math.random, off = () => Math.max(f32(.2), Math.min(.7999999970197678, R())), n = 2 + Math.floor(R() * 4);
       for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
     };

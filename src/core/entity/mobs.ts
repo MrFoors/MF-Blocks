@@ -113,7 +113,7 @@ export class Mobs extends MobBody {
   }
 
   /** слез или сбросили (dismountVehicle) */
-  unride(e: Mob) { if (!e.rider) return; e.rider = undefined; this.changed.add(e); this.env.unride(dismountAt(e, this.env)); }
+  unride(e: Mob) { if (!e.rider) return; e.rider = undefined; this.changed.add(e); this.env.unride(MOBS[e.type].exit?.(this, e) ?? dismountAt(e, this.env)); }
   protected tread(e: Mob, b: Brain, s: string) { const t = MOBS[e.type].tread; if (t) t(this, e, b, s); else this.env.step(e, s); }
   protected bump(e: Mob, o: Mob) { MOBS[e.type].bumps?.(this, e, o, this.brain(e)); }
   protected fell(e: Mob) { MOBS[e.type].fell?.(e, this); }
@@ -150,7 +150,7 @@ export class Mobs extends MobBody {
   /** задыхается в стене; тонет: воздуха на 15 секунд, потом 2 урона в секунду */
   private breathe(e: Mob) {
     if (this.inWall(e)) this.hurt(e, 1, { fall: true });
-    if (!MOBS[e.type].gills && !e.fx?.water_breathing && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
+    const lungs = MOBS[e.type].gills; if (!(typeof lungs === 'function' ? lungs(e) : lungs) && !e.fx?.water_breathing && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
   }
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {

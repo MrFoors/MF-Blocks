@@ -110,11 +110,15 @@ export class Brain {
     this.navigate(); this.m.think?.(this); if (this.m.steer) this.m.steer(this); else this.steer(); this.turnHead(); if (this.m.springs) this.m.springs(this); else { this.jumping = this.jump; this.jump = false; }
   }
 
+  /** как далеко от дома уходит (homeRadius); null — дома нет */
+  private yard() { const a = this.m.area, c = a && this.e.mem?.home; return c ? { c, r: typeof a === 'number' ? a : a!(this.e) } : null; }
   /** isWithinHome: дом недалеко (у кого он есть) */
-  atHome(p: number[]) { const h = this.m.area && this.e.mem?.home; return !h || (p[0] - h[0]) ** 2 + (p[1] - h[1]) ** 2 + (p[2] - h[2]) ** 2 < this.m.area! ** 2; }
+  atHome(p: number[]) { const h = this.yard(); return !h || (p[0] - h.c[0]) ** 2 + (p[1] - h.c[1]) ** 2 + (p[2] - h.c[2]) ** 2 < h.r ** 2; }
+  /** то же для точки, а не клетки */
+  inYard(p: number[]) { return this.atHome(p.map(v => v - .5)); }
   /** generateRandomPosTowardDirection: у кого есть дом — ближе к нему; far — так далеко от дома, что уже всё равно (mobRestricted) */
-  private homing(x: number, z: number, h: number) { const c = this.m.area && this.e.mem?.home, { e, rnd: r } = this; if (!c || h <= 1) return [x, z]; x += (e.x > c[0] ? -1 : 1) * (r.double() * h / 2); z += (e.z > c[2] ? -1 : 1) * (r.double() * h / 2); return [x, z]; }
-  private strays(h: number) { const c = this.m.area && this.e.mem?.home; return !c || !(dist2(this.e, c[0] + .5, c[1] + .5, c[2] + .5) < (this.m.area! + h + 1) ** 2); }
+  homing(x: number, z: number, h: number) { const c = this.yard()?.c, { e, rnd: r } = this; if (!c || h <= 1) return [x, z]; x += (e.x > c[0] ? -1 : 1) * (r.double() * h / 2); z += (e.z > c[2] ? -1 : 1) * (r.double() * h / 2); return [x, z]; }
+  strays(h: number) { const q = this.yard(); return !q || !(dist2(this.e, q.c[0] + .5, q.c[1] + .5, q.c[2] + .5) < (q.r + h + 1) ** 2); }
 
   // ─── куда пойти (RandomPos): 10 попыток, лучшая по весу клетки (животные любят траву) ───
   pick(h: number, v: number, land: boolean, weigh = (c: number[]) => this.value(c[0], c[1], c[2])) {
