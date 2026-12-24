@@ -674,7 +674,7 @@ export class Core {
   private poke(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = B.parse(s), put = (y: number, s: string) => this.red.setBlockAndUpdate(x, y, z, s), flip = (s: string, k: string) => s.replace(RegExp(k + '=\\w+'), k + '=' + (p[k] !== 'true'));
     if (n === 'bell') this.snd(x + .5, y + .5, z + .5, 'block.bell.use', 2, 1); else if (/candle(_cake)?$/.test(n)) { if (p.lit === 'true') put(y, flip(s, 'lit')); }
-    else if (n === 'lever' || /_button$/.test(n) && p.powered === 'false') put(y, flip(s, 'powered'));
+    else if (n === 'lever' || /_button$/.test(n) && p.powered === 'false') { put(y, flip(s, 'powered')); if (n !== 'lever') this.red.scheduleAt(x, y, z, /^(stone|polished_blackstone)_/.test(n) ? 20 : 30); }
     else if (/_(door|trapdoor|fence_gate)$/.test(n) && !/^iron_/.test(n) && p.powered === 'false' && p.half !== 'upper' || /_trapdoor$/.test(n) && !/^iron_/.test(n) && p.powered === 'false') { put(y, flip(s, 'open')); const up = /_door$/.test(n) && this.world.at(x, y + 1, z); if (up && B.parse(up).name === n) put(y + 1, flip(up, 'open')); } else return; this.wake();
   }
   /** эффект от удара или стрелы этого вида: [какой, тиков] */

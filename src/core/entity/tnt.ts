@@ -151,7 +151,7 @@ export class TntEntities {
     const b = [Math.floor(cx - dr - 1), Math.floor(cy - dr - 1), Math.floor(cz - dr - 1), Math.floor(cx + dr + 1), Math.floor(cy + dr + 1), Math.floor(cz + dr + 1)];
     const pl = this.env.player?.(), near = this.env.entitiesIn(b); if (pl) near.push(pl); // игрок: урон и толчок считает его программа (щит, броня)
     for (const e of near) {
-      if (e === source || e.removed) continue;
+      if (e === source || e.removed || wind && e.kind === 'item') continue; // ItemEntity.ignoreExplosion: ветер предметы не трогает
       const dist = Math.sqrt((e.x - cx) ** 2 + (e.y - cy) ** 2 + (e.z - cz) ** 2) / dr; if (dist > 1) continue;
       const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : e.kind === 'mob' ? MOBS[(e as Mob).type].eye : EYE[e.kind]);
       let dx = e.x - cx, dy = oy - cy, dz = e.z - cz; const l = Math.sqrt(dx * dx + dy * dy + dz * dz);

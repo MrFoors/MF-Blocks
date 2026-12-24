@@ -106,7 +106,7 @@ export const MONSTER = new RegExp(`^(${MONSTERS})$`);
 /** враги (Enemy) — ещё и те, кто не Monster: на них нападают големы */
 export const ENEMY = new RegExp(`^(${MONSTERS}|slime|magma_cube|phantom|ghast|hoglin|shulker)$`);
 /** нежить: вред её лечит, яд не берёт */
-export const UNDEAD = /^(zombie|zombie_villager|husk|drowned|zombified_piglin|skeleton|stray|bogged|parched|wither_skeleton|phantom)$/;
+export const UNDEAD = /^(zombie|zombie_villager|husk|drowned|zombified_piglin|skeleton|stray|bogged|parched|wither_skeleton|phantom|zoglin)$/;
 /** чей-то питомец: лиса и оцелот игроку только доверяют */
 export const owned = (o: Mob) => !!o.tame && !/^(fox|ocelot)$/.test(o.type);
 export const monster = { quiet: 80, xp: 5, monster: true };
