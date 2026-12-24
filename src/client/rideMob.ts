@@ -17,8 +17,8 @@ export function stableUse(id: number) { const v = mobView(id); if (!v || !seatOf
 export function mounted(id: number, w: Walker) { sent = ''; charge = ticks = 0; was = false; const v = mobView(id); if (v) { w.yaw = v.yaw; w.pitch = v.pitch; } }
 /** где сидит (координаты сцены, ноги игрока): точка посадки, на дыбах — выше и назад (getPassengerAttachmentPoint) */
 export function mobSeat(id: number) {
-  const v = mobView(id), s = v && seatOf(v.type); if (!v || !s) return null; const p = v.obj.position, up = rearing(v, part), a = v.yaw * Math.PI / 180;
-  return { x: p.x + Math.sin(a) * .7 * up, y: p.y + s - .6 + .15 * up, z: p.z - Math.cos(a) * .7 * up };
+  const v = mobView(id), s = v && seatOf(v.type); if (!v || !s) return null; const p = v.obj.position, up = rearing(v, part), back = .7 * up + (MOBS[v.type].seatBack ?? 0), a = v.yaw * Math.PI / 180;
+  return { x: p.x + Math.sin(a) * back, y: p.y + s - .6 + .15 * up, z: p.z - Math.cos(a) * back };
 }
 /** тик верхом: held — прыжок зажат. false — это не моб */
 export function mobRide(id: number, w: Walker, i: Input, held: boolean) {

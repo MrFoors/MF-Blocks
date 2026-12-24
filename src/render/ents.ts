@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { sparks } from './mob/view.ts';
+import { geo as mobGeo, load as mobSkin } from './mob/skins.ts';
 import { SHINY } from '../core/player/inventory.ts';
 import { flame, flicker } from './mob/flame.ts';
 import { ROT, DIR, type Ent, type Variant } from '../core/world/entities.ts';
@@ -117,6 +118,8 @@ export function fishLine(id: number | null, from?: THREE.Vector3) {
 }
 /** брошенный трезубец (ThrownTridentRenderer): остриё (у модели — вниз, −y) вперёд по полёту */
 async function tridentObj() { const m = new THREE.Group(), o = meshes(await mc.tridentTpl()); o.position.set(.5, .5, .5); const r = new THREE.Group(); r.rotation.z = -Math.PI / 2; r.add(o); m.add(r); return m; }
+/** плевок ламы (LlamaSpitModel). ponytail: стоит к камере, а не по полёту — кубики со всех сторон похожи */
+async function spitObj() { const [{ json, skin }] = await mobSkin([{ m: 'llama_spit', t: 'llama/llama_spit' }]), m = new THREE.Group(), o = new THREE.Mesh(mobGeo(json.children[0].polys), skin[0]); o.scale.setScalar(1 / 16); m.add(o); return m; }
 /** модель предмета, повёрнутая по display его модели (ItemTransform: сдвиг, поворот XYZ, размер); ground — на земле (ещё +¼ высоты, ItemEntityRenderer) */
 // плоский предмет толщиной в 1 пиксель, как ItemModelGenerator: лицо и изнанка на всю картинку (z 7.5…8.5 из 16),
 // по краю каждого непрозрачного пикселя, соседний с прозрачным (или край картинки), — боковая грань цветом этого пикселя
@@ -165,7 +168,7 @@ export function setDrops(set: [number, number, number, number, string, number, (
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
     d.dir = dir; d.big = item === 'minecraft:fire_charge' && n === 3; if (item === 'minecraft:fire_charge' && dir) sparks.smoke?.(x, y + .5, z); // след огненного шара
-    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); if (dir) m.position.y -= m.userData.lift ?? 0; /* летит — не приподнят (ThrownItemRenderer) */ const b = new THREE.Group(); b.add(m); dd.o.add(b); if (dir && item === 'minecraft:fire_charge') { const k = dd.big ? 1 : .3125; m.traverse(q => { const w = (q as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (w?.map) (q as THREE.Mesh).material = new THREE.MeshBasicMaterial({ map: w.map, alphaTest: .5, side: THREE.DoubleSide }); }); /* светится сам */ dd.o.add(flame(k, k)); } }).catch(mc.noteErr); }
+    if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:llama_spit' ? spitObj() : item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); if (dir) m.position.y -= m.userData.lift ?? 0; /* летит — не приподнят (ThrownItemRenderer) */ const b = new THREE.Group(); b.add(m); dd.o.add(b); if (dir && item === 'minecraft:fire_charge') { const k = dd.big ? 1 : .3125; m.traverse(q => { const w = (q as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined; if (w?.map) (q as THREE.Mesh).material = new THREE.MeshBasicMaterial({ map: w.map, alphaTest: .5, side: THREE.DoubleSide }); }); /* светится сам */ dd.o.add(flame(k, k)); } }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }
 }

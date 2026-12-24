@@ -31,7 +31,7 @@ export class Mobs extends MobBody {
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
       find: id => (list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,
       alert: (e, foe, range, grown) => { for (const o of this.ai.kin(e, range, 10, e.type === 'zombie' ? /^(zombie|husk|zombie_villager|drowned)$/ : undefined)) { // ищет по классу: у зомби — и наследников
-        const b = this.brain(o); if (o !== e && !(grown && o.age < 0) && b.foe === null && !o.tame === !e.tame && !(o.tame && foe === -1)) b.foe = foe; } },
+        const b = this.brain(o); if (o !== e && (MOBS[o.type].heeds?.(o) ?? true) && !(grown && o.age < 0) && b.foe === null && !o.tame === !e.tame && !(o.tame && foe === -1)) b.foe = foe; } },
       feud: () => { if (this.struck && env.time() - this.struck.at > 100) this.struck = null; return { by: this.struck, hit: this.hit }; },
       kin: (e, w, h, type) => {
         const a = box(e);
