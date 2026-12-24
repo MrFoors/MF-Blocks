@@ -55,7 +55,7 @@ public class ScenesDump {
 	public static void tape(String what, net.minecraft.core.BlockPos p, TapeRandom t) { JsonArray a = new JsonArray(); a.add(what); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); a.add(t.tape); tapes.add(a); }
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
-	public static void spawned(Entity e) { if (spawns == null) return; if (e instanceof net.minecraft.world.entity.monster.Vex vx) vx.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE).removeModifiers(); /* случайная прибавка к зрению из finalizeSpawn */ JsonArray a = ent(e); spawns.add(a);
+	public static void spawned(Entity e) { if (spawns == null) return; if (e instanceof net.minecraft.world.entity.monster.Vex vx) vx.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE).removeModifiers(); /* случайная прибавка к зрению из finalizeSpawn */ if (e instanceof net.minecraft.world.entity.monster.creaking.Creaking cr) cr.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE).removeModifiers(); JsonArray a = ent(e); spawns.add(a);
 		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish || e instanceof net.minecraft.world.entity.monster.Vex || hog(e)) && log != null || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem || e instanceof net.minecraft.world.entity.monster.zombie.Zombie && log != null) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; if (e instanceof net.minecraft.world.entity.animal.goat.Goat g) goat(g); if (hog(e)) rebrain((net.minecraft.world.entity.LivingEntity) e); }
 		if (e instanceof net.minecraft.world.entity.projectile.ShulkerBullet b) bullet(b); // родился в тике — случайное от зерна 0
 		if (e instanceof net.minecraft.world.entity.animal.bee.Bee b && (log != null || b.hasHive())) bee(b, 0); // и вылетела из улья
@@ -78,7 +78,7 @@ public class ScenesDump {
 		var m = c.getDeclaredMethod("selectNextMoveDirection", net.minecraft.core.Direction.Axis.class, Entity.class); m.setAccessible(true); m.invoke(b, s.getAttachFace().getAxis(), s.getTarget()); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
 	static boolean hog(Entity e) { return e instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || e instanceof net.minecraft.world.entity.monster.Zoglin || e instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || e instanceof net.minecraft.world.entity.monster.breeze.Breeze || pet(e); }
 	/** животные с памятью: ум заново, случайное мира — PetMixin */
-	public static boolean pet(Entity e) { return e instanceof net.minecraft.world.entity.animal.axolotl.Axolotl || e instanceof net.minecraft.world.entity.animal.frog.Frog || e instanceof net.minecraft.world.entity.animal.frog.Tadpole || e instanceof net.minecraft.world.entity.animal.armadillo.Armadillo || e instanceof net.minecraft.world.entity.animal.camel.Camel || e instanceof net.minecraft.world.entity.animal.sniffer.Sniffer; }
+	public static boolean pet(Entity e) { return e instanceof net.minecraft.world.entity.animal.axolotl.Axolotl || e instanceof net.minecraft.world.entity.animal.frog.Frog || e instanceof net.minecraft.world.entity.animal.frog.Tadpole || e instanceof net.minecraft.world.entity.animal.armadillo.Armadillo || e instanceof net.minecraft.world.entity.animal.camel.Camel || e instanceof net.minecraft.world.entity.animal.sniffer.Sniffer || e instanceof net.minecraft.world.entity.monster.creaking.Creaking; }
 	/** "watch": true в сцене — датчики козы видят игрока сцены (он не в мире, NearestLivingEntitySensor его не находит) — SightMixin */
 	public static boolean watched;
 	static void call(Class<?> c, String name, Object o) { try { var m = c.getDeclaredMethod(name); m.setAccessible(true); m.invoke(o); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
@@ -298,6 +298,9 @@ public class ScenesDump {
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray();
 					if (m != null) pl.interactOn(m, hand, m.position());
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; pl.setItemInHand(hand, had); continue; }
+				else if (kind.equals("chop")) { // [тик, "chop", x, y, z] — игрок в творческом ломает блок (ServerPlayerGameMode.destroyBlock)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); boolean had = pl.getAbilities().instabuild; pl.getAbilities().instabuild = true;
+					pl.gameMode.destroyBlock(new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); pl.getAbilities().instabuild = had; continue; }
 				else if (kind.equals("beat")) { // [тик, "beat", x, y, z, урон] — игрок (FakePlayer) из этой точки бьёт ближайшего моба (hurtServer)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var was = pl.position(); float wy = pl.getYRot(), wp = pl.getXRot(); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0);
 					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, pl.getBoundingBox().inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(pl))).orElse(null);

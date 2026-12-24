@@ -34,7 +34,7 @@ export type Mob = Ent & {
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },
-  /** нюхач копает — пригнулся */ low?: boolean, /** верблюд: лежит ли (или ложится), сколько тиков в этой позе */ kneel?: { down: boolean, t: number },
+  /** скрипун: его сердце */ heart?: number[], /** нюхач копает — пригнулся */ low?: boolean, /** верблюд: лежит ли (или ложится), сколько тиков в этой позе */ kneel?: { down: boolean, t: number },
   /** броненосец: сворачивается, клубком, разворачивается */ curl?: 'rolling' | 'scared' | 'unrolling', /** притворился мёртвым — его не трогают (аксолотль) */ limp?: boolean, /** голема собрал игрок: его не тронет */ made?: boolean,
   /** слизень и лавовый куб: размер (1, 2, 4); коза в прыжке — 0.7 */ size?: number, /** рога козы: 1 — левый, 2 — правый; нет — оба */ horns?: number,
   /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках, утопленник, пиглин — предмет */
@@ -76,6 +76,7 @@ export type Kind = {
   // ходьба: скорость, как далеко видит цель, штрафы клеток пути, всплывает ли (FloatGoal), лазает по стенам, тело поворачивается сразу за ходом (чешуйница, эндермит)
   speed: number, /** как далеко ищет путь, если дальше, чем видит; открывает двери */ trek?: number, doors?: boolean, range?: number, malus?: Record<number, number>, swims: boolean, climbs?: boolean, worm?: boolean,
   /** сила прыжка (JUMP_STRENGTH, обычно 0.42); не лазает по лестницам; ездят верхом: на какой высоте сидят и насколько сзади */ leap?: number, noClimb?: boolean, seat?: number, seatBack?: number,
+  /** сейчас его не сдвинуть: ни толчком, ни ударом (скрипун, на которого смотрят) */ rooted?: (b: Brain) => boolean, /** умирает по-своему, каждый тик: true — сам (tickDeath); стоя, не краснея */ dying?: (w: Mobs, e: Mob, b: Brain) => boolean, stands?: (b: Brain) => boolean,
   /** любит темноту; любимый блок вместо дёрна; чем кормить; приручается (TamableAnimal) */
   monster?: boolean, /** сам светится: для него всегда светло */ shines?: boolean, likes?: string, food?: RegExp, tame?: boolean,
 
@@ -102,7 +103,7 @@ export type Kind = {
 };
 export const animal = { quiet: 120, xp: 'animal' as const, swims: true, malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 } as Record<number, number> };
 /** монстры (Monster) — новый вид пиши сюда: их боятся кролик и лиса */
-const MONSTERS = 'zombie|zombie_villager|husk|skeleton|stray|bogged|parched|creeper|spider|cave_spider|enderman|silverfish|endermite|wither_skeleton|zombified_piglin|blaze|vindicator|pillager|evoker|vex|witch|ravager|drowned|guardian|elder_guardian|zoglin|piglin|piglin_brute|breeze';
+const MONSTERS = 'zombie|zombie_villager|husk|skeleton|stray|bogged|parched|creeper|spider|cave_spider|enderman|silverfish|endermite|wither_skeleton|zombified_piglin|blaze|vindicator|pillager|evoker|vex|witch|ravager|drowned|guardian|elder_guardian|zoglin|piglin|piglin_brute|breeze|creaking';
 export const MONSTER = new RegExp(`^(${MONSTERS})$`);
 /** враги (Enemy) — ещё и те, кто не Monster: на них нападают големы */
 export const ENEMY = new RegExp(`^(${MONSTERS}|slime|magma_cube|phantom|ghast|hoglin|shulker)$`);
@@ -125,6 +126,7 @@ export type MobEnv = {
   // менять мир: поставить блок с обновлением, сломать, поставить, если встанет (рука эндермена), съесть траву (below — дёрн), взорваться
   set: (x: number, y: number, z: number, s: string | null) => void, destroy: (x: number, y: number, z: number) => void, place: (e: Mob, x: number, y: number, z: number, s: string) => boolean, eat: (x: number, y: number, z: number, below: boolean) => void, explode: (e: Mob, r: number) => void,
   /** нить и плиты (true — клетка пройдена) */ inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,
+  /** сердце скрипуна в клетке: держит ли этого; его ударили */ heart: (at: number[]) => { holds: (id: number) => boolean, struck: () => void } | null,
   /** улей в клетке: войти; подрастить посев (и искры) */ hive: (x: number, y: number, z: number) => { full: Hive['full'], fire: Hive['fire'], enter: (e: Mob) => void } | null, tend: (x: number, y: number, z: number, s: string) => void,
   /** ударил (doHurtTarget) — ранил ли; выстрелил */ strike: (e: Mob, t: Ent) => boolean | void, shoot: (e: Mob, t: Ent) => void, /** протаранил: урон, сила толчка, откуда бежал (x, z) */ ram: (e: Mob, t: Ent, dmg: number, power: number, dir: number[]) => void, /** откусил от ростка: стало s */ nibble: (x: number, y: number, z: number, s: string) => void, /** крошки из-под лап: клетка и что роет */ dig: (x: number, y: number, z: number, s: string) => void, /** облако чернил в сторону d */ ink: (e: Mob, d: number[], glow: boolean) => void, /** бросил огненный шар: откуда и в какую сторону */ spit: (e: Mob, at: number[], d: number[], what?: 'fireball') => void, /** бросил трезубец; выстрелил из арбалета (bolt) */ hurl: (e: Mob, t: Ent, what?: 'trident' | 'bolt') => void, /** ранил издали (луч) или уколол (thorns) */ zap: (e: Mob, t: Ent, dmg: number, thorns?: boolean, push?: number[]) => void, /** первая свободная клетка над блоками (Heightmap) */ roof: (x: number, z: number) => number, /** бросил снежок; плюнул */ lob: (e: Mob, t: Ent, what?: 'llama_spit') => void,
   /** вихрь бросил заряд ветра: откуда и в какую сторону */ gust: (e: Mob, at: number[], d: number[]) => void, /** первая форма блока на пути (ClipContext.COLLIDER): точка, грань, клетка */ clip: (a: number[], b: number[]) => number[] | null,

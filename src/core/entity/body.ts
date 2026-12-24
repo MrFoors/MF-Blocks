@@ -106,7 +106,7 @@ export abstract class MobBody {
   }
   /** LivingEntity.knockback: (x, z) — откуда ударили */
   knock(e: Mob, power: number, x: number, z: number) {
-    power *= 1 - (MOBS[e.type].heavy ?? 0); if (!(power > 0)) return;
+    if (MOBS[e.type].rooted?.(this.brain(e))) return; power *= 1 - (MOBS[e.type].heavy ?? 0); if (!(power > 0)) return;
     const r = this.brain(e).rnd; while (x * x + z * z < f32(1e-5)) { x = (r.double() - r.double()) * .01; z = (r.double() - r.double()) * .01; } const l = Math.sqrt(x * x + z * z); // не hypot: он иногда расходится с игрой в последнем знаке
     e.vx = e.vx / 2 - x / l * power; e.vz = e.vz / 2 - z / l * power; if (e.onGround) e.vy = Math.min(.4, e.vy / 2 + power);
   }
@@ -117,10 +117,10 @@ export abstract class MobBody {
     if (MOBS[e.type].airy || MOBS[e.type].ghostly) return; // вредину толкают, а сама она — нет
     const a = box(e), hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }, p = this.ghost ? null : this.env.player();
     for (const o of p ? [...this.env.list, p] : this.env.list) {
-      if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || MOBS[(o as Mob).type].airy) || (o as Mob).rider || e.rider && o === p || !hit(o)) continue;
+      if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || MOBS[(o as Mob).type].airy) || (o as Mob).rider || e.rider && o === p || !hit(o) || o.kind === 'mob' && MOBS[(o as Mob).type].rooted?.(this.brain(o as Mob))) continue;
       if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1
-      if (!e.rider && e.hp > 0) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { o.vx += xa; o.vz += za; } else { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
+      const fixed = MOBS[e.type].rooted?.(this.brain(e)); if (!e.rider && e.hp > 0 && !fixed) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { o.vx += xa; o.vz += za; } else if (!fixed) { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
     }
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */

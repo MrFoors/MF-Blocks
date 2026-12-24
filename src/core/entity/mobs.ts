@@ -69,7 +69,8 @@ export class Mobs extends MobBody {
     c.head = f32(head >= 0 ? head : Math.random() * Math.PI * 2); if (this.replay) this.brain(c).rnd.seed(0n); return c;
   }
   /** SpawnUtil.trySpawnMob: появился повёрнутым */
-  private summon(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); }
+  appear(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
+  private summon(type: string, x: number, y: number, z: number, yaw: number) { this.appear(type, x, y, z, yaw); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */
   egg(type: string, x: number, y: number, z: number, d: number[]) {
     const { get, minY } = this.env, m = MOBS[type]; if (!m) return null;
@@ -130,7 +131,7 @@ export class Mobs extends MobBody {
     if (e.y < this.env.minY - 64) { this.remove(e); return; }
     if (e.hp > 0) this.breathe(e);
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
-    if (e.hp <= 0) { if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
+    if (e.hp <= 0) { if (m.dying?.(this, e, b)) { if (e.removed) return; } else if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
     else if (r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); }
     if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } if (e.fx && e.hp > 0) for (const id in e.fx) { if (id === 'healing') e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 4); if (id === 'regeneration' && e.fx[id] % 50 === 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 1); if (--e.fx[id] <= 0) delete e.fx[id]; } // tickEffects
     if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p || this.replay : this.ai.find(b.hurtBy.id)))) b.hurtBy = null;
@@ -197,8 +198,8 @@ export class Mobs extends MobBody {
 
   // ─── для показа ───
   pack(e: Mob): MobView {
-    const b = this.brains.get(e), m = MOBS[e.type];
-    return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || e.hp <= 0 ? 1 : 0, e.hp <= 0 ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
+    const b = this.brains.get(e), m = MOBS[e.type], down = e.hp <= 0 && !(b && m.stands?.(b));
+    return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || down ? 1 : 0, down ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
       (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0];
   }
   take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, JSON.stringify(p)); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
