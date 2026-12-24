@@ -18,12 +18,13 @@ type State = ReturnType<typeof S>;
 export const COATS = ['white', 'creamy', 'chestnut', 'brown', 'black', 'gray', 'darkbrown'], MARKS = ['', 'white', 'whitefield', 'whitedots', 'blackdots'];
 /** корм (handleEating): здоровье, на сколько секунд подрастёт, нрав; золотое — ещё и любовь */
 const GOLD: number[] = [10, 240, 10], FEED: Record<string, number[]> = { wheat: [2, 20, 3], sugar: [1, 30, 3], hay_block: [20, 180, 0], apple: [3, 60, 3], carrot: [3, 60, 3], golden_carrot: [4, 60, 5], golden_apple: GOLD, enchanted_golden_apple: GOLD };
-const LURE = /^(golden_carrot|(enchanted_)?golden_apple)$/, EQUINE = /^(horse|donkey|mule)$/, WOODEN = /^block\.((nether_|cherry_|bamboo_)?wood|stem)\./;
+const LURE = /^(golden_carrot|(enchanted_)?golden_apple)$/, EQUINE = /^((skeleton_|zombie_)?horse|donkey|mule)$/, /** носят конскую броню (CAN_WEAR_HORSE_ARMOR) */ ARMORED = /^(zombie_)?horse$/, UNDEAD_HORSE = /^(skeleton|zombie)_horse$/, WOODEN = /^block\.((nether_|cherry_|bamboo_)?wood|stem)\./;
 /** броня: очки и прочность (ArmorMaterials, BODY) */
 const ARMOR: Record<string, [number, number]> = { leather: [3, 0], copper: [4, 0], iron: [5, 0], golden: [7, 0], diamond: [11, 2], netherite: [19, 3] };
 
 /** верблюда приручать не надо */ const CAMEL = /^camel/, owns = (e: Mob) => !!e.tame || CAMEL.test(e.type);
-export const full = (e: Mob) => f32(e.full ?? (CAMEL.test(e.type) ? 32 : 53));
+const LIFE: Record<string, number> = { camel: 32, camel_husk: 32, skeleton_horse: 15, zombie_horse: 25 };
+export const full = (e: Mob) => f32(e.full ?? LIFE[e.type] ?? 53);
 export const heal = (e: Mob, n: number) => { e.hp = Math.min(full(e), f32(e.hp + n)); };
 /** setStanding(20): на дыбы */
 const rear = (s: State) => { s.eats = false; s.stand = 20; };
@@ -35,7 +36,7 @@ export function feed(w: Mobs, e: Mob, b: Brain, item: string, food = FEED, lure 
   const [hp, sec, temper] = food[item], r = b.rnd; let ate = false;
   if (lure.test(item) && owns(e) && e.age === 0 && e.love <= 0) { ate = true; e.love = 600; w.env.hearts(e, 7); }
   if (e.hp < full(e)) { heal(e, hp); ate = true; }
-  if (e.age < 0) { r.double(); r.double(); r.double(); w.env.hearts(e, 1, true); w.ageUp(e, sec, false); ate = true; }
+  if (e.age < 0 && sec) { r.double(); r.double(); r.double(); w.env.hearts(e, 1, true); w.ageUp(e, sec, false); ate = true; }
   if (temper && (ate || !owns(e)) && (e.temper ?? 0) < calm) { e.temper = Math.min(calm, (e.temper ?? 0) + temper); ate = true; }
   if (ate) { S(b).mouth = 1; w.env.sound(e, `entity.${voice(e)}.eat`, 1, shaky(r)); }
   return ate;
@@ -94,7 +95,7 @@ export function push(fwd: number, side: number) {
 /** travelRidden: в седле — правит всадник (без седла идёт сама) */
 function ridden(w: Mobs, e: Mob, b: Brain) {
   const r = e.rider, s = S(b); b.air = f32(.02); if (!r) return;
-  if (r.jump !== undefined) { if (e.saddle) { rear(s); s.slide = true; s.leap = r.jump >= 90 ? 1 : f32(f32(.4) + f32(f32(f32(.4) * r.jump) / 90)); w.env.sound(e, `entity.${e.type}.jump`, f32(.4), 1); } r.jump = undefined; } // onPlayerJump
+  if (r.jump !== undefined) { if (e.saddle) { rear(s); s.slide = true; s.leap = r.jump >= 90 ? 1 : f32(f32(.4) + f32(f32(f32(.4) * r.jump) / 90)); w.env.sound(e, `entity.${UNDEAD_HORSE.test(e.type) ? e.type === 'skeleton_horse' && e.water > 0 ? 'skeleton_horse' : 'horse' : e.type}.jump${e.type === 'skeleton_horse' && e.water > 0 ? '_water' : ''}`, f32(.4), 1); } r.jump = undefined; } // onPlayerJump
   if (!e.saddle || e.hp <= 0) return; const [fwd, side] = push(r.fwd, r.side), stuck = e.onGround && !s.leap && s.stand > 0 && !s.slide;
   b.jumping = false; b.path = null; b.zza = stuck ? 0 : fwd <= 0 ? f32(fwd * .25) : fwd; b.xxa = stuck ? 0 : f32(side * .5);
   e.rot = e.yaw = e.head = f32(r.yaw % 360); e.pitch = f32(r.pitch * .5); if (b.zza <= 0) s.gallops = 0;
@@ -110,7 +111,7 @@ function ridden(w: Mobs, e: Mob, b: Brain) {
 /** шаг: по дереву — стук, под всадником — вскачь (только лошадь) */
 function tread(w: Mobs, e: Mob, b: Brain, leg: string) {
   const s = S(b), over = w.env.get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)), T = SOUND_TYPES[SOUND_OF[nm(nm(over ?? undefined) === 'snow' ? over! : leg)] ?? 0], say = (ev: string, k = f32(.15)) => w.env.sound(e, 'entity.' + ev, f32(T[0] * k), T[1]);
-  if (e.rider && e.type === 'horse') { if (++s.gallops <= 5) say('horse.step_wood'); else if (s.gallops % 3 === 0) { say('horse.gallop'); if (b.rnd.int(10) === 0) say(voice(e) + '.breathe', f32(.6)); } }
+  if (e.rider && /horse$/.test(e.type)) { if (++s.gallops <= 5) say('horse.step_wood'); else if (s.gallops % 3 === 0) { say('horse.gallop'); if (e.type === 'horse' && b.rnd.int(10) === 0) say(voice(e) + '.breathe', f32(.6)); } }
   else say(WOODEN.test(T[3]) ? 'horse.step_wood' : e.age < 0 ? 'baby_horse.step' : 'horse.step');
 }
 /** onEquipItem: звук — только когда надели; его зерно — из случайного моба (nextLong) */
@@ -126,18 +127,17 @@ function stable(w: Mobs, e: Mob, b: Brain, a: Stable) {
   const lama = e.type.endsWith('llama');
   if (a.slot === 0) { if (lama || it && id !== 'saddle') return; e.saddle = !!it; if (it) worn(w, e, b, 'saddle'); }
   else if (a.slot === 1 && lama) { const c = /^(\w+)_carpet$/.exec(id)?.[1]; if (it && !c) return; e.barding = c; if (it) { w.env.sound(e, 'entity.llama.swag', 1, 1); b.rnd.double(); } }
-  else if (a.slot === 1) { const m = /^(\w+)_horse_armor$/.exec(id)?.[1]; if (e.type !== 'horse' || it && !ARMOR[m!]) return; e.barding = it ? m : undefined; e.guard = it ? ARMOR[m!] : undefined; if (it) worn(w, e, b, 'armor'); }
+  else if (a.slot === 1) { const m = /^(\w+)_horse_armor$/.exec(id)?.[1]; if (!ARMORED.test(e.type) || it && !ARMOR[m!]) return; e.barding = it ? m : undefined; e.guard = it ? ARMOR[m!] : undefined; if (it) worn(w, e, b, 'armor'); }
   else if (e.pack && a.slot < 2 + packOf(e)) { const n = a.slot - 2; e.pack = [...e.pack.filter(i => i.Slot !== n), ...(it ? [{ Slot: n, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) }] : [])].sort((p, q) => p.Slot - q.Slot); }
 }
-const seat = (e: Mob) => e.y + (e.type === 'horse' ? horse : e.type === 'mule' ? mule : e.type === 'donkey' ? donkey : { seat: CAMEL.test(e.type) ? 2 : 1.37 }).seat! - .6;
+const seat = (e: Mob) => e.y + (e.type === 'horse' ? horse : e.type === 'mule' ? mule : e.type === 'donkey' ? donkey : { seat: CAMEL.test(e.type) ? 2 : UNDEAD_HORSE.test(e.type) ? 1.31875 : 1.37 }).seat! - .6;
 
+/** AbstractHorse.registerGoals без addBehaviourGoals */
+export const ordinary = (b: Brain) => { crazy(b, 1, 1.2); breed(b, 2, 1, o => b.e.type !== 'mule' && o.type !== 'mule' && parent(b.e) && parent(o), undefined, EQUINE); followParent(b, 4, 1); stroll(b, 6, .7); watch(b, 7, 6); idle(b, 8); prance(b, 9); };
 /** общее у всех, на ком ездят (AbstractHorse) */
 export const steed: Omit<Kind, 'w' | 'h' | 'eye'> = {
   ...animal, hp: 53, step: 1, vol: .8, quiet: 400, noFall: true, noClimb: true, speed: f32(.225), leap: .7, loot: [drop('leather', 0, 2)],
-  goals: b => {
-    crazy(b, 1, 1.2); breed(b, 2, 1, o => b.e.type !== 'mule' && o.type !== 'mule' && parent(b.e) && parent(o), undefined, EQUINE); followParent(b, 4, 1); stroll(b, 6, .7); watch(b, 7, 6); idle(b, 8); prance(b, 9);
-    float(b); panic(b, 1.2); tempt(b, 3, 1.25, LURE);
-  },
+  goals: b => { ordinary(b); float(b); panic(b, 1.2); tempt(b, 3, 1.25, LURE); },
   maxHp: full, still: (e, b) => { const s = S(b); return s.eats || s.stand > 0; }, ridden, tread,
   use: (w, e, item, b) => { // Mob.interact, mobInteract
     if (e.rider) return null; const s = S(b), armor = /^(\w+)_horse_armor$/.exec(item)?.[1];
@@ -148,7 +148,7 @@ export const steed: Omit<Kind, 'w' | 'h' | 'eye'> = {
     if (item === 'chest' && CHESTED.test(e.type) && !e.pack) { e.pack = []; w.env.sound(e, `entity.${e.type}.chest`, 1, f32(f32(f32(b.rnd.float() - b.rnd.float()) * f32(.2)) + 1)); return 'fed'; } // equipChest
     if (e.age < 0) return null;
     if (item === 'saddle' && !e.saddle) { e.saddle = true; worn(w, e, b, 'saddle'); return 'fed'; }
-    if (armor && ARMOR[armor] && e.type === 'horse' && !e.barding) { e.barding = armor; e.guard = ARMOR[armor]; worn(w, e, b, 'armor'); return 'fed'; }
+    if (armor && ARMOR[armor] && ARMORED.test(e.type) && !e.barding) { e.barding = armor; e.guard = ARMOR[armor]; worn(w, e, b, 'armor'); return 'fed'; }
     s.eats = false; s.stand = 0; return 'ride'; // doPlayerRide
   },
   wake: (_w, _e, b) => { b.rnd.int(200); }, // хвост — его машет отрисовка
@@ -160,7 +160,7 @@ export const steed: Omit<Kind, 'w' | 'h' | 'eye'> = {
   tick: (w, e, b) => {
     if (S(b).open) { const p = w.env.player(), a = box(e), y = p ? p.y + w.env.eye() : 0, d = (v: number, i: number) => Math.max(a[i] - v, 0, v - a[i + 3]); if (e.hp <= 0 || !p || d(p.x, 0) ** 2 + d(y, 1) ** 2 + d(p.z, 2) ** 2 >= 49) shut(w, e, b); }
     if (e.hp > full(e)) e.hp = full(e); /* родился с 53 — в первый же тик станет своё */ const s = S(b); if (s.mouth > 0 && ++s.mouth > 30) s.mouth = 0; if (s.stand > 0) s.stand--; if (!s.stand) s.slide = false;
-    if (e.rider) { const y = seat(e) + w.env.eye(), f = fluidOf(w.env.get(Math.floor(e.x), Math.floor(y), Math.floor(e.z)) ?? undefined); if (f?.t === 'water' && y < Math.floor(y) + (f.src ? 1 : f.a / 9)) w.unride(e); } // DISMOUNTS_UNDERWATER
+    if (e.rider && !/^(skeleton_horse|camel_husk)$/.test(e.type)) { const y = seat(e) + w.env.eye(), f = fluidOf(w.env.get(Math.floor(e.x), Math.floor(y), Math.floor(e.z)) ?? undefined); if (f?.t === 'water' && y < Math.floor(y) + (f.src ? 1 : f.a / 9)) w.unride(e); } // DISMOUNTS_UNDERWATER
   },
   fell: (e, w) => { // causeFallDamage: дальше 6 блоков, вполовину; седоку — как от своего падения
     if (e.fall > 1) w.env.sound(e, `entity.${e.age < 0 ? 'baby_' : ''}horse.land`, f32(.4), 1);
@@ -174,7 +174,7 @@ export const steed: Omit<Kind, 'w' | 'h' | 'eye'> = {
   /** «окрас:отметины:приручена:седло:броня:сундук» */ coat: e => [e.skin ?? 'white', e.marks ?? '', e.tame ? 1 : '', e.saddle ? 1 : '', e.barding ?? '', e.pack ? 1 : ''].join(':'),
   act: (e, b) => { const s = S(b); return (s.eats ? 16 : 0) | (s.stand > 0 ? 64 : 0) | (s.mouth ? 128 : 0) | (e.rider ? 256 : 0) | (e.water > 0 ? 512 : 0); },
 };
-const W = f32(1.3964844), size = (h: number, eye: number, k: number) => ({ w: W, h, eye, baby: [f32(W * f32(k)), f32(f32(h) * f32(k)), f32(f32(eye) * f32(k))] });
+const W = f32(1.3964844); export const size = (h: number, eye: number, k: number) => ({ w: W, h, eye, baby: [f32(W * f32(k)), f32(f32(h) * f32(k)), f32(f32(eye) * f32(k))] });
 export const horse: Kind = {
   ...steed, ...size(1.6, 1.52, .7), babyVoice: true, seat: 1.44375,
   hatch: (w, e) => { const R = w.env.random, int = (n: number) => Math.floor(R() * n); e.skin = COATS[int(7)]; e.marks = MARKS[int(5)]; e.full = e.hp = genHp(int); e.speed = genSpeed(R); e.leap = genLeap(R); },

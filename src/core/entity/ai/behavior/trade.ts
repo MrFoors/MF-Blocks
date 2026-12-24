@@ -15,7 +15,7 @@ export const folk = (e: Mob): Folk => e.vil ??= { type: 'plains', job: 'none', r
 const QUIET = 80;
 
 /** updateTrades: сделки уровня; в сверке — от зерна «номер × 31 + уровень» */
-function more(b: Brain) { const v = folk(b.e); v.deals!.push(...stock(v, new GameRandom(b.env.taped() ? BigInt(b.e.id * 31 + v.rank) : BigInt(Math.floor(b.env.random() * 2 ** 48))))); }
+function more(b: Brain) { const v = folk(b.e); if (v.job === 'wandering_trader') { for (const set of ['buying', 'uncommon', 'common']) v.deals!.push(...stock(v, new GameRandom(b.env.taped() ? BigInt(b.e.id * 31 + v.deals!.length) : BigInt(Math.floor(b.env.random() * 2 ** 48))), 'wandering_trader/' + set)); return; } v.deals!.push(...stock(v, new GameRandom(b.env.taped() ? BigInt(b.e.id * 31 + v.rank) : BigInt(Math.floor(b.env.random() * 2 ** 48))))); }
 /** getOffers: придумывает, когда впервые спросили */
 export function deals(b: Brain) { const v = folk(b.e); if (!v.deals) { v.deals = []; more(b); } return v.deals; }
 

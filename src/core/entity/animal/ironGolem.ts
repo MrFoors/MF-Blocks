@@ -31,12 +31,12 @@ const patrol = (b: Brain, prio: number) => roam(b, prio, 120, () => {
     const s = l[r.int(l.length)], p = env.places.near([s[0] + 8, s[1] + 8, s[2] + 8], 8, () => true, 'taken'); return p.length ? toward(b, p[r.int(p.length)].at, true) : null; };
   return (folkFirst ? folk() ?? work() : work() ?? folk()) ?? any();
 });
-/** OfferFlowerGoal: днём изредка протягивает жителю мак — 20 секунд */
+/** OfferFlowerGoal: днём изредка протягивает мак жителю или медному голему (тот носит его на макушке) — 20 секунд */
 function offer(b: Brain, prio: number) {
   let t: Mob | null = null, n = 0; const s = S(b);
   b.goal(prio, MOVE | LOOK, {
-    can: () => { if (b.env.night() || b.rnd.int(8000) !== 0) return false; t = null; for (const o of b.env.kin(b.e, 6, 2, /^villager$/)) if (o.hp > 0 && b.far(o) <= 36 && b.see(o) && (!t || b.far(o) < b.far(t))) t = o; return !!t; },
-    go: () => n > 0, start: () => { n = 200; s.flower = true; }, stop: () => { s.flower = false; t = null; }, tick: () => { if (t) b.watch(t, 30, 30); n--; },
+    can: () => { if (b.env.night() || b.rnd.int(8000) !== 0) return false; t = null; for (const o of b.env.kin(b.e, 6, 2, /^(villager|copper_golem)$/)) if (o.hp > 0 && b.far(o) <= 36 && b.see(o) && (!t || b.far(o) < b.far(t))) t = o; return !!t; },
+    go: () => n > 0, start: () => { n = 200; s.flower = true; }, stop: () => { s.flower = false; if (n === 0 && t?.type === 'copper_golem' && !t.bloom && b.env.kin(b.e, 6, 2, /^copper_golem$/).includes(t)) t.bloom = true; t = null; }, tick: () => { if (t) b.watch(t, 30, 30); n--; },
   });
 }
 /** DefendVillageTargetGoal: игрок обидел жителя, которого голем видит, — враг, и насовсем */
