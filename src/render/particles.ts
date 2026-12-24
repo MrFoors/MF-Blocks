@@ -339,6 +339,7 @@ frameHooks.push(now => {
   drawPacks(a);
   return list.length > 0 || booms.length > 0;
 });
+sparks.inks = () => preload('ink', 'glow_ink', 'glow');
 sparks.wet = (x, y, z) => wetAt(x, y, z) > 0;
 sparks.glow = (x, y, z) => particle('glow', x, y, z, 0, 0, 0);
 sparks.drop = (x, y, z) => particle('splash', x, y, z, 0, 0, 0);

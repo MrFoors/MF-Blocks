@@ -5,7 +5,7 @@ import { STAND, T, lerp, sparks, state, type MobLook } from '../view.ts';
 const { PI, sin, atan2, hypot, random } = Math, D = PI / 180, M = THREE.Matrix4;
 const S = state(() => ({ beat: 0, t: 0, sp: .2 / (random() + 1), turn: 0, /** щупальца, наклон, поворот вокруг себя: сейчас и тик назад */ now: [0, 0, 0], was: [0, 0, 0] }));
 const look = (glow: boolean): MobLook => ({
-  layers: v => { const b = v.baby ? '_baby' : ''; return [{ m: 'squid' + b, t: `squid/${glow ? 'glow_' : ''}squid${b}`, ...(glow && !(v.act & 128) ? { bright: true } : {}) }]; }, moves: () => true,
+  layers: v => { const b = v.baby ? '_baby' : ''; return [{ m: 'squid' + b, t: `squid/${glow ? 'glow_' : ''}squid${b}`, ...(glow && !(v.act & 128) ? { bright: true } : {}) }]; }, moves: () => true, built: () => sparks.inks?.(),
   tick: v => { // Squid.aiStep на клиенте
     const s = S(v), b = v.act & 64, dx = v.to.x - v.from.x, dy = v.to.y - v.from.y, dz = v.to.z - v.from.z; s.was = [...s.now]; s.t = Math.min(2 * PI, s.t + s.sp); if (b !== s.beat) { s.beat = b; s.t = 0; }
     if (sparks.wet?.(v.to.x + .5, v.to.y + .7, v.to.z + .5)) {

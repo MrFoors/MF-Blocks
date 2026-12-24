@@ -19,7 +19,7 @@ export const ocelot: Kind = {
   think: b => { S(b).sneaks = prowls(b); },
   use: (w, e, item, b) => {
     const p = w.env.player(); if (!S(b).lured || e.tame || !ocelot.food!.test(item) || !p || b.far(p) >= 9) return;
-    if (b.rnd.int(3) === 0) { e.tame = true; w.env.hearts(e, 7); } else w.env.smoke(e); return 'fed';
+    if (b.rnd.int(3) === 0) { e.tame = true; w.env.hearts(e, 7); } else w.env.smoke(e); for (let i = 0; i < 7; i++) { const r = b.rnd; r.gauss(); r.gauss(); r.gauss(); r.double(); r.double(); r.double(); } return 'fed'; // spawnTrustingParticles
   },
   child: () => ({}), act: (_e, b) => (S(b).sneaks ? 1024 : 0) | (b.sprint ? 2048 : 0),
 };

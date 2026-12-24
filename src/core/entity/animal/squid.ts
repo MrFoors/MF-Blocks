@@ -39,7 +39,7 @@ const make = (glow: boolean): Kind => ({
   wake: (w, e, b) => { // handleAirSupply: на суше воздух кончается
     const s = S(b); s.yawO = e.yaw; if (e.water > 0 || e.hp <= 0) s.air = 300; else if (--s.air <= -20) { s.air = 0; w.hurt(e, 2, { fall: true }); }
   },
-  live: (_w, e, b) => { pulse(e, b); const s = S(b); if (s.dark > 0) s.dark--; },
+  live: (_w, e, b) => { pulse(e, b); const s = S(b); if (s.dark > 0) s.dark--; if (glow) for (let i = 0; i < 3; i++) b.rnd.double(); },
   hurt: (e, _by, b, harm) => { if (!harm()) return false; const s = S(b); if (b.hurtBy) ink(e, b, glow); if (glow) s.dark = 100; return true; },
   act: (_e, b) => { const s = S(b); return (s.beats & 1 ? 64 : 0) | (s.dark > 0 ? 128 : 0); },
 });

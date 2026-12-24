@@ -636,7 +636,7 @@ export class Core {
   /** Mob.doHurtTarget: зомби — 3, паук — 2; горящий зомби может поджечь (Zombie.doHurtTarget) */
   private mobStrike(e: Mob, t: SimEnt) {
     const m = MOBS[e.type], dmg = m.power?.(e, this.mobs.brain(e)) ?? m.hit ?? 2; if (m.swing) this.snd(e.x, e.y, e.z, 'entity.' + m.swing, 1, 1);
-    if (t.kind === 'mob') { if (this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id }) && m.lift) t.vy += m.lift * Math.max(0, 1 - (MOBS[(t as Mob).type].heavy ?? 0)); return; }
+    if (t.kind === 'mob') { if (this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id })) { if (m.lift) t.vy += m.lift * Math.max(0, 1 - (MOBS[(t as Mob).type].heavy ?? 0)); if (m.bane?.id === 'wither' && (t as Mob).type !== e.type) (t as Mob).wither = m.bane.ticks[0]; } return; }
     const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], push: m.lift ? [0, m.lift, 0] : undefined, by: e.type, bane: this.bane(e.type), fire: m.ignites && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); // ponytail: местная сложность — как в новом мире
   }
   private hook: Hook | null = null;

@@ -15,6 +15,7 @@ export abstract class MobBody {
   env!: MobEnv; changed = new Set<Mob>();
   protected abstract tread(e: Mob, b: Brain, s: string): void; protected abstract fell(e: Mob): void;
   protected abstract bump(e: Mob, o: Mob): void;
+  abstract brain(e: Mob): Brain;
   abstract hurt(e: Mob, dmg: number, by?: Blow): boolean;
 
   /** LivingEntity.isInWall: глаза в глухом блоке */
@@ -93,7 +94,7 @@ export abstract class MobBody {
   /** LivingEntity.knockback: (x, z) — откуда ударили */
   knock(e: Mob, power: number, x: number, z: number) {
     power *= 1 - (MOBS[e.type].heavy ?? 0); if (!(power > 0)) return;
-    while (x * x + z * z < f32(1e-5)) { x = (Math.random() - Math.random()) * .01; z = (Math.random() - Math.random()) * .01; } const l = Math.sqrt(x * x + z * z); // не hypot: он иногда расходится с игрой в последнем знаке
+    const r = this.brain(e).rnd; while (x * x + z * z < f32(1e-5)) { x = (r.double() - r.double()) * .01; z = (r.double() - r.double()) * .01; } const l = Math.sqrt(x * x + z * z); // не hypot: он иногда расходится с игрой в последнем знаке
     e.vx = e.vx / 2 - x / l * power; e.vz = e.vz / 2 - z / l * power; if (e.onGround) e.vy = Math.min(.4, e.vy / 2 + power);
   }
   /** сцены: болванчик записи — не сущность, толкаться не может */ ghost = false;
