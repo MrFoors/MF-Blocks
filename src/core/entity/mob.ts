@@ -34,7 +34,7 @@ export type Mob = Ent & {
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },
-  /** притворился мёртвым — его не трогают (аксолотль) */ limp?: boolean, /** голема собрал игрок: его не тронет */ made?: boolean,
+  /** броненосец: сворачивается, клубком, разворачивается */ curl?: 'rolling' | 'scared' | 'unrolling', /** притворился мёртвым — его не трогают (аксолотль) */ limp?: boolean, /** голема собрал игрок: его не тронет */ made?: boolean,
   /** слизень и лавовый куб: размер (1, 2, 4); коза в прыжке — 0.7 */ size?: number, /** рога козы: 1 — левый, 2 — правый; нет — оба */ horns?: number,
   /** своё у видов: курица — тиков до яйца; крипер — сколько уже шипит; эндермит — сколько прожил; эндермен — блок в руках, утопленник, пиглин — предмет */
   egg: number, fuse?: number, life?: number, carry?: string,
@@ -95,7 +95,7 @@ export type Kind = {
   /** убил моба (killedEntity) */ slew?: (w: Mobs, e: Mob, o: Mob, b: Brain) => void,
   /** какой детёныш у a и b (getBreedOffspring); каким появляется из яйца (finalizeSpawn) */ child?: (w: Mobs, a: Mob, b: Mob, r: Brain['rnd']) => Partial<Mob>, hatch?: (w: Mobs, e: Mob, x: number, y: number, z: number) => void,
   /** какой звук издаёт */ sound?: (e: Mob, b: Brain, what: 'ambient' | 'hurt' | 'death') => string,
-  /** hurtServer: harm — обычный урон */ hurt?: (e: Mob, by: Blow, b: Brain, harm: () => boolean, dmg: number) => boolean, /** чего пугается */ fears?: (by: Blow, e: Mob) => boolean, /** что ещё падает (dropCustomDeathLoot) */ dies?: (w: Mobs, e: Mob) => void, /** приземлился */ fell?: (e: Mob, w: Mobs) => void, /** моба убирают из мира */ gone?: (w: Mobs, e: Mob, b: Brain) => void,
+  /** hurtServer: harm — обычный урон */ hurt?: (e: Mob, by: Blow, b: Brain, harm: (dmg?: number) => boolean, dmg: number) => boolean, /** чего пугается */ fears?: (by: Blow, e: Mob) => boolean, /** что ещё падает (dropCustomDeathLoot) */ dies?: (w: Mobs, e: Mob) => void, /** приземлился */ fell?: (e: Mob, w: Mobs) => void, /** моба убирают из мира */ gone?: (w: Mobs, e: Mob, b: Brain) => void,
   /** сменил цель (setTarget); вес клетки (getWalkTargetValue); больше здоровья у приручённого; насколько ниже 3 блоков спрыгнет за целью */ target?: (b: Brain, v: number | null, was: number | null) => void, value?: (b: Brain, x: number, y: number, z: number) => number | undefined, maxHp?: (e: Mob) => number, brave?: (e: Mob) => number,
   /** для показа: окрас (coat), что делает (act), сколько ещё жуёт траву — см. MobView */ coat?: (e: Mob, b?: Brain) => string, act?: (e: Mob, b: Brain) => number, eating?: (b: Brain) => number,
 };
@@ -120,7 +120,7 @@ export type MobEnv = {
   // мир: свет 0…15, открытое небо, ночь, дождь, биом; луч упирается в блок
   light: (x: number, y: number, z: number) => number, sky: (x: number, y: number, z: number) => boolean, night: () => boolean, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
   // игрок: глаза над ногами, что в руках, куда смотрит (в тыкве — null), в этой ли коробке; творческий или мирная сложность — не трогать; сложность 0…3
-  player: () => Ent | null, eye: () => number, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, diff: () => number, /** надето ли на нём золото (PIGLIN_SAFE_ARMOR) */ gold: () => boolean,
+  player: () => Ent | null, eye: () => number, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, /** игрок бежит или едет */ rushes: () => boolean, diff: () => number, /** надето ли на нём золото (PIGLIN_SAFE_ARMOR) */ gold: () => boolean,
   // менять мир: поставить блок с обновлением, сломать, поставить, если встанет (рука эндермена), съесть траву (below — дёрн), взорваться
   set: (x: number, y: number, z: number, s: string | null) => void, destroy: (x: number, y: number, z: number) => void, place: (e: Mob, x: number, y: number, z: number, s: string) => boolean, eat: (x: number, y: number, z: number, below: boolean) => void, explode: (e: Mob, r: number) => void,
   /** нить и плиты (true — клетка пройдена) */ inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,

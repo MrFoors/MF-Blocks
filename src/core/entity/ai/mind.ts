@@ -17,7 +17,7 @@ export type Walk = { to: Spot, speed: number, /** насколько близк�
 export type Memory = {
   home: number[], job: number[], /** присмотрел рабочее место, ещё не дошёл */ maybe: number[], meeting: number[], woken: number, // сохраняются
   /** живые рядом — от ближнего; видимые; дети; враг; блоки для работы (грядки) */ living: Ent[], seen: Seen, kids: Mob[], hostile: Ent, fields: number[][], bed: number[],
-  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, /** сколько ещё притворяется мёртвым */ limp: number, /** лягушка: в воде ли, ждёт икру, на кого язык, до кого не добраться */ wet: boolean, pregnant: boolean, bite: Ent, dodged: number[], hoglins: Mob[], piglins: Mob[],
+  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, /** сколько ещё притворяется мёртвым */ limp: number, /** лягушка: в воде ли, ждёт икру, на кого язык, до кого не добраться */ wet: boolean, pregnant: boolean, bite: Ent, dodged: number[], /** броненосец: рядом опасно; сколько ещё не оглядываться */ danger: boolean, gazeCd: number, hoglins: Mob[], piglins: Mob[],
   /** пиглины: на кого зол; недавно охотился; рассматривает золото, обижен — не берёт; какой предмет хочет, сколько тиков к нему идёт, надоело; где празднует, танцует; недавно ел; кто рядом: игрок на виду, иссушитель, зомбифицированный, хоглин для охоты, игрок без золота, игрок с золотом в руке, взрослые пиглины */
   mad: Ent, sated: boolean, admire: boolean, spoiled: boolean, item: Ent, reach: number, dull: boolean, party: number[], dance: boolean, ate: boolean, guest: Ent, nemesis: Ent, rotten: Ent, game: Ent, naked: Ent, rich: Ent, kin: Mob[],
   /** вихрь: куда прыгнет, набирает воздух, отдых от прыжка, прыгнул из воды; пора бросать ветер, замах, после броска, отдых от броска */
@@ -68,6 +68,8 @@ export class Mind {
   }
   /** запомнить на ttl тиков */
   setFor<K extends Key>(k: K, v: Memory[K], ttl: number) { this.set(k, v); this.ttl.set(k, ttl); }
+  /** сколько тиков ещё помнит (getTimeUntilExpiry); бессрочно или нет такой памяти — Infinity */
+  lasts(k: Key) { return this.ttl.get(k) ?? Infinity; }
   forget(...ks: Key[]) { for (const k of ks) this.set(k, null); }
   met(need: Need[]) { return need.every(n => n[0] === '!' ? !this.has(n.slice(1) as Key) : this.has(n as Key)); }
 

@@ -3,6 +3,8 @@ import { tell } from '../../npc/gossip.ts';
 import type { Ent } from '../../base.ts';
 import { f32 } from '../../base.ts';
 import type { Mob } from '../../mob.ts';
+import { mcos, msin } from '../../../mth.ts';
+import { wrap } from '../angles.ts';
 import { dist2, type Brain } from '../brain.ts';
 import { lasting, mindOf, now, onEnt, once, paceOf, type Act, type Pace } from '../mind.ts';
 
@@ -28,7 +30,12 @@ export const socialize = (b: Brain) => once(b, ['meeting', 'seen', '!mate'], (_t
   const o = s.first(o => v(o) && b.far(o) <= 32); if (o) { m.set('mate', o); approach(b, o, .3, 1); } return true;
 });
 /** BehaviorUtils.lockGazeAndWalkToEachOther */
-export function together(b: Brain, o: Mob, speed = .5) { const q = b.env.mind(o); approach(b, o, speed, 2, true); if (mindOf(q)) approach(q, b.e, speed, 2, true); }
+export function together(b: Brain, o: Mob, speed = .5, near = 2) { const q = b.env.mind(o); approach(b, o, speed, near, true); if (mindOf(q)) approach(q, b.e, speed, near, true); }
+/** RandomLookAround: изредка оглядывается — не дальше wide° вбок */
+export const gaze = (b: Brain, every: readonly number[], wide: number) => lasting(b, ['!look', '!gazeCd'], { start: () => {
+  const { e, rnd: r } = b, m = mindOf(b); r.float(); const a = f32(f32(-wrap(f32(f32(e.rot + f32(f32(2 * r.float()) * wide)) - wide)) * f32(Math.PI / 180)) - f32(Math.PI)), p = [e.x - msin(a), e.y + b.eye, e.z - mcos(a)];
+  m.set('look', { at: () => p, cell: () => p.map(Math.floor), seen: () => true }); m.set('gazeCd', r.int(every[1] - every[0] + 1) + every[0]);
+} });
 /** TradeWithVillager: сходятся и смотрят друг на друга. Рядом — сплетничают. ponytail: еду не передают — вместе с инвентарём жителя */
 export function chat(b: Brain): Act {
   const can = () => { const m = mindOf(b), o = m.get('mate') as Mob | undefined; return !!o && o.type === 'villager' && o.hp > 0 && !o.removed && m.get('seen')!.has(o); };
