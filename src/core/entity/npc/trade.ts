@@ -52,8 +52,8 @@ export function offer(t: any, type: string, r: LootRandom): Deal | null {
 /** какая одежда подходит (VillagerTypePredicate) */
 const variants = (p: any): string[] => { for (const [k, v] of Object.entries(p)) { if (k === M + 'villager/variant') return [v].flat() as string[]; if (v && typeof v === 'object' && !Array.isArray(v)) { const l = variants(v); if (l.length) return l; } } return []; };
 /** addOffersFromTradeSet: сделки уровня — наугад, без повторов; не вышла — следующая */
-export function stock(v: Folk, r: LootRandom): Deal[] {
-  const s = TRADES.sets[v.job + '/' + v.rank], out: Deal[] = []; if (!s) return out; const n = num(s.amount, { rnd: r }), left = [...s.list];
+export function stock(v: Folk, r: LootRandom, /** какой набор */ set = v.job + '/' + v.rank): Deal[] {
+  const s = TRADES.sets[set], out: Deal[] = []; if (!s) return out; const n = num(s.amount, { rnd: r }), left = [...s.list];
   while (out.length < n && left.length) { const d = offer(TRADES.list[left.splice(r.int(left.length), 1)[0]], v.type, r); if (d) out.push(d); }
   return out;
 }
@@ -62,7 +62,9 @@ export const cost = (d: Deal) => clamp(d.a.count + Math.max(0, Math.floor(f32(f3
 export const sold = (d: Deal) => d.uses >= d.max;
 type Pay = Good | null;
 /** satisfiedBy: x и y — что лежит в двух слотах */
-export const fits = (d: Deal, x: Pay, y: Pay) => !!x && x.id === d.a.id && x.count >= cost(d) && (d.b ? !!y && y.id === d.b.id && y.count >= d.b.count : !y);
+/** ItemCost.test: просят с особыми свойствами (бутылка именно воды) */
+const same = (want: Good, it: Good) => !want.components || Object.entries(want.components).every(([k, v]) => JSON.stringify((it.components as any)?.[k]) === JSON.stringify(v));
+export const fits = (d: Deal, x: Pay, y: Pay) => !!x && x.id === d.a.id && same(d.a, x) && x.count >= cost(d) && (d.b ? !!y && y.id === d.b.id && y.count >= d.b.count : !y);
 /** getRecipeFor: выбрана не первая — только она, иначе — первая подходящая */
 export const findDeal = (l: Deal[], x: Pay, y: Pay, hint: number) => hint > 0 && hint < l.length ? fits(l[hint], x, y) ? l[hint] : undefined : l.find(d => fits(d, x, y));
 /** updateDemand */

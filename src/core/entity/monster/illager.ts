@@ -18,7 +18,7 @@ export const illager: Omit<Kind, 'goals' | 'loot'> = {
 };
 export const vindicator: Kind = {
   ...illager, range: 12, hit: 13 /* 5 и железный топор */, loot: [drop('emerald', 0, 1, { player: true }), arms('iron_axe')],
-  goals: b => { float(b); melee(b, 5); avenge(b, 1, true, undefined, RAIDER); player(b, 2); prey(b, 3, /^villager$/); prey(b, 3, /^iron_golem$/); ramble(b, 8, .6); watch(b, 9, 3, undefined, 1); watchMob(b, 10, 8, /./, f32(.02)); },
+  goals: b => { float(b); melee(b, 5); avenge(b, 1, true, undefined, RAIDER); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/); prey(b, 3, /^iron_golem$/); ramble(b, 8, .6); watch(b, 9, 3, undefined, 1); watchMob(b, 10, 8, /./, f32(.02)); },
 };
 
 const S = state(() => ({ /** сколько тиков натягивает, −1 — нет; заряжен */ pull: -1, loaded: false }));
@@ -42,6 +42,6 @@ function crossbow(b: Brain, prio: number) {
 }
 export const pillager: Kind = {
   ...illager, range: 32, hit: 5, loot: [drop('arrow', 0, 2), arms('crossbow')], value: () => 0,
-  goals: b => { float(b); crossbow(b, 3); ramble(b, 8, .6); watch(b, 9, 15, undefined, 1); watchMob(b, 10, 15, /./, f32(.02)); avenge(b, 1, true, undefined, RAIDER); player(b, 2); prey(b, 3, /^villager$/, false); prey(b, 3, /^iron_golem$/); },
+  goals: b => { float(b); crossbow(b, 3); ramble(b, 8, .6); watch(b, 9, 15, undefined, 1); watchMob(b, 10, 15, /./, f32(.02)); avenge(b, 1, true, undefined, RAIDER); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/); },
   wake: (_w, _e, b) => { const s = S(b); if (s.pull >= 0) s.pull++; }, act: (_e, b) => (S(b).pull >= 0 ? 4 : 0) | (S(b).loaded ? 512 : 0),
 };
