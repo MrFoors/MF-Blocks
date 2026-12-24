@@ -53,7 +53,7 @@ export const evoker: Kind = {
       can: () => { if (foe()) return false; const l = entityOrder(env.kin(e, 16, 4, /^sheep$/)).filter(o => o.hp > 0 && o.color === 'blue' && b.far(o) <= 256 && b.see(o)); if (!l.length) return false; s.sheep = l[r.int(l.length)]; return true; },
     });
     ramble(b, 8, .6); watch(b, 9, 3, undefined, 1); watchMob(b, 10, 8, /./, f32(.02));
-    avenge(b, 1, true, undefined, RAIDER); player(b, 2, undefined, undefined, 150); prey(b, 3, /^villager$/, false); prey(b, 3, /^iron_golem$/, false);
+    avenge(b, 1, true, undefined, RAIDER); player(b, 2, undefined, undefined, 150); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/, false);
   },
   think: b => { const s = S(b); if (s.cast > 0) s.cast--; }, act: (_e, b) => S(b).cast > 0 ? S(b).spell : 0,
 };

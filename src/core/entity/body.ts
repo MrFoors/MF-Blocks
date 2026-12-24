@@ -32,7 +32,7 @@ export abstract class MobBody {
   /** Entity.updateFluidInteraction: глубина, течение; вошёл — брызги (их случайное — по порядку игры) */
   protected fluid(e: Mob, b: Brain) {
     const v = [e.vx, e.vy, e.vz], fl = fluidPush(e, this.env.get, !MOBS[e.type].steady); e.water = fl.water; e.lava = fl.lava;
-    if (fl.water > 0) { e.fall = 0; if (!b.wet && !b.first) { const r = b.rnd; r.float(); r.float(); for (let i = 0, n = Math.ceil(f32(1 + f32(f32(e.wide! * 2) * 20))) * 5; i < n; i++) r.double(); this.env.splash(e, v); } }
+    if (fl.water > 0) { e.fall = 0; if (!b.wet && !b.first) { const r = b.rnd; r.float(); r.float(); for (let i = 0, n = Math.ceil(f32(1 + f32(f32(e.wide! * 2) * 20))) * 5; i < n; i++) r.double(); this.env.splash(e, v); this.env.noise('splash', [e.x, e.y, e.z], e); } }
     b.wet = fl.water > 0; return fl;
   }
   /** ввод ума → прыжок и ходьба (LivingEntity.aiStep) */
@@ -86,12 +86,13 @@ export abstract class MobBody {
   }
   /** applyMovementEmissionAndPlaySound: шаг слышно раз в 1/0.6 блока; плывёт — всплеск (звука нет, но случайное тратится) */
   protected steps(e: Mob, b: Brain, d: number) {
-    if (MOBS[e.type].worm || MOBS[e.type].silent) return; // MovementEmission.EVENTS: шагов не слышно
+    if (MOBS[e.type].silent) return; const mute = MOBS[e.type].worm; // MovementEmission.EVENTS: шагов не слышно, но они есть — вибрацией
     e.walk = f32(e.walk + d); if (!(e.walk > (e.next ?? 1))) return; const get = this.env.get, at = get(...onPos(e, f32(1e-5), get)), leg = get(...onPos(e, f32(.2), get));
-    if (!at || !e.onGround && !(e.water > 0)) return; const st = MOBS[e.type].stride; e.next = st ? f32(e.walk + f32(st)) : Math.trunc(e.walk) + 1; if (e.onGround) { if (leg) this.tread(e, b, leg); } else { b.rnd.float(); b.rnd.float(); } // в воздухе шаг ждёт земли
+    if (!at || !e.onGround && !(e.water > 0)) return; const st = MOBS[e.type].stride; e.next = st ? f32(e.walk + f32(st)) : Math.trunc(e.walk) + 1; if (e.onGround) { if (leg && !mute) this.tread(e, b, leg); this.env.noise('step', [e.x, e.y, e.z], e, at); } else { if (!mute) { b.rnd.float(); b.rnd.float(); } this.env.noise('swim', [e.x, e.y, e.z], e); } // в воздухе шаг ждёт земли
   }
   /** causeFallDamage: дальше 3 блоков — по урону за блок; курица — нет */
-  protected land(e: Mob) {
+  protected land(e: Mob) { const fell = e.fall > 0; this.thump(e); if (fell && !MOBS[e.type].aloof) this.env.noise('hit_ground', [e.x, e.y, e.z], e, this.env.get(...onPos(e, e.support ? 0 : f32(.2), this.env.get))); }
+  private thump(e: Mob) {
     const n = fallDamage(e.fall - (MOBS[e.type].soft ?? 0), this.env.get(...onPos(e, f32(.2), this.env.get))).dmg - (MOBS[e.type].pads ?? 0); this.fell(e); e.fall = 0; if (n <= 0 || MOBS[e.type].noFall || e.hp <= 0) return;
     this.env.sound(e, MOBS[e.type].monster ? n > 4 ? 'entity.hostile.big_fall' : 'entity.hostile.small_fall' : n > 4 ? 'entity.generic.big_fall' : 'entity.generic.small_fall', 1, 1); this.hurt(e, n, { fall: true });
   }
@@ -117,10 +118,10 @@ export abstract class MobBody {
     if (MOBS[e.type].airy || MOBS[e.type].ghostly) return; // вредину толкают, а сама она — нет
     const a = box(e), hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }, p = this.ghost ? null : this.env.player();
     for (const o of p ? [...this.env.list, p] : this.env.list) {
-      if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || MOBS[(o as Mob).type].airy) || (o as Mob).rider || e.rider && o === p || !hit(o)) continue;
-      if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
+      if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider || e.rider && o === p || !hit(o)) continue;
+      MOBS[e.type].rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1
-      if (!e.rider && e.hp > 0) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { o.vx += xa; o.vz += za; } else { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
+      if (!e.rider && e.hp > 0 && !e.sunk) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { o.vx += xa; o.vz += za; } else { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
     }
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */

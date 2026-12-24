@@ -1,12 +1,12 @@
 // Тихоня (Allay, AllayAi): ум с памятью. Летает; дали предмет — ищет такие же вокруг и приносит тому, кто дал, а услышала нотный блок — 30 секунд носит к нему.
 // Танцует у проигрывателя (block/entity/jukebox.ts), тогда от осколка аметиста раздваивается. Что держит — grip, что собрала — pack.
-// ponytail: слух свой, без шерсти между ней и нотным блоком, — перевести на world/vibrations.ts, когда хранитель попадёт в main
 import { f32, type Ent } from '../base.ts';
 import type { Item } from '../items.ts';
 import type { Kind, Mob } from '../mob.ts';
 import { maxStack } from '../../world/containers.ts';
 import { same } from '../../world/block/entity/box.ts';
 import { mcos, msin } from '../../mth.ts';
+import type { Ear } from '../../world/vibrations.ts';
 import { state, type Brain } from '../ai/brain.ts';
 import { air, glide } from '../ai/goal/fly.ts';
 import { gate, lasting, mindOf, nothing, onCell, onEnt, once, type Act, type Plan, type Sensor, type Spot } from '../ai/mind.ts';
@@ -18,10 +18,8 @@ import { born, think } from '../monster/hoglin.ts';
 
 const FLY = f32(.1), D = f32(Math.PI / 180), DANCE = 64;
 const PITCHES = [.5625, .625, .75, .9375, 1, 1, 1.125, 1.25, 1.5, 1.875, 2, 2.25, 2.5, 3, 3.75, 4];
-type Note = { at: number[], far: number, t: number };
-const S = state(() => ({ /** танцует; у какого проигрывателя */ party: false, disc: null as number[] | null, /** нота: услышана, летит к ней — сколько тиков осталось */ heard: null as Note | null, wave: null as Note | null, left: 0, /** последняя рана */ blow: null as { at: number, who: number | null } | null }));
-/** клетка, где глаза, — ею слышит */
-const ear = (b: Brain) => [b.e.x, b.e.y + b.eye, b.e.z].map(Math.floor), apart = (a: number[], c: number[]) => (a[0] - c[0]) ** 2 + (a[1] - c[1]) ** 2 + (a[2] - c[2]) ** 2;
+const S = state(() => ({ /** танцует; у какого проигрывателя */ party: false, disc: null as number[] | null, /** чем слышит ноты */ ear: null as Ear | null, /** последняя рана */ blow: null as { at: number, who: number | null } | null }));
+const apart = (a: number[], c: number[]) => (a[0] - c[0]) ** 2 + (a[1] - c[1]) ** 2 + (a[2] - c[2]) ** 2;
 const itemOf = (i: Ent) => (i as Ent & { item: Item }).item, potion = (i: Item) => JSON.stringify((i.components as Record<string, unknown> | undefined)?.['minecraft:potion_contents'] ?? null);
 /** wantsToPickUp: такой же предмет (зелье — то же) и есть место */
 function wants(e: Mob, it: Item) { const p = e.pack?.[0]; return !!e.grip && it.id === e.grip.id && potion(it) === potion(e.grip) && (!p || same(p, it) && p.count < maxStack(p.id)); }
@@ -65,24 +63,24 @@ const plan = (b: Brain): Plan => ({
 const stop = (b: Brain) => { const s = S(b); s.party = false; s.disc = null; };
 /** hearNoteblock: любит один блок — тот, что услышала первым, пока не забудет */
 function hear(b: Brain, at: number[]) { const m = mindOf(b), n = m.get('noteAt'); if (!n) m.set('noteAt', at); else if (apart(n, at)) return; m.set('noteCd', 600); }
+/** Allay.VibrationUser */
+const ear = (b: Brain): Ear => { const { e } = b; return {
+  at: () => [e.x, e.y + b.eye, e.z], range: 16, gone: () => e.removed, hears: ev => ev === 'note_block_play', flies: (from, t) => b.env.ripple(from, e, t),
+  can: (_ev, c) => { const n = mindOf(b)?.get('noteAt'); return !n || !apart(n, c); }, got: (_w, c) => hear(b, c),
+}; };
 
 export const allay: Kind = {
   w: f32(.35), h: f32(.6), eye: f32(.36), hp: 20, speed: FLY, trek: 48, quiet: 80, vol: f32(.4), xp: 0, loot: [], swims: true, noFall: true, aloof: true, drifts: true, glides: 'steered', nav: 'fly',
-  goals: () => {}, value: () => 0, begin: born(plan), think: b => { think(b).choose(); }, steer: b => glide(b, 20, FLY, FLY), tread: () => {},
+  goals: b => { b.env.vibes.listen(S(b).ear = ear(b)); }, value: () => 0, begin: born(plan), think: b => { think(b).choose(); }, steer: b => glide(b, 20, FLY, FLY), tread: () => {},
   live: (w, e, b) => { // Mob.aiStep: подбирает; Allay.aiStep: лечится, танец, отдых после раздвоения
     if (e.hp > 0 && e.grip && !mindOf(b).has('grabCd')) for (const i of w.env.loose(e, 1, 1)) { const it = itemOf(i); if (i.removed || !wants(e, it)) continue; const p = e.pack?.[0], n = Math.min(it.count, maxStack(it.id) - (p?.count ?? 0)), one = { ...it }; w.env.grab(e, i, n); if (p) p.count += n; else e.pack = [{ Slot: 0, ...one, count: n }]; w.changed.add(e); }
     const s = S(b), d = s.disc; if (e.hp > 0 && e.tickCount % 10 === 0) e.hp = Math.min(20, e.hp + 1);
     if (s.party && e.tickCount % 20 === 0 && !(d && (d[0] + .5 - e.x) ** 2 + (d[1] + .5 - e.y) ** 2 + (d[2] + .5 - e.z) ** 2 < 100 && w.env.get(d[0], d[1], d[2])?.startsWith('minecraft:jukebox'))) stop(b);
     if (e.life! > 0) e.life!--;
   },
-  tick: (_w, _e, b) => { // VibrationSystem.Ticker: ближайшая нота прошлых тиков летит по тику на блок
-    const s = S(b); if (!s.wave && s.heard && s.heard.t < b.env.time()) { s.wave = s.heard; s.heard = null; s.left = Math.floor(s.wave.far); } if (s.wave && --s.left <= 0) { hear(b, s.wave.at); s.wave = null; }
-    if (b.panicking) s.party = false;
-  },
-  tune: (_e, b, at, what) => { // нота — до 16 блоков, проигрыватель — до 10
-    const s = S(b), d = apart(ear(b), at); if (what !== 'note') { if (d > 100) return; if (what === 'play') { if (!s.party) { s.disc = at; s.party = !b.panicking; } } else if (!s.disc || !apart(s.disc, at)) stop(b); return; }
-    const n = mindOf(b)?.get('noteAt'), far = f32(Math.sqrt((at[0] + .5 - b.e.x) ** 2 + (at[1] + .5 - b.e.y - b.eye) ** 2 + (at[2] + .5 - b.e.z) ** 2)), t = b.env.time(); if (d > 256 || s.wave || n && apart(n, at)) return;
-    if (!s.heard || s.heard.t === t && far < s.heard.far) s.heard = { at, far, t };
+  tick: (_w, _e, b) => { b.env.vibes.tick(S(b).ear!); if (b.panicking) S(b).party = false; },
+  tune: (_e, b, at, on) => { // проигрыватель слышно до 10 блоков
+    const s = S(b); if (apart([b.e.x, b.e.y + b.eye, b.e.z].map(Math.floor), at) > 100) return; if (!on) { if (!s.disc || !apart(s.disc, at)) stop(b); } else if (!s.party) { s.disc = at; s.party = !b.panicking; }
   },
   use: (w, e, item, b, it) => {
     const none = !item || item === 'air', m = mindOf(b), { env } = w, say = (ev: string) => env.sound(e, ev, 2, 1);

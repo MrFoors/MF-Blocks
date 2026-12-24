@@ -25,8 +25,8 @@ export function tickThrown(w: Shots, e: Thrown) {
   e.wet = fluidPush(e, w.env.get, false).water > 0; // baseTick: в воде ли
   if (e.fire > 0) e.fire--; if (m.burns) e.fire = Math.max(e.fire, 20);
   w.changed.add(e); if (ent && repelled(w, e, ent.t)) return w.leave(e);
-  if (ent && m.late) { w.env.hitEntity?.(e, ent.t, m.dmg ?? 0); m.late(e); w.leave(e); } // плевок летит дальше сквозь того, в кого попал
-  else if (ent) { if (m.taps) w.env.hitEntity?.(e, ent.t, m.dmg ?? 0); m.hit?.(w, e, from, ent.p, [-e.vx, -e.vy, -e.vz]); w.remove(e); } // onHitEntity, потом onHit — как об блок, но без onProjectileHit
+  if (ent && m.late) { w.env.hitEntity?.(e, ent.t, m.dmg ?? 0); w.env.struck?.(e); m.late(e); w.leave(e); } // плевок летит дальше сквозь того, в кого попал
+  else if (ent) { if (m.taps) w.env.hitEntity?.(e, ent.t, m.dmg ?? 0); m.hit?.(w, e, from, ent.p, [-e.vx, -e.vy, -e.vz]); w.env.struck?.(e); w.remove(e); } // onHitEntity, потом onHit — как об блок, но без onProjectileHit
   else if (hit) { w.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e); m.hit?.(w, e, from, hit, hit[3]); w.remove(e); } // onHitBlock → onProjectileHit
   else if (m.late) { if (e.wet || w.env.get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))) return w.remove(e); m.late(e); w.leave(e); } // ponytail: «вокруг нет воздуха» — по одной клетке
   else w.leave(e);
