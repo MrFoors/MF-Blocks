@@ -14,12 +14,13 @@ export type Walk = { to: Spot, speed: number, /** насколько близк�
 export type Memory = {
   home: number[], job: number[], /** присмотрел рабочее место, ещё не дошёл */ maybe: number[], meeting: number[], woken: number, // сохраняются
   /** живые рядом — от ближнего; видимые; дети; враг; блоки для работы (грядки) */ living: Ent[], seen: Seen, kids: Mob[], hostile: Ent, fields: number[][], bed: number[],
+  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, hoglins: Mob[], piglins: Mob[],
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
   /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,
 };
 export type Key = keyof Memory;
-export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram';
+export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
 const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
@@ -38,6 +39,7 @@ export const mindOf = (b: Brain) => minds(b).mind!;
 
 export class Mind {
   private b: Brain; private mem = new Map<Key, unknown>(); private plan: Plan; private left: number[]; private order: [number, Activity, Act[]][] = [];
+  /** сколько тиков ещё помнит (setMemoryWithExpiry) */ private ttl = new Map<Key, number>();
   private active = new Set<Activity>(['core', 'idle']); private checked = -1e9;
   /** случайное мира (level.random); перемешивание списков — своё у каждого списка */ lvl: GameRandom;
 
@@ -54,8 +56,11 @@ export class Mind {
   get<K extends Key>(k: K) { return this.mem.get(k) as Memory[K] | undefined; }
   set<K extends Key>(k: K, v: Memory[K] | null | undefined) {
     if (v === null || v === undefined || Array.isArray(v) && !v.length) this.mem.delete(k); else this.mem.set(k, v);
+    this.ttl.delete(k); if (k === 'target') this.b.foe = (v as Ent | null)?.id ?? null;
     if (KEEP.has(k)) { const m = this.b.e.mem ??= {}; if (this.mem.has(k)) m[k] = v; else delete m[k]; }
   }
+  /** запомнить на ttl тиков */
+  setFor<K extends Key>(k: K, v: Memory[K], ttl: number) { this.set(k, v); this.ttl.set(k, ttl); }
   forget(...ks: Key[]) { for (const k of ks) this.set(k, null); }
   met(need: Need[]) { return need.every(n => n[0] === '!' ? !this.has(n.slice(1) as Key) : this.has(n as Key)); }
 
@@ -66,7 +71,10 @@ export class Mind {
   /** setActiveActivityIfPossible: нельзя — просто гуляет */
   begin(a: Activity) { const n = this.plan.needs[a], ok = this.plan.acts.some(p => p[0] === a) && (!n || this.has(n)); if (!ok) a = 'idle'; if (!this.busy(a)) this.active = new Set(['core', a]); }
   /** занятие — первое подходящее; ни одно — остаётся прежнее */
-  choose() { const f = this.plan.first?.find(([, need]) => this.met(need)); if (f && !this.busy(f[0])) this.active = new Set(['core', f[0]]); }
+  choose() {
+    const f = this.plan.first?.find(([, need]) => this.met(need)); if (!f || this.busy(f[0])) return;
+    for (const a of this.active) { const k = a !== 'core' && this.plan.needs[a]; if (k) this.forget(k); } this.active = new Set(['core', f[0]]); // memoriesToEraseWhenStopped
+  }
   /** updateActivityFromSchedule: не чаще раза в секунду */
   schedule(t: number) {
     if (t - this.checked <= 20) return; this.checked = t; const day = this.plan.day, now = this.b.env.clock(); let a = day[day.length - 1][1];
@@ -75,7 +83,7 @@ export class Mind {
 
   // ─── тик ───
   tick() {
-    const t = this.b.env.time();
+    const t = this.b.env.time(); for (const [k, n] of [...this.ttl]) if (n <= 0) this.forget(k); else this.ttl.set(k, n - 1);
     this.plan.sensors.forEach((s, i) => { if (--this.left[i] <= 0) { this.left[i] = s.rate; s.run(); } });
     for (const [, a, list] of this.order) if (this.active.has(a)) for (const act of list) if (!act.on) act.go(t);
     for (const act of this.running()) act.tick(t);

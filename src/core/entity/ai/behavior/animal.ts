@@ -20,22 +20,22 @@ export function panic(b: Brain, speed: number): Act {
 export function countdown(b: Brain, key: 'temptCd' | 'jumpCd' | 'ramCd'): Act {
   return lasting(b, [key], { endless: true, keep: () => (mindOf(b).get(key) ?? 0) > 0, tick: () => { const m = mindOf(b); m.set(key, m.get(key)! - 1); }, stop: () => mindOf(b).forget(key) });
 }
-/** SetEntityLookTargetSometimes: на игрока ближе dist — раз в столько-то тиков */
-export function glance(b: Brain, dist: number, every: readonly number[]): Act {
+/** SetEntityLookTargetSometimes: на игрока (who — на кого) ближе dist — раз в столько-то тиков */
+export function glance(b: Brain, dist: number, every: readonly number[], who: (o: Ent) => boolean = o => o.kind === 'player'): Act {
   let left = 0;
   return once(b, ['!look', 'seen'], (_t, m) => {
-    const o = m.get('seen')!.first(o => o.kind === 'player' && b.far(now(b, o) ?? o) <= dist * dist); if (!o) return false;
+    const o = m.get('seen')!.first(o => who(o) && b.far(now(b, o) ?? o) <= dist * dist); if (!o) return false;
     if (left === 0) { left = between(b, every) - 1; return false; } if (--left !== 0) return false; m.set('look', onEnt(b, o)); return true;
   });
 }
 /** AnimalMakeLove: влюблённые сходятся и через 3–5 секунд рядом — детёныш */
-export function court(b: Brain): Act {
+export function court(b: Brain, speed = 1): Act {
   const { e, env } = b; let birth = 0; const fits = (o: Ent) => (o as Mob).type === e.type && o !== e && e.love > 0 && (o as Mob).love > 0;
   return lasting(b, ['seen', '!breed', '!panic'], {
     min: 110, can: () => e.love > 0 && !!mate(),
-    start: t => { const o = mate()!; mindOf(b).set('breed', o); mindOf(env.mind(o))?.set('breed', b.e); together(b, o, 1); birth = t + 60 + b.rnd.int(50); },
+    start: t => { const o = mate()!; mindOf(b).set('breed', o); mindOf(env.mind(o))?.set('breed', b.e); together(b, o, speed); birth = t + 60 + b.rnd.int(50); },
     keep: t => { const m = mindOf(b), o = m.get('breed') as Mob | undefined; return !!o && o.type === e.type && o.hp > 0 && !o.removed && fits(o) && !!m.get('seen')?.has(o) && t <= birth && !b.panicking && !env.panics(o); },
-    tick: t => { const o = mindOf(b).get('breed') as Mob; together(b, o, 1); if (b.far(o) < 9 && t >= birth) { env.birth(e, o); mindOf(b).forget('breed'); mindOf(env.mind(o))?.forget('breed'); } },
+    tick: t => { const o = mindOf(b).get('breed') as Mob; together(b, o, speed); if (b.far(o) < 9 && t >= birth) { env.birth(e, o); mindOf(b).forget('breed'); mindOf(env.mind(o))?.forget('breed'); } },
     stop: () => { mindOf(b).forget('breed', 'walk', 'look'); birth = 0; },
   });
   function mate() { return mindOf(b).get('seen')!.first(o => fits(o) && !env.panics(o as Mob)) as Mob | undefined; }

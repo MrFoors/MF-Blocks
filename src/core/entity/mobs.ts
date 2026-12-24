@@ -5,6 +5,7 @@ import type { GameRandom } from '../random.ts';
 import { dismountAt, mad } from './animal/horse.ts';
 import { Brain } from './ai/brain.ts';
 import { MobBody } from './body.ts';
+import { turn } from './monster/zombie.ts';
 import { wrap } from './ai/angles.ts';
 import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
@@ -29,7 +30,7 @@ export class Mobs extends MobBody {
       ...env, places: this.places, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? (env.night() ? 18000 : 10 + env.time() % 11990),
       dusk: () => this.dusk(),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && env.touches([a[0] - r, a[1] - r, a[2] - r, a[3] + r, a[4] + r, a[5] + r]) ? [...l, p] : l; },
-      shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
+      shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), convert: (e, type) => { turn(this, e, type); }, shells: this.shells, dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
       find: id => (list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,
       alert: (e, foe, range, grown) => { for (const o of this.ai.kin(e, range, 10, e.type === 'zombie' ? /^(zombie|husk|zombie_villager|drowned)$/ : undefined)) { // ищет по классу: у зомби — и наследников
         const b = this.brain(o); if (o !== e && (MOBS[o.type].heeds?.(o) ?? true) && !(grown && o.age < 0) && b.foe === null && !o.tame === !e.tame && !(o.tame && foe === -1)) b.foe = foe; } },
@@ -47,7 +48,7 @@ export class Mobs extends MobBody {
   brain(e: Mob) {
     let b = this.brains.get(e); if (b) return b; const m = MOBS[e.type];
     e.rot ??= e.yaw; e.air ??= 300; e.walk ??= 0; e.step ??= m.step ?? .6; e.age ??= 0; e.love ??= 0; e.extra ??= 0; e.glint ??= 0; e.shorn ??= false; e.color ??= 'white'; // сохранено старой версией
-    this.brains.set(e, b = new Brain(e, this.ai, m, this.env.random() * 2 ** 48)); e.egg ??= b.rnd.int(6000) + 6000; return b;
+    if (m.solid) this.shells.add(e); this.brains.set(e, b = new Brain(e, this.ai, m, this.env.random() * 2 ** 48)); e.egg ??= b.rnd.int(6000) + 6000; return b;
   }
   /** в клетке поменялась форма — кто через неё шёл, ищет путь заново */
   blockChanged(x: number, y: number, z: number) { for (const e of this.env.list) if (e.kind === 'mob') this.brains.get(e as Mob)?.blockChanged(x, y, z); }
@@ -77,7 +78,7 @@ export class Mobs extends MobBody {
       for (const b of boxesNear(get, minY, a, [0, 0, 0])) if (b[0] < a[3] && b[3] > a[0] && b[2] < a[5] && b[5] > a[2] && b[4] <= y + 1 + 1e-7 && b[4] > top) top = b[4]; }
     const e = this.spawn(type, x + .5, top, z + .5, this.env.random() * 360)!; m.hatch?.(this, e, x, y, z); return e;
   }
-  remove(e: Ent) { if ((e as Mob).rider) { (e as Mob).rider = undefined; this.env.unride([e.x, e.y + 1, e.z]); } const m = MOBS[(e as Mob).type]; if (m?.gone && !e.removed) m.gone(this, e as Mob, this.brain(e as Mob)); e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Mob); this.sent.delete(e.id); this.gone.push(e.id); }
+  remove(e: Ent) { if ((e as Mob).rider) { (e as Mob).rider = undefined; this.env.unride([e.x, e.y + 1, e.z]); } const m = MOBS[(e as Mob).type]; if (m?.gone && !e.removed) m.gone(this, e as Mob, this.brain(e as Mob)); e.removed = true; this.shells.delete(e as Mob); const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Mob); this.sent.delete(e.id); this.gone.push(e.id); }
 
   /** слетел с плеча — снова в мире; ум заново */
   back(e: Mob) { this.brains.delete(e); this.gone = this.gone.filter(i => i !== e.id); this.env.list.push(e); secTouch(e); this.changed.add(e); }
@@ -181,7 +182,7 @@ export class Mobs extends MobBody {
   harming(e: Mob, dmg: number, by: Blow) { if (UNDEAD.test(e.type)) { const m = MOBS[e.type]; if (e.hp > 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + Math.trunc(dmg / 6 * 4 + .5)); } else this.hurt(e, dmg, by); }
   /** dropAllDeathLoot: добыча и опыт (детёныш — ничего); «убил игрок» — бил не позже 5 секунд назад */
   private loot(e: Mob) {
-    const m = MOBS[e.type]; if (e.age < 0 && !m.monster) return; const R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100;
+    const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100; if (e.age < 0 && !m.monster) { if (m.pupXp && mine) this.env.xp(e, (m.xp as (e: Mob) => number)(e)); return; }
     for (const d of m.loot) {
       if (d.player && !mine || d.chance && R() >= d.chance) continue; const n = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'), id = ids[Math.floor(R() * ids.length)];
       if (n > 0) this.env.drop(e, 0, e.fire! > 0 && COOKED[id] || id, n);

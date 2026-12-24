@@ -35,7 +35,7 @@ function infect(w: Mobs, e: Mob, o: Mob, b: Brain) {
   turn(w, o, 'zombie_villager'); w.env.sound(e, 'entity.zombie.infect', 2, 1 + (w.env.random() - w.env.random()) * .2);
 }
 /** Mob.convertTo: стал другим мобом */
-function turn(w: Mobs, o: Mob, type: string) {
+export function turn(w: Mobs, o: Mob, type: string) {
   const c = w.born(type, o.x, o.y, o.z); for (const k of ['rot', 'yaw', 'pitch', 'vx', 'vy', 'vz', 'fall', 'onGround', 'hurt', 'cd', 'byPlayer', 'vil'] as const) (c as any)[k] = o[k];
   if (o.age < 0) w.setAge(c, -1); w.remove(o); return c;
 }

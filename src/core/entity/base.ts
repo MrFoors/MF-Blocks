@@ -30,7 +30,7 @@ export type Ent = {
   /** путь за тик (для блоков, через которые прошла) */
   path: number[][],
   /** участок 16³, в котором сущность числится, и когда она в него попала (порядок внутри участка) */
-  sec?: string, secSeq?: number,
+  sec?: string, secSeq?: number, /** своя коробка относительно места (открытый шалкер) */ hull?: number[],
   /** сдвиг поршнями за тик pdT по осям (limitPistonMovement) */
   /** noPhysics: застрял в блоке (ItemEntity) — толчки поршня без столкновений */
   noPhys?: boolean
@@ -82,7 +82,7 @@ function clip(boxes: number[][], a: number[], ax: number, d: number) {
 }
 /** полширины и высота сущности */
 export const dims = (e: Ent): readonly [number, number] => [e.wide ?? SIZE[e.kind][0], e.tall ?? SIZE[e.kind][1]];
-export const box = (e: Ent): number[] => { const [h, ht] = dims(e); return [e.x - h, e.y, e.z - h, e.x + h, e.y + ht, e.z + h]; };
+export const box = (e: Ent): number[] => { if (e.hull) return e.hull.map((v, i) => v + (i % 3 === 0 ? e.x : i % 3 === 1 ? e.y : e.z)); const [h, ht] = dims(e); return [e.x - h, e.y, e.z - h, e.x + h, e.y + ht, e.z + h]; };
 
 /** CollisionGetter.findFreePosition: ближайшая к c середина, где коробка size (ширина, высота) ничего не задевает; искать — в пределах room (в ширину и в высоту) */
 export function freePosition(get: Get, minY: number, c: number[], room: number[], size: number[]): number[] | null {
