@@ -90,7 +90,7 @@ export class Mobs extends MobBody {
   ageUp(e: Mob, sec: number, fed: boolean) { const n = Math.min(0, e.age + sec * 20), d = n - e.age; this.setAge(e, n); if (fed) { e.extra += d; if (!e.glint) e.glint = 40; } if (e.age === 0) this.setAge(e, e.extra); }
   /** каким будет детёныш; у обычных — вид (тёплый, холодный) от одного из родителей */
   private traits(a: Mob, b: Mob) { const r = this.brain(a).rnd, m = MOBS[a.type]; if (m.child) return m.child(this, a, b, r); r.int(2); return {}; }
-  private child(a: Mob, traits: Partial<Mob>) { const c = this.born(traits.type ?? a.type, a.x, a.y, a.z); Object.assign(c, traits); this.setAge(c, -24000); return c; }
+  private child(a: Mob, traits: Partial<Mob>) { const c = this.born(traits.type ?? a.type, a.x, a.y, a.z); Object.assign(c, traits); this.setAge(c, MOBS[c.type].youth ?? -24000); return c; }
   /** Animal.spawnChildFromBreeding: опыт — раньше детёныша */
   private birth(a: Mob, b: Mob) {
     const own = MOBS[a.type].bears, traits = own ? {} : this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); a.love = b.love = 0; this.env.hearts(a, 7); this.env.xp(a, this.brain(a).rnd.int(7) + 1, true); if (own) own(this, a, this.brain(a)); else this.child(a, traits);
