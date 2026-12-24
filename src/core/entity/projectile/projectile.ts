@@ -15,6 +15,7 @@ export type ShotEnv = { /** звук у сущности; случайная в�
   /** снаряд попал в сущность с уроном (hurtOrSimulate): удалось ли ранить (вагонетка — да, TNT и падающий блок — нет) */
   hitEntity?: (p: Shot, t: Ent, dmg: number) => boolean,
   /** живые и игрок в коробке; свой ли он хозяину клыков; магия снаряда: урон и эффект; осколки зелья */ near?: (b: number[]) => Ent[], friends?: (own: number, t: Ent) => boolean, hex?: (p: Ent & Owned, t: Ent, dmg: number, fx?: [string, number]) => void, /** пуля шалкера разбилась: сама (облачко) или от удара */ burst?: (e: Ent, own: boolean) => void, shatter?: (e: Ent, color: number, instant: boolean) => void,
+  /** заряд ветра лопнул: где, радиус, во сколько раз сильнее толкает */ gale?: (e: Ent, x: number, y: number, z: number, r: number, push: number) => void,
   /** взорвался (и поджёг) */ boom?: (e: Ent, r: number) => void, /** огонь в пустую клетку, если там держится */ ignite?: (x: number, y: number, z: number) => void,
   /** стрела остановилась после отскока — уронить её предметом (spawnAtLocation, +0.1 по высоте) */
   dropArrow?: (x: number, y: number, z: number) => void,

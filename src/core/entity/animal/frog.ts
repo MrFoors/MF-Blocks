@@ -53,7 +53,7 @@ export const frogSkin = (biome: string) => WARM.test(biome) ? 'warm' : COLD.test
 const swims = swimmer(1, .02, .1, true);
 export const frog: Kind = {
   ...animal, w: .5, h: .5, eye: f32(f32(.5) * f32(.85)), hp: 10, speed: 1, hit: 10, step: 1, swims: false, gills: true, steady: true, nav: 'amphi', breach: true, frogs: true, adults: true, sinks: () => false, neck: 5, quick: 35, pads: 5, food: /^slime_ball$/, loot: [],
-  malus: { ...animal.malus, [PT.WATER]: 4, [PT.TRAPDOOR]: -1 }, lands: (b, x, y, z) => !!b.env.get(x, y - 1, z), steer: swims, heads: b => POSE(b).is === 'tongue' || mindOf(b)?.busy('tongue') && mindOf(b).has('bite') ? 'keep' : undefined,
+  malus: { ...animal.malus, [PT.WATER]: 4, [PT.TRAPDOOR]: -1 }, lands: (b, x, y, z) => !!b.env.get(x, y - 1, z), steer: swims, heads: b => { const o = mindOf(b)?.get('bite'); return o && !o.removed ? 'keep' : undefined; }, /* голова не опускается, пока добыча есть в мире (getTongueTarget) */
   goals: b => { // первый же путь снимает штраф воды насовсем (AmphibiousNodeEvaluator.prepare)
     const dry = () => { b.malus = { ...b.malus, [PT.WATER]: 0 }; }, one = b.create.bind(b), any = b.createTo.bind(b); b.create = (p, r) => { const n = one(p, r); if (n) dry(); return n; }; b.createTo = (l, r, len) => { const n = any(l, r, len); if (n) dry(); return n; };
   },

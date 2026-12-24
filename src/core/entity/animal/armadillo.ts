@@ -22,7 +22,7 @@ function rollOut(b: Brain) { if (!b.e.curl) return; b.env.say(b.e, 'entity.armad
 /** isScaredBy: кто-то страшный ближе 7 блоков вбок и 2 вверх или вниз */
 function dreads(b: Brain, o: Ent) {
   const q = now(b, o) ?? o, p = box(b.e), a = box(q); if (!(p[0] - 7 < a[3] && p[3] + 7 > a[0] && p[1] - 2 < a[4] && p[4] + 2 > a[1] && p[2] - 7 < a[5] && p[5] + 7 > a[2])) return false;
-  return o.kind === 'player' ? b.hurtBy?.id === -1 || b.env.rushes() : UNDEAD.test((o as Mob).type) || (o as Mob).type === 'zoglin' || b.hurtBy?.id === o.id;
+  return o.kind === 'player' ? b.hurtBy?.id === -1 || b.env.rushes() : UNDEAD.test((o as Mob).type) || b.hurtBy?.id === o.id;
 }
 /** ARMADILLO_SCARE_DETECTED: раз в 5 тиков */
 const scare = (b: Brain): Sensor => ({ rate: 5, run: () => { const m = mindOf(b); if (!may(b)) m.forget('danger'); else if (m.get('living')?.some(o => dreads(b, o))) m.setFor('danger', true, 80); } });

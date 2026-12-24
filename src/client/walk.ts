@@ -341,9 +341,10 @@ const guarded = () => { const w = walker!, L = w.life, u = using(); return { ...
 // по игроку ударило: стрела, трезубец, взрыв (LivingEntity.hurtServer, knockback)
 let killer = ''; // какой моб ударил последним
 coreHooks.hit = e => {
-  const w = walker; if (!w) return; const L = w.life, fresh = !L || L.cooldown <= 10; if (e.by) killer = e.by; else if (!e.blocked) killer = ''; if ((e.src === 'explosion' || e.by) && L) e = { ...e, dmg: L.diff === 0 ? 0 : L.diff === 1 ? Math.min(e.dmg / 2 + 1, e.dmg) : L.diff === 3 ? e.dmg * 1.5 : e.dmg }; // взрывы и мобы — по сложности (scalesWithDifficulty)
+  const w = walker; if (!w) return; if (e.src === 'wind') { if (riding === null && !(w.flying && !w.life)) { w.vx += e.push![0]; w.vy += e.push![1]; w.vz += e.push![2]; if (e.gust !== undefined) w.gust = e.gust - .5; } return; }
+  const L = w.life, fresh = !L || L.cooldown <= 10; if (e.by) killer = e.by; else if (!e.blocked) killer = ''; if ((e.src === 'explosion' || e.by) && L) e = { ...e, dmg: L.diff === 0 ? 0 : L.diff === 1 ? Math.min(e.dmg / 2 + 1, e.dmg) : L.diff === 3 ? e.dmg * 1.5 : e.dmg }; // взрывы и мобы — по сложности (scalesWithDifficulty)
   if (e.blocked) { blocked(e.dmg); if (e.by === 'vindicator' && e.src === 'mob') disarm(); L?.blocked(); }
-  else if (L?.hurt(e.src, e.dmg)) {
+  else if (L?.hurt(e.src as Exclude<typeof e.src, 'wind'>, e.dmg)) {
     if (e.fire) w.fire = Math.max(w.fire, e.fire); if (e.bane) L.affect(...e.bane);
     if (e.dir && fresh && riding === null) { const l = Math.hypot(...e.dir); if (l > .003) { w.vx = w.vx / 2 + e.dir[0] / l * .4; w.vz = w.vz / 2 + e.dir[1] / l * .4; if (w.onGround) w.vy = Math.min(.4, w.vy / 2 + .4); } } // отбросило по полёту снаряда
   }

@@ -1,4 +1,5 @@
 // Стрела (AbstractArrow, Arrow): летит, втыкается, ранит; трезубец — та же стрела со своими отличиями (trident.ts)
+import { repelled } from './windCharge.ts';
 import { dims, boxesNear, f32, fluidPush, type Ent } from '../base.ts';
 import type { Owned, Shots } from './projectile.ts';
 import { stab } from './trident.ts';
@@ -42,7 +43,7 @@ export function tickArrow(w: Shots, e: Arrow) {
 /** AbstractArrow.onHitEntity: урон — ⌈скорость × 2⌉; ранил — стрела исчезает; нет (TNT, падающий блок) — отскок назад (×−0.1),
  *  почти остановилась — падает предметом. Крит (полный лук, арбалет) — ponytail: добавка случайная, у нас без неё */
 function arrowHit(w: Shots, e: Arrow, t: Ent) {
-  if (e.trident) return stab(w, e, t);
+  if (repelled(w, e, t)) return; if (e.trident) return stab(w, e, t);
   const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * (e.base ?? 2)));
   if (w.env.hitEntity?.(e, t, dmg)) { thud(w, e); w.remove(e); return; }
   e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2

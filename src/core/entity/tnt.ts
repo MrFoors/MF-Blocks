@@ -23,7 +23,7 @@ export type Boom = { c: number[], r: number, rays: number[], order: number[][] }
 export type TntEnv = {
   get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number, /** огонь в клетку (createFire) */ fire?: (x: number, y: number, z: number) => void,
   /** блок ломается взрывом (setBlockAndUpdate — воздух) */
-  destroy: (x: number, y: number, z: number) => void,
+  destroy: (x: number, y: number, z: number) => void, /** ветер задел блок */ poke?: (x: number, y: number, z: number, s: string) => void,
   /** добыча блока при взрыве силы r (таблица добычи с EXPLOSION_RADIUS) и выпадение кучки (Block.popResource) */
   drops?: (x: number, y: number, z: number, s: string, r: number) => Item[],
   pop?: (x: number, y: number, z: number, it: Item) => void,
@@ -46,6 +46,7 @@ export class TntEntities {
   replay: [number, string, number, number, number, number, number, number, string][] | null = null;
   booms: Boom[] | null = null;
   /** взрыв случился (частицы у клиента): центр, сила, сколько клеток задето */
+  onGale?: (x: number, y: number, z: number, r: number) => void;
   onBoom?: (x: number, y: number, z: number, r: number, blocks: number) => void;
   changed = new Set<Tnt>(); gone: number[] = [];
   constructor(env: TntEnv) { this.env = env; }
@@ -91,16 +92,17 @@ export class TntEntities {
 
   // ─── ВЗРЫВ (ServerExplosion.explode) ─────────────────────────────────────────
   /** keepRails — горящая TNT-вагонетка: рельсы и блоки под рельсами не ломаются (и лучи через них идут как через прочность 0) */
-  explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false, fire = false) {
+  explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false, fire = false, /** ветер: никого не ранит и ничего не ломает — толкает (во сколько раз сильнее) и нажимает */ wind = 0) {
     const rec = this.booms ? this.booms.shift() ?? null : null;
     if (rec && source?.kind === 'minecart') r = rec.r; // ponytail: сила вагонетки случайна (её random) — в сверке из записи
-    const blow = this.rays(cx, cy, cz, r, rec, keepRails); this.onBoom?.(cx, cy, cz, r, blow.size);
-    this.hurtEntities(cx, cy, cz, r, source);
+    const blow = this.rays(cx, cy, cz, r, rec, keepRails, !!wind); if (wind) this.onGale?.(cx, cy, cz, r); else this.onBoom?.(cx, cy, cz, r, blow.size);
+    this.hurtEntities(cx, cy, cz, r, source, wind);
     // interactWithBlocks: в случайном порядке (Util.shuffle) — в сверке порядок из записи
     let order = [...blow.values()];
     if (rec) { const want = new Set(rec.order.map(p => p.join(','))); const mine = new Set(order.map(p => p.join(',')));
       if (want.size === mine.size && [...want].every(k => mine.has(k))) order = rec.order as [number, number, number][]; }
     else for (let i = order.length - 1; i >= 1; i--) { const j = Math.floor(this.env.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    if (wind) { for (const [x, y, z] of order) { const s = this.env.get(x, y, z); if (s) this.env.poke?.(x, y, z, s); } return; }
     // onExplosionHit: добыча собирается в кучки (StackCollector: одинаковые — до 16 в кучке), блок — в воздух; кучки выпадают в конце
     const piles: [number, number, number, Item][] = [];
     for (const [x, y, z] of order) {
@@ -117,7 +119,7 @@ export class TntEntities {
     if (fire) for (const [x, y, z] of order) { if (Math.floor(this.env.random() * 3) !== 0 || this.env.get(x, y, z)) continue; const f = (s => s ? info(s)?.flags ?? 0 : 0)(this.env.get(x, y - 1, z)); if (f & FLAG.occlude && f & FLAG.collisionFull) this.env.fire?.(x, y, z); }
   }
   /** calculateExplodedPositions: какие клетки ломаются */
-  private rays(cx: number, cy: number, cz: number, r: number, rec: Boom | null, keepRails = false) {
+  private rays(cx: number, cy: number, cz: number, r: number, rec: Boom | null, keepRails = false, wind = false) {
     const out = new Map<string, [number, number, number]>(), get = this.env.get; let ri = 0;
     const s03 = f32(.3), dec = f32(.22500001);
     for (let xx = 0; xx < 16; xx++) for (let yy = 0; yy < 16; yy++) for (let zz = 0; zz < 16; zz++) {
@@ -130,7 +132,7 @@ export class TntEntities {
         const x = Math.floor(xp), y = Math.floor(yp), z = Math.floor(zp);
         if (y < -64 || y >= 320) break; // isInWorldBounds
         const st = get(x, y, z) ?? undefined, n = nm(st), fl = fluidOf(st);
-        if (!(AIR.has(n) || !st) || fl) { // getBlockExplosionResistance: не воздух или есть жидкость — max(блок, жидкость)
+        if (wind) { if (n === 'barrier' || n === 'bedrock') break; } else if (!(AIR.has(n) || !st) || fl) { // getBlockExplosionResistance: не воздух или есть жидкость — max(блок, жидкость)
           const keep = keepRails && (RAILS.test(n) || RAILS.test(nm(get(x, y + 1, z) ?? undefined))); // MinecartTNT.getBlockExplosionResistance / shouldBlockExplode
           const res = keep ? 0 : Math.max(st && !AIR.has(n) ? BLAST[n] ?? 0 : 0, fl ? BLAST['#' + fl.t] ?? 100 : 0);
           power = f32(power - f32(f32(f32(res) + s03) * s03));
@@ -143,22 +145,22 @@ export class TntEntities {
     return out;
   }
   /** hurtEntities: урон и отброс сущностям в 2 × радиус */
-  private hurtEntities(cx: number, cy: number, cz: number, r: number, source: Ent | null) {
+  private hurtEntities(cx: number, cy: number, cz: number, r: number, source: Ent | null, wind = 0) {
     if (r < f32(1e-5)) return;
     const dr = f32(r * 2);
     const b = [Math.floor(cx - dr - 1), Math.floor(cy - dr - 1), Math.floor(cz - dr - 1), Math.floor(cx + dr + 1), Math.floor(cy + dr + 1), Math.floor(cz + dr + 1)];
     const pl = this.env.player?.(), near = this.env.entitiesIn(b); if (pl) near.push(pl); // игрок: урон и толчок считает его программа (щит, броня)
     for (const e of near) {
-      if (e === source || e.removed) continue;
+      if (e === source || e.removed || wind && e.kind === 'item') continue; // ItemEntity.ignoreExplosion: ветер предметы не трогает
       const dist = Math.sqrt((e.x - cx) ** 2 + (e.y - cy) ** 2 + (e.z - cz) ** 2) / dr; if (dist > 1) continue;
       const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : e.kind === 'mob' ? MOBS[(e as Mob).type].eye : EYE[e.kind]);
       let dx = e.x - cx, dy = oy - cy, dz = e.z - cz; const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (l < f32(1e-5)) dx = dy = dz = 0; else { dx /= l; dy /= l; dz /= l; }
       const exposure = seenPercent(cx, cy, cz, e, this.env.get);
-      const pw = (1 - dist) * exposure; if (e === pl) { const k = (1 - dist) * exposure; this.env.blast?.(f32((pw * pw + pw) / 2 * 7 * dr + 1), [dx * k, dy * k, dz * k], source ?? { x: cx, z: cz }); continue; }
-      this.env.hurt(e, f32((pw * pw + pw) / 2 * 7 * dr + 1)); // getEntityDamageAmount
+      const pw = (1 - dist) * exposure; if (e === pl) { const k = (1 - dist) * exposure * (wind || 1); this.env.blast?.(wind ? 0 : f32((pw * pw + pw) / 2 * 7 * dr + 1), [dx * k, dy * k, dz * k], source ?? { x: cx, z: cz }); continue; }
+      if (!wind) this.env.hurt(e, f32((pw * pw + pw) / 2 * 7 * dr + 1)); // getEntityDamageAmount
       if (e.removed) continue;
-      const kp = (1 - dist) * exposure * f32(1) * (1 - 0);
+      const kp = (1 - dist) * exposure * (wind || 1);
       e.vx += dx * kp; e.vy += dy * kp; e.vz += dz * kp; // pushFromExplosion
     }
   }

@@ -5,15 +5,16 @@ import type { Arrow } from './arrow.ts';
 import type { Shots } from './projectile.ts';
 import { plain, type Thrown } from './throw.ts';
 import { THROWN } from './throwable.ts';
+import { small } from './windCharge.ts';
 
 /** ProjectileDispenseBehavior: из центра + 0.7 по направлению и 0.1 вверх; Projectile.shoot — направление (вверх не прибавляется)
  *  + разброс triangle(0, 0.0172275 × разброс) по осям, × сила. Снежок и яйцо: разброс 6, сила 1.1; пузырёк: 3 и 1.1 × 1.25 */
 export function dispense(w: Shots, x: number, y: number, z: number, d: number[], what = 'experience_bottle') {
-  const R = w.env.random, { spread, jet: pow } = THROWN[what] ?? plain, tri = () => .0172275 * f32(spread) * (R() - R());
-  let p = [x + .5 + .7 * d[0], y + .5 + .7 * d[1] + .1, z + .5 + .7 * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
+  const R = w.env.random, { spread, jet: pow, reach } = THROWN[what] ?? plain, far = reach ?? .7, tri = () => .0172275 * f32(spread) * (R() - R());
+  let p = [x + .5 + far * d[0], y + .5 + far * d[1] + (reach ? 0 : .1), z + .5 + far * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
   const s = w.taped(what); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
   if (what === 'arrow') return w.add<Arrow>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
-  return w.add<Thrown>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0 });
+  return w.add<Thrown>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0, ...(what === 'wind_charge' ? small : {}) });
 }
 /** игрок бросает или стреляет (Projectile.spawnProjectileFromRotation → shootFromRotation): из глаз −0.1 (ThrowableItemProjectile, AbstractArrow), направление по
  *  повороту (Mth.sin/cos — таблица), разброс (getMovementToShoot: triangle 0.0172275 · неточность), плюс движение игрока (по вертикали — только в воздухе).
@@ -28,11 +29,11 @@ export function shootFrom(w: Shots, what: string, x: number, y: number, z: numbe
   let xd = f32(-msin(f32(yr * rad)) * mcos(f32(xr * rad))), yd = -msin(f32(f32(xr + yOff) * rad)), zd = f32(mcos(f32(yr * rad)) * mcos(f32(xr * rad)));
   if (xbow) { const rx = f32(xr * rad), ry = f32(-yr * rad); xd = f32(msin(ry) * mcos(rx)); yd = -msin(rx); zd = f32(mcos(ry) * mcos(rx)); move = [0, 0, 0]; } // арбалет: getViewVector (calculateViewVector), projectile.shoot — без скорости стрелка
   const l = Math.sqrt(xd * xd + yd * yd + zd * zd), n = l < 1e-5 ? [0, 0, 0] : [xd / l, yd / l, zd / l], tri = () => .0172275 * (R() - R());
-  let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - f32(.1), z], id = 0;
+  let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - (m.brow ? 0 : f32(.1)), z], id = 0;
   const kind = bow ? 'arrow' : what;
   const s = w.taped(kind); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
   if (bow || trident) return w.add<Arrow>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : {}) });
-  return w.add<Thrown>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0 });
+  return w.add<Thrown>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0, ...(kind === 'wind_charge' ? small : {}) });
 }
 /** снежный голем бросает (SnowGolem.performRangedAttack): от глаз − 0.1 туда, где глаза цели − 1.1, чем дальше — тем выше; сила 1.6, разброс 12 */
 export function mobThrow(w: Shots, what: string, e: Ent, eye: number, t: Ent, teye: number) {

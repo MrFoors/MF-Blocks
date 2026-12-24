@@ -16,14 +16,14 @@ import { minecart } from './minecart.ts';
 import { shield } from './shield.ts';
 import { spawnEgg } from './spawnEgg.ts';
 import { spear } from './spear.ts';
-import { pearl, throwable } from './throwable.ts';
+import { pearl, throwable, wind } from './throwable.ts';
 import { tool } from './tool.ts';
 import { trident } from './trident.ts';
 
 const ONE: Record<string, Item> = {
   warped_fungus_on_a_stick: onStick,  bow, crossbow, trident, shield, bucket, fishing_rod: fishingRod, water_bucket: waterBucket, flint_and_steel: flint, fire_charge: fireCharge, bone_meal: boneMeal,
   shears: honey, glass_bottle: honey,
-  ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable,
+  ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable, wind_charge: wind,
 };
 const MANY: [(n: string) => boolean, Item][] = [
   [n => /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)_bucket$/.test(n), fishBucket],  [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
