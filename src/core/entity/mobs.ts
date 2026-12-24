@@ -7,14 +7,15 @@ import { Brain } from './ai/brain.ts';
 import { MobBody } from './body.ts';
 import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
+import { tone } from './mob.ts';
 import type { AiEnv, Blow, Feud, Mob, MobEnv, MobView, Used } from './mob.ts';
 import { fluidOf } from '../world/fluid.ts';
-import { box, boxesNear, f32, nm, secTouch, type Ent } from './base.ts';
+import { box, boxesNear, f32, nm, onPos, secTouch, type Ent } from './base.ts';
 
 export * from './mob.ts';
 export { MOBS, bodyOf };
 /** furnace_smelt: умер горящим — мясо жареное */
-const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', potato: 'baked_potato' };
+const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', rabbit: 'cooked_rabbit', potato: 'baked_potato' };
 
 export class Mobs extends MobBody {
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
@@ -114,6 +115,7 @@ export class Mobs extends MobBody {
     const m = MOBS[e.type], b = this.brain(e), r = b.rnd, p = this.env.player(); e.xo = e.x; e.yo = e.y; e.zo = e.z; if (m.worm) e.yaw = e.rot;
     if (m.begin?.(this, e, b)) return;
     if (!p && !this.replay || p && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2 < 1024) b.noAction = 0; // checkDespawn: дальше 32 блоков от игрока не гуляют; игрока нет (редактор; в записи игры — нет) — гуляют все
+    if (b.sprint && !(e.water > 0) && !(e.lava > 0) && e.hp > 0 && this.env.get(...onPos(e, f32(.2), this.env.get))) { r.double(); r.double(); } // spawnSprintParticle. ponytail: крошек пока не видно
     // baseTick: огонь — урон раз в секунду, лава, пустота, удушье
     this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0)) this.hurt(e, 1); e.fire!--; }
     if (m.fireproof) { e.fire = 0; if (e.lava > 0) e.fall *= .5; } else if (e.lava > 0) { e.fall *= .5; this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false;
@@ -122,6 +124,7 @@ export class Mobs extends MobBody {
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
     if (e.hp <= 0) { if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
     else if (r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); }
+    if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } // tickEffects. ponytail: у мобов из эффектов — только иссушение
     if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p : this.ai.find(b.hurtBy.id)))) b.hurtBy = null;
     // aiStep
     m.wake?.(this, e, b); if (b.noJump > 0) b.noJump--;
@@ -178,7 +181,7 @@ export class Mobs extends MobBody {
     const m = MOBS[e.type], b = this.brain(e), ev = m.sound?.(e, b, what) ?? `${e.age < 0 && m.babyVoice ? 'baby_' : ''}${m.voice ?? e.type}.${what}`; if (ev) this.env.sound(e, 'entity.' + ev, m.loud?.(e) ?? m.vol ?? 1, this.pitch(e));
   }
   /** getVoicePitch: детёныш — выше */
-  pitch(e: Mob) { const r = this.brain(e).rnd, own = MOBS[e.type].tone; return own ? own(e, r) : f32(f32(f32(r.float() - r.float()) * f32(.2)) + (e.age < 0 ? 1.5 : 1)); }
+  pitch(e: Mob) { const r = this.brain(e).rnd, own = MOBS[e.type].tone; return own ? own(e, r) : tone(e, r); }
 
   // ─── для показа ───
   pack(e: Mob): MobView {

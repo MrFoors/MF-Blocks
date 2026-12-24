@@ -12,7 +12,7 @@ import { stroll } from '../ai/goal/move.ts';
 import { avenge, nobody, player, prey } from '../ai/goal/target.ts';
 
 /** ZombieAttackTurtleEggGoal: яиц черепах не топчет — ищет впустую, но случайное тратит */
-function turtleEggs(b: Brain, prio: number) { let next = 0; b.goal(prio, MOVE | JUMP, { can: () => { if (next > 0) next--; else next = Math.ceil((200 + b.rnd.int(200)) / 2); return false; }, go: () => false }); }
+export function turtleEggs(b: Brain, prio: number) { let next = 0; b.goal(prio, MOVE | JUMP, { can: () => { if (next > 0) next--; else next = Math.ceil((200 + b.rnd.int(200)) / 2); return false; }, go: () => false }); }
 /** MoveThroughVillageGoal: ночью идёт по деревне от одного занятого места (кровати, рабочего блока, колокола) к другому. ponytail: двери ломать не умеет */
 function prowl(b: Brain, prio: number) {
   const { env } = b, seen: string[] = []; let to = [0, 0, 0], path: Path | null = null; const near = (d: number) => dist2(b.e, to[0] + .5, to[1] + .5, to[2] + .5) < d * d;

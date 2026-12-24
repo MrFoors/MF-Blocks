@@ -1,5 +1,5 @@
 // Цели нападения: догнать и ударить, прыгнуть на цель
-import { f32, type Ent } from '../../base.ts';
+import { dims, f32, type Ent } from '../../base.ts';
 import { JUMP, LOOK, MOVE, dist2, foot, type Brain } from '../brain.ts';
 import type { Path } from '../path.ts';
 
@@ -26,14 +26,22 @@ export function melee(b: Brain, prio: number, o: { always?: boolean, quit?: () =
 }
 
 /** LeapAtTargetGoal: с 2–4 блоков прыгает на цель */
-export function leap(b: Brain, prio: number) {
+export function leap(b: Brain, prio: number, up = f32(.4)) {
   const { e } = b;
   b.goal(prio, JUMP | MOVE, {
     can: () => { const t = b.enemy(); if (!t) return false; const d = b.far(t); return !(d < 4 || d > 16) && e.onGround && b.rnd.int(3) === 0; }, go: () => !e.onGround,
-    start: () => { const t = b.enemy()!; let x = t.x - e.x, z = t.z - e.z; const l = x * x + z * z; if (l > 1e-7) { const k = Math.sqrt(l); x = x / k * .4 + e.vx * .2; z = z / k * .4 + e.vz * .2; } e.vx = x; e.vy = f32(.4); e.vz = z; },
+    start: () => { const t = b.enemy()!; let x = t.x - e.x, z = t.z - e.z; const l = x * x + z * z; if (l > 1e-7) { const k = Math.sqrt(l); x = x / k * .4 + e.vx * .2; z = z / k * .4 + e.vz * .2; } e.vx = x; e.vy = up; e.vz = z; },
   });
 }
 
+/** OcelotAttackGoal: крадётся, вблизи бросается бегом (кошка и оцелот) */
+export function pounce(b: Brain, prio: number) {
+  const { e, env } = b; let t: Ent | null = null, wait = 0; const can = () => { const q = b.enemy(); if (q) t = q; return !!q; };
+  b.goal(prio, MOVE | LOOK, {
+    every: true, can, go: () => !t!.removed && !((t as { hp?: number }).hp! <= 0) && !(b.far(t!) > 225) && (!b.done() || can()), stop: () => { t = null; b.path = null; },
+    tick: () => { b.watch(t!, 30, 30); const r = f32(f32(dims(e)[0] * 2) * 2), d = b.far(t!), near = f32(r * r); b.moveToward(foot(t!), d > near && d < 16 ? 1.33 : d < 225 ? .6 : .8); wait = Math.max(wait - 1, 0); if (!(d > near) && wait <= 0) { wait = 20; env.strike(e, t!); } },
+  });
+}
 /** MoveTowardsTargetGoal: цель далеко — идёт примерно в её сторону */
 export function chase(b: Brain, prio: number, speed: number, within: number) {
   let t: Ent | null = null, to: number[] | null = null;
