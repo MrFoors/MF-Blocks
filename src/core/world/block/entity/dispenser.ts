@@ -1,5 +1,6 @@
 // Раздатчик и выбрасыватель (DispenserBlock, DropperBlock, DispenseItemBehavior): что делают с предметом, когда сработали
 import { parse } from '../../blocks.ts';
+import { hurt } from '../../../player/gear.ts';
 import { maxStack } from '../../containers.ts';
 import { solid } from '../../fluid.ts';
 import type { BlockEntities } from '../../blockEntities.ts';
@@ -28,7 +29,7 @@ export function dispense(r: BlockEntities, p: Part, s: string) {
 function behave(r: BlockEntities, me: Part, st: Item, less: Item, x: number, y: number, z: number, d: number[]): Item | null {
   const { env } = r, id = base(st.id), front = env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined, fluidHere = fn === 'water' || fn === 'lava', full = f?.props.level === '0';
   const drop = () => { env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return less; }; // DefaultDispenseItemBehavior: выбросить один
-  const swap = (to: string): Item => { const it = { id: 'minecraft:' + to, count: 1 }; if (less.count <= 0) return it; const left = insert(r, me, it); if (left) env.spawnItem(me.x, me.y, me.z, d, left); return less; }; // consumeWithRemainder
+  const swap = (to: string, components?: unknown): Item => { const it: Item = { id: 'minecraft:' + to, count: 1, ...(components ? { components } : {}) }; if (less.count <= 0) return it; const left = insert(r, me, it); if (left) env.spawnItem(me.x, me.y, me.z, d, left); return less; }; // consumeWithRemainder
   if (/(^|_)minecart$/.test(id) && env.spawnCart?.(me.x, me.y, me.z, d, id)) return less;
   if (SHOT.test(id) && env.spawnXp) { env.spawnXp(me.x, me.y, me.z, d, /egg$/.test(id) ? 'egg' : id); return less; }
   if (id === 'tnt') { env.spawnTnt?.(x, y, z); return less; } // подожжённый TNT в клетке перед раздатчиком
@@ -42,6 +43,8 @@ function behave(r: BlockEntities, me: Part, st: Item, less: Item, x: number, y: 
   if (id === 'bucket') { // BucketPickup: источник жидкости — в воздух; блок с водой — без воды
     if (fluidHere && full) { env.place(x, y, z, null); return swap(fn + '_bucket'); } if (f?.props.waterlogged === 'true') { env.place(x, y, z, front!.replace('waterlogged=true', 'waterlogged=false')); return swap('water_bucket'); } return drop();
   }
+  if (id === 'shears') return env.harvest?.(x, y, z, id) ? hurt(st, 1) : st; // ShearsDispenseItemBehavior: соты; не вышло — ножницы остаются. ponytail: овец раздатчик пока не стрижёт
+  if (id === 'glass_bottle') { if (env.harvest?.(x, y, z, id)) return swap('honey_bottle'); if (fn === 'water' || f?.props.waterlogged === 'true') return swap('potion', { 'minecraft:potion_contents': { potion: 'minecraft:water' } }); return drop(); }
   if (id === 'bone_meal') return env.bonemeal(x, y, z) ? less : st; // не выросло — мука остаётся
   return drop();
 }

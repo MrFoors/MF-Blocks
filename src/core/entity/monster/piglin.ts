@@ -6,7 +6,7 @@ import { f32, nm, type Ent } from '../base.ts';
 import { monster, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import { state, type Brain } from '../ai/brain.ts';
-import { gate, lasting, mindOf, nothing, onCell, onEnt, once, when, type Act, type Memory, type Plan, type Sensor } from '../ai/mind.ts';
+import { gate, lasting, mindOf, nothing, now, onCell, onEnt, once, when, type Act, type Memory, type Plan, type Sensor } from '../ai/mind.ts';
 import { idleSensor, living, nearest, prey } from '../ai/sensor.ts';
 import { PT } from '../ai/path.ts';
 import { between } from '../ai/behavior/animal.ts';
@@ -64,7 +64,8 @@ const brave = (b: Brain) => { const m = mindOf(b), o = m.get('avoid')!; return t
 // ─── золото ───
 const loves = (e: Mob) => !!e.mouth && LOVED.test(e.mouth);
 const room = (e: Mob, id: string) => (e.pack?.length ?? 0) < 8 || e.pack!.some(s => s.id === id);
-function stash(e: Mob, id: string, n = 1) { const l = e.pack ??= [], s = l.find(s => s.id === id); if (s) s.count += n; else l.push({ Slot: l.length, id, count: n }); }
+/** putInInventory: игра ещё «бросает» пустой остаток куда-нибудь рядом — на это тратится случайное */
+function stash(b: Brain, id: string, n = 1) { near(b); const { e } = b, l = e.pack ??= [], s = l.find(s => s.id === id); if (s) s.count += n; else l.push({ Slot: l.length, id, count: n }); }
 /** wantsToPickup */
 function wants(b: Brain, id: string) {
   const { e } = b, m = mindOf(b); if (m.has('spoiled') && m.has('target')) return false;
@@ -76,13 +77,13 @@ function hold(b: Brain, id: string) { const { e, env } = b; if (e.mouth) env.dro
 /** PiglinAi.pickUpItem */
 function take(b: Brain, i: Ent & { item?: { id: string, count: number } }) {
   const m = mindOf(b), { e, env } = b; halt(b); const all = nm(i.item!.id) === 'gold_nugget', n = all ? i.item!.count : 1, id = env.grab(e, i, all || 'one');
-  if (LOVED.test(id)) { m.forget('reach'); hold(b, id); } else if (FOOD.test(id) && !m.has('ate')) m.setFor('ate', true, 200); else stash(e, id, n);
+  if (LOVED.test(id)) { m.forget('reach'); hold(b, id); } else if (FOOD.test(id) && !m.has('ate')) m.setFor('ate', true, 200); else stash(b, id, n);
 }
 /** stopHoldingOffHandItem: налюбовался — за слиток отдаёт вещи (deal), остальное оставляет себе; маленький берёт в руку */
 function done(b: Brain, deal: boolean) {
   const { e, env } = b, id = e.mouth!; e.mouth = undefined;
-  if (!grown(e)) { if (e.carry && LOVED.test(e.carry)) stash(e, e.carry); else if (e.carry) env.drop(e, 0, e.carry, 1); e.carry = id; return; }
-  if (id !== 'gold_ingot') return stash(e, id); if (!deal) return;
+  if (!grown(e)) { if (e.carry && LOVED.test(e.carry)) stash(b, e.carry); else if (e.carry) env.drop(e, 0, e.carry, 1); e.carry = id; return; }
+  if (id !== 'gold_ingot') return stash(b, id); if (!deal) return;
   const l = env.barter(), p = mindOf(b).get('guest'), q = p ? [p.x, p.y, p.z] : near(b); b.swings++; // throwItemsTowardPlayer, throwItemsTowardRandomPos
   const v = [q[0] - e.x, q[1] + 1 - e.y, q[2] - e.z], n = Math.hypot(...v) || 1; for (const it of l) env.toss(it, [e.x, e.y + b.eye - f32(.3), e.z], 10, v.map(c => c / n * f32(.3)) as [number, number, number]);
 }
@@ -101,7 +102,9 @@ const around = (b: Brain): Sensor => ({ rate: 20, run: () => {
 } });
 
 // ─── бой ───
-const target = (b: Brain) => { const m = mindOf(b), o = m.get('naked'); return nearRotten(b) ? null : fury(b) ?? m.get('nemesis') ?? (o && reachable(b, o) && b.see(o) ? o : null); };
+/** цель, где она сейчас (игрок в памяти — каким был, когда его заметили) */
+const aim = (b: Brain) => { const o = mindOf(b).get('target'); return o && (now(b, o) ?? o); };
+const target = (b: Brain) => { const m = mindOf(b), o = m.get('naked'); return nearRotten(b) ? null : fury(b) ?? m.get('nemesis') ?? (o && reachable(b, now(b, o) ?? o) && b.see(o) ? o : null); };
 const fight = (b: Brain) => attack(b, () => grown(b.e) ? target(b) : null);
 /** StartHuntingHoglin: нашёл хоглина, и никто из своих недавно не охотился */
 const hunt = (b: Brain) => once(b, ['game', '!mad', '!sated'], (_t, m) => {
@@ -109,17 +112,17 @@ const hunt = (b: Brain) => once(b, ['game', '!mad', '!sated'], (_t, m) => {
   const o = m.get('game')!; rage(b, o); rest(b); rally(b, o); for (const p of l) if (mindOf(b.env.mind(p))) rest(b.env.mind(p)); return true;
 });
 /** BackUpIfTooClose: с арбалетом пятится */
-const backUp = (b: Brain) => once(b, ['!walk', 'target', 'seen'], (_t, m) => { const o = m.get('target')!; if (!(b.far(o) < 25) || !m.get('seen')!.has(o)) return false; m.set('look', onEnt(b, o)); b.op = 'strafe'; b.side = [-.75, 0]; b.e.rot = b.e.head; return true; });
+const backUp = (b: Brain) => once(b, ['!walk', 'target', 'seen'], (_t, m) => { const o = aim(b)!; if (!(b.far(o) < 25) || !m.get('seen')!.has(o)) return false; m.set('look', onEnt(b, o)); b.op = 'strafe'; b.side = [-.75, 0]; b.e.rot = b.e.head; return true; });
 /** CrossbowAttack: с 8 блоков; заряжает 25 тиков, ждёт 1–2 секунды и стреляет */
 function shoot(b: Brain): Act {
-  const { e, env } = b, s = S(b), can = () => { const m = mindOf(b), o = m.get('target'); return !!o && bow(b) && !!m.get('seen')?.has(o) && b.far(o) < 64; }, call = (ev: string, vol = .5) => env.sound(e, 'item.crossbow.loading_' + ev, vol, 1); let now: 'empty' | 'pull' | 'loaded' | 'ready' = 'empty', wait = 0;
+  const { e, env } = b, s = S(b), can = () => { const o = aim(b); return !!o && bow(b) && !!mindOf(b).get('seen')?.has(o) && b.far(o) < 64; }, call = (ev: string, vol = .5) => env.sound(e, 'item.crossbow.loading_' + ev, vol, 1); let now: 'empty' | 'pull' | 'loaded' | 'ready' = 'empty', wait = 0;
   return lasting(b, ['target'], {
     min: 1200, can, keep: can, stop: () => { s.pull = -1; },
     tick: () => {
-      const o = mindOf(b).get('target')!; mindOf(b).set('look', onEnt(b, o));
+      const o = aim(b)!; mindOf(b).set('look', onEnt(b, o));
       if (now === 'empty') { s.pull = 0; now = 'pull'; }
       else if (now === 'pull') { if (s.pull < 0) now = 'empty'; if (s.pull === 5) call('start'); else if (s.pull === 13) call('middle'); if (s.pull >= 25) { call('end', 1); s.pull = -1; s.loaded = true; now = 'loaded'; wait = 20 + b.rnd.int(20); } }
-      else if (now === 'loaded') { if (--wait === 0) now = 'ready'; } else { env.hurl(e, o.kind === 'player' ? env.player() ?? o : o, 'bolt'); env.sound(e, 'item.crossbow.shoot', 1, 1); s.loaded = false; b.noAction = 0; now = 'empty'; }
+      else if (now === 'loaded') { if (--wait === 0) now = 'ready'; } else { env.hurl(e, o, 'bolt'); env.sound(e, 'item.crossbow.shoot', 1, 1); s.loaded = false; b.noAction = 0; now = 'empty'; }
     },
   });
 }
@@ -147,7 +150,7 @@ const plan = (b: Brain): Plan => ({
   acts: [
     ['core', [
       [0, lookOut(b)], [1, walkOut(b)], [2, doors(b)], [3, copy(b, 'nemesis', () => !grown(b.e))], [4, copy(b, 'rotten', () => nearRotten(b))], [5, once(b, ['!admire'], () => { if (!b.e.mouth) return false; done(b, true); return true; })],
-      [6, once(b, ['item', '!admire', '!spoiled', '!dull'], (_t, m) => { if (!LOVED.test(nm((m.get('item') as any).item.id))) return false; m.setFor('admire', true, 119); return true; })], [7, cheer(b)], [8, calmDown(b)],
+      [6, once(b, ['item', '!admire', '!spoiled', '!dull'], (_t, m) => { const i = m.get('item')! as any; if (i.removed || !LOVED.test(nm(i.item.id))) return false; m.setFor('admire', true, 119); return true; })], [7, cheer(b)], [8, calmDown(b)],
     ]],
     ['idle', [[10, gawk(b)], [11, fight(b)], [12, hunt(b)], [13, shun(b, 'repel', 1, 8)], [15, gaze(b)], [16, roam(b)], [17, greet(b, kind('player'), 4)]]],
     ['fight', [[10, giveUp(b, o => target(b)?.id !== o.id)], [11, when(() => bow(b), backUp(b))], [12, chase(b, 1, o => bow(b) ? b.far(o) < 49 : b.near(o))], [16, strike(b, 20, () => !bow(b), o => b.env.strike(b.e, o))], [17, shoot(b)],
@@ -171,7 +174,7 @@ export function rots(b: Brain, before?: () => void) { const { e, env } = b; if (
 /** кто ранил */
 export const who = (b: Brain, by: { by?: number, player?: boolean }) => by.player || by.by! < 0 ? b.env.player() : by.by === undefined ? null : b.env.find(by.by);
 
-export const pigman = { ...monster, w: .6, h: 1.95, eye: 1.79, swims: false, doors: true, speed: f32(.35), malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 }, loot: [], goals: () => {} } satisfies Partial<Kind>;
+export const pigman = { ...monster, w: .6, h: 1.95, eye: 1.79, swims: false, doors: true, nudges: true, speed: f32(.35), malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 }, loot: [], goals: () => {} } satisfies Partial<Kind>;
 /** оружие выпадает, если убил игрок (8,5 %) */
 export const arms = (w: Mobs, e: Mob) => { if (e.carry && (LOVED.test(e.carry) && e.age < 0 || w.env.time() - (e.byPlayer ?? -1e9) < 100 && w.env.random() < .085)) w.env.drop(e, 0, e.carry, 1); };
 export const piglin: Kind = {

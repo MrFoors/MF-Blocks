@@ -28,7 +28,8 @@ export class Mobs extends MobBody {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
     this.ai = {
       ...env, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? (env.night() ? 18000 : 10 + env.time() % 11990),
-      living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && env.touches([a[0] - r, a[1] - r, a[2] - r, a[3] + r, a[4] + r, a[5] + r]) ? [...l, p] : l; },
+      dusk: () => this.dusk(),
+      living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && Math.max(a[0] - p.x, p.x - a[3], a[2] - p.z, p.z - a[5]) < r + .3 && p.y < a[4] + r && p.y + (p.tall ?? 1.8) > a[1] - r ? [...l, p] : l; },
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), convert: (e, type) => { turn(this, e, type); }, shells: this.shells, dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
       find: id => (list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,
       alert: (e, foe, range, grown) => { for (const o of this.ai.kin(e, range, 10, e.type === 'zombie' ? /^(zombie|husk|zombie_villager|drowned)$/ : undefined)) { // ищет по классу: у зомби — и наследников
@@ -41,6 +42,8 @@ export class Mobs extends MobBody {
     };
   }
   kind(e: Mob) { return MOBS[e.type]; }
+  /** BEES_STAY_IN_HIVE: с заката до рассвета и в дождь */
+  dusk() { const t = this.ai.clock(); return t >= 12542 && t < 23460 || this.env.rain(); }
   /** ум моба: после загрузки мира — новый */
   brain(e: Mob) {
     let b = this.brains.get(e); if (b) return b; const m = MOBS[e.type];
@@ -136,7 +139,7 @@ export class Mobs extends MobBody {
     if (Math.abs(e.vx) < .003) e.vx = 0; if (Math.abs(e.vy) < .003) e.vy = 0; if (Math.abs(e.vz) < .003) e.vz = 0;
     b.xxa = f32(b.xxa * f32(.98)); b.zza = f32(b.zza * f32(.98)); // applyInput
     if (m.still ? m.still(e, b) : e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; } else b.step(); m.ridden?.(this, e, b);
-    this.walk(e, b); this.effects(e); if (e.removed) return;
+    this.walk(e, b); this.effects(e); if (e.removed) { if (m.nudges) this.pushOthers(e); return; }
     this.pushOthers(e); // умирающий тоже толкает (его самого — нет)
     if (m.baby && !m.ageless) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;

@@ -3,6 +3,7 @@
 // Каждая смена содержимого — «setChanged» в тех же местах, что в игре: компараторы рядом узнают. Полка (ShelfBlockEntity) — три слота, как сундук.
 import { CART_SLOTS } from '../entity/minecart.ts';
 import { K, base, same, type Box, type Cont, type Entry, type Env, type Ground, type Item, type Part } from './block/entity/box.ts';
+import { drain, empty, hiveAt, isHive, type Why } from './block/entity/beehive.ts';
 import { fire } from './block/entity/crafter.ts';
 import { dispense } from './block/entity/dispenser.ts';
 import { furnace, furnaceXp, type Furnace } from './block/entity/furnace.ts';
@@ -11,7 +12,7 @@ import { boxOf, cart } from './block/entity/list.ts';
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 
-const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter|brewing_stand)\b|^minecraft:jukebox\[(.*,)?has_record=true/;
+const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest)\b|^minecraft:jukebox\[(.*,)?has_record=true/;
 /** у блока есть тикер (getTicker): воронка, печи, крафтер, стойка; проигрыватель — пока в нём пластинка */
 export const ticking = (s: string | null | undefined) => !!s && TICKING.test(s);
 const HOLDS = /^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/;
@@ -48,6 +49,12 @@ export class BlockEntities {
   entityInside(x: number, y: number, z: number, e: Ground, eb: number[]) { if (touched(this, x, y, z, e, eb)) this.active = true; }
   /** вагонетка с воронкой тянет предмет */
   cartSuck(id: number, x: number, y: number, z: number) { return cartSuck(this, this.cart(id, 'hopper_minecart'), x, y, z); }
+  /** улей в клетке — для пчелы */
+  hive(x: number, y: number, z: number) { const k = K(x, y, z), s = this.env.get(x, y, z); return isHive(s) && this.list.has(k) ? hiveAt(this, this.part(k, s!)) : null; }
+  /** забрать мёд: улей пуст, пчёлы вылетают; null — мёда нет */
+  drain(x: number, y: number, z: number, why: Why | null) { const s = this.env.get(x, y, z); if (!isHive(s) || !/honey_level=5/.test(s!)) return null; const p = this.part(K(x, y, z), s!); if (why) return drain(this, p, s!, why); this.env.place(x, y, z, s!.replace('honey_level=5', 'honey_level=0')); return []; }
+  /** пчёл — вон (огонь, взрыв); own — улья уже нет: пчёлы, взятые заранее (s — каким был) */
+  evict(x: number, y: number, z: number, s = this.env.get(x, y, z), own?: any) { return isHive(s) ? empty(this, this.part(K(x, y, z), s!), s!, 'rush', own) : []; }
   crafterFire(x: number, y: number, z: number, s: string) { fire(this, this.part(K(x, y, z), s), s); }
   dispense(x: number, y: number, z: number, s: string) { dispense(this, this.part(K(x, y, z), s), s); }
   private furnace(k: string) { const h = this.list.get(k); return h?.box === furnace ? h.own as Furnace : undefined; }

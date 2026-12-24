@@ -77,6 +77,7 @@ export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t:
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
+export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 export const sendEgg = (type: string, k: string, d: number[], skin?: string) => send({ t: 'egg', type, k, d, skin });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });

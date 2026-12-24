@@ -39,7 +39,7 @@ export abstract class MobBody {
   protected walk(e: Mob, b: Brain) {
     if (b.jumping) {
       const water = e.water > 0, lava = e.lava > 0, h = lava ? e.lava : e.water, th = eyeH(e) < .4 ? 0 : .4, wet = water && h > 0;
-      if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) { const own = lava && MOBS[e.type].hop?.(e, true).set; if (own) e.vy = own; else e.vy += lava || MOBS[e.type].swims ? f32(.04) : .3; } // jumpInLiquid
+      if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) { const own = lava && MOBS[e.type].hop?.(e, true).set; if (own) e.vy = own; else e.vy += MOBS[e.type].buoy ?? (lava || MOBS[e.type].swims ? f32(.04) : .3); } // jumpInLiquid
       else if ((e.onGround || wet && h <= th) && b.noJump === 0) { // jumpFromGround; на бегу — ещё и вперёд
         e.vy = Math.max(f32(f32(MOBS[e.type].spring?.(e, b) ?? e.leap ?? MOBS[e.type].leap ?? .42) * (nm(this.env.get(...onPos(e, f32(.500001), this.env.get))) === 'honey_block' ? .5 : 1)), e.vy); b.noJump = 10; const more = MOBS[e.type].hop?.(e, false).add; if (more) e.vy = f32(e.vy + more); MOBS[e.type].sprung?.(e, b);
         if (b.sprint) { const a = f32(e.rot * D); e.vx += -msin(a) * .2; e.vz += mcos(a) * .2; }
@@ -64,7 +64,7 @@ export abstract class MobBody {
     const ladder = () => !MOBS[e.type].noClimb && (b.climbing || CLIMB.test(nm(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))))), air = !water && !lava, L = f32(.15);
     if (air && ladder()) { e.fall = 0; e.vx = Math.max(-L, Math.min(L, e.vx)); e.vz = Math.max(-L, Math.min(L, e.vz)); e.vy = Math.max(e.vy, -L); } // handleOnClimbable
     e.path = []; if (MOBS[e.type].ghostly) { e.path.push([e.x, e.y, e.z, e.x += e.vx, e.y += e.vy, e.z += e.vz, e.vx, e.vy, e.vz]); e.hcol = false; secTouch(e); } else move(e, MOBS[e.type].wades ? overLava(e, get) : get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && ladder()) e.vy = .2;
-    if (MOBS[e.type].wades && e.lava > 0) e.fall = 0; else if (!(e.water > 0)) this.fluid(e, b); // checkFallDamage; страйдер в лаве — не падает и её не пересчитывает
+    if (MOBS[e.type].wades && e.lava > 0) e.fall = 0; else if (!(e.water > 0) && !MOBS[e.type].aloof) this.fluid(e, b); // checkFallDamage; страйдер в лаве — не падает и её не пересчитывает
     if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32(Math.hypot(e.x - x0, e.z - z0) * f32(.6)));
     if (swum) { e.vx *= .9; e.vy *= .9; e.vz *= .9; if (!b.enemy() && (MOBS[e.type].sinks?.(b) ?? true)) e.vy -= .005; } // AbstractFish.travelInWater

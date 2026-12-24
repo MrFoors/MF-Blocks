@@ -5,7 +5,7 @@ import { f32, nm, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { animal, drop as loot, monster, type Kind, type Mob } from '../mob.ts';
 import type { Brain } from '../ai/brain.ts';
-import { Mind, gate, mindOf, nothing, when, type Plan, type Sensor } from '../ai/mind.ts';
+import { Mind, gate, mindOf, nothing, now, when, type Plan, type Sensor } from '../ai/mind.ts';
 import { adult, idleSensor, living, nearest, prey } from '../ai/sensor.ts';
 import { between, court, followAdult, glance } from '../ai/behavior/animal.ts';
 import { attack, chase, drop, giveUp, soothe, strike } from '../ai/behavior/fight.ts';
@@ -24,7 +24,7 @@ function toss(e: Mob, t: Ent, b: Brain, heavy = 0) {
   const c = mcos(a), s = msin(a); return [x * c + z * s, p * r.float() * .5, z * c - x * s];
 }
 /** isOtherTargetMuchFurtherAwayThanCurrentAttackTarget */
-export const farther = (b: Brain, o: Ent) => { const t = mindOf(b).get('target'); return !!t && b.far(o) > b.far(t) + 16; };
+export const farther = (b: Brain, o: Ent) => { const t = mindOf(b).get('target'); return !!t && b.far(o) > b.far(now(b, t) ?? t) + 16; };
 const sees = (b: Brain, o: Ent) => b.far(o) <= b.range ** 2 && b.see(o);
 /** ум — с первого тика; случайное мира одно на всех, в записи каждый тик моба — от зерна */
 export const born = (plan: (b: Brain) => Plan): Kind['begin'] => (_w, _e, b) => { if (!mindOf(b)) new Mind(b, () => plan(b), b.env.luck, b.env.time() - 1); };
@@ -58,7 +58,7 @@ const hoglinPlan = (b: Brain): Plan => ({
   ],
 });
 
-const hog = { w: f32(1.3964844), h: 1.4, eye: f32(f32(1.4) * f32(.85)), baby: [.75, .85, .625], hp: 40, speed: f32(.3), heavy: f32(.6), goals: () => {}, power, toss, parried: (_w: unknown, e: Mob, t: Ent, b: Brain) => toss(e, t, b) } satisfies Partial<Kind>;
+const hog = { w: f32(1.3964844), h: 1.4, eye: f32(f32(1.4) * f32(.85)), baby: [.75, .85, .625], hp: 40, speed: f32(.3), heavy: f32(.6), nudges: true, goals: () => {}, power, toss, parried: (_w: unknown, e: Mob, t: Ent, b: Brain) => toss(e, t, b) } satisfies Partial<Kind>;
 export const hoglin: Kind = {
   ...animal, ...hog, child: () => ({}), xp: e => e.age < 0 ? 3 : 5, pupXp: true, food: /^crimson_fungus$/, loot: [loot('porkchop', 2, 4), loot('leather', 0, 1)], begin: born(hoglinPlan),
   value: (b, x, y, z) => { const r = mindOf(b)?.get('repel'); return r && (r[0] - x) ** 2 + (r[1] - y) ** 2 + (r[2] - z) ** 2 < 64 ? -1 : nm(b.env.get(x, y - 1, z)) === 'crimson_nylium' ? 10 : 0; },

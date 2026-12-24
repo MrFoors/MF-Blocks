@@ -6,9 +6,9 @@ import type { Path } from '../path.ts';
 import type { Mob } from '../../mob.ts';
 
 /** FloatGoal: всплывает */
-export function float(b: Brain) {
+export function float(b: Brain, prio = 0) {
   const deep = () => b.e.water > (b.eye < .4 ? 0 : .4) || b.e.lava > 0;
-  b.goal(0, JUMP, { every: true, can: deep, go: deep, tick: () => { if (b.rnd.float() < f32(.8)) b.jump = true; } });
+  b.goal(prio, JUMP, { every: true, can: deep, go: deep, tick: () => { if (b.rnd.float() < f32(.8)) b.jump = true; } });
 }
 
 /** PanicGoal: напугали — 2 секунды ищет, куда убежать; onRun — что ещё делает на бегу */
