@@ -38,5 +38,5 @@ export const tadpole: Kind = {
     if (item === 'water_bucket') { w.env.sound(e, 'item.bucket.fill_tadpole', 1, 1); w.remove(e); return 'fish'; } if (item !== 'slime_ball') return null;
     w.env.hearts(e, 1, true); age(w, e, ageOf(e) + Math.trunc(f32(Math.trunc(Math.max(0, GROWS - ageOf(e)) / 20) * f32(.1))) * 20); return 'fed';
   },
-  sound: (_e, _b, what) => what === 'ambient' ? '' : 'tadpole.' + what,
+  sound: (_e, _b, what) => what === 'ambient' ? '' : 'tadpole.' + what, act: e => e.water > 0 ? 512 : 0,
 };
