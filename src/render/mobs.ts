@@ -30,7 +30,7 @@ function build(v: View, tpl: Tpl) {
       if (p.polys) { const m = new THREE.Mesh(geo(p.polys), skin[v.red]); g.add(m); m.renderOrder = over ?? (dye === 'collar' ? 1 : 0); if (dye) v.dyed.push([m, skin, dye]); else v.meshes.push([m, skin]); }
       for (const c of p.children || []) walk(c, g, c.name);
     };
-    walk(json, v.inner, 'root');
+    walk(json, v.inner, (json as any).children?.some((c: any) => c.name === 'root') ? 'model' : 'root'); // у некоторых (лягушка, вредина) внутри есть своя часть root со своим местом
   }
   LOOKS[v.type].built?.(v); dress(v); wake();
 }
