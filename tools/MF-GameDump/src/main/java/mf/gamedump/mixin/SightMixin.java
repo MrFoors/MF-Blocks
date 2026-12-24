@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public abstract class SightMixin {
 	@ModifyVariable(method = "doTick", at = @At("STORE"), ordinal = 0)
 	private List<LivingEntity> mfSee(List<LivingEntity> list, ServerLevel level, LivingEntity body) {
-		if (ScenesDump.watched && (body instanceof Goat || body instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || body instanceof net.minecraft.world.entity.monster.breeze.Breeze)) { var p = FakePlayer.get(level); if (level.players().contains(p) && p.getBoundingBox().intersects(body.getBoundingBox().inflate(body.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE)))) list.add(p); }
+		if (ScenesDump.watched && (body instanceof Goat || ScenesDump.pet(body) || body instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || body instanceof net.minecraft.world.entity.monster.breeze.Breeze)) { var p = FakePlayer.get(level); if (level.players().contains(p) && p.getBoundingBox().intersects(body.getBoundingBox().inflate(body.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE)))) list.add(p); }
 		return list;
 	}
 }

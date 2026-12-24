@@ -45,7 +45,7 @@ export class Life {
   addExh(a: number) { this.exh = Math.min(f(this.exh + f(a)), 40); }
   save(): Saved { return { hp: this.hp, food: this.food, sat: this.sat, exh: this.exh, lvl: this.lvl, xp: this.xp, score: this.score, eff: { ...this.eff } }; }
   load(s: Partial<Saved> | null) { const n = (v: unknown, a: number, b: number, d: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; if (!s || !(n(s.hp, 0, 20, 0) > 0)) return;
-    this.hp = n(s.hp, 0, 20, 20); this.food = Math.round(n(s.food, 0, 20, 20)); this.sat = n(s.sat, 0, this.food, 5); this.exh = n(s.exh, 0, 40, 0); this.lvl = Math.floor(n(s.lvl, 0, 1e6, 0)); this.xp = n(s.xp, 0, .9999, 0); this.score = n(s.score, 0, 2 ** 31, 0); for (const k of ['poison', 'hunger', 'slowness', 'weakness', 'wither']) { const t = Math.floor(n(s.eff?.[k], 0, 1e5, 0)); if (t) this.eff[k] = t; } }
+    this.hp = n(s.hp, 0, 20, 20); this.food = Math.round(n(s.food, 0, 20, 20)); this.sat = n(s.sat, 0, this.food, 5); this.exh = n(s.exh, 0, 40, 0); this.lvl = Math.floor(n(s.lvl, 0, 1e6, 0)); this.xp = n(s.xp, 0, .9999, 0); this.score = n(s.score, 0, 2 ** 31, 0); for (const k of ['poison', 'hunger', 'slowness', 'weakness', 'wither', 'regeneration']) { const t = Math.floor(n(s.eff?.[k], 0, 1e5, 0)); if (t) this.eff[k] = t; } }
   /** FoodData.eat */
   eat(food: number, sat: number) { this.food = Math.min(20, this.food + food); this.sat = Math.max(0, Math.min(this.food, f(this.sat + sat))); }
   /** хватает ли сил бежать (hasEnoughFood) */
@@ -56,7 +56,7 @@ export class Life {
 
   /** ServerPlayer.tick: кулдаун урона — в начале тика */
   tickStart() { if (this.cooldown > 0) this.cooldown--; this.ticks++;
-    if (!this.dead) for (const k in this.eff) { const n = this.eff[k]; if (k === 'poison' && n % 25 === 0 && this.hp > 1) this.hurt('magic', 1); else if (k === 'wither' && n % 40 === 0) this.hurt('magic', 1); else if (k === 'hunger') this.addExh(.005); if (n <= 1) delete this.eff[k]; else this.eff[k] = n - 1; } // яд не убивает
+    if (!this.dead) for (const k in this.eff) { const n = this.eff[k]; if (k === 'poison' && n % 25 === 0 && this.hp > 1) this.hurt('magic', 1); else if (k === 'wither' && n % 40 === 0) this.hurt('magic', 1); else if (k === 'regeneration') { if (n % 50 === 0) this.heal(1); } else if (k === 'hunger') this.addExh(.005); if (n <= 1) delete this.eff[k]; else this.eff[k] = n - 1; } // яд не убивает
     if (this.dead) this.deathTime++; }
   /** LivingEntity.baseTick: воздух (глаза в воде, не в пузырьковом столбе; в столбе — восполняется) */
   breathe(eyeInWater: boolean, bubbles: boolean) {

@@ -74,7 +74,7 @@ export class Brain {
   set foe(v: number | null) { const was = this.aim; this.aim = v; this.m.target?.(this, v, was); }
   /** getTarget: цель, если жива и трогать можно (хозяина — нельзя) */
   enemy(id = this.foe): Ent | null { return id === null ? null : id < 0 ? this.env.safe() || this.e.tame || this.m.spares?.(this.e, id, null) ? null : this.env.player() : this.other(id); }
-  private other(id: number) { const o = this.env.find(id); return o && this.m.spares?.(this.e, id, o) ? null : o; }
+  private other(id: number) { const o = this.env.find(id); return o && (o.limp || this.m.spares?.(this.e, id, o)) ? null : o; }
   cell() { return foot(this.e); }
   block(dy: number) { const [x, y, z] = this.cell(); return this.env.get(x, y + dy, z); }
   walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, breach: this.m.breach, wades: this.m.wades, rnd: this.rnd }; }
