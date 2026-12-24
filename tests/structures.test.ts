@@ -1,9 +1,11 @@
 // Структуры (docs/structures.md): наша сборка и постановка против записи игры (Actions «Структуры» → data/game/26.3/structures)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { crc32 } from 'node:zlib';
-import { KINDS, Site, assemble, place, type Land } from '../src/core/structure/list.ts';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { crc32, gunzipSync } from 'node:zlib';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { KINDS, Site, assemble, place, type Files, type Land } from '../src/core/structure/list.ts';
 import { state } from '../src/core/structure/site.ts';
 import { setBlocks } from '../src/core/world/blocks.ts';
 import { load } from '../tools/gamedata.ts';
@@ -11,6 +13,9 @@ import { World } from '../src/core/world/world.ts';
 import { Core } from '../src/server/core.ts';
 import { makeEnv } from '../src/server/env.ts';
 import { raise } from '../src/core/structure/raise.ts';
+import { template } from '../src/core/structure/template.ts';
+import { chest } from '../src/core/structure/chest.ts';
+import { readNBT } from '../src/formats/nbt.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { XoroRandom, chunkRandom, legacyAt, startRandom } from '../src/core/structure/random.ts';
 
@@ -44,10 +49,22 @@ function land(sc: Scene): Land {
 }
 const sorted = (s: string) => s.replace(/\[(.*)\]/, (_, p) => '[' + p.split(',').sort().join(',') + ']');
 
+/** файлы игры — в репозитории их нет: скачать оттуда же, откуда берёт сайт, и держать во временной папке; сети нет — null, тест пропускается */
+async function files(kind: string): Promise<Files | null> {
+  const k = KINDS[kind], dir = join(tmpdir(), 'mf-blocks-26.3-data'), out: Files = { templates: {}, loot: {} };
+  const get = async (path: string) => { const f = join(dir, path.replaceAll('/', '_')); if (!existsSync(f)) { const r = await fetch('https://raw.githubusercontent.com/misode/mcmeta/26.3-data/data/minecraft/' + path); if (!r.ok) throw new Error(path + ' ' + r.status); mkdirSync(dir, { recursive: true }); writeFileSync(f, Buffer.from(await r.arrayBuffer())); } return readFileSync(f); };
+  try {
+    for (const n of k.templates ?? []) { const b = gunzipSync(await get('structure/' + n + '.nbt')); out.templates[n] = template(readNBT(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))); }
+    for (const n of k.loot ?? []) out.loot[n] = JSON.parse((await get('loot_table/' + n + '.json')).toString('utf8'));
+    return out;
+  } catch (e) { console.error('файлы игры не скачались — ' + kind + ' не сверяется:', String(e)); return null; }
+}
+
 for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
   const n = f.replace('.json', ''), sc: Scene = JSON.parse(readFileSync(new URL('./structures/' + f, import.meta.url), 'utf8')), kind = sc.structure.slice(10);
-  if (KINDS[kind]) test('как в игре: ' + n, () => {
-    const g = rec(n), seed = BigInt(g.seed), l = land(sc), w = new Site(l), p = assemble(kind, seed, ...sc.chunk);
+  if (KINDS[kind]) test('как в игре: ' + n, async t => {
+    const fs = await files(kind); if (!fs) return t.skip('нет сети');
+    const g = rec(n), seed = BigInt(g.seed), l = land(sc), w = new Site(l), p = assemble(kind, seed, ...sc.chunk, fs);
     assert.deepEqual([KINDS[kind].step, KINDS[kind].index], [g.step, g.index], 'место в очереди');
     assert.deepEqual(p.map(q => q.box), g.pieces.map((q: any) => q.BB), 'части');
     for (const _ of place(kind, seed, p, w));
@@ -60,8 +77,16 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     const sums: Record<string, Record<string, number[]>> = {};
     for (const [q, list] of by) { const [c, y] = q.split('/'); list.sort((a, b) => a[2] - b[2] || a[0] - b[0]); (sums[c] ??= {})[y] = [list.length, crc32(list.map(([x, y, z, s]) => `${x},${y},${z},${s};`).join(''))]; }
     assert.deepEqual(sums, g.layers, 'каждая клетка');
-    // мобы: кто и где
-    assert.deepEqual(w.mobs.map(m => [m.type, m.x, m.y, m.z, m.yaw]), g.mobs.map((m: any) => [m.id.slice(10), ...m.Pos, m.Rotation[0]]), 'мобы');
+    // данные блоков: сундук — таблица, число и вещи по слотам; остальные — что лежит внутри
+    const items = (l: any[]) => (l ?? []).map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
+    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!))) } : { items: items(d.Items ?? []) }) }));
+    const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
+    const by3 = (a: any, b: any) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0] || a.pos[2] - b.pos[2];
+    assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
+    // мобы: кто, где, куда смотрит, профессия
+    const near = (v: number) => Math.round(v * 1e4) / 1e4, turn = (a: number) => near(((a % 360) + 360) % 360), vil = (v: any) => v ? [v.type, v.job, v.rank] : null, short = (v: string) => v.replace('minecraft:', '');
+    assert.deepEqual(w.mobs.map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil)]),
+      g.mobs.map((m: any) => [m.id.slice(10), ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null]), 'мобы');
   });
 }
 

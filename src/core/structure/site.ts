@@ -2,13 +2,14 @@
 // сдвиг знает тот, кто читает (Read). Мир меняется потом одной правкой — отсюда одна отмена.
 import * as B from '../world/blocks.ts';
 import { FLAG, info } from '../world/game.ts';
+import type { Folk } from '../entity/npc/job.ts';
 
 export type Box = [number, number, number, number, number, number];
 /** блок земли (undefined — пусто), верхний занятый y столбика (меньше min — пусто), самый нижний y, где можно строить, и какая высота у пустого столбика */
 export type Land = { at: (x: number, y: number, z: number) => string | undefined, top: (x: number, z: number) => number, min: number, empty: number };
 /** данные блока: таблица добычи и её число — вещи появятся при первом открытии */
 export type Data = { id: string, Items?: any[], LootTable?: string, LootTableSeed?: string, [k: string]: any };
-export type Mob = { type: string, x: number, y: number, z: number, yaw: number, skin?: string, job?: string };
+export type Mob = { type: string, x: number, y: number, z: number, yaw: number, skin?: string, /** житель: профессия, сделки */ vil?: Folk };
 
 /** карты высот игры (Heightmap): первый сверху свободный y. ground — по земле до постройки (WORLD_SURFACE_WG), surface — сейчас,
  *  walk — препятствие для ходьбы или жидкость, не листва (MOTION_BLOCKING_NO_LEAVES) */
