@@ -1,14 +1,14 @@
 // Поведения боя у мобов с памятью (Brain): напасть, догнать, ударить, бросить, присмиреть
 import { type Ent } from '../../base.ts';
 import { type Brain } from '../brain.ts';
-import { mindOf, now, onEnt, once, type Key } from '../mind.ts';
+import { mindOf, now, onEnt, once, paceOf, type Key, type Pace } from '../mind.ts';
 
 const alive = (b: Brain) => { const o = mindOf(b).get('target'); return o ? now(b, o) : null; };
 /** StartAttacking */
 export const attack = (b: Brain, find: () => Ent | null | undefined) => once(b, ['!target'], (_t, m) => { const o = find(); if (!o || !b.enemy(o.id)) return false; m.set('target', o); m.forget('lost'); return true; });
 /** SetWalkTargetFromAttackTargetIfTargetOutOfReach; close — достаёт ли (стрелку хватит и издали) */
-export const chase = (b: Brain, speed: number | (() => number), close = (o: Ent) => b.near(o)) => once(b, ['target'], (_t, m) => {
-  const o = m.get('target')!, p = now(b, o) ?? o; if (m.get('seen')?.has(o) && close(p)) m.forget('walk'); else { m.set('look', onEnt(b, o)); m.set('walk', { to: onEnt(b, o, false), speed: typeof speed === 'number' ? speed : speed(), near: 0 }); } return true;
+export const chase = (b: Brain, speed: Pace, close = (o: Ent) => b.near(o)) => once(b, ['target'], (_t, m) => {
+  const o = m.get('target')!, p = now(b, o) ?? o; if (m.get('seen')?.has(o) && close(p)) m.forget('walk'); else { m.set('look', onEnt(b, o)); m.set('walk', { to: onEnt(b, o, false), speed: paceOf(speed), near: 0 }); } return true;
 });
 /** MeleeAttack: раз в every тиков; may — кто именно (взрослый, детёныш) */
 export const strike = (b: Brain, every: number, may: () => boolean, hit: (o: Ent) => void) => once(b, ['target', '!cool', 'seen'], (_t, m) => {

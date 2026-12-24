@@ -4,7 +4,7 @@ import type { Ent } from '../../base.ts';
 import { f32 } from '../../base.ts';
 import type { Mob } from '../../mob.ts';
 import { dist2, type Brain } from '../brain.ts';
-import { lasting, mindOf, now, onEnt, once, type Act } from '../mind.ts';
+import { lasting, mindOf, now, onEnt, once, paceOf, type Act, type Pace } from '../mind.ts';
 
 type Who = (o: Ent) => boolean;
 export const kind = (type: string): Who => o => type === 'player' ? o.kind === 'player' : (o as Mob).type === type;
@@ -21,7 +21,7 @@ export const visit = (b: Brain, who: Who, speed: number, near: number) => once(b
   const s = m.get('seen')!; if (!s.first(who)) return false; const o = s.first(o => who(o) && b.far(now(b, o) ?? o) <= 64); if (o) { m.set('mate', o); approach(b, o, speed, near); } return true;
 });
 /** SetWalkTargetFromLookTarget: на что смотрел — туда и пошёл; may — можно ли туда */
-export const follow = (b: Brain, speed: number | (() => number), near: number, may: () => boolean = () => true) => once(b, ['!walk', 'look'], (_t, m) => { if (!may()) return false; m.set('walk', { to: m.get('look')!, speed: f32(typeof speed === 'number' ? speed : speed()), near }); return true; });
+export const follow = (b: Brain, speed: Pace, near: number, may: () => boolean = () => true) => once(b, ['!walk', 'look'], (_t, m) => { if (!may()) return false; m.set('walk', { to: m.get('look')!, speed: f32(paceOf(speed)), near }); return true; });
 /** SocializeAtBell */
 export const socialize = (b: Brain) => once(b, ['meeting', 'seen', '!mate'], (_t, m) => {
   const s = m.get('seen')!, v = kind('villager'), c = m.get('meeting')!; if (m.lvl.int(100) !== 0 || !(dist2(b.e, c[0] + .5, c[1] + .5, c[2] + .5) < 16) || !s.first(v)) return false;
