@@ -1,0 +1,1 @@
+{"_": "Крипер убегает от оцелота", "time": 18000, "loot": true, "seeds": true, "ticks": 200, "area": [-16, 10, -16, 16, 16, 16], "setup": [[-24, 8, -24, 24, 9, 24, "minecraft:dirt"], [-24, 10, -24, 24, 10, 24, "minecraft:grass_block[snowy=false]"]], "actions": [[1, "beast", "minecraft:creeper", 0.5, 11, 0.5, 0, 1101], [1, "beast", "minecraft:ocelot", 4.5, 11, 2.5, 0, 1102]]}

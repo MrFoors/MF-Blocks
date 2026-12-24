@@ -3,7 +3,7 @@ import { LOOK, MOVE, dist2, foot, type Brain } from '../brain.ts';
 import type { Mob } from '../../mob.ts';
 
 /** BreedGoal: влюблённые идут друг к другу и смотрят; через 3 секунды рядом — детёныш */
-export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolean = () => true, ready: () => boolean = () => true, type?: RegExp, start?: (mate: Mob) => void) {
+export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolean = () => true, ready: () => boolean = () => true, type?: RegExp, start?: (mate: Mob) => void, /** вместо детёныша (черепаха — яйца) */ born: (mate: Mob) => void = mate => b.env.birth(b.e, mate)) {
   const { e, env } = b; let mate: Mob | null = null, t = 0;
   b.goal(prio, MOVE | LOOK, {
     can: () => {
@@ -12,7 +12,7 @@ export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolea
       return !!mate;
     },
     go: () => mate!.hp > 0 && !mate!.removed && mate!.love > 0 && t < 60, start: () => start?.(mate!), stop: () => { mate = null; t = 0; },
-    tick: () => { b.watch(mate!, 10); b.moveToward(foot(mate!), speed); if (++t >= 30 && b.far(mate!) < 9) env.birth(e, mate!); },
+    tick: () => { b.watch(mate!, 10); b.moveToward(foot(mate!), speed); if (++t >= 30 && b.far(mate!) < 9) born(mate!); },
   });
 }
 

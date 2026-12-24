@@ -16,11 +16,12 @@ export type Memory = {
   /** живые рядом — от ближнего; видимые; дети; враг; блоки для работы (грядки) */ living: Ent[], seen: Seen, kids: Mob[], hostile: Ent, fields: number[][], bed: number[],
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
+  /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,
 };
 export type Key = keyof Memory;
-export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic';
+export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
-const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept']);
+const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
 const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return (h ^ h >>> 16) & 15; };
 
@@ -29,7 +30,7 @@ export type Act = { on: boolean, go: (t: number) => boolean, tick: (t: number) =
 /** условие: память есть; «!» — нет */
 export type Need = Key | `!${Key}`;
 export type Sensor = { rate: number, run: () => void };
-export type Plan = { sensors: Sensor[], acts: [Activity, [number, Act][]][], /** без какой памяти занятие невозможно */ needs: Partial<Record<Activity, Key>>, /** расписание: с какого времени суток что делать */ day: [number, Activity][] };
+export type Plan = { sensors: Sensor[], acts: [Activity, [number, Act][]][], /** без какой памяти занятие невозможно */ needs: Partial<Record<Activity, Key>>, /** расписание: с какого времени суток что делать */ day: [number, Activity][], /** вместо расписания: первое, чьи условия выполнены (setActiveActivityToFirstValid) */ first?: [Activity, Need[]][] };
 
 const minds = state(() => ({ mind: null as Mind | null }));
 /** ум моба; после смены профессии — уже новый, поэтому поведения спрашивают его каждый раз */
@@ -64,6 +65,8 @@ export class Mind {
   get doing() { return [...this.active].find(a => a !== 'core'); }
   /** setActiveActivityIfPossible: нельзя — просто гуляет */
   begin(a: Activity) { const n = this.plan.needs[a], ok = this.plan.acts.some(p => p[0] === a) && (!n || this.has(n)); if (!ok) a = 'idle'; if (!this.busy(a)) this.active = new Set(['core', a]); }
+  /** занятие — первое подходящее; ни одно — остаётся прежнее */
+  choose() { const f = this.plan.first?.find(([, need]) => this.met(need)); if (f && !this.busy(f[0])) this.active = new Set(['core', f[0]]); }
   /** updateActivityFromSchedule: не чаще раза в секунду */
   schedule(t: number) {
     if (t - this.checked <= 20) return; this.checked = t; const day = this.plan.day, now = this.b.env.clock(); let a = day[day.length - 1][1];

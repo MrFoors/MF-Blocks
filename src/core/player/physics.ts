@@ -385,7 +385,7 @@ export class Walker {
     let ix = side, iz = fwd; const l2 = ix * ix + iz * iz;
     // подводная ходьба: сопротивление воды меньше, разгон — ближе к суше (на дне — полностью, в толще — наполовину)
     const eff = this.inWater ? Math.min(1, this.ench.depthStrider / 3) * (this.onGround ? 1 : .5) : 0;
-    let f = this.inLava ? .5 : this.sprinting ? .9 : .8, acc = .02; if (eff > 0) { f += (.54600006 - f) * eff; acc += (this.speedAttr * (this.life?.pace ?? 1) - acc) * eff; }
+    let f = this.inLava ? .5 : this.sprinting ? .9 : .8, acc = .02; if (eff > 0) { f += (.54600006 - f) * eff; acc += (this.speedAttr * (this.life?.pace ?? 1) - acc) * eff; } if (this.inWater && this.life?.eff.dolphins_grace) f = .96;
     if (l2 > 1e-7) { if (l2 > 1) { const l = Math.sqrt(l2); ix /= l; iz /= l; } ix *= acc; iz *= acc;
       const s = msin(this.yaw), c = mcos(this.yaw); this.vx += ix * c - iz * s; this.vz += iz * c + ix * s; }
     const y0 = this.y, wall = this.move([this.vx, this.vy, this.vz]);

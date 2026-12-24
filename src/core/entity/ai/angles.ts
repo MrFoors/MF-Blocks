@@ -7,6 +7,8 @@ export const DEG = f32(180 / f32(Math.PI));
 export const wrap = (a: number) => { a = f32(a % 360); if (a >= 180) a = f32(a - 360); if (a < -180) a = f32(a + 360); return a; };
 export const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
 export const limit = (base: number, target: number, max: number) => f32(target - clamp(wrap(f32(target - base)), max));
+/** MoveControl.rotlerp: повернуть не больше чем на max, ответ — 0…360 */
+export const turnTo = (from: number, to: number, max: number) => { const r = f32(from + clamp(wrap(f32(to - from)), max)); return r < 0 ? f32(r + 360) : r > 360 ? f32(r - 360) : r; };
 export const towards = (from: number, to: number, max: number) => f32(from + clamp(wrap(f32(to - from)), max));
 /** Mth.atan2 — по таблице игры */
 const ASIN = Array.from({ length: 257 }, (_, i) => Math.asin(i / 256)), COS = ASIN.map(Math.cos), BIAS = 2 ** 44, B = new DataView(new ArrayBuffer(8));

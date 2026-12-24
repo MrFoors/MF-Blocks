@@ -37,6 +37,8 @@ export function swim(b: Brain): Act {
 }
 const go = (b: Brain, p: number[] | null, speed: number, near: number) => mindOf(b).set('walk', p && { to: onCell(p), speed: f32(speed), near });
 
+/** RandomStroll: куда глаза глядят */
+export const stroll = (b: Brain, speed: number) => once(b, ['!walk'], () => { go(b, b.land(10, 7), speed, 0); return true; });
 /** VillageBoundRandomStroll: гуляет; вне деревни — в сторону ближайшей */
 export const wander = (b: Brain, speed: number, h = 10, v = 7) => once(b, ['!walk'], () => {
   const pl = b.env.places, c = b.cell(); let p: number[] | null = null;

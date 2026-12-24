@@ -1,7 +1,7 @@
 // Кролик (Rabbit): ходит только прыжками, боится игрока, волков и монстров, ест морковь с грядки. ponytail: злого кролика (только командой) и рыхлого снега нет
 import { f32, nm } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
-import { animal, drop, type Kind, type Mob } from '../mob.ts';
+import { MONSTER, animal, drop, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import { JUMP, MOVE, dist2, state, type Brain } from '../ai/brain.ts';
 import { yawTo } from '../ai/angles.ts';
@@ -11,7 +11,7 @@ import { SNOWY } from '../base.ts';
 import { avoid, float, nearest, panic, player, stroll } from '../ai/goal/move.ts';
 
 const S = state(() => ({ /** прыжок: тик и длина, сколько стоять после, стоял ли на земле, можно ли прыгать (canJump); скорость следующего прыжка; сыт морковью; прыжков всего */ t: 0, len: 0, wait: 0, ground: false, may: false, next: 0, full: 0, hops: 0 }));
-const FLEE = 2.2, FOES = /^(zombie|zombie_villager|husk|zombified_piglin|skeleton|stray|bogged|parched|wither_skeleton|creeper|spider|cave_spider|enderman|silverfish|endermite)$/;
+const FLEE = 2.2;
 
 function jumping(b: Brain, on: boolean) { b.jumping = on; if (on) { const r = b.rnd; b.env.sound(b.e, 'entity.rabbit.jump', 1, f32(f32(f32(f32(r.float() - r.float()) * f32(.2)) + 1) * f32(.8))); } }
 function spring(b: Brain) { const s = S(b); jumping(b, true); s.len = 15; s.t = 0; }
@@ -39,7 +39,7 @@ export const rabbit: Kind = {
   ...animal, w: .49, h: .6, eye: .59, baby: [.24, .4, .39], hp: 3, speed: f32(.3), food: /^((golden_)?carrot|dandelion|golden_dandelion)$/, loot: [drop('rabbit_hide', 0, 1), drop('rabbit', 0, 1), drop('rabbit_foot', 1, 1, { player: true, chance: .1 })],
   goals: b => {
     b.op = 'move'; float(b); panic(b, FLEE, () => pace(b, FLEE)); breed(b, 2, .8); tempt(b, 3, 1);
-    avoid(b, 4, 8, FLEE, FLEE, player(b, 8)); avoid(b, 4, 10, FLEE, FLEE, nearest(b, /^wolf$/, 10)); avoid(b, 4, 4, FLEE, FLEE, nearest(b, FOES, 4)); raid(b, 5); stroll(b, 6, .6); watch(b, 11, 10);
+    avoid(b, 4, 8, FLEE, FLEE, player(b, 8)); avoid(b, 4, 10, FLEE, FLEE, nearest(b, /^wolf$/, 10)); avoid(b, 4, 4, FLEE, FLEE, nearest(b, MONSTER, 4)); raid(b, 5); stroll(b, 6, .6); watch(b, 11, 10);
   },
   think: b => { // customServerAiStep: приземлился — передышка; есть куда идти — повернулся и прыгнул
     const s = S(b), { e } = b; if (s.wait > 0) s.wait--; if (s.full > 0) s.full = Math.max(0, s.full - b.rnd.int(3));

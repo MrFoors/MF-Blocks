@@ -65,7 +65,7 @@ export const villager: Kind = {
   use: (_w, _e, _item, b) => open(b), trade: (_w, _e, b, what) => deal(b, what),
   hurt: (e: Mob, by: Blow, b: Brain, harm: () => boolean) => {
     if (e.hp > 0 && e.bed) rise(b); const who = by.by ?? (by.player ? -1 : null), ok = harm(); if (ok) S(b).blow = { at: b.env.time(), who };
-    if (ok && who !== null) { add(e, who, 'minor_negative', 25); if (who < 0 && e.hp > 0) b.env.hearts(e, 5, 'angry'); if (e.hp <= 0) for (const o of mindOf(b)?.get('seen')?.all(o => (o as Mob).type === 'villager') ?? []) add(o as Mob, who, 'major_negative', 25); if (tradeOf(b).open) reprice(b); } // setLastHurtByMob, tellWitnessesThatIWasMurdered
+    if (ok && who !== null) { if (!by.mild) add(e, who, 'minor_negative', 25); if (who < 0 && e.hp > 0) b.env.hearts(e, 5, 'angry'); if (e.hp <= 0) for (const o of mindOf(b)?.get('seen')?.all(o => (o as Mob).type === 'villager') ?? []) add(o as Mob, who, 'major_negative', 25); if (tradeOf(b).open) reprice(b); } // setLastHurtByMob, tellWitnessesThatIWasMurdered
     if (e.hp <= 0) leave(b); return ok;
   },
   gone: (_w, e, b) => { quit(b); if (e.bed) rise(b); leave(b); },

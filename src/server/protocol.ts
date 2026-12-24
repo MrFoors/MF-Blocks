@@ -132,7 +132,7 @@ export type Event =
   | { t: 'furnace', k: string, /** осталось гореть, всего гореть, готовится, всего готовить */ st: number[] }
   /** копьё наперевес кого-то задело — отдача в руке */
   /** по игроку ударило: урон (blocked — принял щит), dir — куда летел снаряд (отбрасывает), push — толчок взрывом, fire — поджигает на столько тиков */
-  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob', dmg: number, blocked: boolean, /** какой моб */ by?: string, /** эффект: какой, сколько тиков */ bane?: [string, number], dir?: [number, number], push?: number[], fire?: number }
+  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob', dmg: number, blocked: boolean, /** какой моб */ by?: string, /** эффект: какой, сколько тиков */ bane?: [string, number], dir?: [number, number], push?: number[], /** протаранила коза: откуда бежала (x, z) и сила толчка */ ram?: number[], fire?: number }
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
@@ -156,6 +156,7 @@ export type Event =
   | { t: 'shop', id: number, shop?: { n: number, deals: Deal[], job: string, rank: number, xp: number } }
   /** лошадь упала с всадником — и ему урон */
   | { t: 'rideFell', dmg: number }
+  | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }

@@ -23,6 +23,12 @@ const FEARS: Record<string, number> = { drowned: 8, evoker: 12, husk: 8, illusio
 export const hostiles = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b); m.set('hostile', m.get('seen')?.first(o => b.far(o) <= (FEARS[(o as Mob).type] ?? -1) ** 2 && (o as Mob).type in FEARS)); } });
 /** VillagerBabiesSensor */
 export const kids = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b); m.set('kids', m.get('seen')?.all(o => is('villager')(o) && (o as Mob).age < 0) as Mob[] | undefined); } });
+/** AdultSensor: ближайший взрослый своего вида */
+export const adult = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b), s = m.get('seen'); if (s) m.set('adult', s.first(o => is(b.e.type)(o) && (o as Mob).age >= 0)); } });
+/** TemptingSensor: игрок с кормом ближе 10 (присел — 8), хоть и за стеной */
+export const tempting = (b: Brain): Sensor => ({ rate: 20, run: () => {
+  const p = b.env.player(), h = b.env.eye(), d = h > 1 && h < 1.5 ? 8 : 10; mindOf(b).set('tempt', p && b.far(p) <= d * d && b.env.hold().some(i => b.m.food!.test(i)) ? p : null);
+} });
 /** GolemSensor: железный голем рядом — раз в 10 секунд */
 export const golems = (b: Brain): Sensor => ({ rate: 200, run: () => { const m = mindOf(b); if (m.get('living')?.some(is('iron_golem'))) sawGolem(m, b.env.time()); } });
 /** SecondaryPoiSensor: блоки вокруг, у которых тоже есть работа (у фермера — грядки) */

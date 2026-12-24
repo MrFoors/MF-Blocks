@@ -10,7 +10,7 @@ export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW
 /** цена клетки (PathType.getMalus): меньше нуля — нельзя */
 const MALUS = [-1, 0, 0, 0, 0, -1, 0, -1, -1, 8, 8, 0, -1, 8, 16, 8, -1, 0, -1, -1, 4, -1, 8, 0, 0, 0, 4];
 /** чем моб отличается: свои цены, умеет ли плавать (canFloat) */
-export type Walker = { get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly', /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
+export type Walker = { get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
@@ -58,10 +58,11 @@ const dist = (a: Node, b: { x: number, y: number, z: number }) => { const x = f3
 /** Direction.Plane.HORIZONTAL: север, восток, юг, запад — по часовой */
 const H = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
+const AROUND = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 /** PathFinder.findPath: до клетки target (или рядом — reach); целей несколько — до той, что ближе; null не бывает: не дошёл — путь к ближайшей */
 export function findPath(w: Walker, target: number[] | number[][], reach: number, maxLen: number): Path {
-  const { get, minY, e } = w, [hw, ht] = dims(e), width = f32(hw * 2), W = Math.floor(f32(width + 1)), HT = Math.floor(f32(f32(ht) + 1)), cost = (t: number) => malusOf(w, t);
-  const nodes = new Map<string, Node>(), types = new Map<string, number>(), own = [Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)], at = (x: number, y: number, z: number) => w.nav === 'fly' ? flyType(get, minY, x, y, z, own) : pathType(get, minY, x, y, z);
+  const { get, minY, e } = w, amphi = w.nav === 'amphi', [hw, ht] = dims(e); if (amphi) w = { ...w, malus: { ...w.malus, [PT.WATER]: 0, [PT.WALKABLE]: 6, [PT.WATER_BORDER]: 4 } }; const width = f32(hw * 2), W = Math.floor(f32(width + 1)), HT = Math.floor(f32(f32(ht) + 1)), cost = (t: number) => malusOf(w, t);
+  const nodes = new Map<string, Node>(), types = new Map<string, number>(), own = [Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)], at = (x: number, y: number, z: number) => w.nav === 'fly' ? flyType(get, minY, x, y, z, own) : amphi && raw(get, minY, x, y, z) === PT.WATER ? AROUND.some(d => raw(get, minY, x + d[0], y + d[1], z + d[2]) === PT.BLOCKED) ? PT.WATER_BORDER : PT.WATER : pathType(get, minY, x, y, z);
   const node = (x: number, y: number, z: number) => { const k = x + ',' + y + ',' + z; let n = nodes.get(k); if (!n) nodes.set(k, n = { x, y, z, i: -1, g: 0, h: 0, f: 0, from: null, closed: false, walked: 0, malus: 0, type: PT.BLOCKED }); return n; };
   const bx = Math.floor(e.x), by = Math.floor(e.y), bz = Math.floor(e.z), onRail = at(bx, by, bz) === PT.RAIL || at(bx, by - 1, bz) === PT.RAIL;
   /** getPathTypeOfMob: всё, что заденет коробка моба, — самое дорогое */
@@ -73,7 +74,7 @@ export function findPath(w: Walker, target: number[] | number[][], reach: number
     const cur = at(x, y, z); if (W > 1) return cost(cur) < m && cost(PT.NEAR_DANGER_BIG) < m ? PT.NEAR_DANGER_BIG : hi;
     return cur === PT.OPEN && hi !== PT.OPEN && m === 0 ? PT.OPEN : hi;
   };
-  const level = (x: number, y: number, z: number) => w.float && y >= minY && fluidOf(get(x, y, z) ?? undefined) ? y + .5 : floorLevel(get, minY, x, y, z);
+  const level = (x: number, y: number, z: number) => (w.float || amphi) && y >= minY && fluidOf(get(x, y, z) ?? undefined) ? y + .5 : floorLevel(get, minY, x, y, z);
   const hits = (a: number[]) => boxesNear(get, minY, a, [0, 0, 0]).some(b => b[0] < a[3] - 1e-7 && b[3] > a[0] + 1e-7 && b[1] < a[4] - 1e-7 && b[4] > a[1] + 1e-7 && b[2] < a[5] - 1e-7 && b[5] > a[2] + 1e-7);
   const upd = (x: number, y: number, z: number, t: number, c: number) => { const n = node(x, y, z); n.type = t; n.malus = Math.max(n.malus, c); return n; }, blocked = (x: number, y: number, z: number) => { const n = node(x, y, z); n.type = PT.BLOCKED; n.malus = -1; return n; };
   const partial = (t: number) => t === PT.FENCE || t === PT.DOOR_WOOD || t === PT.DOOR_IRON;
@@ -84,17 +85,18 @@ export function findPath(w: Walker, target: number[] | number[][], reach: number
     if (level(x, y, z) - h > 1.125) return null;
     const t = type(x, y, z), c = cost(t); let best: Node | null = c >= 0 ? upd(x, y, z, t, c) : null;
     if (partial(cur) && best && best.malus >= 0 && !reachable(best)) best = null;
-    if (t === PT.WALKABLE) return best;
+    if (t === PT.WALKABLE || amphi && t === PT.WATER) return best;
     if ((!best || best.malus < 0) && jump > 0 && t !== PT.FENCE && t !== PT.NO_RAIL && t !== PT.TRAPDOOR && t !== PT.SNOW) { // tryJumpOn
       const up = accept(x, y + 1, z, jump - 1, h, dir, cur); if (!up || width >= 1 || up.type !== PT.OPEN && up.type !== PT.WALKABLE) return up;
       const cx = x - dir[0] + .5, cz = z - dir[1] + .5; return hits([cx - width / 2, level(Math.floor(cx), y + 1, Math.floor(cz)) + .001, cz - width / 2, cx + width / 2, ht + level(up.x, up.y, up.z) - .002, cz + width / 2]) ? null : up;
     }
-    if (t === PT.WATER && !w.float) { for (let q = y - 1; q > minY; q--) { const l = type(x, q, z); if (l !== PT.WATER) return best; best = upd(x, q, z, l, cost(l)); } return best; } // tryFindFirstNonWaterBelow
+    if (t === PT.WATER && !w.float && !amphi) { for (let q = y - 1; q > minY; q--) { const l = type(x, q, z); if (l !== PT.WATER) return best; best = upd(x, q, z, l, cost(l)); } return best; } // tryFindFirstNonWaterBelow
     if (t === PT.OPEN) { for (let q = y - 1; q >= minY; q--) { if (y - q > (w.drop ?? 3)) return blocked(x, q, z); const l = type(x, q, z); if (l !== PT.OPEN) return cost(l) >= 0 ? upd(x, q, z, l, cost(l)) : blocked(x, q, z); } return blocked(x, y, z); } // tryFindFirstGroundNodeBelow
     if (partial(t) && !best) { best = node(x, y, z); best.closed = true; best.type = t; best.malus = MALUS[t]; }
     return best;
   };
   const start = (): Node => { // getStart
+    if (amphi && w.inFluid) { const n = node(Math.floor(e.x - hw), Math.floor(e.y + .5), Math.floor(e.z - hw)); n.type = type(n.x, n.y, n.z); n.malus = cost(n.type); return n; }
     let sy = by; const at0 = (y: number) => y < minY ? undefined : get(bx, y, bz) ?? undefined;
     if (w.float && w.inFluid) { while (fluidOf(at0(sy))) sy++; if (sy > by || !fluidOf(at0(by))) sy--; }
     else if (e.onGround) sy = Math.floor(e.y + .5);
@@ -110,10 +112,12 @@ export function findPath(w: Walker, target: number[] | number[][], reach: number
       if (!ns || !ew || ns.y > cur.y || ew.y > cur.y || ew.type === PT.DOOR || ns.type === PT.DOOR || width > 1 && (ew.malus > 0 || ns.malus > 0)) return;
       const posts = ns.type === PT.FENCE && ew.type === PT.FENCE && width < .5; if (!((ns.y < cur.y || ns.malus >= 0 || posts) && (ew.y < cur.y || ew.malus >= 0 || posts))) return;
       const n = accept(cur.x + d[0] + H[j][0], cur.y, cur.z + d[1] + H[j][1], jump, h, d, here); if (n && !n.closed && n.type !== PT.DOOR && n.malus >= 0) out.push(n); });
+    if (amphi) { const up = accept(cur.x, cur.y + 1, cur.z, Math.max(0, jump - 1), h, [0, 0], here), down = accept(cur.x, cur.y - 1, cur.z, jump, h, [0, 0], here); for (const n of [up, here === PT.TRAPDOOR ? null : down]) if (n && !n.closed && (n.malus >= 0 || cur.malus < 0) && n.type === PT.WATER) out.push(n); } // AmphibiousNodeEvaluator
     return out;
   };
   /** SwimNodeEvaluator: клетка годится, если моб в ней весь в воде */
-  const wet = (x: number, y: number, z: number) => { for (let a = 0; a < W; a++) for (let b = 0; b < HT; b++) for (let c = 0; c < W; c++) if (y + b < minY || fluidOf(get(x + a, y + b, z + c) ?? undefined)?.t !== 'water') return null; return upd(x, y, z, PT.WATER, cost(PT.WATER)); };
+  const sea = (x: number, y: number, z: number) => y >= minY && fluidOf(get(x, y, z) ?? undefined)?.t === 'water';
+  const wet = (x: number, y: number, z: number) => { for (let a = 0; a < W; a++) for (let b = 0; b < HT; b++) for (let c = 0; c < W; c++) { const s = y + b < minY ? 'x' : get(x + a, y + b, z + c); if (w.breach && !s && sea(x + a, y + b - 1, z + c)) { const n = upd(x, y, z, PT.BREACH, cost(PT.BREACH)); if (!fluidOf(get(x, y, z) ?? undefined)) n.malus += 8; return n; } if (!sea(x + a, y + b, z + c)) return null; } return upd(x, y, z, PT.WATER, cost(PT.WATER)); };
   const nearSwim = (c: Node) => { const l = SWIM.map(d => wet(c.x + d[0], c.y + d[1], c.z + d[2])), out = l.filter(n => n && !n.closed) as Node[]; for (const [a, b] of CROSS) if (l[a] && l[b]) { const n = wet(c.x + SWIM[a][0] + SWIM[b][0], c.y, c.z + SWIM[a][2] + SWIM[b][2]); if (n && !n.closed) out.push(n); } return out; };
   const nearFly = (c: Node) => { const l: (Node | null)[] = [], out: Node[] = []; for (const [dx, dy, dz, need] of FLY) { const x = c.x + dx, y = c.y + dy, z = c.z + dz, t = type(x, y, z), m = cost(t), n = m >= 0 ? upd(x, y, z, t, m) : null; if (n && t === PT.WALKABLE) n.malus++; l.push(n); if (n && !n.closed && need.every(i => l[i])) out.push(n); } return out; };
   const startFly = (): Node => {

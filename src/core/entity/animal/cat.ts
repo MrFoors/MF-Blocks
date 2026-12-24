@@ -8,7 +8,7 @@ import { breed } from '../ai/goal/animal.ts';
 import { watch } from '../ai/goal/look.ts';
 import { avoid, float, panic, player, stroll } from '../ai/goal/move.ts';
 import { followOwner, keepOwner, sit } from '../ai/goal/owner.ts';
-import { nobody, wildPrey } from '../ai/goal/target.ts';
+import { hatchling, wildPrey } from '../ai/goal/target.ts';
 import { leap, pounce } from '../ai/goal/attack.ts';
 import { hungry, petCoat, petVoice, prowls } from './pet.ts';
 
@@ -68,7 +68,7 @@ export const cat: Kind = {
     float(b); panic(b, 1.5, keepOwner(b)); sit(b, 2); lure(b, 4); perch(b, 5, 1.1, -2, 6, true); followOwner(b, 6, 5); perch(b, 7, WALK, 0, 1, false); leap(b, 8, f32(.3)); pounce(b, 9);
     breed(b, 10, WALK, o => !!o.tame && !o.pose, () => !!b.e.tame); stroll(b, 11, WALK, f32(1.0000001e-5)); watch(b, 12, 10);
     const near = player(b, 16); avoid(b, 4, 16, WALK, RUN, () => b.e.tame ? null : near(), () => !!b.e.tame);
-    wildPrey(b, 1, /^rabbit$/); nobody(b, 1, () => !!b.e.tame);
+    wildPrey(b, 1, /^rabbit$/); wildPrey(b, 1, /^turtle$/, hatchling);
   },
   think: b => { S(b).sneaks = prowls(b); }, // customServerAiStep
   hatch: (w, e) => { e.color = 'red'; e.skin = CATS[Math.floor(w.env.random() * CATS.length)]; e.voiced = w.env.random() < .5 ? '' : 'royal'; },

@@ -37,7 +37,7 @@ function tail(b: Brain, prio: number) {
     tick: () => { if (!o) return; b.watch(o, 10); if (--t > 0) return; t = 5; const d = b.far(o); if (!(d <= 9)) { b.moveToward(foot(o), 1); return; } b.path = null; const l = env.mind(o).look; if (d <= 3 || l[0] === e.x && l[1] === e.y && l[2] === e.z) b.moveTo([Math.floor(e.x - (o.x - e.x)), Math.floor(e.y), Math.floor(e.z - (o.z - e.z))], 1); },
   });
 }
-const COPY = /^(blaze|phantom|bogged|creeper|endermite|husk|magma_cube|parched|silverfish|skeleton|slime|spider|stray|wither_skeleton|zombie|zombie_villager)$/;
+const COPY = /^(blaze|phantom|bogged|creeper|endermite|husk|magma_cube|parched|silverfish|skeleton|slime|(cave_)?spider|stray|wither_skeleton|zombie|zombie_villager)$/;
 const SKINS = ['red_blue', 'blue', 'green', 'yellow_blue', 'grey'];
 
 export const parrot: Kind = {
@@ -51,7 +51,7 @@ export const parrot: Kind = {
   live: (w, e, b) => { // calculateFlapping, imitateNearbyMobs
     const s = S(b), R = w.env.random; s.wings = Math.max(0, Math.min(1, s.wings + (e.onGround ? -.3 : 1.2))); if (!e.onGround && e.vy < 0) e.vy *= .6;
     s.flown += Math.hypot(e.x - e.xo, e.y - e.yo, e.z - e.zo) * .6; if (!e.onGround && s.flown > s.next) { s.next = s.flown + s.wings / 2; w.env.sound(e, 'entity.parrot.fly', .15, 1); }
-    if (e.hp > 0 && Math.floor(R() * 400) === 0 && R() < .5) { const l = b.env.kin(e, 20, 20, COPY); if (l.length) w.env.sound(e, 'entity.parrot.imitate.' + l[Math.floor(R() * l.length)].type, .7, 1 + (R() - R()) * .2); }
+    if (e.hp > 0 && Math.floor(R() * 400) === 0 && R() < .5) { const l = b.env.kin(e, 20, 20, COPY); if (l.length) w.env.sound(e, 'entity.parrot.imitate.' + l[Math.floor(R() * l.length)].type.replace('cave_', ''), .7, 1 + (R() - R()) * .2); }
   },
   use: (w, e, item, b) => {
     if (!e.tame && /^(wheat|melon|pumpkin|beetroot|torchflower)_seeds$|^pitcher_pod$/.test(item)) { w.env.sound(e, 'entity.parrot.eat', 1, shaky(b.rnd)); if (b.rnd.int(10) === 0) { e.tame = true; w.env.hearts(e, 7); } else w.env.smoke(e); return 'fed'; }

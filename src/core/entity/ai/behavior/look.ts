@@ -28,7 +28,7 @@ export const socialize = (b: Brain) => once(b, ['meeting', 'seen', '!mate'], (_t
   const o = s.first(o => v(o) && b.far(o) <= 32); if (o) { m.set('mate', o); approach(b, o, .3, 1); } return true;
 });
 /** BehaviorUtils.lockGazeAndWalkToEachOther */
-function together(b: Brain, o: Mob) { const q = b.env.mind(o); approach(b, o, .5, 2, true); if (mindOf(q)) approach(q, b.e, .5, 2, true); }
+export function together(b: Brain, o: Mob, speed = .5) { const q = b.env.mind(o); approach(b, o, speed, 2, true); if (mindOf(q)) approach(q, b.e, speed, 2, true); }
 /** TradeWithVillager: сходятся и смотрят друг на друга. Рядом — сплетничают. ponytail: еду не передают — вместе с инвентарём жителя */
 export function chat(b: Brain): Act {
   const can = () => { const m = mindOf(b), o = m.get('mate') as Mob | undefined; return !!o && o.type === 'villager' && o.hp > 0 && !o.removed && m.get('seen')!.has(o); };
