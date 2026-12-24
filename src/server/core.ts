@@ -178,7 +178,7 @@ export class Core {
       blocked: (a, b) => boxesNear((x, y, z) => w.at(x, y, z), 0, [...a, ...a], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]).some(c => clipBox(c, a, b) || [0, 1, 2].every(i => { const p = a[i] + (b[i] - a[i]) * .001; return c[i] <= p && p < c[i + 3]; })), // глаза внутри блока (вредина в стене) — ничего не видит
       player: () => this.guard?.dead ? null : this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), hold: () => this.guard?.hold ?? [], gaze: () => this.guard?.look ?? null, touches: b => this.hitsPlayer(b).length > 0,
       safe: () => !this.guard || this.guard.inv || this.guard.diff === 0, diff: () => this.guard?.diff ?? 2,
-      set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); }, place: (e, x, y, z, s) => this.mobPlaces(e, x, y, z, s),
+      set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); const i = this.red.of(s ?? undefined); i?.b.arrive?.(this.red, x, y, z, i, K(x, y, z)); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); }, place: (e, x, y, z, s) => this.mobPlaces(e, x, y, z, s),
       eat: (x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
       tend: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.fx.push(['bloom', x, y, z]); this.wake(); },
       hive: (x, y, z) => { const h = this.hop.hive(x, y, z); return h && { full: h.full, fire: h.fire, enter: e => { const m = memOf(e); // Occupant.of
@@ -220,6 +220,10 @@ export class Core {
     this.fluids.onFizz = (x, y, z) => this.fx.push(['fizz', x, y, z]); this.red.onBurnout = (x, y, z) => this.fx.push(['burnout', x, y, z]); this.tnt.onBoom = (...a) => this.fx.push(['boom', ...a]);
     this.fluids.onWash = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.level.onDrop = (x, y, z, s) => { this.broke(x, y, z, s); this.dropLoot(x, y, z, s); };
+    this.red.onSpawn = (x, y, z) => { // FrogspawnBlock.hatchFrogspawn: 2–5 головастиков
+      this.level.destroyBlock(x, y, z, false); const R = Math.random, off = () => Math.max(f32(.2), Math.min(.7999999970197678, R())), n = 2 + Math.floor(R() * 4);
+      for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
+    };
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
     this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
@@ -268,8 +272,8 @@ export class Core {
         if (/^minecraft:(water|lava)\[level=0\]$/.test(s) || s === 'minecraft:powder_snow') this.red.setBlockAndUpdate(x, y, z, null); // LiquidBlock / PowderSnowBlock.pickupBlock — флаг 11
         else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
-      case 'egg': { const p = P3(a.k); const e = this.mobs.egg(a.type, p[0], p[1], p[2], a.d); if (e) { if (a.skin) e.skin = a.skin; if (a.age) this.mobs.setAge(e, a.age); this.wake(); } break; }
-      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id, ...(what === 'fish' ? { fish: [e.type, e.skin ?? '', e.age] } : {}) }); this.wake(); } break; }
+      case 'egg': { const p = P3(a.k); const e = this.mobs.egg(a.type, p[0], p[1], p[2], a.d); if (e) { if (a.skin) e.skin = a.skin; if (a.age) { if (a.type === 'tadpole') e.mem = { age: a.age }; else this.mobs.setAge(e, a.age); } this.wake(); } break; }
+      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id, ...(what === 'fish' ? { fish: [e.type, e.skin ?? '', e.mem?.age ?? e.age] } : {}) }); this.wake(); } break; }
       case 'stable': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (e) MOBS[e.type].stable?.(this.mobs, e, this.mobs.brain(e), a); this.wake(); break; }
       case 'trade': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (e) MOBS[e.type].trade?.(this.mobs, e, this.mobs.brain(e), a); this.wake(); break; }
       case 'swat': { const q = this.sim.find(e => e.id === a.id && (e as Thrown).what === 'shulker_bullet' && !e.removed); if (q) { this.xp.burst(q); this.wake(); break; } const e = this.sim.find(e => e.id === a.id && (e as Thrown).what === 'fireball' && !e.removed) as Thrown | undefined; if (e) { [e.vx, e.vy, e.vz] = a.v; e.mine = e.left = true; e.own = undefined; this.wake(); } break; } // Projectile.deflect, AIM_DEFLECT
