@@ -83,7 +83,7 @@ export class Brain {
     const e = this.e, hp = this.m.maxHp?.(e) ?? this.m.hp; if (!this.enemy()) return 3; const brave = this.m.brave?.(e); if (brave !== undefined) return 3 + brave;
     return 3 + Math.max(0, Math.trunc(f32(e.hp - f32(hp * f32(.33)))) - (3 - this.env.diff()) * 4);
   }
-  private get gait() { const v = (this.e.speed ?? this.m.speed) + this.bonus; return this.sprint ? v * (1 + f32(.3)) : v; }
+  private get gait() { const v = (this.e.speed ?? this.m.speed) * (this.m.ageless && this.e.age < 0 ? 1.5 : 1) + this.bonus; return this.sprint ? v * (1 + f32(.3)) : v; }
   /** Mob.lookAt: повернуться сразу, но не больше чем на max */
   face(t: Ent, max: number) {
     const e = this.e, x = t.x - e.x, z = t.z - e.z;

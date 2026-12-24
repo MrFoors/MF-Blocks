@@ -20,14 +20,16 @@ function ware(v: View) {
   }).catch(mc.noteErr);
 }
 
-export const villager: MobLook = {
-  layers: v => {
-    const [type, job, rank] = look(v), over = (m: string, t: string, n: number): Layer => ({ m, t: 'villager/' + t, over: n });
-    if (v.baby) return [over('villager_baby', 'villager_baby', 0), over('villager_baby', 'baby/' + type, 1)];
-    const hat = !FULL.test(job) && !(PART.test(job) && COLD.test(type)), l = [over('villager', 'villager', 0), over(hat ? 'villager' : 'villager_no_hat', 'type/' + type, 1)];
+/** одежда и профессия поверх (VillagerProfessionLayer); kind — villager или zombie_villager */
+export const dress = (kind: string) => (v: View): Layer[] => {
+    const [type, job, rank] = look(v), over = (m: string, t: string, n: number): Layer => ({ m: m.replace('villager', kind), t: kind + '/' + t, over: n });
+    if (v.baby) return [over('villager_baby', kind + '_baby', 0), over('villager_baby', 'baby/' + type, 1)];
+    const hat = !FULL.test(job) && !(PART.test(job) && COLD.test(type)), l = [over('villager', kind, 0), over(hat ? 'villager' : 'villager_no_hat', 'type/' + type, 1)];
     if (job !== 'none') { l.push(over('villager', 'profession/' + job, 2)); if (job !== 'nitwit') l.push(over('villager', 'profession_level/' + GEM[Math.max(1, Math.min(5, +rank)) - 1], 3)); }
     return l;
-  },
+};
+export const villager: MobLook = {
+  layers: dress('villager'),
   pose: (v, { P, a, spd, age }) => {
     if (v.act & NO) { P.head.rotation.z = .3 * sin(.45 * age); P.head.rotation.x = .4; }
     P.right_leg.rotation.x = cos(a) * 1.4 * spd * .5; P.left_leg.rotation.x = cos(a + PI) * 1.4 * spd * .5;

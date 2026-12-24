@@ -3,7 +3,7 @@ name: Данные игры
 # Результат — data/game/<версия>/states.json.gz, updates.json и ticks.json (порядок оповещений и тиков, Э3), scenes/ (записи сцен tests/scenes, Э4): в ветке (не main) коммитится сам; тесты MF-Blocks сверяют с ним формы и флаги ядра.
 on:
   push:
-    paths: ['tools/MF-GameDump/**', 'tests/scenes/**', '.github/workflows/game-data.yml']
+    paths: ['tools/MF-GameDump/**', 'tests/scenes/**', '!tests/scenes/baseline.json', '.github/workflows/game-data.yml']
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
@@ -40,12 +40,14 @@ jobs:
         if: github.ref_name != 'main'
         working-directory: .
         run: |
-          # запись сцены немного случайна (номера сущностей, случайности игры) — если записыватель в ветке не менялся, обновляем только сцены,
-          # изменённые в ветке, иначе каждый PR трогает все записи и ссорится с main
-          B=$(git merge-base HEAD origin/main)
-          if git diff --quiet "$B" HEAD -- tools/MF-GameDump; then
-            CH=$(git diff --name-only "$B" HEAD -- tests/scenes | sed -n 's#^tests/scenes/\(.*\)\.json$#\1#p')
-            for f in data/game/*/scenes/*.json; do echo "$CH" | grep -qxF "$(basename "$f" .json)" || git checkout -q HEAD -- "$f" 2>/dev/null || true; done
+          # запись сцены немного случайна (номера сущностей, случайности игры) — обновляем только сцены этой ветки, и только если после прошлой записи
+          # менялись сама сцена или записыватель: иначе проверенные записи подменяются новыми, а PR ссорятся. Записать всё заново — запуск вручную
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            B=$(git merge-base HEAD origin/main)
+            for f in data/game/*/scenes/*.json; do
+              s="tests/scenes/$(basename "$f")"; R=$(git log -1 --format=%H -- "$f")
+              if [ -n "$R" ] && { git diff --quiet "$B" HEAD -- "$s" || git diff --quiet "$R" HEAD -- "$s" tools/MF-GameDump; }; then git checkout -q HEAD -- "$f"; fi
+            done
           fi
           git add data/game
           if git diff --cached --quiet; then echo "данные не изменились"; exit 0; fi
