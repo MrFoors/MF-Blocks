@@ -89519,6 +89519,124 @@
         "list": [
           "weaponsmith/5/emerald_enchanted_diamond_sword"
         ]
+      },
+      "wandering_trader/buying": {
+        "amount": 2,
+        "dup": false,
+        "list": [
+          "wandering_trader/water_bottle_emerald",
+          "wandering_trader/water_bucket_emerald",
+          "wandering_trader/milk_bucket_emerald",
+          "wandering_trader/fermented_spider_eye_emerald",
+          "wandering_trader/baked_potato_emerald",
+          "wandering_trader/hay_block_emerald"
+        ]
+      },
+      "wandering_trader/uncommon": {
+        "amount": 2,
+        "dup": false,
+        "list": [
+          "wandering_trader/emerald_packed_ice",
+          "wandering_trader/emerald_blue_ice",
+          "wandering_trader/emerald_gunpowder",
+          "wandering_trader/emerald_podzol",
+          "wandering_trader/emerald_acacia_log",
+          "wandering_trader/emerald_birch_log",
+          "wandering_trader/emerald_dark_oak_log",
+          "wandering_trader/emerald_jungle_log",
+          "wandering_trader/emerald_oak_log",
+          "wandering_trader/emerald_spruce_log",
+          "wandering_trader/emerald_cherry_log",
+          "wandering_trader/emerald_mangrove_log",
+          "wandering_trader/emerald_pale_oak_log",
+          "wandering_trader/emerald_poplar_log",
+          "wandering_trader/emerald_enchanted_iron_pickaxe",
+          "wandering_trader/emerald_long_invisibility_potion"
+        ]
+      },
+      "wandering_trader/common": {
+        "amount": 5,
+        "dup": false,
+        "list": [
+          "wandering_trader/emerald_white_dye",
+          "wandering_trader/emerald_orange_dye",
+          "wandering_trader/emerald_magenta_dye",
+          "wandering_trader/emerald_light_blue_dye",
+          "wandering_trader/emerald_yellow_dye",
+          "wandering_trader/emerald_lime_dye",
+          "wandering_trader/emerald_pink_dye",
+          "wandering_trader/emerald_gray_dye",
+          "wandering_trader/emerald_light_gray_dye",
+          "wandering_trader/emerald_cyan_dye",
+          "wandering_trader/emerald_purple_dye",
+          "wandering_trader/emerald_blue_dye",
+          "wandering_trader/emerald_brown_dye",
+          "wandering_trader/emerald_green_dye",
+          "wandering_trader/emerald_red_dye",
+          "wandering_trader/emerald_black_dye",
+          "wandering_trader/emerald_fish_bucket",
+          "wandering_trader/emerald_pufferfish_bucket",
+          "wandering_trader/emerald_sea_pickle",
+          "wandering_trader/emerald_slime_ball",
+          "wandering_trader/emerald_glowstone",
+          "wandering_trader/emerald_nautilus_shell",
+          "wandering_trader/emerald_fern",
+          "wandering_trader/emerald_sugar_cane",
+          "wandering_trader/emerald_pumpkin",
+          "wandering_trader/emerald_kelp",
+          "wandering_trader/emerald_cactus",
+          "wandering_trader/emerald_dandelion",
+          "wandering_trader/emerald_poppy",
+          "wandering_trader/emerald_blue_orchid",
+          "wandering_trader/emerald_allium",
+          "wandering_trader/emerald_azure_bluet",
+          "wandering_trader/emerald_red_tulip",
+          "wandering_trader/emerald_orange_tulip",
+          "wandering_trader/emerald_white_tulip",
+          "wandering_trader/emerald_pink_tulip",
+          "wandering_trader/emerald_oxeye_daisy",
+          "wandering_trader/emerald_cornflower",
+          "wandering_trader/emerald_lily_of_the_valley",
+          "wandering_trader/emerald_open_eyeblossom",
+          "wandering_trader/emerald_wheat_seeds",
+          "wandering_trader/emerald_beetroot_seeds",
+          "wandering_trader/emerald_pumpkin_seeds",
+          "wandering_trader/emerald_melon_seeds",
+          "wandering_trader/emerald_acacia_sapling",
+          "wandering_trader/emerald_birch_sapling",
+          "wandering_trader/emerald_dark_oak_sapling",
+          "wandering_trader/emerald_jungle_sapling",
+          "wandering_trader/emerald_oak_sapling",
+          "wandering_trader/emerald_spruce_sapling",
+          "wandering_trader/emerald_cherry_sapling",
+          "wandering_trader/emerald_pale_oak_sapling",
+          "wandering_trader/emerald_mangrove_propagule",
+          "wandering_trader/emerald_poplar_sapling",
+          "wandering_trader/emerald_brain_coral_block",
+          "wandering_trader/emerald_bubble_coral_block",
+          "wandering_trader/emerald_fire_coral_block",
+          "wandering_trader/emerald_horn_coral_block",
+          "wandering_trader/emerald_tube_coral_block",
+          "wandering_trader/emerald_vine",
+          "wandering_trader/emerald_pale_hanging_moss",
+          "wandering_trader/emerald_brown_mushroom",
+          "wandering_trader/emerald_red_mushroom",
+          "wandering_trader/emerald_lily_pad",
+          "wandering_trader/emerald_small_dripleaf",
+          "wandering_trader/emerald_sand",
+          "wandering_trader/emerald_red_sand",
+          "wandering_trader/emerald_pointed_dripstone",
+          "wandering_trader/emerald_sulfur_spike",
+          "wandering_trader/emerald_rooted_dirt",
+          "wandering_trader/emerald_moss_block",
+          "wandering_trader/emerald_pale_moss_block",
+          "wandering_trader/emerald_wildflowers",
+          "wandering_trader/emerald_dry_tall_grass",
+          "wandering_trader/emerald_firefly_bush",
+          "wandering_trader/emerald_golden_dandelion",
+          "wandering_trader/emerald_name_tag",
+          "wandering_trader/emerald_shelf_mushroom"
+        ]
       }
     },
     "list": {
@@ -94219,6 +94337,1098 @@
             "type": "minecraft:filtered"
           }
         ]
+      },
+      "wandering_trader/water_bottle_emerald": {
+        "wants": {
+          "id": "minecraft:potion",
+          "components": {
+            "minecraft:potion_contents": {
+              "potion": "minecraft:water"
+            }
+          }
+        },
+        "gives": {
+          "id": "minecraft:emerald"
+        },
+        "max_uses": 2,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/water_bucket_emerald": {
+        "wants": {
+          "id": "minecraft:water_bucket"
+        },
+        "gives": {
+          "id": "minecraft:emerald",
+          "count": 2
+        },
+        "max_uses": 2,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/milk_bucket_emerald": {
+        "wants": {
+          "id": "minecraft:milk_bucket"
+        },
+        "gives": {
+          "id": "minecraft:emerald",
+          "count": 2
+        },
+        "max_uses": 2,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/fermented_spider_eye_emerald": {
+        "wants": {
+          "id": "minecraft:fermented_spider_eye"
+        },
+        "gives": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "max_uses": 2,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/baked_potato_emerald": {
+        "wants": {
+          "id": "minecraft:baked_potato",
+          "count": 4
+        },
+        "gives": {
+          "id": "minecraft:emerald"
+        },
+        "max_uses": 2,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/hay_block_emerald": {
+        "wants": {
+          "id": "minecraft:hay_block"
+        },
+        "gives": {
+          "id": "minecraft:emerald"
+        },
+        "max_uses": 2,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_packed_ice": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:packed_ice"
+        },
+        "max_uses": 6,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_blue_ice": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 6
+        },
+        "gives": {
+          "id": "minecraft:blue_ice"
+        },
+        "max_uses": 6,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_gunpowder": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:gunpowder",
+          "count": 4
+        },
+        "max_uses": 2,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_podzol": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:podzol",
+          "count": 3
+        },
+        "max_uses": 6,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_acacia_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:acacia_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_birch_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:birch_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_dark_oak_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:dark_oak_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_jungle_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:jungle_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_oak_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:oak_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_spruce_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:spruce_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_cherry_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:cherry_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_mangrove_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:mangrove_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pale_oak_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:pale_oak_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_poplar_log": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:poplar_log",
+          "count": 8
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_enchanted_iron_pickaxe": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:iron_pickaxe"
+        },
+        "max_uses": 1,
+        "reputation_discount": 0.2,
+        "given_item_modifier": [
+          {
+            "levels": {
+              "min": 5,
+              "max": 19,
+              "type": "minecraft:uniform"
+            },
+            "options": "#minecraft:on_traded_equipment",
+            "include_additional_cost_component": true,
+            "type": "minecraft:enchant_with_levels"
+          },
+          {
+            "item_filter": {
+              "items": "minecraft:iron_pickaxe",
+              "predicates": {
+                "minecraft:enchantments": [
+                  {}
+                ]
+              }
+            },
+            "on_fail": {
+              "type": "minecraft:discard"
+            },
+            "type": "minecraft:filtered"
+          }
+        ]
+      },
+      "wandering_trader/emerald_long_invisibility_potion": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:potion"
+        },
+        "max_uses": 1,
+        "reputation_discount": 0.05,
+        "given_item_modifier": {
+          "id": "minecraft:long_invisibility",
+          "type": "minecraft:set_potion"
+        }
+      },
+      "wandering_trader/emerald_white_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:white_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_orange_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:orange_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_magenta_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:magenta_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_light_blue_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:light_blue_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_yellow_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:yellow_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_lime_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:lime_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pink_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:pink_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_gray_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:gray_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_light_gray_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:light_gray_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_cyan_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:cyan_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_purple_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:purple_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_blue_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:blue_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_brown_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:brown_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_green_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:green_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_red_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:red_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_black_dye": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:black_dye",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_fish_bucket": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:tropical_fish_bucket"
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pufferfish_bucket": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:pufferfish_bucket"
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_sea_pickle": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 2
+        },
+        "gives": {
+          "id": "minecraft:sea_pickle"
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_slime_ball": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 4
+        },
+        "gives": {
+          "id": "minecraft:slime_ball"
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_glowstone": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 2
+        },
+        "gives": {
+          "id": "minecraft:glowstone"
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_nautilus_shell": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:nautilus_shell"
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_fern": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:fern"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_sugar_cane": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:sugar_cane"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pumpkin": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:pumpkin"
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_kelp": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:kelp"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_cactus": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:cactus"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_dandelion": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:dandelion"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_poppy": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:poppy"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_blue_orchid": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:blue_orchid"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_allium": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:allium"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_azure_bluet": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:azure_bluet"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_red_tulip": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:red_tulip"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_orange_tulip": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:orange_tulip"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_white_tulip": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:white_tulip"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pink_tulip": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:pink_tulip"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_oxeye_daisy": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:oxeye_daisy"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_cornflower": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:cornflower"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_lily_of_the_valley": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:lily_of_the_valley"
+        },
+        "max_uses": 7,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_open_eyeblossom": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:open_eyeblossom"
+        },
+        "max_uses": 7,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_wheat_seeds": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:wheat_seeds"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_beetroot_seeds": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:beetroot_seeds"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pumpkin_seeds": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:pumpkin_seeds"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_melon_seeds": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:melon_seeds"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_acacia_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:acacia_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_birch_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:birch_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_dark_oak_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:dark_oak_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_jungle_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:jungle_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_oak_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:oak_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_spruce_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:spruce_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_cherry_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:cherry_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pale_oak_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:pale_oak_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_mangrove_propagule": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:mangrove_propagule"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_poplar_sapling": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 5
+        },
+        "gives": {
+          "id": "minecraft:poplar_sapling"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_brain_coral_block": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:brain_coral_block"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_bubble_coral_block": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:bubble_coral_block"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_fire_coral_block": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:fire_coral_block"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_horn_coral_block": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:horn_coral_block"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_tube_coral_block": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:tube_coral_block"
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_vine": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:vine",
+          "count": 3
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pale_hanging_moss": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:pale_hanging_moss",
+          "count": 3
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_brown_mushroom": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:brown_mushroom",
+          "count": 3
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_red_mushroom": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:red_mushroom",
+          "count": 3
+        },
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_lily_pad": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:lily_pad",
+          "count": 5
+        },
+        "max_uses": 2,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_small_dripleaf": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:small_dripleaf",
+          "count": 2
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_sand": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:sand",
+          "count": 8
+        },
+        "max_uses": 8,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_red_sand": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:red_sand",
+          "count": 4
+        },
+        "max_uses": 6,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pointed_dripstone": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:pointed_dripstone",
+          "count": 2
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_sulfur_spike": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:sulfur_spike",
+          "count": 2
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_rooted_dirt": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:rooted_dirt",
+          "count": 2
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_moss_block": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:moss_block",
+          "count": 2
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_pale_moss_block": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:pale_moss_block",
+          "count": 2
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_wildflowers": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:wildflowers"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_dry_tall_grass": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:tall_dry_grass"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_firefly_bush": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 3
+        },
+        "gives": {
+          "id": "minecraft:firefly_bush"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_golden_dandelion": {
+        "wants": {
+          "id": "minecraft:emerald",
+          "count": 2
+        },
+        "gives": {
+          "id": "minecraft:golden_dandelion"
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_name_tag": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:name_tag"
+        },
+        "max_uses": 5,
+        "reputation_discount": 0.05
+      },
+      "wandering_trader/emerald_shelf_mushroom": {
+        "wants": {
+          "id": "minecraft:emerald"
+        },
+        "gives": {
+          "id": "minecraft:shelf_mushroom",
+          "count": 3
+        },
+        "max_uses": 12,
+        "reputation_discount": 0.05
       }
     },
     "enchants": {
