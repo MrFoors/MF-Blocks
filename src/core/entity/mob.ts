@@ -8,6 +8,7 @@ import type { Mobs } from './mobs.ts';
 import type { Folk } from './npc/job.ts';
 import type { Places } from './ai/poi.ts';
 import type { World } from '../world/world.ts';
+import type { Hive } from '../world/block/entity/beehive.ts';
 import type { Stack } from '../world/containers.ts';
 
 export type Mob = Ent & {
@@ -60,7 +61,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 export type Kind = {
   // тело
   w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean, /** на какую высоту поднимается без прыжка */ step?: number,
-  hp: number, armor?: number, /** не ранится при падении */ noFall?: boolean, /** дышит под водой */ gills?: boolean, /** как тормозит в воде (getWaterSlowDown): нет — 0.8 */ wade?: number, /** горит на солнце */ undead?: boolean,
+  hp: number, armor?: number, /** не ранится при падении */ noFall?: boolean, /** дышит под водой */ gills?: boolean, /** как тормозит в воде (getWaterSlowDown): нет — 0.8 */ wade?: number, /** всплывает по-своему (jumpInLiquid) */ buoy?: number, /** горит на солнце */ undead?: boolean,
   // голос: громкость, пауза (getAmbientSoundInterval), молчит, чей голос (муумка — коровы), у детёныша свой; шаги — звук блока, а не свой
   vol?: number, quiet: number, mute?: boolean, voice?: string, babyVoice?: boolean, plainSteps?: boolean,
   // после смерти
@@ -116,7 +117,8 @@ export type MobEnv = {
   // менять мир: поставить блок с обновлением, сломать, поставить, если встанет (рука эндермена), съесть траву (below — дёрн), взорваться
   set: (x: number, y: number, z: number, s: string | null) => void, destroy: (x: number, y: number, z: number) => void, place: (e: Mob, x: number, y: number, z: number, s: string) => boolean, eat: (x: number, y: number, z: number, below: boolean) => void, explode: (e: Mob, r: number) => void,
   /** нить и плиты (true — клетка пройдена) */ inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,
-  /** ударил (doHurtTarget); выстрелил */ strike: (e: Mob, t: Ent) => void, shoot: (e: Mob, t: Ent) => void, /** протаранил: урон, сила толчка, откуда бежал (x, z) */ ram: (e: Mob, t: Ent, dmg: number, power: number, dir: number[]) => void, /** откусил от ростка: стало s */ nibble: (x: number, y: number, z: number, s: string) => void, /** крошки из-под лап: клетка и что роет */ dig: (x: number, y: number, z: number, s: string) => void, /** облако чернил в сторону d */ ink: (e: Mob, d: number[], glow: boolean) => void, /** бросил огненный шар: откуда и в какую сторону */ spit: (e: Mob, at: number[], d: number[], what?: 'fireball') => void, /** бросил трезубец; выстрелил из арбалета (bolt) */ hurl: (e: Mob, t: Ent, what?: 'trident' | 'bolt') => void, /** ранил издали (луч) или уколол (thorns) */ zap: (e: Mob, t: Ent, dmg: number, thorns?: boolean, push?: number[]) => void, /** первая свободная клетка над блоками (Heightmap) */ roof: (x: number, z: number) => number, /** бросил снежок; плюнул */ lob: (e: Mob, t: Ent, what?: 'llama_spit') => void,
+  /** улей в клетке: войти; подрастить посев (и искры) */ hive: (x: number, y: number, z: number) => { full: Hive['full'], fire: Hive['fire'], enter: (e: Mob) => void } | null, tend: (x: number, y: number, z: number, s: string) => void,
+  /** ударил (doHurtTarget) — ранил ли; выстрелил */ strike: (e: Mob, t: Ent) => boolean | void, shoot: (e: Mob, t: Ent) => void, /** протаранил: урон, сила толчка, откуда бежал (x, z) */ ram: (e: Mob, t: Ent, dmg: number, power: number, dir: number[]) => void, /** откусил от ростка: стало s */ nibble: (x: number, y: number, z: number, s: string) => void, /** крошки из-под лап: клетка и что роет */ dig: (x: number, y: number, z: number, s: string) => void, /** облако чернил в сторону d */ ink: (e: Mob, d: number[], glow: boolean) => void, /** бросил огненный шар: откуда и в какую сторону */ spit: (e: Mob, at: number[], d: number[], what?: 'fireball') => void, /** бросил трезубец; выстрелил из арбалета (bolt) */ hurl: (e: Mob, t: Ent, what?: 'trident' | 'bolt') => void, /** ранил издали (луч) или уколол (thorns) */ zap: (e: Mob, t: Ent, dmg: number, thorns?: boolean, push?: number[]) => void, /** первая свободная клетка над блоками (Heightmap) */ roof: (x: number, z: number) => number, /** бросил снежок; плюнул */ lob: (e: Mob, t: Ent, what?: 'llama_spit') => void,
   /** сел игроку на плечо */ perch: (e: Mob) => boolean,
   /** предметы рядом, которые можно поднять (насколько шире и выше своей коробки); моб взял один (all — всю стопку), остальное — на землю */ loose: (e: Mob, w: number, h: number) => Ent[], grab: (e: Mob, i: Ent, all?: boolean) => string, /** выпадают ли вещи из блоков (BLOCK_DROPS) */ spills: () => boolean, /** выбросил предмет (откуда, сколько тиков не поднять) */ toss: (id: string, at: number[], wait?: number, v?: [number, number, number]) => void, /** игрок плывёт (isSwimming); дать ему эффект */ swims: () => boolean, bless: (id: string, ticks: number) => void,
   /** предмет выпал из моба; опыт (one — одним шариком) */ drop: (e: Mob, dy: number, id: string, count: number) => Ent, xp: (e: Mob, n: number, one?: boolean) => void,
@@ -134,7 +136,7 @@ export type AiEnv = MobEnv & {
   /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void, /** появился сам (trySpawnMob) */ summon: (type: string, x: number, y: number, z: number, yaw: number) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number, grown?: boolean) => void,
   /** кто последним ранил игрока и кого последним ударил он */ feud: () => { by: Feud, hit: Feud }, /** переместиться на пол под точкой (randomTeleport) */ warp: (e: Mob, x: number, y: number, z: number) => boolean, /** моба больше нет */ remove: (e: Mob) => void, /** сбросила всадника */ buck: (e: Mob) => void,
   /** живые рядом, и игрок */ living: (e: Mob, r: number) => Ent[], /** места деревни */ places: Places, /** ум другого моба */ mind: (e: Mob) => Brain, /** сказать своим голосом */ say: (e: Mob, ev: string) => void,
-  /** время суток, 0…23999 */ clock: () => number, /** сверка с записью игры: случайное — от зёрен записи */ taped: () => boolean,
+  /** время суток, 0…23999; ночь или дождь: пчёлы сидят в улье */ clock: () => number, dusk: () => boolean, /** сверка с записью игры: случайное — от зёрен записи */ taped: () => boolean,
 };
 /** краски, которые смешиваются в крафте, — смесь, иначе — цвет одного из родителей (DyeColor.getMixedColor) */
 const MIX: Record<string, string> = { 'red yellow': 'orange', 'blue white': 'light_blue', 'red white': 'pink', 'black white': 'gray', 'gray white': 'light_gray', 'blue green': 'cyan', 'blue red': 'purple', 'pink purple': 'magenta', 'green white': 'lime' };

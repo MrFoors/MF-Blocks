@@ -6,10 +6,12 @@ const S = state(() => ({ /** на кого и до какого тика мир�
 export const isAngry = (b: Brain) => S(b).to > b.env.time();
 /** на игрока ли (isAngryAt) */
 export const atPlayer = (b: Brain) => S(b).at === -1;
-/** updatePersistentAnger */
-export function updateAnger(b: Brain) {
-  const s = S(b), was = s.at, calm = () => { b.hurtBy = null; b.foe = null; s.at = null; s.to = -1; };
-  if (b.foe !== null && b.foe >= 0 && !b.enemy() && was === b.foe) return calm();
-  const t = b.enemy(); if (t) { s.at = b.foe; s.to = b.env.time() + 400 + b.rnd.int(381); }
-  if (was !== null && !isAngry(b) && !(t && b.foe === -1)) calm(); if (was === -1 && b.env.safe()) calm();
+/** stopBeingAngry */
+export const calm = (b: Brain) => { const s = S(b); b.hurtBy = null; b.foe = null; s.at = null; s.to = -1; };
+/** updatePersistentAnger; stay — пока есть цель, злость не кончается (пчела — кончается) */
+export function updateAnger(b: Brain, stay = true) {
+  const s = S(b), was = s.at;
+  if (b.foe !== null && b.foe >= 0 && !b.enemy() && was === b.foe) return calm(b);
+  const t = b.enemy(), fresh = s.at !== b.foe; if (t) { s.at = b.foe; if (fresh || stay) s.to = b.env.time() + 400 + b.rnd.int(381); }
+  if (was !== null && !isAngry(b) && !(stay && t && b.foe === -1)) calm(b); if (was === -1 && b.env.safe()) calm(b);
 }

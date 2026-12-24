@@ -25,6 +25,9 @@ import type { Thrown } from '../core/entity/projectile/throw.ts';
 import type { Orb } from '../core/entity/experienceOrb.ts';
 import { MOBS, Mobs, type Mob } from '../core/entity/mobs.ts';
 import { eyeH } from '../core/entity/kinds.ts';
+import { memOf } from '../core/entity/animal/bee.ts';
+import { smoky } from '../core/world/block/entity/beehive.ts';
+import { GameRandom } from '../core/random.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -105,6 +108,10 @@ export class Core {
       itemsIn: b => this.items.inBox(b), itemTaken: (e, it) => this.items.setItem(e as ItemEnt, it),
       spawnItem: (x, y, z, d, it) => { this.items.dispense(x, y, z, d as [number, number, number], it); this.wake(); },
       shot: (x, y, z, d) => this.fx.push(['shoot', x, y, z, ...d]), sound: (x, y, z, ev, pitch) => this.snd(x + .5, y + .5, z + .5, ev, 1, pitch),
+      hive: { stays: () => this.mobs.dusk(), hum: (x, y, z, ev) => this.snd(x + .5, y + .5, z + .5, 'block.beehive.' + ev), dice: () => new GameRandom(this.mobs.replay ? 0n : BigInt(Math.floor((env.random || Math.random)() * 2 ** 48))),
+        release: (at, { data: d, ticks }, hive, flower) => { const e = this.mobs.born('bee', at[0], at[1], at[2]), age = +d.Age || 0; if (!this.mobs.replay) e.head = 0; this.mobs.setAge(e, age < 0 ? Math.min(0, age + ticks) : Math.max(0, age - ticks)); // Occupant.createEntity
+          e.love = Math.max(0, (+d.InLove || 0) - ticks); e.extra = +d.ForcedAge || 0; if (+d.Health > 0) e.hp = +d.Health; Object.assign(memOf(e), { hive, flower: Array.isArray(d.flower_pos) ? d.flower_pos : flower, nectar: !!d.HasNectar, stung: !!d.HasStung }); this.mobs.brain(e).light = true; this.wake(); return e; } },
+      harvest: (x, y, z, item) => this.harvest(x, y, z, item, false),
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
       carts: b => this.entitiesIn(b).filter(e => e.kind === 'minecart' && CART_SLOTS[(e as Cart).type] !== undefined) as Cart[],
       spawnXp: (x, y, z, d, what) => { this.xp.dispense(x, y, z, d, what); this.wake(); },
@@ -113,7 +120,7 @@ export class Core {
     this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
-    this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, () => w.maxY() + 1);
+    this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => { this.put(K(x, y, z), s); if (s?.startsWith('minecraft:bee_nest[')) this.setData('b:' + K(x, y, z), this.swarm()); }, env.random || Math.random, () => w.maxY() + 1);
     this.level = new Level(w);
     this.level.onChange = (x, y, z, old, now) => { this.reshaped(x, y, z, w.pal[old], w.pal[now]); const k = K(x, y, z), v = this.world.get(k) || null; this.out.set(k, v); if (this.hop.size || ticking(v)) this.hop.sync(k, v); }; // Level.setBlock в обход put (огонь от огнива, треснувший горшок) — клиенту и воронкам
     this.level.randomTickSpeed = 0; // случайные тики пока у роста свои (grow.ts) — переедут в Э4
@@ -138,7 +145,7 @@ export class Core {
     this.red.entityCount = (b, living) => (living ? 0 : this.entitiesIn(b).filter(e => e.kind !== 'falling' && e.kind !== 'mob').length) + this.entitiesIn(b).filter(e => e.kind === 'mob' && (e as Mob).hp > 0).length + hitP(b); // живые — игрок «Прогулки» и мобы
     const kindle = (x: number, y: number, z: number) => { const f = this.fluids.placeFire(x, y, z); if (f) { this.level.setBlock(x, y, z, this.level.id(f), 11); this.wake(); } };
     this.tnt = new TntEntities({ fire: kindle, get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId,
-      destroy: (x, y, z) => { const k = K(x, y, z); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); },
+      destroy: (x, y, z) => { const k = K(x, y, z), hive = !!this.hop.evict(x, y, z).length; if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); if (hive) this.enrage(x, y, z); },
       drops: (x, y, z, s) => { if (this.rules.drops) this.infest(x, y, z, s); return this.loot(x, y, z, s); }, pop: (x, y, z, it) => this.pop(x, y, z, it), // TNT: правило tntExplosionDropDecay выкл (по умолчанию) — добыча без потерь
       hurt: (e, d) => { if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); else if (e.kind === 'minecart') this.carts.hurt(e as Cart, d, true); else if (e.kind === 'mob') this.mobs.hurt(e as Mob, d, { blast: true }); else this.xp.hurt(e, d); }, // взрыв — поджигает TNT-вагонетку; шары опыта — здоровье 5
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
@@ -165,6 +172,9 @@ export class Core {
       safe: () => !this.guard || this.guard.inv || this.guard.diff === 0, diff: () => this.guard?.diff ?? 2,
       set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); }, place: (e, x, y, z, s) => this.mobPlaces(e, x, y, z, s),
       eat: (x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
+      tend: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.fx.push(['bloom', x, y, z]); this.wake(); },
+      hive: (x, y, z) => { const h = this.hop.hive(x, y, z); return h && { full: h.full, fire: h.fire, enter: e => { const m = memOf(e); // Occupant.of
+        h.enter({ ...(e.age ? { Age: e.age } : {}), ...(e.extra ? { ForcedAge: e.extra } : {}), ...(e.love > 0 ? { InLove: e.love } : {}), Health: e.hp, HasNectar: m.nectar ? 1 : 0, ...(m.flower ? { flower_pos: [...m.flower] } : {}) }, m.flower); this.mobs.remove(e); this.wake(); } }; },
       nibble: (x, y, z, s) => { this.broke(x, y, z, w.at(x, y, z)!); this.level.setBlock(x, y, z, w.id(s), 2); this.wake(); }, dig: (x, y, z, s) => this.broke(x, y, z, s), ink: (e, d, glow) => { this.fx.push(['ink', e.x + d[0], e.y + d[1] + .5, e.z + d[2], d[0], d[1], d[2], glow ? 1 : 0, e.age < 0 ? .1 : .3]); },
       explode: (e, r) => { this.tnt.explode(e.x, e.y, e.z, r, e); },
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
@@ -277,7 +287,8 @@ export class Core {
         else if (!a.off) { this.hook = this.xp.cast(a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch); this.send({ t: 'hook', id: this.hook.id }); } this.wake(); break; }
       case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
-      case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change)); break; }
+      case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
+      case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'undo': { const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; this.fut.push(c); } break; }
       case 'redo': { const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
@@ -295,7 +306,7 @@ export class Core {
 
   // ─── МИР ───────────────────────────────────────────────────────────────
   /** форма клетки другая — мобам пора искать путь заново (sendBlockUpdated) */
-  private reshaped(x: number, y: number, z: number, was: string | null | undefined, s: string | null | undefined) { const f = (q: string | null | undefined) => { const c = q ? info(q)?.collision : null; return c?.length ? c : null; }; if (this.sim.length) this.mobs.places.put(x, y, z, s); if (this.sim.length && f(was) !== f(s)) this.mobs.blockChanged(x, y, z); }
+  private reshaped(x: number, y: number, z: number, was: string | null | undefined, s: string | null | undefined) { const f = (q: string | null | undefined) => { const c = q ? info(q)?.collision : null; return c?.length ? c : null; }; if (this.sim.length) this.mobs.places.put(x, y, z, s); if (/^minecraft:(soul_)?fire\b/.test(s ?? '')) for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) this.hop.evict(x + a, y + b, z + c); /* BeehiveBlock.updateShape */ if (this.sim.length && f(was) !== f(s)) this.mobs.blockChanged(x, y, z); }
   private put(k: string, s: string | null) { const was = this.sim.length ? this.world.get(k) : null; if (s) this.world.set(k, s); else this.world.delete(k); if (this.sim.length) { const p = P3(k); this.reshaped(p[0], p[1], p[2], was, s); } /* путь заново — уже по новому миру */ this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
   private snd(x: number, y: number, z: number, ev: string, vol = 1, pitch = 1) { this.fx.push(['sound', x, y, z, ev, vol, pitch]); }
   private broke(x: number, y: number, z: number, s: string) { if (this.fx.length < 64) this.fx.push(['broke', x, y, z, s]); } // снесли опору у сотни факелов — хватит и части
@@ -586,7 +597,22 @@ export class Core {
     for (const [k, to] of cells) { const b0 = nmOf(this.world.get(k)); if (!to && correctTool(tool, this.world.get(k) ?? '')) xp.push([k, oreXp(b0, R)]); if (!to && /^(furnace|smoker|blast_furnace)$/.test(b0)) for (const n of this.hop.furnaceXp(k, b0, R)) xp.push([k, n]);
       const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); bugs.push([x, y, z, s]); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
       const d = this.bes.get(k) as Record<string, unknown> | undefined; if (!/shulker_box\b/.test(s)) for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
-    this.edit(cells); for (const b of bugs) this.infest(...b); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience
+    const hives = cells.flatMap(([k, to]) => { const s = this.world.get(k), own = this.hop.entry(k)?.own; return !to && /^minecraft:(beehive|bee_nest)\[/.test(s ?? '') && own ? [[P3(k), s, own] as const] : []; });
+    this.edit(cells); for (const [[x, y, z], s, own] of hives) { this.roused(this.hop.evict(x, y, z, s, own), smoky((a, b, c) => this.world.at(a, b, c), x, y, z)); this.enrage(x, y, z); } for (const b of bugs) this.infest(...b); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience
+  }
+  // ─── ПЧЁЛЫ (BeehiveBlock) ──────────────────────────────────────────────
+  /** гнездо на выросшем дереве — с двумя-тремя пчёлами (BeehiveDecorator) */
+  private swarm() { const R = this.env.random || Math.random; return JSON.stringify({ bees: Array.from({ length: 2 + Math.floor(R() * 2) }, () => ({ entity_data: { id: 'minecraft:bee' }, ticks_in_hive: Math.floor(R() * 599), min_ticks_in_hive: 600 })) }); }
+  /** angerNearbyBees: пчёлы рядом злятся на игрока, если он тоже рядом */
+  private enrage(x: number, y: number, z: number) { const b = [x - 8, y - 6, z - 8, x + 9, y + 7, z + 9]; if (this.mobs.ghost || !this.hitsPlayer(b).length) return; for (const e of this.entitiesIn(b)) if (e.kind === 'mob' && (e as Mob).type === 'bee') { const q = this.mobs.brain(e as Mob); if (!q.enemy()) q.foe = -1; } }
+  /** вылетевшие ближе 4 блоков злятся на того, кто потревожил; в дыму — нет, но 20 секунд не возвращаются */
+  private roused(l: { id: number, x: number, y: number, z: number }[], calm: boolean) { const h = this.hero(); if (h) for (const o of l) if ((h.x - o.x) ** 2 + (h.y - o.y) ** 2 + (h.z - o.z) ** 2 <= 16) { const e = this.sim.find(e => e.id === o.id) as Mob; if (calm) memOf(e).out = 400; else this.mobs.brain(e).foe = -1; } }
+  /** полный улей: ножницы — три куска сот, бутылка — мёд (её меняет клиент или раздатчик); без дыма пчёлы злятся. Ответ — был ли мёд */
+  private harvest(x: number, y: number, z: number, item: string, hand: boolean) {
+    if (!/^minecraft:(beehive|bee_nest)\[.*honey_level=5/.test(this.world.at(x, y, z) ?? '')) return false; const shears = item === 'shears', calm = hand && smoky((a, b, c) => this.world.at(a, b, c), x, y, z);
+    if (shears) this.pop(x, y, z, { id: 'minecraft:honeycomb', count: 3 }); this.snd(x + .5, y + .5, z + .5, shears ? 'block.beehive.shear' : 'item.bottle.fill');
+    if (hand && !calm && (this.hop.entry(K(x, y, z))?.own as { bees: unknown[] } | undefined)?.bees.length) this.enrage(x, y, z);
+    const out = this.hop.drain(x, y, z, calm ? null : hand ? 'rush' : 'free'); if (hand && out) this.roused(out, false); this.wake(); return true;
   }
   /** таблица добычи блока (взрыв силы explosion — с потерями) */
   private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number, tool?: string): Item[] {
@@ -651,11 +677,11 @@ export class Core {
     if (t.kind === 'mob') { this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id, mild: true }); this.mobs.knock(t as Mob, power, dir[0], dir[1]); }
     else this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], by: e.type, ram: [dir[0], dir[1], power] });
   }
-  private mobStrike(e: Mob, t: SimEnt) {
+  private mobStrike(e: Mob, t: SimEnt): boolean {
     const m = MOBS[e.type], dmg = m.power?.(e, this.mobs.brain(e)) ?? m.hit ?? 2; if (m.swing) this.snd(e.x, e.y, e.z, 'entity.' + m.swing, 1, 1);
     const a = f32(e.rot * f32(Math.PI / 180)), shove = m.shove ? [msin(a), -mcos(a), m.shove / 2] : undefined;
-    if (t.kind === 'mob') { if (this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id })) { if (shove) { this.mobs.knock(t as Mob, shove[2], shove[0], shove[1]); e.vx *= .6; e.vz *= .6; } if (m.lift) t.vy += m.lift * Math.max(0, 1 - (MOBS[(t as Mob).type].heavy ?? 0)); if (m.bane?.id === 'wither' && (t as Mob).type !== e.type) (t as Mob).wither = m.bane.ticks[0]; } return; }
-    const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; const ok = this.strike('mob', dmg, e, { shove, dir: [t.x - e.x, t.z - e.z], push: m.lift ? [0, m.lift, 0] : undefined, by: e.type, bane: this.bane(e.type, e), fire: m.ignites && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); if (ok && shove) { e.vx *= .6; e.vz *= .6; } // ponytail: местная сложность — как в новом мире
+    if (t.kind === 'mob') { const hit = this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id }); if (hit) { if (shove) { this.mobs.knock(t as Mob, shove[2], shove[0], shove[1]); e.vx *= .6; e.vz *= .6; } if (m.lift) t.vy += m.lift * Math.max(0, 1 - (MOBS[(t as Mob).type].heavy ?? 0)); if (m.bane?.id === 'wither' && (t as Mob).type !== e.type) (t as Mob).wither = m.bane.ticks[0]; } return hit; }
+    const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; const ok = this.strike('mob', dmg, e, { shove, dir: [t.x - e.x, t.z - e.z], push: m.lift ? [0, m.lift, 0] : undefined, by: e.type, bane: this.bane(e.type, e), fire: m.ignites && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); if (ok && shove) { e.vx *= .6; e.vz *= .6; } return ok && !this.mobs.ghost; // болванчик записи неуязвим; ponytail: местная сложность — как в новом мире
   }
   private hook: Hook | null = null;
   private stabbed = new Map<number, number>(); private stabT = 0; // кого копьё уже задело (номер → тик): повторно — через 10 тиков; новое нажатие — заново

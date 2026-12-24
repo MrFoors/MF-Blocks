@@ -2,6 +2,7 @@
 // общие правила (переложить, вернуть, оповестить) и порядок тиков — ../../blockEntities.ts
 import type { BlockEntities } from '../../blockEntities.ts';
 import type { Container } from '../../containers.ts';
+import type { HiveEnv } from './beehive.ts';
 
 export type Item = { id: string, count: number, components?: unknown };
 /** предмет на земле — что нужно воронке (entity/items.ts) */
@@ -74,6 +75,7 @@ export type Env = {
   schedule: (x: number, y: number, z: number, delay: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
   quiet: (x: number, y: number, z: number, s: string) => void,
+  /** улей: пчёлы вылетают */ hive?: HiveEnv, /** раздатчик ножницами или бутылкой по улью: true — был мёд */ harvest?: (x: number, y: number, z: number, item: string) => boolean,
   /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */
   bonemeal: (x: number, y: number, z: number) => boolean,
 };

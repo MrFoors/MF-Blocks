@@ -13,7 +13,7 @@ const JOBS: Record<string, string> = {
 const types = new Map<string, string | undefined>();
 export function placeType(s: string | null | undefined) {
   if (!s) return undefined; if (types.has(s)) return types.get(s); const n = s.replace(/^minecraft:|\[.*/g, '');
-  const t = /_bed$/.test(n) && n !== 'straw_bed' ? /part=head/.test(s) ? 'home' : undefined : n === 'bell' ? 'meeting' : JOBS[n]; types.set(s, t); return t;
+  const t = /_bed$/.test(n) && n !== 'straw_bed' ? /part=head/.test(s) ? 'home' : undefined : n === 'bell' ? 'meeting' : n === 'beehive' || n === 'bee_nest' ? 'hive' : JOBS[n]; types.set(s, t); return t;
 }
 export type Place = { at: number[], type: string, free: number };
 const room = (t: string) => t === 'meeting' ? 32 : 1, K = (c: number[]) => c.join();
