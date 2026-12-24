@@ -34,12 +34,12 @@ function goHome(b: Brain, prio: number) {
   let to: number[] | null = null; const { e } = b;
   b.goal(prio, MOVE | LOOK, { can: () => { const h = e.mem?.home; return !!h && !b.atHome(b.cell()) && !!(to = b.toward(h[0] + .5 - e.x, h[2] + .5 - e.z, 16, 7)); }, go: () => !b.done(), start: () => { b.moveTo(to!, 1); } });
 }
-/** GuardianAttackSelector: игрок, спрут — ближайший, но не вплотную. ponytail: и аксолотли, но их пока нет */
+/** GuardianAttackSelector: игрок, спрут, аксолотль — ближайший, но не вплотную */
 function hunt(b: Brain, prio: number) {
   const { e, env } = b, st: Memo = { un: 0, lim: 30, id: null }, high = (o: Ent) => (o.x - e.x) ** 2 + (o.y - e.y - b.eye) ** 2 + (o.z - e.z) ** 2; let t: Ent | null = null;
   b.hunt(prio, {
     can: () => {
-      if (b.rnd.int(5) !== 0) return false; t = find(b, /^(glow_)?squid$/, o => b.far(o) > 9); const p = env.safe() ? null : env.player(), h = env.eye(), r = b.range * (h > 1 && h < 1.5 ? .8 : 1);
+      if (b.rnd.int(5) !== 0) return false; t = find(b, /^((glow_)?squid|axolotl)$/, o => b.far(o) > 9); const p = env.safe() ? null : env.player(), h = env.eye(), r = b.range * (h > 1 && h < 1.5 ? .8 : 1);
       if (p && b.far(p) > 9 && b.far(p) <= r * r && (!t || high(p) < high(t)) && b.see(p)) t = p; return !!t;
     },
     go: () => keep(b, st), start: () => { b.foe = t!.kind === 'mob' ? t!.id : -1; st.un = 0; }, stop: () => { b.foe = null; },

@@ -44,7 +44,7 @@ import type { Bargain, Gear, MobView, Stable } from '../core/entity/mob.ts';
 import type { Noise } from '../core/world/vibrations.ts';
 import type { Deal } from '../core/entity/npc/trade.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
-export type Guard = { /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** в золотой броне: пиглины не трогают */ gold?: boolean, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
+export type Guard = { /** бежит или едет: броненосец пугается */ run?: boolean, /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** в золотой броне: пиглины не трогают */ gold?: boolean, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
@@ -60,7 +60,7 @@ export type Action =
   /** мёд из полного улья: ножницами (shears) или в бутылку (glass_bottle) */
   | { t: 'honey', k: string, item: string }
   /** яйцо призыва по блоку k с грани d */
-  | { t: 'egg', type: string, k: string, d: number[], /** окрас рыбы из ведра */ skin?: string }
+  | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'mobUse', id: number, item: string }
   /** игрок шумнул — вибрация: шаг, приземлился, ест, открыл сундук (at — где, если не у ног) */
@@ -160,7 +160,7 @@ export type Event =
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish', id: number, /** рыба в ведре: вид, окрас */ fish?: [string, string] }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish', id: number, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
   /** окно лошади: что на ней (ответ на open); без gear — закрыть */
   | { t: 'gear', id: number, gear?: Gear }
   /** торговля: сделки жителя, как сейчас (n — сколько покупок этого окна учтено); без shop — окно закрыть */

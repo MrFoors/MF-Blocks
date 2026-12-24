@@ -9,12 +9,15 @@ import type { Path } from './path.ts';
 
 /** куда смотреть или идти (PositionTracker): точка, клетка, видно ли; who — если это кто-то */
 export type Spot = { at: () => number[], cell: () => number[], seen: () => boolean, who?: Ent };
+/** скорость: число или по обстановке */
+export type Pace = number | (() => number);
+export const paceOf = (v: Pace) => typeof v === 'number' ? v : v();
 export type Walk = { to: Spot, speed: number, /** насколько близко подойти (клеток по осям) */ near: number };
 /** память (MemoryModuleType) */
 export type Memory = {
   home: number[], job: number[], /** присмотрел рабочее место, ещё не дошёл */ maybe: number[], meeting: number[], woken: number, // сохраняются
   /** живые рядом — от ближнего; видимые; дети; враг; блоки для работы (грядки) */ living: Ent[], seen: Seen, kids: Mob[], hostile: Ent, fields: number[][], bed: number[],
-  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, hoglins: Mob[], piglins: Mob[],
+  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, /** сколько ещё притворяется мёртвым */ limp: number, /** лягушка: в воде ли, ждёт икру, на кого язык, до кого не добраться */ wet: boolean, pregnant: boolean, bite: Ent, dodged: number[], /** броненосец: рядом опасно; сколько ещё не оглядываться */ danger: boolean, gazeCd: number, hoglins: Mob[], piglins: Mob[],
   /** пиглины: на кого зол; недавно охотился; рассматривает золото, обижен — не берёт; какой предмет хочет, сколько тиков к нему идёт, надоело; где празднует, танцует; недавно ел; кто рядом: игрок на виду, иссушитель, зомбифицированный, хоглин для охоты, игрок без золота, игрок с золотом в руке, взрослые пиглины */
   mad: Ent, sated: boolean, admire: boolean, spoiled: boolean, item: Ent, reach: number, dull: boolean, party: number[], dance: boolean, ate: boolean, guest: Ent, nemesis: Ent, rotten: Ent, game: Ent, naked: Ent, rich: Ent, kin: Mob[],
   /** вихрь: куда прыгнет, набирает воздух, отдых от прыжка, прыгнул из воды; пора бросать ветер, замах, после броска, отдых от броска */
@@ -27,9 +30,9 @@ export type Memory = {
 };
 export type Key = keyof Memory;
 export type Activity = 'emerge' | 'dig' | 'roar' | 'investigate' | 'sniff' // хранитель
-  | 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate';
+  | 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate' | 'play_dead' | 'swim' | 'lay_spawn' | 'tongue';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
-const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd']);
+const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd', 'pregnant']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
 const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return (h ^ h >>> 16) & 15; };
 
@@ -66,10 +69,10 @@ export class Mind {
     this.ttl.delete(k); if (k === 'target') this.b.foe = (v as Ent | null)?.id ?? null;
     if (KEEP.has(k)) { const m = this.b.e.mem ??= {}; if (this.mem.has(k)) m[k] = v; else delete m[k]; }
   }
-  /** сколько тиков ещё помнит (getTimeUntilExpiry); бессрочно или нет такой памяти — Infinity */
-  lasts(k: Key) { return this.ttl.get(k) ?? Infinity; }
   /** запомнить на ttl тиков */
   setFor<K extends Key>(k: K, v: Memory[K], ttl: number) { this.set(k, v); this.ttl.set(k, ttl); }
+  /** сколько тиков ещё помнит (getTimeUntilExpiry); бессрочно или нет такой памяти — Infinity */
+  lasts(k: Key) { return this.ttl.get(k) ?? Infinity; }
   forget(...ks: Key[]) { for (const k of ks) this.set(k, null); }
   met(need: Need[]) { return need.every(n => n[0] === '!' ? !this.has(n.slice(1) as Key) : this.has(n as Key)); }
 
@@ -160,11 +163,11 @@ function shuffler(b: Brain, list: [Act, number][]) {
   const r = new GameRandom(b.env.taped() ? 0n : BigInt(Math.floor(b.env.random() * 2 ** 48))); let l = list.map(([act, w]) => ({ act, w, k: 0 }));
   return { all: () => l.map(e => e.act), mix: () => { for (const e of l) e.k = -Math.pow(r.float(), f32(1 / e.w)); l.sort((p, q) => p.k - q.k); } };
 }
-/** GateBehavior, RunOne: одно из списка — первое, что смогло начаться; shuffled — вразнобой; drop — что забыть в конце */
-export function gate(b: Brain, need: Need[], list: [Act, number][], shuffled = true, drop: Key[] = []): Act {
+/** GateBehavior, RunOne: одно из списка — первое, что смогло начаться (all — все, что смогли: TRY_ALL); shuffled — вразнобой; drop — что забыть в конце */
+export function gate(b: Brain, need: Need[], list: [Act, number][], shuffled = true, drop: Key[] = [], all = false): Act {
   const l = shuffler(b, list);
   const act: Act = {
-    on: false, go: t => { if (!mindOf(b).met(need)) return false; act.on = true; if (shuffled) l.mix(); l.all().find(a => !a.on && a.go(t)); return true; },
+    on: false, go: t => { if (!mindOf(b).met(need)) return false; act.on = true; if (shuffled) l.mix(); l.all().filter(a => !a.on).find(a => a.go(t) && !all); return true; },
     tick: t => { for (const a of l.all()) if (a.on) a.tick(t); if (!l.all().some(a => a.on)) act.stop(t); },
     stop: t => { act.on = false; for (const a of l.all()) if (a.on) a.stop(t); mindOf(b).forget(...drop); },
   };

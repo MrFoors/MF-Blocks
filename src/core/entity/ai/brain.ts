@@ -44,7 +44,7 @@ export class Brain {
   bonus = 0; sprint = false; malus: Record<number, number> | undefined; shade = false;
 
   // PathNavigation
-  path: Path | null = null; sm = 1; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
+  path: Path | null = null; /** speedModifier: пока никуда не шёл — 0 */ sm = 0; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
   // MoveControl, LookControl, BodyRotationControl
   op: 'wait' | 'move' | 'jump' | 'strafe' = 'wait'; want = [0, 0, 0]; wantSpeed = 0; side = [0, 0]; look = [0, 0, 0]; lookT = 0; lookSpeed = 0; lookPitch = 40; stable = 0; stableHead = 0;
   private aim: number | null = null; private seen = new Map<number, boolean>();
@@ -74,10 +74,10 @@ export class Brain {
   set foe(v: number | null) { const was = this.aim; this.aim = v; this.m.target?.(this, v, was); }
   /** getTarget: цель, если жива и трогать можно (хозяина — нельзя) */
   enemy(id = this.foe): Ent | null { return id === null ? null : id < 0 ? this.env.safe() || this.e.tame || this.m.spares?.(this.e, id, null) ? null : this.env.player() : this.other(id); }
-  private other(id: number) { const o = this.env.find(id); return o && this.m.spares?.(this.e, id, o) ? null : o; }
+  private other(id: number) { const o = this.env.find(id); return o && (o.limp || this.m.spares?.(this.e, id, o)) ? null : o; }
   cell() { return foot(this.e); }
   block(dy: number) { const [x, y, z] = this.cell(); return this.env.get(x, y + dy, z); }
-  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, breach: this.m.breach, wades: this.m.wades, flat: this.m.flat, rnd: this.rnd }; }
+  walker(): Walker { return { get: this.env.get, minY: this.env.minY, e: this.e, inFluid: this.e.water > 0 || this.e.lava > 0, float: this.m.swims, malus: this.malus, range: Math.max(this.range, this.m.trek ?? 0) * 16, drop: this.maxDrop(), doors: this.doors, nav: this.m.nav, breach: this.m.breach, frogs: this.m.frogs, wades: this.m.wades, flat: this.m.flat, rnd: this.rnd }; }
   /** getMaxFallDistance: за целью спрыгнет и выше 3 блоков — сколько здоровья не жалко */
   private maxDrop() {
     const e = this.e, hp = this.m.maxHp?.(e) ?? this.m.hp; if (!this.enemy()) return 3; const brave = this.m.brave?.(e); if (brave !== undefined) return 3 + brave;
@@ -217,7 +217,7 @@ export class Brain {
   /** followThePath: дошёл до точки или можно срезать — к следующей; застрял — бросить */
   follow() {
     const e = this.e, p = this.path!, w = f32(dims(e)[0] * 2), max = w > .75 ? w / 2 : f32(.75 - w / 2), n = p.nodes[p.next], m = this.pos();
-    if (Math.abs(e.x - n.x - .5) < max && Math.abs(e.z - n.z - .5) < max && Math.abs(e.y - n.y) < (this.m.nav === 'swim' ? .5 : 1) || n.type !== PT.NEAR_FIRE && n.type !== PT.NEAR_DAMAGE && n.type !== PT.DOOR && this.cut(m)) p.next++;
+    if (Math.abs(e.x - n.x - .5) < max && Math.abs(e.z - n.z - .5) < max && Math.abs(e.y - n.y) < (this.m.nav === 'swim' ? .5 : 1) || n.type !== PT.NEAR_FIRE && n.type !== PT.NEAR_DAMAGE && n.type !== PT.DOOR && !(this.m.frogs && n.type === PT.WATER_BORDER) && this.cut(m)) p.next++;
     if (this.navT - this.stuckT > 100) { const s = this.speed >= 1 ? this.speed : f32(this.speed * this.speed), th = f32(f32(s * 100) * .25); // doStuckDetection
       if ((m[0] - this.stuckPos[0]) ** 2 + (m[1] - this.stuckPos[1]) ** 2 + (m[2] - this.stuckPos[2]) ** 2 < f32(th * th)) { this.stuck = true; this.path = null; } else this.stuck = false; this.stuckT = this.navT; this.stuckPos = m; }
     if (this.done()) return; const q = this.path!.nodes[this.path!.next], k = q.x + ',' + q.y + ',' + q.z, time = this.env.time();
@@ -252,7 +252,7 @@ export class Brain {
       if (yd > f32(e.step!) && xd * xd + zd * zd < Math.max(1, f32(dims(e)[0] * 2)) || c?.length && e.y < top + y && !/_door$|_fence$/.test(n)) { this.jump = true; this.op = 'jump'; }
     } else if (this.op === 'jump') { this.setSpeed(this.wantSpeed * this.gait); if (e.onGround || e.water > 0 || e.lava > 0) this.op = 'wait'; } else this.zza = 0;
   }
-  lookAt(x: number, y: number, z: number, speed = 10, pitch = this.m.nod ?? (this.e.pose ? 20 : 40)) { this.look = [x, y, z]; this.lookT = 2; this.lookSpeed = speed; this.lookPitch = pitch; }
+  lookAt(x: number, y: number, z: number, speed = this.m.quick ?? 10, pitch = this.m.nod ?? (this.e.pose ? 20 : 40)) { this.look = [x, y, z]; this.lookT = 2; this.lookSpeed = speed; this.lookPitch = pitch; }
   turnHead() { // LookControl.tick
     if (this.m.gaze) return this.m.gaze(this); const e = this.e, neck = this.m.neck ?? 75, own = this.m.heads?.(this); if (own === 'still') return; if (own !== 'keep') e.pitch = 0;
     if (this.lookT > 0) { this.lookT--; const x = this.look[0] - e.x, y = this.look[1] - (e.y + this.eye), z = this.look[2] - e.z, h = Math.sqrt(x * x + z * z), eps = f32(1e-5);

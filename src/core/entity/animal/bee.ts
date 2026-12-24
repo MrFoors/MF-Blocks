@@ -3,6 +3,7 @@
 import { f32, nm, box, type Ent } from '../base.ts';
 import { animal, type Kind, type Mob } from '../mob.ts';
 import { MOVE, foot, state, type Brain, type GoalDef } from '../ai/brain.ts';
+import { around } from '../ai/around.ts';
 import { isAngry, atPlayer, calm, updateAnger } from '../ai/anger.ts';
 import { breed, followParent, tempt } from '../ai/goal/animal.ts';
 import { melee } from '../ai/goal/attack.ts';
@@ -13,7 +14,7 @@ import { PT, type Path } from '../ai/path.ts';
 import { mcos, msin } from '../../mth.ts';
 import type { Mobs } from '../mobs.ts';
 
-const WALK = f32(.3), FLY = f32(.6), D = f32(Math.PI / 180);
+const VENOM = [0, 0, 200, 360], WALK = f32(.3), FLY = f32(.6), D = f32(Math.PI / 180);
 /** #bee_food: что едят и на что летят */
 export const FLOWER = /^(dandelion|open_eyeblossom|poppy|blue_orchid|allium|azure_bluet|(red|orange|white|pink)_tulip|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|torchflower|sunflower|lilac|peony|rose_bush|pitcher_plant|flowering_azalea(_leaves)?|mangrove_propagule|cherry_leaves|pink_petals|wildflowers|chorus_flower|spore_blossom|cactus_flower)$/;
 /** attractsBees: не залитый водой, подсолнух — верхняя половина */
@@ -37,10 +38,6 @@ function drift(b: Brain, p: At) {
   const to = air(b, { x: p[0] + .5 - e.x, z: p[2] + .5 - e.z, h: far < 15 ? half : 6, v: far < 15 ? half : 8, up: dy > 2 ? 4 : dy < -2 ? -4 : 0, wide: f32(Math.PI / 10) }, true); if (to) { S(b).effort = .5; b.moveTo(to, 1); }
 }
 const same = (a: Path, b: Path | null) => !!b && a.nodes.length === b.nodes.length && a.nodes.every((n, i) => n.x === b.nodes[i].x && n.y === b.nodes[i].y && n.z === b.nodes[i].z);
-/** BlockPos.withinBoxByManhattanDistance: от ближних клеток к дальним */
-function* around(c: At, r: number) {
-  for (let d = 0; d <= r * 3; d++) for (let x = -Math.min(r, d); x <= Math.min(r, d); x++) { const m = Math.min(r, d - Math.abs(x)); for (let y = -m; y <= m; y++) { const z = d - Math.abs(x) - Math.abs(y); if (z <= r) for (const q of z ? [z, -z] : [0]) yield [c[0] + x, c[1] + y, c[2] + q]; } }
-}
 
 /** BeePollinateGoal: висит над цветком, пока не наберёт пыльцы (400 тиков), перелетая с места на место */
 function pollinate(b: Brain, calmGoal: Calm) {
@@ -109,13 +106,13 @@ function avenge(b: Brain) {
 }
 /** doHurtTarget: яд — по сложности; жало одно */
 function sting(b: Brain, t: Ent) {
-  const o = t as Mob; if (t.kind === 'mob' && !/zombi|husk|drowned|skeleton|stray|bogged|parched|phantom|wither|spider/.test(o.type)) o.poison = Math.max(o.poison ?? 0, [0, 0, 200, 360][b.env.diff()]);
+  if (t.kind === 'mob') S(b).w!.afflict(t as Mob, 'poison', VENOM[b.env.diff()]);
   memOf(b.e).stung = true; calm(b); b.env.sound(b.e, 'entity.bee.sting', 1, 1);
 }
 type Calm = (prio: number, flags: number, g: GoalDef) => void;
 
 export const bee: Kind = {
-  ...animal, w: .55, h: .5, eye: f32(.3), baby: [f32(f32(.55) * .5), .25, f32(f32(.3) * .5)], hp: 10, speed: WALK, trek: 48, hit: 2, bane: { id: 'poison', ticks: [0, 0, 200, 360] }, noFall: true, aloof: true, nudges: true, mute: true, nav: 'fly', vol: .4, buoy: .01, food: FLOWER, loot: [],
+  ...animal, w: .55, h: .5, eye: f32(.3), baby: [f32(f32(.55) * .5), .25, f32(f32(.3) * .5)], hp: 10, speed: WALK, trek: 48, hit: 2, bane: { id: 'poison', ticks: VENOM }, noFall: true, aloof: true, nudges: true, mute: true, nav: 'fly', vol: .4, buoy: .01, food: FLOWER, loot: [],
   malus: { ...animal.malus, [PT.WATER]: -1, [PT.WATER_BORDER]: 16, [PT.COCOA]: -1, [PT.FENCE]: -1 },
   goals: b => {
     const s = S(b), { e, env } = b, m = memOf(e), walker = b.walker.bind(b), follow = b.navigate.bind(b); let hiveAt = -1, flowerAt = -1;

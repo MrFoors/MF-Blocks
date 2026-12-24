@@ -3,8 +3,10 @@ import { tell } from '../../npc/gossip.ts';
 import type { Ent } from '../../base.ts';
 import { f32 } from '../../base.ts';
 import type { Mob } from '../../mob.ts';
+import { mcos, msin } from '../../../mth.ts';
+import { wrap } from '../angles.ts';
 import { dist2, type Brain } from '../brain.ts';
-import { lasting, mindOf, now, onEnt, once, type Act } from '../mind.ts';
+import { lasting, mindOf, now, onEnt, once, paceOf, type Act, type Pace } from '../mind.ts';
 
 type Who = (o: Ent) => boolean;
 export const kind = (type: string): Who => o => type === 'player' ? o.kind === 'player' : (o as Mob).type === type;
@@ -20,15 +22,20 @@ function approach(b: Brain, o: Ent, speed: number, near: number, eyes = false) {
 export const visit = (b: Brain, who: Who, speed: number, near: number) => once(b, ['!walk', 'seen'], (_t, m) => {
   const s = m.get('seen')!; if (!s.first(who)) return false; const o = s.first(o => who(o) && b.far(now(b, o) ?? o) <= 64); if (o) { m.set('mate', o); approach(b, o, speed, near); } return true;
 });
-/** SetWalkTargetFromLookTarget: на что смотрел — туда и пошёл */
-export const follow = (b: Brain, speed: number, near: number) => once(b, ['!walk', 'look'], (_t, m) => { m.set('walk', { to: m.get('look')!, speed: f32(speed), near }); return true; });
+/** SetWalkTargetFromLookTarget: на что смотрел — туда и пошёл; may — можно ли туда */
+export const follow = (b: Brain, speed: Pace, near: number, may: () => boolean = () => true) => once(b, ['!walk', 'look'], (_t, m) => { if (!may()) return false; m.set('walk', { to: m.get('look')!, speed: f32(paceOf(speed)), near }); return true; });
 /** SocializeAtBell */
 export const socialize = (b: Brain) => once(b, ['meeting', 'seen', '!mate'], (_t, m) => {
   const s = m.get('seen')!, v = kind('villager'), c = m.get('meeting')!; if (m.lvl.int(100) !== 0 || !(dist2(b.e, c[0] + .5, c[1] + .5, c[2] + .5) < 16) || !s.first(v)) return false;
   const o = s.first(o => v(o) && b.far(o) <= 32); if (o) { m.set('mate', o); approach(b, o, .3, 1); } return true;
 });
 /** BehaviorUtils.lockGazeAndWalkToEachOther */
-export function together(b: Brain, o: Mob, speed = .5) { const q = b.env.mind(o); approach(b, o, speed, 2, true); if (mindOf(q)) approach(q, b.e, speed, 2, true); }
+export function together(b: Brain, o: Mob, speed = .5, near = 2) { const q = b.env.mind(o); approach(b, o, speed, near, true); if (mindOf(q)) approach(q, b.e, speed, near, true); }
+/** RandomLookAround: изредка оглядывается — не дальше wide° вбок */
+export const gaze = (b: Brain, every: readonly number[], wide: number) => lasting(b, ['!look', '!gazeCd'], { start: () => {
+  const { e, rnd: r } = b, m = mindOf(b); r.float(); const a = f32(f32(-wrap(f32(f32(e.rot + f32(f32(2 * r.float()) * wide)) - wide)) * f32(Math.PI / 180)) - f32(Math.PI)), p = [e.x - msin(a), e.y + b.eye, e.z - mcos(a)];
+  m.set('look', { at: () => p, cell: () => p.map(Math.floor), seen: () => true }); m.set('gazeCd', r.int(every[1] - every[0] + 1) + every[0]);
+} });
 /** TradeWithVillager: сходятся и смотрят друг на друга. Рядом — сплетничают. ponytail: еду не передают — вместе с инвентарём жителя */
 export function chat(b: Brain): Act {
   const can = () => { const m = mindOf(b), o = m.get('mate') as Mob | undefined; return !!o && o.type === 'villager' && o.hp > 0 && !o.removed && m.get('seen')!.has(o); };

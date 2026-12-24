@@ -93,7 +93,7 @@ export class Mobs extends MobBody {
   private child(a: Mob, traits: Partial<Mob>) { const c = this.born(traits.type ?? a.type, a.x, a.y, a.z); Object.assign(c, traits); this.setAge(c, -24000); return c; }
   /** Animal.spawnChildFromBreeding: опыт — раньше детёныша */
   private birth(a: Mob, b: Mob) {
-    const traits = this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); a.love = b.love = 0; this.env.hearts(a, 7); this.env.xp(a, this.brain(a).rnd.int(7) + 1, true); this.child(a, traits);
+    const own = MOBS[a.type].bears, traits = own ? {} : this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); a.love = b.love = 0; this.env.hearts(a, 7); this.env.xp(a, this.brain(a).rnd.int(7) + 1, true); if (own) own(this, a, this.brain(a)); else this.child(a, traits);
   }
   /** AgeableMob.aiStep, Animal.aiStep: возраст, любовь, сердечки */
   private grow(e: Mob, r: GameRandom) {
@@ -132,7 +132,7 @@ export class Mobs extends MobBody {
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
     if (e.hp <= 0) { if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
     else if (r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); }
-    if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } if (e.fx && e.hp > 0) for (const id in e.fx) { if (id === 'healing') e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 4); if (--e.fx[id] <= 0) delete e.fx[id]; } // tickEffects
+    if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } if (e.fx && e.hp > 0) for (const id in e.fx) { if (id === 'healing') e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 4); if (id === 'regeneration' && e.fx[id] % 50 === 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 1); if (--e.fx[id] <= 0) delete e.fx[id]; } // tickEffects
     if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p || this.replay : this.ai.find(b.hurtBy.id)))) b.hurtBy = null;
     // aiStep
     m.wake?.(this, e, b); if (b.noJump > 0) b.noJump--;
@@ -141,7 +141,7 @@ export class Mobs extends MobBody {
     if (m.still ? m.still(e, b) : e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; } else b.step(); m.ridden?.(this, e, b);
     this.walk(e, b); this.effects(e); if (e.removed) { if (m.nudges) this.pushOthers(e); return; }
     this.pushOthers(e); // умирающий тоже толкает (его самого — нет)
-    if (m.baby && !m.ageless) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
+    if (m.baby && !m.ageless || m.adults) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
     if (JSON.stringify(this.pack(e)) !== this.sent.get(e.id)) this.changed.add(e); // стоит — клиенту слать нечего
   }
@@ -161,8 +161,8 @@ export class Mobs extends MobBody {
   // ─── урон ───
   /** hurtServer. Ответ — ранило ли */
   hurt(e: Mob, dmg: number, by: Blow = {}): boolean {
-    if (by.player) this.hit = { id: e.id, at: this.env.time() }; const m = MOBS[e.type], harm = () => this.harm(e, dmg, by);
-    const alive = e.hp > 0, ok = m.hurt ? m.hurt(e, by, this.brain(e), harm) : harm(), k = alive && e.hp <= 0 && (by.by ?? -1) >= 0 ? this.ai.find(by.by!) : null; if (k) MOBS[k.type].slew?.(this, k, e, this.brain(k)); return ok;
+    if (by.player) this.hit = { id: e.id, at: this.env.time() }; const m = MOBS[e.type], harm = (d = dmg) => this.harm(e, d, by);
+    const alive = e.hp > 0, ok = m.hurt ? m.hurt(e, by, this.brain(e), harm, dmg) : harm(), k = alive && e.hp <= 0 && (by.by ?? -1) >= 0 ? this.ai.find(by.by!) : null; if (k) MOBS[k.type].slew?.(this, k, e, this.brain(k)); return ok;
   }
   /** 10 тиков после удара — только если сильнее прошлого (на разницу); броня; толчок 0.4 от бьющего */
   private harm(e: Mob, dmg: number, by: Blow) {

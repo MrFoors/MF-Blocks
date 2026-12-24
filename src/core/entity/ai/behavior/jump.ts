@@ -5,7 +5,7 @@ import { lasting, mindOf, onCell, type Act } from '../mind.ts';
 import { malusOf, pathType } from '../path.ts';
 import { between } from './animal.ts';
 
-type Jump = { every: readonly number[], wide: number, high: number, /** наибольшая скорость */ power: number, /** размер в полёте: ширина и высота */ size: () => number[], say: () => void };
+type Jump = { every: readonly number[], wide: number, high: number, /** наибольшая скорость */ power: number, /** размер в полёте: ширина и высота */ size: () => number[], say: () => void, /** годится ли место (обычно — целый блок под ним и не опасно) */ lands?: (p: number[]) => boolean, /** какие места любит: через раз пробует сначала их (LongJumpToPreferredBlock) */ likes?: (p: number[]) => boolean };
 const G = .08, ANGLES = [65, 70, 75, 80];
 
 /** полёт (LongJumpMidJump): ничто не тормозит, тело сжато; pose — сжаться и встать обратно */
@@ -17,13 +17,14 @@ export function fly(b: Brain, every: readonly number[], pose: (on: boolean) => v
   });
 }
 export function leap(b: Brain, o: Jump): Act {
-  const { e, env } = b; let spots: [number[], number][] = [], tries = 0, at = [0, 0, 0], v: number[] | null = null, since = 0; const later = () => mindOf(b).set('jumpCd', Math.trunc(between(b, o.every) / 2));
+  const { e, env } = b; let spots: [number[], number][] = [], tries = 0, at = [0, 0, 0], v: number[] | null = null, since = 0, wants = false, rest: number[][] = []; const later = () => mindOf(b).set('jumpCd', Math.trunc(between(b, o.every) / 2));
   /** по весу: чем дальше, тем чаще */
   const draw = () => { let n = mindOf(b).lvl.int(spots.reduce((s, q) => s + q[1], 0)); const i = spots.findIndex(q => (n -= q[1]) < 0); return spots.splice(i, 1)[0][0]; };
+  const next = () => { if (!wants) return draw(); while (spots.length) { const p = draw(); if (o.likes!(p)) return p; rest.push(p); } return rest.shift(); };
   const pick = (t: number) => {
     const c = b.cell();
     while (spots.length) {
-      const p = draw(); if (p[0] === c[0] && p[2] === c[2] || !b.solidUnder(p[0], p[1], p[2]) || malusOf(b.walker(), pathType(env.get, env.minY, p[0], p[1], p[2])) !== 0) continue;
+      const p = next(); if (!p || p[0] === c[0] && p[2] === c[2] || !(o.lands ? o.lands(p) : b.solidUnder(p[0], p[1], p[2]) && malusOf(b.walker(), pathType(env.get, env.minY, p[0], p[1], p[2])) === 0)) continue;
       const to = aim(b, [p[0] + .5, p[1] + .5, p[2] + .5], o.power, o.size()); if (!to) continue;
       mindOf(b).set('look', onCell(p)); if (!b.createTo([p], 0, 8)?.ok) { v = to; since = t; return; }
     }
@@ -37,6 +38,7 @@ export function leap(b: Brain, o: Jump): Act {
     start: () => {
       v = null; tries = 20; at = [e.x, e.y, e.z]; spots = []; const [X, Y, Z] = b.cell(), { wide: w, high: h } = o;
       for (let z = -w; z <= w; z++) for (let y = -h; y <= h; y++) for (let x = -w; x <= w; x++) if (x || y || z) spots.push([[X + x, Y + y, Z + z], x * x + y * y + z * z]);
+      rest = []; wants = !!o.likes && b.rnd.float() < .5;
     },
     tick: t => { if (!v) { tries--; pick(t); } else if (t - since >= 40) { e.rot = e.yaw; b.slick = true; [e.vx, e.vy, e.vz] = v; mindOf(b).set('air', true); o.say(); } },
   });
