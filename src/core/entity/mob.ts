@@ -61,7 +61,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 export type Kind = {
   // тело
   w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean, /** на какую высоту поднимается без прыжка */ step?: number,
-  hp: number, armor?: number, /** какая доля магии доходит (ведьма — 0.15, а своя — совсем нет) */ ward?: number, /** не ранится при падении */ noFall?: boolean, /** checkFallDamage пустой: что в воде, узнаёт только в начале тика */ aloof?: boolean, /** дышит под водой */ gills?: boolean, /** как тормозит в воде (getWaterSlowDown): нет — 0.8 */ wade?: number, /** всплывает по-своему (jumpInLiquid) */ buoy?: number, /** горит на солнце */ undead?: boolean,
+  hp: number, armor?: number, /** какая доля магии доходит (ведьма — 0.15, а своя — совсем нет) */ ward?: number, /** не ранится при падении */ noFall?: boolean, /** checkFallDamage пустой: что в воде, узнаёт только в начале тика */ aloof?: boolean, /** дышит под водой */ gills?: boolean, /** как тормозит в воде (getWaterSlowDown): нет — 0.8 */ wade?: number, /** всплывает по-своему (jumpInLiquid) */ buoy?: number, /** ушла в улей — в этот тик ещё толкает соседей */ nudges?: boolean, /** горит на солнце */ undead?: boolean,
   // голос: громкость, пауза (getAmbientSoundInterval), молчит, чей голос (муумка — коровы), у детёныша свой; шаги — звук блока, а не свой
   vol?: number, quiet: number, mute?: boolean, voice?: string, babyVoice?: boolean, plainSteps?: boolean,
   // после смерти

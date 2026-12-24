@@ -138,7 +138,7 @@ export class Mobs extends MobBody {
     if (Math.abs(e.vx) < .003) e.vx = 0; if (Math.abs(e.vy) < .003) e.vy = 0; if (Math.abs(e.vz) < .003) e.vz = 0;
     b.xxa = f32(b.xxa * f32(.98)); b.zza = f32(b.zza * f32(.98)); // applyInput
     if (m.still ? m.still(e, b) : e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; } else b.step(); m.ridden?.(this, e, b);
-    this.walk(e, b); this.effects(e); if (e.removed) return;
+    this.walk(e, b); this.effects(e); if (e.removed) { if (m.nudges) this.pushOthers(e); return; }
     this.pushOthers(e); // умирающий тоже толкает (его самого — нет)
     if (m.baby && !m.ageless) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
