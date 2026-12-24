@@ -1,8 +1,10 @@
-// Скелет (AbstractSkeleton) и родня: зимогор (Stray), болотник (Bogged), иссушённый (Parched)
+// Скелет (AbstractSkeleton) и родня: зимогор (Stray), болотник (Bogged), иссушённый (Parched), скелет-иссушитель (WitherSkeleton) — с каменным мечом
 import { drop, monster, type Kind } from '../mob.ts';
 import { LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { avoid, nearest, stroll } from '../ai/goal/move.ts';
+import { melee } from '../ai/goal/attack.ts';
+import { PT } from '../ai/path.ts';
 import { avenge, nobody, player, prey } from '../ai/goal/target.ts';
 
 const S = state(() => ({ /** сколько тиков натягивает лук, −1 — нет */ pull: -1 }));
@@ -36,10 +38,11 @@ function bow(b: Brain, prio: number, rest: [number, number]) {
     },
   });
 }
-const archer = (rest: [number, number]) => (b: Brain) => {
-  stayInShade(b, 2); fleeSun(b, 3); avoid(b, 3, 6, 1, 1.2, nearest(b, /^wolf$/, 6)); stroll(b, 5); watch(b, 6, 8); idle(b, 6); bow(b, 4, rest);
+const bony = (arm: (b: Brain) => void, foes?: (b: Brain) => void) => (b: Brain) => {
+  foes?.(b); stayInShade(b, 2); fleeSun(b, 3); avoid(b, 3, 6, 1, 1.2, nearest(b, /^wolf$/, 6)); stroll(b, 5); watch(b, 6, 8); idle(b, 6); arm(b);
   avenge(b, 1); player(b, 2); prey(b, 3, /^iron_golem$/); nobody(b, 3);
 };
+const archer = (rest: [number, number]) => bony(b => bow(b, 4, rest));
 const bones = [drop('arrow', 0, 2), drop('bone', 0, 2)], tipped = (potion: string) => [...bones, drop('tipped_arrow#' + potion, 0, 1, { player: true })];
 
 export const skeleton: Kind = {
@@ -55,3 +58,8 @@ export const bogged: Kind = {
   },
 };
 export const parched: Kind = { ...skeleton, hp: 16, undead: false, goals: archer([50, 70]), bane: { id: 'weakness', ticks: [600, 600, 600, 600] }, loot: tipped('weakness') };
+/** ponytail: иссушение получает только игрок — у мобов эффектов пока нет; на пиглинов охотиться не на кого */
+export const wither_skeleton: Kind = {
+  ...monster, w: .7, h: 2.4, eye: 2.1, hp: 20, swims: false, gills: true, fireproof: true, speed: .25, hit: 8, bane: { id: 'wither', ticks: [200, 200, 200, 200] }, malus: { [PT.LAVA]: 8 },
+  goals: bony(b => melee(b, 4, { speed: 1.2 }), b => nobody(b, 3)), loot: [drop('coal', -1, 1), drop('bone', 0, 2), drop('wither_skeleton_skull', 1, 1, { player: true, chance: .025 })],
+};

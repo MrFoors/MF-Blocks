@@ -71,7 +71,7 @@ export class Brain {
   near(t: Ent) { const a = box(this.e), b = box(t); return a[0] - REACH < b[3] && a[3] + REACH > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] - REACH < b[5] && a[5] + REACH > b[2]; }
   /** цель: номер моба, −1 — игрок (setTarget) */
   get foe() { return this.aim; }
-  set foe(v: number | null) { this.aim = v; this.m.target?.(this, v); }
+  set foe(v: number | null) { const was = this.aim; this.aim = v; this.m.target?.(this, v, was); }
   /** getTarget: цель, если жива и трогать можно (хозяина — нельзя) */
   enemy(id = this.foe): Ent | null { return id === null ? null : id < 0 ? this.env.safe() || this.e.tame || this.m.spares?.(this.e, id, null) ? null : this.env.player() : this.other(id); }
   private other(id: number) { const o = this.env.find(id); return o && this.m.spares?.(this.e, id, o) ? null : o; }
@@ -107,7 +107,7 @@ export class Brain {
   step() {
     const e = this.e; if (this.m.monster && this.magic() > .5) this.noAction += 2; this.noAction++; this.seen.clear();
     if ((e.tickCount + e.id) % 2 !== 0 && e.tickCount > 1) this.run(false); else { this.select(this.hunts); this.select(); }
-    this.navigate(); this.m.think?.(this); if (this.m.steer) this.m.steer(this); else this.steer(); this.turnHead(); this.jumping = this.jump; this.jump = false;
+    this.navigate(); this.m.think?.(this); if (this.m.steer) this.m.steer(this); else this.steer(); this.turnHead(); if (this.m.springs) this.m.springs(this); else { this.jumping = this.jump; this.jump = false; }
   }
 
   // ─── куда пойти (RandomPos): 10 попыток, лучшая по весу клетки (животные любят траву) ───
@@ -197,13 +197,13 @@ export class Brain {
     if (this.m.climbs && this.done()) { // WallClimberNavigation: пути нет — прямо к цели, хоть по стене
       const c = this.climbTo, e = this.e, w = f32(dims(e)[0] * 2); if (!c) return;
       if (dist2(e, c[0] + .5, c[1] + .5, c[2] + .5) < w * w || e.y > c[1] && dist2(e, c[0] + .5, Math.floor(e.y) + .5, c[2] + .5) < w * w) { this.climbTo = null; return; }
-      this.want = c; this.wantSpeed = this.sm; if (this.op !== 'jump') this.op = 'move'; return;
+      this.aimAt(c, this.sm); return;
     }
     this.navT++; if (this.later) this.recompute(); if (this.done()) return; const p = this.path!;
     if (this.canUpdate()) this.follow();
     else { const m = this.pos(), t = this.at(p.next); if (m[1] > t[1] && Math.floor(m[0]) === Math.floor(t[0]) && Math.floor(m[2]) === Math.floor(t[2])) p.next++; }
     if (this.done()) return; const t = this.at(this.path!.next), c = t.map(Math.floor), under = c[1] - 1 < this.env.minY ? true : this.env.get(c[0], c[1] - 1, c[2]);
-    this.want = [t[0], under ? floorLevel(this.env.get, this.env.minY, c[0], c[1], c[2]) : t[1], t[2]]; this.wantSpeed = this.sm; if (this.op !== 'jump') this.op = 'move';
+    this.aimAt([t[0], under ? floorLevel(this.env.get, this.env.minY, c[0], c[1], c[2]) : t[1], t[2]], this.sm);
   }
   /** followThePath: дошёл до точки или можно срезать — к следующей; застрял — бросить */
   follow() {
@@ -223,6 +223,8 @@ export class Brain {
   }
 
   // ─── руль ───
+  /** MoveControl.setWantedPosition */
+  aimAt(p: number[], speed: number) { this.want = p; this.wantSpeed = this.m.pace?.(this, speed) ?? speed; if (this.op !== 'jump') this.op = 'move'; }
   setSpeed(v: number) { this.speed = this.zza = f32(v); }
   steer() { // MoveControl.tick
     const e = this.e;

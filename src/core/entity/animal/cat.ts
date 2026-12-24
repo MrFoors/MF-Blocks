@@ -1,5 +1,5 @@
 // Кошка (Cat): приманивается рыбой, садится на сундук, ложится на кровать; бродячая боится игрока.
-// ponytail: охота на кроликов — когда появятся кролики; спать у хозяина — когда он сможет лечь в кровать
+// ponytail: спать у хозяина — когда он сможет лечь в кровать
 import { f32, nm } from '../base.ts';
 import { animal, drop, dyeOf, mixed, type Kind } from '../mob.ts';
 import { FOOD } from '../../world/gen/items.ts';
@@ -8,8 +8,9 @@ import { breed } from '../ai/goal/animal.ts';
 import { watch } from '../ai/goal/look.ts';
 import { avoid, float, panic, player, stroll } from '../ai/goal/move.ts';
 import { followOwner, keepOwner, sit } from '../ai/goal/owner.ts';
-import { nobody } from '../ai/goal/target.ts';
-import { hungry, petCoat, petVoice } from './pet.ts';
+import { nobody, wildPrey } from '../ai/goal/target.ts';
+import { leap, pounce } from '../ai/goal/attack.ts';
+import { hungry, petCoat, petVoice, prowls } from './pet.ts';
 
 const S = state(() => ({ /** лежит, крадётся, идёт за рыбой */ lying: false, sneaks: false, lured: false }));
 const FISH = /^(cod|salmon)$/, SNEAK = .6, WALK = .8, RUN = 1.33;
@@ -64,12 +65,12 @@ function perch(b: Brain, prio: number, speed: number, from: number, high: number
 export const cat: Kind = {
   ...animal, w: .6, h: .7, eye: .35, baby: [.3, .35, .34375], hp: 10, speed: f32(.3), hit: 3, noFall: true, plainSteps: true, tame: true, food: FISH, loot: [drop('string', 0, 2)],
   goals: b => {
-    float(b); panic(b, 1.5, keepOwner(b)); sit(b, 2); lure(b, 4); perch(b, 5, 1.1, -2, 6, true); followOwner(b, 6, 5); perch(b, 7, WALK, 0, 1, false);
+    float(b); panic(b, 1.5, keepOwner(b)); sit(b, 2); lure(b, 4); perch(b, 5, 1.1, -2, 6, true); followOwner(b, 6, 5); perch(b, 7, WALK, 0, 1, false); leap(b, 8, f32(.3)); pounce(b, 9);
     breed(b, 10, WALK, o => !!o.tame && !o.pose, () => !!b.e.tame); stroll(b, 11, WALK, f32(1.0000001e-5)); watch(b, 12, 10);
     const near = player(b, 16); avoid(b, 4, 16, WALK, RUN, () => b.e.tame ? null : near(), () => !!b.e.tame);
-    nobody(b, 1, () => !!b.e.tame); nobody(b, 1, () => !!b.e.tame);
+    wildPrey(b, 1, /^rabbit$/); nobody(b, 1, () => !!b.e.tame);
   },
-  think: b => { const v = b.op === 'move' ? b.wantSpeed : 0; S(b).sneaks = v === SNEAK; b.sprint = v === RUN; }, // customServerAiStep: по скорости — крадётся или бежит
+  think: b => { S(b).sneaks = prowls(b); }, // customServerAiStep
   hatch: (w, e) => { e.color = 'red'; e.skin = CATS[Math.floor(w.env.random() * CATS.length)]; e.voiced = w.env.random() < .5 ? '' : 'royal'; },
   child: (w, a, b, r) => { const skin = (r.int(2) ? a : b).skin; return a.tame ? { skin, tame: true, color: mixed(a.color, b.color, w.env.random) } : { skin, color: 'red' }; },
   ate: (w, e) => w.env.sound(e, `entity.${petVoice(e)}.eat`, 1, 1),

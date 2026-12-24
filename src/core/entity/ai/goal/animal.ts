@@ -1,5 +1,5 @@
 // Цели животных: разведение, корм в руке игрока, детёныш за взрослым
-import { LOOK, MOVE, foot, type Brain } from '../brain.ts';
+import { LOOK, MOVE, dist2, foot, type Brain } from '../brain.ts';
 import type { Mob } from '../../mob.ts';
 
 /** BreedGoal: влюблённые идут друг к другу и смотрят; через 3 секунды рядом — детёныш */
@@ -16,11 +16,15 @@ export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolea
   });
 }
 
-/** TemptGoal: видит еду ближе 10 блоков — идёт; убрали — 5 секунд не реагирует */
-export function tempt(b: Brain, prio: number, speed: number, food = b.m.food!) {
-  let calm = 0; const near = () => { if (calm > 0) { calm--; return false; } const p = b.env.player(); return !!p && b.far(p) <= 100 && b.env.hold().some(h => food.test(h)); };
+/** TemptGoal: видит еду ближе 10 блоков — идёт; убрали — 5 секунд не реагирует. shy — ближе 6 блоков пугается, если игрок шевельнулся или повернулся; on — начал и бросил идти */
+export function tempt(b: Brain, prio: number, speed: number, food = b.m.food!, shy?: () => boolean, on?: (v: boolean) => void) {
+  let calm = 0, at = [0, 0, 0], rot = [0, 0]; const near = () => { if (calm > 0) { calm--; return false; } const p = b.env.player(); return !!p && b.far(p) <= 100 && b.env.hold().some(h => food.test(h)); };
   b.goal(prio, MOVE | LOOK, {
-    can: near, go: near, stop: () => { b.path = null; calm = 50; },
+    can: near, stop: () => { b.path = null; calm = 50; on?.(false); }, start: () => { const p = b.env.player(); if (p) at = [p.x, p.y, p.z]; on?.(true); },
+    go: () => {
+      if (shy?.()) { const p = b.env.player(); if (!p) return false; const g = b.env.gaze() ?? rot; if (b.far(p) >= 36) at = [p.x, p.y, p.z]; else if (dist2(p, at[0], at[1], at[2]) > .010000000000000002 || Math.abs(g[1] - rot[1]) > 5 || Math.abs(g[0] - rot[0]) > 5) return false; rot = [...g]; }
+      return near();
+    },
     tick: () => { const p = b.env.player(); if (!p) return; b.watch(p, 95); if (b.far(p) < 6.25) b.path = null; else b.moveToward(foot(p), speed); },
   });
 }

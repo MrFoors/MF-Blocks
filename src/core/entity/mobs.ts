@@ -7,6 +7,7 @@ import { Brain } from './ai/brain.ts';
 import { MobBody } from './body.ts';
 import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
+import { tone } from './mob.ts';
 import type { AiEnv, Blow, Feud, Mob, MobEnv, MobView, Used } from './mob.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { box, boxesNear, f32, nm, secTouch, type Ent } from './base.ts';
@@ -14,7 +15,7 @@ import { box, boxesNear, f32, nm, secTouch, type Ent } from './base.ts';
 export * from './mob.ts';
 export { MOBS, bodyOf };
 /** furnace_smelt: умер горящим — мясо жареное */
-const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', potato: 'baked_potato' };
+const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', rabbit: 'cooked_rabbit', potato: 'baked_potato' };
 
 export class Mobs extends MobBody {
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
@@ -178,7 +179,7 @@ export class Mobs extends MobBody {
     const m = MOBS[e.type], b = this.brain(e), ev = m.sound?.(e, b, what) ?? `${e.age < 0 && m.babyVoice ? 'baby_' : ''}${m.voice ?? e.type}.${what}`; if (ev) this.env.sound(e, 'entity.' + ev, m.loud?.(e) ?? m.vol ?? 1, this.pitch(e));
   }
   /** getVoicePitch: детёныш — выше */
-  pitch(e: Mob) { const r = this.brain(e).rnd, own = MOBS[e.type].tone; return own ? own(e, r) : f32(f32(f32(r.float() - r.float()) * f32(.2)) + (e.age < 0 ? 1.5 : 1)); }
+  pitch(e: Mob) { const r = this.brain(e).rnd, own = MOBS[e.type].tone; return own ? own(e, r) : tone(e, r); }
 
   // ─── для показа ───
   pack(e: Mob): MobView {

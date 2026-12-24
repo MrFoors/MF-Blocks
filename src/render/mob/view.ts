@@ -31,7 +31,7 @@ export type MobLook = {
 export function state<T>(make: () => T) { const all = new WeakMap<View, T>(); return (v: View) => { let s = all.get(v); if (!s) all.set(v, s = make()); return s; }; }
 export const lerp = (a: number, x: number, y: number) => x + a * (y - x), wrap = (d: number) => { d %= 360; return d >= 180 ? d - 360 : d < -180 ? d + 360 : d; };
 /** искры, которые ставит particles.ts: портальные (эндермен, эндермит), капля с мокрого волка */
-export const sparks: { portal?: (x: number, y: number, z: number, v: number[]) => void, drop?: (x: number, y: number, z: number) => void, /** слизь и пламя под прыгнувшим кубом */ goo?: (x: number, y: number, z: number) => void, flame?: (x: number, y: number, z: number) => void } = {};
+export const sparks: { portal?: (x: number, y: number, z: number, v: number[]) => void, drop?: (x: number, y: number, z: number) => void, /** слизь и пламя под прыгнувшим кубом */ goo?: (x: number, y: number, z: number) => void, flame?: (x: number, y: number, z: number) => void, /** светящийся спрут */ glow?: (x: number, y: number, z: number) => void, /** в воде ли точка */ wet?: (x: number, y: number, z: number) => boolean } = {};
 /** портальные искры вокруг (Enderman.aiStep, Endermite.aiStep) */
 export function portalSparks(v: View, w: number, h: number, low = 0) {
   if (v.dead) return; const R = Math.random, { x, y, z } = v.to;
