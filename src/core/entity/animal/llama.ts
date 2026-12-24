@@ -13,7 +13,7 @@ import { avenge, prey } from '../ai/goal/target.ts';
 import { crazy, feed, full, genHp, heal, mad, parent, S as horseS, steed, traits } from './horse.ts';
 
 const S = state(() => ({ /** плюнула — обида прошла */ spat: false })), HAY = /^hay_block$/, FEED = { wheat: [2, 10, 3], hay_block: [10, 90, 6] }, SKINS = ['creamy', 'white', 'brown', 'gray'], carpet = (item: string) => { const c = /^(\w+)_carpet$/.exec(item)?.[1]; return c && DYES[c + '_dye'] ? c : undefined; };
-const might = (e: Mob) => e.might ?? 1;
+const might = (e: Mob) => e.might ?? 3;
 
 export const llama: Kind = {
   ...steed, tread: undefined, fell: (e, w) => { const n = Math.floor((e.fall + 1e-6 - 6) * .5); if (n > 0 && e.hp > 0) { if (e.rider) w.env.riderFell(n); w.hurt(e, n, { fall: true }); } },

@@ -112,8 +112,8 @@ export const panda: Kind = {
     sitDown(b); s.eat = 1; if (e.mouth) w.env.drop(e, 0, e.mouth, e.stack ?? 1); e.mouth = 'bamboo'; e.stack = 1; return 'fed';
   },
   hatch: (w, e) => { const g = () => gene(Math.floor(w.env.random() * 16)); e.skin = g() + ':' + g(); build(e); },
-  child: (_w, a, o, r) => { // setGeneFromParents
-    const one = (p: Mob) => (p.skin ?? 'normal:normal').split(':')[r.int(2) ? 0 : 1], [p, q] = r.int(2) ? [a, o] : [o, a]; let m = one(p), h = one(q); if (r.int(32) === 0) m = gene(r.int(16)); if (r.int(32) === 0) h = gene(r.int(16)); return build({ skin: m + ':' + h });
+  child: (w, a, o) => { // setGeneFromParents: какой ген отдать, решает родитель, остальное — случайное самого детёныша
+    const int = (n: number) => Math.floor(w.env.random() * n), one = (p: Mob) => (p.skin ?? 'normal:normal').split(':')[w.brain(p).rnd.int(2) ? 0 : 1], [p, q] = int(2) ? [a, o] : [o, a]; let m = one(p), h = one(q); if (int(32) === 0) m = gene(int(16)); if (int(32) === 0) h = gene(int(16)); return build({ skin: m + ':' + h });
   },
   dies: (w, e) => { if (e.mouth) { w.env.drop(e, 0, e.mouth, e.stack ?? 1); e.mouth = undefined; } },
   sound: (e, _b, what) => 'panda.' + (what !== 'ambient' ? what : is(e, 'aggressive') ? 'aggressive_ambient' : is(e, 'worried') ? 'worried_ambient' : what),

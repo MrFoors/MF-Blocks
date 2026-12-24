@@ -58,8 +58,8 @@ export abstract class MobBody {
     const ladder = () => !MOBS[e.type].noClimb && (b.climbing || CLIMB.test(nm(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))))), air = !water && !lava, L = f32(.15);
     if (air && ladder()) { e.fall = 0; e.vx = Math.max(-L, Math.min(L, e.vx)); e.vz = Math.max(-L, Math.min(L, e.vz)); e.vy = Math.max(e.vy, -L); } // handleOnClimbable
     e.path = []; move(e, MOBS[e.type].wades ? overLava(e, get) : get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && ladder()) e.vy = .2;
-    if (!(e.water > 0)) this.fluid(e, b); // checkFallDamage
-    if (MOBS[e.type].wades && e.lava > 0) e.fall = 0; if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
+    if (MOBS[e.type].wades && e.lava > 0) e.fall = 0; else if (!(e.water > 0)) this.fluid(e, b); // checkFallDamage; страйдер в лаве — не падает и её не пересчитывает
+    if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32(Math.hypot(e.x - x0, e.z - z0) * f32(.6)));
     if (swum) { e.vx *= .9; e.vy *= .9; e.vz *= .9; if (!b.enemy() && (MOBS[e.type].sinks?.(b) ?? true)) e.vy -= .005; } // AbstractFish.travelInWater
     else if (water) { const k = f32(MOBS[e.type].wade ?? .8); e.vx *= k; e.vy *= f32(.8); e.vz *= k; if (!b.light) e.vy = this.sink(e, falling); this.climbOut(e, y0); }

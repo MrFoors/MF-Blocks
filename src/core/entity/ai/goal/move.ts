@@ -56,15 +56,15 @@ export function paddle(b: Brain, prio: number, odds: number, may: () => boolean 
 }
 
 /** AvoidEntityGoal: увидел ближе dist — уходит (ближе 7 блоков — быстрее); threat — от кого */
-export function avoid(b: Brain, prio: number, dist: number, walk: number, run: number, threat: () => Ent | null, brave: () => boolean = () => false) {
+export function avoid(b: Brain, prio: number, dist: number, walk: number, run: number, threat: () => Ent | null, brave: () => boolean = () => false, /** путь есть — уходить ли; пока уходит */ then: (t: Ent) => boolean = () => true, each?: () => void) {
   let t: Ent | null = null, path: Path | null = null;
   b.goal(prio, MOVE, {
     can: () => {
       t = threat(); if (!t) return false; const p = b.away(t, 16, 7);
       if (!p || dist2(t, p[0] + .5, p[1], p[2] + .5) < b.far(t)) return false;
-      path = b.create(p, 0); return !!path;
+      path = b.create(p, 0); return !!path && then(t);
     },
-    go: () => !brave() && !b.done(), start: () => { b.walkOn(path, walk); }, stop: () => { t = null; }, tick: () => { if (t!.kind === 'player') t = b.env.player() ?? t; b.sm = b.far(t!) < 49 ? run : walk; },
+    go: () => !brave() && !b.done(), start: () => { each?.(); b.walkOn(path, walk); }, stop: () => { t = null; }, tick: () => { each?.(); if (t!.kind === 'player') t = b.env.player() ?? t; b.sm = b.far(t!) < 49 ? run : walk; },
   });
 }
 /** ближайший моб вида, которого видно (для avoid) */

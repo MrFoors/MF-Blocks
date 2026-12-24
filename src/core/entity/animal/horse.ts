@@ -116,7 +116,7 @@ function tread(w: Mobs, e: Mob, b: Brain, leg: string) {
 const worn = (w: Mobs, e: Mob, b: Brain, what: string) => { w.env.sound(e, 'entity.horse.' + what, 1, 1); b.rnd.double(); };
 /** окно: открыть (openCustomInventoryScreen: приручена), положить или забрать; закрывается само — погибла или игрок дальше 7 блоков (stillValid) */
 const CHESTED = /^(donkey|mule)$/; /** мест в сундуке: у ламы — 3 за каждую силу */
-export const packOf = (e: Mob) => e.type.endsWith('llama') ? 3 * (e.might ?? 1) : 15;
+export const packOf = (e: Mob) => e.type.endsWith('llama') ? 3 * (e.might ?? 3) : 15;
 const shut = (w: Mobs, e: Mob, b: Brain) => { const s = S(b); if (s.open) { s.open = false; w.env.gear(e, null); } };
 function stable(w: Mobs, e: Mob, b: Brain, a: Stable) {
   const s = S(b); if (a.open === false) { s.open = false; return; }
