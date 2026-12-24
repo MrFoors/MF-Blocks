@@ -33,9 +33,9 @@ function steer(b: Brain) {
   const x = b.want[0] - e.x, y = b.want[1] - e.y, z = b.want[2] - e.z; if (y !== 0) e.vy += b.speed * (y / Math.sqrt(x * x + y * y + z * z)) * .1;
   if (x !== 0 || z !== 0) { let r = f32(e.rot + clamp(wrap(f32(yawTo(x, z) - e.rot)), 90)); if (r < 0) r = f32(r + 360); else if (r > 360) r = f32(r - 360); e.rot = e.yaw = r; }
 }
-const base = (b: Brain) => { panic(b, 1.25); avoid(b, 2, 8, 1.6, 1.4, player(b, 8, true)); paddle(b, 4, 20, () => !led(b)); };
+export const base = (b: Brain) => { panic(b, 1.25); avoid(b, 2, 8, 1.6, 1.4, player(b, 8, true)); paddle(b, 4, 20, () => !led(b)); };
 const catchable = (id: string) => [drop(id, 1, 1), drop('bone_meal', 1, 1, { chance: .05 })];
-const fish = {
+export const fish = {
   hp: 3, quiet: 120, xp: 'animal' as const, speed: f32(.7), swims: false, gills: true, steady: true, nav: 'swim' as const, malus: { [PT.WATER]: 0 }, value: () => 0, steer, tread: () => {},
   wake: (w: Mobs, e: Mob, b: Brain) => { // AbstractFish.aiStep: на суше прыгает
     gasp(w, e, b); if (e.water > 0 || !e.onGround) return; const r = b.rnd, q = () => f32(f32(f32(r.float() * 2) - 1) * f32(.05)); e.vx += q(); e.vy += f32(.4); e.vz += q(); e.onGround = false; w.env.sound(e, `entity.${w.kind(e).voice ?? e.type}.flop`, 1, tone(e, r));

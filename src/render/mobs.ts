@@ -80,7 +80,7 @@ function tick(v: View) {
   v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch;
   if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
   v.swO = v.sw; if (v.sw) v.sw = (v.sw + 1) % 7; v.age++;
-  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * 4, 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
+  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * (LOOKS[v.type].stride?.(v) ?? 4), 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * .4; if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
   LOOKS[v.type].tick?.(v);
 }
 function step(at: number) {

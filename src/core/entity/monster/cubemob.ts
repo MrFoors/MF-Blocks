@@ -54,9 +54,11 @@ const cube: Kind = {
   sound: (e, _b, what) => `${e.type}.${what}${tiny(e) ? '_small' : ''}`, loud: e => f32(f32(.4) * sizeOf(e)), tone: (e, r) => f32(shaky(r) * f32(tiny(e) ? 1.4 : .8)),
 };
 const spill = (w: Mobs, e: Mob, id: string, lo: number, hi: number) => { const n = lo + Math.floor(w.env.random() * (hi - lo + 1)); if (n > 0) w.env.drop(e, 0, id, n); };
+/** добила лягушка (killedByFrog): её окрас */
+const frogged = (w: Mobs, e: Mob) => { const id = w.brain(e).hurtBy?.id ?? -1, o = id < 0 ? null : w.env.list.find(q => q.id === id) as Mob | undefined; return o?.type === 'frog' ? o.skin ?? 'temperate' : ''; }, LIGHT: Record<string, string> = { warm: 'pearlescent', cold: 'verdant', temperate: 'ochre' };
 /** местная сложность для размера из яйца — как в новом мире: без добавки */
-export const slime: Kind = { ...cube, dies: (w, e) => { if (tiny(e)) spill(w, e, 'slime_ball', 0, 2); } };
+export const slime: Kind = { ...cube, dies: (w, e) => { const f = frogged(w, e); if (tiny(e)) spill(w, e, 'slime_ball', f ? 1 : 0, f ? 1 : 2); } };
 export const magma_cube: Kind = {
-  ...cube, fireproof: true, noFall: true, steer: steer(4), power: e => sizeOf(e) + 2, dies: (w, e) => { if (!tiny(e)) spill(w, e, 'magma_cream', -2, 1); },
+  ...cube, fireproof: true, noFall: true, steer: steer(4), power: e => sizeOf(e) + 2, dies: (w, e) => { const f = frogged(w, e); if (f) spill(w, e, LIGHT[f] + '_froglight', 1, 1); else if (!tiny(e)) spill(w, e, 'magma_cream', -2, 1); },
   hop: (e, lava) => lava ? { set: f32(f32(.22) + f32(sizeOf(e) * f32(.05))) } : { add: f32(sizeOf(e) * f32(.1)) },
 };
