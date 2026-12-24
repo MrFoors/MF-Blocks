@@ -19,7 +19,7 @@ export function gaze(b: Brain, from: number) {
   const { e } = b;
   if (b.lookT > 0) {
     b.lookT--; const x = b.look[0] - e.x, y = b.look[1] - (e.y + b.eye), z = b.look[2] - e.z, h = Math.sqrt(x * x + z * z), eps = f32(1e-5);
-    if (Math.abs(z) > eps || Math.abs(x) > eps) e.head = towards(e.head, f32(yawTo(x, z) + 20), b.lookSpeed); if (Math.abs(y) > eps || Math.abs(h) > eps) e.pitch = towards(e.pitch, f32(f32(-(atan2(y, h) * DEG)) + 10), b.lookPitch);
+    if (Math.abs(z) > eps || Math.abs(x) > eps) e.head = towards(e.head, f32(yawTo(x, z) + 20), b.lookSpeed); if (Math.abs(y) > eps || Math.abs(h) > eps) e.pitch = clamp(towards(e.pitch, f32(f32(-(atan2(y, h) * DEG)) + 10), b.lookPitch), 90); // setXRot: не дальше ±90
   } else { if (b.done()) e.pitch = towards(e.pitch, 0, 5); e.head = towards(e.head, e.yaw, b.lookSpeed); }
   const d = wrap(f32(e.head - e.yaw)); if (d < -from) e.yaw = f32(e.yaw - 4); else if (d > from) e.yaw = f32(e.yaw + 4);
 }
