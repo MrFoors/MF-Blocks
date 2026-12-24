@@ -11,6 +11,8 @@ import { box, boxesNear, eachInside, f32, fluidHeight, fluidPush, friction, move
 
 const CLIMB = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/, GRAVITY = .08, D = f32(Math.PI / 180);
 
+/** страйдеру лава — как плита в полблока (LiquidBlock.getCollisionShape), если он выше неё, а над ней лавы нет */
+const overLava = (e: Mob, get: MobEnv['get']): MobEnv['get'] => (x, y, z) => { const s = get(x, y, z), f = s ? fluidOf(s) : null; return f?.t === 'lava' && f.src && e.y > y + .5 - f32(1e-5) && fluidOf(get(x, y + 1, z) ?? undefined)?.t !== 'lava' ? 'minecraft:stone_slab[type=bottom,waterlogged=false]' : s; };
 export abstract class MobBody {
   env!: MobEnv; changed = new Set<Mob>();
   protected abstract tread(e: Mob, b: Brain, s: string): void; protected abstract fell(e: Mob): void;
@@ -43,7 +45,7 @@ export abstract class MobBody {
         if (b.sprint) { const a = f32(e.rot * D); e.vx += -msin(a) * .2; e.vz += mcos(a) * .2; }
       }
     } else b.noJump = 0;
-    this.travel(e, b, e.water > 0, e.lava > 0);
+    this.travel(e, b, e.water > 0, e.lava > 0 && !(MOBS[e.type].wades && fluidOf(this.env.get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)) ?? undefined)?.t === 'lava'));
   }
   sunlit(e: Mob) { return this.env.sky(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z)); }
   /** LivingEntity.travel: ввод (zza — вперёд) → скорость; в воздухе — трение блока × 0.91, вниз 0.08, × 0.98; в воде — × 0.8, вниз 0.08 / 16; в лаве — × 0.5, вниз 0.08 / 4 */
@@ -55,9 +57,9 @@ export abstract class MobBody {
     { const sp = water && MOBS[e.type].breach ? b.speed : swum ? f32(MOBS[e.type].stroke ?? .01) : water && MOBS[e.type].stroke ? f32(MOBS[e.type].stroke!) : water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed; moveRelative(e, b.xxa, b.yya, b.zza, sp); }
     const ladder = () => !MOBS[e.type].noClimb && (b.climbing || CLIMB.test(nm(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))))), air = !water && !lava, L = f32(.15);
     if (air && ladder()) { e.fall = 0; e.vx = Math.max(-L, Math.min(L, e.vx)); e.vz = Math.max(-L, Math.min(L, e.vz)); e.vy = Math.max(e.vy, -L); } // handleOnClimbable
-    e.path = []; move(e, get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && ladder()) e.vy = .2;
+    e.path = []; move(e, MOBS[e.type].wades ? overLava(e, get) : get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && ladder()) e.vy = .2;
     if (!(e.water > 0)) this.fluid(e, b); // checkFallDamage
-    if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
+    if (MOBS[e.type].wades && e.lava > 0) e.fall = 0; if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32(Math.hypot(e.x - x0, e.z - z0) * f32(.6)));
     if (swum) { e.vx *= .9; e.vy *= .9; e.vz *= .9; if (!b.enemy() && (MOBS[e.type].sinks?.(b) ?? true)) e.vy -= .005; } // AbstractFish.travelInWater
     else if (water) { const k = f32(MOBS[e.type].wade ?? .8); e.vx *= k; e.vy *= f32(.8); e.vz *= k; if (!b.light) e.vy = this.sink(e, falling); this.climbOut(e, y0); }

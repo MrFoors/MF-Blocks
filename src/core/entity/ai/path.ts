@@ -10,7 +10,7 @@ export const PT = { BLOCKED: 0, OPEN: 1, WALKABLE: 2, DOOR: 3, TRAPDOOR: 4, SNOW
 /** цена клетки (PathType.getMalus): меньше нуля — нельзя */
 const MALUS = [-1, 0, 0, 0, 0, -1, 0, -1, -1, 8, 8, 0, -1, 8, 16, 8, -1, 0, -1, -1, 4, -1, 8, 0, 0, 0, 4];
 /** чем моб отличается: свои цены, умеет ли плавать (canFloat) */
-export type Walker = { get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
+export type Walker = { /** ходит по лаве */ wades?: boolean, get: Get, minY: number, e: Ent, inFluid: boolean, float: boolean, malus?: Record<number, number>, /** сколько клеток перебрать (FOLLOW_RANGE × 16) */ range: number, /** с какой высоты спрыгнет */ drop?: number, /** открывает двери рукой (canOpenDoors) */ doors?: boolean, /** плавает (WaterBoundPathNavigation) или летает (FlyingPathNavigation) */ nav?: 'swim' | 'fly' | 'amphi', /** выныривает (дельфин) */ breach?: boolean, /** случайное моба: летучему — откуда начать, если стоит в плохой клетке */ rnd?: { int: (n: number) => number } };
 export const malusOf = (w: Pick<Walker, 'malus'>, t: number) => w.malus?.[t] ?? MALUS[t];
 
 /** вид клетки сам по себе (getPathTypeFromState); под полом сцены — сплошной блок */
@@ -98,7 +98,8 @@ export function findPath(w: Walker, target: number[] | number[][], reach: number
   const start = (): Node => { // getStart
     if (amphi && w.inFluid) { const n = node(Math.floor(e.x - hw), Math.floor(e.y + .5), Math.floor(e.z - hw)); n.type = type(n.x, n.y, n.z); n.malus = cost(n.type); return n; }
     let sy = by; const at0 = (y: number) => y < minY ? undefined : get(bx, y, bz) ?? undefined;
-    if (w.float && w.inFluid) { while (fluidOf(at0(sy))) sy++; if (sy > by || !fluidOf(at0(by))) sy--; }
+    if (w.wades && fluidOf(at0(by))?.t === 'lava') { while (fluidOf(at0(sy))?.t === 'lava') sy++; sy--; }
+    else if (w.float && w.inFluid) { while (fluidOf(at0(sy))) sy++; if (sy > by || !fluidOf(at0(by))) sy--; }
     else if (e.onGround) sy = Math.floor(e.y + .5);
     else { let q = Math.floor(e.y + 1); while (q > minY) { sy = q; q--; const t = raw(get, minY, bx, q, bz); if (get(bx, q, bz) && (t === PT.BLOCKED || t === PT.LEAVES || partial(t))) break; } }
     const can = (x: number, z: number) => { const t = type(x, sy, z); return t !== PT.OPEN && cost(t) >= 0; }, mk = (x: number, z: number) => { const n = node(x, sy, z); n.type = type(x, sy, z); n.malus = cost(n.type); return n; };
