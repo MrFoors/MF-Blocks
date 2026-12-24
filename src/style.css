@@ -363,12 +363,10 @@ body.walking footer,body.walking #bar{pointer-events:none}body.walking #bar>*{po
 body.walking footer{z-index:21}body.walking #bp{display:none!important}body.walking #inv,body.walking #cont,body.walking #own{z-index:22}body.walking #walkHelp{bottom:calc(84px + env(safe-area-inset-bottom))}
 
 /* огонь на экране, когда горишь (прогулка) — как в игре: две картинки огня внизу, слева и справа */
-#fireOv { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
-#fireOv i { position: absolute; bottom: -12vh; width: 62vh; height: 62vh; opacity: .9; background: var(--fire) 0 0 / 100% calc(var(--frames, 1) * 100%) no-repeat; image-rendering: pixelated;
-  animation: fireAnim var(--fdur, 1.6s) steps(var(--frames, 1)) infinite; }
-#fireOv i:first-child { left: calc(50% - 62vh + 6vh); transform: rotate(-10deg); }
-#fireOv i:last-child { left: calc(50% - 6vh); transform: rotate(10deg) scaleX(-1); }
-@keyframes fireAnim { to { background-position-y: 100%; } }
+#fireOv { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; perspective: 71.4vh; }
+#fireOv canvas { position: absolute; bottom: -64vh; left: calc(50% - 71.4vh); width: 142.8vh; height: 142.8vh; opacity: .9; image-rendering: pixelated; } /* квадрат 1×1 в половине блока от глаз, угол 70° */
+#fireOv canvas:first-child { transform: translateX(46.7vh) rotateY(-10deg); }
+#fireOv canvas:last-child { transform: translateX(-46.7vh) rotateY(10deg); }
 
 /* выбор формата экспорта — окошко внизу посередине */
 #fmtPick{position:fixed;z-index:20;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:6px;padding:10px;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;background:#23262d;border-radius:18px;box-shadow:0 8px 30px #0008}

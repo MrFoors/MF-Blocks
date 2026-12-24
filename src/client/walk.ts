@@ -293,17 +293,15 @@ function respawn() {
   if (DESK.matches) lockMouse();
 }
 // горишь — огонь внизу экрана, как в игре (ScreenEffectRenderer.renderFire): текстура fire_1 дважды, слева и справа, чуть наклонена
-let fireEl: HTMLElement | null = null;
+let fireEl: HTMLElement | null = null, fireIm: ImageBitmap | null = null, fireN = -1;
 function fireOverlay(on: boolean) {
   if (!on) { if (fireEl) fireEl.hidden = true; return; }
   if (!fireEl) {
-    fireEl = document.createElement('div'); fireEl.id = 'fireOv'; fireEl.innerHTML = '<i></i><i></i>'; wui.prepend(fireEl);
-    mc.cfetch(mc.texUrl('block/fire_1')).then(r => r.blob()).then(b => createImageBitmap(b).then(im => { // кадры анимации — столбиком
-      const n = Math.max(1, Math.round(im.height / im.width)), url = URL.createObjectURL(b);
-      fireEl!.style.setProperty('--fire', `url(${url})`); fireEl!.style.setProperty('--frames', String(n)); fireEl!.style.setProperty('--fdur', n * 50 + 'ms');
-    })).catch(() => {});
+    fireEl = document.createElement('div'); fireEl.id = 'fireOv'; fireEl.innerHTML = '<canvas width="16" height="16"></canvas>'.repeat(2); wui.prepend(fireEl);
+    mc.cfetch(mc.texUrl('block/fire_1')).then(r => r.blob()).then(createImageBitmap).then(im => { fireIm = im; }).catch(() => { fireEl?.remove(); fireEl = null; });
   }
-  fireEl.hidden = false;
+  fireEl.hidden = false; if (!fireIm) return; const w = fireIm.width, n = Math.floor(performance.now() / 50) % Math.max(1, Math.round(fireIm.height / w)); if (n === fireN) return; fireN = n; // кадры — столбиком, по тику на кадр
+  for (const c of fireEl.children as Iterable<HTMLCanvasElement>) { if (c.width !== w) c.width = c.height = w; const x = c.getContext('2d')!; x.clearRect(0, 0, w, w); x.drawImage(fireIm, 0, n * w, w, w, 0, 0, w, w); }
 }
 // ─── СТРОИТЬ ИЗ ПРОГУЛКИ ─────────────────────────────────────────────────
 // как в игре: по перекрестию, рука — 5 блоков от глаз (творческий). Телефон: тап — нажать (дверь, рычаг…) или поставить, зажал — сломать.
