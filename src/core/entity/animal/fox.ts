@@ -3,7 +3,7 @@
 import { SNOWY, f32, nm, type Ent } from '../base.ts';
 import { info, FLAG } from '../../world/game.ts';
 import { FOOD } from '../../world/gen/items.ts';
-import { MONSTER, animal, type Kind, type Mob } from '../mob.ts';
+import { animal, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { DEG, wrap } from '../ai/angles.ts';
 import { breed, followParent } from '../ai/goal/animal.ts';
@@ -23,9 +23,9 @@ function clearTo(b: Brain, t: Ent) {
   for (let i = 0; i < 6; i++) { const q = f32(i / 6), z = k === 0 ? 0 : zd * q, x = k === 0 ? xd * q : z / k; for (let j = 1; j < 4; j++) { const s = env.get(Math.floor(e.x + x), Math.floor(e.y + j), Math.floor(e.z + z)); if (s && !((info(s)?.flags ?? 0) & FLAG.replaceable)) return false; } }
   return true;
 }
-/** alertable: рядом тот, при ком не спит и не сидит */
+/** alertable: рядом кто угодно, кроме лис и чужих питомцев, — не спит и не сидит */
 function wary(b: Brain) {
-  const { e, env } = b; if (env.kin(e, 12, 6, /./).some(o => ALARMS(o.type) && o.hp > 0 && !o.tame && b.far(o) <= 144)) return true;
+  const { e, env } = b; if (env.kin(e, 12, 6, /./).some(o => o.type !== 'fox' && o.hp > 0 && !o.bed && !(o.tame && /^(wolf|cat|parrot)$/.test(o.type)) && b.far(o) <= 144)) return true;
   const p = env.safe() || e.tame || sneaks(b) ? null : env.player(); return !!p && b.far(p) <= 144 && env.touches([e.x - e.wide! - 12, e.y - 6, e.z - e.wide! - 12, e.x + e.wide! + 12, e.y + e.tall! + 6, e.z + e.wide! + 12]);
 }
 const sneaks = (b: Brain) => { const h = b.env.eye(); return h > 1 && h < 1.5; };
@@ -92,8 +92,6 @@ function berries(b: Brain, prio: number) { // FoxEatBerriesGoal
     },
   });
 }
-/** AlertableEntitiesSelector */
-const ALARMS = (t: string) => MONSTER.test(t) || /^(chicken|rabbit|wolf|cat|parrot)$/.test(t);
 /** DefendTrustedTargetGoal: ударили игрока, которому доверяет */
 function defend(b: Brain, prio: number) {
   const s = S(b), { e, env } = b; let at = 0;
