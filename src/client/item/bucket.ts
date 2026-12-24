@@ -23,14 +23,17 @@ export const bucket: Item = {
 export const waterBucket: Item = { use: (h, s) => { if (!h?.key || !s || !/waterlogged=false/.test(s)) return false; sendBucket(h.key, true); sound('item.bucket.empty'); spend('bucket'); } };
 
 // ─── рыба в ведре (MobBucketItem, Bucketable): размер лосося и окрас тропической — в компонентах предмета, как в игре ───
-const PARTS: Record<string, string[]> = { salmon: ['minecraft:salmon/size'], tropical_fish: ['minecraft:tropical_fish/pattern', 'minecraft:tropical_fish/base_color', 'minecraft:tropical_fish/pattern_color'] };
+const PARTS: Record<string, string[]> = { salmon: ['minecraft:salmon/size'], tropical_fish: ['minecraft:tropical_fish/pattern', 'minecraft:tropical_fish/base_color', 'minecraft:tropical_fish/pattern_color'], axolotl: ['minecraft:axolotl/variant'] };
 /** поймал рыбу ведром воды */
-export const caught = (type: string, skin: string) => { const v = skin.split(':'), p = PARTS[type]; spend(type + '_bucket', 1, p && v.length === p.length && v[0] ? Object.fromEntries(p.map((k, i) => [k, v[i]])) : undefined); };
+export const caught = (type: string, skin: string, age = 0) => {
+  const v = skin.split(':'), p = PARTS[type], c: Record<string, unknown> = p && v.length === p.length && v[0] ? Object.fromEntries(p.map((k, i) => [k, v[i]])) : {};
+  if (age) c['minecraft:bucket_entity_data'] = { Age: age }; spend(type + '_bucket', 1, Object.keys(c).length ? c : undefined);
+};
 export const fishBucket: Item = {
   place: h => {
     const type = held().replace(/_bucket$/, ''), s = h.key ? world.get(h.key) ?? '' : '', at = h.key ? P(h.key) : [h.pos.x, h.pos.y, h.pos.z], soak = /waterlogged=false/.test(s);
     const c = soak || s && (info(s)?.flags ?? 0) & FLAG.replaceable ? at : h.key ? at.map((v, i) => v + Math.round(h.normal[i])) : at, k = K(c[0], c[1], c[2]), there = world.get(k); if (c[1] < 0 || !soak && there && !((info(there)?.flags ?? 0) & FLAG.replaceable)) return;
     if (soak) sendBucket(k, true); else edit([[k, 'minecraft:water[level=0]']]);
-    const comp = own.survival ? pinv.items[st.slot]?.components as Record<string, string> | undefined : undefined, skin = PARTS[type]?.map(q => comp?.[q]).filter(Boolean).join(':'); sendEgg(type, k, [0, 1, 0], skin || undefined); sound('item.bucket.empty_fish'); usedUp();
+    const comp = own.survival ? pinv.items[st.slot]?.components as Record<string, any> | undefined : undefined, skin = PARTS[type]?.map(q => comp?.[q]).filter(Boolean).join(':'); sendEgg(type, k, [0, 1, 0], skin || undefined, comp?.['minecraft:bucket_entity_data']?.Age); sound('item.bucket.empty_' + (/^(axolotl|tadpole)$/.test(type) ? type : 'fish')); usedUp();
   },
 };

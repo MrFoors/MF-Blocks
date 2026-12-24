@@ -14,13 +14,13 @@ export type Walk = { to: Spot, speed: number, /** насколько близк�
 export type Memory = {
   home: number[], job: number[], /** присмотрел рабочее место, ещё не дошёл */ maybe: number[], meeting: number[], woken: number, // сохраняются
   /** живые рядом — от ближнего; видимые; дети; враг; блоки для работы (грядки) */ living: Ent[], seen: Seen, kids: Mob[], hostile: Ent, fields: number[][], bed: number[],
-  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, hoglins: Mob[], piglins: Mob[],
+  /** бой: на кого напал, от кого убегает, перезарядка удара; присмирел; ближний отпугивающий блок; игрок, на которого можно напасть; хоглины и пиглины рядом */ target: Ent, avoid: Ent, cool: boolean, calm: boolean, repel: number[], prey: Ent, /** сыт — на рыбу не охотится */ sated: boolean, /** сколько ещё притворяется мёртвым */ limp: number, hoglins: Mob[], piglins: Mob[],
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
   /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,
 };
 export type Key = keyof Memory;
-export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid';
+export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'play_dead';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
 const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
@@ -149,11 +149,11 @@ function shuffler(b: Brain, list: [Act, number][]) {
   const r = new GameRandom(b.env.taped() ? 0n : BigInt(Math.floor(b.env.random() * 2 ** 48))); let l = list.map(([act, w]) => ({ act, w, k: 0 }));
   return { all: () => l.map(e => e.act), mix: () => { for (const e of l) e.k = -Math.pow(r.float(), f32(1 / e.w)); l.sort((p, q) => p.k - q.k); } };
 }
-/** GateBehavior, RunOne: одно из списка — первое, что смогло начаться; shuffled — вразнобой; drop — что забыть в конце */
-export function gate(b: Brain, need: Need[], list: [Act, number][], shuffled = true, drop: Key[] = []): Act {
+/** GateBehavior, RunOne: одно из списка — первое, что смогло начаться (all — все, что смогли: TRY_ALL); shuffled — вразнобой; drop — что забыть в конце */
+export function gate(b: Brain, need: Need[], list: [Act, number][], shuffled = true, drop: Key[] = [], all = false): Act {
   const l = shuffler(b, list);
   const act: Act = {
-    on: false, go: t => { if (!mindOf(b).met(need)) return false; act.on = true; if (shuffled) l.mix(); l.all().find(a => !a.on && a.go(t)); return true; },
+    on: false, go: t => { if (!mindOf(b).met(need)) return false; act.on = true; if (shuffled) l.mix(); l.all().filter(a => !a.on).find(a => a.go(t) && !all); return true; },
     tick: t => { for (const a of l.all()) if (a.on) a.tick(t); if (!l.all().some(a => a.on)) act.stop(t); },
     stop: t => { act.on = false; for (const a of l.all()) if (a.on) a.stop(t); mindOf(b).forget(...drop); },
   };

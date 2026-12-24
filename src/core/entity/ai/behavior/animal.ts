@@ -41,14 +41,14 @@ export function court(b: Brain, speed = 1): Act {
   function mate() { return mindOf(b).get('seen')!.first(o => fits(o) && !env.panics(o as Mob)) as Mob | undefined; }
 }
 /** FollowTemptation: за едой в руке; убрали — 5 секунд не реагирует */
-export function tempted(b: Brain, speed: number): Act {
+export function tempted(b: Brain, speed: number | (() => number)): Act {
   return lasting(b, ['!temptCd', 'tempt', '!breed', '!panic'], {
     endless: true, keep: () => mindOf(b).met(['tempt', '!breed', '!panic']), stop: () => { const m = mindOf(b); m.set('temptCd', 100); m.forget('walk', 'look'); },
-    tick: () => { const m = mindOf(b), p = m.get('tempt')!; m.set('look', onEnt(b, p)); if (b.far(now(b, p) ?? p) < 6.25) m.forget('walk'); else m.set('walk', { to: onEnt(b, p, false), speed, near: 2 }); },
+    tick: () => { const m = mindOf(b), p = m.get('tempt')!; m.set('look', onEnt(b, p)); if (b.far(now(b, p) ?? p) < 6.25) m.forget('walk'); else m.set('walk', { to: onEnt(b, p, false), speed: typeof speed === 'number' ? speed : speed(), near: 2 }); },
   });
 }
 /** BabyFollowAdult: взрослый дальше lo, но не дальше hi + 1 */
-export const followAdult = (b: Brain, [lo, hi]: readonly number[], speed: number) => once(b, ['adult', '!walk'], (_t, m) => {
+export const followAdult = (b: Brain, [lo, hi]: readonly number[], speed: number | (() => number)) => once(b, ['adult', '!walk'], (_t, m) => {
   if (b.e.age >= 0) return false; const o = m.get('adult')!, d = b.far(o); if (!(d < (hi + 1) ** 2) || d < lo * lo) return false;
-  m.set('look', onEnt(b, o)); m.set('walk', { to: onEnt(b, o, false), speed: f32(speed), near: lo - 1 }); return true;
+  m.set('look', onEnt(b, o)); m.set('walk', { to: onEnt(b, o, false), speed: f32(typeof speed === 'number' ? speed : speed()), near: lo - 1 }); return true;
 });

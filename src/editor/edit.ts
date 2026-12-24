@@ -69,7 +69,7 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string, number]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -78,7 +78,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
-export const sendEgg = (type: string, k: string, d: number[], skin?: string) => send({ t: 'egg', type, k, d, skin });
+export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number) => send({ t: 'egg', type, k, d, skin, age });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 export const sendMobUse = (id: number, item: string) => send({ t: 'mobUse', id, item });

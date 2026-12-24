@@ -76,7 +76,9 @@ public class ScenesDump {
 	static void bullet(net.minecraft.world.entity.projectile.ShulkerBullet b) { try { ((net.minecraft.util.RandomSource) field(Entity.class, "random", b)).setSeed(0); Class<?> c = net.minecraft.world.entity.projectile.ShulkerBullet.class;
 		if (!(b.getOwner() instanceof net.minecraft.world.entity.monster.Shulker s) || s.getTarget() == null) return; var d = c.getDeclaredField("currentMoveDirection"); d.setAccessible(true); d.set(b, net.minecraft.core.Direction.UP);
 		var m = c.getDeclaredMethod("selectNextMoveDirection", net.minecraft.core.Direction.Axis.class, Entity.class); m.setAccessible(true); m.invoke(b, s.getAttachFace().getAxis(), s.getTarget()); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
-	static boolean hog(Entity e) { return e instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || e instanceof net.minecraft.world.entity.monster.Zoglin; }
+	static boolean hog(Entity e) { return e instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || e instanceof net.minecraft.world.entity.monster.Zoglin || pet(e); }
+	/** животные с памятью: ум заново, случайное мира — PetMixin */
+	public static boolean pet(Entity e) { return e instanceof net.minecraft.world.entity.animal.axolotl.Axolotl; }
 	/** "watch": true в сцене — датчики козы видят игрока сцены (он не в мире, NearestLivingEntitySensor его не находит) — SightMixin */
 	public static boolean watched;
 	static void call(Class<?> c, String name, Object o) { try { var m = c.getDeclaredMethod(name); m.setAccessible(true); m.invoke(o); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
@@ -260,6 +262,7 @@ public class ScenesDump {
 					if (m instanceof net.minecraft.world.entity.animal.turtle.Turtle tu) tu.setHomePos(tu.blockPosition()); // дом — где появилась (finalizeSpawn)
 					if (m instanceof net.minecraft.world.entity.monster.illager.Vindicator || m instanceof net.minecraft.world.entity.monster.illager.Pillager) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(m instanceof net.minecraft.world.entity.monster.illager.Pillager ? net.minecraft.world.item.Items.CROSSBOW : net.minecraft.world.item.Items.IRON_AXE)); // оружие ставит finalizeSpawn
 					if (hog(m)) { if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.Zoglin z) z.setBaby(true); rebrain(m); }
+					if (x.size() > 9 && m instanceof net.minecraft.world.entity.animal.axolotl.Axolotl ax) ax.setAirSupply(x.get(9).getAsInt()); // 10-е у аксолотля — сколько воздуха
 					if (m instanceof net.minecraft.world.entity.monster.Vex) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD)); // меч ставит finalizeSpawn
 					if (x.size() > 9 && m instanceof net.minecraft.world.entity.monster.zombie.Drowned) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TRIDENT)); // 10-е у утопленника — с трезубцем
 					if (x.size() > 9 && m instanceof net.minecraft.world.entity.animal.dolphin.Dolphin d) d.setAirSupply(x.get(9).getAsInt()); // 10-е у дельфина — сколько воздуха

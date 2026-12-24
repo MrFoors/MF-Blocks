@@ -59,7 +59,7 @@ export type Action =
   /** мёд из полного улья: ножницами (shears) или в бутылку (glass_bottle) */
   | { t: 'honey', k: string, item: string }
   /** яйцо призыва по блоку k с грани d */
-  | { t: 'egg', type: string, k: string, d: number[], /** окрас рыбы из ведра */ skin?: string }
+  | { t: 'egg', type: string, k: string, d: number[], /** окрас и возраст рыбы из ведра */ skin?: string, age?: number }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'mobUse', id: number, item: string }
   /** окно лошади: открыть, закрыть, положить в слот или забрать */
@@ -154,7 +154,7 @@ export type Event =
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish', id: number, /** рыба в ведре: вид, окрас */ fish?: [string, string] }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish', id: number, /** рыба в ведре: вид, окрас, возраст */ fish?: [string, string, number] }
   /** окно лошади: что на ней (ответ на open); без gear — закрыть */
   | { t: 'gear', id: number, gear?: Gear }
   /** торговля: сделки жителя, как сейчас (n — сколько покупок этого окна учтено); без shop — окно закрыть */
