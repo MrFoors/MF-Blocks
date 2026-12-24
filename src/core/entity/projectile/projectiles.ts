@@ -7,6 +7,7 @@ import { cast, reel, tickHook, type Hook } from './fishingHook.ts';
 import { spew } from './llamaSpit.ts';
 import { Shots } from './projectile.ts';
 import { dispense, mobThrow, shootFrom } from './shoot.ts';
+import { bullet, burst, tickBullet, type Bullet } from './shulkerBullet.ts';
 import { spit } from './smallFireball.ts';
 import { lob } from './splashPotion.ts';
 import type { Thrown } from './throw.ts';
@@ -14,7 +15,7 @@ import { tickThrown } from './throwable.ts';
 
 type Rest<F> = F extends (w: Shots, ...a: infer A) => infer R ? (...a: A) => R : never;
 export class Projectiles extends Shots {
-  tick(e: Ent) { if ((e as Fangs).what === 'evoker_fangs') tickFangs(this, e as Fangs); else if (e.kind === 'bottle') tickThrown(this, e as Thrown); else if (e.kind === 'arrow') tickArrow(this, e as Arrow); else if (e.kind === 'hook') tickHook(this, e as Hook); else tickOrb(this, e as Orb); }
+  tick(e: Ent) { if ((e as Bullet).what === 'shulker_bullet') tickBullet(this, e as Bullet); else if ((e as Fangs).what === 'evoker_fangs') tickFangs(this, e as Fangs); else if (e.kind === 'bottle') tickThrown(this, e as Thrown); else if (e.kind === 'arrow') tickArrow(this, e as Arrow); else if (e.kind === 'hook') tickHook(this, e as Hook); else tickOrb(this, e as Orb); }
   hurt(e: Ent, d: number) { if (e.kind === 'xp') hurtOrb(this, e, d); } // снаряды не ранятся (Projectile.hurtServer — false)
   dispense: Rest<typeof dispense> = (...a) => dispense(this, ...a);
   shootFrom: Rest<typeof shootFrom> = (...a) => shootFrom(this, ...a);
@@ -23,6 +24,8 @@ export class Projectiles extends Shots {
   spit: Rest<typeof spit> = (...a) => spit(this, ...a);
   spew: Rest<typeof spew> = (...a) => spew(this, ...a);
   fangs: Rest<typeof fangs> = (...a) => fangs(this, ...a);
+  burst: Rest<typeof burst> = (...a) => burst(this, ...a);
+  bullet: Rest<typeof bullet> = (...a) => bullet(this, ...a);
   lob: Rest<typeof lob> = (...a) => lob(this, ...a);
   cast: Rest<typeof cast> = (...a) => cast(this, ...a);
   reel: Rest<typeof reel> = (...a) => reel(this, ...a);

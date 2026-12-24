@@ -74,6 +74,14 @@ export const walkTo = (b: Brain, key: 'home' | 'job' | 'meeting', speed: number,
 /** Villager.releasePoi */
 export function release(b: Brain, key: Key & ('home' | 'job' | 'maybe' | 'meeting')) { const c = mindOf(b)?.get(key) ?? b.e.mem?.[key]; if (c && b.env.places.type(c)) b.env.places.release(c); }
 
+/** SetWalkTargetAwayFrom с перебиванием: от блока или моба прочь, даже если уже куда-то шёл (cut) */
+export const shun = (b: Brain, key: 'repel' | 'avoid' | 'piglins', speed: number, dist: number, cut = false) => once(b, [key], (_t, m) => {
+  const w = m.get('walk'); if (w && !cut) return false; const v = m.get(key)!, o = Array.isArray(v) && typeof v[0] === 'number' ? { x: v[0] + .5, y: v[1] as number, z: (v[2] as number) + .5 } : (Array.isArray(v) ? v[0] : v) as Ent, { e } = b;
+  if (!(dist2(o, e.x, e.y, e.z) < dist * dist)) return false;
+  if (w && w.speed === f32(speed)) { const c = w.to.at(); if ((c[0] - e.x) * (o.x - e.x) + (c[1] - e.y) * (o.y - e.y) + (c[2] - e.z) * (o.z - e.z) < 0) return false; }
+  for (let i = 0; i < 10; i++) { const X = e.x - o.x, Y = e.y - o.y, Z = e.z - o.z, still = !X && !Y && !Z, p = b.toward(still ? b.rnd.double() - .5 : X, still ? b.rnd.double() - .5 : Z, 16, 7, true); if (p) { go(b, p, speed, 0); break; } }
+  return true;
+});
 /** SetWalkTargetAwayFrom: ближе dist — прочь; уже бежит в верную сторону — пусть бежит */
 export const flee = (b: Brain, key: 'hostile' | 'hurtBy', speed: number, dist: number) => once(b, ['!walk', key], (_t, m) => {
   const o = now(b, m.get(key) as Ent) ?? m.get(key) as Ent; if (!(dist2(o, b.e.x, b.e.y, b.e.z) < dist * dist)) return false;
