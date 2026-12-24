@@ -98,7 +98,7 @@ export const cartGone = new Set<(id: number) => void>();
 /** вагонетка: где её модель сейчас (центр низа, координаты редактора: игра − 0.5) — камера седока */
 export const cartView = (id: number) => { const c = cars.get(id); return c ? { x: c.obj.position.x, y: c.obj.position.y - .375, z: c.obj.position.z } : null; };
 export const sendRide = (id: number, yaw: number) => send({ t: 'ride', id, yaw });
-export const sendRideInput = (fwd: number, side: number, yaw: number, pitch?: number, jump?: number) => send({ t: 'rideInput', fwd, side, yaw, pitch, jump });
+export const sendRideInput = (fwd: number, side: number, yaw: number, pitch?: number, jump?: number, run?: boolean) => send({ t: 'rideInput', fwd, side, yaw, pitch, jump, run });
 export const sendDismount = () => send({ t: 'dismount' });
 export const sendCartUse = (id: number, item: string, pos: number[]) => send({ t: 'cartUse', id, item, pos });
 /** игрок ставит вагонетку на рельс */

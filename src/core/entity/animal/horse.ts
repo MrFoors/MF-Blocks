@@ -22,7 +22,8 @@ const LURE = /^(golden_carrot|(enchanted_)?golden_apple)$/, EQUINE = /^(horse|do
 /** броня: очки и прочность (ArmorMaterials, BODY) */
 const ARMOR: Record<string, [number, number]> = { leather: [3, 0], copper: [4, 0], iron: [5, 0], golden: [7, 0], diamond: [11, 2], netherite: [19, 3] };
 
-export const full = (e: Mob) => f32(e.full ?? 53);
+/** верблюда приручать не надо */ const CAMEL = /^camel/, owns = (e: Mob) => !!e.tame || CAMEL.test(e.type);
+export const full = (e: Mob) => f32(e.full ?? (CAMEL.test(e.type) ? 32 : 53));
 export const heal = (e: Mob, n: number) => { e.hp = Math.min(full(e), f32(e.hp + n)); };
 /** setStanding(20): на дыбы */
 const rear = (s: State) => { s.eats = false; s.stand = 20; };
@@ -32,10 +33,10 @@ const voice = (e: Mob) => (e.age < 0 && e.type === 'horse' ? 'baby_' : '') + e.t
 
 export function feed(w: Mobs, e: Mob, b: Brain, item: string, food = FEED, lure = LURE, calm = 100) {
   const [hp, sec, temper] = food[item], r = b.rnd; let ate = false;
-  if (lure.test(item) && e.tame && e.age === 0 && e.love <= 0) { ate = true; e.love = 600; w.env.hearts(e, 7); }
+  if (lure.test(item) && owns(e) && e.age === 0 && e.love <= 0) { ate = true; e.love = 600; w.env.hearts(e, 7); }
   if (e.hp < full(e)) { heal(e, hp); ate = true; }
   if (e.age < 0) { r.double(); r.double(); r.double(); w.env.hearts(e, 1, true); w.ageUp(e, sec, false); ate = true; }
-  if (temper && (ate || !e.tame) && (e.temper ?? 0) < calm) { e.temper = Math.min(calm, (e.temper ?? 0) + temper); ate = true; }
+  if (temper && (ate || !owns(e)) && (e.temper ?? 0) < calm) { e.temper = Math.min(calm, (e.temper ?? 0) + temper); ate = true; }
   if (ate) { S(b).mouth = 1; w.env.sound(e, `entity.${voice(e)}.eat`, 1, shaky(r)); }
   return ate;
 }
@@ -113,14 +114,14 @@ function tread(w: Mobs, e: Mob, b: Brain, leg: string) {
   else say(WOODEN.test(T[3]) ? 'horse.step_wood' : e.age < 0 ? 'baby_horse.step' : 'horse.step');
 }
 /** onEquipItem: звук — только когда надели; его зерно — из случайного моба (nextLong) */
-const worn = (w: Mobs, e: Mob, b: Brain, what: string) => { w.env.sound(e, 'entity.horse.' + what, 1, 1); b.rnd.double(); };
+const worn = (w: Mobs, e: Mob, b: Brain, what: string) => { w.env.sound(e, `entity.${CAMEL.test(e.type) ? e.type : 'horse'}.${what}`, 1, 1); b.rnd.double(); };
 /** окно: открыть (openCustomInventoryScreen: приручена), положить или забрать; закрывается само — погибла или игрок дальше 7 блоков (stillValid) */
 const CHESTED = /^(donkey|mule)$/; /** мест в сундуке: у ламы — 3 за каждую силу */
 export const packOf = (e: Mob) => e.type.endsWith('llama') ? 3 * (e.might ?? 3) : 15;
 const shut = (w: Mobs, e: Mob, b: Brain) => { const s = S(b); if (s.open) { s.open = false; w.env.gear(e, null); } };
 function stable(w: Mobs, e: Mob, b: Brain, a: Stable) {
   const s = S(b); if (a.open === false) { s.open = false; return; }
-  if (a.open) { if (e.tame && e.age >= 0 && e.hp > 0) { s.open = true; w.env.gear(e, { saddle: !!e.saddle, barding: e.barding ?? '', pack: e.pack ?? null, room: packOf(e) }); } return; }
+  if (a.open) { if (owns(e) && e.age >= 0 && e.hp > 0) { s.open = true; w.env.gear(e, { saddle: !!e.saddle, barding: e.barding ?? '', pack: e.pack ?? null, room: packOf(e) }); } return; }
   if (!s.open || e.hp <= 0 || a.slot === undefined) return; const it = a.it && a.it.count > 0 ? a.it : null, id = it?.id.replace('minecraft:', '') ?? '';
   const lama = e.type.endsWith('llama');
   if (a.slot === 0) { if (lama || it && id !== 'saddle') return; e.saddle = !!it; if (it) worn(w, e, b, 'saddle'); }
@@ -128,7 +129,7 @@ function stable(w: Mobs, e: Mob, b: Brain, a: Stable) {
   else if (a.slot === 1) { const m = /^(\w+)_horse_armor$/.exec(id)?.[1]; if (e.type !== 'horse' || it && !ARMOR[m!]) return; e.barding = it ? m : undefined; e.guard = it ? ARMOR[m!] : undefined; if (it) worn(w, e, b, 'armor'); }
   else if (e.pack && a.slot < 2 + packOf(e)) { const n = a.slot - 2; e.pack = [...e.pack.filter(i => i.Slot !== n), ...(it ? [{ Slot: n, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) }] : [])].sort((p, q) => p.Slot - q.Slot); }
 }
-const seat = (e: Mob) => e.y + (e.type === 'horse' ? horse : e.type === 'mule' ? mule : e.type === 'donkey' ? donkey : { seat: 1.37 }).seat! - .6;
+const seat = (e: Mob) => e.y + (e.type === 'horse' ? horse : e.type === 'mule' ? mule : e.type === 'donkey' ? donkey : { seat: CAMEL.test(e.type) ? 2 : 1.37 }).seat! - .6;
 
 /** общее у всех, на ком ездят (AbstractHorse) */
 export const steed: Omit<Kind, 'w' | 'h' | 'eye'> = {
