@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { scene, frameHooks, cam } from './scene.ts';
+import { sparks } from './mob/view.ts';
 import { ROT, DIR, type Ent, type Variant } from '../core/world/entities.ts';
 
 // ─── СУЩНОСТИ В СЦЕНЕ ────────────────────────────────────────────────────
@@ -153,7 +154,7 @@ export function setDrops(set: [number, number, number, number, string, number, (
     const to = new THREE.Vector3(x - .5, y - .5, z - .5); let d = drops.get(id);
     if (!d) { const o = new THREE.Group(); o.position.copy(to); entGroup.add(o); d = { o, from: to.clone(), to, t: now, off: Math.random() * Math.PI * 2, item: '', n: 0 }; drops.set(id, d); }
     else { d.from.copy(d.o.position); d.to = to; d.t = now; d.n++; }
-    d.dir = dir;
+    d.dir = dir; if (item === 'minecraft:fire_charge' && dir) sparks.smoke?.(x, y + .5, z); // след огненного шара
     if (d.item !== item) { d.item = item; const dd = d; (item === 'minecraft:fishing_bobber' ? bobberObj() : item === 'minecraft:experience_orb' ? orbObj(n) : Array.isArray(dir) ? item === 'minecraft:trident' ? tridentObj() : arrowObj() : dropObj(item.replace(/^minecraft:/, ''))).then(m => { if (drops.get(id) !== dd) return; dd.o.clear(); const b = new THREE.Group(); b.add(m); dd.o.add(b); }).catch(mc.noteErr); }
   }
   for (const id of gone) { const d = drops.get(id); if (d) { entGroup.remove(d.o); drops.delete(id); } }

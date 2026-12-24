@@ -1,0 +1,1 @@
+{"_": "Фантом днём горит", "time": 6000, "loot": true, "seeds": true, "ticks": 400, "area": [-6, 10, -6, 6, 54, 6], "setup": [[-24, 8, -24, 24, 9, 24, "minecraft:dirt"], [-24, 10, -24, 24, 10, 24, "minecraft:grass_block[snowy=false]"]], "actions": [[1, "beast", "minecraft:phantom", 2.5, 20, 1.5, 0, 941]]}
