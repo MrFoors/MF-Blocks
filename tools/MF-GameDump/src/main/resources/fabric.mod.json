@@ -11,7 +11,8 @@
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"mf.gamedump.StatesDump"
+			"mf.gamedump.StatesDump",
+			"mf.gamedump.StructuresDump"
 		],
 		"client": [
 			"mf.gamedump.MFGameDump"
