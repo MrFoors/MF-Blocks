@@ -171,8 +171,8 @@ export function animDrops(now: number) {
   for (const d of drops.values()) {
     const k = Math.min(1, (now - d.t) / 50); d.o.position.lerpVectors(d.from, d.to, k);
     const b = d.o.children[0]; if (!b) continue;
-    if (d.dir === 'thrown') { // брошенный предмет (ThrownItemRenderer): к камере, не качается; первые 2 тика у самых глаз (ближе 3.5) не виден
-      b.position.set(0, 0, 0); b.quaternion.copy(cam.quaternion); b.visible = d.n >= 2 || d.o.position.distanceToSquared(cam.position) >= 12.25; continue; }
+    if (d.dir === 'thrown') { // брошенный предмет (ThrownItemRenderer): к камере, не качается; первые 2 тика у самых глаз (ближе 3.5) не виден (ThrowableProjectile; поплавок и опыт — не он)
+      b.position.set(0, 0, 0); b.quaternion.copy(cam.quaternion); b.visible = d.n >= 2 || /bobber|orb/.test(d.item) || d.o.position.distanceToSquared(cam.position) >= 12.25; continue; }
     if (d.dir) { const [x, y, z] = d.dir; b.position.set(0, 0, 0); b.rotation.set(0, Math.atan2(-z, x), Math.atan2(y, Math.hypot(x, z)), 'YZX'); continue; } // стрела: по полёту
     const a = now / 50; b.position.y = Math.sin(a / 10 + d.off) * .1 + .1; b.rotation.y = a / 20 + d.off;
   }

@@ -118,6 +118,8 @@ export function playerTick(p: { x: number, z: number, yaw: number, pitch: number
 }
 /** взмах рукой (LivingEntity.swing → SwingState.startIfAble): удар, ломание каждый тик, постановка; новый — не раньше середины старого */
 export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = SPEARS[S.shown ?? '']?.hit ?? 6; S.swT = 0; }
+/** взмах сейчас, 0…1 (getSwingAnimation); at — доля тика */
+export const swingAt = (at: number) => S.swA >= S.swAO ? lerp(at, S.swAO, S.swA) : lerp(at, S.swAO, S.swA + 1);
 /** предмет в руку: пока новый грузится, виден прежний (лук не мигает между стадиями); готовые держим — натягивают часто */
 const objs = new Map<string, Promise<THREE.Object3D>>();
 export function held(name: string, ctx: mc.ItemCtx, now?: string) {
@@ -150,7 +152,7 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
   const a = p.a, body = S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
-    sw = S.swA >= S.swAO ? lerp(a, S.swAO, S.swA) : lerp(a, S.swAO, S.swA + 1), age = S.age + a;
+    sw = swingAt(a), age = S.age + a;
   root.position.set(p.x, p.y - (p.crouch ? 2 / 16 : 0), p.z); root.rotation.set(0, (180 - body) * D, 0); // getRenderOffset: присел — на 2/16 ниже
   tilt.matrix.identity(); if (swim > 0) { tilt.matrix.makeRotationX(lerp(swim, 0, p.inWater ? -90 - p.pitch : -90) * D); if (p.swimming) tilt.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -1, .3)); }
   for (const k in parts) { const g = parts[k], b = g.userData.base; g.position.set(b[0], b[1], b[2]); g.rotation.set(b[3], b[4], b[5], 'ZYX'); }
@@ -267,7 +269,7 @@ const main1p = { obj: itemObj, name: null as string | null, load: 0 }, off1p = {
 /** каждый кадр прогулки; null — руки не видно (вид от третьего лица, смерть, прогулка выключена) */
 export function placeHand(p: { a: number, pitch: number, yaw: number, bob: { x: number, y: number, pitch: number, roll: number }, use: Use } | null) {
   hand.on = !!p; if (!p) return;
-  const a = p.a, h = 1 - lerp(a, S.hhO, S.hh), sw = S.swA >= S.swAO ? lerp(a, S.swAO, S.swA) : lerp(a, S.swAO, S.swA + 1), sq = Math.sqrt(sw);
+  const a = p.a, h = 1 - lerp(a, S.hhO, S.hh), sw = swingAt(a), sq = Math.sqrt(sw);
   hand.cam.position.set(0, 0, 0); hand.cam.rotation.set(-p.bob.pitch * D, 0, p.bob.roll * D, 'YXZ'); hand.cam.translateX(p.bob.x); hand.cam.translateY(p.bob.y); // bobView, bobHurt
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)
   const name = S.shown, u = name === 'bow' || name === 'crossbow' || name === 'trident' || spear(name) || p.use?.kind === 'cast' && name === 'fishing_rod' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
