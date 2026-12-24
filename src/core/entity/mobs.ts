@@ -135,7 +135,7 @@ export class Mobs extends MobBody {
     this.walk(e, b); this.effects(e); if (e.removed) return;
     this.pushOthers(e); // умирающий тоже толкает (его самого — нет)
     if (m.baby && !m.ageless) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
-    m.live?.(this, e, b); b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
+    m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
     if (JSON.stringify(this.pack(e)) !== this.sent.get(e.id)) this.changed.add(e); // стоит — клиенту слать нечего
   }
   /** isInWaterOrRain */

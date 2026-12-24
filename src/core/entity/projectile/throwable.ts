@@ -4,24 +4,24 @@ import { egg } from './egg.ts';
 import { ender_pearl } from './enderPearl.ts';
 import { experience_bottle } from './experienceBottle.ts';
 import type { Shots } from './projectile.ts';
+import { small_fireball } from './smallFireball.ts';
 import { snowball } from './snowball.ts';
 import type { Throw, Thrown } from './throw.ts';
 
-export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle };
+export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball };
 
 /** ThrowableProjectile.tick */
 export function tickThrown(w: Shots, e: Thrown) {
   const m = THROWN[e.what]; e.xo = e.x; e.yo = e.y; e.zo = e.z;
-  e.vy -= m.gravity; // applyGravity
-  const k = e.wet ? f32(.8) : f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; // applyInertia
+  if (m.speed) m.speed(e); else { e.vy -= m.gravity; const k = e.wet ? f32(.8) : f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; } // applyGravity, applyInertia
   const from = [e.x, e.y, e.z], to = [e.x + e.vx, e.y + e.vy, e.z + e.vz], hit = w.clip(from, to), bt = hit ? hit.slice(0, 3) : to;
   const ent = w.nearestTarget(e, from, bt); // getHitResultOnMoveVector: сущность ближе блока (коробка шире на computeMargin) — попадание в неё
   const p = ent ? ent.p : hit ?? to; e.x = p[0]; e.y = p[1]; e.z = p[2];
   w.effects(e, from, p.slice(0, 3)); // applyEffectsFromBlocks: огонь, лава, вода; плиты и нить
   e.wet = fluidPush(e, w.env.get, false).water > 0; // baseTick: в воде ли
-  if (e.fire > 0) e.fire--;
+  if (e.fire > 0) e.fire--; if (m.burns) e.fire = Math.max(e.fire, 20);
   w.changed.add(e);
-  if (ent) { if (m.taps) w.env.hitEntity?.(e, ent.t, 0); m.hit?.(w, e, from, ent.p, [-e.vx, -e.vy, -e.vz]); w.remove(e); } // onHitEntity, потом onHit — как об блок, но без onProjectileHit
+  if (ent) { if (m.taps) w.env.hitEntity?.(e, ent.t, m.dmg ?? 0); m.hit?.(w, e, from, ent.p, [-e.vx, -e.vy, -e.vz]); w.remove(e); } // onHitEntity, потом onHit — как об блок, но без onProjectileHit
   else if (hit) { w.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e); m.hit?.(w, e, from, hit, hit[3]); w.remove(e); } // onHitBlock → onProjectileHit
   else w.leave(e);
 }

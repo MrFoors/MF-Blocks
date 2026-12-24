@@ -6,7 +6,7 @@ export type Thrown = Ent & { kind: 'bottle', wet: boolean, what: string, /** rem
 export type Throw = {
   /** тяжесть за тик; сила броска рукой, на сколько градусов выше взгляда */ gravity: number, power: number, lift?: number,
   /** из раздатчика: разброс и сила (ProjectileItem.DispenseConfig) */ spread: number, jet: number,
-  /** попав в сущность, задевает её (урон 0 — вагонетка вздрагивает) */ taps?: boolean,
+  /** попав в сущность, задевает её (урон 0 — вагонетка вздрагивает) */ taps?: boolean, /** урон; горит сам и поджигает; скорость за тик — своя (огненный шар) */ dmg?: number, burns?: boolean, speed?: (e: Thrown) => void,
   /** попал (onHit): from — где был в начале тика, at — точка, out — наружу: грань блока или направление; потом исчезает */ hit?: (w: Shots, e: Thrown, from: number[], at: number[], out: number | number[]) => void,
 };
 /** снежок и яйцо: обычный бросок */

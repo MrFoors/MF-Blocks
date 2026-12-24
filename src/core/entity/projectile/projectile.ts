@@ -14,6 +14,7 @@ export type ShotEnv = { /** звук у сущности; случайная в�
   pickable?: (b: number[], /** и предметы — для поплавка */ items?: boolean) => Ent[],
   /** снаряд попал в сущность с уроном (hurtOrSimulate): удалось ли ранить (вагонетка — да, TNT и падающий блок — нет) */
   hitEntity?: (p: Shot, t: Ent, dmg: number) => boolean,
+  /** огонь в пустую клетку, если там держится */ ignite?: (x: number, y: number, z: number) => void,
   /** стрела остановилась после отскока — уронить её предметом (spawnAtLocation, +0.1 по высоте) */
   dropArrow?: (x: number, y: number, z: number) => void,
   /** жемчуг упал — перенести игрока (ноги) */
