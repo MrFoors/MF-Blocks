@@ -41,6 +41,7 @@ export type Live = {
 import type { BiomeInfo } from '../core/world/biomes.ts';
 import type { Stack } from '../core/world/containers.ts';
 import type { Bargain, Gear, MobView, Stable } from '../core/entity/mob.ts';
+import type { Noise } from '../core/world/vibrations.ts';
 import type { Deal } from '../core/entity/npc/trade.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
 export type Guard = { /** бежит или едет: броненосец пугается */ run?: boolean, /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** в золотой броне: пиглины не трогают */ gold?: boolean, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
@@ -62,6 +63,8 @@ export type Action =
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'mobUse', id: number, item: string }
+  /** игрок шумнул — вибрация: шаг, приземлился, ест, открыл сундук (at — где, если не у ног) */
+  | { t: 'noise', ev: Noise, at?: number[], state?: string }
   /** открыл сундук (seen) или сломал золотой блок: пиглины рядом злятся */
   | { t: 'pique', seen: boolean }
   /** окно лошади: открыть, закрыть, положить в слот или забрать */
@@ -118,6 +121,7 @@ export type Fx = ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' 
   | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
+  | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number] // хранитель: волна звука; вибрация летит к нему
   | ['witch', id: number] | ['shatter', x: number, y: number, z: number, color: number, instant: number] // искры ведьмы; осколки зелья
   | ['ink', x: number, y: number, z: number, dx: number, dy: number, dz: number, glow: number, far: number] // чернила спрута
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся

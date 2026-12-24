@@ -50,7 +50,7 @@ export const drowned: Kind = {
   goals: b => {
     const e = b.e; turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); toWater(b, 1);
     ranged(b, 2, 1, 40, 10, { may: () => e.carry === 'trident', begin: () => { b.angry = true; }, over: () => { b.angry = false; } }); melee(b, 2, { arms: true, holds: () => fits(b, b.enemy()) }); toBeach(b, 5); ramble(b, 7);
-    avenge(b, 1, true, undefined, /^drowned$/); player(b, 2, undefined, () => fits(b, b.env.player())); prey(b, 3, /^villager$/, false); prey(b, 3, /^iron_golem$/); prey(b, 3, /^axolotl$/); eggling(b, 5);
+    avenge(b, 1, true, undefined, /^drowned$/); player(b, 2, undefined, () => fits(b, b.env.player())); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/); prey(b, 3, /^axolotl$/); eggling(b, 5);
   },
   throws: (w, e, t, b) => { w.env.hurl(e, t); w.env.sound(e, 'entity.drowned.shoot', 1, f32(1 / f32(f32(b.rnd.float() * f32(.4)) + f32(.8)))); },
   hatch: (w, e, x, y, z) => { zombie.hatch!(w, e, x, y, z); const R = w.env.random; if (R() > .9) e.carry = R() * 16 < 10 ? 'trident' : 'fishing_rod'; if (R() < .03) (e.mem ??= {}).shell = true; },

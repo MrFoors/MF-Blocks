@@ -15,7 +15,7 @@ import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
-import { beEdit, pique, sendDrop, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
+import { beEdit, pique, sendNoise, sendDrop, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
 import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
@@ -67,11 +67,13 @@ function partsOf(k: string): Part[] {
 }
 const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', copper_chest: 'copper_chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper', furnace: 'furnace', blast_furnace: 'blast_furnace', smoker: 'smoker', crafter: 'crafter', brewing_stand: 'brewing' } as Record<string, string>)[n]] || mc.nameOf(n);
 
+/** сундук, бочка, шалкер открыт или закрыт — слышно (ContainerOpenersCounter) */
+const creak = (k: string, ev: 'container_open' | 'container_close') => { const s = world.get(k); if (s && /^minecraft:(\w*chest|barrel|\w*shulker_box)\b/.test(s)) sendNoise(ev, s, k.split(',').map(v => +v + .5)); };
 export function openContainer(k: string) {
   const s = world.get(k); if (!s) return false;
   const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
   if (!mc.PALETTE.length) return false;
-  open = { k, parts, kind, title: title(n, parts.length > 1) };
+  open = { k, parts, kind, title: title(n, parts.length > 1) }; creak(k, 'container_open');
   document.exitPointerLock?.(); mc.loadTips();
   cont.hidden = false; build(); lid(true); pique(s, true); return true;
 }
@@ -141,7 +143,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
 }
 /** другое окно в том же слое (торговля — trade.ts) */
 export const guest = { close: () => { } };
-export function closeContainer() { if (!open) return guest.close(); lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
+export function closeContainer() { if (!open) return guest.close(); creak(open.k, 'container_close'); lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];

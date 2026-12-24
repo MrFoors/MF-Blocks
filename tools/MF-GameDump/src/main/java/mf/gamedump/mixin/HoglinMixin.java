@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 // Хоглин, зоглин и пиглины сцены: случайное мира — каждый тик от зерна, как у козы (GoatMixin)
-@Mixin({ Hoglin.class, Zoglin.class, Piglin.class, PiglinBrute.class, Breeze.class })
+@Mixin({ Hoglin.class, Zoglin.class, Piglin.class, PiglinBrute.class, Breeze.class, net.minecraft.world.entity.monster.warden.Warden.class })
 public abstract class HoglinMixin {
 	@Inject(method = "customServerAiStep", at = @At("HEAD"))
 	private void mfSeed(ServerLevel level, CallbackInfo ci) { Mob g = (Mob) (Object) this; if (ScenesDump.folk.contains(g)) level.getRandom().setSeed(g.tickCount * 31L + g.getId()); }
