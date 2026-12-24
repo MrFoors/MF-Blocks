@@ -339,6 +339,7 @@ frameHooks.push(now => {
   drawPacks(a);
   return list.length > 0 || booms.length > 0;
 });
+sparks.disco = (x, y, z) => { for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) for (let k = -4; k <= 4; k++) { const X = Math.floor(x) + i, Y = Math.floor(y) + j, Z = Math.floor(z) + k; if ((X + .5 - x) ** 2 + (Y + .5 - y) ** 2 + (Z + .5 - z) ** 2 < 11.9716 && /^minecraft:jukebox\[has_record=true/.test(at(X, Y, Z) ?? '')) return true; } return false; };
 sparks.inks = () => preload('ink', 'glow_ink', 'glow');
 sparks.wet = (x, y, z) => wetAt(x, y, z) > 0;
 sparks.glow = (x, y, z) => particle('glow', x, y, z, 0, 0, 0);

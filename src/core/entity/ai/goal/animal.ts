@@ -3,7 +3,7 @@ import { LOOK, MOVE, dist2, foot, type Brain } from '../brain.ts';
 import type { Mob } from '../../mob.ts';
 
 /** BreedGoal: влюблённые идут друг к другу и смотрят; через 3 секунды рядом — детёныш */
-export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolean = () => true, ready: () => boolean = () => true, type?: RegExp) {
+export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolean = () => true, ready: () => boolean = () => true, type?: RegExp, start?: (mate: Mob) => void) {
   const { e, env } = b; let mate: Mob | null = null, t = 0;
   b.goal(prio, MOVE | LOOK, {
     can: () => {
@@ -11,7 +11,7 @@ export function breed(b: Brain, prio: number, speed = 1, fit: (o: Mob) => boolea
       for (const o of env.kin(e, 8, 8, type)) if (o !== e && o.hp > 0 && b.far(o) <= 64 && o.love > 0 && fit(o) && !env.panics(o) && b.far(o) < d) { mate = o; d = b.far(o); }
       return !!mate;
     },
-    go: () => mate!.hp > 0 && !mate!.removed && mate!.love > 0 && t < 60, stop: () => { mate = null; t = 0; },
+    go: () => mate!.hp > 0 && !mate!.removed && mate!.love > 0 && t < 60, start: () => start?.(mate!), stop: () => { mate = null; t = 0; },
     tick: () => { b.watch(mate!, 10); b.moveToward(foot(mate!), speed); if (++t >= 30 && b.far(mate!) < 9) env.birth(e, mate!); },
   });
 }
@@ -30,11 +30,11 @@ export function tempt(b: Brain, prio: number, speed: number, food = b.m.food!, s
 }
 
 /** FollowParentGoal: детёныш дальше 3 блоков от взрослого — за ним */
-export function followParent(b: Brain, prio: number, speed: number) {
+export function followParent(b: Brain, prio: number, speed: number, may: () => boolean = () => true, start?: () => void) {
   const { e, env } = b; let mum: Mob | null = null, t = 0;
   b.goal(prio, 0, {
-    can: () => { if (e.age >= 0) return false; mum = null; let d = Infinity; for (const o of env.kin(e, 8, 4)) if (o.age >= 0 && !(b.far(o) > d)) { d = b.far(o); mum = o; } return !!mum && d >= 9; },
-    go: () => e.age < 0 && mum!.hp > 0 && !mum!.removed && b.far(mum!) >= 9 && b.far(mum!) <= 256,
-    start: () => { t = 0; }, stop: () => { mum = null; }, tick: () => { if (--t <= 0) { t = 5; b.moveToward(foot(mum!), speed); } },
+    can: () => { if (!may() || e.age >= 0) return false; mum = null; let d = Infinity; for (const o of env.kin(e, 8, 4)) if (o.age >= 0 && !(b.far(o) > d)) { d = b.far(o); mum = o; } return !!mum && d >= 9; },
+    go: () => may() && e.age < 0 && mum!.hp > 0 && !mum!.removed && b.far(mum!) >= 9 && b.far(mum!) <= 256,
+    start: () => { start?.(); t = 0; }, stop: () => { mum = null; }, tick: () => { if (--t <= 0) { t = 5; b.moveToward(foot(mum!), speed); } },
   });
 }

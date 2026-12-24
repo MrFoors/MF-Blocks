@@ -3,11 +3,12 @@ import { f32 } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import { drop, tone, type Kind, type Mob } from '../mob.ts';
+import { gasp } from './water.ts';
 import { state, type Brain } from '../ai/brain.ts';
 import { DEG, atan2 } from '../ai/angles.ts';
 
 const PI = f32(Math.PI), TAU = f32(Math.PI * 2), k = f32(.1), sq = (v: number[]) => v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-const S = state(() => ({ /** фаза щупалец и её скорость; куда толкнётся; наклон тела (сейчас и тик назад), поворот тела тик назад */ t: 0, sp: -1, to: [0, 0, 0], tilt: 0, tiltO: 0, yawO: 0, /** толчков всего; тиков темноты; воздух */ beats: 0, dark: 0, air: 300 }));
+const S = state(() => ({ /** фаза щупалец и её скорость; куда толкнётся; наклон тела (сейчас и тик назад), поворот тела тик назад */ t: 0, sp: -1, to: [0, 0, 0], tilt: 0, tiltO: 0, yawO: 0, /** толчков всего; тиков темноты */ beats: 0, dark: 0 }));
 const tempo = (b: Brain) => f32(f32(1 / f32(b.rnd.float() + 1)) * f32(.2));
 
 function swim(b: Brain) { // SquidRandomMovementGoal, SquidFleeGoal
@@ -36,9 +37,7 @@ function ink(e: Mob, b: Brain, glow: boolean) {
 const make = (glow: boolean): Kind => ({
   w: .8, h: .8, eye: .4, baby: [.5, .5, .37], hp: 10, quiet: 120, vol: f32(.4), xp: 'animal', loot: [drop(glow ? 'glow_ink_sac' : 'ink_sac', 1, 3)], speed: .7, swims: false, gills: true, silent: true, steady: true, drifts: true, goals: swim, child: () => ({}),
   begin: (_w, _e, b) => { const s = S(b); if (s.sp < 0) s.sp = tempo(b); },
-  wake: (w, e, b) => { // handleAirSupply: на суше воздух кончается
-    const s = S(b); s.yawO = e.yaw; if (e.water > 0 || e.hp <= 0) s.air = 300; else if (--s.air <= -20) { s.air = 0; w.hurt(e, 2, { fall: true }); }
-  },
+  wake: (w, e, b) => { S(b).yawO = e.yaw; gasp(w, e, b); },
   live: (_w, e, b) => { pulse(e, b); const s = S(b); if (s.dark > 0) s.dark--; if (glow) for (let i = 0; i < 3; i++) b.rnd.double(); },
   hurt: (e, _by, b, harm) => { if (!harm()) return false; const s = S(b); if (b.hurtBy) ink(e, b, glow); if (glow) s.dark = 100; return true; },
   act: (_e, b) => { const s = S(b); return (s.beats & 1 ? 64 : 0) | (s.dark > 0 ? 128 : 0); },

@@ -12,7 +12,7 @@ function toOwner(b: Brain) {
   const o = owner(b), { e, rnd: r } = b, { get, minY } = b.env; if (!o) return; const c = foot(o);
   for (let i = 0; i < 10; i++) {
     const X = r.int(7) - 3, Z = r.int(7) - 3; if (Math.abs(X) < 2 && Math.abs(Z) < 2) continue; const x = c[0] + X, y = c[1] + r.int(3) - 1, z = c[2] + Z;
-    if (pathType(get, minY, x, y, z) !== PT.WALKABLE || /_leaves$/.test(nm(get(x, y - 1, z)))) continue; const q = b.cell(), a = box(e).map((v, k) => v + [x, y, z][k % 3] - q[k % 3]);
+    if (pathType(get, minY, x, y, z) !== PT.WALKABLE || b.m.nav !== 'fly' && /_leaves$/.test(nm(get(x, y - 1, z)))) continue; const q = b.cell(), a = box(e).map((v, k) => v + [x, y, z][k % 3] - q[k % 3]);
     if (boxesNear(get, minY, a, [0, 0, 0]).some(b => b[0] < a[3] - 1e-7 && b[3] > a[0] + 1e-7 && b[1] < a[4] - 1e-7 && b[4] > a[1] + 1e-7 && b[2] < a[5] - 1e-7 && b[5] > a[2] + 1e-7)) continue;
     e.x = e.xo = x + .5; e.y = e.yo = y; e.z = e.zo = z + .5; e.path = []; secTouch(e); b.path = null; return;
   }
@@ -30,10 +30,10 @@ export function sit(b: Brain, prio: number) {
 }
 
 /** FollowOwnerGoal: дальше 10 блоков — идёт (вода не помеха), пока не ближе near; дальше 12 — переносится */
-export function followOwner(b: Brain, prio: number, near: number) {
+export function followOwner(b: Brain, prio: number, near: number, from = 10) {
   const { e } = b; let t = 0;
   b.goal(prio, MOVE | LOOK, {
-    can: () => { const o = owner(b); return !!o && !e.sit && b.far(o) >= 100; }, go: () => { const o = owner(b); return !b.done() && !e.sit && !!o && b.far(o) > near * near; },
+    can: () => { const o = owner(b); return !!o && !e.sit && b.far(o) >= from * from; }, go: () => { const o = owner(b); return !b.done() && !e.sit && !!o && b.far(o) > near * near; },
     start: () => { t = 0; b.malus = { ...b.m.malus, [PT.WATER]: 0 }; }, stop: () => { b.path = null; b.malus = b.m.malus; },
     tick: () => { const o = owner(b); if (!o) return; const gone = farOwner(b); if (!gone) b.watch(o); if (--t <= 0) { t = 5; if (gone) toOwner(b); else b.moveToward(foot(o), 1); } },
   });

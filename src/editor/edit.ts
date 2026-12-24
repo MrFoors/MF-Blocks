@@ -68,7 +68,7 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[], item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -76,7 +76,7 @@ export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t:
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
-export const sendEgg = (type: string, k: string, d: number[]) => send({ t: 'egg', type, k, d });
+export const sendEgg = (type: string, k: string, d: number[], skin?: string) => send({ t: 'egg', type, k, d, skin });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 export const sendMobUse = (id: number, item: string) => send({ t: 'mobUse', id, item });
 export const sendStable = (id: number, what: Stable) => send({ t: 'stable', id, ...what });
@@ -139,7 +139,7 @@ function onEvent(e: Event) {
     case 'hook': coreHooks.hook?.(e.id, e.wear ?? 0); break;
     case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
-    case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id); break;
+    case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id, e.fish); break;
     case 'gear': coreHooks.gear?.(e.id, e.gear); break;
     case 'shop': coreHooks.shop?.(e.id, e.shop); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;

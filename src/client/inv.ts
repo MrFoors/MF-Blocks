@@ -24,9 +24,9 @@ export function loadInv() {
   fromBar();
 }
 /** предмет из руки потратился (поставил, бросил, посадил) — только в выживании; rest — что осталось вместо него (ведро, другой предмет) */
-export function spend(rest?: string, k = 1) {
+export function spend(rest?: string, k = 1, components?: Record<string, unknown>) {
   if (!own.survival) return; pinv.shrink(st.slot, k);
-  if (rest) { const it = { id: 'minecraft:' + rest, count: 1 }; if (!pinv.items[st.slot]) pinv.items[st.slot] = it; else give(it); }
+  if (rest) { const it = { id: 'minecraft:' + rest, count: 1, ...(components ? { components } : {}) } as NonNullable<(typeof pinv.items)[0]>; if (!pinv.items[st.slot]) pinv.items[st.slot] = it; else give(it); }
   toBar();
 }
 /** вещь сломалась (LivingEntity.breakItem) */

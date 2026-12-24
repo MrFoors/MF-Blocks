@@ -23,7 +23,7 @@ export type Mob = Ent & {
   /** возраст: < 0 — детёныш (тиков до взрослого), > 0 — отдых после детёныша; любовь (600 тиков); добавка к возрасту от еды и блёстки */
   age: number, love: number, extra: number, glint: number,
   /** последним бил игрок (тик мира); сколько тиков гореть */
-  byPlayer?: number, fire?: number, /** иссушён: сколько тиков */ wither?: number,
+  byPlayer?: number, fire?: number, /** иссушён, отравлен: сколько тиков */ wither?: number, poison?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти */ puff?: number, mouth?: string,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
@@ -47,7 +47,7 @@ export type Blow = {
   dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** кто: номер моба, −1 — игрок */ by?: number,
 };
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
-export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride';
+export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride' | 'fish';
 
 /** окно лошади (HorseInventoryMenu): слот 0 — седло, 1 — конская броня, с 2 — сундук; что в нём сейчас */
 export type Gear = { saddle: boolean, barding: string, /** сундука нет — null */ pack: Stack[] | null };
@@ -75,7 +75,7 @@ export type Kind = {
 
   /** во сколько раз больше обычного; огонь и лава не жгут; прыгает иначе: прибавка, а в лаве — своя скорость вверх; свой руль вместо MoveControl; громкость и высота голоса */
   scale?: (e: Mob) => number, fireproof?: boolean, hop?: (e: Mob, lava: boolean) => { set?: number, add?: number }, steer?: (b: Brain) => void, /** прыгает по-своему (кролик): вместо JumpControl; с какой скоростью идти (setWantedPosition); сила прыжка (getJumpPower); оттолкнулся (jumpFromGround) */ springs?: (b: Brain) => void, pace?: (b: Brain, speed: number) => number, spring?: (e: Mob, b: Brain) => number, sprung?: (e: Mob, b: Brain) => void,
-  /** не толкается и его не толкают (летучая мышь); шагов не слышно (MovementEmission.EVENTS); течение не сносит (isPushedByFluid); двигается как есть, без тяжести и ввода (travel) */ airy?: boolean, silent?: boolean, steady?: boolean, drifts?: boolean, loud?: (e: Mob) => number, tone?: (e: Mob, r: Brain['rnd']) => number,
+  /** не толкается и его не толкают (летучая мышь); шагов не слышно (MovementEmission.EVENTS); течение не сносит (isPushedByFluid); двигается как есть, без тяжести и ввода (travel) */ airy?: boolean, /** чем двигается, если не ногами (createNavigation) */ nav?: 'swim' | 'fly', /** голова: still — не поворачивает, keep — наклон держит (LookControl) */ heads?: (b: Brain) => 'still' | 'keep' | undefined, /** на сколько блоков больше 3 падает без урона (SAFE_FALL_DISTANCE) */ soft?: number, /** отрава от удара, если у каждого своя */ baneOf?: (e: Mob) => Bane, silent?: boolean, steady?: boolean, drifts?: boolean, loud?: (e: Mob) => number, tone?: (e: Mob, r: Brain['rnd']) => number,
   /** не отбрасывается (KNOCKBACK_RESISTANCE 0…1); кого не трогает (canAttack); бросает в цель (performRangedAttack); задел соседа (doPush), задели его (push) */
   heavy?: number, spares?: (e: Mob, id: number, o: Mob | null) => boolean, throws?: (w: Mobs, e: Mob, t: Ent, b: Brain) => void, bumps?: (w: Mobs, e: Mob, o: Mob, b: Brain) => void, bumped?: (w: Mobs, e: Mob, by: Ent, b: Brain) => void,
   /** registerGoals */ goals: (b: Brain) => void,
@@ -110,6 +110,7 @@ export type MobEnv = {
   set: (x: number, y: number, z: number, s: string | null) => void, destroy: (x: number, y: number, z: number) => void, place: (e: Mob, x: number, y: number, z: number, s: string) => boolean, eat: (x: number, y: number, z: number, below: boolean) => void, explode: (e: Mob, r: number) => void,
   /** нить и плиты (true — клетка пройдена) */ inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,
   /** ударил (doHurtTarget); выстрелил */ strike: (e: Mob, t: Ent) => void, shoot: (e: Mob, t: Ent) => void, /** откусил от ростка: стало s */ nibble: (x: number, y: number, z: number, s: string) => void, /** облако чернил в сторону d */ ink: (e: Mob, d: number[], glow: boolean) => void, /** бросил снежок */ lob: (e: Mob, t: Ent) => void,
+  /** предметы рядом, которые можно поднять (насколько шире и выше своей коробки); моб взял один, остальное — на землю */ loose: (e: Mob, w: number, h: number) => Ent[], grab: (e: Mob, i: Ent) => string, /** выпадают ли вещи из блоков (BLOCK_DROPS) */ spills: () => boolean, /** выбросил предмет (откуда, сколько тиков не поднять) */ toss: (id: string, at: number[], wait?: number) => void,
   /** предмет выпал из моба; опыт (one — одним шариком) */ drop: (e: Mob, dy: number, id: string, count: number) => Ent, xp: (e: Mob, n: number, one?: boolean) => void,
   // звук и искры: сердечки (или блёстки роста), дымок — не приручился, облачка вокруг (исчез), одно облачко, брызги, шаг, след переноса
   sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean | 'angry') => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,

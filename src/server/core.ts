@@ -167,6 +167,9 @@ export class Core {
       explode: (e, r) => { this.tnt.explode(e.x, e.y, e.z, r, e); },
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       lob: (e, t) => { this.xp.mobThrow('snowball', e, eyeH(e), t, t.y + (t.kind === 'mob' ? eyeH(t as Mob) : this.guard?.eye ?? 1.62)); }, strike: (e, t) => this.mobStrike(e, t), shoot: (e, t) => { this.xp.mobShot(e, f32(1.74), t, this.guard?.diff ?? 2); this.snd(e.x, e.y, e.z, 'entity.skeleton.shoot', 1, 1 / (this.mobs.brain(e).rnd.float() * .4 + .8)); },
+      loose: (e, w0, h) => { const a = box(e); return this.items.inBox([a[0] - w0, a[1] - h, a[2] - w0, a[3] + w0, a[4] + h, a[5] + w0]).filter(i => i.pickupDelay === 0); },
+      grab: (e, i) => { const it = (i as ItemEnt).item; if (it.count > 1) this.items.spawn(e.x, e.y, e.z, { ...it, count: it.count - 1 }); this.items.remove(i as ItemEnt); this.snd(e.x, e.y, e.z, 'entity.item.pickup', .2, 1.4 + Math.random() * 1.2); return it.id.replace('minecraft:', ''); },
+      spills: () => !!this.rules.drops, toss: (id, at, wait = 0) => { this.items.spawn(at[0], at[1], at[2], { id: 'minecraft:' + id, count: 1 }, undefined, wait); },
       drop: (e, dy, id, count) => this.items.spawn(e.x, e.y + dy, e.z, { id: 'minecraft:' + id.split('#')[0], count, ...(id.includes('#') ? { components: { 'minecraft:potion_contents': { potion: 'minecraft:' + id.split('#')[1] } } } : {}) }, undefined, 10),
       gear: (e, g) => this.send({ t: 'gear', id: e.id, ...(g ? { gear: g } : {}) }),
       shop: (e, n) => this.send({ t: 'shop', id: e.id, ...(n === null ? {} : { shop: { n, deals: e.vil!.deals!, job: e.vil!.job, rank: e.vil!.rank, xp: e.vil!.xp } }) }),
@@ -239,8 +242,8 @@ export class Core {
         if (/^minecraft:(water|lava)\[level=0\]$/.test(s) || s === 'minecraft:powder_snow') this.red.setBlockAndUpdate(x, y, z, null); // LiquidBlock / PowderSnowBlock.pickupBlock — флаг 11
         else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
-      case 'egg': { const p = P3(a.k); if (this.mobs.egg(a.type, p[0], p[1], p[2], a.d)) this.wake(); break; }
-      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id }); this.wake(); } break; }
+      case 'egg': { const p = P3(a.k); const e = this.mobs.egg(a.type, p[0], p[1], p[2], a.d); if (e) { if (a.skin) e.skin = a.skin; this.wake(); } break; }
+      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id, ...(what === 'fish' ? { fish: [e.type, e.skin ?? ''] } : {}) }); this.wake(); } break; }
       case 'stable': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (e) MOBS[e.type].stable?.(this.mobs, e, this.mobs.brain(e), a); this.wake(); break; }
       case 'trade': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (e) MOBS[e.type].trade?.(this.mobs, e, this.mobs.brain(e), a); this.wake(); break; }
       case 'mobHit': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (!e) break; if (a.creative) { this.mobs.remove(e); break; }
@@ -619,7 +622,7 @@ export class Core {
     return ok;
   }
   /** эффект от удара или стрелы этого вида: [какой, тиков] */
-  private bane(type?: string): [string, number] | undefined { const b = type && MOBS[type]?.bane, t = b ? b.ticks[this.guard?.diff ?? 2] : 0; return b && t ? [b.id, t] : undefined; }
+  private bane(type?: string, e?: Mob): [string, number] | undefined { const b = type && ((e && MOBS[type]?.baneOf?.(e)) ?? MOBS[type]?.bane), t = b ? b.ticks[this.guard?.diff ?? 2] : 0; return b && t ? [b.id, t] : undefined; }
   /** вид моба по номеру — кто стрелял */
   private kindOf(id?: number) { return id === undefined ? undefined : (this.sim.find(e => e.id === id && e.kind === 'mob') as Mob | undefined)?.type ?? 'skeleton'; }
   private shotBy(p: Arrow) { if (p.own !== undefined) this.mobs.struck = { id: p.own, at: this.level.time }; }
@@ -637,7 +640,7 @@ export class Core {
   private mobStrike(e: Mob, t: SimEnt) {
     const m = MOBS[e.type], dmg = m.power?.(e, this.mobs.brain(e)) ?? m.hit ?? 2; if (m.swing) this.snd(e.x, e.y, e.z, 'entity.' + m.swing, 1, 1);
     if (t.kind === 'mob') { if (this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id })) { if (m.lift) t.vy += m.lift * Math.max(0, 1 - (MOBS[(t as Mob).type].heavy ?? 0)); if (m.bane?.id === 'wither' && (t as Mob).type !== e.type) (t as Mob).wither = m.bane.ticks[0]; } return; }
-    const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], push: m.lift ? [0, m.lift, 0] : undefined, by: e.type, bane: this.bane(e.type), fire: m.ignites && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); // ponytail: местная сложность — как в новом мире
+    const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], push: m.lift ? [0, m.lift, 0] : undefined, by: e.type, bane: this.bane(e.type, e), fire: m.ignites && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); // ponytail: местная сложность — как в новом мире
   }
   private hook: Hook | null = null;
   private stabbed = new Map<number, number>(); private stabT = 0; // кого копьё уже задело (номер → тик): повторно — через 10 тиков; новое нажатие — заново

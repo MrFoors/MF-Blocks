@@ -57,7 +57,7 @@ export type Action =
   | { t: 'bucket', k: string, fill: boolean }
   /** игрок ударил вагонетку / нажал по ней предметом (топливо в печку): номер сущности, предмет, ноги игрока */
   /** яйцо призыва по блоку k с грани d */
-  | { t: 'egg', type: string, k: string, d: number[] }
+  | { t: 'egg', type: string, k: string, d: number[], /** окрас рыбы из ведра */ skin?: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'mobUse', id: number, item: string }
   /** окно лошади: открыть, закрыть, положить в слот или забрать */
@@ -149,7 +149,7 @@ export type Event =
   /** мобы: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву */
   | { t: 'mobs', set: MobView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride', id: number }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish', id: number, /** рыба в ведре: вид, окрас */ fish?: [string, string] }
   /** окно лошади: что на ней (ответ на open); без gear — закрыть */
   | { t: 'gear', id: number, gear?: Gear }
   /** торговля: сделки жителя, как сейчас (n — сколько покупок этого окна учтено); без shop — окно закрыть */

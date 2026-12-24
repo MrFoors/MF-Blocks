@@ -35,4 +35,4 @@ export const moved = (w: Walker) => [w.x - w.px, w.y - w.py, w.z - w.pz];
 /** в выживании нужна стрела: есть ли, take — потратить (BowItem, CrossbowItem.draw) */
 export const arrow = (take: boolean) => { if (!own.survival) return true; const i = pinv.find(n => /(^|_)arrow$/.test(n)); if (i < 0) return false; if (take) { pinv.shrink(i); toBar(); } return true; };
 /** поставил предмет из руки: в недавние; в выживании он тратится (от ведра остаётся ведро) */
-export const usedUp = () => { used(st.cur); spend(/^(water|lava|powder_snow)_bucket$/.test(held()) ? 'bucket' : undefined); };
+export const usedUp = () => { used(st.cur); spend(/_bucket$/.test(held()) && held() !== 'milk_bucket' ? 'bucket' : undefined); };

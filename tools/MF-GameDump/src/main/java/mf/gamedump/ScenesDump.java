@@ -60,6 +60,7 @@ public class ScenesDump {
 		if (e instanceof net.minecraft.world.entity.projectile.FishingHook h) { // поплавок: дальше всё случайное (качание, поклёвка) — от зерна 0; второе зерно — от UUID и времени мира: их младшие 48 бит
 			((net.minecraft.util.RandomSource) field(Entity.class, "random", h)).setSeed(0);
 			a.set(8, new com.google.gson.JsonPrimitive((h.getUUID().getLeastSignificantBits() & 0xFFFFFFFFFFFFL) + ":" + (h.level().getGameTime() & 0xFFFFFFFFFFFFL))); } }
+	static void call(Class<?> c, String name, Object o) { try { var m = c.getDeclaredMethod(name); m.setAccessible(true); m.invoke(o); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
 	static Object field(Class<?> c, String name, Object o) { try { var f = c.getDeclaredField(name); f.setAccessible(true); return f.get(o); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
 	/** шар опыта не появился, а влился в лежащий (ExperienceOrb.tryMergeToExisting): [номер того шара, "experience_orb_merge", место награды] */
 	public static void merged(Entity orb, net.minecraft.world.phys.Vec3 pos) { if (spawns == null) return; JsonArray a = new JsonArray(); a.add(orb.getId()); a.add("experience_orb_merge"); a.add(pos.x); a.add(pos.y); a.add(pos.z); a.add(0); a.add(0); a.add(0); a.add(""); spawns.add(a); }
@@ -237,6 +238,10 @@ public class ScenesDump {
 						if (w) { m.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE).setBaseValue(4); ((net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) m).reassessWeaponGoal(); } }
 					else if (m instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW)); // create без finalizeSpawn лук не даёт
 					((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong());
+					if (m instanceof net.minecraft.world.entity.animal.fox.Fox) call(net.minecraft.world.entity.animal.fox.Fox.class, "setTargetGoals", m); // на кого охотится — ставит finalizeSpawn
+					for (var wg : ((net.minecraft.world.entity.ai.goal.GoalSelector) field(net.minecraft.world.entity.Mob.class, "goalSelector", m)).getAvailableGoals()) try { // случайное из конструкторов целей — тоже от зерна
+						var g = wg.getGoal(); String gn = g.getClass().getSimpleName(); if (!gn.equals("FollowFlockLeaderGoal") && !gn.equals("SleepGoal")) continue;
+						var f = g.getClass().getDeclaredField(gn.equals("SleepGoal") ? "countdown" : "nextStartTick"); f.setAccessible(true); f.setInt(g, gn.equals("SleepGoal") ? m.getRandom().nextInt(70) : net.minecraft.util.Mth.positiveCeilDiv(200 + m.getRandom().nextInt(200) % 20, 2)); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
 					if (m instanceof net.minecraft.world.entity.animal.squid.Squid) try { var f = net.minecraft.world.entity.animal.squid.Squid.class.getDeclaredField("tentacleSpeed"); f.setAccessible(true); f.setFloat(m, 1.0F / (m.getRandom().nextFloat() + 1.0F) * 0.2F); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } // темп щупалец — тоже от зерна
 					if (m instanceof net.minecraft.world.entity.animal.golem.IronGolem g) { folk.add(g); if (x.size() > 9) g.setPlayerCreated(true); }
 					if (m instanceof net.minecraft.world.entity.npc.villager.Villager v) { folk.add(v); v.refreshBrain(level); } // ум заново: задержки датчиков — от зерна; случайное мира и перемешивание — VillagerMixin, ShuffleMixin

@@ -1,9 +1,11 @@
 // Ведро (BucketItem): набрать источник воды или лавы, рыхлый снег, воду из залитого блока; ведро воды — залить сам блок (плиту, ступеньку…)
-import { sendBucket, world } from '../../editor/edit.ts';
+import { FLAG, info } from '../../core/world/game.ts';
+import { K, P, edit, sendBucket, sendEgg, world } from '../../editor/edit.ts';
 import { ray } from '../input.ts';
-import { spend } from '../inv.ts';
+import { own, pinv, spend } from '../inv.ts';
 import { sound } from '../sound.ts';
-import type { Hit, Item } from './item.ts';
+import { st } from '../state.ts';
+import { held, usedUp, type Hit, type Item } from './item.ts';
 
 const SOURCE = /^minecraft:(water|lava)\[level=0\]$/, full = (s: string) => /waterlogged=true/.test(s) || s === 'minecraft:powder_snow', REACH = 5;
 /** по лучу — первый источник или блок (ClipContext.Fluid.SOURCE_ONLY): текущая вода луч не останавливает */
@@ -17,3 +19,16 @@ export const bucket: Item = {
   wet: true, place: h => { const s = h.key ? world.get(h.key) ?? '' : ''; if (h.key && (SOURCE.test(s) || full(s))) sendBucket(h.key, false); },
 };
 export const waterBucket: Item = { use: (h, s) => { if (!h?.key || !s || !/waterlogged=false/.test(s)) return false; sendBucket(h.key, true); sound('item.bucket.empty'); spend('bucket'); } };
+
+// ─── рыба в ведре (MobBucketItem, Bucketable): размер лосося и окрас тропической — в компонентах предмета, как в игре ───
+const PARTS: Record<string, string[]> = { salmon: ['minecraft:salmon/size'], tropical_fish: ['minecraft:tropical_fish/pattern', 'minecraft:tropical_fish/base_color', 'minecraft:tropical_fish/pattern_color'] };
+/** поймал рыбу ведром воды */
+export const caught = (type: string, skin: string) => { const v = skin.split(':'), p = PARTS[type]; spend(type + '_bucket', 1, p && v.length === p.length && v[0] ? Object.fromEntries(p.map((k, i) => [k, v[i]])) : undefined); };
+export const fishBucket: Item = {
+  place: h => {
+    const type = held().replace(/_bucket$/, ''), s = h.key ? world.get(h.key) ?? '' : '', at = h.key ? P(h.key) : [h.pos.x, h.pos.y, h.pos.z], soak = /waterlogged=false/.test(s);
+    const c = soak || s && (info(s)?.flags ?? 0) & FLAG.replaceable ? at : h.key ? at.map((v, i) => v + Math.round(h.normal[i])) : at, k = K(c[0], c[1], c[2]), there = world.get(k); if (c[1] < 0 || !soak && there && !((info(there)?.flags ?? 0) & FLAG.replaceable)) return;
+    if (soak) sendBucket(k, true); else edit([[k, 'minecraft:water[level=0]']]);
+    const comp = own.survival ? pinv.items[st.slot]?.components as Record<string, string> | undefined : undefined, skin = PARTS[type]?.map(q => comp?.[q]).filter(Boolean).join(':'); sendEgg(type, k, [0, 1, 0], skin || undefined); sound('item.bucket.empty_fish'); usedUp();
+  },
+};
