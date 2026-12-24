@@ -298,7 +298,8 @@ public class ScenesDump {
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray();
 					if (m != null) pl.interactOn(m, hand, m.position());
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; pl.setItemInHand(hand, had); continue; }
-				else if (kind.equals("chop")) { // [тик, "chop", x, y, z] — игрок в творческом ломает блок (ServerPlayerGameMode.destroyBlock)
+				else if (kind.equals("chop")) { // [тик, "chop", x, y, z] — игрок в творческом ломает блок (ServerPlayerGameMode.destroyBlock); ещё 1 в конце — блок пропал сам (removeBlock)
+					if (x.size() > 5) { level.removeBlock(new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()), false); continue; }
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); boolean had = pl.getAbilities().instabuild; pl.getAbilities().instabuild = true;
 					pl.gameMode.destroyBlock(new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); pl.getAbilities().instabuild = had; continue; }
 				else if (kind.equals("beat")) { // [тик, "beat", x, y, z, урон] — игрок (FakePlayer) из этой точки бьёт ближайшего моба (hurtServer)
