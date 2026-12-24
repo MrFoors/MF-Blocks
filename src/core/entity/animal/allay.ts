@@ -59,7 +59,7 @@ const plan = (b: Brain): Plan => ({
   sensors: [living(b), idleSensor(), hurt(b, () => S(b).blow), finds(b)], needs: {}, day: [[0, 'idle']], first: [['idle', []]],
   acts: [
     ['core', [[0, swim(b, () => b.e.water > 0 || b.e.lava > 0)], [1, panic(b, 2.5)], [2, lookOut(b)], [3, walkOut(b)], [4, countdown(b, 'noteCd')], [5, countdown(b, 'grabCd')]]],
-    ['idle', [[0, fetch(b)], [1, bring(b)], [2, stay(b)], [3, glance(b, 6, [30, 60])], [4, gate(b, [], [[roam(b), 2], [follow(b, 1, 3), 2], [nothing(b, 30, 60), 1]])]]],
+    ['idle', [[0, fetch(b)], [1, bring(b)], [2, stay(b)], [3, glance(b, 6, [30, 60], () => true)], [4, gate(b, [], [[roam(b), 2], [follow(b, 1, 3), 2], [nothing(b, 30, 60), 1]])]]],
   ],
 });
 const stop = (b: Brain) => { const s = S(b); s.party = false; s.disc = null; };
@@ -86,7 +86,7 @@ export const allay: Kind = {
   },
   use: (w, e, item, b, it) => {
     const none = !item || item === 'air', m = mindOf(b), { env } = w, say = (ev: string) => env.sound(e, ev, 2, 1);
-    if (S(b).party && item === 'amethyst_shard' && !e.life) { const c = w.born('allay', e.x, e.y, e.z); c.life = e.life = 6000; env.hearts(e, 3); say('block.amethyst_block.chime'); return 'fed'; }
+    if (S(b).party && item === 'amethyst_shard' && !e.life) { const c = w.born('allay', e.x, e.y, e.z); c.rot = c.head; c.life = e.life = 6000; env.hearts(e, 3); say('block.amethyst_block.chime'); return 'fed'; }
     if (!e.grip && !none) { e.grip = { ...(it ?? { id: 'minecraft:' + item }), count: 1 }; say('entity.allay.item_given'); m?.set('liked', true); return 'fed'; }
     if (!e.grip || !none) return null; const p = env.player(), had = e.grip; e.grip = undefined; say('entity.allay.item_taken'); b.swings++; m?.forget('liked');
     for (const { Slot: _, ...q } of e.pack ?? []) { env.toss(q, [e.x, e.y + b.eye - f32(.3), e.z], 10, [0, 0, 0]); } e.pack = undefined; if (p && !b.env.taped()) env.toss(had, [p.x, p.y + .2, p.z], 0, [0, 0, 0]); return 'sit'; // предмет — сразу в руки игроку
