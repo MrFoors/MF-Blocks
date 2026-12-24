@@ -161,7 +161,7 @@ export class Mobs extends MobBody {
   // ─── урон ───
   /** hurtServer. Ответ — ранило ли */
   hurt(e: Mob, dmg: number, by: Blow = {}): boolean {
-    if (by.player) this.hit = { id: e.id, at: this.env.time() }; const m = MOBS[e.type], harm = () => this.harm(e, dmg, by);
+    if (by.player) this.hit = { id: e.id, at: this.env.time() }; const m = MOBS[e.type], harm = (d = dmg) => this.harm(e, d, by);
     const alive = e.hp > 0, ok = m.hurt ? m.hurt(e, by, this.brain(e), harm, dmg) : harm(), k = alive && e.hp <= 0 && (by.by ?? -1) >= 0 ? this.ai.find(by.by!) : null; if (k) MOBS[k.type].slew?.(this, k, e, this.brain(k)); return ok;
   }
   /** 10 тиков после удара — только если сильнее прошлого (на разницу); броня; толчок 0.4 от бьющего */
