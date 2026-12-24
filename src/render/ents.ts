@@ -143,7 +143,7 @@ export async function dropObj(name: string, ctx: mc.ItemCtx = 'ground', now?: st
   const ro = gr.rotation || [0, 0, 0], sc = gr.scale || [1, 1, 1], tr = gr.translation || [0, 0, 0];
   const l = ctx.endsWith('lefthand') ? -1 : 1; // левая рука — зеркально (ItemTransform.apply)
   m.rotation.set(ro[0] * D, l * ro[1] * D, l * ro[2] * D, 'XYZ'); m.scale.set(sc[0], sc[1], sc[2]); m.position.set(l * tr[0] / 16, tr[1] / 16, tr[2] / 16);
-  if (ctx === 'ground') { const b = new THREE.Box3().setFromObject(m); if (!b.isEmpty()) m.position.y += 1 / 16 - b.min.y; } // ItemEntityRenderer: низ модели — на 1/16 над точкой предмета (+ качание)
+  if (ctx === 'ground') { const b = new THREE.Box3().setFromObject(m); if (!b.isEmpty()) m.position.y += m.userData.lift = 1 / 16 - b.min.y; } // ItemEntityRenderer: низ модели — на 1/16 над точкой предмета (+ качание)
   return m;
 }
 /** ядро: предметы появились или сдвинулись (координаты игры: центр x, z; низ y) и пропали */

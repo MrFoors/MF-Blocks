@@ -5,7 +5,7 @@ import { held, offHeld, type Item } from './item.ts';
 import { armor } from './armor.ts';
 import { boneMeal } from './boneMeal.ts';
 import { bow } from './bow.ts';
-import { bucket, waterBucket } from './bucket.ts';
+import { bucket, fishBucket, waterBucket } from './bucket.ts';
 import { crossbow } from './crossbow.ts';
 import { fishingRod } from './fishingRod.ts';
 import { food } from './food.ts';
@@ -23,7 +23,7 @@ const ONE: Record<string, Item> = {
   ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable,
 };
 const MANY: [(n: string) => boolean, Item][] = [
-  [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
+  [n => /^(cod|salmon|tropical_fish|pufferfish)_bucket$/.test(n), fishBucket],  [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
 ];
 const NONE: Item = {}, known = new Map<string, Item>();
 export function itemOf(n: string | null): Item { if (!n) return NONE; let i = known.get(n); if (!i) known.set(n, i = ONE[n] ?? MANY.find(([is]) => is(n))?.[1] ?? NONE); return i; }
