@@ -1,7 +1,7 @@
 // Еда и питьё (Consumable, FoodProperties): держишь ПКМ — ест, если не сыт (или еда такая, что можно всегда); в творческом — всегда и не тратится
 import { OFFHAND } from '../../core/player/inventory.ts';
 import { FOOD } from '../../core/world/gen/items.ts';
-import { edit } from '../../editor/edit.ts';
+import { edit, sendNoise } from '../../editor/edit.ts';
 import { eatParticles } from '../../render/particles.ts';
 import { give, own, pinv, toBar } from '../inv.ts';
 import { sound, tri } from '../sound.ts';
@@ -18,7 +18,7 @@ function crumbs(n: number) {
   if (!drink) eatParticles(what, w.x + .5, w.y + .5 + w.eye, w.z + .5, w.yaw, w.pitch, n);
 }
 function finish() {
-  crumbs(16); const f = FOOD[what], slot = left ? OFFHAND : st.slot, L = me.w!.life;
+  crumbs(16); sendNoise(FOOD[what][4] ? 'drink' : 'eat'); const f = FOOD[what], slot = left ? OFFHAND : st.slot, L = me.w!.life;
   if (L) { L.eat(f[0], f[1]); if (what === 'milk_bucket') L.eff = {}; else if (what === 'honey_bottle') delete L.eff.poison; } if (what !== 'milk_bucket') sound('entity.player.burp', .5, Math.random() * .1 + .9);
   if (own.survival) { const it = pinv.items[slot]; pinv.shrink(slot, 1); if (f[5]) { const rest = { id: 'minecraft:' + f[5], count: 1 }; if ((it?.count ?? 0) <= 1) pinv.items[slot] = rest; else give(rest); } toBar(); } // UseRemainder: миска, бутылочка
   if (!start(left)) from = 0; // держит дальше — ест следующее

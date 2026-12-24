@@ -66,7 +66,7 @@ if (worker) setInterval(flushAssets, 250);
 const post = (a: Action) => { flushAssets(); if (worker) worker.postMessage(a); else core!.handle(a); };
 /** сколько раз что-то попросили у ядра (кроме того, что шлётся каждый тик) — по нему видно, сработал ли предмет в руке */
 export let asks = 0;
-const send = (a: Action) => { if (!/^(player|stab|rideInput)$/.test(a.t)) asks++; syncRules(a); post(a); };
+const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
@@ -97,6 +97,8 @@ export const hasCart = (id: number) => cars.has(id);
 export const cartGone = new Set<(id: number) => void>();
 /** вагонетка: где её модель сейчас (центр низа, координаты редактора: игра − 0.5) — камера седока */
 export const cartView = (id: number) => { const c = cars.get(id); return c ? { x: c.obj.position.x, y: c.obj.position.y - .375, z: c.obj.position.z } : null; };
+/** игрок шумнул — вибрация (ядро решит, кто слышит); at — где, координаты игры */
+export const sendNoise = (ev: Extract<Action, { t: 'noise' }>['ev'], state?: string, at?: number[]) => send({ t: 'noise', ev, state, at });
 export const sendRide = (id: number, yaw: number) => send({ t: 'ride', id, yaw });
 export const sendRideInput = (fwd: number, side: number, yaw: number, pitch?: number, jump?: number) => send({ t: 'rideInput', fwd, side, yaw, pitch, jump });
 export const sendDismount = () => send({ t: 'dismount' });

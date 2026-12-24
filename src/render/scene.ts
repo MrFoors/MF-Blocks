@@ -54,7 +54,7 @@ export function keepAbove() {
 controls.mouseButtons = { LEFT:-1 as THREE.MOUSE, MIDDLE:THREE.MOUSE.ROTATE, RIGHT:-1 as THREE.MOUSE };
 // солнце с тенями + мягкий свет неба (без пересвета: верх ≈ 1, бока темнее, тень ≈ 0.4)
 // в three.js яркость = сила / π, поэтому всё × PI
-scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI));
+export const skyLight = new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI); scene.add(skyLight);
 export const SUN = new THREE.Vector3(0.55, 1, 0.35).normalize();
 export const sun = new THREE.DirectionalLight(0xfff4e0, 0.55 * Math.PI);
 export const DESK = matchMedia('(min-width:900px) and (pointer:fine)'); export const LAND = matchMedia('(orientation:landscape) and (max-height:560px) and (pointer:coarse)'); // телефон лёжа // ПК: целый масштаб интерфейса, тени детальнее
