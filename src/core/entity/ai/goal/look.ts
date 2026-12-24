@@ -4,9 +4,9 @@ import { LOOK, MOVE, dist2, type Brain } from '../brain.ts';
 import type { Mob } from '../../mob.ts';
 
 /** LookAtPlayerGoal: игрок ближе range — иногда смотрит на него 2–4 секунды */
-export function watch(b: Brain, prio: number, range: number, may: () => boolean = () => true, odds = f32(.02), /** только по горизонтали */ flat = false) {
+export function watch(b: Brain, prio: number, range: number, may: () => boolean = () => true, odds = f32(.02), /** только по горизонтали */ flat = false, /** InteractGoal — ещё и стоит */ flags = LOOK) {
   let t = 0; const near = () => { const p = b.env.player(); return p && b.far(p) <= range * range ? p : null; };
-  b.goal(prio, LOOK, {
+  b.goal(prio, flags, {
     can: () => { if (b.rnd.float() >= odds) return false; const p = b.e.rider ? null : near(); return !!p && !b.env.blocked([b.e.x, b.e.y + b.eye, b.e.z], [p.x, p.y + b.env.eye(), p.z]) && may(); },
     go: () => !!near() && t > 0 && may(), start: () => { t = Math.ceil((40 + b.rnd.int(40)) / 2); }, tick: () => { const p = b.env.player(); if (p) { if (flat) b.lookAt(p.x, b.e.y + b.eye, p.z); else b.watch(p); t--; } },
   });

@@ -12,7 +12,7 @@ const GEM = ['stone', 'iron', 'gold', 'emerald', 'diamond'], NO = 4096, { PI, si
 const SIDE: Record<string, [number, number, number]> = { south: [0, 1, 90], west: [-1, 0, 0], north: [0, -1, 270], east: [1, 0, 180] };
 const look = (v: View) => v.coat.split(':', 4);
 /** товар в руках, пока показывает (CrossedArmsItemLayer): пятое поле окраса — предмет */
-function ware(v: View) {
+export function ware(v: View) {
   const arms = v.parts.arms, was = arms?.getObjectByName('ware'), s = v.coat.split(':').slice(4).join(':'); if (!arms) return; if (was) arms.remove(was); if (!s) { wake(); return; }
   const it = JSON.parse(s), M = THREE.Matrix4, n = mc.fromComp(it.id.replace('minecraft:', ''), it.components ?? null); Promise.all([held(n, 'ground').o, mc.itemDisplay(n, 'ground')]).then(([o, d]: [THREE.Object3D, any]) => {
     if (v.parts.arms !== arms || v.coat.split(':').slice(4).join(':') !== s || arms.getObjectByName('ware')) return; const g = new THREE.Group(), c = o.clone(); g.name = 'ware'; c.position.y = (d.translation?.[1] ?? 0) / 16; g.add(c); // модель для земли приподнята — тут как в display

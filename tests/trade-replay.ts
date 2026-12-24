@@ -7,7 +7,7 @@ import { mindOf } from '../src/core/entity/ai/mind.ts';
 import { Inv } from '../src/core/player/inventory.ts';
 import { Shop } from '../src/core/player/merchant.ts';
 
-const near = (c: Core, a: any[]) => c.sim.filter(e => (e as Mob).type === 'villager').sort((p, q) => (p.x - a[2]) ** 2 + (p.y - a[3]) ** 2 + (p.z - a[4]) ** 2 - (q.x - a[2]) ** 2 - (q.y - a[3]) ** 2 - (q.z - a[4]) ** 2)[0] as Mob;
+const near = (c: Core, a: any[]) => c.sim.filter(e => /^(villager|wandering_trader)$/.test((e as Mob).type)).sort((p, q) => (p.x - a[2]) ** 2 + (p.y - a[3]) ** 2 + (p.z - a[4]) ** 2 - (q.x - a[2]) ** 2 - (q.y - a[3]) ** 2 - (q.z - a[4]) ** 2)[0] as Mob;
 /** true — это действие торговли */
 export function tradeAct(c: Core, a: any[]) {
   if (!/^(job|trade|greet)$/.test(a[1])) return false; const e = near(c, a), v = folk(e), b = c.mobs.brain(e);

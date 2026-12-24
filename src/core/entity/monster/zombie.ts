@@ -53,7 +53,7 @@ export const zombie: Kind = {
   baby: [.49, .98, .775], ageless: true, xp: e => e.age < 0 ? 12 : 5, slew: infect, hatch: (w, e) => { if (w.env.random() < .05) w.setAge(e, -1); }, // getSpawnAsBabyOdds
   loot: [drop('rotten_flesh', 0, 2), drop('iron_ingot|carrot|potato', 1, 1, { player: true, chance: .025 })],
   begin: soak, wake: (_w, e, b) => { SOAK(b).wet = e.water > 0; }, tick: drowns('drowned', 'zombie.converted_to_drowned'), act: e => (e.life ?? 0) > 599 ? 64 : 0,
-  goals: b => { turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); melee(b, 3, { arms: true }); prowl(b, 6); stroll(b, 7); avenge(b, 1, true); player(b, 2); prey(b, 3, /^villager$/, false); prey(b, 3, /^iron_golem$/); eggling(b, 5); },
+  goals: b => { turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); melee(b, 3, { arms: true }); prowl(b, 6); stroll(b, 7); avenge(b, 1, true); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/); eggling(b, 5); },
 };
 export const husk: Kind = { ...zombie, undead: false, baby: [.49, .98, .825], bane: { id: 'hunger', ticks: [0, 0, 140, 280] }, tick: drowns('zombie', 'husk.converted_to_zombie') };
 export const zombie_villager: Kind = {

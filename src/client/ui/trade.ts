@@ -49,9 +49,10 @@ function draw() {
   if (!shop) return; const { deals, pick, now } = shop, { rank, xp, job } = info, top = list.scrollTop;
   cbox.style.setProperty('--vb', `url("${G('sprites/widget/button')}")`); cbox.style.setProperty('--vh', `url("${G('sprites/widget/button_highlighted')}")`);
   list.innerHTML = deals.map(row).join(''); list.scrollTop = top; deals.forEach((d, i) => { for (const el of list.children[i].querySelectorAll<HTMLElement>('[data-g]')) setIcon(el.firstChild, nameOf(d[el.dataset.g as 'a' | 'b' | 'out']!)); });
-  cbox.querySelector('#vTitle')!.textContent = L('merchant.title', '%s - %s').replace('%s', L('entity.minecraft.villager.' + job, job)).replace('%s', L('merchant.level.' + rank, String(rank)));
+  const lone = job === 'wandering_trader'; // showProgressBar: у него ни уровня, ни опыта
+  cbox.querySelector('#vTitle')!.textContent = lone ? L('entity.minecraft.wandering_trader', 'Wandering Trader') : L('merchant.title', '%s - %s').replace('%s', L('entity.minecraft.villager.' + job, job)).replace('%s', L('merchant.level.' + rank, String(rank)));
   const k = rank < 5 ? 102 / (RANKS[rank] - RANKS[rank - 1]) : 0, w = Math.min(Math.floor(k * (xp - RANKS[rank - 1])), 102), f = now ? Math.min(Math.floor(now.xp * k), 102 - w) : 0; // extractProgressBar: есть, прибавится
-  cbox.querySelector('#vXp')!.innerHTML = rank < 5 ? px('experience_bar_background', 136, 16, 102, 5) + px('experience_bar_current', 136, 16, w, 5, 102) + (f > 0 ? px('experience_bar_result', 136 + w, 16, f, 5, 102, w) : '') : '';
+  cbox.querySelector('#vXp')!.innerHTML = rank < 5 && !lone ? px('experience_bar_background', 136, 16, 102, 5) + px('experience_bar_current', 136, 16, w, 5, 102) + (f > 0 ? px('experience_bar_result', 136 + w, 16, f, 5, 102, w) : '') : '';
   cbox.querySelector<HTMLElement>('#vOut')!.hidden = !deals[pick] || !sold(deals[pick]); thumb(); drawSlots(cbox, shop.menu, S);
 }
 /** ползунок списка: ход 113 */

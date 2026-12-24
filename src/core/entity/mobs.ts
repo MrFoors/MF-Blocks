@@ -156,7 +156,7 @@ export class Mobs extends MobBody {
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {
     if (this.env.night()) return; const br = b.magic();
-    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e)) e.fire = Math.max(e.fire ?? 0, 160);
+    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e) && !e.barding /* броня зомби-лошади (sunProtectionSlot) */) e.fire = Math.max(e.fire ?? 0, 160);
   }
 
   // ─── урон ───
@@ -171,10 +171,10 @@ export class Mobs extends MobBody {
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
     e.last = dmg; const [ar, tough] = e.guard ?? [m.armor ?? 0, 0]; if (ar && !by.magic && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
     if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
-    e.hp = f32(e.hp - d); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
+    e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
-    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.loot(e); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
+    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     this.changed.add(e); return true;
   }
   /** addEffect: дольше прежнего — заменяет; нежить и пауков яд не берёт */
