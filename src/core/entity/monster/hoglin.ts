@@ -63,7 +63,7 @@ const whenGrown = <A extends { go: (t: number) => boolean }>(b: Brain, a: A): A 
 
 const hog = { w: f32(1.3964844), h: 1.4, eye: f32(f32(1.4) * f32(.85)), baby: [.75, .85, .625], hp: 40, speed: f32(.3), heavy: f32(.6), goals: () => {}, power, toss, parried: (_w: unknown, e: Mob, t: Ent, b: Brain) => toss(e, t, b) } satisfies Partial<Kind>;
 export const hoglin: Kind = {
-  ...animal, ...hog, quiet: 80, xp: e => e.age < 0 ? 3 : 5, pupXp: true, food: /^crimson_fungus$/, loot: [loot('porkchop', 2, 4), loot('leather', 0, 1)], begin: born(hoglinPlan),
+  ...animal, ...hog, child: () => ({}), xp: e => e.age < 0 ? 3 : 5, pupXp: true, food: /^crimson_fungus$/, loot: [loot('porkchop', 2, 4), loot('leather', 0, 1)], begin: born(hoglinPlan),
   value: (b, x, y, z) => { const r = mindOf(b)?.get('repel'); return r && (r[0] - x) ** 2 + (r[1] - y) ** 2 + (r[2] - z) ** 2 < 64 ? -1 : nm(b.env.get(x, y - 1, z)) === 'crimson_nylium' ? 10 : 0; },
   think: b => {
     const m = think(b), was = m.doing, { e, env } = b; m.choose(); if (m.doing !== was) env.say(e, 'entity.hoglin.' + mood(b)); b.angry = m.has('target');

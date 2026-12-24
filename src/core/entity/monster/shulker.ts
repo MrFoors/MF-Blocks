@@ -67,7 +67,7 @@ function gaze(b: Brain) {
   if (Math.abs(x) > f32(1e-5) || Math.abs(z) > f32(1e-5)) e.head = towards(e.head, f32(atan2(-x, z) * 180 / f32(Math.PI)), b.lookSpeed); e.pitch = towards(e.pitch, 0, b.lookPitch);
 }
 export const shulker: Kind = {
-  w: 1, h: 1, eye: .5, hp: 30, xp: 5, speed: f32(.7), quiet: 120, swims: false, noFall: true, silent: true, fireproof: true, solid: true, heavy: 1, loot: [drop('shulker_shell', 1, 1, { chance: .5 })], bane: { id: 'levitation', ticks: [200, 200, 200, 200] },
+  w: 1, h: 1, eye: .5, hp: 30, xp: 5, speed: f32(.7), quiet: 120, swims: false, noFall: true, silent: true, fireproof: true, solid: true, loot: [drop('shulker_shell', 1, 1, { chance: .5 })], bane: { id: 'levitation', ticks: [200, 200, 200, 200] },
   goals: b => { watch(b, 1, 8, undefined, f32(.02), true); shoot(b); peep(b); idle(b, 8); avenge(b, 1, true, undefined, /^shulker$/); player(b, 2); },
   begin: (_w, e) => { if (!e.hull) fit(e); }, scale: e => e.shell && !e.shell.face && e.shell.peek > 0 ? f32(1 + e.shell.peek) : 1, gaze, turn: () => {}, value: () => 0,
   tick: (w, e, b) => { // Shulker.tick
