@@ -16,7 +16,7 @@ const S = state(() => ({ /** сколько тиков ещё пьёт */ left: 
 function drink(b: Brain, item: string, done: string, need: () => boolean) {
   const { e, env } = b;
   b.goal(0, 0, {
-    can: need, go: () => S(b).left > 0, start: () => { tradeOf(b).hand = { id: M + item, count: 1 }; S(b).left = 32; },
+    can: need, go: () => S(b).left > 0, start: () => { tradeOf(b).hand = { id: M + item, count: 1, ...(item === 'potion' ? { components: { [M + 'potion_contents']: { potion: M + 'invisibility' } } } : {}) }; S(b).left = 32; },
     stop: () => { tradeOf(b).hand = null; env.sound(e, `entity.${TRADER}.${done}`, 1, f32(f32(b.rnd.float() * f32(.2)) + f32(.9))); },
   });
 }
