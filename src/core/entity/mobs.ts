@@ -28,7 +28,7 @@ export class Mobs extends MobBody {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
     this.ai = {
       ...env, places: this.places, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? (env.night() ? 18000 : 10 + env.time() % 11990),
-      living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0), p = this.ghost ? null : env.player(), a = box(e); return p && env.touches([a[0] - r, a[1] - r, a[2] - r, a[3] + r, a[4] + r, a[5] + r]) ? [...l, p] : l; },
+      living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && env.touches([a[0] - r, a[1] - r, a[2] - r, a[3] + r, a[4] + r, a[5] + r]) ? [...l, p] : l; },
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
       find: id => (list.find(o => o.id === id && o.kind === 'mob' && !o.removed && (o as Mob).hp > 0) as Mob | undefined) ?? null,
       alert: (e, foe, range, grown) => { for (const o of this.ai.kin(e, range, 10, e.type === 'zombie' ? /^(zombie|husk|zombie_villager)$/ : undefined)) { // ищет по классу: у зомби — и наследников
@@ -164,8 +164,8 @@ export class Mobs extends MobBody {
     if (e.hp <= 0 || e.removed) return false; dmg = Math.max(0, dmg); const m = MOBS[e.type], b = this.brain(e); b.noAction = 0; let full = true, d = dmg;
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
     e.last = dmg; const [ar, tough] = e.guard ?? [m.armor ?? 0, 0]; if (ar && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
-    e.hp = f32(e.hp - d); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null) b.hurtBy = { id: who, at: e.tickCount };
-    e.love = 0; if (m.fears ? m.fears(by, e) : !by.fall) b.scared = this.env.time();
+    e.hp = f32(e.hp - d); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
+    e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
     if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.loot(e); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     this.changed.add(e); return true;

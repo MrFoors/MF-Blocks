@@ -56,10 +56,15 @@ public class ScenesDump {
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns == null) return; JsonArray a = ent(e); spawns.add(a);
-		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish) && log != null || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem || e instanceof net.minecraft.world.entity.monster.zombie.ZombieVillager && log != null) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; } // родился в тике — случайное от зерна 0
+		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish) && log != null || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem || e instanceof net.minecraft.world.entity.monster.zombie.ZombieVillager && log != null) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; if (e instanceof net.minecraft.world.entity.animal.goat.Goat g) goat(g); } // родился в тике — случайное от зерна 0
 		if (e instanceof net.minecraft.world.entity.projectile.FishingHook h) { // поплавок: дальше всё случайное (качание, поклёвка) — от зерна 0; второе зерно — от UUID и времени мира: их младшие 48 бит
 			((net.minecraft.util.RandomSource) field(Entity.class, "random", h)).setSeed(0);
 			a.set(8, new com.google.gson.JsonPrimitive((h.getUUID().getLeastSignificantBits() & 0xFFFFFFFFFFFFL) + ":" + (h.level().getGameTime() & 0xFFFFFFFFFFFFL))); } }
+	/** коза: ум заново — задержки датчиков от зерна (память остаётся); случайное мира в её тик — GoatMixin, углы прыжка — LongJumpMixin */
+	static void goat(net.minecraft.world.entity.animal.goat.Goat g) { folk.add(g); try { var m = net.minecraft.world.entity.animal.goat.Goat.class.getDeclaredMethod("makeBrain", net.minecraft.world.entity.ai.Brain.Packed.class); m.setAccessible(true);
+		var f = net.minecraft.world.entity.LivingEntity.class.getDeclaredField("brain"); f.setAccessible(true); f.set(g, m.invoke(g, g.getBrain().pack())); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
+	/** "watch": true в сцене — датчики козы видят игрока сцены (он не в мире, NearestLivingEntitySensor его не находит) — SightMixin */
+	public static boolean watched;
 	static void call(Class<?> c, String name, Object o) { try { var m = c.getDeclaredMethod(name); m.setAccessible(true); m.invoke(o); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
 	static Object field(Class<?> c, String name, Object o) { try { var f = c.getDeclaredField(name); f.setAccessible(true); return f.get(o); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
 	/** шар опыта не появился, а влился в лежащий (ExperienceOrb.tryMergeToExisting): [номер того шара, "experience_orb_merge", место награды] */
@@ -187,7 +192,7 @@ public class ScenesDump {
 		JsonArray startItems = new JsonArray();
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
 		r.add("startItems", startItems);
-		hurts = new JsonArray(); victim = null; net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+		watched = sc.has("watch"); hurts = new JsonArray(); victim = null; net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
 		JsonArray seedTicks = new JsonArray(), tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
@@ -247,6 +252,8 @@ public class ScenesDump {
 					if (m instanceof net.minecraft.world.entity.animal.squid.Squid) try { var f = net.minecraft.world.entity.animal.squid.Squid.class.getDeclaredField("tentacleSpeed"); f.setAccessible(true); f.setFloat(m, 1.0F / (m.getRandom().nextFloat() + 1.0F) * 0.2F); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } // темп щупалец — тоже от зерна
 					if (m instanceof net.minecraft.world.entity.animal.golem.IronGolem g) { folk.add(g); if (x.size() > 9) g.setPlayerCreated(true); }
 					if (m instanceof net.minecraft.world.entity.npc.villager.Villager v) { folk.add(v); v.refreshBrain(level); } // ум заново: задержки датчиков — от зерна; случайное мира и перемешивание — VillagerMixin, ShuffleMixin
+					if (m instanceof net.minecraft.world.entity.animal.goat.Goat g) { goat(g); if (x.size() > 9) { var o = x.getAsJsonArray().get(9).getAsJsonArray(); // 10-е у козы — [отсчёт прыжка, отсчёт тарана, орущая (0/1)]: их ставит finalizeSpawn
+						g.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LONG_JUMP_COOLDOWN_TICKS, o.get(0).getAsInt()); g.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.RAM_COOLDOWN_TICKS, o.get(1).getAsInt()); if (o.size() > 2) g.setScreamingGoat(o.get(2).getAsInt() == 1); } }
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(m); if (m instanceof net.minecraft.world.entity.animal.golem.AbstractGolem) ((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(x.get(7).getAsLong()); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("time")) { cmd(server, "time set " + x.get(2).getAsInt()); continue; } // [тик, "time", время суток]
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
