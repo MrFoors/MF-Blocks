@@ -1,6 +1,7 @@
 // Торговля жителя с игроком (Villager, AbstractVillager): открыть, купить, новый уровень, пополнить товар; пока торгует — стоит и смотрит; показывает товар в руках.
 // Инвентарь игрока и слоты окна — у клиента (core/player/merchant.ts), сделки и счётчики — здесь
 import type { Bargain, Mob, Used } from '../../mob.ts';
+import { add, reprice } from '../../npc/gossip.ts';
 import type { Folk } from '../../npc/job.ts';
 import { RANKS, demand, sold, stock, type Good } from '../../npc/trade.ts';
 import { GameRandom } from '../../../random.ts';
@@ -22,7 +23,7 @@ export function deals(b: Brain) { const v = folk(b.e); if (!v.deals) { v.deals =
 export function open(b: Brain): Used | null {
   const s = tradeOf(b), e = b.e; if (e.bed || s.open) return null;
   if (e.age < 0 || !deals(b).length) { folk(e).no = 40; b.env.say(e, 'entity.villager.no'); return 'sit'; }
-  s.open = true; s.n = 0; b.env.shop(e, 0); return 'sit';
+  s.open = true; s.n = 0; reprice(b); b.env.shop(e, 0); return 'sit';
 }
 /** stopTrading */
 export function quit(b: Brain) { const s = tradeOf(b); if (s.open) { s.open = false; b.env.shop(b.e, null); } }
@@ -37,13 +38,13 @@ export function act(b: Brain, w: Bargain) {
   if (w.say !== undefined) { if (e.voice > -QUIET + 20) { e.voice = -QUIET; b.env.say(e, 'entity.villager.' + (w.say ? 'yes' : 'no')); } return; } // notifyTradeUpdated
   s.n = w.n ?? s.n; const d = deals(b)[w.buy!]; if (d && !sold(d)) { // notifyTrade, rewardTradeXp
     d.uses++; e.voice = -QUIET; let xp = 3 + b.rnd.int(4); v.xp += d.xp; s.bought = true;
-    if (v.rank < 5 && v.xp >= RANKS[v.rank]) { v.rank++; more(b); v.heal = 200; xp += 5; }
+    if (v.rank < 5 && v.xp >= RANKS[v.rank]) { v.rank++; more(b); reprice(b); v.heal = 200; xp += 5; }
     b.env.xp({ ...e, y: e.y + .5 }, xp, true);
   }
   b.env.shop(e, s.n);
 }
-/** customServerAiStep: после покупки — зелёные искры */
-export function after(b: Brain) { const s = tradeOf(b); if (s.bought) { s.bought = false; b.env.hearts(b.e, 5, true); } }
+/** customServerAiStep: после покупки — зелёные искры и добрая слава */
+export function after(b: Brain) { const s = tradeOf(b); if (s.bought) { s.bought = false; add(b.e, -1, 'trading', 2); if (s.open) { reprice(b); b.env.shop(b.e, s.n); } b.env.hearts(b.e, 5, true); } }
 /** регенерация после нового уровня: 200 тиков, раз в 50 — по единице */
 export function heal(e: Mob) { const v = folk(e); if (!v.heal) return; if (v.heal % 50 === 0 && e.hp > 0) e.hp = Math.min(20, e.hp + 1); v.heal--; }
 
@@ -53,7 +54,7 @@ export function restock(b: Brain) {
   const v = folk(b.e), t = b.env.time(), l = deals(b), last = v.stock ?? 0;
   if (t > last + 12000 || t < last) { v.stock = t; const n = 2 - (v.stocked ?? 0); if (n > 0) for (const d of l) d.uses = 0; for (let i = 0; i < n; i++) l.forEach(demand); v.stocked = 0; } // catchUpDemand
   const n = v.stocked ?? 0; if (!(n === 0 || n < 2 && t > v.stock! + 2400) || !l.some(d => d.uses > 0)) return;
-  for (const d of l) { demand(d); d.uses = 0; } v.stock = t; v.stocked = n + 1; if (tradeOf(b).open) b.env.shop(b.e, tradeOf(b).n);
+  for (const d of l) { demand(d); d.uses = 0; } v.stock = t; v.stocked = n + 1; if (tradeOf(b).open) reprice(b), b.env.shop(b.e, tradeOf(b).n);
 }
 
 /** LookAndFollowTradingPlayerSink: пока торгует — рядом с игроком и смотрит на него */

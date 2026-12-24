@@ -170,7 +170,7 @@ export class Core {
       gear: (e, g) => this.send({ t: 'gear', id: e.id, ...(g ? { gear: g } : {}) }),
       shop: (e, n) => this.send({ t: 'shop', id: e.id, ...(n === null ? {} : { shop: { n, deals: e.vil!.deals!, job: e.vil!.job, rank: e.vil!.rank, xp: e.vil!.xp } }) }),
       xp: (e, n, one) => one ? this.xp.one(e.x, e.y, e.z, n) : this.xp.award(e.x, e.y, e.z, n),
-      sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), hearts: (e, n, glint) => { this.fx.push(['hearts', e.id, n, glint ? 1 : 0]); }, smoke: e => { this.fx.push(['hearts', e.id, 7, 2]); }, poof: near, puff: (x, y, z) => { this.fx.push(['poof', x, y, z]); },
+      sound: (e, ev, vol, pitch) => this.snd(e.x, e.y, e.z, ev, vol, pitch), hearts: (e, n, glint) => { this.fx.push(['hearts', e.id, n, glint === 'angry' ? 3 : glint ? 1 : 0]); }, smoke: e => { this.fx.push(['hearts', e.id, 7, 2]); }, poof: near, puff: (x, y, z) => { this.fx.push(['poof', x, y, z]); },
       splash: (e, v) => { this.fx.push(['splash', e.x, e.y, e.z, ...v]); }, trail: (e, from) => { this.fx.push(['warp', ...from, e.x, e.y, e.z]); this.snd(e.x, e.y, e.z, 'entity.enderman.teleport', 1, 1); },
       unride: at => { const h = this.player; if (!h) return; this.player = [at[0] - .3, at[1], at[2] - .3, at[0] + .3, at[1] + 1.8, at[2] + .3]; this.send({ t: 'teleport', pos: at }); }, riderFell: dmg => { if (dmg > 0) this.send({ t: 'rideFell', dmg }); },
       step: (e, s) => { const m = MOBS[e.type], own = !m.plainSteps, t = SOUND_TYPES[SOUND_OF[s.replace(/^minecraft:|\[.*/g, '')] ?? 0]; this.snd(e.x, e.y, e.z, own ? `entity.${m.voice ?? e.type}.step` : t[3], own ? .15 : t[0] * .15, own ? 1 : t[1]); },

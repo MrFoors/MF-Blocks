@@ -17,9 +17,4 @@ export const spider: Kind = {
 };
 export const cave_spider: Kind = {
   ...spider, w: .7, h: .5, eye: .45, hp: 12, hit: 2, bane: { id: 'poison', ticks: [0, 0, 140, 300] },
-  goals: b => {
-    const light = () => b.magic() >= .5;
-    float(b); leap(b, 3); melee(b, 4, { always: true, quit: () => light() && b.rnd.int(100) === 0 }); stroll(b, 5); watch(b, 6, 8); idle(b, 6);
-    avenge(b, 1); player(b, 2, light); prey(b, 3, /^iron_golem$/, true, 5, light);
-  },
 };

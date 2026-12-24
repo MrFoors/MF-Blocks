@@ -111,7 +111,7 @@ export type Action =
 export type Blow = 'crit' | 'sweep' | 'strong' | 'weak';
 export type Fx = ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof', ...number[]]
   | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
-  | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (или блёстки: подрос от еды)
+  | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
   | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)

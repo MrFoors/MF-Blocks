@@ -82,6 +82,4 @@ export class Life {
       if (++this.foodTimer >= 80) { if (this.hp > 10 || this.diff === 3 || this.hp > 1 && this.diff === 2) this.hurt('starve', 1); this.foodTimer = 0; }
     } else this.foodTimer = 0;
   }
-  /** урон от падения (LivingEntity.calculateFallDamage): безопасно 3 блока, множитель 1 */
-  static fallDamage(dist: number, mod: number) { return Math.floor((dist + 1e-6 - 3) * mod); }
 }

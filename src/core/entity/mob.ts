@@ -110,7 +110,7 @@ export type MobEnv = {
   /** ударил (doHurtTarget); выстрелил */ strike: (e: Mob, t: Ent) => void, shoot: (e: Mob, t: Ent) => void, /** бросил снежок */ lob: (e: Mob, t: Ent) => void,
   /** предмет выпал из моба; опыт (one — одним шариком) */ drop: (e: Mob, dy: number, id: string, count: number) => Ent, xp: (e: Mob, n: number, one?: boolean) => void,
   // звук и искры: сердечки (или блёстки роста), дымок — не приручился, облачка вокруг (исчез), одно облачко, брызги, шаг, след переноса
-  sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean) => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,
+  sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean | 'angry') => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,
   /** окно торговли: показать сделки, как сейчас (n — сколько покупок учтено); null — закрыть */ shop: (e: Mob, n: number | null) => void,
   /** окно лошади: что в нём; null — закрыть */ gear: (e: Mob, g: Gear | null) => void,
   /** всадник слез — вот куда; ушибся вместе с лошадью */ unride: (at: number[]) => void, riderFell: (dmg: number) => void,
@@ -120,7 +120,7 @@ export type Feud = { id: number, at: number } | null;
 export type AiEnv = MobEnv & {
   /** бросить в цель (Kind.throws) */ throwAt: (e: Mob, t: Ent) => void,
   eyeOf: (e: Mob) => number, /** живой моб по номеру */ find: (id: number) => Mob | null, /** мобы рядом (без type — того же вида): насколько шире и выше своей коробки */ kin: (e: Mob, w: number, h: number, type?: RegExp) => Mob[],
-  /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number) => void,
+  /** убегает ли (PanicGoal) */ panics: (e: Mob) => boolean, /** родился детёныш */ birth: (a: Mob, b: Mob) => void, /** появился сам (trySpawnMob) */ summon: (type: string, x: number, y: number, z: number, yaw: number) => void, /** подрос на столько секунд */ ageUp: (e: Mob, sec: number) => void, /** зовёт соседей (alertOthers) */ alert: (e: Mob, foe: number, range: number) => void,
   /** кто последним ранил игрока и кого последним ударил он */ feud: () => { by: Feud, hit: Feud }, /** переместиться на пол под точкой (randomTeleport) */ warp: (e: Mob, x: number, y: number, z: number) => boolean, /** моба больше нет */ remove: (e: Mob) => void, /** сбросила всадника */ buck: (e: Mob) => void,
   /** живые рядом, и игрок */ living: (e: Mob, r: number) => Ent[], /** места деревни */ places: Places, /** ум другого моба */ mind: (e: Mob) => Brain, /** сказать своим голосом */ say: (e: Mob, ev: string) => void,
   /** время суток, 0…23999 */ clock: () => number, /** сверка с записью игры: случайное — от зёрен записи */ taped: () => boolean,

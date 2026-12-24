@@ -7,6 +7,7 @@
 // Блок с центром (x,y,z) занимает [x-.5, x+.5]; пол (сетка) — на y = -.5.
 
 import { fluidOf, flowVec, solid } from '../world/fluid.ts';
+import { fallDamage } from '../world/landing.ts';
 import { Life, type Src } from './life.ts';
 
 export const TICK = 50;           // мс
@@ -213,17 +214,12 @@ export class Walker {
       if (STEP_BOTH.test(un)) { this.onSound('step', up, at, 0); this.onSound('muffled', s, at, 0); } else this.onSound('step', STEP_IN.test(un) ? up : s, at, 0); // ковёр, снег — оба звука; лепестки, кувшинка — только верхний
     } else if (this.inWater) { this.nextStep = Math.floor(this.moveDist) + 1; swim(); }
   }
-  // Block.fallOn → causeFallDamage: сено и мёд — урон ×0.2, слизь — без урона (если не крадёшься), рыхлый снег — без урона,
-  // острие сталагмита — (высота + 2.5) × 2
+  // Block.fallOn → causeFallDamage; крадёшься — слизь не спасает
   private fallOn() {
     const L = this.life; if (!L) return; // творческий (mayfly) — урона нет (Player.causeFallDamage)
     const [x, y, z] = this.onPos(), s = this.blockAt(x, y, z) ?? '', n = s.replace(/^minecraft:/, '').replace(/\[.*$/, '');
-    let d = this.fallDist, mod = 1, src: Src = 'fall';
-    if (n === 'hay_block' || n === 'honey_block') mod = .2;
-    else if (n === 'slime_block') { if (!this.sneaking) return; }
-    else if (n === 'powder_snow') return;
-    else if (n === 'pointed_dripstone' && /vertical_direction=up/.test(s) && /thickness=tip[,\]]/.test(s)) { d += 2.5; mod = 2; src = 'stalagmite'; }
-    const dmg = Life.fallDamage(d, mod); if (!(dmg > 0)) return; this.onSound?.('hurtFall', '', [this.x, this.y, this.z], dmg); this.onSound?.('fall', s || (this.floor && y < 0 ? 'minecraft:stone' : ''), [this.x, this.y, this.z], 0); L.hurt(src, dmg);
+    const soft = this.sneaking && n === 'slime_block' ? null : s, { dmg, tip } = fallDamage(this.fallDist, soft), src: Src = tip ? 'stalagmite' : 'fall';
+    if (!(dmg > 0)) return; this.onSound?.('hurtFall', '', [this.x, this.y, this.z], dmg); this.onSound?.('fall', s || (this.floor && y < 0 ? 'minecraft:stone' : ''), [this.x, this.y, this.z], 0); L.hurt(src, dmg);
   }
   // ClipContext(FALLDAMAGE_RESETTING, WATER) по пути движения (не дальше 8 блоков от ног): вода, лестницы и лианы, паутина, ягодный куст
   private softAlong(r: number[]) {

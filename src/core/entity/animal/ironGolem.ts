@@ -1,13 +1,14 @@
 // Железный голем (IronGolem): бьёт монстров, подбрасывая; бродит по деревне, дарит мак; ранят его медленно, чинится слитком. Собирают — block/pumpkin.ts
-// ponytail: сам в деревне не появляется, и за обиженных жителей не мстит — у жителей пока нет сплетен (GossipContainer)
-import { f32 } from '../base.ts';
+// В деревне его зовут жители — npc/gossip.ts
+import { box, f32, onPos } from '../base.ts';
+import { opinion, wantsGolem } from '../npc/gossip.ts';
 import { GameRandom } from '../../random.ts';
 import { ENEMY, drop, shaky, type Ent, type Kind, type Mob } from '../mob.ts';
 import { LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
 import { atPlayer, updateAnger } from '../ai/anger.ts';
 import { chase, melee } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
-import { avenge, player, prey } from '../ai/goal/target.ts';
+import { avenge, keep, player, prey } from '../ai/goal/target.ts';
 
 const S = state(() => ({ /** протягивает мак */ flower: false }));
 /** SectionPos.cube: участки 16×16×16 вокруг (на 2 в каждую сторону) — угол каждого; x меняется первым */
@@ -21,11 +22,14 @@ function roam(b: Brain, prio: number, odds: number, spot: () => number[] | null 
 const goBack = (b: Brain, prio: number) => roam(b, prio, 5, () => {
   const { places } = b.env, here = places.far(b.cell()); let best: number[] | null = null, d = here; for (const s of sections(b)) { const f = places.far(s); if (f < d) { d = f; best = s; } } return best && toward(b, [best[0] + 8, best[1] + 8, best[2] + 8]);
 }, () => !b.env.places.village(b.cell()));
-/** GolemRandomStrollInVillageGoal: 30 % — куда угодно, иначе к занятому месту деревни (кровать, рабочий блок). ponytail: к жителям, которые хотят голема, — вместе с их сплетнями */
+/** GolemRandomStrollInVillageGoal: 30 % — куда угодно, иначе к занятому месту деревни (кровать, рабочий блок) или к жителю, который хочет голема */
 const patrol = (b: Brain, prio: number) => roam(b, prio, 120, () => {
   const { env } = b, r = new GameRandom(BigInt(env.taped() ? b.e.tickCount * 31 + b.e.id : Math.floor(env.random() * 2 ** 48))), any = () => b.land(10, 7); // случайное — мира, а не моба
-  if (r.float() < f32(.3)) return any(); r.float(); const l = sections(b).filter(s => env.places.far(s) === 0); if (!l.length) return any();
-  const s = l[r.int(l.length)], p = env.places.near([s[0] + 8, s[1] + 8, s[2] + 8], 8, () => true, 'taken'); return p.length && toward(b, p[r.int(p.length)].at, true) || any();
+  if (r.float() < f32(.3)) return any(); const folkFirst = r.float() < f32(.7);
+  const folk = () => { const l = env.kin(b.e, 32, 32, /^villager$/).filter(o => wantsGolem(env.mind(o))); if (!l.length) return null; const o = l[r.int(l.length)]; return b.toward(o.x - b.e.x, o.z - b.e.z, 10, 7, true); };
+  const work = () => { const l = sections(b).filter(s => env.places.far(s) === 0); if (!l.length) return null;
+    const s = l[r.int(l.length)], p = env.places.near([s[0] + 8, s[1] + 8, s[2] + 8], 8, () => true, 'taken'); return p.length ? toward(b, p[r.int(p.length)].at, true) : null; };
+  return (folkFirst ? folk() ?? work() : work() ?? folk()) ?? any();
 });
 /** OfferFlowerGoal: днём изредка протягивает жителю мак — 20 секунд */
 function offer(b: Brain, prio: number) {
@@ -35,18 +39,27 @@ function offer(b: Brain, prio: number) {
     go: () => n > 0, start: () => { n = 200; s.flower = true; }, stop: () => { s.flower = false; t = null; }, tick: () => { if (t) b.watch(t, 30, 30); n--; },
   });
 }
+/** DefendVillageTargetGoal: игрок обидел жителя, которого голем видит, — враг, и насовсем */
+function defend(b: Brain, prio: number) {
+  let mad = false; const st = { un: 0, lim: 30, id: null };
+  b.hunt(prio, {
+    can: () => { const p = b.enemy(-1); if (!mad && p && b.far(p) <= 4096) { const a = box(b.e); mad = p.x >= a[0] - 10 && p.x < a[3] + 10 && p.y >= a[1] - 8 && p.y < a[4] + 8 && p.z >= a[2] - 10 && p.z < a[5] + 10 && b.see(p) && b.env.kin(b.e, 10, 8, /^villager$/).some(o => o.hp > 0 && opinion(o) <= -100 && b.see(o)); } return mad && !!p; },
+    go: () => keep(b, st, false), start: () => { b.foe = -1; }, stop: () => { b.foe = null; },
+  });
+}
 /** Crackiness: 0 — цел, 1…3 — трещины */
 const cracks = (e: Mob) => { const k = e.hp / 100; return k < .25 ? 3 : k < .5 ? 2 : k < .75 ? 1 : 0; };
 
 export const iron_golem: Kind = {
   w: 1.4, h: 2.7, eye: f32(f32(2.7) * f32(.85)), hp: 100, step: 1, quiet: 120, mute: true, xp: 0, swims: false, gills: true, noFall: true, heavy: 1, speed: .25, loot: [drop('poppy', 0, 2), drop('iron_ingot', 3, 5)],
+  value: () => 0,
   goals: b => {
     melee(b, 1, { always: true }); chase(b, 2, .9, 32); goBack(b, 2); patrol(b, 4); offer(b, 5); watch(b, 7, 6); idle(b, 8);
-    avenge(b, 2); player(b, 3, () => false, () => !b.e.made && atPlayer(b)); prey(b, 3, ENEMY, false, 3);
+    defend(b, 1); avenge(b, 2); player(b, 3, () => false, () => !b.e.made && atPlayer(b)); prey(b, 3, ENEMY, false, 3);
   },
   spares: (e, id, o) => id < 0 ? !!e.made : o?.type === 'creeper', // canAttack: собранный игроком его не тронет, крипера — никто из них
   begin: (w, e, b) => { // canSpawnSprintParticle: на ходу изредка крошки из-под ног. ponytail: только тратит случайное, крошек пока не видно
-    if (e.vx * e.vx + e.vz * e.vz > f32(2.5000003e-7) && b.rnd.int(5) === 0) { const s = w.env.get(Math.floor(e.x), Math.floor(e.y - f32(.2)), Math.floor(e.z)); if (s && !/^(minecraft:)?(air|water|lava|barrier|light|structure_void)\b/.test(s)) { b.rnd.double(); b.rnd.double(); } }
+    if (e.vx * e.vx + e.vz * e.vz > f32(2.5000003e-7) && b.rnd.int(5) === 0) { const s = w.env.get(...onPos(e, f32(.2), w.env.get)); if (s && !/^(minecraft:)?(air|water|lava|barrier|light|structure_void)\b/.test(s)) { b.rnd.double(); b.rnd.double(); } }
     return false;
   },
   power: (_e, b) => 7.5 + b.rnd.int(15), lift: f32(.4), swing: 'iron_golem.attack',
