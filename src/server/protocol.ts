@@ -43,7 +43,7 @@ import type { Stack } from '../core/world/containers.ts';
 import type { Bargain, Gear, MobView, Stable } from '../core/entity/mob.ts';
 import type { Deal } from '../core/entity/npc/trade.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
-export type Guard = { /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
+export type Guard = { /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
@@ -115,6 +115,7 @@ export type Blow = 'crit' | 'sweep' | 'strong' | 'weak';
 export type Fx = ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof' | /** подросло от пчелы: клетка */ 'bloom', ...number[]]
   | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
+  | ['witch', id: number] | ['shatter', x: number, y: number, z: number, color: number, instant: number] // искры ведьмы; осколки зелья
   | ['ink', x: number, y: number, z: number, dx: number, dy: number, dz: number, glow: number, far: number] // чернила спрута
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)

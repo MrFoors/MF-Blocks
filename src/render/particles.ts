@@ -15,7 +15,7 @@ import { scene, frameHooks, cam } from './scene.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
-  | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake' | 'crit' | 'damage' | 'sweep' | 'heart' | 'angry' | 'glint' | 'ink' | 'glow_ink' | 'glow' | 'spore' | 'note' | 'drip_honey' | 'fall_honey' | 'fall_nectar';
+  | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake' | 'crit' | 'damage' | 'sweep' | 'heart' | 'angry' | 'glint' | 'ink' | 'glow_ink' | 'glow' | 'spore' | 'note' | 'drip_honey' | 'fall_honey' | 'fall_nectar' | 'effect' | 'instant';
 /** s — свой спрайт (крошки); остальные рисуются пачкой: по картинке tex, цвету c, прозрачности op (дым костра) */
 type P = { k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
@@ -28,7 +28,7 @@ const PICK = new Set<Kind>(['splash', 'wake', 'campfire', 'signal', 'portal']); 
 const SPRITES: Partial<Record<Kind, string[]>> = { splash: seq('splash', 4), wake: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
   drip_water: ['particle/drip_hang'], drip_lava: ['particle/drip_hang'], fall_water: ['particle/drip_fall'], fall_lava: ['particle/drip_fall'], land_lava: ['particle/drip_land'], drip_honey: ['particle/drip_hang'], fall_honey: ['particle/drip_fall'], fall_nectar: ['particle/drip_fall'],
   campfire: seq('big_smoke', 12), signal: seq('big_smoke', 12), explosion: seq('explosion', 16), poof: GENERIC, portal: seq('generic', 8),
-  heart: ['particle/heart'], angry: ['particle/angry'], glint: ['particle/glint'], crit: ['particle/critical_hit'], damage: ['particle/damage'], sweep: seq('sweep', 8), ink: GENERIC, glow_ink: GENERIC, glow: ['particle/glow'], spore: ['particle/generic_0'], note: ['particle/note'],
+  heart: ['particle/heart'], angry: ['particle/angry'], glint: ['particle/glint'], crit: ['particle/critical_hit'], damage: ['particle/damage'], sweep: seq('sweep', 8), ink: GENERIC, glow_ink: GENERIC, glow: ['particle/glow'], spore: ['particle/generic_0'], note: ['particle/note'], effect: seq('effect', 8).reverse(), instant: seq('spell', 8).reverse(),
   flame: ['particle/flame'], small_flame: ['particle/flame'], soul_fire_flame: ['particle/soul_fire_flame'],
   copper_fire_flame: ['particle/copper_fire_flame'], smoke: GENERIC, large_smoke: GENERIC, lava: ['particle/lava'], dust: GENERIC };
 /** все картинки частиц — загрузить заранее (client/preload.ts) */
@@ -112,6 +112,8 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
     [xd, yd, zd] = baseVel(0, 0, 0).map((v, i) => v * .1 + [xa, ya + (k === 'damage' ? 1 : 0), za][i] * .4); const g = r() * .3 + .6; c = [g, g, g]; q *= .75; life = k === 'damage' ? 20 : Math.max(1, Math.floor(6 / (r() * .8 + .6))); grav = .5; fric = .7; phys = false;
   } else if (k === 'ink' || k === 'glow_ink') { xd = xa; yd = ya; zd = za; q = .5; fric = .92; phys = false; life = Math.floor(6 / (r() * .8 + .2)); c = k === 'ink' ? [0, 0, 0] : [.2, .8, .6]; // SquidInkParticle
   } else if (k === 'glow') { [xd, yd, zd] = baseVel(.5 - r(), 0, .5 - r()); xd *= .1; yd *= .2; zd *= .1; q *= .75; fric = .96; phys = false; speedUp = true; life = Math.floor(8 / (r() * .8 + .2)); c = r() < .5 ? [.6, 1, .8] : [.08, .4, .4]; // GlowParticle
+  } else if (k === 'effect' || k === 'instant') { // SpellParticle: цвет и сила — от зелья
+    [xd, yd, zd] = baseVel(.5 - r(), ya, .5 - r()); yd *= .2; if (!xa && !za) { xd *= .1; zd *= .1; } const f = color?.[3] ?? 1; xd *= f; yd = (yd - .1) * f + .1; zd *= f; q *= .75; grav = -.1; fric = .96; phys = false; speedUp = true; life = Math.floor(8 / (r() * .8 + .2)); c = (color ?? c).slice(0, 3).map(v => v ** 2.2); // цвет дан для экрана
   } else if (k === 'sweep') { xd = yd = zd = 0; q = 1; life = 4; fric = 1; phys = false; const g = r() * .6 + .4; c = [g, g, g]; } // AttackSweepParticle
   const fr = PICK.has(k) ? [f[Math.floor(r() * f.length)]] : f;
   add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : undefined, o: k === 'portal' ? [x, y, z] : undefined, frames: fr, x, y, z, xd, yd, zd, life, q, grav, fric, phys, speedUp });
@@ -141,6 +143,11 @@ coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'warp') { const [, a, b, c, x, y, z] = f as unknown as number[]; for (let i = 0; i < 128; i++) { const t = i / 127; particle('portal', a + (x - a) * t + (r() - .5) * 1.2, b + (y - b) * t + r() * 2.9, c + (z - c) * t + (r() - .5) * 1.2, (r() - .5) * .2, (r() - .5) * .2, (r() - .5) * .2); } continue; } // эндермен переместился: LivingEntity.handleEntityEvent 46
   if (f[0] === 'bloom') { const [, x, y, z] = f as unknown as number[]; for (let i = 0; i < 15; i++) particle('glint', x + r(), y + r(), z + r(), gauss() * .02, gauss() * .02, gauss() * .02); continue; } // 2011: подросло от пчелы
   if (f[0] === 'ink') { for (let i = 0; i < 30; i++) { const v = (f[8] + r() * 2) * .1; particle(f[7] ? 'glow_ink' : 'ink', ...(S(f[1], f[2], f[3]) as [number, number, number]), (f[4] + r() * .6 - .3) * v, (f[5] + r() * .6 - .3) * v, (f[6] + r() * .6 - .3) * v); } continue; } // Squid.spawnInk
+  if (f[0] === 'witch') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < 10 + r() * 17; i++) { const b = r() * .5 + .35; particle('instant', m.x + gauss() * .13, m.y + m.h + .5 + gauss() * .13, m.z + gauss() * .13, 0, 0, 0, [b, 0, b]); } continue; } // Witch.handleEntityEvent 15
+  if (f[0] === 'shatter') { // 2002, 2007: осколки и брызги зелья
+    const [x, y, z] = [f[1] + .5, f[2], f[3] + .5], c = [16, 8, 0].map(b => (f[4] >> b & 255) / 255); eatParticles('splash_potion', x, y, z, 0, 0, 8);
+    for (let i = 0; i < 100; i++) { const d = r() * 4, a = r() * Math.PI * 2, vx = Math.cos(a) * d, vz = Math.sin(a) * d, b = .75 + r() * .25; particle(f[5] ? 'instant' : 'effect', x + vx * .1, y + .3, z + vz * .1, vx, .01 + r() * .5, vz, [...c.map(v => v * b), d]); } continue;
+  }
   if (f[0] === 'sweep') { particle('sweep', ...(S(f[1], f[2], f[3]) as [number, number, number])); continue; }
   if (f[0] === 'hit') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < f[3]; i++) particle('damage', m.x + gauss() * .1, m.y + m.h / 2, m.z + gauss() * .1, gauss() * .2, gauss() * .2, gauss() * .2); if (f[2]) crits.push([f[1], 3]); continue; }
   if (f[0] === 'sound') { sound(f[4], f[5], f[6], S(f[1], f[2], f[3])); continue; }
@@ -357,6 +364,8 @@ sparks.spore = (x, y, z) => particle('spore', x, y, z);
 sparks.flap = (x, y, z) => { sound('entity.phantom.flap', .95 + r() * .05, .95 + r() * .05, [x, y, z]); };
 sparks.glow = (x, y, z) => particle('glow', x, y, z, 0, 0, 0);
 sparks.munch = (item, x, y, z, yaw) => { const a = yaw * Math.PI / 180; eatParticles(item, x - Math.sin(a) * .4, y, z + Math.cos(a) * .4, yaw, 0, 6); };
+sparks.magic = (x, y, z, c) => particle('effect', x, y, z, 0, 0, 0, c);
+sparks.bite = (x, y, z) => { for (let i = 0; i < 12; i++) particle('crit', x + (r() - .5) * .5, y + 1.05 + r(), z + (r() - .5) * .5, (r() * 2 - 1) * .3, .3 + r() * .3, (r() * 2 - 1) * .3); };
 sparks.note = (x, y, z, c) => particle('note', x, y, z, c);
 sparks.bubble = (x, y, z) => particle('bubble', x, y, z, 0, 0, 0);
 sparks.drop = (x, y, z) => particle('splash', x, y, z, 0, 0, 0);

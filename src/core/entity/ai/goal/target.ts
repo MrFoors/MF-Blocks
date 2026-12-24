@@ -19,8 +19,8 @@ export function avenge(b: Brain, prio: number, alert = false, meek: () => boolea
 }
 
 /** NearestAttackableTargetGoal<Player>; calm — сейчас не нападает; mad — нападает только на того, на кого зол. Присел — заметен на 20 % ближе (по высоте глаз) */
-export function player(b: Brain, prio: number, calm: () => boolean = () => false, mad: () => boolean = () => true, /** не бросить ли */ holds: () => boolean = () => true) {
-  const st: Memo = { un: 0, lim: 30, id: null };
+export function player(b: Brain, prio: number, calm: () => boolean = () => false, mad: () => boolean = () => true, lim = 30, /** не бросить ли */ holds: () => boolean = () => true) {
+  const st: Memo = { un: 0, lim, id: null };
   b.hunt(prio, {
     can: () => {
       if (calm() || b.rnd.int(5) !== 0 || b.env.safe() || !mad()) return false; const p = b.env.player(); if (!p || b.e.tame) return false;

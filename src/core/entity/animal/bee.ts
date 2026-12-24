@@ -130,7 +130,7 @@ export const bee: Kind = {
     c(5, 0, { can: () => s.hiveWait === 0 && !m.hive && homing(b), go: () => false, start: () => { // BeeLocateHiveGoal
       s.hiveWait = 200; const l = env.places.near(b.cell(), 20, t => t === 'hive').map(p => p.at).filter(p => env.hive(p[0], p[1], p[2])?.full === false); if (!l.length) return; let to = l.find(p => !s.shun.includes(p.join())); if (!to) { s.shun.length = 0; to = l[0]; } m.hive = [...to]; } });
     goHome(b, c); goFlower(b, c); growCrops(b, c); wander(b); float(b, 9);
-    avenge(b); player(b, 2, () => !isAngry(b) || !!m.stung, () => atPlayer(b), () => isAngry(b) && !m.stung && !!b.enemy());
+    avenge(b); player(b, 2, () => !isAngry(b) || !!m.stung, () => atPlayer(b), 30, () => isAngry(b) && !m.stung && !!b.enemy());
   },
   lands: (b, x, y, z) => y - 1 < b.env.minY || !!b.env.get(x, y - 1, z), value: (b, x, y, z) => b.env.get(x, y, z) ? 0 : 10,
   steer: b => glide(b, 20, WALK, FLY), heads: b => isAngry(b) ? 'still' : S(b).busy ? 'keep' : undefined,

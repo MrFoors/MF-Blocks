@@ -26,6 +26,7 @@ import { glow_squid, squid } from './animal/squid.ts';
 import { turtle } from './animal/turtle.ts';
 import { wolf } from './animal/wolf.ts';
 import { blaze } from './monster/blaze.ts';
+import { evoker } from './monster/evoker.ts';
 import { drowned } from './monster/drowned.ts';
 import { ghast } from './monster/ghast.ts';
 import { elder_guardian, guardian } from './monster/guardian.ts';
@@ -42,9 +43,11 @@ import { strider } from './monster/strider.ts';
 import { silverfish } from './monster/silverfish.ts';
 import { husk, zombie, zombie_villager } from './monster/zombie.ts';
 import { zombified_piglin } from './monster/zombifiedPiglin.ts';
+import { vex } from './monster/vex.ts';
+import { witch } from './monster/witch.ts';
 import { villager } from './npc/villager.ts';
 
-export const MOBS: Record<string, Kind> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee };
+export const MOBS: Record<string, Kind> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee };
 /** размер сейчас: у детёныша — свой */
 export const bodyOf = (type: string, baby: boolean, size = 1) => { const m = MOBS[type], b = baby && m.baby; return b ? { w: b[0], h: b[1], eye: b[2] } : { w: m.w * size, h: m.h * size, eye: m.eye * size }; };
 export const eyeH = (e: Mob) => f32(e.bed ? .2 : f32(bodyOf(e.type, e.age < 0).eye) * (MOBS[e.type].scale?.(e) ?? 1));

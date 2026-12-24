@@ -1,17 +1,19 @@
 // Разбойники (AbstractIllager): поборник (Vindicator) с топором и разбойник (Pillager) с арбалетом. Своих не бьют, маленьких жителей не трогают.
 // ponytail: набегов, отрядов и знамён нет — поэтому двери не ломают, по деревне не ходят и не празднуют; «Джонни» — когда мобам можно будет давать имена
 import { f32 } from '../base.ts';
-import { drop, monster, type Kind } from '../mob.ts';
+import { drop, monster, type Kind, type Mob } from '../mob.ts';
 import { LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
 import { melee } from '../ai/goal/attack.ts';
 import { watch, watchMob } from '../ai/goal/look.ts';
 import { float, ramble } from '../ai/goal/move.ts';
 import { avenge, player, prey } from '../ai/goal/target.ts';
 
-export const RAIDER = /^(vindicator|pillager|ravager)$/, ILLAGER = /^(vindicator|pillager)$/;
+export const RAIDER = /^(vindicator|pillager|evoker|ravager|witch)$/, ILLAGER = /^(vindicator|pillager|evoker)$/;
+/** свои для вызывателя (considersEntityAsAlly): разбойники и их вредины */
+export const allied = (t: Mob, find: (id: number) => Mob | null) => ILLAGER.test(t.type) || t.type === 'vex' && t.mem?.own !== undefined && ILLAGER.test(find(t.mem.own)?.type ?? '');
 /** оружие выпадает, только если убил игрок (8,5 %). ponytail: целое, в игре — потрёпанное */
 const arms = (id: string) => drop(id, 1, 1, { player: true, chance: .085 });
-const illager: Omit<Kind, 'goals' | 'loot'> = {
+export const illager: Omit<Kind, 'goals' | 'loot'> = {
   ...monster, w: .6, h: 1.95, eye: f32(f32(1.95) * f32(.85)), hp: 24, speed: f32(.35), swims: true, /* скучает и в темноте (Raider.updateNoActionTime) */ shines: true, spares: (_e, _id, o) => o?.type === 'villager' && o.age < 0,
 };
 export const vindicator: Kind = {
