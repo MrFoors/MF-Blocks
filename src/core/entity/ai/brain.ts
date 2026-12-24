@@ -30,7 +30,7 @@ export class Brain {
   private goals: Goal[] = []; private hunts: Goal[] = []; private lock: (Goal | null)[] = [null, null, null, null];
 
   // ввод для ходьбы (xxa — вбок, zza — вперёд), прыжок
-  xxa = 0; zza = 0; /** вверх-вниз; не падает (setNoGravity) — летучие */ yya = 0; light = false; speed = 0; jumping = false; jump = false; noJump = 0;
+  xxa = 0; zza = 0; /** вверх-вниз; не падает (setNoGravity) — летучие */ yya = 0; light = false; /** ничто не тормозит (setDiscardFriction) */ slick = false; speed = 0; jumping = false; jump = false; noJump = 0;
   /** скорость в воздухе (getFlyingSpeed: под всадником — своя) */ air = f32(.02);
   /** сколько тиков игрок далеко (дальше 100 — не гуляет); первый тик; был в воде */
   noAction = 0; first = true; wet = false;
@@ -164,9 +164,9 @@ export class Brain {
     const r = findPath(this.walker(), [x, y, z], reach, Math.max(this.m.range ?? 16, this.m.trek ?? 16)); this.target = [x, y, z]; this.reach = reach; this.resetTimeout(); return r;
   }
   /** до ближайшей из клеток (createPath со списком: цель — как есть, без поиска поверхности) */
-  createTo(l: number[][], reach: number) {
+  createTo(l: number[][], reach: number, len = Math.max(this.m.range ?? 16, this.m.trek ?? 16)) {
     if (this.e.y < this.env.minY || !this.canUpdate()) return null; const t = this.target; if (!this.done() && t && l.some(c => c[0] === t[0] && c[1] === t[1] && c[2] === t[2])) return this.path;
-    const r = findPath(this.walker(), l, reach, Math.max(this.m.range ?? 16, this.m.trek ?? 16)); this.target = r.target; this.reach = reach; this.resetTimeout(); return r;
+    const r = findPath(this.walker(), l, reach, len); this.target = r.target; this.reach = reach; this.resetTimeout(); return r;
   }
   /** к сущности: пути нет (моб в воздухе) — старый остаётся */
   moveToward(p: number[], speed: number, reach = 1) { const n = this.create(p, reach); return !!n && this.walkOn(n, speed); }

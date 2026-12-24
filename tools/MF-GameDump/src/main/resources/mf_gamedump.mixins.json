@@ -2,6 +2,6 @@
 	"required": true,
 	"package": "mf.gamedump.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"mixins": ["BlockStateMixin", "ServerLevelMixin", "LevelTicksMixin", "ComparatorAccess", "FurnaceAccess", "BrewAccess", "ExplosionMixin", "EntitySpaceMixin", "BoneMealMixin","LootMixin", "DispenserSlotMixin", "OrbAccess", "OrbMergeMixin", "RideAccess", "VictimMixin", "PushMixin", "VillagerMixin", "IronGolemMixin", "ShuffleMixin"],
+	"mixins": ["BlockStateMixin", "ServerLevelMixin", "LevelTicksMixin", "ComparatorAccess", "FurnaceAccess", "BrewAccess", "ExplosionMixin", "EntitySpaceMixin", "BoneMealMixin","LootMixin", "DispenserSlotMixin", "OrbAccess", "OrbMergeMixin", "RideAccess", "VictimMixin", "PushMixin", "VillagerMixin", "IronGolemMixin", "GoatMixin", "LongJumpMixin", "SightMixin", "ShuffleMixin"],
 	"injectors": { "defaultRequire": 1 }
 }
