@@ -144,7 +144,7 @@ export class Brain {
   /** getWalkTargetValue: животные — дёрн 10, иначе по свету; монстры — чем темнее, тем лучше */
   shine(x: number, y: number, z: number) { const v = f32(this.env.light(x, y, z) / 15); return f32(v / f32(4 - f32(3 * v))); }
   /** светло ли у глаз (getLightLevelDependentMagicValue): 0…1 */
-  magic() { const e = this.e; return this.shine(Math.floor(e.x), Math.floor(e.y + this.eye), Math.floor(e.z)); }
+  magic() { const e = this.e; return this.m.shines ? 1 : this.shine(Math.floor(e.x), Math.floor(e.y + this.eye), Math.floor(e.z)); }
   value(x: number, y: number, z: number) {
     const own = this.m.value?.(this, x, y, z); if (own !== undefined) return own;
     if (!this.m.monster && y > this.env.minY && nm(this.env.get(x, y - 1, z)) === (this.m.likes ?? 'grass_block')) return 10;

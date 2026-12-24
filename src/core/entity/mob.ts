@@ -71,7 +71,7 @@ export type Kind = {
   speed: number, /** как далеко ищет путь, если дальше, чем видит; открывает двери */ trek?: number, doors?: boolean, range?: number, malus?: Record<number, number>, swims: boolean, climbs?: boolean, worm?: boolean,
   /** сила прыжка (JUMP_STRENGTH, обычно 0.42); не лазает по лестницам; ездят верхом: на какой высоте сидят */ leap?: number, noClimb?: boolean, seat?: number,
   /** любит темноту; любимый блок вместо дёрна; чем кормить; приручается (TamableAnimal) */
-  monster?: boolean, likes?: string, food?: RegExp, tame?: boolean,
+  monster?: boolean, /** сам светится: для него всегда светло */ shines?: boolean, likes?: string, food?: RegExp, tame?: boolean,
 
   /** во сколько раз больше обычного; огонь и лава не жгут; прыгает иначе: прибавка, а в лаве — своя скорость вверх; свой руль вместо MoveControl; громкость и высота голоса */
   scale?: (e: Mob) => number, fireproof?: boolean, hop?: (e: Mob, lava: boolean) => { set?: number, add?: number }, steer?: (b: Brain) => void, /** прыгает по-своему (кролик): вместо JumpControl; с какой скоростью идти (setWantedPosition); сила прыжка (getJumpPower); оттолкнулся (jumpFromGround) */ springs?: (b: Brain) => void, pace?: (b: Brain, speed: number) => number, spring?: (e: Mob, b: Brain) => number, sprung?: (e: Mob, b: Brain) => void,

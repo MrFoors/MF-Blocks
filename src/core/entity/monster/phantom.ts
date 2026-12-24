@@ -1,5 +1,5 @@
 // Фантом (Phantom): кружит в небе над игроком и пикирует; днём горит, кошек боится
-import { box, f32, type Ent } from '../base.ts';
+import { box, dims, f32, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { drop, monster, type Kind } from '../mob.ts';
 import { MOVE, state, type Brain } from '../ai/brain.ts';
@@ -29,7 +29,7 @@ function sweep(b: Brain) {
     can, stop: () => { b.foe = null; s.swoop = false; },
     go: () => { if (!can()) return false; if (e.tickCount > look) { look = e.tickCount + 20; const l = env.kin(e, 16, 16, /^cat$/).filter(c => c.hp > 0); for (const c of l) env.say(c, 'entity.cat.hiss'); scared = l.length > 0; } return !scared; },
     tick: () => {
-      const t = b.enemy(); if (!t) return; const a = box(e), q = box(t), k = f32(.2); s.to = [t.x, t.y + (q[4] - q[1]) * .5, t.z];
+      const t = b.enemy(); if (!t) return; const a = box(e), q = box(t), k = f32(.2); s.to = [t.x, t.y + f32(dims(t)[1]) * .5, t.z];
       if (a[0] - k < q[3] && a[3] + k > q[0] && a[1] - k < q[4] && a[4] + k > q[1] && a[2] - k < q[5] && a[5] + k > q[2]) { env.strike(e, t); s.swoop = false; env.sound(e, 'entity.phantom.bite', .3, env.random() * .1 + .9); }
       else if (e.hcol || e.hurt > 0) s.swoop = false;
     },
@@ -56,7 +56,7 @@ function steer(b: Brain) {
   const k = 1 - Math.abs(y * f32(.7)) / h; x *= k; z *= k; h = Math.sqrt(x * x + z * z); const l = Math.sqrt(x * x + z * z + y * y), was = e.rot;
   e.rot = e.yaw = f32(towards(wrap(f32(e.rot + 90)), wrap(f32(f32(atan2(z, x)) * DEG)), 4) - 90);
   s.v = Math.abs(wrap(f32(e.rot - was))) < 3 ? near(s.v, AUTO, f32(f32(.005) * f32(AUTO / s.v))) : near(s.v, f32(.2), f32(.025));
-  e.pitch = f32(-(atan2(-y, h) * 180 / f32(Math.PI))); const a = f32(f32(e.rot + 90) * D), p = f32(e.pitch * D);
+  e.pitch = f32(-(atan2(-y, h) * DEG)); const a = f32(f32(e.rot + 90) * D), p = f32(e.pitch * D);
   const v = [f32(s.v * mcos(a)) * Math.abs(x / l), f32(s.v * msin(p)) * Math.abs(y / l), f32(s.v * msin(a)) * Math.abs(z / l)];
   e.vx += (v[0] - e.vx) * .2; e.vy += (v[1] - e.vy) * .2; e.vz += (v[2] - e.vz) * .2;
 }

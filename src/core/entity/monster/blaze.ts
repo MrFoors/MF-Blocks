@@ -17,7 +17,7 @@ function attack(b: Brain, prio: number) {
       wait--; const t = b.enemy(); if (!t) return; const see = b.see(t), d = b.far(t); lost = see ? 0 : lost + 1;
       if (d < 4) { if (!see) return; if (wait <= 0) { wait = 20; env.strike(e, t); } go(t); }
       else if (d < b.range * b.range && see) {
-        const x = t.x - e.x, y = t.y + dims(t)[1] * .5 - (e.y + dims(e)[1] * .5), z = t.z - e.z;
+        const x = t.x - e.x, y = t.y + f32(dims(t)[1]) * .5 - (e.y + dims(e)[1] * .5), z = t.z - e.z;
         if (wait <= 0) {
           if (++step === 1) { wait = 60; s.hot = true; } else if (step <= 4) wait = 6; else { wait = 100; step = 0; s.hot = false; }
           if (step > 1) { const k = Math.sqrt(Math.sqrt(d)) * .5; env.sound(e, 'entity.blaze.shoot', 2, (env.random() - env.random()) * .2 + 1); const X = r.tri(x, 2.297 * k); env.spit(e, [e.x, e.y + dims(e)[1] * .5 + .5, e.z], [X, y, r.tri(z, 2.297 * k)]); }
@@ -28,7 +28,7 @@ function attack(b: Brain, prio: number) {
   });
 }
 export const blaze: Kind = {
-  ...monster, w: .6, h: 1.8, eye: f32(1.53), hp: 20, xp: 10, speed: f32(.23), range: 48, hit: 6, swims: false, noFall: true, fireproof: true, loot: [drop('blaze_rod', 0, 1, { player: true })],
+  ...monster, w: .6, h: 1.8, eye: f32(1.53), hp: 20, xp: 10, speed: f32(.23), range: 48, hit: 6, swims: false, noFall: true, fireproof: true, shines: true, loot: [drop('blaze_rod', 0, 1, { player: true })],
   malus: { [PT.WATER]: -1, [PT.LAVA]: 8, [PT.NEAR_FIRE]: 0, [PT.FIRE]: 0 }, goals: b => { attack(b, 4); stroll(b, 7, 1, 0); watch(b, 8, 8); idle(b, 8); avenge(b, 1, true); player(b, 2); },
   wake: (_w, e) => { if (!e.onGround && e.vy < 0) e.vy *= .6; }, // падает медленно
   think: b => { const { e } = b, s = S(b); if (--s.wait <= 0) { s.wait = 100; s.high = f32(b.rnd.tri(.5, 6.891)); } const t = b.enemy(); if (t && b.eyesOf(t) > e.y + b.eye + s.high) e.vy += (f32(.3) - e.vy) * f32(.3); },
