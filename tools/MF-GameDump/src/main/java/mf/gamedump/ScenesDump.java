@@ -184,7 +184,7 @@ public class ScenesDump {
 	private static int[] ints(JsonArray a, int from, int n) { int[] r = new int[n]; for (int i = 0; i < n; i++) r[i] = a.get(from + i).getAsInt(); return r; }
 
 	private static JsonObject run(MinecraftServer server, ServerLevel level, JsonObject sc) throws Exception {
-		eggSeed = sc.has("egg") ? sc.get("egg").getAsLong() : 0; int[] area = ints(sc.getAsJsonArray("area"), 0, 6);
+		int[] area = ints(sc.getAsJsonArray("area"), 0, 6);
 		BlockPos a = new BlockPos(area[0], area[1], area[2]), b = new BlockPos(area[3], area[4], area[5]);
 		BoundingBox wide = BoundingBox.fromCorners(a.offset(-8, -8, -8), b.offset(8, 8, 8));
 		// чистое место: воздух без обновлений, без запланированных тиков и сущностей (кроме игроков)
@@ -197,6 +197,7 @@ public class ScenesDump {
 		level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, sc.has("randomTickSpeed") ? sc.get("randomTickSpeed").getAsInt() : 0, server);
 		level.getGameRules().set(GameRules.BLOCK_DROPS, sc.has("drops") && sc.get("drops").getAsBoolean(), server); // "drops": true — блоки выпадают предметами (фермы); по умолчанию нет
 		// "time": время суток (18000 — ночь, 6000 — полдень) и сложность «нормально» — для монстров; без него — как было
+		eggSeed = sc.has("egg") ? sc.get("egg").getAsLong() : 0;
 		if (sc.has("time")) { cmd(server, "time set " + sc.get("time").getAsInt()); server.setDifficulty(net.minecraft.world.Difficulty.NORMAL, true); timed = true; }
 		else if (timed) { cmd(server, "time set 0"); server.setDifficulty(usual, true); timed = false; }
 		// мир до начала — как есть
