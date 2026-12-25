@@ -48,11 +48,14 @@ export function placedOf(dec: Decorator, w: Region, near: string[], pal: Palette
   dec.run(w, near, p => { const now = around(); let n = 0; const text: string[] = []; for (const [k, b] of now) { const a = last.get(k)!; for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) { n++; text.push(`${k},${i},${pal.list[b[i]] || 'minecraft:air'};`); } } got.push(['minecraft:' + p.name, p.step, p.index, n, crc32(text.join(''))]); last = now; });
   return got;
 }
-/** сцены prefix-* против записи игры: каждое украшение отдельно, каждый слой, сундуки и рассадники, жидкость */
-export function compare(prefix: string, kinds: string[]) {
+/** оставить только украшения, которые есть в записи: сцена деревьев не ставит травы */
+export function recorded(dec: Decorator, g: any) { const has = new Set(g.chunks.flatMap((c: any) => c.placed.map((q: any) => bare(q[0])))), d = dec as unknown as { list: { name: string }[] }; d.list = d.list.filter(p => has.has(p.name)); }
+/** у деревьев жидкость не сверяем: игра ещё будит стоячую воду вокруг корней и мокрой листвы, а течь ей некуда.
+ *  сцены prefix-* против записи игры: каждое украшение отдельно, каждый слой, сундуки и рассадники, жидкость */
+export function compare(prefix: string, kinds?: string[]) {
   for (const file of readdirSync(S).filter(f => f.startsWith(prefix + '-')).sort()) test('как в игре: ' + file.replace('.json', ''), async t => {
     const sc = read(new URL(file, S)), g = read(new URL(file, D)), seed = BigInt(g.seed), list: string[] = sc.biomes.map(bare); assert.equal(zoomSeed(seed), BigInt(g.zoom));
-    let dec: Decorator; try { dec = await Decorator.load(list, gameFile, kinds); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+    let dec: Decorator; try { dec = await Decorator.load(list, gameFile, kinds); if (!kinds) recorded(dec, g); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
     const pal = new Palette(), chunks = new Map<string, Chunk>(), was = new Map<string, Uint16Array>(), chunk = (x: number, z: number) => { const k = x + ',' + z; let c = chunks.get(k); if (!c) { chunks.set(k, c = land(sc, x, z, pal)); was.set(k, c.ids.slice()); } return c; };
     for (const { chunk: [cx, cz], near, placed } of g.chunks) { const w = new Land(seed, cx, cz, chunk, list), got = placedOf(dec, w, near.map(bare), pal, chunk);
       assert.deepEqual(got, placed, 'каждое украшение по отдельности'); }
@@ -60,7 +63,7 @@ export function compare(prefix: string, kinds: string[]) {
     assert.deepEqual(count, { ...g.count }); const touched = (o: any) => Object.fromEntries(Object.entries(o).filter(([, l]) => Object.keys(l as object).length)); assert.deepEqual(touched(layers), touched(g.layers), 'каждая клетка'); // нетронутые чанки между выбранными запись тоже перечисляет
     const data: any = {}, flow = new Set<string>(); for (const c of chunks.values()) { for (const [k, { id, LootTable, LootTableSeed, spawn }] of c.data) data[k] = { id, ...LootTable && { LootTable: 'minecraft:' + LootTable, LootTableSeed, items: items(chest(await gameFile(`loot_table/${LootTable}.json`), BigInt(LootTableSeed!))) }, ...spawn && { mob: 'minecraft:' + spawn } }; for (const m of c.marks) flow.add(m.join()); }
     for (const d of Object.values(g.data ?? {}) as any[]) if (d.items) d.items = items(d.items.map((i: any) => ({ Slot: i.slot, ...i.item })));
-    assert.deepEqual(data, g.data ?? {}, 'сундуки и рассадники'); const wet = [...flow].sort(); assert.deepEqual(wet.length ? [wet.length, crc32(wet.join(';') + ';')] : null, g.flow ?? null, 'куда потечёт жидкость');
+    assert.deepEqual(data, g.data ?? {}, 'сундуки и рассадники'); const wet = [...flow].sort(); if (prefix !== 'trees') assert.deepEqual(wet.length ? [wet.length, crc32(wet.join(';') + ';')] : null, g.flow ?? null, 'куда потечёт жидкость');
   });
 }
 

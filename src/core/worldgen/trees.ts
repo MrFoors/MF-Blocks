@@ -19,12 +19,19 @@ const go = (p: V, d: Dir, n = 1): V => [p[0] + d[1] * n, p[1] + d[2] * n, p[2] +
 const turned = (s: string, a: string) => s.replace(/axis=\w/, 'axis=' + a), wet = (w: Region, p: V) => fluidOf(w.get(...p))?.t === 'water', dry = (s: string, yes: boolean) => s.replace(/waterlogged=\w+/, 'waterlogged=' + yes);
 /** Util.shuffle */ function shuffled<T>(l: T[], r: GameRandom) { l = [...l]; for (let i = l.length; i > 1; i--) { const j = r.int(i), t = l[i - 1]; l[i - 1] = l[j]; l[j] = t; } return l; }
 
-/** набор клеток, который обходится как HashSet игры: от порядка зависит, кому достанется следующий бросок */
+/** набор клеток с порядком HashSet игры: от него зависит, кому достанется следующий бросок и какое расстояние запишется в листву.
+ *  Корзины по хешу, внутри — как добавляли; таблица растёт вдвое. ponytail: корзина из восьми и больше в игре становится деревом — на деревьях не встречается */
 class Cells {
-  private m = new Map<string, V>(); get size() { return this.m.size; }
-  add(p: V) { const k = p.join(); if (!this.m.has(k)) this.m.set(k, [...p]); } has(p: V) { return this.m.has(p.join()); } values() { return this.m.values(); }
-  /** порядок HashMap: по корзинам, внутри — как добавляли; потом устойчиво по высоте (TreeDecorator.Context). ponytail: корзина из восьми и больше в игре становится деревом — на деревьях не встречается */
-  sorted() { let n = 16; while (this.m.size > n * .75) n *= 2; const at = (p: V) => { const h = Math.imul(p[1] + Math.imul(p[2], 31) | 0, 31) + p[0] | 0; return (h ^ h >>> 16) & n - 1; }; return [...this.m.values()].map(p => ({ p, b: at(p) })).sort((a, b) => a.b - b.b).map(q => q.p).sort((a, b) => a[1] - b[1]); }
+  private keys = new Set<string>(); private table: V[][] = Array.from({ length: 16 }, () => []); private low = 0; get size() { return this.keys.size; }
+  private at(p: V) { const h = Math.imul(p[1] + Math.imul(p[2], 31) | 0, 31) + p[0] | 0; return (h ^ h >>> 16) & this.table.length - 1; }
+  has(p: V) { return this.keys.has(p.join()); }
+  add(p: V) {
+    const k = p.join(); if (this.keys.has(k)) return; this.keys.add(k); const b = this.at(p); this.table[b].push([...p]); this.low = Math.min(this.low, b);
+    if (this.keys.size > this.table.length * .75) { const old = this.table; this.low = 0; this.table = Array.from({ length: old.length * 2 }, () => []); for (const l of old) for (const q of l) this.table[this.at(q)].push(q); }
+  }
+  *values() { for (const l of this.table) yield* l; }
+  /** достать первую */ take() { while (!this.table[this.low].length) this.low++; const p = this.table[this.low].shift()!; this.keys.delete(p.join()); return p; }
+  /** как в TreeDecorator.Context: устойчиво по высоте */ sorted() { return [...this.values()].sort((a, b) => a[1] - b[1]); }
 }
 
 /** общее для деревьев и стволов: что можно заменить, чем украшают */
@@ -192,9 +199,9 @@ function react(w: Region, p: V, from: string) {
 function finish(w: Region, k: Rules, t: { logs: Cells, leaves: Cells, roots: Cells, extra: Cells }) {
   const cells = [t.roots, t.logs, t.leaves, t.extra].flatMap(c => [...c.values()]), lo = [0, 1, 2].map(i => cells.reduce((a, p) => Math.min(a, p[i]), Infinity)), hi = [0, 1, 2].map(i => cells.reduce((a, p) => Math.max(a, p[i]), -Infinity)), size = lo.map((v, i) => hi[i] - v + 1);
   const at = ([x, y, z]: V) => x < lo[0] || y < lo[1] || z < lo[2] || x > hi[0] || y > hi[1] || z > hi[2] ? -1 : ((y - lo[1]) * size[2] + z - lo[2]) * size[0] + x - lo[0], is = new Uint8Array(size[0] * size[1] * size[2]);
-  for (const c of [t.extra, t.roots]) for (const p of c.values()) is[at(p)] = 1; const todo: Map<number, V>[] = Array.from({ length: 7 }, () => new Map()); for (const p of t.logs.values()) todo[0].set(at(p), p); let n = 0;
-  for (;;) { while (n < 7 && !todo[n].size) n++; if (n >= 7) break; const [i, p] = todo[n].entries().next().value as [number, V]; todo[n].delete(i); if (n) { const s = w.get(...p); if (s) w.set(...p, s.replace(/distance=\d/, 'distance=' + n)); } is[i] = 1;
-    for (const d of ALL) { const q = go(p, d), j = at(q); if (j < 0 || is[j]) continue; const s = w.get(...q), m = s && /distance=(\d)/.exec(s), far = k.logs.has(name(w, ...q)) ? 0 : m && s!.includes('_leaves') ? +m[1] : -1; if (far < 0) continue; const e = Math.min(far, n + 1); if (e < 7) { todo[e].set(j, q); n = Math.min(n, e); } } }
+  for (const c of [t.extra, t.roots]) for (const p of c.values()) is[at(p)] = 1; const todo = Array.from({ length: 7 }, () => new Cells()); for (const p of t.logs.values()) todo[0].add(p); let n = 0;
+  for (;;) { while (n < 7 && !todo[n].size) n++; if (n >= 7) break; const p = todo[n].take(); /* клетка могла уже получить меньшее число — игра перепишет */ if (n) { const s = w.get(...p); if (s) w.set(...p, s.replace(/distance=\d/, 'distance=' + n)); } is[at(p)] = 1;
+    for (const d of ALL) { const q = go(p, d), j = at(q); if (j < 0 || is[j]) continue; const s = w.get(...q), m = s && /distance=(\d)/.exec(s), far = k.logs.has(name(w, ...q)) ? 0 : m && s!.includes('_leaves') ? +m[1] : -1; if (far < 0) continue; const e = Math.min(far, n + 1); if (e < 7) { todo[e].add(q); n = Math.min(n, e); } } }
   const has = (p: V) => { const i = at(p); return i >= 0 && !!is[i]; };
   for (const [a, b, c] of [[0, 1, 2], [2, 0, 1], [1, 2, 0]]) { const less = ALL.find(d => +d[c + 1] < 0)!, more = ALL.find(d => +d[c + 1] > 0)!; for (let i = 0; i < size[a]; i++) for (let j = 0; j < size[b]; j++) for (let q = 0, last = false; q <= size[c]; q++) { const p: V = [0, 0, 0]; p[a] = lo[a] + i; p[b] = lo[b] + j; p[c] = lo[c] + q; const now = q < size[c] && has(p); if (now !== last) { const d = now ? less : more, x = now ? p : go(p, less), y = go(x, d); react(w, x, d[0]); react(w, y, (now ? more : less)[0]); } last = now; } }
 }
