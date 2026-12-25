@@ -48,7 +48,7 @@ export function spike(name: string, tip: string, nb: Near, merge: boolean) {
 }
 // свет для грибов (MushroomBlock: getRawBrightness < 13): светит сам блок (Blocks: lightLevel ≥ 13) или небо. Важно только «≥ 13» —
 // значит, источник не дальше 2 клеток: проверяем соседей, а не считаем свет по всему миру
-function emits(state: string | undefined): number {
+export function emits(state: string | undefined): number {
   if (!state) return 0; const g = info(state); if (g) return g.light & 15; /* getLightEmission — данные игры; правила ниже — для чужих блоков */ const { name: n, props: p } = parse(state), lit = p.lit === 'true';
   if (/^(lava|fire|glowstone|jack_o_lantern|lava_cauldron|end_portal|end_gateway|beacon|sea_lantern|conduit|shroomlight|(ochre|verdant|pearlescent)_froglight)$/.test(n) || isLantern(n) && !/^soul_/.test(n)) return 15;
   if (/^(redstone_lamp|campfire|(waxed_)?copper_bulb)$/.test(n)) return lit ? 15 : 0;
@@ -63,14 +63,14 @@ function emits(state: string | undefined): number {
 const CLEAR = /glass|leaves|^ice$|slime_block|honey_block|barrier|spawner|copper_grate|mangrove_roots/; // целые, но свет пропускают
 // свет — по данным игры (LightEngine): гасит getLightDampening (15 — не пропускает), небо идёт вниз без потерь через
 // propagatesSkylightDown, иначе −max(1, гасит); грани (плита, ступенька) закрывают свет формой затенения (shapeOccludes)
-const damp = (state: string | undefined) => { if (!state) return 0; const g = info(state); return g ? g.light >> 4 : opaqueOld(state) ? 15 : dimsOld(state) ? 1 : 0; };
+export const damp = (state: string | undefined) => { if (!state) return 0; const g = info(state); return g ? g.light >> 4 : opaqueOld(state) ? 15 : dimsOld(state) ? 1 : 0; };
 const opaque = (state: string | undefined) => damp(state) >= 15;
 const skyDown = (state: string | undefined) => { if (!state) return true; const g = info(state); return g ? !!(g.flags & FLAG.skylight) : !opaqueOld(state) && !dimsOld(state); };
 const OPP: Record<string, string> = { up: 'down', down: 'up', north: 'south', south: 'north', west: 'east', east: 'west' };
 /** грань dir формы затенения — только у блоков, что затеняют формой (LightEngine.isEmptyShape: canOcclude и useShapeForLightOcclusion — плиты, ступеньки…) */
 const occFace = (state: string | undefined, dir: string) => { const g = state ? info(state) : null; if (!g || !(g.flags & FLAG.occlude) || !(g.flags & FLAG.lightShape)) return []; const v = FV[dir], ax = v.findIndex(c => c !== 0); return g.occlusion.filter(b => v[ax] > 0 ? b[ax + 3] >= .4999 : b[ax] <= -.4999); };
 /** Shapes.faceShapeOccludes: две соприкасающиеся грани вместе закрывают всю сторону — свет не проходит */
-function occludes(from: string | undefined, to: string | undefined, dir: string) {
+export function occludes(from: string | undefined, to: string | undefined, dir: string) {
   const f = [...occFace(from, dir), ...occFace(to, OPP[dir])]; if (!f.length) return false;
   const ax = FV[dir].findIndex(c => c !== 0), u = (ax + 1) % 3, w = (ax + 2) % 3;
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const p = -.5 + (i + .5) / 8, q = -.5 + (j + .5) / 8; if (!f.some(b => b[u] <= p && p <= b[u + 3] && b[w] <= q && q <= b[w + 3])) return false; }

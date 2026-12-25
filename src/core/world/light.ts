@@ -1,0 +1,161 @@
+// Свет, как в игре (LightEngine, SkyLightEngine, BlockLightEngine): в каждой клетке два числа 0…15 — от неба и от блоков.
+// Небо: столбец светлый (15) сверху до первой клетки, что гасит или закрывает свет (ChunkSkyLightSources), дальше свет расходится
+// обходом в ширину и слабеет на «гасит», но не меньше чем на 1. Правка: сначала убавить всё, что держалось на прежнем свете, потом прибавить.
+// Хранение — как у блоков: кусок 64×64, слой на каждую высоту, байт на клетку (небо << 4 | блоки). Целиком светлые и тёмные слои — общие.
+// ponytail: слои, а не секции 16×16×16, — номер клетки в слое тот же, что у блоков; если памяти станет мало (одиночный мир) — делить слой на 16 частей
+import { CH, World, ck } from './world.ts';
+import { damp, emits, occludes } from './support.ts';
+import { FLAG, info } from './game.ts';
+
+const N = CH * CH, SKY = 4, BLOCK = 0;
+const FULL = new Uint8Array(N).fill(240), DARK = new Uint8Array(N); // общие: перед записью — копия
+type LC = { x: number, z: number, L: Uint8Array[], low: Int16Array, nb: (LC | null)[] }; // low — нижняя светлая клетка столбца; nb — соседи: восток, запад, юг, север
+const DIRS = ['east', 'west', 'south', 'north', 'up', 'down'];
+const NONE = new Uint16Array(N);
+
+/** очередь обхода: кусок и клетка (y << 12 | z << 6 | x) */
+class Queue {
+  c: LC[] = []; p: number[] = []; v: number[] = [];
+  push(c: LC, p: number, v: number) { this.c.push(c); this.p.push(p); this.v.push(v); }
+}
+
+export class Light {
+  chunks = new Map<number, LC>();
+  private w: World; private D = new Uint8Array(0); private E = new Uint8Array(0); private S = new Uint8Array(0); private pairs = new Map<number, boolean>();
+  /** задетые слои последней правки: кусок → y → клетки 16×16 битами (z/16·4 + x/16) */
+  touched = new Map<number, Map<number, number>>();
+  private track = false;
+  constructor(w: World) { this.w = w; }
+
+  private tables() { // свойства состояний по номеру палитры
+    const { pal } = this.w, from = this.D.length; if (from >= pal.length) return;
+    const g = (o: Uint8Array) => { const n = new Uint8Array(pal.length); n.set(o); return n; };
+    this.D = g(this.D); this.E = g(this.E); this.S = g(this.S);
+    for (let i = from; i < pal.length; i++) { const s = pal[i], f = s ? info(s)?.flags ?? 0 : 0; this.D[i] = damp(s); this.E[i] = emits(s); this.S[i] = f & FLAG.occlude && f & FLAG.lightShape ? 1 : 0; }
+  }
+  /** свет из a в b по направлению d закрыт формой (плиты, ступеньки) */
+  private shut(a: number, b: number, d: number) {
+    if (!this.S[a] && !this.S[b]) return false;
+    const k = (a * 65536 + b) * 6 + d; let r = this.pairs.get(k); if (r === undefined) this.pairs.set(k, r = occludes(this.w.pal[a], this.w.pal[b], DIRS[d])); return r;
+  }
+  private chunk(x: number, z: number) {
+    const k = ck(x, z); let c = this.chunks.get(k); if (c) return c;
+    this.chunks.set(k, c = { x, z, L: [], low: new Int16Array(N), nb: [null, null, null, null] });
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz], d) => { const o = this.chunks.get(ck(x + dx, z + dz)); if (o) { c!.nb[d] = o; o.nb[d ^ 1] = c!; } });
+    return c;
+  }
+  private ids(c: LC, y: number) { return this.w.chunks.get(ck(c.x, c.z))?.layers.get(y) ?? NONE; }
+  private set(c: LC, y: number, i: number, sh: number, v: number) {
+    let l = c.L[y]; if (l === undefined || l === FULL || l === DARK) { for (let j = c.L.length; j < y; j++) c.L[j] = FULL; l = c.L[y] = (l ?? FULL).slice(); }
+    l[i] = l[i] & (240 >> sh) | v << sh;
+    if (this.track) { const k = ck(c.x, c.z), q = 1 << ((i >> 10) * 4 + (i >> 4 & 3)); let t = this.touched.get(k); if (!t) this.touched.set(k, t = new Map()); t.set(y, (t.get(y) ?? 0) | q); }
+  }
+
+  /** байт клетки: небо << 4 | блоки; вне мира — открытое небо, под полом — темно */
+  at(x: number, y: number, z: number) { if (y < 0) return 0; const l = this.chunks.get(ck(x >> 6, z >> 6))?.L[y]; return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
+
+  /** нижняя светлая клетка столбца (findLowestSourceY) */
+  private lowest(c: LC, i: number) {
+    const b = this.w.chunks.get(ck(c.x, c.z)); if (!b) return 0; let y = -1; for (const h of b.layers.keys()) if (h > y) y = h;
+    for (let above = 0; y >= 0; y--) { const id = b.layers.get(y)?.[i] ?? 0; if (this.D[id] || this.shut(above, id, 5)) return y + 1; above = id; }
+    return 0;
+  }
+
+  /** весь мир заново */
+  full() {
+    this.chunks.clear(); this.pairs.clear(); this.tables(); this.track = false;
+    const { D, E, S } = this, sky = new Queue(), blk = new Queue();
+    for (const b of this.w.chunks.values()) { this.chunk(b.x, b.z); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.chunk(b.x + dx, b.z + dz); } // край мира открыт: под свес свет входит и снаружи
+    for (const c of this.chunks.values()) { // столбцы: сверху вниз слоями
+      const b = this.w.chunks.get(ck(c.x, c.z)); if (!b) continue; const ys = [...b.layers.keys()], open = new Uint8Array(N).fill(1), top = Math.max(-1, ...ys); let left = N, above: Uint16Array = NONE;
+      for (let y = top; y >= 0; y--) {
+        const l = b.layers.get(y) ?? NONE;
+        if (l !== NONE || above !== NONE) for (let i = 0; i < N; i++) { const id = l[i]; if (E[id]) blk.push(c, y << 12 | i, E[id]);
+          if (open[i] && (D[id] || (S[id] || S[above[i]]) && this.shut(above[i], id, 5))) { open[i] = 0; c.low[i] = y + 1; left--; } }
+        above = l;
+        if (left === N) c.L[y] = FULL; else if (!left) c.L[y] = DARK; else { const o = c.L[y] = new Uint8Array(N); for (let i = 0; i < N; i++) if (open[i]) o[i] = 240; }
+      }
+    }
+    for (const c of this.chunks.values()) { // раздают свет только клетки у края тени: выше соседнего столбца — и так светло
+      const lo = c.low, [e, w, s, n] = c.nb;
+      for (let i = 0; i < N; i++) {
+        const x = i & 63, a = lo[i]; let h = a;
+        h = Math.max(h, x < 63 ? lo[i + 1] : e ? e.low[i - 63] : 0, x ? lo[i - 1] : w ? w.low[i + 63] : 0, i < N - 64 ? lo[i + 64] : s ? s.low[i & 63] : 0, i > 63 ? lo[i - 64] : n ? n.low[i + N - 64] : 0);
+        if (a) sky.push(c, a << 12 | i, 15);
+        for (let y = a ? a + 1 : 0; y < h; y++) sky.push(c, y << 12 | i, 15);
+      }
+    }
+    for (let j = 0; j < blk.p.length; j++) this.set(blk.c[j], blk.p[j] >> 12, blk.p[j] & 4095, BLOCK, blk.v[j]);
+    this.grow(sky, SKY); this.grow(blk, BLOCK);
+  }
+
+  /** прибавить: из каждой клетки очереди — соседям */
+  private grow(q: Queue, sh: number) {
+    const { D, S } = this;
+    while (q.p.length) {
+      const next = new Queue();
+      for (let j = 0; j < q.p.length; j++) {
+        const c = q.c[j], p = q.p[j], y = p >> 12, i = p & 4095, x = i & 63, v = (c.L[y] ? c.L[y][i] : 240) >> sh & 15; if (v < 2) continue;
+        const from = this.ids(c, y)[i];
+        for (let d = 0; d < 6; d++) {
+          let t = c, Y = y, I = i;
+          if (d === 0) { if (x < 63) I++; else { t = c.nb[0]!; I -= 63; } } else if (d === 1) { if (x) I--; else { t = c.nb[1]!; I += 63; } }
+          else if (d === 2) { if (i < N - 64) I += 64; else { t = c.nb[2]!; I &= 63; } } else if (d === 3) { if (i > 63) I -= 64; else { t = c.nb[3]!; I += N - 64; } }
+          else if (d === 4) Y++; else if (!Y--) continue;
+          if (!t) { if (sh === SKY) continue; t = this.chunk(c.x + (d === 0 ? 1 : d === 1 ? -1 : 0), c.z + (d === 2 ? 1 : d === 3 ? -1 : 0)); }
+          const l = t.L[Y], o = (l ? l[I] : 240) >> sh & 15; if (v - 1 <= o) continue;
+          const id = this.ids(t, Y)[I], nv = v - (D[id] || 1); if (nv <= o || (S[from] || S[id]) && this.shut(from, id, d)) continue;
+          this.set(t, Y, I, sh, nv); if (nv > 1) next.push(t, Y << 12 | I, nv);
+        }
+      }
+      q = next;
+    }
+  }
+  /** убавить: что слабее — держалось на этой клетке; что не слабее — раздаст свет заново (в up) */
+  private shrink(q: Queue, sh: number, up: Queue) {
+    while (q.p.length) {
+      const next = new Queue();
+      for (let j = 0; j < q.p.length; j++) {
+        const c = q.c[j], p = q.p[j], y = p >> 12, i = p & 4095, x = i & 63, v = q.v[j];
+        for (let d = 0; d < 6; d++) {
+          let t = c, Y = y, I = i;
+          if (d === 0) { if (x < 63) I++; else { t = c.nb[0]!; I -= 63; } } else if (d === 1) { if (x) I--; else { t = c.nb[1]!; I += 63; } }
+          else if (d === 2) { if (i < N - 64) I += 64; else { t = c.nb[2]!; I &= 63; } } else if (d === 3) { if (i > 63) I -= 64; else { t = c.nb[3]!; I += N - 64; } }
+          else if (d === 4) Y++; else if (!Y--) continue;
+          if (!t) continue;
+          const l = t.L[Y], o = (l ? l[I] : 240) >> sh & 15; if (!o) continue;
+          if (o >= v) { up.push(t, Y << 12 | I, o); continue; }
+          this.set(t, Y, I, sh, 0); next.push(t, Y << 12 | I, o);
+          if (sh === BLOCK) { const e = this.E[this.ids(t, Y)[I]]; if (e) this.lamps.push(t, Y << 12 | I, e); }
+        }
+      }
+      q = next;
+    }
+  }
+  private lamps = new Queue(); // источники, погашенные по дороге: зажечь после убавления
+
+  /** блоки в этих клетках сменились (мир уже новый): досчитать только задетое; что задето — в touched */
+  update(cells: [number, number, number][]) {
+    this.tables(); this.touched.clear(); this.track = true;
+    const sd = new Queue(), su = new Queue(), bd = new Queue(), bu = new Queue(), cols = new Set<string>(); this.lamps = new Queue();
+    for (const [x, y, z] of cells) {
+      const cx = x >> 6, cz = z >> 6, c = this.chunk(cx, cz), i = (z & 63) << 6 | (x & 63), p = y << 12 | i, k = x + ',' + z;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.chunk(cx + dx, cz + dz);
+      if (!cols.has(k)) { cols.add(k); const a = c.low[i], b = c.low[i] = this.lowest(c, i);
+        for (let Y = a; Y < b; Y++) { this.set(c, Y, i, SKY, 0); sd.push(c, Y << 12 | i, 15); }
+        for (let Y = b; Y < a; Y++) { this.set(c, Y, i, SKY, 15); su.push(c, Y << 12 | i, 15); } }
+      const l = c.L[y], v = l ? l[i] : 240;
+      if (y >= c.low[i]) { sd.push(c, p, 15); su.push(c, p, 15); } else { if (v >> 4) this.set(c, y, i, SKY, 0); sd.push(c, p, v >> 4 || 1); }
+      if (v & 15) this.set(c, y, i, BLOCK, 0); bd.push(c, p, v & 15 || 1);
+      const e = this.E[this.ids(c, y)[i]]; if (e) this.lamps.push(c, p, e);
+    }
+    this.shrink(sd, SKY, su); this.shrink(bd, BLOCK, bu); this.grow(su, SKY); this.light(bu);
+  }
+  private light(up: Queue) { const q = this.lamps; for (let j = 0; j < q.p.length; j++) { const c = q.c[j], y = q.p[j] >> 12, i = q.p[j] & 4095, v = c.L[y] ? c.L[y][i] & 15 : 0; if (v < q.v[j]) this.set(c, y, i, BLOCK, q.v[j]); up.push(c, q.p[j], q.v[j]); } this.grow(up, BLOCK); }
+
+  /** целиком светлые и тёмные слои — общими; сколько байт занято */
+  pack() {
+    let n = 0; for (const c of this.chunks.values()) for (let y = 0; y < c.L.length; y++) { const l = c.L[y]; if (l === FULL || l === DARK) continue; const a = l[0]; if ((a === 240 || !a) && l.every(v => v === a)) c.L[y] = a ? FULL : DARK; else n += N; }
+    return n;
+  }
+}

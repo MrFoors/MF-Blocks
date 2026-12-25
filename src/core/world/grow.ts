@@ -126,7 +126,7 @@ export class Growth {
   /** сосулька капает (drip.ts): v — случайное число */
   drip(x: number, y: number, z: number, v: number) { const d = drip(this.get, [x, y, z], v); if (!d) return; if ('clay' in d) this.set(...d.clay, 'minecraft:clay'); else this.onDrip?.(...d.pot, d.delay); }
   /** растёт сама или сталагмит под ней */
-  stalk(x: number, y: number, z: number, down: boolean) { for (const c of grown(this.get, [x, y, z], down)) this.set(...c); }
+  stalk(x: number, y: number, z: number, down: boolean) { for (const c of grown(this.get, [x, y, z], down, this.min)) this.set(...c); }
   /** капля полетела в котёл: долетит через delay тиков */ onDrip: ((x: number, y: number, z: number, delay: number) => void) | null = null;
   private randomTick(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = parse(s), age = +p.age || 0;

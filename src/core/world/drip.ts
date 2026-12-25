@@ -30,12 +30,12 @@ export function drip(get: Get, p: Pos, v: number): { clay: Pos } | { pot: Pos, d
   const pot = seek(get, end, -1, through, s => waits(s ?? undefined, a.fluid!)); return pot && { pot, delay: 50 + end[1] - pot[1] };
 }
 /** рост: сверху блок капельника, над ним источник воды; down — сама сосулька, иначе — сталагмит под ней. Что куда поставить */
-export function grown(get: Get, p: Pos, down: boolean): [...Pos, string][] {
+export function grown(get: Get, p: Pos, down: boolean, /** дно мира */ min = 0): [...Pos, string][] {
   const [x, y, z] = p, over = get(x, y + 2, z), f = over ? fluidOf(over) : null; if (!isTop(get, p) || get(x, y + 1, z) !== 'minecraft:dripstone_block' || f?.t !== 'water' || !f.src) return [];
   const end = tip(get(...p)) ? p : seek(get, p, -1, s => HANG.test(s ?? ''), s => tip(s), MAX); if (!end || !hangs(get(...end)) || !free(get, end, -1)) return [];
   if (down) return grow(get, end, -1);
   for (let i = 1; i <= 10; i++) { const h = end[1] - i, s = get(x, h, z), q: Pos = [x, h, z]; if (s && fluidOf(s)) return []; if (s && UP.test(s) && tip(s) && free(get, q, 1)) return grow(get, q, 1);
-    if (spikeHolds('pointed_dripstone', 'up', (a, b, c) => get(x + a, h + b, z + c) ?? undefined, h) && fluidOf(get(x, h - 1, z) ?? '')?.t !== 'water') return grow(get, [x, h - 1, z], 1); if (!through(s)) return []; }
+    if (spikeHolds('pointed_dripstone', 'up', (a, b, c) => get(x + a, h + b, z + c) ?? undefined, h - min) && fluidOf(get(x, h - 1, z) ?? '')?.t !== 'water') return grow(get, [x, h - 1, z], 1); if (!through(s)) return []; }
   return [];
 }
 const MAX = 7;
