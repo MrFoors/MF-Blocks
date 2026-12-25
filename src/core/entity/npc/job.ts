@@ -9,7 +9,7 @@ export const jobOf = (place?: string) => JOBS.find(j => j === place);
 
 /** данные жителя (VillagerData): одежда, профессия, уровень 1…5, опыт торговли; сколько ещё качает головой */
 export type Folk = { type: string, job: string, rank: number, xp: number, no?: number,
-  /** сделки; когда пополнял (тик мира) и сколько раз за день; сколько тиков лечится (новый уровень) */ deals?: Deal[], stock?: number, stocked?: number, heal?: number,
+  /** сделки; когда пополнял (тик мира) и сколько раз за день; сколько тиков лечится (новый уровень) */ deals?: Deal[], stock?: number, stocked?: number, heal?: number, /** сыт: 12 — хватит на ребёнка */ food?: number,
   /** сплетни (gossip.ts) и когда последний раз забывались */ gossip?: Gossips, faded?: number };
 
 const CLOTHES: Record<string, string> = {

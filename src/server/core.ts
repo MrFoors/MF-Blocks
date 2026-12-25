@@ -432,7 +432,7 @@ export class Core {
 
   // ─── МИР ───────────────────────────────────────────────────────────────
   /** форма клетки другая — мобам пора искать путь заново (sendBlockUpdated) */
-  private reshaped(x: number, y: number, z: number, was: string | null | undefined, s: string | null | undefined) { if (this.vibes.any && was && s) { const n = blockNoise(was, s); if (n) this.noise(n, [x + .5, y + .5, z + .5], this.actor, s); } const f = (q: string | null | undefined) => { const c = q ? info(q)?.collision : null; return c?.length ? c : null; }; if (this.sim.length) this.mobs.places.put(x, y, z, s); if (s?.startsWith('minecraft:fire[')) for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) this.hop.evict(x + a, y + b, z + c); /* BeehiveBlock.updateShape */ if (this.sim.length && f(was) !== f(s)) this.mobs.blockChanged(x, y, z); }
+  private reshaped(x: number, y: number, z: number, was: string | null | undefined, s: string | null | undefined) { if (this.vibes.any && was && s) { const n = blockNoise(was, s); if (n) this.noise(n, [x + .5, y + .5, z + .5], this.actor, s); } const f = (q: string | null | undefined) => { const c = q ? info(q)?.collision : null; return c?.length ? c : null; }; if (this.sim.length) this.mobs.places.put(x, y, z, s); else this.mobs.places.stale = true; if (s?.startsWith('minecraft:fire[')) for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) this.hop.evict(x + a, y + b, z + c); /* BeehiveBlock.updateShape */ if (this.sim.length && f(was) !== f(s)) this.mobs.blockChanged(x, y, z); }
   private put(k: string, s: string | null) { const was = this.sim.length ? this.world.get(k) : null; if (s) this.world.set(k, s); else this.world.delete(k); if (this.sim.length) { const p = P3(k); this.reshaped(p[0], p[1], p[2], was, s); } /* путь заново — уже по новому миру */ this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
   /** Level.gameEvent: шумнуло — услышат, кто слушает. Хранитель и шерсть не шумят */
   private noise(ev: Noise, at: number[], who: SimEnt | null = null, state?: string | null) {
@@ -560,7 +560,7 @@ export class Core {
     this.sim.forEach(e => this.goneEnt(e)); this.sim.length = 0; this.vibes.clear(); // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
     this.world.endless = !!a.endless; this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
-    this.world.load(a.world); this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
+    this.world.load(a.world); this.mobs.places.stale = true; this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
     this.day.t = a.live?.day?.t ?? MARKS.morning; this.tellDay = true;
