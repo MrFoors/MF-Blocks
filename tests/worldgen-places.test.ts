@@ -10,7 +10,7 @@ import { Places } from '../src/core/worldgen/places.ts';
 import { World } from '../src/core/world/world.ts';
 import { D, gameFile, read } from './worldgenData.ts';
 
-const g = read(new URL('places.json', D)), ours = /^(buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|pillager_outpost|ruined_portal|shipwreck|swamp_hut)/;
+const g = read(new URL('places.json', D)), posts = read(new URL('outposts.json', D)), ours = /^(buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|pillager_outpost|ruined_portal|shipwreck|swamp_hut)/;
 for (const [seed, list] of Object.entries(g.seeds) as [string, any[]][]) test('места построек — как в игре, число мира ' + seed, async t => {
   let p: Places; try { p = await Places.load(BigInt(seed), gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const want = list.filter(l => ours.test(l[0])).map(l => JSON.stringify(l)).sort(), got: string[] = [], R = 120, t0 = performance.now();
@@ -20,11 +20,13 @@ for (const [seed, list] of Object.entries(g.seeds) as [string, any[]][]) test('�
   assert.deepEqual(got, want);
 });
 
-test('блоки построек на настоящей земле — как в игре: 13 видов', async t => {
+test('блоки построек на настоящей земле — как в игре: 13 видов, три аванпоста — вместе с землёй под ними', async t => {
   const seed = BigInt(g.seed); let l: Lands, p: Places; try { l = await Lands.load(seed, gameFile); p = await Places.load(seed, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
-  const lands = new Map<string, Chunk>(), get = async (x: number, z: number) => { const k = x + ',' + z; let c = lands.get(k); if (!c) lands.set(k, c = l.chunk(x, z)); return c; }, full = (s: string) => s.replace(/\[(.*)\]/, (_, q) => '[' + q.split(',').sort().join(',') + ']');
-  for (const b of g.builds) await t.test(b.kind, async () => {
+  const lands = new Map<string, Chunk>(), get = async (x: number, z: number) => { const k = x + ',' + z; let c = lands.get(k); if (!c) lands.set(k, c = l.chunk(x, z, await p.beard(x, z))); return c; }, full = (s: string) => s.replace(/\[(.*)\]/, (_, q) => '[' + q.split(',').sort().join(',') + ']');
+  for (const b of [...g.builds, ...posts.builds]) await t.test(b.kind + ' ' + b.chunk, async () => {
     const s = (await p.at(b.chunk[0], b.chunk[1])).find(s => s.kind === b.kind)!, [x0, , z0, x1, , z1] = s.box.map(v => v >> 4), ground = await around(get, x0 - 1, z0 - 1, x1 + 1, z1 + 1), w = new Site(landOf(p, ground)), parts = s.again();
+    let fitted = 0; for (const [k, want] of Object.entries(b.ground ?? {}) as [string, number[]][]) { const [x, z] = k.split(',').map(Number), c = await get(x, z), names = c.pal.list.map(s => full(s || 'minecraft:air')); if (!await p.beard(x, z)) continue; fitted++; // за краем подгонки — обычная земля, её сверяет worldgen-biomes
+      for (let h = 0; h < 24; h++) assert.equal(crc32(Array.from(c.ids.subarray(h * 4096, (h + 1) * 4096), v => names[v] + ';').join('')), want[h], `земля чанка ${k}, слои от ${h * 16 - 64}`); } if (b.ground) assert.ok(fitted > 8, `подогнано чанков ${fitted}`);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) for (const _ of place(b.kind, seed, parts, w, [x, z])); // без подгонки под соседей: в записи её нет
     const cells = new Map<string, [number, string][]>(), count: Record<string, number> = {}, data: any[] = [], mobs: any[] = [];
     for (const [cx, q] of split(s, w)) for (const [x, y, z, st] of q.cells) { const c = ground.get(cx)!, was = c.pal.list[c.idAt(x, y, z)] || 'minecraft:air', now = full(st ?? 'minecraft:air'); if (full(was) === now) continue; count[now] = (count[now] ?? 0) + 1; const k = cx + '|' + y, a = cells.get(k); const e: [number, string] = [(z & 15) << 4 | x & 15, now]; if (a) a.push(e); else cells.set(k, [e]); }
@@ -38,10 +40,10 @@ test('блоки построек на настоящей земле — как 
 test('в готовых кусках постройки целые: блоки, сундуки, жильцы, карта на клад; порядок не важен', async t => {
   const seed = BigInt(g.seed); let e: Endless, p: Places; try { e = await Endless.load(seed, gameFile); p = await Places.load(seed, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); const done = new Map<string, Tile>(), tile = async (x: number, z: number) => { const k = x + ',' + z; if (!done.has(k)) { const q = await e.tile(x, z); done.set(k, q); w.putChunk(q.pal, q.data); } return done.get(k)!; };
-  const l = await Lands.load(seed, gameFile), seen: string[] = []; for (const b of g.builds.filter((b: any) => /^(mineshaft|buried_treasure|ruined_portal|shipwreck_beached|swamp_hut)$/.test(b.kind))) { const s = (await p.at(b.chunk[0], b.chunk[1])).find(s => s.kind === b.kind)!, [x0, , z0, x1, , z1] = b.box.map((v: number) => v >> 6); let n = 0, bad = 0, ms = 0; const mobs: any[] = [], bes = new Map<string, any>();
+  const l = await Lands.load(seed, gameFile), seen: string[] = []; for (const b of [...g.builds, posts.builds[1]].filter((b: any) => /^(mineshaft|pillager_outpost|buried_treasure|ruined_portal|shipwreck_beached|swamp_hut)$/.test(b.kind))) { const s = (await p.at(b.chunk[0], b.chunk[1])).find(s => s.kind === b.kind)!, [x0, , z0, x1, , z1] = b.box.map((v: number) => v >> 6); let n = 0, bad = 0, ms = 0; const mobs: any[] = [], bes = new Map<string, any>();
     if (b.kind.startsWith('mineshaft')) { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const t0 = performance.now(), q = await tile(x, z); ms = Math.max(ms, performance.now() - t0); mobs.push(...q.mobs ?? []); for (const [k, v] of q.bes) bes.set(k, v); }
       const [spot] = b.data[0]; assert.equal(bes.get(spot)?.id, 'minecraft:mob_spawner'); assert.equal(mobs.filter(m => m.type === 'chest_minecart').length >= b.mobs.length, true); for (const m of b.mobs) assert.ok(mobs.some(q => q.x === m[1] && q.z === m[3] && q.loot.seed === m[5]), 'вагонетка ' + m); seen.push(`${b.kind} ${Math.round(ms)}`); continue; }
-    const all = await around(async (x, z) => l.chunk(x, z), (b.box[0] >> 4) - 1, (b.box[2] >> 4) - 1, (b.box[3] >> 4) + 1, (b.box[5] >> 4) + 1), site = new Site(landOf(p, all)); for (const _ of place(b.kind, seed, s.again(), site));
+    const all = await around(async (x, z) => l.chunk(x, z, await p.beard(x, z)), (b.box[0] >> 4) - 1, (b.box[2] >> 4) - 1, (b.box[3] >> 4) + 1, (b.box[5] >> 4) + 1), site = new Site(landOf(p, all)); for (const _ of place(b.kind, seed, s.again(), site));
     for (const [k, v] of site.cells) { const [x, , z] = k.split(',').map(Number), t0 = performance.now(), q = await tile(x >> 6, z >> 6); ms = Math.max(ms, performance.now() - t0); n++; const now = w.get(k) ?? null; if (now !== v && !(v && /:(stone|deepslate|granite|diorite|andesite|tuff|gravel|dirt)\b/.test(v))) { bad++; if (bad < 4) console.log(b.kind, k, v, now); } if (site.data.has(k)) { const d = q.bes.find(d => d[0] === k)?.[1]; assert.equal(d?.LootTableSeed, site.data.get(k)!.LootTableSeed, k); if (/shipwreck_map/.test(d?.LootTable ?? '')) assert.ok((d as any).treasure, 'карта ведёт на клад'); } }
     for (const m of b.mobs) assert.ok(done.get(`${Math.floor(m[1]) >> 6},${Math.floor(m[3]) >> 6}`)!.mobs!.some(q => q.x === m[1] && q.y === m[2] && q.z === m[3]), m[0]); assert.equal(bad, 0, `${b.kind}: чужих клеток ${bad} из ${n}`); seen.push(`${b.kind} ${n}`);
   }

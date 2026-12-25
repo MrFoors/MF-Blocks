@@ -18,7 +18,8 @@ export async function around(get: Get, x0: number, z0: number, x1: number, z1: n
 
 const big = (s: Start) => /^mineshaft|outpost$/.test(s.kind);
 /** чанк большой постройки до подгонки под соседей. ponytail: коридор с пауками на стыке чанков изредка получит два рассадника — в игре он запомнил бы первый */
-async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const w = new Site(landOf(p, await around(get, cx, cz, cx, cz), others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }
+async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const n = s.kind.startsWith('mineshaft') ? 0 : 1, w = new Site(landOf(p, await around(get, cx - n, cz - n, cx + n, cz + n), others)); // шаблону видна вода соседнего чанка
+  for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }
 
 /** постройка s в чанке cx, cz; small — где помнить целую */
 export async function built(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, whole: (make: () => Promise<Map<string, Built>>) => Promise<Map<string, Built>>): Promise<Built | undefined> {
