@@ -9,6 +9,7 @@ import * as mc from '../core/assets/mc.ts';
 import { info, sturdy } from '../core/world/game.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { fluidOf } from '../core/world/fluid.ts';
+import { above, hangs } from '../core/world/drip.ts';
 import { mobSpot, sparks } from './mobs.ts';
 import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
@@ -279,6 +280,7 @@ function animate(x: number, y: number, z: number) {
   if (n === 'respawn_anchor') { if (prop(s, 'charges') !== '0' && r() < .01) sound('block.respawn_anchor.ambient', 1, 1, at3); return; }
   if (n === 'creaking_heart') { if (prop(s, 'creaking_heart_state') === 'awake' && r() < 1 / 16 && [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]].every(d => /^minecraft:(stripped_)?pale_oak_(log|wood)\b/.test(at(x + d[0], y + d[1], z + d[2])))) sound('block.creaking_heart.idle', 1, 1, at3); return; }
   if (n === 'dried_ghast') { const wet = prop(s, 'waterlogged') === 'true'; if (r() < 1 / 40 && (wet || /^minecraft:soul_(sand|soil)\b/.test(at(x, y - 1, z) ?? ''))) sound('block.dried_ghast.ambient' + (wet ? '_water' : ''), 1, 1, at3); if (r() < 1 / 6) { if (wet) particle('glint', x + .5 + (r() * 2 - 1) / 3, y + .9, z + .5 + (r() * 2 - 1) / 3, 0, r(), 0); else particle('poof', x + .5, y + .5, z + .5, 0, .02, 0); } return; }
+  if (n === 'pointed_dripstone') { const v = r(); if (v > .12 || !hangs(s)) return; const a = above(at, [x, y, z]); if (a && (v < .02 || a.fluid)) particle(a.fluid === 'lava' ? 'drip_lava' : 'drip_water', x + .5, y + .25, z + .5); return; } // PointedDripstoneBlock.animateTick: чаще — под водой и лавой
   if (n === 'ender_chest') { for (let i = 0; i < 3; i++) { const a = r() < .5 ? -1 : 1, b = r() < .5 ? -1 : 1; particle('portal', x + .5 + .25 * a, y + r(), z + .5 + .25 * b, r() * a, (r() - .5) * .125, r() * b); } return; } // EnderChestBlock
   if (n === 'nether_portal') { if (r() < .01) sound('block.portal.ambient', .5, r() * .4 + .8, at3); // NetherPortalBlock: 4 искры втягиваются в портал с обеих сторон
     const ax = !same(x - 1, y, z, n) && !same(x + 1, y, z, n);

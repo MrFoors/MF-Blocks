@@ -52,7 +52,7 @@ import { allied } from '../core/entity/monster/illager.ts';
 import { STICKS, spur } from '../core/entity/steering.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
-import { Fluids } from '../core/world/fluid.ts';
+import { fluidOf, Fluids } from '../core/world/fluid.ts';
 import { wireState } from '../core/world/block/wire.ts';
 import { Redstone } from '../core/world/redstone.ts';
 import { CUBE_OF } from '../core/world/gen/cubes.ts';
@@ -272,6 +272,8 @@ export class Core {
     this.level.onDrop = (x, y, z, s) => { this.broke(x, y, z, s); this.dropLoot(x, y, z, s); };
     this.red.onNote = (x, y, z) => this.ring(x, y, z);
     this.grow.hatch = () => hatches(this.mobs.clock ?? hour(this.day.t));
+    this.grow.onDrip = (x, y, z, delay) => { this.red.scheduleAt(x, y, z, delay); this.wake(); };
+    this.red.onDrip = (x, y, z, f) => this.snd(x + .5, y + .5, z + .5, `block.pointed_dripstone.drip_${f}_into_cauldron`, 2, Math.random() * .1 + .9);
     this.grow.onDecay = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.grow.onHatch = (x, y, z, n, s) => { // TurtleEggBlock.randomTick: лопнули — черепашата, дом — здесь
       this.snd(x + .5, y + .5, z + .5, 'entity.turtle.egg_hatch', .7, .9 + Math.random() * .2); this.broke(x, y, z, s);
@@ -390,7 +392,7 @@ export class Core {
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); for (const [k] of cells) this.ring(...P3(k) as [number, number, number]); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
-      case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item); break; }
+      case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
@@ -771,12 +773,13 @@ export class Core {
   private roused(l: { id: number, x: number, y: number, z: number }[], calm: boolean) { const h = this.hero(); if (h) for (const o of l) if ((h.x - o.x) ** 2 + (h.y - o.y) ** 2 + (h.z - o.z) ** 2 <= 16) { const e = this.sim.find(e => e.id === o.id) as Mob; if (calm) memOf(e).out = 400; else this.mobs.brain(e).foe = -1; } }
   /** полный улей: ножницы — три куска сот, бутылка — мёд (её меняет клиент или раздатчик); без дыма пчёлы злятся. Ответ — был ли мёд */
   /** нажал на компостер (слой — с шансом; готов — костная мука сверху) или собрал ягоды (ComposterBlock, SweetBerryBushBlock, CaveVines.use) */
-  private touch(x: number, y: number, z: number, item: string) {
-    const s = this.world.at(x, y, z); if (!s || !touch(s, item)) return; const { name: n, props: p } = B.parse(s), R = this.env.random || Math.random;
+  private touch(x: number, y: number, z: number, item: string, comps?: Record<string, unknown>) {
+    const s = this.world.at(x, y, z), did = s && touch(s, item, comps, fluidOf(this.world.at(x, y + 1, z))?.t === 'water'); if (!s || !did) return; const { name: n, props: p } = B.parse(s), R = this.env.random || Math.random;
     if (n === 'composter') {
       if (p.level === '8') { const off = () => (R() - .5) * .7; this.items.spawn(x + .5 + off(), y + 1.01, z + .5 + off(), { id: 'minecraft:bone_meal', count: 1 }, undefined, 10); this.red.setBlockAndUpdate(x, y, z, B.str(n, { ...p, level: '0' })); }
       else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); const ok = this.world.at(x, y, z) !== s; if (!ok) this.snd(x + .5, y + .5, z + .5, 'block.composter.fill'); this.fx.push(['bloom', x, y, z, Math.max(2, 1 + +B.parse(this.world.at(x, y, z)!).props.level * 2) / 16 + .03125]); } // удача слышна от смены уровня
-    } else if (n === 'sweet_berry_bush') {
+    } else if (n.endsWith('cauldron')) { if (did.sound) this.snd(x + .5, y + .5, z + .5, did.sound); if (did.to) this.red.setBlockAndUpdate(x, y, z, did.to); }
+    else if (n === 'sweet_berry_bush') {
       if (p.age === '3') this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 }); this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 + this.lootRnd(x, y, z).int(2) });
       this.snd(x + .5, y + .5, z + .5, 'block.sweet_berry_bush.pick_berries', 1, .8 + R() * .4); this.red.setQuietAt(x, y, z, B.str(n, { ...p, age: '1' }));
     } else { this.pop(x, y, z, { id: 'minecraft:glow_berries', count: 1 }); this.snd(x + .5, y + .5, z + .5, 'block.cave_vines.pick_berries', 1, .8 + R() * .4); this.red.setQuietAt(x, y, z, B.str(n, { ...p, berries: 'false' })); }
@@ -1001,11 +1004,13 @@ export class Core {
     if (this.coldVer !== ver) { this.coldVer = ver; const c = (b: string) => (BIOMES.get(b)?.t ?? 1) < .15; this.coldAny = c(this.world.bioDef) || [...new Set(this.world.bio.values())].some(c); }
     return this.coldAny && (this.rules.grow ?? 3) > 0;
   }
-  private growBusy() { return this.grow.busy || this.cold(); }
+  /** осадки и котёл под небом: столбцы — и в тёплых биомах */
+  private pours() { if (!this.rules.weather || !((this.rules.grow ?? 3) > 0)) return false; const { pal, cnt } = this.world; for (let i = 1; i < pal.length; i++) if (cnt[i] > 0 && /^minecraft:(water_|powder_snow_)?cauldron\b/.test(pal[i] ?? '')) return true; return false; }
+  private growBusy() { return this.grow.busy || this.cold() || this.pours(); }
   /** n тиков роста (тесты зовут напрямую): выросло — наблюдатели видят, вода и опора узнают */
   tickGrow(n = 1) {
     this.grow.speed = this.rules.grow ?? 3;
-    this.weather.speed = this.rules.grow ?? 3; const cold = this.cold();
+    this.weather.speed = this.rules.grow ?? 3; const cold = this.cold() || this.pours();
     for (let i = 0; i < n; i++) { if (this.grow.busy) this.grow.step(); if (cold) this.weather.step(); } // лёд и снег — теми же случайными тиками
     const wc = this.weather.take(); if (wc.length) this.grow.touch(wc); // новый лёд и снег — в список (тают от света)
     const gc = [...this.grow.take(), ...wc]; if (!gc.length) return; this.snowy(gc);

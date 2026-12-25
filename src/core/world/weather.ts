@@ -3,9 +3,10 @@
 // Каждый тик на каждый участок 16×16 — speed бросков с шансом 1/48: случайный столбец. Верх столбца (как карта высот MOTION_BLOCKING):
 //  · вода-источник под ним в холодном биоме (< 0,15), свет блоков < 10, не со всех четырёх сторон вода — становится льдом (и без осадков);
 //  · при осадках в холодном биоме — снег слоем (до «наибольшей высоты снега», по умолчанию 1 слой).
-// Пока нет: похолодание с высотой и пятна тепла у замёрзшего океана (шумы игры), дождь в тёплых биомах (котлы, огонь).
+// Пока нет: похолодание с высотой и пятна тепла у замёрзшего океана (шумы игры), дождь гасит огонь. Котёл наполняется дождём и снегом (handlePrecipitation).
 import { parse, str } from './blocks.ts';
 import { BIOMES } from './biomes.ts';
+import { rained } from './cauldron.ts';
 import { bright, survives } from './support.ts';
 
 type Get = (x: number, y: number, z: number) => string | undefined;
@@ -39,6 +40,11 @@ export class Weather {
     for (let y = this.top(x, z); y >= 0; y--) { const s = this.get(x, y, z); if (s && (this.moves(s) || isWater(s) || /^minecraft:lava\b/.test(s))) return y + 1; }
     return 0;
   }
+  /** осадки в котёл: дождь — шанс 5 %, снег — 10 % */
+  private fill(x: number, y: number, z: number) {
+    const s = this.get(x, y, z); if (!s || !/cauldron\b/.test(s)) return; const id = this.biomeAt(x, y, z).replace('minecraft:', ''), b = BIOMES.get(id) ?? BIOMES.get('minecraft:' + id), cold = this.cold(x, y, z);
+    if (!((b?.d ?? 1) > 0) || /^(the_void|the_end|(small_)?end_\w+)$/.test(id)) return; const to = this.rnd() < (cold ? .1 : .05) ? rained(s, cold) : null; if (to) this.set(x, y, z, to);
+  }
   column(x: number, z: number) {
     const top = this.surface(x, z), below = top - 1;
     // лёд: вода-источник (ровно вода, не затопленный блок), свет блоков < 10, хотя бы с одной стороны не вода
@@ -47,6 +53,7 @@ export class Weather {
       if (s && /^minecraft:water\[level=0\]$/.test(s) && !this.blockLight(x, below, z, 10)
         && !(isWater(this.get(x - 1, below, z)) && isWater(this.get(x + 1, below, z)) && isWater(this.get(x, below, z - 1)) && isWater(this.get(x, below, z + 1)))) this.set(x, below, z, 'minecraft:ice');
     }
+    if (this.snow && below >= 0) this.fill(x, below, z);
     // снег: только при осадках; пусто или снег, свет блоков < 10, снег там держится
     if (!this.snow || this.maxSnow <= 0 || !this.cold(x, top, z) || this.blockLight(x, top, z, 10)) return;
     const cur = this.get(x, top, z);
