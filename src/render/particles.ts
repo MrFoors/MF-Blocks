@@ -6,6 +6,7 @@
 // (HugeExplosionSeedParticle → HugeExplosionParticle, облачка ExplodeParticle), портал (PortalParticle). Блоки сами выпускают частицы (animateTick): каждый тик 667 × 2 случайных клеток вокруг камеры (±16 и ±32)
 import { setBeam } from './beams.ts';
 import { nestFx } from './nest.ts';
+import { shineAt } from './lightGrid.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { info, sturdy } from '../core/world/game.ts';
@@ -56,7 +57,7 @@ function baseVel(xa: number, ya: number, za: number) {
 function add(p: Omit<P, 's' | 'xo' | 'yo' | 'zo' | 'age' | 'stopped' | 'onGround'>, mat?: THREE.SpriteMaterial) {
   if (list.length >= MAX) return;
   const s = mat ? new THREE.Sprite(mat) : null; list.push({ ...p, s, xo: p.x, yo: p.y, zo: p.z, age: 0, stopped: false, onGround: false });
-  if (s) { s.position.set(p.x - .5, p.y - .5, p.z - .5); s.scale.setScalar(0); group.add(s); }
+  if (s) { s.userData.c = s.material.color.clone(); s.position.set(p.x - .5, p.y - .5, p.z - .5); s.scale.setScalar(0); group.add(s); }
 }
 // ─── ПАЧКАМИ: одна картинка — один вызов отрисовки (взрыв — сотни частиц, спрайтами телефон бы не потянул) ───
 const CAP = 1024, quad = new THREE.PlaneGeometry(1, 1), packs = new Map<THREE.Texture, THREE.InstancedMesh>(); // ponytail: больше 1024 с одной картинкой — лишние не видны
@@ -72,6 +73,8 @@ function pack(t: THREE.Texture, fade: boolean) { // картинки прозр�
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; group.add(m); packs.set(t, m); return m;
 }
 const BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3(), BM = new THREE.Matrix4();
+// сколько частица светит сама (getLightCoords): эти — всегда в полную силу; огонь и искры — всё ярче с возрастом, портал — под конец; остальные темнеют вместе с местом
+const FULL = new Set<Kind>(['lava', 'explosion', 'sweep', 'gust', 'sonic', 'rod', 'ink', 'glow_ink', 'ripple']), own = (p: P, a: number) => { if (FULL.has(p.k)) return 15; const s = (p.age + a) / p.life; return p.k.endsWith('flame') || p.k === 'glow' || p.k === 'wax' ? s * 15 : p.k === 'portal' ? s ** 4 * 15 : 0; };
 function drawPacks(a: number) {
   for (const m of packs.values()) m.count = 0;
   BM.makeRotationFromQuaternion(cam.quaternion).extractBasis(BX, BY, BZ); // лицом к камере
@@ -79,7 +82,7 @@ function drawPacks(a: number) {
     const e = m.instanceMatrix.array, c = m.instanceColor!.array, j = i * 16, q = size(p, a) * 2;
     e[j] = BX.x * q; e[j + 1] = BX.y * q; e[j + 2] = BX.z * q; e[j + 4] = BY.x * q; e[j + 5] = BY.y * q; e[j + 6] = BY.z * q; e[j + 8] = BZ.x * q; e[j + 9] = BZ.y * q; e[j + 10] = BZ.z * q;
     e[j + 12] = p.xo + (p.x - p.xo) * a - .5; e[j + 13] = p.yo + (p.y - p.yo) * a - .5; e[j + 14] = p.zo + (p.z - p.zo) * a - .5; e[j + 15] = 1;
-    c[i * 3] = p.c[0]; c[i * 3 + 1] = p.c[1]; c[i * 3 + 2] = p.c[2]; }
+    const l = shineAt(e[j + 12], e[j + 13], e[j + 14], own(p, a)); c[i * 3] = p.c[0] * l[0]; c[i * 3 + 1] = p.c[1] * l[1]; c[i * 3 + 2] = p.c[2] * l[2]; }
   for (const m of packs.values()) { m.visible = m.count > 0; if (!m.count) continue; // на видеокарту — только занятая часть
     for (const [b, n] of [[m.instanceMatrix, 16], [m.instanceColor!, 3], ...(m.geometry.attributes.op ? [[m.geometry.attributes.op, 1]] : [])] as [THREE.InstancedBufferAttribute, number][]) { b.clearUpdateRanges(); b.addUpdateRange(0, m.count * n); b.needsUpdate = true; } }
 }
@@ -390,7 +393,7 @@ const size = (p: P, a: number) => { const s = (p.age + a) / p.life;
 let acc = 0, last = performance.now();
 frameHooks.push(now => {
   acc += Math.min(250, now - last); last = now; while (acc >= 50) { acc -= 50; tick(); }
-  const a = acc / 50; for (const p of list) if (p.s) { p.s.position.set(p.xo + (p.x - p.xo) * a - .5, p.yo + (p.y - p.yo) * a - .5, p.zo + (p.z - p.zo) * a - .5); p.s.scale.setScalar(size(p, a) * 2); }
+  const a = acc / 50; for (const p of list) if (p.s) { p.s.position.set(p.xo + (p.x - p.xo) * a - .5, p.yo + (p.y - p.yo) * a - .5, p.zo + (p.z - p.zo) * a - .5); p.s.scale.setScalar(size(p, a) * 2); const q = p.s.position, l = shineAt(q.x, q.y, q.z), c = p.s.userData.c; p.s.material.color.setRGB(c.r * l[0], c.g * l[1], c.b * l[2]); }
   drawPacks(a);
   return list.length > 0 || booms.length > 0 || gusts.length > 0;
 });
