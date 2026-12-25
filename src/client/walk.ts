@@ -1,3 +1,4 @@
+import { OFFHAND } from '../core/player/inventory.ts';
 import { CUBE_OF } from '../core/world/gen/cubes.ts';
 import './start.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as THREE from 'three';
@@ -34,7 +35,7 @@ import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
 import { signUse } from './ui/sign.ts';
 import { sendLeap } from '../editor/edit.ts';
-import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim } from '../render/player.ts';
+import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim, showItem } from '../render/player.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv, invHook } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
@@ -43,7 +44,7 @@ import { setCrack } from '../render/crack.ts';
 import { FENCE } from '../core/entity/leash.ts';
 import { ballAt, takeTo } from '../render/ents.ts';
 import { knotAt, leading, leashOf, ropeHand } from '../render/mob/leash.ts';
-import { breakParticles, hitParticles, preload, splash, sprintDust, swirl } from '../render/particles.ts';
+import { breakParticles, hitParticles, preload, splash, sprintDust, swirl, totemFx } from '../render/particles.ts';
 import { ui } from '../editor/tools.ts';
 import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
@@ -237,7 +238,7 @@ const GM: [Mode, string, string][] = [['creative', 'gameMode.creative', 'grass_b
 let prevMode: Mode | null = null, gmSel: Mode | null = null;
 const gmEl = document.createElement('div'); gmEl.id = 'gmSw'; gmEl.hidden = true; $('walkUI').append(gmEl);
 /** новая жизнь: удары — через броню */
-const newLife = () => { const l = new Life(); l.guard = (src, dmg) => { const r = guard(pinv.items, src, dmg); toBar(); if (r.broke) { navigator.vibrate?.(25); broken(); } return r.dmg; }; l.diff = diff(); l.onHurt = src => { sendNoise(l.dead ? 'entity_die' : 'entity_damage'); sound(l.dead ? 'entity.player.death' : HURT[src] ?? 'entity.player.hurt', 1, 1 + tri() * .2); }; return l; };
+const newLife = () => { const l = new Life(); l.guard = (src, dmg) => { const r = guard(pinv.items, src, dmg); toBar(); if (r.broke) { navigator.vibrate?.(25); broken(); } return r.dmg; }; l.diff = diff(); l.relic = () => { const i = [st.slot, OFFHAND].find(i => pinv.items[i]?.id === 'minecraft:totem_of_undying'); if (i === undefined) return false; pinv.shrink(i, 1); toBar(); showItem('totem_of_undying'); sound('item.totem.use', 1, 1); navigator.vibrate?.(60); totemFx(() => { const w = walker; return w && { x: w.x + .5, y: w.y + .5, z: w.z + .5, w: .6, h: 1.8 }; }); return true; }; l.onHurt = src => { sendNoise(l.dead ? 'entity_die' : 'entity_damage'); sound(l.dead ? 'entity.player.death' : HURT[src] ?? 'entity.player.hurt', 1, 1 + tri() * .2); }; return l; };
 /** DamageEffects: чем ранило — свой звук */
 const HURT: Partial<Record<Src, string>> = { inFire: 'entity.player.hurt_on_fire', campfire: 'entity.player.hurt_on_fire', onFire: 'entity.player.hurt_on_fire', lava: 'entity.player.hurt_on_fire', hotFloor: 'entity.player.hurt_on_fire', drown: 'entity.player.hurt_drown', sweetBerryBush: 'entity.player.hurt_sweet_berry_bush' };
 const diff = () => (gfx.diff ?? 2) as Difficulty;
@@ -376,7 +377,7 @@ coreHooks.hit = e => {
 let atk = 100, swapT = 100, atkItem = ''; // тиков с прошлого удара (attackStrengthTicker) и с промаха или смены предмета (itemSwapTicker — рука поднимается)
 /** каждый тик прогулки: перезарядка удара, предмет в руке */
 function weaponTick() {
-  atk++; swapT++; if (walker && pinv.items[39]?.id === 'minecraft:turtle_helmet' && !eyeWet()) walker.affect('water_breathing', 200); if (atkItem !== held()) { atkItem = held(); atk = swapT = 0; } if (walker?.life) walker.life.diff = diff(); tickAll(using()); if (walker) { const l = walker.fx.list, [id] = l.length ? l[Math.floor(Math.random() * l.length)] : ['']; if (id && !l.every(e => e[1].soft && Math.random() > .2) && Math.random() < (walker.fx.has('invisibility') ? 1 / 15 : 1 / 4)) swirl(EFFECT_COLORS[id] ?? 0, walker.x + .5, walker.y + .5, walker.z + .5, .6, 1.8); } if (anyMobs()) aimName(mobAim()?.id ?? null);
+  atk++; swapT++; if (walker && pinv.items[39]?.id === 'minecraft:turtle_helmet' && !eyeWet()) walker.affect('water_breathing', 200); if (atkItem !== held()) { atkItem = held(); atk = swapT = 0; } if (walker?.life) walker.life.diff = diff(); tickAll(using()); if (walker) { const l = walker.fx.list, [id] = l.length ? l[Math.floor(Math.random() * l.length)] : ['']; if (id && !l.every(e => e[1].soft && Math.random() > .2) && Math.random() < (walker.fx.has('invisibility') ? 1 / 15 : 1 / 4)) swirl(EFFECT_COLORS[id] ?? 0, walker.x + .5, walker.y + .5, walker.z + .5, .6, view ? 1.8 : 1); /* ponytail: от первого лица — ниже глаз, иначе завиток закрывает экран телефона */ } if (anyMobs()) aimName(mobAim()?.id ?? null);
   const k = attackScale(atkItem, atk, swift()), el = $('atkI'), full = k >= 1 && attackDelay(atkItem, swift()) > 5 && anyMobs() && !!mobAim(), show = k < 1 || full; if (el.hidden === show) { el.hidden = !show; if (!el.childElementCount) el.innerHTML = ['full', 'background', 'progress'].map(n => `<div style="background-image:url(${spr('crosshair_attack_indicator_' + n)})"></div>`).join(''); } // полоска перезарядки под перекрестием (Hud.extractCrosshair)
   if (show) { el.classList.toggle('full', full); (el.lastElementChild as HTMLElement).style.width = Math.floor(k * 17) / 16 * 100 + '%'; }
 }
@@ -396,7 +397,7 @@ function use(): unknown {
   if (mob && held() === 'name_tag' && !MOBS[mob.type].thing) { nameMob(mob.id); return true; }
   if (mob && !MOBS[mob.type].thing && (held() === 'lead' || leashOf(mob.id) !== undefined || crouched() && leading())) { sendMobUse(mob.id, held()); return true; } // поводок
   if (mob?.type === 'allay') { sendMobUse(mob.id, held(), walker?.life ? pinv.items[st.slot] ?? undefined : undefined); return true; }
-  if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || MOBS[mob.type]?.food?.test(held()) || held() === 'water_bucket' && /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)$/.test(mob.type) || held() === 'cookie' && mob.type === 'parrot' || tameMob(mob.id) || steedUse(mob.id) && !(mob.type === 'cushion' && (crouched() || riding !== null)) || /^(villager|wandering_trader)$/.test(mob.type) || mob.type === 'sulfur_cube' && (held() in CUBE_OF || held() === 'slime_ball') || mob.type === 'copper_golem' && (!held() || /_axe$/.test(held())))) { sendMobUse(mob.id, held()); return true; }
+  if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || MOBS[mob.type]?.food?.test(held()) || held() === 'water_bucket' && /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)$/.test(mob.type) || held() === 'cookie' && mob.type === 'parrot' || held() === 'golden_apple' && mob.type === 'zombie_villager' || tameMob(mob.id) || steedUse(mob.id) && !(mob.type === 'cushion' && (crouched() || riding !== null)) || /^(villager|wandering_trader)$/.test(mob.type) || mob.type === 'sulfur_cube' && (held() in CUBE_OF || held() === 'slime_ball') || mob.type === 'copper_golem' && (!held() || /_axe$/.test(held())))) { sendMobUse(mob.id, held()); return true; }
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
     if (c.type === 'minecart' && w && !crouched() && riding === null) { riding = c.id; rideSent = ''; sendRide(c.id, w.yaw); rideSeat(); return; } if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();
