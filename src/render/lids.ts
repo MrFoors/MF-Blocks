@@ -14,16 +14,21 @@ const LIE: Record<string, [number, number]> = { up: [0, 0], down: [180, 0], nort
 const half = (s: string, lid: string, more = {}) => { const { name, props } = parse(s); return str(name, { ...props, ...more, lid }); };
 const box = (s: string) => /shulker_box\b/.test(s), redraw = (l: Lid) => { world.redraw(l.x, l.y, l.z); dirty(); };
 
+/** шалкер полый: видно и изнутри (entityCutout — без отсечения) */
+const insides = new Map<string, THREE.Material>();
+function sided(m: THREE.Material, side: THREE.Side) { const k = m.uuid + side; let q = insides.get(k); if (!q) { insides.set(k, q = m.clone()); q.side = side; q.onBeforeCompile = m.onBeforeCompile; } return q; }
+
 export function openLid(k: string, on: boolean) {
   let l = lids.get(k); if (l) { l.opens = Math.max(0, l.opens + (on ? 1 : -1)); if (on) l.shut = false; if (l.state.includes('barrel') && !l.opens) drop(k, l); wake(); return; }
   const s = world.get(k); if (!on || !s || !/^minecraft:(\w*chest|barrel|\w*shulker_box)\b/.test(s)) return; const [x, y, z] = k.split(',').map(Number);
   lids.set(k, l = { x, y, z, state: s, opens: 1, k: 0, obj: null, turn: null }); const me = l, base = s.includes('barrel') ? s.replace('open=false', 'open=true') : half(s, 'off');
-  Promise.all([mc.template(base), base.includes('barrel') ? null : mc.template(half(s, 'only', box(s) ? { facing: 'up' } : { facing: 'north' }))]).then(([, t]: any[]) => {
+  Promise.all([mc.template(base), base.includes('barrel') ? null : mc.template(half(s, 'only', box(s) ? { facing: 'up' } : { facing: 'north' }))]).then(([b, t]: any[]) => {
     if (lids.get(k) !== me) return; bare.set(k, base); redraw(me); if (!t) return;
     const o = me.obj = new THREE.Group(), turn = me.turn = new THREE.Group(), p = parse(s).props, at = box(s) ? [0, 0, 0] : [0, 9 / 16 - .5, 15 / 16 - .5]; // петля сундука — сзади, на высоте 9
-    for (const q of t.parts) { const m = new THREE.Mesh(q.geo, q.mat); m.position.set(-at[0], -at[1], -at[2]); m.receiveShadow = true; turn.add(m); }
+    for (const q of t.parts) { const m = new THREE.Mesh(q.geo, box(s) ? sided(q.mat, THREE.DoubleSide) : q.mat); m.position.set(-at[0], -at[1], -at[2]); m.receiveShadow = true; turn.add(m); }
     turn.position.set(at[0], at[1], at[2]); o.add(turn); o.position.set(x, y, z);
     if (box(s)) { const [a, b] = LIE[p.facing ?? 'up']; o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeRotationY(-b * D).multiply(new THREE.Matrix4().makeRotationX(-a * D))); } else o.rotation.y = -(TURN[p.facing] ?? 0) * D;
+    if (box(s)) for (const q of b.parts) { const m = new THREE.Mesh(q.geo, sided(q.mat, THREE.BackSide)); m.position.set(x, y, z); o.add(m); m.applyMatrix4(o.matrix.compose(o.position, o.quaternion, o.scale).invert()); } // дно изнутри: снаружи его рисует кусок
     scene.add(o); pose(me); wake();
   }).catch(mc.noteErr);
 }

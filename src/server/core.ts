@@ -597,7 +597,7 @@ export class Core {
       for (const [n, d] of Object.entries(SIDES)) nb[n] = get(K(p[0] + d[0], p[1], p[2] + d[1]));
       nb.up = get(K(p[0], p[1] + 1, p[2])); // стене — блок сверху (высокая сторона, столбик)
       let c = B.connect(s, nb);
-      if (/chest$/.test(c) || c.includes('chest[')) { // пара сундуков: смотрим и пару партнёра, чтобы третий сундук не цеплялся
+      if ((/chest$/.test(c) || c.includes('chest[')) && !c.startsWith('minecraft:ender_chest')) { // пара сундуков: смотрим и пару партнёра, чтобы третий сундук не цеплялся
         c = B.chestPair(c, nb);
         const pt = B.parse(c).props.type;
         if (pt !== 'single') { const d = SIDES[({ left: { north: 'east', east: 'south', south: 'west', west: 'north' }, right: { north: 'west', east: 'north', south: 'east', west: 'south' } } as any)[pt][B.parse(c).props.facing]];
