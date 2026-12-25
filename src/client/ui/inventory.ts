@@ -8,6 +8,7 @@ export { setIcon };
 import { menu, ui } from '../../editor/tools.ts';
 import { G, decor } from './hotbar.ts';
 import { DYES } from '../../core/world/gen/items.ts';
+import { FULL, chosen, inBundle, isBundle, shown, weight } from '../../core/world/bundle.ts';
 import { maxStack, unpackItems, type Stack } from '../../core/world/containers.ts';
 import { gfx } from '../../render/scene.ts';
 import { damageOf, maxDamage } from '../../core/player/gear.ts';
@@ -132,6 +133,15 @@ function boxHtml(n: string, items: Stack[], s: number) {
   return `<div class="shIn" style="width:${170 * k}px;height:${(rows * 18 + 8) * k}px"><div style="width:170px;height:${rows * 18 + 8}px;transform:scale(${k});background-color:#${(dye?.[0] ?? 0x976797).toString(16).padStart(6, '0')}">` +
     Array.from({ length: rows * 9 }, (_, i) => `<div class="sl" style="left:${5 + i % 9 * 18}px;top:${5 + Math.floor(i / 9) * 18}px"><img class="ic" data-in="${i}" alt=""><b class="cnt">${decor(at.get(i) as It | undefined)}</b></div>`).join('') + '</div></div>';
 }
+/** что в мешке (ClientBundleTooltip): сетка по 4 справа снизу, не влезло — «+сколько», снизу — полоска; выбранный — подсвечен, его название сверху. ponytail: иконка мешка не приоткрывается */
+function bagHtml(l: It[], w: number, s: number) {
+  const im = (f: string, x = '') => `<img class="px" src="${G('sprites/container/bundle/' + f)}" alt="" style="position:absolute;${x}">`, n = shown(l.length), over = l.length > 12, rows = Math.ceil(Math.min(12, l.length) / 4), h = rows * 24 + 17;
+  const cell = (i: number) => { const p = n - 1 - i + +over, on = i === chosen.i; return `<div style="position:absolute;width:24px;height:24px;left:${72 - p % 4 * 24}px;top:${(rows - 1 - Math.floor(p / 4)) * 24}px">${im(on ? 'slot_highlight_back' : 'slot_background', 'width:24px')}<div class="sl" style="left:4px;top:4px;background:none;box-shadow:none"><img class="ic" data-in="${i}" alt=""><b class="cnt">${decor(l[i])}</b></div>${on ? im('slot_highlight_front', 'width:24px') : ''}</div>`; };
+  const L = (k: string, d: string) => `<span style="position:absolute;left:0;width:96px;text-align:center;font-size:8px;line-height:9px;top:${rows * 24 + 7}px">${(mc.NAMES as Record<string, string>)['item.minecraft.bundle.' + k] || d}</span>`;
+  return `<div class="shIn" style="width:${96 * s}px;height:${h * s}px"><div style="width:96px;height:${h}px;transform:scale(${s});box-shadow:none">${Array.from({ length: n }, (_, i) => cell(i)).join('')}` +
+    (over ? `<span style="position:absolute;left:72px;width:24px;text-align:center;font-size:8px;line-height:9px;top:${rows * 24 - 14}px">+${l.slice(n).reduce((a, e) => a + e.count, 0)}</span>` : '') +
+    im(w >= FULL ? 'bundle_progressbar_full' : 'bundle_progressbar_fill', `left:1px;top:${rows * 24 + 4}px;height:13px;width:${Math.floor(w * 94 / FULL)}px`) + im('bundle_progressbar_border', `left:0;top:${rows * 24 + 4}px;width:96px;height:13px`) + (w >= FULL ? L('full', 'Full') : w ? '' : L('empty', 'Empty')) + '</div></div>';
+}
 export const hideTip = () => { tip.hidden = true; };
 function showTip(el: HTMLElement | null, x?: number, y?: number) {
   tipFor(itemOf(el), el, x, y, S, el?.dataset.h != null ? pinv.items[+el.dataset.h] : null);
@@ -140,8 +150,8 @@ function showTip(el: HTMLElement | null, x?: number, y?: number) {
 export function tipFor(n: string | null, el: HTMLElement | null, x?: number, y?: number, s = S, it?: It | null) {
   if (!n || !el) return hideTip(); const S = s;
   const esc = (s: string) => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), rec: mc.Tip[] = mc.TIPS[n] || mc.TIPS[mc.baseOf(n)] || [[{ t: mc.nameOf(n) }]], lines = mc.itemTip(rec, it ?? {}, it ? maxDamage(it) - damageOf(it) : 0, it ? maxDamage(it) : 0); // как в игре: под названием — отделка, «Применяется к», эффекты, чары…
-  const inside = unpackItems(it?.components), key = inside ? n + JSON.stringify(it) + S : ''; if (!key || key !== tipKey || tip.hidden) { // мышь водит по тому же шалкеру — не пересобирать
-  tip.innerHTML = lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('') + (inside ? boxHtml(n, inside, S) : '');
+  const bag = isBundle(it) ? inBundle(it!) : null, inside = bag?.map((e, i) => ({ ...e, Slot: i })) ?? unpackItems(it?.components), key = inside ? n + JSON.stringify(it) + S + chosen.i : ''; if (bag?.[chosen.i]) lines.push([{ t: mc.nameOf(nameIn(inside![chosen.i])), c: 0xffff55 }]); if (!key || key !== tipKey || tip.hidden) { // мышь водит по тому же шалкеру — не пересобирать
+  tip.innerHTML = lines.map(l => `<div>${l.map(p => `<span style="color:${p.c != null ? '#' + p.c.toString(16).padStart(6, '0') : '#fff'}${p.i ? ';font-style:italic' : ''}">${esc(p.t)}</span>`).join('') || '&nbsp;'}</div>`).join('') + (bag ? bagHtml(bag, weight(it!), S) : inside ? boxHtml(n, inside, S) : '');
     if (inside) for (const e of inside) { const im = tip.querySelector(`[data-in="${e.Slot}"]`); if (im) setIcon(im, nameIn(e)); } } tipKey = key;
   Object.assign(tip.style, { fontSize: 8 * S + 'px', lineHeight: 9 * S + 'px', padding: `${2 * S}px ${3 * S}px`, borderWidth: S + 'px' });
   const r = el.getBoundingClientRect();

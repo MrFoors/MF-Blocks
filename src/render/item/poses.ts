@@ -10,7 +10,7 @@ import { spear } from './spear.ts';
 import { spyglass } from './spyglass.ts';
 import { trident } from './trident.ts';
 
-const POSES: Record<Busy['kind'], ItemPose> = { bow, crossbow, loaded, trident, spear, shield, eat: food, cast: fishingRod, spyglass, horn: goatHorn };
+const POSES: Record<Busy['kind'], ItemPose> = { bow, crossbow, loaded, trident, spear, shield, eat: food, cast: fishingRod, spyglass, horn: goatHorn, bundle: {} };
 export const poseOf = (u: Use): ItemPose | null => u ? POSES[u.kind] : null;
 /** какая модель сейчас */
 export const useModel = (u: Use): string | undefined => poseOf(u)?.model?.(u);

@@ -12,6 +12,7 @@ import { cushion } from './cushion.ts';
 import { endCrystal } from './endCrystal.ts';
 import { fishingRod } from './fishingRod.ts';
 import { food } from './food.ts';
+import { bundle } from './bundle.ts';
 import { goatHorn } from './goatHorn.ts';
 import { honeycomb } from './honeycomb.ts';
 import { fireCharge, flint } from './igniter.ts';
@@ -34,14 +35,14 @@ const ONE: Record<string, Item> = {
   end_crystal: endCrystal, ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable, wind_charge: wind,
 };
 const MANY: [(n: string) => boolean, Item][] = [
-  [n => n === 'sulfur_cube_bucket', cubeBucket], [n => /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)_bucket$/.test(n), fishBucket],  [n => n.endsWith('_cushion'), cushion], [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
+  [n => /(^|_)bundle$/.test(n), bundle], [n => n === 'sulfur_cube_bucket', cubeBucket], [n => /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)_bucket$/.test(n), fishBucket],  [n => n.endsWith('_cushion'), cushion], [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
 ];
 const NONE: Item = {}, known = new Map<string, Item>();
 export function itemOf(n: string | null): Item { if (!n) return NONE; let i = known.get(n); if (!i) known.set(n, i = ONE[n] ?? MANY.find(([is]) => is(n))?.[1] ?? NONE); return i; }
 export const inHand = () => itemOf(held()), inOff = () => itemOf(offHeld());
 
 // у каждого своё состояние (натянут, заброшен, закрыт) — спрашиваем всех, кто что-то помнит; порядок — кто важнее
-const BUSY = [shield, spyglass, goatHorn, food, trident, spear, fishingRod, bow, crossbow], ALL = [...BUSY, armor];
+const BUSY = [shield, spyglass, goatHorn, bundle, food, trident, spear, fishingRod, bow, crossbow], ALL = [...BUSY, armor];
 /** чем занята рука */
 export function using(): Use { for (const i of BUSY) { const u = i.using!(); if (u) return u; } return null; }
 export const releaseAll = () => { for (const i of BUSY) i.release?.(); }, cancelAll = () => { for (const i of BUSY) i.cancel?.(); };
