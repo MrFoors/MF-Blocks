@@ -23,16 +23,21 @@ if (!chromium && !store.get('mfb-browser-ok')) { const b = $('browser'); b.query
 addEventListener('error', e => mc.noteErr(e.error || e.message)); addEventListener('unhandledrejection', e => mc.noteErr(e.reason));
 // ─── ВЕРНУЛИСЬ ИЗ ФОНА, А КАРТИНКИ НЕТ ───────────────────────────────────
 // Android забирает память видеокарты у приложения в фоне (webglcontextlost): вместо мира — белый экран с грустным лицом.
-// Обычно браузер отдаёт её обратно (three.js заливает всё заново); не отдал за 1,5 с — перезагружаемся сами: мир сохранён, прогулка — с того же места
-let gpuT: ReturnType<typeof setTimeout>;
+// Обычно браузер отдаёт её обратно (three.js заливает всё заново); не отдал за 1,5 с — перезагружаемся сами: мир сохранён, прогулка — с того же места.
+// Всё это время вместо белого экрана — экран загрузки
+let gpuT: ReturnType<typeof setTimeout>, veil = false;
 const lost = () => renderer.getContext().isContextLost();
-function gpuCheck() { clearTimeout(gpuT); if (!document.hidden && lost()) gpuT = setTimeout(async () => {
-  if (document.hidden || !lost() || Date.now() - +(sessionStorage.getItem('mfb-gpu') || 0) < 20000) return; // только что перезагружались — не по кругу
-  sessionStorage.setItem('mfb-gpu', '' + Date.now());
-  if (walker) sessionStorage.setItem('mfb-walk', JSON.stringify([walker.x, walker.y, walker.z, walker.yaw, walker.pitch, walker.flying])); else saveCam();
-  await Promise.race([flushWorld().catch(() => {}), new Promise(r => setTimeout(r, 5000))]); leave.ok = true; location.reload(); }, 1500); }
+function gpuCheck() {
+  clearTimeout(gpuT); if (!lost()) return; if ($('load').hidden) { veil = true; $('loadT').textContent = t('gpuBack'); ($('prog').firstChild as HTMLElement).style.width = '0'; $('load').hidden = false; }
+  if (!document.hidden) gpuT = setTimeout(async () => {
+    if (document.hidden || !lost()) return;
+    sessionStorage.setItem('mfb-gpu', '' + Date.now());
+    if (walker) sessionStorage.setItem('mfb-walk', JSON.stringify([walker.x, walker.y, walker.z, walker.yaw, walker.pitch, walker.flying])); else saveCam();
+    await Promise.race([flushWorld().catch(() => {}), new Promise(r => setTimeout(r, 5000))]); leave.ok = true; location.reload();
+  }, Math.max(1500, +(sessionStorage.getItem('mfb-gpu') || 0) + 20000 - Date.now())); // только что перезагружались — не по кругу, а через 20 с
+}
 renderer.domElement.addEventListener('webglcontextlost', gpuCheck); document.addEventListener('visibilitychange', gpuCheck); document.addEventListener('visibilitychange', () => { if (!document.hidden) mc.canvasesWiped(); });
-renderer.domElement.addEventListener('webglcontextrestored', () => { mc.canvasesWiped(); clearTimeout(gpuT); renderer.shadowMap.needsUpdate = true; wake(); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { mc.canvasesWiped(); clearTimeout(gpuT); renderer.shadowMap.needsUpdate = true; wake(); if (veil) { veil = false; requestAnimationFrame(() => requestAnimationFrame(() => { if (!lost()) $('load').hidden = true; })); } }); // убираем, когда кадр уже нарисован
 function resumeWalk() { const s = sessionStorage.getItem('mfb-walk'); if (!s) return; sessionStorage.removeItem('mfb-walk');
   const [x, y, z, yaw, pitch, fly] = JSON.parse(s); enterWalk(); const w = walker!; w.place(x, y, z); w.yaw = yaw; w.pitch = pitch; w.flying = fly; }
 export async function start() {

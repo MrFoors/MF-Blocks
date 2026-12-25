@@ -84,12 +84,15 @@ export function rebuild() {
     if (miss.length) { queued = true; Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], quads: [], full: false })))).then(() => { queued = false; dirty(); }); return; }
   }
   if (st.allDirty) { for (const c of world.chunks.keys()) addPending(c, null); for (const c of chunkMeshes.keys()) addPending(c, null); st.allDirty = false; }
-  for (const c of world.touched) addPending(c, world.touchedY.get(c)); world.touched.clear(); world.touchedY.clear();
+  // правка на краю: сломанный блок — в одном куске, открывшаяся стена — в соседнем. Собираем их первыми и в одном кадре, иначе на миг видно сквозь землю
+  // (заметил пользователь 2026-12-25). ponytail: до 4 кусков (угол); взрыв и потоп шире — по-прежнему по частям, чтобы кадр не замирал
+  let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями
+  for (const c of world.touched) addPending(c, world.touchedY.get(c)); if (whole) { const rest = [...pending].filter(c => !world.touched.has(c)); pending.clear(); for (const c of world.touched) pending.add(c); for (const c of rest) pending.add(c); whole = world.touched.size; } world.touched.clear(); world.touchedY.clear();
   const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), Oc1 = Uint8Array.from(world.pal, (s: string) => { const g = s && gInfo(s); return g && g.flags & FLAG.occlude && g.occlusion.some((b: number[]) => b[0] <= -.5 && b[1] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[4] >= .5 && b[5] >= .5) ? 1 : 0; }), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), Lv = Uint8Array.from(world.pal, s => /_leaves\b/.test(s) ? 1 : 0); Nm = world.pal.map(s => s.split('[')[0]); Pp = world.pal.map(s => s ? mc.parse(s) : null); fluidTables(); const t0 = performance.now();
   Oc = Oc1;
   st.rebuilt = true;
   // try: один кривой кусок не должен ронять всю отрисовку каждый кадр
-  for (const c of pending) { if (world.endless && world.chunks.has(c) && !edged(c)) continue; pending.delete(c); const ys = pendingY.get(c); pendingY.delete(c); const t1 = performance.now(); try { const left = buildChunk(c, T, O, C, Lv, ys, t0 + budget); if (left) addPending(c, left); } catch (e) { mc.noteErr(e); } took('сборка', t1); { const d = performance.now() - t1; built.ms += d; built.n++; if (d > built.worst) built.worst = d; } if (performance.now() - t0 > budget) break; }
+  for (const c of pending) { const first = whole-- > 0; if (world.endless && world.chunks.has(c) && !edged(c)) continue; pending.delete(c); const ys = pendingY.get(c); pendingY.delete(c); const t1 = performance.now(); try { const left = buildChunk(c, T, O, C, Lv, ys, first ? Infinity : t0 + budget); if (left) addPending(c, left); } catch (e) { mc.noteErr(e); } took('сборка', t1); { const d = performance.now() - t1; built.ms += d; built.n++; if (d > built.worst) built.worst = d; } if (whole > 0) continue; if (performance.now() - t0 > budget) break; }
   if (undone()) return dirty();
   const t2 = performance.now(); tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();
@@ -364,6 +367,9 @@ let sortBlock = '';
 export function sortTranslucent() {
   const P = cam.position, b = Math.floor(P.x) + ',' + Math.floor(P.y) + ',' + Math.floor(P.z), moved = b !== sortBlock; sortBlock = b;
   let n = 0; for (const l of chunkMeshes.values()) for (const m of l) if (m.userData.tc) { n++; if (moved) m.userData.stale = true; }
+  // и сами куски — от дальних к ближним: у всех сеток место одно (начало мира), и three.js рисовал их по времени создания — пересобранный ложился
+  // поверх ближних. Чуть меньше нуля: вода — раньше частиц, как в игре
+  for (const [k, l] of chunkMeshes) { let d = 1; for (const m of l) if ((m.material as THREE.Material).transparent) { if (d > 0) d = -1e-6 * (1 + chunkFlat(k)); m.renderOrder = d; } }
   let budget = Math.max(4, Math.ceil(n / 8));
   for (const [k, l] of chunkMeshes) for (const m of l) {
     if (!m.userData.tc || m.userData.sorted && !m.userData.stale) continue;
@@ -371,11 +377,12 @@ export function sortTranslucent() {
   }
 }
 export function drop(k: number) { for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); } // модель блока общая — её не трогаем
-// от камеры до коробки куска (по высоте — от земли до верха мира)
+// от камеры до коробки куска (по высоте — от дна до верха мира)
 export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
 function boxDist(x0: number, z0: number, s: number) { const p = cam.position;
   return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - s), Math.max(world.min - p.y, 0, p.y - maxY), Math.max(z0 - p.z, 0, p.z - z0 - s));
 }
+const chunkFlat = (k: number) => { const p = cam.position, x = (Math.floor(k / 65536) - 32768) * CH, z = (k % 65536 - 32768) * CH; return Math.hypot(Math.max(x - p.x, 0, p.x - x - CH), Math.max(z - p.z, 0, p.z - z - CH)); }; // без высоты: куски стоят столбами
 export const far = (k: number, pad: number) => dist() > 0 && chunkDist(k) > dist() + pad;
 // дальность: подлетел — кусок собирается, улетел — убирается из памяти (с запасом, чтобы не мигал на границе)
 export let noDecoTest = false; export const setNoDecoTest = (v: boolean) => { noDecoTest = v; }; // замер скорости: без травы и цветов
