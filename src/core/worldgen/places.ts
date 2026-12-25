@@ -21,7 +21,7 @@ type Group = { at: Spread, list: { kind: string, weight: number }[] };
 export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box, /** какие чанки задевает: x, z — от и до */ area: [number, number, number, number] };
 
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
-/** постройки, которые пока не ставим: аванпост подгоняет под себя землю (terrain_adaptation) */
+/** какие наборы ставим. Аванпост пока нет: он подгоняет под себя землю (terrain_adaptation) */
 const SETS = ['buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
 const FLOOR = /^(buried_treasure|ocean_ruin_|shipwreck$)/;
