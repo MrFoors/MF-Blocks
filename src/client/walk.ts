@@ -146,7 +146,7 @@ function stepFx() {
   walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; w.tick(walkInput());
   if (anyMobs()) { if (fell > 0 && w.onGround) sendNoise('hit_ground', world.get([w.x + .5, w.y + .3, w.z + .5].map(Math.floor).join())); if (w.inWater && !was) sendNoise('splash'); }
   if (!w.life?.dead && !w.climbing) { const [px, pz] = mobShove([w.x - .3, w.y, w.z - .3, w.x + .3, w.y + w.height(), w.z + .3], w.x, w.z); w.vx += px; w.vz += pz; }
-  const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble', 'crit', 'damage', 'sweep', 'heart', 'angry', 'glint'); return; } // первый шаг — брызг нет (firstTick)
+  const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble', 'crit', 'damage', 'sweep', 'heart', 'angry', 'glint', 'wax'); return; } // первый шаг — брызг нет (firstTick)
   if (w.inWater && !was) { splash(P[0], P[1], P[2], v); const n = Math.min(1, Math.hypot(v[0] * Math.sqrt(.2), v[1], v[2] * Math.sqrt(.2)) * .2); sound(n < .25 ? 'entity.player.splash' : 'entity.player.splash.high_speed', n, 1 + tri() * .4); } else if (w.sprinting && !w.inWater && !w.inLava && !w.sneaking) sprintDust(P[0], P[1], P[2], v);
 }
 export function walkFrame(now: number) {
