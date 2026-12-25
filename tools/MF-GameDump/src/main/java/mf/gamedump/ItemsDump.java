@@ -163,6 +163,11 @@ public final class ItemsDump {
 			if (wear.isEmpty()) for (Item b : bs) wear.add(BuiltInRegistries.ITEM.getKey(b).getPath());
 			for (Item i : as) { var t = make.apply(bs.get(0), i).get(net.minecraft.core.component.DataComponents.TRIM); if (t != null) mats.addProperty(BuiltInRegistries.ITEM.getKey(i).getPath(), t.material().unwrapKey().orElseThrow().identifier().getPath()); } }
 		smith.add("up", ups); smith.add("pattern", pats); smith.add("wear", wear); smith.add("material", mats); root.add("smith", smith);
+		// появление мобов: группа каждого вида (MobCategory) и блоки, на которых появиться можно не по общему правилу «верх сплошной, светит меньше 14» (isValidSpawn): [вид, {блок: можно ли}]
+		JsonObject kin = new JsonObject(); for (var ty : BuiltInRegistries.ENTITY_TYPE) if (ty.getCategory() != net.minecraft.world.entity.MobCategory.MISC) kin.addProperty(BuiltInRegistries.ENTITY_TYPE.getKey(ty).getPath(), ty.getCategory().getSerializedName()); root.add("kin", kin);
+		JsonObject soil = new JsonObject(); for (var ty : new net.minecraft.world.entity.EntityType<?>[] { net.minecraft.world.entity.EntityTypes.ZOMBIE, net.minecraft.world.entity.EntityTypes.OCELOT, net.minecraft.world.entity.EntityTypes.POLAR_BEAR, net.minecraft.world.entity.EntityTypes.BLAZE }) { JsonObject o = new JsonObject();
+			for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) { boolean any = false, val = false; for (var st : b.getStateDefinition().getPossibleStates()) { boolean usual = st.isFaceSturdy(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO, net.minecraft.core.Direction.UP) && st.getLightEmission() < 14, is = st.isValidSpawn(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO, ty); if (is != usual) { any = true; val = is; } }
+				if (any) o.addProperty(BuiltInRegistries.BLOCK.getKey(b).getPath(), val); } soil.add(BuiltInRegistries.ENTITY_TYPE.getKey(ty).getPath(), o); } root.add("soil", soil);
 		root.add("loot", loot(server));
 		root.add("trades", trades(server));
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);

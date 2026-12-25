@@ -116,6 +116,7 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** присылать ли свет (render/lightGrid.ts) */ export const sendLight = (on: boolean) => send({ t: 'light', on });
 /** часы вперёд до этого времени */ export const sendTime = (mark: Mark) => send({ t: 'time', mark });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
+/** одиночный мир: мобы появляются сами */ export const sendWild = (seed: string, home: number[] | null) => send({ t: 'wild', seed, home });
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });

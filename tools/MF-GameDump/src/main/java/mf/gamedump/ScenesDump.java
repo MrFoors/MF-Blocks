@@ -52,6 +52,11 @@ public class ScenesDump {
 	public static void hurt(Entity e, String what, double a, double b, double c) { if (hurts == null || e != victim) return; JsonArray r = new JsonArray(); r.add(hurtTick); r.add(what); r.add(a); r.add(b); r.add(c); hurts.add(r); }
 	/** ленты случайного за тик (TapeRandom): [что, x, y, z, [[вид, число]…]] — костная мука, компостер, добыча… */
 	public static JsonArray tapes;
+	/** мобы появляются сами (NaturalMixin): кого поставила игра — rec.wild: [номер действия, номер попытки, вид, x, y, z, поворот, ширина, высота]; sea — уровень моря сцены */ public static JsonArray wilds; public static Integer sea; static long wildSeed; static int wildTry; static int wildAct; static java.util.List<Entity> wildNow = new java.util.ArrayList<>();
+	public static void wild(ServerLevel level, Entity e) { if (wilds == null) return; JsonArray a = new JsonArray(); a.add(wildAct); a.add(wildTry); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath()); a.add(e.getX()); a.add(e.getY()); a.add(e.getZ()); a.add(e.getYRot()); a.add(e.getBbWidth()); a.add(e.getBbHeight()); wilds.add(a); wildNow.add(e); level.getRandom().setSeed(wildSeed * 31 + wildNow.size()); }
+	static void wildGone(ServerLevel level) { var all = new java.util.ArrayList<Entity>(); for (Entity e : level.getAllEntities()) if (e instanceof net.minecraft.world.entity.Mob) all.add(e); all.addAll(wildNow); for (Entity e : all) e.discard(); wildNow.clear(); } // и всадники с верблюдами
+	/** биом во всех участках сцены */ static String biomeNow = "";
+	static void biomeAll(ServerLevel level, String name) { if (biomeNow.equals(name)) return; biomeNow = name; var h = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BIOME).getOrThrow(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BIOME, net.minecraft.resources.Identifier.withDefaultNamespace(name))); for (int cx = -3; cx <= 3; cx++) for (int cz = -3; cz <= 3; cz++) level.getChunk(cx, cz).fillBiomesFromNoise((x, y, z) -> h); }
 	/** сон (BedMixin): [тик, сообщение], [тик, "lie", x, y, z], [тик, "up", x, y, z, поворот], [тик, "stand", x, y, z] — куда встать; без чисел — некуда */ public static JsonArray rests; public static int restT;
 	public static void rest(Object... l) { if (rests == null) return; JsonArray a = new JsonArray(); a.add(restT); for (Object o : l) { if (o instanceof Number n) a.add(n); else a.add((String) o); } rests.add(a); }
 	/** маяк (BeaconMixin): [тик, "snd", звук], [тик, "fx", эффект, тиков, усилитель], [тик, "set", получилось] */ public static JsonArray auras; public static int auraT;
@@ -252,6 +257,7 @@ public class ScenesDump {
 		if (sc.has("time")) { // свет считается в фоне — дождаться теней
 			var light = level.getChunkSource().getLightEngine();
 			for (int i = 0; i < 200 && (i < 5 || light.hasLightWork()); i++) { light.tryScheduleUpdate(); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); } }
+		if (sc.has("lit")) for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) { var done = level.getChunkSource().getLightEngine().waitForPendingTasks(cx, cz); server.managedBlock(done::isDone); } // много света сразу (natural): дождаться всего
 		for (int t = 1; t <= n; t++) { auraT = t;
 			for (JsonElement el : acts) { JsonArray x = el.getAsJsonArray(); if (x.get(0).getAsInt() != t) continue;
 				String kind = x.get(1).getAsString(), cmd;
@@ -485,6 +491,16 @@ public class ScenesDump {
 					pl.gameMode.useItemOn(pl, level, stack, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos).add(net.minecraft.world.phys.Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(.5)), face, pos, false));
 					if (sc.has("hands")) { JsonArray h = new JsonArray(); h.add(x.get(0)); var left = pl.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND); if (!left.isEmpty()) h.add(net.minecraft.world.item.ItemStack.CODEC.encodeStart(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), left).getOrThrow()); hands.add(h); } // что осталось в руке
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; continue; }
+				else if (kind.equals("wildhome")) { // [тик, "wildhome", x, y, z, уровень моря] — точка появления мира
+					level.setRespawnData(net.minecraft.world.level.storage.LevelData.RespawnData.of(level.dimension(), new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()), 0, 0)); sea = x.get(5).getAsInt(); r.addProperty("seed", String.valueOf(level.getSeed())); continue; }
+				else if (kind.equals("wild")) { // [тик, "wild", биом, группа, x, y, z, зерно, сколько раз] — NaturalSpawner от этой клетки; каждый раз — своё зерно, мобы сразу пропадают
+					if (wilds == null) { wilds = new JsonArray(); wildAct = -1; } wildAct++; biomeAll(level, x.get(2).getAsString()); var cat = net.minecraft.world.entity.MobCategory.valueOf(x.get(3).getAsString().toUpperCase()); var at = new BlockPos(x.get(4).getAsInt(), x.get(5).getAsInt(), x.get(6).getAsInt());
+					for (int i = 0; i < x.get(8).getAsInt(); i++) { wildTry = i; wildSeed = x.get(7).getAsLong() + i; level.getRandom().setSeed(wildSeed * 0x9E3779B97F4A7C15L); net.minecraft.world.level.NaturalSpawner.spawnCategoryForPosition(cat, level, at); wildGone(level); } continue; }
+				else if (kind.equals("herd")) { // [тик, "herd", биом, чанк x, чанк z, зерно, сколько раз] — стада нового чанка (spawnMobsForChunkGeneration)
+					if (wilds == null) { wilds = new JsonArray(); wildAct = -1; } wildAct++; biomeAll(level, x.get(2).getAsString()); boolean had = level.getGameRules().get(GameRules.SPAWN_MOBS); level.getGameRules().set(GameRules.SPAWN_MOBS, true, server); var cp = new net.minecraft.world.level.ChunkPos(x.get(3).getAsInt(), x.get(4).getAsInt());
+					for (int i = 0; i < x.get(6).getAsInt(); i++) { wildTry = i; wildSeed = x.get(5).getAsLong() + i; level.getRandom().setSeed(wildSeed * 0x9E3779B97F4A7C15L); net.minecraft.world.level.NaturalSpawner.spawnMobsForChunkGeneration(level, cp.getWorldPosition().atY(level.getMaxY()), cp, new net.minecraft.world.level.levelgen.LegacyRandomSource(wildSeed * 0x9E3779B97F4A7C15L)); wildGone(level); } level.getGameRules().set(GameRules.SPAWN_MOBS, had, server); continue; }
+				else if (kind.equals("untame")) { // [тик, "untame"] — все мобы сцены теперь обычные: далеко от игрока пропадают (checkDespawn)
+					for (Entity e : level.getAllEntities()) if (e instanceof net.minecraft.world.entity.Mob m) put(net.minecraft.world.entity.Mob.class, "persistenceRequired", m, false); continue; }
 				else if (kind.equals("bed")) { // [тик, "bed", x, y, z, ноги x, y, z, поворот] — игрок (FakePlayer) жмёт пустой рукой по кровати
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); restT = t; if (rests == null) rests = new JsonArray(); if (pl.isSleeping()) pl.stopSleeping();
 					pl.snapTo(x.get(5).getAsDouble(), x.get(6).getAsDouble(), x.get(7).getAsDouble(), x.get(8).getAsFloat(), 0); pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
@@ -618,6 +634,7 @@ public class ScenesDump {
 		if (!bags.isEmpty()) r.add("bags", bags);
 		if (!signs.isEmpty()) r.add("signs", signs);
 		if (rests != null) r.add("rests", rests); rests = null;
+		if (wilds != null) { r.add("wild", wilds); wilds = null; biomeAll(level, "plains"); } sea = null;
 		if (!trades.isEmpty()) r.add("trades", trades); if (!trades.isEmpty() || sc.has("clock")) r.addProperty("clock", t0); // clock — время мира до первого тика (от него — новый день у торговца)
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
 		r.addProperty("time", level.getGameTime() - t0);
