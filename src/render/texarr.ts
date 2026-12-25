@@ -64,8 +64,11 @@ export function flushArr(r: THREE.WebGLRenderer) {
 const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); WHITE.needsUpdate = true; // карта-заглушка: чтобы шейдер считал uv
 const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   s.uniforms.mapArr = uni;
-  s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute float layer; varying float vLayer;')
-    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvLayer = layer;');
+  s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute vec4 vp, vc, vn; attribute vec2 vt; varying float vLayer;')
+    .replace('#include <uv_vertex>', 'vMapUv = vt / 2048.; vLayer = vp.w;')
+    .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vn.xyz / 127.;')
+    .replace('#include <color_vertex>', 'vec3 cs = vc.rgb / 255.; vColor = cs * (cs * (cs * .305306 + .682171) + .012523);')
+    .replace('#include <begin_vertex>', 'vec3 transformed = vp.xyz / 2048. - 8. + vec3(mod(vc.w, 4.) * 16., vn.w * 8., floor(vc.w / 4.) * 16.);'); // вершина куска сжата — см. chunks.ts, G
   s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr; varying float vLayer;')
     .replace('#include <map_fragment>', `vec4 tc = texture(mapArr, vec3(vMapUv, vLayer));
 #ifdef USE_ALPHATEST
