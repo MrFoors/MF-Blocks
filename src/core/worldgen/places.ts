@@ -1,7 +1,7 @@
 // Где в мире постройки (ChunkGenerator.createStructures): сетка из файлов игры (structure_set) → чанк → подходит ли биом и высота → части постройки.
 // Решается заранее, по одному числу мира: ни земли чанка, ни соседей не нужно — высоту даёт та же формула, что и земле, без травы и туннелей.
 import { GameRandom } from '../random.ts';
-import { BEHIND, assemble, gather, hull, type Files as Parts } from '../structure/list.ts';
+import { BEHIND, KINDS, assemble, gather, hull, type Files as Parts } from '../structure/list.ts';
 import type { Piece } from '../structure/piece.ts';
 import { startRandom } from '../structure/random.ts';
 import type { Box, Land } from '../structure/site.ts';
@@ -20,11 +20,11 @@ import { Terrain } from './terrain.ts';
 export type AnyFile = (path: string) => Promise<any>;
 type Spread = { salt: number, spacing: number, separation: number, triangle: boolean, frequency: number, how: string, /** не ближе стольких чанков к местам другого набора */ away?: { at: Spread, chunks: number } };
 type Group = { at: Spread, list: { kind: string, weight: number }[] };
-export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box, /** какие чанки задевает: x, z — от и до */ area: [number, number, number, number] };
+export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box, /** собрана пазлом: часть чанка ставится, когда он украшается */ fit: boolean, /** какие чанки задевает: x, z — от и до */ area: [number, number, number, number] };
 
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
 /** какие наборы ставим: новый набор — новая версия генерации */
-const SETS = (gen: number) => [...gen < 6 ? [] : ['pillager_outposts'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+const SETS = (gen: number) => [...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
 const FLOOR = /^(buried_treasure|ocean_ruin_|shipwreck$)/;
 /** не строить, если хоть один угол ниже моря: ширина и глубина */
@@ -80,11 +80,13 @@ export class Places {
   private async start(kind: string, cx: number, cz: number): Promise<Start | null> {
     const X = cx * 16, Z = cz * 16, ok = (x: number, y: number, z: number) => this.allowed.get(kind)!.has(this.biome(x, y, z)), own = BEHIND.has(kind);
     if (!own) { const d = DRY[kind]; if (!ok(X + 8, this.height(X + 8, Z + 8, FLOOR.test(kind)) - 1, Z + 8) || d && [[0, 0], [0, d[1]], [d[0], 0], d].some(([a, b]) => this.height(X + a, Z + b) - 1 < SEA)) return null; }
-    let files = this.parts.get(kind); if (!files) { this.parts.set(kind, files = gather(kind, this.get, false)); files.catch(() => this.parts.delete(kind)); } // шаблоны — только когда понадобились
-    const f = await files, again = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = again(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part; // собрана пазлом: землю подгоняет под себя
-    if (own && !ok(...(fit ? [Math.trunc((b[0] + b[3]) / 2), b[1] + 1, Math.trunc((b[2] + b[5]) / 2)] : kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number])) return null; // высоту знает только собранная: шахта, портал, пазл
+    const load = (first: boolean) => { const k = kind + (first ? ':' : ''); let p = this.parts.get(k); if (!p) { this.parts.set(k, p = gather(kind, this.get, false, first)); p.catch(() => this.parts.delete(k)); } return p; }; // шаблоны — только когда понадобились
+    const middle = (b: Box) => ok(Math.trunc((b[0] + b[3]) / 2), b[1] + 1, Math.trunc((b[2] + b[5]) / 2));
+    if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await load(true), this.land, true); if (!head.length || !middle(head[0].box)) return null; } // не тот биом — сотню шаблонов не читаем
+    const f = await load(false), again = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = again(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part; // собрана пазлом: землю подгоняет под себя
+    if (own && !(fit ? middle(b) : ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
     const h = hull(pieces), box: Box = fit ? [h[0] - REACH, h[1] - REACH, h[2] - REACH, h[3] + REACH, h[4] + REACH, h[5] + REACH] : h, more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
-    return { kind, cx, cz, pieces, again, box, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
+    return { kind, cx, cz, pieces, again, box, fit, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
   }
   /** постройки, которые начинаются в этом чанке */
   at(cx: number, cz: number): Promise<Start[]> {

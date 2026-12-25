@@ -1,8 +1,10 @@
 // Постройка → клетки каждого чанка. Ставится на чистую толщу: без руд и озёр соседей, поэтому выходит одинаковой, с какой стороны ни подойди.
-// Небольшая — вся разом: высоту ей даёт первый чанк, остальные её помнят. Большая (шахта, аванпост) — по чанкам: чанки у неё независимы, и вся она сразу не нужна
+// Небольшая — вся разом: высоту ей даёт первый чанк, остальные её помнят. Шахта — по чанкам: чанки у неё независимы, и вся она сразу не нужна.
+// Собранное пазлом (аванпост, деревня) ставится прямо в украшаемый чанк (Ground): там же растут его деревья и стога
 import { KINDS, Site, place, type Land } from '../structure/list.ts';
 import type { Box, Data, Mob } from '../structure/site.ts';
-import { MIN_Y, type Chunk } from './chunk.ts';
+import { MIN_Y, type Chunk, type Region } from './chunk.ts';
+import type { Feature } from './features.ts';
 import type { Places, Start } from './places.ts';
 
 export type Built = { /** чья это часть: чанк начала и коробки частей, как встали */ kind: string, at: [number, number], boxes: Box[], step: number, index: number, cells: [x: number, y: number, z: number, s: string | null][], data: [string, Data][], mobs: Mob[] };
@@ -16,10 +18,9 @@ export function landOf(p: Places, chunks: Map<string, Chunk>, others?: Map<strin
 }
 export async function around(get: Get, x0: number, z0: number, x1: number, z1: number) { const l: Promise<Chunk>[] = []; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) l.push(get(x, z)); return new Map((await Promise.all(l)).map(c => [c.cx + ',' + c.cz, c])); }
 
-const big = (s: Start) => /^mineshaft|outpost$/.test(s.kind);
+const big = (s: Start) => s.kind.startsWith('mineshaft');
 /** чанк большой постройки до подгонки под соседей. ponytail: коридор с пауками на стыке чанков изредка получит два рассадника — в игре он запомнил бы первый */
-async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const n = s.kind.startsWith('mineshaft') ? 0 : 1, w = new Site(landOf(p, await around(get, cx - n, cz - n, cx + n, cz + n), others)); // шаблону видна вода соседнего чанка
-  for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }
+async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const w = new Site(landOf(p, await around(get, cx, cz, cx, cz), others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }
 
 /** постройка s в чанке cx, cz; small — где помнить целую */
 export async function built(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, whole: (make: () => Promise<Map<string, Built>>) => Promise<Map<string, Built>>): Promise<Built | undefined> {
@@ -34,3 +35,15 @@ export function split(s: Start, w: Site, boxes = [s.box]) {
   for (const [k, d] of w.data) { const [x, , z] = k.split(',').map(Number); of(x, z).data.push([k, d]); }
   for (const o of w.mobs) of(Math.floor(o.x), Math.floor(o.z)).mobs.push(o); return m;
 }
+/** участок постройки — сам мир вокруг чанка: ставит сразу в него и видит всё, что уже выросло */
+export class Ground extends Site {
+  private r: Region;
+  constructor(r: Region, extra: Map<string, Feature>) {
+    super({ min: MIN_Y + 1, empty: MIN_Y, sea: 63, top: (x, z) => r.top('WORLD_SURFACE_WG', x, z) - 1, at: (x, y, z) => r.get(x, y, z) }); this.r = r;
+    this.grow = (n, rnd, x, y, z) => { extra.get(n)!.place(r, rnd, x, y, z); };
+  }
+  override get(x: number, y: number, z: number) { return this.r.get(x, y, z); }
+  override set(x: number, y: number, z: number, s: string | null) { if (y >= this.land.min) { this.r.set(x, y, z, s); this.data.delete(x + ',' + y + ',' + z); } }
+}
+/** часть пазла s в чанке области r. Возвращает участок: данные блоков и жильцы — в нём */
+export function lay(s: Start, r: Region, extra: Map<string, Feature>) { const w = new Ground(r, extra); for (const _ of place(s.kind, r.seed, s.pieces, w, [r.cx, r.cz])); return w; }

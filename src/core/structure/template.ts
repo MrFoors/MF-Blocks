@@ -53,9 +53,9 @@ export function stamp(w: Site, t: Template, at: Pos, r: number, pivot: Pos, c: B
     if (s?.startsWith('minecraft:jigsaw') && !o.still) { const v = final(nbt?.final_state); if (v !== VOID) joints.push([q, v]); nbt = undefined; } // вне пазла замок сначала встаёт сам, а блоком становится в самом конце
     else if (s?.startsWith('minecraft:jigsaw')) { s = final(nbt?.final_state); nbt = undefined; if (s === VOID || !s && o.air === false) continue; } // замок пазла после сборки — обычный блок
     if (s?.startsWith('minecraft:structure_block')) { if (nbt?.metadata) marks.push({ p: q, what: nbt.metadata }); continue; } // метка — не блок: порча её не трогает
-    if (o.keep && !o.keep(q[0], w.ry(q[1]), q[2])) continue; if (o.sink) q[1] = w.height(q[0], q[2], 'ground') - 1 + p[1];
+    if (o.keep && !o.keep(q[0], w.ry(q[1]), q[2])) continue; const raw = q[1]; if (o.sink) q[1] = w.height(q[0], q[2], 'ground') - 1 + p[1];
     if (found.has(cell)) { s = state(h!.to); nbt = { id: h!.id, LootTable: h!.table, LootTableSeed: String(legacyAt(0n, q[0], w.ry(q[1]), q[2]).long()) }; }
-    if (o.turn) { const v = o.turn(s, ...q); if (v === undefined) continue; s = v; if (nbt && !(s && info(s)!.flags & FLAG.blockEntity)) nbt = undefined; } // сундук утонул в лаве — данных нет
+    if (o.turn) { const v = o.turn(s, q[0], raw, q[2]); if (v === undefined) continue; s = v; if (nbt && !(s && info(s)!.flags & FLAG.blockEntity)) nbt = undefined; } // сундук утонул в лаве — данных нет
     const was = fluid(w.get(...q)), wets = fluid(s ?? undefined); w.set(...q, s && face(s)); put.push(q);
     if (wets === 'water' || wets === 'lava') own.add(q.join()); else if (s && SOAK.test(s)) { if (was === 'water') w.set(...q, face(soak(s))); else if (was !== 'lava') dry.push(q); }
     if (nbt) w.data.set(q.join(), nbt); if (nbt && s && RANDOM.test(s)) { const n = String(rnd.long()); if (nbt.LootTable) w.data.set(q.join(), { ...nbt, LootTable: nbt.LootTable.replace('minecraft:', ''), LootTableSeed: n }); } }

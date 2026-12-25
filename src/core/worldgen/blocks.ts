@@ -76,6 +76,7 @@ export function pick(o: any, tags: Tags): Pick {
   switch (bare(o.type)) {
     case 'simple': { const s = block(o.state); return () => s; }
     case 'weighted': { const l = weighted((o.entries as any[]).map(e => ({ data: block(e.data), weight: e.weight }))); return (_w, r) => l(r); }
+    case 'rotated': { const q = pick(o.state, tags); return (w, r, x, y, z) => { const d = o.direction ?? ['down', 'up', 'north', 'south', 'west', 'east'][r.int(6)], a = /down|up/.test(d) ? 'y' : /north|south/.test(d) ? 'z' : 'x'; return q(w, r, x, y, z)?.replace(/axis=\w+/, 'axis=' + a) ?? null; }; } // стог сена
     case 'randomized_int': { const q = pick(o.source, tags); return (w, r, x, y, z) => { const s = q(w, r, x, y, z)!, re = RegExp(`([[,]${o.property}=)\\w+`); return re.test(s) ? s.replace(re, (_, k) => k + int(o.values, r)) : s; }; }
     case 'rule_based': { const l = (o.rules as any[]).map(q => [test(q.if_true, tags), pick(q.then, tags)] as const), rest = o.fallback === undefined ? null : pick(o.fallback, tags); return (w, r, x, y, z) => { for (const [ok, q] of l) if (ok(w, x, y, z)) { const s = q(w, r, x, y, z); if (s) return s; } return rest?.(w, r, x, y, z) ?? null; }; }
     case 'noise': { const n = flowers(o.seed, o.noise), l = (o.states as any[]).map(block), k = f(o.scale); return (_w, _r, x, y, z) => from(l, at(n, x * k, y * k, z * k)); }
