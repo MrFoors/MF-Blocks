@@ -23,7 +23,7 @@ export function cells(l: Light) {
 /** факел у поверхности посреди мира — поставить и убрать; мир остаётся прежним (track выключен: проект не помечается изменённым) */
 export function lightEdits(w: World, l: Light) {
   const b = w.bounds(false); if (!b) return []; const x = Math.floor((b[0] + b[3]) / 2) + 3, z = Math.floor((b[2] + b[5]) / 2) + 3, y = w.top(x, z) + 1, old = w.track, out: { k: string, ms: number, at: number[], cells: Map<number, Set<number>> }[] = [];
-  w.track = false;
-  for (const [k, s] of [['torch', 'minecraft:torch'], ['untorch', '']]) { w.setId(x, y, z, w.id(s)); const t = performance.now(); l.update([[x, y, z]]); const ms = performance.now() - t; out.push({ k, ms, at: [x, y, z], cells: cells(l) }); }
+  w.track = false; l.watch = true;
+  for (const [k, s] of [['torch', 'minecraft:torch'], ['untorch', '']]) { w.setId(x, y, z, w.id(s)); l.touched.clear(); const t = performance.now(); l.update([[x, y, z]]); const ms = performance.now() - t; out.push({ k, ms, at: [x, y, z], cells: cells(l) }); }
   w.track = old; return out;
 }

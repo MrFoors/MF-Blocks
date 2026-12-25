@@ -3,7 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { World } from '../src/core/world/world.ts';
-import { Light } from '../src/core/world/light.ts';
+import { Light, LightCopy } from '../src/core/world/light.ts';
+import { Core } from '../src/server/core.ts';
+import { collisionOf } from '../src/core/world/collision.ts';
+import { FLAG, info } from '../src/core/world/game.ts';
 import { damp, emits, occludes } from '../src/core/world/support.ts';
 
 const S = ['minecraft:stone', 'minecraft:torch', 'minecraft:glass', 'minecraft:oak_leaves[distance=1,persistent=true,waterlogged=false]', 'minecraft:water[level=0]', 'minecraft:glowstone',
@@ -61,4 +64,14 @@ test('свет: как в записи игры', { skip: !existsSync(REC) }, ()
     cmp(s.light, 'сразу'); s.steps.forEach((q: any, j: number) => { for (const [i, id] of q.cells) put(i, id); cmp(q.light, 'правка ' + j); });
   }
   assert.equal(bad, 0, `расхождений ${bad} из ${n}\n` + seen.join('\n'));
+});
+// ядро присылает свет: сразу весь, потом только сменившееся; копия у картинки — та же, что счёт заново
+test('свет: ядро → копия у картинки', () => {
+  const evs: any[] = [], c = new Core({ boxes: s => collisionOf(s) ?? null, full: s => !!((info(s)?.flags ?? FLAG.conductor) & FLAG.conductor), variants: () => new Map(), random: Math.random } as any, e => evs.push(structuredClone(e)));
+  const w = new World(); for (let i = 0; i < 600; i++) { const [x, y, z] = at(); w.set(`${x},${y},${z}`, S[rnd(2) ? 0 : 2]); }
+  c.handle({ t: 'load', world: w.dump() }); assert.ok(!evs.some(e => e.t === 'light')); c.handle({ t: 'light', on: true });
+  const copy = new LightCopy(), check = (note: string) => { const l = evs.splice(0).filter(e => e.t === 'light'); l.forEach(e => copy.apply(e)); const b = new Light(c.world); for (let x = 40; x < 90; x++) for (let z = 40; z < 90; z++) for (let y = -1; y < 40; y++) assert.equal(copy.at(x, y, z), b.at(x, y, z), `${note}: ${x},${y},${z}`); return l; };
+  assert.equal(check('сразу')[0].all, true);
+  for (let r = 0; r < 12; r++) { c.handle({ t: 'edit', raw: true, cells: Array.from({ length: 8 }, () => [at().join(), rnd(2) ? null : S[rnd(2) ? 0 : 5]] as [string, string | null]) }); assert.ok(check('правка ' + r).every(e => !e.all)); }
+  c.handle({ t: 'undo' }); check('отмена'); c.handle({ t: 'light', on: false }); c.handle({ t: 'edit', cells: [['60,30,60', 'minecraft:glowstone']] }); assert.ok(!evs.some(e => e.t === 'light')); c.stop();
 });

@@ -22,7 +22,8 @@ class Queue {
 export class Light {
   chunks = new Map<number, LC>();
   private w: World; private D = new Uint8Array(0); private E = new Uint8Array(0); private S = new Uint8Array(0); private pairs = new Map<number, boolean>();
-  /** задетые слои последней правки: кусок → y → клетки 16×16 битами (z/16·4 + x/16) */
+  /** копить задетое — только когда свет кому-то отдают (take) */ watch = false; private whole = false;
+  /** задетые слои с прошлого take: кусок → y → клетки 16×16 битами (z/16·4 + x/16) */
   touched = new Map<number, Map<number, number>>();
   private track = false; private min = 0; // дно мира (world.min)
   constructor(w: World) { this.w = w; }
@@ -63,7 +64,7 @@ export class Light {
 
   /** весь мир заново */
   full() {
-    this.chunks.clear(); this.pairs.clear(); this.tables(); this.track = false; this.min = this.w.min; this.dirty.clear(); this.stale = false;
+    this.chunks.clear(); this.pairs.clear(); this.tables(); this.track = false; this.min = this.w.min; this.dirty.clear(); this.stale = false; this.touched.clear(); this.whole = true;
     const { D, E, S } = this, sky = new Queue(), blk = new Queue();
     for (const b of this.w.chunks.values()) { this.chunk(b.x, b.z); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.chunk(b.x + dx, b.z + dz); } // край мира открыт: под свес свет входит и снаружи
     for (const c of this.chunks.values()) { // столбцы: сверху вниз слоями
@@ -134,9 +135,9 @@ export class Light {
   }
   private lamps = new Queue(); // источники, погашенные по дороге: зажечь после убавления
 
-  /** блоки в этих клетках сменились (мир уже новый): досчитать только задетое; что задето — в touched */
+  /** блоки в этих клетках сменились (мир уже новый): досчитать только задетое; что задето — в touched (при watch) */
   update(cells: [number, number, number][]) {
-    this.tables(); this.touched.clear(); this.track = true;
+    this.tables(); this.track = this.watch;
     const sd = new Queue(), su = new Queue(), bd = new Queue(), bu = new Queue(), cols = new Set<string>(); this.lamps = new Queue();
     for (const [x, wy, z] of cells) {
       const y = wy - this.min, cx = x >> 6, cz = z >> 6, c = this.chunk(cx, cz), i = (z & 63) << 6 | (x & 63), p = y << 12 | i, k = x + ',' + z;
@@ -168,9 +169,36 @@ export class Light {
     if (!this.dirty.size) return false; const c = [...this.dirty.values()]; this.dirty.clear(); this.update(c); return 'cells';
   }
 
+  /** что отдать картинке: весь свет или только сменившиеся клетки 16×16; ничего нового — null */
+  take(): Sent | null {
+    this.settle(); const list: Sent['list'] = [], text = (l: Uint8Array) => String.fromCharCode(...l);
+    if (this.whole) { this.whole = false; this.touched.clear(); this.pack();
+      for (const c of this.chunks.values()) c.L.forEach((l, y) => { if (l !== FULL) list.push([c.x, c.z, y + this.min, -1, l === DARK ? '' : text(l)]); });
+      return { all: true, min: this.min, list }; }
+    if (!this.touched.size) return null;
+    for (const [k, ys] of this.touched) { const c = this.chunks.get(k)!; for (const [y, bits] of ys) { const l = c.L[y - this.min]; for (let q = 0; q < 16; q++) if (bits >> q & 1) { const o = new Uint8Array(256), at = (q >> 2) * 1024 + (q & 3) * 16; for (let j = 0; j < 16; j++) o.set(l.subarray(at + j * 64, at + j * 64 + 16), j * 16); list.push([c.x, c.z, y, q, text(o)]); } } }
+    this.touched.clear(); return { all: false, min: this.min, list };
+  }
+
   /** целиком светлые и тёмные слои — общими; сколько байт занято */
   pack() {
     let n = 0; for (const c of this.chunks.values()) for (let y = 0; y < c.L.length; y++) { const l = c.L[y]; if (l === FULL || l === DARK) continue; const a = l[0]; if ((a === 240 || !a) && l.every(v => v === a)) c.L[y] = a ? FULL : DARK; else n += N; }
     return n;
   }
+}
+
+/** свет сообщением: [кусок x, z, высота, клетка 16×16 (−1 — весь слой), байты строкой (пусто — темно)]; чего нет — открытое небо */
+export type Sent = { all: boolean, min: number, list: [number, number, number, number, string][] };
+/** копия света у картинки: из сообщений ядра */
+export class LightCopy {
+  private L = new Map<number, Map<number, Uint8Array>>(); private min = 0;
+  apply(e: Sent) {
+    if (e.all) { this.L.clear(); this.min = e.min; }
+    for (const [cx, cz, y, q, s] of e.list) {
+      const k = ck(cx, cz); let c = this.L.get(k); if (!c) this.L.set(k, c = new Map());
+      if (q < 0) { const l = new Uint8Array(N); for (let i = 0; i < s.length; i++) l[i] = s.charCodeAt(i); c.set(y, l); continue; }
+      let l = c.get(y); if (!l) c.set(y, l = FULL.slice()); const at = (q >> 2) * 1024 + (q & 3) * 16; for (let i = 0; i < 256; i++) l[at + (i >> 4) * 64 + (i & 15)] = s.charCodeAt(i);
+    }
+  }
+  at(x: number, y: number, z: number) { if (y < this.min) return 0; const l = this.L.get(ck(x >> 6, z >> 6))?.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
 }

@@ -22,6 +22,7 @@ import { SOUND_OF, SOUND_TYPES } from '../core/world/gen/sounds.ts';
 import { FLAG, info } from '../core/world/game.ts';
 import { add as compost } from '../core/world/block/entity/composter.ts';
 import { touch } from '../core/world/touch.ts';
+import { Light } from '../core/world/light.ts';
 import { anyGlow, bright, lightLevel, needsFloor, needsSupport, settle as settleSupport, survives as stands } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
@@ -124,10 +125,11 @@ export class Core {
   /** острова Края и бои с драконом */ readonly ends: Ends;
   readonly level: Level; private clock: any = 0; private clockLast = 0; private idleSince = 0;
 
+  /** свет: считается, только когда его спросят или присылают картинке */ light!: Light;
   private env: Env; private send: (e: Event) => void;
   constructor(env: Env, send: (e: Event) => void) {
     this.env = env; this.send = send;
-    const w = this.world;
+    const w = this.world; w.lit = this.light = new Light(w);
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z)); this.red.onHeart = (x, y, z) => ({ signal: (this.hop.entry(K(x, y, z))?.own as { signal?: number } | undefined)?.signal ?? 0, awake: creaks(this.day.t) });
     this.hop = new BlockEntities({ min: () => w.min, get: (x, y, z) => w.at(x, y, z), data: k => k.startsWith('cart:') ? this.cartOf(k)?.cont : this.bes.get(k) as Container | undefined, time: () => this.level.time, tune: (x, y, z, on) => this.mobs.tune(x, y, z, on),
@@ -400,6 +402,7 @@ export class Core {
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
       case 'redo': { this.ends.cancel(); const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
       case 'sign': { const [x, y, z] = P3(a.k); this.sign(x, y, z, a.item, a.from, a.lines); break; }
+      case 'light': this.light.watch = a.on; if (a.on) { this.light.reset(); this.flushNow(); } break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
       case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;
@@ -479,6 +482,7 @@ export class Core {
   prime(k: string) { const [x, y, z] = P3(k); if (!this.world.get(k)?.startsWith('minecraft:tnt')) return; this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.afterSim(this.red.take()); this.wake(); }
   /** слои острова (отмена, повтор) — клиенту по куску в сообщении, чтобы не подвесить картинку */ private sheets: Cell[] = [];
   private flush(hist = true) {
+    if (this.light.watch) { const l = this.light.take(); if (l) this.send({ t: 'light', ...l }); }
     if (this.tellDay) { this.tellDay = false; this.send({ t: 'time', day: { ...this.day } }); }
     if (this.sheets.length) { const by = new Map<string, Cell[]>(); for (const c of this.sheets) { const k = c[0].slice(0, c[0].lastIndexOf(',')); by.get(k)?.push(c) ?? by.set(k, [c]); } this.sheets = []; for (const cells of by.values()) this.send({ t: 'cells', cells }); }
     if (this.out.size) { const cells: Cell[] = [...this.out]; this.out.clear(); this.send({ t: 'cells', cells }); }
