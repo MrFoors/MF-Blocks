@@ -13,7 +13,7 @@ import { wither_skull } from './witherSkull.ts';
 import { breeze_wind_charge, repelled, wind_charge } from './windCharge.ts';
 import type { Throw, Thrown } from './throw.ts';
 
-export const THROWN: Record<string, Throw> = { snowball, egg, brown_egg: egg, blue_egg: egg, ender_pearl, experience_bottle, small_fireball, fireball, llama_spit, splash_potion, wind_charge, breeze_wind_charge, wither_skull };
+export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball, fireball, llama_spit, splash_potion, wind_charge, breeze_wind_charge, wither_skull };
 
 /** ThrowableProjectile.tick */
 export function tickThrown(w: Shots, e: Thrown) {
@@ -32,3 +32,5 @@ export function tickThrown(w: Shots, e: Thrown) {
   else if (m.late) { if (e.wet || w.env.get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))) return w.remove(e); m.late(e); w.leave(e); } // ponytail: «вокруг нет воздуха» — по одной клетке
   else w.leave(e);
 }
+// коричневое и голубое летят, как обычное
+THROWN.brown_egg = THROWN.blue_egg = egg;
