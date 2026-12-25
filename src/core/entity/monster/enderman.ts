@@ -81,7 +81,7 @@ export const enderman: Kind = {
   },
   live: (w, e) => { if (w.rained(e)) w.hurt(e, 1, { fall: true }); }, // isSensitiveToWater
   hurt: (_e, by, b, harm) => { // от снаряда уходит, от всего, кроме чужого удара, — чаще всего тоже
-    if (by.shot && e.aboard === undefined) { for (let i = 0; i < 64 && !teleport(b); i++); return false; }
+    if (by.shot && _e.aboard === undefined) { for (let i = 0; i < 64 && !teleport(b); i++); return false; }
     const ok = harm(); if (!by.player && by.by === undefined && b.rnd.int(10) !== 0) teleport(b); return ok;
   },
   dies: (w, e) => { if (e.carry) w.env.drop(e, 0, nm(e.carry), 1); }, // блок из рук — целым (как «Шёлковым касанием»)
