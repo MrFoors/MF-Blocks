@@ -49,6 +49,8 @@ account/           позже: аккаунты MF-Blocks и вход через
 5. Торговля: сделки — `core/entity/npc/trade.ts` (данные — `gen/trades.ts`), житель — `ai/behavior/trade.ts`, слоты окна — `core/player/merchant.ts`, окно — `client/ui/trade.ts`.
 6. Босс: крючок `bar` у вида (имя, цвет, доля здоровья, `dark` — мир темнеет, `fog` — туман ближе) — полоску вверху экрана ядро и клиент покажут сами (`core/entity/bossBar.ts`, `client/ui/bossBar.ts`).
 
+Камнерез: рецепты — `CUT` в `gen/items.ts`, слоты — `core/player/cutter.ts`, окно — `client/ui/cutter.ts`. Нажать рукой на блок без окна (компостер, ягоды) — `core/world/touch.ts`.
+
 ## Новая структура игры (`core/structure`, план — `docs/structures.md`)
 
 1. Файл постройки в `core/structure/` (образец — `swampHut.ts`) и строчка в `list.ts`: шаг и место в очереди — из `data/game/26.3/structures/_order.json`.

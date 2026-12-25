@@ -91,7 +91,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) core.mobs.replay = rec.spawns.flat().filter(s => String(s[8]).split(':').length === 5) as any; // мобы: номер — из записи, случайное — от зерна сцены
   if (rec?.spawns && (sc as any).time) { const got = rec.spawns.flat().filter(s => s[1] === 'item').map(s => String(s[8]).split(':')), env = core.mobs.env, drop = env.drop; env.drop = (e, dy, id, n) => { const i = got.findIndex(g => g[0] === id); if (i < 0 && (sc as any).loot) return {} as any; return drop(e, dy, id, i < 0 ? n : +got.splice(i, 1)[0][1]); }; } // добыча: сколько выпало — случайное из записи
   if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat();
-  if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flat(); // ленты случайного (костная мука…) — из записи
+  if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flatMap((l: any[], i: number) => sc.actions?.some(a => a[0] === i + 1 && a[1] === 'useon') ? l.filter((t, j) => l.findIndex(q => q.slice(0, 4).join() === t.slice(0, 4).join()) === j) : l); /* нажал предметом — игра потом ещё раз заводит случайное (чары предмета): лишние ленты */ // ленты случайного (костная мука…) — из записи
   if ((rec as any)?.rands) core.items.rands = (rec as any).rands.flat(); // застрявший в блоке предмет выталкивается со случайной скоростью — из записи // взрывы: сила лучей и порядок блоков — из записи
   // запись игры видит сущности только в рамке сцены + 12 (AABB.of(wide).inflate(4), wide — рамка ± 8) — у ядра так же
   const [ax0, ay0, az0, ax1, ay1, az1] = sc.area, inArea = (e: any) => { const b = box(e), f = ((sc as any).far ?? 4) + 8; return b[0] < ax1 + f + 1 && b[3] > ax0 - f && b[1] < ay1 + f + 1 && b[4] > ay0 - f && b[2] < az1 + f + 1 && b[5] > az0 - f; };
@@ -155,6 +155,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (cart) core.handle(a[1] === 'interact' ? { t: 'cartUse', id: cart.id, item: String(a[5]), pos: [+a[2], +a[3], +a[4]] } : { t: 'cartHit', id: cart.id, dmg: +a[5], creative: false }); }
       else if (a[1] === 'useon') { const D: Record<string, number[]> = { up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }; // как «Прогулка»: огниво, огненный шар
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
+        else core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); // компостер, ягоды
         if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true }); }
       else if (a[1] === 'throw' && /bucket$/.test(String(a[5]))) { // ведро — как «Прогулка»: луч из глаз (шагами), источник жидкости или блок
         const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, d = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], o = [+a[2], +a[3] + 1.62, +a[4]], fill = a[5] === 'minecraft:water_bucket';
