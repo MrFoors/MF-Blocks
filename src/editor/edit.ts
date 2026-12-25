@@ -1,3 +1,4 @@
+import type { Sent } from '../core/world/light.ts';
 import '../render/scene.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import type { BarView } from '../core/entity/bossBar.ts';
 import type { Item } from '../core/entity/items.ts';
@@ -78,6 +79,7 @@ const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) 
 export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
   /** мир или кусок загружен */ loaded?: () => void,
   /** часы мира */ time?: (d: Clock) => void,
+  /** свет: весь или сменившееся */ light?: (e: Sent) => void,
   /** остров Края встаёт */ island?: (p: number, at?: number[]) => void,
   /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void,
   /** попугаи на плечах */ perch?: (birds: string[]) => void,
@@ -106,6 +108,7 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** вырезать тыкву */ export const sendCarve = (k: string, face: number[]) => send({ t: 'carve', k, face });
 /** съел плод хоруса */ export const sendChorus = () => send({ t: 'chorus' });
 /** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
+/** присылать ли свет (render/lightGrid.ts) */ export const sendLight = (on: boolean) => send({ t: 'light', on });
 /** часы вперёд до этого времени */ export const sendTime = (mark: Mark) => send({ t: 'time', mark });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
@@ -212,6 +215,7 @@ function onEvent(e: Event) {
     case 'ack': editAck = e.id; break;
     case 'island': coreHooks.island?.(e.p, e.done); break;
     case 'time': coreHooks.time?.(e.day); break;
+    case 'light': coreHooks.light?.(e); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }

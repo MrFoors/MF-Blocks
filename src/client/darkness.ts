@@ -1,9 +1,10 @@
 // Что делают с экраном эффекты и боссы. «Слепота» (BlindnessFogEnvironment): туман в 5 блоках, за последнюю секунду отступает. «Тошнота» (GameRenderer.renderLevel): картинку тянет и крутит, находит 150 тиков и отпускает 20.
-// Ночного зрения тут нет: у блоков ещё нет темноты. «Тьма» (DarknessFogEnvironment, LightmapRenderStateExtractor) — туман подступает до 15 блоков, небо гаснет, свет темнеет волнами, накрывает и отпускает за 22 тика;
+// Ночное зрение светит везде серым (0,6), последние 10 секунд мигает. «Тьма» (DarknessFogEnvironment, LightmapRenderStateExtractor) — туман подступает до 15 блоков, небо гаснет, свет темнеет волнами, накрывает и отпускает за 22 тика;
 // и боссы: у дракона туман от 10 до 96 блоков (AtmosphericFogEnvironment), при иссушителе мир темнеет за секунду и светлеет за четыре (GameRenderer.bossOverlayWorldDarkening, lightmap.fsh)
 import * as THREE from 'three';
 import { cam, frameHooks, gfx, scene, skyLight, sun } from '../render/scene.ts';
 import { backdrop as sky, tone } from '../render/sky.ts';
+import { lit } from '../render/lit.ts';
 import { me } from './item/item.ts';
 import { mood } from './ui/bossBar.ts';
 
@@ -24,6 +25,8 @@ const shut = () => { if (fog && scene.fog === fog) scene.fog = was; fog = null; 
 frameHooks.push(now => {
   const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.fx.left('darkness') : 0, b = w ? mood() : { dark: false, fog: false }; last = now; age += dt; const swings = dizzy(dt), blind = w && !w.life?.dead ? Math.min(1, w.fx.left('blindness') / 20) : 0;
   if (!w) k = d = 0; else { k = Math.max(0, Math.min(1, k + (left > FADE ? dt : -dt) / FADE)); d = Math.max(0, Math.min(1, d + (b.dark ? .05 : -.0125) * dt)); }
+  const nv = w && !w.life?.dead ? w.fx.left('night_vision') : 0, see = Math.max(10 / 255, .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : 0)); lit.litDim.value.setScalar(see);
+  lit.litFx.value.set(Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k, d, Math.max(0, .5 - k)); // со светом темнеет сам свет, а не лампы сцены
   const bg = scene.background as THREE.Color, misty = k > 0 || b.fog || blind > 0;
   if (!misty && !d) { if (!on) return swings; on = false; shut(); tone.k = 1; tone.end = Infinity; bg.copy(sky); lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }
   on = true; tone.k = (1 - Math.max(k, blind)) ** 2; tone.end = Infinity; bg.copy(sky).multiplyScalar(tone.k);
@@ -31,6 +34,7 @@ frameHooks.push(now => {
     if (scene.fog !== fog || !fog) { was = scene.fog; scene.fog = fog = new THREE.Fog(0, 1, 2); } // настройка дальности могла поставить свой
     const own = gfx.dist || 256, far0 = b.fog ? Math.min(own, 96) : own, far = THREE.MathUtils.lerp(far0, 15, k); fog.near = THREE.MathUtils.lerp(b.fog ? 10 : far * .75, far * .75, k); if (blind) { fog.far = THREE.MathUtils.lerp(far, 5, blind); fog.near = Math.min(fog.near, fog.far * .25); } else fog.far = far; tone.end = fog.far; fog.color.copy(bg);
   } else shut();
-  const dim = 1 - Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k - .2 * k; // ponytail: своего света у блоков нет — темнеет всё сразу; 0.2 — ползунок яркости игры (0.5), который Тьма убирает
+  if (lit.litOn.value) { lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }
+  const dim = 1 - Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k - .2 * k; // свет выключен в настройках — темнеет всё сразу; 0.2 — ползунок яркости игры (0.5), который Тьма убирает
   lights.forEach((l, i) => { l.intensity = base[i] * dim; const c = tint[i]; l.color.setRGB(c.r * (1 - .3 * d), c.g * (1 - .4 * d), c.b * (1 - .4 * d)); }); return true;
 });

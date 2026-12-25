@@ -49,6 +49,7 @@ import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
 import './ui/bossBar.ts';
 import './darkness.ts';
+import '../render/lightGrid.ts';
 import { aimName, anyMobs, mobView, mobAt, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse } from './rideMob.ts';
 

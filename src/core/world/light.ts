@@ -197,6 +197,7 @@ export class Light {
     if (!this.dirty.size) return false; const c = [...this.dirty.values()]; this.dirty.clear(); this.update(c); return 'cells';
   }
 
+  /** слушатель новый: в следующий раз отдать всё */ again() { this.whole = true; }
   /** что отдать картинке: весь свет или только сменившиеся клетки 16×16; ничего нового — null */
   take(): Sent | null {
     this.settle(); const list: Sent['list'] = [], text = (l: Uint8Array) => String.fromCharCode(...l);
@@ -230,5 +231,6 @@ export class LightCopy {
       let l = c.get(y); if (!l) c.set(y, l = FULL.slice()); const at = (q >> 2) * 1024 + (q & 3) * 16; for (let i = 0; i < 256; i++) l[at + (i >> 4) * 64 + (i & 15)] = s.charCodeAt(i);
     }
   }
+  layer(cx: number, cz: number, y: number) { return this.L.get(ck(cx, cz))?.get(y); }
   at(x: number, y: number, z: number) { if (y < this.min) return 0; const l = this.L.get(ck(x >> 6, z >> 6))?.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
 }

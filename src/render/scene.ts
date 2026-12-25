@@ -7,6 +7,7 @@ import { world } from '../editor/edit.ts';
 import { applyShadows, lod, shadowsOn, sortTranslucent } from './chunks.ts';
 import { placeRulerLabel } from '../editor/ruler.ts';
 import { flushArr } from './texarr.ts';
+import { lit, litFor } from './lit.ts';
 import { tickAnims } from './anim.ts';
 import { took, worst } from './prof.ts';
 import { walkFrame, walker } from '../client/walk.ts';
@@ -15,11 +16,12 @@ import { walkFrame, walker } from '../client/walk.ts';
 export const canvas = $('c');
 // на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
+litFor(renderer);
 export const MAXR = Math.min(devicePixelRatio, 3), PRMIN = Math.min(MAXR, 1.5); export let pr = MAXR, prGood = 0, prBad = 0, prCap = MAXR, prCalm = 0;
 export const bench = { on: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
-export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, /** прежняя настройка «день / ночь» — для миров без часов */ night?: boolean, /** время идёт */ cycle?: boolean, clouds?: boolean, fire: boolean, /** дракон ломает блоки */ dragon?: boolean, grow: number, weather: boolean, /** громкость 0…1 */ vol: number, drops: boolean, gui: number, mode: string, diff: number, skin: string, arms: string, skin3d: boolean }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
+export type Gfx = { /** темнота и свет факелов в «Прогулке»; нет — включены */ light?: boolean, dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, /** прежняя настройка «день / ночь» — для миров без часов */ night?: boolean, /** время идёт */ cycle?: boolean, clouds?: boolean, fire: boolean, /** дракон ломает блоки */ dragon?: boolean, grow: number, weather: boolean, /** громкость 0…1 */ vol: number, drops: boolean, gui: number, mode: string, diff: number, skin: string, arms: string, skin3d: boolean }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
 export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, grow: 3, weather: false, vol: 1, drops: false, gui: 0, mode: 'creative', diff: 2, skin: 'steve', arms: 'wide', skin3d: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 // сглаженная тень в three.js r160 (PCF) читает карту теней 17 раз на каждую точку экрана — на телефоне это половина кадра
@@ -163,7 +165,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);
   t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
   const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); renderer.shadowMap.needsUpdate = false; // тени выключены — three.js сам не сбрасывает, и редактор никогда не отдыхал
-  if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); renderer.autoClear = false; renderer.clearDepth(); renderer.render(hand.scene, hand.cam); renderer.autoClear = true; } }
+  if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); renderer.autoClear = false; renderer.clearDepth(); lit.litAt.value.w = 1; renderer.render(hand.scene, hand.cam); lit.litAt.value.w = 0; renderer.autoClear = true; } }
 // рука от первого лица (render/player.ts): своя сцена поверх мира — как в игре, глубина очищена, своё поле зрения 70° (GameRenderer.renderItemInHand)
 export const hand = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(70, 1, .05, 10), on: false };
 hand.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9590, 0.5 * Math.PI), new THREE.DirectionalLight(0xfff4e0, 0.55 * Math.PI));

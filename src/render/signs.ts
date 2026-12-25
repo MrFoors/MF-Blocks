@@ -1,6 +1,7 @@
 // Текст на табличках (AbstractSignRenderer). Не как в игре: там каждая буква — свой прямоугольник, здесь сторона таблички — один прямоугольник с готовой картинкой
 // (идея мода Signs Faster). Картинки — слои одного массива текстур, поэтому все таблички — один вызов отрисовки. Слой рисуется заново, только когда сменились текст, цвет,
 // свечение или обводка. Пустая сторона, сторона спиной к камере, далёкая (буквы уже не прочесть) и вне экрана — не рисуется (идея FeyTweaks)
+import { litPatch } from './lit.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { bes, beListeners, besLoaded } from '../core/world/bes.ts';
@@ -85,7 +86,7 @@ beListeners.add(k => { if (plates.has(k) || bes.get(k) && ('front_text' in bes.g
 let room = 0, mesh: THREE.InstancedMesh | null = null, layer: THREE.InstancedBufferAttribute, glow: THREE.InstancedBufferAttribute, crop: THREE.InstancedBufferAttribute; const quad = new THREE.Matrix4();
 // смешивание есть, но рисуется вместе с непрозрачным (после доски, до воды и стекла): transparent = false + CustomBlending
 const mat = new THREE.MeshLambertMaterial({ blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, map: (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })() });
-mat.onBeforeCompile = s => {
+mat.onBeforeCompile = (s, r) => { litPatch(s, r);
   s.uniforms.mapArr = uni; s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute float layer, glow; attribute vec4 crop; varying float vLayer, vGlow;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvLayer = layer; vGlow = glow; vMapUv = (crop.xy + uv * crop.zw) / vec2(96., 48.);');
   s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr; varying float vLayer, vGlow;').replace('#include <map_fragment>', 'vec4 tc = texture(mapArr, vec3(vMapUv, vLayer)); if (tc.a < .02) discard; diffuseColor *= tc;')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vGlow; diffuseColor.rgb *= 1. - vGlow;').replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, tc.a);');

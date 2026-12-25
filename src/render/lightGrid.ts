@@ -1,0 +1,59 @@
+// Окно света вокруг камеры: объёмная картинка по точке на клетку, повторяется по кругу — камера идёт, переписываются только новые коробки 16×16×16.
+// Свет считает ядро (core/world/light.ts) и присылает: сразу весь, потом что сменилось. Правка блока переписывает несколько коробок, куски не пересобираются.
+import * as THREE from 'three';
+import { LightCopy, type Sent } from '../core/world/light.ts';
+import { damp } from '../core/world/support.ts';
+import { ck, ckXZ } from '../core/world/world.ts';
+import { coreHooks, sendLight, world } from '../editor/edit.ts';
+import { me } from '../client/item/item.ts';
+import { lit } from './lit.ts';
+import { bench, cam, frameHooks, gfx, hand, renderer } from './scene.ts';
+
+const B = 16, H = 128, copy = new LightCopy(), todo = new Set<string>(), buf = new Uint16Array(B * B * B);
+let W = 0, tex: THREE.Data3DTexture | null = null, mid: number[] | null = null, got = false, on = false, last = 0;
+let deaf = new Uint8Array(0); // глухие состояния — по номеру палитры
+const solid = (id: number) => { if (id >= deaf.length) { const o = deaf.length, n = new Uint8Array(world.pal.length); n.set(deaf); deaf = n; for (let i = o; i < n.length; i++) deaf[i] = damp(world.pal[i]) >= 15 ? 1 : 0; } return deaf[id]; };
+
+/** клетки: небо, блоки, открыта — по 4 бита */
+function fill(x: number, y: number, z: number) {
+  const c = world.chunks.get(ck(x >> 6, z >> 6)), at = (z & 63) << 6 | (x & 63); let same = true;
+  for (let h = 0; h < B; h++) { const l = copy.layer(x >> 6, z >> 6, y + h), ids = c?.layers.get(y + h), dark = y + h < world.min;
+    for (let j = 0; j < B; j++) for (let i = 0, a = at + j * 64, o = (j * B + h) * B; i < B; i++, a++, o++) { const v = dark ? 0 : l ? l[a] : 240, p = v << 8 | (ids && solid(ids[a]) ? 0 : 240); buf[o] = p; if (p !== 0xf0f0) same = false; } }
+  return same;
+}
+function put(k: string) {
+  const [bx, by, bz] = k.split(',').map(Number), gl = renderer.getContext() as WebGL2RenderingContext, m = (v: number, n: number) => ((v * B) % n + n) % n;
+  fill(bx * B, by * B, bz * B); renderer.state.bindTexture(gl.TEXTURE_3D, (renderer.properties.get(tex) as any).__webglTexture);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, m(bx, W), m(by, H), m(bz, W), B, B, B, gl.RGBA, gl.UNSIGNED_SHORT_4_4_4_4, buf); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+}
+const inside = (bx: number, by: number, bz: number, c = mid) => !!c && bx >= c[0] - W / 2 / B && bx < c[0] + W / 2 / B && by >= c[1] - H / 2 / B && by < c[1] + H / 2 / B && bz >= c[2] - W / 2 / B && bz < c[2] + W / 2 / B;
+const want = (x: number, y: number, z: number) => { const a = x >> 4, b = y >> 4, c = z >> 4; if (inside(a, b, c)) todo.add(`${a},${b},${c}`); };
+function window(c: number[], from: number[] | null) { // все коробки окна, которых в прежнем не было
+  mid = c; const r = W / 2 / B, h = H / 2 / B; for (const k of todo) { const [a, b, d] = k.split(',').map(Number); if (!inside(a, b, d)) todo.delete(k); }
+  for (let x = c[0] - r; x < c[0] + r; x++) for (let y = c[1] - h; y < c[1] + h; y++) for (let z = c[2] - r; z < c[2] + r; z++) if (!from || !inside(x, y, z, from)) todo.add(`${x},${y},${z}`);
+  lit.litMid.value.set(c[0] * B - .5, c[1] * B - .5, c[2] * B - .5); lit.litHalf.value.set(W / 2 - B - 1, H / 2 - B - 1, W / 2 - B - 1);
+}
+function chunk(k: number) { if (!mid) return; const [x, z] = ckXZ(k), h = H / 2 / B; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let y = mid[1] - h; y < mid[1] + h; y++) want(x * 64 + i * B, y * B, z * 64 + j * B); }
+
+world.lit = { mark(x, y, z, a, b) { if (on && solid(a) !== solid(b)) want(x, y, z); }, reset(k) { if (!on || !mid) return; if (k !== undefined) chunk(k); else window(mid, null); } };
+coreHooks.light = (e: Sent) => {
+  if (!on) return; copy.apply(e); got = true; if (e.all) { if (mid) window(mid, null); return; }
+  for (const [cx, cz, y, q] of e.list) if (q >= 0) want(cx * 64 + (q & 3) * B, y, cz * 64 + (q >> 2) * B); else if (q === -2) chunk(ck(cx, cz)); else for (let i = 0; i < 16; i++) want(cx * 64 + (i & 3) * B, y, cz * 64 + (i >> 2) * B);
+};
+/** для замера: включить свет и без прогулки; сколько коробок ждёт, сколько времени ушло */
+export const grid = { force: false, ms: 0, boxes: 0, left: () => got ? todo.size : -1, mb: () => W * W * H * 2 / 1048576, /** переписать всё в r клетках от точки */ near(p: number[], r: number) { for (let x = p[0] - r >> 4; x <= p[0] + r >> 4; x++) for (let y = p[1] - r >> 4; y <= p[1] + r >> 4; y++) for (let z = p[2] - r >> 4; z <= p[2] + r >> 4; z++) want(x * B, y * B, z * B); } };
+frameHooks.push(now => {
+  const need = gfx.light !== false && !!me.w || grid.force, dt = Math.min(100, now - last); last = now;
+  if (need !== on) { on = need; got = false; mid = null; todo.clear(); sendLight(on); if (!on) { lit.litOn.value = 0; copy.apply({ all: true, min: 0, list: [] }); tex?.dispose(); tex = null; W = 0; lit.litT.value = lit.none; } }
+  if (!on || !got) return on;
+  const w = Math.max(128, Math.min(256, Math.ceil((2 * (gfx.dist || 256) + 32) / 32) * 32)); // за окном — открытое небо
+  if (w !== W) { W = w; tex?.dispose(); tex = new THREE.Data3DTexture(new Uint16Array(W * W * H).fill(0xf0f0) as any, W, H, W); tex.type = THREE.UnsignedShort4444Type; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 2; tex.needsUpdate = true;
+    lit.litT.value = tex; lit.litSize.value.set(W, H, W); renderer.initTexture(tex); (tex.image as any).data = null; mid = null; }
+  const c = [cam.position.x, cam.position.y, cam.position.z].map(v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
+  if (todo.size) { const t0 = performance.now(), near = todo.size > 64 ? [...todo].map(k => { const p = k.split(',').map(Number); return [(p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2, k] as [number, string]; }).sort((a, b) => a[0] - b[0]).slice(0, 512).map(e => e[1]) : [...todo];
+    for (const k of near) { put(k); todo.delete(k); grid.boxes++; if (performance.now() - t0 > (lit.litOn.value ? 4 : 12)) break; } grid.ms += performance.now() - t0; }
+  if (lit.litOn.value < 1 && (lit.litOn.value || todo.size < W * W * H / B ** 3 / 2)) lit.litOn.value = Math.min(1, lit.litOn.value + dt / 250); // темнота — не рывком
+  if (hand.on) lit.litAt.value.set(cam.position.x, cam.position.y, cam.position.z, 0);
+  return !!todo.size || lit.litOn.value < 1 || bench.on;
+});
