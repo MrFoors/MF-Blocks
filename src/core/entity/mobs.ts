@@ -42,7 +42,7 @@ export class Mobs extends MobBody {
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
   /** кто последним ранил игрока, кого последним ударил игрок */ struck: Feud = null; private hit: Feud = null;
   /** места деревни; время суток сцены (нет — часы мира) */ places: Places; clock?: number; private luck = new GameRandom(BigInt(Math.floor(Math.random() * 2 ** 48)));
-  private sent = new Map<number, string>(); private brains = new WeakMap<Mob, Brain>(); private ai: AiEnv;
+  private sent = new Map<number, MobView>(); private brains = new WeakMap<Mob, Brain>(); private ai: AiEnv;
 
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
@@ -99,7 +99,7 @@ export class Mobs extends MobBody {
     return type === 'tropical_fish' && !a && lone(e.skin);
   }
   /** клетка для правил появления */
-  spot([x, y, z]: number[]): Spot { const { get, light, lit } = this.env, block = lit(x, y, z, false), all = lit(x, y, z, true); return { at: (a, b, c) => get(x + a, y + b, z + c) ?? undefined, block, sky: all > block ? all : 0, raw: light(x, y, z), diff: this.env.diff(), biome: this.env.biome(x, y, z), top: this.env.world?.maxY() ?? 0, y }; }
+  spot([x, y, z]: number[]): Spot { const { get, light, lit, world } = this.env, block = lit(x, y, z, false), all = lit(x, y, z, true); return { at: (a, b, c) => get(x + a, y + b, z + c) ?? undefined, block, sky: all > block ? all : 0, raw: light(x, y, z), diff: this.env.diff(), biome: this.env.biome(x, y, z), get top() { return world?.maxY() ?? 0; }, y }; }
   poof(e: Mob) { this.env.poof(e); }
   private summon(type: string, x: number, y: number, z: number, yaw: number) { this.appear(type, x, y, z, yaw); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */
@@ -194,7 +194,7 @@ export class Mobs extends MobBody {
     if (m.baby && !m.ageless || m.adults) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
     if (b.off && e.tickCount % 5 === 0) b.off = 0; // updateControlFlags
-    if (JSON.stringify(this.pack(e)) !== this.sent.get(e.id)) this.changed.add(e); // стоит — клиенту слать нечего
+    if (!this.changed.has(e)) { const p = this.pack(e), q = this.sent.get(e.id); if (!q || p.length !== q.length || p.some((v, i) => v !== q[i])) this.changed.add(e); } // стоит — клиенту слать нечего
   }
   /** isInWaterOrRain */
   rained(e: Mob) { return e.water > 0 || this.env.rain() && this.sunlit(e); }
@@ -281,5 +281,5 @@ export class Mobs extends MobBody {
     return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || down ? 1 : 0, down ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
       (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (e.fx?.has('invisibility') ? 1 << 24 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0, ...(e.name ? [e.name] as [string] : [] as [string?])];
   }
-  take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, JSON.stringify(p)); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
+  take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, p); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
 }

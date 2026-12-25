@@ -140,8 +140,9 @@ export abstract class MobBody {
   /** pushEntities → Entity.push: живые расталкивают друг друга (0.05); игрок — тоже */
   protected pushOthers(e: Mob) {
     if (MOBS[e.type].airy || MOBS[e.type].ghostly) return; // вредину толкают, а сама она — нет
-    const a = box(e), hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }, p = this.ghost ? null : this.env.player();
+    const a = box(e), near = a[3] - a[0] + 9, /* шире 16 никого нет */ hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }, p = this.ghost ? null : this.env.player();
     for (const o of p ? [...this.env.list, p] : this.env.list) {
+      if (Math.abs(o.x - e.x) > near || Math.abs(o.z - e.z) > near) continue; // мобов в мире сотни
       if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider && !NUDGE.test((o as Mob).type) || e.rider && o === p || !hit(o) || o.kind === 'mob' && MOBS[(o as Mob).type].rooted?.(this.brain(o as Mob))) continue;
       MOBS[e.type].rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1

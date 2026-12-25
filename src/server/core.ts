@@ -576,7 +576,7 @@ export class Core {
   private load(a: Extract<Action, { t: 'load' }>) {
     this.sim.forEach(e => this.goneEnt(e)); this.sim.length = 0; this.vibes.clear(); // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
-    this.world.endless = !!a.endless; this.herds = []; this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
+    this.world.endless = !!a.endless; this.herds = []; this.tops.clear(); this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
     this.world.load(a.world); this.mobs.places.stale = true; this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
@@ -1050,15 +1050,21 @@ export class Core {
   /** что вокруг — правилам появления */
   wildEnv(): Wild {
     const w = this.world, R = Math.random, get = (x: number, y: number, z: number) => w.at(x, y, z), biome = (x: number, y: number, z: number) => w.biomeAt(x, y, z).replace('minecraft:', ''), clash = (a: number[]) => boxesNear(get, w.min, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7));
-    return { get, min: w.min, top: (x, z) => w.top(x, z), biome, folk: (x, y, z) => BIOMES.get(biome(x, y, z))?.mobs, spot: c => this.mobs.spot(c), sea: 63, home: this.wildHome, seed: this.wildSeed, moon: () => [1, .75, .5, .25, 0, .25, .5, .75][moonPhase(this.day.t)],
+    return { get, min: w.min, top: (x, z) => this.topOf(x, z), biome, folk: (x, y, z) => BIOMES.get(biome(x, y, z))?.mobs, spot: c => this.mobs.spot(c), sea: 63, home: this.wildHome, seed: this.wildSeed, moon: () => [1, .75, .5, .25, 0, .25, .5, .75][moonPhase(this.day.t)],
       live: (cx, cz) => this.awake.has(ck(cx >> 2, cz >> 2)), far: (x, y, z) => { const p = this.hero(); return p ? (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 : null; }, room: (t, at) => !!MOBS[t] && !clash(this.mobRoom(t, at, ROOM[t] ?? 1)), fits: (t, at) => this.vacant(t, this.mobRoom(t, at)),
       make: (t, at, yaw, pack) => this.mobs.join(t, at, yaw, pack), dice: { int: n => Math.floor(R() * n), float: R, double: R } };
+  }
+  /** верх столбца — запомненный: сошёлся ли, видно по двум клеткам. ponytail: навес, построенный высоко над старым верхом, заметит через минуту */
+  private tops = new Map<number, Int16Array>();
+  private topOf(x: number, z: number) {
+    const w = this.world, k = ck(x >> 6, z >> 6); let c = this.tops.get(k); if (!c) { if (!w.chunks.has(k)) return w.min - 1; this.tops.set(k, c = new Int16Array(4096).fill(-9999)); }
+    const i = (z & 63) << 6 | x & 63, y = c[i]; return y > -9999 && !w.idAt(x, y + 1, z) && (y < w.min || w.idAt(x, y, z)) ? y : c[i] = w.top(x, z);
   }
   /** checkSpawnObstruction: водным жидкость не мешает; мобы и вагонетки мешают всем */
   private vacant(t: string, a: number[]) { return (SWIMS.test(t) || !this.wetIn(a)) && !this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) && !(this.hitsPlayer(a).length && !this.mobs.ghost); }
   private roamers() {
-    const h = this.hero(); if (!h || !this.awake.size) return; const w = this.wildEnv(), n = this.sim.length;
-    const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k); for (let i = 0; i < 16; i++) herd(w, x * 4 + (i & 3), z * 4 + (i >> 2), this.world.maxY(), w.dice); } // кусок 64×64 — шестнадцать чанков, по куску за тик
+    const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 1200 === 0) this.tops.clear(); const w = this.wildEnv(), n = this.sim.length;
+    const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k); for (let i = 0; i < 16; i++) herd(w, x * 4 + (i & 3), z * 4 + (i >> 2), this.world.max, w.dice); } // кусок 64×64 — шестнадцать чанков, по куску за тик
     if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep) as Mob[]); if (this.sim.length !== n) this.wake();
   }
   /** ушли из живого куска в спящий — тоже ждут */
