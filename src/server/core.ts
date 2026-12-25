@@ -37,6 +37,7 @@ import { GameRandom } from '../core/random.ts';
 import { settlers } from '../core/structure/settlers.ts';
 import { POTIONS, type Potion } from '../core/entity/projectile/splashPotion.ts';
 import { allied } from '../core/entity/monster/illager.ts';
+import { DAY, EGGS, NIGHT, fewer, hatches } from '../core/world/turtleEgg.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -205,6 +206,7 @@ export class Core {
       chests: (a, b) => this.chestsIn(a, b), chest: at => this.chestAt(at), lidStuck: at => this.lidStuck(at),
       hive: (x, y, z) => { const h = this.hop.hive(x, y, z); return h && { full: h.full, fire: h.fire, enter: e => { const m = memOf(e); // Occupant.of
         h.enter({ ...(e.age ? { Age: e.age } : {}), ...(e.extra ? { ForcedAge: e.extra } : {}), ...(e.love > 0 ? { InLove: e.love } : {}), Health: e.hp, HasNectar: m.nectar ? 1 : 0, ...(m.flower ? { flower_pos: [...m.flower] } : {}) }, m.flower); this.mobs.remove(e); this.wake(); } }; },
+      crush: (x, y, z) => this.crushEgg(x, y, z), eggs: () => w.pal.some((s, i) => i > 0 && w.cnt[i] > 0 && EGGS.test(s!)),
       nibble: (x, y, z, s) => { this.broke(x, y, z, w.at(x, y, z)!); this.level.setBlock(x, y, z, w.id(s), 2); this.wake(); }, dig: (x, y, z, s) => { if (this.fx.length < 64) this.fx.push(['broke', x, y, z, s]); }, ink: (e, d, glow) => { this.fx.push(['ink', e.x + d[0], e.y + d[1] + .5, e.z + d[2], d[0], d[1], d[2], glow ? 1 : 0, e.age < 0 ? .1 : .3]); },
       explode: (e, r, y = e.y) => { this.tnt.explode(e.x, y, e.z, r, e); }, powered: (x, y, z) => this.red.hasNeighborSignal(x, y, z) || DIRS.some(d => this.red.signal(x, y, z, d) > 0),
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
@@ -249,6 +251,11 @@ export class Core {
     this.fluids.onWash = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.level.onDrop = (x, y, z, s) => { this.broke(x, y, z, s); this.dropLoot(x, y, z, s); };
     this.red.onNote = (x, y, z) => this.ring(x, y, z);
+    this.grow.hatch = () => this.mobs.clock !== null ? hatches(this.mobs.clock) : this.rules.night ? NIGHT : DAY;
+    this.grow.onHatch = (x, y, z, n, s) => { // TurtleEggBlock.randomTick: лопнули — черепашата, дом — здесь
+      this.snd(x + .5, y + .5, z + .5, 'entity.turtle.egg_hatch', .7, .9 + Math.random() * .2); this.broke(x, y, z, s);
+      for (let i = 0; i < n; i++) { const e = this.mobs.born('turtle', x + .3 + i * .2, y, z + .3); this.mobs.setAge(e, -24000); e.mem = { home: [x, y, z] }; } this.wake();
+    };
     this.red.onSpawn = (x, y, z) => { // FrogspawnBlock.hatchFrogspawn: 2–5 головастиков; SnifferEggBlock.tick — детёныш нюхача
       if (/^minecraft:sniffer_egg\b/.test(w.at(x, y, z) ?? '')) { this.level.destroyBlock(x, y, z, false); const e = this.mobs.spawn('sniffer', x + .5, y + .5, z + .5, Math.random() * 360); if (e) { this.mobs.setAge(e, MOBS.sniffer.youth!); this.mobs.env.sound(e, 'block.sniffer_egg.hatch', f32(.7), .9 + Math.random() * .2); } this.wake(); return; }
       const dry = /^minecraft:dried_ghast\[.*facing=(\w+)/.exec(w.at(x, y, z) ?? ''); if (dry) { this.red.setBlockAndUpdate(x, y, z, 'minecraft:water[level=0]'); const e = this.mobs.spawn('happy_ghast', x + .5, y, z + .5, { south: 0, west: 90, north: 180, east: -90 }[dry[1]] ?? 0); if (e) { this.mobs.setAge(e, -24000); this.mobs.env.sound(e, 'entity.ghastling.spawn', 1, 1); } this.wake(); return; } // spawnGhastling; вода из блока остаётся
@@ -256,7 +263,7 @@ export class Core {
       for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
     };
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
-    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
+    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.treadEggs(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
     this.red.onPush = (k, moved, dir, extending, source, p, np) => { if (!this.sim.length) return; const [x, y, z] = P3(k); pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
@@ -670,6 +677,7 @@ export class Core {
       const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); bugs.push([x, y, z, s]); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool)) out.push([x, y, z, it]);
       const d = this.bes.get(k) as Record<string, unknown> | undefined; if (!/shulker_box\b/.test(s)) for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
     const hives = cells.flatMap(([k, to]) => { const s = this.world.get(k), own = this.hop.entry(k)?.own; return !to && /^minecraft:(beehive|bee_nest)\[/.test(s ?? '') && own ? [[P3(k), s, own] as const] : []; });
+    cells = cells.map(([k, to]) => { const s = this.world.get(k); return !to && EGGS.test(s ?? '') ? [k, fewer(s!)] : [k, to]; }); // яйца черепахи ломаются по одному (playerDestroy)
     this.edit(cells); for (const [[x, y, z], s, own] of hives) { this.roused(this.hop.evict(x, y, z, s, own), smoky((a, b, c) => this.world.at(a, b, c), x, y, z)); this.enrage(x, y, z); } for (const b of bugs) this.infest(...b); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience
   }
   /** скрипун, который подходит */
@@ -721,6 +729,18 @@ export class Core {
   /** игрок «Прогулки» (коробка столкновения из клиента); null — нет */
   player: number[] | null = null;
   /** Entity.checkInsideBlocks для игрока: нить и плиты, которых коснулась коробка */
+  /** decreaseEggs: одно яйцо черепахи разбилось */
+  private crushEgg(x: number, y: number, z: number) {
+    const s = this.world.at(x, y, z); if (!s || !EGGS.test(s)) return; this.snd(x + .5, y + .5, z + .5, 'entity.turtle.egg_break', .7, .9 + Math.random() * .2);
+    const left = fewer(s); if (left) this.mobs.env.nibble(x, y, z, left); else { this.level.destroyBlock(x, y, z, false); this.wake(); }
+  }
+  /** игрок стоит на яйцах — 1 из 100 за тик, если не присел; спрыгнул на них — 1 из 3 */
+  private eggFrom = 0;
+  private treadEggs() {
+    const a = this.player; if (!a) return; const y = a[1], from = this.eggFrom; this.eggFrom = y; if (this.guard?.dead) return; const c = [Math.floor((a[0] + a[3]) / 2), Math.floor(y - .2), Math.floor((a[2] + a[5]) / 2)];
+    if (Math.abs(y - c[1] - 7 / 16) > 1e-3 || !EGGS.test(this.world.at(c[0], c[1], c[2]) ?? '')) return; const R = this.env.random || Math.random;
+    if (from > y + 1e-3 && R() < 1 / 3 || !((this.guard?.eye ?? 1.62) < 1.5) && R() < .01) this.crushEgg(c[0], c[1], c[2]);
+  }
   private playerInside() {
     const a = this.player; if (!a || !this.rules.redstone) return;
     for (let x = Math.floor(a[0]); x <= Math.floor(a[3]); x++) for (let y = Math.floor(a[1]); y <= Math.floor(a[4]); y++) for (let z = Math.floor(a[2]); z <= Math.floor(a[5]); z++) {

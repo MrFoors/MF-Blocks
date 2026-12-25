@@ -293,6 +293,9 @@ public class ScenesDump {
 						if (!o.get(1).isJsonNull()) { int[] h = ints(o.get(1).getAsJsonArray(), 0, 3); q.setHivePos(new BlockPos(h[0], h[1], h[2])); } if (o.size() > 2) put(net.minecraft.world.entity.animal.bee.Bee.class, "ticksWithoutNectarSinceExitingHive", q, o.get(2).getAsInt()); } }
 					preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("time")) { cmd(server, "time set " + x.get(2).getAsInt()); continue; } // [тик, "time", время суток]
+				else if (kind.equals("rtick")) { // [тик, "rtick", x, y, z] — случайный тик блока (BlockState.randomTick)
+					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
+					level.getBlockState(q).randomTick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else if (kind.equals("item")) { // [тик, "item", x, y, z, предмет, сколько] — предмет лежит (без скорости)
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), x.get(6).getAsInt()), 0, 0, 0)); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)

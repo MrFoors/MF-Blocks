@@ -26,6 +26,7 @@ for (let t = 1; t <= sc.ticks && n < N; t++) {
     if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`; c.handle({ t: 'edit', cells: [[k, use(w.get(k) as string)]] } as any); }
     if (a[1] === 'throw' || a[1] === 'bow') { at = a; c.handle({ t: 'player', box: [a[2] - .3, a[3], a[4] - .3, a[2] + .3, a[3] + 1.8, a[4] + .3], guard: { inv: false, diff: 2, eye: 1.62, hold: [hold], look: [0, 0] } } as any); (c as any).playerPickup = () => {}; c.handle({ t: 'throw', what: a[1] === 'bow' ? 'bow' : a[5].replace('minecraft:', ''), pos: [a[2], a[3], a[4]], eye: 1.62, yaw: a[6], pitch: a[7], move: [0, 0, 0], onGround: false, held: a[1] === 'bow' ? a[5] : undefined } as any); }
     if (a[1] === 'time') { c.mobs.clock = a[2]; c.rules.night = a[2] > 12542; }
+    if (a[1] === 'rtick') (c as any).grow.randomTick(a[2], a[3], a[4], w.at(a[2], a[3], a[4]));
     if (a[1] === 'dismount') c.handle({ t: 'dismount' });
     if (a[1] === 'chop') c.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, null]], ...(a[5] ? {} : { dig: null }) });
     if (a[1] === 'setblock') c.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, a[5]]] } as any);

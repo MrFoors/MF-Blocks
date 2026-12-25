@@ -4,15 +4,26 @@ import { f32, nm } from '../base.ts';
 import { drop, monster, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
 import { JOBS, clothesOf } from '../npc/job.ts';
-import { JUMP, MOVE, dist2, state, type Brain } from '../ai/brain.ts';
+import { MOVE, dist2, state, type Brain } from '../ai/brain.ts';
 import type { Path } from '../ai/path.ts';
 import { melee } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
-import { stroll } from '../ai/goal/move.ts';
+import { stroll, visit } from '../ai/goal/move.ts';
+import { EGGS } from '../../world/turtleEgg.ts';
 import { avenge, eggling, player, prey } from '../ai/goal/target.ts';
 
-/** ZombieAttackTurtleEggGoal: яиц черепах не топчет — ищет впустую, но случайное тратит */
-export function turtleEggs(b: Brain, prio: number) { let next = 0; b.goal(prio, MOVE | JUMP, { can: () => { if (next > 0) next--; else next = Math.ceil((200 + b.rnd.int(200)) / 2); return false; }, go: () => false }); }
+/** ZombieAttackTurtleEggGoal (RemoveBlockGoal): видит яйца черепахи в 24 блоках — идёт и топчет: три секунды прыгает на них, и нет всей кладки */
+export function turtleEggs(b: Brain, prio: number) {
+  const { e, env, rnd: r } = b, is = (p: number[]) => EGGS.test(env.get(p[0], p[1], p[2]) ?? ''); let t = 0;
+  visit(b, prio, { speed: 1, range: 24, high: 3, near: 1.14, every: 40, again: 10, may: () => true, start: () => { t = 0; }, stop: () => { e.fall = 1; }, at: () => {}, any: env.eggs, fits: (x, y, z) => is([x, y, z]) && !env.get(x, y + 1, z) && !env.get(x, y + 2, z),
+    then: there => {
+      if (!there) return; const [x, y, z] = b.cell(), p = [[x, y, z], [x, y - 1, z], [x - 1, y, z], [x + 1, y, z], [x, y, z - 1], [x, y, z + 1], [x, y - 2, z]].find(is); if (!p) return;
+      if (t > 0) { e.vy = .3; r.float(); r.float(); r.float(); }
+      if (t % 2 === 0) { e.vy = -.3; if (t % 6 === 0) { env.sound(e, 'entity.zombie.destroy_egg', .5, .9 + r.float() * .2); env.dig(p[0], p[1], p[2], env.get(p[0], p[1], p[2])!); } }
+      if (t > 60) { env.set(p[0], p[1], p[2], null); for (let i = 0; i < 60; i++) r.gauss(); env.puff(p[0] + .5, p[1], p[2] + .5); env.sound(e, 'entity.turtle.egg_break', .7, .9 + env.random() * .2); }
+      t++;
+    } });
+}
 /** MoveThroughVillageGoal: ночью идёт по деревне от одного занятого места (кровати, рабочего блока, колокола) к другому. ponytail: двери ломать не умеет */
 function prowl(b: Brain, prio: number) {
   const { env } = b, seen: string[] = []; let to = [0, 0, 0], path: Path | null = null; const near = (d: number) => dist2(b.e, to[0] + .5, to[1] + .5, to[2] + .5) < d * d;
