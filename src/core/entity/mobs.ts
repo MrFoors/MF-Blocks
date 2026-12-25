@@ -1,6 +1,7 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
+import type { Spot } from './spawnRules.ts';
 import { hiveTime, unburnt } from '../world/day.ts';
 import { hitch, tug, untie } from './leash.ts';
 import { GameRandom } from '../random.ts';
@@ -78,6 +79,11 @@ export class Mobs extends MobBody {
   }
   /** SpawnUtil.trySpawnMob: появился повёрнутым */
   appear(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
+  /** из рассадника: тело и голова прямо, смотрит на yaw; plain — без своих тегов, вид — случайный (finalizeSpawn) */
+  hatch(type: string, at: number[], yaw: number, plain: boolean) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); return e; }
+  /** клетка для правил появления */
+  spot([x, y, z]: number[]): Spot { const { get, light, lit } = this.env, block = lit(x, y, z, false), all = lit(x, y, z, true); return { at: (a, b, c) => get(x + a, y + b, z + c) ?? undefined, block, sky: all > block ? all : 0, raw: light(x, y, z), diff: this.env.diff(), biome: this.env.biome(x, y, z), top: this.env.world?.maxY() ?? 0, y }; }
+  poof(e: Mob) { this.env.poof(e); }
   private summon(type: string, x: number, y: number, z: number, yaw: number) { this.appear(type, x, y, z, yaw); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */
   egg(type: string, x: number, y: number, z: number, d: number[]) {

@@ -13,7 +13,7 @@ import { boxOf, cart } from './block/entity/list.ts';
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 
-const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:jukebox\[(.*,)?has_record=true/;
+const TICKING = /^minecraft:(hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest|spawner)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:jukebox\[(.*,)?has_record=true/;
 /** у блока есть тикер (getTicker): воронка, печи, крафтер, стойка; проигрыватель — пока в нём пластинка */
 export const ticking = (s: string | null | undefined) => !!s && TICKING.test(s);
 const HOLDS = /^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/;
