@@ -28,12 +28,12 @@ test('как в игре: кто, где и куда смотрит', { skip: !e
   env.fits = (type, at) => { const b = box({ kind: 'mob', type, x: at[0], y: at[1], z: at[2], wide: Math.fround(MOBS[type].w) / 2, tall: Math.fround(MOBS[type].h) } as any); return fits(type, at) && !now.some(q => q[0] < b[3] && q[3] > b[0] && q[1] < b[4] && q[4] > b[1] && q[2] < b[5] && q[5] > b[2]); };
   env.make = (type, at, yaw, pack: Pack) => {
     got.push([act, tries, type, at[0], at[1], at[2], yaw]); let alone = false; if (type === 'tropical_fish') { d.double(); d.double(); d.float(); alone = !pack.first && !(d.float() < .9); pack.first ??= 1; } // одиночка ли — решает finalizeSpawn
-    now.push(box({ kind: 'mob', type, x: at[0], y: at[1], z: at[2], wide: Math.fround(MOBS[type].w) / 2, tall: Math.fround(MOBS[type].h) } as any)); d.seed(seed * 31n + BigInt(now.length)); return alone; };
+    const real = rec.wild[got.length - 1]; now.push(box({ kind: 'mob', type, x: at[0], y: at[1], z: at[2], wide: Math.fround(real?.[7] ?? MOBS[type].w) / 2, tall: Math.fround(real?.[8] ?? MOBS[type].h) } as any)); /* размер куба и детёныш — случайные, из записи */ d.seed(seed * 31n + BigInt(now.length)); return alone; };
   const note: string[] = [];
   for (const a of sc.actions) {
     if (a[1] === 'time') core.day.t = a[2]; if (a[1] === 'wildhome') { home = a.slice(2, 5); env.home = home; } if (a[1] !== 'wild' && a[1] !== 'herd') continue; act++; biome = a[2]; const own = a[1] === 'wild', base = own ? a[7] : a[5], n = own ? a[8] : a[6];
     for (tries = 0; tries < n; tries++) { seed = BigInt(base + tries); now = []; const mix = BigInt.asIntN(64, seed * 0x9e3779b97f4a7c15n); /* соседние зёрна дают похожие начала */ d.seed(mix); if (own) spread(a[3], env, a.slice(4, 7)); else herd(env, a[3], a[4], 319, new GameRandom(mix)); while (note.length < got.length) note.push(a.join()); }
   }
-  const f = (q: any) => [...q.slice(0, 6), /slime|cube/.test(q[2]) ? 0 : Math.fround(q[6])] /* слизень при появлении поворачивается сам */, want = rec.wild; for (let i = 0; i < Math.max(want.length, got.length); i++) if (String(want[i] && f(want[i])) !== String(got[i] && f(got[i]))) assert.deepEqual(got[i], want[i], `№ ${i} из ${want.length}: ${note[i]}`);
+  const f = (q: any) => [...q.slice(0, 6), /slime|cube/.test(q[2]) || q[2] === 'husk' && !q[6] ? 0 : Math.fround(q[6])] /* слизень при появлении поворачивается сам, кадавр верхом на верблюде — тоже */, want = rec.wild; for (let i = 0; i < Math.max(want.length, got.length); i++) if (String(want[i] && f(want[i])) !== String(got[i] && f(got[i]))) assert.deepEqual(got[i], want[i], `№ ${i} из ${want.length}: ${note[i]}`);
   assert.ok(got.length > 1000);
 });
