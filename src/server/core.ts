@@ -256,6 +256,8 @@ export class Core {
       return { count: cs.length, fill: c ? containerSignal([{ size: CART_SLOTS[c.type], items: c.cont?.Items ?? [] }]) : null }; };
     this.red.onPrime = (x, y, z) => { this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.wake(); }; // TntBlock.prime + removeBlock
     this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
+      crush: (e, dmg) => { const b = box(e); for (const t of this.sim) if (t.kind === 'mob' && (t as Mob).hp > 0 && !t.removed && (o => b[0] < o[3] && b[3] > o[0] && b[1] < o[4] && b[4] > o[1] && b[2] < o[5] && b[5] > o[2])(box(t))) this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], fall: true }); // упало на голову: сосулька, наковальня
+        for (const h of this.hitsPlayer(b)) this.strike(e.state.includes('anvil') ? 'fallingAnvil' : 'fallingStalactite', dmg, e, { dir: [e.x - h.x, e.z - h.z] }); },
       drop: (x, y, z, it) => { this.items.drop(x, y, z, it); }, sound: (x, y, z, ev, vol) => this.snd(x + .5, y + .5, z + .5, ev, vol, Math.random() * .1 + .9) });
     // добыча из сломанных блоков (таблицы добычи, правило игры doTileDrops): поршень, вода, потеря опоры, Level.destroyBlock
     this.red.onVanish = (x, y, z, s) => this.broke(x, y, z, s); this.red.peaceful = () => this.guard?.diff === 0; this.red.onGolem = (type, x, y, z, rust) => { if (type === 'wither') { summoned(this.mobs.born(type, x + .5, y + .55, z + .5), rust ?? 0); this.wake(); return; } const e = this.mobs.born(type, x + .5, y + .05, z + .5); if (type === 'iron_golem') e.made = true; if (rust) e.rust = rust; if (type === 'copper_golem') this.snd(e.x, e.y, e.z, 'entity.copper_golem.spawn'); this.wake(); };
@@ -265,6 +267,7 @@ export class Core {
     this.level.onDrop = (x, y, z, s) => { this.broke(x, y, z, s); this.dropLoot(x, y, z, s); };
     this.red.onNote = (x, y, z) => this.ring(x, y, z);
     this.grow.hatch = () => this.mobs.clock !== null ? hatches(this.mobs.clock) : this.rules.night ? NIGHT : DAY;
+    this.grow.onDecay = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.grow.onHatch = (x, y, z, n, s) => { // TurtleEggBlock.randomTick: лопнули — черепашата, дом — здесь
       this.snd(x + .5, y + .5, z + .5, 'entity.turtle.egg_hatch', .7, .9 + Math.random() * .2); this.broke(x, y, z, s);
       for (let i = 0; i < n; i++) { const e = this.mobs.born('turtle', x + .3 + i * .2, y, z + .3); this.mobs.setAge(e, -24000); e.mem = { home: [x, y, z] }; } this.wake();
@@ -275,7 +278,7 @@ export class Core {
       this.level.destroyBlock(x, y, z, false); const R = Math.random, off = () => Math.max(f32(.2), Math.min(.7999999970197678, R())), n = 2 + Math.floor(R() * 4);
       for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
     };
-    this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
+    this.red.onFall = (x, y, z, s, hurts) => { if (!this.rules.gravity) return; if (hurts === undefined) this.falling.blockTick(x, y, z, s); else { this.falling.spawn(x, y, z, s, hurts); this.wake(); } }; // тик сыпучего блока: под ним свободно — сущность
     this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.treadEggs(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
@@ -382,7 +385,7 @@ export class Core {
       case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;
       case 'drop': this.streamDrop(a.k); break;
-      case 'liveDump': this.send({ t: 'live', live: { sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks() } }); return;
+      case 'liveDump': this.send({ t: 'live', live: { sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true } }); return;
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
@@ -799,11 +802,11 @@ export class Core {
   private hero(): SimEnt | null { const p = this.player; return p && this.guard ? { id: -1, kind: 'player', x: (p[0] + p[3]) / 2, y: p[1], z: (p[2] + p[5]) / 2, tall: p[4] - p[1], vx: 0, vy: 0, vz: 0, xo: 0, yo: 0, zo: 0, tickCount: 0, removed: false, onGround: false, support: null, path: [] } : null; }
   private hitsPlayer(b: number[]) { const p = this.player, h = this.hero(); return h && p![0] < b[3] && p![3] > b[0] && p![1] < b[4] && p![4] > b[1] && p![2] < b[5] && p![5] > b[2] ? [h] : []; }
   /** удар по игроку (LivingEntity.hurtServer, applyItemBlocking): щит принимает всё, что пришло спереди (до 90° от взгляда по горизонтали). Ответ — ранило ли (нет — стрела отскочит) */
-  private strike(src: 'arrow' | 'trident' | 'explosion' | 'mob' | 'magic', dmg: number, at: { x: number, z: number }, o: { dir?: [number, number], push?: number[], fire?: number, by?: string, bane?: [string, number], ram?: number[], /** отшвырнул, если пробил */ shove?: number[] }) {
+  private strike(src: 'arrow' | 'trident' | 'explosion' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite', dmg: number, at: { x: number, z: number }, o: { dir?: [number, number], push?: number[], fire?: number, by?: string, bane?: [string, number], ram?: number[], /** отшвырнул, если пробил */ shove?: number[] }) {
     if (src === 'explosion' && (at as Mob).kind === 'mob') o.by = (at as Mob).type;
     const g = this.guard!, h = this.hero()!; let blocked = false; if (!g.inv) this.unperch();
     if (g.inv) { if (o.push) this.send({ t: 'hit', src, dmg: 0, blocked, push: o.push }); return false; }
-    if (g.shield !== undefined && src !== 'magic') { const r = f32(f32(-g.shield) * f32(Math.PI / 180)), dx = at.x - h.x, dz = at.z - h.z, l = Math.hypot(dx, dz); blocked = !(Math.acos(l < 1e-5 ? 0 : (dx * f32(msin(r)) + dz * f32(mcos(r))) / l) > f32(f32(Math.PI / 180) * 90)); } // точно в лоб косинус чуть больше 1 → NaN: игра тоже считает, что закрыт
+    if (g.shield !== undefined && src !== 'magic' && !src.startsWith('falling')) { const r = f32(f32(-g.shield) * f32(Math.PI / 180)), dx = at.x - h.x, dz = at.z - h.z, l = Math.hypot(dx, dz); blocked = !(Math.acos(l < 1e-5 ? 0 : (dx * f32(msin(r)) + dz * f32(mcos(r))) / l) > f32(f32(Math.PI / 180) * 90)); } // точно в лоб косинус чуть больше 1 → NaN: игра тоже считает, что закрыт
     if (blocked && src === 'mob') { const m = at as Mob; this.mobs.knock(m, .5, h.x - at.x, h.z - at.z); if (!o.push) o.push = MOBS[m.type].parried?.(this.mobs, m, h, this.mobs.brain(m)); } // щит отталкивает
     if (blocked && o.ram) o.ram[2] *= .5; const real = blocked ? 0 : dmg, ok = real > (g.hot ?? 0); const { shove, ...say } = o; if (ok && shove) say.ram = shove; this.send({ t: 'hit', src, dmg, blocked, ...say, fire: ok ? o.fire : undefined, bane: ok ? o.bane : undefined }); if (ok || g.hot === undefined) g.hot = real; // до следующего тика — неуязвим
     return ok;

@@ -37,7 +37,8 @@ export type Rules = {
 export type Live = {
   /** живые сущности: вагонетки, предметы на земле, TNT, падающие блоки, стрелы, опыт */ sim: unknown[],
   /** редстоун: запланированные тики, поршни в пути… (Redstone.save) */ red: ReturnType<Redstone['save']>,
-  /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']> };
+  /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
+  /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { BiomeInfo } from '../core/world/biomes.ts';
@@ -156,7 +157,7 @@ export type Event =
   | { t: 'furnace', k: string, /** осталось гореть, всего гореть, готовится, всего готовить */ st: number[] }
   /** копьё наперевес кого-то задело — отдача в руке */
   /** по игроку ударило: урон (blocked — принял щит), dir — куда летел снаряд (отбрасывает), push — толчок взрывом, fire — поджигает на столько тиков */
-  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob' | 'magic' | /** ветер: только толкает */ 'wind', dmg: number, blocked: boolean, /** свой заряд лопнул на этой высоте: падение ушибёт только ниже неё */ gust?: number, /** какой моб */ by?: string, /** эффект: какой, сколько тиков */ bane?: [string, number], dir?: [number, number], push?: number[], /** протаранила коза: откуда бежала (x, z) и сила толчка */ ram?: number[], fire?: number }
+  | { t: 'hit', src: 'arrow' | 'trident' | 'explosion' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite' | /** ветер: только толкает */ 'wind', dmg: number, blocked: boolean, /** свой заряд лопнул на этой высоте: падение ушибёт только ниже неё */ gust?: number, /** какой моб */ by?: string, /** эффект: какой, сколько тиков */ bane?: [string, number], dir?: [number, number], push?: number[], /** протаранила коза: откуда бежала (x, z) и сила толчка */ ram?: number[], fire?: number }
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }

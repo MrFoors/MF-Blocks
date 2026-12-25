@@ -342,7 +342,7 @@ const solid = (s: string) => !!mc.READY.get(s)?.full;
 const W_: W = { get: at, solid, set: (x, y, z, v) => { if (y >= 0) put(K(x, y, z), v); } };
 let rnd = 1; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647; // свой генератор — штрих повторяемый
 // блок из смеси (или в руке); состояние — по умолчанию (бревно стоя и т.п.)
-const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur, b = n && (n.includes(':') ? n : mc.blockOf(n)); return b ? (b.includes(':') ? b : mc.vary(n, mc.defaultState(b))) : null; }; // рамки кистью не рисуем
+const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur, b = n && (n.includes(':') ? n : mc.blockOf(n)); return b ? (b.includes(':') ? b : mc.vary(n, mc.defaultState(b))).replace('persistent=false', 'persistent=true') : null; }; // рамки кистью не рисуем
 const TERRAIN = /raise|lower|smooth|flatten/;
 // блок из нескольких частей (дверь, кровать, высокий цветок) кистью — целиком, как при установке рукой, и только если все части
 // встают на пустое (дверь — ещё и на целый верх или пол); иначе пропускаем — половинок не бывает. true — блок уже обработан
