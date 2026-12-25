@@ -7,7 +7,7 @@ import { ck, ckXZ } from '../core/world/world.ts';
 import { coreHooks, sendLight, world } from '../editor/edit.ts';
 import { me } from '../client/item/item.ts';
 import { SOLO } from '../client/state.ts';
-import { lit } from './lit.ts';
+import { lit, litColor } from './lit.ts';
 import { bench, cam, controls, dist, frameHooks, gfx, hand, renderer } from './scene.ts';
 
 const B = 16, H = 128, copy = new LightCopy(), todo = new Set<string>(), buf = new Uint16Array(B * B * B);
@@ -18,8 +18,8 @@ const solid = (id: number) => { if (id >= deaf.length) { const o = deaf.length, 
 /** клетки: небо, блоки, открыта — по 4 бита */
 function fill(x: number, y: number, z: number) {
   const c = world.chunks.get(ck(x >> 6, z >> 6)), at = (z & 63) << 6 | (x & 63); let same = true;
-  for (let h = 0; h < B; h++) { const l = copy.layer(x >> 6, z >> 6, y + h), ids = c?.layers.get(y + h), dark = y + h < world.min;
-    for (let j = 0; j < B; j++) for (let i = 0, a = at + j * 64, o = (j * B + h) * B; i < B; i++, a++, o++) { const v = dark ? 0 : l ? l[a] : 240, p = v << 8 | (ids && solid(ids[a]) ? 0 : 240); buf[o] = p; if (p !== 0xf0f0) same = false; } }
+  for (let h = 0; h < B; h++) { const l = copy.layer(x >> 6, z >> 6, y + h), ids = c?.layers.get(y + h), dark = y + h < world.min, none = !c && world.endless; // куска ещё нет — как глухой: в среднее не входит
+    for (let j = 0; j < B; j++) for (let i = 0, a = at + j * 64, o = (j * B + h) * B; i < B; i++, a++, o++) { const v = dark ? 0 : l ? l[a] : 240, p = v << 8 | (ids && solid(ids[a]) ? 0 : 240); buf[o] = none ? 0 : p; if (none || p !== 0xf0f0) same = false; } }
   return same;
 }
 function put(k: string) {
@@ -60,6 +60,13 @@ coreHooks.light = (e: Sent) => {
 };
 // видеокарта забыла картинки (телефон был в фоне) — окно заново, свет у нас остался
 renderer.domElement.addEventListener('webglcontextrestored', () => { tex = null; W = 0; });
+const OUT = [1, 1, 1];
+/** какого цвета свет в точке сцены (частицы); own — сколько светит сама, 0…15: прибавить к свету блоков. Динамические источники — тоже */
+export function shineAt(x: number, y: number, z: number, own = 0) {
+  if (!lit.litOn.value) { OUT[0] = OUT[1] = OUT[2] = 1; return OUT; } if (own >= 15) return litColor(15, 15, OUT);
+  const v = copy.at(Math.round(x), Math.round(y), Math.round(z)); let b = (v & 15) + own;
+  for (let i = 0; i < lit.litN.value; i++) { const s = lit.litSrc.value[i]; b = Math.max(b, s.w * 15 - Math.hypot(s.x - x, s.y - y, s.z - z)); } return litColor(v >> 4, b, OUT);
+}
 /** для замера: включить свет и без прогулки; сколько коробок ждёт, сколько времени ушло */
 export const grid = { force: false, ms: 0, boxes: 0, left: () => got ? todo.size : -1, mb: () => W * W * H * 2 / 1048576, /** переписать всё в r клетках от точки */ near(p: number[], r: number) { for (let x = p[0] - r >> 4; x <= p[0] + r >> 4; x++) for (let y = p[1] - r >> 4; y <= p[1] + r >> 4; y++) for (let z = p[2] - r >> 4; z <= p[2] + r >> 4; z++) want(x * B, y * B, z * B); } };
 frameHooks.push(now => {

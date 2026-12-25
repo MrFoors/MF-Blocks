@@ -22,6 +22,8 @@ export const mood: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: 10 / 255, dark: 0
 const map = new Uint8Array(1024), colors = lit.litMap.value = new THREE.DataTexture(map, 16, 16); colors.minFilter = colors.magFilter = THREE.LinearFilter; let was = '';
 /** перед кадром: свет стал другим — перекрасить таблицу */
 export function paintLight() { const k = [...mood.sky, mood.k, mood.sun, mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
+/** свет таблицей для того, что красит процессор (частицы): небо и блоки 0…15 → множитель цвета в линейном */
+export function litColor(sky: number, blk: number, out: number[]) { const o = (Math.round(Math.min(15, sky)) * 16 + Math.round(Math.min(15, blk))) * 4; for (let i = 0; i < 3; i++) { const v = map[o + i] / 255; out[i] = 1 + (v * v * (.8 + .2 * v) - 1) * lit.litOn.value; } return out; }
 let main: THREE.WebGLRenderer | null = null;
 /** чей движок рисует мир: значкам и кукле в инвентаре свет не нужен */
 export const litFor = (r: THREE.WebGLRenderer) => { main = r; };

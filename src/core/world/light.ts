@@ -46,6 +46,8 @@ export class Light {
     [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz], d) => { const o = this.chunks.get(ck(x + dx, z + dz)); if (o) { c!.nb[d] = o; o.nb[d ^ 1] = c!; } });
     return c;
   }
+  /** края: у редактора вокруг мира открытое небо, а в бесконечном мире куска просто ещё нет — свет в него и из него не идёт (в игре — как бедрок) */
+  private pads(x: number, z: number) { if (!this.w.endless) for (const [dx, dz] of SIDES) this.chunk(x + dx, z + dz); }
   private ids(c: LC, y: number) { return this.w.chunks.get(ck(c.x, c.z))?.layers.get(y + this.min) ?? NONE; } // внутри высота — от дна мира
   private set(c: LC, y: number, i: number, sh: number, v: number) {
     let l = c.L[y]; if (l === undefined || l === FULL || l === DARK) { for (let j = c.L.length; j < y; j++) c.L[j] = FULL; l = c.L[y] = (l ?? FULL).slice(); }
@@ -67,7 +69,7 @@ export class Light {
   full() {
     this.chunks.clear(); this.pairs.clear(); this.tables(); this.track = false; this.min = this.w.min; this.dirty.clear(); this.stale = false; this.touched.clear(); this.fresh.clear(); this.gone.clear(); this.whole = true;
     const sky = new Queue(), blk = new Queue();
-    for (const b of this.w.chunks.values()) { this.chunk(b.x, b.z); for (const [dx, dz] of SIDES) this.chunk(b.x + dx, b.z + dz); } // край мира открыт: под свес свет входит и снаружи
+    for (const b of this.w.chunks.values()) { this.chunk(b.x, b.z); this.pads(b.x, b.z); } // край мира открыт: под свес свет входит и снаружи
     for (const c of this.chunks.values()) this.columns(c, blk);
     for (const c of this.chunks.values()) this.seeds(c, sky);
     for (let j = 0; j < blk.p.length; j++) this.set(blk.c[j], blk.p[j] >> 12, blk.p[j] & 4095, BLOCK, blk.v[j]);
@@ -99,22 +101,24 @@ export class Light {
   /** один кусок пришёл или ушёл: его прежний свет убрать (и у соседей, что держалось на нём), посчитать кусок заново, на стыке — раздать в обе стороны */
   private rechunk(k: number) {
     const [x, z] = ckXZ(k), c = this.chunk(x, z), b = this.w.chunks.get(k); this.track = this.watch;
-    if (b) for (const [dx, dz] of SIDES) this.chunk(x + dx, z + dz);
+    if (b) this.pads(x, z);
     let top = c.L.length; if (b) for (const y of b.layers.keys()) top = Math.max(top, y - this.min + 1); for (const n of c.nb) if (n) top = Math.max(top, n.L.length);
     const down = [new Queue(), new Queue()], up = [new Queue(), new Queue()]; // 0 — блоки, 1 — небо
     for (let y = 0; y <= top; y++) { const l = c.L[y]; for (let j = 0; j < 64; j++) for (const i of [j, j + N - 64, j * 64, j * 64 + 63]) { const v = l ? l[i] : 240; down[0].push(c, y << 12 | i, v & 15 || 1); down[1].push(c, y << 12 | i, v >> 4 || 1); } }
     const blk = new Queue(); this.columns(c, blk); const { L } = c; c.L = Array.from({ length: top + 1 }, () => DARK); // пока убавляем — внутри темно
     this.lamps = new Queue(); this.shrink(down[1], SKY, up[1]); this.shrink(down[0], BLOCK, up[0]); c.L = L;
     for (let j = 0; j < blk.p.length; j++) this.set(c, blk.p[j] >> 12, blk.p[j] & 4095, BLOCK, blk.v[j]);
-    this.seeds(c, up[1]); c.nb.forEach((n, d) => n && this.seeds(n, up[1], d ^ 1));
+    const gone = !b && this.w.endless; if (gone) this.unlink(k, c); else this.seeds(c, up[1]);
+    c.nb.forEach((n, d) => n && this.seeds(n, up[1], d ^ 1));
     for (let j = 0; j < blk.p.length; j++) up[0].push(blk.c[j], blk.p[j], blk.v[j]);
     this.grow(up[1], SKY); this.light(up[0]); if (this.watch) this.fresh.add(k);
   }
   /** куски без блоков, вокруг которых тоже пусто, хранить незачем */
   private forget() {
     for (const [k, c] of this.chunks) { if (this.w.chunks.has(k) || SIDES.some(([dx, dz]) => this.w.chunks.has(ck(c.x + dx, c.z + dz))) || c.L.some(l => l !== FULL && l.some(v => v !== 240))) continue; // чужой свет огибает угол — ещё нужен
-      c.nb.forEach((n, d) => { if (n) n.nb[d ^ 1] = null; }); this.chunks.delete(k); if (this.watch) this.fresh.add(k); }
+      this.unlink(k, c); if (this.watch) this.fresh.add(k); }
   }
+  private unlink(k: number, c: LC) { c.nb.forEach((n, d) => { if (n) n.nb[d ^ 1] = null; }); this.chunks.delete(k); }
 
   /** прибавить: из каждой клетки очереди — соседям */
   private grow(q: Queue, sh: number) {
@@ -129,7 +133,7 @@ export class Light {
           if (d === 0) { if (x < 63) I++; else { t = c.nb[0]!; I -= 63; } } else if (d === 1) { if (x) I--; else { t = c.nb[1]!; I += 63; } }
           else if (d === 2) { if (i < N - 64) I += 64; else { t = c.nb[2]!; I &= 63; } } else if (d === 3) { if (i > 63) I -= 64; else { t = c.nb[3]!; I += N - 64; } }
           else if (d === 4) Y++; else if (!Y--) continue;
-          if (!t) { if (sh === SKY) continue; t = this.chunk(c.x + (d === 0 ? 1 : d === 1 ? -1 : 0), c.z + (d === 2 ? 1 : d === 3 ? -1 : 0)); }
+          if (!t) { if (sh === SKY || this.w.endless) continue; t = this.chunk(c.x + (d === 0 ? 1 : d === 1 ? -1 : 0), c.z + (d === 2 ? 1 : d === 3 ? -1 : 0)); }
           const l = t.L[Y], o = (l ? l[I] : 240) >> sh & 15; if (v - 1 <= o) continue;
           const id = this.ids(t, Y)[I], nv = v - (D[id] || 1); if (nv <= o || (S[from] || S[id]) && this.shut(from, id, d)) continue;
           this.set(t, Y, I, sh, nv); if (nv > 1) next.push(t, Y << 12 | I, nv);
@@ -167,7 +171,7 @@ export class Light {
     const sd = new Queue(), su = new Queue(), bd = new Queue(), bu = new Queue(), cols = new Set<string>(); this.lamps = new Queue();
     for (const [x, wy, z] of cells) {
       const y = wy - this.min, cx = x >> 6, cz = z >> 6, c = this.chunk(cx, cz), i = (z & 63) << 6 | (x & 63), p = y << 12 | i, k = x + ',' + z;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.chunk(cx + dx, cz + dz);
+      this.pads(cx, cz);
       if (!cols.has(k)) { cols.add(k); const a = c.low[i], b = c.low[i] = this.lowest(c, i);
         for (let Y = a; Y < b; Y++) { this.set(c, Y, i, SKY, 0); sd.push(c, Y << 12 | i, 15); }
         for (let Y = b; Y < a; Y++) { this.set(c, Y, i, SKY, 15); su.push(c, Y << 12 | i, 15); } }
