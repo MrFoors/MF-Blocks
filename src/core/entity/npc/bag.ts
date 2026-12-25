@@ -38,9 +38,9 @@ function half(b: Brain, o: Mob, ok: (what: string) => boolean) {
     const { Slot: _, ...it } = s, v = [o.x - e.x, o.y - e.y, o.z - e.z], l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); take(e, s, n); env.toss({ ...it, count: n }, [e.x, e.y + b.eye - f32(.3), e.z], 10, v.map(q => l < f32(1e-5) ? 0 : q / l * f32(.3)) as [number, number, number]); return; }
 }
 /** TradeWithVillager.tick: лишняя еда — тому, кому мало (фермер отдаёт всем); у фермера — ещё и пшеница, а ему — семена, пшеница и костная мука */
-export function share(b: Brain, o: Mob) {
+export function share(b: Brain, o: Mob, /** готов отдать фермеру нужное ему: решает в начале разговора */ gives: boolean) {
   const farmer = b.e.vil!.job === 'farmer'; if (points(b.e) >= 24 && (farmer || points(o) < 12)) half(b, o, w => w in FOOD);
-  if (farmer && count(b.e, 'wheat') > 32) half(b, o, w => w === 'wheat'); if (!farmer && o.vil?.job === 'farmer') half(b, o, w => /^(wheat|wheat_seeds|beetroot_seeds|bone_meal)$/.test(w));
+  if (farmer && count(b.e, 'wheat') > 32) half(b, o, w => w === 'wheat'); if (gives) half(b, o, w => /^(wheat|wheat_seeds|beetroot_seeds|bone_meal)$/.test(w));
 }
 /** Mob.aiStep: предметы вплотную — в мешок */
 export function pick(w: Mobs, e: Mob) {

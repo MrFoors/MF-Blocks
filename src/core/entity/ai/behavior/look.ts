@@ -39,8 +39,9 @@ export const gaze = (b: Brain, every: readonly number[], wide: number) => lastin
 } });
 /** TradeWithVillager: сходятся и смотрят друг на друга. Рядом — сплетничают. ponytail: еду не передают — вместе с инвентарём жителя */
 export function chat(b: Brain): Act {
+  let gives = false;
   const can = () => { const m = mindOf(b), o = m.get('mate') as Mob | undefined; return !!o && o.type === 'villager' && o.hp > 0 && !o.removed && m.get('seen')!.has(o); };
-  return lasting(b, ['mate', 'seen'], { can, keep: () => { const m = mindOf(b); return m.has('mate') && m.has('seen') && can(); }, start: () => together(b, mindOf(b).get('mate') as Mob), tick: t => { const o = mindOf(b).get('mate') as Mob; if (b.far(o) <= 5) { together(b, o); tell(b, o, t); share(b, o); } }, stop: () => mindOf(b).forget('mate') });
+  return lasting(b, ['mate', 'seen'], { can, keep: () => { const m = mindOf(b); return m.has('mate') && m.has('seen') && can(); }, start: () => { const o = mindOf(b).get('mate') as Mob; together(b, o); gives = o.vil?.job === 'farmer' && b.e.vil?.job !== 'farmer'; }, tick: t => { const o = mindOf(b).get('mate') as Mob; if (b.far(o) <= 5) { together(b, o); tell(b, o, t); share(b, o, gives); } }, stop: () => mindOf(b).forget('mate') });
 }
 /** PlayTagWithOtherKids: догоняет того, за кем гонятся, или кого-нибудь; гонятся за ним — убегает */
 export const tag = (b: Brain) => once(b, ['kids', '!walk'], (_t, m) => {
