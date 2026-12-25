@@ -4,7 +4,7 @@ name: Структуры
 # в ветке (не main) коммитится сам.
 on:
   push:
-    paths: ['tools/MF-GameDump/src/main/java/mf/gamedump/StructuresDump.java', 'tests/structures/**', '.github/workflows/structures.yml']
+    paths: ['tools/MF-GameDump/src/main/java/mf/gamedump/StructuresDump.java', 'tools/MF-GameDump/src/main/java/mf/gamedump/EndDump.java', 'tests/structures/**', '.github/workflows/structures.yml']
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
