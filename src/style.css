@@ -417,3 +417,6 @@ body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidde
 img[data-foil] { object-position: -999px 0; image-rendering: auto; background: var(--foil), var(--ic); background-size: 800% 400%, 100% 100%; background-blend-mode: screen; -webkit-mask: var(--ic) 0 0 / 100% 100%; mask: var(--ic) 0 0 / 100% 100%; animation: foilX 27.5s linear infinite, foilY 7.5s linear infinite; }
 @keyframes foilX { from { background-position-x: 0, 0 } to { background-position-x: 114.2857%, 0 } }
 @keyframes foilY { from { background-position-y: 0, 0 } to { background-position-y: -133.3333%, 0 } }
+#bossBars{position:absolute;top:max(env(safe-area-inset-top),var(--dy,0px));width:182px;transform-origin:0 0;pointer-events:none;z-index:4}#bossBars[hidden],#bossBars>div[hidden]{display:none}
+#bossBars>div{position:relative;height:19px}#bossBars i{position:absolute;left:0;top:12px;width:182px;height:5px;background:0 0/182px 5px no-repeat;image-rendering:pixelated}#bossBars i:last-child{transition:width .1s linear}
+#bossBars b{position:absolute;left:0;top:3px;width:182px;text-align:center;white-space:nowrap;font:8px/9px 'MF Minecraft','Pixelify Sans',monospace;color:#fff;text-shadow:1px 1px #3f3f3f}
