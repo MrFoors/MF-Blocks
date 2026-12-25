@@ -446,7 +446,7 @@ public class ScenesDump {
 					var se = (net.minecraft.world.level.block.entity.SignBlockEntity) level.getBlockEntity(pos); se.setAllowedPlayerEditor(null);
 					pl.gameMode.useItemOn(pl, level, stack, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
 					boolean opened = se.getPlayerWhoMayEdit() != null;
-					if (opened && x.size() > 9) { var l = new java.util.ArrayList<net.minecraft.server.network.FilteredText>(); for (JsonElement q : x.get(9).getAsJsonArray()) l.add(net.minecraft.server.network.FilteredText.passThrough(q.getAsString())); se.updateSignText(pl, se.getSlotPlayerIsFacing(pl), l); }
+					if (opened && x.size() > 9) { var l = new java.util.ArrayList<net.minecraft.server.network.FilteredText>(); for (JsonElement q : x.get(9).getAsJsonArray()) l.add(net.minecraft.server.network.FilteredText.passThrough(net.minecraft.ChatFormatting.stripFormatting(q.getAsString()))); se.updateSignText(pl, se.getSlotPlayerIsFacing(pl), l); }
 					se.setAllowedPlayerEditor(null); JsonArray q = new JsonArray(); q.add(x.get(0).getAsInt()); q.add(opened); q.add(pl.getMainHandItem().getCount()); signs.add(q); continue; }
 				else if (kind.equals("throw") || kind.equals("bow") || kind.equals("crossbow")) { // [тик, "crossbow", x, y, z, 0, yaw, pitch] — заряженный арбалет (CrossbowItem.use → performShooting) // [тик, "throw", x, y, z, предмет, yaw, pitch] — игрок (FakePlayer) стоит ногами в x,y,z, смотрит и бросает (Item.use);
 					// [тик, "bow", x, y, z, тиков натяжения, yaw, pitch] — стреляет из лука (BowItem.releaseUsing), стрелы — в инвентаре
