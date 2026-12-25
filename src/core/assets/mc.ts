@@ -75,8 +75,9 @@ let PACK: Map<string, () => Promise<Blob>> | null = null, OWNER = new Map<string
 export let packName = '', packId = '';
 async function readPack(f: Blob): Promise<Files> {
   const z = await unzip(f), m = new Map();
-  for (const [n, get] of z) { const i = n.indexOf('assets/minecraft/'); if (i >= 0 && !n.endsWith('/')) m.set(n.slice(i + 17), get); } // пак бывает вложен в папку
-  if (!m.size) throw new Error('no assets/minecraft');
+  // пак бывает вложен в папку. Файлы своих папок пака (Better Leaves: форма листвы — в betterleaves) — как на них ссылаются модели: «models/betterleaves:block/leaves1.json»
+  for (const [n, get] of z) { const q = /(?:^|\/)assets\/([^/]+)\/(.*[^/])$/.exec(n); if (q) m.set(q[1] === 'minecraft' ? q[2] : q[2].replace('/', `/${q[1]}:`), get); }
+  if (![...m.keys()].some(k => !k.includes(':'))) throw new Error('no assets/minecraft');
   return m;
 }
 const lsGet = (k: string, d: any) => { try { return JSON.parse(localStorage.getItem(k) || '') ?? d; } catch { return d; } };
@@ -112,7 +113,7 @@ async function loadPacks() {
   const picks = packPicks(), m = merge(PACKS, picks);
   PACK = new Map([...m].map(([k, [get]]) => [k, get])); OWNER = new Map([...m].map(([k, [, id]]) => [k, id]));
   packName = PACKS.map(p => p.name).join(' + ');
-  packId = PACKS.map(p => p.id).join('+') + (Object.keys(picks).length ? '#' + [...JSON.stringify(picks)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0) : ''); // иконки — свои на каждый набор
+  packId = PACKS.map(p => p.id).join('+') + ([...PACK.keys()].some(k => /^models\/[^/]+:/.test(k)) ? '~' : '') + (Object.keys(picks).length ? '#' + [...JSON.stringify(picks)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0) : ''); // иконки — свои на каждый набор
 }
 export async function load(version, lang) {
   BASE = `${RAW}${version}-assets/assets/minecraft/`;
