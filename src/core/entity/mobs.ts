@@ -94,7 +94,7 @@ export class Mobs extends MobBody {
   /** цыплёнок из разбитого яйца (ThrownEgg.onHit): растёт из точки туда, где есть место; тесно — false */
   chick(egg: string, x: number, y: number, z: number, yaw: number) {
     const { get, minY } = this.env, b = bodyOf('chicken', true), W = f32(b.w), H = f32(b.h), p = freePosition(get, minY, [x, y, z], [W + 1e-6, H + 1e-6], [W, H]), q = p ? [p[0], p[1] - H / 2, p[2]] : freePosition(get, minY, [x, y, z], [W + 1e-6, 1e-6], [W, 0]); if (!q) return false;
-    if (!p) q[1] += 1e-6; const c = this.born('chicken', q[0], q[1], q[2]); c.yaw = f32(yaw); c.skin = eggKin(egg); this.setAge(c, -24000); return true;
+    if (!p) q[1] += 1e-6; const c = this.born('chicken', q[0], q[1], q[2]); c.rot = f32(yaw); c.skin = eggKin(egg); this.setAge(c, -24000); return true;
   }
   /** каким будет детёныш; у обычных — вид (тёплый, холодный) от одного из родителей */
   private traits(a: Mob, b: Mob) { const r = this.brain(a).rnd, m = MOBS[a.type]; if (m.child) return m.child(this, a, b, r); r.int(2); return {}; }
