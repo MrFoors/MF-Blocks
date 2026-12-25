@@ -574,6 +574,7 @@ public class ScenesDump {
 	private static JsonArray cell(BlockPos p, String s) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); return c; }
 	/** содержимое контейнера в клетке: «слот:предмет:число» через «;», только непустые слоты; не контейнер — "" */
 	private static String items(ServerLevel level, BlockPos p) {
+		if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.CampfireBlockEntity f) { StringBuilder b = new StringBuilder(); for (int i = 0; i < f.getItems().size(); i++) { var st = f.getItems().get(i); if (!st.isEmpty()) b.append(b.length() > 0 ? ";" : "").append(i).append(':').append(BuiltInRegistries.ITEM.getKey(st.getItem()).getPath()).append(':').append(st.getCount()); } return b.toString(); }
 		if (!(level.getBlockEntity(p) instanceof net.minecraft.world.Container c)) return "";
 		StringBuilder sb = new StringBuilder();
 		for (int i = 0; i < c.getContainerSize(); i++) { net.minecraft.world.item.ItemStack st = c.getItem(i); if (st.isEmpty()) continue;

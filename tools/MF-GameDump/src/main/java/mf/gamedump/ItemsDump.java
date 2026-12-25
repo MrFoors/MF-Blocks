@@ -71,6 +71,9 @@ public final class ItemsDump {
 			}
 			cook.add(name, c); fuel.add(name, f);
 		}
+		{ JsonObject c = new JsonObject(); // костёр: предмет → [что выйдет, сколько, тиков]
+			for (Item item : BuiltInRegistries.ITEM) { SingleRecipeInput in = new SingleRecipeInput(new ItemStack(item)); server.getRecipeManager().getRecipeFor(RecipeType.CAMPFIRE_COOKING, in, level, (ResourceKey<Recipe<?>>) null).ifPresent(h -> { ItemStack r = h.value().assemble(in); JsonArray a = new JsonArray(); a.add(BuiltInRegistries.ITEM.getKey(r.getItem()).getPath()); a.add(r.getCount()); a.add(h.value().cookingTime()); c.add(BuiltInRegistries.ITEM.getKey(item).getPath(), a); }); }
+			cook.add("campfire", c); }
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
 		root.add("craft", craft(server)); root.add("cookBook", cookBook(server));
 		food(server, level, root); gear(server, level, root); special(server, level, root);
