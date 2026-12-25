@@ -759,7 +759,7 @@ export class Core {
     const s = this.world.at(x, y, z); if (!s || !touch(s, item)) return; const { name: n, props: p } = B.parse(s), R = this.env.random || Math.random;
     if (n === 'composter') {
       if (p.level === '8') { const off = () => (R() - .5) * .7; this.items.spawn(x + .5 + off(), y + 1.01, z + .5 + off(), { id: 'minecraft:bone_meal', count: 1 }, undefined, 10); this.red.setBlockAndUpdate(x, y, z, B.str(n, { ...p, level: '0' })); }
-      else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); const ok = this.world.at(x, y, z) !== s; if (!ok) this.snd(x + .5, y + .5, z + .5, 'block.composter.fill'); this.fx.push(['compost', x, y, z, Math.max(2, 1 + +B.parse(this.world.at(x, y, z)!).props.level * 2) / 16 + .03125]); } // удача слышна от смены уровня
+      else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); const ok = this.world.at(x, y, z) !== s; if (!ok) this.snd(x + .5, y + .5, z + .5, 'block.composter.fill'); this.fx.push(['bloom', x, y, z, Math.max(2, 1 + +B.parse(this.world.at(x, y, z)!).props.level * 2) / 16 + .03125]); } // удача слышна от смены уровня
     } else if (n === 'sweet_berry_bush') {
       if (p.age === '3') this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 }); this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 + this.lootRnd(x, y, z).int(2) });
       this.snd(x + .5, y + .5, z + .5, 'block.sweet_berry_bush.pick_berries', 1, .8 + R() * .4); this.red.setQuietAt(x, y, z, B.str(n, { ...p, age: '1' }));
