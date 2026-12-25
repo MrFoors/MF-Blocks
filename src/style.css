@@ -44,6 +44,8 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #stList img{flex:none;width:30px;height:30px;image-rendering:pixelated}
 @media (orientation:landscape) and (max-height:480px){#stList{width:min(calc(100% - 16px),620px)}#stList section{grid-template-columns:repeat(3,minmax(0,1fr))}}
 body.walking #stList{display:none!important}
+#stWork{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 58px);transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:10px;width:min(calc(100% - 24px),380px);padding:6px 6px 6px 16px;background:#23262d;border-radius:22px;box-shadow:0 8px 28px #000a;font-size:13px}
+#stWork[hidden]{display:none}#stWork div{flex:1;height:8px;border-radius:4px;background:#ffffff1f;overflow:hidden}#stWork i{display:block;width:0;height:100%;background:var(--acc);transition:width .12s}#stWork span{min-width:36px;text-align:right}#stWork button{min-height:44px;padding:0 16px;border-radius:16px;background:#ffffff14}
 #curName{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 8px);max-width:calc(100% - 120px);transition:opacity .4s;background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 /* меню — узкая полоска иконок под ☰, выезжает с правого края; настройки — панель справа во весь рост */
 #menu{position:fixed;inset:0;z-index:11}#menu[hidden],#set[hidden]{display:none}
