@@ -60,7 +60,7 @@ function ridden(w: Mobs, e: Mob, b: Brain) {
 }
 const swims = (fast: number) => swimmer(fast, .011, 0, true);
 const shell = (speed: number): Kind => ({
-  ...animal, w: .875, h: f32(.95), eye: f32(.2751), hp: HP, speed, hit: 3, heavy: f32(.3), swims: false, steady: true, nav: 'swim', paces: true, sinks: () => false, sinksRidden: true, malus: { ...animal.malus, [PT.WATER]: 0 }, neck: 1, nod: 1, food: FOOD, loot: [], seat: 1.1375,
+  ...animal, w: .875, h: f32(.95), eye: f32(.2751), hp: HP, speed, hit: 3, heavy: f32(.3), swims: false, steady: true, nav: 'swim', paces: true, sinks: () => false, sinksRidden: true, malus: { ...animal.malus, [PT.WATER]: 0 }, food: FOOD, loot: [], seat: 1.1375,
   goals: () => {}, value: () => 0, tread: () => {}, steer: swims(speed), gaze: b => gaze(b, 10), area: e => e.age >= 0 && !e.saddle ? 32 : 16, begin: born(plan), think: b => { think(b).choose(); if (b.e.tame) settle(b, b.e.age >= 0 && !b.e.saddle ? 32 : 16, 8); }, ridden, stable, gone: shut,
   exit: (_w, e) => [e.x, e.y + e.tall!, e.z],
   tick: (w, e, b) => {

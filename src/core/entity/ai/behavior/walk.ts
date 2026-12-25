@@ -51,7 +51,7 @@ export const paddle = (b: Brain, speed: number) => once(b, ['!walk'], () => {
     let p: number[] | null = null;
     if (!to) { let c = b.anywhere(h, v), n = 0; while (c && fluidOf(env.get(c[0], c[1], c[2]) ?? undefined)?.t !== 'water' && n++ < 10) c = b.anywhere(h, v); p = c && [c[0] + .5, c[1], c[2] + .5]; }
     else { const x = to[0] - e.x, y = to[1] - e.y, z = to[2] - e.z, l = Math.sqrt(x * x + y * y + z * z), k = l < f32(1e-5) ? 0 : 1; p = [e.x + (k && x / l) * h, e.y + (k && y / l) * v, e.z + (k && z / l) * h]; }
-    if (!p || !fluidOf(env.get(Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2])) ?? undefined)) break; to = p;
+    if (!p || !fluidOf(env.get(Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2])) ?? undefined) || !b.strays(h) && !b.inYard(p)) break; to = p; // за край дома (homeRadius) не плывёт
   }
   go(b, to && to.map(Math.floor), speed, 0); return true;
 });
