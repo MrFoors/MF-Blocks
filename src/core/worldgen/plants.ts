@@ -2,6 +2,7 @@
 import type { GameRandom } from '../random.ts';
 import { cold } from '../world/cold.ts';
 import { fluidOf } from '../world/fluid.ts';
+import { faceFull } from '../world/shapes.ts';
 import { attaches } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
@@ -18,6 +19,16 @@ export class One implements Feature {
     const s = this.what(w, r, x, y, z); if (!s || !holds(w, s, x, y, z)) return false; if (!TALL.test(s)) { w.set(x, y, z, s); return true; }
     const up = w.get(x, y + 1, z), a = fluidOf(up), b = fluidOf(s); if (up && (a?.t !== b?.t || a?.a !== b?.a || !soft(up))) return false;
     w.set(x, y, z, half(w, s, 'lower', x, y, z)); w.set(x, y + 1, z, half(w, s, 'upper', x, y + 1, z)); return true;
+  }
+}
+/** BlockPileFeature: стог, куча тыкв, льда — неровный круг в два слоя; на дорожке — через раз */
+export class Pile implements Feature {
+  private what: Pick; constructor(o: any, tags: Tags) { this.what = pick(o.state_provider, tags); }
+  place(w: Region, r: GameRandom, X: number, Y: number, Z: number) {
+    if (Y < w.chunk(X, Z)!.min + 5) return false; const a = 2 + r.int(2), b = 2 + r.int(2), f = Math.fround;
+    for (let z = Z - b; z <= Z + b; z++) for (let y = Y; y <= Y + 1; y++) for (let x = X - a; x <= X + a; x++) { if (!((X - x) ** 2 + (Z - z) ** 2 <= f(f(r.float() * 10) - f(r.float() * 6))) && !(r.float() < .031)) continue;
+      if (w.get(x, y, z) || !(name(w, x, y - 1, z) === 'dirt_path' ? r.bool() : faceFull(w.get(x, y - 1, z), 'up'))) continue; const s = this.what(w, r, x, y, z); if (s) w.set(x, y, z, s); }
+    return true;
   }
 }
 /** DiskFeature: круг песка, глины, гравия; столбцы — сверху вниз */

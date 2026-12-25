@@ -30,7 +30,7 @@ export abstract class MobBody {
 
   /** коробка для воды, если сидит в лодке (modifyPassengerFluidInteractionBox): что ниже борта — сухо; null — сухо совсем */
   private dry(e: Mob) {
-    const v = e.aboard === undefined ? undefined : this.env.list.find(o => o.id === e.aboard) as Mob | undefined; if (!v || this.sunk(v)) return undefined; const b = box(e).map((q, i) => q + (i < 3 ? .001 : -.001)), top = v.y + v.tall!;
+    const v = e.aboard === undefined ? undefined : this.env.list.find(o => o.id === e.aboard) as Mob | undefined; if (!v || !MOBS[v.type].boat || this.sunk(v)) return undefined; const b = box(e).map((q, i) => q + (i < 3 ? .001 : -.001)), top = v.y + v.tall!;
     if (top >= b[4]) return null; b[1] = Math.max(b[1], top); return b;
   }
   /** лодка под водой */ private sunk(v: Mob) { return !!(MOBS[v.type].act?.(v, this.brain(v))! & 128); }
@@ -153,7 +153,7 @@ export abstract class MobBody {
       if (o.kind === 'mob' && (e.aboard !== undefined && (e.aboard === o.id || e.aboard === (o as Mob).aboard) || (o as Mob).aboard === e.id || MOBS[(o as Mob).type].boat && e.y > o.y)) continue; // isPassengerOfSameVehicle; AbstractBoat.push
       MOBS[e.type].rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1
-      const fixed = MOBS[e.type].rooted?.(this.brain(e)); if (!e.rider && e.hp > 0 && !e.sunk && !fixed) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { if (!(o as Mob).rider && !(o as Mob).crew?.length) { o.vx += xa; o.vz += za; } } else if (!fixed) { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
+      const fixed = MOBS[e.type].rooted?.(this.brain(e)); if (!e.rider && !e.crew?.length && e.hp > 0 && !e.sunk && !fixed) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { if (!(o as Mob).rider && !(o as Mob).crew?.length) { o.vx += xa; o.vz += za; } } else if (!fixed) { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
     }
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */

@@ -38,3 +38,9 @@ test('жильцы постройки рождаются, когда игрок 
   a.c.handle({ t: 'drop', k: ck(0, 0) }); a.c.stop(); assert.equal(a.c.world.zones.size, 0); home(a.c); assert.deepEqual(kinds(a.c), ['minecart', 'mob'], 'вернулся — те же');
   const b = make(a.live()); home(b.c); all((x, z) => { if (x || z) put(b.c, x, z); }); assert.deepEqual(kinds(b.c), ['minecart', 'mob'], 'открыл мир снова — не двоятся');
 });
+test('жители деревни: профессия, детёныш, зомби-житель, стойка со шлемом; скот — разный', () => {
+  const vil = (job: string) => ({ type: 'taiga', job, rank: 1, xp: 0 }), at = (type: string, x: number, o = {}) => ({ type, x: x + .5, y: 0, z: 9.5, yaw: 0, ...o });
+  const mobs = [at('villager', 3, { vil: vil('nitwit') }), at('villager', 6, { vil: vil('none'), age: -21359 }), at('zombie_villager', 9, { vil: vil('none') }), at('armor_stand', 12, { worn: [null, null, null, { id: M + 'iron_helmet', count: 1 }] }), ...Array.from({ length: 24 }, (_, i) => at('horse', 15 + i * 2, { wild: true }))] as any[];
+  const a = make(), { pal, data } = stone(0, 0); a.c.handle({ t: 'chunk', pal, data, mobs }); a.c.stop(); all((x, z) => { if (x || z) put(a.c, x, z); }); const l = a.c.sim as any[], of = (t: string) => l.filter(e => e.type === t);
+  assert.deepEqual(of('villager').map(e => [e.vil.job, e.vil.type, e.age < 0, e.keep]), [['nitwit', 'taiga', false, true], ['none', 'taiga', true, true]]); assert.equal(of('zombie_villager')[0].vil.type, 'taiga'); assert.equal(of('armor_stand')[0].worn[3].id, M + 'iron_helmet'); assert.ok(new Set(of('horse').map(e => e.skin)).size > 1, 'масти разные');
+});

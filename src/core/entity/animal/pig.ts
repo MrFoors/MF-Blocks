@@ -1,5 +1,6 @@
 // Свинья (Pig): в седле едет сама, правят удочкой с морковью.
 // ponytail: молния в зомбифицированного пиглина не превращает — молнии нет
+import { turn } from '../monster/zombie.ts';
 import { f32 } from '../base.ts';
 import { getOff, steered } from '../steering.ts';
 import { animal, drop, type Kind } from '../mob.ts';
@@ -17,6 +18,7 @@ export const pig: Kind = {
     if (pig.food!.test(item)) return undefined; if (item === 'shears' && e.saddle && !e.rider) { w.env.drop(e, SEAT, 'saddle', 1); e.saddle = false; w.env.sound(e, 'item.saddle.unequip', 1, 1); return 'shear'; }
     if (e.saddle && !e.rider) return 'ride'; if (item === 'saddle' && e.age >= 0 && !e.saddle) { e.saddle = true; w.env.sound(e, 'entity.pig.saddle', 1, 1); b.rnd.double(); return 'fed'; } return null;
   },
+  zapped: (w, e) => { if (!w.env.diff()) return; const c = turn(w, e, 'zombified_piglin'); c.keep = true; return true; },
   dies: (w, e) => { if (e.saddle) w.env.drop(e, 0, 'saddle', 1); e.saddle = false; },
   /** вид и седло — как у лошади */ coat: e => [kindred(e), '', '', e.saddle ? 1 : ''].join(':'),
   ate: (w, e) => w.env.sound(e, e.age < 0 ? 'entity.baby_pig.eat' : 'entity.pig.eat', 1, w.pitch(e)),
