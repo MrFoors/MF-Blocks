@@ -80,6 +80,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle' || s[1] === 'snowball' || s[1] === 'small_fireball' || s[1] === 'fireball' || s[1] === 'llama_spit' || s[1] === 'splash_potion' || s[1] === 'evoker_fangs' || s[1] === 'shulker_bullet' || /wind_charge$/.test(s[1] as string) || s[1] === 'egg' || s[1] === 'ender_pearl' || s[1] === 'arrow' || s[1] === 'trident' || s[1] === 'fishing_bobber') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
   if (rec?.spawns && sc.actions?.some(a => a[1] === 'rod')) core.xp.caught = rec.spawns.flat().filter(s => s[1] === 'item').map(s => { const [id, n] = String(s[8]).split(':'); return { id: 'minecraft:' + id, count: +n }; });
   if (rec?.spawns) core.carts.replay = rec.spawns.flat().filter(s => /minecart$/.test(s[1] as string)) as any; // вагонетки — номер из записи // TNT: толчок при поджоге и короткий фитиль — случайные
+  { const own = (core as any).hero.bind(core); (core as any).hero = () => { const h = own(), p = h && core.sim.find((q: any) => q.type === 'pig' && q.rider); return p ? { ...h, x: p.x, y: p.y + Math.fround(.86875) - .6, z: p.z } : h; }; } // верхом игрок там, где свинья
   if (rec) core.xp.luck = BigInt((sc as any).egg ?? 0); // цыплёнок из яйца
   if ((sc as any).clock) core.level.time = (rec as any)?.clock ?? 0; // время мира — как в игре: сплетни и голем считают от него
   core.mobs.ghost = true; core.mobs.watched = !!(sc as any).watch; if ((sc as any).time) { core.rules.night = (sc as any).time > 12542; core.mobs.clock = (sc as any).time; (core as any).hitsPlayer = () => []; } if ((rec as any)?.tapes) core.mobs.counts = (rec as any).tapes.flat().filter((t: any[]) => t[0] === 'loot' && t[4].length).map((t: any[]) => t[4][0][1]); // стрижка: сколько шерсти
@@ -158,7 +159,6 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       core.stop();
     }
     now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
-    const pig = hero && core.sim.find((q: any) => q.type === 'pig' && q.rider) as any; if (pig) stand([0, 0, pig.x, pig.y + .86875 - .6, pig.z, pig.rider.yaw]); // верхом игрок там, где свинья
     core.tick(1); core.stop(); tradeLog(core, t, dealt, trades); out.push(snap()); its.push(items()); es.push(ents());
   }
   if (tr >= 0 && !paste) { const g = ((rec as any)?.log || []).slice(0, tr + 1).flatMap((l: any[][], t: number) => l.map(e => [t, ...e.slice(0, 6)].join(' '))), m = mine.map(e => e.slice(0, 7).join(' '));

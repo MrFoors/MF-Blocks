@@ -16,6 +16,8 @@ export const MOVE = 1, LOOK = 2, JUMP = 4, TARGET = 8;
 /** цель (Goal): можно ли начать, продолжать ли; every — тикать каждый тик, а не через один */
 export type Goal = { prio: number, flags: number, on: boolean, every?: boolean, /** более важная цель её не перебьёт (isInterruptable) */ firm?: boolean, can: () => boolean, go: () => boolean, start?: () => void, stop?: () => void, tick?: () => void };
 export type GoalDef = Omit<Goal, 'prio' | 'flags' | 'on'>;
+/** приманка на удочке, которой правят в седле */
+export const STICKS: Record<string, string> = { strider: 'warped_fungus_on_a_stick', pig: 'carrot_on_a_stick' };
 /** Mob.DEFAULT_ATTACK_REACH: насколько дальше своей коробки достаёт */
 const REACH = Math.sqrt(f32(2.04)) - f32(.6);
 export const dist2 = (o: { x: number, y: number, z: number }, x: number, y: number, z: number) => (o.x - x) ** 2 + (o.y - y) ** 2 + (o.z - z) ** 2;
@@ -63,6 +65,8 @@ export class Brain {
   get eye() { return this.env.eyeOf(this.e); }
   /** насколько далеко видит цель (FOLLOW_RANGE) */
   get range() { return this.m.range ?? 16; }
+  /** правит всадник (hasControllingPassenger) — сам не гуляет */
+  get led() { const { e } = this, s = STICKS[e.type]; return !!e.rider && !!e.saddle && (!s || this.env.hold().includes(s)); }
   far(o: Ent) { return dist2(o, this.e.x, this.e.y, this.e.z); }
   eyesOf(t: Ent) { return t.y + (t.kind === 'mob' ? this.env.eyeOf(t as Mob) : t.kind === 'item' ? f32(.2125) : this.env.eye()); }
   /** Sensing.hasLineOfSight: раз за тик */
