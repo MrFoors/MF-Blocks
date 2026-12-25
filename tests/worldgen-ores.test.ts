@@ -50,5 +50,5 @@ for (const file of readdirSync(S).filter(f => f.startsWith('ores-')).sort()) tes
     dec.run(w, near.map(bare), p => { const now = around(); let n = 0; const text: string[] = []; for (const [k, b] of now) { const a = last.get(k)!; for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) { n++; text.push(`${k},${i},${pal.list[b[i]]};`); } } got.push(['minecraft:' + p.name, p.step, p.index, n, crc32(text.join(''))]); last = now; });
     assert.deepEqual(got, placed, 'каждая руда по отдельности'); }
   const layers: any = {}, count: Record<string, number> = {}; for (const [k, c] of chunks) { const a = was.get(k)!, l: any = layers[k] = {}; for (let y = 0; y < c.height; y++) { let n = 0, s = ''; for (let i = 0; i < 256; i++) { const v = c.ids[y << 8 | i]; if (v !== a[y << 8 | i]) { n++; s += i + ',' + pal.list[v] + ';'; count[pal.list[v]] = (count[pal.list[v]] ?? 0) + 1; } } if (n) l[c.min + y] = [n, crc32(s)]; } }
-  assert.deepEqual(count, { ...g.count }); assert.deepEqual(layers, g.layers, 'каждая клетка');
+  assert.deepEqual(count, { ...g.count }); const touched = (o: any) => Object.fromEntries(Object.entries(o).filter(([, l]) => Object.keys(l as object).length)); assert.deepEqual(touched(layers), touched(g.layers), 'каждая клетка'); // нетронутые чанки между выбранными запись тоже перечисляет
 });
