@@ -10,6 +10,7 @@ import { Chunk, Palette, Region } from '../src/core/worldgen/chunk.ts';
 import { Decorator } from '../src/core/worldgen/features.ts';
 import { zoomSeed } from '../src/core/worldgen/random.ts';
 import { Zoom } from '../src/core/worldgen/zoom.ts';
+import { state } from '../src/core/structure/site.ts';
 import { chest } from '../src/core/structure/chest.ts';
 import { load } from '../tools/gamedata.ts';
 
@@ -29,7 +30,7 @@ const mod = (a: number, b: number) => (a % b + b) % b, bare = (s: string) => s.r
 
 /** земля сцены — как у записывателя (WorldgenDump): слои, ступеньки, ходы вдоль z */
 export function land(sc: any, cx: number, cz: number, pal: Palette) {
-  const c = new Chunk(cx, cz, pal), col: number[] = sc.ground.flatMap(([s, n]: [string, number]) => Array(n).fill(pal.id(s.replace(/^minecraft:water$/, 'minecraft:water[level=0]').replace(/^minecraft:deepslate$/, 'minecraft:deepslate[axis=y]')))), low = sc.ground[0][1];
+  const c = new Chunk(cx, cz, pal), col: number[] = sc.ground.flatMap(([s, n]: [string, number]) => Array(n).fill(pal.id(state(bare(s))))), low = sc.ground[0][1];
   for (let x = cx * 16; x < cx * 16 + 16; x++) for (let z = cz * 16; z < cz * 16 + 16; z++) { const up = sc.steps ? mod(Math.floor(x / sc.steps[0]) + Math.floor(z / sc.steps[1]), 4) : 0;
     for (let i = 0; i < col.length + up; i++) { const y = c.min + i, b = sc.burrows; if (b && i > 0 && mod(x, b[0]) < b[2] && mod(y, b[1]) < b[2]) continue; c.ids[c.index(x, y, z)] = col[i < low ? i : Math.max(low - 1, i - up)]; } }
   c.freeze(); return c;

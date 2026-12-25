@@ -1,5 +1,5 @@
 // Украшения чанка (ChunkGenerator.applyBiomeDecoration): шаг за шагом, внутри шага — по номерам, общим для всего мира. Список — от биомов вокруг,
-// каждая попытка ещё раз спрашивает биом своей клетки. Правила и числа — из файлов игры, их читает хозяин; здесь — только подземная часть.
+// каждая попытка ещё раз спрашивает биом своей клетки. Правила и числа — из файлов игры, их читает хозяин. Чего ещё не умеем — того в списке нет.
 import type { GameRandom } from '../random.ts';
 import type { Region } from './chunk.ts';
 import { ORDER } from './gen/order.ts';
@@ -7,18 +7,29 @@ import { Dungeon } from './dungeon.ts';
 import { Geode } from './geode.ts';
 import { Ore } from './ore.ts';
 import { WorldRandom, decorationSeed } from './random.ts';
+import { int, oneOf, test, type Tags, type Test } from './blocks.ts';
+import { Choice, Column, Disk, Freeze, One, Spring, Vines, type Warm } from './plants.ts';
+import { patch } from '../world/cold.ts';
+import type { HeightMap } from './chunk.ts';
 
 type Pos = [number, number, number];
 /** украшение: ставит себя в точке */
 export interface Feature { place(w: Region, rnd: GameRandom, x: number, y: number, z: number): boolean }
-type Placed = { name: string, step: number, index: number, feature: Feature, placement: any[] };
+type Json = any;
+/** расстановка: одно правило из файла, условия уже разобраны */
+type Step = { type: string, o: Json, ok?: Test, go?: Test, any?: Step[] };
+type Placed = { name: string, step: number, index: number, feature: Feature, placement: Step[] };
 const bare = (s: string) => s.replace('minecraft:', '');
-/** какие украшения уже умеем: вид из файла → чем ставить. Остальных в списке просто нет: на соседей это не влияет, случайное у каждого своё */
-const KINDS: Record<string, (o: any, tags: Record<string, Set<string>>) => Feature> = { ore: (o, tags) => new Ore(o, tags), geode: (o, tags) => new Geode(o, tags), monster_room: (_, tags) => new Dungeon(tags) };
+/** что нужно, чтобы собрать украшение: теги, холод биомов, вложенные украшения */
+type Kit = { tags: Tags, warm: Record<string, Warm>, nested: (p: Json) => Feature };
+/** какие украшения уже умеем: вид из файла → чем ставить. Остальных в списке просто нет: случайное у каждого своё, а земля от них — разве что пустая на этом месте */
+const KINDS: Record<string, (o: Json, k: Kit) => Feature> = {
+  ore: (o, k) => new Ore(o, k.tags), geode: (o, k) => new Geode(o, k.tags), monster_room: (_, k) => new Dungeon(k.tags),
+  simple_block: (o, k) => new One(o, k.tags), disk: (o, k) => new Disk(o, k.tags), block_column: (o, k) => new Column(o, k.tags), vines: () => new Vines(), spring_feature: (o, k) => new Spring(oneOf(o.valid_blocks, k.tags), o), freeze_top_layer: (_, k) => new Freeze(k.warm),
+  simple_random_selector: (o, k) => new Choice(o.features.map((f: Json) => ({ data: k.nested(f), weight: 1 }))), weighted_random_selector: (o, k) => new Choice(o.features.map((f: Json) => ({ data: k.nested(f.data), weight: f.weight }))),
+};
+/** подземная часть — всё, что было в мирах до версии генерации 3 */ export const UNDER = ['ore', 'geode', 'monster_room'];
 const TAGS = ['stone_ore_replaceables', 'deepslate_ore_replaceables', 'base_stone_overworld', 'height_specific_ore_replaceables', 'features_cannot_replace', 'geode_invalid_blocks'];
-
-/** шаги под землёй: озёра, жеоды, подземелья, руды, камень с чешуйницами (GenerationStep.Decoration) */
-const STEPS = [1, 2, 3, 6, 7];
 
 export class Decorator {
   private list: Placed[]; private byBiome: Map<string, Set<string>>;
@@ -26,38 +37,73 @@ export class Decorator {
   /** get — прочитать файл данных игры (json); biomes — какие биомы бывают в мире; kinds — какие виды ставить (для сверки по одному) */
   static async load(biomes: string[], get: (path: string) => Promise<any>, kinds = Object.keys(KINDS)): Promise<Decorator> {
     const byBiome = new Map(await Promise.all(biomes.map(async b => [b, new Set((await get(`worldgen/biome/${b}.json`)).features.flat().map(bare) as string[])] as const)));
-    const tags: Record<string, Set<string>> = {}, tag = async (n: string): Promise<string[]> => (await Promise.all((await get(`tags/block/${n}.json`)).values.map((v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat();
-    await Promise.all(TAGS.map(async n => { tags[n] = new Set(await tag(n)); }));
-    const want = STEPS.flatMap(step => (ORDER[step] ?? []).map((name, index) => ({ name, step, index }))).filter(p => [...byBiome.values()].some(s => s.has(p.name)));
-    const list = await Promise.all(want.map(async p => { const o = await get(`worldgen/placed_feature/${p.name}.json`), q = typeof o.feature === 'string' ? await get(`worldgen/feature/${bare(o.feature)}.json`) : o.feature, kind = bare(q.type), make = KINDS[kind]; return make && kinds.includes(kind) ? { ...p, placement: o.placement, feature: make(q, tags) } : null; }));
-    return new Decorator(list.filter(p => !!p), byBiome);
+    const tags: Tags = {}, tag = async (n: string): Promise<string[]> => (await Promise.all((await get(`tags/block/${n}.json`)).values.map((v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat();
+    const warm = Object.fromEntries(await Promise.all(biomes.map(async b => { const o = await get(`worldgen/biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen', wet: o.has_precipitation }] as [string, Warm]; })));
+    // файлы ссылаются друг на друга: украшение → вложенные украшения → выбор блока. Собираем всё в одно дерево, теги — по пути
+    const need = new Set(TAGS), bad = (kind: string) => { throw new Skip(kind); };
+    const block = async (o: Json): Promise<Json> => { if (typeof o === 'string') o = await get(`worldgen/block_state_provider/${bare(o)}.json`); return o.source ? { ...o, source: await block(o.source) } : o.rules ? { ...o, rules: await Promise.all(o.rules.map(async (r: Json) => ({ ...r, then: await block(r.then) }))), ...o.fallback && { fallback: await block(o.fallback) } } : o; };
+    const placed = async (o: Json): Promise<Json> => { if (typeof o === 'string') o = await get(`worldgen/placed_feature/${bare(o)}.json`); return { placement: o.placement, feature: await feature(o.feature) }; };
+    const feature = async (o: Json): Promise<Json> => {
+      if (typeof o === 'string') o = await get(`worldgen/feature/${bare(o)}.json`); const kind = bare(o.type); if (!KINDS[kind] || !kinds.includes(kind)) bad(kind); o = { ...o };
+      if (kind === 'simple_block') o.to_place = await block(o.to_place); if (kind === 'disk') o.state_provider = await block(o.state_provider); if (kind === 'block_column') o.layers = await Promise.all(o.layers.map(async (l: Json) => ({ ...l, provider: await block(l.provider) })));
+      if (kind === 'simple_random_selector') o.features = await Promise.all(o.features.map(placed)); if (kind === 'weighted_random_selector') o.features = await Promise.all(o.features.map(async (f: Json) => ({ ...f, data: await placed(f.data) }))); return o;
+    };
+    const look = (o: Json): void => { if (typeof o === 'string') { if (o[0] === '#') need.add(bare(o.slice(1))); } else if (Array.isArray(o)) o.forEach(look); else if (o && typeof o === 'object') { if (bare(o.type ?? '') === 'matching_block_tag') need.add(bare(o.tag)); Object.values(o).forEach(look); } };
+    const want = ORDER.flatMap((l, step) => l.map((name, index) => ({ name, step, index }))).filter(p => [...byBiome.values()].some(s => s.has(p.name)));
+    const read = await Promise.all(want.map(async p => { try { const o = await placed(p.name); look(o); return { ...p, o }; } catch (e) { if (e instanceof Skip) return null; throw e; } }));
+    await Promise.all([...need].map(async n => { tags[n] = new Set(await tag(n)); }));
+    const make = (o: Json): Feature => KINDS[bare(o.type)](o, { tags, warm, nested: p => { const f = make(p.feature), l = steps(p.placement, tags); return l.length ? { place: (w, r, x, y, z) => d.spots(w, r, null, l, f, 0, [x, y, z]) } : f; } });
+    const list: Placed[] = [], d = new Decorator(list, byBiome); for (const p of read) if (p) list.push({ name: p.name, step: p.step, index: p.index, placement: steps(p.o.placement, tags), feature: make(p.o.feature) });
+    return d;
   }
   /** near — биомы окна 3×3; each — для сверки: что поставлено */
   run(w: Region, near: Iterable<string>, each?: (p: Placed) => void, /** перед украшениями этого шага: встают постройки */ before?: (step: number) => void) {
     const base = decorationSeed(w.seed, w.cx, w.cz), rnd = new WorldRandom(0n), can = new Set<string>(); for (const b of near) for (const n of this.byBiome.get(b) ?? []) can.add(n);
-    for (const p of this.list) { if (!can.has(p.name)) continue; before?.(p.step); rnd.seed(BigInt.asIntN(64, base + BigInt(p.index + 10000 * p.step))); this.spots(w, rnd, p, 0, [w.cx * 16, w.chunk(w.cx * 16, w.cz * 16)!.min, w.cz * 16]); each?.(p); }
+    for (const p of this.list) { if (!can.has(p.name)) continue; before?.(p.step); rnd.seed(BigInt.asIntN(64, base + BigInt(p.index + 10000 * p.step))); this.spots(w, rnd, p, p.placement, p.feature, 0, [w.cx * 16, w.chunk(w.cx * 16, w.cz * 16)!.min, w.cz * 16]); each?.(p); }
     before?.(Infinity);
   }
-  /** расстановка: каждое правило превращает точку в ноль, одну или несколько; дальше — вглубь по каждой */
-  private spots(w: Region, rnd: GameRandom, p: Placed, i: number, [x, y, z]: Pos): void {
-    if (i === p.placement.length) { p.feature.place(w, rnd, x, y, z); return; } const m = p.placement[i], go = (q: Pos) => this.spots(w, rnd, p, i + 1, q);
-    switch (bare(m.type)) {
-      case 'count': for (let n = int(m.count, rnd); n > 0; n--) go([x, y, z]); return;
-      case 'rarity_filter': if (rnd.float() < Math.fround(1 / m.chance)) go([x, y, z]); return;
+  /** расстановка: каждое правило превращает точку в ноль, одну или несколько; дальше — вглубь по каждой. own — чьё украшение (для проверки биома); true — хоть что-то поставлено */
+  private spots(w: Region, rnd: GameRandom, own: Placed | null, l: Step[], f: Feature, i: number, [x, y, z]: Pos, as = l[i]): boolean {
+    if (i === l.length) return f.place(w, rnd, x, y, z);
+    const m = as.o, go = (q: Pos) => this.spots(w, rnd, own, l, f, i + 1, q), on = (ok: boolean) => ok && go([x, y, z]), times = (n: number) => { let any = false; for (; n > 0; n--) any = go([x, y, z]) || any; return any; }, top = (k: HeightMap) => w.top(k, x, z);
+    switch (as.type) {
+      case 'count': return times(int(m.count, rnd));
+      case 'noise_based_count': return times(Math.ceil((patch(x / m.noise_factor, z / m.noise_factor) + (m.noise_offset ?? 0)) * m.noise_to_count_ratio));
+      case 'noise_threshold_count': return times(patch(x / 200, z / 200) < m.noise_level ? m.below_noise : m.above_noise);
+      case 'rarity_filter': return on(rnd.float() < Math.fround(1 / m.chance));
+      case 'random_chance': return on(rnd.float() < Math.fround(m.chance));
       case 'in_square': { const a = rnd.int(16) + x; return go([a, y, rnd.int(16) + z]); }
+      case 'offset': { const a = int(m.x, rnd), b = int(m.y, rnd); return go([x + a, y + b, z + int(m.z, rnd)]); }
       case 'height_range': return go([x, height(m.height, rnd, w), z]);
-      case 'biome': if (this.byBiome.get(w.biome(x, y, z))?.has(p.name)) go([x, y, z]); return;
+      case 'heightmap': { const h = top(m.heightmap); return h > w.chunk(x, z)!.min && go([x, h, z]); }
+      case 'block_predicate_filter': return on(as.ok!(w, x, y, z));
+      case 'surface_water_depth_filter': return on(top('WORLD_SURFACE') - top('OCEAN_FLOOR') <= m.max_water_depth);
+      case 'surface_relative_threshold_filter': { const h = top(m.heightmap); return on(h + (m.min_inclusive ?? -1e9) <= y && y <= h + (m.max_inclusive ?? 1e9)); }
+      case 'biome': return on(!!this.byBiome.get(w.biome(x, y, z))?.has(own!.name));
+      case 'randomly_selected': return this.spots(w, rnd, own, l, f, i, [x, y, z], as.any![rnd.int(as.any!.length)]);
+      case 'environment_scan': {
+        const { min, height } = w.chunk(x, z)!, d = m.direction_of_search === 'up' ? 1 : -1; if (!as.go!(w, x, y, z)) return false;
+        for (let n = 0; n < m.max_steps; n++) { if (as.ok!(w, x, y, z)) return go([x, y, z]); y += d; if (y < min || y >= min + height) return false; if (!as.go!(w, x, y, z)) break; }
+        return on(as.ok!(w, x, y, z));
+      }
+      case 'cuboid': {
+        const h = int(m.y_size, rnd), a = int(m.xz_size, rnd), b = int(m.xz_size, rnd), edges = m.include_edges ?? true, inner = m.include_interior ?? true; let any = false;
+        for (let i = 0; i <= a; i++) for (let j = 0; j <= h; j++) for (let k = 0; k <= b; k++) { const n = +(i === 0 || i === a) + +(j === 0 || j === h) + +(k === 0 || k === b); if ((edges || n < 2) && (inner || n)) any = go([x + i, y + j, z + k]) || any; } return any;
+      }
     }
     throw new Error('расстановка ' + m.type);
   }
 }
+/** вид украшения, которого ещё не умеем */ class Skip extends Error {}
+const ANY: Test = () => true;
+const steps = (l: Json[], tags: Tags): Step[] => l.map(o => ({ type: bare(o.type), o, ...o.predicate && { ok: test(o.predicate, tags) }, ...o.target_condition && { ok: test(o.target_condition, tags), go: o.allowed_search_condition ? test(o.allowed_search_condition, tags) : ANY }, ...o.placements && { any: steps(o.placements, tags) } }));
 const between = (r: GameRandom, a: number, b: number) => r.int(b - a + 1) + a;
-/** IntProvider */
-export function int(v: any, r: GameRandom): number { if (typeof v === 'number') return v; if (bare(v.type) === 'uniform') return between(r, v.min_inclusive, v.max_inclusive); if (bare(v.type) === 'constant') return v.value; throw new Error('число ' + v.type); }
-/** HeightProvider: ровно или «горкой» */
+/** HeightProvider: ровно, «горкой» или ближе к низу */
 function height(h: any, r: GameRandom, w: Region): number {
   const c = w.chunk(w.cx * 16, w.cz * 16)!, y = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.height - 1 - a.below_top);
   const a = y(h.min_inclusive), b = y(h.max_inclusive), flat = h.plateau ?? 0; if (a > b) return a;
-  switch (bare(h.type)) { case 'uniform': return between(r, a, b); case 'trapezoid': { if (flat >= b - a) return between(r, a, b); const s = Math.trunc((b - a - flat) / 2), e = b - a - s, k = between(r, 0, e); return a + k + between(r, 0, s); } }
+  const inner = h.inner ?? 1, room = b - a - inner + 1; switch (bare(h.type)) { case 'biased_to_bottom': return room <= 0 ? a : r.int(r.int(room) + inner) + a;
+    case 'very_biased_to_bottom': { if (room <= 0) return a; const to = (n: number, m: number) => n >= m ? n : between(r, n, m), up = to(a + inner, b), low = to(a, up - 1); return to(a, low - 1 + inner); }
+    case 'uniform': return between(r, a, b); case 'trapezoid': { if (flat >= b - a) return between(r, a, b); const s = Math.trunc((b - a - flat) / 2), e = b - a - s, k = between(r, 0, e); return a + k + between(r, 0, s); } }
   throw new Error('высота ' + h.type);
 }

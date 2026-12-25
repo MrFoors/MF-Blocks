@@ -69,7 +69,8 @@ import java.util.zip.CRC32;
 // Генерация мира, украшения под землёй (docs/worldgen.md, шаг Б): что и куда ставит сама игра при том же числе мира.
 // Земля — своя, слоями: самих блоков мира в записи нет, репозиторий открытый. Сцена (tests/worldgen/*.json): {"chunks": [[x, z], …] — какие чанки украсить,
 // "ground": [["блок", толщина], …] от дна −64, "steps": [a, b] — ступеньки, "burrows": [a, b, w] — ходы вдоль z: пусто, где x mod a < w и y mod b < w,
-// "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений: ore, geode, room или under — все вместе}.
+// "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений: ore, geode, room, under — эти три вместе, plants — поверхность без деревьев}.
+// "from" и чанки растений — подальше от начала мира: там сервер уже осветил настоящие чанки, а грибам свет важен; "also" — ещё чанки, кроме найденных.
 // Ставится тем же путём, что в ChunkGenerator.applyBiomeDecoration: своё случайное у каждой штуки, номер — из общего списка всех биомов.
 // "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
 // (земля не нужна); сумма каждого вырезателя отдельно и всех вместе по слоям.
@@ -138,7 +139,7 @@ public class WorldgenDump implements ModInitializer {
 		if (sc.get("only").getAsString().equals("places")) { write(out.resolve(name + ".json"), WorldgenPlaces.run(level, sc)); return; }
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, game, sc, out, name); return; }
 		boolean own0 = sc.has("want"), real = own0 || sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level, own0) : null;
-		if (own0) { JsonArray found = new JsonArray(); for (JsonElement e : sc.getAsJsonArray("want")) { TreeSet<String> w = new TreeSet<>(); JsonArray a = e.getAsJsonArray(); for (int i = 1; i < a.size(); i++) w.add(a.get(i).getAsString()); JsonArray c = land.seek(w, a.get(0).getAsInt()); if (c != null && !found.contains(c)) found.add(c); } sc.add("real", found); }
+		if (own0) { JsonArray found = new JsonArray(); for (JsonElement e : sc.getAsJsonArray("want")) { TreeSet<String> w = new TreeSet<>(); JsonArray a = e.getAsJsonArray(); for (int i = 1; i < a.size(); i++) w.add(a.get(i).getAsString()); JsonArray c = land.seek(w, a.get(0).getAsInt(), sc.has("from") ? sc.get("from").getAsInt() : 0); if (c != null && !found.contains(c)) found.add(c); } if (sc.has("also")) for (JsonElement e : sc.getAsJsonArray("also")) if (!found.contains(e)) found.add(e); sc.add("real", found); }
 		 Map<Long, JsonObject> stages = new HashMap<>(); final ChunkGenerator gen = real ? land.gen : game; if (real) { sc.add("chunks", sc.get("real")); }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
 		for (JsonElement e : sc.getAsJsonArray("chunks")) { int[] c = { e.getAsJsonArray().get(0).getAsInt(), e.getAsJsonArray().get(1).getAsInt() }; list.add(c); x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); z0 = Math.min(z0, c[1]); z1 = Math.max(z1, c[1]); }
@@ -148,7 +149,8 @@ public class WorldgenDump implements ModInitializer {
 		JsonArray st = sc.getAsJsonArray("steps"), bu = sc.getAsJsonArray("burrows"), bi = sc.getAsJsonArray("biomes"); int low = first; List<Holder<Biome>> biomes = new ArrayList<>(); if (!real) for (JsonElement e : bi) biomes.add(access.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(e.getAsString()))));
 		Map<Long, ProtoChunk> chunks = new LinkedHashMap<>(); Map<Long, BlockState[]> ground = new HashMap<>(); BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 		for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) {
-			if (real) { boolean near = false, own = false; for (int[] d : list) { near |= Math.abs(d[0] - cx) < 2 && Math.abs(d[1] - cz) < 2; own |= d[0] == cx && d[1] == cz; } if (!near) continue; // земля — только там, где украшаем
+			boolean near = false, own = false; for (int[] d : list) { near |= Math.abs(d[0] - cx) < 2 && Math.abs(d[1] - cz) < 2; own |= d[0] == cx && d[1] == cz; } if (!near && (real || sc.get("only").getAsString().equals("plants"))) continue; // земля — только там, где украшаем
+			if (real) {
 				JsonObject o = new JsonObject(); ProtoChunk c = land.terrain(new ChunkPos(cx, cz), own ? (step, q) -> o.add(step, land.sums(q)) : null); if (own) { if (land.full) o.add("biomes", land.biomes(c)); else o.add("density", land.density(c.getPos())); stages.put(c.getPos().pack(), o); } chunks.put(c.getPos().pack(), c); ground.put(c.getPos().pack(), blocks(c, min, max)); continue; }
 			ProtoChunk c = new ProtoChunk(new ChunkPos(cx, cz), UpgradeData.EMPTY, level, level.palettedContainerFactory(), null);
 			c.fillBiomesFromNoise((qx, qy, qz) -> biomes.get(Math.floorMod(Math.floorDiv(qx, 3) + Math.floorDiv(qy, 4) + Math.floorDiv(qz, 3), biomes.size()))); c.setPersistedStatus(ChunkStatus.BIOMES);
@@ -188,7 +190,9 @@ public class WorldgenDump implements ModInitializer {
 		write(out.resolve(name + ".json"), r);
 	}
 	private static boolean mine(JsonObject sc, PlacedFeature f) { return switch (sc.get("only").getAsString()) { case "ore" -> f.feature().value() instanceof AbstractOreFeature; case "geode" -> f.feature().value() instanceof GeodeFeature; case "room" -> f.feature().value() instanceof MonsterRoomFeature;
-		case "under" -> f.feature().value() instanceof AbstractOreFeature || f.feature().value() instanceof GeodeFeature || f.feature().value() instanceof MonsterRoomFeature; default -> throw new IllegalArgumentException("only"); }; }
+		case "under" -> f.feature().value() instanceof AbstractOreFeature || f.feature().value() instanceof GeodeFeature || f.feature().value() instanceof MonsterRoomFeature; case "plants" -> f.getFeatures().allMatch(h -> PLANTS.contains(h.value().getClass().getSimpleName())); default -> throw new IllegalArgumentException("only"); }; }
+	/** поверхность без деревьев: украшение берётся, если все его части — из этих видов */
+	private static final java.util.Set<String> PLANTS = java.util.Set.of("SimpleBlockFeature", "DiskFeature", "BlockColumnFeature", "VinesFeature", "SpringFeature", "SnowAndFreezeFeature", "SimpleRandomSelectorFeature", "WeightedRandomSelectorFeature");
 	static BlockState[] blocks(ChunkAccess c, int min, int max) {
 		BlockState[] a = new BlockState[(max - min + 1) * 256]; int i = 0;
 		for (int y = min; y <= max; y++) { var s = c.getSection(c.getSectionIndex(y)); for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) a[i++] = s.getBlockState(x, y & 15, z); }

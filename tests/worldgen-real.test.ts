@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chunk, Palette, Region } from '../src/core/worldgen/chunk.ts';
 import { Terrain } from '../src/core/worldgen/terrain.ts';
-import { Decorator } from '../src/core/worldgen/features.ts';
+import { Decorator, UNDER } from '../src/core/worldgen/features.ts';
 import { Lands } from '../src/core/worldgen/endless.ts';
 import { Surface, loadRules } from '../src/core/worldgen/surface.ts';
 import { D, gameFile, placedOf, read, sums } from './worldgenData.ts';
@@ -25,7 +25,7 @@ test('толща, вода и лава, бедрок и сланец — как 
   console.log(`# ${Math.round(ms / g.chunks.length)} мс на чанк`);
 });
 test('жилы, туннели поверх них и украшения — как в игре, все девять чанков', async t => {
-  const seed = BigInt(g.seed); let w: Lands, dec: Decorator; try { w = await Lands.load(seed, gameFile, 1); dec = await Decorator.load(['plains'], gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  const seed = BigInt(g.seed); let w: Lands, dec: Decorator; try { w = await Lands.load(seed, gameFile, 1); dec = await Decorator.load(['plains'], gameFile, UNDER); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const { pal } = w, plain = (o: any) => JSON.parse(JSON.stringify(o)), all = new Map<string, Chunk>(), steps = new Map<string, any>(); const t0 = performance.now();
   const chunk = (x: number, z: number) => { const key = x + ',' + z; let c = all.get(key); if (c) return c; const own = g.chunks.some((q: any) => q.chunk.join() === key), s: any = {}; c = w.chunk(x, z, own ? (n, c) => { s[n] = plain(sums(c)); } : undefined); all.set(key, c); if (own) steps.set(key, s); return c; };
   for (const { chunk: [x, z], veins, carve } of g.chunks) { chunk(x, z); const s = steps.get(x + ',' + z); assert.deepEqual(s.surface, veins, `${x},${z}: жилы`); assert.deepEqual(s.carve, carve, `${x},${z}: туннели`); }

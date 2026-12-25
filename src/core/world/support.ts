@@ -166,7 +166,7 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (n === 'nether_wart') return floor || bn === 'soul_sand';
   if (/^(crimson|warped)_(fungus|roots)$|^nether_sprouts$/.test(n)) return floor || /nylium$|^soul_soil$/.test(bn) || DIRT.test(bn);
   if (n === 'sugar_cane') { if (floor || bn === 'sugar_cane') return true; if (!DIRT.test(bn) && !SANDY.test(bn)) return false; // у воды
-    return ['north', 'south', 'west', 'east'].some(d => { const w = nb(FV[d][0], -1, FV[d][2]); return !!w && (/^minecraft:(water|frosted_ice)\b/.test(w) || /waterlogged=true/.test(w)); }); }
+    return ['north', 'south', 'west', 'east'].some(d => { const w = nb(FV[d][0], -1, FV[d][2]); return !!w && (/^minecraft:frosted_ice\b/.test(w) || fluidOf(w)?.t === 'water'); }); }
   if (n === 'cactus') return (floor || /^(cactus|sand|red_sand|suspicious_sand)$/.test(bn)) && ['north', 'south', 'west', 'east'].every(d => { const o = at(d); return !o || !solidB(o) || /^minecraft:(water|lava)\b/.test(o); });
   return true;
 }

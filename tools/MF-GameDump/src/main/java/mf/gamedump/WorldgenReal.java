@@ -96,9 +96,9 @@ class WorldgenReal {
 	}
 	private static String name(Holder<Biome> b) { return b.unwrapKey().get().identifier().getPath(); }
 
-	/** ближний к началу мира чанк с этими биомами на высоте y: спираль по чанкам через step. Один биом — занимает чанк целиком, два и больше — встречаются все */
-	JsonArray seek(Set<String> want, int y) {
-		for (int r = 0; r <= 700; r++) for (int i = -r; i <= r; i++) for (int j = -r; j <= r; j += Math.abs(i) == r ? 1 : Math.max(1, 2 * r)) { int cx = i * 3, cz = j * 3;
+	/** ближний к началу мира чанк с этими биомами на высоте y: спираль через 3 чанка, начиная с круга from. Один биом — занимает чанк целиком, два и больше — встречаются все */
+	JsonArray seek(Set<String> want, int y, int from) {
+		for (int r = from; r <= 700; r++) for (int i = -r; i <= r; i++) for (int j = -r; j <= r; j += Math.abs(i) == r ? 1 : Math.max(1, 2 * r)) { int cx = i * 3, cz = j * 3;
 			if (!want.contains(name(at.getNoiseBiome(cx * 4 + 1, y >> 2, cz * 4 + 1)))) continue; Set<String> got = new HashSet<>(); for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++) got.add(name(at.getNoiseBiome(cx * 4 + x, y >> 2, cz * 4 + z)));
 			if (got.equals(want)) { JsonArray a = new JsonArray(); a.add(cx); a.add(cz); return a; } }
 		System.out.println("НЕ НАШЛОСЬ " + want + " на " + y); return null;
