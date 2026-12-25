@@ -178,7 +178,7 @@ test('житель в подвале иглу — как в игре: без р�
   let n = 1n; while (!assemble('igloo', n, 0, 0, fs).some((p: any) => p.part === 'bottom')) n++;
   for (const open of [false, true]) {
     const w = new World(); for (let x = -12; x < 12; x++) for (let z = -12; z < 12; z++) for (let y = 0; y < 48; y++) w.set(`${x},${y},${z}`, 'minecraft:stone');
-    const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w.dump() });
+    const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w.dump() }); c.day.t = 10; c.day.run = false;
     const r = run(raise(w, 'igloo', n, 0, 0, true, fs)); c.handle({ t: 'edit', quiet: true, cells: [...r.cells.map(([k, s]): [string, string | null] => [k, open && s?.startsWith('minecraft:iron_bars') ? null : s]), ['v:s:1', JSON.stringify(r.zone)]] });
     const v = c.sim.find((e: any) => e.type === 'villager') as any; if (open) c.mobs.remove(c.sim.find((e: any) => e.type === 'zombie_villager') as any);
     const log: any[] = []; for (let i = 0; i <= 1200; i++) { if (i) c.tick(1); const q = [v.vil.job, v.vil.rank, v.vil.xp, v.vil.deals?.length ?? 0]; if (JSON.stringify(q) !== JSON.stringify(log.at(-1)?.slice(1))) log.push([i, ...q]); } c.stop();

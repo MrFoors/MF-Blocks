@@ -56,3 +56,10 @@ export function compare(prefix: string, kinds: string[]) {
     assert.deepEqual(data, g.data ?? {}, 'сундуки и рассадники'); const wet = [...flow].sort(); assert.deepEqual(wet.length ? [wet.length, crc32(wet.join(';') + ';')] : null, g.flow ?? null, 'куда потечёт жидкость');
   });
 }
+
+/** чанк в том же виде, что в записи настоящего (real-*.json, шаги fill, material, veins, carve): счёт блоков, суммы непустых слоёв, где потечёт жидкость */
+export function sums(c: Chunk) {
+  const count: Record<string, number> = {}, layers: Record<string, [number, number]> = {}, flow = [...new Set(c.marks.map(m => m.join()))].sort();
+  for (let y = 0; y < c.height; y++) { let n = 0, s = ''; for (let i = 0; i < 256; i++) { const v = c.ids[y << 8 | i]; if (!v) continue; const name = c.pal.list[v]; n++; s += i + ',' + name + ';'; count[name] = (count[name] ?? 0) + 1; } if (n) layers[c.min + y] = [n, crc32(s)]; }
+  return { count, ...flow.length && { flow: [flow.length, crc32(flow.join(';') + ';')] }, layers };
+}
