@@ -38,6 +38,7 @@ export const put = (s: string, prop: string, v: unknown) => s.replace(new RegExp
 
 /** что даёт ядро (server/core.ts) */
 export type Env = {
+  /** низ мира */ min?: () => number,
   get: (x: number, y: number, z: number) => string | undefined,
   data: (k: string) => Container | undefined,
   /** записать предметы клетки (без истории правок — как тики редстоуна) */
@@ -63,6 +64,7 @@ export type Env = {
   itemTaken: (e: Ground, it: Item | null) => void,
   /** выбросить предмет (DefaultDispenseItemBehavior.spawnItem): из клетки x, y, z в сторону d */
   spawnItem: (x: number, y: number, z: number, d: number[], it: Item) => void,
+  /** высыпать предмет в клетке (Containers.dropItemStack): готовое с костра */ spill?: (x: number, y: number, z: number, it: Item) => void,
   /** звук блока (LevelEvent 1000–1002, 1035, 1049, 1050) */ sound?: (x: number, y: number, z: number, ev: string, pitch: number) => void,
   /** выстрелил (levelEvent 2000 — дымок), куда */
   shot?: (x: number, y: number, z: number, d: number[]) => void,

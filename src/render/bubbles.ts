@@ -44,7 +44,7 @@ function animateTick() {
   const cx = Math.floor(cam.position.x + .5), cy = Math.floor(cam.position.y + .5), cz = Math.floor(cam.position.z + .5), ni = (r: number) => Math.floor(rnd() * r);
   for (let i = 0; i < 667; i++) for (const r of [16, 32]) {
     const x = cx + ni(r) - ni(r), y = cy + ni(r) - ni(r), z = cz + ni(r) - ni(r);
-    if (y < 0) continue;
+    if (y < world.min) continue;
     const down = ids.get(world.idAt(x, y, z)); if (down === undefined) continue;
     if (down) spawnDown(x, y + .3, z - .5); // x+0.5, y+0.8, z — в игре (угол клетки)
     else { spawnUp(x, y - .5, z, .04); spawnUp(x - .5 + rnd(), y - .5 + rnd(), z - .5 + rnd(), .04); }

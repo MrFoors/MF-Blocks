@@ -69,6 +69,13 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   diffuseColor *= tc;`);
 };
 const mats = new Map<string, THREE.Material>();
+// проба света объёмной картинкой (lightTex.ts) — включается только замером; выключена — шейдер прежний
+export const litUni = { lightT: { value: null as THREE.Data3DTexture | null }, lightMin: { value: new THREE.Vector3() }, lightSize: { value: new THREE.Vector3(1, 1, 1) } };
+let litOn = false;
+export function setLitShader(on: boolean) { if (on !== litOn) { litOn = on; for (const m of mats.values()) m.needsUpdate = true; } }
+const lightPatch = (s: any) => { if (!litOn) return; Object.assign(s.uniforms, litUni);
+  s.vertexShader = 'varying vec3 vLit; uniform vec3 lightMin, lightSize;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = (position + normal * .5 + .5 - lightMin) / lightSize;');
+  s.fragmentShader = 'uniform highp sampler3D lightT; varying highp vec3 vLit;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec2 lt = texture(lightT, vLit).rg; float lb = max(lt.r, lt.g); diffuseColor.rgb *= .05 + .95 * lb / (4. - 3. * lb);'); };
 export function arrMat(a: Arr, src: THREE.MeshLambertMaterial) {
   const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two;
   let m = mats.get(k) as THREE.MeshLambertMaterial;
@@ -76,7 +83,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial) {
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = patch(a.uni); m.customProgramCacheKey = () => 'texarr';
+    m.onBeforeCompile = s => { patch(a.uni)(s); lightPatch(s); }; m.customProgramCacheKey = () => litOn ? 'texarr-lit' : 'texarr';
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m);

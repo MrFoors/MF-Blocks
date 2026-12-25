@@ -1,5 +1,5 @@
 // Житель (Villager): не цели, а ум с памятью (ai/mind.ts) — занятия по расписанию. Чем занят когда — VillagerGoalPackages.
-// Торговля — ai/behavior/trade.ts, сделки — trade.ts. ponytail: инвентаря (еда, урожай, семена), детей от взрослых, рейдов и пряток от колокола пока нет
+// Торговля — ai/behavior/trade.ts, сделки — trade.ts. Мешок с едой и семенами — bag.ts. ponytail: детей от взрослых, рейдов и пряток от колокола пока нет
 import { GameRandom } from '../../random.ts';
 import { monster, type Blow, type Kind, type Mob } from '../mob.ts';
 import { MOBS } from '../kinds.ts';
@@ -11,6 +11,7 @@ import { chat, follow, greet, kind, lookAt, lookOut, socialize, tag, visit } fro
 import { act as deal, after, check as attend, folk, heal, open, quit, serve, show, tradeOf } from '../ai/behavior/trade.ts';
 import { acquire, check, doors, fire, freeBed, goToJob, hire, jumpOnBed, nearHome, noBed, rise, rivals, shuffle, sleep, toVillage, wake, work, yieldJob } from '../ai/behavior/place.ts';
 import { flee, release, strollAround, strollFields, strollTo, swim, walkOut, walkTo, wander } from '../ai/behavior/walk.ts';
+import { fetch, finds, pick } from './bag.ts';
 import { add, callGolem, fade, reprice } from './gossip.ts';
 import { clothesOf, jobOf } from './job.ts';
 
@@ -38,7 +39,7 @@ function plan(b: Brain): Plan {
         trade(), hello(10), [2, walkTo(b, 'job', SPEED, 9, 100, 1200)], byDay()]],
     ['core', [
       [0, swim(b)], [0, doors(b)], [0, lookOut(b)], [0, panic(b)], [0, wake(b)], [0, once(b, [], (_t, m) => m.lvl.int(20) === 0)], // SetRaidStatus: рейдов нет, но случайное тратит
-      [0, check(b, own, 'job')], [0, check(b, want, 'maybe')], [1, walkOut(b)], [2, rivals(b)], [3, serve(b, SPEED)], [6, acquire(b, want, 'maybe', { adult: true, unless: 'job' })], [7, goToJob(b, SPEED)], [8, yieldJob(b, SPEED)],
+      [0, check(b, own, 'job')], [0, check(b, want, 'maybe')], [1, walkOut(b)], [2, rivals(b)], [3, serve(b, SPEED)], [5, fetch(b, SPEED, 4)], [6, acquire(b, want, 'maybe', { adult: true, unless: 'job' })], [7, goToJob(b, SPEED)], [8, yieldJob(b, SPEED)],
       [10, acquire(b, isHome, 'home', { joy: true, ok: freeBed(b) })], [10, acquire(b, isBell, 'meeting', { adult: true, joy: true })], [10, hire(b, again)], [10, fire(b, again)]]],
     ['meet', [[2, either(b, [[strollAround(b, 'meeting', .4, 40), 2], [socialize(b), 2]])], trade(), hello(10), [2, walkTo(b, 'meeting', SPEED, 6, 100, 200)], [3, check(b, isBell, 'meeting')], meet(), gaze(), byDay()]],
     ['rest', [[2, walkTo(b, 'home', SPEED, 1, 150, 1200)], [3, check(b, isHome, 'home')], [3, sleep(b)], [5, gate(b, ['!home'], [[nearHome(b, SPEED), 1], [shuffle(b, SPEED), 4], [toVillage(b, SPEED, 4), 2], [nothing(b, 20, 40), 2]])], glance(), byDay()]],
@@ -47,7 +48,7 @@ function plan(b: Brain): Plan {
     ['panic', [[0, calm(b)], [1, flee(b, 'hostile', SPEED * 1.5, 6)], [1, flee(b, 'hurtBy', SPEED * 1.5, 6)], [3, wander(b, SPEED * 1.5, 2, 2)], glance()]],
   ];
   return {
-    acts, needs: { work: 'job', meet: 'meeting' }, sensors: [living(b), idleSensor(), idleSensor(), beds(b), hurt(b, () => S(b).blow), hostiles(b), kids(b), fields(b, () => folk(b.e).job === 'farmer' ? 'farmland' : null), golems(b)], // 2-й и 3-й — игрок для подарков и предметы
+    acts, needs: { work: 'job', meet: 'meeting' }, sensors: [living(b), idleSensor(), finds(b), beds(b), hurt(b, () => S(b).blow), hostiles(b), kids(b), fields(b, () => folk(b.e).job === 'farmer' ? 'farmland' : null), golems(b)], // 2-й — игрок для подарков
     day: baby ? [[0, 'rest'], [10, 'idle'], [3000, 'play'], [6000, 'idle'], [10000, 'play'], [12000, 'rest']] : [[0, 'rest'], [10, 'idle'], [2000, 'work'], [9000, 'meet'], [11000, 'idle'], [12000, 'rest']],
   };
 }
@@ -59,6 +60,7 @@ export const villager: Kind = {
   goals: () => {}, value: () => 0,
   begin: (_w, e, b) => { heal(e); if (!mindOf(b) || S(b).baby !== e.age < 0) { if (!mindOf(b) && !b.env.list.some(o => o !== e && (o as Mob).type === 'villager')) b.env.places.stale = true; renew(b, b.env.time() - 1); } if (e.bed && noBed(b)) rise(b); },
   think: b => { const m = mindOf(b); if (b.env.taped()) m.lvl.seed(BigInt(b.e.tickCount * 31 + b.e.id)); m.tick(); after(b); b.rnd.int(100); },
+  live: (w, e) => pick(w, e),
   tick: (_w, e, b) => { if (e.bed) e.pitch = 0; const v = folk(e); if (v.no) v.no--; fade(b); attend(b); },
   hatch: (w, e, x, y, z) => { folk(e).type = clothesOf(w.env.biome(x, y, z)); },
   child: (w, a, b, r) => { const n = r.double(), type = n < .5 ? clothesOf(w.env.biome(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z))) : folk(n < .75 ? a : b).type; return { vil: { type, job: 'none', rank: 1, xp: 0 } }; },

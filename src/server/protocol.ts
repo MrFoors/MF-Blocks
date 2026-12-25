@@ -57,6 +57,8 @@ export type Action =
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
   /** ответ на «pick»: сколько из стопки не влезло в инвентарь (0 — забрал всё) */
   | { t: 'taken', id: number, left: number }
+  /** табличка: нажал предметом (краска, чернила, соты) или, если есть lines, дописал в окне; from — ноги игрока, координаты игры */
+  | { t: 'sign', k: string, item: string, from: [number, number], lines?: string[] }
   /** игрок выбросил предмет (LivingEntity.createItemStackToDrop): откуда, скорость; подобрать — через 40 тиков */
   | { t: 'dropItem', pos: number[], /** нет — выпал из блока: в сторону наугад, подобрать — через 10 тиков */ v?: number[], item: { id: string, count: number, components?: unknown } }
   /** огниво / огненный шар (FlintAndSteelItem, FireChargeItem): клетка, грань (куда поставить огонь); tnt — блок ещё не «отказался» (TntBlock.useItemOn: поджечь) */
@@ -67,7 +69,7 @@ export type Action =
   /** мёд из полного улья: ножницами (shears) или в бутылку (glass_bottle) */
   | { t: 'honey', k: string, item: string }
   /** нажал рукой или предметом: компостер, ягоды */
-  | { t: 'touch', k: string, item: string }
+  | { t: 'touch', k: string, item: string, /** свойства предмета, если важны */ comps?: Record<string, unknown> }
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** главный остров Края: середина и число мира; stop — передумали */
@@ -197,7 +199,7 @@ export type Event =
   /** лошадь упала с всадником — и ему урон */
   | { t: 'rideFell', dmg: number }
   | { /** попугаи на плечах игрока: окрас, левое и правое */ t: 'perch', birds: string[] }
-  | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number }
+  | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number, /** усилитель: 0 — первый уровень */ amp?: number, /** от маяка */ soft?: boolean }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }

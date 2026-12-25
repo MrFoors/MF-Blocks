@@ -69,5 +69,5 @@ export const guardian: Kind = {
 };
 export const elder_guardian: Kind = {
   ...guardian, w: f32(1.9975), h: f32(1.9975), eye: f32(.99875), hp: 80, speed: f32(.3), hit: 8, area: AREA, loot: [drop('prismarine_shard', 0, 2), drop('wet_sponge', 1, 1, { player: true }), drop('tide_armor_trim_smithing_template', 1, 1, { chance: .2 })], dies: more(3, 6),
-  think: b => { const { e, env } = b; if ((e.tickCount + e.id) % 1200 === 0) { const p = env.safe() ? null : env.player(); if (p && b.far(p) < 2500) env.bless('mining_fatigue', 6000); } (e.mem ??= {}).home ??= b.cell(); },
+  think: b => { const { e, env } = b; if ((e.tickCount + e.id) % 1200 === 0) { const p = env.safe() ? null : env.player(); if (p && b.far(p) < 2500) env.bless('mining_fatigue', 6000, 2); } (e.mem ??= {}).home ??= b.cell(); },
 };

@@ -30,3 +30,7 @@ export function tradeLog(c: Core, tick: number, last: Map<number, string>, out: 
 export const tradeWant = (rec: any) => ((rec?.trades ?? []) as any[]).map(r => canon([...r.slice(0, 8), r[8].map((d: any[]) => [...d.slice(0, 7), Math.fround(d[7]), d[8]])]));
 /** clock — время мира игры в начале сцены: от него — новый день у торговца */
 export const tradeClock = (e: Mob, clock?: number) => { if (clock) folk(e).stock = -clock; };
+/** мешок жителя изменился — строка записи: [тик, номер, восемь мест: «предмет:сколько» или «»] */
+export function bagLog(c: Core, tick: number, last: Map<number, string>, out: any[]) {
+  for (const e of c.sim as Mob[]) { if (e.type !== 'villager') continue; const l = Array.from({ length: 8 }, (_, i) => word(e.pack?.find(s => s.Slot === i))), key = l.join(), was = last.get(e.id); last.set(e.id, key); if (key !== was && (was !== undefined || e.pack?.length)) out.push([tick, e.id, l]); }
+}

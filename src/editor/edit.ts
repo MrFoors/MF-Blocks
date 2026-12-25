@@ -75,7 +75,24 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { /** часы мира */ time?: (d: Clock) => void, /** остров Края встаёт */ island?: (p: number, at?: number[]) => void, /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void, /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number, fruit?: boolean) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
+  /** мир или кусок загружен */ loaded?: () => void,
+  /** часы мира */ time?: (d: Clock) => void,
+  /** остров Края встаёт */ island?: (p: number, at?: number[]) => void,
+  /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void,
+  /** попугаи на плечах */ perch?: (birds: string[]) => void,
+  teleport?: (pos: number[], dmg?: number, fruit?: boolean) => void,
+  xp?: (n: number) => void,
+  stabbed?: () => void,
+  mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void,
+  /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void,
+  /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void,
+  rideFell?: (dmg: number) => void,
+  effect?: (id: string, ticks: number, amp?: number, soft?: boolean) => void,
+  hit?: (e: Extract<Event, { t: 'hit' }>) => void,
+  hook?: (id: number | null, wear: number) => void,
+  fx?: (list: Fx[]) => void,
+} = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -84,7 +101,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 /** нажал на компостер, ягоды (core/world/touch.ts) */
-export const sendTouch = (k: string, item: string) => send({ t: 'touch', k, item });
+export const sendTouch = (k: string, item: string, comps?: Record<string, unknown>) => send({ t: 'touch', k, item, comps });
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 /** вырезать тыкву */ export const sendCarve = (k: string, face: number[]) => send({ t: 'carve', k, face });
 /** съел плод хоруса */ export const sendChorus = () => send({ t: 'chorus' });
@@ -97,6 +114,7 @@ export const sendSwat = (id: number, v: [number, number, number]) => send({ t: '
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 /** положить подушку */ export const sendCushion = (pos: number[], yaw: number, color: string) => send({ t: 'cushion', pos, yaw, color });
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
+/** табличка (core/world/sign.ts) */ export const sendSign = (k: string, item: string, from: [number, number], lines?: string[]) => send({ t: 'sign', k, item, from, lines });
 /** ударил по нотному блоку */
 export const sendRing = (k: string) => send({ t: 'ring', k });
 /** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */
@@ -175,7 +193,7 @@ function onEvent(e: Event) {
     case 'gear': coreHooks.gear?.(e.id, e.gear); break;
     case 'shop': coreHooks.shop?.(e.id, e.shop); break;
     case 'perch': coreHooks.perch?.(e.birds); break;
-    case 'effect': coreHooks.effect?.(e.id, e.ticks); break;
+    case 'effect': coreHooks.effect?.(e.id, e.ticks, e.amp, e.soft); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg, e.fruit); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
@@ -200,9 +218,9 @@ function onEvent(e: Event) {
 function oldLeaves() { const cells: [number, number, number, string][] = [], W = world, id = new Set<number>(); W.pal.forEach((s, i) => { if (s && decays(s)) id.add(i); }); if (!id.size) return;
   for (const c of W.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (id.has(l[i])) cells.push([c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6), W.pal[l[i]]!]); keepLeaves(cells, (x, y, z) => W.at(x, y, z), (x, y, z, s) => W.setId(x, y, z, W.id(s))); }
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
-export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); }
+export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); coreHooks.loaded?.(); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
-export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => send({ t: 'chunk', pal, data, bes: b });
+export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => { send({ t: 'chunk', pal, data, bes: b }); if (b.length) coreHooks.loaded?.(); };
 export const dropCore = (k: number) => send({ t: 'drop', k });
 
 // ─── ПРАВКА И ОТМЕНА (считает ядро) ──────────────────────────────────────

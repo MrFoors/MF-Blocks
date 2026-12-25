@@ -101,7 +101,7 @@ export class FallingBlocks {
       if (nm(cur) !== 'moving_piston' && e.cancel) { if (/anvil$/.test(nm(e.state))) this.env.sound?.(bx, by, bz, 'block.anvil.destroy', 1); this.remove(e); } // BrushableBlock: рассыпался
       else if (nm(cur) !== 'moving_piston') {
         const goOn = isFree(this.env.get(bx, by - 1, bz)) && by - 1 >= this.env.minY && !(isPowder && stuck);
-        const tip = /vertical_direction=(\w+)/.exec(e.state)?.[1], holds = !tip || spikeHolds(nm(e.state), tip, (a, b, c) => this.env.get(bx + a, by + b, bz + c) ?? undefined, by); // canSurvive: сосульке нужен потолок — разбивается
+        const tip = /vertical_direction=(\w+)/.exec(e.state)?.[1], holds = !tip || spikeHolds(nm(e.state), tip, (a, b, c) => this.env.get(bx + a, by + b, bz + c) ?? undefined, by - this.env.minY); // canSurvive: сосульке нужен потолок — разбивается
         if (replaceable(cur) && !goOn && holds) {
           let st = e.state; if (/waterlogged=false/.test(st) && isWater(cur) && nm(cur) === 'water') st = st.replace('waterlogged=false', 'waterlogged=true');
           this.remove(e); this.env.set(bx, by, bz, st); if (/anvil$/.test(nm(st))) this.env.sound?.(bx, by, bz, 'block.anvil.land', .3);

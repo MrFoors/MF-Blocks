@@ -1,6 +1,7 @@
 // Какая блок-сущность чем отличается от сундука: новая — новый файл и строчка здесь
 import { base, type Box } from './box.ts';
 import { beehive } from './beehive.ts';
+import { campfire } from './campfire.ts';
 import { chiseledBookshelf, lectern } from './bookshelf.ts';
 import { brewingStand } from './brewing.ts';
 import { composter } from './composter.ts';
@@ -13,5 +14,5 @@ import { spawner } from './spawner.ts';
 
 const plain: Box = {}, shulkerBox: Box = { canPlace: (_r, _c, _slot, it) => !/(^|:|_)shulker_box$/.test(it.id) }; // шалкер в шалкер — нет
 /** вагонетка с предметами: setChanged у неё пустой */ export const cart: Box = { mute: true };
-const BOXES: Record<string, Box> = { hopper, furnace, blast_furnace: furnace, smoker: furnace, brewing_stand: brewingStand, jukebox, crafter, composter, chiseled_bookshelf: chiseledBookshelf, lectern, beehive, bee_nest: beehive, creaking_heart: creakingHeart, spawner };
+const BOXES: Record<string, Box> = { hopper, furnace, blast_furnace: furnace, smoker: furnace, brewing_stand: brewingStand, jukebox, crafter, composter, chiseled_bookshelf: chiseledBookshelf, lectern, beehive, bee_nest: beehive, campfire, soul_campfire: campfire, creaking_heart: creakingHeart, spawner };
 export const boxOf = (n: string): Box => BOXES[base(n)] ?? (/(^|_)shulker_box$/.test(n) ? shulkerBox : plain);

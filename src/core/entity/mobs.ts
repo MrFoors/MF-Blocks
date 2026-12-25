@@ -36,7 +36,7 @@ export class Mobs extends MobBody {
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
     this.ai = {
-      ...env, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
+      ...env, get minY() { return env.minY; }, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
       dusk: () => this.dusk(),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0 && !MOBS[o.type].thing), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && Math.max(a[0] - p.x, p.x - a[3], a[2] - p.z, p.z - a[5]) < r + .3 && p.y < a[4] + r && p.y + (p.tall ?? 1.8) > a[1] - r ? [...l, p] : l; },
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), convert: (e, type) => { turn(this, e, type); }, shells: this.shells, dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
@@ -217,7 +217,7 @@ export class Mobs extends MobBody {
   /** createWitherRose: погиб от иссушителя (последним из мобов ранил он) — на этом месте роза иссушения, негде — предметом */
   private rose(e: Mob, b: Brain) {
     if (!b.hurtBy || b.hurtBy.id < 0 || this.ai.find(b.hurtBy.id)?.type !== 'wither') return; const [x, y, z] = [e.x, e.y, e.z].map(Math.floor), R = 'minecraft:wither_rose';
-    if (!this.env.get(x, y, z) && survives(R, (i, j, k) => this.env.get(x + i, y + j, z + k) ?? undefined, y)) this.env.set(x, y, z, R); else this.env.drop(e, 0, 'wither_rose', 1);
+    if (!this.env.get(x, y, z) && survives(R, (i, j, k) => this.env.get(x + i, y + j, z + k) ?? undefined, y - this.env.minY)) this.env.set(x, y, z, R); else this.env.drop(e, 0, 'wither_rose', 1);
   }
   private say(e: Mob, what: 'ambient' | 'hurt' | 'death') {
     const m = MOBS[e.type], b = this.brain(e), ev = m.sound?.(e, b, what) ?? `${e.age < 0 && m.babyVoice ? 'baby_' : ''}${m.voice ?? e.type}.${what}`; if (ev) this.env.sound(e, 'entity.' + ev, m.loud?.(e) ?? m.vol ?? 1, this.pitch(e));
