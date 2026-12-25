@@ -6,7 +6,7 @@ import { PHASE, limbs, setPhase, shattered, whole } from '../core/entity/monster
 import { BossBars, type Barred } from '../core/entity/bossBar.ts';
 import { pique } from '../core/entity/monster/piglin.ts';
 import { barter } from '../core/entity/monster/piglinBarter.ts';
-import { P3, World, ck, pack } from '../core/world/world.ts';
+import { P3, World, ck, ckXZ, pack } from '../core/world/world.ts';
 import { Ends, isL, patch } from './end.ts';
 import { at as hour, creaks, dark, darken, MARKS, moveTo, type Clock } from '../core/world/day.ts';
 import { chorus } from '../core/player/chorus.ts';
@@ -72,7 +72,7 @@ import { cells, supports, survives, type Ent, type Variant } from '../core/world
 import { INERT } from '../core/world/gen/inert.ts';
 import { SPEARS, charge } from '../core/player/weapons.ts';
 import { ORE_XP } from '../core/world/gen/items.ts';
-import type { Action, Cell, Change, Event, Fx, Guard, Rules } from './protocol.ts';
+import type { Action, Cell, Change, Event, Fx, Guard, Nap, Rules } from './protocol.ts';
 
 /** что ядру даёт хозяин: формы блоков (пока — из моделей клиента; позже ядро прочитает их из файлов игры само) */
 export type Env = {
@@ -300,7 +300,7 @@ export class Core {
       for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
     };
     this.red.onFall = (x, y, z, s, hurts) => { if (!this.rules.gravity) return; if (hurts === undefined) this.falling.blockTick(x, y, z, s); else { this.falling.spawn(x, y, z, s, hurts); this.wake(); } }; // тик сыпучего блока: под ним свободно — сущность
-    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.treadEggs(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
+    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.strays(); this.tickEnts(); this.playerInside(); this.treadEggs(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
     this.red.onPush = (k, moved, dir, extending, source, p, np) => { if (!this.sim.length) return; const [x, y, z] = P3(k); pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
@@ -417,9 +417,9 @@ export class Core {
       case 'light': this.light.watch = a.on; if (a.on) { this.light.reset(); this.flushNow(); } break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
       case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
-      case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;
+      case 'chunk': this.streamChunk(a.pal, a.data, a.bes || [], a.flow); break;
       case 'drop': this.streamDrop(a.k); break;
-      case 'liveDump': this.send({ t: 'live', live: { day: { ...this.day }, sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true } }); return;
+      case 'liveDump': this.send({ t: 'live', live: { day: { ...this.day }, sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps() } : {}) } }); return;
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
@@ -557,11 +557,13 @@ export class Core {
   private load(a: Extract<Action, { t: 'load' }>) {
     this.sim.forEach(e => this.goneEnt(e)); this.sim.length = 0; this.vibes.clear(); // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
+    this.world.endless = !!a.endless; this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
     this.world.load(a.world); this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
     this.day.t = a.live?.day?.t ?? MARKS.morning; this.tellDay = true;
     if (a.live) { this.level.loadTicks(a.live.ticks); this.red.restore(a.live.red); } else if (a.flow?.length) this.fluids.restore(a.flow); // течение, огонь, редстоун — с того же места (flow — сохранения до 22.12.2026)
+    if (a.endless) for (const [k, n] of this.naps) if (!n.red && !n.ticks) { this.awake.add(k); this.lull(k); } // при записи эти куски жили: их дела — им, а не в пустой мир
     // лава в загруженной постройке — ей случайные тики (может поджечь горючее рядом)
     const ids = new Set<number>(); this.world.pal.forEach((s, i) => { if (s?.startsWith('minecraft:lava[')) ids.add(i); });
     if (ids.size) { const keys: string[] = []; for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (ids.has(l[i])) keys.push(K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6))); this.fluids.seed(keys); }
@@ -575,7 +577,7 @@ export class Core {
     const hk: [string, string][] = []; if (hid.size) for (const c of this.world.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (hid.has(l[i])) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), this.world.pal[l[i]]!]);
     hk.sort((p, q) => { const [ax, ay, az] = p[0].split(',').map(Number), [bx, by, bz] = q[0].split(',').map(Number); return ay - by || az - bz || ax - bx; }); // снизу вверх, с севера на юг, с запада на восток
     this.hop.load(hk); this.ripen();
-    const far = (e: SimEnt) => !!a.stream && !this.world.chunks.has(chunkOf(e)), sim = (a.live?.sim || []) as SimEnt[]; this.waiting = sim.filter(far); this.restoreEnts(sim.filter(e => !far(e)));
+    const far = (e: SimEnt) => !!a.endless || !!a.stream && !this.world.chunks.has(chunkOf(e)), sim = (a.live?.sim || []) as SimEnt[]; this.waiting = sim.filter(far); this.restoreEnts(sim.filter(e => !far(e)));
     this.ends.load(); this.wake();
   }
 
@@ -974,7 +976,8 @@ export class Core {
   // одни часы: тик мира (Level.tick) — тики блоков (пока редстоун), жидкостей (вода, лава, огонь), участков (рост, лёд, снег).
   // Часы идут, пока есть чем заняться; страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
   /** кусок мира целиком подгрузился: блоки, данные блоков (предметы…), воронки и печи — в очередь тиков (как при загрузке) */
-  private streamChunk(pal: string[], data: any, b: [string, unknown][]) {
+  private streamChunk(pal: string[], data: any, b: [string, unknown][], flow?: string[]) {
+    if (this.world.endless) { const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any); if (!this.naps.has(k)) this.fresh.set(k, flow ?? []); this.border(k); return; }
     const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any);
     const c = this.world.chunks.get(k); if (!c) return; const hk: [string, string][] = [];
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const s = this.world.pal[l[i]]; if (l[i] && ticking(s)) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), s!]); }
@@ -989,7 +992,35 @@ export class Core {
     for (const c of chunks) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (c7.has(l[i])) this.red.scheduleAt(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6), 20);
   }
   /** кусок выгружен: его данные блоков и тикающие блоки — тоже */
+  // ─── бесконечный мир: кусок живёт, когда вокруг него загружены все восемь (в игре — так же у края); остальные спят: их тики, мобы и печи ждут ───
+  private awake = new Set<number>(); private naps = new Map<number, Nap & { hop?: ReturnType<BlockEntities['cut']> }>(); private fresh = new Map<number, string[]>(); private early = new Map<number, Nap>();
+  private around(k: number) { const [x, z] = ckXZ(k); return Array.from({ length: 9 }, (_, i) => ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3))); }
+  /** кусок появился или пропал: кому вокруг проснуться, кому уснуть */
+  private border(k: number) { for (const q of this.around(k)) { const live = this.world.chunks.has(q) && this.around(q).every(n => this.world.chunks.has(n)); if (live && !this.awake.has(q)) this.rouse(q); else if (!live) this.lull(q); } this.wake(); }
+  private lull(k: number) {
+    const [cx, cz] = ckXZ(k), mine = (key: string) => { const i = key.indexOf(','); return +key.slice(0, i) >> 6 === cx && +key.slice(key.lastIndexOf(',') + 1) >> 6 === cz; }, was = this.naps.get(k), red = this.red.cut(mine), ticks = this.level.cutTicks(cx, cz); // и то, что соседи успели запланировать в спящем
+    if (this.awake.delete(k)) { this.naps.set(k, { red, ticks, hop: this.hop.cut(mine) }); this.fluids.forget(mine); this.grow.forget(mine); for (const e of this.sim.filter(e => !e.removed && chunkOf(e) === k)) this.rest(e); }
+    else { // спящему куску успели что-то запланировать соседи: добавить к его делам (новому — к первым)
+      if (!Object.values(red).some(l => l.length) && !ticks.some(l => l.length)) return; const n = was ?? this.early.get(k) ?? {}; if (!was) this.early.set(k, n);
+      if (!n.red) n.red = red; else for (const f of ['sched', 'toggles', 'out', 'moving', 'events'] as const) (n.red[f] as unknown[]).push(...red[f]); n.ticks = [[...n.ticks?.[0] ?? [], ...ticks[0]], [...n.ticks?.[1] ?? [], ...ticks[1]]];
+    }
+  }
+  /** сущность в спящем куске ждёт его, а не падает в пустоту */
+  private rest(e: SimEnt) { if (e.kind !== 'hook') this.waiting.push(this.saveEnt(e)); this.goneEnt(e); this.sim.splice(this.sim.indexOf(e), 1); }
+  private rouse(k: number) {
+    this.awake.add(k); const n = this.naps.get(k), c = this.world.chunks.get(k)!, flow = this.fresh.get(k); this.fresh.delete(k); this.naps.set(k, {});
+    const kinds = this.world.pal.map(s => !s ? 0 : (s.startsWith('minecraft:lava[') ? 1 : 0) | (growTicks(s) || earthy(s) ? 2 : 0) | (ticking(s) ? 4 : 0)), lava: string[] = [], grow: string[] = [], hk: [string, string][] = [];
+    for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const f = kinds[l[i]]; if (!f) continue; const key = K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)); if (f & 1) lava.push(key); if (f & 2) grow.push(key); if (f & 4) hk.push([key, this.world.pal[l[i]]!]); }
+    this.fluids.seed(lava); if (grow.length) this.grow.touch(grow);
+    if (n?.hop) this.hop.paste(n.hop); for (const [key, s] of hk.sort((p, q) => { const a = P3(p[0]), b = P3(q[0]); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; })) if (!this.hop.has(key)) this.hop.sync(key, s);
+    for (const q of [n, this.early.get(k)]) { if (q?.red) this.red.restore(q.red); if (q?.ticks) this.level.loadTicks(q.ticks); } this.early.delete(k); if (!n) { this.ripen([c]); for (const key of flow ?? []) { const [x, y, z] = P3(key), t = this.level.fluidType(this.world.idAt(x, y, z)); if (t) this.level.scheduleFluidTick(x, y, z, t, 1); } }
+    const mine = this.waiting.filter(e => chunkOf(e) === k); if (mine.length) { this.waiting = this.waiting.filter(e => chunkOf(e) !== k); this.restoreEnts(mine); }
+  }
+  /** ушли из живого куска в спящий — тоже ждут */
+  private strays() { if (this.world.endless) for (const e of [...this.sim]) if (!e.removed && !this.awake.has(chunkOf(e))) this.rest(e); }
+  private saveNaps(): [number, Nap][] { return [...this.naps].map(([k, n]) => [k, this.awake.has(k) || !n.red ? {} : { ...(Object.values(n.red!).some((l: unknown[]) => l.length) ? { red: n.red } : {}), ...(n.ticks?.some(l => l.length) ? { ticks: n.ticks } : {}) }]); }
   private streamDrop(k: number) {
+    if (this.world.endless) { if (!this.world.chunks.has(k)) return; const [cx, cz] = ckXZ(k); this.fresh.delete(k); this.lull(k); this.world.dropChunk(k); for (const key of [...this.bes.keys()]) { const [x, , z] = P3(key); if (x >> 6 === cx && z >> 6 === cz) this.bes.delete(key); } this.border(k); return; }
     for (const e of this.sim.filter(e => !e.removed && e.kind !== 'hook' && chunkOf(e) === k)) { this.waiting.push(this.saveEnt(e)); this.goneEnt(e); this.sim.splice(this.sim.indexOf(e), 1); } // кусок выгружен — сущности ждут его, а не падают в пустоту
     const c = this.world.chunks.get(k);
     if (c) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) { const key = K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)); if (ticking(this.world.pal[l[i]])) this.hop.sync(key, null); }

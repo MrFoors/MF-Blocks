@@ -85,6 +85,8 @@ export class Growth {
       let any = false; for (let a = -1; a <= 1 && !any; a++) for (let b = -3; b <= 1 && !any; b++) for (let c = -1; c <= 1 && !any; c++) any = !!from(a, b, c); if (!any) out(); // дёрна рядом нет — ждать нечего (появится — around)
     }
   }
+  /** кусок засыпает: его растения и землю больше не трогать */
+  forget(mine: (k: string) => boolean) { for (const k of this.list) if (mine(k)) this.list.delete(k); this.soil = this.soil.filter(k => !mine(k)); this.inSoil = new Set(this.soil); }
   clear() { this.soil = []; this.inSoil.clear(); this.list.clear(); this.changed.clear(); }
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   private set(x: number, y: number, z: number, s: string | null) { const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); if (ticks(s || undefined)) this.list.add(k); }

@@ -60,12 +60,13 @@ export class World {
       s.add(cellId(Math.floor((y + dy) / SLAB), x >> 4, z >> 4));
     }
   }
+  /** бесконечный мир: куска нет — в него ничего не ставится (он ещё не создан или выгружен) */ endless = false;
   id(s: string) { if (!s) return 0; let i = this.pid.get(s); if (i == null) { this.pid.set(s, i = this.pal.length); this.pal.push(s); this.cnt.push(0); } return i; }
   idAt(x: number, y: number, z: number) { const l = this.chunks.get(ck(x >> 6, z >> 6))?.layers.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 0; }
   at(x: number, y: number, z: number) { return this.pal[this.idAt(x, y, z)] || undefined; }
   setId(x: number, y: number, z: number, v: number) {
     const cx = x >> 6, cz = z >> 6, k = ck(cx, cz); let c = this.chunks.get(k);
-    if (!c) { if (!v) return; this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() }); }
+    if (!c) { if (!v || this.endless) return; this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() }); }
     let l = c.layers.get(y); if (!l) { if (!v) return; c.layers.set(y, l = new Uint16Array(CH * CH)); c.ln.set(y, 0); }
     const i = (z & 63) << 6 | (x & 63), o = l[i]; if (o === v) return;
     l[i] = v; this.cnt[o]--; this.cnt[v]++; this.lit?.mark(x, y, z, o, v);
@@ -79,7 +80,7 @@ export class World {
   }
   /** слой куска разом (остров в миллион блоков): runs — [сколько клеток, номер, …], 0 — не трогать, n — pal[n − 1] ('' — воздух) */
   patch(cx: number, cz: number, y: number, runs: number[], pal: string[]) {
-    const k = ck(cx, cz), ids = pal.map(s => this.id(s)); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() });
+    const k = ck(cx, cz), ids = pal.map(s => this.id(s)); let c = this.chunks.get(k); if (!c) { if (this.endless) return; this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() }); }
     let l = c.layers.get(y); if (!l) c.layers.set(y, l = new Uint16Array(CH * CH)); let n = c.ln.get(y) ?? 0, i = 0;
     for (let j = 0; j < runs.length; j += 2) { const to = i + runs[j]; if (!runs[j + 1]) { i = to; continue; } const v = ids[runs[j + 1] - 1];
       for (; i < to; i++) { const o = l[i]; if (o === v) continue; l[i] = v; this.cnt[o]--; this.cnt[v]++; this.lit?.mark(cx * CH + (i & 63), y, cz * CH + (i >> 6), o, v); if (!o) { this.size++; n++; } else if (!v) { this.size--; n--; }
