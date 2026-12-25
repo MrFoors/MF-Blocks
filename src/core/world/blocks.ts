@@ -188,9 +188,10 @@ export function rotate(state, k) {
     if (p.facing in CCWD) p.facing = CCWD[p.facing];
     if (p.axis === 'x') p.axis = 'z'; else if (p.axis === 'z') p.axis = 'x';
     if (p.rotation != null) p.rotation = String((+p.rotation + 12) % 16);
+    if (/rail$/.test(name) && p.shape) { const t = p.shape.split('_').map(d => CCWD[d] ?? d); p.shape = t[0] === 'ascending' ? t.join('_') : t.includes('north') && t.includes('south') ? 'north_south' : t.sort((a, b) => +/east|west/.test(a) - +/east|west/.test(b)).join('_').replace('west_east', 'east_west'); }
     if ('north' in p && 'east' in p) { const o = { ...p }; for (const d in CCWD) p[CCWD[d]] = o[d]; }
   }
-  return str(name, p); // ponytail: рельсы (shape north_south…) не поворачиваются — добавить, если понадобится
+  return str(name, p);
 }
 
 // «нажать» как правой кнопкой в игре; null — блок не реагирует

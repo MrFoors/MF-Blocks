@@ -12,7 +12,8 @@ import { load } from '../tools/gamedata.ts';
 import { World } from '../src/core/world/world.ts';
 import { Core } from '../src/server/core.ts';
 import { makeEnv } from '../src/server/env.ts';
-import { raise } from '../src/core/structure/raise.ts';
+import { raise, type Raised } from '../src/core/structure/raise.ts';
+import { rotate } from '../src/core/structure/turn.ts';
 import { chest } from '../src/core/structure/chest.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { XoroRandom, chunkRandom, legacyAt, startRandom } from '../src/core/structure/random.ts';
@@ -65,8 +66,9 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     for (const _ of place(kind, seed, p, w));
     assert.deepEqual(p.map(q => q.box), g.placed.map((q: any) => q.BB), 'части на земле');
     // блоки: что изменилось против земли — счёт по видам, потом суммы слоёв
+    const full = new Map<string, boolean>(), air = (x: number, y: number, z: number) => { const a = [x, y, z].map(v => v >> 4), k = a.join(); let v = full.get(k); if (v === undefined) { v = false; for (let i = 0; i < 4096 && !v; i++) v = !!w.get(a[0] * 16 + (i & 15), a[1] * 16 + (i >> 8), a[2] * 16 + (i >> 4 & 15)); full.set(k, v); } return v ? 'minecraft:cave_air' : 'minecraft:air'; }; // куб 16×16×16 без блоков игра читает как просто воздух
     const count: Record<string, number> = {}, by = new Map<string, [number, number, number, string][]>();
-    for (const [k, v] of w.cells) { const [x, y, z] = k.split(',').map(Number), s = v ? sorted(v) : w.cave.has(k) ? 'minecraft:cave_air' : 'minecraft:air', o = l.at(x, y, z); if (s === (o ? sorted(o) : 'minecraft:air')) continue;
+    for (const [k, v] of w.cells) { const [x, y, z] = k.split(',').map(Number), s = v ? sorted(v) : w.cave.has(k) ? air(x, y, z) : 'minecraft:air', o = l.at(x, y, z); if (s === (o ? sorted(o) : 'minecraft:air')) continue;
       count[s] = (count[s] ?? 0) + 1; const q = `${x >> 4},${z >> 4}/${y}`; by.set(q, [...by.get(q) ?? [], [x, y, z, s]]); }
     assert.deepEqual(count, { ...g.count }, 'счёт блоков');
     const sums: Record<string, Record<string, number[]>> = {};
@@ -131,6 +133,15 @@ test('клад и карта: в корабле — карта к ближайш
   const maps = () => { for (let n = 1n; ; n++) { const r = run(raise(w, 'shipwreck', n, 20, 20, true, ship)), c = r.cells.filter(([k, s]) => k.startsWith('b:') && /"minecraft:(compass|clock|paper|feather|map)"/.test(s!)); if (!c.length) continue; return c.flatMap(([, s]) => JSON.parse(s!).Items).filter((i: any) => i.id === 'minecraft:buried_treasure_map').map((i: any) => { const d = i.components['minecraft:map_decorations']['+']; return [i.components['minecraft:map_id'], d.x, d.z]; }); } };
   const near = put(15, 9, '4'), far = put(-30, -30, '2'); assert.deepEqual(maps(), []); far(); assert.deepEqual(maps(), [[2, -30, -30]]); near(); assert.deepEqual(maps(), [[4, 15, 9]]);
   assert.deepEqual(run(raise(flat(24), 'buried_treasure', 1n, 0, 0, true, tr)).cells, [], 'без камня внизу клада нет');
+});
+
+test('шахта в редакторе: вагонетки с вещами появляются и пропадают с отменой, в тонкой земле — предупреждение; рельсы поворачиваются', async t => {
+  for (const [a, b] of [['north_south', 'east_west'], ['east_west', 'north_south'], ['ascending_north', 'ascending_east'], ['ascending_west', 'ascending_north'], ['south_east', 'south_west'], ['south_west', 'north_west'], ['north_west', 'north_east'], ['north_east', 'south_east']]) assert.equal(rotate(state('rail', { shape: a }), 1), state('rail', { shape: b }));
+  const fs = await files('mineshaft'); if (!fs) return t.skip('нет сети'); assert.equal(run(raise(flat(24, 12), 'mineshaft', 2n, 0, 0, true, fs)).lost, true);
+  const w = flat(56, 80); let n = 1n, r: Raised; do r = run(raise(w, 'mineshaft', n++, 0, 0, true, fs)); while (!r.zone.mobs.length || !r.cells.some(q => q[1]?.startsWith('minecraft:spawner'))); assert.equal(r.lost, false); assert.ok(r.zone.mobs.every(m => m.items!.length));
+  const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w.dump() }); c.stop();
+  c.handle({ t: 'edit', quiet: true, cells: [...r.cells, ['v:s:1', JSON.stringify(r.zone)]] }); c.stop(); const carts = c.sim.filter((e: any) => e.type === 'chest_minecart'); assert.equal(carts.length, r.zone.mobs.length); assert.deepEqual((carts[0] as any).cont.Items, r.zone.mobs[0].items);
+  c.handle({ t: 'undo' }); c.stop(); assert.equal(c.sim.length, 0);
 });
 
 test('аванпост в редакторе: зона — вся постройка с запасом, жильцы клеток, отмена убирает всё', async t => {

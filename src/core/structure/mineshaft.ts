@@ -134,6 +134,8 @@ const onward = ([x0, , z0, x1, , z1]: Box, d: Dir, y: number): [number, number, 
 
 class Room extends Shaft {
   private doors: Box[] = [];
+  /** верх всей шахты, если ей положено быть под землёй: вылезла наружу — земля тонкая */
+  crest = -Infinity;
   constructor(rnd: GameRandom, x: number, z: number, wood: string) { super([x, 50, z, x + 7 + rnd.int(6), 54 + rnd.int(6), z + 7 + rnd.int(6)], null, 0, wood); }
   grow(g: Dig) {
     const { rnd } = g, [x0, y0, z0, x1, y1, z1] = this.box, high = Math.max(1, y1 - y0 - 3);
@@ -144,7 +146,7 @@ class Room extends Shaft {
   }
   override move(dy: number) { super.move(dy); for (const b of this.doors) { b[1] += dy; b[4] += dy; } }
   carve(w: Site, _: GameRandom, c: Box) {
-    const [x0, y0, z0, x1, y1, z1] = this.box; this.fill(w, c, x0, y0 + 1, z0, x1, Math.min(y0 + 3, y1), z1, CAVE);
+    const [x0, y0, z0, x1, y1, z1] = this.box; if (this.crest >= w.height(x0, z0, 'floor')) w.cut = true; this.fill(w, c, x0, y0 + 1, z0, x1, Math.min(y0 + 3, y1), z1, CAVE);
     for (const b of this.doors) this.fill(w, c, b[0], b[4] - 2, b[2], b[3], b[4], b[5], CAVE);
     const sx = x1 - x0 + 1, sy = y1 - y0 - 3, sz = z1 - z0 + 1, cx = f32(x0 + sx / 2), cz = f32(z0 + sz / 2), sq = (v: number) => f32(v * v); // купол (generateUpperHalfSphere)
     for (let y = y0 + 4; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++)
@@ -160,6 +162,6 @@ export const mineshaft = (mesa: boolean) => (rnd: GameRandom, cx: number, cz: nu
   const low = Math.min(...g.list.map(p => p.box[1])), top = Math.max(...g.list.map(p => p.box[4])), mid = (i: number) => { const a = Math.min(...g.list.map(p => p.box[i])), b = Math.max(...g.list.map(p => p.box[i + 3])); return a + (b - a + 1 >> 1); };
   const face = Math.max(land.top(mid(0), mid(2)) + 1, land.empty), sea = land.sea ?? (mesa ? face - 20 : face); let dy: number;
   if (mesa) dy = (face <= sea ? sea : sea + rnd.int(face - sea + 1)) - mid(1);
-  else { let y = top - low + 1 + land.min; if (y < sea - 10) y += rnd.int(sea - 10 - y); dy = y - top; }
+  else { let y = top - low + 1 + land.min; if (y < sea - 10) y += rnd.int(sea - 10 - y); dy = y - top; room.crest = y; }
   for (const p of g.list) p.move(dy); return g.list;
 };
