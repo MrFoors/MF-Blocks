@@ -305,7 +305,7 @@ export class Core {
       for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
     };
     this.red.onFall = (x, y, z, s, hurts) => { if (!this.rules.gravity) return; if (hurts === undefined) this.falling.blockTick(x, y, z, s); else { this.falling.spawn(x, y, z, s, hurts); this.wake(); } }; // тик сыпучего блока: под ним свободно — сущность
-    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.treadEggs(); this.playerPickup(); this.nap.tick(this.yawOf()); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
+    this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.treadEggs(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
     this.red.onPush = (k, moved, dir, extending, source, p, np) => { if (!this.sim.length) return; const [x, y, z] = P3(k); pushes.push({ x, y, z, moved, dir, extending, source, p }); nps.push(np); };
@@ -411,6 +411,7 @@ export class Core {
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); for (const [k] of cells) this.ring(...P3(k) as [number, number, number]); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
+      case 'sleep': this.rest(a); break;
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
@@ -419,7 +420,6 @@ export class Core {
       case 'beacon': { const o = this.hop.entry(a.k)?.own as Own | undefined, was = this.bes.get(a.k), [x, y, z] = P3(a.k); if (!isLamp(this.world.get(a.k)) || !fair(a.first, a.second, o?.levels ?? 0)) break; const to = lampData(a.first, a.second);
         if (o?.rays.length) this.hop.env.lamp!.sound(x, y, z, 'power_select'); this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, to && JSON.stringify(to)]]); this.hand = false; this.wake(); break; }
       case 'sign': { const [x, y, z] = P3(a.k); this.sign(x, y, z, a.item, a.from, a.lines); break; }
-      case 'sleep': this.rest(a); break;
       case 'light': this.light.watch = a.on; if (a.on) { this.light.reset(); this.flushNow(); } break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
       case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
@@ -1040,7 +1040,7 @@ export class Core {
     if (a.do === 'up') this.nap.wake(a.yaw); else if (a.do === 'respawn') this.nap.respawn(a.k, a.yaw); else if (a.do === 'bed') this.nap.use(P3(a.k), a.yaw, a.home); else this.nap.anchor(P3(a.k), a.item, a.home);
     this.afterSim(this.red.take()); this.wake();
   }
-  tick(n = 1) { for (let i = 0; i < n; i++) { if (this.nap.bed) this.nap.dawn(this.yawOf()); if (this.day.run && ++this.day.t % 200 === 0) this.tellDay = true; this.level.tick(); } }
+  tick(n = 1) { for (let i = 0; i < n; i++) { if (this.nap.bed) this.nap.dawn(this.yawOf()); if (this.day.run && ++this.day.t % 200 === 0) this.tellDay = true; this.level.tick(); if (this.nap.bed) { this.nap.tick(this.yawOf()); this.afterSim(this.red.take()); } } }
   /** часы мира (ServerClockManager): идут, пока идёт мир; стоял без дела — простой засчитан в catchUp */ readonly day: Clock = { t: MARKS.morning, run: true }; private tellDay = false;
   /** n тиков воды, лавы и огня (тесты зовут напрямую) */
   /** n тиков мира, пока течёт вода (тесты и замер) — вода идёт тиками мира, вместе с остальным */

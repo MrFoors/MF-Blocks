@@ -199,6 +199,7 @@ function onEvent(e: Event) {
     case 'perch': coreHooks.perch?.(e.birds); break;
     case 'effect': coreHooks.effect?.(e.id, e.ticks, e.amp, e.soft); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
+    case 'sleep': coreHooks.sleep?.(e); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg, e.fruit); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
@@ -215,7 +216,6 @@ function onEvent(e: Event) {
     case 'ack': editAck = e.id; break;
     case 'island': coreHooks.island?.(e.p, e.done); break;
     case 'time': coreHooks.time?.(e.day); break;
-    case 'sleep': coreHooks.sleep?.(e); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }

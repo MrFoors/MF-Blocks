@@ -10,11 +10,12 @@ export const soloList = (): SoloWorld[] => { try { const l = JSON.parse(ls.get('
 export const soloSave = (l: SoloWorld[]) => ls.set('mfb-worlds', JSON.stringify(l));
 /** открытый одиночный мир; null — редактор (мира с таким номером нет — тоже) */
 export const SOLO: SoloWorld | null = (() => { const id = new URLSearchParams(location.search).get('world'); return id && soloList().find(w => w.id === id) || null; })();
-const OWN = new Set(['mfb-world', 'mfb-flow', 'mfb-cam', 'mfb-inv', 'mfb-hotbar', 'mfb-life', 'mfb-proj', 'mfb-images', 'mfb-pos', 'mfb-made', 'mfb-spawn']);
+const OWN = new Set(['mfb-world', 'mfb-flow', 'mfb-cam', 'mfb-inv', 'mfb-hotbar', 'mfb-life', 'mfb-proj', 'mfb-images', 'mfb-pos', 'mfb-made']);
 /** имя записи мира в localStorage */
 export const soloKey = (k: string, id: string) => k + '@' + id;
 export const soloKeys = (id: string) => [...OWN].map(k => soloKey(k, id));
 const own = (k: string) => SOLO && OWN.has(k) ? soloKey(k, SOLO.id) : k;
+OWN.add('mfb-spawn'); // точка возрождения (bed.ts)
 export const store = { get: (k: string) => ls.get(own(k)), set: (k: string, v) => ls.set(own(k), v) };
 const nav = (navigator.language || 'en').slice(0, 2);
 export const st = {
