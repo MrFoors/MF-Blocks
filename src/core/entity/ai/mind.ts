@@ -22,13 +22,16 @@ export type Memory = {
   mad: Ent, sated: boolean, admire: boolean, spoiled: boolean, item: Ent, reach: number, dull: boolean, party: number[], dance: boolean, ate: boolean, guest: Ent, nemesis: Ent, rotten: Ent, game: Ent, naked: Ent, rich: Ent, kin: Mob[],
   /** вихрь: куда прыгнет, набирает воздух, отдых от прыжка, прыгнул из воды; пора бросать ветер, замах, после броска, отдых от броска */
   spot: number[], inhale: boolean, jumpRest: boolean, leaving: boolean, gust: boolean, gustUp: boolean, gustDown: boolean, gustRest: boolean,
+  /** хранитель: на кого ревёт, где шумело, кто ближний; принюхивается, вылезает; отдых — от принюхивания (sniffCd — у нюхача), от слуха, от касаний, от удара звуком; скоро не уйдёт в землю; недавно в него стреляли; рёв и удар звуком: ждёт звука, звук был */
+  roar: Ent, trail: number[], close: Ent, sniffing: boolean, emerging: boolean, hushed: boolean, touched: boolean, boomCd: boolean, digCd: boolean, shotAt: boolean, roarWait: boolean, roarRest: boolean, boomWait: boolean, boomRest: boolean,
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
   /** нюхач: копает, куда идёт копать, отдыхает от раскопок, доволен, где уже копал */ digs: boolean, sniffAt: number[], sniffCd: boolean, happy: boolean, dug: number[][],
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
   /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,
 };
 export type Key = keyof Memory;
-export type Activity = 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate' | 'play_dead' | 'sniff' | 'dig' | 'swim' | 'lay_spawn' | 'tongue';
+export type Activity = 'emerge' | 'dig' | 'roar' | 'investigate' | 'sniff' // хранитель
+  | 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate' | 'play_dead' | 'sniff' | 'dig' | 'swim' | 'lay_spawn' | 'tongue';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
 const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd', 'dug', 'pregnant']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
