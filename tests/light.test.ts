@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { World } from '../src/core/world/world.ts';
+import { World, ck } from '../src/core/world/world.ts';
 import { Light, LightCopy } from '../src/core/world/light.ts';
+import { lightmap, type Glow } from '../src/core/world/lightmap.ts';
 import { Core } from '../src/server/core.ts';
 import { collisionOf } from '../src/core/world/collision.ts';
 import { FLAG, info } from '../src/core/world/game.ts';
@@ -74,4 +75,23 @@ test('свет: ядро → копия у картинки', () => {
   assert.equal(check('сразу')[0].all, true);
   for (let r = 0; r < 12; r++) { c.handle({ t: 'edit', raw: true, cells: Array.from({ length: 8 }, () => [at().join(), rnd(2) ? null : S[rnd(2) ? 0 : 5]] as [string, string | null]) }); assert.ok(check('правка ' + r).every(e => !e.all)); }
   c.handle({ t: 'undo' }); check('отмена'); c.handle({ t: 'light', on: false }); c.handle({ t: 'edit', cells: [['60,30,60', 'minecraft:glowstone']] }); assert.ok(!evs.some(e => e.t === 'light')); c.stop();
+});
+// бесконечный мир: куски приходят и уходят вперемешку с правками — то же, что счёт заново; лишние куски не копятся
+test('свет: куски приходят и уходят', () => {
+  const src = new World(), P = ['minecraft:stone', ...S]; for (let i = 0; i < 9000; i++) src.set(`${rnd(192) - 64},${rnd(14)},${rnd(192) - 64}`, P[rnd(P.length)]);
+  for (let x = -40; x < 100; x++) for (let z = -40; z < 100; z++) if ((x * z + x) % 11) src.set(`${x},15,${z}`, 'minecraft:stone'); // крыша с дырами
+  const d = src.dump(), w = new World(), l = new Light(w); w.lit = l; l.watch = true; const copy = new LightCopy(); l.settle();
+  const check = (note: string) => { const m = l.take(); if (m) copy.apply(m); const b = new Light(w); b.full(); const near = (x: number, z: number) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([p, q]) => w.chunks.has(ck((x >> 6) + p, (z >> 6) + q))); for (let x = -80; x < 144; x++) for (let z = -80; z < 144; z++) if (near(x, z)) for (let y = 0; y < 32; y++) { const g = b.at(x, y, z), a = l.at(x, y, z), c = copy.at(x, y, z); if (a !== g || c !== g) assert.fail(`${note}: ${x},${y},${z} куском ${a}, у картинки ${c}, заново ${g}`); } };
+  w.putChunk(d.pal, d.c[0]); check('первый');
+  for (let r = 0; r < 24; r++) {
+    for (let j = 0; j <= rnd(3); j++) { const c = d.c[rnd(d.c.length)]; rnd(3) ? w.putChunk(d.pal, c) : w.dropChunk(ck(c[0], c[1])); }
+    for (let j = 0; j < rnd(6); j++) w.set(`${rnd(192) - 64},${rnd(14)},${rnd(192) - 64}`, S[rnd(S.length)]);
+    check('шаг ' + r);
+  }
+  for (const k of [...w.chunks.keys()]) w.dropChunk(k); l.settle(); assert.equal(l.chunks.size, 0);
+});
+test('свет: таблица цветов — полдень, полночь, факел', () => {
+  const day: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: 10 / 255, dark: 0, boss: 0, bright: .5 }, at = (g: Glow, s: number, b: number) => [...lightmap(g, new Uint8Array(1024)).slice((s * 16 + b) * 4, (s * 16 + b) * 4 + 4)];
+  assert.deepEqual(at(day, 15, 0).slice(0, 3), [255, 255, 255]); assert.equal(at({ ...day, sun: 0 }, 15, 0)[3], 0); assert.equal(at(day, 0, 14)[3], 0); // в пещере солнца нет
+  const n = at({ ...day, sky: [122 / 255, 122 / 255, 1], k: .24, sun: 0 }, 15, 0), t = at(day, 0, 7), z = at(day, 0, 0); assert.ok(n[2] > n[0] && n[2] < 150, 'ночь синяя ' + n); assert.ok(t[0] > t[1] && t[1] > t[2], 'факел тёплый ' + t); assert.ok(z[0] > 0 && z[0] < 30, 'темнота ' + z);
 });

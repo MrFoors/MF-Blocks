@@ -5,7 +5,7 @@ import * as mc from '../core/assets/mc.ts';
 import { parse, str } from '../core/world/blocks.ts';
 import { world } from '../editor/edit.ts';
 import { st } from '../client/state.ts';
-import { bare, dirty, pending, queued } from './chunks.ts';
+import { bare, dirty, undone, queued } from './chunks.ts';
 import { frameHooks, scene, wake } from './scene.ts';
 
 type Lid = { x: number, y: number, z: number, state: string, /** сколько раз открыт (игрок, медный голем) */ opens: number, /** насколько открыт 0…1 */ k: number, obj: THREE.Group | null, turn: THREE.Group | null, shut?: boolean };
@@ -42,7 +42,7 @@ frameHooks.push(now => {
   for (const [k, l] of lids) {
     if (world.get(k) !== l.state) { drop(k, l); continue; } if (!l.turn) continue; // сломали, повернули — крышки больше нет; ещё грузится
     const to = l.opens ? 1 : 0, was = l.k; l.k = to > l.k ? Math.min(to, l.k + dt) : Math.max(to, l.k - dt); if (l.k !== was) { pose(l); moves = true; }
-    if (!to && !l.k) { if (!l.shut) { l.shut = true; bare.delete(k); redraw(l); } else if (!queued && !pending.size) { lids.delete(k); l.obj!.removeFromParent(); } moves = true; } // закрылась: сперва кусок с крышкой, потом убрать модель — без мигания
+    if (!to && !l.k) { if (!l.shut) { l.shut = true; bare.delete(k); redraw(l); } else if (!queued && !undone()) { lids.delete(k); l.obj!.removeFromParent(); } moves = true; } // закрылась: сперва кусок с крышкой, потом убрать модель — без мигания
     else if (to && !bare.has(k)) { bare.set(k, half(l.state, 'off')); redraw(l); }
   }
   return moves;

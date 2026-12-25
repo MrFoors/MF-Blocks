@@ -18,6 +18,7 @@ export class Terrain {
   static async load(seed: bigint, files: Files, extra: any[] = []) {
     const s = await files('noise_settings/overworld.json'); return new Terrain(await Density.load(seed, [s.noise_router.final_density, ...Object.values(s.aquifers), ...extra], files), s);
   }
+  /** примерная высота земли */ surface(x: number, z: number) { return this.water.surface(x, z); }
   /** А1: заполнить чанк. Возвращает расчёт воды — он же решает, чем заполнить туннели */
   fill(c: Chunk) {
     const { density: d } = this; d.reset(); const X = c.cx * 16, Z = c.cz * 16, p = d.sample(this.s.noise_router.final_density, volume(16, c.height, 16, X, c.min, Z)), a = new Aquifer(this.water, c.cx, c.cz, c.min, c.height), id = [c.pal.id(this.stone), 0, c.pal.id(LIQUID[WATER]), c.pal.id(LIQUID[LAVA])];

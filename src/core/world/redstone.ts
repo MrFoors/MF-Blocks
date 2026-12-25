@@ -220,9 +220,15 @@ export class Redstone {
     return { sched: [...this.sched].sort((a, b) => a[1].seq - b[1].seq).map(([k, v]) => [k, v.t - this.time, v.pr] as [string, number, number]), toggles: this.toggles.map(t => [t.k, t.t - this.time] as [string, number]),
       out: [...this.out], moving: [...this.moving].map(([k, m]) => [k, { ...m, last: m.last - this.time }] as [string, Moving]), events: this.events.map(e => ({ ...e })) };
   }
+  /** кусок засыпает: всё его запланированное — отдать и забыть */
+  cut(mine: (k: string) => boolean): ReturnType<Redstone['save']> {
+    const s = this.save(), pick = { sched: s.sched.filter(v => mine(v[0])), toggles: s.toggles.filter(v => mine(v[0])), out: s.out.filter(v => mine(v[0])), moving: s.moving.filter(v => mine(v[0])), events: s.events.filter(e => mine(e.k)) };
+    for (const [k] of pick.sched) this.sched.delete(k); this.toggles = this.toggles.filter(t => !mine(t.k)); for (const [k] of pick.out) this.out.delete(k); for (const [k] of pick.moving) this.moving.delete(k);
+    if (pick.events.length) { this.events = this.events.filter(e => !mine(e.k)); for (const e of pick.events) this.evKeys.delete(e.k + '|' + e.type); } return pick;
+  }
   restore(s: ReturnType<Redstone['save']>) {
     for (const [k, d, pr] of s.sched) this.sched.set(k, { t: this.time + d, pr, seq: this.seq++ });
-    this.toggles = s.toggles.map(([k, d]) => ({ k, t: this.time + d })); this.out = new Map(s.out); for (const [k, m] of s.moving) this.moving.set(k, { ...m, last: this.time + m.last });
+    for (const [k, d] of s.toggles) this.toggles.push({ k, t: this.time + d }); for (const [k, v] of s.out) this.out.set(k, v); for (const [k, m] of s.moving) this.moving.set(k, { ...m, last: this.time + m.last });
     for (const e of s.events) { this.events.push(e); this.evKeys.add(e.k + '|' + e.type); }
   }
   clear() { this.sched.clear(); this.thisTick.clear(); this.out.clear(); this.toggles.length = 0; this.moving.clear(); this.events.length = 0; this.evKeys.clear(); }
