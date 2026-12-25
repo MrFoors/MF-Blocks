@@ -49,7 +49,7 @@ account/           позже: аккаунты MF-Blocks и вход через
 5. Торговля: сделки — `core/entity/npc/trade.ts` (данные — `gen/trades.ts`), житель — `ai/behavior/trade.ts`, слоты окна — `core/player/merchant.ts`, окно — `client/ui/trade.ts`.
 Табличка: правила, текст из файлов и обратно — `core/world/sign.ts`, окно — `client/ui/sign.ts`, картинки текста (все одним вызовом) — `render/signs.ts`.
 Маяк: луч, пирамида, раздача — `core/world/block/entity/beacon.ts`, окно — `client/ui/beacon.ts`, лучи (все двумя вызовами) — `render/beams.ts`.
-Кровать, сон и якорь возрождения: правила места и где встать — `core/world/bed.ts`, сам сон — `core/player/sleep.ts`, экран сна и точка возрождения (`mfb-spawn`, своя у каждого мира) — `client/bed.ts`.
+Кровать, сон и якорь возрождения: правила места и где встать — `core/world/bed.ts`, сам сон — `core/player/sleep.ts`, экран сна и точка возрождения (`mfb-bed`, своя у каждого мира) — `client/bed.ts`.
 6. Босс: крючок `bar` у вида (имя, цвет, доля здоровья, `dark` — мир темнеет, `fog` — туман ближе) — полоску вверху экрана ядро и клиент покажут сами (`core/entity/bossBar.ts`, `client/ui/bossBar.ts`).
 7. Рассадник: `core/world/block/entity/spawner.ts`; где кто может появиться — `core/entity/spawnRules.ts` (новый моб — строчка туда), моб внутри — `render/nest.ts`.
 
