@@ -1,0 +1,44 @@
+// Случайное генерации — быстро, без BigInt: на чанк уходят десятки тысяч чисел. Числа те же, что у структур (structure/random.ts, сверено с игрой);
+// откуда берётся зерно — там же, раздел «Случайность» в docs/worldgen.md.
+import { GameRandom } from '../random.ts';
+
+const M64 = (1n << 64n) - 1n, GOLD = 0x9e3779b97f4a7c15n, SILVER = 0x6a09e667f3bcc909n;
+const mix = (z: bigint) => { z = (z ^ z >> 30n) * 0xbf58476d1ce4e5b9n & M64; z = (z ^ z >> 27n) * 0x94d049bb133111ebn & M64; return z ^ z >> 31n; };
+const F = Math.fround(5.9604645e-8), DB = Math.fround(1.110223e-16);
+
+/** WorldgenRandom поверх Xoroshiro128++: 64-битные половины — парами int32 */
+export class WorldRandom extends GameRandom {
+  private declare al: number; private declare ah: number; private declare bl: number; private declare bh: number;
+  override seed(v: bigint) {
+    super.seed(v); const lo = (v ^ SILVER) & M64; let a = mix(lo), b = mix(lo + GOLD & M64); if (!(a | b)) { a = GOLD; b = SILVER; }
+    this.al = Number(a & 0xffffffffn) | 0; this.ah = Number(a >> 32n) | 0; this.bl = Number(b & 0xffffffffn) | 0; this.bh = Number(b >> 32n) | 0;
+  }
+  /** верхние bits бит следующего числа */
+  protected override next(bits: number) {
+    const al = this.al, ah = this.ah, bl = this.bl, bh = this.bh;
+    // верх = rotl(a + b, 17) + a
+    const sl = (al >>> 0) + (bl >>> 0), sh = ah + bh + (sl > 0xffffffff ? 1 : 0) | 0, s = sl | 0, rl = s << 17 | sh >>> 15, rh = sh << 17 | s >>> 15;
+    const ol = (rl >>> 0) + (al >>> 0), out = rh + ah + (ol > 0xffffffff ? 1 : 0) | 0;
+    const xl = al ^ bl, xh = ah ^ bh; // a = rotl(a, 49) ^ x ^ x << 21; b = rotl(x, 28)
+    this.al = (al >>> 15 | ah << 17) ^ xl ^ xl << 21; this.ah = (ah >>> 15 | al << 17) ^ xh ^ (xh << 21 | xl >>> 11);
+    this.bl = xl << 28 | xh >>> 4; this.bh = xh << 28 | xl >>> 4;
+    return out >>> 32 - bits;
+  }
+  override float() { return Math.fround(this.next(24) * F); }
+  override double() { const a = this.next(26); return (a * 134217728 + this.next(27)) * DB; }
+  override int(n: number) { if ((n & n - 1) === 0) return Math.floor(n * this.next(31) / 2147483648); for (;;) { const v = this.next(31), m = v % n; if (v - m + n - 1 < 2147483648) return m; } }
+}
+/** число украшений чанка (setDecorationSeed); к нему прибавляется номер украшения и 10000 × шаг */
+export function decorationSeed(seed: bigint, cx: number, cz: number) {
+  const r = new WorldRandom(seed), a = r.long() | 1n, b = r.long() | 1n; return BigInt.asIntN(64, BigInt(cx * 16) * a + BigInt(cz * 16) * b ^ seed);
+}
+
+const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+/** SHA-256 числа мира, первые 8 байт (BiomeManager.obfuscateSeed) — число размытых границ биомов */
+export function zoomSeed(seed: bigint): bigint {
+  const swap = (v: number) => (v << 24 | (v & 0xff00) << 8 | v >>> 8 & 0xff00 | v >>> 24) | 0, H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const w = new Int32Array(64), u = BigInt.asUintN(64, seed), rot = (v: number, n: number) => v >>> n | v << 32 - n; w[0] = swap(Number(u & 0xffffffffn)); w[1] = swap(Number(u >> 32n)); w[2] = 0x80000000; w[15] = 64;
+  for (let i = 16; i < 64; i++) { const a = w[i - 15], b = w[i - 2]; w[i] = w[i - 16] + (rot(a, 7) ^ rot(a, 18) ^ a >>> 3) + w[i - 7] + (rot(b, 17) ^ rot(b, 19) ^ b >>> 10) | 0; }
+  let [a, b, c, d, e, f, g, h] = H; for (let i = 0; i < 64; i++) { const t = h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + (e & f ^ ~e & g) + K[i] + w[i] | 0, q = (rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + (a & b ^ a & c ^ b & c) | 0; h = g; g = f; f = e; e = d + t | 0; d = c; c = b; b = a; a = t + q | 0; }
+  return BigInt.asIntN(64, BigInt(swap(H[0] + a | 0) >>> 0) | BigInt(swap(H[1] + b | 0) >>> 0) << 32n);
+}
