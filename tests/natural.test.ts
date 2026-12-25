@@ -2,10 +2,9 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ck } from '../src/core/world/world.ts';
 import { World } from '../src/core/world/world.ts';
 import { GameRandom } from '../src/core/random.ts';
-import { GROUPS, herd, roam, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
+import { GROUPS, herd, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
 import { MOBS } from '../src/core/entity/mobs.ts';
 import { KIN } from '../src/core/world/gen/items.ts';
 import { BIOMES, setBiomeData } from '../src/core/world/biomes.ts';
@@ -36,4 +35,31 @@ test('как в игре: кто, где и куда смотрит', { skip: !e
   }
   const f = (q: any) => [...q.slice(0, 6), /slime|cube/.test(q[2]) || q[2] === 'husk' && !q[6] ? 0 : Math.fround(q[6])] /* слизень при появлении поворачивается сам, кадавр верхом на верблюде — тоже */, want = rec.wild; for (let i = 0; i < Math.max(want.length, got.length); i++) if (String(want[i] && f(want[i])) !== String(got[i] && f(got[i]))) assert.deepEqual(got[i], want[i], `№ ${i} из ${want.length}: ${note[i]}`);
   assert.ok(got.length > 1000);
+});
+
+/** равнина: камень, пещера, трава; куски вокруг игрока живые */
+const land = (half: number) => {
+  const w = new World(); for (let x = -half; x < half; x++) for (let z = -half; z < half; z++) for (let y = 0; y < 12; y++) if (y < 4 || y > 7) w.set(`${x},${y},${z}`, y === 11 ? 'minecraft:grass_block[snowy=false]' : 'minecraft:stone');
+  const core = make(); core.handle({ t: 'load', world: w.dump(), bes: [] } as any); core.stop(); core.world.endless = true; for (const k of core.world.chunks.keys()) (core as any).awake.add(k); core.day.run = false; core.handle({ t: 'wild', seed: '5', home: [0, 12, 0] } as any);
+  core.handle({ t: 'player', box: [.2, 12, .2, .8, 13.8, .8], guard: { inv: true, diff: 2, eye: 1.62, look: [0, 0] } } as any); core.stop(); return core;
+};
+const mobs = (core: Core) => (core.sim as any[]).filter(e => e.kind === 'mob'), step = (core: Core, n: number, f?: () => void) => { for (let i = 0; i < n; i++) { core.tick(1); core.stop(); f?.(); } };
+
+test('ночью вокруг игрока: не ближе 24 блоков, не больше предела; в мирной — без монстров; в редакторе — никого', async t => {
+  if (!await biomes(['plains'])) return t.skip('нет сети');
+  const core = land(96), seen = new Set<any>(); core.day.t = 18000;
+  step(core, 300, () => { const by: Record<string, number> = {}; for (const e of mobs(core)) { by[KIN[e.type]] = (by[KIN[e.type]] ?? 0) + 1; if (!seen.has(e)) { seen.add(e); assert.ok(Math.hypot(e.x - .5, e.y - 12, e.z - .5) > 23, `${e.type} появился рядом`); } } for (const [g, max] of GROUPS) assert.ok((by[g] ?? 0) < max + 8, `${g}: ${by[g]}`); }); // последняя стая может перелиться
+  assert.ok(seen.size > 20, `появилось ${seen.size}`); assert.ok([...seen].some(e => KIN[e.type] === 'monster'));
+  const calm = land(64); calm.day.t = 18000; calm.handle({ t: 'player', box: [.2, 12, .2, .8, 13.8, .8], guard: { inv: true, diff: 0, eye: 1.62, look: [0, 0] } } as any); step(calm, 200); assert.ok(!mobs(calm).some(e => KIN[e.type] === 'monster'));
+  const edit = land(64); edit.world.endless = false; edit.day.t = 18000; step(edit, 100); assert.equal(mobs(edit).length, 0);
+});
+
+test('новый кусок получает стада один раз, животные не пропадают', async t => {
+  if (!await biomes(['plains'])) return t.skip('нет сети');
+  const core = land(96); core.day.t = 6000; (core as any).herds = [...core.world.chunks.keys()]; step(core, core.world.chunks.size + 1); const n = mobs(core).filter(e => KIN[e.type] === 'creature').length;
+  assert.ok(n > 4, `животных ${n}`); assert.equal((core as any).herds.length, 0); step(core, 100); assert.ok(mobs(core).filter(e => KIN[e.type] === 'creature').length >= n);
+});
+
+test('слизневые чанки: каждый десятый, от зерна мира', () => {
+  let n = 0; for (let x = -50; x < 50; x++) for (let z = -50; z < 50; z++) if (slimy(x, z, 12345n)) n++; assert.ok(n > 850 && n < 1150, `${n} из 10000`);
 });
