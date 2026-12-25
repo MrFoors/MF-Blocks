@@ -4,7 +4,7 @@ import * as B from '../world/blocks.ts';
 import type { GameRandom } from '../random.ts';
 import { info } from '../world/game.ts';
 import { inside } from './piece.ts';
-import { rotate } from './turn.ts';
+import { mirror, rotate, type Mirror } from './turn.ts';
 import { legacyAt } from './random.ts';
 import { fluid, state, type Box, type Mob, type Site } from './site.ts';
 
@@ -26,8 +26,10 @@ export function template(root: any): Template {
 export function spin([x, y, z]: Pos, r: number, [px, , pz]: Pos, half = 0): Pos {
   return r === 3 ? [px - pz + z, y, px + pz + half - x] : r === 1 ? [px + pz + half - z, y, pz - px + x] : r === 2 ? [px + px + half - x, y, pz + pz + half - z] : [x, y, z];
 }
-export function boxOf(t: Template, at: Pos, r: number, pivot: Pos): Box {
-  const a = spin([0, 0, 0], r, pivot), b = spin([t.size[0] - 1, t.size[1] - 1, t.size[2] - 1], r, pivot);
+/** зеркало до поворота; half — точка внутри клетки */
+const flipped = ([x, y, z]: Pos, m: Mirror | undefined, half = 0): Pos => [m === 'fb' ? half - x : x, y, m === 'lr' ? half - z : z];
+export function boxOf(t: Template, at: Pos, r: number, pivot: Pos, flip: Mirror = null): Box {
+  const a = spin([0, 0, 0], r, pivot), b = spin(flipped([t.size[0] - 1, t.size[1] - 1, t.size[2] - 1], flip), r, pivot);
   return [0, 1, 2].map(i => Math.min(a[i], b[i]) + at[i]).concat([0, 1, 2].map(i => Math.max(a[i], b[i]) + at[i])) as Box;
 }
 /** контейнеры со случайной добычей (RandomizableContainer): каждому игра тратит одно число, даже если таблицы нет */
@@ -35,18 +37,21 @@ const RANDOM = /^minecraft:(chest|trapped_chest|barrel|dispenser|dropper|hopper|
 
 /** air: false — воздух шаблона не ставится (STRUCTURE_AND_AIR); mob — чем дополнить моба шаблона */
 export type Stamp = { air?: boolean, mob?: (id: string, nbt: any) => Partial<Mob>, /** форму не подстраивать: ставится как в шаблоне (known shape) */ still?: boolean,
-  /** уцелел ли блок: обработчики шаблона; y — для случайного */ keep?: (x: number, y: number, z: number) => boolean, /** каждый столбик опускается на землю (GravityProcessor) */ sink?: boolean };
+  /** уцелел ли блок: обработчики шаблона; y — для случайного */ keep?: (x: number, y: number, z: number) => boolean, /** каждый столбик опускается на землю (GravityProcessor) */ sink?: boolean,
+  /** зеркало */ flip?: Mirror, /** порча блоков (правила обработчиков): во что превратился; undefined — не ставить. Состояние — ещё не повёрнутое, x, y, z — мира */ turn?: (s: string | null, x: number, y: number, z: number) => string | null | undefined };
 const UP_FIRST: Pos[] = [[0, 1, 0], [0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]], FACES: Pos[] = [...UP_FIRST, [0, -1, 0]];
 /** placeInWorld: клетки шаблона, которые попали в чанк, в воде — с водой внутри. Возвращает метки (DATA) — что в них, решает постройка */
 export function stamp(w: Site, t: Template, at: Pos, r: number, pivot: Pos, c: Box, rnd: GameRandom, o: Stamp = {}): { p: Pos, what: string }[] {
-  const put: Pos[] = [], marks: { p: Pos, what: string }[] = [], move = (p: Pos, half = 0): Pos => { const q = spin(p, r, pivot, half); return [q[0] + at[0], q[1] + at[1], q[2] + at[2]]; };
-  const cells = t.pals[legacyAt(0n, at[0], w.ry(at[1]), at[2]).int(t.pals.length)], own = new Set<string>(); let dry: Pos[] = [];
+  const put: Pos[] = [], marks: { p: Pos, what: string }[] = [], move = (p: Pos, half = 0): Pos => { const q = spin(flipped(p, o.flip, half), r, pivot, half); return [q[0] + at[0], q[1] + at[1], q[2] + at[2]]; };
+  const cells = t.pals[legacyAt(0n, at[0], w.ry(at[1]), at[2]).int(t.pals.length)], own = new Set<string>(), joints: [Pos, string | null][] = [], face = (s: string) => rotate(mirror(s, o.flip ?? null), r); let dry: Pos[] = [];
   for (let { p, s, nbt } of cells) { const q = move(p); if (!inside(c, ...q) || !s && o.air === false) continue;
-    if (s?.startsWith('minecraft:jigsaw')) { s = final(nbt?.final_state); nbt = undefined; if (s === VOID || !s && o.air === false) continue; } // замок пазла после сборки — обычный блок
+    if (s?.startsWith('minecraft:jigsaw') && !o.still) { const v = final(nbt?.final_state); if (v !== VOID) joints.push([q, v]); nbt = undefined; } // вне пазла замок сначала встаёт сам, а блоком становится в самом конце
+    else if (s?.startsWith('minecraft:jigsaw')) { s = final(nbt?.final_state); nbt = undefined; if (s === VOID || !s && o.air === false) continue; } // замок пазла после сборки — обычный блок
     if (o.keep && !o.keep(q[0], w.ry(q[1]), q[2])) continue; if (o.sink) q[1] = w.height(q[0], q[2], 'ground') - 1 + p[1];
     if (s?.startsWith('minecraft:structure_block')) { if (nbt?.metadata) marks.push({ p: q, what: nbt.metadata }); continue; } // BlockIgnoreProcessor.STRUCTURE_BLOCK
-    const was = fluid(w.get(...q)); w.set(...q, s && rotate(s, r)); put.push(q);
-    if (fluid(s ?? undefined) === 'water') own.add(q.join()); else if (s && SOAK.test(s)) { if (was === 'water') w.set(...q, rotate(soak(s), r)); else if (was !== 'lava') dry.push(q); }
+    if (o.turn) { const v = o.turn(s, ...q); if (v === undefined) continue; s = v; }
+    const was = fluid(w.get(...q)), wets = fluid(s ?? undefined); w.set(...q, s && face(s)); put.push(q);
+    if (wets === 'water' || wets === 'lava') own.add(q.join()); else if (s && SOAK.test(s)) { if (was === 'water') w.set(...q, face(soak(s))); else if (was !== 'lava') dry.push(q); }
     if (nbt) w.data.set(q.join(), nbt); if (nbt && s && RANDOM.test(s)) { const n = String(rnd.long()); if (nbt.LootTable) w.data.set(q.join(), { ...nbt, LootTable: nbt.LootTable.replace('minecraft:', ''), LootTableSeed: n }); } }
   // сухие клетки набирают воду от источника рядом (кроме воды самого шаблона), и так по цепочке
   for (let more = true; more && dry.length;) { more = false; dry = dry.filter(q => { for (const d of UP_FIRST) { const n: Pos = [q[0] + d[0], q[1] + d[1], q[2] + d[2]], f = fluid(w.get(...n)); if (f !== 'water' && f !== 'lava' || own.has(n.join())) continue;
@@ -54,6 +59,7 @@ export function stamp(w: Site, t: Template, at: Pos, r: number, pivot: Pos, c: B
   if (!o.still) { const mine = new Set(put.map(q => q.join())), edge = new Map<string, Pos>(), rim: Pos[] = []; // сначала край: соседи снаружи и клетки у края (updateShapeAtEdge), потом все по порядку — забор смотрит на уже исправленную ступеньку
   for (const q of put) for (const d of FACES) { const n: Pos = [q[0] + d[0], q[1] + d[1], q[2] + d[2]], k = n.join(); if (!mine.has(k)) { edge.set(k, n); if (!d[1]) rim.push(q); } }
   w.marks.push(...edge.values(), ...rim, ...put); w.settle(); } // форма по соседям — сразу, пока следующие части не встали
+  for (const [q, s] of joints) w.set(...q, s);
   for (const { p, cell, nbt } of t.mobs) { if (!inside(c, ...move(cell))) continue; const q = move(p, 1), id = String(nbt.id).replace('minecraft:', '');
     w.mobs.push({ type: id, x: q[0], y: q[1], z: q[2], yaw: wrap(Number(nbt.Rotation?.[0] ?? 0) + r * 90), ...o.mob?.(id, nbt) }); }
   return marks;
