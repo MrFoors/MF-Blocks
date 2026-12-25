@@ -21,7 +21,7 @@ import { World } from '../src/core/world/world.ts';
 import { chorus } from '../src/core/player/chorus.ts';
 import { dip } from '../src/core/player/dip.ts';
 import { survives } from '../src/core/world/support.ts';
-import { setBlocks, toolUse, use } from '../src/core/world/blocks.ts';
+import { bothHalves, setBlocks, toolUse, use } from '../src/core/world/blocks.ts';
 import { makeEnv } from '../src/server/env.ts';
 import { load } from '../tools/gamedata.ts';
 import { itemsKey, slotsOf, type Container } from '../src/core/world/containers.ts';
@@ -126,7 +126,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         const k = `${a[2]},${a[3]},${a[4]}`, item = String(a[5]).replace(/^minecraft:/, ''), b = ({ string: 'tripwire' } as Record<string, string>)[item] ?? item, cur = core.world.get(k);
         const st = stackOnto(cur, b, false, '') ?? (cur ? null : norm('minecraft:' + b + (b === 'sea_pickle' ? '[waterlogged=false]' : '')));
         if (st) core.handle({ t: 'edit', cells: [[k, st]] }); }
-      else if (a[1] === 'put' && a[6] === 'minecraft:honeycomb') { const k = `${a[2]},${a[3]},${a[4]}`, to = toolUse('honeycomb', core.world.get(k), undefined, String(a[5])); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); }
+      else if (a[1] === 'put' && a[6] === 'minecraft:honeycomb') { const k = `${a[2]},${a[3]},${a[4]}`, to = toolUse('honeycomb', core.world.get(k), undefined, String(a[5])); if (to) core.handle({ t: 'edit', cells: bothHalves((x, y, z) => core.world.at(x, y, z), +a[2], +a[3], +a[4], to) }); }
       else if (a[1] === 'put') { // постановка по грани — как в редакторе (client/input.ts): куда, что и держится ли
         const [x, y, z] = [+a[2], +a[3], +a[4]], n = (DIR as any)[a[5] as string] as number[], item = String(a[6]).replace('minecraft:', ''), R = Math.PI / 180, yw = +a[7] * R, pt = +a[8] * R, look = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], w = core.world;
         const inside = yields(w.get(`${x},${y},${z}`), item), b = inside ? [x, y, z] : [x + n[0], y + n[1], z + n[2]], p = (a[9] as any as number[] | null) ?? n.map(v => .5 + v / 2), near = (dx: number, dy: number, dz: number) => w.get(`${b[0] + dx},${b[1] + dy},${b[2] + dz}`);
@@ -162,7 +162,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (a[6] === 'minecraft:shears') { const k = `${a[2]},${a[3]},${a[4]}`, f = D[a[5] as string], to = toolUse('shears', core.world.get(k), undefined, String(a[5])); core.handle({ t: 'carve', k, face: f[1] ? [0, 0, -1] : f }); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); } // болванчик смотрит на юг
         if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true }); }
       else if (a[1] === 'throw' && /lily_pad|frogspawn|glass_bottle/.test(String(a[5]))) { // как client/item/waterPlant.ts; бутылка мир не меняет
-        const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, w = core.world, s = String(a[5]), c = dip((x, y, z) => w.at(x, y, z), [+a[2], +a[3] + 1.62, +a[4]], [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], 5) ?? (a[8] as any as number[]); // девятое — твёрдый блок под взглядом
+        const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, w = core.world, s = String(a[5]), c = (a[8] as any as number[]) ?? dip((x, y, z) => w.at(x, y, z), [+a[2], +a[3] + 1.62, +a[4]], [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], 5); // девятое — твёрдый блок под взглядом
         if (c && !/bottle/.test(s) && yields(w.at(c[0], c[1] + 1, c[2]), s.slice(10)) && survives(s, (i, j, k) => w.at(c[0] + i, c[1] + 1 + j, c[2] + k) ?? undefined, c[1] + 1)) core.handle({ t: 'edit', cells: [[`${c[0]},${c[1] + 1},${c[2]}`, s]] }); }
       else if (a[1] === 'fruit') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any, b = core.mobs.brain(e);
         const to = chorus([e.x, e.y, e.z], () => b.rnd.double(), 319, -64, (x, y, z) => core.mobs.warpSpot(x, y, z, e.wide, e.tall, true)); if (to) { [e.x, e.y, e.z] = [e.xo, e.yo, e.zo] = to; e.path = []; e.fall = 0; b.path = null; } }

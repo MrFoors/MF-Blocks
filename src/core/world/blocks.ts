@@ -226,6 +226,13 @@ export function use(state, real = false) {
 
 // ─── МОТЫГА, ЛОПАТА, ТОПОР (BlockTransformers, CampfireBlock: как в игре 26.3) ─────────────
 const STRIP = /^((oak|dark_oak|pale_oak|poplar|acacia|cherry|birch|jungle|spruce|mangrove)_(log|wood)|(warped|crimson)_(stem|hyphae)|bamboo_block)$/;
+/** блок (x, y, z) стал to: вторая половина двери и медного сундука — такая же (DoorBlock, CopperChestBlock.updateShape) */
+export function bothHalves(get: (x: number, y: number, z: number) => string | null | undefined, x: number, y: number, z: number, to: string): [string, string][] {
+  const { name, props } = parse(to), out: [string, string][] = [[`${x},${y},${z}`, to]], up = props.half === 'lower' ? 1 : -1;
+  if (/_door$/.test(name) && /_door\[/.test(get(x, y + up, z) ?? '')) out.push([`${x},${y + up},${z}`, str(name, { ...props, half: up > 0 ? 'upper' : 'lower' })]);
+  if (/copper_chest$/.test(name) && props.type !== 'single') { const d = DIR[(props.type === 'left' ? CW : CCW)[props.facing]], a = [x + d[0], z + d[2]], s = get(a[0], y, a[1]); if (/copper_chest\[/.test(s ?? '')) out.push([`${a[0]},${y},${a[1]}`, str(name, parse(s!).props)]); }
+  return out;
+}
 /** растущие верхушки (GrowingPlantHeadBlock) */
 const VINE_TIP = /^(kelp|weeping_vines|twisting_vines|cave_vines)$/;
 /** нажали инструментом item по блоку state (грань face — куда смотрит нажатая сторона; above — блок сверху): во что он превратится; null — ничего */
