@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chunk, Palette } from '../src/core/worldgen/chunk.ts';
-import { D, read, sums } from './worldgenData.ts';
+import { Terrain } from '../src/core/worldgen/terrain.ts';
+import { D, gameFile, read, sums } from './worldgenData.ts';
 
 const g = read(new URL('real-mixed.json', D)), total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 test('запись настоящих чанков: шаги согласованы, сумма слоя — та же', () => {
@@ -13,4 +14,10 @@ test('запись настоящих чанков: шаги согласова�
     assert.equal(total(fill.count), total(material.count), `${chunk}: материал не добавляет и не убирает клеток`); assert.equal(total(fill.count), total(veins.count)); assert.ok(total(carve.count) <= total(veins.count)); assert.deepEqual(veins.flow, fill.flow);
     for (const s of [fill, material, veins, carve]) assert.equal(total(s.count), Object.values(s.layers as Record<string, number[]>).reduce((a, l) => a + l[0], 0));
   }
+});
+test('толща, вода и лава, бедрок и сланец — как в игре, каждая клетка', async t => {
+  let w: Terrain; try { w = await Terrain.load(BigInt(g.seed), p => gameFile('worldgen/' + p)); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  const pal = new Palette(), plain = (v: any) => JSON.parse(JSON.stringify(v)); let ms = 0;
+  for (const { chunk, fill, material } of g.chunks) { const c = new Chunk(chunk[0], chunk[1], pal), t0 = performance.now(); w.fill(c); ms += performance.now() - t0; assert.deepEqual(plain(sums(c)), fill, `${chunk}: заполнение`); w.material(c); assert.deepEqual(plain(sums(c)), material, `${chunk}: материал`); }
+  console.log(`# ${Math.round(ms / g.chunks.length)} мс на чанк`);
 });
