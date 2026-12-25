@@ -47,9 +47,9 @@ export function stamp(w: Site, t: Template, at: Pos, r: number, pivot: Pos, c: B
   // сухие клетки набирают воду от источника рядом (кроме воды самого шаблона), и так по цепочке
   for (let more = true; more && dry.length;) { more = false; dry = dry.filter(q => { for (const d of UP_FIRST) { const n: Pos = [q[0] + d[0], q[1] + d[1], q[2] + d[2]], f = fluid(w.get(...n)); if (f !== 'water' && f !== 'lava' || own.has(n.join())) continue;
     if (f === 'water') w.set(...q, soak(w.get(...q)!)); more = true; return false; } return true; }); }
-  const mine = new Set(put.map(q => q.join())), edge = new Map<string, Pos>(); // соседи снаружи подстраиваются тоже (updateShapeAtEdge)
-  for (const q of put) for (const d of FACES) { const n: Pos = [q[0] + d[0], q[1] + d[1], q[2] + d[2]], k = n.join(); if (!mine.has(k)) edge.set(k, n); }
-  w.marks.push(...edge.values(), ...put); w.settle(); // форма по соседям — сразу, пока следующие части не встали
+  const mine = new Set(put.map(q => q.join())), edge = new Map<string, Pos>(), rim: Pos[] = []; // сначала край: соседи снаружи и клетки у края (updateShapeAtEdge), потом все по порядку — забор смотрит на уже исправленную ступеньку
+  for (const q of put) for (const d of FACES) { const n: Pos = [q[0] + d[0], q[1] + d[1], q[2] + d[2]], k = n.join(); if (!mine.has(k)) { edge.set(k, n); if (!d[1]) rim.push(q); } }
+  w.marks.push(...edge.values(), ...rim, ...put); w.settle(); // форма по соседям — сразу, пока следующие части не встали
   for (const { p, cell, nbt } of t.mobs) { if (!inside(c, ...move(cell))) continue; const q = move(p, 1), id = String(nbt.id).replace('minecraft:', '');
     w.mobs.push({ type: id, x: q[0], y: q[1], z: q[2], yaw: wrap(Number(nbt.Rotation?.[0] ?? 0) + r * 90), ...o.mob?.(id, nbt) }); }
   return marks;

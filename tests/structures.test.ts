@@ -114,3 +114,13 @@ test('ровнять: на ровной земле ничего не меняе�
   const [b] = r.boxes; for (let x = b[0]; x <= b[3]; x++) for (let z = b[2]; z <= b[5]; z++) assert.ok(w.has(`${x},${b[1] - 1},${z}`), 'земля под домом');
   for (let x = b[0]; x <= b[3]; x++) for (let z = b[2]; z <= b[5]; z++) assert.ok(!/stone|dirt|grass/.test(w.get(`${x},${b[1]},${z}`) ?? ''), 'склон не лезет в дом');
 });
+
+test('корабль и окаменелость в редакторе: то же число — та же порода и кости на любой высоте', async t => {
+  for (const kind of ['shipwreck', 'shipwreck_beached', 'nether_fossil']) {
+    const fs = await files(kind); if (!fs) return t.skip('нет сети');
+    for (const n of [3n, 8n, 21n]) {
+      const [a, b] = [[30, 5, 5], [47, -9, 12]].map(([y, x, z]) => { const r = run(raise(flat(40, y), kind, n, x, z, true, fs)), c: Record<string, number> = {}; for (const [k, s] of r.cells) if (s && !k.startsWith('b:')) c[s] = (c[s] ?? 0) + 1; return { c, n: r.boxes[0].map((v, i) => v - [x, y, z][i % 3]) }; });
+      assert.ok(Object.keys(a.c).length); assert.deepEqual(a, b, kind + ' ' + n);
+    }
+  }
+});

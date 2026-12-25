@@ -8,12 +8,13 @@ import { maxStack, type Stack } from '../world/containers.ts';
 
 const shuffle = <T>(l: T[], r: GameRandom) => { for (let i = l.length; i > 1; i--) { const k = r.int(i); [l[i - 1], l[k]] = [l[k], l[i - 1]]; } };
 const M = 'minecraft:', bare = (s: string) => s.replace(M, '');
-/** функции предмета в сундуках. Чары — таблица из сделок жителей: список «случайной добычи» в игре тот же, что «продаваемых» */
+/** функции предмета в сундуках. Чары — таблица из сделок жителей: список «случайной добычи» в игре тот же, что «продаваемых»; «шипы» случайно
+ *  ложатся на любую броню, а у зачарователя — только на нагрудник. ponytail: проверено на коже и книгах, другие вещи — с их структурами */
 const shape = (r: GameRandom) => (f: any, it: Item): Item => {
   const put = (k: string, v: unknown): Item => ({ ...it, components: { ...it.components as object, [M + k]: v } });
   switch (bare(f.type)) {
-    case 'set_stew_effect': { const e = f.effects[r.int(f.effects.length)], t = num(e.duration, { rnd: r }); return put('suspicious_stew_effects', [{ id: e.type, duration: bare(e.type) === 'saturation' ? t : t * 20 }]); }
-    case 'enchant_randomly': { const book = bare(it.id) === 'book', l = TRADES.tags['enchantment/tradeable'].filter(e => book || TRADES.enchants[e].items.includes(bare(it.id))), e = l[r.int(l.length)], v = { [M + e]: 1 + (TRADES.enchants[e].max > 1 ? r.int(TRADES.enchants[e].max) : 0) };
+    case 'set_stew_effect': { const e = f.effects[r.int(f.effects.length)], t = num(e.duration, { rnd: r }), ticks = bare(e.type) === 'saturation' ? t : t * 20; return put('suspicious_stew_effects', [{ id: e.type, ...(ticks === 160 ? {} : { duration: ticks }) }]); } // 160 тиков игра не пишет
+    case 'enchant_randomly': { const book = bare(it.id) === 'book', l = TRADES.tags['enchantment/tradeable'].filter(e => book || TRADES.enchants[e].items.includes(bare(it.id)) || e === 'thorns' && /_(helmet|leggings|boots)$/.test(it.id)), e = l[r.int(l.length)], v = { [M + e]: 1 + (TRADES.enchants[e].max > 1 ? r.int(TRADES.enchants[e].max) : 0) };
       return book ? { ...put('stored_enchantments', v), id: M + 'enchanted_book' } : put('enchantments', v); }
     case 'filtered': return { ...it, count: 0 }; // карта сокровищ: клада в мире нет — в игре без него её тоже нет
   }
