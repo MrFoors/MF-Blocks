@@ -1,4 +1,5 @@
 // NBT + схемы Minecraft: Sponge .schem (v2 запись, v2/v3 чтение), Litematica .litematic, структуры .nbt, старые MCEdit .schematic. Без зависимостей.
+import { readNest } from '../core/world/block/entity/spawner.ts';
 import { readSign } from '../core/world/sign.ts';
 
 export function writeNBT(name, obj) {
@@ -161,6 +162,7 @@ export function beOf(raw: any): any | null {
   for (const f of ['Book', 'RecordItem']) { const it = itemOf(raw[f]); if (it) o[f] = it; } // книга на кафедре, пластинка
   for (const f of BE_NUMS) if (raw[f] !== undefined && raw[f] !== null && !isNaN(Number(raw[f]))) o[f] = Number(raw[f]);
   if (Array.isArray(raw.bees) && raw.bees.length) o.bees = plain(raw.bees); if (raw.flower_pos && (o.bees || /beehive|bee_nest/.test(String(raw.id ?? raw.Id)))) o.flower_pos = plain(raw.flower_pos); // улей
+  Object.assign(o, readNest(raw, plain)); // рассадник
   Object.assign(o, readSign(raw)); // табличка
   if (Object.keys(o).length) return o;
   const it = itemOf(raw.item); if (it) return { pot: it };

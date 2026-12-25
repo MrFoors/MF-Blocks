@@ -3,6 +3,7 @@
 // Пока ядро не переехало на Level целиком, сцены расходятся — сколько тиков расходится, записано в tests/scenes/baseline.json:
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
+import { beOf } from '../src/formats/nbt.ts';
 import { faceOf, press, signKey } from '../src/core/world/sign.ts';
 import { setPhase } from '../src/core/entity/monster/enderDragon.ts';
 import { fight, gem, leave, smite } from './dragon-replay.ts';
@@ -66,7 +67,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const bes: [string, unknown][] = []; // данные блок-сущностей в начале (5-й элемент — SNBT, как data merge в записывателе)
   for (const t of sc.setup || []) {
     const put = (k: string, s: string) => { if (s) w.set(k, s); else w.delete(k); }; // воздух в начальном мире — тоже (дырка в полу)
-    if (t.length === 4 || t.length === 5) { put(`${t[0]},${t[1]},${t[2]}`, norm(t[3] as string)); if (t.length === 5) bes.push([`${t[0]},${t[1]},${t[2]}`, snbt(t[4] as string)]); continue; }
+    if (t.length === 4 || t.length === 5) { put(`${t[0]},${t[1]},${t[2]}`, norm(t[3] as string)); if (t.length === 5) bes.push([`${t[0]},${t[1]},${t[2]}`, /spawner$/.test(t[3] as string) ? beOf({ id: 'minecraft:mob_spawner', ...snbt(t[4] as string) }) : snbt(t[4] as string)]); continue; }
     const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }
@@ -166,6 +167,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'useon') { const D: Record<string, number[]> = { up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }; // как «Прогулка»: огниво, огненный шар
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
         core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), comps: a[7] as any }); // компостер, ягоды, котёл
+        if (/_spawn_egg$/.test(String(a[6]))) core.handle({ t: 'egg', type: String(a[6]).replace(/^minecraft:|_spawn_egg$/g, ''), k: `${a[2]},${a[3]},${a[4]}`, d: D[a[5] as string] });
         if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true });
         if (a[6] === 'minecraft:shears') { const k = `${a[2]},${a[3]},${a[4]}`, f = D[a[5] as string], to = toolUse('shears', core.world.get(k), undefined, String(a[5])); core.handle({ t: 'carve', k, face: f[1] ? [0, 0, -1] : f }); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); } // болванчик смотрит на юг
       }
