@@ -13,15 +13,15 @@ import { FAR, LEAF, NEAR, hardy, leafShut, thinAll } from './thin.ts';
 import { cam, dist, gfx, renderer } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
-type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** растения: насколько стойкие ещё видны в клетке, шестнадцатыми (17 — никакие) */ cut?: Uint8Array | null, /** листва: клетки, где она сплошная */ solid?: Uint8Array | null };
-export function partOf(l: [cell: number, n: number, dir?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null }; }
+type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** растения: насколько стойкие ещё видны в клетке, шестнадцатыми (17 — никакие) */ cut?: Uint8Array | null, /** листва: клетки, где она сплошная */ solid?: Uint8Array | null, /** листва, за которой ещё листва: сплошная всегда */ full: Uint8Array | null };
+export function partOf(l: [cell: number, n: number, dir?: number, full?: boolean][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, full: l.some(e => e[3]) ? Uint8Array.from(l, e => e[3] ? 1 : 0) : null }; }
 
 /** видимые клетки — в начало сетки. Прозрачное переставляет сортировка (chunks.ts, sortMesh) */
 export function order(m: THREE.Mesh, on: Uint8Array | null = null) {
   const p = m.userData.part as Part; p.on = on; if (m.userData.tc) { m.userData.sorted = false; return; }
   if ((m as any).isInstancedMesh) return orderInst(m as THREE.InstancedMesh, p, on);
   const ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array, sol = m.userData.leaf ? p.solid : null; let k = 0, seen = 0, near = 0; // 2 — видно с прорезями, 1 — видно сплошным, 0 — не видно
-  for (const want of [2, 1, 0]) { for (let j = 0; j < p.s.length; j++) { if ((on && !(on[p.s[j]] & p.d[j]) ? 0 : sol?.[p.s[j]] ? 1 : 2) !== want) continue;
+  for (const want of [2, 1, 0]) { for (let j = 0; j < p.s.length; j++) { if ((on && !(on[p.s[j]] & p.d[j]) ? 0 : p.full?.[j] || sol?.[p.s[j]] ? 1 : 2) !== want) continue;
       for (let v = p.q[j] * 4, e = p.q[j + 1] * 4; v < e; v += 4, k += 6) { a[k] = v; a[k + 1] = v + 3; a[k + 2] = v + 2; a[k + 3] = v; a[k + 4] = v + 2; a[k + 5] = v + 1; } }
     if (want === 2) near = k; if (want) seen = k; }
   if (m.userData.leaf) { const g = m.geometry; g.clearGroups(); if (near || !seen) g.addGroup(0, seen > near ? near : Infinity, 0); if (seen > near) g.addGroup(near, Infinity, 1); } // последняя группа — до конца: тени нужно всё, а кадр обрежет drawRange

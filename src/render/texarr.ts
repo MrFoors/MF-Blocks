@@ -42,7 +42,7 @@ export function leafLayer(t: THREE.Texture): [Arr, number] {
   const a = arrOf((t as any).image.width); let l = a.leaves.get(t); if (l !== undefined) return [a, l];
   a.leaves.set(t, l = put(a, t)); const f = put(a, t), px = a.size * a.size * 4, d = a.data.subarray(f * px, (f + 1) * px), c = [0, 0, 0]; let n = 0;
   for (let i = 0; i < px; i += 4) if (d[i + 3] > 127) { n++; for (let k = 0; k < 3; k++) c[k] += d[i + k]; }
-  for (let i = 0; i < px; i += 4) { if (d[i + 3] <= 127) for (let k = 0; k < 3; k++) d[i + k] = n ? c[k] / n * .72 : 0; d[i + 3] = 255; }
+  for (let i = 0; i < px; i += 4) { if (d[i + 3] <= 127) for (let k = 0; k < 3; k++) d[i + k] = n ? c[k] / n * .52 : 0; d[i + 3] = 255; }
   return [a, l];
 }
 
@@ -100,7 +100,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig'
     m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig') thinTwig(s); if (kind === 'leaf') thinLeaf(s); if (kind === 'solid') solidLeaf(s); litPatch(s, r, true); }; m.customProgramCacheKey = () => 'texarr' + kind;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
-    mats.set(k, m); if (kind !== 'twig') m.userData.twig = () => arrMat(a, src, 'twig'); if (kind === 'leaf') m.userData.solid = arrMat(a, src, 'solid');
+    mats.set(k, m); if (kind !== 'twig') m.userData.twig = () => arrMat(a, src, 'twig'); if (kind === 'leaf') { m.userData.solid = arrMat(a, src, 'solid'); m.userData.solid.userData.leaf = m; }
   }
   return m;
 }
