@@ -32,6 +32,7 @@ const type = (src: string) => src.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
 /** удар: износ надетого (урон / 4, не меньше 1; незерит от огня — нет) и урон после брони; урон мимо брони (падение, вода, горение…) — как есть */
 export function guard(items: (It | null)[], src: string, dmg: number): { dmg: number, broke: boolean } {
   const s = type(src); if (DAMAGE_TAGS.bypassesArmor.includes(s) || dmg <= 0) return { dmg, broke: false };
+  if (s.startsWith('falling_') && items[39]) { const it = items[39], g = of(it); if (g?.h && g.d) items[39] = hurt(it, Math.floor(Math.max(1, dmg / 4))); dmg = f(dmg * f(.75)); } // DAMAGES_HELMET: шлем (и тыква) принимает четверть
   const [a, t] = armorOf(items), fire = DAMAGE_TAGS.isFire.includes(s), n = Math.floor(Math.max(1, dmg / 4)); let broke = false;
   for (const i of ARMOR) { const it = items[i], g = it && of(it); if (!it || !g?.h || !g.d || g.f && fire) continue; items[i] = hurt(it, n); if (!items[i]) broke = true; }
   return { dmg: absorb(dmg, a, t), broke };

@@ -23,6 +23,9 @@ import { craft } from '../../core/world/crafting.ts';
 import type { BookType } from '../../core/player/book.ts';
 import { play, sound } from '../sound.ts';
 import { lidSound } from '../stateSound.ts';
+import { store } from '../state.ts';
+import { openLid } from '../../render/lids.ts';
+import { conductorOf } from '../../core/world/block/block.ts';
 
 export const cont = $('cont'), cbox = $('contBox');
 type Kind = { tex: string, w: number, h: number, slots: [number, number][], inv: number, rows?: number, furnace?: string, crafter?: boolean,
@@ -49,10 +52,14 @@ function kindOf(name: string, size: number): Kind | null {
   if (name === 'lectern') return row(1, { field: 'Book', cap: 1, accept: x => /^(writable|written)_book$/.test(id(x)), lectern: true });
   if (name === 'chiseled_bookshelf') return row(6, { cap: 1, accept: x => BOOKS.includes(id(x)), books: true });
   if (/_shelf$/.test(name) && name !== 'shelf_mushroom') return row(3);
-  if (CHESTS.test(name) || name === 'barrel') { const rows = size / 9; return { tex: 'container/generic_54', w: 176, h: 114 + rows * 18, slots: grid(8, 18, 9, size), inv: rows * 18 + 31, rows }; }
+  if (CHESTS.test(name) || name === 'barrel' || name === 'ender_chest') { const rows = size / 9; return { tex: 'container/generic_54', w: 176, h: 114 + rows * 18, slots: grid(8, 18, 9, size), inv: rows * 18 + 31, rows }; }
   return null;
 }
 type Part = { k: string, size: number };
+/** сундук Края (PlayerEnderChestContainer): 27 слотов — свои у игрока, одни на все такие сундуки и миры, как и его инвентарь */
+const ENDER = 'ender'; let ender: Stack[] = []; try { const a = JSON.parse(store.get('mfb-ender') || '[]'); if (Array.isArray(a)) ender = a.filter(i => i?.id && i.count > 0 && i.Slot >= 0 && i.Slot < 27); } catch { }
+/** над клеткой — блок, что не даёт крышке открыться */
+const stuck = (k: string) => { const [x, y, z] = k.split(',').map(Number); return conductorOf(world.get(`${x},${y + 1},${z}`), s => !!mc.READY.get(s)?.full); };
 let open: { k: string, parts: Part[], kind: Kind, title: string } | null = null, S = 2;
 
 /** клетка с контейнером, у которого есть окно (печи, стойка, автокрафтер — шаг 5) */
@@ -60,25 +67,26 @@ export function hasWindow(k: string) { if (k.startsWith('cart:')) return hasCart
 /** части: двойной сундук — правая половина первой (CompoundContainer, как ChestBlock.combine) */
 function partsOf(k: string): Part[] {
   if (k.startsWith('cart:')) return open?.k === k ? open.parts : [];
-  const s = world.get(k)!, n = mc.parse(s).name, me = { k, size: slotsOf(s) };
+  const s = world.get(k)!, n = mc.parse(s).name, me = { k, size: slotsOf(s) }; if (n === 'ender_chest') return [{ k: ENDER, size: 27 }];
   if (CHESTS.test(n)) { const d = chestPartner(s); if (d) { const [x, y, z] = k.split(',').map(Number), ok = `${x + d[0]},${y},${z + d[1]}`, os = world.get(ok);
     if (os) { const a = mc.parse(s).props, b = mc.parse(os); if (b.name === n && b.props.type !== 'single' && b.props.type !== a.type && b.props.facing === a.facing) { const o = { k: ok, size: 27 }; return a.type === 'right' ? [me, o] : [o, me]; } } } }
   return [me];
 }
-const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', copper_chest: 'copper_chest', barrel: 'barrel', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper', furnace: 'furnace', blast_furnace: 'blast_furnace', smoker: 'smoker', crafter: 'crafter', brewing_stand: 'brewing' } as Record<string, string>)[n]] || mc.nameOf(n);
+const title = (n: string, double: boolean) => double ? mc.NAMES['container.chestDouble'] || 'Large Chest' : mc.NAMES['container.' + ({ chest: 'chest', trapped_chest: 'chest', copper_chest: 'copper_chest', barrel: 'barrel', ender_chest: 'enderchest', hopper: 'hopper', dispenser: 'dispenser', dropper: 'dropper', furnace: 'furnace', blast_furnace: 'blast_furnace', smoker: 'smoker', crafter: 'crafter', brewing_stand: 'brewing' } as Record<string, string>)[n]] || mc.nameOf(n);
 
 /** сундук, бочка, шалкер открыт или закрыт — слышно (ContainerOpenersCounter) */
 const creak = (k: string, ev: 'container_open' | 'container_close') => { const s = world.get(k); if (s && /^minecraft:(\w*chest|barrel|\w*shulker_box)\b/.test(s)) sendNoise(ev, s, k.split(',').map(v => +v + .5)); };
 export function openContainer(k: string) {
   const s = world.get(k); if (!s) return false;
   const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
-  if (!mc.PALETTE.length) return false;
+  if (!mc.PALETTE.length) return false; if (n === 'ender_chest' && stuck(k)) return true; // сверху блок — нажатие съедено, но не открывается
   open = { k, parts, kind, title: title(n, parts.length > 1) }; creak(k, 'container_open');
   document.exitPointerLock?.(); mc.loadTips();
   cont.hidden = false; build(); lid(true); pique(s, true); return true;
 }
 /** крышка: сундук, бочка, шалкер */
-const lid = (o: boolean) => { const k = open!.k, s = world.get(k); if (s) play(lidSound(mc.parse(s).name.replace('minecraft:', ''), o), k.split(',').map(Number)); };
+const lid = (o: boolean) => { const k = open!.k, s = world.get(k); if (s) play(lidSound(mc.parse(s).name.replace('minecraft:', ''), o), k.split(',').map(Number)); for (const q of k.startsWith('cart:') ? [] : open!.parts.map(p => p.k === ENDER ? k : p.k)) if (o ? !stuck(q) : raised.has(q)) { if (o) raised.add(q); else raised.delete(q); openLid(q, o); } };
+const raised = new Set<string>(); // что открыли мы
 /** окно вагонетки с сундуком (27 слотов, как сундук) или с воронкой (5) — AbstractMinecartContainer.interact: открывается всегда, и присев тоже.
  *  Предметы живут в ядре: просим прислать, правки — шагами истории с ключом «b:cart:<номер>» */
 export function openCart(id: number, type: string) {
@@ -146,7 +154,7 @@ export const guest = { close: () => { } };
 export function closeContainer() { if (!open) return guest.close(); creak(open.k, 'container_close'); lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
-const items = (p: Part) => ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];
+const items = (p: Part) => p.k === ENDER ? ender : ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];
 const at = (slot: number): [Part, number] => { const a = open!.parts[0]; return slot >= a.size ? [open!.parts[1], slot - a.size] : [a, slot]; };
 function get(slot: number): Item | null {
   const f = open!.kind.field; if (f) { const it = (getBe(open!.parts[0].k) as Record<string, Item> | undefined)?.[f]; return it && (it.count ?? 1) > 0 ? { ...it, count: it.count ?? 1 } : null; }
@@ -161,7 +169,7 @@ function set(slot: number, it: Item | null) {
     beEdit(k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(k, now as BlockData | null); return; }
   const [p, s] = at(slot), was = getBe(p.k) as Container | undefined, rest = items(p).filter(i => i.Slot !== s && i.count > 0);
   if (it && it.count > 0) rest.push({ Slot: s, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) });
-  rest.sort((a, b) => a.Slot - b.Slot);
+  rest.sort((a, b) => a.Slot - b.Slot); if (p.k === ENDER) { ender = rest; store.set('mfb-ender', JSON.stringify(ender)); return; }
   const now = rest.length || open!.kind.books ? { ...(was || {}), Items: rest, ...(open!.kind.books ? { last_interacted_slot: s } : {}) } : null; // резная полка: последний слот — для компаратора
   beEdit(p.k, (was ?? null) as BlockData | null, now as BlockData | null); setBe(p.k, now as BlockData | null); // сразу и у себя — следующий тап видит новое (ядро ответит тем же)
 }

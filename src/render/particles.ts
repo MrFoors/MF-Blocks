@@ -12,6 +12,7 @@ import { fluidOf } from '../core/world/fluid.ts';
 import { mobSpot, sparks } from './mobs.ts';
 import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
+import { openLid } from './lids.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
@@ -149,9 +150,11 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r
 /** картинки заранее: пока горит фитиль — взрыва, вошёл в «Прогулку» — брызг (иначе первый раз частиц не будет) */
 export const preload = (...k: Kind[]) => { for (const q of k) framesOf(q); };
 coreHooks.fx = l => { for (const f of l) {
+  if (f[0] === 'lid') { openLid(`${f[1]},${f[2]},${f[3]}`, !!f[4]); continue; }
   if (f[0] === 'shake') { shakeCart(f[1], f[2]); continue; }
   if (f[0] === 'hearts') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < f[2]; i++) particle(f[3] === 3 ? 'angry' : f[3] === 2 ? 'smoke' : f[3] ? 'glint' : 'heart', m.x + (r() * 2 - 1) * m.w, m.y + r() * m.h + .5, m.z + (r() * 2 - 1) * m.w); continue; }
   if (f[0] === 'warp') { const [, a, b, c, x, y, z] = f as unknown as number[]; for (let i = 0; i < 128; i++) { const t = i / 127; particle('portal', a + (x - a) * t + (r() - .5) * 1.2, b + (y - b) * t + r() * 2.9, c + (z - c) * t + (r() - .5) * 1.2, (r() - .5) * .2, (r() - .5) * .2, (r() - .5) * .2); } continue; } // эндермен переместился: LivingEntity.handleEntityEvent 46
+  if (f[0] === 'bloom' && f.length > 4) { const [, x, y, z, h] = f as unknown as number[]; for (let i = 0; i < 10; i++) particle('glint', x + .1875 + .625 * r(), y + h + r() * (1 - h), z + .1875 + .625 * r(), gauss() * .02, gauss() * .02, gauss() * .02); continue; } // ComposterBlock.handleFill: h — высота компоста
   if (f[0] === 'bloom') { const [, x, y, z] = f as unknown as number[]; for (let i = 0; i < 15; i++) particle('glint', x + r(), y + r(), z + r(), gauss() * .02, gauss() * .02, gauss() * .02); continue; } // 2011: подросло от пчелы
   if (f[0] === 'ink') { for (let i = 0; i < 30; i++) { const v = (f[8] + r() * 2) * .1; particle(f[7] ? 'glow_ink' : 'ink', f[1], f[2], f[3], (f[4] + r() * .6 - .3) * v, (f[5] + r() * .6 - .3) * v, (f[6] + r() * .6 - .3) * v); } continue; } // Squid.spawnInk
   if (f[0] === 'sparkle') { const [, x, y, z] = f as unknown as number[]; for (let i = f[4] ? 2 : 15; i > 0; i--) particle(f[4] ? 'explosion' : 'crit', x + gauss() * .2, y + gauss() * .2, z + gauss() * .2, f[4] ? 1 : 0); continue; } // ShulkerBullet: сама разбилась или ударили
@@ -276,6 +279,7 @@ function animate(x: number, y: number, z: number) {
   if (n === 'respawn_anchor') { if (prop(s, 'charges') !== '0' && r() < .01) sound('block.respawn_anchor.ambient', 1, 1, at3); return; }
   if (n === 'creaking_heart') { if (prop(s, 'creaking_heart_state') === 'awake' && r() < 1 / 16 && [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]].every(d => /^minecraft:(stripped_)?pale_oak_(log|wood)\b/.test(at(x + d[0], y + d[1], z + d[2])))) sound('block.creaking_heart.idle', 1, 1, at3); return; }
   if (n === 'dried_ghast') { const wet = prop(s, 'waterlogged') === 'true'; if (r() < 1 / 40 && (wet || /^minecraft:soul_(sand|soil)\b/.test(at(x, y - 1, z) ?? ''))) sound('block.dried_ghast.ambient' + (wet ? '_water' : ''), 1, 1, at3); if (r() < 1 / 6) { if (wet) particle('glint', x + .5 + (r() * 2 - 1) / 3, y + .9, z + .5 + (r() * 2 - 1) / 3, 0, r(), 0); else particle('poof', x + .5, y + .5, z + .5, 0, .02, 0); } return; }
+  if (n === 'ender_chest') { for (let i = 0; i < 3; i++) { const a = r() < .5 ? -1 : 1, b = r() < .5 ? -1 : 1; particle('portal', x + .5 + .25 * a, y + r(), z + .5 + .25 * b, r() * a, (r() - .5) * .125, r() * b); } return; } // EnderChestBlock
   if (n === 'nether_portal') { if (r() < .01) sound('block.portal.ambient', .5, r() * .4 + .8, at3); // NetherPortalBlock: 4 искры втягиваются в портал с обеих сторон
     const ax = !same(x - 1, y, z, n) && !same(x + 1, y, z, n);
     for (let i = 0; i < 4; i++) { const fl = r() < .5 ? -1 : 1, p = [x + r(), y + r(), z + r()], v = [0, 0, 0].map(() => (r() - .5) * .5), a = ax ? 0 : 2; p[a] = (ax ? x : z) + .5 + .25 * fl; v[a] = r() * 2 * fl; particle('portal', p[0], p[1], p[2], v[0], v[1], v[2]); } return;

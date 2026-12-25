@@ -19,6 +19,8 @@ import { isRail, placeRail } from '../core/world/rails.ts';
 import { blockDrops } from '../core/world/loot.ts';
 import { SOUND_OF, SOUND_TYPES } from '../core/world/gen/sounds.ts';
 import { FLAG, info } from '../core/world/game.ts';
+import { add as compost } from '../core/world/block/entity/composter.ts';
+import { touch } from '../core/world/touch.ts';
 import { anyGlow, bright, lightLevel, needsFloor, needsSupport, settle as settleSupport, survives as stands } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
@@ -258,6 +260,8 @@ export class Core {
       return { count: cs.length, fill: c ? containerSignal([{ size: CART_SLOTS[c.type], items: c.cont?.Items ?? [] }]) : null }; };
     this.red.onPrime = (x, y, z) => { this.tnt.prime(x, y, z); this.red.setBlockAndUpdate(x, y, z, null); this.wake(); }; // TntBlock.prime + removeBlock
     this.falling = new FallingBlocks({ get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), minY: 0, list: this.sim, nextId, random: env.random || Math.random,
+      crush: (e, dmg) => { const b = box(e); for (const t of this.sim) if (t.kind === 'mob' && (t as Mob).hp > 0 && !t.removed && (o => b[0] < o[3] && b[3] > o[0] && b[1] < o[4] && b[4] > o[1] && b[2] < o[5] && b[5] > o[2])(box(t))) this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], fall: true }); // упало на голову: сосулька, наковальня
+        for (const h of this.hitsPlayer(b)) this.strike(e.state.includes('anvil') ? 'fallingAnvil' : 'fallingStalactite', dmg, e, { dir: [e.x - h.x, e.z - h.z] }); },
       drop: (x, y, z, it) => { this.items.drop(x, y, z, it); }, sound: (x, y, z, ev, vol) => this.snd(x + .5, y + .5, z + .5, ev, vol, Math.random() * .1 + .9) });
     // добыча из сломанных блоков (таблицы добычи, правило игры doTileDrops): поршень, вода, потеря опоры, Level.destroyBlock
     this.red.onVanish = (x, y, z, s) => this.broke(x, y, z, s); this.red.peaceful = () => this.guard?.diff === 0; this.red.onGolem = (type, x, y, z, rust) => { if (type === 'wither') { summoned(this.mobs.born(type, x + .5, y + .55, z + .5), rust ?? 0); this.wake(); return; } const e = this.mobs.born(type, x + .5, y + .05, z + .5); if (type === 'iron_golem') e.made = true; if (rust) e.rust = rust; if (type === 'copper_golem') this.snd(e.x, e.y, e.z, 'entity.copper_golem.spawn'); this.wake(); };
@@ -267,6 +271,7 @@ export class Core {
     this.level.onDrop = (x, y, z, s) => { this.broke(x, y, z, s); this.dropLoot(x, y, z, s); };
     this.red.onNote = (x, y, z) => this.ring(x, y, z);
     this.grow.hatch = () => this.mobs.clock !== null ? hatches(this.mobs.clock) : this.rules.night ? NIGHT : DAY;
+    this.grow.onDecay = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.grow.onHatch = (x, y, z, n, s) => { // TurtleEggBlock.randomTick: лопнули — черепашата, дом — здесь
       this.snd(x + .5, y + .5, z + .5, 'entity.turtle.egg_hatch', .7, .9 + Math.random() * .2); this.broke(x, y, z, s);
       for (let i = 0; i < n; i++) { const e = this.mobs.born('turtle', x + .3 + i * .2, y, z + .3); this.mobs.setAge(e, -24000); e.mem = { home: [x, y, z] }; } this.wake();
@@ -277,7 +282,7 @@ export class Core {
       this.level.destroyBlock(x, y, z, false); const R = Math.random, off = () => Math.max(f32(.2), Math.min(.7999999970197678, R())), n = 2 + Math.floor(R() * 4);
       for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
     };
-    this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
+    this.red.onFall = (x, y, z, s, hurts) => { if (!this.rules.gravity) return; if (hurts === undefined) this.falling.blockTick(x, y, z, s); else { this.falling.spawn(x, y, z, s, hurts); this.wake(); } }; // тик сыпучего блока: под ним свободно — сущность
     this.level.onEntities = () => { if (!this.sim.length && !this.player) return; this.tickEnts(); this.playerInside(); this.treadEggs(); this.playerPickup(); this.afterSim(this.red.take()); }; // сущности — после тиков блоков, до блок-сущностей
     // поршень толкает сущности: его шаг — в фазе блок-сущностей (после сущностей и воронок), форма для столкновений — по прогрессу
     const pushes: Mover[] = [], nps: number[] = [];
@@ -384,6 +389,7 @@ export class Core {
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); for (const [k] of cells) this.ring(...P3(k) as [number, number, number]); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
+      case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
@@ -391,7 +397,7 @@ export class Core {
       case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;
       case 'drop': this.streamDrop(a.k); break;
-      case 'liveDump': this.send({ t: 'live', live: { sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks() } }); return;
+      case 'liveDump': this.send({ t: 'live', live: { sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true } }); return;
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
@@ -606,7 +612,7 @@ export class Core {
       for (const [n, d] of Object.entries(SIDES)) nb[n] = get(K(p[0] + d[0], p[1], p[2] + d[1]));
       nb.up = get(K(p[0], p[1] + 1, p[2])); // стене — блок сверху (высокая сторона, столбик)
       let c = B.connect(s, nb);
-      if (/chest$/.test(c) || c.includes('chest[')) { // пара сундуков: смотрим и пару партнёра, чтобы третий сундук не цеплялся
+      if ((/chest$/.test(c) || c.includes('chest[')) && !c.startsWith('minecraft:ender_chest')) { // пара сундуков: смотрим и пару партнёра, чтобы третий сундук не цеплялся
         c = B.chestPair(c, nb);
         const pt = B.parse(c).props.type;
         if (pt !== 'single') { const d = SIDES[({ left: { north: 'east', east: 'south', south: 'west', west: 'north' }, right: { north: 'west', east: 'north', south: 'east', west: 'south' } } as any)[pt][B.parse(c).props.facing]];
@@ -749,7 +755,7 @@ export class Core {
       put: it => { // addItemsToContainer: в первый пустой слот или к такому же
         let n = it.count; for (let i = 0; i < c.size; i++) { const q = h.item(c, i); if (!q) { set(i, { ...it, count: n }); return null; } const max = Math.min(99, maxStack(q.id)); if (q.id !== it.id || JSON.stringify(q.components ?? null) !== JSON.stringify(it.components ?? null) || q.count >= max) continue; const k = Math.min(max - q.count, n); set(i, { ...q, count: q.count + k }); n -= k; if (n <= 0) return null; } return { ...it, count: n };
       },
-      lid: open => { const [p, q] = c.parts, o = open ? 'open' : 'close'; this.snd((p.x + (q ?? p).x) / 2 + .5, y + .5, (p.z + (q ?? p).z) / 2 + .5, /copper_chest$/.test(p.block) ? `block.copper_chest${/(weathered|oxidized)_/.exec(p.block)?.[1].replace(/^/, '_') ?? ''}.${o}` : 'block.chest.' + o, .5, .9 + (this.env.random || Math.random)() * .1); },
+      lid: open => { for (const p of c.parts) this.fx.push(['lid', p.x, p.y, p.z, open ? 1 : 0]); const [p, q] = c.parts, o = open ? 'open' : 'close'; this.snd((p.x + (q ?? p).x) / 2 + .5, y + .5, (p.z + (q ?? p).z) / 2 + .5, /copper_chest$/.test(p.block) ? `block.copper_chest${/(weathered|oxidized)_/.exec(p.block)?.[1].replace(/^/, '_') ?? ''}.${o}` : 'block.chest.' + o, .5, .9 + (this.env.random || Math.random)() * .1); },
     };
   }
   // ─── ПЧЁЛЫ (BeehiveBlock) ──────────────────────────────────────────────
@@ -760,6 +766,18 @@ export class Core {
   /** вылетевшие ближе 4 блоков злятся на того, кто потревожил; в дыму — нет, но 20 секунд не возвращаются */
   private roused(l: { id: number, x: number, y: number, z: number }[], calm: boolean) { const h = this.hero(); if (h) for (const o of l) if ((h.x - o.x) ** 2 + (h.y - o.y) ** 2 + (h.z - o.z) ** 2 <= 16) { const e = this.sim.find(e => e.id === o.id) as Mob; if (calm) memOf(e).out = 400; else this.mobs.brain(e).foe = -1; } }
   /** полный улей: ножницы — три куска сот, бутылка — мёд (её меняет клиент или раздатчик); без дыма пчёлы злятся. Ответ — был ли мёд */
+  /** нажал на компостер (слой — с шансом; готов — костная мука сверху) или собрал ягоды (ComposterBlock, SweetBerryBushBlock, CaveVines.use) */
+  private touch(x: number, y: number, z: number, item: string) {
+    const s = this.world.at(x, y, z); if (!s || !touch(s, item)) return; const { name: n, props: p } = B.parse(s), R = this.env.random || Math.random;
+    if (n === 'composter') {
+      if (p.level === '8') { const off = () => (R() - .5) * .7; this.items.spawn(x + .5 + off(), y + 1.01, z + .5 + off(), { id: 'minecraft:bone_meal', count: 1 }, undefined, 10); this.red.setBlockAndUpdate(x, y, z, B.str(n, { ...p, level: '0' })); }
+      else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); const ok = this.world.at(x, y, z) !== s; if (!ok) this.snd(x + .5, y + .5, z + .5, 'block.composter.fill'); this.fx.push(['bloom', x, y, z, Math.max(2, 1 + +B.parse(this.world.at(x, y, z)!).props.level * 2) / 16 + .03125]); } // удача слышна от смены уровня
+    } else if (n === 'sweet_berry_bush') {
+      if (p.age === '3') this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 }); this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 + this.lootRnd(x, y, z).int(2) });
+      this.snd(x + .5, y + .5, z + .5, 'block.sweet_berry_bush.pick_berries', 1, .8 + R() * .4); this.red.setQuietAt(x, y, z, B.str(n, { ...p, age: '1' }));
+    } else { this.pop(x, y, z, { id: 'minecraft:glow_berries', count: 1 }); this.snd(x + .5, y + .5, z + .5, 'block.cave_vines.pick_berries', 1, .8 + R() * .4); this.red.setQuietAt(x, y, z, B.str(n, { ...p, berries: 'false' })); }
+    this.afterSim([K(x, y, z), ...this.red.take()]); this.wake();
+  }
   private harvest(x: number, y: number, z: number, item: string, hand: boolean) {
     if (!/^minecraft:(beehive|bee_nest)\[.*honey_level=5/.test(this.world.at(x, y, z) ?? '')) return false; const shears = item === 'shears', calm = hand && smoky((a, b, c) => this.world.at(a, b, c), x, y, z);
     if (shears) this.pop(x, y, z, { id: 'minecraft:honeycomb', count: 3 }); this.snd(x + .5, y + .5, z + .5, shears ? 'block.beehive.shear' : 'item.bottle.fill');
@@ -808,11 +826,11 @@ export class Core {
   private hero(): SimEnt | null { const p = this.player; return p && this.guard ? { id: -1, kind: 'player', x: (p[0] + p[3]) / 2, y: p[1], z: (p[2] + p[5]) / 2, tall: p[4] - p[1], vx: 0, vy: 0, vz: 0, xo: 0, yo: 0, zo: 0, tickCount: 0, removed: false, onGround: false, support: null, path: [] } : null; }
   private hitsPlayer(b: number[]) { const p = this.player, h = this.hero(); return h && p![0] < b[3] && p![3] > b[0] && p![1] < b[4] && p![4] > b[1] && p![2] < b[5] && p![5] > b[2] ? [h] : []; }
   /** удар по игроку (LivingEntity.hurtServer, applyItemBlocking): щит принимает всё, что пришло спереди (до 90° от взгляда по горизонтали). Ответ — ранило ли (нет — стрела отскочит) */
-  private strike(src: 'arrow' | 'trident' | 'explosion' | 'mob' | 'magic', dmg: number, at: { x: number, z: number }, o: { dir?: [number, number], push?: number[], fire?: number, by?: string, bane?: [string, number], ram?: number[], /** отшвырнул, если пробил */ shove?: number[] }) {
+  private strike(src: 'arrow' | 'trident' | 'explosion' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite', dmg: number, at: { x: number, z: number }, o: { dir?: [number, number], push?: number[], fire?: number, by?: string, bane?: [string, number], ram?: number[], /** отшвырнул, если пробил */ shove?: number[] }) {
     if (src === 'explosion' && (at as Mob).kind === 'mob') o.by = (at as Mob).type;
     const g = this.guard!, h = this.hero()!; let blocked = false; if (!g.inv) this.unperch();
     if (g.inv) { if (o.push) this.send({ t: 'hit', src, dmg: 0, blocked, push: o.push }); return false; }
-    if (g.shield !== undefined && src !== 'magic') { const r = f32(f32(-g.shield) * f32(Math.PI / 180)), dx = at.x - h.x, dz = at.z - h.z, l = Math.hypot(dx, dz); blocked = !(Math.acos(l < 1e-5 ? 0 : (dx * f32(msin(r)) + dz * f32(mcos(r))) / l) > f32(f32(Math.PI / 180) * 90)); } // точно в лоб косинус чуть больше 1 → NaN: игра тоже считает, что закрыт
+    if (g.shield !== undefined && src !== 'magic' && !src.startsWith('falling')) { const r = f32(f32(-g.shield) * f32(Math.PI / 180)), dx = at.x - h.x, dz = at.z - h.z, l = Math.hypot(dx, dz); blocked = !(Math.acos(l < 1e-5 ? 0 : (dx * f32(msin(r)) + dz * f32(mcos(r))) / l) > f32(f32(Math.PI / 180) * 90)); } // точно в лоб косинус чуть больше 1 → NaN: игра тоже считает, что закрыт
     if (blocked && src === 'mob') { const m = at as Mob; this.mobs.knock(m, .5, h.x - at.x, h.z - at.z); if (!o.push) o.push = MOBS[m.type].parried?.(this.mobs, m, h, this.mobs.brain(m)); } // щит отталкивает
     if (blocked && o.ram) o.ram[2] *= .5; const real = blocked ? 0 : dmg, ok = real > (g.hot ?? 0); const { shove, ...say } = o; if (ok && shove) say.ram = shove; this.send({ t: 'hit', src, dmg, blocked, ...say, fire: ok ? o.fire : undefined, bane: ok ? o.bane : undefined }); if (ok || g.hot === undefined) g.hot = real; // до следующего тика — неуязвим
     return ok;

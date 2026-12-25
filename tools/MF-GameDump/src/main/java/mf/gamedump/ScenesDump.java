@@ -436,9 +436,9 @@ public class ScenesDump {
 					pl.snapTo(pos.getX() + .5, pos.getY() + 2, pos.getZ() + .5, 0, 90); pl.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
 					var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(6).getAsString())));
 					pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
-					spawns = preSpawns != null ? preSpawns : new JsonArray();
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); // добыча с куста, слой компостера — лентой
 					pl.gameMode.useItemOn(pl, level, stack, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos).add(net.minecraft.world.phys.Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(.5)), face, pos, false));
-					preSpawns = spawns; spawns = null; continue; }
+					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; continue; }
 				else if (kind.equals("throw") || kind.equals("bow") || kind.equals("crossbow")) { // [тик, "crossbow", x, y, z, 0, yaw, pitch] — заряженный арбалет (CrossbowItem.use → performShooting) // [тик, "throw", x, y, z, предмет, yaw, pitch] — игрок (FakePlayer) стоит ногами в x,y,z, смотрит и бросает (Item.use);
 					// [тик, "bow", x, y, z, тиков натяжения, yaw, pitch] — стреляет из лука (BowItem.releaseUsing), стрелы — в инвентаре
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
