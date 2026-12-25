@@ -80,6 +80,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle' || s[1] === 'snowball' || s[1] === 'small_fireball' || s[1] === 'fireball' || s[1] === 'llama_spit' || s[1] === 'splash_potion' || s[1] === 'evoker_fangs' || s[1] === 'shulker_bullet' || /wind_charge$/.test(s[1] as string) || s[1] === 'egg' || s[1] === 'ender_pearl' || s[1] === 'arrow' || s[1] === 'trident' || s[1] === 'fishing_bobber') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
   if (rec?.spawns && sc.actions?.some(a => a[1] === 'rod')) core.xp.caught = rec.spawns.flat().filter(s => s[1] === 'item').map(s => { const [id, n] = String(s[8]).split(':'); return { id: 'minecraft:' + id, count: +n }; });
   if (rec?.spawns) core.carts.replay = rec.spawns.flat().filter(s => /minecart$/.test(s[1] as string)) as any; // вагонетки — номер из записи // TNT: толчок при поджоге и короткий фитиль — случайные
+  for (const a of (sc.actions ?? []) as any[]) if (a[1] === 'beast' && a[9] && /:(cow|pig|chicken)$/.test(a[2])) a.look = a.splice(9); // вид скота и через сколько яйцо — не размер, как у слизня
   if (rec) core.xp.luck = BigInt((sc as any).egg ?? 0); // цыплёнок из яйца
   if ((sc as any).clock) core.level.time = (rec as any)?.clock ?? 0; // время мира — как в игре: сплетни и голем считают от него
   core.mobs.ghost = true; core.mobs.watched = !!(sc as any).watch; if ((sc as any).time) { core.rules.night = (sc as any).time > 12542; core.mobs.clock = (sc as any).time; (core as any).hitsPlayer = () => []; } if ((rec as any)?.tapes) core.mobs.counts = (rec as any).tapes.flat().filter((t: any[]) => t[0] === 'loot' && t[4].length).map((t: any[]) => t[4][0][1]); // стрижка: сколько шерсти
@@ -154,7 +155,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'hero') { (core as any).playerPickup = () => {}; hero = +a[3] > -999; stand(a); } // шарики летят к нему, но он не подбирает (в записи не тикает)
       else if (a[1] === 'mob') core.handle({ t: 'player', box: +a[3] < -999 ? null : [+a[2] - .3, +a[3], +a[4] - .3, +a[2] + .3, +a[3] + 1.95, +a[4] + .3] } as any); // живая сущность как игрок (житель 0.6×1.95)
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true, use: true }); } // как инструмент «Нажать»
-      if (a[1] === 'beast' && a[9] && /:(cow|pig|chicken)$/.test(String(a[2]))) { const e = core.sim.at(-1) as any; e.skin = String(a[9]); if (a[10]) e.egg = +a[10]; } // вид скота, через сколько яйцо
+      if ((a as any).look) { const e = core.sim.at(-1) as any, [skin, egg] = (a as any).look; e.skin = skin; if (egg) e.egg = +egg; }
       core.stop();
     }
     now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
