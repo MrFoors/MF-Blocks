@@ -1,6 +1,7 @@
 // Тело моба (LivingEntity.travel и всё вокруг): падает, скользит, плавает, лезет, толкается, наступает на плиты. Урон и жизнь — mobs.ts
 import { bubble } from './tnt.ts';
 import type { Brain } from './ai/brain.ts';
+import { mindOf } from './ai/mind.ts';
 import type { Blow, Mob, MobEnv } from './mob.ts';
 import { MOBS, eyeH } from './kinds.ts';
 import { info, FLAG } from '../world/game.ts';
@@ -101,8 +102,13 @@ export abstract class MobBody {
     const p = onPos(e, f32(.2), this.env.get); if (!EGGS.test(this.env.get(...p) ?? '') || e.type === 'turtle' || e.type === 'bat') return;
     if ((this.ghost ? this.brain(e).rnd.int(n) : Math.floor(this.env.random() * n)) === 0) this.env.crush(...p); // сверка: случайное — моба (EggMixin)
   }
+  /** FarmlandBlock.fallOn: спрыгнул на грядку выше чем с полблока — может вытоптать; мелочь (кролик, курица) — нет */
+  private trample(e: Mob) {
+    const p = onPos(e, f32(.2), this.env.get); if (!this.env.get(...p)?.startsWith('minecraft:farmland')) return; const r = mindOf(this.brain(e))?.lvl; // у жителя — случайное мира его тика
+    if ((r ? r.float() : this.env.random()) < e.fall - .5 && f32(f32(e.wide! * 2) * f32(e.wide! * 2)) * e.tall! > f32(.512)) this.env.trample(...p);
+  }
   /** causeFallDamage: дальше 3 блоков — по урону за блок; курица — нет */
-  protected land(e: Mob) { const fell = e.fall > 0; if (fell && !STOMPS.test(e.type)) this.crush(e, 3); this.thump(e); if (fell && !MOBS[e.type].aloof) this.env.noise('hit_ground', [e.x, e.y, e.z], e, this.env.get(...onPos(e, e.support ? 0 : f32(.2), this.env.get))); }
+  protected land(e: Mob) { const fell = e.fall > 0; if (fell && !STOMPS.test(e.type)) this.crush(e, 3); if (fell) this.trample(e); this.thump(e); if (fell && !MOBS[e.type].aloof) this.env.noise('hit_ground', [e.x, e.y, e.z], e, this.env.get(...onPos(e, e.support ? 0 : f32(.2), this.env.get))); }
   private thump(e: Mob) {
     const n = fallDamage(e.fall - (MOBS[e.type].soft ?? 0), this.env.get(...onPos(e, f32(.2), this.env.get))).dmg - (MOBS[e.type].pads ?? 0); this.fell(e); e.fall = 0; if (n <= 0 || MOBS[e.type].noFall || e.hp <= 0) return;
     this.env.sound(e, MOBS[e.type].monster ? n > 4 ? 'entity.hostile.big_fall' : 'entity.hostile.small_fall' : n > 4 ? 'entity.generic.big_fall' : 'entity.generic.small_fall', 1, 1); this.hurt(e, n, { fall: true });

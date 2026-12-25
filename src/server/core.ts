@@ -214,8 +214,8 @@ export class Core {
       blocked: (a, b) => boxesNear((x, y, z) => w.at(x, y, z), 0, [...a, ...a], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]).some(c => clipBox(c, a, b) || [0, 1, 2].every(i => { const p = a[i] + (b[i] - a[i]) * .001; return c[i] <= p && p < c[i + 3]; })), // глаза внутри блока (вредина в стене) — ничего не видит
       player: () => this.guard?.dead ? null : this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), hold: () => this.guard?.hold ?? [], gaze: () => this.guard?.look ?? null, touches: b => this.hitsPlayer(b).length > 0,
       safe: () => !this.guard || this.guard.inv || this.guard.diff === 0, rushes: () => !!this.guard?.run, diff: () => this.guard?.diff ?? 2, gold: () => !!this.guard?.gold, barter: () => this.barter(),
-      set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); const i = this.red.of(s ?? undefined); i?.b.arrive?.(this.red, x, y, z, i, K(x, y, z)); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); },
-      meal: (x, y, z) => { const ok = this.meal(x, y, z); this.wake(); return ok; }, compost: ([x, y, z], id) => { if (id) compost(this.hop, { x, y, z }, { id: 'minecraft:' + id, count: 1 }); else this.unload(x, y, z); this.wake(); return +B.parse(this.world.at(x, y, z)!).props.level; }, filled: ([x, y, z], ok) => this.filled(x, y, z, ok),
+      set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); const i = this.red.of(s ?? undefined); i?.b.arrive?.(this.red, x, y, z, i, K(x, y, z)); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); }, reap: (x, y, z) => { this.reaping = true; try { this.level.destroyBlock(x, y, z, true); } finally { this.reaping = false; } this.wake(); },
+      meal: (x, y, z, r) => { const ok = this.meal(x, y, z, r); this.wake(); return ok; }, trample: (x, y, z) => { this.trample(x, y, z); }, compost: ([x, y, z], id) => { if (id) compost(this.hop, { x, y, z }, { id: 'minecraft:' + id, count: 1 }); else this.unload(x, y, z); this.wake(); return +B.parse(this.world.at(x, y, z)!).props.level; }, filled: ([x, y, z], ok) => this.filled(x, y, z, ok),
       place: (e, x, y, z, s) => this.mobPlaces(e, x, y, z, s),
       eat: (x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
       tend: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.fx.push(['bloom', x, y, z]); this.wake(); },
@@ -784,8 +784,10 @@ export class Core {
     } else { this.pop(x, y, z, { id: 'minecraft:glow_berries', count: 1 }); this.snd(x + .5, y + .5, z + .5, 'block.cave_vines.pick_berries', 1, .8 + R() * .4); this.red.setQuietAt(x, y, z, B.str(n, { ...p, berries: 'false' })); }
     this.afterSim([K(x, y, z), ...this.red.take()]); this.wake();
   }
+  /** FarmlandBlock.turnToBaseBlock: земля чуть выше грядки — кто стоял, поднимается */
+  private trample(x: number, y: number, z: number) { for (const o of this.entitiesIn([x, y + .9375, z, x + 1, y + 1, z + 1])) if (o.y < y + 1) { o.y = o.yo = y + 1; o.xo = o.x; o.zo = o.z; o.path = []; } this.red.setBlockAndUpdate(x, y, z, 'minecraft:dirt'); this.wake(); }
   /** костная мука по клетке: выросло ли */
-  private meal(x: number, y: number, z: number) { const m = this.grow.bonemeal(x, y, z); if (!m) return false; this.snd(x + .5, y + .5, z + .5, 'item.bone_meal.use'); for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; }
+  private meal(x: number, y: number, z: number, own?: { int(n: number): number }) { const m = this.grow.bonemeal(x, y, z, own); if (!m) return false; this.snd(x + .5, y + .5, z + .5, 'item.bone_meal.use'); for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; }
   /** готовое из компостера — сверху (ComposterBlock.extractProduce) */
   private unload(x: number, y: number, z: number) { const R = this.env.random || Math.random, off = () => (R() - .5) * .7, { name, props } = B.parse(this.world.at(x, y, z)!); this.items.spawn(x + .5 + off(), y + 1.01, z + .5 + off(), { id: 'minecraft:bone_meal', count: 1 }, undefined, 10); this.red.setBlockAndUpdate(x, y, z, B.str(name, { ...props, level: '0' })); }
   /** засыпали в компостер: удача слышна от смены уровня */
@@ -796,9 +798,11 @@ export class Core {
     if (hand && !calm && (this.hop.entry(K(x, y, z))?.own as { bees: unknown[] } | undefined)?.bees.length) this.enrage(x, y, z);
     const out = this.hop.drain(x, y, z, calm ? null : hand ? 'rush' : 'free'); if (hand && out) this.roused(out, false); this.wake(); return true;
   }
+  /** урожай фермера выпадает и при выключенной добыче: иначе он губил бы посев — сажать нечего */
+  private reaping = false;
   /** таблица добычи блока (взрыв силы explosion — с потерями) */
   private loot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k), explosion?: number, tool?: string): Item[] {
-    if (!this.rules.drops && tool === undefined) return [];
+    if (!this.rules.drops && !this.reaping && tool === undefined) return [];
     const rnd = this.lootRnd(x, y, z), { name, props } = B.parse(s);
     const out = blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, tool, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
     if (/shulker_box$/.test(name)) { const c = packItems((this.bes.get(K(x, y, z)) as Container | undefined)?.Items); if (c && out[0]) out[0] = { ...out[0], components: c }; } // copy_components: container
