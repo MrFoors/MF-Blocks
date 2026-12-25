@@ -159,8 +159,9 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (cart) core.handle(a[1] === 'interact' ? { t: 'cartUse', id: cart.id, item: String(a[5]), pos: [+a[2], +a[3], +a[4]] } : { t: 'cartHit', id: cart.id, dmg: +a[5], creative: false }); }
       else if (a[1] === 'useon') { const D: Record<string, number[]> = { up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }; // как «Прогулка»: огниво, огненный шар
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
+        if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true });
         if (a[6] === 'minecraft:shears') { const k = `${a[2]},${a[3]},${a[4]}`, f = D[a[5] as string], to = toolUse('shears', core.world.get(k), undefined, String(a[5])); core.handle({ t: 'carve', k, face: f[1] ? [0, 0, -1] : f }); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); } // болванчик смотрит на юг
-        if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true }); }
+      }
       else if (a[1] === 'throw' && /lily_pad|frogspawn|glass_bottle/.test(String(a[5]))) { // как client/item/waterPlant.ts; бутылка мир не меняет
         const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, w = core.world, s = String(a[5]), c = (a[8] as any as number[]) ?? dip((x, y, z) => w.at(x, y, z), [+a[2], +a[3] + 1.62, +a[4]], [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], 5); // девятое — твёрдый блок под взглядом
         if (c && !/bottle/.test(s) && yields(w.at(c[0], c[1] + 1, c[2]), s.slice(10)) && survives(s, (i, j, k) => w.at(c[0] + i, c[1] + 1 + j, c[2] + k) ?? undefined, c[1] + 1)) core.handle({ t: 'edit', cells: [[`${c[0]},${c[1] + 1},${c[2]}`, s]] }); }
