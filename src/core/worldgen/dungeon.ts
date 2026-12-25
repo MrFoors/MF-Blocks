@@ -26,7 +26,7 @@ export class Dungeon {
       } else if (!is(s, 'chest') && !is(s, 'spawner')) this.put(w, X, Y, Z, CAVE); }
     for (let n = 0; n < 2; n++) for (let i = 0; i < 3; i++) { // два сундука, по три попытки: место у одной стены
       const x = ox + rnd.int(rx * 2 + 1) - rx, z = oz + rnd.int(rz * 2 + 1) - rz, near = (d: number) => { const [a, b] = STEP[HORIZONTAL[d]]; return w.get(x + a, oy, z + b); }; if (w.get(x, oy, z) || [0, 1, 2, 3].filter(d => solid(near(d))).length !== 1) continue;
-      this.put(w, x, oy, z, state('chest', { facing: HORIZONTAL[chestSide(near)] })); w.chunk(x, z)!.data.set(`${x},${oy},${z}`, { id: 'minecraft:chest', LootTable: 'minecraft:chests/simple_dungeon', LootTableSeed: String(rnd.long()) }); break; }
+      this.put(w, x, oy, z, state('chest', { facing: HORIZONTAL[chestSide(near)] })); w.chunk(x, z)!.data.set(`${x},${oy},${z}`, { id: 'minecraft:chest', LootTable: 'chests/simple_dungeon', LootTableSeed: String(rnd.long()) }); break; }
     this.put(w, ox, oy, oz, state('spawner')); if (is(w.get(ox, oy, oz), 'spawner')) w.chunk(ox, oz)!.data.set(`${ox},${oy},${oz}`, { id: 'minecraft:mob_spawner', spawn: MOBS[rnd.int(4)] });
     return true;
   }

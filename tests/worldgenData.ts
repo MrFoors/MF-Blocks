@@ -10,6 +10,7 @@ import { Chunk, Palette, Region } from '../src/core/worldgen/chunk.ts';
 import { Decorator } from '../src/core/worldgen/features.ts';
 import { zoomSeed } from '../src/core/worldgen/random.ts';
 import { Zoom } from '../src/core/worldgen/zoom.ts';
+import { chest } from '../src/core/structure/chest.ts';
 import { load } from '../tools/gamedata.ts';
 
 export async function gameFile(path: string): Promise<any> {
@@ -37,6 +38,7 @@ export class Land extends Region {
   override biome(x: number, y: number, z: number) { return this.zoom.biome(x, y, z, this.quart); }
 }
 
+const items = (l: any[]) => l.map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
 /** сцены prefix-* против записи игры: каждое украшение отдельно, каждый слой, сундуки и рассадники, жидкость */
 export function compare(prefix: string, kinds: string[]) {
   for (const file of readdirSync(S).filter(f => f.startsWith(prefix + '-')).sort()) test('как в игре: ' + file.replace('.json', ''), async t => {
@@ -49,7 +51,8 @@ export function compare(prefix: string, kinds: string[]) {
       assert.deepEqual(got, placed, 'каждое украшение по отдельности'); }
     const layers: any = {}, count: Record<string, number> = {}; for (const [k, c] of chunks) { const a = was.get(k)!, l: any = layers[k] = {}; for (let y = 0; y < c.height; y++) { let n = 0, s = ''; for (let i = 0; i < 256; i++) { const v = c.ids[y << 8 | i]; if (v !== a[y << 8 | i]) { n++; const name = pal.list[v] || 'minecraft:air'; s += i + ',' + name + ';'; count[name] = (count[name] ?? 0) + 1; } } if (n) l[c.min + y] = [n, crc32(s)]; } }
     assert.deepEqual(count, { ...g.count }); const touched = (o: any) => Object.fromEntries(Object.entries(o).filter(([, l]) => Object.keys(l as object).length)); assert.deepEqual(touched(layers), touched(g.layers), 'каждая клетка'); // нетронутые чанки между выбранными запись тоже перечисляет
-    const data: any = {}, flow = new Set<string>(); for (const c of chunks.values()) { for (const [k, { id, LootTable, LootTableSeed, spawn }] of c.data) data[k] = { id, ...LootTable && { LootTable, LootTableSeed }, ...spawn && { mob: 'minecraft:' + spawn } }; for (const m of c.marks) flow.add(m.join()); }
+    const data: any = {}, flow = new Set<string>(); for (const c of chunks.values()) { for (const [k, { id, LootTable, LootTableSeed, spawn }] of c.data) data[k] = { id, ...LootTable && { LootTable: 'minecraft:' + LootTable, LootTableSeed, items: items(chest(await gameFile(`loot_table/${LootTable}.json`), BigInt(LootTableSeed!))) }, ...spawn && { mob: 'minecraft:' + spawn } }; for (const m of c.marks) flow.add(m.join()); }
+    for (const d of Object.values(g.data ?? {}) as any[]) if (d.items) d.items = items(d.items.map((i: any) => ({ Slot: i.slot, ...i.item })));
     assert.deepEqual(data, g.data ?? {}, 'сундуки и рассадники'); const wet = [...flow].sort(); assert.deepEqual(wet.length ? [wet.length, crc32(wet.join(';') + ';')] : null, g.flow ?? null, 'куда потечёт жидкость');
   });
 }

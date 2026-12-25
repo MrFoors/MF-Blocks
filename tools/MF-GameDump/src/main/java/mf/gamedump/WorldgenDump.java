@@ -21,6 +21,7 @@ import net.minecraft.server.level.GenerationChunkHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.util.StaticCache2D;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -44,6 +45,10 @@ import net.minecraft.world.level.levelgen.feature.MonsterRoomFeature;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.ticks.ProtoChunkTicks;
 
 import java.nio.charset.StandardCharsets;
@@ -168,7 +173,8 @@ public class WorldgenDump implements ModInitializer {
 		JsonObject cn = new JsonObject(); count.forEach(cn::addProperty); r.add("count", cn); r.add("layers", layers);
 		// ─── сундуки, рассадники, жидкость, которая потечёт ───
 		TreeMap<String, JsonObject> data = new TreeMap<>(); TreeSet<String> flow = new TreeSet<>();
-		for (ProtoChunk c : chunks.values()) { for (BlockPos q : c.getBlockEntitiesPos()) { var e = c.getBlockEntity(q); if (e == null) continue; CompoundTag t = e.saveWithFullMetadata(access); JsonObject o = new JsonObject(); o.addProperty("id", t.getStringOr("id", "")); if (t.contains("LootTable")) { o.addProperty("LootTable", t.getStringOr("LootTable", "")); o.addProperty("LootTableSeed", String.valueOf(t.getLongOr("LootTableSeed", 0L))); } String mob = t.getCompoundOrEmpty("SpawnData").getCompoundOrEmpty("entity").getStringOr("id", ""); if (!mob.isEmpty()) o.addProperty("mob", mob); data.put(q.getX() + "," + q.getY() + "," + q.getZ(), o); }
+		for (ProtoChunk c : chunks.values()) { for (BlockPos q : c.getBlockEntitiesPos()) { var e = c.getBlockEntity(q); if (e == null) continue; CompoundTag t = e.saveWithFullMetadata(access); JsonObject o = new JsonObject(); o.addProperty("id", t.getStringOr("id", "")); if (t.contains("LootTable")) { o.addProperty("LootTable", t.getStringOr("LootTable", "")); long ls = t.getLongOr("LootTableSeed", 0L); o.addProperty("LootTableSeed", String.valueOf(ls)); SimpleContainer sim = new SimpleContainer(27); // вещи — как при первом открытии без игрока
+				level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse(t.getStringOr("LootTable", "")))).fill(sim, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(q)).create(LootContextParamSets.CHEST), ls); o.add("items", StructuresDump.items(sim, access)); } String mob = t.getCompoundOrEmpty("SpawnData").getCompoundOrEmpty("entity").getStringOr("id", ""); if (!mob.isEmpty()) o.addProperty("mob", mob); data.put(q.getX() + "," + q.getY() + "," + q.getZ(), o); }
 			for (var t : ((ProtoChunkTicks<Fluid>) c.getFluidTicks()).scheduledTicks()) flow.add(t.pos().getX() + "," + t.pos().getY() + "," + t.pos().getZ()); }
 		if (!data.isEmpty()) { JsonObject d = new JsonObject(); data.forEach(d::add); r.add("data", d); }
 		if (!flow.isEmpty()) { CRC32 crc = new CRC32(); flow.forEach(t -> crc.update((t + ";").getBytes(StandardCharsets.UTF_8))); JsonArray v = new JsonArray(); v.add(flow.size()); v.add(crc.getValue()); r.add("flow", v); }
