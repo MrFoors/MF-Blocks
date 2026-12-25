@@ -81,7 +81,8 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     // мобы: кто, где, куда смотрит, профессия
     const near = (v: number) => Math.round(v * 1e4) / 1e4, turn = (a: number) => near(((a % 360) + 360) % 360), vil = (v: any) => v ? [v.type, v.job, v.rank] : null, short = (v: string) => v.replace('minecraft:', '');
     assert.deepEqual(w.mobs.map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil)]),
-      g.mobs.map((m: any) => [m.id.slice(10), ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null]), 'мобы');
+      g.mobs.map((m: any) => [m.id === 'minecraft:zombie_nautilus' ? 'drowned' : m.id.slice(10), // утопленник с трезубцем бывает верхом: снаряжение в игре случайное, у нас он сам по себе
+        ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null]), 'мобы');
   });
 }
 
@@ -111,7 +112,7 @@ test('ровнять: на ровной земле ничего не меняе�
 });
 
 test('корабль, окаменелость и портал в редакторе: то же число — та же постройка на любой высоте', async t => {
-  for (const kind of ['shipwreck', 'shipwreck_beached', 'nether_fossil', 'ruined_portal_desert', 'ruined_portal_jungle', 'ruined_portal_nether']) {
+  for (const kind of ['shipwreck', 'shipwreck_beached', 'nether_fossil', 'ocean_ruin_cold', 'ocean_ruin_warm', 'ruined_portal_desert', 'ruined_portal_jungle', 'ruined_portal_nether']) {
     const fs = await files(kind); if (!fs) return t.skip('нет сети');
     for (const n of [3n, 8n, 21n]) {
       const [a, b] = [[30, 5, 5], [47, -9, 12]].map(([y, x, z]) => { const r = run(raise(flat(40, y), kind, n, x, z, true, fs)), c: Record<string, number> = {}; for (const [k, s] of r.cells) if (s && !k.startsWith('b:')) c[s] = (c[s] ?? 0) + 1; return { c, n: r.boxes[0].map((v, i) => v - [x, y, z][i % 3]) }; });
