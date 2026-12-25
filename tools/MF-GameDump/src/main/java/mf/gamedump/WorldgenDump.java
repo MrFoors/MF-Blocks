@@ -136,14 +136,17 @@ public class WorldgenDump implements ModInitializer {
 	private static void run(ServerLevel level, ChunkGenerator gen, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
 		if (sc.has("scan")) { new WorldgenReal(level).scan(sc.get("scan").getAsInt()); return; }
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, gen, sc, out, name); return; }
+		boolean real = sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level) : null; Map<Long, JsonObject> stages = new HashMap<>(); if (real) { gen = land.gen; sc.add("chunks", sc.get("real")); }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
 		for (JsonElement e : sc.getAsJsonArray("chunks")) { int[] c = { e.getAsJsonArray().get(0).getAsInt(), e.getAsJsonArray().get(1).getAsInt() }; list.add(c); x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); z0 = Math.min(z0, c[1]); z1 = Math.max(z1, c[1]); }
 		x0--; z0--; x1++; z1++; int min = level.getMinY(), max = level.getMaxY();
 		// ─── земля ───
-		List<BlockState> col = new ArrayList<>(); int first = 0; for (JsonElement e : sc.getAsJsonArray("ground")) { JsonArray l = e.getAsJsonArray(); BlockState b = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, l.get(0).getAsString(), false).blockState(); for (int i = 0; i < l.get(1).getAsInt(); i++) col.add(b); if (first == 0) first = l.get(1).getAsInt(); }
-		JsonArray st = sc.getAsJsonArray("steps"), bu = sc.getAsJsonArray("burrows"), bi = sc.getAsJsonArray("biomes"); int low = first; List<Holder<Biome>> biomes = new ArrayList<>(); for (JsonElement e : bi) biomes.add(access.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(e.getAsString()))));
+		List<BlockState> col = new ArrayList<>(); int first = 0; if (!real) for (JsonElement e : sc.getAsJsonArray("ground")) { JsonArray l = e.getAsJsonArray(); BlockState b = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, l.get(0).getAsString(), false).blockState(); for (int i = 0; i < l.get(1).getAsInt(); i++) col.add(b); if (first == 0) first = l.get(1).getAsInt(); }
+		JsonArray st = sc.getAsJsonArray("steps"), bu = sc.getAsJsonArray("burrows"), bi = sc.getAsJsonArray("biomes"); int low = first; List<Holder<Biome>> biomes = new ArrayList<>(); if (!real) for (JsonElement e : bi) biomes.add(access.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(e.getAsString()))));
 		Map<Long, ProtoChunk> chunks = new LinkedHashMap<>(); Map<Long, BlockState[]> ground = new HashMap<>(); BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 		for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) {
+			if (real) { boolean near = false, own = false; for (int[] d : list) { near |= Math.abs(d[0] - cx) < 2 && Math.abs(d[1] - cz) < 2; own |= d[0] == cx && d[1] == cz; } if (!near) continue; // земля — только там, где украшаем
+				JsonObject o = new JsonObject(); ProtoChunk c = land.terrain(new ChunkPos(cx, cz), own ? (step, q) -> o.add(step, land.sums(q)) : null); if (own) { o.add("density", land.density(c.getPos())); stages.put(c.getPos().pack(), o); } chunks.put(c.getPos().pack(), c); ground.put(c.getPos().pack(), blocks(c, min, max)); continue; }
 			ProtoChunk c = new ProtoChunk(new ChunkPos(cx, cz), UpgradeData.EMPTY, level, level.palettedContainerFactory(), null);
 			c.fillBiomesFromNoise((qx, qy, qz) -> biomes.get(Math.floorMod(Math.floorDiv(qx, 3) + Math.floorDiv(qy, 4) + Math.floorDiv(qz, 3), biomes.size()))); c.setPersistedStatus(ChunkStatus.BIOMES);
 			for (int x = cx * 16; x < cx * 16 + 16; x++) for (int z = cz * 16; z < cz * 16 + 16; z++) { int up = st == null ? 0 : Math.floorMod(Math.floorDiv(x, st.get(0).getAsInt()) + Math.floorDiv(z, st.get(1).getAsInt()), 4);
@@ -165,7 +168,7 @@ public class WorldgenDump implements ModInitializer {
 				random.setFeatureSeed(seed, i, step); placer.placeWithBiomeCheck(f, random, at.getWorldPosition().atY(min)); int n = 0; CRC32 crc = new CRC32();
 				for (ChunkPos q : ChunkPos.rangeClosed(at, 1).toList()) { BlockState[] a = was.get(q.pack()), b = blocks(chunks.get(q.pack()), min, max); for (int k = 0; k < a.length; k++) if (a[k] != b[k]) { n++; crc.update((q.x() + "," + q.z() + "," + k + "," + str(b[k]) + ";").getBytes(StandardCharsets.UTF_8)); } }
 				JsonArray e = new JsonArray(); e.add(String.valueOf(reg.getKey(f))); e.add(step); e.add(i); e.add(n); e.add(crc.getValue()); done.add(e); } }
-			o.add("placed", done); log.add(o); }
+			o.add("placed", done); if (real) stages.get(at.pack()).entrySet().forEach(e -> o.add(e.getKey(), e.getValue())); log.add(o); }
 		r.add("chunks", log);
 		JsonObject layers = new JsonObject(); TreeMap<String, Integer> count = new TreeMap<>();
 		for (ProtoChunk c : chunks.values()) { BlockState[] b = blocks(c, min, max), g = ground.get(c.getPos().pack()); JsonObject a = new JsonObject();
