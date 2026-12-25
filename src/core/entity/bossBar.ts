@@ -21,7 +21,7 @@ export class BossBars {
     if (p) for (const [e, b] of mobs) {
       if (!b || e.removed) continue; const { reach = 160, from, ...bar } = b, c = from ?? [e.x, p.y, e.z];
       if ((c[0] - p.x) ** 2 + (c[1] - p.y) ** 2 + (c[2] - p.z) ** 2 > reach * reach) continue;
-      now.add(e.id); const v = { id: e.id, ...bar, left: Math.max(0, Math.min(1, bar.left)) }, j = JSON.stringify(v); if (this.seen.get(e.id) !== j) { this.seen.set(e.id, j); set.push(v); }
+      now.add(e.id); const v = { id: e.id, ...bar, name: e.name ?? bar.name, left: Math.max(0, Math.min(1, bar.left)) }, j = JSON.stringify(v); if (this.seen.get(e.id) !== j) { this.seen.set(e.id, j); set.push(v); }
     }
     const gone = [...this.seen.keys()].filter(id => !now.has(id)); for (const id of gone) this.seen.delete(id);
     return set.length || gone.length ? { set, gone } : null;

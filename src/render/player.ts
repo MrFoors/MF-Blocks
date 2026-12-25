@@ -176,7 +176,7 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
   if (p.passenger) { ra.rotation.x -= Math.PI / 5; la.rotation.x -= Math.PI / 5; rl.rotation.set(-1.4137167, Math.PI / 10, .07853982, 'ZYX'); ll.rotation.set(-1.4137167, -Math.PI / 10, -.07853982, 'ZYX'); }
   // руки (правая — главная): лук натянут — обе вперёд по взгляду; в руке предмет — правая чуть вперёд (ArmPose.ITEM)
   la.rotation.y = 0;
-  const hx = head.rotation.x, hy = head.rotation.y, u = p.use, pose = poseOf(u), two = !!pose?.both && (u!.kind !== 'loaded' || !S.sw), stab = spear(p.item), arms = { ra: ra.rotation, la: la.rotation, hx, hy, obj: hands3p[0].obj.matrix, item: p.item }; // заряженный арбалет держат двумя руками, пока не бьют
+  const hx = head.rotation.x, hy = head.rotation.y, u = p.use, pose = poseOf(u), two = !!pose?.both && (u!.kind !== 'loaded' || !S.sw), stab = spear(p.item), arms = { ra: ra.rotation, la: la.rotation, hx, hy, obj: hands3p[0].obj.matrix, item: p.item, crouch: p.crouch }; // заряженный арбалет держат двумя руками, пока не бьют
   if (!two) {
     if (p.item) ra.rotation.x = ra.rotation.x * .5 - Math.PI / 10; if (p.off) la.rotation.x = la.rotation.x * .5 - Math.PI / 10; ra.rotation.y = 0;
     if (u && u.kind !== 'spear' && !pose!.both) pose!.third?.(u, arms); if (stab) carried(ra.rotation, -1, arms, swim > 0); if (spear(p.off)) carried(la.rotation, 1, arms, swim > 0);
@@ -285,7 +285,7 @@ export function placeHand(p: { a: number, pitch: number, yaw: number, bob: { x: 
   const a = p.a, h = 1 - lerp(a, S.hhO, S.hh), sw = swingAt(a), sq = Math.sqrt(sw);
   hand.cam.position.set(0, 0, 0); hand.cam.rotation.set(-p.bob.pitch * D, 0, p.bob.roll * D, 'YXZ'); hand.cam.translateX(p.bob.x); hand.cam.translateY(p.bob.y); // bobView, bobHurt
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)
-  const name = S.shown, u = name === 'bow' || name === 'crossbow' || name === 'trident' || spear(name) || p.use?.kind === 'cast' && name === 'fishing_rod' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
+  const name = S.shown, u = name === 'bow' || name === 'crossbow' || name === 'trident' || spear(name) || p.use?.kind === 'cast' && name === 'fishing_rod' || p.use?.kind === 'horn' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
   const shield = p.use?.kind === 'shield' ? p.use : null;
   hold(main1p, name, 'firstperson_righthand', shield && !shield.off && name === 'shield' ? 'shield_blocking' : useModel(u)); hold(off1p, S.off, 'firstperson_lefthand', shield?.off && S.off === 'shield' ? 'shield_blocking' : undefined);
   offRoot.visible = !!S.off && !poseOf(u)?.both; offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * (spear(S.off) ? 1.95 : 1) * .6, -.72)); // вторая рука: пустая не видна; с натянутым луком и заряженным арбалетом — тоже (evaluateWhichHandsToRender)

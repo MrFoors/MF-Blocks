@@ -27,7 +27,7 @@ const RAD = Math.fround(Math.PI / 180), msin = (deg: number) => SIN[Math.trunc(M
 const FLY = .05, FLY_V = .15, DOUBLE = 7; // скорость полёта (бег — ×2), толчок вверх/вниз за тик, окно двойного прыжка (тики) — как в игре
 
 export type Box = number[]; // [x0,y0,z0,x1,y1,z1] в мире
-export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean, down?: boolean, sneak?: boolean, using?: boolean, /** натянутый лук сужает обзор (getFieldOfViewModifier) */ zoom?: number }; // using — ест, натягивает лук, держит щит: шаг ×0.2 // fwd/side: -1…1, side>0 — влево (как в игре); down — вниз в полёте; sneak — красться
+export type Input = { fwd: number, side: number, jump: boolean, sprint: boolean, down?: boolean, sneak?: boolean, using?: boolean, /** натянутый лук сужает обзор (getFieldOfViewModifier) */ zoom?: number, /** смотрит в подзорную трубу */ scope?: boolean }; // using — ест, натягивает лук, держит щит: шаг ×0.2 // fwd/side: -1…1, side>0 — влево (как в игре); down — вниз в полёте; sneak — красться
 
 /** теги combination_step_sound_blocks и inside_step_sound_blocks */
 const STEP_BOTH = /_carpet$|^(snow|nether_sprouts|warped_roots|crimson_roots|resin_clump)$/, STEP_IN = /^(powder_snow|sculk_vein|glow_lichen|lily_pad|small_amethyst_bud|pink_petals|wildflowers|leaf_litter)$/;
@@ -168,7 +168,10 @@ export class Walker {
     this.step(i); this.bubbles(); this.effects(i); L?.foodTick();
   }
   /** тик верхом (Entity.rideTick): ног нет — везут, а голод, эффекты, воздух, огонь и лава идут как обычно */
-  ride() {
+  /** угол обзора за тик — на полпути к нужному (getFieldOfViewModifier, tickFov); подзорная труба — 0.1 от обычного */
+  private widen(k: number, i: Input) { this.fov += ((i.scope ? .1 : k * (i.zoom ?? 1)) - this.fov) * .5; }
+  ride(scope = false) {
+    this.oFov = this.fov; this.widen(1, { fwd: 0, side: 0, jump: false, sprint: false, scope });
     const L = this.life; if (!L) for (const k in this.free) if (--this.free[k] <= 0) delete this.free[k]; L?.tickStart(); this.swimming = this.crawling = this.sneaking = this.sprinting = this.onGround = false; this.lastMove = [0, 0, 0];
     this.wet = this.fluidPush('water', 0); this.hot = this.fluidPush('lava', 0) > 0; this.base(); this.effects({ fwd: 0, side: 0, jump: false, sprint: false }); L?.foodTick(); this.vx = this.vy = this.vz = 0;
   }
@@ -350,7 +353,7 @@ export class Walker {
     // покачивание камеры и поле зрения при беге — как в игре
     const hs = Math.hypot(this.x - this.px, this.z - this.pz);
     this.bob += ((this.onGround ? Math.min(.1, hs) : 0) - this.bob) * .4;
-    this.fov += ((this.sprinting ? 1.15 : 1) * (i.zoom ?? 1) - this.fov) * .5;
+    this.widen(this.sprinting ? 1.15 : 1, i);
   }
 
   // Entity.updateFluidHeightAndDoFluidPushing: в жидкости — если её поверхность (с учётом уровня) выше ног; течение сносит
@@ -407,7 +410,7 @@ export class Walker {
     }
     if (wall) { const b = this.aabb(), dy = this.vy + .6 - this.y + y0, t: Box = [b[0] + this.vx, b[1] + dy, b[2] + this.vz, b[3] + this.vx, b[4] + dy, b[5] + this.vz];
       if (!this.gather(t).some(c => c[0] < t[3] && c[3] > t[0] && c[1] < t[4] && c[4] > t[1] && c[2] < t[5] && c[5] > t[2])) this.vy = .3; } // у берега — выбираешься
-    this.bob += (0 - this.bob) * .4; this.fov += (1 - this.fov) * .5;
+    this.bob += (0 - this.bob) * .4; this.widen(1, i);
   }
 
   // полёт (LocalPlayer.aiStep + Player.travel в игре): вверх/вниз — толчок 0.15 за тик, по вертикали затухание 0.6;
@@ -426,7 +429,7 @@ export class Walker {
     if (this.onGround) this.flying = false; // приземлился — полёт выключается, как в игре
     this.vy = vy * .6; this.vx *= .91; this.vz *= .91;
     this.bob += (0 - this.bob) * .4;
-    this.fov += ((this.sprinting ? 1.15 : 1) * 1.1 * (i.zoom ?? 1) - this.fov) * .5; // в полёте обзор чуть шире, как в игре
+    this.widen((this.sprinting ? 1.15 : 1) * 1.1, i); // в полёте обзор чуть шире, как в игре
   }
 
   // положение камеры между тиками (t: 0…1) + покачивание
