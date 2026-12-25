@@ -7,7 +7,7 @@ import { avoid, float, nearest, stroll } from '../ai/goal/move.ts';
 import { avenge, player, prey } from '../ai/goal/target.ts';
 
 export const spider: Kind = {
-  ...monster, w: 1.4, h: .9, eye: .65, hp: 16, swims: true, climbs: true, speed: f32(.3), loot: [drop('string', 0, 2), drop('spider_eye', -1, 1, { player: true })],
+  ...monster, carries: .765, w: 1.4, h: .9, eye: .65, hp: 16, swims: true, climbs: true, speed: f32(.3), loot: [drop('string', 0, 2), drop('spider_eye', -1, 1, { player: true })],
   goals: b => {
     const light = () => b.magic() >= .5;
     float(b); avoid(b, 2, 6, 1, 1.2, nearest(b, /^armadillo$/, 6, o => !o.curl)); leap(b, 3); melee(b, 4, { always: true, quit: () => light() && b.rnd.int(100) === 0 }); stroll(b, 5, .8); watch(b, 6, 8); idle(b, 6);

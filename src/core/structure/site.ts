@@ -2,6 +2,7 @@
 // сдвиг знает тот, кто читает (Read). Мир меняется потом одной правкой — отсюда одна отмена.
 import * as B from '../world/blocks.ts';
 import { FLAG, info } from '../world/game.ts';
+import type { GameRandom } from '../random.ts';
 import type { XoroRandom } from './random.ts';
 import type { Stack } from '../world/containers.ts';
 import type { Folk } from '../entity/npc/job.ts';
@@ -13,7 +14,7 @@ export type Land = { at: (x: number, y: number, z: number) => string | undefined
   /** холодно ли там: снег вместо дождя (Biome.coldEnoughToSnow) */ cold?: (x: number, y: number, z: number) => boolean };
 /** данные блока: таблица добычи и её число — вещи появятся при первом открытии */
 export type Data = { id: string, Items?: any[], LootTable?: string, LootTableSeed?: string, [k: string]: any };
-export type Mob = { type: string, x: number, y: number, z: number, yaw: number, skin?: string, /** житель: профессия, сделки */ vil?: Folk, /** вагонетка с сундуком: таблица и число */ loot?: { table: string, seed: string }, /** вещи в ней */ items?: Stack[] };
+export type Mob = { type: string, x: number, y: number, z: number, yaw: number, skin?: string, /** житель: профессия, сделки */ vil?: Folk, /** вагонетка с сундуком: таблица и число */ loot?: { table: string, seed: string }, /** вещи в ней */ items?: Stack[], /** возраст: меньше нуля — детёныш */ age?: number, /** вид и окрас — случайные, как у появившегося самого (finalizeSpawn) */ wild?: boolean, /** на стойке: ботинки, поножи, нагрудник, шлем */ worn?: ({ id: string, count: number } | null)[] };
 
 /** карты высот игры (Heightmap): первый сверху свободный y. ground — по земле до постройки (WORLD_SURFACE_WG), surface — сейчас,
  *  floor — дно: земля до постройки без воды (OCEAN_FLOOR_WG), walk — препятствие для ходьбы или жидкость, не листва (MOTION_BLOCKING_NO_LEAVES) */
@@ -36,6 +37,8 @@ export class Site {
   readonly marks: [number, number, number][] = [];
   /** число мира и случайное чанка, который ставится (WorldGenRegion.getRandom) */
   seed = 0n; region?: XoroRandom;
+  /** посадить украшение (дерево, стог) — умеет только создание мира */
+  grow?: (name: string, rnd: GameRandom, x: number, y: number, z: number) => void;
   /** низ не поместился: земля тоньше постройки */
   cut = false;
   readonly cave = new Set<string>();

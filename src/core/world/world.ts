@@ -125,6 +125,8 @@ export class World {
   }
   /** верхний занятый y столбика; пусто — min − 1 */
   top(x: number, z: number) { const c = this.chunks.get(ck(x >> 6, z >> 6)); let t = this.min - 1; if (c) for (const [y, l] of c.layers) if (y > t && l[(z & 63) << 6 | (x & 63)]) t = y; return t; }
+  /** то же сразу для всего куска: слои сверху вниз, пока не найдены все. По столбику — вдвое дороже: слоёв сотни (запись с телефона 2026-12-26) */
+  topsOf(k: number) { const out = new Int16Array(CH * CH).fill(this.min - 1), c = this.chunks.get(k); let left = CH * CH; if (c) for (const y of [...c.layers.keys()].sort((a, b) => b - a)) { const l = c.layers.get(y)!; for (let i = 0; i < l.length; i++) if (l[i] && out[i] < this.min) { out[i] = y; left--; } if (!left) break; } return out; }
   maxY() { let m = this.min; for (const c of this.chunks.values()) for (const y of c.layers.keys()) if (y > m) m = y; return m; }
   // точные границы (exact) или по кускам — быстро на любом размере
   bounds(exact = true): number[] | null {

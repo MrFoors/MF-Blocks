@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { genSpeed } from '../client/tiles.ts';
 import { $, t } from '../client/text.ts';
 import { bench, cam, controls, gfx, pr, renderer, resize, scene, shadowFloor } from './scene.ts';
-import { applyShadows, chunkMeshes, dirtyAll, undone, queued, setNoDecoTest } from './chunks.ts';
+import { applyShadows, chunkMeshes, dirtyAll, undone, matOf, queued, setNoDecoTest } from './chunks.ts';
 import { grid } from './lightGrid.ts';
 import { cullOff } from './cull.ts';
 import { glow } from './glow.ts';
@@ -23,7 +23,7 @@ export async function runBench() {
   if (bench.on) return; bench.on = true;
   const box = $('bench'); box.hidden = false; box.onclick = null;
   const shadow0 = gfx.shadow, pr0 = pr, rows: string[] = [];
-  const cut = [...new Set([...chunkMeshes.values()].flat().filter(m => !(m as any).isInstancedMesh && (m.material as THREE.Material).alphaTest > 0).map(m => m.material as THREE.Material))];
+  const cut = [...new Set([...chunkMeshes.values()].flat().filter(m => !(m as any).isInstancedMesh && matOf(m).alphaTest > 0).flatMap(m => m.material as THREE.Material | THREE.Material[]))];
   const type0 = renderer.shadowMap.type, hasDeco = [...chunkMeshes.values()].flat().some(m => m.userData.deco);
   const set = (c: Cfg) => {
     gfx.shadow = c.shadow ? 'off' : shadow0; applyShadows();

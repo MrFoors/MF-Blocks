@@ -16,5 +16,5 @@ export const mooshroom: Kind = {
     Object.assign(c, { yaw: e.yaw, rot: e.rot, pitch: e.pitch, hp: e.hp, vx: e.vx, vy: e.vy, vz: e.vz, onGround: e.onGround, love: e.love, age: e.age, leash: e.leash });
     w.env.puff(e.x, e.y + e.tall! / 2, e.z); for (let i = 0; i < 5; i++) w.env.drop(c, c.tall!, hue(e) + '_mushroom', 1); return 'shear';
   },
-  coat: hue,
+  coat: hue, zapped: (w, e, fresh) => { if (fresh) { e.color = hue(e) === 'red' ? 'brown' : 'red'; w.env.sound(e, 'entity.mooshroom.convert', 2, 1); w.changed.add(e); } return true; },
 };

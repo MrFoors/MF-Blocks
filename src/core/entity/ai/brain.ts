@@ -47,7 +47,9 @@ export class Brain {
 
   // PathNavigation
   /** ищет путь к самой цели, даже если она в блоке (setCanPathToTargetsBelowSurface) */ deep = false;
-  path: Path | null = null; /** speedModifier: пока никуда не шёл — 0 */ sm = 0; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
+  /** верхом на мобе: ноги — его ум (getControlledVehicle); сам под седоком-мобом — свои цели хода, прыжка и взгляда молчат */ steed: Brain | null = null; driven = false;
+  private way: Path | null = null; get path(): Path | null { return this.steed ? this.steed.path : this.way; } set path(v: Path | null) { if (this.steed) this.steed.path = v; else this.way = v; }
+  /** speedModifier: пока никуда не шёл — 0 */ sm = 0; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
   // MoveControl, LookControl, BodyRotationControl
   /** на поводке: от кого и насколько отходит (setHomeTo); какие цели сейчас нельзя (disableControlFlag) */ post: { c: number[], r: number } | null = null; off = 0;
   op: 'wait' | 'move' | 'jump' | 'strafe' = 'wait'; want = [0, 0, 0]; wantSpeed = 0; side = [0, 0]; look = [0, 0, 0]; lookT = 0; lookSpeed = 0; lookPitch = 40; stable = 0; stableHead = 0;
@@ -76,7 +78,7 @@ export class Brain {
     v = dist2(t, e.x, e.y, e.z) <= 16384 && !this.env.blocked([e.x, e.y + this.eye, e.z], [t.x, this.eyesOf(t), t.z]); this.seen.set(t.id, v); return v;
   }
   /** isWithinMeleeAttackRange */
-  near(t: Ent) { const a = box(this.e), b = box(t), r = REACH + (this.m.reach ?? 0); return a[0] - r < b[3] && a[3] + r > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] - r < b[5] && a[5] + r > b[2]; }
+  near(t: Ent) { const a = box(this.e), b = box(t), v = this.steed && box(this.steed.e); if (v) for (const i of [0, 2]) { a[i] = Math.min(a[i], v[i]); a[i + 3] = Math.max(a[i + 3], v[i + 3]); } /* верхом — и коробка того, на ком сидит */ const r = REACH + (this.m.reach ?? 0); return a[0] - r < b[3] && a[3] + r > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] - r < b[5] && a[5] + r > b[2]; }
   /** цель: номер моба, −1 — игрок (setTarget) */
   get foe() { return this.aim; }
   set foe(v: number | null) { const was = this.aim; this.aim = v; this.m.target?.(this, v, was); }
@@ -115,7 +117,7 @@ export class Brain {
   step() {
     const e = this.e; if (this.m.monster && this.magic() > .5) this.noAction += 2; this.noAction++; this.seen.clear();
     if ((e.tickCount + e.id) % 2 !== 0 && e.tickCount > 1) this.run(false); else { this.select(this.hunts); this.select(); }
-    this.navigate(); this.m.think?.(this); if (this.m.steer) this.m.steer(this); else this.steer(); this.turnHead(); if (this.m.springs) this.m.springs(this); else { this.jumping = this.jump; this.jump = false; }
+    const up = this.steed; this.steed = null; this.navigate(); this.m.think?.(this); if (this.m.steer) this.m.steer(this); else this.steer(); this.steed = up; this.turnHead(); if (this.m.springs) this.m.springs(this); else { this.jumping = this.jump; this.jump = false; }
   }
 
   /** как далеко от дома уходит (homeRadius); null — дома нет */
@@ -173,7 +175,8 @@ export class Brain {
   // ─── путь (PathNavigation, GroundPathNavigation) ───
   done() { return !this.path || this.path.next >= this.path.nodes.length; }
   canUpdate() { return this.m.nav ? this.m.nav !== 'swim' && !(this.m.nav === 'fly' && this.e.aboard !== undefined) || this.m.breach || this.e.water > 0 || this.e.lava > 0 : this.e.onGround || this.e.aboard !== undefined || this.e.water > 0 || this.e.lava > 0; }
-  create(p: number[], reach: number) {
+  create(p: number[], reach: number): Path | null {
+    if (this.steed) return this.steed.create(p, reach);
     if (this.m.climbs) this.climbTo = p;
     let [x, y, z] = p; const { get, minY } = this.env, air = (q: number) => q >= minY && !get(x, q, z); // findSurfacePosition
     if (this.m.nav || this.deep) { /* цель — как есть */ } else if (air(y)) { let q = y - 1; while (air(q)) q--; y = q + 1; } else while (y <= 1023 && this.solid(x, y, z)) y++;
@@ -182,14 +185,16 @@ export class Brain {
     const r = findPath(this.walker(), [x, y, z], reach, Math.max(this.m.range ?? 16, this.m.trek ?? 16)); this.target = [x, y, z]; this.reach = reach; this.resetTimeout(); return r;
   }
   /** до ближайшей из клеток (createPath со списком: цель — как есть, без поиска поверхности) */
-  createTo(l: number[][], reach: number, len = Math.max(this.m.range ?? 16, this.m.trek ?? 16)) {
+  createTo(l: number[][], reach: number, len = Math.max(this.m.range ?? 16, this.m.trek ?? 16)): Path | null {
+    if (this.steed) return this.steed.createTo(l, reach, len);
     if (this.e.y < this.env.minY || !this.canUpdate()) return null; const t = this.target; if (!this.done() && t && l.some(c => c[0] === t[0] && c[1] === t[1] && c[2] === t[2])) return this.path;
     const r = findPath(this.walker(), l, reach, len); this.target = r.target; this.reach = reach; this.resetTimeout(); return r;
   }
   /** к сущности: пути нет (моб в воздухе) — старый остаётся */
   moveToward(p: number[], speed: number, reach = 1) { const n = this.create(p, reach); return !!n && this.walkOn(n, speed); }
   moveTo(p: number[], speed: number) { this.walkOn(this.create(p, 1), speed); }
-  walkOn(n: Path | null, speed: number) {
+  walkOn(n: Path | null, speed: number): boolean {
+    if (this.steed) return this.steed.walkOn(n, speed);
     if (!n) { this.path = null; return false; }
     const o = this.path; if (!o || o.nodes.length !== n.nodes.length || !o.nodes.every((a, i) => a.x === n.nodes[i].x && a.y === n.nodes[i].y && a.z === n.nodes[i].z)) this.path = n;
     if (this.done()) return false;
@@ -276,6 +281,7 @@ export class Brain {
   turnBody() {
     const e = this.e, neck = this.m.neck ?? 75, x = e.x - e.xo, z = e.z - e.zo;
     if (x * x + z * z > f32(2.5000003e-7)) { e.yaw = e.rot; e.head = limit(e.head, e.yaw, neck); this.stableHead = e.head; this.stable = 0; return; }
+    if (this.driven) return; // везёт моба (notCarryingMobPassengers)
     if (Math.abs(f32(e.head - this.stableHead)) > 15) { this.stable = 0; this.stableHead = e.head; e.yaw = limit(e.yaw, e.head, neck); }
     else if (++this.stable > 10) e.yaw = limit(e.yaw, e.head, f32(neck * f32(1 - Math.min(1, f32((this.stable - 10) / 10)))));
   }

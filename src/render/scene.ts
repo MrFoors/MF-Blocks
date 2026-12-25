@@ -22,11 +22,12 @@ export const MAXR = Math.min(devicePixelRatio, 3), PRMIN = Math.min(MAXR, 1.5); 
 export const bench = { on: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
-export type Gfx = { /** темнота и свет факелов в «Прогулке»; нет — включены */ light?: boolean, /** светят предметы в руках, на земле и горящие мобы; нет — включено */ glow?: boolean, dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, /** прежняя настройка «день / ночь» — для миров без часов */ night?: boolean, /** время идёт */ cycle?: boolean, clouds?: boolean, fire: boolean, /** дракон ломает блоки */ dragon?: boolean, grow: number, weather: boolean, /** громкость 0…1 */ vol: number, drops: boolean, gui: number, mode: string, diff: number, skin: string, arms: string, skin3d: boolean }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
+export type Gfx = { /** темнота и свет факелов в «Прогулке»; нет — включены */ light?: boolean, /** светят предметы в руках, на земле и горящие мобы; нет — включено */ glow?: boolean, dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, /** прежняя настройка «день / ночь» — для миров без часов */ night?: boolean, /** время идёт */ cycle?: boolean, clouds?: boolean, fire: boolean, /** дракон ломает блоки */ dragon?: boolean, grow: number, /** storm — гроза */ weather: boolean | 'storm', /** громкость 0…1 */ vol: number, drops: boolean, gui: number, mode: string, diff: number, skin: string, arms: string, skin3d: boolean }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
 export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, grow: 3, weather: false, vol: 1, drops: false, gui: 0, mode: 'creative', diff: 2, skin: 'steve', arms: 'wide', skin3d: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 /** бесконечный мир без края не нарисовать: дальность «без предела» в нём — столько блоков (0 — мир обычный) */
 export const view = { cap: 0 };
 export const dist = () => gfx.dist || view.cap;
+if (!['own', 'pack', 'fast'].includes(gfx.leaves)) gfx.leaves = 'own'; // было «вкл» и «рядом»: своя листва — по умолчанию (решено пользователем 2026-12-26)
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 // сглаженная тень в three.js r160 (PCF) читает карту теней 17 раз на каждую точку экрана — на телефоне это половина кадра
 // (замер: лес на Mali-G57 — 29 FPS с тенями, 55 без). Как в играх: 4 соседних текселя с плавным смешиванием (билинейно) —
@@ -46,7 +47,9 @@ for (const k of ['uv_pars_vertex', 'uv_pars_fragment']) { const c = THREE.Shader
 // туман — по расстоянию до точки, а не по глубине экрана (как в игре): по краям экрана куски появлялись раньше, чем их закрывала дымка, и на лету мигали (заметил пользователь 2026-12-25)
 (THREE.ShaderChunk as any).fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
+/** места того, что рисуется: three.js каждый кадр пересчитывал все детали всех мобов, и спрятанных тоже, — на телефоне 15% работы страницы (запись 2026-12-26). still — сетки кусков: стоят всегда */
+export const scene = new THREE.Scene(); scene.updateMatrixWorld = force => { for (const o of scene.children) if (o.visible && !o.userData.still) o.updateMatrixWorld(force); };
+ scene.background = new THREE.Color(0x16181d);
 // ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
 export const cam = new THREE.PerspectiveCamera(55, 1, .15, 2000); cam.position.set(9, 8, 12);
 export const controls = new OrbitControls(cam, canvas);

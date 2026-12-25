@@ -15,7 +15,7 @@ test('пещеры, озёра, кораллы, льды, бледный сад 
     placed.filter((q: any) => q[0] !== 'minecraft:rooted_sulfur_spring').forEach((q: any, i: number) => { if (q[3]) seen.add(q[0]); if (JSON.stringify(got[i]) !== JSON.stringify(q)) diff.push(`${cx},${cz} ${JSON.stringify(got[i])} — в игре ${JSON.stringify(q)}`); }); }
   assert.deepEqual(diff, []); assert.ok(seen.size >= 20, 'видов украшений в записи: ' + seen.size);
 });
-test('в мирах до седьмой версии новых украшений нет', async t => {
+test('в мирах до восьмой версии новых украшений нет', async t => {
   let old: Decorator; try { old = await Decorator.load(['lush_caves', 'dripstone_caves', 'pale_garden', 'plains'], gameFile, WOODS); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const names = (old as unknown as { list: { name: string }[] }).list.map(p => p.name); assert.ok(names.includes('trees_plains')); for (const n of ['lake_lava_surface', 'pointed_dripstone', 'glow_lichen', 'pale_garden_vegetation', 'lush_caves_clay']) assert.ok(!names.includes(n), n);
 });

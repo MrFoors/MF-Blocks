@@ -3,8 +3,8 @@
 import * as mc from '../core/assets/mc.ts';
 import { chest, contents } from '../core/structure/chest.ts';
 import { CH, ck, ckXZ } from '../core/world/world.ts';
-import { BLOCKS } from '../core/world/blocks.ts';
 import { mend, runs } from '../core/world/mend.ts';
+import { BLOCKS, parse, str } from '../core/world/blocks.ts';
 import { bes } from '../core/world/bes.ts';
 import { threads } from '../core/worldgen/pool.ts';
 import { giveFile } from './workerFiles.ts';
@@ -28,6 +28,7 @@ const near = (k: number, x: number, z: number) => { const [cx, cz] = ckXZ(k), a 
 const inside = () => { const m = new Map<number, Record<string, any>>(); for (const [key, v] of bes) { if (key.startsWith('cart:')) continue; const k = tileOf(key); let o = m.get(k); if (!o) m.set(k, o = {}); o[key] = v; } return m; };
 
 async function arrive(k: number, t: Tile) {
+  t.pal = t.pal.map(s => { if (!s) return s; const q = parse(s); return str(q.name, q.props); }); // куски, созданные до версии 7, лежат на устройстве с неполными свойствами
   const raw = edits.has(k) ? late.get(k) ?? await dGet(WKEY + '/d/' + k) : null; if (edits.has(k) && !raw) throw Error('world chunk'); // правки были, а записи нет — кусок без них не показываем: сохранение стёрло бы постройку
   const rec: Rec | null = raw ? JSON.parse(raw) : null, own: Record<string, any> = {};
   for (const [key, d] of t.bes) { const b = contents(d, d.LootTable && await file(`loot_table/${d.LootTable}.json`), d.treasure, d.slots); if (b) own[key] = b; }
@@ -70,7 +71,7 @@ export async function openEndless(step: (done: number) => void) {
   const raw = await dGet(WKEY + '/s'); if (!raw && store.get('mfb-made')) throw Error('world index'); // уже сохранялся, а записи нет — хранилище не ответило: новым миром не затираем
   const saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}'); edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
   try { kept = JSON.parse(store.get('mfb-gen') || '[]'); } catch { kept = []; } view.cap = DESK.matches ? 160 : 128; applyGfx(); /* дальность стала известна — включить дымку: без неё край мира резкий, а новые куски выскакивали квадратами (заметил пользователь 2026-12-25) */ world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
-  const n = threads(navigator.hardwareConcurrency); ahead = n > 1 ? 2 : 1; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
+  const n = threads(DESK.matches ? navigator.hardwareConcurrency : Math.min(4, navigator.hardwareConcurrency)); /* на телефоне — не больше двух: быстрых ядер там два, и земля отнимала их у картинки (Helio G99, полёт: четыре потока — 19 и 20 FPS, два — 24 и 29) */ ahead = n > 1 ? 2 : 1; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
   const start = new Promise<void>((ok, no) => { fail = no; let near9 = 0; waiting = () => { const n = settled(); if (n === 9) near9 ||= Date.now(); step(Math.min(.99, asked.size ? world.chunks.size / wanted() : 0)); if (n === 9 && (full || world.chunks.size >= wanted() || Date.now() - near9 > 15000)) { waiting = null; ok(); } }; }); // вокруг игрока всё — потом вся видимая земля, но не дольше 15 с
   worker.onerror = e => fail(Error(e.message || 'worker'));
   worker.onmessage = async ({ data: m }) => {

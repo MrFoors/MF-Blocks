@@ -31,7 +31,7 @@ function bow(b: Brain, prio: number, rest: [number, number]) {
       const t = b.enemy(); if (!t) return; const d = b.far(t), see = b.see(t); if (see !== seen > 0) seen = 0; if (see) seen++; else seen--;
       if (!(d > R2) && seen >= 20) { b.path = null; st++; } else { b.moveToward(foot(t), 1); st = -1; }
       if (st >= 20) { if (r.float() < .3) cw = !cw; if (r.float() < .3) back = !back; st = 0; }
-      if (st > -1) { if (d > R2 * .75) back = false; else if (d < R2 * .25) back = true; b.op = 'strafe'; b.side = [back ? -.5 : .5, cw ? .5 : -.5]; b.face(t, 30); } else b.watch(t, 30, 30);
+      if (st > -1) { if (d > R2 * .75) back = false; else if (d < R2 * .25) back = true; const l = b.steed ?? b; l.op = 'strafe'; l.side = [back ? -.5 : .5, cw ? .5 : -.5]; b.steed?.face(t, 30); b.face(t, 30); } else b.watch(t, 30, 30);
       if (s.pull >= 0) { if (!see && seen < -60) s.pull = -1; else if (see && s.pull >= 20) { s.pull = -1; env.shoot(e, t); wait = rest[env.diff() === 3 ? 0 : 1]; } }
       else if (--wait <= 0 && seen >= -60) s.pull = 0;
     },

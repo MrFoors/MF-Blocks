@@ -41,5 +41,5 @@ export const armor_stand: Kind = {
     const now = env.time(), last = e.mem?.hit ?? -100; if (now - last > 5 && !kills) { e.mem = { ...e.mem, hit: now }; b.swings++; env.sound(e, 'entity.armor_stand.hit', .3, 1); env.noise('entity_damage', [e.x, e.y, e.z], e); return true; }
     fall(e, env, true); return true;
   },
-  coat: e => e.worn?.some(Boolean) ? JSON.stringify(e.worn) : '',
+  zapped: () => true, coat: e => e.worn?.some(Boolean) ? JSON.stringify(e.worn) : '',
 };

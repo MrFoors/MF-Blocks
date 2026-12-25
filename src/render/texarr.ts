@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { litPatch } from './lit.ts';
-import { thinTwig } from './thin.ts';
+import { solidLeaf, thinLeaf, thinTwig } from './thin.ts';
 
 // ─── МАССИВ ТЕКСТУР ──────────────────────────────────────────────────────
 // Куски мира рисуются не «по материалу на каждую текстуру» (сотни команд видеокарте на кусок), а из массивов текстур:
 // все текстуры одного размера — слои одной DataArrayTexture, слой — у каждой вершины. Повтор текстуры на склеенной полосе
 // работает сам (у каждого слоя свой wrap), мип-карты — свои у слоя, без кровотечения соседей, как в атласе.
 // Тон (трава, листва, вода, флаги) — цветом вершин. Итог: на кусок — по команде на класс прозрачности, а не на текстуру.
-type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, todo: number[], anim: Map<number, { data: Uint8Array }[]> };
+type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, leaves: Map<THREE.Texture, number>, todo: number[], anim: Map<number, { data: Uint8Array }[]> };
 const arrs = new Map<number, Arr>();
 function make(size: number, cap: number, data: Uint8Array) {
   const t = new THREE.DataArrayTexture(data as any, size, size, cap);
@@ -21,17 +21,28 @@ function unbleach(d: Uint8Array) {
   const c = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 127) { n++; for (let k = 0; k < 3; k++) c[k] += d[i + k]; }
   if (n) for (let i = 0; i < d.length; i += 4) if (!d[i + 3] && d[i] + d[i + 1] + d[i + 2]) for (let k = 0; k < 3; k++) d[i + k] = c[k] / n;
 }
-export function layerOf(t: THREE.Texture): [Arr, number] {
-  const img = (t as any).image as { data: Uint8Array, width: number, height: number }, size = img.width;
+function arrOf(size: number) {
   let a = arrs.get(size);
-  if (!a) { const cap = Math.max(8, Math.min(1024, (4 << 20) / (size * size * 4) | 0)), data = new Uint8Array(size * size * 4 * cap); a = { size, n: 0, cap, data, tex: make(size, cap, data), uni: null, layers: new Map(), todo: [], anim: new Map() }; a.uni = { value: a.tex }; arrs.set(size, a); } // с запасом: расширение — полная перезаливка
-  let l = a.layers.get(t); if (l !== undefined) return [a, l];
+  if (!a) { const cap = Math.max(8, Math.min(1024, (4 << 20) / (size * size * 4) | 0)), data = new Uint8Array(size * size * 4 * cap); a = { size, n: 0, cap, data, tex: make(size, cap, data), uni: null as any, layers: new Map(), leaves: new Map(), todo: [], anim: new Map() }; a.uni = { value: a.tex }; arrs.set(size, a); } // с запасом: расширение — полная перезаливка
+  return a;
+}
+function put(a: Arr, t: THREE.Texture) { // новый слой с картинкой t
   if (a.n === a.cap) { // места нет — вдвое больше (раз за всю загрузку обычно 3–5 раз)
-    const cap = a.cap * 2, data = new Uint8Array(size * size * 4 * cap); data.set(a.data);
-    a.tex.dispose(); a.cap = cap; a.data = data; a.tex = make(size, cap, data); a.uni.value = a.tex;
+    const cap = a.cap * 2, data = new Uint8Array(a.size * a.size * 4 * cap); data.set(a.data);
+    a.tex.dispose(); a.cap = cap; a.data = data; a.tex = make(a.size, cap, data); a.uni.value = a.tex;
   }
-  l = a.n++; a.layers.set(t, l);
-  const px = size * size * 4; a.data.set(img.data.subarray(0, px), l * px); if (t.userData.alpha === 1) unbleach(a.data.subarray(l * px, (l + 1) * px)); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
+  const l = a.n++, px = a.size * a.size * 4, d = a.data.subarray(l * px, (l + 1) * px); d.set((t as any).image.data.subarray(0, px)); if (t.userData.alpha === 1) unbleach(d); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
+  return l;
+}
+export function layerOf(t: THREE.Texture): [Arr, number] {
+  const a = arrOf((t as any).image.width); let l = a.layers.get(t); if (l === undefined) a.layers.set(t, l = put(a, t)); return [a, l];
+}
+/** листва: два слоя подряд — как есть и сплошной (прорези закрашены тёмным оттенком самой листвы) */
+export function leafLayer(t: THREE.Texture): [Arr, number] {
+  const a = arrOf((t as any).image.width); let l = a.leaves.get(t); if (l !== undefined) return [a, l];
+  a.leaves.set(t, l = put(a, t)); const f = put(a, t), px = a.size * a.size * 4, d = a.data.subarray(f * px, (f + 1) * px), c = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < px; i += 4) if (d[i + 3] > 127) { n++; for (let k = 0; k < 3; k++) c[k] += d[i + k]; }
+  for (let i = 0; i < px; i += 4) { if (d[i + 3] <= 127) for (let k = 0; k < 3; k++) d[i + k] = n ? c[k] / n * .52 : 0; d[i + 3] = 255; }
   return [a, l];
 }
 
@@ -79,17 +90,17 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   diffuseColor *= tc;`);
 };
 const mats = new Map<string, THREE.Material>();
-export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, twig = false) {
-  const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two + (twig ? '|twig' : '');
+export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'leaf' | 'solid' | 'lush' = '') { // twig — веточки, leaf — листва, solid — она же вдали, lush — своя пышная (lush.ts)
+  const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two + '|' + kind;
   let m = mats.get(k) as THREE.MeshLambertMaterial;
   if (!m) {
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (twig) thinTwig(s); litPatch(s, r, true); }; m.customProgramCacheKey = () => twig ? 'texarr-twig' : 'texarr';
+    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ if (kind === 'leaf') thinLeaf(s); if (kind === 'solid') solidLeaf(s); litPatch(s, r, true); }; m.customProgramCacheKey = () => 'texarr' + kind;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
-    mats.set(k, m); if (!twig) m.userData.twig = () => arrMat(a, src, true);
+    mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig'); if (kind === 'leaf') { m.userData.solid = arrMat(a, src, 'solid'); m.userData.solid.userData.leaf = m; }
   }
   return m;
 }
