@@ -134,6 +134,15 @@ test('клад и карта: в корабле — карта к ближайш
   assert.deepEqual(run(raise(flat(24), 'buried_treasure', 1n, 0, 0, true, tr)).cells, [], 'без камня внизу клада нет');
 });
 
+test('храм в джунглях в редакторе: задел нить — раздатчик стреляет, в сундуках и раздатчиках — вещи', async t => {
+  const fs = await files('jungle_pyramid'); if (!fs) return t.skip('нет сети');
+  const w = flat(24, 24), r = run(raise(w, 'jungle_pyramid', 3n, 0, 0, true, fs)); assert.equal(r.lost, false); assert.equal(run(raise(flat(24, 2), 'jungle_pyramid', 3n, 0, 0, true, fs)).lost, true);
+  assert.equal(r.cells.filter(([k, s]) => k.startsWith('b:') && JSON.parse(s!).Items.every((i: any) => i.Slot < 27)).length, 4);
+  const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w.dump() }); c.handle({ t: 'edit', quiet: true, cells: [...r.cells, ['v:s:1', JSON.stringify(r.zone)]] });
+  c.tick(20); assert.equal(c.sim.length, 0, 'сама не срабатывает'); const [x, y, z] = r.cells.find(([, s]) => s?.startsWith('minecraft:tripwire['))![0].split(',').map(Number);
+  c.mobs.spawn('zombie', x + .5, y, z + .5, 0); let shot = false; for (let i = 0; i < 30; i++) { c.tick(1); shot ||= c.sim.some(e => e.kind === 'arrow'); } c.stop(); assert.ok(shot, 'стрела');
+});
+
 test('аванпост в редакторе: зона — вся постройка с запасом, жильцы клеток, отмена убирает всё', async t => {
   const fs = await files('pillager_outpost'); if (!fs) return t.skip('нет сети');
   const w0 = flat(40, 8), c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w0.dump() }); c.stop();
