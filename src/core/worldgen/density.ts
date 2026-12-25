@@ -1,0 +1,180 @@
+// Формула плотности (DensityFunction): дерево узлов из файлов игры (worldgen/density_function, noise) → числа сразу на целый объём клеток.
+// Больше нуля — камень. Все числа — float, округление после каждого действия, как в игре: иначе край пещеры сдвинется (docs/worldgen.md, раздел 2).
+// Одинаковые части считаются один раз на объём; то, что не зависит от высоты, — один слой на весь столбик. Сверка — tests/worldgen-density.test.ts
+import { fbm, perlin, type Octave } from '../structure/endTerrain.ts';
+import { XoroRandom } from '../structure/random.ts';
+import { md5 } from './md5.ts';
+
+const f = Math.fround, WRAP = 33554432, HALF = 16777216;
+const wrap = (v: number) => v >= -HALF && v < HALF ? v : v - Math.floor(v / WRAP + .5) * WRAP;
+const smooth = (x: number) => f(f(f(x * x) * x) * f(f(x * f(f(x * 6) - 15)) + 10));
+const GX = Float32Array.of(1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0, 1, 0, -1, 0), GY = Float32Array.of(1, 1, -1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1, 1, -1), GZ = Float32Array.of(0, 0, 0, 0, 1, 1, -1, -1, 1, 1, -1, -1, 0, 1, 0, -1);
+
+/** объём клеток (DensityVolume): число клеток, первая, шаг. Порядок чисел: z, потом x, потом y подряд */
+export type Volume = { nx: number, ny: number, nz: number, x: number, y: number, z: number, sx: number, sy: number, sz: number };
+export const volume = (nx: number, ny: number, nz: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1): Volume => ({ nx, ny, nz, x, y, z, sx, sy, sz });
+const size = (v: Volume) => v.nx * v.ny * v.nz, mod = (a: number, b: number) => (a % b + b) % b;
+
+/** место под числа: буферы живут, пока считается один чанк, потом идут в дело снова */
+export class Arena {
+  private free = new Map<number, Float32Array[]>(); private used: Float32Array[] = []; /** посчитанное: узел → объём → числа */ done = new Map<Node, [Volume, Float32Array][]>();
+  take(n: number) { const a = this.free.get(n)?.pop() ?? new Float32Array(n); this.used.push(a); return a; }
+  reset() { for (const a of this.used) { let l = this.free.get(a.length); if (!l) this.free.set(a.length, l = []); l.push(a); } this.used = []; this.done.clear(); }
+}
+type Fill = (v: Volume, a: Arena, out: Float32Array) => void;
+/** узел: const — постоянная; tall — зависит от высоты; uses — сколько раз на него ссылаются */
+class Node { fill: Fill; tall: boolean; k: number | undefined; uses = 0; constructor(fill: Fill, tall: boolean, k?: number) { this.fill = fill; this.tall = tall; this.k = k; } }
+const same = (a: Volume, b: Volume) => a.x === b.x && a.y === b.y && a.z === b.z && a.nx === b.nx && a.ny === b.ny && a.nz === b.nz && a.sx === b.sx && a.sy === b.sy && a.sz === b.sz;
+
+/** числа узла на объёме — только для чтения: буфер может быть общим */
+function get(n: Node, v: Volume, a: Arena): Float32Array {
+  if (!n.tall && v.ny > 1) { // SliceFunction: слой — на весь столбик
+    const flat = get(n, { ...v, ny: 1, y: 0, sy: 1 }, a), out = a.take(size(v)); for (let i = 0, j = 0; i < flat.length; i++, j += v.ny) out.fill(flat[i], j, j + v.ny); return out;
+  }
+  let l = n.uses > 1 ? a.done.get(n) : undefined; if (l) for (const [q, r] of l) if (same(q, v)) return r;
+  const out = a.take(size(v)); if (n.k !== undefined) out.fill(n.k); else n.fill(v, a, out);
+  if (n.uses > 1) { if (!l) a.done.set(n, l = []); l.push([v, out]); } return out;
+}
+
+// ─── шум ───
+type Layer = Octave & { /** ступеньками (SmearedPerlinNoise) */ smear: boolean, /** та же октава с частотой 1 — для точки */ unit?: Layer };
+/** addToVolume: прибавить шум во всех клетках объёма. По высоте углы клетки шума меняются редко — считаются заново только тогда */
+function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number) {
+  const { p, amp, fudge, smear } = o; xz *= o.freq; yy *= o.freq; let i = 0;
+  for (let c = 0; c < v.nz; c++) {
+    const z = wrap((v.z + c * v.sz) * xz) + o.z, fz = Math.floor(z), rz = f(z - fz), rz1 = f(rz - 1), kz = smooth(rz);
+    for (let b = 0; b < v.nx; b++) {
+      const x = wrap((v.x + b * v.sx) * xz) + o.x, fx = Math.floor(x), rx = f(x - fx), rx1 = f(rx - 1), kx = smooth(rx), x0 = p[fx & 255], x1 = p[fx + 1 & 255]; let last = NaN;
+      let a0 = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0, a6 = 0, a7 = 0, g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0;
+      for (let h = 0; h < v.ny; h++) {
+        const Y = (v.y + h * v.sy) * yy, y = wrap(Y) + o.y, fy = Math.floor(y), dy = y - fy, ky = smooth(f(dy));
+        if (fy !== last) { last = fy;
+          const q0 = p[x0 + fy & 255] + fz, q1 = p[x0 + fy + 1 & 255] + fz, q2 = p[x1 + fy & 255] + fz, q3 = p[x1 + fy + 1 & 255] + fz; let g = p[q0 & 255] & 15; a0 = f(f(GX[g] * rx) + f(GZ[g] * rz)); g0 = GY[g];
+          g = p[q2 & 255] & 15; a1 = f(f(GX[g] * rx1) + f(GZ[g] * rz)); g1 = GY[g]; g = p[q1 & 255] & 15; a2 = f(f(GX[g] * rx) + f(GZ[g] * rz)); g2 = GY[g]; g = p[q3 & 255] & 15; a3 = f(f(GX[g] * rx1) + f(GZ[g] * rz)); g3 = GY[g];
+          g = p[q0 + 1 & 255] & 15; a4 = f(f(GX[g] * rx) + f(GZ[g] * rz1)); g4 = GY[g]; g = p[q2 + 1 & 255] & 15; a5 = f(f(GX[g] * rx1) + f(GZ[g] * rz1)); g5 = GY[g]; g = p[q1 + 1 & 255] & 15; a6 = f(f(GX[g] * rx) + f(GZ[g] * rz1)); g6 = GY[g]; g = p[q3 + 1 & 255] & 15; a7 = f(f(GX[g] * rx1) + f(GZ[g] * rz1)); g7 = GY[g]; }
+        const u = smear ? f(dy - Math.floor((Y >= 0 && Y < dy ? Y : dy) / fudge + 1.0000000116860974e-7) * fudge) : f(dy), w = f(u - 1);
+        const b0 = f(a0 + f(g0 * u)), b1 = f(a1 + f(g1 * u)), b2 = f(a2 + f(g2 * w)), b3 = f(a3 + f(g3 * w)), b4 = f(a4 + f(g4 * u)), b5 = f(a5 + f(g5 * u)), b6 = f(a6 + f(g6 * w)), b7 = f(a7 + f(g7 * w));
+        const c0 = f(b0 + f(kx * f(b1 - b0))), c1 = f(b2 + f(kx * f(b3 - b2))), c2 = f(b4 + f(kx * f(b5 - b4))), c3 = f(b6 + f(kx * f(b7 - b6))), d0 = f(c0 + f(ky * f(c1 - c0))), d1 = f(c2 + f(ky * f(c3 - c2)));
+        out[i] = f(out[i] + f(amp * f(d0 + f(kz * f(d1 - d0))))); i++;
+      }
+    }
+  }
+}
+const ONE = new Float32Array(1), DOT = volume(1, 1, 1, 0, 0, 0);
+/** шум в одной точке со своим сдвигом (Noise.get) */
+function at(l: Layer[], x: number, y: number, z: number) { ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
+
+/** NormalNoise: два набора октав, у второго частота чуть больше. Множитель — чтобы разброс вышел заданным */
+export function normalNoise(p: { base_octave: number, octave_count?: number, base_amplitude?: number, normalize?: boolean, amplitude_modifiers?: number[] }, r: XoroRandom): Layer[] {
+  const n = p.octave_count ?? 1, m = (i: number) => p.amplitude_modifiers?.length ? p.amplitude_modifiers[i] : 1; let amp = p.base_amplitude ?? 1, freq = 2 ** p.base_octave; if (p.normalize !== false) amp *= 2 ** (n - 1) / (2 ** n - 1);
+  const oct: [number, number, number][] = []; for (let i = 0; i < n; i++, freq *= 2, amp *= .5) if (m(i)) oct.push([p.base_octave + i, freq, amp * m(i)]);
+  let total = 0, spread = 0; for (const [, , v] of oct) { total += Math.abs(v); const d = .2702247831245211 * Math.abs(v); spread += d * d; } const k = spread ? total * .3333333333333333 / (Math.sqrt(spread) * Math.sqrt(2)) : 0;
+  const a = r.positional(), b = r.positional(), out: Layer[] = [];
+  for (const [i, q, v] of oct) { const h = md5('octave_' + i), o = { amp: f(k * v), fudge: 1, smear: false }; out.push({ ...perlin(a.named(...h)), ...o, freq: q }, { ...perlin(b.named(...h)), ...o, freq: q * 1.0181268882175227 }); }
+  return out;
+}
+
+// ─── узлы ───
+type Json = any; const bare = (s: string) => s.replace('minecraft:', '');
+type Point = { at: number, value: Curve, slope: number }; type Curve = number | { by: number, points: Point[] };
+/** сплайн в клетке i; coords — числа координат */
+function curve(c: Curve, coords: Float32Array[], i: number): number {
+  if (typeof c === 'number') return c; const v = coords[c.by][i], p = c.points, end = p.length - 1; let s = -1; while (s < end && v >= p[s + 1].at) s++;
+  if (s < 0 || s === end) { const e = p[Math.max(0, s)], y = curve(e.value, coords, i); return e.slope === 0 ? y : f(y + f(e.slope * f(v - e.at))); }
+  const l = p[s], r = p[s + 1], w = f(r.at - l.at), t = f(f(v - l.at) / w), y1 = curve(l.value, coords, i), y2 = curve(r.value, coords, i), d = f(y2 - y1), a = f(f(l.slope * w) - d), b = f(f(-r.slope * w) + d);
+  return f(f(y1 + f(t * d)) + f(f(t * f(1 - t)) * f(a + f(t * f(b - a)))));
+}
+const UNARY: Record<string, (v: number) => number> = {
+  abs: Math.abs, square: v => f(v * v), cube: v => f(f(v * v) * v), sqrt: v => f(Math.sqrt(v)), half_negative: v => v > 0 ? v : f(v * .5), quarter_negative: v => v > 0 ? v : f(v * .25), reciprocal: v => f(1 / v), negate: v => -v,
+  squeeze: v => { v = v < -1 ? -1 : v > 1 ? 1 : v; return f(f(v / 2) - f(f(f(v * v) * v) / 24)); },
+};
+const BINARY: Record<string, (a: number, b: number) => number> = { add: (a, b) => f(a + b), sub: (a, b) => f(a - b), mul: (a, b) => f(a * b), div: (a, b) => f(a / b), min: (a, b) => b < a ? b : a, max: (a, b) => b > a ? b : a };
+
+export type Files = (path: string) => Promise<Json>;
+/** формула одного мира. files — «density_function/overworld/depth.json», «noise/offset.json» */
+export class Density {
+  readonly random: ReturnType<XoroRandom['positional']>; readonly arena = new Arena();
+  private json: Map<string, Json>; private nodes = new Map<string, Node>(); private noises = new Map<string, Layer[]>();
+  private constructor(seed: bigint, json: Map<string, Json>) { this.random = new XoroRandom(seed).positional(); this.json = json; }
+  /** прочитать файлы частей roots («overworld/final_density» или сам узел) и всего, на что они ссылаются */
+  static async files(roots: Json[], files: Files): Promise<Map<string, Json>> {
+    const out = new Map<string, Json>(), wait: Promise<void>[] = [];
+    const read = (path: string) => { if (out.has(path)) return; out.set(path, null); wait.push(files(path + '.json').then(j => { out.set(path, j); if (path.startsWith('density')) walk(j); })); };
+    const walk = (o: Json) => { if (typeof o === 'string') read('density_function/' + bare(o)); else if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'type' || k === 'axis' || k === 'tiling') continue; if (k === 'noise' && typeof v === 'string') read('noise/' + bare(v)); else walk(v); } };
+    roots.forEach(walk); while (wait.length) await wait.pop(); return out;
+  }
+  static async load(seed: bigint, roots: Json[], files: Files) { return new Density(seed, await Density.files(roots, files)); }
+  /** зерно именованного случайного (RandomState.getOrCreateRandomFactory и createRandom) */
+  named(name: string) { return this.random.named(...md5('minecraft:' + bare(name))); }
+  noise(name: string) { let n = this.noises.get(name = bare(name)); if (!n) this.noises.set(name, n = normalNoise(this.json.get('noise/' + name), this.named(name))); return n; }
+
+  /** посчитать часть формулы на объёме. Числа живут до reset() */
+  sample(root: Json, v: Volume) { return get(this.node(root), v, this.arena); }
+  value(root: Json, x: number, y: number, z: number) { return this.sample(root, volume(1, 1, 1, x, y, z))[0]; }
+  /** чанк посчитан: память — следующему */
+  reset() { this.arena.reset(); }
+
+  private node(j: Json): Node { const key = typeof j === 'string' ? bare(j) : JSON.stringify(j); let n = this.nodes.get(key); if (!n) { n = this.make(j); this.nodes.set(key, n); } n.uses++; return n; }
+  private make(j: Json): Node {
+    if (typeof j === 'number') return new Node(() => { }, false, f(j));
+    if (typeof j === 'string') { const o = this.json.get('density_function/' + bare(j)); if (o === undefined || o === null) throw new Error('нет части формулы ' + j); return this.node(o); }
+    const type = bare(j.type), un = UNARY[type], bin = BINARY[type];
+    if (un) { const a = this.node(j.input); return new Node((v, m, out) => { const p = get(a, v, m); for (let i = 0; i < out.length; i++) out[i] = un(p[i]); }, a.tall); }
+    if (bin) { const a = this.node(j.left), b = this.node(j.right); const tall = a.tall || b.tall; return new Node((v, m, out) => pair(type, bin, a, b, v, m, out), tall); }
+    switch (type) {
+      case 'constant': return this.node(j.value ?? j.argument);
+      case 'cache': case 'blend_density': return this.node(j.input); // повторы и так считаются раз; старых чанков, с которыми сглаживать, нет
+      case 'blend_alpha': return this.node(1); case 'blend_offset': case 'beardifier': return this.node(0); // ponytail: земля под постройки (Beardifier) — вместе с деревнями
+      case 'clamp': { const a = this.node(j.input), lo = f(j.min), hi = f(j.max); return new Node((v, m, out) => { const p = get(a, v, m); for (let i = 0; i < out.length; i++) { const q = p[i]; out[i] = q < lo ? lo : q > hi ? hi : q; } }, a.tall); }
+      case 'lerp': { const k = this.node(j.alpha), a = this.node(j.first), b = this.node(j.second); return new Node((v, m, out) => mix(get(k, v, m), get(a, v, m), get(b, v, m), out), k.tall || a.tall || b.tall); }
+      case 'range_choice': { const s = this.node(j.input), a = this.node(j.when_in_range), b = this.node(j.when_out_of_range), lo = f(j.min_inclusive), hi = f(j.max_exclusive);
+        return new Node((v, m, out) => choose([b, a], get(s, v, m), q => q >= lo && q < hi ? 1 : 0, v, m, out), s.tall || a.tall || b.tall); }
+      case 'interval_select': { const s = this.node(j.input), l = (j.functions as Json[]).map(q => this.node(q)), t = (j.thresholds as number[]).map(f); return new Node((v, m, out) => choose(l, get(s, v, m), q => { let i = 0; while (i < t.length && !(q < t[i])) i++; return i; }, v, m, out), s.tall || l.some(q => q.tall)); }
+      case 'gradient': { if (j.tiling && j.tiling !== 'clamp_to_edge') throw new Error('gradient: ' + j.tiling); const a = j.from_coordinate, b = j.to_coordinate, from = f(j.from_value), k = f(f(f(j.to_value) - from) / (b - a)), lo = Math.min(a, b), hi = Math.max(a, b), val = (c: number) => f(from + f((Math.max(lo, Math.min(hi, c)) - a) * k));
+        if (j.axis !== 'y') throw new Error('gradient: ось ' + j.axis); return new Node((v, _m, out) => { for (let h = 0; h < v.ny; h++) { const q = val(v.y + h * v.sy); for (let i = h; i < out.length; i += v.ny) out[i] = q; } }, true); }
+      case 'noise': { const l = this.noise(j.noise), xz = j.xz_scale ?? 1, yy = j.y_scale ?? 1, X = j.shift_x, Z = j.shift_z; if (j.shift_y) throw new Error('noise: shift_y');
+        if (!X && !Z) return new Node((v, _m, out) => { if (out.length === 1) { out[0] = at(l, v.x * xz, v.y * yy, v.z * xz); return; } out.fill(0); for (const o of l) add(o, out, v, xz, yy); }, yy !== 0);
+        const a = this.node(X ?? 0), b = this.node(Z ?? 0); return new Node((v, m, out) => { const p = get(a, v, m), q = get(b, v, m); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++, i++) out[i] = at(l, (v.x + x * v.sx) * xz + p[i], (v.y + y * v.sy) * yy, (v.z + z * v.sz) * xz + q[i]); }, yy !== 0 || a.tall || b.tall); }
+      case 'shift_a': { const l = this.noise(j.noise); return new Node((v, _m, out) => { out.fill(0); for (const o of l) add(o, out, v, .25, 0); for (let i = 0; i < out.length; i++) out[i] = f(out[i] * 4); }, false); }
+      case 'shift_b': { const l = this.noise(j.noise).map(o => ({ ...o, amp: f(4 * o.amp) })); return new Node((v, m, out) => { const t = m.take(v.nz * v.nx); t.fill(0); const q = volume(v.nz, v.nx, 1, v.z, v.x, 0, v.sz, v.sx, 1); for (const o of l) add(o, t, q, .25, .25); for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) out.fill(t[x + z * v.nx], (x + z * v.nx) * v.ny, (x + z * v.nx + 1) * v.ny); }, false); }
+      case 'old_blended_noise': { const r = this.named('terrain'), xz = 684.412 * j.xz_scale, yy = 684.412 * j.y_scale, s = yy * j.smear_scale_multiplier, lay = (l: Octave[]): Layer[] => l.map(o => ({ ...o, smear: true })), lo = lay(fbm(r, -15, s, f(.99998474))), hi = lay(fbm(r, -15, s, f(.99998474))), main = lay(fbm(r, -7, s / j.y_factor, 12.75));
+        return new Node((v, m, out) => { const n = out.length, k = m.take(n), a = m.take(n), b = m.take(n); k.fill(0); for (const o of main) add(o, k, v, xz / j.xz_factor, yy / j.y_factor); let low = false, high = false;
+          for (let i = 0; i < n; i++) { const q = f(k[i] + .5); k[i] = q < 0 ? 0 : q > 1 ? 1 : q; if (k[i] < 1) low = true; if (k[i] > 0) high = true; } if (low) { a.fill(0); for (const o of lo) add(o, a, v, xz, yy); } if (high) { b.fill(0); for (const o of hi) add(o, b, v, xz, yy); } mix(k, a, b, out); }, true); }
+      case 'spline': { const by: Node[] = [], keys = new Map<string, number>(), read = (s: Json): Curve => { if (typeof s === 'number') return f(s); const k = JSON.stringify(s.coordinate); let i = keys.get(k); if (i === undefined) { keys.set(k, i = by.length); by.push(this.node(s.coordinate)); } return { by: i, points: s.points.map((p: Json) => ({ at: f(p.location), value: read(p.value), slope: f(p.derivative) })) }; }, c = read(j.spline);
+        return new Node((v, m, out) => { const l = by.map(n => get(n, v, m)); for (let i = 0; i < out.length; i++) out[i] = curve(c, l, i); }, by.some(n => n.tall)); }
+      case 'interpolated': { const a = this.node(j.input), w = j.cell_size_xz, h = j.cell_size_y; return new Node((v, m, out) => blend(a, w, h, v, m, out), a.tall); }
+      case 'find_top_surface': { const d = this.node(j.density), top = this.node(j.upper_bound), h = j.cell_height, lo = j.lower_bound; return new Node((v, m, out) => surface(d, get(top, v, m), h, lo, v, m, out), false); }
+    }
+    throw new Error('узел формулы ' + j.type);
+  }
+}
+/** четыре частых действия — своими циклами: вызов функции на каждую клетку заметно медленнее */
+function pair(type: string, act: (a: number, b: number) => number, a: Node, b: Node, v: Volume, m: Arena, out: Float32Array) {
+  const n = out.length;
+  if (a.k !== undefined || b.k !== undefined) { const left = a.k !== undefined, k = (left ? a.k : b.k)!, p = get(left ? b : a, v, m);
+    if (type === 'add') for (let i = 0; i < n; i++) out[i] = p[i] + k; else if (type === 'mul') for (let i = 0; i < n; i++) out[i] = p[i] * k; else if (left) for (let i = 0; i < n; i++) out[i] = act(k, p[i]); else for (let i = 0; i < n; i++) out[i] = act(p[i], k); return; }
+  const p = get(a, v, m), q = get(b, v, m);
+  if (type === 'add') for (let i = 0; i < n; i++) out[i] = p[i] + q[i]; else if (type === 'mul') for (let i = 0; i < n; i++) out[i] = p[i] * q[i]; else if (type === 'min') for (let i = 0; i < n; i++) out[i] = q[i] < p[i] ? q[i] : p[i]; else for (let i = 0; i < n; i++) out[i] = act(p[i], q[i]);
+}
+function mix(k: Float32Array, a: Float32Array, b: Float32Array, out: Float32Array) { for (let i = 0; i < out.length; i++) { const q = k[i]; out[i] = q === 0 ? a[i] : q === 1 ? b[i] : f(a[i] + f(q * f(b[i] - a[i]))); } }
+/** выбор по числу: ветка, которая нигде не нужна, не считается */
+function choose(l: Node[], by: Float32Array, which: (v: number) => number, v: Volume, m: Arena, out: Float32Array) {
+  const need: (Float32Array | null)[] = l.map(() => null); for (let i = 0; i < out.length; i++) { const k = which(by[i]); out[i] = (need[k] ??= get(l[k], v, m))[i]; }
+}
+/** find_top_surface: от верхней границы вниз по клеткам, пока плотность не станет больше нуля. Столбик целиком — разом */
+function surface(d: Node, top: Float32Array, h: number, lo: number, v: Volume, m: Arena, out: Float32Array) {
+  let hi = lo; for (const t of top) hi = Math.max(hi, Math.floor(f(t / h)) * h); if (v.ny !== 1) throw new Error('find_top_surface: ny'); const first = lo + mod(hi - lo, h), ny = (hi - first) / h + 1, p = get(d, { ...v, ny, y: first, sy: h }, m);
+  for (let i = 0; i < out.length; i++) { const t = Math.floor(f(top[i] / h)) * h; let y = t; if (t > lo) for (; y >= lo; y -= h) if (p[i * ny + (y - first) / h] > 0) break; out[i] = t <= lo || y < lo ? lo : y; }
+}
+/** interpolated: числа — в узлах сетки w×h×w, между ними плавно */
+function blend(n: Node, w: number, h: number, v: Volume, m: Arena, out: Float32Array) {
+  if ((v.sx === w || v.nx === 1) && (v.sy === h || v.ny === 1) && (v.sz === w || v.nz === 1) && !mod(v.x, w) && !mod(v.y, h) && !mod(v.z, w)) { out.set(get(n, v, m)); return; }
+  if (v.sx !== 1 || v.sy !== 1 || v.sz !== 1) { // шаг крупнее клетки: посчитать подряд и взять нужное
+    const b = volume(v.nx * v.sx, v.ny * v.sy, v.nz * v.sz, v.x, v.y, v.z), t = m.take(size(b)); blend(n, w, h, b, m, t); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++) out[i++] = t[y * v.sy + (x * v.sx + z * v.sz * b.nx) * b.ny]; return; }
+  const span = (a: number, c: number, s: number) => { const e = a + c - 1, lo = Math.floor(a / s), cells = Math.floor(e / s) - lo + 1; return [lo, cells, mod(e, s) ? cells + 1 : cells]; }, [cx, , nx] = span(v.x, v.nx, w), [cy, Y, ny] = span(v.y, v.ny, h), [cz, , nz] = span(v.z, v.nz, w);
+  const p = get(n, volume(nx, ny, nz, cx * w, cy * h, cz * w, w, h, w), m), kw = f(1 / w), kh = f(1 / h), col = (x: number, z: number) => (Math.min(x, nx - 1) + Math.min(z, nz - 1) * nx) * ny, l = (k: number, a: number, b: number) => f(a + f(k * f(b - a)));
+  for (let z = 0; z < v.nz; z++) { const wz = v.z + z, qz = Math.floor(wz / w) - cz, kz = f((wz - (qz + cz) * w) * kw);
+    for (let x = 0; x < v.nx; x++) { const wx = v.x + x, qx = Math.floor(wx / w) - cx, kx = f((wx - (qx + cx) * w) * kw), c00 = col(qx, qz), c10 = col(qx + 1, qz), c01 = col(qx, qz + 1), c11 = col(qx + 1, qz + 1), base = (x + z * v.nx) * v.ny;
+      const node = (q: number) => { q = Math.min(q, ny - 1); return l(kx, l(kz, p[c00 + q], p[c01 + q]), l(kz, p[c10 + q], p[c11 + q])); }; let a = node(0);
+      for (let q = 0; q < Y; q++) { const b = node(q + 1), step = f(f(b - a) * kh), at = (cy + q) * h - v.y, from = Math.max(0, -at), to = Math.min(h, v.ny - at); let val = f(a + f(step * from)); for (let y = from; y < to; y++) { out[base + at + y] = val; val = f(val + step); } a = b; } } }
+}

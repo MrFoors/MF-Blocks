@@ -2,7 +2,7 @@ import '../render/chunks.ts'; // сначала выполняется пред�
 import * as mc from '../core/assets/mc.ts';
 import { World, type Dump } from '../core/world/world.ts';
 import { SOLO, st, store } from './state.ts';
-import { flatWorld } from '../core/worldgen/flat.ts';
+import { genWorld } from './genWorld.ts';
 import { liveDump, loadCore, simHooks, world } from '../editor/edit.ts';
 import type { Live } from '../server/protocol.ts';
 import { dirty } from '../render/chunks.ts';
@@ -56,18 +56,18 @@ export function loadCam() { try { const c = JSON.parse(store.get('mfb-cam')); if
 addEventListener('pagehide', saveCam); document.addEventListener('visibilitychange', () => document.hidden && saveCam()); setInterval(saveCam, 3000); // телефон может убить вкладку и без событий
 type Saved = { live?: Live, i?: string, c?: [number, string][] };
 /** мир — ядру; вода, огонь, редстоун, вагонетки — с того же места */
-export async function loadWorld() {
+export async function loadWorld(step: (done: number) => void = () => { }) {
   let s: Saved = {}, flow = []; try { s = JSON.parse(await dGet(WKEY + '/s') || '{}'); flow = JSON.parse(store.get('mfb-flow') || '[]'); } catch {}
-  await loadWorld0(s); loaded = true; loadCore(s.live, flow); if (SOLO && world.unsaved.size) saveWorld();
+  const born = await loadWorld0(s, step); loaded = true; if (born) flow = born; loadCore(s.live, flow); if (SOLO && world.unsaved.size) saveWorld();
 }
-async function loadWorld0(s: Saved) {
+async function loadWorld0(s: Saved, step: (done: number) => void): Promise<[string, number][] | void> {
   try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); }
   try { loadBes(JSON.parse(await dGet(WKEY + '/b') || '{}')); } catch { loadBes({}); }
   const old = store.get('mfb-world') || '', i = s.i ?? await dGet(WKEY + '/i'), late = new Map(s.c); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
   if (i) { const { pal, c, stream, h } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => late.get(k) ?? dGet(WKEY + '/' + k))); if (SOLO && cs.some(c => !c)) throw Error('world chunk'); let bv: any = {}; try { bv = JSON.parse(await dGet(WKEY + '/v') || '{}'); } catch {}
     world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)), v: bv.v, vd: bv.vd, z: bv.z, h }); world.unsaved.clear(); world.bioDirty = false; return; }
-  if (SOLO) { if (store.get('mfb-made')) throw Error('world index'); world.load(flatWorld(SOLO.size)); return; } // новый мир; уже сохранялся, а записи нет — хранилище не ответило
+  if (SOLO) { if (store.get('mfb-made')) throw Error('world index'); const w = await genWorld(SOLO.seed, SOLO.size, step); loadBes(w.bes); besDirty = true; world.load(w.dump); return w.flow; } // новый мир; уже сохранялся, а записи нет — хранилище не ответило
   world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
 }
 // старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию

@@ -16,6 +16,7 @@ import { info } from '../core/world/game.ts';
 import { stackOnto } from '../core/world/blocks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
 import { stampBlocks } from './ui/settings.ts';
+import { openBeacon } from './ui/beacon.ts';
 import { openCutter } from './ui/cutter.ts';
 import { openSign, signUse } from './ui/sign.ts';
 import { isSign } from '../core/world/sign.ts';
@@ -243,6 +244,7 @@ function pat(k: string, s: string) {
 }
 export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
+  if (mc.parse(s).name === 'beacon') { openBeacon(k); return true; }
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }

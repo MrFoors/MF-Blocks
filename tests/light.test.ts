@@ -1,8 +1,12 @@
 // Счёт света: правка по месту даёт то же, что счёт всего мира заново, а числа — те же, что у прямого счёта по правилам игры
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { World } from '../src/core/world/world.ts';
-import { Light } from '../src/core/world/light.ts';
+import { Light, LightCopy } from '../src/core/world/light.ts';
+import { Core } from '../src/server/core.ts';
+import { collisionOf } from '../src/core/world/collision.ts';
+import { FLAG, info } from '../src/core/world/game.ts';
 import { damp, emits, occludes } from '../src/core/world/support.ts';
 
 const S = ['minecraft:stone', 'minecraft:torch', 'minecraft:glass', 'minecraft:oak_leaves[distance=1,persistent=true,waterlogged=false]', 'minecraft:water[level=0]', 'minecraft:glowstone',
@@ -38,4 +42,36 @@ test('свет: как прямой счёт по правилам игры', ()
         for (const [dx, dy, dz, dir] of D) { if (y + dy < 0 || y + dy >= H) continue; const n = v[key(x + dx, y + dy, z + dz)] - g; if (n > v[k] && !occludes(st(x + dx, y + dy, z + dz), me, BACK[dir])) { v[k] = n; more = true; } } } }
     for (let y = 0; y < 20; y++) for (let z = 56; z < 74; z++) for (let x = 54; x < 72; x++) { const p = a.at(x, y, z); assert.equal(sky ? p >> 4 : p & 15, v[key(x, y, z)], `${sky ? 'небо' : 'блоки'} ${x},${y},${z} ${st(x, y, z)}`); }
   }
+});
+// мир с дном −64 сам сообщает о правках (World.lit); номера высот — от дна
+test('свет: мир с дном −64, правки через мир', () => {
+  const w = new World(); w.min = -64; w.max = 319; const a = new Light(w); w.lit = a; const up = ([x, y, z]: number[]) => `${x},${y - 64},${z}`;
+  for (let i = 0; i < 900; i++) w.set(up(at()), S[rnd(S.length)]); assert.equal(a.at(60, -65, 60), 0); assert.equal(a.at(60, 300, 60) >> 4, 15);
+  for (let r = 0; r < 25; r++) {
+    for (let j = 0; j < 12; j++) rnd(2) ? w.delete(up(at())) : w.set(up(at()), S[rnd(S.length)]);
+    const b = new Light(w); for (let x = 40; x < 86; x++) for (let z = 42; z < 88; z++) for (let y = -64; y < -30; y++) assert.equal(a.at(x, y, z), b.at(x, y, z), `${r}: ${x},${y},${z}`);
+  }
+});
+// запись самой игры (MF-GameDump, LightDump): случайные постройки и правки — свет каждой клетки
+const REC = new URL('../data/game/26.3/light.json', import.meta.url);
+test('свет: как в записи игры', { skip: !existsSync(REC) }, () => {
+  const { w: W, h: H, scenes } = JSON.parse(readFileSync(REC, 'utf8')); let bad = 0, n = 0; const seen: string[] = [];
+  for (const s of scenes) {
+    const w = new World(), l = new Light(w), P = (i: number) => [i % W - W / 2, 1 + Math.floor(i / (W * W)), Math.floor(i / W) % W - W / 2] as const, put = (i: number, id: number) => { const [x, y, z] = P(i); w.setId(x, y, z, w.id(s.pal[id])); };
+    for (let x = -W / 2 - 18; x < W / 2 + 18; x++) for (let z = -W / 2 - 18; z < W / 2 + 18; z++) w.setId(x, 0, z, w.id('minecraft:stone'));
+    s.blocks.forEach((id: number, i: number) => put(i, id)); w.lit = l;
+    const cmp = (rec: string, note: string) => { for (let i = 0; i < W * W * H; i++) { const [x, y, z] = P(i), g = parseInt(rec.slice(i * 2, i * 2 + 2), 16), o = l.at(x, y, z); n++; if (g !== o) { bad++; if (seen.length < 12) seen.push(`${s.name}, ${note}: ${x},${y},${z} ${w.at(x, y, z) ?? 'воздух'} игра ${g >> 4}/${g & 15}, у нас ${o >> 4}/${o & 15}`); } } };
+    cmp(s.light, 'сразу'); s.steps.forEach((q: any, j: number) => { for (const [i, id] of q.cells) put(i, id); cmp(q.light, 'правка ' + j); });
+  }
+  assert.equal(bad, 0, `расхождений ${bad} из ${n}\n` + seen.join('\n'));
+});
+// ядро присылает свет: сразу весь, потом только сменившееся; копия у картинки — та же, что счёт заново
+test('свет: ядро → копия у картинки', () => {
+  const evs: any[] = [], c = new Core({ boxes: s => collisionOf(s) ?? null, full: s => !!((info(s)?.flags ?? FLAG.conductor) & FLAG.conductor), variants: () => new Map(), random: Math.random } as any, e => evs.push(structuredClone(e)));
+  const w = new World(); for (let i = 0; i < 600; i++) { const [x, y, z] = at(); w.set(`${x},${y},${z}`, S[rnd(2) ? 0 : 2]); }
+  c.handle({ t: 'load', world: w.dump() }); assert.ok(!evs.some(e => e.t === 'light')); c.handle({ t: 'light', on: true });
+  const copy = new LightCopy(), check = (note: string) => { const l = evs.splice(0).filter(e => e.t === 'light'); l.forEach(e => copy.apply(e)); const b = new Light(c.world); for (let x = 40; x < 90; x++) for (let z = 40; z < 90; z++) for (let y = -1; y < 40; y++) assert.equal(copy.at(x, y, z), b.at(x, y, z), `${note}: ${x},${y},${z}`); return l; };
+  assert.equal(check('сразу')[0].all, true);
+  for (let r = 0; r < 12; r++) { c.handle({ t: 'edit', raw: true, cells: Array.from({ length: 8 }, () => [at().join(), rnd(2) ? null : S[rnd(2) ? 0 : 5]] as [string, string | null]) }); assert.ok(check('правка ' + r).every(e => !e.all)); }
+  c.handle({ t: 'undo' }); check('отмена'); c.handle({ t: 'light', on: false }); c.handle({ t: 'edit', cells: [['60,30,60', 'minecraft:glowstone']] }); assert.ok(!evs.some(e => e.t === 'light')); c.stop();
 });
