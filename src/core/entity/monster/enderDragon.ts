@@ -29,6 +29,7 @@ type Way = { l: Node[], i: number };
 const done = (w: Way) => w.i >= w.l.length;
 
 const S = state(() => ({
+  /** через сколько тиков зарычит на лету */ growl: 100,
   phase: PHASE.hover as Phase, /** куда летит; путь по точкам; против часовой ли */ to: null as number[] | null, way: null as Way | null, clock: [false, false],
   /** у фазы: сколько тиков, сколько раз дышал, заряд огненного шара, облако перед ним, первый ли тик */ t: 0, flames: 0, load: 0, prey: null as number | null, cloud: null as Ent | null, first: false,
   /** поворачивает (yRotA); упёрся в стену; урон, пока сидит */ turn: 0, wall: false, sat: 0, /** последние 64 тика: высота и поворот (DragonFlightHistory) */ past: [] as [number, number][], at: -1,
@@ -182,14 +183,16 @@ function walls(b: Brain, i: number) {
   for (let x = a[0]; x <= a[3]; x++) for (let y = a[1]; y <= a[4]; y++) for (let z = a[2]; z <= a[5]; z++) { const s = env.get(x, y, z), n = nm(s); if (!s || THRU.test(n)) continue; if (env.wreck() && !FIRM.test(n) && y >= env.minY) { env.set(x, y, z, null); broke = true; } else hit = true; }
   if (broke) env.boomlet(a[0] + r.int(a[3] - a[0] + 1), a[1] + r.int(a[4] - a[1] + 1), a[2] + r.int(a[5] - a[2] + 1)); return hit;
 }
+/** где части тела от места дракона (tickPart): rot — куда летит, turn — как поворачивает, past(n) — высота и поворот n тиков назад */
+export function bones(rot: number, turn: number, past: (n: number) => [number, number], sitting: boolean): number[][] {
+  const p5 = past(5), tilt = f32(f32(f32(p5[0] - past(10)[0]) * 10) * D), ct = mcos(tilt), st = msin(tilt), a = f32(rot * D), s1 = msin(a), c1 = mcos(a), a2 = f32(a - f32(turn * f32(.01))), s2 = msin(a2), c2 = mcos(a2), up = sitting ? -1 : f32(p5[0] - past(0)[0]);
+  return [[f32(f32(s2 * 6.5) * ct), f32(up + f32(st * 6.5)), f32(f32(-c2 * 6.5) * ct)], [f32(f32(s2 * 5.5) * ct), f32(up + f32(st * 5.5)), f32(f32(-c2 * 5.5) * ct)], [f32(s1 * .5), 0, f32(-c1 * .5)],
+    ...[0, 1, 2].map(i => { const p = past(12 + i * 2), t = f32(a + f32(wrap(f32(p[1] - p5[1])) * D)), l = (i + 1) * 2; return [f32(-f32(f32(s1 * 1.5) + f32(msin(t) * l)) * ct), p[0] - p5[0] - f32(f32(l + 1.5) * st) + 1.5, f32(f32(f32(c1 * 1.5) + f32(mcos(t) * l)) * ct)]; }),
+    [f32(c1 * 4.5), 2, f32(s1 * 4.5)], [f32(c1 * -4.5), 2, f32(s1 * -4.5)]];
+}
 function body(b: Brain) {
-  const s = S(b), { e } = b, put = (i: number, x: number, y: number, z: number) => { s.parts[i] = [e.x + x, e.y + y, e.z + z]; };
-  const p5 = past(s, 5), p10 = past(s, 10), tilt = f32(f32(f32(p5[0] - p10[0]) * 10) * D), ct = mcos(tilt), st = msin(tilt), a = f32(e.rot * D), s1 = msin(a), c1 = mcos(a);
-  put(BODY, f32(s1 * .5), 0, f32(-c1 * .5)); put(WING, f32(c1 * 4.5), 2, f32(s1 * 4.5)); put(WING + 1, f32(c1 * -4.5), 2, f32(s1 * -4.5)); if (!(e.hurt > 0)) reach(b);
-  const a2 = f32(f32(e.rot * D) - f32(s.turn * f32(.01))), s2 = msin(a2), c2 = mcos(a2), up = sits(s.phase) ? -1 : f32(p5[0] - past(s, 0)[0]);
-  put(HEAD, f32(f32(s2 * 6.5) * ct), f32(up + f32(st * 6.5)), f32(f32(-c2 * 6.5) * ct)); put(NECK, f32(f32(s2 * 5.5) * ct), f32(up + f32(st * 5.5)), f32(f32(-c2 * 5.5) * ct));
-  for (let i = 0; i < 3; i++) { const p = past(s, 12 + i * 2), t = f32(f32(e.rot * D) + f32(wrap(f32(p[1] - p5[1])) * D)), sn = msin(t), cs = mcos(t), l = (i + 1) * 2;
-    put(TAIL + i, f32(-f32(f32(s1 * 1.5) + f32(sn * l)) * ct), p[0] - p5[0] - f32(f32(l + 1.5) * st) + 1.5, f32(f32(f32(c1 * 1.5) + f32(cs * l)) * ct)); }
+  const s = S(b), { e } = b, l = bones(e.rot, s.turn, n => past(s, n), sits(s.phase)).map(v => [e.x + v[0], e.y + v[1], e.z + v[2]]);
+  for (const i of [BODY, WING, WING + 1]) s.parts[i] = l[i]; if (!(e.hurt > 0)) reach(b); s.parts = l; // бьёт головой там, где она была тик назад, — как в игре
   s.wall = [HEAD, NECK, BODY].map(i => walls(b, i)).some(Boolean);
 }
 /** кристалл рядом лечит: 1 за полсекунды; ищет ближайший в 32 блоках примерно раз в 10 тиков */
@@ -208,6 +211,7 @@ function begin(w: Mobs, e: Mob, b: Brain) {
   if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--; b.first = false; w.changed.add(e);
   if (e.hp <= 0) { die(w, e, b); if (e.removed) return true; } else if (r.int(1000) < e.voice++) { e.voice = -monster.quiet; env.sound(e, 'entity.ender_dragon.ambient', 5, f32(f32(f32(r.float() - r.float()) * f32(.2)) + 1)); }
   if (e.hp <= 0) { r.float(); r.float(); r.float(); b.turnBody(); return true; } // место искры взрыва
+  if (!sits(s.phase) && --s.growl < 0) { env.sound(e, 'entity.ender_dragon.growl', 2.5, .8 + env.random() * .3); s.growl = 200 + Math.floor(env.random() * 200); }
   heal(b); e.rot = wrap(e.rot); if (s.at < 0) s.past = Array.from({ length: 64 }, () => [e.y, e.rot]); s.at = s.at + 1 & 63; s.past[s.at] = [e.y, e.rot];
   const p = s.phase; DO[p](b, w); if (s.phase !== p) DO[s.phase](b, w); fly(b); e.yaw = e.rot; body(b); b.turnBody(); return true;
 }
@@ -231,5 +235,5 @@ export const ender_dragon: Kind = {
   },
   /** смертельный удар в полёте: летит к порталу и умирает там */ spared: (e, b) => { if (!sits(S(b).phase)) { e.hp = 1; setPhase(b, PHASE.dying); } },
   bar: e => ({ name: 'entity.minecraft.ender_dragon', color: 'pink', left: Math.max(0, e.hp) / HP, fog: true, reach: 192, from: e.mem?.den ? [e.mem.den[0], e.mem.den[1] + 128, e.mem.den[2]] : undefined }),
-  /** фаза, упёрся ли в стену */ act: (_e, b) => S(b).phase * 1024 + (S(b).wall ? 512 : 0), /** «кристалл:умирает» */ coat: (_e, b) => b ? `${S(b).gem ?? ''}:${S(b).dying}` : ':0',
+  /** фаза, упёрся ли в стену */ act: (_e, b) => S(b).phase * 1024 + (S(b).wall ? 512 : 0), /** «кристалл:умирает:портал (садится или взлетает)» */ coat: (_e, b) => { const s = b && S(b); return s ? `${s.gem ?? ''}:${s.dying}:${s.phase === PHASE.landing || s.phase === PHASE.takeoff ? podium(b) : ''}` : ':0:'; },
 };

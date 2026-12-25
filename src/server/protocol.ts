@@ -64,6 +64,8 @@ export type Action =
   | { t: 'honey', k: string, item: string }
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
+  /** кристалл Края на верх блока */
+  | { t: 'crystal', k: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'mobUse', id: number, item: string, /** сам предмет, если важны его свойства */ it?: Item }
   | { t: 'ring', /** ударил по нотному блоку */ k: string }

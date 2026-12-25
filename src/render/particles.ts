@@ -14,7 +14,7 @@ import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
 
-type Kind = 'terrain' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
+type Kind = 'terrain' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
   | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake' | 'crit' | 'damage' | 'sweep' | 'gust' | 'heart' | 'angry' | 'glint' | 'ink' | 'glow_ink' | 'glow' | 'spore' | 'note' | 'drip_honey' | 'fall_honey' | 'fall_nectar' | 'effect' | 'instant' | 'rod' | 'sonic' | 'ripple';
 /** s — свой спрайт (крошки); остальные рисуются пачкой: по картинке tex, цвету c, прозрачности op (дым костра) */
 type P = { k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
@@ -29,7 +29,7 @@ const SPRITES: Partial<Record<Kind, string[]>> = { splash: seq('splash', 4), wak
   drip_water: ['particle/drip_hang'], drip_lava: ['particle/drip_hang'], fall_water: ['particle/drip_fall'], fall_lava: ['particle/drip_fall'], land_lava: ['particle/drip_land'], drip_honey: ['particle/drip_hang'], fall_honey: ['particle/drip_fall'], fall_nectar: ['particle/drip_fall'],
   campfire: seq('big_smoke', 12), signal: seq('big_smoke', 12), explosion: seq('explosion', 16), poof: GENERIC, portal: seq('generic', 8),
   heart: ['particle/heart'], angry: ['particle/angry'], glint: ['particle/glint'], crit: ['particle/critical_hit'], damage: ['particle/damage'], sweep: seq('sweep', 8), gust: seq('gust', 12), ink: GENERIC, glow_ink: GENERIC, glow: ['particle/glow'], spore: ['particle/generic_0'], note: ['particle/note'], effect: seq('effect', 8).reverse(), rod: seq('glitter', 8).reverse(), instant: seq('spell', 8).reverse(),
-  sonic: seq('sonic_boom', 16), ripple: ['particle/vibration'],
+  breath: ['particle/generic_5', 'particle/generic_6', 'particle/generic_7'], sonic: seq('sonic_boom', 16), ripple: ['particle/vibration'],
   flame: ['particle/flame'], small_flame: ['particle/flame'], soul_fire_flame: ['particle/soul_fire_flame'],
   copper_fire_flame: ['particle/copper_fire_flame'], smoke: GENERIC, large_smoke: GENERIC, lava: ['particle/lava'], dust: GENERIC };
 /** все картинки частиц — загрузить заранее (client/preload.ts) */
@@ -118,6 +118,8 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   } else if (k === 'effect' || k === 'instant') { // SpellParticle: цвет и сила — от зелья
     [xd, yd, zd] = baseVel(.5 - r(), ya, .5 - r()); yd *= .2; if (!xa && !za) { xd *= .1; zd *= .1; } const f = color?.[3] ?? 1; xd *= f; yd = (yd - .1) * f + .1; zd *= f; q *= .75; grav = -.1; fric = .96; phys = false; speedUp = true; life = Math.floor(8 / (r() * .8 + .2)); c = (color ?? c).slice(0, 3).map(v => v ** 2.2); // цвет дан для экрана
   } else if (k === 'rod') { xd = xa; yd = ya; zd = za; q *= .75; grav = .0125; fric = .91; phys = false; life = 60 + Math.floor(r() * 12); // EndRodParticle
+  } else if (k === 'breath') { // DragonBreathParticle; color — сила (setPower)
+    const f = color?.[0] ?? 1; xd = xa * f; yd = f === 1 ? ya : (ya - .1) * f + .1; zd = za * f; q *= .75; fric = .96; phys = false; life = Math.floor(20 / (r() * .8 + .2)); c = [.718 + r() * .157, 0, .824 + r() * .152].map(v => v ** 2.2);
   } else if (k === 'sonic') { xd = yd = zd = 0; q = 1.5; life = 16; fric = 1; phys = false; const g = r() * .6 + .4; c = [g, g, g]; // SonicBoomParticle
   } else if (k === 'ripple') { xd = yd = zd = 0; q = .3; life = xa; fric = 1; phys = false; // VibrationSignalParticle: xa — сколько тиков лететь. ponytail: повёрнута к камере, а не вдоль пути
   } else if (k === 'gust') { xd = yd = zd = 0; q = 1; life = 12 + Math.floor(r() * 4); fric = 1; phys = false; // GustParticle
@@ -158,6 +160,10 @@ coreHooks.fx = l => { for (const f of l) {
     const [x, y, z] = [f[1] + .5, f[2], f[3] + .5], c = [16, 8, 0].map(b => (f[4] >> b & 255) / 255); eatParticles('splash_potion', x, y, z, 0, 0, 8);
     for (let i = 0; i < 100; i++) { const d = r() * 4, a = r() * Math.PI * 2, vx = Math.cos(a) * d, vz = Math.sin(a) * d, b = .75 + r() * .25; particle(f[5] ? 'instant' : 'effect', x + vx * .1, y + .3, z + vz * .1, vx, .01 + r() * .5, vz, [...c.map(v => v * b), d]); } continue;
   }
+  if (f[0] === 'breath') { const wait = f[4] < .5, n = wait ? 2 : Math.min(36, Math.ceil(Math.PI * f[4] * f[4] * .45)); if (wait && r() < .5) continue; // AreaEffectCloud.clientTick. ponytail: частиц вдвое меньше — телефону тяжело
+    for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * f[4]; particle('breath', f[1] + Math.cos(a) * d, f[2], f[3] + Math.sin(a) * d, wait ? 0 : (.5 - r()) * .15, wait ? 0 : .01, wait ? 0 : (.5 - r()) * .15); } continue; }
+  if (f[0] === 'spew') { for (let i = 0; i < 200; i++) { const d = r() * 4, a = r() * Math.PI * 2, vx = Math.cos(a) * d, vz = Math.sin(a) * d; particle('breath', f[1] + vx * .1, f[2] + .3, f[3] + vz * .1, vx, .01 + r() * .5, vz, [d]); } continue; } // 2006
+  if (f[0] === 'burst') { particle('explosion', f[1] + .5, f[2] + .5, f[3] + .5); continue; } // 2008
   if (f[0] === 'sonic') { particle('sonic', f[1], f[2], f[3]); continue; }
   if (f[0] === 'ripple') { particle('ripple', f[1], f[2], f[3], f[5], f[4]); continue; }
   if (f[0] === 'gust') { gusts.push(f[4] < 2 ? [f[1], f[2], f[3], 1, 3, 2, 0] : [f[1], f[2], f[3], 3, 7, 0, 0]); continue; }
@@ -380,6 +386,9 @@ sparks.smoke = (x, y, z) => particle('large_smoke', x, y, z);
 sparks.burn = (x, y, z) => { sound('entity.blaze.burn', 1 + r(), r() * .7 + .3, [x, y, z]); };
 sparks.pound = (x, y, z) => { preload('sonic', 'ripple'); sound('entity.warden.heartbeat', 5, 1 + tri() * .2, [x, y, z]); };
 sparks.spore = (x, y, z) => particle('spore', x, y, z);
+sparks.blast = (x, y, z, big) => { if (big) booms.push([x, y, z, 0]); else particle('explosion', x, y, z); };
+sparks.beat = (x, y, z) => { sound('entity.ender_dragon.flap', 5, .8 + r() * .3, [x - .5, y - .5, z - .5]); };
+sparks.breath = (x, y, z, v) => particle('breath', x, y, z, v[0], v[1], v[2]);
 sparks.flap = (x, y, z) => { sound('entity.phantom.flap', .95 + r() * .05, .95 + r() * .05, [x, y, z]); };
 sparks.glow = (x, y, z) => particle('glow', x, y, z, 0, 0, 0);
 sparks.munch = (item, x, y, z, yaw) => { const a = yaw * Math.PI / 180; eatParticles(item, x - Math.sin(a) * .4, y, z + Math.cos(a) * .4, yaw, 0, 6); };
