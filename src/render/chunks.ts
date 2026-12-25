@@ -237,7 +237,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     // как FluidRenderer: бока — на 0.001 внутрь клетки, низ (если рисуется) — на 0.001 выше: иначе грань воды лежит в одной плоскости
     // с гранью соседа (дверь, люк, забор, стекло) и они мерцают, споря за глубину
     const E = .001, dn = y > world.min && !self?.[3] && !(nb[3] && (O[nb[3]] || Oc[nb[3]] || Ft[nb[3]] === lq)), bo = dn ? -.5 + E : -.5; // пол сцены (низ мира) — как земля: низа нет
-    if (Ft[nb[2]] !== lq) { // верх
+    // под глухим блоком поверхность снизу видна, только если рядом сверху (3×3) есть просвет — не вода и не глухой блок (FluidState.shouldRenderBackwardUpFace);
+    // иначе под каменным козырьком в глубине висели тёмные водяные плёнки (заметил пользователь 2026-12-25)
+    let gap = !O[nb[2]]; for (let i = 0; !gap && i < 9; i++) { const o = world.idAt(x - 1 + i % 3, y + 1, z - 1 + Math.floor(i / 3)); gap = !O[o] && Ft[o] !== lq; }
+    if (Ft[nb[2]] !== lq && gap) { // верх
       const top = [-.5, nw - .001, -.5, -.5, sw - .001, .5, .5, se - .001, .5, .5, ne - .001, -.5];
       const own = (X: number, Y: number, Z: number) => { const o = world.idAt(X, Y, Z); return Ft[o] === lq ? Fa[o] / 9 : Ft[o] ? -1 : 0; };
       const fall = Fa[world.idAt(x, y, z)] === 8 && /level=(8|9|1\d)/.test(world.at(x, y, z) || '');
