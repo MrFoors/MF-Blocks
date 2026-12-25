@@ -183,6 +183,12 @@ export const STACK: Record<string, number> = {${keys.map(k => `${k}:${d.stack[k]
 export const COOK: Record<string, Record<string, [string, number, number, number?]>> = ${JSON.stringify(d.cook)};
 // еда: [сытость, насыщение, можно ли сытому, тиков, пить ли, что остаётся]; опыт из руды: [от, до] (MF-GameDump, ItemsDump.food). Четвёртое у рецептов печи — опыт
 export const FOOD: Record<string, [number, number, number, number, number, string?]> = ${JSON.stringify((d as any).food ?? {})};
+// эффекты от еды: [вероятность, [эффект, тиков, усилитель]…]; зелья: имя и эффекты; цвета эффектов; тотем (MF-GameDump, ItemsDump.effects)
+export type Dose = [string, number, number];
+export const EATS: Record<string, [number, ...Dose[]][]> = ${JSON.stringify((d as any).eats ?? {})};
+export const POTIONS: Record<string, [string, ...Dose[]]> = ${JSON.stringify((d as any).potions ?? {})};
+export const EFFECT_COLORS: Record<string, number> = ${JSON.stringify((d as any).effectColors ?? {})};
+export const TOTEM: [number, ...Dose[]][] = ${JSON.stringify((d as any).totem ?? [])};
 export const ORE_XP: Record<string, [number, number]> = ${JSON.stringify((d as any).oreXp ?? {})};
 export const FUEL: Record<string, Record<string, [number, number]>> = ${JSON.stringify(d.fuel)};
 // рецепты печей для книги: [предметы, результат, вкладка, группа] по порядку игры
