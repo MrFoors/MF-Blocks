@@ -6,6 +6,7 @@ import { crc32 } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KINDS, Site, assemble, gather, place, type Files, type Land } from '../src/core/structure/list.ts';
+import { portions } from '../src/core/structure/portions.ts';
 import { state } from '../src/core/structure/site.ts';
 import { setBlocks } from '../src/core/world/blocks.ts';
 import { load } from '../tools/gamedata.ts';
@@ -141,4 +142,23 @@ test('житель в подвале иглу — как в игре: без р�
     const log: any[] = []; for (let i = 0; i <= 1200; i++) { if (i) c.tick(1); const q = [v.vil.job, v.vil.rank, v.vil.xp, v.vil.deals?.length ?? 0]; if (JSON.stringify(q) !== JSON.stringify(log.at(-1)?.slice(1))) log.push([i, ...q]); } c.stop();
     const want = G[open ? 'open' : 'closed']; assert.deepEqual(log.slice(0, 2), want.slice(0, 2)); assert.deepEqual(log.map(q => q.slice(1)), want.map((q: any[]) => q.slice(1)), open ? 'клетка открыта' : 'в клетке'); // когда дойдёт до места — случайно
   }
+});
+
+test('порциями — то же, что одной правкой: мир, один шаг отмены, отмена посередине, своя правка между порциями', async t => {
+  const fs = await files('pillager_outpost'); if (!fs) return t.skip('нет сети');
+  const w0 = flat(40, 8), fresh = () => { const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w0.dump() }); c.stop(); return c; };
+  // мир без порядка палитры: он зависит от того, что встало первым
+  const see = (c: Core) => JSON.stringify([[...c.world.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1), [...c.bes].sort((a, b) => a[0] < b[0] ? -1 : 1), [...c.world.zones], c.sim.filter(e => !e.removed).length]);
+  const r = run(raise(w0, 'pillager_outpost', 7n, 0, 0, true, fs)), zone: [string, string | null][] = [['v:s:1', JSON.stringify(r.zone)]], list = portions(r.cells, 0, 0, zone, 300); assert.ok(list.length > 2);
+  assert.deepEqual(list.flat().map(c => c[0]).sort(), [...r.cells, ...zone].map(c => c[0]).sort()); assert.equal(list.at(-1)!.at(-1)![0], 'v:s:1');
+  const one = fresh(), many = fresh(), empty = see(one), put = (c: Core, i: number, id = 5) => { c.handle({ t: 'edit', quiet: true, cells: list[i], part: [id, i, list.length] }); c.stop(); };
+  one.handle({ t: 'edit', quiet: true, cells: [...r.cells, ...zone] }); one.stop(); list.forEach((_, i) => put(many, i)); assert.equal(see(many), see(one)); assert.equal(many.hist.length, 1);
+  for (const c of [one, many]) { c.handle({ t: 'undo' }); c.stop(); assert.equal(see(c), empty); c.handle({ t: 'redo' }); c.stop(); } assert.equal(see(many), see(one)); // «Повтор» — как у одной правки
+  // «Отмена» посередине: поставленное убрано, остаток не встаёт, «Повтор» половину не вернёт
+  const half = fresh(); put(half, 0); put(half, 1); half.handle({ t: 'edit', quiet: true, cells: [], part: [5, -1, list.length] }); put(half, 2); half.stop(); assert.equal(see(half), empty); assert.deepEqual([half.hist.length, half.fut.length], [0, 0]);
+  // обычная отмена посередине — так же
+  const back = fresh(); put(back, 0); back.handle({ t: 'undo' }); put(back, 1); back.stop(); assert.equal(see(back), empty); assert.equal(back.fut.length, 0);
+  // поставил свой блок, пока идёт стройка: постройка всё равно одним шагом
+  const mix = fresh(); put(mix, 0); mix.handle({ t: 'edit', cells: [['-39,9,-39', 'minecraft:stone']] }); for (let i = 1; i < list.length; i++) put(mix, i); assert.equal(mix.hist.length, 2);
+  mix.handle({ t: 'undo' }); mix.handle({ t: 'undo' }); mix.stop(); assert.equal(see(mix), empty);
 });

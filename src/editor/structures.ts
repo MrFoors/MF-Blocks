@@ -6,8 +6,9 @@ import { icon } from '../render/icons.ts';
 import { scene, wake } from '../render/scene.ts';
 import * as mc from '../core/assets/mc.ts';
 import { KINDS, gather, type Files } from '../core/structure/list.ts';
+import { portions } from '../core/structure/portions.ts';
 import { raise, type Raised } from '../core/structure/raise.ts';
-import { edit, world } from './edit.ts';
+import { edit, editAck, world } from './edit.ts';
 import { IMG_I, hooks } from './selection.ts';
 import { TI, esc, toast, ui } from './tools.ts';
 
@@ -58,13 +59,28 @@ async function look() {
 }
 hooks.at = (x, z) => { if (done !== null) return; at = [Math.round(x), Math.round(z)]; look(); };
 
+Object.assign(T.ru, { stStop: 'Отмена' }); Object.assign(T.uk, { stStop: 'Скасувати' }); Object.assign(T.en, { stStop: 'Cancel' });
+/** полоска хода и «Отмена»: видна, пока постройка ставится, какой бы инструмент ни был в руках */
+const work = document.createElement('div'); work.id = 'stWork'; work.hidden = true; document.body.append(work);
+/** поставить порциями: следующая — когда ядро приняло прошлую, между ними — кадр. Всё вместе — один шаг истории, без обновлений соседей: как в игре при создании мира */
+export async function build(list: [string, string | null][][]) {
+  let stop = false, done = 0; const all = list.reduce((n, l) => n + l.length, 0), id = Math.floor(Math.random() * 2 ** 31), send = (l: [string, string | null][], i: number) => edit(l, false, true, undefined, undefined, undefined, [id, i, list.length]);
+  if (list.length > 1) { work.innerHTML = `<div><i></i></div><span>0%</span><button>${esc(t('stStop'))}</button>`; work.querySelector('button')!.onclick = () => { stop = true; }; work.hidden = false; }
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const n = send(list[i], i); for (const from = performance.now(); editAck < n && performance.now() - from < 20000;) await new Promise(f => setTimeout(f, 4));
+      if (list.length < 2) return; const p = Math.round((done += list[i].length) / all * 100) + '%'; work.querySelector('i')!.style.width = p; work.querySelector('span')!.textContent = p;
+      await new Promise(f => setTimeout(f, 0)); if (stop && i < list.length - 1) { send([], -1); return; }
+    }
+  } finally { work.hidden = true; }
+}
 async function put() {
   if (busy && done !== null) return isleStop(); if (!at || busy) return; busy = true; ui();
   try {
     if (kind === ISLE) { await islePut(...at, seed, ui); at = null; plan = null; seed = random(); return; }
     const r = await run(...at); if (!r) return; // земля могла измениться — считаем заново
     let n = 1; while (world.zones.has(String(n))) n++;
-    edit([...r.cells, ['v:s:' + n, JSON.stringify(r.zone)]], false, true); // без обновлений соседей: как в игре при создании мира
+    await build(portions(r.cells, ...at, [['v:s:' + n, JSON.stringify(r.zone)]]));
     at = null; plan = null; seed = random(); free = true; // следующая — уже другая
   } finally { busy = false; ui(); draw(); setTimeout(draw, 300); }
 }

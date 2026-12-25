@@ -371,13 +371,13 @@ export class Core {
       case 'xp': this.xp.award(a.pos[0], a.pos[1], a.pos[2], a.n); this.wake(); break;
       case 'rod': { const h = this.hook; if (h) { h.owner = a.pos; let wear = 0; if (a.off) this.xp.remove(h); else wear = this.xp.reel(h); this.hook = null; this.send({ t: 'hook', id: null, wear }); }
         else if (!a.off) { this.hook = this.xp.cast(a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch); this.send({ t: 'hook', id: this.hook.id }); } this.wake(); break; }
-      case 'edit': if (a.quiet) this.place(a.cells); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
+      case 'edit': if (a.quiet) this.place(a.cells, a.part); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); for (const [k] of cells) this.ring(...P3(k) as [number, number, number]); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
-      case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; this.fut.push(c); } break; }
+      case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
       case 'redo': { this.ends.cancel(); const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
       case 'rules': this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;
@@ -554,10 +554,14 @@ export class Core {
     if (!ch.length) return;
     this.run(ch); this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = [];
   }
+  /** постройка, которая ставится порциями: пока не вся — «Повтор» после отмены её не вернёт (была бы половина) */
+  private batch: { id: number, ch: Change[] } | null = null;
   /** вставка постройки — как Litematica в одиночной игре: клетки встают как есть, соседи не узнают — наблюдатели не срабатывают,
    *  провод и заборы не пересчитываются, вода не течёт, песок не падает (машина из схемы не запускается сама: дверь 3×3 —
    *  иначе наблюдатели видят, как рядом ставятся блоки, и поршни ломают провод). Случайные тики — как у загруженного мира. Отмена — шагом истории */
-  private place(list: Cell[]) {
+  private place(list: Cell[], part?: [number, number, number]) {
+    if (part?.[1] && !(this.batch?.id === part[0] && this.hist.includes(this.batch.ch))) return; // постройку отменили на полпути или открыли другой мир — остаток не нужен
+    if (part && part[1] < 0) { const ch = this.batch!.ch; this.batch = null; this.hist.splice(this.hist.indexOf(ch), 1); this.hand = true; this.run(ch, true); this.hand = false; return; } // «Отмена» посреди постановки
     const w = this.world, ch: Change[] = [];
     const data: Change[] = []; // данные блоков из схемы (предметы в контейнерах) — после блоков
     for (const [k, s] of list) { if (isV(k)) { data.push([k, null, s]); continue; } if (isB(k)) { const c = k.slice(2), b = this.bes.has(c) ? JSON.stringify(this.bes.get(c)) : null, a = s || null; if (a !== b) data.push([k, b, a]); continue; }
@@ -565,11 +569,13 @@ export class Core {
     ch.sort(([p], [q]) => { const a = P3(p), b = P3(q); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; }); // воронки встают в очередь тиков, как при загрузке
     const given = new Set(data.map(([k]) => k)); ch.push(...data);
     for (const [k, , a] of [...ch]) if (!isX(k) && this.bes.has(k) && !keepsData(a) && !given.has('b:' + k)) ch.push(['b:' + k, JSON.stringify(this.bes.get(k)), null]);
-    if (!ch.length) return;
+    if (!ch.length && !part) return;
     for (const [k, , a] of ch) { if (isX(k)) this.setData(k, a); else this.put(k, a); }
     const keys = ch.filter(([k]) => !isX(k)).map(([k]) => k);
     this.fluids.seed(keys.filter(k => this.world.get(k)?.startsWith('minecraft:lava['))); // лаве — случайные тики (поджечь рядом), как при загрузке
     this.grow.touch(keys); this.wake();
+    if (part?.[1]) { for (const c of ch) this.batch!.ch.push(c); if (part[1] === part[2] - 1) this.batch = null; return; }
+    if (part && part[2] > 1) this.batch = { id: part[0], ch };
     this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = [];
   }
   /** list: [ключ, состояние | null] — плюс пересчёт соединений заборов, стен, панелей, пар сундуков у соседей */
