@@ -1,1 +1,1 @@
-{"structure": "minecraft:shipwreck_beached", "ground": [["minecraft:stone", 120], ["minecraft:sand", 8]], "steps": [5, 6]}
+{"structure": "minecraft:shipwreck_beached", "chunk": [-20, 7], "ground": [["minecraft:stone", 120], ["minecraft:sand", 8]], "steps": [5, 6]}

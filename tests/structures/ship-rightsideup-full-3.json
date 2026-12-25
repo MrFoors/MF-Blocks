@@ -1,1 +1,1 @@
-{"structure": "minecraft:shipwreck", "ground": [["minecraft:stone", 110], ["minecraft:sand", 3], ["minecraft:water", 9]]}
+{"structure": "minecraft:shipwreck", "chunk": [-6,-26], "ground": [["minecraft:stone", 110], ["minecraft:sand", 3], ["minecraft:water", 9]]}
