@@ -33,7 +33,7 @@ export type Mob = Ent & {
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
-  marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрал пиглин */ pack?: Stack[],
+  marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрали пиглин и житель */ pack?: Stack[],
   /** на поводке: у кого */ leash?: Leash,
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
