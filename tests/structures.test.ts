@@ -119,3 +119,12 @@ test('корабль и окаменелость в редакторе: то ж�
     }
   }
 });
+
+test('аванпост в редакторе: зона — вся постройка с запасом, жильцы клеток, отмена убирает всё', async t => {
+  const fs = await files('pillager_outpost'); if (!fs) return t.skip('нет сети');
+  const w0 = flat(40, 8), c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w0.dump() }); c.stop();
+  const before = JSON.stringify(c.world.dump()), r = run(raise(w0, 'pillager_outpost', 7n, 0, 0, true, fs)), hull = [0, 1, 2, 3, 4, 5].map(i => (i < 3 ? Math.min : Math.max)(...r.boxes.map(b => b[i])));
+  assert.deepEqual(r.zone.boxes, [hull.map((v, i) => i < 3 ? v - 12 : v + 12)]); assert.ok(r.zone.mobs.some(m => m.type === 'iron_golem') && r.zone.mobs.some(m => m.type === 'allay'));
+  c.handle({ t: 'edit', quiet: true, cells: [...r.cells, ['v:s:1', JSON.stringify(r.zone)]] }); c.stop(); assert.equal(c.sim.filter(e => !e.removed).length, r.zone.mobs.length);
+  c.handle({ t: 'undo' }); c.stop(); assert.equal(JSON.stringify(c.world.dump()), before); assert.equal(c.sim.filter(e => !e.removed).length, 0);
+});
