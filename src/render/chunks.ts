@@ -134,7 +134,7 @@ function fluidTables() {
 }
 let Nm: string[] = [], Pp: any[] = [], cid = 0; const badCtm = new WeakSet(); // имя блока по номеру палитры (без свойств) — соединённые текстуры (CTM) тянутся к таким же; cid — текущий блок
 // вершина — 20 байт вместо 48 (как у Sodium — целыми числами): p — место в клетке 16×16×8 (шаг 1/2048 блока, от −8) и слой текстуры, u — место на текстуре
-// (шаг 1/2048, целые повторы убраны), c — тон (байты) и столбец клетки в куске, n — нормаль и высота клетки. Распаковка — texarr.ts, patch
+// (шаг 1/2048, целые повторы убраны), c — тон (байты) и столбец клетки в куске, n — нормаль и высота клетки. Распаковка — texarr.ts, patch. ponytail: высота клетки — байт, постройки от −1024 до 1023
 type G = { p: Uint16Array, u: Uint16Array, c: Uint8Array, n: Int8Array, v: number }; // v — вершин записано; массивы растут вдвое
 const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * U1); return n < 0 ? 0 : n > 65535 ? 65535 : n; };
 function packed(geo: THREE.BufferGeometry, p: Uint16Array, u: Uint16Array, c: Uint8Array, n: Int8Array) {
