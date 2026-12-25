@@ -1,5 +1,6 @@
 // Житель (Villager): не цели, а ум с памятью (ai/mind.ts) — занятия по расписанию. Чем занят когда — VillagerGoalPackages.
 // Торговля — ai/behavior/trade.ts, сделки — trade.ts. Мешок с едой и семенами — bag.ts, работа фермера — ai/behavior/farm.ts. Дети — ai/behavior/family.ts. ponytail: рейдов и пряток от колокола пока нет
+import { turn } from '../monster/zombie.ts';
 import { GameRandom } from '../../random.ts';
 import { monster, type Blow, type Kind, type Mob } from '../mob.ts';
 import { MOBS } from '../kinds.ts';
@@ -58,6 +59,7 @@ function plan(b: Brain): Plan {
 function renew(b: Brain, time: number) { const old = mindOf(b), lvl = old?.lvl ?? new GameRandom(BigInt(Math.floor(b.env.random() * 2 ** 48))); old?.stopAll(); S(b).baby = b.e.age < 0; new Mind(b, () => plan(b), lvl, time).set('golem', old?.get('golem')); }
 
 export const villager: Kind = {
+  zapped: (w, e) => { if (!w.env.diff()) return; const c = turn(w, e, 'witch'); c.age = 0; c.vil = undefined; c.keep = true; w.places.stale = true; return true; },
   w: .6, h: 1.95, eye: 1.62, baby: [.49, .98, .63], hp: 20, speed: .5, trek: 48, doors: true, swims: true, malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 }, quiet: monster.quiet, plainSteps: true, loot: [], xp: 0,
   goals: () => {}, value: () => 0,
   begin: (_w, e, b) => { heal(e); if (!mindOf(b) || S(b).baby !== e.age < 0) { if (!mindOf(b) && !b.env.list.some(o => o !== e && (o as Mob).type === 'villager')) b.env.places.stale = true; renew(b, b.env.time() - 1); } if (e.bed && noBed(b)) rise(b); },

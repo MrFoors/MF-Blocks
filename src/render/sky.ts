@@ -9,6 +9,7 @@ import { me } from '../client/item/item.ts';
 import { dayTime } from '../client/day.ts';
 import { world } from '../editor/edit.ts';
 import { cam, frameHooks, gfx, grid, scene, shadowFloor, dist } from './scene.ts';
+import { flashing } from './lightning.ts';
 import { lit, mood } from './lit.ts';
 
 /** фон сцены: в редакторе — ровный, в прогулке — цвет дымки у горизонта. Его же гасит «Тьма» (client/darkness.ts) */
@@ -91,13 +92,13 @@ function tint(now: number) {
   const p = cam.position, i = BIOMES.get(world.biomeAt(Math.floor(p.x + .5), Math.max(0, Math.floor(p.y + .5)), Math.floor(p.z + .5)).replace('minecraft:', '')), S = i?.sky != null ? split(i.sky) : skyColor(i?.t ?? .8), F = split(i?.fog ?? FOG_COLOR), k = biome.at ? Math.min(1, (now - biome.at) / 1000) : 1;
   biome.at = now; for (let j = 0; j < 3; j++) { biome.sky[j] += (S[j] - biome.sky[j]) * k; biome.fog[j] += (F[j] - biome.fog[j]) * k; }
 }
-let shown = false, wet = 0; const fwd = new THREE.Vector3(), D = Math.PI / 180;
+let shown = false, wet = 0, storm = 0; const fwd = new THREE.Vector3(), D = Math.PI / 180;
 frameHooks.push(Object.assign(now => {
   if (!me.w) { if (shown) { shown = root.visible = clouds.visible = false; grid.visible = true; backdrop.copy(plain); (scene.background as THREE.Color).copy(plain); scene.fog?.color.copy(plain); biome.at = 0; Object.assign(mood, { sky: [1, 1, 1], k: 1, sun: 1 }); (shadowFloor.material as THREE.Material).opacity = .35; } return false; }
   if (!shown) { shown = root.visible = true; grid.visible = false; loadClouds(); }
-  const t = dayTime(), p = cam.position; wet = Math.max(0, Math.min(1, wet + (gfx.weather ? .004 : -.004))); tint(now); // дождь темнеет не сразу (rainLevel ±0.01 за тик)
-  const l = look(t, wet, biome.sky, biome.fog), far = Math.min(512, dist() || 256, tone.end), dim = tone.k;
-  { const s = skyShine(t, wet); mood.sky = s.rgb; mood.k = s.k; mood.sun = s.sun; (shadowFloor.material as THREE.Material).opacity = lit.litOn.value ? .35 * s.sun : .35; } // свет блоков, теней и неба — по одним часам
+  const t = dayTime(), p = cam.position; wet = Math.max(0, Math.min(1, wet + (gfx.weather ? .004 : -.004))); storm = Math.max(0, Math.min(wet, storm + (gfx.weather === 'storm' ? .004 : -.004))); tint(now); // дождь темнеет не сразу (rainLevel ±0.01 за тик)
+  const zap = flashing(), l = look(t, wet, biome.sky, biome.fog, storm); if (zap) l.sky = l.sky.map((v, i) => v + ([.8, .8, 1][i] - v) * .45); const far = Math.min(512, dist() || 256, tone.end), dim = tone.k;
+  { const s = skyShine(t, wet, storm); mood.sky = s.rgb; mood.k = zap ? 1 : s.k; mood.sun = s.sun; (shadowFloor.material as THREE.Material).opacity = lit.litOn.value ? .35 * s.sun : .35; } // свет блоков, теней и неба — по одним часам
   // дымка у горизонта: в сторону заката — его цвета; немного цвета самого неба (AtmosphericFogEnvironment)
   cam.getWorldDirection(fwd); let F = l.fog; const west = Math.sin(l.sun * D) > 0 ? -1 : 1, face = fwd.x * west * l.glow[3], mix = (k: number, a: number[], b: number[]) => a.map((v, i) => v + (b[i] - v) * k); if (face > 0) F = mix(face, F, l.glow);
   const near = Math.max(0, Math.min(1, Math.min(512, dist() || 256) / 16 / 32)), S = wet ? l.sky.map((v, i) => v * (1 - wet * (i < 2 ? .5 : .4))) : l.sky; F = mix(1 - (.25 + .75 * near) ** .25, F, S);

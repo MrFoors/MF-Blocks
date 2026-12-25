@@ -44,23 +44,25 @@ const gray = (c: number[], bright: number, k: number) => { const g = Math.min(1,
 export function skyColor(temp: number): RGB { const t = Math.max(-1, Math.min(1, temp / 3)), h = (.62222224 - t * .05) * 6, s = .5 + t * .1, i = Math.floor(h), f = h - i; return ([[1, 1 - s * (1 - f), 1 - s], [1 - s * f, 1, 1 - s], [1 - s, 1, 1 - s * (1 - f)], [1 - s, 1 - s * f, 1], [1 - s * (1 - f), 1 - s, 1], [1, 1 - s, 1 - s * f]][i % 6]).map(v => Math.trunc(v * 255) / 255); }
 export const FOG_COLOR = 0xc0d8ff, CLOUD_Y = 192.33;
 export type Look = { sun: number, moon: number, stars: number, sky: RGB, fog: RGB, /** с прозрачностью */ cloud: number[], glow: number[] };
-/** вид неба: sky, fog — цвета биома; rain — 0…1 */
-export function look(t: number, rain = 0, sky: RGB = skyColor(.8), fog: RGB = rgb(FOG_COLOR)): Look {
+/** вид неба: sky, fog — цвета биома; rain — 0…1, storm — сколько в этом грозы */
+export function look(t: number, rain = 0, sky: RGB = skyColor(.8), fog: RGB = rgb(FOG_COLOR), storm = 0): Look {
   const sun = sunAngle(t), mul = (a: number[], b: number[]) => a.map((v, i) => v * b[i]); let S = mul(sky, SKY(t)), F = mul(fog, FOG(t)), C = [...CLOUD(t).map(v => v), Math.floor(.8 * 255) / 255], G = GLOW(t), B = STARS(t)[0];
-  if (rain > 0) { const wet = [byte(.5), byte(.5), byte(.6)]; S = mix(rain, S, gray(S, .6, .75)); F = mix(rain, F, mul(F, wet)); C = mix(rain, C, gray(C, .24, .5)); G = mix(rain, G, [...mul(G.slice(0, 3), wet), G[3]]); B *= 1 - rain; }
+  const soak = (k: number, wet: number[], sb: number, sk: number, cb: number, ck: number) => { if (k <= 0) return; S = mix(k, S, gray(S, sb, sk)); F = mix(k, F, mul(F, wet)); C = mix(k, C, gray(C, cb, ck)); G = mix(k, G, [...mul(G.slice(0, 3), wet), G[3]]); B *= 1 - k; };
+  soak(rain - storm, [byte(.5), byte(.5), byte(.6)], .6, .75, .24, .5); soak(storm, [byte(.25), byte(.25), byte(.3)], .24, .94, .095, .94); // WeatherAttributes: сначала дождь, потом гроза
   return { sun, moon: (sun + 180) % 360, stars: B, sky: S, fog: F, cloud: C, glow: G };
 }
 const MOON = Math.floor(.48 * 255) / 255, SHINE = track([730, 1, 1, 1], [11270, 1, 1, 1], [13140, MOON, .24, 0], [22860, MOON, .24, 0]);
 /** чем небо освещает блоки на экране: цвет, сила 0,24…1 и сколько в этом солнца (SKY_LIGHT_COLOR, SKY_LIGHT_FACTOR); дождь — на треть ближе к ночи */
-export function skyShine(t: number, rain = 0): { rgb: RGB, k: number, sun: number } {
-  let [c, k, sun] = SHINE(t); const w = rain * .3125; c += (MOON - c) * w; k += (.24 - k) * w; return { rgb: [c, c, 1], k, sun: sun * (1 - rain) };
+export function skyShine(t: number, rain = 0, storm = 0): { rgb: RGB, k: number, sun: number } {
+  let [c, k, sun] = SHINE(t); for (const w of [(rain - storm) * .3125, storm * DIM]) { c += (MOON - c) * w; k += (.24 - k) * w; } return { rgb: [c, c, 1], k, sun: sun * (1 - rain) };
 }
-/** свет неба, 4…15 (SKY_LIGHT_LEVEL); дождь — темнее */
-export const skyLevel = (t: number, rain = false) => { const l = 15 * LEVEL(t)[0]; return rain ? l + (4 - l) * .3125 : l; };
+/** погода: осадки, гроза */ export type Sky = boolean | 'storm'; const DIM = 135 / 256;
+/** свет неба, 4…15 (SKY_LIGHT_LEVEL); дождь — темнее, гроза — ещё темнее */
+export const skyLevel = (t: number, rain: Sky = false) => { const l = 15 * LEVEL(t)[0]; return rain ? l + (4 - l) * (rain === 'storm' ? DIM : .3125) : l; };
 /** на сколько небо светит слабее, 0…11 (skyDarken) */
-export const darken = (t: number, rain = false) => Math.floor(15 - skyLevel(t, rain) + 1e-6);
+export const darken = (t: number, rain: Sky = false) => Math.floor(15 - skyLevel(t, rain) + 1e-6);
 /** isDarkOutside: ночь для мобов — примерно с 12523 по 23477 */
-export const dark = (t: number, rain = false) => darken(t, rain) >= 4;
+export const dark = (t: number, rain: Sky = false) => darken(t, rain) >= 4;
 const during = (a: number, b: number) => (t: number) => at(t) >= a && at(t) < b;
 /** нежить не горит (наоборот к MONSTERS_BURN); пчёлы сидят в улье; скрипун проснулся */
 export const unburnt = during(12542, 23460), hiveTime = unburnt, creaks = during(12600, 23401);

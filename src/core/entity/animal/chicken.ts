@@ -15,6 +15,6 @@ export const chicken: Kind = {
   goals: b => { float(b); panic(b, 1.4); breed(b, 2); tempt(b, 3, 1); followParent(b, 4, 1.1); stroll(b, 6); watch(b, 7, 6); idle(b, 8); },
   live: (w, e, b) => { // Chicken.aiStep
     if (!e.onGround && e.vy < 0) e.vy *= .6;
-    if (e.hp > 0 && e.age >= 0 && --e.egg <= 0) { w.env.drop(e, 0, EGG[kindred(e)], 1); w.env.sound(e, 'entity.chicken.egg', 1, shaky(b.rnd)); e.egg = b.rnd.int(6000) + 6000; }
+    if (e.hp > 0 && e.age >= 0 && !e.jockey && --e.egg <= 0) { w.env.drop(e, 0, EGG[kindred(e)], 1); w.env.sound(e, 'entity.chicken.egg', 1, shaky(b.rnd)); e.egg = b.rnd.int(6000) + 6000; }
   },
 };

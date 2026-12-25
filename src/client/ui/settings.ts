@@ -43,7 +43,7 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sFire', 'fire', [[true, 'on'], [false, 'off']]],
   ['sDragon', 'dragon', [[false, 'off'], [true, 'on']]], // дракон ломает блоки на пути
   ['sGrow', 'grow', [[3, 'grow1'], [30, 'grow10'], [300, 'grow100'], [0, 'off']]], // randomTickSpeed: как в игре, ×10, ×100
-  ['sWeather', 'weather', [[false, 'wClear'], [true, 'wSnow']]], // осадки: снег в холодных биомах
+  ['sWeather', 'weather', [[false, 'wClear'], [true, 'wSnow'], ['storm', 'wStorm']]], // осадки: снег в холодных биомах
   ['sTime', 'time', [['morning', 'nMorn'], ['noon', 'nNoon'], ['evening', 'nEve'], ['night', 'nNight'], ['midnight', 'nMid']]], // часы мира — вперёд, до этого времени
   ['sCycle', 'cycle', [[true, 'on'], [false, 'off']]],
   ['sClouds', 'clouds', [[true, 'on'], [false, 'off']]],
