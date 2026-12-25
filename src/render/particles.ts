@@ -335,7 +335,7 @@ function animate(x: number, y: number, z: number) {
 // пол под частицей (координаты игры): верх коробки столкновения в клетке под точкой; пол сцены — y 0
 function floorBelow(x: number, y0: number, y1: number, z: number) {
   for (let cy = Math.floor(y0); cy >= Math.floor(y1); cy--) {
-    if (cy < 0) return 0;
+    if (cy < world.min) return world.min; // дно мира: у одиночного — −64
     const s = at(Math.floor(x), cy, Math.floor(z)); if (!s) continue;
     let top = -Infinity; for (const b of collisionOf(s) || []) if (x - Math.floor(x) - .5 >= b[0] && x - Math.floor(x) - .5 <= b[3] && z - Math.floor(z) - .5 >= b[2] && z - Math.floor(z) - .5 <= b[5]) top = Math.max(top, cy + .5 + b[4]);
     if (top > -Infinity && top <= y0 + 1e-6) return top;
