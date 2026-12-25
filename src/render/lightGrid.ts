@@ -69,7 +69,7 @@ export function shineAt(x: number, y: number, z: number, own = 0) {
 }
 /** для замера: включить свет и без прогулки; сколько коробок ждёт, сколько времени ушло */
 export const grid = { force: false, ms: 0, boxes: 0, left: () => got ? todo.size : -1, mb: () => W * W * H * 2 / 1048576, /** переписать всё в r клетках от точки */ near(p: number[], r: number) { for (let x = p[0] - r >> 4; x <= p[0] + r >> 4; x++) for (let y = p[1] - r >> 4; y <= p[1] + r >> 4; y++) for (let z = p[2] - r >> 4; z <= p[2] + r >> 4; z++) want(x * B, y * B, z * B); } };
-frameHooks.push(now => {
+frameHooks.push(Object.assign(now => {
   const need = gfx.light !== false && (!!me.w || !!SOLO) || grid.force, dt = Math.min(100, now - last); last = now;
   if (need !== on) { on = need; got = false; mid = null; todo.clear(); sendLight(on); owner.clear(); colAt = ''; if (!on) { lit.litOn.value = 0; copy.apply({ all: true, min: 0, list: [] }); tex?.dispose(); tex = null; W = 0; lit.litT.value = lit.none; } }
   if (!on || !got || renderer.getContext().isContextLost()) return on;
@@ -82,4 +82,4 @@ frameHooks.push(now => {
   if (lit.litOn.value < 1 && (lit.litOn.value || todo.size < W * W * H / B ** 3 / 2)) lit.litOn.value = Math.min(1, lit.litOn.value + dt / 250); // темнота — не рывком
   if (hand.on) lit.litAt.value.set(cam.position.x, cam.position.y, cam.position.z, 0);
   return !!todo.size || lit.litOn.value < 1 || bench.on;
-});
+}, { tag: 'свет' }));

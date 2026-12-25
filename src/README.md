@@ -53,11 +53,12 @@ account/           позже: аккаунты MF-Blocks и вход через
 6. Босс: крючок `bar` у вида (имя, цвет, доля здоровья, `dark` — мир темнеет, `fog` — туман ближе) — полоску вверху экрана ядро и клиент покажут сами (`core/entity/bossBar.ts`, `client/ui/bossBar.ts`).
 7. Рассадник: `core/world/block/entity/spawner.ts`; где кто может появиться — `core/entity/spawnRules.ts` (новый моб — строчка туда), моб внутри — `render/nest.ts`.
 8. Мобы появляются сами (только одиночный мир): `core/entity/natural.ts` — кто, где, пределы, стада нового куска; что вокруг — `wildEnv()` в `server/core.ts`; исчезают вдали — `Mobs.fade`. Не должен исчезать — `e.keep = true`. Кто где живёт — из данных биомов (`BiomeInfo.mobs`). Сверка — `tests/natural.test.ts`.
+9. Броня и оружие монстров: `core/entity/equip.ts` — кто с чем появляется, что поднимает и роняет; на мобе — `worn` (ботинки…шлем), `tool`, `picks`, `sure`; рисует `render/mob/gear.ts`. Сложность местности — `harsh`. Сверка — `tests/equip.test.ts` и сцены `mob-gear-*`.
 
 Кузнечный стол: рецепты — `SMITH` в `gen/items.ts`, что выйдет и слоты — `core/player/smithing.ts`, окно — `client/ui/smith.ts`. Отделка брони: слой поверх — `render/armor.ts`, перекраска палитрой — `paletted` в `mc.ts`, значок — вариант «#tматериал».
 Камнерез: рецепты — `CUT` в `gen/items.ts`, слоты — `core/player/cutter.ts`, окно — `client/ui/cutter.ts`. Нажать рукой на блок без окна (компостер, ягоды, котёл) — `core/world/touch.ts`; правила котла — `core/world/cauldron.ts`, капли и рост капельника — `core/world/drip.ts`. Костёр: готовка — `core/world/block/entity/campfire.ts`, еда на нём — `render/roast.ts`.
 Мешок: вес и что влезет — `core/world/bundle.ts`, щелчки — `Menu.click` в `core/player/inventory.ts`, подсказка — `client/ui/inventory.ts`. Книга: страницы и подпись — `core/world/pages.ts`, окно — `client/ui/pages.ts`.
-Кисть: `core/world/block/brushable.ts`, находка в блоке — `render/finds.ts`. Стойка для брони: `core/entity/decoration/armorStand.ts`, вид — `render/mob/decoration/armorStand.ts`; броня на любой модели — `wearer` в `render/armor.ts`.
+Кисть: `core/world/block/brushable.ts`, находка в блоке — `render/finds.ts`. Стойка для брони: `core/entity/decoration/armorStand.ts`, вид — `render/mob/decoration/armorStand.ts`; броня на любой модели — `wearer` в `render/armor.ts`. Лодки и плоты: `core/entity/vehicle/boat.ts` (среди мобов, `boat` в `Kind`), вид — `render/mob/vehicle/boat.ts`; кто сидит — `crew` у лодки, `aboard` у моба, их ведёт она сама; в лодки упираются все — `MOVING.hulls`. Компас и часы: `client/item/compass.ts`, стрелка (кадры-модели) — `render/item/needle.ts`.
 Фейерверк: полёт и урон — `core/entity/projectile/fireworkRocket.ts`, взрыв — `render/fireworks.ts`. Элитры: полёт — `Walker.glide` в `core/player/physics.ts`, износ, ракета и ветер — `client/item/elytra.ts`.
 
 ## Новая структура игры (`core/structure`, план — `docs/structures.md`)
@@ -72,7 +73,9 @@ account/           позже: аккаунты MF-Blocks и вход через
 картинка — `render/sky.ts`, часы на экране — `client/day.ts`. Ночь в тестах: `core.day.t = 18000`.
 
 **Только видимое** — `core/world/sight.ts`: какие клетки 16×8×16 видны от камеры (обход через неглухие блоки, проверка лучами — `tests/sight.test.ts`); `render/cull.ts`: видимые клетки — в начало
-сетки куска, рисуются только они, лишних вызовов нет. Грани, повёрнутые от камеры, — тоже мимо: в клетке они разложены по сторонам. Новая сетка куска должна знать свои клетки и стороны (`partOf`, `order`). Карта тени рисует всё. Для замера — `cullOff`.
+сетки куска, рисуются только они, лишних вызовов нет. Грани, повёрнутые от камеры, — тоже мимо: в клетке они разложены по сторонам. Новая сетка куска должна знать свои клетки и стороны (`partOf`, `order`). Карта тени рисует всё. Трава, цветы и веточки листвы вдали тают, а растаявшие не рисуются, — `render/thin.ts`. Для замера — `cullOff`.
+
+**Что тормозит** — `render/deep.ts`: тап по счётчику FPS в одиночном мире. Новая работа в кадре — `took('имя', t0)` (`prof.ts`) или `tag` у `frameHooks`; новая группа картинок в сцене — `name` и строка в `parts()`.
 
 **Главный остров Края** — отдельно, он в миллион блоков: `endTerrain.ts` (земля по шуму игры) и `endIsland.ts` (столбы, портал, врата), ставит его ядро слоями — `server/end.ts`
 (ключ истории `l:кусок x,кусок z,y`), кнопка — `editor/endIsland.ts`. Бой — `core/entity/monster/dragonFight.ts`: хранится в зоне острова вместе с центром, поэтому остров можно

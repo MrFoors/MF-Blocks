@@ -63,6 +63,7 @@ function pump() {
 const wanted = () => { const R = dist() + CH * 1.5; let n = 0; for (let x = Math.floor((home[0] - R) / CH); x <= Math.floor((home[0] + R) / CH); x++) for (let z = Math.floor((home[1] - R) / CH); z <= Math.floor((home[1] + R) / CH); z++) if (near(ck(x, z), home[0], home[1]) <= R) n++; return n; };
 const settled = () => { const cx = Math.floor(home[0] / CH), cz = Math.floor(home[1] / CH); let n = 0; for (let i = 0; i < 9; i++) if (world.chunks.has(ck(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3)))) n++; return n; };
 
+/** сколько кусков вокруг ещё не готово */ export const landLeft = () => Math.max(0, wanted() - world.chunks.size);
 /** открыть мир: step — ход работы, от 0 до 1 */
 export async function openEndless(step: (done: number) => void) {
   const raw = await dGet(WKEY + '/s'); if (!raw && store.get('mfb-made')) throw Error('world index'); // уже сохранялся, а записи нет — хранилище не ответило: новым миром не затираем

@@ -87,12 +87,13 @@ export type Action =
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** главный остров Края: середина и число мира; stop — передумали */
   /** мобы появляются сами: зерно мира (слизневые чанки) и точка появления — рядом с ней никого */
-  | { t: 'wild', seed: string, home: number[] | null }
+  | { t: 'wild', seed: string, home: number[] | null, /** дальность симуляции, чанков 16×16 (в игре 5…32); нет — 8 */ range?: number }
   | { t: 'island', x: number, z: number, seed: string, stop?: boolean }
   /** кристалл Края на верх блока */
   | { t: 'crystal', k: string }
   /** подушка на верх блока: середина клетки, высота нажатия (координаты игры), куда смотрит игрок, цвет */
   | { t: 'stand', pos: number[], yaw: number } /** стойке для брони: предмет из руки (нет — снять) и куда нажал — высота от её ног */ | { t: 'gear', id: number, it?: Item, y: number }
+  /** спустить лодку (what — предмет) в точку */ | { t: 'launch', pos: number[], yaw: number, what: string }
   | { t: 'cushion', pos: number[], yaw: number, color: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'knot', /** нажал на забор: привязать своих или отвязать */ k: string }
@@ -154,6 +155,7 @@ export type Action =
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
   | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][], /** новый кусок: где жидкость потечёт */ flow?: string[], /** биомы куска */ area?: Area, /** жильцы построек: родятся, когда игрок придёт сюда впервые */ mobs?: Mob[], /** зоны построек, что здесь начинаются */ zones?: [string, Zone][] } | { t: 'drop', k: number }
   /** сохранить: что ещё идёт в мире (ответ — live) */
+  /** замер: сколько занимали тики с прошлого раза */ | { t: 'perf' }
   | { t: 'liveDump' }
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
    *  [состояние, коробки, целый ли] — клиент шлёт форму каждой модели, как только её собрал, раньше действий, которым она нужна */
@@ -231,6 +233,7 @@ export type Event =
   | { t: 'time', day: Clock }
   | ({ t: 'light' } & Sent)
   /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
+  | { t: 'perf', n: number, ms: number, max: number, by: Record<string, number> }
   | { t: 'live', live: Live };
 
 /** сообщение можно передать в поток и по сети: только простые данные */

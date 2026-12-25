@@ -15,6 +15,7 @@ import { bindSlots, drawSlots, slotHtml as mSlot, L } from './slots.ts';
 import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
+import { mobView } from '../../render/mobs.ts';
 import { beEdit, pique, sendNoise, sendDrop, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
 import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
@@ -63,7 +64,7 @@ const stuck = (k: string) => { const [x, y, z] = k.split(',').map(Number); retur
 let open: { k: string, parts: Part[], kind: Kind, title: string } | null = null, S = 2;
 
 /** клетка с контейнером, у которого есть окно (печи, стойка, автокрафтер — шаг 5) */
-export function hasWindow(k: string) { if (k.startsWith('cart:')) return hasCart(+k.slice(5)); const s = world.get(k); return !!s && !!kindOf(mc.parse(s).name, 27); }
+export function hasWindow(k: string) { if (k.startsWith('cart:')) return hasCart(+k.slice(5)) || !!mobView(+k.slice(5)); const s = world.get(k); return !!s && !!kindOf(mc.parse(s).name, 27); }
 /** части: двойной сундук — правая половина первой (CompoundContainer, как ChestBlock.combine) */
 function partsOf(k: string): Part[] {
   if (k.startsWith('cart:')) return open?.k === k ? open.parts : [];

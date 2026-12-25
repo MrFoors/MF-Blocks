@@ -206,4 +206,4 @@ export function animDrops(now: number) {
   for (const p of taken) { const k = (now - p.t) / 150; if (k >= 1 || !takeTo.f) { entGroup.remove(p.o); taken.delete(p); continue; } p.o.position.lerpVectors(p.from, takeTo.f(), k * k); }
   return drops.size + taken.size > 0;
 }
-frameHooks.push(animDrops);
+frameHooks.push(Object.assign(animDrops, { tag: 'предметы на земле' }));
