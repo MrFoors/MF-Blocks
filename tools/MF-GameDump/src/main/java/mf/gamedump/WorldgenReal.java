@@ -14,6 +14,8 @@ import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.block.state.BlockState;
@@ -30,7 +32,10 @@ import net.minecraft.world.level.levelgen.blending.Blender;
 
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -39,16 +44,19 @@ import java.util.zip.CRC32;
 
 // Настоящая земля: чанк строит сама игра (NoiseBasedChunkGenerator), мы лишь останавливаемся после каждого шага (docs/worldgen.md, разделы 1 и 7).
 // Отличия от игры: биом везде равнина, у правила материала нет поверхности (травы, песка) и нет построек. Самих блоков в записи нет — только суммы.
+// "want": [[y, биом, …], …] — чанки ищет сама игра: ближний к началу мира, где на высоте y эти биомы; биомы и поверхность тогда настоящие (раздел 10).
 // Сцена: {"real": [[x, z], …]} — запись; {"scan": r} — разведка: по строчке на чанк в журнал Actions, файла не остаётся.
 class WorldgenReal {
 	private final ServerLevel level; final NoiseBasedChunkGenerator gen; private final NoiseBasedChunkGenerator game; private final RandomState state; private final Holder<Biome> plains; private final BiomeManager biomes; private final int min, max;
 	/** material — без жил: бедрок и сланец; veins — ещё и жилы */
 	private final Object material, veins; private final Method fill, surface, carve; private final Aquifer.FluidPicker fluids;
 
+	/** настоящие биомы и полное правило материала; нет — равнина и только камень */ final boolean full; private final BiomeResolver at;
+
 	@SuppressWarnings("unchecked")
-	WorldgenReal(ServerLevel level) throws Exception {
+	WorldgenReal(ServerLevel level, boolean full) throws Exception { this.full = full;
 		this.level = level; game = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator(); state = level.getChunkSource().randomState(); plains = level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
-		gen = new NoiseBasedChunkGenerator(new FixedBiomeSource(plains), game.generatorSettings()); biomes = new BiomeManager((x, y, z) -> plains, BiomeManager.obfuscateSeed(level.getSeed())); min = level.getMinY(); max = level.getMaxY();
+		gen = full ? game : new NoiseBasedChunkGenerator(new FixedBiomeSource(plains), game.generatorSettings()); at = full ? game.getBiomeSource().createUncachedResolver(state) : (x, y, z) -> plains; biomes = new BiomeManager(at, BiomeManager.obfuscateSeed(level.getSeed())); min = level.getMinY(); max = level.getMaxY();
 		material = rule("\"minecraft:bedrock_floor\",\"minecraft:overworld/underground\""); veins = rule("\"minecraft:bedrock_floor\",\"minecraft:overworld/copper_ore_vein\",\"minecraft:overworld/iron_ore_vein\",\"minecraft:overworld/underground\"");
 		fill = method("doFill"); surface = method("buildSurface"); carve = method("generateCarvers");
 		var f = NoiseBasedChunkGenerator.class.getDeclaredField("globalFluidPicker"); f.setAccessible(true); fluids = ((Supplier<Aquifer.FluidPicker>) f.get(gen)).get();
@@ -58,9 +66,19 @@ class WorldgenReal {
 
 	/** после шага: name — fill (А1), material (А2 без жил, на отдельном чанке), veins (А2 с жилами), carve (А3) */
 	interface Stage { void after(String name, ProtoChunk c) throws Exception; }
-	private ProtoChunk start(ChunkPos p) { ProtoChunk c = new ProtoChunk(p, UpgradeData.EMPTY, level, level.palettedContainerFactory(), null); c.fillBiomesFromNoise((x, y, z) -> plains); c.setPersistedStatus(ChunkStatus.BIOMES); return c; }
+	private ProtoChunk start(ChunkPos p) { ProtoChunk c = new ProtoChunk(p, UpgradeData.EMPTY, level, level.palettedContainerFactory(), null); c.fillBiomesFromNoise(at); c.setPersistedStatus(ChunkStatus.BIOMES); return c; }
 	private NoiseChunk noise(ProtoChunk c) { return new NoiseChunk(state, null, game.generatorSettings().value(), fluids, Blender.empty(), new DensityVolume(16, max - min + 1, 16, c.getPos().getMinBlockX(), min, c.getPos().getMinBlockZ())); }
+	/** как в игре: шаги А1–А3 с биомами; список биомов — из окна 3×3 (ChunkStatusTasks) */
+	private ProtoChunk land(ChunkPos p, Stage s) throws Exception {
+		ProtoChunk c = start(p); Set<Holder<Biome>> near = new HashSet<>(); ChunkPos.rangeClosed(p, 1).forEach(q -> { for (var x : (q.equals(p) ? c : start(q)).getSections()) x.getBiomes().getAll(near::add); }); Object rule = game.generatorSettings().value().materialRule().value();
+		try (NoiseChunk n = noise(c)) {
+			fill.invoke(gen, n, c); if (s != null) s.after("fill", c); surface.invoke(gen, c, n, state, biomes, near, rule); if (s != null) s.after("surface", c);
+			carve.invoke(gen, c, Blender.empty(), n, state, biomes, (WorldGenRegion) null, rule); if (s != null) s.after("carve", c);
+		}
+		c.setPersistedStatus(ChunkStatus.TERRAIN); return c;
+	}
 	ProtoChunk terrain(ChunkPos p, Stage s) throws Exception {
+		if (full) return land(p, s);
 		if (s != null) { ProtoChunk c = start(p); try (NoiseChunk n = noise(c)) { fill.invoke(gen, n, c); surface.invoke(gen, c, n, state, biomes, Set.of(plains), material); s.after("material", c); } }
 		ProtoChunk c = start(p); try (NoiseChunk n = noise(c)) {
 			fill.invoke(gen, n, c); if (s != null) s.after("fill", c);
@@ -68,6 +86,37 @@ class WorldgenReal {
 			carve.invoke(gen, c, Blender.empty(), n, state, biomes, (WorldGenRegion) null, veins); if (s != null) s.after("carve", c);
 		}
 		c.setPersistedStatus(ChunkStatus.TERRAIN); return c;
+	}
+
+	/** биомы чанка: сколько клеток 4×4×4 у каждого и сумма «место,биом;», порядок y, z, x */
+	JsonObject biomes(ProtoChunk c) {
+		TreeMap<String, Integer> count = new TreeMap<>(); CRC32 crc = new CRC32(); int k = 0, x0 = c.getPos().getMinBlockX() >> 2, z0 = c.getPos().getMinBlockZ() >> 2;
+		for (int y = min >> 2; y <= max >> 2; y++) for (int z = 0; z < 4; z++) for (int x = 0; x < 4; x++) { String t = name(c.getNoiseBiome(x0 + x, y, z0 + z)); count.merge(t, 1, Integer::sum); crc.update((k++ + "," + t + ";").getBytes(StandardCharsets.UTF_8)); }
+		JsonObject o = new JsonObject(), n = new JsonObject(); count.forEach(n::addProperty); o.add("count", n); o.addProperty("sum", crc.getValue()); return o;
+	}
+	private static String name(Holder<Biome> b) { return b.unwrapKey().get().identifier().getPath(); }
+
+	/** ближний к началу мира чанк с этими биомами на высоте y: спираль по чанкам через step. Один биом — занимает чанк целиком, два и больше — встречаются все */
+	JsonArray seek(Set<String> want, int y) {
+		for (int r = 0; r <= 700; r++) for (int i = -r; i <= r; i++) for (int j = -r; j <= r; j += Math.abs(i) == r ? 1 : Math.max(1, 2 * r)) { int cx = i * 3, cz = j * 3;
+			if (!want.contains(name(at.getNoiseBiome(cx * 4 + 1, y >> 2, cz * 4 + 1)))) continue; Set<String> got = new HashSet<>(); for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++) got.add(name(at.getNoiseBiome(cx * 4 + x, y >> 2, cz * 4 + z)));
+			if (got.equals(want)) { JsonArray a = new JsonArray(); a.add(cx); a.add(cz); return a; } }
+		System.out.println("НЕ НАШЛОСЬ " + want + " на " + y); return null;
+	}
+
+	/** сверка таблицы климата: самой таблицы в записи нет, только число строк и сумма; точки по миру и поиск точки появления */
+	JsonObject climate() {
+		var list = net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList.knownPresets().get(net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD); JsonObject o = new JsonObject(); CRC32 crc = new CRC32(); List<String> names = new ArrayList<>(); JsonArray parts = new JsonArray(); int n = 0;
+		for (var v : list.values()) { var p = v.getFirst(); String b = v.getSecond().identifier().getPath(); if (!names.contains(b)) names.add(b); StringBuilder t = new StringBuilder();
+			for (Climate.Parameter q : new Climate.Parameter[] { p.temperature(), p.humidity(), p.continentalness(), p.erosion(), p.depth(), p.weirdness() }) t.append(q.min()).append(',').append(q.max()).append(',');
+			crc.update((t.append(p.offset()).append(',').append(b).append(';')).toString().getBytes(StandardCharsets.UTF_8)); if (++n % 100 == 0) parts.add(crc.getValue()); }
+		o.addProperty("rows", n); o.addProperty("sum", crc.getValue()); o.add("sums", parts); JsonArray bn = new JsonArray(); names.forEach(bn::add); o.add("biomes", bn);
+		var climate = state.createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED); JsonArray spots = new JsonArray(); java.util.Random r = new java.util.Random(1); int tie = 0;
+		for (int i = 0; i < 2000; i++) { int far = i < 1000 ? 600 : 20000, x = r.nextInt(far * 2) - far, z = r.nextInt(far * 2) - far, y = r.nextInt(96) - 16; Climate.TargetPoint t = climate.sample(x, y, z); String b = name(at.getNoiseBiome(x, y, z)); if (!b.equals(list.findValueBruteForce(t).identifier().getPath())) tie++;
+			JsonArray a = new JsonArray(), v = new JsonArray(); a.add(x); a.add(y); a.add(z); for (long q : new long[] { t.temperature(), t.humidity(), t.continentalness(), t.erosion(), t.depth(), t.weirdness() }) v.add(q); a.add(v); a.add(names.indexOf(b)); spots.add(a); }
+		o.addProperty("ties", tie); o.add("spots", spots); JsonArray spawn = new JsonArray(); var set = game.generatorSettings().value(); var noises = level.registryAccess().lookupOrThrow(Registries.NOISE);
+		for (long seed : new long[] { level.getSeed(), 0, 1, -1, 2, 42, 12345, -987654321L, 8675309, 1L << 40, Long.MIN_VALUE, 3141592653589793L }) { RandomState s = RandomState.create(noises, seed, set); BlockPos p = net.minecraft.world.level.levelgen.NoiseSpawnFinder.findSpawnPosition(set.spawnTarget(), s.samplersWithContext(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.builder().enableCaches().build())); JsonArray a = new JsonArray(); a.add(String.valueOf(seed)); a.add(p.getX()); a.add(p.getZ()); spawn.add(a); }
+		o.add("spawn", spawn); return o;
 	}
 
 	/** суммы непустых слоёв: y → [сколько не воздуха, сумма «место,состояние;»] */
