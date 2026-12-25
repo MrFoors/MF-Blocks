@@ -7,7 +7,7 @@ import { me } from '../client/item/item.ts';
 import { corePerf, world } from '../editor/edit.ts';
 import { landLeft, made } from '../client/tiles.ts';
 import { bench, cam, dist, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
-import { built, chunkMeshes } from './chunks.ts';
+import { built, chunkMeshes, matOf } from './chunks.ts';
 import { lit } from './lit.ts';
 import { mobs } from './mobs.ts';
 import { prof, sums } from './prof.ts';
@@ -21,7 +21,7 @@ function time(before?: () => void) {
   one(); one(); all.length = own.length = 0; const t0 = performance.now(); while (all.length < 3 || all.length < 40 && performance.now() - t0 < 450) one(); return { all: mid(all), own: mid(own) };
 }
 function parts(): [string, THREE.Object3D[]][] {
-  const l = [...chunkMeshes.values()].flat(), known = new Set<THREE.Object3D>([...l, shadowFloor, grid, sun, sun.target]), mat = (m: THREE.Mesh) => m.material as THREE.Material, beasts = [...mobs.values()].map(v => v.obj), named = (n: string) => scene.children.filter(o => o.name === n); for (const o of [...beasts, ...named('sky'), ...named('clouds'), ...named('particles')]) known.add(o);
+  const l = [...chunkMeshes.values()].flat(), known = new Set<THREE.Object3D>([...l, shadowFloor, grid, sun, sun.target]), mat = matOf, beasts = [...mobs.values()].map(v => v.obj), named = (n: string) => scene.children.filter(o => o.name === n); for (const o of [...beasts, ...named('sky'), ...named('clouds'), ...named('particles')]) known.add(o);
   const plain = l.filter(m => !m.userData.deco && !m.userData.twig);
   return [['Земля и камни', plain.filter(m => !mat(m).transparent && !(mat(m).alphaTest > 0))], ['Листва и блоки с вырезами', plain.filter(m => !mat(m).transparent && mat(m).alphaTest > 0)], ['Трава, цветы, факелы', l.filter(m => m.userData.deco)], ['Веточки пышной листвы', l.filter(m => m.userData.twig)], ['Вода и стекло', plain.filter(m => mat(m).transparent)],
     ['Мобы', beasts], ['Небо, солнце, звёзды', named('sky')], ['Облака', named('clouds')], ['Частицы', named('particles')], ['Пол сцены и сетка', [shadowFloor, grid]], ['Предметы, рамки, надписи и прочее', scene.children.filter(o => !known.has(o) && !(o as THREE.Light).isLight)]];
