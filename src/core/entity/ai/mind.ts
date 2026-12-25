@@ -26,7 +26,7 @@ export type Memory = {
   roar: Ent, trail: number[], close: Ent, sniffing: boolean, emerging: boolean, hushed: boolean, touched: boolean, boomCd: boolean, digCd: boolean, shotAt: boolean, roarWait: boolean, roarRest: boolean, boomWait: boolean, boomRest: boolean,
   /** ранен (DamageSource), кем */ hurt: boolean, hurtBy: Ent,
   /** нюхач: копает, куда идёт копать, отдыхает от раскопок, доволен, где уже копал */ digs: boolean, sniffAt: number[], sniffCd: boolean, happy: boolean, dug: number[][],
-  /** медный голем: сундуки, где уже был и куда не дойти; отдых */ visited: number[][], cutOff: number[][], haulCd: number,
+  /** медный голем: сундуки, где уже был и куда не дойти; отдых */ visited: number[][], cutOff: number[][], haulCd: number, /** наутилус: отдых от рывка; когда снова искать фугу */ chargeCd: number, foeCd: number,
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
   /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,
 };
@@ -34,7 +34,7 @@ export type Key = keyof Memory;
 export type Activity = 'emerge' | 'dig' | 'roar' | 'investigate' | 'sniff' // хранитель
   | 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate' | 'play_dead' | 'sniff' | 'dig' | 'swim' | 'lay_spawn' | 'tongue';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
-const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd', 'dug', 'pregnant', 'visited', 'haulCd']);
+const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd', 'dug', 'pregnant', 'visited', 'haulCd', 'foeCd']);
 /** порядок занятий при равной важности — как в HashMap игры (hashCode имени) */
 const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; return (h ^ h >>> 16) & 15; };
 

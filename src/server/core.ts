@@ -206,7 +206,7 @@ export class Core {
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       spit: (e, at, d, what) => { this.xp.spit(e, at, d, what); }, hurl: (e, t, what = 'trident') => { this.xp.mobShot(e, eyeH(e), t, this.guard?.diff ?? 2, what); },
       zap: (e, t, dmg, thorns, push) => { if (t.kind === 'mob') { if (dmg) this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id, shot: true }); if (push) { t.vx += push[0]; t.vy += push[1]; t.vz += push[2]; } } else { this.mobs.struck = { id: e.id, at: this.level.time }; this.strike(thorns ? 'mob' : 'magic', dmg, e, { dir: [t.x - e.x, t.z - e.z], push, by: e.type }); } }, roof: (x, z) => w.top(x, z) + 1,
-      lob: (e, t, what) => { if (what) { const s = this.xp.spew(e, eyeH(e), t); for (let i = 0; i < 7; i++) this.fx.push(['poof', s.x + s.vx * i * .1, s.y, s.z + s.vz * i * .1]); return; } this.xp.mobThrow('snowball', e, eyeH(e), t, t.y + (t.kind === 'mob' ? eyeH(t as Mob) : this.guard?.eye ?? 1.62)); }, strike: (e, t) => this.mobStrike(e, t), ram: (e, t, dmg, power, dir) => this.ram(e, t, dmg, power, dir), shoot: (e, t) => { this.xp.mobShot(e, f32(1.74), t, this.guard?.diff ?? 2); this.snd(e.x, e.y, e.z, 'entity.skeleton.shoot', 1, 1 / (this.mobs.brain(e).rnd.float() * .4 + .8)); },
+      lob: (e, t, what) => { if (what) { const s = this.xp.spew(e, eyeH(e), t); for (let i = 0; i < 7; i++) this.fx.push(['poof', s.x + s.vx * i * .1, s.y, s.z + s.vz * i * .1]); return; } this.xp.mobThrow('snowball', e, eyeH(e), t, t.y + (t.kind === 'mob' ? eyeH(t as Mob) : this.guard?.eye ?? 1.62)); }, strike: (e, t) => this.mobStrike(e, t), ram: (e, t, dmg, power, dir, angers) => this.ram(e, t, dmg, power, dir, angers), shoot: (e, t) => { this.xp.mobShot(e, f32(1.74), t, this.guard?.diff ?? 2); this.snd(e.x, e.y, e.z, 'entity.skeleton.shoot', 1, 1 / (this.mobs.brain(e).rnd.float() * .4 + .8)); },
       vibes: this.vibes, noise: (ev, at, who, state) => this.noise(ev, at, who, state), ripple: (at, e, ticks) => { this.fx.push(['ripple', at[0], at[1], at[2], e.id, ticks]); },
       sonic: (e, t, at, d, steps) => { // SonicBoom: 10 урона мимо брони и щита, отбрасывает — если ранило
         for (let i = 1; i < steps; i++) this.fx.push(['sonic', at[0] + d[0] * i, at[1] + d[1] * i, at[2] + d[2] * i]); const push = (k: number) => [d[0] * 2.5 * k, d[1] * .5 * k, d[2] * 2.5 * k];
@@ -769,8 +769,8 @@ export class Core {
   }
   /** Mob.doHurtTarget: зомби — 3, паук — 2; горящий зомби может поджечь (Zombie.doHurtTarget) */
   /** RamTarget: коза с разбега — урон и свой толчок (щит — вполовину) */
-  private ram(e: Mob, t: SimEnt, dmg: number, power: number, dir: number[]) {
-    if (t.kind === 'mob') { this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id, mild: true }); this.mobs.knock(t as Mob, power, dir[0], dir[1]); }
+  private ram(e: Mob, t: SimEnt, dmg: number, power: number, dir: number[], angers = false) {
+    if (t.kind === 'mob') { this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id, mild: !angers }); this.mobs.knock(t as Mob, power, dir[0], dir[1]); }
     else this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], by: e.type, ram: [dir[0], dir[1], power] });
   }
   private mobStrike(e: Mob, t: SimEnt): boolean {

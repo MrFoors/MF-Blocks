@@ -12,7 +12,7 @@ import { feed, genLeap, mad, ordinary, size, steed } from './horse.ts';
 
 const SHROOM: Record<string, number[]> = { red_mushroom: [3, 0, 3] }, undead = { ...steed, ...size(1.6, 1.52, .7), seat: 1.31875, gills: true, ageless: 'slow' as const, child: () => ({}) };
 /** глаза под водой */
-const under = (e: Mob, b: Brain) => { const h = e.y + eyeH(e), f = fluidOf(b.env.get(Math.floor(e.x), Math.floor(h), Math.floor(e.z)) ?? undefined); return f?.t === 'water' && h < Math.floor(h) + (f.src ? 1 : f.a / 9); };
+export const under = (e: Mob, b: Brain) => { const h = e.y + eyeH(e), f = fluidOf(b.env.get(Math.floor(e.x), Math.floor(h), Math.floor(e.z)) ?? undefined); return f?.t === 'water' && h < Math.floor(h) + (f.src ? 1 : f.a / 9); };
 export const skeleton_horse: Kind = {
   ...undead, hp: 15, speed: f32(.2), wade: f32(.96), swims: false, sinksRidden: true, loot: [drop('bone', 0, 2)], goals: ordinary,
   hatch: (w, e) => { e.leap = genLeap(w.env.random); }, use: (w, e, item, b) => e.tame ? steed.use!(w, e, item, b) : null,

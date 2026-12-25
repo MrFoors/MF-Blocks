@@ -74,9 +74,9 @@ function ridden(_w: unknown, e: Mob, b: Brain) {
 /** scanPlayerAboveGhast: игрок стоит на нём или чуть выше (не верхом) */
 function stoodOn(b: Brain) { const { e, env } = b, p = env.player(), a = box(e); return !!p && !e.rider && p.x >= a[0] - 1 && p.x < a[3] + 1 && p.y >= a[4] - 1e-5 && p.y < a[4] + (a[4] - a[1]) / 2 && p.z >= a[2] - 1 && p.z < a[5] + 1; }
 /** checkRestriction: дом — где был, когда ушёл с него дальше радиуса */
-function settle(b: Brain) {
-  const { e } = b, c = b.cell(), r = range(e), m = e.mem ??= {}, h = m.home as number[] | undefined; if (e.rider) return;
-  if (!h || !((h[0] - c[0]) ** 2 + (h[1] - c[1]) ** 2 + (h[2] - c[2]) ** 2 < (r + 16) ** 2) || m.homeR !== r) { m.home = c; m.homeR = r; }
+export function settle(b: Brain, r: number, pad: number) {
+  const { e } = b, c = b.cell(), m = e.mem ??= {}, h = m.home as number[] | undefined; if (e.rider) return;
+  if (!h || !((h[0] - c[0]) ** 2 + (h[1] - c[1]) ** 2 + (h[2] - c[2]) ** 2 < (r + pad) ** 2) || m.homeR !== r) { m.home = c; m.homeR = r; }
 }
 const range = (e: Mob) => e.age >= 0 && !e.barding ? 64 : 32;
 
@@ -99,7 +99,7 @@ export const happy_ghast: Kind = {
   gills: e => e.age < 0, loud: e => e.age < 0 ? 1 : 4, tone: () => 1, tread: () => {},
   value: (b, x, y, z) => { const no = (q: number) => q >= b.env.minY && !b.env.get(x, q, z); return !no(y) ? 0 : no(y - 1) && !no(y - 2) ? 10 : 5; },
   goals: b => { b.goal(3, JUMP, { every: true, can: () => grown(b) && !(S(b).still > 0) && (b.e.water > .4 || b.e.lava > 0), go: () => !(S(b).still > 0) && (b.e.water > .4 || b.e.lava > 0), tick: () => { if (b.rnd.float() < f32(.8)) b.jump = true; } }); lured(b, 4); wander(b, 5); },
-  begin: (w, e, b) => start(w, e, b), think: b => { if (!grown(b)) think(b).choose(); settle(b); },
+  begin: (w, e, b) => start(w, e, b), think: b => { if (!grown(b)) think(b).choose(); settle(b, range(b.e), 16); },
   steer: b => { if (grown(b)) hover(b); else glide(b, 180, FLY, FLY); }, heads: b => grown(b) ? 'still' : undefined, ridden,
   live: (w, e, b) => { if (e.hp > 0 && e.hp < 20 && e.tickCount % (w.env.rain() && w.sunlit(e) ? 20 : 600) === 0) { e.hp = Math.min(20, e.hp + 1); w.changed.add(e); } void b; },
   tick: (w, e, b) => {

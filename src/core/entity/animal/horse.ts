@@ -20,9 +20,9 @@ export const COATS = ['white', 'creamy', 'chestnut', 'brown', 'black', 'gray', '
 const GOLD: number[] = [10, 240, 10], FEED: Record<string, number[]> = { wheat: [2, 20, 3], sugar: [1, 30, 3], hay_block: [20, 180, 0], apple: [3, 60, 3], carrot: [3, 60, 3], golden_carrot: [4, 60, 5], golden_apple: GOLD, enchanted_golden_apple: GOLD };
 const LURE = /^(golden_carrot|(enchanted_)?golden_apple)$/, EQUINE = /^((skeleton_|zombie_)?horse|donkey|mule)$/, /** носят конскую броню (CAN_WEAR_HORSE_ARMOR) */ ARMORED = /^(zombie_)?horse$/, UNDEAD_HORSE = /^(skeleton|zombie)_horse$/, WOODEN = /^block\.((nether_|cherry_|bamboo_)?wood|stem)\./;
 /** броня: очки и прочность (ArmorMaterials, BODY) */
-const ARMOR: Record<string, [number, number]> = { leather: [3, 0], copper: [4, 0], iron: [5, 0], golden: [7, 0], diamond: [11, 2], netherite: [19, 3] };
+export const ARMOR: Record<string, [number, number]> = { leather: [3, 0], copper: [4, 0], iron: [5, 0], golden: [7, 0], diamond: [11, 2], netherite: [19, 3] };
 
-/** верблюда приручать не надо */ const CAMEL = /^camel/, owns = (e: Mob) => !!e.tame || CAMEL.test(e.type);
+/** верблюда приручать не надо */ const CAMEL = /^camel/, owns = (e: Mob) => !!e.tame || CAMEL.test(e.type), SEA = /nautilus$/;
 const LIFE: Record<string, number> = { camel: 32, camel_husk: 32, skeleton_horse: 15, zombie_horse: 25 };
 export const full = (e: Mob) => f32(e.full ?? LIFE[e.type] ?? 53);
 export const heal = (e: Mob, n: number) => { e.hp = Math.min(full(e), f32(e.hp + n)); };
@@ -115,19 +115,21 @@ function tread(w: Mobs, e: Mob, b: Brain, leg: string) {
   else say(WOODEN.test(T[3]) ? 'horse.step_wood' : e.age < 0 ? 'baby_horse.step' : 'horse.step');
 }
 /** onEquipItem: звук — только когда надели; его зерно — из случайного моба (nextLong) */
-const worn = (w: Mobs, e: Mob, b: Brain, what: string) => { w.env.sound(e, `entity.${CAMEL.test(e.type) ? e.type : 'horse'}.${what}`, 1, 1); b.rnd.double(); };
+export const worn = (w: Mobs, e: Mob, b: Brain, what: string) => { w.env.sound(e, SEA.test(e.type) ? what === 'saddle' ? `item.nautilus_saddle${w.dunked(e) ? '_underwater' : ''}_equip` : 'item.armor.equip_nautilus' : `entity.${CAMEL.test(e.type) ? e.type : 'horse'}.${what}`, 1, 1); b.rnd.double(); };
 /** окно: открыть (openCustomInventoryScreen: приручена), положить или забрать; закрывается само — погибла или игрок дальше 7 блоков (stillValid) */
 const CHESTED = /^(donkey|mule)$/; /** мест в сундуке: у ламы — 3 за каждую силу */
 export const packOf = (e: Mob) => e.type.endsWith('llama') ? 3 * (e.might ?? 3) : 15;
-const shut = (w: Mobs, e: Mob, b: Brain) => { const s = S(b); if (s.open) { s.open = false; w.env.gear(e, null); } };
-function stable(w: Mobs, e: Mob, b: Brain, a: Stable) {
+export const shut = (w: Mobs, e: Mob, b: Brain) => { const s = S(b); if (s.open) { s.open = false; w.env.gear(e, null); } };
+/** ушёл дальше 7 блоков (stillValid) — окно закрылось */
+export function leaves(w: Mobs, e: Mob, b: Brain) { if (S(b).open) { const p = w.env.player(), a = box(e), y = p ? p.y + w.env.eye() : 0, d = (v: number, i: number) => Math.max(a[i] - v, 0, v - a[i + 3]); if (e.hp <= 0 || !p || d(p.x, 0) ** 2 + d(y, 1) ** 2 + d(p.z, 2) ** 2 >= 49) shut(w, e, b); } }
+export function stable(w: Mobs, e: Mob, b: Brain, a: Stable) {
   const s = S(b); if (a.open === false) { s.open = false; return; }
   if (a.open) { if (owns(e) && e.age >= 0 && e.hp > 0) { s.open = true; w.env.gear(e, { saddle: !!e.saddle, barding: e.barding ?? '', pack: e.pack ?? null, room: packOf(e) }); } return; }
   if (!s.open || e.hp <= 0 || a.slot === undefined) return; const it = a.it && a.it.count > 0 ? a.it : null, id = it?.id.replace('minecraft:', '') ?? '';
   const lama = e.type.endsWith('llama');
   if (a.slot === 0) { if (lama || it && id !== 'saddle') return; e.saddle = !!it; if (it) worn(w, e, b, 'saddle'); }
   else if (a.slot === 1 && lama) { const c = /^(\w+)_carpet$/.exec(id)?.[1]; if (it && !c) return; e.barding = c; if (it) { w.env.sound(e, 'entity.llama.swag', 1, 1); b.rnd.double(); } }
-  else if (a.slot === 1) { const m = /^(\w+)_horse_armor$/.exec(id)?.[1]; if (!ARMORED.test(e.type) || it && !ARMOR[m!]) return; e.barding = it ? m : undefined; e.guard = it ? ARMOR[m!] : undefined; if (it) worn(w, e, b, 'armor'); }
+  else if (a.slot === 1) { const m = (SEA.test(e.type) ? /^(\w+)_nautilus_armor$/ : /^(\w+)_horse_armor$/).exec(id)?.[1]; if (!ARMORED.test(e.type) && !SEA.test(e.type) || it && !ARMOR[m!]) return; e.barding = it ? m : undefined; e.guard = it ? ARMOR[m!] : undefined; if (it) worn(w, e, b, 'armor'); }
   else if (e.pack && a.slot < 2 + packOf(e)) { const n = a.slot - 2; e.pack = [...e.pack.filter(i => i.Slot !== n), ...(it ? [{ Slot: n, id: it.id, count: it.count, ...(it.components !== undefined ? { components: it.components } : {}) }] : [])].sort((p, q) => p.Slot - q.Slot); }
 }
 const seat = (e: Mob) => e.y + (e.type === 'horse' ? horse : e.type === 'mule' ? mule : e.type === 'donkey' ? donkey : { seat: CAMEL.test(e.type) ? 2 : UNDEAD_HORSE.test(e.type) ? 1.31875 : 1.37 }).seat! - .6;
@@ -158,7 +160,7 @@ export const steed: Omit<Kind, 'w' | 'h' | 'eye'> = {
   },
   stable, gone: shut,
   tick: (w, e, b) => {
-    if (S(b).open) { const p = w.env.player(), a = box(e), y = p ? p.y + w.env.eye() : 0, d = (v: number, i: number) => Math.max(a[i] - v, 0, v - a[i + 3]); if (e.hp <= 0 || !p || d(p.x, 0) ** 2 + d(y, 1) ** 2 + d(p.z, 2) ** 2 >= 49) shut(w, e, b); }
+    leaves(w, e, b);
     if (e.hp > full(e)) e.hp = full(e); /* родился с 53 — в первый же тик станет своё */ const s = S(b); if (s.mouth > 0 && ++s.mouth > 30) s.mouth = 0; if (s.stand > 0) s.stand--; if (!s.stand) s.slide = false;
     if (e.rider && !/^(skeleton_horse|camel_husk)$/.test(e.type)) { const y = seat(e) + w.env.eye(), f = fluidOf(w.env.get(Math.floor(e.x), Math.floor(y), Math.floor(e.z)) ?? undefined); if (f?.t === 'water' && y < Math.floor(y) + (f.src ? 1 : f.a / 9)) w.unride(e); } // DISMOUNTS_UNDERWATER
   },
