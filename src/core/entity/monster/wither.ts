@@ -97,5 +97,6 @@ export const wither: Kind = {
     if (held(e) || powered(e) && by.arrow) return false; const o = by.by !== undefined && by.by >= 0 ? b.env.find(by.by) : null; if (o && UNDEAD.test(o.type)) return false;
     const s = S(b); if (s.smash <= 0) s.smash = 20; s.bored[0] += 3; s.bored[1] += 3; return harm();
   },
+  bar: e => ({ name: 'entity.minecraft.wither', color: 'purple', left: held(e) ? 1 - e.life! / HOLD : e.hp / 300, dark: true }),
   act: e => powered(e) ? 512 : 0, coat: (e, b) => [e.life ?? 0, ...b ? [...S(b).yaw, ...S(b).pitch].map(Math.round) : [e.yaw, e.yaw, 0, 0]].join(),
 };
