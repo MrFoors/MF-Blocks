@@ -200,6 +200,8 @@ export const BOTTOM_TAKE: string[] = ${JSON.stringify(d.bottomTake)};
 export const CRAFT: { ing: string[][], list: unknown[], /** книга рецептов: [вкладка, группа] — рядом с list */ book: [string, string][] } = ${JSON.stringify(d.craft)};
 // камнерез: предмет → [что выйдет, сколько] по порядку списка (MF-GameDump, ItemsDump.cut)
 export const CUT: Record<string, [string, number][]> = ${JSON.stringify((d as any).cut ?? {})};
+// кузнечный стол (MF-GameDump, ItemsDump.smith): незерит — [шаблоны, что → во что, чем]; отделка — шаблон → узор, какая броня, чем → материал
+export const SMITH: { up: [string[], Record<string, string>, string[]][], pattern: Record<string, string>, wear: string[], material: Record<string, string> } = ${JSON.stringify((d as any).smith ?? { up: [], pattern: {}, wear: [], material: {} })};
 // вещи с прочностью и броня (MF-GameDump, ItemsDump.gear): d — прочность, t — износ за блок, s — куда надевается, a — вид на игроке, ar, to — броня и твёрдость,
 // h — изнашивается от ударов, w — надевается из руки, f — огонь не портит; виды урона: мимо брони, огненный
 export const GEAR: Record<string, { d?: number, t?: number, s?: string, a?: string, ar?: number, to?: number, h?: 1, w?: 1, f?: 1, dm?: number, sp?: number, wt?: number, nc?: 1 }> = ${JSON.stringify((d as any).gear ?? {})};
