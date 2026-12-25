@@ -5,36 +5,54 @@ import { Site, type Box, type Land } from './site.ts';
 import { chunkRandom, startRandom } from './random.ts';
 import { SwampHut } from './swampHut.ts';
 import { igloo } from './igloo.ts';
-import type { Template } from './template.ts';
+import { BEACHED, SHIPS, SHIP_LOOT, ship } from './shipwreck.ts';
+import { FOSSILS, fossil } from './netherFossil.ts';
+import { jigsaw, type Pools } from './jigsaw.ts';
+import { template, type Template } from './template.ts';
+import { readNBT } from '../../formats/nbt.ts';
 
 /** файлы игры для постройки: читает хозяин (сайт — по сети и с устройства, тест — скачивает) */
-export type Files = { templates: Record<string, Template>, loot: Record<string, any> };
-export const NONE: Files = { templates: {}, loot: {} };
+export type Files = { templates: Record<string, Template>, loot: Record<string, any>, pools: Pools };
+export const NONE: Files = { templates: {}, loot: {}, pools: {} };
+/** собрать файлы постройки; get — прочитать файл данных игры по пути */
+export async function gather(kind: string, get: (path: string) => Promise<ArrayBuffer>): Promise<Files> {
+  const k = KINDS[kind], json = async (p: string) => JSON.parse(new TextDecoder().decode(await get(p)));
+  const nbt = async (p: string) => { const b = await get(p); return readNBT(new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b); };
+  const all = <T>(l: string[] | undefined, f: (n: string) => Promise<T>) => Promise.all((l ?? []).map(async n => [n, await f(n)] as const)).then(e => Object.fromEntries(e) as Record<string, T>);
+  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => template(await nbt(`structure/${n}.nbt`))), all(k.loot, n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
+  return { templates, loot, pools };
+}
 
 export type Kind = {
   /** шаг генерации и место в очереди шага (data/game/…/structures/_order.json) — от них случайное чанка */
   step: number, index: number,
-  /** собрать части: случайное, угол чанка, шаблоны */
-  build: (rnd: GameRandom, x: number, z: number, t: Record<string, Template>) => Piece[],
+  /** собрать части: случайное, угол чанка, шаблоны, число мира, земля (нет — высота ещё не нужна), наборы частей пазла */
+  build: (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools) => Piece[],
   /** файлы игры, без которых не собрать: шаблоны и таблицы добычи */
-  templates?: string[], loot?: string[],
+  templates?: string[], loot?: string[], /** наборы частей и обработчики пазла */ pools?: string[],
   /** часть на поверхности: её середина — куда нажали, под ней ровняем землю */
   main: (p: Piece[]) => Piece,
-  /** какой y у верхнего блока земли, когда постройка встала (для подравнивания) */
-  ground: (p: Piece[]) => number,
+  /** какой y у верхнего блока земли, когда постройка встала (для подравнивания); нет — игра землю под постройкой не трогает */
+  ground?: (p: Piece[]) => number,
   /** зона: по коробкам частей или вся целиком (spawn_overrides) */
-  zone?: 'piece' | 'full',
+  zone?: 'piece' | 'full', /** на сколько зона шире постройки: у подогнанных к земле (terrain_adaptation) — 12 */ wide?: number,
 };
 export const KINDS: Record<string, Kind> = {
   swamp_hut: { step: 4, index: 38, build: (r, x, z) => [new SwampHut(r, x, z)], main: p => p[0], ground: p => p[0].box[1] - 1, zone: 'piece' },
   // купол стоит на блок в земле; подвал — без зоны: в игре у иглу своих мобов нет
   igloo: { step: 4, index: 21, templates: ['igloo/top', 'igloo/middle', 'igloo/bottom'], loot: ['chests/igloo_chest'], build: igloo, main: p => p[p.length - 1], ground: p => p[p.length - 1].box[1] + 1 },
+  shipwreck: { step: 4, index: 35, templates: SHIPS, loot: SHIP_LOOT, build: ship(false), main: p => p[0] },
+  shipwreck_beached: { step: 4, index: 36, templates: BEACHED, loot: SHIP_LOOT, build: ship(true), main: p => p[0] },
+  pillager_outpost: { step: 4, index: 27, templates: ['base_plate', 'feature_plate', 'watchtower', 'watchtower_overgrown', 'feature_cage1', 'feature_cage2', 'feature_cage_with_allays', 'feature_logs', 'feature_tent1', 'feature_tent2', 'feature_targets'].map(n => 'pillager_outpost/' + n),
+    pools: [...['base_plates', 'feature_plates', 'towers', 'features'].map(n => 'template_pool/pillager_outpost/' + n), 'processor_list/outpost_rot'], loot: ['chests/pillager_outpost'],
+    build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
+  nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */
-export const assemble = (kind: string, seed: bigint, cx: number, cz: number, f = NONE) => KINDS[kind].build(startRandom(seed, cx, cz), cx * 16, cz * 16, f.templates);
+export const assemble = (kind: string, seed: bigint, cx: number, cz: number, f = NONE, land?: Land) => KINDS[kind].build(startRandom(seed, cx, cz), cx * 16, cz * 16, f.templates, seed, land, f.pools);
 
 /** постановка по чанкам (StructureStart.placeInChunk): сначала x, потом z; у каждого чанка своё случайное. Шаг — один чанк: между
  *  шагами можно отдать кадр картинке, большая постройка не подвесит телефон */

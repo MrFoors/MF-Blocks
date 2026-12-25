@@ -16,7 +16,7 @@ const LASTS: Record<Curl, number> = { rolling: 10, scared: 50, unrolling: 30 }, 
 const S = state(() => ({ /** сколько тиков в этом состоянии */ t: 0, /** сколько раз выглянул */ peeks: 0, /** последняя рана: тик мира, от огня ли, лавы, кактуса (PANIC_ENVIRONMENTAL_CAUSES) */ blow: null as { at: number, burns: boolean } | null }));
 const turnTo = (b: Brain, to: Curl | undefined) => { b.e.curl = to; S(b).t = 0; };
 /** canStayRolledUp */
-const may = (b: Brain) => !b.panicking && !(b.e.water > 0) && !(b.e.lava > 0);
+const may = (b: Brain) => !b.panicking && !(b.e.water > 0) && !(b.e.lava > 0) && !b.e.leash;
 function rollUp(b: Brain) { const { e } = b; if (e.curl) return; b.path = null; b.xxa = b.yya = 0; b.setSpeed(0); e.vx = e.vy = e.vz = 0; e.love = 0; b.env.say(e, 'entity.armadillo.roll'); turnTo(b, 'rolling'); }
 function rollOut(b: Brain) { if (!b.e.curl) return; b.env.say(b.e, 'entity.armadillo.unroll_finish'); turnTo(b, undefined); }
 /** isScaredBy: кто-то страшный ближе 7 блоков вбок и 2 вверх или вниз */

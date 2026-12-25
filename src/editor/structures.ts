@@ -1,22 +1,21 @@
 import * as THREE from 'three';
 import { st, store } from '../client/state.ts';
-import { T, t } from '../client/text.ts';
+import { $, T, t } from '../client/text.ts';
+import { icon } from '../render/icons.ts';
 import { scene, wake } from '../render/scene.ts';
 import * as mc from '../core/assets/mc.ts';
-import { readNBT } from '../formats/nbt.ts';
-import { KINDS, type Files } from '../core/structure/list.ts';
-import { template } from '../core/structure/template.ts';
+import { KINDS, gather, type Files } from '../core/structure/list.ts';
 import { raise, type Raised } from '../core/structure/raise.ts';
 import { edit, world } from './edit.ts';
 import { IMG_I, hooks } from './selection.ts';
-import { TI, toast, ui } from './tools.ts';
+import { TI, esc, toast, ui } from './tools.ts';
 
 // ─── СТРУКТУРЫ ИГРЫ (docs/structures.md) ─────────────────────────────────
 // инструмент «Структура»: нажал в мире — коробка-призрак, «Поставить» — постройка игры вместе с жильцами и зоной, одной отменой.
 // 🎲 — другая; число видно: то же число — та же постройка. «Ровнять» — подсыпать и срезать землю вокруг
-Object.assign(T.ru, { struct: 'Структура', stTap: 'Нажмите, где поставить', stPut: 'Поставить', stOther: 'Другая', stEven: 'Ровнять', stNum: 'Число постройки', stBad: 'Нужно целое число', stLost: 'Не вся поместилась: земля тоньше постройки', stBusy: 'Ставим…', stNet: 'Файлы игры не загрузились — нужен интернет', s_swamp_hut: 'Хижина ведьмы', s_igloo: 'Иглу' });
-Object.assign(T.uk, { struct: 'Структура', stTap: 'Натисніть, де поставити', stPut: 'Поставити', stOther: 'Інша', stEven: 'Рівняти', stNum: 'Число споруди', stBad: 'Потрібне ціле число', stLost: 'Не вся вмістилася: земля тонша за споруду', stBusy: 'Ставимо…', stNet: 'Файли гри не завантажилися — потрібен інтернет', s_swamp_hut: 'Хатина відьми', s_igloo: 'Іглу' });
-Object.assign(T.en, { struct: 'Structure', stTap: 'Tap where to build', stPut: 'Build', stOther: 'Another', stEven: 'Level', stNum: 'Structure number', stBad: 'Enter a whole number', stLost: 'Did not fit: the ground is thinner than the structure', stBusy: 'Building…', stNet: 'Game files did not load — internet is needed', s_swamp_hut: 'Swamp Hut', s_igloo: 'Igloo' });
+Object.assign(T.ru, { struct: 'Структура', stLand: 'Суша', stSea: 'Море', stNether: 'Незер', stTap: 'Нажмите, где поставить', stPut: 'Поставить', stOther: 'Другая', stEven: 'Ровнять', stNum: 'Число постройки', stBad: 'Нужно целое число', stLost: 'Не вся поместилась: земля тоньше постройки', stBusy: 'Ставим…', stNet: 'Файлы игры не загрузились — нужен интернет', s_swamp_hut: 'Хижина ведьмы', s_igloo: 'Иглу', s_shipwreck: 'Затонувший корабль', s_shipwreck_beached: 'Корабль на берегу', s_nether_fossil: 'Окаменелость Незера', s_pillager_outpost: 'Аванпост разбойников' });
+Object.assign(T.uk, { struct: 'Структура', stLand: 'Суходіл', stSea: 'Море', stNether: 'Незер', stTap: 'Натисніть, де поставити', stPut: 'Поставити', stOther: 'Інша', stEven: 'Рівняти', stNum: 'Число споруди', stBad: 'Потрібне ціле число', stLost: 'Не вся вмістилася: земля тонша за споруду', stBusy: 'Ставимо…', stNet: 'Файли гри не завантажилися — потрібен інтернет', s_swamp_hut: 'Хатина відьми', s_igloo: 'Іглу', s_shipwreck: 'Затонулий корабель', s_shipwreck_beached: 'Корабель на березі', s_nether_fossil: 'Скам’янілість Незеру', s_pillager_outpost: 'Аванпост розбійників' });
+Object.assign(T.en, { struct: 'Structure', stLand: 'Land', stSea: 'Sea', stNether: 'Nether', stTap: 'Tap where to build', stPut: 'Build', stOther: 'Another', stEven: 'Level', stNum: 'Structure number', stBad: 'Enter a whole number', stLost: 'Did not fit: the ground is thinner than the structure', stBusy: 'Building…', stNet: 'Game files did not load — internet is needed', s_swamp_hut: 'Swamp Hut', s_igloo: 'Igloo', s_shipwreck: 'Shipwreck', s_shipwreck_beached: 'Beached Shipwreck', s_nether_fossil: 'Nether Fossil', s_pillager_outpost: 'Pillager Outpost' });
 
 const list = Object.keys(KINDS), random = () => BigInt(Math.floor(Math.random() * 1e9));
 let kind = list.includes(store.get('mfb-struct')) ? store.get('mfb-struct') : list[0], seed = random(), even = store.get('mfb-level') !== '0';
@@ -24,13 +23,7 @@ let at: [number, number] | null = null, busy = false, turn = 0, plan: Raised | n
 
 /** файлы игры для постройки (шаблоны, таблицы добычи) — при первом нажатии, дальше с устройства */
 const loaded = new Map<string, Promise<Files>>();
-async function fetchFiles(kind: string): Promise<Files> {
-  const k = KINDS[kind], gz = async (r: Response) => { const b = await r.arrayBuffer(); return new Uint8Array(b)[0] === 0x1f ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; };
-  const all = <T>(l: string[] | undefined, f: (n: string) => Promise<T>) => Promise.all((l ?? []).map(async n => [n, await f(n)] as const)).then(e => Object.fromEntries(e) as Record<string, T>);
-  const [templates, loot] = await Promise.all([all(k.templates, async n => template(readNBT(await gz(await mc.gameData(`structure/${n}.nbt`))))), all(k.loot, async n => (await mc.gameData(`loot_table/${n}.json`)).json())]);
-  return { templates, loot };
-}
-const filesOf = (k: string) => { let p = loaded.get(k); if (!p) { loaded.set(k, p = fetchFiles(k)); p.catch(() => loaded.delete(k)); } return p; };
+const filesOf = (k: string) => { let p = loaded.get(k); if (!p) { loaded.set(k, p = gather(k, async path => (await mc.gameData(path)).arrayBuffer())); p.catch(() => loaded.delete(k)); } return p; };
 
 /** посчитать, отдавая кадр каждые 8 мс: большая постройка не подвешивает телефон; начали новую — старую бросить */
 async function run(x: number, z: number): Promise<Raised | null> {
@@ -75,15 +68,34 @@ async function put() {
 }
 
 new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] }); // ушёл гулять — без коробок
+// список построек: по местам, с картинкой; новая постройка — строчка здесь (нет строчки — встанет в «Сушу» с картой)
+const PLACES: Record<string, Record<string, string>> = { stLand: { swamp_hut: 'cauldron', igloo: 'snow_block', pillager_outpost: 'crossbow' }, stSea: { shipwreck: 'oak_boat', shipwreck_beached: 'oak_planks' }, stNether: { nether_fossil: 'bone_block' } };
+const box = $('stList');
+function openList() {
+  const rest = list.filter(k => !Object.values(PLACES).some(p => k in p)), group = (g: string, ks: [string, string][]) => ks.length ? `<h4>${esc(t(g))}</h4><section>${ks.map(([k, i]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}"><img alt="" data-i="${i}"><span>${esc(t('s_' + k))}</span></button>`).join('')}</section>` : '';
+  box.innerHTML = Object.entries(PLACES).map(([g, p]) => group(g, [...Object.entries(p).filter(([k]) => k in KINDS), ...(g === 'stLand' ? rest.map((k): [string, string] => [k, 'filled_map']) : [])])).join('');
+  for (const im of box.querySelectorAll('img')) icon(im.dataset.i!).then((u: string) => { if (u) im.src = u; });
+  const top = $('selBar').getBoundingClientRect().top; box.style.bottom = innerHeight - top + 6 + 'px'; box.style.maxHeight = Math.min(top - 14, 460) + 'px'; // над самой панелью, где бы она ни стояла
+  box.hidden = false; box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+}
+box.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-k]'); if (!b) return; box.hidden = true; if (b.dataset.k === kind) return; kind = b.dataset.k!; store.set('mfb-struct', kind); ui(); look(); };
+// касание мимо списка только закрывает его — постройка туда не ставится
+addEventListener('pointerdown', e => {
+  if (box.hidden || box.contains(e.target as Node) || (e.target as HTMLElement).closest?.('[data-a=stkind]')) return; box.hidden = true; e.stopPropagation(); e.preventDefault();
+  const eat = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 600);
+}, { capture: true });
+addEventListener('resize', () => { box.hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) { box.hidden = true; e.stopImmediatePropagation(); } }, { capture: true });
+
 hooks.bar = ib => {
-  setTimeout(draw, 0); if (st.tool !== 'struct') { at = plan = null; return ''; }
+  setTimeout(draw, 0); if (st.tool !== 'struct') { at = plan = null; box.hidden = true; return ''; }
   return ib('stkind', TI.struct, t('s_' + kind)) + ib('stother', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/>', t('stOther'))
     + ib('stnum', '<path d="M9 4L7 20M17 4l-2 16M4 9h16M4 15h16"/>', String(seed)) + ib('steven', '<path d="M3 16h18M5 12l3-4 4 3 3-5 4 6"/>', t('stEven'), even ? 'on' : '')
     + (at ? ib('stput', IMG_I.ok, t(busy ? 'stBusy' : 'stPut'), 'ok') : '');
 };
 hooks.act = a => {
   if (!a.startsWith('st')) return false;
-  if (a === 'stkind') { kind = list[(list.indexOf(kind) + 1) % list.length]; store.set('mfb-struct', kind); } // ponytail: по кругу; станет много — список
+  if (a === 'stkind') { if (box.hidden) openList(); else box.hidden = true; return true; }
   if (a === 'stother') { seed = random(); free = true; }
   if (a === 'stnum') { const v = prompt(t('stNum'), String(seed))?.trim(); if (v == null) return true; if (!/^-?\d{1,18}$/.test(v)) { toast(t('stBad')); return true; } seed = BigInt(v); free = false; }
   if (a === 'steven') { even = !even; store.set('mfb-level', even ? '1' : '0'); }

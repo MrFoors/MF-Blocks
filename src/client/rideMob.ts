@@ -2,6 +2,7 @@
 // Сели и слезли — как в вагонетке (walk.ts, riding); едет лошадь в ядре (core/entity/animal/horse.ts)
 import * as mc from '../core/assets/mc.ts';
 import { MOBS } from '../core/entity/kinds.ts';
+import { STICKS } from '../core/entity/steering.ts';
 import type { Input, Walker } from '../core/player/physics.ts';
 import { sendRideInput, sendStable } from '../editor/edit.ts';
 import { camelSeat, lazy, tired } from '../render/mob/animal/camel.ts';
@@ -18,10 +19,10 @@ const seatOf = (type: string) => MOBS[type]?.seat;
 export const steedUse = (id: number) => { const v = mobView(id); return !!v && !!seatOf(v.type); };
 /** присел и нажал на приручённую взрослую — окно (AbstractHorse.mobInteract), что бы ни было в руке */
 export function stableUse(id: number) { const v = mobView(id); if (!v || !seatOf(v.type) || v.baby || !horseCoat(v).tame) return false; sendStable(id, { open: true }); return true; }
-/** в седле; страйдером — ещё и с удочкой в руке */
-const onStick = () => [held(), offHeld()].some(n => n === 'warped_fungus_on_a_stick'), leads = (v: { type: string, coat: string }) => isGhast(v) ? !!v.coat : horseCoat(v).saddle && (v.type !== 'strider' || onStick());
-/** сидит на страйдере с удочкой — может рвануть */
-export const dashes = () => rides?.type === 'strider' && leads(rides);
+/** в седле; страйдером и свиньёй — ещё и с удочкой в руке */
+const onStick = (type: string) => [held(), offHeld()].some(n => n === STICKS[type]), leads = (v: { type: string, coat: string }) => isGhast(v) ? !!v.coat : horseCoat(v).saddle && (!STICKS[v.type] || onStick(v.type));
+/** сидит на страйдере или свинье с удочкой — может рвануть */
+export const dashes = () => !!rides && !!STICKS[rides.type] && leads(rides);
 let rides: ReturnType<typeof mobView>;
 /** ядро ответило «сел»: взгляд — как у лошади (doPlayerRide) */
 export function mounted(id: number, w: Walker) { sent = ''; charge = ticks = 0; was = false; const v = mobView(id); if (v && !isGhast(v)) { w.yaw = v.yaw; w.pitch = v.pitch; } }
@@ -34,7 +35,7 @@ export function mobSeat(id: number) {
 }
 /** тик верхом: press — прыжок зажат. false — это не моб */
 export function mobRide(id: number, w: Walker, i: Input, press: boolean) {
-  const v = rides = mobView(id); if (!v || !seatOf(v.type)) return false; if (!leads(v)) return true; const up = isGhast(v) && press; if (v.type === 'strider' || isGhast(v) || isCamel(v) && lazy(v) || (isCamel(v) || isSea(v)) && tired(v)) { press = was = false; charge = 0; } // без седла не управляешь; страйдер не прыгает, верблюд — лёжа и пока не отдохнул, наутилус — пока не отдохнул
+  const v = rides = mobView(id); if (!v || !seatOf(v.type)) return false; if (!leads(v)) return true; const up = isGhast(v) && press; if (STICKS[v.type] || isGhast(v) || isCamel(v) && lazy(v) || (isCamel(v) || isSea(v)) && tired(v)) { press = was = false; charge = 0; } // без седла не управляешь; страйдер и свинья не прыгают, верблюд — лёжа и пока не отдохнул, наутилус — пока не отдохнул
   let jump: number | undefined; // LocalPlayer.aiStep: зажал — заряд растёт 10 тиков до полного, передержал — чуть меньше; отпустил — прыжок
   if (ticks < 0 && ++ticks === 0) charge = 0;
   if (was && !press) { ticks = -10; jump = Math.floor(charge * 100); } else if (!was && press) ticks = charge = 0; else if (was) charge = ++ticks < 10 ? ticks * .1 : .8 + 2 / (ticks - 9) * .1;
@@ -45,7 +46,7 @@ export function mobRide(id: number, w: Walker, i: Input, press: boolean) {
 /** каждый кадр: лошадь под всадником повёрнута, как он, — без задержки; полоска прыжка (JumpableVehicleBar) */
 const bar = document.createElement('div'); bar.id = 'jumpBar'; bar.hidden = true; document.getElementById('hudW')!.append(bar);
 export function mobRideFrame(id: number | null, w: Walker | null) {
-  const v = id === null ? undefined : mobView(id), _ = v ?? (rides = undefined), on = !!v && !!w && !!seatOf(v.type) && leads(v) && !isGhast(v) && !(isCamel(v) && lazy(v)), hop = on && v.type !== 'strider'; if (bar.hidden === hop) bar.hidden = !hop; if (!on) return;
+  const v = id === null ? undefined : mobView(id), _ = v ?? (rides = undefined), on = !!v && !!w && !!seatOf(v.type) && leads(v) && !isGhast(v) && !(isCamel(v) && lazy(v)), hop = on && !STICKS[v.type]; if (bar.hidden === hop) bar.hidden = !hop; if (!on) return;
   const yaw = v.yaw + ((w.yaw - v.yaw) % 360 + 540) % 360 - 180; v.yaw = v.yawO = v.head = v.headO = yaw; v.pitch = v.pitchO = w.pitch * .5; v.want = v.turn = [yaw, yaw, v.pitch]; v.steps = 0; for (const q of v.q) q[2] = v.want; v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
   if (!bar.innerHTML) bar.innerHTML = ['background', 'progress', 'cooldown'].map(n => `<i style="background-image:url(${mc.texUrl('gui/sprites/hud/jump_bar_' + n)})"></i>`).join('');
   bar.style.transform = document.getElementById('hud')!.style.transform; const [, full, rest] = bar.children as unknown as HTMLElement[]; full.style.width = Math.floor(charge * 183) + 'px'; rest.hidden = !((isCamel(v) || isSea(v)) && tired(v));

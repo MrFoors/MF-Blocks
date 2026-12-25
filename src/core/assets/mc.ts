@@ -191,7 +191,7 @@ export const fromComp = (id: string, c: any): string => { const j = JSON.stringi
 const TEST_MODES = ['start', 'log', 'fail', 'accept'];
 export function tabItems(tab) {
   const has = new Set(PALETTE), seen: Record<string, number> = {}, out: string[] = [];
-  for (const n of TAB_ORDER[tab.id]) {
+  for (const n of tab.id === 'spawnEggs' ? [...TAB_ORDER.spawnEggs, 'ender_dragon_spawn_egg'] : TAB_ORDER[tab.id]) {
     if (!has.has(baseOf(n))) continue;
     if (n.includes('#')) { out.push(n); continue; } // новая выгрузка MF-GameDump — варианты уже с содержимым
     const k = seen[n] = (seen[n] ?? -1) + 1;

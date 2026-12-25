@@ -36,7 +36,7 @@ function fits(b: Brain) {
 }
 /** RandomSitting */
 const rest = (b: Brain) => lasting(b, [], {
-  can: () => { const { e } = b; return !(e.water > 0) && kneel(e).t >= 400 && e.onGround && !ridden(e) && fits(b); },
+  can: () => { const { e } = b; return !(e.water > 0) && !e.leash && kneel(e).t >= 400 && e.onGround && !ridden(e) && fits(b); },
   start: () => { if (sits(b.e)) stand(b); else if (!mindOf(b).has('panic')) sit(b); },
 });
 /** canParent */
@@ -76,6 +76,7 @@ const SAND = /^(sand|red_sand|suspicious_sand|\w+_concrete_powder)$/;
 export const camel: Kind = {
   ...steed, w: 1.7, h: 2.375, eye: 2.275, baby: [.95, 1.4, 1.38], posed: e => size(e.age < 0, sits(e)), hp: HP, maxHp: () => HP, speed: f32(.09), leap: f32(.42), step: 1.5, fences: true, neck: 30, seat: 2, seatBack: -.5, food: /^cactus$/, loot: [],
   goals: () => {}, begin: (w, e, b) => { kneel(e).t++; return start(w, e, b); }, think: b => { think(b).choose(); },
+  pulled: (_w, e, b) => { if (sits(e) && !turning(e) && fits(b)) stand(b); },
   steer: b => { if (b.op === 'move' && sits(b.e) && !turning(b.e) && fits(b)) stand(b); b.steer(); }, heads: b => ridden(b.e) ? 'still' : undefined, turn: b => { if (!refuses(b.e)) b.turnBody(); },
   ridden: drive, tread: (w, e, _b, on) => w.env.sound(e, `entity.${e.type}.step${SAND.test(nm(on)) ? '_sand' : ''}`, e.type === 'camel' ? 1 : f32(.4), 1),
   use: (w, e, item, b) => {

@@ -2,7 +2,7 @@
 // сливаются с такими же (номер отличается на кратное 40, те же очки); живут 6000 тиков; летят к игроку в 8 блоках
 import { fluidOf } from '../world/fluid.ts';
 import { box, boxesNear, f32, fluidHeight, fluidPush, friction, move, onPos, type Ent } from './base.ts';
-import type { Shots } from './projectile/projectile.ts';
+import type { Shots, Spawn } from './projectile/projectile.ts';
 
 export type Orb = Ent & { kind: 'xp', value: number, count: number, age: number };
 /** ExperienceOrb.getExperienceValue: самый крупный шар, который влезает */
@@ -18,13 +18,21 @@ export function oneOrb(w: Shots, x: number, y: number, z: number, value: number)
   else w.add<Orb>({ ...w.base(0, x, y, z, [(R() * .2 - .1) * 2, R() * .2 * 2, (R() * .2 - .1) * 2]), kind: 'xp', value, count: 1, age: 0 });
 }
 /** ExperienceOrb.awardWithDirection: очки — самыми крупными шарами, разлетаются в сторону n */
+/** tryMergeToExisting: рядом такой же шар, и номер подошёл (1 из 40) — влился в него; сверка — как в записи */
+function merged(w: Shots, x: number, y: number, z: number, v: number, g?: Spawn[]) {
+  const all = w.env.list.filter(o => o.kind === 'xp' && !o.removed && (o as Orb).value === v) as Orb[]; let o: Orb | undefined;
+  if (w.orbs) { const i = g?.findIndex(s => s[1] === 'experience_orb_merge') ?? -1; o = i < 0 ? undefined : all.find(q => q.id === g![i][0]); if (o) g!.splice(i, 1); }
+  else { const id = Math.floor(w.env.random() * 40); o = all.find(q => (q.id - id) % 40 === 0 && Math.abs(q.x - x) < .75 && Math.abs(q.z - z) < .75 && q.y < y + .5 && q.y + .5 > y - .5); }
+  if (o) { o.count++; o.age = 0; } return !!o;
+}
 export function award(w: Shots, x: number, y: number, z: number, left: number, n = [0, 0, 0]) {
   const R = w.env.random; while (left > 0) {
     const v = orbValue(left); left -= v;
     const g = w.orbs?.find(t => t.length), i = g?.findIndex(s => s[1] === 'experience_orb' && s[8] === v + ':1' && Math.hypot(s[2] - x, s[4] - z) < 1) ?? -1; // сверка: разлёт — из записи
+    if (merged(w, x, y, z, v, i < 0 ? g : undefined)) continue;
     if (i >= 0) { const s = g!.splice(i, 1)[0]; w.add<Orb>({ ...w.base(s[0], s[2], s[3], s[4], [s[5], s[6], s[7]]), kind: 'xp', value: v, count: 1, age: 0 }); continue; }
     let m = [(R() * .2 - .1) * 2, R() * .2 * 2, (R() * .2 - .1) * 2]; if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0) m = m.map(q => -q);
-    w.add<Orb>({ ...w.base(0, x, y, z, m), kind: 'xp', value: v, count: 1, age: 0 }); // ponytail: без tryMergeToExisting и unstuck
+    w.add<Orb>({ ...w.base(0, x, y, z, m), kind: 'xp', value: v, count: 1, age: 0 }); // ponytail: без unstuck
   }
 }
 

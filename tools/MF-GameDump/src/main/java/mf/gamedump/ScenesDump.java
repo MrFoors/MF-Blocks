@@ -54,10 +54,17 @@ public class ScenesDump {
 	public static JsonArray tapes;
 	public static void tape(String what, net.minecraft.core.BlockPos p, TapeRandom t) { JsonArray a = new JsonArray(); a.add(what); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); a.add(t.tape); tapes.add(a); }
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
+	static long eggSeed;
+	/** скот: вид по биому (обычный, тёплый, холодный) */
+	static net.minecraft.resources.Identifier breed(Entity e) { net.minecraft.core.component.DataComponentType<?> t = e instanceof net.minecraft.world.entity.animal.cow.Cow ? net.minecraft.core.component.DataComponents.COW_VARIANT : e instanceof net.minecraft.world.entity.animal.pig.Pig ? net.minecraft.core.component.DataComponents.PIG_VARIANT : net.minecraft.core.component.DataComponents.CHICKEN_VARIANT; Object h = e.get(t); return h == null ? null : ((net.minecraft.core.Holder<?>) h).unwrapKey().get().identifier(); }
+	static void breed(Entity e, String k) { var id = net.minecraft.resources.Identifier.withDefaultNamespace(k); var r = e.level().registryAccess();
+		if (e instanceof net.minecraft.world.entity.animal.cow.Cow) e.setComponent(net.minecraft.core.component.DataComponents.COW_VARIANT, r.lookupOrThrow(net.minecraft.core.registries.Registries.COW_VARIANT).get(id).orElseThrow());
+		else if (e instanceof net.minecraft.world.entity.animal.pig.Pig) e.setComponent(net.minecraft.core.component.DataComponents.PIG_VARIANT, r.lookupOrThrow(net.minecraft.core.registries.Registries.PIG_VARIANT).get(id).orElseThrow());
+		else e.setComponent(net.minecraft.core.component.DataComponents.CHICKEN_VARIANT, r.lookupOrThrow(net.minecraft.core.registries.Registries.CHICKEN_VARIANT).get(id).orElseThrow()); }
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns == null) return; if (e instanceof net.minecraft.world.entity.monster.Vex vx) vx.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE).removeModifiers(); /* случайная прибавка к зрению из finalizeSpawn */ if (e instanceof net.minecraft.world.entity.monster.creaking.Creaking cr) cr.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE).removeModifiers(); JsonArray a = ent(e); spawns.add(a);
-		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish || e instanceof net.minecraft.world.entity.monster.Vex || hog(e)) && log != null || e instanceof net.minecraft.world.entity.animal.allay.Allay && !folk.contains(e) /* вторая тихоня — от осколка, ещё до тика */ || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem || e instanceof net.minecraft.world.entity.monster.zombie.Zombie && log != null) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; if (e instanceof net.minecraft.world.entity.animal.goat.Goat g) goat(g); if (hog(e)) rebrain((net.minecraft.world.entity.LivingEntity) e); }
-		if (e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg) ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); // цыплёнок не вылупится
+		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish || e instanceof net.minecraft.world.entity.monster.Vex || hog(e)) && log != null || e instanceof net.minecraft.world.entity.animal.allay.Allay && !folk.contains(e) /* вторая тихоня — от осколка, ещё до тика */ || e instanceof net.minecraft.world.entity.boss.wither.WitherBoss && !folk.contains(e) /* собрали из черепов */ || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem || e instanceof net.minecraft.world.entity.monster.zombie.Zombie && log != null) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem || e instanceof net.minecraft.world.entity.boss.wither.WitherBoss) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; if (e instanceof net.minecraft.world.entity.animal.goat.Goat g) goat(g); if (hog(e)) rebrain((net.minecraft.world.entity.LivingEntity) e); }
+		if (e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg) ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(eggSeed); // от 0 цыплёнок не вылупится; "egg": зерно в сцене
 		if (e instanceof net.minecraft.world.entity.projectile.ShulkerBullet b) bullet(b); // родился в тике — случайное от зерна 0
 		if (e instanceof net.minecraft.world.entity.animal.bee.Bee b && (log != null || b.hasHive())) bee(b, 0); // и вылетела из улья
 		if (e instanceof net.minecraft.world.entity.projectile.FishingHook h) { // поплавок: дальше всё случайное (качание, поклёвка) — от зерна 0; второе зерно — от UUID и времени мира: их младшие 48 бит
@@ -92,6 +99,7 @@ public class ScenesDump {
 		a.add(e.getX()); a.add(e.getY()); a.add(e.getZ()); var v = e.getDeltaMovement(); a.add(v.x); a.add(v.y); a.add(v.z);
 		if (e instanceof net.minecraft.world.entity.item.ItemEntity it) a.add(BuiltInRegistries.ITEM.getKey(it.getItem().getItem()).getPath() + ":" + it.getItem().getCount());
 		else if (e instanceof net.minecraft.world.entity.item.FallingBlockEntity f) a.add(str(f.getBlockState()));
+		else if (e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal) a.add("1:0:0:0:0"); // кристалл Края — у нас среди мобов
 		else if (e instanceof net.minecraft.world.entity.item.PrimedTnt t) a.add(String.valueOf(t.getFuse())); // подожжённый TNT — сколько тиков до взрыва (короткий фитиль — случайный)
 		else if (e instanceof net.minecraft.world.entity.ExperienceOrb o) a.add(o.getValue() + ":" + ((mf.gamedump.mixin.OrbAccess) o).mfCount()); // шар опыта — «очки:сколько слито»
 		else if (e instanceof net.minecraft.world.Container c) { // вагонетка с воронкой, сундуком: «слот=id:число» через пробел
@@ -135,7 +143,7 @@ public class ScenesDump {
 		// идут только в участках с загруженными сущностями (isPositionTickingWithEntitiesLoaded) — иначе вода дальше границы участка стоит.
 		// Сущности грузятся задачами сервера — мы внутри SERVER_STARTED, поэтому прокручиваем их сами (managedBlock)
 		boolean ticking = false;
-		for (int i = 0; i < 3000 && !(ticking = ready(level)); i++) {
+		for (int i = 0; i < 3000 && !(ticking = ready(level, 2)); i++) {
 			level.resetEmptyTime(); level.tick(() -> true);
 			while (level.getChunkSource().pollTask()) { }
 			long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); // задачи сервера: загрузка сущностей участков
@@ -161,8 +169,8 @@ public class ScenesDump {
 		}
 	}
 
-	private static boolean ready(ServerLevel level) {
-		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) {
+	private static boolean ready(ServerLevel level, int r) {
+		for (int cx = -r; cx <= r; cx++) for (int cz = -r; cz <= r; cz++) {
 			ChunkPos c = new ChunkPos(cx, cz);
 			if (!level.shouldTickBlocksAt(c.pack()) || !level.areEntitiesActuallyLoadedAndTicking(c)) return false;
 		}
@@ -178,18 +186,24 @@ public class ScenesDump {
 
 	private static JsonObject run(MinecraftServer server, ServerLevel level, JsonObject sc) throws Exception {
 		int[] area = ints(sc.getAsJsonArray("area"), 0, 6);
+		// "far": сколько блоков вокруг рамки ещё следить за сущностями (дракон летает далеко): участки там тоже включить
+		int far = sc.has("far") ? sc.get("far").getAsInt() : 4, fc = sc.has("far") ? (far + 24) / 16 + 1 : 2;
+		if (fc > 2) { for (int cx = -fc; cx <= fc; cx++) for (int cz = -fc; cz <= fc; cz++) level.setChunkForced(cx, cz, true);
+			for (int i = 0; i < 3000 && !ready(level, fc); i++) { level.resetEmptyTime(); level.tick(() -> true); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 5_000_000L; server.managedBlock(() -> System.nanoTime() > until); }
+			System.out.println("MF-GameDump: дальние участки " + fc + " — " + ready(level, fc)); }
 		BlockPos a = new BlockPos(area[0], area[1], area[2]), b = new BlockPos(area[3], area[4], area[5]);
 		BoundingBox wide = BoundingBox.fromCorners(a.offset(-8, -8, -8), b.offset(8, 8, 8));
 		// чистое место: воздух без обновлений, без запланированных тиков и сущностей (кроме игроков)
 		for (BlockPos p : BlockPos.betweenClosed(a.offset(-8, -8, -8), b.offset(8, 8, 8))) level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET);
 		if (sc.has("time")) for (BlockPos p : BlockPos.betweenClosed(-32, a.getY() - 8, -32, 47, 200, 47)) if (!level.getBlockState(p).isAir()) level.setBlock(p, Blocks.AIR.defaultBlockState(), QUIET); // постройки прошлых сцен дают тень
 		level.getBlockTicks().clearArea(wide); level.getFluidTicks().clearArea(wide);
-		for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(16).setMinY(level.getMinY() - 64).setMaxY(level.getMaxY() + 64), e -> !(e instanceof Player))) { if (e instanceof net.minecraft.world.Container c) c.clearContent(); e.discard(); } // весь столб по высоте: TNT прошлой сцены, упавший вниз, взорвётся в этой; вагонетка с воронкой при удалении высыпает содержимое — опустошить
+		for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(Math.max(16, far)).setMinY(level.getMinY() - 64).setMaxY(level.getMaxY() + 64), e -> !(e instanceof Player))) { if (e instanceof net.minecraft.world.Container c) c.clearContent(); e.discard(); } // весь столб по высоте: TNT прошлой сцены, упавший вниз, взорвётся в этой; вагонетка с воронкой при удалении высыпает содержимое — опустошить
 		// «далеко ли деревня» (PoiManager) помнит участки, где раньше жил житель, и без него: ночью зомби там ищут деревню — забыть
 		Object villages = field(net.minecraft.world.entity.ai.village.poi.PoiManager.class, "distanceTracker", level.getPoiManager()); level.getPoiManager().sectionsToVillage(net.minecraft.core.SectionPos.of(a)); ((Map<?, ?>) field(villages.getClass(), "levels", villages)).clear();
 		level.getGameRules().set(GameRules.RANDOM_TICK_SPEED, sc.has("randomTickSpeed") ? sc.get("randomTickSpeed").getAsInt() : 0, server);
 		level.getGameRules().set(GameRules.BLOCK_DROPS, sc.has("drops") && sc.get("drops").getAsBoolean(), server); // "drops": true — блоки выпадают предметами (фермы); по умолчанию нет
 		// "time": время суток (18000 — ночь, 6000 — полдень) и сложность «нормально» — для монстров; без него — как было
+		eggSeed = sc.has("egg") ? sc.get("egg").getAsLong() : 0;
 		if (sc.has("time")) { cmd(server, "time set " + sc.get("time").getAsInt()); server.setDifficulty(net.minecraft.world.Difficulty.NORMAL, true); timed = true; }
 		else if (timed) { cmd(server, "time set 0"); server.setDifficulty(usual, true); timed = false; }
 		// мир до начала — как есть
@@ -244,14 +258,16 @@ public class ScenesDump {
 					pl.snapTo(q.getX() + .5 - 2 * Math.sin(Math.toRadians(-yaw)), q.getY() + 1, q.getZ() + .5 - 2 * Math.cos(Math.toRadians(yaw)), yaw, 45);
 					var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())));
 					pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); // иссушитель из черепов
 					stack.useOn(new net.minecraft.world.item.context.UseOnContext(pl, net.minecraft.world.InteractionHand.MAIN_HAND,
 						new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(q).add(0, .5, 0), net.minecraft.core.Direction.UP, q, false)));
-					continue; }
+					preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("use")) { use(level, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); continue; }
 				else if (kind.equals("beast")) { // [тик, "beast", вид, x, y, z, поворот, зерно] — живой моб с ИИ; всё его случайное — от зерна
 					var m = (net.minecraft.world.entity.Mob) BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.parse(x.get(2).getAsString())).create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND); float yaw = x.get(6).getAsFloat();
 					m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); m.setYHeadRot(yaw); m.yBodyRot = yaw; m.setPersistenceRequired();
-					if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000;
+					if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = x.size() > 10 ? x.get(10).getAsInt() : 1000000; // 11-е — через сколько тиков снесёт яйцо
+					if (x.size() > 9 && (m instanceof net.minecraft.world.entity.animal.cow.Cow || m instanceof net.minecraft.world.entity.animal.pig.Pig || m instanceof net.minecraft.world.entity.animal.chicken.Chicken)) breed(m, x.get(9).getAsString()); // 10-е — вид: warm, cold
 					if (x.size() > 8 && m instanceof net.minecraft.world.entity.AgeableMob g) { g.setAge(x.get(8).getAsInt()); m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); } // 9-е — возраст: меньше нуля — детёныш
 					if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.zombie.Zombie z) z.setBaby(true);
 					if (x.size() > 9 && m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob cube) { cube.setSize(x.get(9).getAsInt(), true); var mc = cube.getMoveControl(); Class<?> cc = mc.getClass(); if (m instanceof net.minecraft.world.entity.monster.cubemob.SulfurCube) cc = cc.getSuperclass(); var fy = cc.getDeclaredField("yRot"); fy.setAccessible(true); fy.setFloat(mc, yaw); } // размер слизня; сторона хода — из зерна не восстановить, ставим как поворот
@@ -265,6 +281,7 @@ public class ScenesDump {
 					if (hog(m)) { if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.Zoglin z) z.setBaby(true); if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.piglin.Piglin z) z.setBaby(true);
 						if (m instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin) { String arm = x.size() > 9 ? x.get(9).getAsString() : m instanceof net.minecraft.world.entity.monster.piglin.Piglin ? "golden_sword" : "golden_axe"; m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(arm)))); } // 10-е у пиглина — оружие (ставит finalizeSpawn)
 						rebrain(m); }
+					if (x.size() > 9 && m instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dr) dr.getPhaseManager().setPhase(net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase.getById(x.get(9).getAsInt())); // 10-е у дракона — фаза (без неё висит на месте)
 					if (m instanceof net.minecraft.world.entity.monster.warden.Warden wd) { boolean up = x.size() > 9 && x.get(9).getAsString().equals("emerge"); put(net.minecraft.world.entity.Mob.class, "persistenceRequired", wd, false); // 10-е у хранителя — «emerge» (вылезает из земли) или через сколько тиков уйти в землю (обычно 1200 — finalizeSpawn)
 						wd.getBrain().setMemoryWithExpiry(net.minecraft.world.entity.ai.memory.MemoryModuleType.DIG_COOLDOWN, net.minecraft.util.Unit.INSTANCE, x.size() > 9 && !up ? x.get(9).getAsLong() : 1200L);
 						if (up) { wd.setPose(net.minecraft.world.entity.Pose.EMERGING); wd.getBrain().setMemoryWithExpiry(net.minecraft.world.entity.ai.memory.MemoryModuleType.IS_EMERGING, net.minecraft.util.Unit.INSTANCE, 134L); } }
@@ -283,6 +300,7 @@ public class ScenesDump {
 						var f = g.getClass().getDeclaredField(gn.equals("SleepGoal") ? "countdown" : "nextStartTick"); f.setAccessible(true); f.setInt(g, gn.equals("SleepGoal") ? m.getRandom().nextInt(70) : net.minecraft.util.Mth.positiveCeilDiv(200 + m.getRandom().nextInt(200) % 20, 2)); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
 					if (m instanceof net.minecraft.world.entity.animal.squid.Squid) try { var f = net.minecraft.world.entity.animal.squid.Squid.class.getDeclaredField("tentacleSpeed"); f.setAccessible(true); f.setFloat(m, 1.0F / (m.getRandom().nextFloat() + 1.0F) * 0.2F); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } // темп щупалец — тоже от зерна
 					if (m instanceof net.minecraft.world.entity.animal.golem.IronGolem g) { folk.add(g); if (x.size() > 9) g.setPlayerCreated(true); }
+					if (m instanceof net.minecraft.world.entity.boss.wither.WitherBoss) folk.add(m);
 					if (m instanceof net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader) folk.add(m); // сделки — от зерна (LootMixin)
 					if (m instanceof net.minecraft.world.entity.npc.villager.Villager v) { folk.add(v); v.refreshBrain(level); } // ум заново: задержки датчиков — от зерна; случайное мира и перемешивание — VillagerMixin, ShuffleMixin
 					if (m instanceof net.minecraft.world.entity.animal.goat.Goat g) { goat(g); if (x.size() > 9) { var o = x.getAsJsonArray().get(9).getAsJsonArray(); // 10-е у козы — [отсчёт прыжка, отсчёт тарана, орущая (0/1)]: их ставит finalizeSpawn
@@ -293,6 +311,9 @@ public class ScenesDump {
 						if (!o.get(1).isJsonNull()) { int[] h = ints(o.get(1).getAsJsonArray(), 0, 3); q.setHivePos(new BlockPos(h[0], h[1], h[2])); } if (o.size() > 2) put(net.minecraft.world.entity.animal.bee.Bee.class, "ticksWithoutNectarSinceExitingHive", q, o.get(2).getAsInt()); } }
 					preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("time")) { cmd(server, "time set " + x.get(2).getAsInt()); continue; } // [тик, "time", время суток]
+				else if (kind.equals("rtick")) { // [тик, "rtick", x, y, z] — случайный тик блока (BlockState.randomTick)
+					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
+					level.getBlockState(q).randomTick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else if (kind.equals("item")) { // [тик, "item", x, y, z, предмет, сколько] — предмет лежит (без скорости)
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), x.get(6).getAsInt()), 0, 0, 0)); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
@@ -314,9 +335,22 @@ public class ScenesDump {
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); // добыча и опыт с убитого — в запись
 					if (m != null) { pl.tickCount = (int) level.getGameTime(); pl.setLastHurtMob(m); m.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat()); } preSpawns = spawns; spawns = null; // Player.attack: волк заступается
 					pl.snapTo(was.x, was.y, was.z, wy, wp); pl.setYHeadRot(wy); continue; }
+				else if (kind.equals("gem")) { // [тик, "gem", x, y, z] — кристалл Края
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(new net.minecraft.world.entity.boss.enderdragon.EndCrystal(level, x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble())); preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("smite")) { // [тик, "smite", x, y, z, урон, часть] — игрок из этой точки бьёт дракона по части тела (EnderDragonPart.hurtServer); часть −1 — ближайший кристалл
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var was = pl.position(); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0); int part = x.get(6).getAsInt(); Entity o = null;
+					var box = AABB.of(wide).inflate(far); if (part >= 0) for (var d : level.getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EnderDragon.class, box)) o = d.getSubEntities()[part]; else o = level.getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, box).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(pl))).orElse(null);
+					log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray(); if (o != null) o.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat());
+					if (!booms.isEmpty()) boomTicks.add(booms); booms = null; log = null; preSpawns = spawns; spawns = null; pl.snapTo(was.x, was.y, was.z, 0, 0); continue; }
 				else if (kind.equals("maul")) { // [тик, "maul", x, y, z, x2, y2, z2, урон] — ближайшего к первой точке моба кусает ближайший ко второй (mobAttack)
 					var near = new net.minecraft.world.entity.Mob[2]; for (int i = 0; i < 2; i++) { var c = new net.minecraft.world.phys.Vec3(x.get(2 + i * 3).getAsDouble(), x.get(3 + i * 3).getAsDouble(), x.get(4 + i * 3).getAsDouble()); near[i] = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(c, c).inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); }
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); if (near[0] != null && near[1] != null) near[0].hurtServer(level, level.damageSources().mobAttack(near[1]), x.get(8).getAsFloat()); preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("tie")) { // [тик, "tie", x, y, z, x2, y2, z2] — ближайший к первой точке моб — на поводке у ближайшего ко второй (как лама у торговца)
+					var near = new net.minecraft.world.entity.Mob[2]; for (int i = 0; i < 2; i++) { var c = new net.minecraft.world.phys.Vec3(x.get(2 + i * 3).getAsDouble(), x.get(3 + i * 3).getAsDouble(), x.get(4 + i * 3).getAsDouble()); near[i] = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(c, c).inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); }
+					near[0].setLeashedTo(near[1], true); continue; }
+				else if (kind.equals("knot")) { // [тик, "knot", x, y, z] — игрок нажал на забор или на узел на нём пустой рукой
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); var hand = net.minecraft.world.InteractionHand.MAIN_HAND; pl.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); var kn = net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getKnot(level, q); if (kn.isPresent()) kn.get().interact(pl, hand, kn.get().position()); else net.minecraft.world.item.LeadItem.bindPlayerMobs(pl, level, q); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("job")) { // [тик, "job", x, y, z, профессия, одежда, уровень] — ближайшему жителю дали профессию (Villager.setVillagerData): прежние сделки забыты
 					if (!(trader(level, x) instanceof net.minecraft.world.entity.npc.villager.Villager v)) continue; var ra = level.registryAccess(); var id = net.minecraft.resources.Identifier.withDefaultNamespace(x.get(5).getAsString());
 					v.setVillagerData(v.getVillagerData().withProfession(ra, net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.VILLAGER_PROFESSION, id))
@@ -339,7 +373,7 @@ public class ScenesDump {
 				else if (kind.equals("mount")) { // [тик, "mount", x, y, z] — игрок с пустой рукой садится на ближайшую лошадь (mobInteract; дальше — как "ride"); уже верхом — ничего
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); if (pl.isPassenger()) continue; var hand = net.minecraft.world.InteractionHand.MAIN_HAND; var had = pl.getItemInHand(hand).copy();
 					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
-					var m = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(c, c).inflate(16), e -> e instanceof net.minecraft.world.entity.animal.equine.AbstractHorse || e instanceof net.minecraft.world.entity.monster.Strider).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); if (m == null) continue;
+					var m = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(c, c).inflate(16), e -> e instanceof net.minecraft.world.entity.animal.equine.AbstractHorse || e instanceof net.minecraft.world.entity.monster.Strider || e instanceof net.minecraft.world.entity.animal.pig.Pig).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); if (m == null) continue;
 					pl.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY); pl.interactOn(m, hand, m.position()); pl.setItemInHand(hand, had); pl.setPose(net.minecraft.world.entity.Pose.STANDING);
 					((mf.gamedump.mixin.RideAccess) pl).mfSetVehicle(m); ((mf.gamedump.mixin.RideAccess) m).mfAddPassenger(pl); continue; }
 				else if (kind.equals("ride")) { // [тик, "ride", cx, cy, cz, поворот] — игрок (FakePlayer) садится в ближайшую к точке вагонетку (Minecart.interact → startRiding)
@@ -353,6 +387,8 @@ public class ScenesDump {
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); int f = x.get(2).getAsInt(), l = x.get(3).getAsInt(); float yaw = x.get(4).getAsFloat();
 					pl.setYRot(yaw); pl.setYHeadRot(yaw); pl.setLastClientInput(new net.minecraft.world.entity.player.Input(f > 0, f < 0, l > 0, l < 0, false, false, false));
 					continue; }
+				else if (kind.equals("whip")) { // [тик, "whip"] — верхом с приманкой на удочке: рывок (FoodOnAStickItem.use)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.getMainHandItem().use(level, pl, net.minecraft.world.InteractionHand.MAIN_HAND); continue; }
 				else if (kind.equals("dismount")) { // [тик, "dismount"] — седок слезает
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.stopRiding();
 					continue; }
@@ -437,7 +473,7 @@ public class ScenesDump {
 			hurtTick = logs.size();
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
-			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(4), e -> e instanceof net.minecraft.world.entity.Mob && e != victim && !e.entityTags().contains("mfmob") || e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion || e instanceof net.minecraft.world.entity.projectile.EvokerFangs || e instanceof net.minecraft.world.entity.projectile.ShulkerBullet || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.AbstractWindCharge || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.Fireball || e instanceof net.minecraft.world.entity.projectile.LlamaSpit || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow || e instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident || e instanceof net.minecraft.world.entity.projectile.FishingHook)) es.add(ent(e));
+			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(far), e -> e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal || e instanceof net.minecraft.world.entity.AreaEffectCloud || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.DragonFireball || e instanceof net.minecraft.world.entity.Mob && e != victim && !e.entityTags().contains("mfmob") || e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion || e instanceof net.minecraft.world.entity.projectile.EvokerFangs || e instanceof net.minecraft.world.entity.projectile.ShulkerBullet || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.AbstractWindCharge || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.Fireball || e instanceof net.minecraft.world.entity.projectile.LlamaSpit || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow || e instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident || e instanceof net.minecraft.world.entity.projectile.FishingHook)) es.add(ent(e));
 			entTicks.add(es);
 			for (Entity f : folk) if (f instanceof net.minecraft.world.entity.npc.villager.AbstractVillager v && !v.isRemoved() && v.level() == level) { // торговля: что поменялось — [тик, номер, профессия, уровень, опыт, пополнений, торгует ли, что в руке, сделки: [цена A, сейчас, цена B, товар, сколько раз, из скольких, опыт, множитель, спрос]]
 				var offers = (net.minecraft.world.item.trading.MerchantOffers) field(net.minecraft.world.entity.npc.villager.AbstractVillager.class, "offers", v); if (offers == null) continue;
@@ -447,7 +483,7 @@ public class ScenesDump {
 					w.add(o.getUses()); w.add(o.getMaxUses()); w.add(o.getXp()); w.add(o.getPriceMultiplier()); w.add(o.getDemand()); l.add(w); }
 				q.add(l); String key = q.toString(); if (key.equals(deals.put(v.getId(), key))) continue; JsonArray full = new JsonArray(); full.add(t); full.addAll(q); trades.add(full); }
 			if (sc.has("seeds")) { JsonArray sd = new JsonArray(); // "seeds": true — для разбора: состояние случайного каждого моба после тика
-				for (net.minecraft.world.entity.Mob m : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, AABB.of(wide).inflate(4))) { JsonArray q = new JsonArray(); q.add(m.getId()); q.add(field(net.minecraft.world.level.levelgen.LegacyRandomSource.class, "seed", field(Entity.class, "random", m)).toString()); sd.add(q); }
+				for (net.minecraft.world.entity.Mob m : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, AABB.of(wide).inflate(far))) { JsonArray q = new JsonArray(); q.add(m.getId()); q.add(field(net.minecraft.world.level.levelgen.LegacyRandomSource.class, "seed", field(Entity.class, "random", m)).toString()); sd.add(q); }
 				seedTicks.add(sd); }
 			JsonArray ch = new JsonArray();
 			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = str(level.getBlockState(p)); if (!s.equals(now.get(p.asLong()))) { now.put(p.asLong(), s);
@@ -463,9 +499,11 @@ public class ScenesDump {
 				c.add(m.isExtending()); c.add(m.isSourcePiston()); c.add(m.getProgress(0)); mv.add(c); }
 			moving.add(mv);
 		}
+		if (sc.has("looks")) { JsonArray lk = new JsonArray(); for (var m : level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, AABB.of(wide).inflate(4))) if (breed(m) != null) { JsonArray q = new JsonArray(); q.add(m.getId()); q.add(breed(m).getPath()); lk.add(q); } r.add("looks", lk); } // "looks": true — какого вида скот в конце
 		r.add("moving", moving); if (sc.has("seeds")) r.add("seeds", seedTicks);
 		r.add("spawns", spawnTicks); // spawns[i] — сущности, появившиеся за тик i+1 (с начальной скоростью)
 		((java.util.List<?>) field(ServerLevel.class, "players", level)).clear();
+		if (fc > 2) { for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(far + 64), e -> !(e instanceof Player))) e.discard(); for (int cx = -fc; cx <= fc; cx++) for (int cz = -fc; cz <= fc; cz++) if (Math.abs(cx) > 2 || Math.abs(cz) > 2) level.setChunkForced(cx, cz, false); }
 		if (hurts != null && !hurts.isEmpty()) r.add("hurts", hurts); hurts = null; if (victim != null) { victim.discard(); victim = null; }
 		r.add("tapes", tapeTicks); // tapes[i] — ленты случайного за тик i+1 (костная мука…): [что, x, y, z, [[вид, число]…]]
 		r.add("rands", randTicks); // rands[i] — застрявшие в блоке сущности за тик i+1: [номер, случайное число выталкивания]

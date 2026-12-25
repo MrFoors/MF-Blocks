@@ -23,7 +23,7 @@ import { GEAR, HARDNESS, STACK } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
 import './ui/trade.ts';
 import './ui/stable.ts';
-import { asks, pique, sendNoise, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
+import { asks, pique, sendNoise, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -35,7 +35,9 @@ import { inv, openInv, closeInv, invHook } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
 import { destroyProgress } from '../core/player/mining.ts';
 import { setCrack } from '../render/crack.ts';
+import { FENCE } from '../core/entity/leash.ts';
 import { ballAt, takeTo } from '../render/ents.ts';
+import { knotAt, leading, leashOf, ropeHand } from '../render/mob/leash.ts';
 import { breakParticles, hitParticles, preload, splash, sprintDust } from '../render/particles.ts';
 import { ui } from '../editor/tools.ts';
 import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
@@ -83,6 +85,10 @@ export function enterWalk() {
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
   me.w = walker = w; me.at = () => walkAcc / TICK; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
   spawn = [tx, top, tz, w.yaw]; const mid = new THREE.Vector3(); takeTo.f = () => { const v = w.view(walkAcc / TICK); return mid.set(v.x, v.y - w.eye / 2, v.z); }; // куда летит подобранный предмет
+  const hand = new THREE.Vector3(), D = Math.PI / 180; ropeHand.f = () => { // getRopeHoldPosition: от первого лица — у правой руки, со стороны — у пояса
+    const v = w.view(walkAcc / TICK), a = w.yaw * D, p = w.pitch * D, turn = (x: number, y: number, z: number) => hand.set(v.x + x * Math.cos(a) - z * Math.sin(a), v.y - w.eye + y, v.z + z * Math.cos(a) + x * Math.sin(a));
+    return view ? turn(-.22, w.eye + .18 - 1, w.sneaking ? -.2 : .07) : turn(-.39, w.eye - .6 * Math.cos(p) - .3 * Math.sin(p), .3 * Math.cos(p) - .6 * Math.sin(p));
+  };
   walker = w; cam.near = .05; cam.updateProjectionMatrix(); walkAcc = 0; walkLast = performance.now(); controls.enabled = false;
   wKeys.clear(); wPress.clear(); stick.run = stick.fwd = false; stick.lastFwd = 0; jumpQ = 0; jumpGap = false; stick.id = -1; looks.clear(); Object.assign(wIn, { fwd: 0, side: 0, jump: false, sprint: false, down: false });
   document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome(); ui(); // вторая рука — у хотбара
@@ -108,7 +114,7 @@ function stickHome() {
 }
 export function exitWalk() {
   ridden.id = null;
-  if (!walker) return; saveLife(); leaveAll(); takeTo.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
@@ -192,7 +198,7 @@ function lifeHud() {
   if (now - lastHpT > 1000) { shownHp = hp; lastHpT = now; }
   lastHp = hp;
   const blink = blinkT > tc && Math.floor((blinkT - tc) / 3) % 2 === 1, eye = walker!.eyeInWater(), air = Math.max(0, Math.min(L.air, MAX_AIR));
-  const key = [hp, shownHp, blink, hp <= 4 ? tc : 0, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.eff.poison ? 1 : L.eff.wither ? 2 : 0, L.eff.hunger ? 1 : 0].join(), sick = L.eff.poison ? 'poisoned_' : L.eff.wither ? 'withered_' : '', hun = L.eff.hunger ? '_hunger' : '';
+  const key = [hp, shownHp, blink, hp <= 4 ? tc : 0, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.eff.poison ? 1 : L.eff.wither || L.eff.wither2 ? 2 : 0, L.eff.hunger ? 1 : 0].join(), sick = L.eff.poison ? 'poisoned_' : L.eff.wither || L.eff.wither2 ? 'withered_' : '', hun = L.eff.hunger ? '_hunger' : '';
   if (key === lifeKey) return; lifeKey = key;
   const r = rnd(tc * 312871), img = (src: string, x: number, y: number) => `<img class="px" src="${src}" style="left:${x}px;top:${y}px" alt="">`;
   let h = ''; const ar = Math.floor(armorOf(pinv.items)[0]);
@@ -375,12 +381,14 @@ coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
 coreHooks.mobUsed = (what, id, fish) => { if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined); };
 function use(): unknown {
   const mob = mobAim(); if (mob && crouched() && stableUse(mob.id)) return true;
+  if (mob && (held() === 'lead' || leashOf(mob.id) !== undefined || crouched() && leading())) { sendMobUse(mob.id, held()); return true; } // поводок
   if (mob?.type === 'allay') { sendMobUse(mob.id, held(), walker?.life ? pinv.items[st.slot] ?? undefined : undefined); return true; }
   if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || MOBS[mob.type]?.food?.test(held()) || held() === 'water_bucket' && /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)$/.test(mob.type) || held() === 'cookie' && mob.type === 'parrot' || tameMob(mob.id) || steedUse(mob.id) || /^(villager|wandering_trader)$/.test(mob.type) || mob.type === 'sulfur_cube' && (held() in CUBE_OF || held() === 'slime_ball') || mob.type === 'copper_golem' && (!held() || /_axe$/.test(held())))) { sendMobUse(mob.id, held()); return true; }
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
     if (c.type === 'minecart' && w && !crouched() && riding === null) { riding = c.id; rideSent = ''; sendRide(c.id, w.yaw); rideSeat(); return; } if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();
   const sneak = crouched(), s = h?.key ? world.get(h.key) : null;
+  if (h && s && FENCE.test(s) && (leading() || !sneak && knotAt(h.key))) { sendKnot(h.key); return true; }
   if (h && s && !sneak) { // как в игре: сначала — нажать на блок; крадёшься — ставишь
     if (inHand().block?.(h, s)) return;
     if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
@@ -432,7 +440,7 @@ function mineStart() { // startDestroyBlock
   const mob = mobAim(); if (mob) { if (!hitDone) { // Player.attack
       hitDone = true; const w = walker!, k = attackScale(it, atk + .5), strong = k > .9, run = w.sprinting && strong, crit = strong && w.fallDist > 0 && !w.onGround && !w.inWater && !w.sprinting && riding === null,
         how = crit ? 'crit' : strong && !run && w.onGround && /_sword$/.test(it) && Math.hypot(w.vx, w.vz) < .25 ? 'sweep' : strong ? 'strong' : 'weak'; // isSweepAttack: стоит или идёт, не бежит
-      sendMobHit(mob.id, Math.max(0, attackDamage(it, k, w.fallDist) - (w.life?.eff.weakness ? 4 * (.2 + k * k * .8) : 0)) * (crit ? 1.5 : 1), { pos: [w.x + .5, w.y + .5, w.z + .5], yaw: w.yaw, how, run, charge: k });
+      sendMobHit(mob.id, Math.max(0, attackDamage(it, k, w.fallDist) - (w.life?.eff.weakness ? 4 * (.2 + k * k * .8) : 0)) * (crit ? 1.5 : 1), { pos: [w.x + .5, w.y + .5, w.z + .5], yaw: w.yaw, how, run, charge: k, limb: mob.limb });
       if (run) sound('entity.player.attack.knockback'); atk = 0; // остальное озвучит ядро: попал — crit, sweep…, мимо защиты — nodamage
        life?.addExh(.1); if (GEAR[it]?.dm) wear(/_(axe|pickaxe|shovel|hoe)$/.test(it) ? 2 : 1); if (run) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; }
   const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; const w = walker!, k = attackScale(it, atk + .5), run = w.sprinting && k > .9; sendCartHit(c.id, attackDamage(it, k, w.fallDist), !life, run ? w.yaw : undefined); if (run) sound('entity.player.attack.knockback'); sound(k > .9 ? 'entity.player.attack.strong' : 'entity.player.attack.weak'); atk = 0; life?.addExh(.1);

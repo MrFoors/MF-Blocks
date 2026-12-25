@@ -11,6 +11,8 @@ export type LootRandom = { int: (n: number) => number, float: () => number };
 export type LootCtx = { name: string, props: Record<string, string>, rnd: LootRandom, explosion?: number,
   /** чем ломал игрок (без minecraft:) — ножницы и т.п.; нет — без инструмента. ponytail: без чар («шёлковое касание», удача) */
   tool?: string,
+  /** функции, которые таблицам блоков не нужны (чары, варево…): сундуки структур */
+  more?: (f: any, it: Item) => Item,
   /** блок рядом (location_check: высокая трава смотрит на вторую половину) */
   at: (dx: number, dy: number, dz: number) => string | undefined };
 
@@ -113,6 +115,6 @@ function fn(f: any, it: Item, c: LootCtx): Item {
       if (fm === 'binomial_with_bonus_count') { let n = it.count; for (let i = 0; i < p.extra; i++) if (c.rnd.float() < Math.fround(p.probability)) n++; return { ...it, count: n }; }
       return it; // ore_drops при удаче 0 — без изменений и без случайного
     }
-    default: return it; // copy_components, copy_state… — данные блок-сущности, позже
+    default: return c.more ? c.more(f, it) : it; // copy_components, copy_state… — данные блок-сущности, позже
   }
 }

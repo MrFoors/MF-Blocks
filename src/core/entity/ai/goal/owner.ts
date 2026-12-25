@@ -34,7 +34,7 @@ export function sit(b: Brain, prio: number) {
 export function followOwner(b: Brain, prio: number, near: number, from = 10) {
   const { e } = b; let t = 0;
   b.goal(prio, MOVE | LOOK, {
-    can: () => { const o = owner(b); return !!o && !e.sit && b.far(o) >= from * from; }, go: () => { const o = owner(b); return !b.done() && !e.sit && !!o && b.far(o) > near * near; },
+    can: () => { const o = owner(b); return !!o && !e.sit && !e.leash && b.far(o) >= from * from; }, go: () => { const o = owner(b); return !b.done() && !e.sit && !e.leash && !!o && b.far(o) > near * near; },
     start: () => { t = 0; b.malus = { ...b.m.malus, [PT.WATER]: 0 }; }, stop: () => { b.path = null; b.malus = b.m.malus; },
     tick: () => { const o = owner(b); if (!o) return; const gone = farOwner(b); if (!gone) b.watch(o); if (--t <= 0) { t = 5; if (gone) toOwner(b); else b.moveToward(foot(o), 1); } },
   });

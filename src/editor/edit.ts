@@ -25,6 +25,7 @@ import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from 
 import { discSound, stateSound } from '../client/stateSound.ts';
 import { sparks } from '../render/mob/view.ts';
 import { setMobs } from '../render/mobs.ts';
+import { setLeads } from '../render/mob/leash.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -80,15 +81,17 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
+/** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
-export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
+export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
 /** ударил по нотному блоку */
 export const sendRing = (k: string) => send({ t: 'ring', k });
 /** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */
 export const pique = (s: string, seen: boolean) => { if (/^minecraft:(barrel|(ender_|trapped_|\w*copper_)?chest|(\w+_)?shulker_box|(raw_)?gold_block|gilded_blackstone|(\w+_)?gold_ore)\b/.test(s)) send({ t: 'pique', seen }); };
 export const sendStable = (id: number, what: Stable) => send({ t: 'stable', id, ...what });
+export const sendKnot = (k: string) => send({ t: 'knot', k });
 export const sendTrade = (id: number, what: Bargain) => send({ t: 'trade', id, ...what });
 export const sendCartHit = (id: number, dmg: number, creative: boolean, yaw?: number) => send({ t: 'cartHit', id, dmg, creative, yaw });
 /** окно печи: следить за огнём и готовкой (null — закрыли) */
@@ -118,7 +121,7 @@ export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: num
 let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
-  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, night: !!gfx.night, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
+  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, night: !!gfx.night, dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки
@@ -169,6 +172,7 @@ function onEvent(e: Event) {
       coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
     case 'mobs': setMobs(e.set, e.gone); break;
+    case 'leads': setLeads(e.list); break;
     case 'boss': coreHooks.boss?.(e.set, e.gone); break;
     case 'carts': carts(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;

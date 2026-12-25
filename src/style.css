@@ -37,6 +37,13 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #selBar.img button.on{background:#ffffff1c;color:#e8eaee}#selBar.img button.on svg{color:var(--acc)}
 #selBar.img button.del svg{color:#ff8a7a}
 #selBar.img button.ok{background:var(--acc);color:#10140e}#selBar.img button.ok svg{color:#10140e}#selBar button.p{background:var(--acc);color:#10140e;font-weight:600}
+/* список построек (editor/structures.ts): над панелью инструмента, группами */
+#stList{position:fixed;left:50%;transform:translateX(-50%);z-index:8;width:min(calc(100% - 16px),440px);overflow:auto;overscroll-behavior:contain;padding:4px 10px 10px;background:#23262d;border-radius:22px;box-shadow:0 8px 28px #000a}
+#stList[hidden]{display:none}#stList h4{margin:10px 0 6px 4px;font-size:12px;font-weight:600;color:var(--dim)}#stList section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#stList button{display:flex;align-items:center;gap:8px;min-height:50px;padding:4px 10px;border-radius:14px;background:#ffffff0d;font-size:13px;line-height:1.2;text-align:left}#stList button.on{background:var(--acc);color:#10140e;font-weight:600}
+#stList img{flex:none;width:30px;height:30px;image-rendering:pixelated}
+@media (orientation:landscape) and (max-height:480px){#stList{width:min(calc(100% - 16px),620px)}#stList section{grid-template-columns:repeat(3,minmax(0,1fr))}}
+body.walking #stList{display:none!important}
 #curName{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 8px);max-width:calc(100% - 120px);transition:opacity .4s;background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 /* меню — узкая полоска иконок под ☰, выезжает с правого края; настройки — панель справа во весь рост */
 #menu{position:fixed;inset:0;z-index:11}#menu[hidden],#set[hidden]{display:none}
@@ -417,6 +424,6 @@ body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidde
 img[data-foil] { object-position: -999px 0; image-rendering: auto; background: var(--foil), var(--ic); background-size: 800% 400%, 100% 100%; background-blend-mode: screen; -webkit-mask: var(--ic) 0 0 / 100% 100%; mask: var(--ic) 0 0 / 100% 100%; animation: foilX 27.5s linear infinite, foilY 7.5s linear infinite; }
 @keyframes foilX { from { background-position-x: 0, 0 } to { background-position-x: 114.2857%, 0 } }
 @keyframes foilY { from { background-position-y: 0, 0 } to { background-position-y: -133.3333%, 0 } }
-#bossBars{position:absolute;top:max(env(safe-area-inset-top),var(--dy,0px));width:182px;transform-origin:0 0;pointer-events:none;z-index:4}#bossBars[hidden],#bossBars>div[hidden]{display:none}
+#bossBars{position:absolute;top:env(safe-area-inset-top);width:182px;transform-origin:0 0;pointer-events:none;z-index:4}#bossBars[hidden],#bossBars>div[hidden]{display:none}
 #bossBars>div{position:relative;height:19px}#bossBars i{position:absolute;left:0;top:12px;width:182px;height:5px;background:0 0/182px 5px no-repeat;image-rendering:pixelated}#bossBars i:last-child{transition:width .1s linear}
 #bossBars b{position:absolute;left:0;top:3px;width:182px;text-align:center;white-space:nowrap;font:8px/9px 'MF Minecraft','Pixelify Sans',monospace;color:#fff;text-shadow:1px 1px #3f3f3f}

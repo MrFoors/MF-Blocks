@@ -31,6 +31,7 @@ function closeTop(): boolean {
   if (pick.classList.contains('open')) { closePick(); return true; }
   if (toolsEl.classList.contains('open')) { closeTools(); return true; }
   if (!menu.hidden) { menu.hidden = true; return true; }
+  if (shown('stList')) { $('stList').hidden = true; return true; } // список построек
   if (shown('cutW')) { $('cutW').hidden = true; return true; }
   if (imgEdit) { editImg(null); return true; }
   if (holo) { endHolo(); return true; }

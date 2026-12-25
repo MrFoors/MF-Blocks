@@ -10,10 +10,12 @@ import { drawMobDoll } from './player.ts';
 import { burn, flicker } from './mob/flame.ts';
 import { lid } from './mob/monster/shulker.ts';
 import { LOOKS } from './mob/kinds.ts';
+import { dragRopes } from './mob/leash.ts';
 import { geo, layer, load, lookKey, type Tpl } from './mob/skins.ts';
 import { STAND, lerp, wrap, type View } from './mob/view.ts';
 export { sparks } from './mob/view.ts';
 import { sparks } from './mob/view.ts';
+import { dragonBoxes } from './mob/monster/enderDragon.ts';
 import { takeTo } from './ents.ts';
 
 const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
@@ -94,7 +96,7 @@ function step(at: number) {
     if (v.flame) v.flame.rotation.y = Math.atan2(cam.position.x - v.obj.position.x, cam.position.z - v.obj.position.z) - v.obj.rotation.y;
     L.frame?.(v, pt); if (v.parts.root) pose(v, pt, yaw);
   }
-  if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
+  if (dragRopes(mobs)) live = true; if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
 }
 function pose(v: View, pt: number, yaw: number) {
   const P = v.parts, D = Math.PI / 180; for (const n in P) { const b = P[n].userData.base; P[n].position.set(b[0], b[1], b[2]); P[n].rotation.set(b[3], b[4], b[5]); }
@@ -106,7 +108,7 @@ function pose(v: View, pt: number, yaw: number) {
 /** мобы отодвигают игрока (LivingEntity.pushEntities на клиенте, Entity.push): b — его коробка (координаты сцены, как у walker). Без этого он стоит стеной, и моб перед ним ползёт на месте */
 export function mobShove(b: number[], x: number, z: number) {
   let vx = 0, vz = 0; for (const v of mobs.values()) {
-    const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)), h = m.w / 2; if (v.dead || !(p.x - h < b[3] && p.x + h > b[0] && p.y < b[4] && p.y + m.h > b[1] && p.z - h < b[5] && p.z + h > b[2])) continue;
+    const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)), h = m.w / 2; if (v.dead || MOBS[v.type].airy || !(p.x - h < b[3] && p.x + h > b[0] && p.y < b[4] && p.y + m.h > b[1] && p.z - h < b[5] && p.z + h > b[2])) continue;
     const dx = x - p.x, dz = z - p.z, far = Math.max(Math.abs(dx), Math.abs(dz)); if (far < .01) continue; const d = Math.sqrt(far), k = Math.min(1, 1 / d) / d * Math.fround(.05); vx += dx * k; vz += dz * k;
   }
   return [vx, vz];
@@ -116,6 +118,7 @@ export function solidMobs(y = Infinity) { const out: number[][] = []; for (const
   for (const v of mobs.values()) if (v.type === 'shulker' && !v.dead) { const { face, peek } = lid(v), k = .5 - Math.sin((.5 + peek) * Math.PI) * .5, b = [v.to.x - .5, v.to.y, v.to.z - .5, v.to.x + .5, v.to.y + 1, v.to.z + .5], ax = [1, 2, 0][face >> 1]; if (face & 1) b[ax] -= k; else b[ax + 3] += k; out.push(b); } return out; }
 /** приручён ли моб под прицелом — нажатие велит сесть или встать */
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };
+sparks.where = id => mobs.get(id)?.obj.position.clone() ?? null;
 sparks.middle = id => { if (id < 0) return takeTo.f?.() ?? null; const v = mobs.get(id); return v ? v.obj.position.clone().setY(v.obj.position.y + bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)).h / 2) : null; };
 /** где моб (координаты игры, низ) и его размер — для искр */
 export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
@@ -131,8 +134,9 @@ export const mobView = (id: number) => mobs.get(id);
 export const anyMobs = () => mobs.size > 0;
 /** моб под лучом (его коробка по видимому месту) ближе max; мёртвого не задеть */
 export function mobAt(r: THREE.Ray, max: number, skip: number | null = null) {
-  let best: { id: number, type: string, dist: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
+  let best: { id: number, type: string, dist: number, /** часть дракона */ limb?: number } | null = null; const b = new THREE.Box3(), p = new THREE.Vector3();
   for (const [id, v] of mobs) {
+    if (v.type === 'ender_dragon') { if (!/:0:/.test(v.coat)) continue; dragonBoxes(v).forEach((q, limb) => { if (q.containsPoint(r.origin)) p.copy(r.origin); else if (!r.intersectBox(q, p)) return; const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: v.type, dist: d, limb }; }); continue; }
     if (v.dead || id === skip) continue; const m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)), o = v.obj.position, h = m.w / 2; b.min.set(o.x - h, o.y, o.z - h); b.max.set(o.x + h, o.y + m.h, o.z + h);
     if (b.containsPoint(r.origin)) p.copy(r.origin); else if (!r.intersectBox(b, p)) continue; const d = p.distanceTo(r.origin); if (d <= max && (!best || d < best.dist)) best = { id, type: v.type, dist: d };
   }

@@ -46,9 +46,12 @@ import { cave_spider, spider } from './monster/spider.ts';
 import { magma_cube, slime } from './monster/cubemob.ts';
 import { creaking } from './monster/creaking.ts';
 import { creeper } from './monster/creeper.ts';
+import { end_crystal } from './monster/endCrystal.ts';
+import { ender_dragon } from './monster/enderDragon.ts';
 import { enderman } from './monster/enderman.ts';
 import { endermite } from './monster/endermite.ts';
 import { phantom } from './monster/phantom.ts';
+import { wither } from './monster/wither.ts';
 import { bogged, parched, skeleton, stray, wither_skeleton } from './monster/skeleton.ts';
 import { pillager, vindicator } from './monster/illager.ts';
 import { ravager } from './monster/ravager.ts';
@@ -67,7 +70,7 @@ import { witch } from './monster/witch.ts';
 import { villager } from './npc/villager.ts';
 import { wandering_trader } from './npc/wanderingTrader.ts';
 
-export const MOBS: Record<string, Kind> = { allay, cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, piglin, piglin_brute, breeze, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee, axolotl, frog, tadpole, armadillo, camel, camel_husk, sniffer, wandering_trader, warden, skeleton_horse, zombie_horse, creaking, copper_golem, happy_ghast, nautilus, zombie_nautilus, sulfur_cube };
+export const MOBS: Record<string, Kind> = { allay, cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, piglin, piglin_brute, breeze, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee, axolotl, frog, tadpole, armadillo, camel, camel_husk, sniffer, wandering_trader, warden, skeleton_horse, zombie_horse, creaking, copper_golem, happy_ghast, nautilus, zombie_nautilus, sulfur_cube, wither, ender_dragon, end_crystal };
 /** размер сейчас: у детёныша — свой */
 export const bodyOf = (type: string, baby: boolean, size = 1) => { const m = MOBS[type], b = baby && m.baby; return b ? { w: b[0], h: b[1], eye: b[2] } : { w: m.w * size, h: m.h * size, eye: m.eye * size }; };
 export const eyeH = (e: Mob) => MOBS[e.type].posed?.(e)?.[2] ?? f32(e.bed ? .2 : f32(bodyOf(e.type, e.age < 0).eye) * (MOBS[e.type].scale?.(e) ?? 1));

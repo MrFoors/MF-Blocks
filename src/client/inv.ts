@@ -32,8 +32,8 @@ export function spend(rest?: string, k = 1, components?: Record<string, unknown>
 /** вещь сломалась (LivingEntity.breakItem) */
 export const broken = () => sound('entity.item.break', .8, .8 + Math.random() * .4);
 /** вещь в руке износилась на n (hurtAndBreak): сломалась — исчезает; в творческом — не изнашивается */
-export function wear(n = 1, slot = st.slot) {
-  const it = pinv.items[slot]; if (!own.survival || !it || n <= 0 || !maxDamage(it)) return; const now = hurt(it, n); pinv.items[slot] = now; if (!now) { navigator.vibrate?.(25); broken(); } toBar();
+export function wear(n = 1, slot = st.slot, /** во что превратится, когда износится */ into?: string) {
+  const it = pinv.items[slot]; if (!own.survival || !it || n <= 0 || !maxDamage(it)) return; const now = hurt(it, n); pinv.items[slot] = now ?? (into ? { id: into, count: 1 } : null); if (!now) { navigator.vibrate?.(25); broken(); } toBar();
 }
 /** дать игроку; не влезло — на землю */
 export function give(it: It) { const l = pinv.add(it); if (l) own.drop(l); toBar(); }

@@ -12,8 +12,9 @@ export const barWidth = (left: number) => Math.floor(left * 181) + (left > 0 ? 1
 /** боссы, из-за которых мир темнеет или туман ближе (darkness.ts) */
 export const mood = () => { let dark = false, fog = false; for (const b of bars.values()) { dark ||= !!b.dark; fog ||= !!b.fog; } return { dark, fog }; };
 function fit() {
-  if (el.hidden) return; const S = Math.min(parseFloat(/scale\(([\d.]+)\)/.exec(document.getElementById('hud')!.style.transform)?.[1] ?? '2') || 2, innerWidth / 190), b = document.getElementById('viewB')!.getBoundingClientRect();
-  el.style.transform = `scale(${S})`; el.style.left = (innerWidth - 182 * S) / 2 + 'px'; const low = b.width && (innerWidth - 182 * S) / 2 < b.right + 4; el.style.setProperty('--dy', low ? b.bottom + 4 + 'px' : '0px'); // узкий экран: под кнопками выхода и вида
+  if (el.hidden) return; const r = document.getElementById('viewB')!.getBoundingClientRect().right + 6, mid = (innerWidth - 2 * r) / 182, side = mid < 1.5; // у самого верха, рядом с кнопками выхода и вида: посередине, а на узком экране — справа от них
+  const S = Math.min(parseFloat(/scale\(([\d.]+)\)/.exec(document.getElementById('hud')!.style.transform)?.[1] ?? '2') || 2, side ? (innerWidth - r - 6) / 182 : mid);
+  el.style.transform = `scale(${S})`; el.style.left = (side ? r : (innerWidth - 182 * S) / 2) + 'px';
   const H = innerHeight / S; [...el.children].forEach((c, i) => { (c as HTMLElement).hidden = i > 0 && 12 + 19 * i >= H / 3; });
 }
 function draw() {

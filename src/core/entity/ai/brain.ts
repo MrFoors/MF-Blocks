@@ -16,6 +16,8 @@ export const MOVE = 1, LOOK = 2, JUMP = 4, TARGET = 8;
 /** цель (Goal): можно ли начать, продолжать ли; every — тикать каждый тик, а не через один */
 export type Goal = { prio: number, flags: number, on: boolean, every?: boolean, /** более важная цель её не перебьёт (isInterruptable) */ firm?: boolean, can: () => boolean, go: () => boolean, start?: () => void, stop?: () => void, tick?: () => void };
 export type GoalDef = Omit<Goal, 'prio' | 'flags' | 'on'>;
+/** приманка на удочке, которой правят в седле */
+export const STICKS: Record<string, string> = { strider: 'warped_fungus_on_a_stick', pig: 'carrot_on_a_stick' };
 /** Mob.DEFAULT_ATTACK_REACH: насколько дальше своей коробки достаёт */
 const REACH = Math.sqrt(f32(2.04)) - f32(.6);
 export const dist2 = (o: { x: number, y: number, z: number }, x: number, y: number, z: number) => (o.x - x) ** 2 + (o.y - y) ** 2 + (o.z - z) ** 2;
@@ -47,6 +49,7 @@ export class Brain {
   /** ищет путь к самой цели, даже если она в блоке (setCanPathToTargetsBelowSurface) */ deep = false;
   path: Path | null = null; /** speedModifier: пока никуда не шёл — 0 */ sm = 0; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
   // MoveControl, LookControl, BodyRotationControl
+  /** на поводке: от кого и насколько отходит (setHomeTo); какие цели сейчас нельзя (disableControlFlag) */ post: { c: number[], r: number } | null = null; off = 0;
   op: 'wait' | 'move' | 'jump' | 'strafe' = 'wait'; want = [0, 0, 0]; wantSpeed = 0; side = [0, 0]; look = [0, 0, 0]; lookT = 0; lookSpeed = 0; lookPitch = 40; stable = 0; stableHead = 0;
   private aim: number | null = null; private seen = new Map<number, boolean>();
 
@@ -63,6 +66,8 @@ export class Brain {
   get eye() { return this.env.eyeOf(this.e); }
   /** насколько далеко видит цель (FOLLOW_RANGE) */
   get range() { return this.m.range ?? 16; }
+  /** правит всадник (hasControllingPassenger) — сам не гуляет */
+  get led() { const { e } = this, s = STICKS[e.type]; return !!e.rider && !!e.saddle && (!s || this.env.hold().includes(s)); }
   far(o: Ent) { return dist2(o, this.e.x, this.e.y, this.e.z); }
   eyesOf(t: Ent) { return t.y + (t.kind === 'mob' ? this.env.eyeOf(t as Mob) : t.kind === 'item' ? f32(.2125) : this.env.eye()); }
   /** Sensing.hasLineOfSight: раз за тик */
@@ -99,9 +104,9 @@ export class Brain {
   private halt(g: Goal) { if (g.on) { g.on = false; g.stop?.(); } }
   private run(all: boolean, list = this.goals) { for (const g of list) if (g.on && (all || g.every)) g.tick?.(); }
   private select(list = this.goals) {
-    for (const g of list) if (g.on && !g.go()) this.halt(g);
+    for (const g of list) if (g.on && (this.off & g.flags || !g.go())) this.halt(g);
     for (let i = 0; i < 4; i++) if (this.lock[i] && !this.lock[i]!.on) this.lock[i] = null;
-    for (const g of list) { if (g.on) continue; const mine = [0, 1, 2, 3].filter(i => g.flags & 1 << i);
+    for (const g of list) { if (g.on || this.off & g.flags) continue; const mine = [0, 1, 2, 3].filter(i => g.flags & 1 << i);
       if (!mine.every(i => !this.lock[i] || !this.lock[i]!.firm && g.prio < this.lock[i]!.prio) || !g.can()) continue;
       for (const i of mine) { if (this.lock[i]) this.halt(this.lock[i]!); this.lock[i] = g; } if (!g.on) { g.on = true; g.start?.(); } }
     this.run(true, list);
@@ -114,7 +119,7 @@ export class Brain {
   }
 
   /** как далеко от дома уходит (homeRadius); null — дома нет */
-  private yard() { const a = this.m.area, c = a && this.e.mem?.home; return c ? { c, r: typeof a === 'number' ? a : a!(this.e) } : null; }
+  private yard() { if (this.post) return this.post; const a = this.m.area, c = a && this.e.mem?.home; return c ? { c, r: typeof a === 'number' ? a : a!(this.e) } : null; }
   /** isWithinHome: дом недалеко (у кого он есть) */
   atHome(p: number[]) { const h = this.yard(); return !h || (p[0] - h.c[0]) ** 2 + (p[1] - h.c[1]) ** 2 + (p[2] - h.c[2]) ** 2 < h.r ** 2; }
   /** то же для точки, а не клетки */
