@@ -160,6 +160,7 @@ export function beOf(raw: any): any | null {
   for (const f of ['Book', 'RecordItem']) { const it = itemOf(raw[f]); if (it) o[f] = it; } // книга на кафедре, пластинка
   for (const f of BE_NUMS) if (raw[f] !== undefined && raw[f] !== null && !isNaN(Number(raw[f]))) o[f] = Number(raw[f]);
   if (Array.isArray(raw.bees) && raw.bees.length) o.bees = plain(raw.bees); if (raw.flower_pos && (o.bees || /beehive|bee_nest/.test(String(raw.id ?? raw.Id)))) o.flower_pos = plain(raw.flower_pos); // улей
+  if (/beacon$/i.test(String(raw.id ?? raw.Id))) for (const f of ['primary_effect', 'secondary_effect']) if (typeof raw[f] === 'string') o[f] = rid(raw[f]); // маяк (до 1.20.2 — номера: старые построят заново)
   if (Object.keys(o).length) return o;
   const it = itemOf(raw.item); if (it) return { pot: it };
   return null;

@@ -61,6 +61,7 @@ import { Growth, earthy, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
+import { fair, isLamp, lampData, type Own } from '../core/world/block/entity/beacon.ts';
 import { BlockEntities, ticking } from '../core/world/blockEntities.ts';
 import { CHESTS, containerSignal, maxStack, packItems, type Container, type Stack } from '../core/world/containers.ts';
 import { cells, supports, survives, type Ent, type Variant } from '../core/world/entities.ts';
@@ -143,6 +144,8 @@ export class Core {
         near: (x, y, z) => { const p = this.hero(); return !!p && !this.guard?.dead && this.guard?.diff !== 0 && (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < 1024; },
         spawn: (at, yaw, heart) => { const a = [at[0] - .45, at[1], at[2] - .45, at[0] + .45, at[1] + 2.7, at[2] + .45]; if (boxesNear((x, y, z) => w.at(x, y, z), 0, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7)) || this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) || this.hitsPlayer(a).length && !this.mobs.ghost) return null; const e = this.mobs.appear('creaking', at[0], at[1], at[2], yaw); bind(this.mobs, e, heart); this.wake(); return e; },
         stuck: c => stuck(this.mobs.brain(c as Mob)), crumble: c => crumble(this.mobs, c as Mob), twitch: c => { twitch(this.mobs, c as Mob); this.wake(); }, sound: (x, y, z, ev, vol) => this.snd(x + .5, y + .5, z + .5, ev, vol) },
+      lamp: { roof: (x, z) => w.top(x, z) + 1, floor: () => (w as { min?: number }).min ?? 0, sound: (x, y, z, ev) => this.snd(x + .5, y + .5, z + .5, 'block.beacon.' + ev), shine: (x, y, z, n, l) => { this.fx.push(['beam', x, y, z, n, ...l.flatMap(q => [q.color, q.high])]); },
+        bless: (b, id, ticks, amp) => { if (this.guard?.dead ? false : this.hitsPlayer(b).length) this.send({ t: 'effect', id, ticks, amp, soft: true }); } },
       cube: (x, y, z, id) => id in CUBE_OF && this.entitiesIn([x, y, z, x + 1, y + 1, z + 1]).some(o => o.kind === 'mob' && (o as Mob).type === 'sulfur_cube' && this.mobs.use(o as Mob, id) === 'fed'),
       harvest: (x, y, z, item) => this.harvest(x, y, z, item, false),
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
@@ -395,6 +398,8 @@ export class Core {
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
       case 'redo': { this.ends.cancel(); const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
+      case 'beacon': { const o = this.hop.entry(a.k)?.own as Own | undefined, was = this.bes.get(a.k), [x, y, z] = P3(a.k); if (!isLamp(this.world.get(a.k)) || !fair(a.first, a.second, o?.levels ?? 0)) break; const to = lampData(a.first, a.second);
+        if (o!.rays.length) this.snd(x + .5, y + .5, z + .5, 'block.beacon.power_select'); this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, to && JSON.stringify(to)]]); this.hand = false; this.wake(); break; }
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
       case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;

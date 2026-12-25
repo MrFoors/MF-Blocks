@@ -97,6 +97,7 @@ export const sendSwat = (id: number, v: [number, number, number]) => send({ t: '
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 /** положить подушку */ export const sendCushion = (pos: number[], yaw: number, color: string) => send({ t: 'cushion', pos, yaw, color });
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
+/** маяк: эффекты выбраны */ export const sendBeacon = (k: string, first?: string, second?: string) => send({ t: 'beacon', k, first, second });
 /** ударил по нотному блоку */
 export const sendRing = (k: string) => send({ t: 'ring', k });
 /** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */

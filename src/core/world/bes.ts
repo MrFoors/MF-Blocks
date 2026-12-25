@@ -1,10 +1,11 @@
 import type { PotItem } from './pots.ts';
+import type { Lamp } from './block/entity/beacon.ts';
 import type { Container } from './containers.ts';
 
 // ─── ДАННЫЕ БЛОКОВ (как блок-сущности в игре) ───────────────────────────
 // клетка 'x,y,z' → данные: пока это содержимое расписного горшка. Меняются только через историю (edit.ts: ключи «b:x,y,z»),
 // поэтому отмена работает как у блоков; блок в клетке сломали или заменили — данные пропадают тем же шагом
-export type BlockData = PotItem | Container; // горшок — { item, count }; контейнер — { Items: [{ Slot, id, count }] }
+export type BlockData = PotItem | Container | (Container & Lamp); // горшок — { item, count }; контейнер — { Items: [{ Slot, id, count }] }
 export const isPot = (d: BlockData | null | undefined): d is PotItem => !!d && typeof (d as PotItem).item === 'string';
 export const bes = new Map<string, BlockData>();
 /** предметы вагонеток с сундуком и воронкой: 'cart:<номер>' → { Items } (ядро присылает, когда окно открыто или вагонетка что-то взяла; в проект не сохраняются — живут в ядре) */
@@ -19,4 +20,4 @@ export function setBe(k: string, v: BlockData | null) { if (k.startsWith('cart:'
 export function loadBes(o: Record<string, BlockData> | null | undefined) { bes.clear(); for (const [k, v] of Object.entries(o || {})) if (v && (isPot(v) ? v.count > 0 : Object.keys(v).some(f => { const x = (v as Record<string, unknown>)[f]; return !(Array.isArray(x) && !x.length); }))) bes.set(k, v); }
 export const dumpBes = () => Object.fromEntries([...bes].filter(([k]) => !k.startsWith('cart:'))); // предметы вагонеток хранит сама вагонетка (save.ts, flushSim)
 /** клетке с таким блоком данные нужны (иначе — стираются) */
-export const keepsData = (state: string | null | undefined) => !!state && /^minecraft:(decorated_pot|chest|trapped_chest|(waxed_)?((exposed|weathered|oxidized)_)?copper_chest|barrel|hopper|dispenser|dropper|crafter|furnace|blast_furnace|smoker|brewing_stand|([a-z_]+_)?shulker_box|lectern|jukebox|beehive|bee_nest|chiseled_bookshelf|[a-z_]+_shelf)\b/.test(state);
+export const keepsData = (state: string | null | undefined) => !!state && /^minecraft:(beacon|decorated_pot|chest|trapped_chest|(waxed_)?((exposed|weathered|oxidized)_)?copper_chest|barrel|hopper|dispenser|dropper|crafter|furnace|blast_furnace|smoker|brewing_stand|([a-z_]+_)?shulker_box|lectern|jukebox|beehive|bee_nest|chiseled_bookshelf|[a-z_]+_shelf)\b/.test(state);
