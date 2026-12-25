@@ -100484,6 +100484,53 @@
         200,
         0.35
       ]
+    },
+    "campfire": {
+      "kelp": [
+        "dried_kelp",
+        1,
+        600
+      ],
+      "porkchop": [
+        "cooked_porkchop",
+        1,
+        600
+      ],
+      "cod": [
+        "cooked_cod",
+        1,
+        600
+      ],
+      "salmon": [
+        "cooked_salmon",
+        1,
+        600
+      ],
+      "beef": [
+        "cooked_beef",
+        1,
+        600
+      ],
+      "chicken": [
+        "cooked_chicken",
+        1,
+        600
+      ],
+      "potato": [
+        "baked_potato",
+        1,
+        600
+      ],
+      "rabbit": [
+        "cooked_rabbit",
+        1,
+        600
+      ],
+      "mutton": [
+        "cooked_mutton",
+        1,
+        600
+      ]
     }
   },
   "fuel": {
