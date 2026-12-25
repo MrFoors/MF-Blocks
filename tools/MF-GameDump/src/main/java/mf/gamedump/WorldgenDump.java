@@ -69,7 +69,7 @@ import java.util.zip.CRC32;
 // Генерация мира, украшения под землёй (docs/worldgen.md, шаг Б): что и куда ставит сама игра при том же числе мира.
 // Земля — своя, слоями: самих блоков мира в записи нет, репозиторий открытый. Сцена (tests/worldgen/*.json): {"chunks": [[x, z], …] — какие чанки украсить,
 // "ground": [["блок", толщина], …] от дна −64, "steps": [a, b] — ступеньки, "burrows": [a, b, w] — ходы вдоль z: пусто, где x mod a < w и y mod b < w,
-// "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений: ore, geode, room, under — эти три вместе, plants — поверхность без деревьев}.
+// "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений: ore, geode, room, under — эти три вместе, plants — поверхность без деревьев, trees — деревья, woods — деревья и растения вместе}.
 // "from" и чанки растений — подальше от начала мира: там сервер уже осветил настоящие чанки, а грибам свет важен; "also" — ещё чанки, кроме найденных.
 // Ставится тем же путём, что в ChunkGenerator.applyBiomeDecoration: своё случайное у каждой штуки, номер — из общего списка всех биомов.
 // "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
@@ -149,7 +149,7 @@ public class WorldgenDump implements ModInitializer {
 		JsonArray st = sc.getAsJsonArray("steps"), bu = sc.getAsJsonArray("burrows"), bi = sc.getAsJsonArray("biomes"); int low = first; List<Holder<Biome>> biomes = new ArrayList<>(); if (!real) for (JsonElement e : bi) biomes.add(access.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(e.getAsString()))));
 		Map<Long, ProtoChunk> chunks = new LinkedHashMap<>(); Map<Long, BlockState[]> ground = new HashMap<>(); BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 		for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) {
-			boolean near = false, own = false; for (int[] d : list) { near |= Math.abs(d[0] - cx) < 2 && Math.abs(d[1] - cz) < 2; own |= d[0] == cx && d[1] == cz; } if (!near && (real || sc.get("only").getAsString().equals("plants"))) continue; // земля — только там, где украшаем
+			boolean near = false, own = false; for (int[] d : list) { near |= Math.abs(d[0] - cx) < 2 && Math.abs(d[1] - cz) < 2; own |= d[0] == cx && d[1] == cz; } if (!near && (real || sc.get("only").getAsString().matches("plants|trees"))) continue; // земля — только там, где украшаем
 			if (real) {
 				JsonObject o = new JsonObject(); ProtoChunk c = land.terrain(new ChunkPos(cx, cz), own ? (step, q) -> o.add(step, land.sums(q)) : null); if (own) { if (land.full) o.add("biomes", land.biomes(c)); else o.add("density", land.density(c.getPos())); stages.put(c.getPos().pack(), o); } chunks.put(c.getPos().pack(), c); ground.put(c.getPos().pack(), blocks(c, min, max)); continue; }
 			ProtoChunk c = new ProtoChunk(new ChunkPos(cx, cz), UpgradeData.EMPTY, level, level.palettedContainerFactory(), null);
@@ -190,7 +190,11 @@ public class WorldgenDump implements ModInitializer {
 		write(out.resolve(name + ".json"), r);
 	}
 	private static boolean mine(JsonObject sc, PlacedFeature f) { return switch (sc.get("only").getAsString()) { case "ore" -> f.feature().value() instanceof AbstractOreFeature; case "geode" -> f.feature().value() instanceof GeodeFeature; case "room" -> f.feature().value() instanceof MonsterRoomFeature;
-		case "under" -> f.feature().value() instanceof AbstractOreFeature || f.feature().value() instanceof GeodeFeature || f.feature().value() instanceof MonsterRoomFeature; case "plants" -> f.getFeatures().allMatch(h -> PLANTS.contains(h.value().getClass().getSimpleName())); default -> throw new IllegalArgumentException("only"); }; }
+		case "under" -> f.feature().value() instanceof AbstractOreFeature || f.feature().value() instanceof GeodeFeature || f.feature().value() instanceof MonsterRoomFeature; case "plants" -> f.getFeatures().allMatch(h -> PLANTS.contains(h.value().getClass().getSimpleName())); case "trees" -> f.getFeatures().allMatch(h -> known(h.value(), TREES)) && f.getFeatures().anyMatch(h -> TREES.contains(h.value().getClass().getSimpleName()) && !h.value().getClass().getSimpleName().contains("Selector"));
+		case "woods" -> f.getFeatures().allMatch(h -> known(h.value(), TREES) || PLANTS.contains(h.value().getClass().getSimpleName())); default -> throw new IllegalArgumentException("only"); }; }
+	/** деревья, стволы, грибы, бамбук; бледный мох и сердце скрипуна — ещё нет */
+	private static final java.util.Set<String> TREES = java.util.Set.of("TreeFeature", "FallenTreeFeature", "HugeBrownMushroomFeature", "HugeRedMushroomFeature", "BambooFeature", "RandomSelectorFeature", "RandomBooleanSelectorFeature", "SimpleRandomSelectorFeature", "WeightedRandomSelectorFeature", "SimpleBlockFeature");
+	private static boolean known(net.minecraft.world.level.levelgen.feature.Feature f, java.util.Set<String> l) { return l.contains(f.getClass().getSimpleName()) && !(f instanceof net.minecraft.world.level.levelgen.feature.TreeFeature t && t.decorators().stream().anyMatch(d -> d.getClass().getSimpleName().matches("PaleMossDecorator|CreakingHeartDecorator"))); }
 	/** поверхность без деревьев: украшение берётся, если все его части — из этих видов */
 	private static final java.util.Set<String> PLANTS = java.util.Set.of("SimpleBlockFeature", "DiskFeature", "BlockColumnFeature", "VinesFeature", "SpringFeature", "SnowAndFreezeFeature", "SimpleRandomSelectorFeature", "WeightedRandomSelectorFeature");
 	static BlockState[] blocks(ChunkAccess c, int min, int max) {

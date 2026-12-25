@@ -6,7 +6,7 @@ import { attaches } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
-import { holds, int, name, oneOf, pick, soft, test, weighted, type Pick, type Tags, type Test } from './blocks.ts';
+import { holds, int, name, oneOf, pick, soft, test, type Pick, type Tags, type Test } from './blocks.ts';
 
 const TALL = /^minecraft:(sunflower|lilac|rose_bush|peony|tall_grass|large_fern|pitcher_plant|small_dripleaf|tall_seagrass)\b/;
 const half = (w: Region, s: string, h: string, x: number, y: number, z: number) => { s = s.replace(/half=\w+/, 'half=' + h); return s.includes('waterlogged=') ? s.replace(/waterlogged=\w+/, 'waterlogged=' + (fluidOf(w.get(x, y, z))?.t === 'water')) : s; };
@@ -59,10 +59,15 @@ export class Spring implements Feature {
     if (full !== (o.rock_count ?? 4) || hole !== (o.hole_count ?? 1)) return false; w.set(x, y, z, this.s); w.chunk(x, z)?.marks.push([x, y, z]); return true;
   }
 }
-/** одно из нескольких: SimpleRandomSelectorFeature, WeightedRandomSelectorFeature */
+/** одно из нескольких — по одному броску */
 export class Choice implements Feature {
-  private one: (r: GameRandom) => Feature; constructor(l: { data: Feature, weight: number }[]) { this.one = weighted(l); }
-  place(w: Region, r: GameRandom, x: number, y: number, z: number) { return this.one(r).place(w, r, x, y, z); }
+  private l: Feature[]; private one: (r: GameRandom) => number; constructor(l: Feature[], one: (r: GameRandom) => number) { this.l = l; this.one = one; }
+  place(w: Region, r: GameRandom, x: number, y: number, z: number) { return this.l[this.one(r)].place(w, r, x, y, z); }
+}
+/** RandomSelectorFeature: по очереди — выпал ли шанс; никто — обычное */
+export class Chance implements Feature {
+  private l: { data: Feature, chance: number }[]; private rest: Feature; constructor(l: { data: Feature, chance: number }[], rest: Feature) { this.l = l.map(q => ({ ...q, chance: Math.fround(q.chance) })); this.rest = rest; }
+  place(w: Region, r: GameRandom, x: number, y: number, z: number) { for (const q of this.l) if (r.float() < q.chance) return q.data.place(w, r, x, y, z); return this.rest.place(w, r, x, y, z); }
 }
 export type Warm = { t: number, patches: boolean, /** бывают осадки */ wet: boolean };
 /** SnowAndFreezeFeature: последний шаг — лёд на воде и слой снега там, где холодно */
