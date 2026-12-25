@@ -71,7 +71,7 @@ async function put() {
 
 new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] }); // ушёл гулять — без коробок
 // список построек: по местам, с картинкой; новая постройка — строчка здесь (нет строчки — встанет в «Сушу» с картой)
-const PLACES: Record<string, Record<string, string>> = { stLand: { swamp_hut: 'cauldron', igloo: 'snow_block', pillager_outpost: 'crossbow' }, stSea: { shipwreck: 'oak_boat', shipwreck_beached: 'oak_planks' }, stNether: { nether_fossil: 'bone_block' }, stEnd: { end_island: 'end_crystal' } };
+const PLACES: Record<string, Record<string, string>> = { stLand: { swamp_hut: 'cauldron', igloo: 'snow_block', pillager_outpost: 'crossbow' }, stSea: { shipwreck: 'oak_boat', shipwreck_beached: 'oak_planks' }, stNether: { nether_fossil: 'bone_block' } };
 const box = $('stList');
 function openList() {
   const rest = list.filter(k => !Object.values(PLACES).some(p => k in p)), group = (g: string, ks: [string, string][]) => ks.length ? `<h4>${esc(t(g))}</h4><section>${ks.map(([k, i]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}"><img alt="" data-i="${i}"><span>${esc(t('s_' + k))}</span></button>`).join('')}</section>` : '';
@@ -106,4 +106,5 @@ hooks.act = a => {
 };
 addEventListener('keydown', e => { if (st.tool === 'struct' && e.key === 'Enter' && at && !(e.target as HTMLElement).closest?.('input,textarea')) put(); });
 // остров Края встаёт — остальные кнопки подождут
+PLACES.stEnd = { [ISLE]: 'end_crystal' };
 { const act = hooks.act; hooks.act = a => done !== null && a.startsWith('st') && a !== 'stput' || act(a); }
