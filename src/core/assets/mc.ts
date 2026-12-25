@@ -399,6 +399,8 @@ const POT = (() => { const b2 = (from, to, u, v, w, h, d) => ebox(from, to, u * 
 // шалкер — сущность (ShulkerModel, 64×64): крышка 16×12×16 над основанием 16×8×16
 const SHULKER = (n: string) => { const c = n.replace(/_?shulker_box$/, ''); return { textures: { all: 'entity/shulker/shulker' + (c ? '_' + c : '') },
   elements: [ebox([0, 0, 0], [16, 8, 16], 0, 28, 16, 8, 16, false), ebox([0, 4, 0], [16, 16, 16], 0, 0, 16, 12, 16, false)] }; };
+/** крышку открывают (render/lids.ts): off — блок без неё, only — она одна */
+const lidOf = (m: any, lid?: string) => lid ? { ...m, elements: lid === 'off' ? m.elements.slice(0, 1) : m.elements.slice(1) } : m;
 const FACING_XY = { up: {}, down: { x: 180 }, north: { x: 90 }, south: { x: 90, y: 180 }, east: { x: 90, y: 90 }, west: { x: 90, y: 270 } }; // как у стержня Края
 const fake = (tx, from, to, tintindex?) => ({ textures: { all: tx }, elements: [{ from, to, faces: ALL({ texture: '#all', tintindex }) }] });
 
@@ -581,8 +583,8 @@ export function template(state) {
   return once('s' + state, async () => {
     const { name, props } = parse(state);
     let applies = [];
-    if (/(^|_)shulker_box$/.test(name)) applies = [{ fake: SHULKER(name), ...FACING_XY[props.facing || 'up'] }];
-    else if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name, props.type), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
+    if (/(^|_)shulker_box$/.test(name)) applies = [{ fake: lidOf(SHULKER(name), props.lid), ...FACING_XY[props.facing || 'up'] }];
+    else if (/(^|_)chest$/.test(name)) applies = [{ fake: lidOf(CHEST(name, props.type), props.lid), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
     else if (name === 'decorated_pot') applies = [{ fake: POT, y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
     else if (name === 'end_portal' || name === 'end_gateway') { // AbstractEndPortalRenderer: у портала — верх (12/16) и низ (6/16), у врат — все грани
       const f = { texture: '#sky', uv: [0, 0, 4, 4] }, gate = name === 'end_gateway'; applies = [{ fake: { textures: { sky: 'entity/end_portal/end_portal' }, elements: [{ from: [0, gate ? 0 : 6, 0], to: [16, gate ? 16 : 12, 16], faces: { up: f, down: f, ...(gate ? { north: f, south: f, east: f, west: f } : {}) } }] } }]; }

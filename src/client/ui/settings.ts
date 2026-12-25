@@ -8,6 +8,7 @@ import { icon } from '../../render/icons.ts';
 import { PRESETS as BRUSHES, fixBrush, type Brush } from '../../editor/brush.ts';
 import { BIOMES } from '../../core/world/biomes.ts';
 import { dGet, dPut, readSchem } from './projects.ts';
+import { keepList } from '../../core/world/leaves.ts';
 import { showTpl } from '../../editor/templates.ts';
 import { conflicts } from '../../core/assets/packs.ts';
 import { dirtyAll } from '../../render/chunks.ts';
@@ -191,7 +192,7 @@ type Stamp = { id: string, name: string, n: number };
 const stamps = (): Stamp[] => { try { return JSON.parse(store.get('mfb-stamps')) || []; } catch { return []; } };
 const skey = (id: string) => 'https://mfb.local/stamp/' + id, scache = new Map<string, any[]>();
 export async function stampBlocks(id: string) {
-  if (!id) return null; if (!scache.has(id)) { const d = await dGet(skey(id)); if (!d) return null; scache.set(id, JSON.parse(d)); }
+  if (!id) return null; if (!scache.has(id)) { const d = await dGet(skey(id)); if (!d) return null; scache.set(id, keepList(JSON.parse(d))); }
   return scache.get(id);
 }
 $('stampFile').onchange = async e => {

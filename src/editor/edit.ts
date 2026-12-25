@@ -4,6 +4,7 @@ import type { Item } from '../core/entity/items.ts';
 import type { Stack } from '../core/world/containers.ts';
 import * as mc from '../core/assets/mc.ts';
 import { BIOMES } from '../core/world/biomes.ts';
+import { decays, keepLeaves } from '../core/world/leaves.ts';
 import { World } from '../core/world/world.ts';
 import { st, store } from '../client/state.ts';
 import { dirty, pending, queued } from '../render/chunks.ts';
@@ -82,6 +83,8 @@ export const sendIgnite = (k: string, face: number[], tnt: boolean) => send({ t:
 export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, fill });
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
+/** нажал на компостер, ягоды (core/world/touch.ts) */
+export const sendTouch = (k: string, item: string) => send({ t: 'touch', k, item });
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 /** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
 /** часы вперёд до этого времени */ export const sendTime = (mark: Mark) => send({ t: 'time', mark });
@@ -190,8 +193,11 @@ function onEvent(e: Event) {
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }
+/** мир до 25.12.2026 или из файла: листва без бревна рядом — вечная, иначе осыпалась бы разом (keepLeaves) */
+function oldLeaves() { const cells: [number, number, number, string][] = [], W = world, id = new Set<number>(); W.pal.forEach((s, i) => { if (s && decays(s)) id.add(i); }); if (!id.size) return;
+  for (const c of W.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (id.has(l[i])) cells.push([c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6), W.pal[l[i]]!]); keepLeaves(cells, (x, y, z) => W.at(x, y, z), (x, y, z, s) => W.setId(x, y, z, W.id(s))); }
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
-export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); }
+export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
 export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => send({ t: 'chunk', pal, data, bes: b });
 export const dropCore = (k: number) => send({ t: 'drop', k });
