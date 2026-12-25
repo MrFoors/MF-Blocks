@@ -33,5 +33,5 @@ public abstract class SpawnerMixin {
 	private RandomSource mfSpawn(ServerLevel level, ServerLevel l, BlockPos pos) { return mfRandom(level.getRandom(), pos); }
 
 	@Redirect(method = "delay", at = @At(value = "FIELD", target = "Lnet/minecraft/world/level/Level;random:Lnet/minecraft/util/RandomSource;"))
-	private RandomSource mfDelay(Level level, Level l, BlockPos pos) { return mfRandom(level.random, pos); }
+	private RandomSource mfDelay(Level level, Level l, BlockPos pos) { return mfRandom(level.getRandom(), pos); }
 }

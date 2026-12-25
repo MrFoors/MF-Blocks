@@ -32,7 +32,7 @@ const ANIMALS = /^(cow|pig|sheep|chicken|horse|donkey|mule|llama|trader_llama|ca
 /** SpawnPlacements.checkSpawnRules: можно ли в этой клетке; остальные монстры — только в темноте */
 export function allowed(type: string, q: Spot, r: Dice) { if (HOSTILE.test(type) && q.diff === 0) return false; return (RULES[type] ?? (ANIMALS.test(type) ? animal : dark))(q, r); }
 
-// PathfinderMob.checkSpawnRules: getWalkTargetValue ≥ 0. Монстру — свет не больше 12, животному — трава или свет от 12
+// PathfinderMob.checkSpawnRules: getWalkTargetValue ≥ 0. Монстру — свет меньше 12, животному — трава или свет от 12
 const CALM = /^(enderman|pillager|creaking|warden|bee|axolotl|nautilus|zombie_nautilus|hoglin|strider|happy_ghast|slime|magma_cube|sulfur_cube|ghast|phantom|shulker|ender_dragon|bat|cod|salmon|pufferfish|tropical_fish|squid|glow_squid|dolphin|tadpole|villager|wandering_trader|iron_golem|snow_golem|copper_golem|allay)$/;
 /** LevelReader.getPathfindingCostFromLightLevels */
 const glow = (raw: number) => { const v = f32(raw / 15); return f32(f32(v / f32(4 - f32(3 * v))) - .5); };
