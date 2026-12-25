@@ -63,9 +63,10 @@ export class Decorator {
     const read = await Promise.all(want.map(async p => { try { const o = await placed(p.name); look(o); return { ...p, o }; } catch (e) { if (e instanceof Skip) return null; throw e; } }));
     const own = await Promise.all(extra.map(async n => { const o = await placed(n); look(o); return [n, o] as const; }));
     await Promise.all([...need].map(async n => { tags[n] = new Set(await tag(n)); }));
+    const kit = (p: Json): Feature => { const f = make(p.feature), l = steps(p.placement, tags); return l.length ? { place: (w, r, x, y, z) => d.spots(w, r, null, l, f, 0, [x, y, z]) } : f; };
     const make = (o: Json): Feature => KINDS[bare(o.type)](o, { tags, warm, nested: kit });
     const list: Placed[] = [], d = new Decorator(list, byBiome); for (const p of read) if (p) list.push({ name: p.name, step: p.step, index: p.index, placement: steps(p.o.placement, tags), feature: make(p.o.feature) });
-    const kit = (p: Json): Feature => { const f = make(p.feature), l = steps(p.placement, tags); return l.length ? { place: (w, r, x, y, z) => d.spots(w, r, null, l, f, 0, [x, y, z]) } : f; }; for (const [n, o] of own) d.extra.set(n, kit(o));
+    for (const [n, o] of own) d.extra.set(n, kit(o));
     return d;
   }
   /** near — биомы окна 3×3; each — для сверки: что поставлено */
