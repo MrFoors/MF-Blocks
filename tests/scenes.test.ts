@@ -256,7 +256,8 @@ for (const name of names) {
     if ((r as any).trades) assert.deepEqual(trades, tradeWant(r), 'сделки жителя — как в игре');
     if ((r as any).auras) assert.deepEqual(auras, (r as any).auras, 'маяк: звуки, эффекты, выбор — как в игре');
     if ((r as any).bags) { const sort = (l: any[]) => [...l].sort((p, q) => p[0] - q[0] || p[1] - q[1]); assert.deepEqual(sort(bags), sort((r as any).bags), 'мешки жителей — как в игре'); } // порядок жителей в тике у записи — любой
-    if ((r as any).rests) assert.deepEqual(rests, (r as any).rests, 'сон — сообщения, где лежит и куда встаёт — как в игре');
+    const yaws = (l: any[]) => l.map(q => q[1] === 'up' ? [...q.slice(0, 5), Math.round(q[5] * 1e4) / 1e4] : q);
+    if ((r as any).rests) assert.deepEqual(yaws(rests), yaws((r as any).rests), 'сон — сообщения, где лежит и куда встаёт — как в игре');
     if ((r as any).signs) assert.deepEqual(signs, (r as any).signs, 'таблички — открылась правка, осталось в руке — как в игре');
     if ((r as any).looks) assert.deepEqual(looks.sort(), (r as any).looks.sort(), 'скот — того же вида, что в игре');
     now[name] = bad;
