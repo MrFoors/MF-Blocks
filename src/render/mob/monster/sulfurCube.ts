@@ -11,7 +11,7 @@ const M = THREE.Matrix4, A = new M(), S = state(() => ({ /** белый сейч
 /** блок внутри */
 function fill(v: View) {
   const id = block(v), at = v.inner, old = at.getObjectByName('belly'); if (old) at.remove(old); if (!id) return;
-  Promise.resolve(mc.template(defaultState('minecraft:' + id))).then(t => {
+  Promise.resolve(mc.template(defaultState(id))).then(t => {
     if (!t || block(v) !== id || at.getObjectByName('belly')) return; const o = meshes(t); o.name = 'belly'; o.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh) { m.userData.own = m.material; m.renderOrder = -1; } });
     attach(at, o, new M().makeRotationX(Math.PI), T(0, -.018, 0)); S(v).white = false; wake();
   }).catch(mc.noteErr);
