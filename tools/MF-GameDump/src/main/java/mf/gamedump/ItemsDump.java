@@ -71,9 +71,12 @@ public final class ItemsDump {
 			}
 			cook.add(name, c); fuel.add(name, f);
 		}
+		{ JsonObject c = new JsonObject(); // костёр: предмет → [что выйдет, сколько, тиков]
+			for (Item item : BuiltInRegistries.ITEM) { SingleRecipeInput in = new SingleRecipeInput(new ItemStack(item)); server.getRecipeManager().getRecipeFor(RecipeType.CAMPFIRE_COOKING, in, level, (ResourceKey<Recipe<?>>) null).ifPresent(h -> { ItemStack r = h.value().assemble(in); JsonArray a = new JsonArray(); a.add(BuiltInRegistries.ITEM.getKey(r.getItem()).getPath()); a.add(r.getCount()); a.add(h.value().cookingTime()); c.add(BuiltInRegistries.ITEM.getKey(item).getPath(), a); }); }
+			cook.add("campfire", c); }
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
 		root.add("craft", craft(server)); root.add("cookBook", cookBook(server));
-		food(server, level, root); gear(server, level, root); special(server, level, root);
+		food(server, level, root); gear(server, level, root); effects(level, root); special(server, level, root);
 		root.add("brew", brew(server, level, pos));
 		JsonObject cubes = new JsonObject(); // серный куб: каким становится от проглоченного блока (SulfurCubeArchetypes): прибавки к свойствам, плавает ли, взрыв [сила, фитиль], жжётся ли, толчок от удара [вбок, вверх], звуки, блоки
 		server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.SULFUR_CUBE_ARCHETYPE).listElements().forEach(h -> { var q = h.value(); JsonObject o = new JsonObject();
@@ -277,6 +280,51 @@ public final class ItemsDump {
 		JsonArray xc = new JsonArray(); pl.experienceLevel = 0; pl.experienceProgress = 0; pl.totalExperience = 0;
 		for (int n : new int[] { 1, 3, 3, 7, 17, 37, 73, 149, 307, 5, 617, 1237, 2477, 11 }) { pl.giveExperiencePoints(n); JsonArray a = new JsonArray(); a.add(n); a.add(pl.experienceLevel); a.add(pl.experienceProgress); xc.add(a); }
 		pl.experienceLevel = 0; pl.experienceProgress = 0; root.add("xpCheck", xc);
+	}
+	// эффекты: good — полезные; attrs: [[эффект, усилитель]…], скорость, скорость удара, урон, безопасная высота, прыжок, прогресс ломания (алмазная кирка × камень), сколько пройдёт от урона 7.3;
+	// stack: добавки [тик, тиков, усилитель] одного эффекта → [осталось, усилитель] каждый тик; beats: эффект → [усилитель, на каких тиках из 1…100 действует]; heal: [усилитель, здоровье каждые 10 тиков]
+	static void effects(ServerLevel level, JsonObject root) {
+		var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var L = net.minecraft.world.entity.LivingEntity.class; JsonObject out = new JsonObject(); pl.setOnGround(true);
+		java.util.function.Function<String, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>> fx = id -> BuiltInRegistries.MOB_EFFECT.get(net.minecraft.resources.Identifier.parse("minecraft:" + id)).orElseThrow();
+		JsonArray good = new JsonArray(); BuiltInRegistries.MOB_EFFECT.listElements().forEach(h -> { if (h.value().isBeneficial()) good.add(h.key().identifier().getPath()); }); out.add("good", good);
+		try {
+			var jump = L.getDeclaredMethod("getJumpPower"); jump.setAccessible(true); var soak = L.getDeclaredMethod("getDamageAfterMagicAbsorb", net.minecraft.world.damagesource.DamageSource.class, float.class); soak.setAccessible(true); var tick = L.getDeclaredMethod("tickEffects"); tick.setAccessible(true);
+			JsonArray attrs = new JsonArray(); List<Object[][]> sets = new ArrayList<>(); sets.add(new Object[][] {});
+			for (String id : new String[] { "speed", "slowness", "haste", "mining_fatigue", "strength", "weakness", "jump_boost", "resistance" }) for (int a : new int[] { 0, 1, 2, 4 }) sets.add(new Object[][] { { id, a } });
+			sets.add(new Object[][] { { "speed", 1 }, { "slowness", 0 } }); sets.add(new Object[][] { { "haste", 1 }, { "mining_fatigue", 2 } }); sets.add(new Object[][] { { "strength", 0 }, { "weakness", 1 } }); sets.add(new Object[][] { { "strength", 1 }, { "weakness", 0 } });
+			for (Object[][] set : sets) { pl.removeAllEffects(); JsonArray names = new JsonArray(); for (Object[] e : set) { pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(fx.apply((String) e[0]), 100, (int) e[1])); JsonArray n = new JsonArray(); n.add((String) e[0]); n.add((int) e[1]); names.add(n); }
+				pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE)); float dig = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState().getDestroyProgress(pl, level, BlockPos.ZERO); pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+				JsonArray a = new JsonArray(); a.add(names); for (var at : List.of(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED, net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE, net.minecraft.world.entity.ai.attributes.Attributes.SAFE_FALL_DISTANCE)) a.add(pl.getAttributeValue(at));
+				a.add((Float) jump.invoke(pl)); a.add(dig); a.add((Float) soak.invoke(pl, level.damageSources().generic(), 7.3F)); attrs.add(a); }
+			out.add("attrs", attrs);
+			JsonArray stack = new JsonArray();
+			for (int[][] adds : new int[][][] { { { 0, 30, 0 }, { 5, 10, 0 }, { 10, 40, 0 } }, { { 0, 60, 0 }, { 5, 10, 1 } }, { { 0, 20, 1 }, { 3, 50, 0 }, { 6, 30, 0 }, { 8, 70, 0 } }, { { 0, 80, 0 }, { 5, 40, 1 }, { 10, 15, 2 }, { 12, 90, 0 } }, { { 0, 10, 0 }, { 2, 30, 3 } } }) {
+				pl.removeAllEffects(); JsonArray log = new JsonArray(), in = new JsonArray(); var h = fx.apply("speed");
+				for (int t = 0; t < 110; t++) { for (int[] d : adds) if (d[0] == t) { pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(h, d[1], d[2])); JsonArray n = new JsonArray(); for (int v : d) n.add(v); in.add(n); }
+					tick.invoke(pl); var e = pl.getEffect(h); JsonArray n = new JsonArray(); if (e != null) { n.add(e.getDuration()); n.add(e.getAmplifier()); } log.add(n); }
+				JsonArray one = new JsonArray(); one.add(in); one.add(log); stack.add(one); }
+			out.add("stack", stack);
+			JsonObject beats = new JsonObject(); for (String id : new String[] { "poison", "wither", "regeneration" }) { JsonArray l = new JsonArray(); for (int a : new int[] { 0, 1, 2, 5 }) { JsonArray n = new JsonArray(), on = new JsonArray(); for (int t = 1; t <= 100; t++) if (fx.apply(id).value().shouldApplyEffectTickThisTick(t, a)) on.add(t); n.add(a); n.add(on); l.add(n); } beats.add(id, l); } out.add("beats", beats);
+			JsonArray heal = new JsonArray(); for (int a : new int[] { 0, 1, 3 }) { pl.removeAllEffects(); pl.setHealth(4); pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(fx.apply("regeneration"), 200, a)); JsonArray n = new JsonArray(); n.add(a); for (int t = 1; t <= 200; t++) { tick.invoke(pl); if (t % 10 == 0) n.add(pl.getHealth()); } heal.add(n); } out.add("heal", heal);
+			// gold: свинья со здоровьем 10: [тик, что, сколько…] — удар или эффект; дальше каждый тик [здоровье, поглощение, есть ли эффект, предел здоровья]
+			var pigType = (net.minecraft.world.entity.EntityType<?>) BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.parse("minecraft:pig")); var ouch = L.getDeclaredMethod("actuallyHurt", ServerLevel.class, net.minecraft.world.damagesource.DamageSource.class, float.class); ouch.setAccessible(true); JsonArray gold = new JsonArray();
+			for (Object[][] acts : new Object[][][] { { { 0, "absorption", 40, 0 }, { 5, "hurt", 1.5F }, { 10, "hurt", 3F } }, { { 0, "absorption", 20, 3 }, { 5, "hurt", 5F } }, { { 0, "absorption", 40, 0 }, { 4, "absorption", 10, 1 }, { 6, "hurt", 1F } }, { { 0, "absorption", 30, 1 }, { 3, "hurt", 6F }, { 5, "absorption", 40, 1 } }, { { 0, "health_boost", 20, 1 }, { 1, "regeneration", 30, 5 } }, { { 0, "health_boost", 30, 0 }, { 2, "resistance", 20, 1 }, { 3, "absorption", 30, 0 }, { 6, "hurt", 8F } } }) {
+				var pig = (net.minecraft.world.entity.LivingEntity) pigType.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND); pig.setPos(0.5, 200, 0.5); pig.setHealth(8); JsonArray in = new JsonArray(), log = new JsonArray();
+				for (int t = 0; t < 45; t++) { for (Object[] a : acts) if ((int) a[0] == t) { JsonArray n = new JsonArray(); for (Object v : a) if (v instanceof String s) n.add(s); else n.add((Number) v); in.add(n); if (a[1].equals("hurt")) ouch.invoke(pig, level, level.damageSources().generic(), (float) a[2]); else pig.addEffect(new net.minecraft.world.effect.MobEffectInstance(fx.apply((String) a[1]), (int) a[2], (int) a[3])); }
+					tick.invoke(pig); JsonArray n = new JsonArray(); n.add(pig.getHealth()); n.add(pig.getAbsorptionAmount()); n.add(pig.hasEffect(fx.apply("absorption")) ? 1 : 0); n.add(pig.getMaxHealth()); log.add(n); }
+				JsonArray one = new JsonArray(); one.add(in); one.add(log); gold.add(one); } out.add("gold", gold);
+			// drift: скорость по вертикали в пустом воздухе за 40 тиков, начиная с 0.3: левитация и медленное падение
+			JsonArray drift = new JsonArray(); for (Object[] e : new Object[][] { { "speed", 0 }, { "levitation", 0 }, { "levitation", 2 }, { "slow_falling", 0 } }) { var pig = (net.minecraft.world.entity.LivingEntity) pigType.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND); pig.setPos(0.5, 250, 0.5); pig.setDeltaMovement(0, .3, 0); pig.addEffect(new net.minecraft.world.effect.MobEffectInstance(fx.apply((String) e[0]), 1000, (int) e[1]));
+				JsonArray n = new JsonArray(); n.add((String) e[0]); n.add((int) e[1]); for (int t = 0; t < 40; t++) { pig.travel(net.minecraft.world.phys.Vec3.ZERO); n.add(pig.getDeltaMovement().y); } drift.add(n); } out.add("drift", drift);
+		} catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+		pl.removeAllEffects(); pl.setHealth(20); root.add("effectCheck", out);
+		// eats: предмет → [[вероятность, [эффект, тиков, усилитель]…]…]; potions: зелье → [имя, [эффект, тиков, усилитель]…]; effectColors: эффект → цвет; totem — что даёт тотем
+		java.util.function.Function<net.minecraft.world.effect.MobEffectInstance, JsonArray> one = e -> { JsonArray n = new JsonArray(); n.add(e.getEffect().unwrapKey().orElseThrow().identifier().getPath()); n.add(e.getDuration()); n.add(e.getAmplifier()); return n; };
+		java.util.function.Function<List<? extends net.minecraft.world.item.consume_effects.ConsumeEffect>, JsonArray> give = l -> { JsonArray r = new JsonArray(); for (var c : l) if (c instanceof net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect ap) { JsonArray n = new JsonArray(); n.add(ap.probability()); for (var e : ap.effects()) n.add(one.apply(e)); r.add(n); } return r; };
+		JsonObject eats = new JsonObject(); for (Item item : BuiltInRegistries.ITEM) { var c = new ItemStack(item).get(DataComponents.CONSUMABLE); if (c == null) continue; JsonArray r = give.apply(c.onConsumeEffects()); if (r.size() > 0) eats.add(BuiltInRegistries.ITEM.getKey(item).getPath(), r); } root.add("eats", eats);
+		JsonObject potions = new JsonObject(); BuiltInRegistries.POTION.listElements().forEach(h -> { JsonArray n = new JsonArray(); n.add(h.value().name()); for (var e : h.value().getEffects()) n.add(one.apply(e)); potions.add(h.key().identifier().getPath(), n); }); root.add("potions", potions);
+		JsonObject colors = new JsonObject(); BuiltInRegistries.MOB_EFFECT.listElements().forEach(h -> colors.addProperty(h.key().identifier().getPath(), h.value().getColor())); root.add("effectColors", colors);
+		root.add("totem", give.apply(new ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING).get(DataComponents.DEATH_PROTECTION).deathEffects()));
 	}
 	static void gear(MinecraftServer server, ServerLevel level, JsonObject root) {
 		JsonObject gear = new JsonObject();

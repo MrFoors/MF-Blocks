@@ -43,6 +43,7 @@ export class Redstone {
   /** сердце скрипуна: сила сигнала, ночь ли */ onHeart: ((x: number, y: number, z: number) => { signal: number, awake: boolean }) | null = null;
   /** икра созрела (block/frogspawn.ts), яйцо нюхача лопнуло (snifferEgg.ts), высушенный гаст ожил (driedGhast.ts) */ onSpawn: ((x: number, y: number, z: number) => void) | null = null;
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */ onPrime: ((x: number, y: number, z: number) => void) | null = null;
+  /** капля с сосульки наполнила котёл */ onDrip?: (x: number, y: number, z: number, fluid: string) => void;
   /** факел перегорел (levelEvent 1502) */ onBurnout?: (x: number, y: number, z: number) => void;
   /** после каждого события блока: снаружи — опора и вид от соседей (в игре — сразу в setBlock), новые события — в этом же тике */ afterEvent: (() => void) | null = null;
   /** сколько сущностей в коробке [x0, y0, z0, x1, y1, z1] (getEntitiesOfClass); living — только живые */ entityCount: ((b: number[], living: boolean) => number) | null = null;
@@ -50,6 +51,7 @@ export class Redstone {
   /** вагонеток в коробке; fill — заполненность первой вагонетки-контейнера (null — такой нет) */ carts: ((b: number[]) => { count: number, fill: number | null }) | null = null;
 
   /** мирная сложность: иссушителя не собрать */ peaceful?: () => boolean; /** собрали голема: кто и где встанет; блок фигуры исчез (частицы) */ onGolem?: (type: string, x: number, y: number, z: number, rust?: number) => void; onVanish?: (x: number, y: number, z: number, s: string) => void;
+  /** низ мира */ min = 0;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, full: (s: string) => boolean) {
     this.get = (x, y, z) => { if (this.moving.size) { const m = this.moving.get(K(x, y, z)); if (m) return m.view; } return get(x, y, z); };
     this.put = put; this.full = full;

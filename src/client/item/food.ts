@@ -1,6 +1,6 @@
 // Еда и питьё (Consumable, FoodProperties): держишь ПКМ — ест, если не сыт (или еда такая, что можно всегда); в творческом — всегда и не тратится
 import { OFFHAND } from '../../core/player/inventory.ts';
-import { FOOD } from '../../core/world/gen/items.ts';
+import { EATS, FOOD, type Dose } from '../../core/world/gen/items.ts';
 import { edit, sendChorus, sendNoise } from '../../editor/edit.ts';
 import { eatParticles } from '../../render/particles.ts';
 import { give, own, pinv, toBar } from '../inv.ts';
@@ -20,10 +20,14 @@ function crumbs(n: number) {
 }
 function finish() {
   crumbs(16); sendNoise(FOOD[what][4] ? 'drink' : 'eat'); const f = FOOD[what], slot = left ? OFFHAND : st.slot, L = me.w!.life;
-  if (L) { L.eat(f[0], f[1]); if (what === 'milk_bucket') L.eff = {}; else if (what === 'honey_bottle') delete L.eff.poison; } if (what === 'chorus_fruit') { me.alight(); sendChorus(); chorusAt = performance.now(); } if (what !== 'milk_bucket') sound('entity.player.burp', .5, Math.random() * .1 + .9);
+  L?.eat(f[0], f[1]); if (what === 'milk_bucket') me.w!.fx.clear(); else if (what === 'honey_bottle') me.w!.fx.clear('poison');
+  for (const [p, ...l] of EATS[what] ?? []) if (Math.random() < p) dose(l); // ApplyStatusEffectsConsumeEffect
+  if (what === 'suspicious_stew') dose(((pinv.items[slot]?.components?.['minecraft:suspicious_stew_effects'] ?? []) as { id: string, duration?: number }[]).map(e => [e.id.replace('minecraft:', ''), e.duration ?? 160, 0]));
+  if (what === 'chorus_fruit') { me.alight(); sendChorus(); chorusAt = performance.now(); } if (what !== 'milk_bucket') sound('entity.player.burp', .5, Math.random() * .1 + .9);
   if (own.survival) { const it = pinv.items[slot]; pinv.shrink(slot, 1); if (f[5]) { const rest = { id: 'minecraft:' + f[5], count: 1 }; if ((it?.count ?? 0) <= 1) pinv.items[slot] = rest; else give(rest); } toBar(); } // UseRemainder: миска, бутылочка
   if (!start(left)) from = 0; // держит дальше — ест следующее
 }
+const dose = (l: Dose[]) => { for (const e of l) me.w!.affect(...e); };
 export const food: Item = {
   off: true, hold: start, release: () => { from = 0; },
   using: () => from && (left ? offHeld() : held()) === what ? { kind: 'eat', t: since(from), n: FOOD[what][3], off: left } : null,

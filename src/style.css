@@ -109,16 +109,17 @@ body.walking #stList{display:none!important}
 .sl.hl{background:#ffffff1c}.light .sl.hl{background:#ffffff70}.sl.del{background:#e2483cc0;box-shadow:0 0 0 1px #ff8a7d}
 #invTitle{position:absolute;left:8px;top:6px;color:#e0e0e0;white-space:nowrap;pointer-events:none}
 .light #invTitle{color:#404040}
-#proj{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden]{display:none}
+#proj,#solo{position:fixed;inset:0;z-index:11;background:#000a;display:grid;place-items:center;padding:16px}#proj[hidden],#solo[hidden]{display:none}#solo.in{z-index:10;background:var(--bg)}
+#soloGo{display:flex;gap:6px;flex-wrap:wrap}#soloGo button{flex:1 1 auto}
 #setBox{display:grid;align-content:start;gap:14px}#setBox .ph{gap:6px}#setBox .ph b{flex:1;font-size:17px}#setBox .ph button[data-back]{font-size:24px;line-height:1}
 .sg{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 10px;background:#ffffff08;border-radius:16px}.sg h4{margin:0 0 2px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
 #setBox .row{display:grid;gap:5px}#setBox .row>span{font-size:13px;color:var(--dim);padding-left:2px}#setBox small{color:var(--dim);font-size:11px;padding-left:2px}
 #setBox .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}#setBox .seg button{min-height:36px;min-width:0;padding:0 4px;border-radius:10px;background:#ffffff0f;font-size:13px}#setBox .seg.wrap{grid-auto-flow:row;grid-template-columns:repeat(4,1fr)}#setBox .seg button.on{background:var(--acc);color:#10140e;font-weight:600}
-#projBox{width:min(100%,460px);max-height:80vh;overflow:auto;background:var(--panel);border-radius:14px;padding:8px;display:grid;gap:6px}
+#projBox,#soloBox{width:min(100%,460px);max-height:80vh;overflow:auto;background:var(--panel);border-radius:14px;padding:8px;display:grid;gap:6px}
 .ph{display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 8px}
 .pr{display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;background:#ffffff0d;cursor:pointer}.pr.on{outline:2px solid var(--acc)}
 .pr img{width:96px;height:60px;border-radius:6px;object-fit:cover;flex:none;background:#000}.pr div{flex:1;min-width:0;display:grid}.pr b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pr small{color:var(--dim)}
-#projBox p{color:var(--dim);text-align:center}
+#projBox p,#soloBox p{color:var(--dim);text-align:center}
 #q{position:absolute;left:82px;top:6px;width:89px;height:9px;font:inherit;color:#fff;background:transparent;border:0;padding:0;outline:none}
 #scroller{left:175px;width:12px;height:15px}
 /* подсказка с названием блока — как в игре: тёмная плашка с фиолетовой рамкой */
@@ -210,7 +211,7 @@ body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,
   #walkUI #jumpB svg{width:26px;height:26px}#walkUI #sneakB svg,#walkUI #viewB svg,#walkUI #walkX svg{width:18px;height:18px}
   #walkUI{--ms:44px}#walkUI .mb{bottom:calc(var(--sb) + var(--ss) + 8px)}
   footer #more{width:36px;height:36px}
-  #setB{margin-top:0}#menuP{grid-template-columns:repeat(4,auto);max-height:calc(100dvh - 66px);overflow:auto;box-sizing:border-box}
+  #setB{margin-top:0}#menuP{grid-template-columns:repeat(5,auto);max-height:calc(100dvh - 66px);overflow:auto;box-sizing:border-box}
   #modeB{width:58px!important;height:58px!important}
   #act #undo,#act #redo,#act #toolW{width:38px;height:38px;min-width:0;min-height:0}#act #redo{bottom:58px}#act #undo{bottom:104px}
 }
@@ -424,8 +425,8 @@ body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidde
 #gmCur { position: absolute; left: 0; top: 0; width: 12px; height: 19px; }
 #gmCur[hidden] { display: none; }
 #gmSw i img.it { left: 5px; top: 5px; width: 16px; height: 16px; }
-#bench{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#0b0c0fee;color:#fff;padding:14px 16px;border-radius:14px;white-space:pre-line;font-size:14px;line-height:1.5;max-width:calc(100% - 32px);box-shadow:0 8px 24px #000a}
-#effs{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));transform-origin:100% 0;display:flex;flex-direction:row-reverse;gap:1px;pointer-events:none;z-index:5}#effs[hidden]{display:none}#effs i{width:24px;height:24px;background-size:24px 24px;image-rendering:pixelated}#effs img{width:18px;height:18px;margin:3px;display:block}
+#bench{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#0b0c0fee;color:#fff;padding:14px 16px;border-radius:14px;white-space:pre-line;font-size:13px;line-height:1.4;width:max-content;max-width:calc(100% - 32px);max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;box-shadow:0 8px 24px #000a}
+#effs{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));transform-origin:100% 0;pointer-events:none;z-index:5}#effs b{display:flex;flex-direction:row-reverse;gap:1px;height:26px}#effs[hidden]{display:none}#effs i{width:24px;height:24px;background-size:24px 24px;image-rendering:pixelated}#effs img{width:18px;height:18px;margin:3px;display:block}
 
 /* зачарованное переливается: узор поверх картинки, обрезан по ней; сама картинка — фоном (предмет: enchanted_glint_item, время — как TextureTransform). ponytail: без поворота узора на 10° */
 img[data-foil] { object-position: -999px 0; image-rendering: auto; background: var(--foil), var(--ic); background-size: 800% 400%, 100% 100%; background-blend-mode: screen; -webkit-mask: var(--ic) 0 0 / 100% 100%; mask: var(--ic) 0 0 / 100% 100%; animation: foilX 27.5s linear infinite, foilY 7.5s linear infinite; }
@@ -438,3 +439,9 @@ img[data-foil] { object-position: -999px 0; image-rendering: auto; background: v
 #scope { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
 #scope i { position: absolute; left: 50%; top: 50%; width: 112.5vmin; height: 112.5vmin; margin: -56.25vmin; background-size: 100% 100%; image-rendering: pixelated; box-shadow: 0 0 0 200vmax #000; animation: scope .3s ease-out; }
 @keyframes scope { from { transform: scale(.45); } }
+/* табличка (client/ui/sign.ts): строки — поля ввода поверх картинки */
+.signL { position: absolute; width: 96px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0 !important; background: none; text-align: center; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; caret-color: currentColor; user-select: text; -webkit-user-select: text; }
+.signL:focus { background: #ffffff22; }
+#signOk { position: absolute; left: 0; bottom: 0; width: 200px; height: 20px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--b) 0 0 / 200px 20px no-repeat; image-rendering: pixelated; color: #fff; font: 8px/20px 'MF Minecraft', 'Pixelify Sans', monospace; text-shadow: 1px 1px #3f3f3f; }
+#signOk:active, #signOk:focus-visible { background-image: var(--h); }
+@media (hover: hover) { #signOk:hover { background-image: var(--h); } }

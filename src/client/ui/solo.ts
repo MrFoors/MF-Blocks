@@ -1,0 +1,57 @@
+// Окно «Одиночный мир»: список миров, новый, удалить; в самом мире — ещё «Играть» и «В редактор». Мир открывается своим адресом (state.ts: SOLO)
+import { SOLO, soloKeys, soloList, soloSave, store, type SoloWorld } from '../state.ts';
+import { $, t } from '../text.ts';
+import { esc, menu } from '../../editor/tools.ts';
+import { DESK, grid, shadowFloor } from '../../render/scene.ts';
+import { enterWalk, walkEnd, walker } from '../walk.ts';
+import { flushWorld, soloUrl } from '../save.ts';
+import { dataBox } from './projects.ts';
+import { world } from '../../editor/edit.ts';
+
+const el = $('solo');
+function show() {
+  el.innerHTML = `<div id="soloBox"><div class="ph"><b>${esc(t('solo'))}</b>${SOLO ? '' : '<button data-x aria-label="close">✕</button>'}</div>
+    ${SOLO ? `<div id="soloGo"><button data-go>▶ ${esc(t('soloGo'))}</button><button data-set>${esc(t('set'))}</button><button data-ed>${esc(t('soloEd'))}</button></div>` : ''}
+    ${soloList().map(w => `<div class="pr${w.id === SOLO?.id ? ' on' : ''}" data-id="${esc(w.id)}"><div><b>${esc(w.name)}</b><small>${w.size}×${w.size} · ${w.id === SOLO?.id ? esc(t('soloHere')) : new Date(w.t).toLocaleString()}</small></div>${w.id === SOLO?.id ? '' : '<button class="del" aria-label="delete">🗑</button>'}</div>`).join('') || `<p>${esc(t('soloNone'))}</p>`}
+    <button data-new>＋ ${esc(t('soloNew'))}</button></div>`;
+  el.hidden = false;
+}
+/** другой мир или редактор — другой адрес; сначала дописываем этот */
+async function open(id: string | null) { await flushWorld(); location.href = location.pathname + (id ? '?world=' + id : ''); }
+async function drop(w: SoloWorld) {
+  soloSave(soloList().filter(x => x.id !== w.id)); try { for (const k of soloKeys(w.id)) localStorage.removeItem(k); } catch { }
+  // и записи миров, которых в списке уже нет: прошлое удаление могли прервать
+  const box = await dataBox, all = soloUrl(''), left = new Set(soloList().map(x => x.id)); for (const r of await box?.keys() ?? []) if (r.url.startsWith(all) && !left.has(r.url.slice(all.length).split('/')[0])) await box!.delete(r);
+}
+el.onclick = async e => {
+  const b = e.target as HTMLElement, row = b.closest<HTMLElement>('[data-id]'), on = (a: string) => !!b.closest(`[data-${a}]`);
+  if (!SOLO && (b === el || on('x'))) el.hidden = true;
+  else if (on('go')) play(); else if (on('set')) $('setB').click(); else if (on('ed')) open(null);
+  else if (on('new')) {
+    const l = soloList(), name = prompt(t('soloQ'), `${t('soloNew')} ${l.length + 1}`)?.trim(); if (!name) return;
+    const w: SoloWorld = { id: Date.now().toString(36), name, seed: String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: DESK.matches ? 256 : 128, t: Date.now() }; // размеры решил пользователь 2026-12-25, после замера — заново
+    soloSave([w, ...l]); open(w.id);
+  } else if (row) {
+    const w = soloList().find(x => x.id === row.dataset.id); if (!w) return;
+    if (b.closest('.del')) { if (confirm(t('soloDel').replace('%', w.name))) { await drop(w); show(); } }
+    else if (w.id === SOLO?.id) play(); else open(w.id);
+  }
+};
+$('soloB').onclick = () => { menu.hidden = true; show(); };
+
+// ─── В САМОМ МИРЕ ────────────────────────────────────────────────────────
+/** место игрока; умер — в следующий раз начнёт с середины мира */
+const place = (w = walker) => { if (w) store.set('mfb-pos', w.life?.dead ? '' : JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); };
+function play() {
+  el.hidden = true; if (walker) return; enterWalk(); const w = walker!;
+  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } } catch { }
+}
+/** мир загружен: на телефоне — сразу играть; на ПК — кнопка (мышь и полный экран браузер даёт только по нажатию) */
+export function soloStart() {
+  if (!SOLO) return;
+  soloSave(soloList().map(w => w.id === SOLO!.id ? { ...w, t: Date.now() } : w)); document.title = SOLO.name + ' — MF-Blocks';
+  el.classList.add('in'); shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499;
+  walkEnd.f = w => { place(w); show(); }; addEventListener('pagehide', () => place()); document.addEventListener('visibilitychange', () => document.hidden && place()); setInterval(() => place(), 3000);
+  addEventListener('keydown', e => { if (!el.hidden && !(e.target as HTMLElement).matches?.('input, textarea') && !($('set').hidden === false && e.code === 'Escape')) e.stopImmediatePropagation(); }, true); // клавиши редактора под окном не работают
+  if (walker) return; if (DESK.matches) show(); else play();
+}

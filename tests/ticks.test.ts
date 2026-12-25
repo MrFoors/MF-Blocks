@@ -74,12 +74,12 @@ test('Level: случайные тики — только в секциях с �
   BEHAVIOUR.set('wheat', { randomTick: () => { n++; } });
   try {
     for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) { for (let y = 16; y < 32; y++) L.setBlock(x, y, z, wheat, UPDATE.SKIP_ALL_SIDEEFFECTS); L.setBlock(x + 32, 50, z, L.id('minecraft:stone'), UPDATE.SKIP_ALL_SIDEEFFECTS); }
-    assert.deepEqual([...L.w.rtCols!.values()].map(c => c[1]), [4096]);
+    assert.deepEqual([...L.w.rtCols!.values()].map(c => c[65]), [4096]); // 65 — секция с y = 16 (64 — с нуля)
     const orig = L.blockRandomPos.bind(L); L.blockRandomPos = (...a) => { calls++; return orig(...a); };
     for (let i = 0; i < 100; i++) L.tick();
     assert.equal(calls, 300, 'секция без тикающих блоков пропускается');
     assert.equal(n, 300, 'секция целиком из пшеницы — каждая случайная клетка тикает');
-    L.setBlock(5, 20, 5, 0); assert.equal(L.w.rtCols!.values().next().value![1], 4095);
+    L.setBlock(5, 20, 5, 0); assert.equal(L.w.rtCols!.values().next().value![65], 4095);
   } finally { BEHAVIOUR.delete('wheat'); }
 });
 test('Level: тики сохраняются и загружаются — старые раньше новых', () => {

@@ -82,6 +82,7 @@ export function generate(kind: Kind, N: number, seed: number): World {
   return w;
 }
 function tree(put: (x: number, y: number, z: number, n: string, force?: boolean) => void, x: number, y: number, z: number, wood: string, h: number, seed: number) {
+  put(x, y - 1, z, 'dirt'); // под стволом земля, как в игре: иначе трава гаснет по одной уже в прогулке, и каждая — пересборка куска и карты тени
   for (let i = 0; i < h; i++) put(x, y + i, z, wood + '_log');
   const top = y + h;
   for (let dy = -2; dy <= 1; dy++) { const r = dy >= 0 ? 1 : 2;

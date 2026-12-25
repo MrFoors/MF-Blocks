@@ -112,13 +112,14 @@ export type FluidSched = {
   clear(): void;
 };
 export class Fluids {
+  /** низ мира */ min = 0;
   time = 0;
   ext: FluidSched | null = null;
   private due = new Map<string, number>(); private q = new Map<number, string[]>();
   changed = new Set<string>(); // что поменяла жидкость с прошлого забора (take)
   get: Get; put: (x: number, y: number, z: number, s: string | null) => void; rnd: () => number; shape: Shape;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd = Math.random, shape: Shape = defShape) { this.get = get; this.put = put; this.rnd = rnd; this.shape = shape; }
-  private g(x: number, y: number, z: number) { return y < 0 ? 'minecraft:bedrock' : this.get(x, y, z); } // ниже нуля — пол
+  private g(x: number, y: number, z: number) { return y < this.min ? 'minecraft:bedrock' : this.get(x, y, z); } // ниже мира — пол
   get busy() { return (this.ext ? this.ext.pending() : this.due.size > 0) || this.fireOn && this.lava.size > 0; } // лава ждёт случайных тиков (может поджечь)
   /** остров Края: на бедроке горит вечно */ inEnd?: (x: number, y: number, z: number) => boolean;
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
@@ -161,7 +162,7 @@ export class Fluids {
     }
     if (this.due.has(k)) return; const t = this.time + d; this.due.set(k, t); let l = this.q.get(t); if (!l) this.q.set(t, l = []); l.push(k); }
 
-  private set(x: number, y: number, z: number, s: string | null) { if (y < 0) return; this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.update(x, y, z); }
+  private set(x: number, y: number, z: number, s: string | null) { if (y < this.min) return; this.put(x, y, z, s); this.changed.add(K(x, y, z)); this.update(x, y, z); }
 
   // Level.setBlock: onPlace самой клетки → neighborChanged соседей (запад, восток, низ, верх, север, юг) → updateShape соседей
   private update(x: number, y: number, z: number) {
@@ -172,10 +173,10 @@ export class Fluids {
     this.bubbleCheck(x, y, z); this.bubbleCheck(x, y + 1, z); // пузырьковый столб: основание или вода над ним поменялись
     if (isLiquid(s)) this.liquidChanged(x, y, z); else if (s && box(s) && fluidOf(s)) this.schedule(K(x, y, z), DELAY.water); // залили водой — тик воды
     else if (s && /_concrete_powder$/.test(nm(s)) && this.wet(x, y, z)) { this.set(x, y, z, s.replace(/_concrete_powder\b/, '_concrete')); return; } // поставили сухой бетон у воды
-    for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d], Y = y + dy; if (Y < 0) continue; const n = this.get(x + dx, Y, z + dz);
+    for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d], Y = y + dy; if (Y < this.min) continue; const n = this.get(x + dx, Y, z + dz);
       if (isLiquid(n)) this.liquidChanged(x + dx, Y, z + dz); else if (n === 'minecraft:sponge') this.sponge(x + dx, Y, z + dz); } // SpongeBlock.neighborChanged
     for (const d of SHAPE_ORDER) {
-      const [dx, dy, dz] = V[d], X = x + dx, Y = y + dy, Z = z + dz; if (Y < 0) continue;
+      const [dx, dy, dz] = V[d], X = x + dx, Y = y + dy, Z = z + dz; if (Y < this.min) continue;
       const n = this.get(X, Y, Z); if (!n) continue;
       if (/_concrete_powder$/.test(nm(n))) { if (this.wet(X, Y, Z)) this.set(X, Y, Z, n.replace(/_concrete_powder\b/, '_concrete')); continue; } // ConcretePowderBlock.updateShape
       const f = fluidOf(n); if (!f) continue;
@@ -189,13 +190,13 @@ export class Fluids {
   // вода — убрать, залитый блок — осушить, ламинария, водоросли, пузыри — убрать. Что-то впитала — мокрая губка
   private spongesNear(x: number, y: number, z: number, s: string | undefined) { // без течения — только губки (поставили или рядом что-то поменялось)
     if (s === 'minecraft:sponge') this.sponge(x, y, z);
-    for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d]; if (y + dy >= 0 && this.get(x + dx, y + dy, z + dz) === 'minecraft:sponge') this.sponge(x + dx, y + dy, z + dz); }
+    for (const d of NEIGHBOR) { const [dx, dy, dz] = V[d]; if (y + dy >= this.min && this.get(x + dx, y + dy, z + dz) === 'minecraft:sponge') this.sponge(x + dx, y + dy, z + dz); }
   }
   // ─── ПУЗЫРЬКОВЫЙ СТОЛБ (BubbleColumnBlock) ───
   // вода-источник над песком душ — столб вверх (drag=false), над магмой — вниз (drag=true), до самой поверхности; основание убрали — снова вода.
   // Поставили основание или воду над ним — столб через 20 тиков; пропала опора под столбом — через 5
   private bubbleCheck(x: number, y: number, z: number) {
-    if (y < 0) return; const s = this.get(x, y, z); if (!canColumn(s)) return;
+    if (y < this.min) return; const s = this.get(x, y, z); if (!canColumn(s)) return;
     const want = columnOf(this.g(x, y - 1, z)), col = nm(s!) === 'bubble_column';
     if (col ? want !== s : want !== WSRC) this.schedule('b|' + K(x, y, z), col ? 5 : 20);
   }
@@ -209,7 +210,7 @@ export class Fluids {
   private canBurn(s: string | undefined) { return flammable(s)[0] > 0; }
   // верх блока целый (isFaceSturdy UP): на нём стоит огонь; ниже нуля — пол сцены
   private sturdyUp(x: number, y: number, z: number) {
-    if (y < 0) return true; const s = this.get(x, y, z), b = this.shape(x, y, z, s) ?? defShape(x, y, z, s); if (FULL(b)) return true;
+    if (y < this.min) return true; const s = this.get(x, y, z), b = this.shape(x, y, z, s) ?? defShape(x, y, z, s); if (FULL(b)) return true;
     const f = b.filter(c => c[4] >= .5 - 1e-6);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const p = -.5 + (i + .5) / 8, q = -.5 + (j + .5) / 8; if (!f.some(c => c[0] <= p && p <= c[3] && c[2] <= q && q <= c[5])) return false; }
     return f.length > 0;
@@ -236,7 +237,7 @@ export class Fluids {
     if (n0 === 'fire') { if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; } if (this.fireOn) this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); } // onPlace
     if (n0 === 'soul_fire' && !this.soulBase(this.g(x, y - 1, z))) { this.set(x, y, z, null); return; }
     for (const d of SHAPE_ORDER) { // updateShape соседнего огня: опора пропала — гаснет, иначе — стороны заново
-      const [dx, dy, dz] = V[d], X = x + dx, Y = y + dy, Z = z + dz; if (Y < 0) continue;
+      const [dx, dy, dz] = V[d], X = x + dx, Y = y + dy, Z = z + dz; if (Y < this.min) continue;
       const n = this.get(X, Y, Z); if (!n) continue; const nn = nm(n);
       if (nn === 'soul_fire' && !this.soulBase(this.g(X, Y - 1, Z))) this.set(X, Y, Z, null);
       if (nn !== 'fire') continue;
@@ -264,9 +265,9 @@ export class Fluids {
       if (odds > 0 && this.rint(rate) <= odds) this.set(X, Y, Z, this.fireState(X, Y, Z, Math.min(15, age + (this.rint(5) >> 2))));
     }
   }
-  private igniteAt(x: number, y: number, z: number) { if (y < 0 || this.get(x, y, z)) return 0; let o = 0; for (const v of Object.values(V)) o = Math.max(o, flammable(this.get(x + v[0], y + v[1], z + v[2]))[0]); return o; }
+  private igniteAt(x: number, y: number, z: number) { if (y < this.min || this.get(x, y, z)) return 0; let o = 0; for (const v of Object.values(V)) o = Math.max(o, flammable(this.get(x + v[0], y + v[1], z + v[2]))[0]); return o; }
   private burnOut(x: number, y: number, z: number, chance: number, age: number) { // сосед выгорает: иногда сам становится огнём, чаще — пропадает
-    if (y < 0) return; const odds = flammable(this.get(x, y, z))[1];
+    if (y < this.min) return; const odds = flammable(this.get(x, y, z))[1];
     if (this.rint(chance) < odds) this.set(x, y, z, this.rint(age + 10) < 5 ? this.fireState(x, y, z, Math.min(age + (this.rint(5) >> 2), 15)) : null);
   }
   // случайные тики: в игре — 3 на секцию 16³ за тик, то есть каждой клетке лавы шанс 3/4096 за тик
@@ -300,7 +301,7 @@ export class Fluids {
     while (i < q.length) {
       const [X, Y, Z, d] = q[i++], k = K(X, Y, Z); if (seen.has(k)) continue; seen.add(k);
       if (k !== K(x, y, z)) {
-        const s = Y < 0 ? undefined : this.get(X, Y, Z), f = fluidOf(s); if (!f || f.t !== 'water') continue;
+        const s = Y < this.min ? undefined : this.get(X, Y, Z), f = fluidOf(s); if (!f || f.t !== 'water') continue;
         this.set(X, Y, Z, /waterlogged=true/.test(s!) ? s!.replace('waterlogged=true', 'waterlogged=false') : null);
       }
       if (++n >= 65) break;
@@ -382,14 +383,14 @@ export class Fluids {
     const k = pack(x, y, z); let v = this.holeC.get(k); if (v === undefined) { v = this.hole0(t, x, y, z); this.holeC.set(k, v); } return v;
   }
   private hole0(t: Fl['t'], x: number, y: number, z: number) {
-    if (y - 1 < 0) return false;
+    if (y - 1 < this.min) return false;
     const b = this.get(x, y - 1, z); if (!this.wall('down', x, y, z, this.get(x, y, z), x, y - 1, z, b)) return false;
     const bf = fluidOf(b); return bf && bf.t === t ? true : this.canHoldAny(b) && this.canHoldSpecific(b, flowing(t, 1));
   }
 
   private spread(x: number, y: number, z: number, f: Fl) {
     const t = f.t;
-    if (y - 1 >= 0 && this.canMaybePass(t, x, y, z, 'down')) {
+    if (y - 1 >= this.min && this.canMaybePass(t, x, y, z, 'down')) {
       const b = this.get(x, y - 1, z), nf = this.newLiquid(x, y - 1, z, t);
       if (this.replaceable(x, y - 1, z, nf ? nf.t : t, true) && this.canHoldSpecific(b, nf)) {
         this.spreadTo(x, y - 1, z, true, nf);
