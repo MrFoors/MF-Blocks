@@ -9,7 +9,6 @@ import { pinv, spend, toBar } from './inv.ts';
 import { me } from './item/item.ts';
 import { sound } from './sound.ts';
 import { st, store } from './state.ts';
-import { $ } from './text.ts';
 import { G } from './ui/hotbar.ts';
 import { L } from './ui/slots.ts';
 
@@ -31,7 +30,7 @@ export function bedUse(k: string, s: string): boolean {
 export function goHome(): boolean { const h = home(); if (h) sendSleep({ do: 'respawn', ...h }); return !!h; }
 export const getUp = () => { if (nap.side) sendSleep({ do: 'up', yaw: me.w?.yaw ?? 0 }); };
 
-const el = document.createElement('div'); el.id = 'napOv'; el.hidden = true; el.innerHTML = '<div></div><button></button>'; $('walkUI').append(el);
+const el = document.createElement('div'); el.id = 'napOv'; el.hidden = true; el.innerHTML = '<div></div><button></button>'; document.body.append(el);
 const shade = el.firstElementChild as HTMLElement, btn = el.lastElementChild as HTMLButtonElement;
 for (const n of ['pointerdown', 'pointermove', 'pointerup'] as const) el.addEventListener(n, e => e.stopPropagation()); // лёжа не осмотреться и не нажать
 btn.addEventListener('click', () => { sound('ui.button.click', .25); getUp(); });
