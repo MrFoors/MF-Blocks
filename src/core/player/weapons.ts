@@ -17,12 +17,12 @@ export function charge(s: Spear, t: number, me: number, it: number): { dmg: numb
   const hurt = ok(s.hurt, rel), push = ok(s.push, me); return hurt || push || ok(s.dismount, me) ? { dmg: hurt ? 1 + Math.floor(rel * s.mul) : 0, push } : null; // 1 — урон руки (getAttributeBaseValue)
 }
 /** тиков между полными ударами (getCurrentItemAttackStrengthDelay) */
-export const attackDelay = (item: string) => 20 / (4 + (GEAR[item]?.sp ?? 0));
+export const attackDelay = (item: string, /** спешка и усталость (Effects.swift) */ swift = 1) => 20 / ((4 + (GEAR[item]?.sp ?? 0)) * swift);
 /** насколько готов удар: t — тиков с прошлого (getAttackStrengthScale) */
-export const attackScale = (item: string, t: number) => Math.max(0, Math.min(1, t / attackDelay(item)));
+export const attackScale = (item: string, t: number, swift = 1) => Math.max(0, Math.min(1, t / attackDelay(item, swift)));
 /** щит (BlocksAttacks): закрывает через 5 тиков после нажатия; износ — от удара силой 3 и больше: 1 + урон */
 export const SHIELD_DELAY = 5, shieldWear = (dmg: number) => dmg < 3 ? 0 : Math.floor(1 + dmg);
 /** добавка булавы за падение (MaceItem.getAttackDamageBonus) */
 export const maceBonus = (fall: number) => fall <= 1.5 ? 0 : fall <= 3 ? 4 * fall : fall <= 8 ? 12 + 2 * (fall - 3) : 14 + fall;
 /** урон удара: k — готовность удара (Player.attack → baseDamageScaleFactor), потом булава */
-export const attackDamage = (item: string, k: number, fall = 0) => (1 + (GEAR[item]?.dm ?? 0)) * (.2 + k * k * .8) + (item === 'mace' ? maceBonus(fall) : 0);
+export const attackDamage = (item: string, k: number, fall = 0, /** сила и слабость (Effects.might) */ might = 0) => Math.max(0, 1 + (GEAR[item]?.dm ?? 0) + might) * (.2 + k * k * .8) + (item === 'mace' ? maceBonus(fall) : 0);

@@ -197,7 +197,7 @@ export type Event =
   /** лошадь упала с всадником — и ему урон */
   | { t: 'rideFell', dmg: number }
   | { /** попугаи на плечах игрока: окрас, левое и правое */ t: 'perch', birds: string[] }
-  | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number }
+  | { /** эффект игроку без удара: милость дельфина */ t: 'effect', id: string, ticks: number, /** усилитель: 0 — первый уровень */ amp?: number, /** от маяка */ soft?: boolean }
   | { t: 'carts', set: [id: number, x: number, y: number, z: number, /** поворот и наклон, градусы */ rot: number, tilt: number, type: string][], gone: number[] }
   /** можно ли отменить / вернуть (кнопки) */
   | { t: 'hist', undo: number, redo: number }
