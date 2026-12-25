@@ -15,7 +15,7 @@ const NOISE = `
 if (vThin < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= vThin) discard;
 #include <alphatest_fragment>`;
 const patch = (s: any, at: string) => { s.uniforms.thinAll = thinAll;
-  s.vertexShader = 'uniform float thinAll; varying float vThin;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + at);
+  s.vertexShader = 'uniform float thinAll; varying float vThin;\n' + s.vertexShader.replace('#include <project_vertex>', at + '\n#include <project_vertex>'); // не begin_vertex: у кусков его уже заменила распаковка (texarr.ts)
   s.fragmentShader = 'varying float vThin;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', NOISE); };
 const mats = [new WeakMap<THREE.Material, THREE.Material>(), new WeakMap<THREE.Material, THREE.Material>()];
 /** тот же материал, но растворяется вдали: для копий модели (трава, цветы, факелы) */
@@ -32,7 +32,7 @@ export function thinMat(m: THREE.Material, weed: boolean) {
 export const LEAF = 48;
 /** 0 — прорези везде (снимок постройки) */ export const leafShut = { value: 1 };
 export function thinLeaf(s: any) { s.uniforms.leafShut = leafShut;
-  s.vertexShader = 'uniform float leafShut; varying float vShut;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvShut = leafShut * clamp((distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition) - ${LEAF - 16}.) / 16., 0., 1.);`);
+  s.vertexShader = 'uniform float leafShut; varying float vShut;\n' + s.vertexShader.replace('#include <project_vertex>', `vShut = leafShut * clamp((distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition) - ${LEAF - 16}.) / 16., 0., 1.);\n#include <project_vertex>`);
   s.fragmentShader = 'varying float vShut;\n' + s.fragmentShader.replace('vec4 tc = texture(mapArr, vec3(vMapUv, vLayer));', `vec4 tc; vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv);
   if (vShut > 0. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < vShut) tc = textureGrad(mapArr, vec3(vMapUv, vLayer + 1.), gx, gy);
   else tc = textureGrad(mapArr, vec3(vMapUv, vLayer), gx, gy);`); }
