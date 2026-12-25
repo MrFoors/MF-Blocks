@@ -226,9 +226,20 @@ export function use(state, real = false) {
 
 // ─── МОТЫГА, ЛОПАТА, ТОПОР (BlockTransformers, CampfireBlock: как в игре 26.3) ─────────────
 const STRIP = /^((oak|dark_oak|pale_oak|poplar|acacia|cherry|birch|jungle|spruce|mangrove)_(log|wood)|(warped|crimson)_(stem|hyphae)|bamboo_block)$/;
+/** блок (x, y, z) стал to: вторая половина двери и медного сундука — такая же (DoorBlock, CopperChestBlock.updateShape) */
+export function bothHalves(get: (x: number, y: number, z: number) => string | null | undefined, x: number, y: number, z: number, to: string): [string, string][] {
+  const { name, props } = parse(to), out: [string, string][] = [[`${x},${y},${z}`, to]], up = props.half === 'lower' ? 1 : -1;
+  if (/_door$/.test(name) && /_door\[/.test(get(x, y + up, z) ?? '')) out.push([`${x},${y + up},${z}`, str(name, { ...props, half: up > 0 ? 'upper' : 'lower' })]);
+  if (/copper_chest$/.test(name) && props.type !== 'single') { const d = DIR[(props.type === 'left' ? CW : CCW)[props.facing]], a = [x + d[0], z + d[2]], s = get(a[0], y, a[1]); if (/copper_chest\[/.test(s ?? '')) out.push([`${a[0]},${y},${a[1]}`, str(name, parse(s!).props)]); }
+  return out;
+}
+/** растущие верхушки (GrowingPlantHeadBlock) */
+const VINE_TIP = /^(kelp|weeping_vines|twisting_vines|cave_vines)$/;
 /** нажали инструментом item по блоку state (грань face — куда смотрит нажатая сторона; above — блок сверху): во что он превратится; null — ничего */
 export function toolUse(item: string, state: string | undefined, above: string | undefined, face: string) {
   if (!state) return null; const { name: n, props: p } = parse(state), up = !above, kind = /_(hoe|shovel|axe)$/.exec(item)?.[1];
+  if (item === 'honeycomb') return BLOCKS['waxed_' + n] ? str('waxed_' + n, p) : null; // HoneycombItem.WAXABLES: вся медь, у которой есть вощёная пара
+  if (item === 'shears') return VINE_TIP.test(n) && p.age !== '25' ? str(n, { ...p, age: '25' }) : null; // ShearsItem.useOn: верхушка больше не растёт
   if (kind === 'shovel') {
     if (/campfire$/.test(n) && p.lit === 'true') return str(n, { ...p, lit: 'false' }); // лопата гасит костёр
     if (face !== 'down' && up && /^(grass_block|dirt|podzol|coarse_dirt|mycelium|rooted_dirt)$/.test(n)) return 'minecraft:dirt_path';

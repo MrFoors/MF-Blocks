@@ -18,7 +18,10 @@ import { box } from '../src/core/entity/base.ts';
 import { setSize } from '../src/core/entity/monster/cubemob.ts';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
-import { setBlocks, use } from '../src/core/world/blocks.ts';
+import { chorus } from '../src/core/player/chorus.ts';
+import { dip } from '../src/core/player/dip.ts';
+import { survives } from '../src/core/world/support.ts';
+import { bothHalves, setBlocks, toolUse, use } from '../src/core/world/blocks.ts';
 import { makeEnv } from '../src/server/env.ts';
 import { load } from '../tools/gamedata.ts';
 import { itemsKey, slotsOf, type Container } from '../src/core/world/containers.ts';
@@ -87,7 +90,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   for (const a of (sc.actions ?? []) as any[]) if (a[1] === 'beast' && a[9] && /:(cow|pig|chicken)$/.test(a[2])) a.look = a.splice(9); // вид скота и через сколько яйцо — не размер, как у слизня
   if (rec) core.xp.luck = BigInt((sc as any).egg ?? 0); // цыплёнок из яйца
   if ((sc as any).clock) core.level.time = (rec as any)?.clock ?? 0; // время мира — как в игре: сплетни и голем считают от него
-  core.mobs.ghost = true; core.mobs.watched = !!(sc as any).watch; if ((sc as any).time) { core.rules.night = (sc as any).time > 12542; core.mobs.clock = (sc as any).time; core.rules.dragon = true; (core as any).hitsPlayer = () => []; } if ((rec as any)?.tapes) core.mobs.counts = (rec as any).tapes.flat().filter((t: any[]) => t[0] === 'loot' && t[4].length).map((t: any[]) => t[4][0][1]); // стрижка: сколько шерсти
+  core.day.t = 10; core.mobs.ghost = true; core.mobs.watched = !!(sc as any).watch; if ((sc as any).time) { core.day.t = (sc as any).time; core.day.run = false; core.rules.dragon = true; (core as any).hitsPlayer = () => []; } if ((rec as any)?.tapes) core.mobs.counts = (rec as any).tapes.flat().filter((t: any[]) => t[0] === 'loot' && t[4].length).map((t: any[]) => t[4][0][1]); // стрижка: сколько шерсти
   if (rec?.spawns) core.mobs.replay = rec.spawns.flat().filter(s => String(s[8]).split(':').length === 5) as any; // мобы: номер — из записи, случайное — от зерна сцены
   if (rec?.spawns && (sc as any).time) { const got = rec.spawns.flat().filter(s => s[1] === 'item').map(s => String(s[8]).split(':')), env = core.mobs.env, drop = env.drop; env.drop = (e, dy, id, n) => { const i = got.findIndex(g => g[0] === id); if (i < 0 && (sc as any).loot) return {} as any; return drop(e, dy, id, i < 0 ? n : +got.splice(i, 1)[0][1]); }; } // добыча: сколько выпало — случайное из записи
   if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat();
@@ -123,6 +126,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         const k = `${a[2]},${a[3]},${a[4]}`, item = String(a[5]).replace(/^minecraft:/, ''), b = ({ string: 'tripwire' } as Record<string, string>)[item] ?? item, cur = core.world.get(k);
         const st = stackOnto(cur, b, false, '') ?? (cur ? null : norm('minecraft:' + b + (b === 'sea_pickle' ? '[waterlogged=false]' : '')));
         if (st) core.handle({ t: 'edit', cells: [[k, st]] }); }
+      else if (a[1] === 'put' && a[6] === 'minecraft:honeycomb') { const k = `${a[2]},${a[3]},${a[4]}`, to = toolUse('honeycomb', core.world.get(k), undefined, String(a[5])); if (to) core.handle({ t: 'edit', cells: bothHalves((x, y, z) => core.world.at(x, y, z), +a[2], +a[3], +a[4], to) }); }
+      else if (a[1] === 'put' && /_cushion$/.test(String(a[6]))) { const p = (a[9] as any as number[] | null) ?? [.5, 1, .5]; if (a[5] === 'up') core.handle({ t: 'cushion', pos: [+a[2] + .5, +a[3] + p[1], +a[4] + .5], yaw: +a[7], color: String(a[6]).slice(10, -8) }); }
       else if (a[1] === 'put') { // постановка по грани — как в редакторе (client/input.ts): куда, что и держится ли
         const [x, y, z] = [+a[2], +a[3], +a[4]], n = (DIR as any)[a[5] as string] as number[], item = String(a[6]).replace('minecraft:', ''), R = Math.PI / 180, yw = +a[7] * R, pt = +a[8] * R, look = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], w = core.world;
         const inside = yields(w.get(`${x},${y},${z}`), item), b = inside ? [x, y, z] : [x + n[0], y + n[1], z + n[2]], p = (a[9] as any as number[] | null) ?? n.map(v => .5 + v / 2), near = (dx: number, dy: number, dz: number) => w.get(`${b[0] + dx},${b[1] + dy},${b[2] + dz}`);
@@ -140,7 +145,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'smite') smite(core, a as number[]);
       else if (tradeAct(core, a as any[])) { }
       else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|pig|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
-      else if (a[1] === 'time') { core.mobs.clock = +a[2]; core.rules.night = +a[2] > 12542; }
+      else if (a[1] === 'time') core.day.t = +a[2];
       else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], { id: String(a[5]), count: +a[6] }, [0, 0, 0]);
       else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) { (core.grow as any).randomTick(x, y, z, s); core.tickGrow(1); } }
       else if (a[1] === 'hold') { hold = String(a[2]).replace('minecraft:', ''); if (hero) stand(at); }
@@ -156,7 +161,14 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'useon') { const D: Record<string, number[]> = { up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }; // как «Прогулка»: огниво, огненный шар
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
         else core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); // компостер, ягоды
-        if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true }); }
+        if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true });
+        if (a[6] === 'minecraft:shears') { const k = `${a[2]},${a[3]},${a[4]}`, f = D[a[5] as string], to = toolUse('shears', core.world.get(k), undefined, String(a[5])); core.handle({ t: 'carve', k, face: f[1] ? [0, 0, -1] : f }); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); } // болванчик смотрит на юг
+      }
+      else if (a[1] === 'throw' && /lily_pad|frogspawn|glass_bottle/.test(String(a[5]))) { // как client/item/waterPlant.ts; бутылка мир не меняет
+        const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, w = core.world, s = String(a[5]), c = (a[8] as any as number[]) ?? dip((x, y, z) => w.at(x, y, z), [+a[2], +a[3] + 1.62, +a[4]], [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], 5); // девятое — твёрдый блок под взглядом
+        if (c && !/bottle/.test(s) && yields(w.at(c[0], c[1] + 1, c[2]), s.slice(10)) && survives(s, (i, j, k) => w.at(c[0] + i, c[1] + 1 + j, c[2] + k) ?? undefined, c[1] + 1)) core.handle({ t: 'edit', cells: [[`${c[0]},${c[1] + 1},${c[2]}`, s]] }); }
+      else if (a[1] === 'fruit') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any, b = core.mobs.brain(e);
+        const to = chorus([e.x, e.y, e.z], () => b.rnd.double(), 319, -64, (x, y, z) => core.mobs.warpSpot(x, y, z, e.wide, e.tall, true)); if (to) { [e.x, e.y, e.z] = [e.xo, e.yo, e.zo] = to; e.path = []; e.fall = 0; b.path = null; } }
       else if (a[1] === 'throw' && /bucket$/.test(String(a[5]))) { // ведро — как «Прогулка»: луч из глаз (шагами), источник жидкости или блок
         const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, d = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], o = [+a[2], +a[3] + 1.62, +a[4]], fill = a[5] === 'minecraft:water_bucket';
         for (let t = 0; t <= 5; t += .05) { const k = [0, 1, 2].map(i => Math.floor(o[i] + d[i] * t)).join(','), st = core.world.get(k);

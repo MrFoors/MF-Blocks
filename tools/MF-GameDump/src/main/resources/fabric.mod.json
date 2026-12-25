@@ -13,6 +13,7 @@
 		"main": [
 			"mf.gamedump.StatesDump",
 			"mf.gamedump.EndDump",
+			"mf.gamedump.DayDump",
 			"mf.gamedump.StructuresDump",
 			"mf.gamedump.WorldgenDump"
 		],

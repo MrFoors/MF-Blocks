@@ -25,7 +25,7 @@ export type Item = {
   /** удар вместо обычного (копьё — укол): урон */ thrust?: (dmg: number) => void, /** вышел из прогулки */ leave?: () => void,
 };
 /** игрок прогулки: ставит walk.ts; at — доля тика, view — вид (0 — от первого лица) */
-export const me: { w: Walker | null, view: number, at: () => number } = { w: null, view: 0, at: () => 0 };
+export const me: { w: Walker | null, view: number, at: () => number, /** слезть, если едет */ alight: () => void, /** спросить текст, не выходя из «Прогулки» */ ask: (q: string) => string | undefined } = { w: null, view: 0, at: () => 0, alight: () => { }, ask: () => undefined };
 export const held = () => mc.baseOf(st.cur ?? ''), offHeld = () => { const it = pinv.items[OFFHAND]; return it ? nameOf(it) : null; };
 /** сколько тиков прошло (с долями) */
 export const since = (from: number) => (performance.now() - from) / 50;

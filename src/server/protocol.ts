@@ -13,6 +13,7 @@ import type { Leash } from '../core/entity/leash.ts';
 import type { Level } from '../core/world/level.ts';
 import type { Redstone } from '../core/world/redstone.ts';
 import type { Dump } from '../core/world/world.ts';
+import type { Clock, Mark } from '../core/world/day.ts';
 import type { Variant } from '../core/world/entities.ts';
 
 /** клетка «x,y,z» → состояние блока «minecraft:oak_stairs[facing=east,…]» или null (пусто) */
@@ -28,7 +29,7 @@ export type Rules = {
   redstone: boolean, // редстоун работает
   dragon?: boolean,  // дракон ломает блоки (правило игры mobGriefing — только для него; по умолчанию выкл)
   weather?: boolean,
-  night?: boolean,   // ночь: монстры не горят, паук нападает
+  cycle?: boolean,   // время суток идёт (правило игры advance_time; по умолчанию да)
   drops?: boolean,   // сломанные блоки роняют добычу (правило игры doTileDrops; в редакторе по умолчанию выкл — кисть не засыпает мир предметами) // осадки: в холодных биомах копится снег (лёд намерзает и без них)
   grow?: number,     // рост растений: случайных тиков на кусок 16³ за тик (правило игры randomTickSpeed, обычно 3); 0 — не растут
 };
@@ -37,6 +38,7 @@ export type Rules = {
 export type Live = {
   /** живые сущности: вагонетки, предметы на земле, TNT, падающие блоки, стрелы, опыт */ sim: unknown[],
   /** редстоун: запланированные тики, поршни в пути… (Redstone.save) */ red: ReturnType<Redstone['save']>,
+  /** часы мира (core/world/day.ts) */ day?: Clock,
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
@@ -72,11 +74,17 @@ export type Action =
   | { t: 'island', x: number, z: number, seed: string, stop?: boolean }
   /** кристалл Края на верх блока */
   | { t: 'crystal', k: string }
+  /** подушка на верх блока: середина клетки, высота нажатия (координаты игры), куда смотрит игрок, цвет */
+  | { t: 'cushion', pos: number[], yaw: number, color: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'knot', /** нажал на забор: привязать своих или отвязать */ k: string }
   | { t: 'mobUse', id: number, item: string, /** сам предмет, если важны его свойства */ it?: Item }
   /** яйцо дракона тронули: прыгает */
   | { t: 'leap', k: string }
+  /** ножницами по тыкве: куда смотрит вырезанное лицо (сторона по горизонтали) */
+  | { t: 'carve', k: string, face: number[] }
+  /** съел плод хоруса: переносит */
+  | { t: 'chorus' }
   | { t: 'ring', /** ударил по нотному блоку */ k: string }
   /** игрок шумнул — вибрация: шаг, приземлился, ест, открыл сундук (at — где, если не у ног) */
   | { t: 'noise', ev: Noise, at?: number[], state?: string }
@@ -119,6 +127,8 @@ export type Action =
   /** готовый шаг истории (сущности, данные блоков, вставка голограммы) — ядро добавит то, что отвалится без опоры */
   | { t: 'apply', changes: Change[], hand?: boolean } // hand — игрок положил/забрал в окне (Container.setItem), а не загрузка данных (/data, вставка)
   | { t: 'undo' } | { t: 'redo' }
+  /** переставить часы вперёд, до этого времени (/time set) */
+  | { t: 'time', mark: Mark }
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
@@ -163,7 +173,7 @@ export type Event =
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
-  | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number }
+  | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number, /** плод хоруса: свой звук */ fruit?: boolean }
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */
   | { t: 'tnts', set: [number, number, number, number, number][], gone: number[] }
@@ -179,7 +189,7 @@ export type Event =
   /** полоски боссов, что видит игрок: новые и сменившиеся, пропавшие */
   | { t: 'boss', set: BarView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish', id: number, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish' | 'named', id: number, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
   /** окно лошади: что на ней (ответ на open); без gear — закрыть */
   | { t: 'gear', id: number, gear?: Gear }
   /** торговля: сделки жителя, как сейчас (n — сколько покупок этого окна учтено); без shop — окно закрыть */
@@ -195,6 +205,8 @@ export type Event =
   | { t: 'busy', busy: boolean }
   /** остров Края встаёт: сколько готово, 0…1; done — центр (пусто — отменено) */
   | { t: 'island', p: number, done?: number[] }
+  /** часы мира: переставили, остановили или пора свериться — между сообщениями клиент считает сам, 20 тиков в секунду */
+  | { t: 'time', day: Clock }
   /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
   | { t: 'live', live: Live };
 
