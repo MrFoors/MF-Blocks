@@ -290,6 +290,7 @@ export class Core {
       explode: (e, x, y, z, r, blocks) => { this.tnt.explode(x, y, z, r, e, false, false, 0, !blocks); this.wake(); }, roar: (x, y, z) => this.snd(x, y, z, 'entity.ender_dragon.growl', 64, .8 + Math.random() * .3), gateway: (x, y, z) => { this.snd(x + .5, y + .5, z + .5, 'block.end_gateway.spawn', 10, (1 + (Math.random() - Math.random()) * .2) * .7); this.fx.push(['burst', x + .5, y + .5, z + .5]); },
       random: () => (env.random || Math.random)(), wreck: () => !!this.rules.dragon, shattered: (d, gem, mine) => shattered(this.mobs, d, gem, mine) },
       { cells: c => this.send({ t: 'cells', cells: c }), zone: (k, v) => { this.world.setBiome(k.slice(2), v); this.dataOut.set(k, v); }, told: (p, done) => this.send({ t: 'island', p, done }), step: ch => { this.setData(ch[ch.length - 1][0], ch[ch.length - 1][2]); this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = []; this.flush(); } });
+    const ents = this.level.onEntities; this.level.onEntities = () => { for (const f of this.ends.fights.values()) f.tick(this.guard?.dead ? null : this.hero(), this.mobs.ghost); ents?.(); }; // бой с драконом — перед сущностями (ServerLevel.tick)
     this.fluids.inEnd = (x, y, z) => [...this.ends.fights.values()].some(f => f.holds({ x, y, z } as Mob));
   }
 
@@ -853,7 +854,6 @@ export class Core {
   /** слетают: прыгнул, упал, в воде, ранили, вышел из прогулки; только сели — ещё секунду сидят */
   private unperch(now = false) { if (!this.birds.length || !now && this.birdT + 20 >= this.level.time) return; for (const e of this.birds) { this.landed(e); this.mobs.back(e); } this.birds = []; this.sayBirds(); this.wake(); }
   private tickEnts() {
-    for (const f of this.ends.fights.values()) f.tick(this.guard?.dead ? null : this.hero(), this.mobs.ghost); // бой с драконом — перед сущностями (ServerLevel.tick)
     for (const e of this.birds) { const h = this.hero(); if (h) { e.x = h.x; e.y = h.y + f32(.7); e.z = h.z; } if (Math.random() < 1 / 200) this.snd(e.x, e.y, e.z, 'entity.parrot.ambient', 1, 1 + (Math.random() - Math.random()) * .2); }
     const loud = this.vibes.any; for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
       if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'mob') this.mobs.tick(e as Mob); else if (e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') this.xp.tick(e); else this.items.tick(e as ItemEnt);
