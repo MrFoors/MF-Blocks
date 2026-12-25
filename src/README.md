@@ -48,6 +48,7 @@ account/           позже: аккаунты MF-Blocks и вход через
 4. Моб с умом-памятью (Brain игры: житель) — вместо целей план занятий: `core/entity/npc/villager.ts` (образец), ум — `ai/mind.ts`, поведения — `ai/behavior/`, датчики — `ai/sensor.ts`, места деревни — `ai/poi.ts`.
 5. Торговля: сделки — `core/entity/npc/trade.ts` (данные — `gen/trades.ts`), житель — `ai/behavior/trade.ts`, слоты окна — `core/player/merchant.ts`, окно — `client/ui/trade.ts`.
 6. Босс: крючок `bar` у вида (имя, цвет, доля здоровья, `dark` — мир темнеет, `fog` — туман ближе) — полоску вверху экрана ядро и клиент покажут сами (`core/entity/bossBar.ts`, `client/ui/bossBar.ts`).
+7. Рассадник: `core/world/block/entity/spawner.ts`; где кто может появиться — `core/entity/spawnRules.ts` (новый моб — строчка туда), моб внутри — `render/nest.ts`.
 
 Камнерез: рецепты — `CUT` в `gen/items.ts`, слоты — `core/player/cutter.ts`, окно — `client/ui/cutter.ts`. Нажать рукой на блок без окна (компостер, ягоды) — `core/world/touch.ts`.
 
