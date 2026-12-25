@@ -7,7 +7,7 @@ import { setPhase } from '../src/core/entity/monster/enderDragon.ts';
 import { fight, gem, leave, smite } from './dragon-replay.ts';
 import { nature } from '../src/core/entity/animal/panda.ts';
 import { memOf } from '../src/core/entity/animal/bee.ts';
-import { tradeAct, tradeClock, tradeLog, tradeWant } from './trade-replay.ts';
+import { bagLog, tradeAct, tradeClock, tradeLog, tradeWant } from './trade-replay.ts';
 import { attackDamage } from '../src/core/player/weapons.ts';
 import { test } from 'node:test';
 import { DIR, place, stackOnto, yields } from '../src/core/world/blocks.ts';
@@ -104,7 +104,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     for (const e of core.sim) if ((e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') && inArea(e)) m.set((e.kind === 'xp' ? 'опыт ' : 'бросок ') + e.id, ent(e.x, e.y, e.z, e.kind === 'xp' ? (e as any).value + ':' + (e as any).count : ''));
     for (const e of core.sim as any[]) if (e.kind === 'mob' && inArea(e)) m.set('моб ' + e.id, ent(e.x, e.y, e.z, e.type + ' ' + turns([Math.max(0, e.hp), e.rot, e.yaw, e.head, e.pitch])));
     let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling' && inArea(e)).sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
-  const out = [snap()], its = [items()], es = [ents()], trades: any[] = [], dealt = new Map<number, string>();
+  const out = [snap()], its = [items()], es = [ents()], trades: any[] = [], dealt = new Map<number, string>(), bags: any[] = [], bagged = new Map<number, string>();
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
   const tr = +(process.env.MF_TRACE || -1), mine: (string | number)[][] = []; if (tr >= 0 && !paste) core.red.trace = core.level.ftrace = e => { if (core.level.time <= tr + 1) mine.push([core.level.time - 1, ...e]); };
   let tickNo = 0; if ((sc as any).loot && rec?.spawns) { const M = core.mobs as any; M.loot = (e: any) => { // добыча — вся из записи: сколько выпало, случайно
@@ -146,7 +146,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (tradeAct(core, a as any[])) { }
       else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|pig|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
       else if (a[1] === 'time') core.day.t = +a[2];
-      else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], { id: String(a[5]), count: +a[6] }, [0, 0, 0]);
+      else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], { id: String(a[5]), count: +a[6] }, [0, 0, 0], +(a[7] ?? 0));
       else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) { (core.grow as any).randomTick(x, y, z, s); core.tickGrow(1); } }
       else if (a[1] === 'drip') { core.grow.drip(+a[2], +a[3], +a[4], 0); core.tickGrow(1); }
       else if (a[1] === 'stalk') { core.grow.stalk(+a[2], +a[3], +a[4], !!a[5]); core.tickGrow(1); }
@@ -190,13 +190,13 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       core.stop();
     }
     now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
-    if (core.ends.fights.size) leave(core); core.tick(1); core.stop(); tradeLog(core, t, dealt, trades); out.push(snap()); its.push(items()); es.push(ents());
+    if (core.ends.fights.size) leave(core); core.tick(1); core.stop(); tradeLog(core, t, dealt, trades); bagLog(core, t, bagged, bags); out.push(snap()); its.push(items()); es.push(ents());
   }
   if (tr >= 0 && !paste) { const g = ((rec as any)?.log || []).slice(0, tr + 1).flatMap((l: any[][], t: number) => l.map(e => [t, ...e.slice(0, 6)].join(' '))), m = mine.map(e => e.slice(0, 7).join(' '));
     writeFileSync('/tmp/trace-game.txt', g.join('\n')); writeFileSync('/tmp/trace-core.txt', m.join('\n')); }
   const want = ((rec as any)?.hurts ?? []).map((h: any[]) => h[1] === 'knock' ? `${h[0]} knock ${n6(h[3])} ${n6(h[4])}` : h[1] === 'push' ? `${h[0]} push ${h.slice(2).map(n6).join(' ')}` : `${h[0]} ${h[1]} ${n6(h[2])} ${h[3]}`);
   const looks = core.sim.filter(e => e.kind === 'mob' && /^(cow|pig|chicken)$/.test((e as any).type)).map(e => [e.id, (e as any).skin ?? 'temperate']);
-  return { out, its, es, hits, want, trades, looks };
+  return { out, its, es, hits, want, trades, looks, bags };
 }
 function game(sc: Scene, r: Rec) {
   const [ax, ay, az, bx, by, bz] = sc.area, m = new Map<string, string>();
@@ -229,7 +229,7 @@ for (const name of names) {
   test(`сцена ${name}: ядро как в игре`, { skip: !has && 'нет записи из игры — выгрузит MF-GameDump в Actions' }, () => {
     const sc: Scene = JSON.parse(readFileSync(dir + name + '.json', 'utf8')), r: Rec = JSON.parse(readFileSync(rec + name + '.json', 'utf8'));
     assert.ok(r.ticking, 'в игре участок сцены тикал');
-    const { out: a, its: ai, es: ae, hits, want, trades, looks } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
+    const { out: a, its: ai, es: ae, hits, want, trades, looks, bags } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
@@ -238,6 +238,7 @@ for (const name of names) {
     }
     if (!process.env.MF_SCENES_BASELINE) assert.deepEqual(hits, want, 'удары по игроку — как в игре');
     if ((r as any).trades) assert.deepEqual(trades, tradeWant(r), 'сделки жителя — как в игре');
+    if ((r as any).bags) { const sort = (l: any[]) => [...l].sort((p, q) => p[0] - q[0] || p[1] - q[1]); assert.deepEqual(sort(bags), sort((r as any).bags), 'мешки жителей — как в игре'); } // порядок жителей в тике у записи — любой
     if ((r as any).looks) assert.deepEqual(looks.sort(), (r as any).looks.sort(), 'скот — того же вида, что в игре');
     now[name] = bad;
     // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама
