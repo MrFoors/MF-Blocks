@@ -34,6 +34,7 @@ import { memOf } from '../core/entity/animal/bee.ts';
 import { bind, crumble, stuck, twitch } from '../core/entity/monster/creaking.ts';
 import { smoky } from '../core/world/block/entity/beehive.ts';
 import { GameRandom } from '../core/random.ts';
+import { settlers } from '../core/structure/settlers.ts';
 import { POTIONS, type Potion } from '../core/entity/projectile/splashPotion.ts';
 import { allied } from '../core/entity/monster/illager.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
@@ -389,7 +390,7 @@ export class Core {
   private setData(k: string, v: string | null) {
     this.dataOut.set(k, v); // до dataSet: блок может дописать своё (проигрыватель — «играет»)
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
-    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); this.wake(); } // холодный биом — пойдут лёд и снег
+    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); if (k.startsWith('v:s:')) settlers(this.mobs, k, v); this.wake(); } // холодный биом — пойдут лёд и снег
     else if (k.startsWith('b:cart:')) { const c = this.cartOf(k.slice(2)); if (c) c.cont = v ? JSON.parse(v) : undefined; this.wake(); } // окно вагонетки с сундуком / воронкой (отмена — тоже); вагонетки уже нет — ничего
     else { const c = k.slice(2), was = this.bes.get(c); if (this.hand) this.smelted(c, was, v); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.dataSet(c, this.hand ? { was: was as Container | undefined } : undefined); }
   }
@@ -518,7 +519,7 @@ export class Core {
   private place(list: Cell[]) {
     const w = this.world, ch: Change[] = [];
     const data: Change[] = []; // данные блоков из схемы (предметы в контейнерах) — после блоков
-    for (const [k, s] of list) { if (isB(k)) { const c = k.slice(2), b = this.bes.has(c) ? JSON.stringify(this.bes.get(c)) : null, a = s || null; if (a !== b) data.push([k, b, a]); continue; }
+    for (const [k, s] of list) { if (isV(k)) { data.push([k, null, s]); continue; } if (isB(k)) { const c = k.slice(2), b = this.bes.has(c) ? JSON.stringify(this.bes.get(c)) : null, a = s || null; if (a !== b) data.push([k, b, a]); continue; }
       const b = w.get(k) || null, a = s || null; if (a !== b) ch.push([k, b, a]); }
     ch.sort(([p], [q]) => { const a = P3(p), b = P3(q); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; }); // воронки встают в очередь тиков, как при загрузке
     const given = new Set(data.map(([k]) => k)); ch.push(...data);

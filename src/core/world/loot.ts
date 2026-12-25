@@ -20,7 +20,10 @@ const list = <T>(v: T | T[] | undefined): T[] => v === undefined ? [] : Array.is
 /** что выпадет из блока name[props] (пусто — ничего) */
 export function blockDrops(c: LootCtx): Item[] {
   const t = LOOT[c.name]; if (!t) return [];
-  const table = t === 1 ? { pools: [{ condition: { type: 'survives_explosion' }, entries: [{ type: 'item', name: c.name }], rolls: 1 }] } : t;
+  return roll(t === 1 ? { pools: [{ condition: { type: 'survives_explosion' }, entries: [{ type: 'item', name: c.name }], rolls: 1 }] } : t, c);
+}
+/** LootTable.getRandomItems: любая таблица (блок, сундук структуры) */
+export function roll(table: any, c: LootCtx): Item[] {
   const out: Item[] = [];
   for (const pool of table.pools || []) {
     if (!test(pool.condition, c)) continue;

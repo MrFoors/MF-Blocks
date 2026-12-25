@@ -3,6 +3,7 @@
 import './ui/back.ts'; // последний раздел цепочки
 import '../render/bubbles.ts'; // пузырьки в пузырьковых столбах
 import './ui/impexp.ts'; // импорт (голограммой) и экспорт (выделение → формат)
+import '../editor/structures.ts'; // структуры игры: хижина ведьмы…
 if ((import.meta as any).env.DEV) import('../render/bench.ts'); // замер скорости (тап по счётчику FPS) — только при разработке: в сайте не мешает
 import { $ } from './text.ts';
 import { start } from './start.ts';
