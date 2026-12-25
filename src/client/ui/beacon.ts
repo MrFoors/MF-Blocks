@@ -15,7 +15,7 @@ import { G } from './hotbar.ts';
 import { hideTip, tipFor } from './inventory.ts';
 import { L, bindSlots, drawSlots, slotHtml } from './slots.ts';
 
-const W = 230, H = 219, spr = (n: string) => `url("${G('sprites/container/beacon/' + n)}")`, eff = (id: string) => `url("${mc.texUrl('mob_effect/' + id)}")`, label = (id: string) => L('effect.minecraft.' + id, id);
+const W = 230, H = 219, spr = (n: string) => `url('${G('sprites/container/beacon/' + n)}')`, eff = (id: string) => `url('${mc.texUrl('mob_effect/' + id)}')`, label = (id: string) => L('effect.minecraft.' + id, id);
 let key = '', menu: Menu | null = null, pay: (It | null)[] = [null], first: string | undefined, second: string | undefined, S = 2;
 
 export function openBeacon(k: string) {

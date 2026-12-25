@@ -247,7 +247,7 @@ public class ScenesDump {
 		if (sc.has("time")) { // свет считается в фоне — дождаться теней
 			var light = level.getChunkSource().getLightEngine();
 			for (int i = 0; i < 200 && (i < 5 || light.hasLightWork()); i++) { light.tryScheduleUpdate(); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); } }
-		for (int t = 1; t <= n; t++) {
+		for (int t = 1; t <= n; t++) { auraT = t;
 			for (JsonElement el : acts) { JsonArray x = el.getAsJsonArray(); if (x.get(0).getAsInt() != t) continue;
 				String kind = x.get(1).getAsString(), cmd;
 				if (kind.equals("setblock")) cmd = "setblock " + x.get(2) + " " + x.get(3) + " " + x.get(4) + " " + blockArg(x.get(5).getAsString());
