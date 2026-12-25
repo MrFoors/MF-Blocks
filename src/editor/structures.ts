@@ -60,7 +60,7 @@ hooks.at = (x, z) => { at = [Math.round(x), Math.round(z)]; look(); };
 async function put() {
   if (!at || busy) return; busy = true; ui();
   try {
-    const r = await run(...at); if (!r) return; if (!r.cells.length) return void toast(t('stNone')); // земля могла измениться — считаем заново
+    const r = await run(...at); if (!r) return; if (!r.cells.length) return void toast(t(r.lost ? 'stLost' : 'stNone')); // земля могла измениться — считаем заново
     let n = 1; while (world.zones.has(String(n))) n++;
     edit([...r.cells, ['v:s:' + n, JSON.stringify(r.zone)]], false, true); // без обновлений соседей: как в игре при создании мира
     at = null; plan = null; seed = random(); free = true; // следующая — уже другая
