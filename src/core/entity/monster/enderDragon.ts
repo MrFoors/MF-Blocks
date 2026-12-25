@@ -75,7 +75,7 @@ function route(b: Brain, a: number, z: number, end: Node | null): Way | null {
   const out: Node[] = []; for (let n: Node | null = tail; n; n = n.from) out.unshift(n); return { l: out, i: 0 };
 }
 /** следующая точка пути — и до 20 блоков выше */
-function next(b: Brain) { const s = S(b), w = s.way; if (!w || done(w)) return; const n = w.l[w.i++]; let y: number; do y = n.y + f32(b.rnd.float() * 20); while (y < n.y); s.to = [n.x, y, n.z]; }
+function next(b: Brain) { const s = S(b), w = s.way; if (!w || done(w)) return; const n = w.l[w.i++]; let y: number; do y = f32(n.y + f32(b.rnd.float() * 20)); while (y < n.y); s.to = [n.x, y, n.z]; }
 /** соседняя точка круга: раз в 8 — разворот и через полкруга */
 function around(b: Brain, k: 0 | 1, all: boolean) {
   const s = S(b), i = closest(b); let j = i; if (b.rnd.int(8) === 0) { s.clock[k] = !s.clock[k]; j = i + 6; } j += s.clock[k] ? 1 : -1;
@@ -118,7 +118,7 @@ const DO: Record<number, (b: Brain, w: Mobs) => void> = {
     if (far(b)) { if (!s.way || done(s.way)) around(b, 1, (gems(b) ?? 0) > 0); next(b); }
     if (!(b.far(t) < 4096 && b.see(t))) { if (s.load > 0) s.load--; return; }
     s.load++; const a = angle(e, t); if (!(s.load >= 5 && a >= 0 && a < 10)) return;
-    const v = (() => { const p = f32(e.pitch * D), y = f32(-e.head * D), c = mcos(p); return [f32(msin(y) * c), 0, f32(mcos(y) * c)]; })(), h = s.parts[HEAD], at = [h[0] - v[0], h[1] + .5 + .5, h[2] - v[2]], tall = t.kind === 'mob' ? t.tall! : t.tall ?? f32(1.8);
+    const v = (() => { const p = f32(e.pitch * D), y = f32(-e.head * D), c = mcos(p); return [f32(msin(y) * c), 0, f32(mcos(y) * c)]; })(), h = s.parts[HEAD], at = [h[0] - v[0], h[1] + .5 + .5, h[2] - v[2]], tall = f32(t.tall ?? 1.8);
     env.sound(e, 'entity.ender_dragon.shoot', 10, f32(f32(f32(env.random() - env.random()) * f32(.2)) + 1)); env.breathe(e, at, [t.x - at[0], t.y + tall * .5 - at[1], t.z - at[2]]); s.load = 0; if (s.way) s.way.i = s.way.l.length; setPhase(b, PHASE.hold);
   },
   [PHASE.approach]: b => {
@@ -203,6 +203,7 @@ function heal(b: Brain) {
 /** умирает: 10 секунд поднимается и рассыпается опытом (tickDeath). Первого дракона боя — 12000, остальных — 500 */
 function die(w: Mobs, e: Mob, b: Brain) {
   const s = S(b), { env } = b, all = env.bout?.()?.fresh ? 12000 : 500; s.dying++; (e.mem ??= {}).dying = s.dying; if (s.dying === 1) env.sound(e, 'entity.ender_dragon.death', 5, 1);
+  if (s.dying >= 180) { b.rnd.float(); b.rnd.float(); b.rnd.float(); } // место большого взрыва
   if (s.dying > 150 && s.dying % 5 === 0) env.xp(e, Math.floor(f32(all * f32(.08)))); e.y += f32(.1); for (const p of s.parts) p[1] += f32(.1); secTouch(e);
   if (s.dying >= 200) { env.xp(e, Math.floor(f32(all * f32(.2)))); env.bout?.()?.killed(e); env.noise('entity_die', [e.x, e.y, e.z], e); w.remove(e); }
 }
