@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { crc32, gunzipSync } from 'node:zlib';
+import { crc32 } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KINDS, Site, assemble, place, type Files, type Land } from '../src/core/structure/list.ts';
+import { KINDS, Site, assemble, gather, place, type Files, type Land } from '../src/core/structure/list.ts';
 import { state } from '../src/core/structure/site.ts';
 import { setBlocks } from '../src/core/world/blocks.ts';
 import { load } from '../tools/gamedata.ts';
@@ -13,9 +13,7 @@ import { World } from '../src/core/world/world.ts';
 import { Core } from '../src/server/core.ts';
 import { makeEnv } from '../src/server/env.ts';
 import { raise } from '../src/core/structure/raise.ts';
-import { template } from '../src/core/structure/template.ts';
 import { chest } from '../src/core/structure/chest.ts';
-import { readNBT } from '../src/formats/nbt.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { XoroRandom, chunkRandom, legacyAt, startRandom } from '../src/core/structure/random.ts';
 
@@ -51,12 +49,9 @@ const sorted = (s: string) => s.replace(/\[(.*)\]/, (_, p) => '[' + p.split(',')
 
 /** файлы игры — в репозитории их нет: скачать оттуда же, откуда берёт сайт, и держать во временной папке; сети нет — null, тест пропускается */
 async function files(kind: string): Promise<Files | null> {
-  const k = KINDS[kind], dir = join(tmpdir(), 'mf-blocks-26.3-data'), out: Files = { templates: {}, loot: {} };
-  const get = async (path: string) => { const f = join(dir, path.replaceAll('/', '_')); if (!existsSync(f)) { const r = await fetch('https://raw.githubusercontent.com/misode/mcmeta/26.3-data/data/minecraft/' + path); if (!r.ok) throw new Error(path + ' ' + r.status); mkdirSync(dir, { recursive: true }); writeFileSync(f, Buffer.from(await r.arrayBuffer())); } return readFileSync(f); };
-  try {
-    for (const n of k.templates ?? []) { const b = gunzipSync(await get('structure/' + n + '.nbt')); out.templates[n] = template(readNBT(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))); }
-    for (const n of k.loot ?? []) out.loot[n] = JSON.parse((await get('loot_table/' + n + '.json')).toString('utf8'));
-    return out;
+  const dir = join(tmpdir(), 'mf-blocks-26.3-data');
+  const get = async (path: string) => { const f = join(dir, path.replaceAll('/', '_')); if (!existsSync(f)) { const r = await fetch('https://raw.githubusercontent.com/misode/mcmeta/26.3-data/data/minecraft/' + path); if (!r.ok) throw new Error(path + ' ' + r.status); mkdirSync(dir, { recursive: true }); writeFileSync(f, Buffer.from(await r.arrayBuffer())); } const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+  try { return await gather(kind, get);
   } catch (e) { console.error('файлы игры не скачались — ' + kind + ' не сверяется:', String(e)); return null; }
 }
 

@@ -3,9 +3,7 @@ import { st, store } from '../client/state.ts';
 import { T, t } from '../client/text.ts';
 import { scene, wake } from '../render/scene.ts';
 import * as mc from '../core/assets/mc.ts';
-import { readNBT } from '../formats/nbt.ts';
-import { KINDS, type Files } from '../core/structure/list.ts';
-import { template } from '../core/structure/template.ts';
+import { KINDS, gather, type Files } from '../core/structure/list.ts';
 import { raise, type Raised } from '../core/structure/raise.ts';
 import { edit, world } from './edit.ts';
 import { IMG_I, hooks } from './selection.ts';
@@ -14,9 +12,9 @@ import { TI, toast, ui } from './tools.ts';
 // ─── СТРУКТУРЫ ИГРЫ (docs/structures.md) ─────────────────────────────────
 // инструмент «Структура»: нажал в мире — коробка-призрак, «Поставить» — постройка игры вместе с жильцами и зоной, одной отменой.
 // 🎲 — другая; число видно: то же число — та же постройка. «Ровнять» — подсыпать и срезать землю вокруг
-Object.assign(T.ru, { struct: 'Структура', stTap: 'Нажмите, где поставить', stPut: 'Поставить', stOther: 'Другая', stEven: 'Ровнять', stNum: 'Число постройки', stBad: 'Нужно целое число', stLost: 'Не вся поместилась: земля тоньше постройки', stBusy: 'Ставим…', stNet: 'Файлы игры не загрузились — нужен интернет', s_swamp_hut: 'Хижина ведьмы', s_igloo: 'Иглу', s_shipwreck: 'Затонувший корабль', s_shipwreck_beached: 'Корабль на берегу', s_nether_fossil: 'Окаменелость Незера' });
-Object.assign(T.uk, { struct: 'Структура', stTap: 'Натисніть, де поставити', stPut: 'Поставити', stOther: 'Інша', stEven: 'Рівняти', stNum: 'Число споруди', stBad: 'Потрібне ціле число', stLost: 'Не вся вмістилася: земля тонша за споруду', stBusy: 'Ставимо…', stNet: 'Файли гри не завантажилися — потрібен інтернет', s_swamp_hut: 'Хатина відьми', s_igloo: 'Іглу', s_shipwreck: 'Затонулий корабель', s_shipwreck_beached: 'Корабель на березі', s_nether_fossil: 'Скам’янілість Незеру' });
-Object.assign(T.en, { struct: 'Structure', stTap: 'Tap where to build', stPut: 'Build', stOther: 'Another', stEven: 'Level', stNum: 'Structure number', stBad: 'Enter a whole number', stLost: 'Did not fit: the ground is thinner than the structure', stBusy: 'Building…', stNet: 'Game files did not load — internet is needed', s_swamp_hut: 'Swamp Hut', s_igloo: 'Igloo', s_shipwreck: 'Shipwreck', s_shipwreck_beached: 'Beached Shipwreck', s_nether_fossil: 'Nether Fossil' });
+Object.assign(T.ru, { struct: 'Структура', stTap: 'Нажмите, где поставить', stPut: 'Поставить', stOther: 'Другая', stEven: 'Ровнять', stNum: 'Число постройки', stBad: 'Нужно целое число', stLost: 'Не вся поместилась: земля тоньше постройки', stBusy: 'Ставим…', stNet: 'Файлы игры не загрузились — нужен интернет', s_swamp_hut: 'Хижина ведьмы', s_igloo: 'Иглу', s_shipwreck: 'Затонувший корабль', s_shipwreck_beached: 'Корабль на берегу', s_nether_fossil: 'Окаменелость Незера', s_pillager_outpost: 'Аванпост разбойников' });
+Object.assign(T.uk, { struct: 'Структура', stTap: 'Натисніть, де поставити', stPut: 'Поставити', stOther: 'Інша', stEven: 'Рівняти', stNum: 'Число споруди', stBad: 'Потрібне ціле число', stLost: 'Не вся вмістилася: земля тонша за споруду', stBusy: 'Ставимо…', stNet: 'Файли гри не завантажилися — потрібен інтернет', s_swamp_hut: 'Хатина відьми', s_igloo: 'Іглу', s_shipwreck: 'Затонулий корабель', s_shipwreck_beached: 'Корабель на березі', s_nether_fossil: 'Скам’янілість Незеру', s_pillager_outpost: 'Аванпост розбійників' });
+Object.assign(T.en, { struct: 'Structure', stTap: 'Tap where to build', stPut: 'Build', stOther: 'Another', stEven: 'Level', stNum: 'Structure number', stBad: 'Enter a whole number', stLost: 'Did not fit: the ground is thinner than the structure', stBusy: 'Building…', stNet: 'Game files did not load — internet is needed', s_swamp_hut: 'Swamp Hut', s_igloo: 'Igloo', s_shipwreck: 'Shipwreck', s_shipwreck_beached: 'Beached Shipwreck', s_nether_fossil: 'Nether Fossil', s_pillager_outpost: 'Pillager Outpost' });
 
 const list = Object.keys(KINDS), random = () => BigInt(Math.floor(Math.random() * 1e9));
 let kind = list.includes(store.get('mfb-struct')) ? store.get('mfb-struct') : list[0], seed = random(), even = store.get('mfb-level') !== '0';
@@ -24,13 +22,7 @@ let at: [number, number] | null = null, busy = false, turn = 0, plan: Raised | n
 
 /** файлы игры для постройки (шаблоны, таблицы добычи) — при первом нажатии, дальше с устройства */
 const loaded = new Map<string, Promise<Files>>();
-async function fetchFiles(kind: string): Promise<Files> {
-  const k = KINDS[kind], gz = async (r: Response) => { const b = await r.arrayBuffer(); return new Uint8Array(b)[0] === 0x1f ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; };
-  const all = <T>(l: string[] | undefined, f: (n: string) => Promise<T>) => Promise.all((l ?? []).map(async n => [n, await f(n)] as const)).then(e => Object.fromEntries(e) as Record<string, T>);
-  const [templates, loot] = await Promise.all([all(k.templates, async n => template(readNBT(await gz(await mc.gameData(`structure/${n}.nbt`))))), all(k.loot, async n => (await mc.gameData(`loot_table/${n}.json`)).json())]);
-  return { templates, loot };
-}
-const filesOf = (k: string) => { let p = loaded.get(k); if (!p) { loaded.set(k, p = fetchFiles(k)); p.catch(() => loaded.delete(k)); } return p; };
+const filesOf = (k: string) => { let p = loaded.get(k); if (!p) { loaded.set(k, p = gather(k, async path => (await mc.gameData(path)).arrayBuffer())); p.catch(() => loaded.delete(k)); } return p; };
 
 /** посчитать, отдавая кадр каждые 8 мс: большая постройка не подвешивает телефон; начали новую — старую бросить */
 async function run(x: number, z: number): Promise<Raised | null> {
