@@ -65,7 +65,8 @@ account/           позже: аккаунты MF-Blocks и вход через
 
 `src/core/worldgen/` (план и стык — `docs/worldgen.md`). `features.ts` — расстановка и список от биомов: новый вид украшения — свой файл с `place()` и строчка в `KINDS`; `ore.ts` — руды и породы;
 `zoom.ts` — размытые границы биомов; `random.ts` — быстрое случайное. Порядок номеров — `gen/order.ts`, делает `node tools/worldgen.ts` из записи игры.
-Сверка — `tests/worldgen-ores.test.ts`: сцена в `tests/worldgen` (земля слоями, какие чанки украсить), Actions «Генерация мира» запишет суммы, самих блоков в записи нет.
+`carver.ts` — туннели и каньоны: карта вырезанного у чанка (`Carvers.mask`), клетки в порядке `Chunk.ids`; чем их заполнить, решает расчёт воды.
+Сверка — `tests/worldgen-ores.test.ts`, `tests/worldgen-carvers.test.ts`: сцена в `tests/worldgen` (земля слоями, какие чанки украсить), Actions «Генерация мира» запишет суммы, самих блоков в записи нет.
 
 ## Новый блок
 
