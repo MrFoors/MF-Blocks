@@ -2,11 +2,12 @@
 // Инвентарь один на все режимы, как в игре: в творческом и в редакторе не кончается, в выживании предметы тратятся.
 import * as mc from '../core/assets/mc.ts';
 import { st, store } from './state.ts';
-import { Inv, bare, type It } from '../core/player/inventory.ts';
+import { Inv, Menu, bare, type It } from '../core/player/inventory.ts';
 import { hurt, maxDamage } from '../core/player/gear.ts';
 import { sound } from './sound.ts';
 
 export const pinv = new Inv();
+Menu.heard = w => { sound('item.bundle.' + w, w === 'insert_fail' ? 1 : .8, w === 'insert_fail' ? 1 : .8 + Math.random() * .4); };
 export const own = { /** сейчас прогулка в выживании */ survival: false, /** перерисовать хотбар (editor/tools.ts: ui) */ ui: () => { }, /** панель поменялась — модели для рук заранее (preload.ts) */ warm: () => { }, /** открыть верстак в клетке (ui/ownwin.ts) */ table: (_k: string) => { }, /** выбросить из рук: walk.ts знает, где игрок; random — в стороны (смерть) */ drop: (_: It, _random?: boolean) => { } };
 /** название палитры (с вариантом) ↔ предмет игры: id и компоненты варианта */
 export const fromName = (n: string, count = 1): It => { const c = mc.compOf(n); return { id: 'minecraft:' + mc.baseOf(n), count, ...(c ? { components: c } : {}) }; };

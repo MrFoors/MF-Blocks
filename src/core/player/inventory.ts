@@ -3,6 +3,7 @@
 // Стопка не меняется на месте: любая правка — новая (или null — пусто)
 import { maxStack } from '../world/containers.ts';
 import { craft } from '../world/crafting.ts';
+import { chosen, isBundle, stow, unstow } from '../world/bundle.ts';
 
 export type It = { id: string, count: number, components?: unknown };
 type M = It | null;
@@ -50,6 +51,7 @@ export const invSlot = (inv: Inv, i: number): Slot => ({ get: () => inv.items[i]
 export type Route = [number, number, boolean?][];
 
 export class Menu {
+  /** звук мешка: insert, insert_fail, remove_one (client/inv.ts) */ static heard: (what: string) => void = () => { };
   slots: Slot[]; carried: M = null; private inv: Inv; private drop: (it: It) => void; private route: (i: number, it: It) => Route;
   constructor(inv: Inv, slots: Slot[], route: (i: number, it: It) => Route, drop: (it: It) => void) { this.inv = inv; this.slots = slots; this.route = route; this.drop = drop; }
   private cap(s: Slot, it: It) { return Math.min(max(it), s.max?.(it) ?? 99); }
@@ -65,9 +67,20 @@ export class Menu {
     const q = Math.min(k, room, c.count); if (q <= 0) return null; const got = { ...c, count: q };
     if (!s.result) s.set(n(c, c.count - q)); s.take?.(got); return got;
   }
+  /** щелчок мешком или по мешку (BundleItem.overrideStackedOnOther, overrideOtherStackedOnMe): левая — положить, правая — достать; false — обычный щелчок */
+  private bag(i: number, right: boolean) {
+    const s = this.slots[i], c = s.get(), h = this.carried, pick = chosen.i; chosen.i = -1;
+    if (isBundle(h) && !right && c) { // мешком по предмету: влезло — забрал из слота
+      const [b, k] = s.result && stow(h!, c)[1] < c.count ? [h!, 0] : stow(h!, c); if (k) { this.take(s, k); this.carried = b; } Menu.heard(k ? 'insert' : 'insert_fail'); return true; }
+    if (isBundle(h) && right && !c) { const [b, got] = unstow(h!); if (!got) return true; const l = this.insert(s, got, got.count); // не легло — обратно в мешок
+      if (l) this.carried = stow(b, l)[0]; else { this.carried = b; Menu.heard('remove_one'); } return true; }
+    if (!isBundle(c) || !!h === right) return false; const mine = this.may(s, c!); // слот результата и чужие — не трогаем (allowModification)
+    if (h) { const [b, k] = mine ? stow(c!, h) : [c!, 0]; if (k) { s.set(b); this.carried = n(h, h.count - k); } Menu.heard(k ? 'insert' : 'insert_fail'); return true; }
+    if (mine) { const [b, got] = unstow(c!, pick); if (got) { s.set(b); this.carried = got; Menu.heard('remove_one'); } } return true;
+  }
   /** PICKUP: левая (right = false) или правая кнопка */
   click(i: number, right = false) {
-    const s = this.slots[i], c = s.get(), h = this.carried;
+    if (this.bag(i, right)) return; const s = this.slots[i], c = s.get(), h = this.carried;
     if (!c) { if (h) this.carried = this.insert(s, h, right ? 1 : h.count); return; }
     if (!h) { this.carried = this.take(s, right ? Math.ceil(c.count / 2) : c.count); return; }
     if (this.may(s, h)) {

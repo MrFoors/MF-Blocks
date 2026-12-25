@@ -14,11 +14,13 @@ import { state } from '../src/core/structure/site.ts';
 import { chest } from '../src/core/structure/chest.ts';
 import { load } from '../tools/gamedata.ts';
 
-export async function gameFile(path: string): Promise<any> {
+const saved = async (path: string) => {
   const dir = join(tmpdir(), 'mf-blocks-26.3-data'), f = join(dir, path.replaceAll('/', '_'));
   if (!existsSync(f)) { const r = await fetch('https://raw.githubusercontent.com/misode/mcmeta/26.3-data/data/minecraft/' + path); if (!r.ok) throw new Error(path + ' ' + r.status); mkdirSync(dir, { recursive: true }); writeFileSync(f, Buffer.from(await r.arrayBuffer())); }
-  return JSON.parse(readFileSync(f, 'utf8'));
-}
+  return readFileSync(f);
+};
+/** любой файл игры: json — разобранный, шаблон — байтами */
+export const gameFile = async (path: string): Promise<any> => { const b = await saved(path); return path.endsWith('.json') ? JSON.parse(b.toString()) : new Uint8Array(b).buffer; };
 
 const g0 = load(new URL('..', import.meta.url).pathname), B: Parameters<typeof setBlocks>[0] = {}; // свойства блоков — из данных игры
 for (const b of g0.blocks) B[b.name.slice(10)] = { props: b.props || {}, def: Object.fromEntries((g0.states.props[b.default] || '').split(',').filter(Boolean).map((p: string) => p.split('='))) };

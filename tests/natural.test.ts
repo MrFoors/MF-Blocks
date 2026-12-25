@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { World } from '../src/core/world/world.ts';
 import { GameRandom } from '../src/core/random.ts';
-import { GROUPS, herd, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
+import { GROUPS, herd, lodged, slimy, spread, type Pack, type Wild } from '../src/core/entity/natural.ts';
 import { BORN } from '../src/core/entity/spawnRules.ts';
 import { MOBS } from '../src/core/entity/mobs.ts';
 import { KIN } from '../src/core/world/gen/items.ts';
@@ -64,4 +64,9 @@ test('новый кусок получает стада один раз, жив�
 
 test('слизневые чанки: каждый десятый, от зерна мира', () => {
   let n = 0; for (let x = -50; x < 50; x++) for (let z = -50; z < 50; z++) if (slimy(x, z, 12345n)) n++; assert.ok(n > 850 && n < 1150, `${n} из 10000`);
+});
+
+test('в хижине ведьмы — только ведьмы и кошки', () => {
+  const f = { by: { monster: [['zombie', 95, 4, 4]], ambient: [['bat', 10, 8, 8]] } } as any, zone = [{ id: 'swamp_hut', boxes: [[0, 64, 0, 6, 70, 8]] }]; const at = (x: number) => lodged(f, zone, x, 65, 3);
+  assert.deepEqual([at(6).by.monster[0][0], at(6).by.creature[0][0], at(6).by.ambient[0][0]], ['witch', 'cat', 'bat']); assert.equal(at(7), f);
 });

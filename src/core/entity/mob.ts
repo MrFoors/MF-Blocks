@@ -33,6 +33,7 @@ export type Mob = Ent & {
   byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   /** не пропадает вдали от игрока (setPersistenceRequired) */ keep?: boolean,
+  /** стойка для брони: ботинки, поножи, нагрудник, шлем */ worn?: ({ id: string, count: number, components?: unknown } | null)[],
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрали пиглин и житель */ pack?: Stack[],
@@ -57,10 +58,10 @@ export type Drop = { id: string, min: number, max: number, player?: boolean, cha
 export const drop = (id: string, min: number, max: number, o: Partial<Drop> = {}): Drop => ({ id, min, max, ...o }); // числа — из таблиц игры loot_table/entities/<вид>. ponytail: руками; выгрузить MF-GameDump, когда мобов станет много
 /** удар: dir — откуда (сущность → бьющий), нет — без толчка */
 export type Blow = {
-  /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
+  /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** огонь: в нём стоит или горит сам */ fire?: 'in' | 'on', /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
 };
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
-export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride' | 'fish' | 'named';
+export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride' | 'fish' | 'named' | 'gear';
 
 /** окно лошади (HorseInventoryMenu): слот 0 — седло, 1 — конская броня, с 2 — сундук; что в нём сейчас */
 export type Gear = { saddle: boolean, barding: string, /** сундука нет — null */ pack: Stack[] | null, /** сколько мест */ room: number };
@@ -160,6 +161,7 @@ export type MobEnv = {
   /** клыки из земли: где, куда смотрят (радианы), через сколько тиков; бросил зелье; здоровье и эффекты цели; искры ведьмы */ fangs: (e: Mob, x: number, y: number, z: number, a: number, warm: number) => void, potion: (e: Mob, t: Ent, id: string) => void, vitals: (t: Ent) => { hp: number, fx: (id: string) => boolean }, spell: (e: Mob, what: 'witch') => void,
   /** сел игроку на плечо */ perch: (e: Mob) => boolean,
   /** предметы рядом, которые можно поднять (насколько шире и выше своей коробки); any — и только что брошенные; моб взял один (all — всю стопку, one или число — столько, а остальные лежат, где лежали), остальное — на землю */ loose: (e: Mob, w: number, h: number, any?: boolean) => Ent[], grab: (e: Mob, i: Ent, all?: boolean | 'one' | number) => string, /** обмен с пиглином: что даст за слиток */ barter: () => Item[], /** выпадают ли вещи из блоков (BLOCK_DROPS) */ spills: () => boolean, /** выбросил предмет (откуда, сколько тиков не поднять) */ toss: (id: string | Item, at: number[], wait?: number, v?: [number, number, number]) => void, /** игрок плывёт (isSwimming); дать ему эффект */ swims: () => boolean, bless: (id: string, ticks: number, amp?: number) => void,
+  /** выпало, как из блока (Block.popResource) */ pop: (x: number, y: number, z: number, it: { id: string, count: number, components?: unknown }) => void,
   /** предмет выпал из моба; опыт (one — одним шариком) */ drop: (e: Mob, dy: number, id: string, count: number) => Ent, xp: (e: Mob, n: number, one?: boolean) => void,
   // звук и искры: сердечки (или блёстки роста), дымок — не приручился, облачка вокруг (исчез), одно облачко, брызги, шаг, след переноса
   sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean | 'angry') => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,

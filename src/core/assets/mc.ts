@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ENT_ITEMS } from '../world/entities.ts';
 import { TAB_ORDER, VNAME, VCOLOR, VCOMP } from './tabs.ts';
 import { DYES } from '../world/gen/items.ts';
+import { titleOf } from '../world/pages.ts';
 import { cube } from './cube.ts';
 import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
@@ -629,7 +630,7 @@ export async function itemFixed(name: string): Promise<{ rotation?: number[], tr
 /** как предмет показывают (display.<ctx> его модели): fixed — в рамке, ground — на земле, firstperson_righthand — в руке от первого лица */
 /** как броня выглядит на игроке (assets/equipment/<вид>.json): слои — текстура и цвет некрашеной кожи */
 export const equipment = (id: string): Promise<{ trim_overrides?: { when: { material?: string }, palette?: string }[], layers: Record<string, { texture: string, dyeable?: { color_when_undyed?: number } }[]> }> => json(BASE + 'equipment/' + id + '.json');
-export type ItemCtx = 'gui' | 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand';
+export type ItemCtx = 'gui' | 'head' | 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand';
 /** now — модель вместо обычной (лук натянут: bow_pulling_1) */
 export async function itemDisplay(name: string, ctx: ItemCtx, now?: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
   name = baseOf(name); const right = ctx.replace('left', 'right'); // для левой руки нет своего — как для правой (ItemTransforms)
@@ -745,7 +746,7 @@ export const loadTips = () => tipsLoad ??= fetch('tips.json').then(r => r.ok ? r
 export type Tip = { t: string, c?: number, i?: boolean }[];
 /** подсказка вещи: rec — запись игры (название и описание); между ними — чары, краска, звёзды…, в конце — остаток прочности (что внутри шалкера — сеткой: ui/inventory.ts) */
 export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, max: number): Tip[] {
-  const c = (it.components ?? {}) as Record<string, any>, N = NAMES as Record<string, string>, key = (id: string) => id.replace(/^minecraft:/, '').replace(/\//g, '.'), out: Tip[] = [rec[0]];
+  const c = (it.components ?? {}) as Record<string, any>, N = NAMES as Record<string, string>, key = (id: string) => id.replace(/^minecraft:/, '').replace(/\//g, '.'), named = titleOf(it), out: Tip[] = [named ? [{ ...rec[0][0], t: named }] : rec[0]]; // подписанная книга — по названию
   // фейерверк, звезда, книга, флаг, крашеное — как addToTooltip у компонентов
   const S = 'item.minecraft.firework_star', color = (n: number) => { const d = Object.keys(DYES).find(k => DYES[k][1] === n); return d ? N[S + '.' + d.replace(/_dye$/, '')] : N[S + '.custom_color']; }, list = (l: number[]) => l.map(color).join(', '), gray = (t: string, i?: boolean) => out.push([{ t, c: 0xaaaaaa, ...(i ? { i } : {}) }]);
   const more = (e: any) => { if (e.colors?.length) gray(list(e.colors)); if (e.fade_colors?.length) gray(N[S + '.fade_to'] + ' ' + list(e.fade_colors)); if (e.has_trail) gray(N[S + '.trail']); if (e.has_twinkle) gray(N[S + '.flicker']); };

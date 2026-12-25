@@ -150,7 +150,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
   snd(cur ? held ? 'block.shelf.single_swap' : 'block.shelf.take_item' : 'block.shelf.place_item'); write(held ? [...rest, stack(held)] : rest); if (cur) inHand(cur as unknown as Item); return true;
 }
 /** другое окно в том же слое (торговля — trade.ts) */
-export const guest = { close: () => { } };
+export const guest = { close: () => { }, /** читать книгу с кафедры (ui/pages.ts) */ read: (_it: any, _page: number) => { } };
 export function closeContainer() { if (!open) return guest.close(); creak(open.k, 'container_close'); lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
@@ -222,7 +222,7 @@ function build() {
   if (kd.crafter) cbox.insertAdjacentHTML('beforeend', kd.slots.map(([sx, sy], i) => `<img class="px cdis" data-d="${i}" style="left:${sx - 1}px;top:${sy - 1}px;width:18px;height:18px" src="${G('sprites/container/crafter/disabled_slot')}" alt="">`).join('')
     + `<div class="sl" id="cres" style="left:134px;top:35px"><img alt=""><b></b></div>`); // что получится — как в игре справа
   if (kd.rows === 1 && kd.slots.length < 9) cbox.insertAdjacentHTML('beforeend', [0].map(() => `<div class="cbg" style="left:${7 + kd.slots.length * 18}px;top:17px;width:${(9 - kd.slots.length) * 18}px;height:18px;background-image:url('${tex}');background-size:4608px 4608px;background-position:-2700px -180px"></div>`).join('')); // лишние слоты ряда — закрыть
-  if (kd.lectern) cbox.insertAdjacentHTML('beforeend', `<div class="ct cpg" data-pg="-1" style="left:40px;top:22px">◀</div><div class="ct" id="cpage" style="left:56px;top:22px"></div><div class="ct cpg" data-pg="1" style="left:150px;top:22px">▶</div>`); // страница книги (кафедра)
+  if (kd.lectern) cbox.insertAdjacentHTML('beforeend', `<div class="ct cpg" data-pg="-1" style="left:40px;top:22px">◀</div><div class="ct" id="cpage" style="left:56px;top:22px;cursor:pointer;text-decoration:underline"></div><div class="ct cpg" data-pg="1" style="left:150px;top:22px">▶</div>`); // страница книги (кафедра)
   if (kd.furnace) { cbox.insertAdjacentHTML('beforeend', `<div id="cfire" style="position:absolute;left:56px;top:36px;width:14px;height:0;overflow:hidden"><img class="px" style="position:absolute;left:0;bottom:0;width:14px;height:14px" src="${G(`sprites/container/${kd.furnace}/lit_progress`)}" alt=""></div>`
     + `<div id="cburn" style="position:absolute;left:79px;top:34px;width:0;height:16px;overflow:hidden"><img class="px" style="position:absolute;left:0;top:0;width:24px;height:16px" src="${G(`sprites/container/${kd.furnace}/burn_progress`)}" alt=""></div>`); fst = null; sendWatch(open!.k); } // горит — огонёк (как идёт готовка — позже)
   layout(); fill();
@@ -254,7 +254,8 @@ function turn(dir: number) {
   const k = open!.parts[0].k, was = getBe(k) as Record<string, unknown> | undefined, [page, n] = pageOf(), p = Math.min(Math.max(page + dir, 0), Math.max(0, n - 1));
   if (!was?.Book || p === page) return; const now = { ...was, Page: p }; beEdit(k, was as unknown as BlockData, now as unknown as BlockData); setBe(k, now as unknown as BlockData);
 }
-cont.addEventListener('pointerdown', e => { const pg = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]'); if (pg) { turn(+pg.dataset.pg!); fill(); } }); // кафедра: листать; слоты — bindSlots
+cont.addEventListener('pointerdown', e => { const pg = (e.target as HTMLElement).closest<HTMLElement>('[data-pg]'); if (pg) { turn(+pg.dataset.pg!); fill(); } });
+cont.addEventListener('click', e => { if ((e.target as HTMLElement).id !== 'cpage' || !open?.kind.lectern) return; const b = (getBe(open.parts[0].k) as any)?.Book, [p, n] = pageOf(); if (b && n) { closeContainer(); guest.read(b, p); } }); // нажал на номер страницы — читать // кафедра: листать; слоты — bindSlots
 addEventListener('keydown', e => { if (!open) return; if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).tagName !== 'INPUT') { e.preventDefault(); e.stopImmediatePropagation(); if (e.code !== 'Escape' || !bookBack()) closeContainer(); } }, { capture: true });
 addEventListener('resize', () => { if (open) { layout(); fill(); } });
 // содержимое поменялось (воронка забрала, отмена) — окно показывает как есть; контейнер сломали — окно закрывается
