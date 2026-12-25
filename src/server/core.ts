@@ -8,6 +8,7 @@ import { pique } from '../core/entity/monster/piglin.ts';
 import { barter } from '../core/entity/monster/piglinBarter.ts';
 import { P3, World, ck, pack } from '../core/world/world.ts';
 import { Ends, isL, patch } from './end.ts';
+import { chorus } from '../core/player/chorus.ts';
 import { leap } from '../core/world/block/dragonEgg.ts';
 import { Level } from '../core/world/level.ts';
 import { Vibrations, blockNoise, muffles, type Noise } from '../core/world/vibrations.ts';
@@ -375,6 +376,11 @@ export class Core {
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); for (const [k] of cells) this.ring(...P3(k) as [number, number, number]); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
+      case 'carve': { const [x, y, z] = P3(a.k), f = a.face, R = this.env.random || Math.random; if (this.world.at(x, y, z) !== 'minecraft:pumpkin') break; // PumpkinBlock.useItemOn: семена вылетают с лица, потом тыква вырезана
+        this.items.spawn(x + .5 + f[0] * .65, y + .1, z + .5 + f[2] * .65, { id: 'minecraft:pumpkin_seeds', count: 4 }, [.05 * f[0] + R() * .02, .05, .05 * f[2] + R() * .02], 0); this.snd(x + .5, y + .5, z + .5, 'block.pumpkin.carve');
+        this.edit([[a.k, `minecraft:carved_pumpkin[facing=${B.dirOf(f)}]`]]); this.noise('shear', [x + .5, y + .5, z + .5], this.hero()); this.wake(); break; }
+      case 'chorus': { const h = this.hero(), m = this.mobs.env; if (!h) break; const to = chorus([h.x, h.y, h.z], this.env.random || Math.random, m.minY + 383, m.minY, (x, y, z) => this.mobs.warpSpot(x, y, z, .3, h.tall!, true)); if (!to) break; // ponytail: высота мира — 384, как в обычном мире игры
+        this.fx.push(['warp', h.x, h.y, h.z, ...to]); this.noise('teleport', [h.x, h.y, h.z], h); this.send({ t: 'teleport', pos: to, fruit: true }); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }

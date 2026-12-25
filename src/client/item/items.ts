@@ -4,26 +4,31 @@ import type { Use } from '../../render/player.ts';
 import { held, offHeld, type Item } from './item.ts';
 import { armor } from './armor.ts';
 import { boneMeal } from './boneMeal.ts';
+import { bottle } from './bottle.ts';
 import { bow } from './bow.ts';
 import { bucket, cubeBucket, fishBucket, waterBucket } from './bucket.ts';
 import { crossbow } from './crossbow.ts';
 import { endCrystal } from './endCrystal.ts';
 import { fishingRod } from './fishingRod.ts';
 import { food } from './food.ts';
-import { honey } from './hive.ts';
+import { goatHorn } from './goatHorn.ts';
+import { honeycomb } from './honeycomb.ts';
 import { fireCharge, flint } from './igniter.ts';
 import { onStick } from './onStick.ts';
 import { minecart } from './minecart.ts';
+import { shears } from './shears.ts';
 import { shield } from './shield.ts';
 import { spawnEgg } from './spawnEgg.ts';
 import { spear } from './spear.ts';
+import { spyglass } from './spyglass.ts';
 import { pearl, throwable, wind } from './throwable.ts';
 import { tool } from './tool.ts';
 import { trident } from './trident.ts';
+import { waterPlant } from './waterPlant.ts';
 
 const ONE: Record<string, Item> = {
   warped_fungus_on_a_stick: onStick, carrot_on_a_stick: onStick,  bow, crossbow, trident, shield, bucket, fishing_rod: fishingRod, water_bucket: waterBucket, flint_and_steel: flint, fire_charge: fireCharge, bone_meal: boneMeal,
-  shears: honey, glass_bottle: honey,
+  shears, glass_bottle: bottle, honeycomb, spyglass, goat_horn: goatHorn, lily_pad: waterPlant, frogspawn: waterPlant,
   end_crystal: endCrystal, ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable, wind_charge: wind,
 };
 const MANY: [(n: string) => boolean, Item][] = [
@@ -34,7 +39,7 @@ export function itemOf(n: string | null): Item { if (!n) return NONE; let i = kn
 export const inHand = () => itemOf(held()), inOff = () => itemOf(offHeld());
 
 // у каждого своё состояние (натянут, заброшен, закрыт) — спрашиваем всех, кто что-то помнит; порядок — кто важнее
-const BUSY = [shield, food, trident, spear, fishingRod, bow, crossbow], ALL = [...BUSY, armor];
+const BUSY = [shield, spyglass, goatHorn, food, trident, spear, fishingRod, bow, crossbow], ALL = [...BUSY, armor];
 /** чем занята рука */
 export function using(): Use { for (const i of BUSY) { const u = i.using!(); if (u) return u; } return null; }
 export const releaseAll = () => { for (const i of BUSY) i.release?.(); }, cancelAll = () => { for (const i of BUSY) i.cancel?.(); };

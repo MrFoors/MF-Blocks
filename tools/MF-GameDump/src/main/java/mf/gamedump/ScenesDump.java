@@ -336,6 +336,10 @@ public class ScenesDump {
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray();
 					if (m != null) pl.interactOn(m, hand, m.position());
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; pl.setItemInHand(hand, had); continue; }
+				else if (kind.equals("fruit")) { // [тик, "fruit", x, y, z] — ближайший к точке моб съел плод хоруса (TeleportRandomlyConsumeEffect): случайное — его собственное, от зерна
+					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
+					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(c, c).inflate(24), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null);
+					if (m != null) new net.minecraft.world.item.consume_effects.TeleportRandomlyConsumeEffect().apply(level, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CHORUS_FRUIT), m); continue; }
 				else if (kind.equals("chop")) { // [тик, "chop", x, y, z] — игрок в творческом ломает блок (ServerPlayerGameMode.destroyBlock); ещё 1 в конце — блок пропал сам (removeBlock)
 					if (x.size() > 5) { level.removeBlock(new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()), false); continue; }
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); boolean had = pl.getAbilities().instabuild; pl.getAbilities().instabuild = true;

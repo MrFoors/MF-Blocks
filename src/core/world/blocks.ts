@@ -226,9 +226,13 @@ export function use(state, real = false) {
 
 // ─── МОТЫГА, ЛОПАТА, ТОПОР (BlockTransformers, CampfireBlock: как в игре 26.3) ─────────────
 const STRIP = /^((oak|dark_oak|pale_oak|poplar|acacia|cherry|birch|jungle|spruce|mangrove)_(log|wood)|(warped|crimson)_(stem|hyphae)|bamboo_block)$/;
+/** растущие верхушки (GrowingPlantHeadBlock) */
+const VINE_TIP = /^(kelp|weeping_vines|twisting_vines|cave_vines)$/;
 /** нажали инструментом item по блоку state (грань face — куда смотрит нажатая сторона; above — блок сверху): во что он превратится; null — ничего */
 export function toolUse(item: string, state: string | undefined, above: string | undefined, face: string) {
   if (!state) return null; const { name: n, props: p } = parse(state), up = !above, kind = /_(hoe|shovel|axe)$/.exec(item)?.[1];
+  if (item === 'honeycomb') return BLOCKS['waxed_' + n] ? str('waxed_' + n, p) : null; // HoneycombItem.WAXABLES: вся медь, у которой есть вощёная пара
+  if (item === 'shears') return VINE_TIP.test(n) && p.age !== '25' ? str(n, { ...p, age: '25' }) : null; // ShearsItem.useOn: верхушка больше не растёт
   if (kind === 'shovel') {
     if (/campfire$/.test(n) && p.lit === 'true') return str(n, { ...p, lit: 'false' }); // лопата гасит костёр
     if (face !== 'down' && up && /^(grass_block|dirt|podzol|coarse_dirt|mycelium|rooted_dirt)$/.test(n)) return 'minecraft:dirt_path';

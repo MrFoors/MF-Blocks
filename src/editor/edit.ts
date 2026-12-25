@@ -73,7 +73,7 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { /** остров Края встаёт */ island?: (p: number, at?: number[]) => void, /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void, /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { /** остров Края встаёт */ island?: (p: number, at?: number[]) => void, /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void, /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number, fruit?: boolean) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -82,6 +82,8 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
+/** вырезать тыкву */ export const sendCarve = (k: string, face: number[]) => send({ t: 'carve', k, face });
+/** съел плод хоруса */ export const sendChorus = () => send({ t: 'chorus' });
 /** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
@@ -169,7 +171,7 @@ function onEvent(e: Event) {
     case 'perch': coreHooks.perch?.(e.birds); break;
     case 'effect': coreHooks.effect?.(e.id, e.ticks); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
-    case 'teleport': coreHooks.teleport?.(e.pos, e.dmg); break;
+    case 'teleport': coreHooks.teleport?.(e.pos, e.dmg, e.fruit); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
     case 'tnts': for (const [id, x, y, z] of e.set) if (!lit.has(id)) sound('entity.tnt.primed', 1, 1, [x - .5, y - .5, z - .5]); tnts(e.set, e.gone); // TntBlock.prime
