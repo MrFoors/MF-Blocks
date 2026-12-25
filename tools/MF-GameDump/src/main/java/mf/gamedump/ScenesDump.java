@@ -369,7 +369,7 @@ public class ScenesDump {
 					if (x.size() > 5) { level.removeBlock(new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()), false); continue; }
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); boolean had = pl.getAbilities().instabuild; pl.getAbilities().instabuild = true;
 					pl.gameMode.destroyBlock(new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt())); pl.getAbilities().instabuild = had; continue; }
-				else if (kind.equals("stand")) { // [тик, "stand", x, y, z, поворот, [ботинки, поножи, нагрудник, шлем]] — стойка для брони («» — пусто)
+				else if (kind.equals("rack")) { // [тик, "rack", x, y, z, поворот, [ботинки, поножи, нагрудник, шлем]] — стойка для брони («» — пусто)
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); var st = new net.minecraft.world.entity.decoration.ArmorStand(level, x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble()); st.snapTo(st.getX(), st.getY(), st.getZ(), x.get(5).getAsFloat(), 0);
 					var at = new net.minecraft.world.entity.EquipmentSlot[] { net.minecraft.world.entity.EquipmentSlot.FEET, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.HEAD };
 					for (int j = 0; j < 4; j++) { String id = x.get(6).getAsJsonArray().get(j).getAsString(); if (!id.isEmpty()) st.setItemSlot(at[j], new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(id)))); }
