@@ -8,7 +8,7 @@ import { setSize } from '../src/core/entity/monster/cubemob.ts';
 
 function field(under = 'minecraft:stone') {
   const sent: any[] = [], c = new Core({ boxes: (s: string) => collisionOf(s) ?? null, full: () => true, variants: () => new Map(), random: Math.random } as any, (m: any) => sent.push(m)), w = new World();
-  for (let x = -8; x <= 8; x++) for (let z = -8; z <= 8; z++) w.set(`${x},0,${z}`, under); c.handle({ t: 'load', world: w.dump() } as any); c.stop(); c.rules.night = true;
+  for (let x = -8; x <= 8; x++) for (let z = -8; z <= 8; z++) w.set(`${x},0,${z}`, under); c.handle({ t: 'load', world: w.dump() } as any); c.stop(); c.day.t = 18000;
   const cube = (type: string, size: number, x = .5) => { const e = c.mobs.spawn(type, x, 1, .5)!; setSize(e, size, c.mobs.kind(e), c.mobs.brain(e)); return e; };
   return { c, sent, cube, mobs: () => c.sim.filter(e => e.kind === 'mob') as any[], tick: (n: number) => { for (let i = 0; i < n; i++) { c.tick(1); c.stop(); } } };
 }

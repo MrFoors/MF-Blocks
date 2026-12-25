@@ -1,0 +1,24 @@
+// Сутки против игры (DayDump.java → data/game/<версия>/day.json): углы, цвета, свет неба — раз в 50 тиков; ночь для мобов — каждый тик
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { creaks, dark, darken, hiveTime, look, MARKS, moonPhase, moveTo, skyLevel, unburnt } from '../src/core/world/day.ts';
+import { hatches } from '../src/core/world/turtleEgg.ts';
+
+const rec = JSON.parse(readFileSync(new URL('../data/game/26.3/day.json', import.meta.url), 'utf8'));
+test('небо: солнце, луна, звёзды, цвета, свет — как в игре, ясно и в дождь', () => {
+  for (const [name, rain] of [['clear', 0], ['rain', 1]] as const) for (const [t, ...want] of rec[name]) {
+    const l = look(t, rain), got = [l.sun, l.moon, l.stars, l.stars, ...l.sky, ...l.fog, ...l.cloud, ...l.glow, skyLevel(t, !!rain)]; got.splice(2, 2, l.sun, l.stars);
+    want.forEach((v: number, i: number) => { const d = Math.abs(got[i] - v), eps = i < 3 ? .02 : i === want.length - 1 ? 1e-4 : 1e-4; assert.ok(Math.min(d, i < 3 ? 360 - d : d) < eps, `${name} тик ${t}, число ${i}: игра ${v}, у нас ${got[i]}`); });
+  }
+});
+test('кто что делает: темно ли, горит ли нежить, пчёлы, скрипун, яйца черепахи — каждый тик суток', () => {
+  for (const [name, rain] of [['turns', false], ['turnsRain', true]] as const) { let i = 0; const l = rec[name];
+    for (let t = 0; t < 24000; t++) { if (l[i + 1]?.[0] === t) i++; const [d, out, burn, bees, creak, egg] = l[i][1].split(' ');
+      assert.equal(darken(t, rain), +d, `${name} ${t}`); assert.equal(dark(t, rain), out === 'true', `${name} ${t}`); assert.equal(!unburnt(t), burn === 'true', `${name} ${t}`); assert.equal(hiveTime(t) || rain, bees === 'true', `${name} ${t}`); assert.equal(creaks(t), creak === 'true'); assert.ok(Math.abs(hatches(t) - +egg) < 1e-6, `${name} ${t}`); } }
+});
+test('луна — по дням, перевод часов — только вперёд', () => {
+  const names = ['full_moon', 'waning_gibbous', 'third_quarter', 'waning_crescent', 'new_moon', 'waxing_crescent', 'first_quarter', 'waxing_gibbous'];
+  rec.moon.forEach((m: string, d: number) => assert.equal(names[moonPhase(d * 24000 + 18000)], m.toLowerCase()));
+  for (const [from, name, to] of rec.jumps) assert.equal(moveTo(from, MARKS[({ day: 'morning', noon: 'noon', night: 'night', midnight: 'midnight' } as any)[name] as keyof typeof MARKS]), to);
+});

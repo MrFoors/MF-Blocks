@@ -261,6 +261,8 @@ export function flatTexture(cv: HTMLCanvasElement) {
   const w = cv.width, h = cv.height, px = cv.getContext('2d')!.getImageData(0, 0, w, h).data, data = new Uint8Array(px.length); for (let y = 0; y < h; y++) data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
   const t = new THREE.DataTexture(data, w, h); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; // DataTexture — уже без сглаживания
 }
+/** картинка из файлов игры как есть (небо) */
+export const picture = async (path: string) => { const r = await cfetch(texUrl(path)); if (!r.ok) throw new Error(path + ': ' + r.status); return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
 export function texture(path) {
   return once('t' + path, () => new Promise(r => {
     diag.tex++; let fin = false; const ok = t => { if (!fin) { fin = true; diag.texOk++; r(t); } };

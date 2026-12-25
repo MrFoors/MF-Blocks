@@ -3,7 +3,7 @@
 // Данные биомов (температура, осадки, цвета) — из данных игры (worldgen/biome); карты цветов — текстуры colormap/*.png.
 // Без браузера: и ядро, и картинка.
 
-export type BiomeInfo = { t: number, d: number, water: number, grass?: number, foliage?: number, dry?: number, mod?: 'swamp' | 'dark_forest', snow?: boolean };
+export type BiomeInfo = { t: number, d: number, water: number, grass?: number, foliage?: number, dry?: number, /** цвет неба и дымки */ sky?: number, fog?: number, mod?: 'swamp' | 'dark_forest', snow?: boolean };
 export const BIOMES = new Map<string, BiomeInfo>();
 export const DEFAULT_BIOME = 'plains';
 const hex = (s?: string) => s == null ? undefined : parseInt(s.replace('#', ''), 16) & 0xffffff;
@@ -11,8 +11,8 @@ const hex = (s?: string) => s == null ? undefined : parseInt(s.replace('#', ''),
 export function setBiomeData(json: Record<string, any>) {
   BIOMES.clear();
   for (const [id, b] of Object.entries(json)) {
-    const e = b.effects || {};
-    BIOMES.set(id, { t: b.temperature, d: b.downfall, water: hex(e.water_color) ?? 0x3f76e4, grass: hex(e.grass_color), foliage: hex(e.foliage_color), dry: hex(e.dry_foliage_color),
+    const e = b.effects || {}, a = b.attributes || {}, c = (k: string) => { const v = a['minecraft:visual/' + k] ?? e[k]; return typeof v === 'string' ? hex(v) : typeof v === 'number' ? v & 0xffffff : undefined; };
+    BIOMES.set(id, { t: b.temperature, d: b.downfall, water: hex(e.water_color) ?? 0x3f76e4, grass: hex(e.grass_color), foliage: hex(e.foliage_color), dry: hex(e.dry_foliage_color), sky: c('sky_color'), fog: c('fog_color'),
       mod: e.grass_color_modifier === 'swamp' || e.grass_color_modifier === 'dark_forest' ? e.grass_color_modifier : undefined, snow: b.temperature_modifier === 'frozen' || b.temperature < .15 });
   }
 }

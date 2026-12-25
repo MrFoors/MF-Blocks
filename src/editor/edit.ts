@@ -17,6 +17,7 @@ import { bes, cellListeners, setBe, type BlockData } from '../core/world/bes.ts'
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
 import { isL, patch } from '../server/end.ts';
+import { MARKS, type Clock, type Mark } from '../core/world/day.ts';
 import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
@@ -73,7 +74,7 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { /** остров Края встаёт */ island?: (p: number, at?: number[]) => void, /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void, /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { /** часы мира */ time?: (d: Clock) => void, /** остров Края встаёт */ island?: (p: number, at?: number[]) => void, /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void, /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -83,6 +84,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 /** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
+/** часы вперёд до этого времени */ export const sendTime = (mark: Mark) => send({ t: 'time', mark });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
@@ -124,7 +126,7 @@ export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: num
 let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
-  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, night: !!gfx.night, dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
+  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, cycle: gfx.cycle !== false, dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки
@@ -184,11 +186,12 @@ function onEvent(e: Event) {
     case 'error': console.error('ядро:', e.msg); toast('⚠ ' + e.msg); break;
     case 'ack': editAck = e.id; break;
     case 'island': coreHooks.island?.(e.p, e.done); break;
+    case 'time': coreHooks.time?.(e.day); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
-export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); }
+export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
 export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => send({ t: 'chunk', pal, data, bes: b });
 export const dropCore = (k: number) => send({ t: 'drop', k });

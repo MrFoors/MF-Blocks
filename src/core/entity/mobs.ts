@@ -1,6 +1,7 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
+import { hiveTime, unburnt } from '../world/day.ts';
 import { hitch, tug, untie } from './leash.ts';
 import { GameRandom } from '../random.ts';
 import { dismountAt, mad } from './animal/horse.ts';
@@ -25,13 +26,13 @@ const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_
 export class Mobs extends MobBody {
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
   /** кто последним ранил игрока, кого последним ударил игрок */ struck: Feud = null; private hit: Feud = null;
-  /** места деревни; время суток сцены (нет — днём идёт по кругу от утра до вечера, ночью — полночь). ponytail: часов в мире нет, есть «день» и «ночь» */ places: Places; clock?: number; private luck = new GameRandom(BigInt(Math.floor(Math.random() * 2 ** 48)));
+  /** места деревни; время суток сцены (нет — часы мира) */ places: Places; clock?: number; private luck = new GameRandom(BigInt(Math.floor(Math.random() * 2 ** 48)));
   private sent = new Map<number, string>(); private brains = new WeakMap<Mob, Brain>(); private ai: AiEnv;
 
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
     this.ai = {
-      ...env, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? (env.night() ? 18000 : 10 + env.time() % 11990),
+      ...env, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
       dusk: () => this.dusk(),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0 && !MOBS[o.type].thing), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && Math.max(a[0] - p.x, p.x - a[3], a[2] - p.z, p.z - a[5]) < r + .3 && p.y < a[4] + r && p.y + (p.tall ?? 1.8) > a[1] - r ? [...l, p] : l; },
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), convert: (e, type) => { turn(this, e, type); }, shells: this.shells, dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
@@ -47,7 +48,7 @@ export class Mobs extends MobBody {
   }
   kind(e: Mob) { return MOBS[e.type]; }
   /** BEES_STAY_IN_HIVE: с заката до рассвета и в дождь */
-  dusk() { const t = this.ai.clock(); return t >= 12542 && t < 23460 || this.env.rain(); }
+  dusk() { return hiveTime(this.ai.clock()) || this.env.rain(); }
   /** ум моба: после загрузки мира — новый */
   brain(e: Mob) {
     let b = this.brains.get(e); if (b) return b; const m = MOBS[e.type];
@@ -169,7 +170,7 @@ export class Mobs extends MobBody {
   }
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {
-    if (this.env.night()) return; const br = b.magic();
+    if (unburnt(this.ai.clock())) return; const br = b.magic();
     if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e) && !e.barding /* броня зомби-лошади (sunProtectionSlot) */) e.fire = Math.max(e.fire ?? 0, 160);
   }
 

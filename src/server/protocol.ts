@@ -13,6 +13,7 @@ import type { Leash } from '../core/entity/leash.ts';
 import type { Level } from '../core/world/level.ts';
 import type { Redstone } from '../core/world/redstone.ts';
 import type { Dump } from '../core/world/world.ts';
+import type { Clock, Mark } from '../core/world/day.ts';
 import type { Variant } from '../core/world/entities.ts';
 
 /** клетка «x,y,z» → состояние блока «minecraft:oak_stairs[facing=east,…]» или null (пусто) */
@@ -28,7 +29,7 @@ export type Rules = {
   redstone: boolean, // редстоун работает
   dragon?: boolean,  // дракон ломает блоки (правило игры mobGriefing — только для него; по умолчанию выкл)
   weather?: boolean,
-  night?: boolean,   // ночь: монстры не горят, паук нападает
+  cycle?: boolean,   // время суток идёт (правило игры advance_time; по умолчанию да)
   drops?: boolean,   // сломанные блоки роняют добычу (правило игры doTileDrops; в редакторе по умолчанию выкл — кисть не засыпает мир предметами) // осадки: в холодных биомах копится снег (лёд намерзает и без них)
   grow?: number,     // рост растений: случайных тиков на кусок 16³ за тик (правило игры randomTickSpeed, обычно 3); 0 — не растут
 };
@@ -37,6 +38,7 @@ export type Rules = {
 export type Live = {
   /** живые сущности: вагонетки, предметы на земле, TNT, падающие блоки, стрелы, опыт */ sim: unknown[],
   /** редстоун: запланированные тики, поршни в пути… (Redstone.save) */ red: ReturnType<Redstone['save']>,
+  /** часы мира (core/world/day.ts) */ day?: Clock,
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']> };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
@@ -116,6 +118,8 @@ export type Action =
   /** готовый шаг истории (сущности, данные блоков, вставка голограммы) — ядро добавит то, что отвалится без опоры */
   | { t: 'apply', changes: Change[], hand?: boolean } // hand — игрок положил/забрал в окне (Container.setItem), а не загрузка данных (/data, вставка)
   | { t: 'undo' } | { t: 'redo' }
+  /** переставить часы вперёд, до этого времени (/time set) */
+  | { t: 'time', mark: Mark }
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
@@ -192,6 +196,8 @@ export type Event =
   | { t: 'busy', busy: boolean }
   /** остров Края встаёт: сколько готово, 0…1; done — центр (пусто — отменено) */
   | { t: 'island', p: number, done?: number[] }
+  /** часы мира: переставили, остановили или пора свериться — между сообщениями клиент считает сам, 20 тиков в секунду */
+  | { t: 'time', day: Clock }
   /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
   | { t: 'live', live: Live };
 
