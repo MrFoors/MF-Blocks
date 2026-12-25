@@ -21,3 +21,6 @@ test('сохранили и открыли — всё ещё верхом', () =
   const { c, sent } = make(), v = c.mobs.spawn('spider', .5, 1, .5, 0) as any, e = c.mobs.spawn('skeleton', .5, 1, .5, 0) as any; c.mobs.mount(e, v); step(c, 5); c.handle({ t: 'liveDump' } as any); const live = JSON.parse(JSON.stringify(sent.filter(m => m.t === 'live').at(-1).live));
   const { c: d } = make(); d.handle({ t: 'load', world: c.world.dump(), bes: [], live } as any); d.stop(); step(d, 10); const l = mobs(d), k = l.find(e => e.type === 'skeleton'), s = l.find(e => e.type === 'spider'); assert.equal(k.aboard, s.id); assert.ok(Math.abs(k.y - s.y - .065) < 1e-6, `${k.y - s.y}`);
 });
+test('появившиеся монстры — с бронёй и оружием (код однажды оказался в комментарии)', () => {
+  const { c } = make(); let worn = 0, tool = 0; c.handle({ t: 'player', box: [9, 1, 9, 9.6, 2.8, 9.6], guard: { diff: 3 } } as any); c.stop(); for (let i = 0; i < 1500; i++) { const e = c.mobs.hatch('zombie', [.5, 1, .5], 0, true) as any; if (e.worn?.some(Boolean)) worn++; if (e.tool) tool++; for (const q of [...c.sim]) if (q.kind === 'mob') c.mobs.remove(q); } assert.ok(worn > 0 && tool > 0, `броня ${worn}, оружие ${tool}`);
+});
