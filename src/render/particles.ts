@@ -388,7 +388,7 @@ sparks.rod = (x, y, z) => particle('rod', x, y, z);
 sparks.magic = (x, y, z, c) => particle('effect', x, y, z, 0, 0, 0, c);
 sparks.bite = (x, y, z) => { for (let i = 0; i < 12; i++) particle('crit', x + (r() - .5) * .5, y + 1.05 + r(), z + (r() - .5) * .5, (r() * 2 - 1) * .3, .3 + r() * .3, (r() * 2 - 1) * .3); };
 sparks.note = (x, y, z, c) => particle('note', x, y, z, c);
-sparks.bubble = (x, y, z) => particle('bubble', x, y, z, 0, 0, 0);
+sparks.bubble = (x, y, z, v = [0, 0, 0]) => particle('bubble', x, y, z, v[0], v[1], v[2]);
 sparks.drop = (x, y, z) => particle('splash', x, y, z, 0, 0, 0);
 sparks.portal = (x, y, z, v) => particle('portal', x, y, z, v[0], v[1], v[2]);
 sparks.flame = (x, y, z) => particle('flame', x, y, z);
