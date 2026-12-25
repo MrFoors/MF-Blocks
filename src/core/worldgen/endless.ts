@@ -7,15 +7,17 @@ import type { Data } from '../structure/site.ts';
 import { Carvers } from './carver.ts';
 import { Chunk, HEIGHT, MIN_Y, Palette, Region } from './chunk.ts';
 import type { Files } from './density.ts';
-import { Decorator } from './features.ts';
+import { Decorator, UNDER } from './features.ts';
 import { Terrain } from './terrain.ts';
 import { Climate } from './climate.ts';
 import { climateTable } from './climateTable.ts';
 import { Surface, loadRules, type Warm } from './surface.ts';
 import { Zoom } from './zoom.ts';
+import { holds } from './blocks.ts';
+import { needsSupport } from '../world/support.ts';
 
-/** версия генерации: пишется в мир. Меняешь то, от чего зависят блоки, — новый номер, а прежний мир создаётся по-прежнему. 1 — всюду равнина, голый камень; 2 — биомы и поверхность */
-export const GEN = 2;
+/** версия генерации: пишется в мир. Меняешь то, от чего зависят блоки, — новый номер, а прежний мир создаётся по-прежнему. 1 — всюду равнина, голый камень; 2 — биомы и поверхность; 3 — растения без деревьев, лёд и снег */
+export const GEN = 3;
 /** правило материала первой версии: без поверхности */
 export const BARE = { type: 'sequence', sequence: ['bedrock_floor', 'overworld/copper_ore_vein', 'overworld/iron_ore_vein', 'overworld/underground'] };
 export const TILE = 4; const PLAIN = 'plains', CH = 64, SIDE = TILE + 4;
@@ -59,10 +61,11 @@ export class Endless {
   private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn']) { this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке */
   /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
-  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource) { land ??= await Lands.load(seed, get, gen); const l = land, table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get), (x, z) => l.chunk(x, z), () => l.spawn()); }
+  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource) { land ??= await Lands.load(seed, get, gen); const l = land, table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : undefined), (x, z) => l.chunk(x, z), () => l.spawn()); }
 
   /** порода, поверх которой ложится руда соседа */
   private soft(id: number) { let v = this.rock.get(id); if (v === undefined) this.rock.set(id, v = /^minecraft:(stone|granite|diorite|andesite|tuff|deepslate)\b/.test(this.pal.list[id])); return v; }
+  private lean = new Map<number, boolean>(); /** нужна ли опора */ private leans(id: number) { let v = this.lean.get(id); if (v === undefined) this.lean.set(id, v = needsSupport(this.pal.list[id])); return v; }
   /** украсить чанк на чистой толще: запомнить правки и убрать их */
   private decorate(cx: number, cz: number, near: Chunk[]): Deco {
     const cut: number[][] = near.map(() => []), order: number[] = [], marks = near.map(c => c.marks.length); for (const c of near) c.log = [];
@@ -79,6 +82,10 @@ export class Endless {
       const c = at(cx, cz), ids = c.ids.slice(), all = Array.from({ length: 9 }, (_, i) => deco(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))[8 - i]); // сосед i пишет в нас своей клеткой 8 − i
       const parts = all.flatMap((d, i) => d.parts.map(p => ({ ...p, from: i }))).sort((a, b) => a.order - b.order || a.from - b.from), lost = new Set<number>();
       for (const { log } of parts) for (let i = 0; i < log.length; i += 3) { const q = log[i], v = ids[q]; if (v === log[i + 1] || this.soft(v)) { ids[q] = log[i + 2]; lost.delete(q); } else lost.add(q); }
+      // соседи украшали порознь: под растением могло оказаться не то. Без опоры — убрать, снизу вверх (верх высокого уйдёт вслед за низом)
+      const loose: number[] = []; for (const p of parts) if (p.order >= 90000) for (let i = 0; i < p.log.length; i += 3) if (ids[p.log[i]] === p.log[i + 2] && this.leans(p.log[i + 2])) loose.push(p.log[i]);
+      if (loose.length) { const done = new Chunk(cx, cz, this.pal, c.min, c.height, ids), near = around(cx, cz); near[4] = done; const r = new Region(this.seed, cx, cz, (x, z) => near[(z - cz + 1) * 3 + x - cx + 1]); // у соседей — земля без украшений: сбоку растения держатся только за неё
+        for (const q of loose.sort((a, b) => a - b)) { const s = this.pal.list[ids[q]], x = cx * 16 + (q & 15), y = (q >> 8) + c.min, z = cz * 16 + (q >> 4 & 15); if (ids[q] && !holds(r, s, x, y, z)) ids[q] = /waterlogged=true|seagrass|kelp/.test(s) ? this.pal.id('minecraft:water[level=0]') : 0; } }
       for (const d of all) for (const [k, v] of d.data) { const [a, b, e] = k.split(',').map(Number); if (!lost.has(c.index(a, b, e)) && /:(chest|spawner)\b/.test(this.pal.list[ids[c.index(a, b, e)]])) bes.push([k, v]); }
       const wet = new Set<string>(); for (const m of [...c.marks, ...all.flatMap(d => d.marks)]) if (/^minecraft:(water|lava)\b/.test(this.pal.list[ids[c.index(...m)]])) wet.add(m.join()); flow.push(...wet);
       if (c.zones) { area ??= { ids: new Uint8Array((HEIGHT >> 2) * 256), names: c.zones.names }; const n = HEIGHT >> 2, a = (cx - x * TILE) * 4, b = (cz - z * TILE) * 4; for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) for (let h = 0; h < n; h++) area.ids[h << 8 | b + p << 4 | a + q] = c.zones.ids[((p + 1) * 6 + q + 1) * n + h]; }

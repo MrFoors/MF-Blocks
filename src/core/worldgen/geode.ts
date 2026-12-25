@@ -4,7 +4,7 @@ import type { GameRandom } from '../random.ts';
 import { noise, perlin, type Octave } from '../structure/endTerrain.ts';
 import { fluid } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
-import { int } from './features.ts';
+import { int } from './blocks.ts';
 import { full } from './ore.ts';
 import { CarveRandom } from './random.ts';
 
