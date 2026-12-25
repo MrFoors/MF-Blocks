@@ -2,9 +2,13 @@
 // сланец — сланцевой рудой, туф — по высоте. Часть руд у воздуха пропадает.
 import { msin } from '../mth.ts';
 import type { GameRandom } from '../random.ts';
+import { parse } from '../world/blocks.ts';
+import { state } from '../structure/site.ts';
 import type { Palette, Region } from './chunk.ts';
 
 const f = Math.fround, PI = f(Math.PI), bare = (s: string) => s.replace('minecraft:', '').replace(/\[.*/, '');
+/** состояние из файла игры — со всеми свойствами */
+const full = (s: any) => { const { name, props } = typeof s === 'string' ? parse(s) : { name: s.Name, props: s.Properties }; return state(name, props); };
 /** что заменять: правило файла игры (RuleTest) */
 export type Rule = { predicate_type: string, block?: string, tag?: string, rule?: Rule, rules?: Rule[], min_inclusive?: number, max_inclusive?: number };
 /** 0 — нет, 1 — да, 2 — зависит от высоты */
@@ -32,7 +36,7 @@ export class Ore {
   /** номер состояния → ответ каждой замены (палитра одна на мир) */
   private known: (0 | 1 | 2)[][] = []; private pal: Palette | null = null; private out: number[] = [];
   /** o — файл игры worldgen/feature/ore_*.json */
-  constructor(o: any, tags: Record<string, Set<string>>) { this.size = o.size; this.lose = f(o.discard_chance_on_air_exposure); this.targets = o.targets.map((t: any) => ({ state: typeof t.state === 'string' ? t.state : t.state.Name, rule: t.target })); this.tags = tags; }
+  constructor(o: any, tags: Record<string, Set<string>>) { this.size = o.size; this.lose = f(o.discard_chance_on_air_exposure); this.targets = o.targets.map((t: any) => ({ state: full(t.state), rule: t.target })); this.tags = tags; }
 
   place(w: Region, rnd: GameRandom, ox: number, oy: number, oz: number): boolean {
     const n = this.size, dir = f(rnd.float() * PI), far = n / 8, big = Math.ceil(f((n / 16 * 2 + 1) / 2)), sin = Math.sin(dir) * far, cos = Math.cos(dir) * far, x0 = ox + sin, x1 = ox - sin, z0 = oz + cos, z1 = oz - cos, y0 = oy + rnd.int(3) - 2, y1 = oy + rnd.int(3) - 2;

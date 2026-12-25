@@ -15,8 +15,8 @@ const bare = (s: string) => s.replace('minecraft:', '');
 const KINDS: Record<string, (o: any, tags: Record<string, Set<string>>) => Feature> = { ore: (o, tags) => new Ore(o, tags) };
 const TAGS = ['stone_ore_replaceables', 'deepslate_ore_replaceables', 'base_stone_overworld', 'height_specific_ore_replaceables'];
 
-/** шаги под землёй: озёра, жеоды, подземелья, руды (GenerationStep.Decoration) */
-const STEPS = [1, 2, 3, 6];
+/** шаги под землёй: озёра, жеоды, подземелья, руды, камень с чешуйницами (GenerationStep.Decoration) */
+const STEPS = [1, 2, 3, 6, 7];
 
 export class Decorator {
   private list: Placed[]; private byBiome: Map<string, Set<string>>;
