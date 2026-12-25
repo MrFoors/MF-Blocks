@@ -79,9 +79,12 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item' && s[8] !== 'air:0') as any;
   core.barter = () => { const [id, n] = String((core.items.replay as any)?.[0]?.[8] ?? 'gravel:1').split(':'); return [{ id: 'minecraft:' + id, count: +n }]; }; // что отдал пиглин — из записи
   if (rec?.spawns) core.tnt.replay = rec.spawns.flat().filter(s => s[1] === 'tnt') as any;
-  if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle' || s[1] === 'snowball' || s[1] === 'small_fireball' || s[1] === 'fireball' || s[1] === 'dragon_fireball' || s[1] === 'area_effect_cloud' || s[1] === 'llama_spit' || s[1] === 'splash_potion' || s[1] === 'evoker_fangs' || s[1] === 'shulker_bullet' || /wind_charge$/.test(s[1] as string) || s[1] === 'egg' || s[1] === 'ender_pearl' || s[1] === 'arrow' || s[1] === 'trident' || s[1] === 'fishing_bobber') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
+  if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle' || s[1] === 'snowball' || s[1] === 'small_fireball' || s[1] === 'fireball' || s[1] === 'dragon_fireball' || s[1] === 'area_effect_cloud' || s[1] === 'wither_skull' || s[1] === 'llama_spit' || s[1] === 'splash_potion' || s[1] === 'evoker_fangs' || s[1] === 'shulker_bullet' || /wind_charge$/.test(s[1] as string) || s[1] === 'egg' || s[1] === 'ender_pearl' || s[1] === 'arrow' || s[1] === 'trident' || s[1] === 'fishing_bobber') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
   if (rec?.spawns && sc.actions?.some(a => a[1] === 'rod')) core.xp.caught = rec.spawns.flat().filter(s => s[1] === 'item').map(s => { const [id, n] = String(s[8]).split(':'); return { id: 'minecraft:' + id, count: +n }; });
   if (rec?.spawns) core.carts.replay = rec.spawns.flat().filter(s => /minecart$/.test(s[1] as string)) as any; // вагонетки — номер из записи // TNT: толчок при поджоге и короткий фитиль — случайные
+  { const own = (core as any).hero.bind(core); (core as any).hero = () => { const h = own(), p = h && core.sim.find((q: any) => q.type === 'pig' && q.rider); return p ? { ...h, x: p.x, y: p.y + Math.fround(.86875) - .6, z: p.z } : h; }; } // верхом игрок там, где свинья
+  for (const a of (sc.actions ?? []) as any[]) if (a[1] === 'beast' && a[9] && /:(cow|pig|chicken)$/.test(a[2])) a.look = a.splice(9); // вид скота и через сколько яйцо — не размер, как у слизня
+  if (rec) core.xp.luck = BigInt((sc as any).egg ?? 0); // цыплёнок из яйца
   if ((sc as any).clock) core.level.time = (rec as any)?.clock ?? 0; // время мира — как в игре: сплетни и голем считают от него
   core.mobs.ghost = true; core.mobs.watched = !!(sc as any).watch; if ((sc as any).time) { core.rules.night = (sc as any).time > 12542; core.mobs.clock = (sc as any).time; core.rules.dragon = true; (core as any).hitsPlayer = () => []; } if ((rec as any)?.tapes) core.mobs.counts = (rec as any).tapes.flat().filter((t: any[]) => t[0] === 'loot' && t[4].length).map((t: any[]) => t[4][0][1]); // стрижка: сколько шерсти
   if (rec?.spawns) core.mobs.replay = rec.spawns.flat().filter(s => String(s[8]).split(':').length === 5) as any; // мобы: номер — из записи, случайное — от зерна сцены
@@ -123,19 +126,23 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 2 && Math.abs(e.y - c[1]) <= 2 && Math.abs(e.z - c[2]) <= 2).sort((p, q) => ((p.x - c[0]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.z - c[2]) ** 2))[0];
         if (cart) core.handle({ t: 'ride', id: cart.id, yaw: +a[5] }); }
       else if (a[1] === 'input') core.handle({ t: 'rideInput', fwd: +a[2], side: +a[3], yaw: +a[4] });
+      else if (a[1] === 'whip') { const p = core.sim.find((q: any) => q.rider) as any; if (p) core.handle({ t: 'rideInput', ...p.rider, jump: 1 }); }
       else if (a[1] === 'dismount') core.handle({ t: 'dismount' });
       else if (a[1] === 'beast') { const e = core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6])!; if (a[8]) core.mobs.setAge(e, +a[8]); if (a[9] !== undefined && e.type === 'ender_dragon') setPhase(core.mobs.brain(e), +a[9] as any); else if (a[9] && e.type === 'warden') e.mem = a[9] === 'emerge' ? { rise: 134 } : { dig: +a[9] }; else if (a[9] && e.type === 'bee') { const [nectar, hive, dry] = a[9] as unknown as [number, number[] | null, number?]; Object.assign(memOf(e), { nectar: !!nectar, hive: hive ?? undefined, dry: dry ?? 0 }); } else if (a[9] && e.type === 'iron_golem') e.made = true; else if (a[9] && e.type === 'goat') { const [jumpCd, ramCd, loud] = a[9] as unknown as number[]; e.mem = { jumpCd, ramCd }; if (loud) e.skin = 'screaming'; } else if (a[9] && e.type === 'panda') { e.skin = String(a[9]); if (nature(e) === 'weak') e.full = e.hp = 10; if (nature(e) === 'lazy') e.speed = Math.fround(.07); } else if (a[9] && (e.type === 'dolphin' || e.type === 'axolotl')) e.air = +a[9]; else if (a[9] && e.type === 'frog') e.mem = { jumpCd: +a[9] }; else if (a[9] && e.type.endsWith('nautilus')) e.mem = { foeCd: +a[9] }; else if (a[9] && e.type === 'tadpole') e.mem = { age: +a[9] }; else if (/^piglin/.test(e.type)) { e.carry = a[9] ? String(a[9]) : e.type === 'piglin' ? 'golden_sword' : 'golden_axe'; } else if (a[9] && e.type === 'drowned') e.carry = 'trident'; else if (a[9]) setSize(e, +a[9], core.mobs.kind(e), core.mobs.brain(e), +a[6]); core.mobs.brain(e).rnd.seed(BigInt(a[7])); tradeClock(e, (sc as any).clock ? 0 : (rec as any)?.clock); }
       else if (a[1] === 'gem') gem(core, a as number[]);
       else if (a[1] === 'fight') fight(core, a as number[], (rec as any)?.seed ?? '0');
       else if (a[1] === 'smite') smite(core, a as number[]);
       else if (tradeAct(core, a as any[])) { }
-      else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
+      else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|pig|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
       else if (a[1] === 'time') { core.mobs.clock = +a[2]; core.rules.night = +a[2] > 12542; }
       else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], { id: String(a[5]), count: +a[6] }, [0, 0, 0]);
+      else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) (core.grow as any).randomTick(x, y, z, s); }
       else if (a[1] === 'hold') { hold = String(a[2]).replace('minecraft:', ''); if (hero) stand(at); }
       else if (a[1] === 'feed') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; if (e) core.mobs.use(e, String(a[5]).replace('minecraft:', '')); }
       else if (a[1] === 'chop') core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, null]], ...(a[5] ? {} : { dig: null }) }); // игрок в творческом сломал блок; 1 — пропал сам
       else if (a[1] === 'beat') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; if (e) core.mobs.hurt(e, +a[5], { dir: [+a[2] - e.x, +a[4] - e.z], player: true, from: [+a[2], +a[3], +a[4], 1.62, 0, 0] }); }
+      else if (a[1] === 'tie') { const near = (i: number) => { const d = (e: any) => (e.x - +a[i]) ** 2 + (e.y - +a[i + 1]) ** 2 + (e.z - +a[i + 2]) ** 2; return core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; }; near(2).leash = { to: near(5).id, spin: 0 }; }
+      else if (a[1] === 'knot') core.handle({ t: 'knot', k: `${a[2]},${a[3]},${a[4]}` });
       else if (a[1] === 'maul') { const near = (i: number) => { const d = (e: any) => (e.x - +a[i]) ** 2 + (e.y - +a[i + 1]) ** 2 + (e.z - +a[i + 2]) ** 2; return core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; }, e = near(2), o = near(5); if (e && o) core.mobs.hurt(e, +a[8], { dir: [o.x - e.x, o.z - e.z], by: o.id }); }
       else if (a[1] === 'interact' || a[1] === 'attack') { const c = [+a[6], +a[7], +a[8]]; // как «Прогулка»: ближайшая вагонетка у точки
         const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 1.5 && Math.abs(e.y - c[1]) <= 1.5 && Math.abs(e.z - c[2]) <= 1.5).sort((p, q) => ((p.x - c[0]) ** 2 + (p.y - c[1]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.y - c[1]) ** 2 + (q.z - c[2]) ** 2))[0];
@@ -158,6 +165,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'hero') { (core as any).playerPickup = () => {}; hero = +a[3] > -999; stand(a); } // шарики летят к нему, но он не подбирает (в записи не тикает)
       else if (a[1] === 'mob') core.handle({ t: 'player', box: +a[3] < -999 ? null : [+a[2] - .3, +a[3], +a[4] - .3, +a[2] + .3, +a[3] + 1.95, +a[4] + .3] } as any); // живая сущность как игрок (житель 0.6×1.95)
       else if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`, ns = use(core.world.get(k)); if (ns) core.handle({ t: 'edit', cells: [[k, ns]], raw: true, use: true }); } // как инструмент «Нажать»
+      if ((a as any).look) { const e = core.sim.at(-1) as any, [skin, egg] = (a as any).look; e.skin = skin; if (egg) e.egg = +egg; }
       core.stop();
     }
     now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
@@ -166,7 +174,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (tr >= 0 && !paste) { const g = ((rec as any)?.log || []).slice(0, tr + 1).flatMap((l: any[][], t: number) => l.map(e => [t, ...e.slice(0, 6)].join(' '))), m = mine.map(e => e.slice(0, 7).join(' '));
     writeFileSync('/tmp/trace-game.txt', g.join('\n')); writeFileSync('/tmp/trace-core.txt', m.join('\n')); }
   const want = ((rec as any)?.hurts ?? []).map((h: any[]) => h[1] === 'knock' ? `${h[0]} knock ${n6(h[3])} ${n6(h[4])}` : h[1] === 'push' ? `${h[0]} push ${h.slice(2).map(n6).join(' ')}` : `${h[0]} ${h[1]} ${n6(h[2])} ${h[3]}`);
-  return { out, its, es, hits, want, trades };
+  const looks = core.sim.filter(e => e.kind === 'mob' && /^(cow|pig|chicken)$/.test((e as any).type)).map(e => [e.id, (e as any).skin ?? 'temperate']);
+  return { out, its, es, hits, want, trades, looks };
 }
 function game(sc: Scene, r: Rec) {
   const [ax, ay, az, bx, by, bz] = sc.area, m = new Map<string, string>();
@@ -179,7 +188,7 @@ function game(sc: Scene, r: Rec) {
   const its = [new Map(it)]; for (const ch of r.items || []) { for (const [x, y, z, v] of ch) it.set(`${x},${y},${z}`, v); its.push(new Map(it)); }
   // сущности после каждого тика: предметы — по номеру, падающие блоки — по месту
   const es = [new Map<string, string>()]; for (const list of r.ents || []) { const m = new Map<string, string>(); let i = 0;
-    for (const e of list) if (String(e[8]).split(':').length === 5) m.set('моб ' + e[0], ent(e[2], e[3], e[4], e[1] + ' ' + turns(e[8].split(':').map((v: string) => Math.fround(+v))))); else if (e[8] === 'air:0') continue; /* пиглин «бросил» пустоту */ else if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_orb_merge') {} else if (e[1] === 'experience_orb') m.set('опыт ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_bottle' || e[1] === 'snowball' || e[1] === 'small_fireball' || e[1] === 'fireball' || e[1] === 'dragon_fireball' || e[1] === 'area_effect_cloud' || e[1] === 'llama_spit' || e[1] === 'splash_potion' || e[1] === 'evoker_fangs' || e[1] === 'shulker_bullet' || /wind_charge$/.test(e[1] as string) || e[1] === 'egg' || e[1] === 'ender_pearl' || e[1] === 'arrow' || e[1] === 'trident' || e[1] === 'fishing_bobber') m.set('бросок ' + e[0], ent(e[2], e[3], e[4], '')); else if (/minecart$/.test(e[1])) m.set('вагонетка ' + e[0], ent(e[2], e[3], e[4], e[8] ? e[1] + ' ' + e[8] : e[1]));
+    for (const e of list) if (String(e[8]).split(':').length === 5) m.set('моб ' + e[0], ent(e[2], e[3], e[4], e[1] + ' ' + turns(e[8].split(':').map((v: string) => Math.fround(+v))))); else if (e[8] === 'air:0') continue; /* пиглин «бросил» пустоту */ else if (e[1] === 'item') m.set('предмет ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'tnt') m.set('TNT ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_orb_merge') {} else if (e[1] === 'experience_orb') m.set('опыт ' + e[0], ent(e[2], e[3], e[4], e[8])); else if (e[1] === 'experience_bottle' || e[1] === 'snowball' || e[1] === 'small_fireball' || e[1] === 'fireball' || e[1] === 'dragon_fireball' || e[1] === 'area_effect_cloud' || e[1] === 'wither_skull' || e[1] === 'llama_spit' || e[1] === 'splash_potion' || e[1] === 'evoker_fangs' || e[1] === 'shulker_bullet' || /wind_charge$/.test(e[1] as string) || e[1] === 'egg' || e[1] === 'ender_pearl' || e[1] === 'arrow' || e[1] === 'trident' || e[1] === 'fishing_bobber') m.set('бросок ' + e[0], ent(e[2], e[3], e[4], '')); else if (/minecart$/.test(e[1])) m.set('вагонетка ' + e[0], ent(e[2], e[3], e[4], e[8] ? e[1] + ' ' + e[8] : e[1]));
     for (const e of list.filter(e => e[1] === 'falling_block').sort((p, q) => p[2] - q[2] || p[4] - q[4] || p[3] - q[3])) m.set('падает ' + i++, ent(e[2], e[3], e[4], norm(e[8]).replace('minecraft:', '')));
     es.push(m); }
   return { out, its, es };
@@ -199,7 +208,7 @@ for (const name of names) {
   test(`сцена ${name}: ядро как в игре`, { skip: !has && 'нет записи из игры — выгрузит MF-GameDump в Actions' }, () => {
     const sc: Scene = JSON.parse(readFileSync(dir + name + '.json', 'utf8')), r: Rec = JSON.parse(readFileSync(rec + name + '.json', 'utf8'));
     assert.ok(r.ticking, 'в игре участок сцены тикал');
-    const { out: a, its: ai, es: ae, hits, want, trades } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
+    const { out: a, its: ai, es: ae, hits, want, trades, looks } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
@@ -208,6 +217,7 @@ for (const name of names) {
     }
     if (!process.env.MF_SCENES_BASELINE) assert.deepEqual(hits, want, 'удары по игроку — как в игре');
     if ((r as any).trades) assert.deepEqual(trades, tradeWant(r), 'сделки жителя — как в игре');
+    if ((r as any).looks) assert.deepEqual(looks.sort(), (r as any).looks.sort(), 'скот — того же вида, что в игре');
     now[name] = bad;
     // вставка постройки (как Litematica, без обновлений) — то же, что загрузка: машина из схемы не срабатывает сама
     const pa = runCore(sc, true, r).out; let pbad = -1; for (let t = 0; t < a.length && pbad < 0; t++) for (const [k, v] of a[t]) if (pa[t].get(k) !== v) { pbad = t; notes.push(`вставкой — тик ${t}: ${k} ${pa[t].get(k) || 'воздух'} вместо ${v || 'воздух'}`); break; }

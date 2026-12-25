@@ -26,8 +26,8 @@ export const hover = (b: Brain, aim: Aim) => best(b, () => {
 /** AirAndWaterRandomPos; dry — не в воду (AirRandomPos) */
 export const air = (b: Brain, aim: Aim, dry = false) => best(b, () => { const p = dir(b, aim); if (!p || p[1] < b.env.minY) return null; while (b.solid(p[0], p[1], p[2])) p[1]++; return bad(b, p) || dry && water(b, p) ? null : p; });
 /** FlyingMoveControl, hoversInPlace: замер — висит; tilt — на сколько за тик наклоняется; walk, fly — скорость на земле и в воздухе */
-export function glide(b: Brain, tilt: number, walk: number, fly: number) {
-  const { e } = b, still = () => { b.yya = b.zza = 0; }; if (b.op !== 'move') return still(); b.op = 'wait'; b.light = true;
+export function glide(b: Brain, tilt: number, walk: number, fly: number, /** остановился — опускается */ falls = false) {
+  const { e } = b, still = () => { b.yya = b.zza = 0; }; if (b.op !== 'move') { if (falls) b.light = false; return still(); } b.op = 'wait'; b.light = true;
   const x = b.want[0] - e.x, y = b.want[1] - e.y, z = b.want[2] - e.z; if (x * x + y * y + z * z < f32(2.5000003e-7)) return still();
   e.rot = turnTo(e.rot, yawTo(x, z), 90); const v = f32(b.wantSpeed * (e.onGround ? walk : fly)), h = Math.sqrt(x * x + z * z); b.setSpeed(v);
   if (Math.abs(y) > f32(1e-5) || Math.abs(h) > f32(1e-5)) { e.pitch = Math.max(-90, Math.min(90, turnTo(e.pitch, f32(-(atan2(y, h) * DEG)), tilt))); /* setXRot: вверх (340°) становится 90 — так и в игре */ b.yya = y > 0 ? v : -v; }

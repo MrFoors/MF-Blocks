@@ -42,6 +42,7 @@ export function stateSound(was: string, now: string, above?: string): Played | n
     case 'big_dripleaf': { const t = ch('tilt'); return t === undefined || t === 'unstable' ? null : [`block.big_dripleaf.tilt_${t === 'none' ? 'up' : 'down'}`, 1, .8 + Math.random() * .4]; }
     case 'composter': { const l = ch('level'); return l === undefined ? null : [`block.composter.${l === '0' ? 'empty' : l === '8' ? 'ready' : 'fill_success'}`, 1, 1]; }
     case 'sniffer_egg': return +(ch('hatch') ?? 0) > +(prop(was, 'hatch') ?? 0) ? ['block.sniffer_egg.crack', .7, .9 + Math.random() * .2] : null;
+    case 'turtle_egg': return +(ch('hatch') ?? 0) > +(prop(was, 'hatch') ?? 0) ? ['entity.turtle.egg_crack', .7, .9 + Math.random() * .2] : null;
     case 'respawn_anchor': { const c = ch('charges'); return c === undefined || +c < +(prop(was, 'charges') ?? 0) ? null : ['block.respawn_anchor.charge', 1, 1]; }
     case 'lectern': return on('has_book') ? ['item.book.put', 1, 1] : null;
     case 'chiseled_bookshelf': for (let i = 0; i < 6; i++) { const o = on(`slot_${i}_occupied`); if (o !== undefined) return [`block.chiseled_bookshelf.${o ? 'insert' : 'pickup'}`, 1, 1]; } return null;

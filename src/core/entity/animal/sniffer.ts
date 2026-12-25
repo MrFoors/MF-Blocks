@@ -33,7 +33,7 @@ function nose(e: Mob) {
   return [Math.floor(e.x + f32(msin(a) * c) * 2.25), Math.floor(e.y + f32(.2)), Math.floor(e.z + f32(mcos(a) * c) * 2.25)];
 }
 /** canSniff */
-const free = (b: Brain) => { const { e } = b; return !mindOf(b).has('tempt') && !mindOf(b).has('panic') && !(e.water > 0) && !(e.love > 0) && e.onGround; };
+const free = (b: Brain) => { const { e } = b; return !mindOf(b).has('tempt') && !mindOf(b).has('panic') && !(e.water > 0) && !(e.love > 0) && e.onGround && !e.leash; };
 /** canDig: годится ли блок — рыхлый, ещё не копаный, и до него можно дойти */
 const soft = (b: Brain, p: number[]) => EARTH.test(nm(b.env.get(p[0], p[1], p[2]) ?? undefined)) && !mindOf(b).get('dug')?.some(q => q[0] === p[0] && q[1] === p[1] && q[2] === p[2]) && !!b.create(p, 1)?.ok;
 const digs = (b: Brain) => { const { e } = b, m = mindOf(b); if (m.has('panic') || m.has('tempt') || e.age < 0 || e.water > 0 || !e.onGround) return false; const [x, y, z] = nose(e); return soft(b, [x, y - 1, z]); };

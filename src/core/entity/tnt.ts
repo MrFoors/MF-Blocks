@@ -9,8 +9,10 @@
 // сценой берётся из записи игры. Выпадение блоков (таблицы добычи) — позже: сцены взрывов — со стеклом и обсидианом.
 import { STACK } from '../world/gen/items.ts';
 import type { Item } from './items.ts';
-import { MOBS } from './kinds.ts';
+import { MOBS, eyeH } from './kinds.ts';
 import type { Mob } from './mob.ts';
+import { breaks } from './monster/wither.ts';
+import type { Thrown } from './projectile/throw.ts';
 import { box, DRAG, eachInside, secTouch, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
@@ -96,7 +98,7 @@ export class TntEntities {
   explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false, fire = false, /** ветер: никого не ранит и ничего не ломает — толкает (во сколько раз сильнее) и нажимает */ wind = 0, /** блоки не ломает (ExplosionInteraction.NONE) */ soft = false) {
     const rec = this.booms ? this.booms.shift() ?? null : null;
     if (rec && source?.kind === 'minecart') r = rec.r; // ponytail: сила вагонетки случайна (её random) — в сверке из записи
-    const blow = this.rays(cx, cy, cz, r, rec, keepRails, !!wind); if (wind) this.onGale?.(cx, cy, cz, r); else this.onBoom?.(cx, cy, cz, r, blow.size); this.env.noise?.('explode', [cx, cy, cz], source);
+    const blow = this.rays(cx, cy, cz, r, rec, keepRails, !!wind, !!(source as Thrown | null)?.blue); if (wind) this.onGale?.(cx, cy, cz, r); else this.onBoom?.(cx, cy, cz, r, blow.size); this.env.noise?.('explode', [cx, cy, cz], source);
     this.hurtEntities(cx, cy, cz, r, source, wind);
     // interactWithBlocks: в случайном порядке (Util.shuffle) — в сверке порядок из записи
     if (soft) return; let order = [...blow.values()];
@@ -120,7 +122,7 @@ export class TntEntities {
     if (fire) for (const [x, y, z] of order) { if (Math.floor(this.env.random() * 3) !== 0 || this.env.get(x, y, z)) continue; const f = (s => s ? info(s)?.flags ?? 0 : 0)(this.env.get(x, y - 1, z)); if (f & FLAG.occlude && f & FLAG.collisionFull) this.env.fire?.(x, y, z); }
   }
   /** calculateExplodedPositions: какие клетки ломаются */
-  private rays(cx: number, cy: number, cz: number, r: number, rec: Boom | null, keepRails = false, wind = false) {
+  private rays(cx: number, cy: number, cz: number, r: number, rec: Boom | null, keepRails = false, wind = false, /** синий череп: крепче 0.8 только то, что иссушитель не ломает */ blue = false) {
     const out = new Map<string, [number, number, number]>(), get = this.env.get; let ri = 0;
     const s03 = f32(.3), dec = f32(.22500001);
     for (let xx = 0; xx < 16; xx++) for (let yy = 0; yy < 16; yy++) for (let zz = 0; zz < 16; zz++) {
@@ -135,7 +137,7 @@ export class TntEntities {
         const st = get(x, y, z) ?? undefined, n = nm(st), fl = fluidOf(st);
         if (wind) { if (n === 'barrier' || n === 'bedrock') break; } else if (!(AIR.has(n) || !st) || fl) { // getBlockExplosionResistance: не воздух или есть жидкость — max(блок, жидкость)
           const keep = keepRails && (RAILS.test(n) || RAILS.test(nm(get(x, y + 1, z) ?? undefined))); // MinecartTNT.getBlockExplosionResistance / shouldBlockExplode
-          const res = keep ? 0 : Math.max(st && !AIR.has(n) ? BLAST[n] ?? 0 : 0, fl ? BLAST['#' + fl.t] ?? 100 : 0);
+          let res = keep ? 0 : Math.max(st && !AIR.has(n) ? BLAST[n] ?? 0 : 0, fl ? BLAST['#' + fl.t] ?? 100 : 0); if (blue && breaks(st)) res = Math.min(f32(.8), res);
           power = f32(power - f32(f32(f32(res) + s03) * s03));
           if (keep) { xp += xd * s03; yp += yd * s03; zp += zd * s03; continue; }
         }
@@ -154,12 +156,12 @@ export class TntEntities {
     for (const e of near) {
       if (e === source || e.removed || (e as Mob).sunk || wind && e.kind === 'item') continue; // ItemEntity.ignoreExplosion: ветер предметы не трогает
       const dist = Math.sqrt((e.x - cx) ** 2 + (e.y - cy) ** 2 + (e.z - cz) ** 2) / dr; if (dist > 1) continue;
-      const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : e.kind === 'mob' ? MOBS[(e as Mob).type].eye : EYE[e.kind]);
+      const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : e.kind === 'mob' ? f32(eyeH(e as Mob)) : e.kind === 'bottle' && e.tall && !/wind_charge/.test((e as Thrown).what) ? f32(e.tall * f32(.85)) : EYE[e.kind]);
       let dx = e.x - cx, dy = oy - cy, dz = e.z - cz; const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (l < f32(1e-5)) dx = dy = dz = 0; else { dx /= l; dy /= l; dz /= l; }
       const exposure = seenPercent(cx, cy, cz, e, this.env.get);
       const pw = (1 - dist) * exposure; if (e === pl) { const k = (1 - dist) * exposure * (wind || 1); this.env.blast?.(wind ? 0 : f32((pw * pw + pw) / 2 * 7 * dr + 1), [dx * k, dy * k, dz * k], source ?? { x: cx, z: cz }); continue; }
-      if (!wind) this.env.hurt(e, f32((pw * pw + pw) / 2 * 7 * dr + 1)); // getEntityDamageAmount
+      const mine = (e as Mob).type === 'wither' && ((source as Thrown | null)?.what === 'wither_skull' || (source as Mob | null)?.type === 'wither'); /* свои черепа иссушителя не ранят */ if (!wind && !mine) this.env.hurt(e, f32((pw * pw + pw) / 2 * 7 * dr + 1)); // getEntityDamageAmount
       if (e.removed) continue;
       const kp = (1 - dist) * exposure * (wind || 1) * (1 - (e.firm ?? 0));
       e.vx += dx * kp; e.vy += dy * kp; e.vz += dz * kp; // pushFromExplosion

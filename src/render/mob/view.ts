@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 /** слой: модель (public/models/mob), картинка (entity/…); glow — светится в темноте (глаза); dye — красится: wool, under (подшёрсток), collar (ошейник), armor (конская броня); veil — полупрозрачный поверх прошлого (отметины) */
-export type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'under' | 'collar' | 'armor' | 'body' | 'pattern' | /** яркость своя у каждого — ставит вид */ 'pulse', veil?: boolean, /** ветер: прозрачный, картинка бежит вбок */ wind?: boolean, /** светится сам (getBlockLightLevel 15) */ bright?: boolean, /** поверх чего лежит: слои одного размера с телом (броня, седло лошади) — кто больше, тот виден */ lift?: number, /** который по счёту слой на той же модели: рисовать позже нижних */ over?: number };
+export type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'under' | 'collar' | 'armor' | 'body' | 'pattern' | /** яркость своя у каждого — ставит вид */ 'pulse', veil?: boolean, /** ветер: прозрачный, картинка бежит вбок */ wind?: boolean, /** сияние брони (EnergySwirlLayer): складывается с цветом, картинка бежит */ swirl?: boolean, /** светится сам (getBlockLightLevel 15) */ bright?: boolean, /** поверх чего лежит: слои одного размера с телом (броня, седло лошади) — кто больше, тот виден */ lift?: number, /** который по счёту слой на той же модели: рисовать позже нижних */ over?: number };
 export type Skin = [normal: THREE.Material, hurt: THREE.Material];
 export type Parts = Record<string, THREE.Group>;
 export type View = {

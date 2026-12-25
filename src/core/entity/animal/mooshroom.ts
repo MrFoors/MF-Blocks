@@ -13,7 +13,7 @@ export const mooshroom: Kind = {
     if (item === 'bowl') { w.env.sound(e, 'entity.mooshroom.milk', 1, 1); return 'stew'; }
     if (item !== 'shears') return cow.use!(w, e, item, b);
     w.env.sound(e, 'entity.mooshroom.shear', 1, 1); w.remove(e); const c = w.born('cow', e.x, e.y, e.z); // MushroomCow.shear → convertTo
-    Object.assign(c, { yaw: e.yaw, rot: e.rot, pitch: e.pitch, hp: e.hp, vx: e.vx, vy: e.vy, vz: e.vz, onGround: e.onGround, love: e.love, age: e.age });
+    Object.assign(c, { yaw: e.yaw, rot: e.rot, pitch: e.pitch, hp: e.hp, vx: e.vx, vy: e.vy, vz: e.vz, onGround: e.onGround, love: e.love, age: e.age, leash: e.leash });
     w.env.puff(e.x, e.y + e.tall! / 2, e.z); for (let i = 0; i < 5; i++) w.env.drop(c, c.tall!, hue(e) + '_mushroom', 1); return 'shear';
   },
   coat: hue,

@@ -9,7 +9,7 @@ export function melee(b: Brain, prio: number, o: { always?: boolean, quit?: () =
   b.goal(prio, MOVE | LOOK, {
     every: true,
     can: () => { if (o.may && !o.may()) return false; const time = env.time(); if (time - last < 20) return false; last = time; const t = b.enemy(); if (!t) return false; path = b.create(foot(t), 0); return (!!path || b.near(t)) && (o.holds?.() ?? true); },
-    go: () => { if (o.quit?.()) { b.foe = null; return false; } return !!b.enemy() && (!!o.always || !b.done()) && (o.holds?.() ?? true); },
+    go: () => { if (o.quit?.()) { b.foe = null; return false; } return !!b.enemy() && (o.always ? b.atHome(foot(b.enemy()!)) : !b.done()) && (o.holds?.() ?? true); },
     start: () => { o.begin?.(); b.walkOn(path, fast); b.angry = true; again = hit = raised = 0; }, stop: () => { b.angry = false; b.path = null; o.over?.(); },
     tick: () => {
       const t = b.enemy();

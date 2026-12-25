@@ -26,6 +26,7 @@ import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from 
 import { discSound, stateSound } from '../client/stateSound.ts';
 import { sparks } from '../render/mob/view.ts';
 import { setMobs } from '../render/mobs.ts';
+import { setLeads } from '../render/mob/leash.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -93,6 +94,7 @@ export const sendRing = (k: string) => send({ t: 'ring', k });
 /** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */
 export const pique = (s: string, seen: boolean) => { if (/^minecraft:(barrel|(ender_|trapped_|\w*copper_)?chest|(\w+_)?shulker_box|(raw_)?gold_block|gilded_blackstone|(\w+_)?gold_ore)\b/.test(s)) send({ t: 'pique', seen }); };
 export const sendStable = (id: number, what: Stable) => send({ t: 'stable', id, ...what });
+export const sendKnot = (k: string) => send({ t: 'knot', k });
 export const sendTrade = (id: number, what: Bargain) => send({ t: 'trade', id, ...what });
 export const sendCartHit = (id: number, dmg: number, creative: boolean, yaw?: number) => send({ t: 'cartHit', id, dmg, creative, yaw });
 /** окно печи: следить за огнём и готовкой (null — закрыли) */
@@ -174,6 +176,7 @@ function onEvent(e: Event) {
       coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
     case 'mobs': setMobs(e.set, e.gone); break;
+    case 'leads': setLeads(e.list); break;
     case 'boss': coreHooks.boss?.(e.set, e.gone); break;
     case 'carts': carts(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
