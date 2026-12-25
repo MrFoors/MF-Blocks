@@ -153,6 +153,9 @@ const crits: number[][] = [];
 const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 /** картинки заранее: пока горит фитиль — взрыва, вошёл в «Прогулку» — брызг (иначе первый раз частиц не будет) */
 export const preload = (...k: Kind[]) => { for (const q of k) framesOf(q); };
+const tint = (c: number) => [16, 8, 0].map(b => (c >> b & 255) / 255);
+/** завиток эффекта вокруг тела: x, y, z — ноги (LivingEntity.tickEffects) */
+export const swirl = (color: number, x: number, y: number, z: number, w: number, h: number) => particle('effect', x + (r() - .5) * w, y + r() * h, z + (r() - .5) * w, 0, 0, 0, tint(color));
 coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'beam') { setBeam(f.slice(1) as number[]); continue; }
   if (f[0] === 'lid') { openLid(`${f[1]},${f[2]},${f[3]}`, !!f[4]); continue; }
@@ -167,11 +170,12 @@ coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'blink') { for (let i = 0; i < 128; i++) { const n = f as unknown as number[], k = r(), at = (a: number) => n[a + 3] + (n[a] - n[a + 3]) * k + r() - .5; particle('portal', at(1) + .5, at(2), at(3) + .5, (r() - .5) * .2, (r() - .5) * .2, (r() - .5) * .2); } continue; } // 2016
   if (f[0] === 'witch') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < 10 + r() * 17; i++) { const b = r() * .5 + .35; particle('instant', m.x + gauss() * .13, m.y + m.h + .5 + gauss() * .13, m.z + gauss() * .13, 0, 0, 0, [b, 0, b]); } continue; } // Witch.handleEntityEvent 15
   if (f[0] === 'shatter') { // 2002, 2007: осколки и брызги зелья
-    const [x, y, z] = [f[1] + .5, f[2], f[3] + .5], c = [16, 8, 0].map(b => (f[4] >> b & 255) / 255); eatParticles('splash_potion', x, y, z, 0, 0, 8);
+    const [x, y, z] = [f[1] + .5, f[2], f[3] + .5], c = tint(f[4]); eatParticles('splash_potion', x, y, z, 0, 0, 8);
     for (let i = 0; i < 100; i++) { const d = r() * 4, a = r() * Math.PI * 2, vx = Math.cos(a) * d, vz = Math.sin(a) * d, b = .75 + r() * .25; particle(f[5] ? 'instant' : 'effect', x + vx * .1, y + .3, z + vz * .1, vx, .01 + r() * .5, vz, [...c.map(v => v * b), d]); } continue;
   }
+  if (f[0] === 'swirl') { const m = mobSpot(f[1]); if (m) swirl(f[2], m.x, m.y, m.z, m.w, m.h); continue; }
   if (f[0] === 'breath') { const wait = f[4] < .5, n = wait ? 2 : Math.min(36, Math.ceil(Math.PI * f[4] * f[4] * .45)); if (wait && r() < .5) continue; // AreaEffectCloud.clientTick. ponytail: частиц вдвое меньше — телефону тяжело
-    for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * f[4]; particle('breath', f[1] + Math.cos(a) * d, f[2], f[3] + Math.sin(a) * d, wait ? 0 : (.5 - r()) * .15, wait ? 0 : .01, wait ? 0 : (.5 - r()) * .15); } continue; }
+    for (let i = 0; i < n; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * f[4]; if (f[5] >= 0) { particle('effect', f[1] + Math.cos(a) * d, f[2], f[3] + Math.sin(a) * d, 0, 0, 0, tint(f[5])); continue; } particle('breath', f[1] + Math.cos(a) * d, f[2], f[3] + Math.sin(a) * d, wait ? 0 : (.5 - r()) * .15, wait ? 0 : .01, wait ? 0 : (.5 - r()) * .15); } continue; }
   if (f[0] === 'spew') { for (let i = 0; i < 200; i++) { const d = r() * 4, a = r() * Math.PI * 2, vx = Math.cos(a) * d, vz = Math.sin(a) * d; particle('breath', f[1] + vx * .1, f[2] + .3, f[3] + vz * .1, vx, .01 + r() * .5, vz, [d]); } continue; } // 2006
   if (f[0] === 'burst') { particle('explosion', f[1] + .5, f[2] + .5, f[3] + .5); continue; } // 2008
   if (f[0] === 'sonic') { particle('sonic', f[1], f[2], f[3]); continue; }
