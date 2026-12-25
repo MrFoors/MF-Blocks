@@ -53,7 +53,8 @@ const lift = (b: Box, d: number): Box => [b[0], b[1] + d, b[2], b[3], b[4] + d, 
 
 export class Part implements Piece {
   box: Box; readonly e: Element; readonly at: Pos; readonly r: number;
-  constructor(e: Element, at: Pos, r: number, box: Box) { this.e = e; this.at = at; this.r = r; this.box = box; }
+  /** пол выше низа коробки на столько (groundLevelDelta) */ readonly floor: number; /** стыки: сосед по x, z и его пол (JigsawJunction) */ readonly joints: Pos[] = [];
+  constructor(e: Element, at: Pos, r: number, box: Box, floor = 1) { this.floor = floor; this.e = e; this.at = at; this.r = r; this.box = box; }
   place(w: Site, rnd: GameRandom, c: Box) { w.anchor(this.box[1]); for (const o of this.e.list) stamp(w, o.t, this.at, this.r, ZERO, c, rnd, { air: !o.legacy, still: true, keep: o.keep, sink: !this.e.rigid }); }
 }
 
@@ -79,9 +80,11 @@ export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: 
           const grow = o.hack && b0[4] - b0[1] < 16 ? Math.max(0, ...mine.map(l => { const f = STEP[l.front]; if (!inside(b0, l.p[0] + f[0], l.p[1] + f[1], l.p[2] + f[2])) return 0; const q = book.get(l.pool); return Math.max(q.tall, book.get(q.next).tall); })) : 0;
           for (const l of mine) { if (s.front !== OPP[l.front] || !s.roll && s.top !== l.top || s.target !== l.name) continue;
             const raw: Pos = [to[0] - l.p[0], to[1] - l.p[1], to[2] - l.p[2]], b = bounds(e, raw, r);
-            const y = p.e.rigid && e.rigid ? s.p[1] - l.p[1] + d[1] : top(s.p[0], s.p[2]) - l.p[1], up = y - b[1], box = lift(b, up); if (grow) box[4] = Math.max(box[4], box[1] + Math.max(grow + 1, box[4] - box[1]));
+            const step = s.p[1] - p.box[1] - l.p[1] + d[1], y = p.e.rigid && e.rigid ? p.box[1] + step : top(s.p[0], s.p[2]) - l.p[1], up = y - b[1], box = lift(b, up); if (grow) box[4] = Math.max(box[4], box[1] + Math.max(grow + 1, box[4] - box[1]));
             if (!fits(room, box)) continue;
-            room.taken.push(box); const q = new Part(e, [raw[0], raw[1] + up, raw[2]], r, box); out.push(q); if (depth + 1 <= o.depth) queue.push({ p: q, free: room, depth: depth + 1, place: s.place }); return;
+            room.taken.push(box); const q = new Part(e, [raw[0], raw[1] + up, raw[2]], r, box, e.rigid ? p.floor - step : 1); out.push(q);
+            const joint = p.e.rigid ? s.p[1] : e.rigid ? y + l.p[1] : top(s.p[0], s.p[2]) + Math.trunc(step / 2); p.joints.push([to[0], joint - (s.p[1] - p.box[1]) + p.floor, to[2]]); q.joints.push([s.p[0], joint - l.p[1] + q.floor, s.p[2]]);
+            if (depth + 1 <= o.depth) queue.push({ p: q, free: room, depth: depth + 1, place: s.place }); return;
           } } } };
       attach();
     }

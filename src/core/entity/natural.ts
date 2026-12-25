@@ -15,8 +15,8 @@ export const GROUPS: [string, number, number][] = [['monster', 70, 128], ['creat
 const REACH = Object.fromEntries(GROUPS.map(g => [g[0], g[2]]));
 /** с какого расстояния моб пропадает сразу */
 export const reachOf = (type: string) => REACH[KIN[type]] ?? 128;
-/** в постройке — свои жильцы (spawn_overrides): в хижине ведьмы — ведьмы и кошки */
-const LODGERS: Record<string, Folk['by']> = { swamp_hut: { monster: [['witch', 1, 1, 1]], creature: [['cat', 1, 1, 1]] } }, INNER = new Map<Folk, Map<string, Folk>>();
+/** в постройке — свои жильцы (spawn_overrides): в хижине ведьмы — ведьмы и кошки, у аванпоста — разбойники */
+const LODGERS: Record<string, Folk['by']> = { swamp_hut: { monster: [['witch', 1, 1, 1]], creature: [['cat', 1, 1, 1]] }, pillager_outpost: { monster: [['pillager', 1, 1, 1]] } }, INNER = new Map<Folk, Map<string, Folk>>();
 export function lodged(f: Folk, zones: Iterable<{ id: string, boxes: number[][] }>, x: number, y: number, z: number): Folk {
   for (const q of zones) if (LODGERS[q.id] && q.boxes.some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5])) { let m = INNER.get(f); if (!m) INNER.set(f, m = new Map()); if (!m.has(q.id)) m.set(q.id, { ...f, by: { ...f.by, ...LODGERS[q.id] } }); return m.get(q.id)!; } return f;
 }

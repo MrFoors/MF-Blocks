@@ -38,7 +38,8 @@ import java.util.zip.CRC32;
 // Постройки на своих местах (docs/worldgen.md, раздел 11): выбирает и собирает сама игра (ChunkGenerator.createStructures), мир сервера не трогаем.
 // Сцена {"only": "places", "seeds": ["число мира", …], "radius": чанков, "build": ["структура", …]}.
 // Запись: seeds → [структура, чанк x, z, коробка, частей, сумма коробок частей]; builds — ближняя постройка каждого вида из build, поставленная на настоящую
-// голую землю (биомы, поверхность, туннели; без руд и прочих украшений), чанк за чанком — сначала x, потом z. Самих блоков в записи нет, только суммы.
+// голую землю (под аванпостом и деревней она подогнана — тогда ground: сумма каждых 16 слоёв земли по чанкам, до постройки); "far": [["структура", чанк x, z], …] — поставить именно эти. Земля —
+// голая (биомы, поверхность, туннели; без руд и прочих украшений), чанк за чанком — сначала x, потом z. Самих блоков в записи нет, только суммы.
 class WorldgenPlaces {
 	private static JsonArray list(int... v) { JsonArray a = new JsonArray(); for (int q : v) a.add(q); return a; }
 	private static JsonArray box(BoundingBox b) { return list(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()); }
@@ -56,6 +57,9 @@ class WorldgenPlaces {
 			seeds.add(e.getAsString(), a); System.out.println("ПОСТРОЙКИ " + seed + ": " + a.size()); }
 		out.add("seeds", seeds); JsonArray builds = new JsonArray(); WorldgenReal land = new WorldgenReal(level, true);
 		for (JsonElement e : sc.getAsJsonArray("build")) { StructureStart s = near.get(e.getAsString()); if (s == null) { System.out.println("ПОСТРОЙКИ: рядом нет " + e.getAsString()); continue; } builds.add(build(level, land, e.getAsString(), s)); System.out.println("ПОСТРОЙКИ: поставлено " + e.getAsString()); }
+		if (sc.has("far")) { RandomState rs = level.getChunkSource().randomState(); var state = gen.createState(sets, rs, level.getSeed()); state.ensureStructuresGenerated();
+			for (JsonElement e : sc.getAsJsonArray("far")) { JsonArray q = e.getAsJsonArray(); String name = q.get(0).getAsString(); ProtoChunk c = empty(level, new ChunkPos(q.get(1).getAsInt(), q.get(2).getAsInt())); gen.createStructures(access, state, level.structureManager(), c, templates, level.dimension());
+				StructureStart s = null; for (var g : c.getAllStarts().entrySet()) if (g.getValue().isValid() && reg.getKey(g.getKey()).getPath().equals(name)) s = g.getValue(); if (s == null) { System.out.println("ПОСТРОЙКИ: здесь нет " + q); continue; } builds.add(build(level, land, name, s)); System.out.println("ПОСТРОЙКИ: поставлено " + q); } }
 		out.addProperty("seed", String.valueOf(level.getSeed())); out.add("builds", builds); return out;
 	}
 	private static long far(StructureStart s) { long x = s.getChunkPos().x(), z = s.getChunkPos().z(); return x * x + z * z; }
@@ -63,10 +67,12 @@ class WorldgenPlaces {
 	private static JsonObject build(ServerLevel level, WorldgenReal land, String name, StructureStart start) throws Exception {
 		var reg = level.registryAccess().lookupOrThrow(Registries.STRUCTURE); Structure structure = start.getStructure(); int step = structure.step().ordinal(), index = 0; for (Structure s : (Iterable<Structure>) reg.stream()::iterator) { if (s == structure) break; if (s.step().ordinal() == step) index++; }
 		BoundingBox b = start.getBoundingBox(); int x0 = SectionPos.blockToSectionCoord(b.minX()), x1 = SectionPos.blockToSectionCoord(b.maxX()), z0 = SectionPos.blockToSectionCoord(b.minZ()), z1 = SectionPos.blockToSectionCoord(b.maxZ()), min = level.getMinY(), max = level.getMaxY();
+		land.fit = structure.terrainAdaptation() == net.minecraft.world.level.levelgen.structure.TerrainAdjustment.NONE ? null : start;
 		Map<Long, ProtoChunk> chunks = new HashMap<>(); Map<Long, BlockState[]> was = new HashMap<>(); for (int x = x0 - 2; x <= x1 + 2; x++) for (int z = z0 - 2; z <= z1 + 2; z++) { ProtoChunk c = land.terrain(new ChunkPos(x, z), null); chunks.put(c.getPos().pack(), c); was.put(c.getPos().pack(), WorldgenDump.blocks(c, min, max)); }
 		var fs = ChunkPyramid.GENERATION_PYRAMID.getStepTo(ChunkStatus.FEATURES); java.util.function.Function<ChunkPos, WorldGenRegion> region = c -> new WorldGenRegion(level, StaticCache2D.<GenerationChunkHolder>create(c.x(), c.z(), fs.directDependencies().size() - 1, (x, z) -> { ProtoChunk q = chunks.get(ChunkPos.pack(x, z)); return new WorldgenDump.Ready(q != null ? q : empty(level, new ChunkPos(x, z))); }), fs, chunks.get(c.pack()));
 		List<ChunkPos> order = new ArrayList<>(); for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) order.add(new ChunkPos(x, z));
 		JsonObject o = new JsonObject(); o.addProperty("kind", name); o.add("chunk", list(start.getChunkPos().x(), start.getChunkPos().z()));
+		if (land.fit != null) { JsonObject ground = new JsonObject(); for (ProtoChunk c : chunks.values()) { JsonArray v = new JsonArray(); BlockState[] a = was.get(c.getPos().pack()); for (int s = 0; s < a.length; s += 4096) { CRC32 crc = new CRC32(); for (int i = 0; i < 4096; i++) crc.update((WorldgenDump.str(a[s + i]) + ";").getBytes(StandardCharsets.UTF_8)); v.add(crc.getValue()); } ground.add(c.getPos().x() + "," + c.getPos().z(), v); } o.add("ground", ground); }
 		for (ChunkPos c : order) { WorldGenRegion g = region.apply(c); WorldgenRandom random = new WorldgenRandom(new XoroshiroRandomSource(0L)); long d = random.setDecorationSeed(level.getSeed(), c.getMinBlockX(), c.getMinBlockZ()); random.setFeatureSeed(d, index, step);
 			start.placeInChunk(g, level.structureManager().forWorldGenRegion(g), level.getChunkSource().getGenerator(), random, new BoundingBox(c.getMinBlockX(), min + 1, c.getMinBlockZ(), c.getMaxBlockX(), max, c.getMaxBlockZ()), c); }
 		o.add("box", box(start.getBoundingBox())); JsonObject layers = new JsonObject(); JsonArray data = new JsonArray(), mobs = new JsonArray(); TreeMap<String, Integer> count = new TreeMap<>();

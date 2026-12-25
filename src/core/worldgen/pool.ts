@@ -1,11 +1,12 @@
 // Толща чанков — в нескольких одинаковых потоках: чанк соседей не требует, один чанк — один поток. Украшает по-прежнему один поток (Endless).
 // Что такое поток, здесь не важно: браузер даёт Worker, сервер — worker_threads. Результат от числа потоков не зависит: номера палитры у каждого свои, пул переводит их в общие
 import { Chunk, Palette } from './chunk.ts';
+import type { Beard } from './beard.ts';
 import type { Files } from './density.ts';
 import { Lands, type LandSource } from './endless.ts';
 import { Zoom } from './zoom.ts';
 
-export type Ask = { id: number, x?: number, z?: number }; export type Reply = { id: number, ids?: Uint16Array, /** биомы чанка */ zones?: Uint8Array, names?: string[], marks?: Chunk['marks'], pal?: string[], spawn?: [number, number], error?: string };
+export type Ask = { id: number, x?: number, z?: number, beard?: Beard }; export type Reply = { id: number, ids?: Uint16Array, /** биомы чанка */ zones?: Uint8Array, names?: string[], marks?: Chunk['marks'], pal?: string[], spawn?: [number, number], error?: string };
 /** сколько потоков: половина ядер, от 1 до 4 — остальные нужны картинке, ядру игры и сборке */
 export const threads = (cores = 2) => Math.max(1, Math.min(4, cores >> 1));
 
@@ -13,7 +14,7 @@ export const threads = (cores = 2) => Math.max(1, Math.min(4, cores >> 1));
 export function serve(seed: bigint, get: Files, gen: number): (m: Ask) => Promise<[Reply, ArrayBuffer[]]> {
   const ready = Lands.load(seed, get, gen); ready.catch(() => { }); let sent = 0;
   return async m => { try { const l = await ready; if (m.x === undefined) return [{ id: m.id, spawn: l.spawn() }, []];
-    const c = l.chunk(m.x, m.z!), pal = l.pal.list.slice(sent); sent += pal.length; return [{ id: m.id, ids: c.ids, zones: c.zones?.ids, names: c.zones?.names, marks: c.marks, pal }, [c.ids.buffer as ArrayBuffer]]; }
+    const c = l.chunk(m.x, m.z!, m.beard), pal = l.pal.list.slice(sent); sent += pal.length; return [{ id: m.id, ids: c.ids, zones: c.zones?.ids, names: c.zones?.names, marks: c.marks, pal }, [c.ids.buffer as ArrayBuffer]]; }
   catch (e) { return [{ id: m.id, error: String((e as Error)?.message ?? e) }, []]; } };
 }
 
@@ -25,7 +26,7 @@ export class Pool implements LandSource {
   private ask(m: Omit<Ask, 'id'>) { return new Promise<any>((ok, no) => { this.queue.push({ m: { id: this.n++, ...m }, ok, no }); this.pump(); }); }
   private pump() { if (this.lines.every(l => l.dead)) { for (const j of this.queue.splice(0)) j.no(Error(this.why)); return; }
     for (let full = 0; full < 2; full++) for (const l of this.lines) if (!l.dead && l.jobs.size <= full && this.queue.length) { const j = this.queue.shift()!; l.jobs.set(j.m.id, j); l.send(j.m); } }
-  chunk = (x: number, z: number): Promise<Chunk> => this.ask({ x, z }); spawn = (): Promise<[number, number]> => this.ask({});
+  chunk = (x: number, z: number, beard?: Beard): Promise<Chunk> => this.ask({ x, z, beard }); spawn = (): Promise<[number, number]> => this.ask({});
   /** ответ потока i */
   got(i: number, r: Reply) {
     const l = this.lines[i], j = l.jobs.get(r.id); if (!j) return; l.jobs.delete(r.id); this.pump();

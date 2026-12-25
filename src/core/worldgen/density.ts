@@ -127,7 +127,7 @@ export class Density {
     switch (type) {
       case 'constant': return this.node(j.value ?? j.argument);
       case 'cache': case 'blend_density': return this.node(j.input); // повторы и так считаются раз; старых чанков, с которыми сглаживать, нет
-      case 'blend_alpha': return this.node(1); case 'blend_offset': case 'beardifier': return this.node(0); // ponytail: земля под постройки (Beardifier) — вместе с деревнями
+      case 'blend_alpha': return this.node(1); case 'blend_offset': case 'beardifier': return this.node(0); // землю под постройки добавляет Terrain.fill (beard.ts)
       case 'clamp': { const a = this.node(j.input), lo = f(j.min), hi = f(j.max); return new Node((v, m, out) => { const p = get(a, v, m); for (let i = 0; i < out.length; i++) { const q = p[i]; out[i] = q < lo ? lo : q > hi ? hi : q; } }, a.tall); }
       case 'lerp': { const k = this.node(j.alpha), a = this.node(j.first), b = this.node(j.second); return new Node((v, m, out) => mix(get(k, v, m), get(a, v, m), get(b, v, m), out), k.tall || a.tall || b.tall); }
       case 'range_choice': { const s = this.node(j.input), a = this.node(j.when_in_range), b = this.node(j.when_out_of_range), lo = f(j.min_inclusive), hi = f(j.max_exclusive);

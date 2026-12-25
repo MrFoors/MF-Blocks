@@ -6,12 +6,12 @@ import { Endless } from '../src/core/worldgen/endless.ts';
 import { Pool, threads } from '../src/core/worldgen/pool.ts';
 import { gameFile } from './worldgenData.ts';
 
-const SEED = 20261225n, spots = [[0, 0], [1, 0], [-1, -1], [0, 1]];
+const SEED = 20261225n, spots = [[0, 0], [1, 0], [-1, -1], [27, 68]]; // последний — аванпост: подогнанная земля тоже приходит из потоков
 test('один поток и четыре — один и тот же мир', async t => {
-  let one: Endless; try { one = await Endless.load(SEED, gameFile, 2); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  let one: Endless; try { one = await Endless.load(SEED, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const want = []; for (const [x, z] of spots) want.push(await one.tile(x, z));
   const ws = Array.from({ length: 4 }, () => new Worker(new URL('./landThread.ts', import.meta.url), { workerData: SEED })), pool = new Pool(SEED, ws.map(w => m => w.postMessage(m))); ws.forEach((w, i) => { w.on('message', r => pool.got(i, r)); w.on('error', e => pool.lost(i, String(e))); });
-  try { const many = await Endless.load(SEED, gameFile, 2, pool); assert.deepEqual(await many.spawn(), await one.spawn());
+  try { const many = await Endless.load(SEED, gameFile, undefined, pool); assert.deepEqual(await many.spawn(), await one.spawn());
     const got = Promise.all(spots.map(([x, z]) => many.tile(x, z))); setTimeout(() => { pool.lost(2, 'упал'); }, 1500); (await got).forEach((g, i) => assert.deepEqual(g, want[i], spots[i].join())); } finally { for (const w of ws) await w.terminate(); }
 });
 test('все потоки упали — ошибка, а не вечное ожидание', async () => {
