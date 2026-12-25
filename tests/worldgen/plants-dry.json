@@ -1,1 +1,1 @@
-{"only": "plants", "chunks": [[60, 0], [61, 0], [-67, 54], [80, -90]], "ground": [["minecraft:stone", 100], ["minecraft:sand", 25]], "steps": [11, 8], "biomes": ["minecraft:desert", "minecraft:badlands", "minecraft:eroded_badlands", "minecraft:wooded_badlands"]}
+{"only":"plants","chunks":[[82,5],[60,4],[61,0]],"ground":[["minecraft:stone",100],["minecraft:sand",25]],"steps":[11,8],"biomes":["minecraft:desert","minecraft:badlands","minecraft:eroded_badlands","minecraft:wooded_badlands"]}

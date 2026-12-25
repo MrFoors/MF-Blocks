@@ -1,1 +1,1 @@
-{"only": "plants", "chunks": [[60, 0], [61, 0], [-67, 54], [80, -90]], "ground": [["minecraft:stone", 100], ["minecraft:dirt", 24], ["minecraft:grass_block", 1]], "steps": [9, 7], "biomes": ["minecraft:plains", "minecraft:meadow", "minecraft:sunflower_plains", "minecraft:flower_forest"]}
+{"only":"plants","chunks":[[69,-6],[60,-4],[75,6],[60,-5],[63,-7]],"ground":[["minecraft:stone",100],["minecraft:dirt",24],["minecraft:grass_block",1]],"biomes":["minecraft:plains","minecraft:meadow","minecraft:sunflower_plains","minecraft:flower_forest"],"steps":[9,7]}

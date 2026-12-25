@@ -70,7 +70,7 @@ import java.util.zip.CRC32;
 // Земля — своя, слоями: самих блоков мира в записи нет, репозиторий открытый. Сцена (tests/worldgen/*.json): {"chunks": [[x, z], …] — какие чанки украсить,
 // "ground": [["блок", толщина], …] от дна −64, "steps": [a, b] — ступеньки, "burrows": [a, b, w] — ходы вдоль z: пусто, где x mod a < w и y mod b < w,
 // "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений: ore, geode, room, under — эти три вместе, plants — поверхность без деревьев}.
-// "from" и чанки растений — подальше от начала мира: там сервер уже осветил настоящие чанки, а грибам свет важен.
+// "from" и чанки растений — подальше от начала мира: там сервер уже осветил настоящие чанки, а грибам свет важен; "also" — ещё чанки, кроме найденных.
 // Ставится тем же путём, что в ChunkGenerator.applyBiomeDecoration: своё случайное у каждой штуки, номер — из общего списка всех биомов.
 // "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
 // (земля не нужна); сумма каждого вырезателя отдельно и всех вместе по слоям.
@@ -138,7 +138,7 @@ public class WorldgenDump implements ModInitializer {
 		if (sc.has("scan")) { new WorldgenReal(level, false).scan(sc.get("scan").getAsInt()); return; }
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, game, sc, out, name); return; }
 		boolean own0 = sc.has("want"), real = own0 || sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level, own0) : null;
-		if (own0) { JsonArray found = new JsonArray(); for (JsonElement e : sc.getAsJsonArray("want")) { TreeSet<String> w = new TreeSet<>(); JsonArray a = e.getAsJsonArray(); for (int i = 1; i < a.size(); i++) w.add(a.get(i).getAsString()); JsonArray c = land.seek(w, a.get(0).getAsInt(), sc.has("from") ? sc.get("from").getAsInt() : 0); if (c != null && !found.contains(c)) found.add(c); } sc.add("real", found); }
+		if (own0) { JsonArray found = new JsonArray(); for (JsonElement e : sc.getAsJsonArray("want")) { TreeSet<String> w = new TreeSet<>(); JsonArray a = e.getAsJsonArray(); for (int i = 1; i < a.size(); i++) w.add(a.get(i).getAsString()); JsonArray c = land.seek(w, a.get(0).getAsInt(), sc.has("from") ? sc.get("from").getAsInt() : 0); if (c != null && !found.contains(c)) found.add(c); } if (sc.has("also")) for (JsonElement e : sc.getAsJsonArray("also")) if (!found.contains(e)) found.add(e); sc.add("real", found); }
 		 Map<Long, JsonObject> stages = new HashMap<>(); final ChunkGenerator gen = real ? land.gen : game; if (real) { sc.add("chunks", sc.get("real")); }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
 		for (JsonElement e : sc.getAsJsonArray("chunks")) { int[] c = { e.getAsJsonArray().get(0).getAsInt(), e.getAsJsonArray().get(1).getAsInt() }; list.add(c); x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); z0 = Math.min(z0, c[1]); z1 = Math.max(z1, c[1]); }
