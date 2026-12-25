@@ -15,6 +15,11 @@ function make(size: number, cap: number, data: Uint8Array) {
   return t;
 }
 // слой текстуры (пиксели — строки снизу вверх, как у texture() в mc.ts); новая — копируется в массив своего размера
+/** прозрачные точки с цветом (у пака листвы — белые) подмешиваются в мип-карты: вдали по листве шли белёсые полоски. Красим их средним цветом картинки; чёрные, как у игры, не трогаем */
+function unbleach(d: Uint8Array) {
+  const c = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 127) { n++; for (let k = 0; k < 3; k++) c[k] += d[i + k]; }
+  if (n) for (let i = 0; i < d.length; i += 4) if (!d[i + 3] && d[i] + d[i + 1] + d[i + 2]) for (let k = 0; k < 3; k++) d[i + k] = c[k] / n;
+}
 export function layerOf(t: THREE.Texture): [Arr, number] {
   const img = (t as any).image as { data: Uint8Array, width: number, height: number }, size = img.width;
   let a = arrs.get(size);
@@ -25,7 +30,7 @@ export function layerOf(t: THREE.Texture): [Arr, number] {
     a.tex.dispose(); a.cap = cap; a.data = data; a.tex = make(size, cap, data); a.uni.value = a.tex;
   }
   l = a.n++; a.layers.set(t, l);
-  const px = size * size * 4; a.data.set(img.data.subarray(0, px), l * px); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
+  const px = size * size * 4; a.data.set(img.data.subarray(0, px), l * px); if (t.userData.alpha === 1) unbleach(a.data.subarray(l * px, (l + 1) * px)); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
   return [a, l];
 }
 
