@@ -149,7 +149,7 @@ export class Core {
       carts: b => this.entitiesIn(b).filter(e => e.kind === 'minecart' && CART_SLOTS[(e as Cart).type] !== undefined) as Cart[],
       spawnXp: (x, y, z, d, what) => { this.xp.dispense(x, y, z, d, what); this.wake(); },
       spawnCart: (x, y, z, d, type) => { const ok = this.carts.dispense(x, y, z, d, type); if (ok) this.wake(); return ok; },
-      bonemeal: (x, y, z) => { const m = this.grow.bonemeal(x, y, z); if (!m) return false; this.snd(x + .5, y + .5, z + .5, 'item.bone_meal.use'); for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; } });
+      bonemeal: (x, y, z) => this.meal(x, y, z) });
     this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
@@ -214,7 +214,9 @@ export class Core {
       blocked: (a, b) => boxesNear((x, y, z) => w.at(x, y, z), 0, [...a, ...a], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]).some(c => clipBox(c, a, b) || [0, 1, 2].every(i => { const p = a[i] + (b[i] - a[i]) * .001; return c[i] <= p && p < c[i + 3]; })), // глаза внутри блока (вредина в стене) — ничего не видит
       player: () => this.guard?.dead ? null : this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), hold: () => this.guard?.hold ?? [], gaze: () => this.guard?.look ?? null, touches: b => this.hitsPlayer(b).length > 0,
       safe: () => !this.guard || this.guard.inv || this.guard.diff === 0, rushes: () => !!this.guard?.run, diff: () => this.guard?.diff ?? 2, gold: () => !!this.guard?.gold, barter: () => this.barter(),
-      set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); const i = this.red.of(s ?? undefined); i?.b.arrive?.(this.red, x, y, z, i, K(x, y, z)); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); }, place: (e, x, y, z, s) => this.mobPlaces(e, x, y, z, s),
+      set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); const i = this.red.of(s ?? undefined); i?.b.arrive?.(this.red, x, y, z, i, K(x, y, z)); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); },
+      meal: (x, y, z) => { const ok = this.meal(x, y, z); this.wake(); return ok; }, compost: ([x, y, z], id) => { if (id) compost(this.hop, { x, y, z }, { id: 'minecraft:' + id, count: 1 }); else this.unload(x, y, z); this.wake(); return +B.parse(this.world.at(x, y, z)!).props.level; }, filled: ([x, y, z], ok) => this.filled(x, y, z, ok),
+      place: (e, x, y, z, s) => this.mobPlaces(e, x, y, z, s),
       eat: (x, y, z, below) => { const s = w.at(x, y, z); if (s) this.broke(x, y, z, s); if (below) this.level.setBlock(x, y, z, w.id('minecraft:dirt'), 2); else this.level.destroyBlock(x, y, z, false); this.wake(); },
       tend: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.fx.push(['bloom', x, y, z]); this.wake(); },
       heart: h => this.hop.heart(h[0], h[1], h[2]),
@@ -774,14 +776,20 @@ export class Core {
   private touch(x: number, y: number, z: number, item: string) {
     const s = this.world.at(x, y, z); if (!s || !touch(s, item)) return; const { name: n, props: p } = B.parse(s), R = this.env.random || Math.random;
     if (n === 'composter') {
-      if (p.level === '8') { const off = () => (R() - .5) * .7; this.items.spawn(x + .5 + off(), y + 1.01, z + .5 + off(), { id: 'minecraft:bone_meal', count: 1 }, undefined, 10); this.red.setBlockAndUpdate(x, y, z, B.str(n, { ...p, level: '0' })); }
-      else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); const ok = this.world.at(x, y, z) !== s; if (!ok) this.snd(x + .5, y + .5, z + .5, 'block.composter.fill'); this.fx.push(['bloom', x, y, z, Math.max(2, 1 + +B.parse(this.world.at(x, y, z)!).props.level * 2) / 16 + .03125]); } // удача слышна от смены уровня
+      if (p.level === '8') this.unload(x, y, z);
+      else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); this.filled(x, y, z, this.world.at(x, y, z) !== s); }
     } else if (n === 'sweet_berry_bush') {
       if (p.age === '3') this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 }); this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 + this.lootRnd(x, y, z).int(2) });
       this.snd(x + .5, y + .5, z + .5, 'block.sweet_berry_bush.pick_berries', 1, .8 + R() * .4); this.red.setQuietAt(x, y, z, B.str(n, { ...p, age: '1' }));
     } else { this.pop(x, y, z, { id: 'minecraft:glow_berries', count: 1 }); this.snd(x + .5, y + .5, z + .5, 'block.cave_vines.pick_berries', 1, .8 + R() * .4); this.red.setQuietAt(x, y, z, B.str(n, { ...p, berries: 'false' })); }
     this.afterSim([K(x, y, z), ...this.red.take()]); this.wake();
   }
+  /** костная мука по клетке: выросло ли */
+  private meal(x: number, y: number, z: number) { const m = this.grow.bonemeal(x, y, z); if (!m) return false; this.snd(x + .5, y + .5, z + .5, 'item.bone_meal.use'); for (const [k, v] of m) { const [a, b, c] = P3(k); this.red.setBlockAndUpdate(a, b, c, v); } return true; }
+  /** готовое из компостера — сверху (ComposterBlock.extractProduce) */
+  private unload(x: number, y: number, z: number) { const R = this.env.random || Math.random, off = () => (R() - .5) * .7, { name, props } = B.parse(this.world.at(x, y, z)!); this.items.spawn(x + .5 + off(), y + 1.01, z + .5 + off(), { id: 'minecraft:bone_meal', count: 1 }, undefined, 10); this.red.setBlockAndUpdate(x, y, z, B.str(name, { ...props, level: '0' })); }
+  /** засыпали в компостер: удача слышна от смены уровня */
+  private filled(x: number, y: number, z: number, grew: boolean) { if (!grew) this.snd(x + .5, y + .5, z + .5, 'block.composter.fill'); this.fx.push(['bloom', x, y, z, Math.max(2, 1 + +B.parse(this.world.at(x, y, z)!).props.level * 2) / 16 + .03125]); }
   private harvest(x: number, y: number, z: number, item: string, hand: boolean) {
     if (!/^minecraft:(beehive|bee_nest)\[.*honey_level=5/.test(this.world.at(x, y, z) ?? '')) return false; const shears = item === 'shears', calm = hand && smoky((a, b, c) => this.world.at(a, b, c), x, y, z);
     if (shears) this.pop(x, y, z, { id: 'minecraft:honeycomb', count: 3 }); this.snd(x + .5, y + .5, z + .5, shears ? 'block.beehive.shear' : 'item.bottle.fill');
