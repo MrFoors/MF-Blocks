@@ -250,7 +250,7 @@ for (const name of names) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
       if (r.ents && be[t]) for (const k of new Set([...ae[t].keys(), ...be[t].keys()])) if ((ae[t].get(k) || '') !== (be[t].get(k) || '')) diff.push(`${k}: игра ${be[t].get(k) || 'нет'}, ядро ${ae[t].get(k) || 'нет'}`);
-      if (diff.length) { bad++; if (notes.length < 6) notes.push(`тик ${t}: ${diff.slice(0, +(process.env.MF_SCENES_DIFF || 3)).join('; ')}${diff.length > +(process.env.MF_SCENES_DIFF || 3) ? ` (+${diff.length - +(process.env.MF_SCENES_DIFF || 3)})` : ''}`); }
+      if (diff.length) { bad++; if (notes.length < +(process.env.MF_N ?? 6)) notes.push(`тик ${t}: ${diff.slice(0, +(process.env.MF_SCENES_DIFF || 3)).join('; ')}${diff.length > +(process.env.MF_SCENES_DIFF || 3) ? ` (+${diff.length - +(process.env.MF_SCENES_DIFF || 3)})` : ''}`); }
     }
     if (!process.env.MF_SCENES_BASELINE) assert.deepEqual(hits, want, 'удары по игроку — как в игре');
     if ((r as any).trades) assert.deepEqual(trades, tradeWant(r), 'сделки жителя — как в игре');
