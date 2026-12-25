@@ -54,6 +54,13 @@ public class ScenesDump {
 	public static JsonArray tapes;
 	/** мобы появляются сами (NaturalMixin): кого поставила игра — rec.wild: [номер действия, номер попытки, вид, x, y, z, поворот, ширина, высота]; sea — уровень моря сцены */ public static JsonArray wilds; public static Integer sea; static long wildSeed; static int wildTry; static int wildAct; static java.util.List<Entity> wildNow = new java.util.ArrayList<>();
 	public static void wild(ServerLevel level, Entity e) { if (wilds == null) return; JsonArray a = new JsonArray(); a.add(wildAct); a.add(wildTry); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath()); a.add(e.getX()); a.add(e.getY()); a.add(e.getZ()); a.add(e.getYRot()); a.add(e.getBbWidth()); a.add(e.getBbHeight()); wilds.add(a); wildNow.add(e); level.getRandom().setSeed(wildSeed * 31 + wildNow.size()); }
+	static JsonArray outfits; static int outfitAct;
+	/** моб и все, кто на нём: t — вид, b — детёныш, l — левша, p — поднимает вещи, e — {слот: стопка}, r — седоки */
+	static JsonObject dressed(ServerLevel level, Entity e) {
+		JsonObject o = new JsonObject(); o.addProperty("t", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath()); var ops = level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+		if (e instanceof net.minecraft.world.entity.Mob m) { if (m.isBaby()) o.addProperty("b", 1); if (m.isLeftHanded()) o.addProperty("l", 1); if (m.canPickUpLoot()) o.addProperty("p", 1); JsonObject g = new JsonObject();
+			for (var s : net.minecraft.world.entity.EquipmentSlot.VALUES) { var it = m.getItemBySlot(s); if (!it.isEmpty()) g.add(s.getName(), net.minecraft.world.item.ItemStack.CODEC.encodeStart(ops, it).getOrThrow()); } if (g.size() > 0) o.add("e", g); }
+		if (!e.getPassengers().isEmpty()) { JsonArray r = new JsonArray(); for (Entity p : e.getPassengers()) r.add(dressed(level, p)); o.add("r", r); } return o; }
 	static void wildGone(ServerLevel level) { var all = new java.util.ArrayList<Entity>(); for (Entity e : level.getAllEntities()) if (e instanceof net.minecraft.world.entity.Mob) all.add(e); all.addAll(wildNow); for (Entity e : all) e.discard(); wildNow.clear(); } // и всадники с верблюдами
 	/** биом во всех участках сцены */ static String biomeNow = "";
 	static void biomeAll(ServerLevel level, String name) { if (biomeNow.equals(name)) return; biomeNow = name; var h = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BIOME).getOrThrow(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BIOME, net.minecraft.resources.Identifier.withDefaultNamespace(name))); for (int cx = -3; cx <= 3; cx++) for (int cz = -3; cz <= 3; cz++) level.getChunk(cx, cz).fillBiomesFromNoise((x, y, z) -> h); }
@@ -499,6 +506,16 @@ public class ScenesDump {
 				else if (kind.equals("herd")) { // [тик, "herd", биом, чанк x, чанк z, зерно, сколько раз] — стада нового чанка (spawnMobsForChunkGeneration)
 					if (wilds == null) { wilds = new JsonArray(); wildAct = -1; } wildAct++; biomeAll(level, x.get(2).getAsString()); boolean had = level.getGameRules().get(GameRules.SPAWN_MOBS); level.getGameRules().set(GameRules.SPAWN_MOBS, true, server); var cp = new net.minecraft.world.level.ChunkPos(x.get(3).getAsInt(), x.get(4).getAsInt());
 					for (int i = 0; i < x.get(6).getAsInt(); i++) { wildTry = i; wildSeed = x.get(5).getAsLong() + i; level.getRandom().setSeed(wildSeed * 0x9E3779B97F4A7C15L); net.minecraft.world.level.NaturalSpawner.spawnMobsForChunkGeneration(level, cp.getWorldPosition().atY(level.getMaxY()), cp, new net.minecraft.world.level.levelgen.LegacyRandomSource(wildSeed * 0x9E3779B97F4A7C15L)); wildGone(level); } level.getGameRules().set(GameRules.SPAWN_MOBS, had, server); continue; }
+				else if (kind.equals("outfit")) { // [тик, "outfit", вид, причина, сложность, тиков мира, тиков чанка, луна, зерно, сколько раз] — finalizeSpawn: броня, оружие, детёныш, кто на ком — rec.outfit: [номер действия, попытка, дерево]
+					if (outfits == null) { outfits = new JsonArray(); outfitAct = -1; } outfitAct++; var type = BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.parse(x.get(2).getAsString())); var why = net.minecraft.world.entity.EntitySpawnReason.valueOf(x.get(3).getAsString().toUpperCase());
+					var hard = net.minecraft.world.Difficulty.byId(x.get(4).getAsInt()); var before = level.getDifficulty(); server.setDifficulty(hard, true); var local = new net.minecraft.world.DifficultyInstance(hard, x.get(5).getAsLong(), x.get(6).getAsLong(), x.get(7).getAsFloat());
+					for (int i = 0; i < x.get(9).getAsInt(); i++) { long seed = (x.get(8).getAsLong() + i) * 0x9E3779B97F4A7C15L; var m = (net.minecraft.world.entity.Mob) type.create(level, why); m.snapTo(.5, 100, .5, 0, 0); ((net.minecraft.util.RandomSource) field(Entity.class, "random", m)).setSeed(seed ^ 77); level.getRandom().setSeed(seed);
+						m.finalizeSpawn(level, local, why, null); JsonArray q = new JsonArray(); q.add(outfitAct); q.add(i); q.add(dressed(level, m.getRootVehicle())); outfits.add(q); for (Entity e : m.getRootVehicle().getSelfAndPassengers().toList()) e.discard(); m.discard(); }
+					server.setDifficulty(before, true); continue; }
+				else if (kind.equals("wear")) { // [тик, "wear", x, y, z, {слот: предмет или предмет@износ}, поднимает ли вещи] — надеть на ближайшего моба
+					var at = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble()); var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new net.minecraft.world.phys.AABB(at, at).inflate(4), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(at))).orElseThrow();
+					for (var en : x.get(5).getAsJsonObject().entrySet()) { String[] w = en.getValue().getAsString().split("@"); var it = new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(w[0]))); if (w.length > 1) it.setDamageValue(Integer.parseInt(w[1])); m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.byName(en.getKey()), it); }
+					if (x.size() > 6) m.setCanPickUpLoot(x.get(6).getAsBoolean()); if (m instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton sk) sk.reassessWeaponGoal(); continue; }
 				else if (kind.equals("untame")) { // [тик, "untame"] — все мобы сцены теперь обычные: далеко от игрока пропадают (checkDespawn)
 					for (Entity e : level.getAllEntities()) if (e instanceof net.minecraft.world.entity.Mob m) put(net.minecraft.world.entity.Mob.class, "persistenceRequired", m, false); continue; }
 				else if (kind.equals("bed")) { // [тик, "bed", x, y, z, ноги x, y, z, поворот] — игрок (FakePlayer) жмёт пустой рукой по кровати
@@ -634,6 +651,7 @@ public class ScenesDump {
 		if (!bags.isEmpty()) r.add("bags", bags);
 		if (!signs.isEmpty()) r.add("signs", signs);
 		if (rests != null) r.add("rests", rests); rests = null;
+		if (outfits != null) { r.add("outfit", outfits); outfits = null; }
 		if (wilds != null) { r.add("wild", wilds); wilds = null; biomeAll(level, "plains"); } sea = null;
 		if (!trades.isEmpty()) r.add("trades", trades); if (!trades.isEmpty() || sc.has("clock")) r.addProperty("clock", t0); // clock — время мира до первого тика (от него — новый день у торговца)
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди

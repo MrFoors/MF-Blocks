@@ -1,4 +1,4 @@
-// Зомби (Zombie), кадавр (Husk) и зомби-житель (ZombieVillager). Под водой зомби становится утопленником, кадавр — зомби. ponytail: маленький зомби не ездит на курице; оружия и брони у них нет
+// Зомби (Zombie), кадавр (Husk) и зомби-житель (ZombieVillager). Под водой зомби становится утопленником, кадавр — зомби. ponytail: маленький зомби не ездит на курице
 import { f32, nm } from '../base.ts';
 import { drop, monster, type Kind, type Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
@@ -47,7 +47,7 @@ function infect(w: Mobs, e: Mob, o: Mob, b: Brain) {
 }
 /** Mob.convertTo: стал другим мобом */
 export function turn(w: Mobs, o: Mob, type: string) {
-  const c = w.born(type, o.x, o.y, o.z); for (const k of ['rot', 'yaw', 'pitch', 'vx', 'vy', 'vz', 'fall', 'onGround', 'hurt', 'cd', 'byPlayer', 'vil', 'fx', 'leash', 'name'] as const) (c as any)[k] = o[k];
+  const c = w.born(type, o.x, o.y, o.z); for (const k of ['rot', 'yaw', 'pitch', 'vx', 'vy', 'vz', 'fall', 'onGround', 'hurt', 'cd', 'byPlayer', 'vil', 'fx', 'leash', 'name', 'worn', 'tool', 'picks', 'sure', 'keep'] as const) (c as any)[k] = o[k];
   if (o.age < 0) w.setAge(c, type === 'villager' ? -24000 : -1); w.remove(o); return c;
 }
 /** глаза под водой: сейчас и тик назад (wasEyeInWater); был ли в воде в начале тика */
@@ -61,7 +61,7 @@ const drowns = (type: string, ev: string) => (w: Mobs, e: Mob, b: Brain) => {
 
 export const zombie: Kind = {
   ...monster, w: .6, h: 1.95, eye: 1.74, hp: 20, armor: 2, swims: false, gills: true, undead: true, ignites: true, speed: f32(.23), range: 35, hit: 3,
-  baby: [.49, .98, .775], ageless: true, xp: e => e.age < 0 ? 12 : 5, slew: infect, hatch: (w, e) => { if (w.env.random() < .05) w.setAge(e, -1); }, // getSpawnAsBabyOdds
+  baby: [.49, .98, .775], ageless: true, xp: e => e.age < 0 ? 12 : 5, slew: infect,
   loot: [drop('rotten_flesh', 0, 2), drop('iron_ingot|carrot|potato', 1, 1, { player: true, chance: .025 })],
   begin: soak, wake: (_w, e, b) => { SOAK(b).wet = e.water > 0; }, tick: drowns('drowned', 'zombie.converted_to_drowned'), act: e => (e.life ?? 0) > 599 ? 64 : 0,
   goals: b => { turtleEggs(b, 4); watch(b, 8, 8); idle(b, 8); melee(b, 3, { arms: true }); prowl(b, 6); stroll(b, 7); avenge(b, 1, true); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/); eggling(b, 5); },
@@ -77,6 +77,6 @@ export const zombie_villager: Kind = {
   ...zombie, tick: undefined, begin: (w, e, b) => { if (heal(w, e, b)) return true; soak(w, e, b); }, act: e => e.cure! > 0 ? 64 : 0,
   use: (w, e, item, b) => { if (item !== 'golden_apple') return undefined; if (!e.fx?.has('weakness')) return null; e.cure = b.rnd.int(2401) + 3600; e.fx.clear('weakness'); w.afflict(e, 'strength', e.cure); w.env.sound(e, 'entity.zombie_villager.cure', 1 + Math.random(), Math.random() * .7 + .3); w.changed.add(e); return 'fed'; },
   baby: [.49, .98, .67], tone: (e, r) => f32(f32(f32(r.float() - r.float()) * f32(.2)) + (e.age < 0 ? 2 : 1)),
-  hatch: (w, e, x, y, z) => { const l = ['none', ...JOBS, 'nitwit']; e.vil = { type: clothesOf(w.env.biome(x, y, z)), job: l[Math.floor(w.env.random() * l.length)], rank: 1, xp: 0 }; zombie.hatch!(w, e, x, y, z); },
+  hatch: (w, e, x, y, z) => { const l = ['none', ...JOBS, 'nitwit']; e.vil = { type: clothesOf(w.env.biome(x, y, z)), job: l[Math.floor(w.env.random() * l.length)], rank: 1, xp: 0 }; },
   coat: e => { const v = e.vil; return v ? [v.type, v.job, v.rank].join(':') : 'plains:none:1'; },
 };
