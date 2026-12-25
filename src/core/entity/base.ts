@@ -57,7 +57,7 @@ export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 /** движущиеся блоки поршня: форма клетки (в долях, от её угла) — задаёт ядро; noclip — направление толчка поршнем сейчас */
 /** solids — коробки сущностей, в которые упирается движущаяся (getEntityCollisions: вагонетка — в толкаемые сущности) */
-export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null, solids: number[][] | null } = { at: null, noclip: null, solids: null };
+export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null, solids: number[][] | null, /** лодки, в которые упрётся эта сущность */ hulls: ((e: Ent) => number[][] | null) | null } = { at: null, noclip: null, solids: null, hulls: null };
 export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {
   const out: number[][] = [], x0 = Math.floor(Math.min(a[0], a[0] + m[0])) - 1, x1 = Math.floor(Math.max(a[3], a[3] + m[0])) + 1;
   const y0 = Math.floor(Math.min(a[1], a[1] + m[1])) - 1, y1 = Math.floor(Math.max(a[4], a[4] + m[1])) + 1;
@@ -132,10 +132,10 @@ export function moveBy(e: Ent, get: Get, minY: number, dir: string, amount: numb
   try { move(e, get, minY, GRAVITY[e.kind], m); } finally { MOVING.noclip = null; }
 }
 /** Entity.collide: упёрся вбок, а под ногами земля — пробует подняться на верх каждого блока рядом, не выше ступеньки; r — сдвиг без подъёма */
-function stepUp(e: Ent, get: Get, minY: number, m: number[], r: number[]) {
+function stepUp(e: Ent, get: Get, minY: number, m: number[], r: number[], hulls: number[][]) {
   const a = box(e), land = r[1] !== m[1] && m[1] < 0, g = land ? a.map((v, i) => i % 3 === 1 ? v + r[1] : v) : a, st = f32(e.step!);
   const z = [g[0] + Math.min(0, m[0]), g[1] - (land ? 0 : f32(1e-5)), g[2] + Math.min(0, m[2]), g[3] + Math.max(0, m[0]), g[4] + st, g[5] + Math.max(0, m[2])], all = boxesNear(get, minY, z, [0, 0, 0]);
-  const cell = (b: number[]) => b[6] + ',' + b[7] + ',' + b[8], near = new Set(all.filter(b => b[0] < z[3] - 1e-7 && b[3] > z[0] + 1e-7 && b[1] < z[4] - 1e-7 && b[4] > z[1] + 1e-7 && b[2] < z[5] - 1e-7 && b[5] > z[2] + 1e-7).map(cell)), boxes = all.filter(b => near.has(cell(b)));
+  const cell = (b: number[]) => b[6] + ',' + b[7] + ',' + b[8], near = new Set(all.filter(b => b[0] < z[3] - 1e-7 && b[3] > z[0] + 1e-7 && b[1] < z[4] - 1e-7 && b[4] > z[1] + 1e-7 && b[2] < z[5] - 1e-7 && b[5] > z[2] + 1e-7).map(cell)), boxes = [...all.filter(b => near.has(cell(b))), ...hulls];
   const hs = [...new Set(boxes.flatMap(b => [f32(b[1] - g[1]), f32(b[4] - g[1])]))].filter(h => h >= 0 && h !== f32(r[1]) && h <= st).sort((p, q) => p - q);
   for (const h of hs) { const c = [...g], o = [0, 0, 0], v = [m[0], h, m[2]], go = (ax: number) => { o[ax] = clip(boxes, c, ax, v[ax]); c[ax] += o[ax]; c[ax + 3] += o[ax]; };
     go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); }
@@ -154,12 +154,12 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   let m = push ?? [e.vx, e.vy, e.vz];
   if (e.stuck) { if (!push) m = [m[0] * e.stuck[0], m[1] * e.stuck[1], m[2] * e.stuck[2]]; e.stuck = undefined; e.vx = e.vy = e.vz = 0; }
   const a = box(e), boxes = boxesNear(get, minY, a, m), r = [0, 0, 0];
-  if (MOVING.solids) boxes.push(...MOVING.solids);
+  const hulls = MOVING.hulls?.(e) ?? []; if (MOVING.solids) boxes.push(...MOVING.solids); boxes.push(...hulls);
   const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
   const s = [0, 1, 2].map(i => a[i] + Math.min(0, m[i])).concat([0, 1, 2].map(i => a[i + 3] + Math.max(0, m[i]))); // коробка, растянутая на сдвиг: в ней пусто — сдвиг как есть (collideBoundingBox), даже меньше 1e-7
   if (!boxes.some(b => b[0] < s[3] && b[3] > s[0] && b[1] < s[4] && b[4] > s[1] && b[2] < s[5] && b[5] > s[2])) { r[0] = m[0]; r[1] = m[1]; r[2] = m[2]; }
   else { go(1); if (Math.abs(m[0]) < Math.abs(m[2])) { go(2); go(0); } else { go(0); go(2); } }
-  if (e.step && !push && (r[1] !== m[1] && m[1] < 0 || e.onGround) && (r[0] !== m[0] || r[2] !== m[2])) { const u = stepUp(e, get, minY, m, r); if (u) { r[0] = u[0]; r[1] = u[1]; r[2] = u[2]; } }
+  if (e.step && !push && (r[1] !== m[1] && m[1] < 0 || e.onGround) && (r[0] !== m[0] || r[2] !== m[2])) { const u = stepUp(e, get, minY, m, r, hulls); if (u) { r[0] = u[0]; r[1] = u[1]; r[2] = u[2]; } }
   const len = r[0] * r[0] + r[1] * r[1] + r[2] * r[2], dl = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
   if (len > 1e-7 || dl - len < 1e-7) { const from = [e.x, e.y, e.z]; e.x += r[0]; e.y += r[1]; e.z += r[2]; if (!push) e.path.push([...from, e.x, e.y, e.z, ...m]); } // поршень: removeLatestMovementRecording // + запрошенный сдвиг (обход клеток по осям)
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
@@ -310,8 +310,10 @@ export function fluidFlow(get: Get, x: number, y: number, z: number, f: Fl): num
 export type FluidHit = { water: number, lava: number, any: boolean };
 /** EntityFluidInteraction.update + applyCurrentTo: в какой жидкости и насколько глубоко (от низа коробки); течение толкает
  *  (вода 0.014, лава 0.0023…; не игрок — по направлению суммы течений; почти стоит — не меньше 0.0045) */
-export function fluidPush(e: Ent, get: Get, push = true): FluidHit {
-  const a = box(e), b = a.map((v, i) => v + (i < 3 ? .001 : -.001)), ey = a[1];
+/** near — коробка вместо своей (седок лодки); null — воды не касается */
+export function fluidPush(e: Ent, get: Get, push = true, near?: number[] | null): FluidHit {
+  if (near === null) return { water: 0, lava: 0, any: false };
+  const a = box(e), b = near ?? a.map((v, i) => v + (i < 3 ? .001 : -.001)), ey = a[1];
   const x0 = Math.floor(b[0]), y0 = Math.floor(b[1]), z0 = Math.floor(b[2]), x1 = Math.ceil(b[3]) - 1, y1 = Math.ceil(b[4]) - 1, z1 = Math.ceil(b[5]) - 1;
   const tr = new Map<string, number>(), cur = { water: { h: 0, v: [0, 0, 0], n: 0 }, lava: { h: 0, v: [0, 0, 0], n: 0 } };
   let any = false;

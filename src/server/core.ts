@@ -34,6 +34,7 @@ import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core
 import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { CART_SLOTS, Minecarts, type Cart } from '../core/entity/minecart.ts';
+import { BOAT, CHEST_BOAT, dispenseBoat, hulls, launch } from '../core/entity/vehicle/boat.ts';
 import { mcos, msin } from '../core/mth.ts';
 import { Projectiles } from '../core/entity/projectile/projectiles.ts';
 import type { Arrow } from '../core/entity/projectile/arrow.ts';
@@ -179,9 +180,9 @@ export class Core {
       cube: (x, y, z, id) => id in CUBE_OF && this.entitiesIn([x, y, z, x + 1, y + 1, z + 1]).some(o => o.kind === 'mob' && (o as Mob).type === 'sulfur_cube' && this.mobs.use(o as Mob, id) === 'fed'),
       harvest: (x, y, z, item) => this.harvest(x, y, z, item, false),
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
-      carts: b => this.entitiesIn(b).filter(e => e.kind === 'minecart' && CART_SLOTS[(e as Cart).type] !== undefined) as Cart[],
+      carts: b => this.entitiesIn(b).filter(e => e.kind === 'minecart' && CART_SLOTS[(e as Cart).type] !== undefined || CHEST_BOAT.test((e as Mob).type)) as Cart[],
       spawnXp: (x, y, z, d, what, comps) => { this.xp.dispense(x, y, z, d, what, comps); this.wake(); },
-      spawnCart: (x, y, z, d, type) => { const ok = this.carts.dispense(x, y, z, d, type); if (ok) this.wake(); return ok; },
+      spawnCart: (x, y, z, d, type) => { const ok = BOAT.test(type) ? dispenseBoat(this.mobs, x, y, z, d, type) : this.carts.dispense(x, y, z, d, type); if (ok) this.wake(); return ok; },
       bonemeal: (x, y, z) => this.meal(x, y, z) });
     this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
@@ -337,7 +338,7 @@ export class Core {
       if (!ns) { this.broke(x, y, z, s); this.dropLoot(x, y, z, s, get); } this.put(k, ns); return !ns; };
     MOVING.at = (x, y, z) => { if (!this.red.anyMoving) return null; const m = this.red.movingAt(K(x, y, z)); return m ? moverBoxes({ x, y, z, ...m }, MOVING.noclip as Dir | null) : null; };
     this.level.onBlockEntities = () => {
-      if (this.hop.busy || this.sim.some(e => e.kind === 'item' || e.kind === 'minecart' && CART_SLOTS[(e as Cart).type])) { this.hop.tick(); this.red.take(); } // предмет или вагонетка-контейнер — воронкам есть что проверить
+      if (this.hop.busy || this.sim.some(e => e.kind === 'item' || e.kind === 'minecart' && CART_SLOTS[(e as Cart).type]) || this.mobs.fleet.size) { this.hop.tick(); this.red.take(); } // предмет или вагонетка-контейнер — воронкам есть что проверить
       const get = (x: number, y: number, z: number) => w.at(x, y, z);
       const flat = pushes.length ? this.sim.filter(e => (e as Mob).type === 'cushion').map(e => [e as Mob, e.x, e.y, e.z] as const) : [];
       for (let i = 0; i < pushes.length; i++) pushEntities(pushes[i], nps[i], entityOrder(this.sim), get, 0, this.level.time);
@@ -396,6 +397,7 @@ export class Core {
       case 'crystal': { const [x, y, z] = P3(a.k), c = [x, y + 1, z, x + 1, y + 3, z + 1]; if (!/^minecraft:(obsidian|bedrock)\b/.test(this.world.at(x, y, z) ?? '') || this.world.at(x, y + 1, z) || this.entitiesIn(c).length || this.hitsPlayer(c).length) break; const e = this.mobs.spawn('end_crystal', x + .5, y + 1, z + .5)!; e.mem = { bare: true }; this.ends.of(e)?.call(); this.send({ t: 'mobUsed', what: 'egg', id: e.id }); this.wake(); break; } // EndCrystalItem.useOn
       case 'stand': { const e = stand(this.mobs, a.pos[0], a.pos[1], a.pos[2], a.yaw); if (e) { this.noise('entity_place', a.pos, this.hero()); this.send({ t: 'mobUsed', what: 'egg', id: e.id }); this.wake(); } break; }
       case 'gear': { const e = this.sim.find(e => e.id === a.id && (e as Mob).type === 'armor_stand' && !e.removed) as Mob | undefined, hand = e && dress(this.mobs, e, a.it, a.y); if (hand !== undefined) { this.noise('entity_interact', [e!.x, e!.y, e!.z], this.hero()); this.send({ t: 'mobUsed', what: 'gear', id: a.id, hand }); this.wake(); } break; }
+      case 'launch': { const e = launch(this.mobs, a.what, a.pos[0], a.pos[1], a.pos[2], a.yaw); if (e) { this.noise('entity_place', a.pos, this.hero()); this.send({ t: 'mobUsed', what: 'egg', id: e.id }); this.wake(); } break; }
       case 'cushion': { const e = lay(this.mobs, a.pos[0], a.pos[1], a.pos[2], a.yaw, a.color); if (e) { this.noise('entity_place', a.pos, this.hero()); this.send({ t: 'mobUsed', what: 'egg', id: e.id }); this.wake(); } break; }
       case 'egg': { const p = P3(a.k); if (isNest(this.world.get(a.k))) { const was = this.bes.get(a.k) as Nest | undefined; this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, JSON.stringify(setNest(was, a.type))]]); this.hand = false; this.noise('block_change', p.map(v => v + .5), this.hero(), this.world.get(a.k)); this.wake(); break; } const e = this.mobs.egg(a.type, p[0], p[1], p[2], a.d); if (e) { if (a.skin) { if (a.type === 'sulfur_cube') e.grip = { id: a.skin, count: 1 }; else e.skin = a.skin; } if (a.age) { if (a.type === 'tadpole') e.mem = { age: a.age }; else this.mobs.setAge(e, a.age); } if (a.hp) { e.hp = a.hp; e.keep = true; } this.wake(); } break; }
       case 'noise': { const h = this.hero(); if (h && !this.guard!.dead) this.noise(a.ev, a.at ?? [h.x, h.y, h.z], h, a.state); break; }
@@ -507,7 +509,7 @@ export class Core {
   /** отправить накопленное клиенту сейчас (тесты: после tick без часов) */
   flushNow() { this.flush(false); }
   /** сущности, чья коробка пересекает b (Level.getEntities) — в порядке игры (entityOrder) */
-  private cartOf(k: string) { const id = +k.slice(5); return this.sim.find(e => e.id === id && e.kind === 'minecart') as Cart | undefined; }
+  private cartOf(k: string) { const id = +k.slice(5); return this.sim.find(e => e.id === id && (e.kind === 'minecart' || CHEST_BOAT.test((e as Mob).type))) as Cart | undefined; }
   entitiesIn(b: number[]) {
     return entityOrder(this.sim.filter(e => { if (e.removed) return false; const a = box(e); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }));
   }
@@ -1011,9 +1013,10 @@ export class Core {
   private unperch(now = false) { if (!this.birds.length || !now && this.birdT + 20 >= this.level.time) return; for (const e of this.birds) { this.landed(e); this.mobs.back(e); } this.birds = []; this.sayBirds(); this.wake(); }
   /** что клиент знает о поводках; где был игрок и на сколько сдвинулся за тик (getKnownMovement) */ private ropes = '[]'; private pace = [0, 0, 0]; private trod: number[] | null = null;
   private tickEnts() {
+    MOVING.hulls = this.mobs.fleet.size ? e => hulls(this.mobs, e) : null;
     { const p = this.player, q = p && [(p[0] + p[3]) / 2, p[1], (p[2] + p[5]) / 2], o = this.trod; this.pace = q && o ? q.map((v, i) => v - o[i]) : [0, 0, 0]; this.trod = q; }
     for (const e of this.birds) { const h = this.hero(); if (h) { e.x = h.x; e.y = h.y + f32(.7); e.z = h.z; } if (Math.random() < 1 / 200) this.snd(e.x, e.y, e.z, 'entity.parrot.ambient', 1, 1 + (Math.random() - Math.random()) * .2); }
-    const loud = this.vibes.any; for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
+    const loud = this.vibes.any; for (const e of [...this.sim]) { if (e.removed) continue; { const p = e as Mob, v = p.aboard === undefined ? undefined : this.sim.find(o => o.id === p.aboard) as Mob | undefined; if (v?.crew?.includes(p.id)) continue; /* седока ведёт лодка */ if (p.aboard !== undefined) p.aboard = undefined; } e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
       if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'mob') this.mobs.tick(e as Mob); else if (e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') this.xp.tick(e); else this.items.tick(e as ItemEnt);
       if (late) this.shot(e); if (loud && /^(falling|item|tnt|minecart|xp)$/.test(e.kind)) this.thud(e, y);
       if (!e.removed) secTouch(e); } // сдвинулась в другой участок — в его конец (EntitySectionStorage)

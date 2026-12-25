@@ -13,6 +13,7 @@ import { endCrystal } from './endCrystal.ts';
 import { fishingRod } from './fishingRod.ts';
 import { food } from './food.ts';
 import { armorStand } from './armorStand.ts';
+import { boat } from './boat.ts';
 import { book } from './book.ts';
 import { brush } from './brush.ts';
 import { elytra } from './elytra.ts';
@@ -40,7 +41,7 @@ const ONE: Record<string, Item> = {
   armor_stand: armorStand, firework_rocket: firework, brush, writable_book: book, written_book: book, end_crystal: endCrystal, ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable, wind_charge: wind,
 };
 const MANY: [(n: string) => boolean, Item][] = [
-  [n => /(^|_)bundle$/.test(n), bundle], [n => n === 'sulfur_cube_bucket', cubeBucket], [n => /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)_bucket$/.test(n), fishBucket],  [n => n.endsWith('_cushion'), cushion], [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
+  [n => /_(boat|raft)$/.test(n), boat], [n => /(^|_)bundle$/.test(n), bundle], [n => n === 'sulfur_cube_bucket', cubeBucket], [n => /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)_bucket$/.test(n), fishBucket],  [n => n.endsWith('_cushion'), cushion], [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
 ];
 const NONE: Item = {}, known = new Map<string, Item>();
 export function itemOf(n: string | null): Item { if (!n) return NONE; let i = known.get(n); if (!i) known.set(n, i = ONE[n] ?? MANY.find(([is]) => is(n))?.[1] ?? NONE); return i; }

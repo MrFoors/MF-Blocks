@@ -4,7 +4,7 @@ import * as mc from '../../../core/assets/mc.ts';
 import { held } from '../../player.ts';
 import { wake } from '../../scene.ts';
 import { lerp, sparks, state, type MobLook, type Pose, type View } from '../view.ts';
-import { bobArms, chop } from '../pose.ts';
+import { bobArms, chop, riding } from '../pose.ts';
 import { palm } from './skeleton.ts';
 
 const S = state(() => ({ hand: null as THREE.Group | null, key: '', pull: 0 })), PULLS = 4, LOADED = 512, { PI, sin, cos } = Math;
@@ -15,8 +15,8 @@ function put(v: View, item: string, model = item) {
 }
 const bow = (v: View) => { const p = S(v).pull / 25; put(v, 'crossbow', v.act & PULLS ? 'crossbow_pulling_' + (p >= 1 ? 2 : p >= .58 ? 1 : 0) : v.act & LOADED ? 'crossbow_arrow' : 'crossbow'); };
 const take = (v: View) => { const s = S(v); s.hand = palm(v); s.key = ''; };
-function stand({ P, a, spd }: Pose, crossed: boolean) {
-  const c = cos(a) * spd; P.right_arm.rotation.set(-c, 0, 0); P.left_arm.rotation.set(c, 0, 0); P.right_leg.rotation.set(c * .7, 0, 0); P.left_leg.rotation.set(-c * .7, 0, 0);
+function stand({ P, a, spd, sit }: Pose, crossed: boolean) {
+  const c = cos(a) * spd; P.right_arm.rotation.set(-c, 0, 0); P.left_arm.rotation.set(c, 0, 0); P.right_leg.rotation.set(c * .7, 0, 0); P.left_leg.rotation.set(-c * .7, 0, 0); if (sit) riding(P);
   P.hat.visible = false; P.arms.visible = crossed; P.right_arm.visible = P.left_arm.visible = !crossed;
 }
 export const vindicator: MobLook = {

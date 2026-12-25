@@ -72,7 +72,7 @@ export class BlockEntities {
   furnaceState(k: string) { const f = this.furnace(k); return f ? [f.lit, f.litTotal, f.cook, f.cookTotal] : null; }
 
   // ─── контейнеры (Container, CompoundContainer, WorldlyContainer) ───
-  private cart(id: number, type: string): Part { return { x: 0, y: 0, z: 0, k: 'cart:' + id, size: CART_SLOTS[type], box: cart, block: type }; }
+  private cart(id: number, type: string): Part { return { x: 0, y: 0, z: 0, k: 'cart:' + id, size: CART_SLOTS[type] ?? 27, box: cart, block: type }; }
   /** HopperBlockEntity.getContainerAt: блок-сущность-контейнер; двойной сундук — оба (правая половина первой), «заблокирован» — не важно; нет блока — сущность-контейнер в клетке */
   containerAt(x: number, y: number, z: number, c = [x + .5, y + .5, z + .5]): Cont | null {
     const s = this.env.get(x, y, z), n = s ? base(parse(s).name) : '';

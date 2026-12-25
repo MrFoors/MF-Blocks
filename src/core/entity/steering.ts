@@ -19,10 +19,10 @@ export const steered = (pace: (e: Mob, b: Brain) => number) => (w: Mobs, e: Mob,
   b.speed = f32(pace(e, b) * k); b.air = f32(b.speed * f32(.1));
 };
 /** где встать в клетке (DismountHelper): пол не выше блока и место под рост h; нет — null */
-function room(w: Mobs, X: number, Y: number, Z: number, h: number): number[] | null {
+export function room(w: Mobs, X: number, Y: number, Z: number, h: number, [x, z] = [X + .5, Z + .5], wide = .6): number[] | null {
   const { get, minY } = w.env, top = (y: number) => { if (y < minY) return 1; const s = get(X, y, Z), c = s ? info(s)?.collision : null; return c?.length ? Math.max(...c.map(b => b[4] + .5)) : -Infinity; };
   const own = top(Y), under = top(Y - 1), fl = own > -Infinity ? own : under >= 1 ? under - 1 : -Infinity; if (fl === -Infinity || fl >= 1) return null;
-  const x = X + .5, y = Y + fl, z = Z + .5, c = [x - .3, y, z - .3, x + .3, y + h, z + .3]; return boxesNear(get, minY, c, [0, 0, 0]).some(b => b[0] < c[3] - 1e-7 && b[3] > c[0] + 1e-7 && b[1] < c[4] - 1e-7 && b[4] > c[1] + 1e-7 && b[2] < c[5] - 1e-7 && b[5] > c[2] + 1e-7) ? null : [x, y, z];
+  const y = Y + fl, r = wide / 2, c = [x - r, y, z - r, x + r, y + h, z + r]; return boxesNear(get, minY, c, [0, 0, 0]).some(b => b[0] < c[3] - 1e-7 && b[3] > c[0] + 1e-7 && b[1] < c[4] - 1e-7 && b[4] > c[1] + 1e-7 && b[2] < c[5] - 1e-7 && b[5] > c[2] + 1e-7) ? null : [x, y, z];
 }
 const TALL = [1.8, 1.5, .6]; // Player.getDismountPoses: стоя, присев, ползком
 /** Animal.getDismountLocationForPassenger: в клетку справа, слева, сзади наискось… — стоя, присев, ползком; некуда — на спину */

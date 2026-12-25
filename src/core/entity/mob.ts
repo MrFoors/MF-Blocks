@@ -14,7 +14,7 @@ import type { Folk } from './npc/job.ts';
 import type { Places } from './ai/poi.ts';
 import type { World } from '../world/world.ts';
 import type { Hive } from '../world/block/entity/beehive.ts';
-import type { Stack } from '../world/containers.ts';
+import type { Container, Stack } from '../world/containers.ts';
 import type { Noise, Vibrations } from '../world/vibrations.ts';
 
 export type Mob = Ent & {
@@ -35,6 +35,7 @@ export type Mob = Ent & {
   /** в руке (зомби, скелеты); поднимает ли вещи; что поднял — упадёт всегда: −1 — рука, 0…3 — место в worn */ tool?: { id: string, count: number, components?: unknown }, picks?: boolean, sure?: number[],
   /** не пропадает вдали от игрока (setPersistenceRequired) */ keep?: boolean,
   /** стойка для брони: ботинки, поножи, нагрудник, шлем */ worn?: ({ id: string, count: number, components?: unknown } | null)[],
+  /** лодка: кто в ней (номера, без игрока), сколько накопила ударов, груз; моб: в какой лодке сидит, через сколько тиков снова сядет */ crew?: number[], harm?: number, cont?: Container, aboard?: number, shy?: number,
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрали пиглин и житель */ pack?: Stack[],
@@ -73,6 +74,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 
 /** вид моба (EntityTypes, createAttributes, registerGoals): числа и своё поведение. w — все мобы, b — ум */
 export type Kind = {
+  /** лодка: сама себя двигает (вместо ума и ходьбы); открытый верх столба пузырьков под ней */ boat?: boolean, drives?: (w: Mobs, e: Mob, b: Brain) => void, over?: (e: Mob, b: Brain, down: boolean) => void,
   /** не живой, хоть и среди мобов (кристалл Края): его не замечают */ thing?: boolean, /** смертельный удар: может и не умереть (дракон) */ spared?: (e: Mob, b: Brain) => void,
   /** босс: полоска вверху экрана; null — сейчас не показывать (бой ещё не начался) */ bar?: (e: Mob) => Barred | null,
   // тело

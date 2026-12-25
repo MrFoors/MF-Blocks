@@ -93,6 +93,7 @@ export type Action =
   | { t: 'crystal', k: string }
   /** подушка на верх блока: середина клетки, высота нажатия (координаты игры), куда смотрит игрок, цвет */
   | { t: 'stand', pos: number[], yaw: number } /** стойке для брони: предмет из руки (нет — снять) и куда нажал — высота от её ног */ | { t: 'gear', id: number, it?: Item, y: number }
+  /** спустить лодку (what — предмет) в точку */ | { t: 'launch', pos: number[], yaw: number, what: string }
   | { t: 'cushion', pos: number[], yaw: number, color: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'knot', /** нажал на забор: привязать своих или отвязать */ k: string }
