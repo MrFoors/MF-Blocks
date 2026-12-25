@@ -49,7 +49,11 @@ import { bind, crumble, stuck, twitch } from '../core/entity/monster/creaking.ts
 import { smoky } from '../core/world/block/entity/beehive.ts';
 import { GameRandom } from '../core/random.ts';
 import { settlers } from '../core/structure/settlers.ts';
-import { POTIONS, type Potion } from '../core/entity/projectile/splashPotion.ts';
+import type { Cloud } from '../core/entity/projectile/areaEffectCloud.ts';
+import type { Potion } from '../core/entity/projectile/splashPotion.ts';
+import { Effects } from '../core/player/effects.ts';
+import { EFFECT_COLORS } from '../core/world/gen/items.ts';
+import { INSTANT } from '../core/world/potion.ts';
 import { allied } from '../core/entity/monster/illager.ts';
 import { STICKS, spur } from '../core/entity/steering.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
@@ -164,7 +168,7 @@ export class Core {
       harvest: (x, y, z, item) => this.harvest(x, y, z, item, false),
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
       carts: b => this.entitiesIn(b).filter(e => e.kind === 'minecart' && CART_SLOTS[(e as Cart).type] !== undefined) as Cart[],
-      spawnXp: (x, y, z, d, what) => { this.xp.dispense(x, y, z, d, what); this.wake(); },
+      spawnXp: (x, y, z, d, what, comps) => { this.xp.dispense(x, y, z, d, what, comps); this.wake(); },
       spawnCart: (x, y, z, d, type) => { const ok = this.carts.dispense(x, y, z, d, type); if (ok) this.wake(); return ok; },
       bonemeal: (x, y, z) => this.meal(x, y, z) });
     this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
@@ -207,12 +211,16 @@ export class Core {
       pickable: (b, items) => [...this.entitiesIn(b), ...this.limbsIn(b)].filter(o => (o as Mob).type !== 'ender_dragon' || 'limb' in o).filter(o => !o.removed && (items && o.kind === 'item' || o.kind === 'minecart' || o.kind === 'tnt' || o.kind === 'falling' || o.kind === 'mob' && (o as Mob).hp > 0)).concat(this.hitsPlayer(b)), player: () => this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), ignored: () => !!this.guard?.dead, // isPickable: вагонетки, зажжённый TNT, падающие блоки
       hitEntity: (p, t, dmg) => t.kind === 'mob' ? this.shotMob(p as Arrow, t as Mob, dmg) : t.kind === 'player' ? dmg > 0 && (this.shotBy(p as Arrow), true) && this.strike((p as Arrow).trident ? 'trident' : 'arrow', dmg, p, { dir: [p.vx, p.vz], by: this.kindOf((p as Arrow).own), bane: this.bane((p as Thrown).what === 'wither_skull' ? 'wither' : (p as Arrow).from), fire: p.fire > 0 || (p as Thrown).what === 'small_fireball' ? 100 : undefined }) : t.kind === 'minecart' ? this.carts.shot(t as Cart, dmg, p.kind === 'arrow' && p.fire > 0, p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) : false, // TNT и падающий блок: hurtServer — false
       near: b => [...this.entitiesIn(b).filter(o => o.kind === 'mob' && !o.removed && (o as Mob).hp > 0), ...this.hitsPlayer(b)], friends: (own, t) => { const find = (id: number) => this.sim.find(o => o.id === id && o.kind === 'mob') as Mob | undefined ?? null; return t.kind === 'mob' && !!find(own) && allied(t as Mob, find); },
-      hex: (p, t, dmg, fx) => { const dir = [p.x - t.x, p.z - t.z];
-        if (t.kind === 'mob') { if (fx) this.mobs.afflict(t as Mob, ...fx); else this.mobs[/^(splash_potion|area_effect_cloud)$/.test((p as Thrown).what) ? 'harming' : 'hurt'](t as Mob, dmg, { magic: true, dir, by: p.own }); return; }
-        if (fx) { if (!this.guard?.inv) this.send({ t: 'effect', id: fx[0], ticks: fx[1] }); } else { if (p.own !== undefined) this.mobs.struck = { id: p.own, at: this.level.time }; this.strike('magic', dmg, p, { dir: [-dir[0], -dir[1]], by: this.kindOf(p.own) }); } },
+      hex: (p, t, dmg, fx) => { const dir = [p.x - t.x, p.z - t.z], now = fx && INSTANT.test(fx[0]), harm = now && fx[0] === 'instant_damage';
+        if (t.kind === 'mob') { const e = t as Mob, blow = { magic: true, dir: dir as [number, number], player: !!p.mine, by: p.mine ? -1 : p.own }; if (now) this.mobs.jolt(e, fx[0], fx[1], fx[2], blow); else if (fx) this.mobs.afflict(e, ...fx); else this.mobs.hurt(e, dmg, blow); return; }
+        if (now) { dmg = Math.trunc(fx[1] * ((harm ? 6 : 4) << fx[2]) + .5); if (!harm) return void this.send({ t: 'effect', id: fx[0], ticks: dmg }); } else if (fx) { if (!this.guard?.dead) this.send({ t: 'effect', id: fx[0], ticks: fx[1], amp: fx[2] }); return; }
+        if (p.own !== undefined) this.mobs.struck = { id: p.own, at: this.level.time }; this.strike('magic', dmg, p, { dir: [-dir[0], -dir[1]], by: this.kindOf(p.own) }); },
+      takes: (t, id) => t.kind !== 'mob' || this.mobs.takes(t as Mob, id),
+      soak: (p, t, close) => { if (t.kind !== 'mob') { if (close) this.send({ t: 'effect', id: 'douse', ticks: 1 }); return; } const e = t as Mob; if (close && /^(blaze|enderman|snow_golem|strider)$/.test(e.type)) this.mobs.hurt(e, 1, { magic: true, dir: [p.x - e.x, p.z - e.z], player: !!p.mine, by: p.mine ? -1 : p.own }); if (close && e.hp > 0) e.fire = 0; if (e.type === 'axolotl') e.air = Math.min(6000, e.air + 1800); },
+      douse: (x, y, z) => { const s = w.at(x, y, z); if (!s) return; if (/^minecraft:(soul_)?fire\b/.test(s)) { this.broke(x, y, z, s); this.red.setBlockAndUpdate(x, y, z, null); } else if (/(candle(_cake)?|campfire)\[.*lit=true/.test(s)) this.red.setBlockAndUpdate(x, y, z, s.replace('lit=true', 'lit=false')); else return; this.wake(); },
       burst: (e, own) => { this.fx.push(['sparkle', e.x, e.y, e.z, own ? 1 : 0]); },
       shatter: (e, color, instant) => { this.fx.push(['shatter', Math.floor(e.x), Math.floor(e.y), Math.floor(e.z), color, instant ? 1 : 0]); },
-      breath: (e, r) => { this.fx.push(['breath', e.x, e.y, e.z, r]); }, spew: (x, y, z) => { this.fx.push(['spew', x, y, z]); },
+      breath: (e, r, color) => { this.fx.push(['breath', e.x, e.y, e.z, r, color ?? -1]); }, spew: (x, y, z) => { this.fx.push(['spew', x, y, z]); },
       gale: (e, x, y, z, r, push) => { this.tnt.explode(x, y, z, r, e, false, false, push); this.snd(x, y, z, `entity.${(e as Thrown).what === 'wind_charge' ? 'wind_charge.wind_burst' : 'breeze.wind_burst'}`, 4, (1 + (Math.random() - Math.random()) * .2) * .7); this.wake(); },
       ignite: kindle, boom: (e, r, fire = true) => { this.tnt.explode(e.x, e.y, e.z, r, e, false, fire); this.wake(); },
       chick: (egg, x, y, z, yaw) => this.mobs.chick(egg, x, y, z, yaw),
@@ -226,6 +234,8 @@ export class Core {
       lit: day, sky: (x, y, z) => this.light.at(x, y, z) >> 4 >= 15, night: () => dark(this.day.t, !!this.rules.weather), day: () => hour(this.day.t), rain: () => !!this.rules.weather, biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''),
       blocked: (a, b) => boxesNear((x, y, z) => w.at(x, y, z), w.min, [...a, ...a], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]).some(c => clipBox(c, a, b) || [0, 1, 2].every(i => { const p = a[i] + (b[i] - a[i]) * .001; return c[i] <= p && p < c[i + 3]; })), // глаза внутри блока (вредина в стене) — ничего не видит
       player: () => this.guard?.dead ? null : this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), hold: () => this.guard?.hold ?? [], gaze: () => this.guard?.look ?? null, touches: b => this.hitsPlayer(b).length > 0,
+      gale: (e, x, y, z, r) => { this.xp.env.gale!(e, x, y, z, r, 1); },
+      veil: () => this.guard?.veil ?? 1, swirl: (e, l) => { const [id] = l[Math.floor(Math.random() * l.length)]; if (Math.random() < (e.fx!.has('invisibility') ? 1 / 15 : 1 / 4)) this.fx.push(['swirl', e.id, EFFECT_COLORS[id] ?? 0]); }, // tickEffects на клиенте
       safe: () => !this.guard || this.guard.inv || this.guard.diff === 0, rushes: () => !!this.guard?.run, diff: () => this.guard?.diff ?? 2, gold: () => !!this.guard?.gold, barter: () => this.barter(),
       set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); const i = this.red.of(s ?? undefined); i?.b.arrive?.(this.red, x, y, z, i, K(x, y, z)); this.wake(); }, destroy: (x, y, z) => { this.level.destroyBlock(x, y, z, true); this.wake(); }, reap: (x, y, z) => { this.reaping = true; try { this.level.destroyBlock(x, y, z, true); } finally { this.reaping = false; } this.wake(); },
       meal: (x, y, z, r) => { const ok = this.meal(x, y, z, r); this.wake(); return ok; }, trample: (x, y, z) => { this.trample(x, y, z); }, compost: ([x, y, z], id) => { if (id) compost(this.hop, { x, y, z }, { id: 'minecraft:' + id, count: 1 }); else this.unload(x, y, z); this.wake(); return +B.parse(this.world.at(x, y, z)!).props.level; }, filled: ([x, y, z], ok) => this.filled(x, y, z, ok),
@@ -254,7 +264,7 @@ export class Core {
       bullet: (e, t, axis) => { this.xp.bullet(e, t, axis); }, blink: (a, b) => { this.fx.push(['blink', ...a, ...b]); },
       gust: (e, at, d) => { this.xp.puff(e, at, d, this.guard?.diff ?? 2); }, clip: (a, b) => this.xp.clip(a, b),
       fangs: (e, x, y, z, a, warm) => { this.xp.fangs(e, x, y, z, a, warm); }, potion: (e, t, id) => { this.xp.lob(e, eyeH(e), t, t.kind === 'mob' ? eyeH(t as Mob) : f32(this.guard?.eye ?? 1.62), id); }, spell: e => { this.fx.push(['witch', e.id]); },
-      vitals: t => t.kind === 'mob' ? { hp: (t as Mob).hp, fx: id => id === 'poison' ? !!(t as Mob).poison : !!(t as Mob).fx?.[id] } : { hp: this.guard?.hp ?? 20, fx: id => !!this.guard?.fx?.includes(id) },
+      vitals: t => t.kind === 'mob' ? { hp: (t as Mob).hp, fx: id => !!(t as Mob).fx?.has(id) } : { hp: this.guard?.hp ?? 20, fx: id => !!this.guard?.fx?.includes(id) },
       perch: e => this.perch(e),
       loose: (e, w0, h, any) => { const a = box(e); return this.items.inBox([a[0] - w0, a[1] - h, a[2] - w0, a[3] + w0, a[4] + h, a[5] + w0]).filter(i => any || i.pickupDelay === 0); },
       grab: (e, i, all) => { const it = (i as ItemEnt).item; const some = all === 'one' ? 1 : typeof all === 'number' ? all : 0; if (some && it.count > some) { it.count -= some; this.items.changed.add(i as ItemEnt); this.snd(e.x, e.y, e.z, 'entity.item.pickup', .2, 1.4 + Math.random() * 1.2); return it.id.replace('minecraft:', ''); } if (it.count > 1 && !all) this.items.spawn(e.x, e.y, e.z, { ...it, count: it.count - 1 }); this.items.remove(i as ItemEnt); this.snd(e.x, e.y, e.z, 'entity.item.pickup', .2, 1.4 + Math.random() * 1.2); return it.id.replace('minecraft:', ''); },
@@ -406,6 +416,7 @@ export class Core {
       case 'edit': if (a.quiet) this.place(a.cells, a.part); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
         const cells = a.cells.map(([k]) => [k, B.use(this.world.get(k) || 'minecraft:air')] as Cell).filter(([, s]) => s); for (const [k] of cells) this.ring(...P3(k) as [number, number, number]); if (cells.length) this.edit(cells, true); } else if (a.dig !== undefined) this.dig(a.cells, a.dig); else this.edit(a.cells, a.raw, a.items); break;
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
+      case 'breath': { const [x, y, z] = a.pos, c = this.sim.find(e => (e as Cloud).what === 'area_effect_cloud' && (e as Cloud).brew.color === undefined && Math.abs(e.x - x) < (e as Cloud).r + 2.3 && Math.abs(e.z - z) < (e as Cloud).r + 2.3 && e.y < y + 3.8 && e.y + .5 > y - 2) as Cloud | undefined; if (c) c.r = c.wide = f32(c.r - .5); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
@@ -506,7 +517,7 @@ export class Core {
     if (this.dataOut.size) { const changes: Cell[] = [...this.dataOut]; this.dataOut.clear(); this.send({ t: 'data', changes }); }
     if (this.fx.length) { this.send({ t: 'fx', list: this.fx }); this.fx = []; }
     const it = this.items; if (it.changed.size || it.gone.length) { this.send({ t: 'items', set: [...it.changed].map(e => [e.id, e.x, e.y, e.z, e.item.id, e.item.count] as [number, number, number, number, string, number]), gone: it.gone }); it.changed.clear(); it.gone = []; } // предметы на земле — показать
-    const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'hook' ? 'minecraft:fishing_bobber' : e.kind === 'bottle' ? 'minecraft:' + ((e as any).what === 'dragon_fireball' ? 'dragon_fireball' : /fireball$/.test((e as any).what) ? 'fire_charge' : (e as Thrown).what === 'wither_skull' ? 'skull_shot' + ((e as Thrown).blue ? '#blue' : '') : (e as Potion).potion ? 'splash_potion#c' + POTIONS[(e as Potion).potion].color.toString(16) : (e as any).what) : e.kind === 'arrow' ? (e as Arrow).trident ? 'minecraft:trident' : 'minecraft:arrow' : 'minecraft:experience_orb', e.kind === 'xp' ? (e as Orb).value : (e as any).what === 'fireball' ? 3 : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : (e as any).what === 'evoker_fangs' ? [[(e as any).yaw]] : (e as any).what === 'wither_skull' ? [[e.vx, e.vy, e.vz]] : e.kind === 'bottle' || e.kind === 'hook' || e.kind === 'xp' ? ['thrown'] : [])] as [number, number, number, number, string, number, (number[] | 'thrown')?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
+    const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'hook' ? 'minecraft:fishing_bobber' : e.kind === 'bottle' ? 'minecraft:' + ((e as any).what === 'dragon_fireball' ? 'dragon_fireball' : /fireball$/.test((e as any).what) ? 'fire_charge' : (e as Thrown).what === 'wither_skull' ? 'skull_shot' + ((e as Thrown).blue ? '#blue' : '') : (e as Potion).brew ? (e as Thrown).what + '#c' + (e as Potion).brew.color.toString(16).padStart(6, '0') : (e as any).what) : e.kind === 'arrow' ? (e as Arrow).trident ? 'minecraft:trident' : 'minecraft:arrow' : 'minecraft:experience_orb', e.kind === 'xp' ? (e as Orb).value : (e as any).what === 'fireball' ? 3 : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : (e as any).what === 'evoker_fangs' ? [[(e as any).yaw]] : (e as any).what === 'wither_skull' ? [[e.vx, e.vy, e.vz]] : e.kind === 'bottle' || e.kind === 'hook' || e.kind === 'xp' ? ['thrown'] : [])] as [number, number, number, number, string, number, (number[] | 'thrown')?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
     const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
     if (this.mobs.changed.size || this.mobs.gone.length) { this.send({ t: 'mobs', ...this.mobs.take() }); const l = leads(this.sim), s = JSON.stringify(l); if (s !== this.ropes) { this.ropes = s; this.send({ t: 'leads', list: l }); } }
     const bb = this.bars.take(this.player && { x: (this.player[0] + this.player[3]) / 2, y: this.player[1], z: (this.player[2] + this.player[5]) / 2 }, this.bosses()); if (bb) this.send({ t: 'boss', ...bb });
@@ -547,11 +558,11 @@ export class Core {
   // ─── СУЩНОСТИ В СОХРАНЕНИИ (Entity.saveWithoutId / load): вагонетки, предметы, TNT, падающие блоки, стрелы, опыт. Поплавок в игре тоже не сохраняется (noSave)
   /** весь мир Minecraft: кусок сущности не загружен — ждёт его (в игре такие сущности не тикают) */
   private waiting: SimEnt[] = [];
-  private saveEnt(e: SimEnt) { const { sec, secSeq, rider, ...o } = e as any; return { ...o, path: [], ...(o.lastPath ? { lastPath: [] } : {}) } as SimEnt; }
+  private saveEnt(e: SimEnt) { const { sec, secSeq, rider, ...o } = e as any; if (o.fx) o.fx = o.fx.save(); return { ...o, path: [], ...(o.lastPath ? { lastPath: [] } : {}) } as SimEnt; }
   /** вернуть в мир — с новым номером: старый мог достаться другой */
   private restoreEnts(l: SimEnt[]) {
     const ids = new Map(l.map(s => [s.id, this.entId++])); for (const s of l) if ((s as Mob).mem?.anger) (s as Mob).mem = { ...(s as Mob).mem, anger: (s as Mob).mem!.anger.flatMap(([id, n]: [number, number]) => id < 0 ? [[id, n]] : ids.has(id) ? [[ids.get(id), n]] : []) }; // хранитель помнит, на кого злился
-    for (const s of l) { if (s.kind === 'mob' && !MOBS[(s as Mob).type]) { this.waiting.push(s); continue; } /* мир из версии новее: такого моба ещё не знаем — не показываем, но и не теряем */ const e = { ...s, id: ids.get(s.id) } as SimEnt; this.sim.push(e); secTouch(e);
+    for (const s of l) { if (s.kind === 'mob' && !MOBS[(s as Mob).type]) { this.waiting.push(s); continue; } /* мир из версии новее: такого моба ещё не знаем — не показываем, но и не теряем */ const e = { ...s, id: ids.get(s.id) } as SimEnt, { fx, poison, wither } = s as any; if (s.kind === 'mob' && (fx || poison || wither)) { delete (e as any).poison; delete (e as any).wither; ((e as Mob).fx = new Effects()).load({ ...fx, ...(poison ? { poison } : {}), ...(wither ? { wither } : {}) }); } /* до 25.12.2026 яд и иссушение лежали отдельно */ this.sim.push(e); secTouch(e);
       if (e.kind === 'falling') this.falling.added.push([e.id, e.x, e.y, e.z, (e as Falling).state]); else (this.store(e).changed as Set<SimEnt>).add(e); }
   }
   private goneEnt(e: SimEnt) { e.removed = true; (e.kind === 'falling' ? this.falling : this.store(e)).gone.push(e.id); }
@@ -921,9 +932,9 @@ export class Core {
     else this.strike('mob', dmg, e, { dir: [t.x - e.x, t.z - e.z], by: e.type, ram: [dir[0], dir[1], power] });
   }
   private mobStrike(e: Mob, t: SimEnt): boolean {
-    const m = MOBS[e.type], dmg = Math.max(0, (m.power?.(e, this.mobs.brain(e)) ?? m.hit ?? 2) - (e.fx?.weakness ? 4 : 0)); if (m.swing) this.snd(e.x, e.y, e.z, 'entity.' + m.swing, 1, 1);
+    const m = MOBS[e.type], dmg = Math.max(0, (m.power?.(e, this.mobs.brain(e)) ?? m.hit ?? 2) + (e.fx?.might ?? 0)); if (m.swing) this.snd(e.x, e.y, e.z, 'entity.' + m.swing, 1, 1);
     const a = f32(e.rot * f32(Math.PI / 180)), shove = m.shove ? [msin(a), -mcos(a), m.shove / 2] : undefined;
-    if (t.kind === 'mob') { const hit = this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id }); if (hit) { if (shove) { this.mobs.knock(t as Mob, shove[2], shove[0], shove[1]); e.vx *= .6; e.vz *= .6; } const up = m.toss?.(e, t, this.mobs.brain(e), MOBS[(t as Mob).type].heavy); if (up) { t.vx += up[0]; t.vy += up[1]; t.vz += up[2]; } if (m.lift) t.vy += m.lift * Math.max(0, 1 - (MOBS[(t as Mob).type].heavy ?? 0)); if (m.bane?.id === 'wither' && (t as Mob).type !== e.type) (t as Mob).wither = m.bane.ticks[0]; } return hit; }
+    if (t.kind === 'mob') { const hit = this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id }); if (hit) { if (shove) { this.mobs.knock(t as Mob, shove[2], shove[0], shove[1]); e.vx *= .6; e.vz *= .6; } const up = m.toss?.(e, t, this.mobs.brain(e), MOBS[(t as Mob).type].heavy); if (up) { t.vx += up[0]; t.vy += up[1]; t.vz += up[2]; } if (m.lift) t.vy += m.lift * Math.max(0, 1 - (MOBS[(t as Mob).type].heavy ?? 0)); if (m.bane?.id === 'wither' && (t as Mob).type !== e.type) this.mobs.afflict(t as Mob, 'wither', m.bane.ticks[0]); } return hit; }
     const hard = (this.guard?.diff ?? 2) * .75; this.mobs.struck = { id: e.id, at: this.level.time }; const ok = this.strike('mob', dmg, e, { shove, dir: [t.x - e.x, t.z - e.z], push: m.lift ? [0, m.lift, 0] : m.toss?.(e, t, this.mobs.brain(e)), by: e.type, bane: this.bane(e.type, e), fire: m.ignites && e.fire! > 0 && (this.env.random || Math.random)() < hard * .3 ? 2 * Math.trunc(hard) * 20 : undefined }); if (ok && shove && !this.mobs.ghost) { e.vx *= .6; e.vz *= .6; } return ok && !this.mobs.ghost; // болванчик записи неуязвим; ponytail: местная сложность — как в новом мире
   }
   private hook: Hook | null = null;

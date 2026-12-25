@@ -2,11 +2,12 @@
 import { parse } from '../../blocks.ts';
 import { hurt } from '../../../player/gear.ts';
 import { maxStack } from '../../containers.ts';
+import { brewIn } from '../../potion.ts';
 import { solid } from '../../fluid.ts';
 import type { BlockEntities } from '../../blockEntities.ts';
 import { D, OPP, base, same, type Item, type Part } from './box.ts';
 
-const SHOT = /^(wind_charge|experience_bottle|arrow|snowball|egg|blue_egg|brown_egg)$/; // ProjectileDispenseBehavior
+const SHOT = /^(wind_charge|experience_bottle|arrow|snowball|egg|blue_egg|brown_egg|splash_potion|lingering_potion)$/; // ProjectileDispenseBehavior
 /** getRandomSlot: случайный непустой слот (каждый следующий непустой — с шансом 1/n); в сверке — лента ['slot'] из записи игры */
 function pick(r: BlockEntities, p: Part) { const rnd = r.env.lootRnd?.(p.x, p.y, p.z, 'slot'); let slot = -1, odds = 1; for (let i = 0; i < 9; i++) if (r.read(p, i) && (rnd ? rnd.int(odds++) : Math.floor(r.env.random() * odds++)) === 0) slot = i; return slot; }
 /** insertItem: в пустой или такой же слот; не влезло — остаток выпадет */
@@ -31,7 +32,7 @@ function behave(r: BlockEntities, me: Part, st: Item, less: Item, x: number, y: 
   const drop = () => { env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return less; }; // DefaultDispenseItemBehavior: выбросить один
   const swap = (to: string, components?: unknown): Item => { const it: Item = { id: 'minecraft:' + to, count: 1, ...(components ? { components } : {}) }; if (less.count <= 0) return it; const left = insert(r, me, it); if (left) env.spawnItem(me.x, me.y, me.z, d, left); return less; }; // consumeWithRemainder
   if (/(^|_)minecart$/.test(id) && env.spawnCart?.(me.x, me.y, me.z, d, id)) return less;
-  if (SHOT.test(id) && env.spawnXp) { env.spawnXp(me.x, me.y, me.z, d, id); return less; }
+  if (SHOT.test(id) && env.spawnXp) { env.spawnXp(me.x, me.y, me.z, d, id, st.components); return less; }
   if (env.cube?.(x, y, z, id)) return less; // SulfurCubeBlockDispenseItemBehavior: блок – серному кубу в клетке
   if (id === 'tnt') { env.spawnTnt?.(x, y, z); return less; } // подожжённый TNT в клетке перед раздатчиком
   if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
@@ -46,6 +47,7 @@ function behave(r: BlockEntities, me: Part, st: Item, less: Item, x: number, y: 
   }
   if (id === 'shears') return env.harvest?.(x, y, z, id) ? hurt(st, 1) : st; // ShearsDispenseItemBehavior: соты; не вышло — ножницы остаются. ponytail: овец раздатчик пока не стрижёт
   if (id === 'glass_bottle') { if (env.harvest?.(x, y, z, id)) return swap('honey_bottle'); if (fn === 'water' || f?.props.waterlogged === 'true') return swap('potion', { 'minecraft:potion_contents': { potion: 'minecraft:water' } }); return drop(); }
+  if (id === 'potion') { if (brewIn(st.components).id !== 'water' || !/^(dirt|coarse_dirt|rooted_dirt)$/.test(fn ?? '')) return drop(); env.place(x, y, z, 'minecraft:mud'); return swap('glass_bottle'); } // вода на землю — грязь
   if (id === 'bone_meal') return env.bonemeal(x, y, z) ? less : st; // не выросло — мука остаётся
   return drop();
 }

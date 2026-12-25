@@ -151,6 +151,18 @@ public final class ItemsDump {
 			for (var e : server.getRecipeManager().stonecutterRecipes().selectByInput(st).entries()) e.recipe().recipe().ifPresent(h -> { ItemStack r = h.value().assemble(new SingleRecipeInput(st)); JsonArray a = new JsonArray(); a.add(BuiltInRegistries.ITEM.getKey(r.getItem()).getPath()); a.add(r.getCount()); l.add(a); });
 			if (!l.isEmpty()) cut.add(BuiltInRegistries.ITEM.getKey(item).getPath(), l); }
 		root.add("cut", cut);
+		// кузнечный стол: up — незерит [шаблоны, {что: во что}, чем]; trim — отделка [{шаблон: узор}, броня, {чем: материал}]; что вышло — от самой игры (SmithingRecipe.assemble)
+		JsonObject smith = new JsonObject(); JsonArray ups = new JsonArray(); JsonObject pats = new JsonObject(), mats = new JsonObject(); JsonArray wear = new JsonArray();
+		for (RecipeHolder<?> h : server.getRecipeManager().getRecipes()) { if (!(h.value() instanceof net.minecraft.world.item.crafting.SmithingRecipe r)) continue;
+			var ts = r.templateIngredient().map(i -> i.items().map(q -> q.value()).toList()).orElse(java.util.List.of()); var bs = r.baseIngredient().items().map(q -> q.value()).toList(); var as = r.additionIngredient().map(i -> i.items().map(q -> q.value()).toList()).orElse(java.util.List.of());
+			java.util.function.BiFunction<Item, Item, ItemStack> make = (b, m) -> r.assemble(new net.minecraft.world.item.crafting.SmithingRecipeInput(ts.isEmpty() ? ItemStack.EMPTY : new ItemStack(ts.get(0)), new ItemStack(b), as.isEmpty() ? ItemStack.EMPTY : new ItemStack(m)));
+			var trim = make.apply(bs.get(0), as.isEmpty() ? null : as.get(0)).get(net.minecraft.core.component.DataComponents.TRIM);
+			if (trim == null) { JsonArray u = new JsonArray(), t = new JsonArray(), w = new JsonArray(); JsonObject o = new JsonObject(); for (Item i : ts) t.add(BuiltInRegistries.ITEM.getKey(i).getPath()); for (Item i : as) w.add(BuiltInRegistries.ITEM.getKey(i).getPath());
+				for (Item b : bs) o.addProperty(BuiltInRegistries.ITEM.getKey(b).getPath(), BuiltInRegistries.ITEM.getKey(make.apply(b, as.isEmpty() ? null : as.get(0)).getItem()).getPath()); u.add(t); u.add(o); u.add(w); ups.add(u); continue; }
+			for (Item i : ts) pats.addProperty(BuiltInRegistries.ITEM.getKey(i).getPath(), trim.pattern().unwrapKey().orElseThrow().identifier().getPath());
+			if (wear.isEmpty()) for (Item b : bs) wear.add(BuiltInRegistries.ITEM.getKey(b).getPath());
+			for (Item i : as) { var t = make.apply(bs.get(0), i).get(net.minecraft.core.component.DataComponents.TRIM); if (t != null) mats.addProperty(BuiltInRegistries.ITEM.getKey(i).getPath(), t.material().unwrapKey().orElseThrow().identifier().getPath()); } }
+		smith.add("up", ups); smith.add("pattern", pats); smith.add("wear", wear); smith.add("material", mats); root.add("smith", smith);
 		root.add("loot", loot(server));
 		root.add("trades", trades(server));
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);

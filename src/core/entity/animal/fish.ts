@@ -81,7 +81,7 @@ export const pufferfish: Kind = {
   },
   live: (w, e, b) => { // touch, playerTouch
     if (e.hp <= 0 || !e.puff) return; const sting = () => w.env.sound(e, 'entity.puffer_fish.sting', 1, 1);
-    for (const o of scary(b, f32(.3))) if (o.kind === 'mob' && w.hurt(o as Mob, 1 + e.puff, { dir: [e.x - o.x, e.z - o.z], by: e.id })) { (o as Mob).poison = 60 * e.puff; sting(); }
+    for (const o of scary(b, f32(.3))) if (o.kind === 'mob' && w.hurt(o as Mob, 1 + e.puff, { dir: [e.x - o.x, e.z - o.z], by: e.id })) { w.afflict(o as Mob, 'poison', 60 * e.puff); sting(); }
     const p = w.env.player(), W = e.wide!; if (p && !w.env.safe() && w.env.touches([e.x - W - 1, e.y - .5, e.z - W - 1, e.x + W + 1, e.y + e.tall! + .5, e.z + W + 1])) w.env.strike(e, p as Ent);
   },
 };

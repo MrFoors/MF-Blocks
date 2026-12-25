@@ -38,7 +38,7 @@ function build(v: View, tpl: Tpl) {
   LOOKS[v.type].built?.(v); dress(v); wake();
 }
 /** материалы: обычный или красный, дальше — своё у вида */
-function dress(v: View) { for (const [m, s] of v.meshes) m.material = s[v.red]; LOOKS[v.type].dress?.(v); }
+function dress(v: View) { const seen = !(v.act >> 24 & 1); for (const [m, s] of v.meshes) { m.material = s[v.red]; m.visible = seen; } for (const [m] of v.dyed) m.visible = seen; /* невидимый: только вещи */ LOOKS[v.type].dress?.(v); }
 /** другая модель или картинка (вырос, приручён, разозлился) — собрать заново */
 function shape(v: View, grew: boolean) {
   const layers = LOOKS[v.type].layers(v), look = lookKey(layers); if (look === v.look) return; v.look = look;
