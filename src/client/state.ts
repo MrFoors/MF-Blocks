@@ -16,6 +16,7 @@ if (SOLO && !SOLO.gen && !ls.get('mfb-made@' + SOLO.id)) { SOLO.gen = 1; soloSav
 export const soloKey = (k: string, id: string) => k + '@' + id;
 export const soloKeys = (id: string) => [...OWN].map(k => soloKey(k, id));
 const own = (k: string) => SOLO && OWN.has(k) ? soloKey(k, SOLO.id) : k;
+OWN.add('mfb-bed'); // точка возрождения (bed.ts)
 export const store = { get: (k: string) => ls.get(own(k)), set: (k: string, v) => ls.set(own(k), v) };
 const nav = (navigator.language || 'en').slice(0, 2);
 export const st = {

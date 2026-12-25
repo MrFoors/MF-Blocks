@@ -12,6 +12,7 @@ import type { Node, Path } from '../path.ts';
 import { release } from './walk.ts';
 import { compost } from './farm.ts';
 import { restock } from './trade.ts';
+import { facing, standUp } from '../../../world/bed.ts';
 
 const isBed = (s?: string | null) => !!s && /_bed\[/.test(s) && !s.startsWith('minecraft:straw'), taken = (s?: string | null) => isBed(s) && /occupied=true/.test(s!);
 const SIDE: Record<string, number[]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
@@ -54,25 +55,15 @@ function lie(b: Brain, c: number[]) {
   const e = b.e, s = b.env.get(c[0], c[1], c[2]); if (!isBed(s)) return false; const top = Math.max(...info(s!)!.outline.map(q => q[4])) + .5;
   e.x = c[0] + .5; e.y = c[1] + top + .125; e.z = c[2] + .5; setBoth(b, c, 'occupied', true); e.bed = c; e.bedSide = /facing=(\w+)/.exec(s!)![1]; sized(b); e.vx = e.vy = e.vz = 0; secTouch(e); return true;
 }
-/** LivingEntity.stopSleeping: встаёт рядом с кроватью, где свободно (AbstractBedBlock.findStandUpPosition). ponytail: двухъярусная кровать — как обычная; опасные клетки не отличает */
+/** LivingEntity.stopSleeping: встаёт рядом с кроватью, где свободно (AbstractBedBlock.findStandUpPosition). */
 export function rise(b: Brain) {
   const e = b.e, c = e.bed; if (!c) return; const { get, minY } = b.env, s = get(c[0], c[1], c[2]); e.bed = undefined; sized(b);
   if (isBed(s)) {
-    const f = SIDE[/facing=(\w+)/.exec(s!)![1]], right = [-f[1], f[0]], a = f32(e.rot * f32(Math.PI / 180)), d = f32(f32(right[0] * -msin(a)) + f32(right[1] * mcos(a))) > 0 ? [-right[0], -right[1]] : right;
-    setBoth(b, c, 'occupied', false);
-    const at = [[1, 0], [1, -1], [1, -2], [0, -2], [-1, -2], [-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [0, 0], [0, -1]].map(([p, q]) => [c[0] + d[0] * p + f[0] * q, c[2] + d[1] * p + f[1] * q]);
-    const spot = ([x, z]: number[]) => { // DismountHelper.findSafeDismountLocation
-      const y = c[1], top = (h: number) => { const q = h < minY ? null : get(x, h, z); return h < minY ? 1 : q ? Math.max(-Infinity, ...info(q)?.collision.map(v => v[4] + .5) ?? []) : -Infinity; }; let h = top(y);
-      if (h === -Infinity) { h = top(y - 1) - 1; if (!(h >= 0)) return null; } if (!(h < 1)) return null; const w = e.wide!, q = [x + .5 - w, y + h, z + .5 - w, x + .5 + w, y + h + e.tall!, z + .5 + w];
-      return boxesNear(get, minY, q, [0, 0, 0]).some(v => v[0] < q[3] - 1e-7 && v[3] > q[0] + 1e-7 && v[1] < q[4] - 1e-7 && v[4] > q[1] + 1e-7 && v[2] < q[5] - 1e-7 && v[5] > q[2] + 1e-7) ? null : [x + .5, y + h, z + .5];
-    };
-    let p: number[] | null = null; for (const q of at) if (p = spot(q)) break; p ??= [c[0] + .5, c[1] + 1.1, c[2] + .5];
-    const X = c[0] + .5 - p[0], Y = c[1] - p[1], Z = c[2] + .5 - p[2], l = Math.sqrt(X * X + Y * Y + Z * Z), k = l < f32(1e-5) ? 0 : 1 / l;
-    e.x = p[0]; e.y = p[1]; e.z = p[2]; e.rot = wrapD(atan2(Z * k, X * k) * 180 / f32(Math.PI) - 90); e.pitch = 0; secTouch(e);
+    setBoth(b, c, 'occupied', false); const p = standUp(get, minY, c, /facing=(\w+)/.exec(s!)![1], e.rot, { wide: e.wide!, tall: e.tall! }) ?? [c[0] + .5, c[1] + 1.1, c[2] + .5];
+    e.x = p[0]; e.y = p[1]; e.z = p[2]; e.rot = facing(p, c); e.pitch = 0; secTouch(e);
   }
   mindOf(b)?.set('woken', b.env.time());
 }
-const wrapD = (a: number) => { a %= 360; if (a >= 180) a -= 360; if (a < -180) a += 360; return f32(a); };
 /** кровати не стало — встаёт (checkBedExists) */
 export const noBed = (b: Brain) => { const c = b.e.bed!; return !isBed(b.env.get(c[0], c[1], c[2])); };
 /** SleepInBed */
