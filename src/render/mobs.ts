@@ -111,7 +111,7 @@ function step(at: number) {
     v.obj.position.lerpVectors(v.from, v.to, pt); const yaw = lerp(pt, v.yawO, v.yaw) + (v.act & 64 && LOOKS[v.type].shakes ? Math.cos(Math.floor(v.age) * 3.25) * Math.PI * .4 : 0); v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
     if (v.dead) v.obj.rotation.z = Math.min(1, Math.sqrt(Math.max(0, (now - v.deadT) / 50 - 1) / 20 * 1.6)) * (L.onBack ? Math.PI : Math.PI / 2); // падает набок
     if (v.flame) v.flame.rotation.y = Math.atan2(cam.position.x - v.obj.position.x, cam.position.z - v.obj.position.z) - v.obj.rotation.y;
-    L.frame?.(v, pt); if (v.parts.root) pose(v, pt, yaw);
+    if (!v.obj.visible) continue; L.frame?.(v, pt); if (v.parts.root) pose(v, pt, yaw); // спрятан (crowd.hide) — позу не считаем
   }
   if (dragRopes(mobs)) live = true; if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0; took('мобы: движение', t0);
 }

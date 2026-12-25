@@ -7,6 +7,7 @@ w.set('0,0,0', 'stone'); w.set('-1,5,-70', 'dirt'); w.set('63,2,64', 'stone'); w
 ok(w.size === 3 && w.get('-1,5,-70') === 'dirt' && w.get('0,0,0') === 'grass' && !w.has('1,0,0'), 'get/set');
 ok(w.touched.has((-1 + 32768) * 65536 + (1 + 32768)) === false && w.touched.has((1 + 32768) * 65536 + (1 + 32768)), 'сосед по краю');
 ok(JSON.stringify(w.bounds()) === '[-1,0,-70,63,5,64]', 'bounds ' + w.bounds());
+for (const k of w.chunks.keys()) { const c = w.chunks.get(k)!, all = w.topsOf(k); ok(all.every((y, i) => y === w.top(c.x * 64 + (i & 63), c.z * 64 + (i >> 6))), 'topsOf — как top'); }
 ok([...w.keysIn([-5, 0, -80], [0, 9, 0])].sort().join() === '-1,5,-70,0,0,0', 'keysIn');
 const d = JSON.stringify(w.dump()), w2 = new World(); w2.id('lava'); w2.load(JSON.parse(d));
 ok(JSON.stringify(w2.dump()) === d && w2.size === 3 && w2.states().sort().join() === 'dirt,grass,stone', 'dump/load');

@@ -353,7 +353,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     // сначала непрозрачное, потом вырезанное (листва): стволы и земля заранее закрывают часть листвы — её не считают (на телефоне это главное)
     m.renderOrder = (mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     if ((mat as THREE.Material).transparent) prepSort(m, n, c.x * CH, c.z * CH); // вода, цветное стекло — грани по удалённости (sortTranslucent)
-    m.castShadow = casts(m); scene.add(m); list.push(m);
+    m.castShadow = casts(m); m.updateMatrixWorld(); m.userData.still = true; scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of (id < BARE ? T[id] : mc.READY.get(bareStates[id - BARE]))?.parts || []) {
     const deco = id < BARE && !T[id].boxes?.length, weed = deco && WEED.test(Nm[id]), m = new THREE.InstancedMesh(part.geo, deco ? thinMat(part.mat, weed) : part.mat, ps.length / 3); m.userData.deco = deco; m.userData.weed = weed; // трава, цветы, факелы
@@ -363,7 +363,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     if (kd) for (let j = 0; j < ps.length; j += 3) { const bc = biomeRGB(kd, ps[j], ps[j + 1], ps[j + 2]); m.setColorAt(j / 3, tcol.setRGB(bc[0] / (mcl.r || 1), bc[1] / (mcl.g || 1), bc[2] / (mcl.b || 1))); } // трава и папоротник — множитель к цвету материала
     m.userData.part = partOf(instAt.get(id)!); m.userData.ps = ps; order(m);
     m.computeBoundingSphere(); m.castShadow = casts(m); m.receiveShadow = true;
-    scene.add(m); list.push(m);
+    m.userData.still = true; scene.add(m); list.push(m);
   }
   chunkMeshes.set(k, list); built1(k, c.x, c.z, keys, !!ys);
 }

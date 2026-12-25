@@ -46,7 +46,9 @@ for (const k of ['uv_pars_vertex', 'uv_pars_fragment']) { const c = THREE.Shader
 // туман — по расстоянию до точки, а не по глубине экрана (как в игре): по краям экрана куски появлялись раньше, чем их закрывала дымка, и на лету мигали (заметил пользователь 2026-12-25)
 (THREE.ShaderChunk as any).fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
+/** места того, что рисуется: three.js каждый кадр пересчитывал все детали всех мобов, и спрятанных тоже, — на телефоне 15% работы страницы (запись 2026-12-26). still — сетки кусков: стоят всегда */
+export const scene = new THREE.Scene(); scene.updateMatrixWorld = force => { for (const o of scene.children) if (o.visible && !o.userData.still) o.updateMatrixWorld(force); };
+ scene.background = new THREE.Color(0x16181d);
 // ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
 export const cam = new THREE.PerspectiveCamera(55, 1, .15, 2000); cam.position.set(9, 8, 12);
 export const controls = new OrbitControls(cam, canvas);

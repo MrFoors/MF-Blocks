@@ -345,7 +345,7 @@ export class Core {
       for (const [e, x, y, z] of flat) if (e.x !== x || e.y !== y || e.z !== z) shoved(this.mobs, e, x, y, z); pushes.length = nps.length = 0;
     }; // воронки — после сущностей (ServerLevel.tickBlockEntities); есть предметы на земле — воронки берут их и без дела
     this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
-      areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY(), lit: (x, y, z) => day(x, y, z, false) });
+      areas: () => this.areas(), top: (x, z) => this.world.endless ? this.topOf(x, z) : this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY(), lit: (x, y, z) => day(x, y, z, false) });
     const lay = (x: number, y: number, z: number, s: string) => { this.red.setBlockAndUpdate(x, y, z, s || null); if (!s) bare(x, y, z); }, bare = (x: number, y: number, z: number) => { // убрали опору — факел рядом падает сразу (updateShape)
       for (const [a, b, c] of [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1], [0, 1, 0]]) { const X = x + a, Y = y + b, Z = z + c, t = w.at(X, Y, Z); if (t && needsSupport(t) && !settleSupport(t, (d, e, f) => w.at(X + d, Y + e, Z + f), Y - w.min, 0)) this.level.destroyBlock(X, Y, Z, true); } };
     this.ends = new Ends(w, { get: (x, y, z) => w.at(x, y, z), set: lay, swap: (x, y, z, s) => { const was = w.at(x, y, z); if (nmOf(was) === nmOf(s)) return; if (was) { this.level.destroyBlock(x, y, z, true); bare(x, y, z); } if (s) lay(x, y, z, s); },
@@ -1092,13 +1092,13 @@ export class Core {
   /** верх столбца — запомненный: сошёлся ли, видно по двум клеткам. ponytail: навес, построенный высоко над старым верхом, заметит через минуту */
   private tops = new Map<number, Int16Array>();
   private topOf(x: number, z: number) {
-    const w = this.world, k = ck(x >> 6, z >> 6); let c = this.tops.get(k); if (!c) { if (!w.chunks.has(k)) return w.min - 1; this.tops.set(k, c = new Int16Array(4096).fill(-9999)); }
-    const i = (z & 63) << 6 | x & 63, y = c[i]; return y > -9999 && !w.idAt(x, y + 1, z) && (y < w.min || w.idAt(x, y, z)) ? y : c[i] = w.top(x, z);
+    const w = this.world, k = ck(x >> 6, z >> 6); let c = this.tops.get(k); if (!c) { if (!w.chunks.has(k)) return w.min - 1; this.tops.set(k, c = w.topsOf(k)); }
+    const i = (z & 63) << 6 | x & 63, y = c[i]; return !w.idAt(x, y + 1, z) && (y < w.min || w.idAt(x, y, z)) ? y : c[i] = w.top(x, z);
   }
   /** checkSpawnObstruction: водным жидкость не мешает; мобы и вагонетки мешают всем */
   private vacant(t: string, a: number[]) { return (SWIMS.test(t) || !this.wetIn(a)) && !this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) && !(this.hitsPlayer(a).length && !this.mobs.ghost); }
   private roamers() {
-    const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 1200 === 0) this.tops.clear(); const w = this.wildEnv(), n = this.sim.length;
+    const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const k of this.tops.keys()) { this.tops.delete(k); break; } /* самый старый — заново */ const w = this.wildEnv(), n = this.sim.length;
     const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k); for (let i = 0; i < 16; i++) herd(w, x * 4 + (i & 3), z * 4 + (i >> 2), this.world.max, w.dice); } // кусок 64×64 — шестнадцать чанков, по куску за тик
     if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep && !this.afar(e.x, e.z)) as Mob[], this.range); if (this.sim.length !== n) this.wake();
   }

@@ -277,7 +277,7 @@ const FACE: Record<string, number[]> = { north: [0, -1], south: [0, 1], west: [-
 const CANDLES: Record<string, number[][]> = { 1: [[8, 8, 8]], 2: [[6, 7, 8], [10, 8, 7]], 3: [[8, 5, 10], [6, 7, 8], [9, 8, 7]], 4: [[7, 5, 9], [10, 7, 9], [6, 7, 6], [9, 8, 6]] };
 const FLAME: Record<string, Exclude<Kind, 'terrain'>> = { torch: 'flame', wall_torch: 'flame', soul_torch: 'soul_fire_flame', soul_wall_torch: 'soul_fire_flame', copper_torch: 'copper_fire_flame', copper_wall_torch: 'copper_fire_flame' };
 const prop = (s: string, k: string) => new RegExp('[\\[,]' + k + '=([^,\\]]+)').exec(s)?.[1];
-const at = (x: number, y: number, z: number) => world.get(`${x},${y},${z}`) || '';
+const at = (x: number, y: number, z: number) => world.at(x, y, z) || '';
 const solidTop = (s: string) => !!s && !!collisionOf(s)?.some(b => b[4] >= .5 && b[0] <= -.5 && b[3] >= .5 && b[2] <= -.5 && b[5] >= .5); // ponytail: «держит сверху» — целая верхняя грань
 const topOf = (s: string) => { let t = -Infinity; for (const b of (s && collisionOf(s)) || []) t = Math.max(t, b[4] + .5); return t; };
 /** FluidState.animateTick и ClientLevel.trySpawnDripParticles: взвесь в воде, лава плюётся, под потолком — капли */
@@ -303,8 +303,10 @@ function campfires(cx: number, cz: number) {
 /** RedstoneWireBlock.COLORS: цвет провода по силе */
 const wireColor = (p: number) => { const f = p / 15; return [f * .6 + (f > 0 ? .4 : .3), Math.max(0, f * f * .7 - .5), Math.max(0, f * f * .6 - .7)]; };
 const same = (x: number, y: number, z: number, n: string) => at(x, y, z).startsWith('minecraft:' + n);
+/** умеет ли блок что-то выпускать или звучать — по одному разу на состояние: смотрим 1334 клетки за тик, почти всегда это земля и камень (запись с телефона 2026-12-26) */
+const lively = new Map<string, boolean>(), LIVELY = /bubble_column|respawn_anchor|creaking_heart|dried_ghast|pointed_dripstone|ender_chest|_portal|beehive|bee_nest|redstone_wire|repeater|lever|fire|torch|candle|furnace|smoker/;
 function animate(x: number, y: number, z: number) {
-  const s = at(x, y, z); if (!s) return; const n = s.replace(/^minecraft:/, '').split('[')[0];
+  const s = at(x, y, z); if (!s) return; let on = lively.get(s); if (on === undefined) lively.set(s, on = LIVELY.test(s) || !!fluidOf(s)); if (!on) return; const n = s.replace(/^minecraft:/, '').split('[')[0];
   fluidFx(x, y, z, s);
   const at3 = [x, y, z];
   if (n === 'bubble_column') { if (r() < 1 / 200) sound(prop(s, 'drag') === 'true' ? 'block.bubble_column.whirlpool_ambient' : 'block.bubble_column.upwards_ambient', .2 + r() * .2, .9 + r() * .15, at3); // BubbleColumnBlock: вверх — пузыри (песок душ), вниз — воронка (магма)
