@@ -41,11 +41,15 @@ export function wearer(up = 0) { let key = '', on: THREE.Object3D | null = null,
 }; }
 const mine = wearer();
 export const wearArmor = (items: (It | null)[]) => mine(parts, items);
-/** тыква или голова на голове (CustomHeadLayer): предмет в положении head */
-export function headItem() {
+/** вещь на части модели: at — куда её поставить */
+const hung = (ctx: mc.ItemCtx, at: (g: THREE.Group) => void) => () => {
   let was = '', o: THREE.Object3D | null = null, on: THREE.Object3D | null = null;
-  return (head: THREE.Object3D, it: It | null) => {
-    const n = it ? mc.fromComp(bare(it.id), (it.components ?? null) as any) : ''; if (n === was && on === head) return; was = n; on = head; o?.removeFromParent(); o = null; if (!n) return;
-    held(n, 'head').o.then(m => { if (was !== n || on !== head) return; o = m.clone(); const g = new THREE.Group(); g.userData.armor = true; g.position.y = -4; g.rotation.y = Math.PI; g.scale.set(10, -10, -10); g.add(o); head.add(g); o = g; wake(); }).catch(mc.noteErr);
+  return (to: THREE.Object3D, it: It | null) => {
+    const n = it ? mc.fromComp(bare(it.id), (it.components ?? null) as any) : ''; if (n === was && on === to) return; was = n; on = to; o?.removeFromParent(); o = null; if (!n) return;
+    held(n, ctx).o.then(m => { if (was !== n || on !== to) return; const g = o = new THREE.Group(); g.userData.armor = true; at(g); g.children.length ? g.children[0].add(m.clone()) : g.add(m.clone()); to.add(g); wake(); armorReady.f?.(); }).catch(mc.noteErr);
   };
-}
+};
+/** тыква или голова на голове (CustomHeadLayer) */
+export const headItem = hung('head', g => { g.position.y = -4; g.rotation.y = Math.PI; g.scale.set(10, -10, -10); });
+/** в левой руке (ItemInHandLayer): поворот X −90°, Y 180°, сдвиг (−1, 2, −10) пикселей */
+export const inHand = hung('thirdperson_lefthand', g => { g.rotation.set(-Math.PI / 2, Math.PI, 0, 'XYZ'); const at = new THREE.Group(); at.position.set(-1, 2, -10); at.scale.setScalar(16); g.add(at); });
