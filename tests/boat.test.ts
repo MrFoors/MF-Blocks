@@ -26,3 +26,8 @@ test('с сундуком: окно по номеру, груз выпадает
   const { c, w, items } = setup(), e = launch(w, 'oak_chest_boat', 17.5, 3, 7.5, 0)!; e.cont = { Items: [{ Slot: 0, id: 'minecraft:stone', count: 5 }] } as any; assert.equal((c as any).cartOf('cart:' + e.id), e); w.remove(e); assert.equal(items(), 'stone:5');
 });
 test('луч останавливается на воде', () => { const { c } = setup(), p = surface((x, y, z) => c.world.at(x, y, z), [7.5, 4.5, 7.5], [0, -1, 0], 5)!; assert.ok(Math.abs(p[1] - 2.8888889) < 1e-5, String(p)); assert.equal(surface((x, y, z) => c.world.at(x, y, z), [17.5, 4.5, 7.5], [0, -1, 0], 5), null); });
+test('стрела седока не бьёт свою лодку, чужую — бьёт', () => {
+  const { c, w, tick } = setup(), e = launch(w, 'oak_boat', 17.5, 3, 7.5, 0)!, s = w.spawn('villager', 17.5, 3, 7.5, 0); tick(3); assert.equal(s.aboard, e.id);
+  const hit = (own?: number) => (c.xp as any).targets({ kind: 'arrow', x: 17.5, y: 3.1, z: 7.5, vx: 0, vy: 0, vz: .5, wide: .25, tall: .5, own }).some((o: any) => o === e);
+  assert.equal(hit(s.id), false); assert.equal(hit(), true);
+});

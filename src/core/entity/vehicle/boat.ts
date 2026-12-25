@@ -6,7 +6,7 @@ import { mcos, msin } from '../../mth.ts';
 import { info } from '../../world/game.ts';
 import { fluidOf } from '../../world/fluid.ts';
 import type { Container } from '../../world/containers.ts';
-import { box, boxesNear, f32, fluidHeight, friction, move, nm, type Ent, type Get } from '../base.ts';
+import { box, boxesNear, f32, fluidHeight, fluidPush, friction, move, nm, type Ent, type Get } from '../base.ts';
 import { state, type Brain } from '../ai/brain.ts';
 import type { Kind, Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
@@ -36,7 +36,7 @@ function settle(w: Mobs, e: Mob, p: Mob) {
 function board(w: Mobs, e: Mob, p: Mob) { p.aboard = e.id; p.leash = undefined; (e.crew ??= []).push(p.id); w.env.noise('entity_mount', [e.x, e.y, e.z], p); w.changed.add(p); w.changed.add(e); }
 /** слез: у берега или на лодку (getDismountLocationForPassenger); лодки уже нет — на месте */
 export function ashore(w: Mobs, p: Mob, e?: Mob) {
-  p.aboard = undefined; p.shy = 60; if (e) { e.crew = e.crew?.filter(id => id !== p.id); w.changed.add(e); const to = e.removed ? [p.x, Math.max(p.y, e.y), p.z] : land(w, e, p.rot, p.wide! * 2, [p.tall!]); [p.x, p.y, p.z] = to; w.env.noise('entity_dismount', [e.x, e.y, e.z], p); } p.path = []; w.changed.add(p);
+  p.aboard = undefined; p.shy = 60; if (e) { e.crew = e.crew?.filter(id => id !== p.id); w.changed.add(e); const to = land(w, e, p.rot, p.wide! * 2, [p.tall!]); [p.x, p.y, p.z] = to; w.env.noise('entity_dismount', [e.x, e.y, e.z], p); } p.path = []; w.changed.add(p);
 }
 function land(w: Mobs, e: Mob, yaw: number, wide: number, tall: number[]) {
   const far = (f32(f32(W) * f32(Math.SQRT2)) + wide + f32(1e-5)) / 2, a = f32(yaw * D), dx = -msin(a), dz = mcos(a), k = Math.max(Math.abs(dx), Math.abs(dz)), x = e.x + dx * far / k, z = e.z + dz * far / k, X = Math.floor(x), Y = Math.floor(e.y + H), Z = Math.floor(z);
@@ -113,7 +113,8 @@ function nudge(e: Mob, o: Ent) {
 function tick(w: Mobs, e: Mob, b: Brain) {
   const s = S(b); if (s.lost >= 60) eject(w, e);
   if (!e.rider) s.left = s.right = false; float(w, e, s); if (e.rider) control(e, s);
-  e.path = []; move(e, w.env.get, w.env.minY, .04); s.lastVy = e.vy; w.touch(e); if (e.removed) return; w.touch(e); if (e.removed) return;
+  e.path = []; move(e, w.env.get, w.env.minY, .04); s.lastVy = e.vy;
+  for (let i = 0; i < 2; i++) { w.touch(e); if (!e.removed && fluidPush(e, w.env.get, false).lava > 0) { e.fire = 300; w.hurt(e, 4); } if (e.removed) return; } // applyEffectsFromBlocks — у неё дважды; лава сжигает сразу
   if (!s.over) s.bubble = 0; if (s.bubble > 0) { if (--s.bubble === 0) { if (s.down) { eject(w, e); e.vy -= .7; } else e.vy = .6; } s.over = false; }
   const q = box(e).map((v, i) => i % 3 === 1 ? v + (i < 3 ? f32(.01) : -f32(.01)) : v + (i < 3 ? -f32(.2) : f32(.2))), taken = !!e.rider;
   for (const o of [...w.env.list]) { if (o === e || o.removed || !shoves(w, o) || !hit(box(o), q) || (o as Mob).aboard === e.id) continue; const p = o as Mob;
@@ -130,7 +131,7 @@ const boat = (type: string): Kind => ({
   drives: tick, exit: (w, e) => land(w, e, e.rider?.yaw ?? e.rot, f32(.6), [1.8, 1.5, .6]),
   /** VehicleEntity.hurtServer: урон × 10 копится, больше 40 — сломана; от творческого игрока — сразу и без предмета */
   hurt: (e, by, b, _harm, dmg) => { if (e.removed) return false; const s = S(b), rich = !!by.player && !by.shot && b.env.rich(); s.side = -s.side; s.hurt = 10; e.harm = f32(f32(e.harm ?? 0) + f32(dmg * 10)); b.env.noise('entity_damage', [e.x, e.y, e.z], e); if (rich || e.harm > 40) wreck(b.env, e, !rich); return true; },
-  gone: (w, e) => { w.fleet.delete(e); for (const p of crewOf(w, e)) { p.aboard = undefined; p.shy = 60; } for (const it of (e.cont as Container | undefined)?.Items ?? []) if (it.count > 0) w.env.toss({ ...it } as any, [e.x, e.y, e.z], 10); e.cont = undefined; e.crew = undefined; }, // ponytail: стопки — одной кучкой, как у вагонеток
+  gone: (w, e) => { w.fleet.delete(e); for (const p of crewOf(w, e)) { p.aboard = undefined; p.shy = 60; p.y = Math.max(p.y, e.y); p.path = []; w.changed.add(p); } for (const it of (e.cont as Container | undefined)?.Items ?? []) if (it.count > 0) w.env.toss({ ...it } as any, [e.x, e.y, e.z], 10); e.cont = undefined; e.crew = undefined; }, // ponytail: стопки — одной кучкой, как у вагонеток
   use: (w, e, _item, b) => { if (e.rider || size(e) >= room4(e) || S(b).lost >= 60 || w.dunked(e)) return null; w.env.noise('entity_mount', [e.x, e.y, e.z]); return 'ride'; },
   over: (e, b, down) => { const s = S(b); s.over = true; s.down = down; if (!s.bubble) s.bubble = BUBBLES; },
   /** 4, 8 — вёсла; 16 — мест нет; 32 — качается в другую сторону; 64 — на земле; 128 — под водой; 256 — правит игрок; 512 — на пузырьках; дальше — сколько ещё качаться (4 бита) и насколько сильно */
