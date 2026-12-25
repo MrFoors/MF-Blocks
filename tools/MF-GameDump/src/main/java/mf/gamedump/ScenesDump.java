@@ -347,7 +347,7 @@ public class ScenesDump {
 				else if (kind.equals("mount")) { // [тик, "mount", x, y, z] — игрок с пустой рукой садится на ближайшую лошадь (mobInteract; дальше — как "ride"); уже верхом — ничего
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); if (pl.isPassenger()) continue; var hand = net.minecraft.world.InteractionHand.MAIN_HAND; var had = pl.getItemInHand(hand).copy();
 					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
-					var m = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(c, c).inflate(16), e -> e instanceof net.minecraft.world.entity.animal.equine.AbstractHorse || e instanceof net.minecraft.world.entity.monster.Strider).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); if (m == null) continue;
+					var m = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(c, c).inflate(16), e -> e instanceof net.minecraft.world.entity.animal.equine.AbstractHorse || e instanceof net.minecraft.world.entity.monster.Strider || e instanceof net.minecraft.world.entity.animal.pig.Pig).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); if (m == null) continue;
 					pl.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY); pl.interactOn(m, hand, m.position()); pl.setItemInHand(hand, had); pl.setPose(net.minecraft.world.entity.Pose.STANDING);
 					((mf.gamedump.mixin.RideAccess) pl).mfSetVehicle(m); ((mf.gamedump.mixin.RideAccess) m).mfAddPassenger(pl); continue; }
 				else if (kind.equals("ride")) { // [тик, "ride", cx, cy, cz, поворот] — игрок (FakePlayer) садится в ближайшую к точке вагонетку (Minecart.interact → startRiding)
@@ -361,6 +361,8 @@ public class ScenesDump {
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); int f = x.get(2).getAsInt(), l = x.get(3).getAsInt(); float yaw = x.get(4).getAsFloat();
 					pl.setYRot(yaw); pl.setYHeadRot(yaw); pl.setLastClientInput(new net.minecraft.world.entity.player.Input(f > 0, f < 0, l > 0, l < 0, false, false, false));
 					continue; }
+				else if (kind.equals("whip")) { // [тик, "whip"] — верхом с приманкой на удочке: рывок (FoodOnAStickItem.use)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.getMainHandItem().use(level, pl, net.minecraft.world.InteractionHand.MAIN_HAND); continue; }
 				else if (kind.equals("dismount")) { // [тик, "dismount"] — седок слезает
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.stopRiding();
 					continue; }
