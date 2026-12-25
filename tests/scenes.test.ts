@@ -94,7 +94,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) core.mobs.replay = rec.spawns.flat().filter(s => String(s[8]).split(':').length === 5) as any; // мобы: номер — из записи, случайное — от зерна сцены
   if (rec?.spawns && (sc as any).time) { const got = rec.spawns.flat().filter(s => s[1] === 'item').map(s => String(s[8]).split(':')), env = core.mobs.env, drop = env.drop; env.drop = (e, dy, id, n) => { const i = got.findIndex(g => g[0] === id); if (i < 0 && (sc as any).loot) return {} as any; return drop(e, dy, id, i < 0 ? n : +got.splice(i, 1)[0][1]); }; } // добыча: сколько выпало — случайное из записи
   if ((rec as any)?.booms) core.tnt.booms = (rec as any).booms.flat();
-  if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flat(); // ленты случайного (костная мука…) — из записи
+  if ((rec as any)?.tapes) core.grow.tapes = (rec as any).tapes.flatMap((l: any[], i: number) => sc.actions?.some(a => a[0] === i + 1 && a[1] === 'useon') ? l.filter((t, j) => l.findIndex(q => q.slice(0, 4).join() === t.slice(0, 4).join()) === j) : l); /* нажал предметом — игра потом ещё раз заводит случайное (чары предмета): лишние ленты */ // ленты случайного (костная мука…) — из записи
   if ((rec as any)?.rands) core.items.rands = (rec as any).rands.flat(); // застрявший в блоке предмет выталкивается со случайной скоростью — из записи // взрывы: сила лучей и порядок блоков — из записи
   // запись игры видит сущности только в рамке сцены + 12 (AABB.of(wide).inflate(4), wide — рамка ± 8) — у ядра так же
   const [ax0, ay0, az0, ax1, ay1, az1] = sc.area, inArea = (e: any) => { const b = box(e), f = ((sc as any).far ?? 4) + 8; return b[0] < ax1 + f + 1 && b[3] > ax0 - f && b[1] < ay1 + f + 1 && b[4] > ay0 - f && b[2] < az1 + f + 1 && b[5] > az0 - f; };
@@ -108,7 +108,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
   const tr = +(process.env.MF_TRACE || -1), mine: (string | number)[][] = []; if (tr >= 0 && !paste) core.red.trace = core.level.ftrace = e => { if (core.level.time <= tr + 1) mine.push([core.level.time - 1, ...e]); };
   let tickNo = 0; if ((sc as any).loot && rec?.spawns) { const M = core.mobs as any; M.loot = (e: any) => { // добыча — вся из записи: сколько выпало, случайно
-    for (const s of (rec.spawns as any[][])[tickNo - 1] ?? []) if (s[1] === 'item' && Math.hypot(s[2] - e.x, s[4] - e.z) < 1.5) { const [id, n] = String(s[8]).split(':'); M.env.drop(e, 0, id, +n); }
+    for (const s of (rec.spawns as any[][])[tickNo - 1] ?? []) if (s[1] === 'item' && !/^(pointed_dripstone|anvil):/.test(s[8]) && Math.hypot(s[2] - e.x, s[4] - e.z) < 1.5) { const [id, n] = String(s[8]).split(':'); M.env.drop(e, 0, id, +n); }
     if (e.type === 'sulfur_cube' && e.grip) { M.brain(e).rnd.float(); e.grip = undefined; } // шанс выпасть у блока внутри — dies
     if (core.level.time - (e.byPlayer ?? -1e9) < 100) M.env.xp(e, M.kind(e).xp === 'animal' ? 1 + M.brain(e).rnd.int(3) : typeof M.kind(e).xp === 'function' ? M.kind(e).xp(e, M.brain(e)) : M.kind(e).xp); }; }
   for (let t = 1; t <= sc.ticks; t++) { tickNo = t;
@@ -146,7 +146,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|pig|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
       else if (a[1] === 'time') { core.mobs.clock = +a[2]; core.rules.night = +a[2] > 12542; }
       else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], { id: String(a[5]), count: +a[6] }, [0, 0, 0]);
-      else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) (core.grow as any).randomTick(x, y, z, s); }
+      else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) { (core.grow as any).randomTick(x, y, z, s); core.tickGrow(1); } }
       else if (a[1] === 'hold') { hold = String(a[2]).replace('minecraft:', ''); if (hero) stand(at); }
       else if (a[1] === 'feed') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; if (e) core.mobs.use(e, String(a[5]).replace('minecraft:', '')); }
       else if (a[1] === 'chop') core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, null]], ...(a[5] ? {} : { dig: null }) }); // игрок в творческом сломал блок; 1 — пропал сам
@@ -159,6 +159,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (cart) core.handle(a[1] === 'interact' ? { t: 'cartUse', id: cart.id, item: String(a[5]), pos: [+a[2], +a[3], +a[4]] } : { t: 'cartHit', id: cart.id, dmg: +a[5], creative: false }); }
       else if (a[1] === 'useon') { const D: Record<string, number[]> = { up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }; // как «Прогулка»: огниво, огненный шар
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
+        else core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); // компостер, ягоды
         if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true });
         if (a[6] === 'minecraft:shears') { const k = `${a[2]},${a[3]},${a[4]}`, f = D[a[5] as string], to = toolUse('shears', core.world.get(k), undefined, String(a[5])); core.handle({ t: 'carve', k, face: f[1] ? [0, 0, -1] : f }); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); } // болванчик смотрит на юг
       }

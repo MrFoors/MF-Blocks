@@ -212,7 +212,7 @@ public class StructuresDump implements ModInitializer {
 		String t = BlockStateParser.serialize(s); int i = t.indexOf('['); if (i < 0) return t;
 		String[] p = t.substring(i + 1, t.length() - 1).split(","); Arrays.sort(p); return t.substring(0, i) + "[" + String.join(",", p) + "]";
 	}
-	private static JsonArray items(Container c, net.minecraft.core.HolderLookup.Provider reg) {
+	static JsonArray items(Container c, net.minecraft.core.HolderLookup.Provider reg) {
 		JsonArray a = new JsonArray(); var ops = reg.createSerializationContext(JsonOps.INSTANCE);
 		for (int i = 0; i < c.getContainerSize(); i++) { ItemStack s = c.getItem(i); if (s.isEmpty()) continue; JsonObject o = new JsonObject(); o.addProperty("slot", i); o.add("item", ItemStack.CODEC.encodeStart(ops, s).getOrThrow()); a.add(o); }
 		return a;

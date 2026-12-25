@@ -23,7 +23,7 @@ core/              общее для всего
                    tabs (вкладки творческого), mips, png, zip
 render/            рисование: scene, chunks (сборка кусков), texarr (массивы текстур), anim (анимации текстур),
                    bubbles (частицы), ents (сущности), icons, prof (замер),
-                   mobs (движение и кадры мобов); mob/ — view, pose (общие позы), skins, flame, kinds и animal/, monster/ — как выглядит каждый вид;
+                   mobs (движение и кадры мобов); lids (крышки сундуков и шалкеров, раскрытая бочка); mob/ — view, pose (общие позы), skins, flame, kinds и animal/, monster/ — как выглядит каждый вид;
                    player (модель и руки игрока); item/ — как предмет держат, когда им заняты (натянут лук, закрыт щит…)
 client/            оболочка: boot, start, state (общее состояние), text (переводы), input, save, walk (прогулка),
                    item/ — что делает каждый предмет в руке (лук, ведро, еда…: свой файл), inv (инвентарь игрока и хотбар), ui/ (хотбар, inventory — творческое окно, book — книга рецептов, ownwin — свой инвентарь и
@@ -49,6 +49,8 @@ account/           позже: аккаунты MF-Blocks и вход через
 5. Торговля: сделки — `core/entity/npc/trade.ts` (данные — `gen/trades.ts`), житель — `ai/behavior/trade.ts`, слоты окна — `core/player/merchant.ts`, окно — `client/ui/trade.ts`.
 6. Босс: крючок `bar` у вида (имя, цвет, доля здоровья, `dark` — мир темнеет, `fog` — туман ближе) — полоску вверху экрана ядро и клиент покажут сами (`core/entity/bossBar.ts`, `client/ui/bossBar.ts`).
 
+Камнерез: рецепты — `CUT` в `gen/items.ts`, слоты — `core/player/cutter.ts`, окно — `client/ui/cutter.ts`. Нажать рукой на блок без окна (компостер, ягоды) — `core/world/touch.ts`.
+
 ## Новая структура игры (`core/structure`, план — `docs/structures.md`)
 
 1. Файл постройки в `core/structure/` (образец — `swampHut.ts`) и строчка в `list.ts`: шаг и место в очереди — из `data/game/26.3/structures/_order.json`.
@@ -63,10 +65,10 @@ account/           позже: аккаунты MF-Blocks и вход через
 
 ## Генерация мира: украшения под землёй
 
-`src/core/worldgen/` (план и стык — `docs/worldgen.md`). `features.ts` — расстановка и список от биомов: новый вид украшения — свой файл с `place()` и строчка в `KINDS`; `ore.ts` — руды и породы;
+`src/core/worldgen/` (план и стык — `docs/worldgen.md`). `features.ts` — расстановка и список от биомов: новый вид украшения — свой файл с `place()` и строчка в `KINDS`; `ore.ts` — руды и породы; `geode.ts` — жеоды; `dungeon.ts` — подземелья;
 `zoom.ts` — размытые границы биомов; `random.ts` — быстрое случайное. Порядок номеров — `gen/order.ts`, делает `node tools/worldgen.ts` из записи игры.
 `carver.ts` — туннели и каньоны: карта вырезанного у чанка (`Carvers.mask`), клетки в порядке `Chunk.ids`; чем их заполнить, решает расчёт воды.
-Сверка — `tests/worldgen-ores.test.ts`, `tests/worldgen-carvers.test.ts`: сцена в `tests/worldgen` (земля слоями, какие чанки украсить), Actions «Генерация мира» запишет суммы, самих блоков в записи нет.
+Сверка — `tests/worldgen-*.test.ts` (общее — `worldgenData.ts`): сцена в `tests/worldgen` (земля слоями, какие чанки украсить), Actions «Генерация мира» запишет суммы, самих блоков в записи нет.
 
 ## Новый блок
 

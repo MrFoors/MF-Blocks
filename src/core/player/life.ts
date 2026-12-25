@@ -5,12 +5,12 @@
 // на −20 — урон 2 и снова 0; над водой +4 за тик.
 
 /** вид урона (damage_type в игре); EXH — истощение от него (поле exhaustion в data/minecraft/damage_type/*.json) */
-export type Src = 'fall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic';
+export type Src = 'fall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite';
 /** сложность: 0 мирная, 1 лёгкая, 2 нормальная, 3 сложная */
 export type Difficulty = 0 | 1 | 2 | 3;
 /** что помнится между прогулками */
 export type Saved = { hp: number, food: number, sat: number, exh: number, lvl: number, xp: number, /** счёт — все набранные очки опыта */ score: number, /** эффекты: сколько тиков осталось */ eff?: Record<string, number> };
-const EXH: Partial<Record<Src, number>> = { inFire: .1, lava: .1, hotFloor: .1, cactus: .1, campfire: .1, sweetBerryBush: .1, arrow: .1, trident: .1, explosion: .1, mob: .1 };
+const EXH: Partial<Record<Src, number>> = { inFire: .1, lava: .1, hotFloor: .1, cactus: .1, campfire: .1, sweetBerryBush: .1, arrow: .1, trident: .1, explosion: .1, mob: .1, fallingAnvil: .1, fallingStalactite: .1 };
 export const MAX_AIR = 300;
 
 const f = Math.fround;

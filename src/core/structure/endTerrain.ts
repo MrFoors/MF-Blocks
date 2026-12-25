@@ -8,19 +8,20 @@ const wrap = (v: number) => v >= -HALF && v < HALF ? v : v - Math.floor(v / WRAP
 const lerp = (k: number, a: number, b: number) => f(a + f(k * f(b - a)));
 const smooth = (x: number) => f(f(f(x * x) * x) * f(f(x * f(f(x * 6) - 15)) + 10));
 const GX = [1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0, 1, 0, -1, 0], GY = [1, 1, -1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1, 1, -1], GZ = [0, 0, 0, 0, 1, 1, -1, -1, 1, 1, -1, -1, 0, 1, 0, -1];
-type Octave = { p: Uint8Array, x: number, y: number, z: number, fudge: number, freq: number, amp: number };
+export type Octave = { p: Uint8Array, x: number, y: number, z: number, fudge: number, freq: number, amp: number };
 
+/** сдвиг и перестановка одной октавы (GradientNoise) */
+export function perlin(r: GameRandom) { const x = r.double() * 256, y = r.double() * 256, z = r.double() * 256, p = Uint8Array.from({ length: 256 }, (_, j) => j); for (let j = 0; j < 256; j++) { const o = r.int(256 - j), t = p[j]; p[j] = p[o + j]; p[o + j] = t; } return { p, x, y, z }; }
 /** createFbm: октавы от самой крупной; у каждой свой сдвиг и перестановка */
 function fbm(r: GameRandom, first: number, smear: number, value: number): Octave[] {
   const n = -first + 1, out: Octave[] = []; let k = 1; value /= 2 ** n - 1;
   for (let i = 0; i < n; i++) {
-    const x = r.double() * 256, y = r.double() * 256, z = r.double() * 256, p = Uint8Array.from({ length: 256 }, (_, j) => j); for (let j = 0; j < 256; j++) { const o = r.int(256 - j), t = p[j]; p[j] = p[o + j]; p[o + j] = t; }
-    out.push({ p, x, y, z, fudge: smear * k, freq: k, amp: f(value) }); k /= 2; value *= 2;
+    out.push({ ...perlin(r), fudge: smear * k, freq: k, amp: f(value) }); k /= 2; value *= 2;
   }
   return out;
 }
-/** SmearedPerlinNoise в точке: по высоте — ступеньками (fudge) */
-function noise({ p, x: ox, y: oy, z: oz, fudge }: Octave, X: number, Y: number, Z: number) {
+/** SmearedPerlinNoise в точке: по высоте — ступеньками (fudge); fudge огромный — обычный PerlinNoise */
+export function noise({ p, x: ox, y: oy, z: oz, fudge }: Octave, X: number, Y: number, Z: number) {
   const x = wrap(X) + ox, y = wrap(Y) + oy, z = wrap(Z) + oz, fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z), rx = f(x - fx), ry = y - fy, rz = f(z - fz), lim = Y >= 0 && Y < ry ? Y : ry, sy = f(ry - Math.floor(lim / fudge + f(1e-7)) * fudge);
   const P = (v: number) => p[v & 255], x0 = P(fx), x1 = P(fx + 1), a = P(x0 + fy), b = P(x0 + fy + 1), c = P(x1 + fy), d = P(x1 + fy + 1), rx1 = f(rx - 1), rz1 = f(rz - 1), sy1 = f(sy - 1);
   const g = (h: number, u: number, v: number, w: number) => { h = P(h) & 15; return f(f(f(GX[h] * u) + f(GZ[h] * w)) + f(GY[h] * v)); }; // dotXz + y — в этом порядке складывает addToVolume
