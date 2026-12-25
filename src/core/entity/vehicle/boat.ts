@@ -118,7 +118,7 @@ function tick(w: Mobs, e: Mob, b: Brain) {
   if (!s.over) s.bubble = 0; if (s.bubble > 0) { if (--s.bubble === 0) { if (s.down) { eject(w, e); e.vy -= .7; } else e.vy = .6; } s.over = false; }
   const q = box(e).map((v, i) => i % 3 === 1 ? v + (i < 3 ? f32(.01) : -f32(.01)) : v + (i < 3 ? -f32(.2) : f32(.2))), taken = !!e.rider;
   for (const o of [...w.env.list]) { if (o === e || o.removed || !shoves(w, o) || !hit(box(o), q) || (o as Mob).aboard === e.id) continue; const p = o as Mob;
-    if (!taken && o.kind === 'mob' && size(e) < room4(e) && p.aboard === undefined && p.wide! * 2 < W && !w.kind(p).thing && !NO.test(p.type)) { if (!p.shy && !p.rider && !w.dunked(e)) board(w, e, p); } else nudge(e, o); }
+    if (!taken && o.kind === 'mob' && size(e) < room4(e) && p.aboard === undefined && !p.crew?.length && p.wide! * 2 < W && !w.kind(p).thing && !NO.test(p.type)) { if (!p.shy && !p.rider && !w.dunked(e)) board(w, e, p); } else nudge(e, o); }
   const p = w.ghost || e.rider ? null : w.env.player(); if (p && hit(box(p), q)) { nudge(e, p); nudge(e, p); } // и сам игрок толкает её в свой тик
   for (const p of crewOf(w, e)) { p.tickCount++; p.vx = p.vy = p.vz = 0; w.tick(p); if (!p.removed && p.aboard === e.id) settle(w, e, p); w.sync(p); } // rideTick
 }

@@ -12,7 +12,8 @@ import { hiveTime, unburnt } from '../world/day.ts';
 import { hitch, tug, untie } from './leash.ts';
 import { GameRandom } from '../random.ts';
 import { dismountAt, mad } from './animal/horse.ts';
-import { Brain, JUMP } from './ai/brain.ts';
+import { Brain, JUMP, LOOK, MOVE } from './ai/brain.ts';
+import { mcos, msin } from '../mth.ts';
 import { MobBody } from './body.ts';
 import { setSize } from './monster/cubemob.ts';
 import { yields } from '../world/blocks.ts';
@@ -38,6 +39,7 @@ const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_
 /** custom_name предмета: строкой или { text } */
 const nameIn = (it?: Item) => { const c = (it?.components as Record<string, any> | undefined)?.['minecraft:custom_name'], s = typeof c === 'string' ? c : c?.text; return typeof s === 'string' ? s.slice(0, 50) : ''; };
 
+/** с кого слезают под водой (DISMOUNTS_UNDERWATER) */ const SHAKES = /^(camel|chicken|donkey|happy_ghast|horse|llama|mule|pig|ravager|spider|strider|trader_llama|zombie_horse)$/;
 const BOW = { id: 'minecraft:bow', count: 1 }; /** в стае все одного окраса */ const KIND = /^(horse|llama|rabbit|wolf|fox|tropical_fish)$/, /** как часто в стае детёныш (обычно — один из двадцати) */ KIDS: Record<string, number> = { ocelot: 1, polar_bear: 1, rabbit: 1, donkey: .2, mule: .2, panda: .2, dolphin: .1, strider: .5 };
 setWidth(t => f32(MOBS[t]?.w ?? 0));
 export class Mobs extends MobBody {
@@ -94,11 +96,17 @@ export class Mobs extends MobBody {
   /** SpawnUtil.trySpawnMob: появился повёрнутым */
   appear(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
   /** из рассадника: тело и голова прямо, смотрит на yaw; plain — без своих тегов, вид — случайный (finalizeSpawn) */
-  hatch(type: string, at: number[], yaw: number, plain: boolean, pack?: Pack) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) { MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); if (DRESSED.test(type)) this.equip(e, pack); } return e; }
+  hatch(type: string, at: number[], yaw: number, plain: boolean, pack?: Pack) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) { MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); if (DRESSED.test(type)) this.equip(e, pack); this.saddle(e, type); } return e; }
+  /** появился с седоком (finalizeSpawn, причина JOCKEY): скелет на пауке, зомбифицированный пиглин или детёныш на страйдере. ponytail: кадавр на верблюде и утопленник на наутилусе — нет */
+  private saddle(e: Mob, type: string) {
+    const R = this.env.random, at = [e.x, e.y, e.z], up = (t: string) => { const o = this.hatch(t, at, e.rot, true); if (o.aboard === undefined && !o.crew) this.mount(o, e); return o; };
+    if (type === 'spider') { if (R() * 100 < 1) up('skeleton'); } else if (type === 'strider' && e.age >= 0 && !this.pups) { if (R() * 30 < 1 && this.env.diff() > 0) { up('zombified_piglin'); e.saddle = true; } else if (R() * 10 < 1) { this.pups = true; try { this.setAge(up('strider'), -24000); } finally { this.pups = false; } } }
+  }
+  private pups = false;
   /** finalizeSpawn: броня, оружие, детёныш; в стае зомби маленькие — все или никто */
   equip(e: Mob, pack?: Pack) {
     const R = this.env.random, r = { float: R, double: R, int: (n: number) => Math.floor(R() * n) }, q = outfit(e.type, r, this.env.harsh(), this.env.diff() === 3, { tool: e.carry ? { id: 'minecraft:' + e.carry, count: 1 } : undefined, gang: pack && (pack.gang ??= {}), wild: !!pack });
-    if (q.baby) this.setAge(e, -1); if (e.type === 'piglin' && e.age < 0) return; if (q.worn) e.worn = q.worn; if (q.tool && !e.carry && (q.tool.components || !BONES.test(e.type))) e.tool = q.tool; /* простой лук у скелета и так */ if (q.picks) e.picks = true; this.changed.add(e);
+    if (q.baby) { this.setAge(e, -1); const near = R() < .05 && this.env.list.find(o => (o as Mob).type === 'chicken' && !(o as Mob).crew?.length && !(o as Mob).rider && Math.abs(o.x - e.x) < 5.4 && Math.abs(o.y - e.y) < 3.9 && Math.abs(o.z - e.z) < 5.4) as Mob | undefined, hen = near || (q.ride === 'chicken' ? this.hatch('chicken', [e.x, e.y, e.z], e.rot, true) : null); if (hen) { hen.jockey = true; this.mount(e, hen); } } // на курице — на той, что рядом, или на своей if (e.type === 'piglin' && e.age < 0) return; if (q.worn) e.worn = q.worn; if (q.tool && !e.carry && (q.tool.components || !BONES.test(e.type))) e.tool = q.tool; /* простой лук у скелета и так */ if (q.picks) e.picks = true; this.changed.add(e);
   }
   /** появился сам: в стае — того же вида, что первый; детёныши (AgeableMobGroupData) — с их частотой; true — рыба-одиночка, стаи не будет */
   join(type: string, at: number[], yaw: number, pack: Pack) {
@@ -118,7 +126,7 @@ export class Mobs extends MobBody {
       for (const b of boxesNear(get, minY, a, [0, 0, 0])) if (b[0] < a[3] && b[3] > a[0] && b[2] < a[5] && b[5] > a[2] && b[4] <= y + 1 + 1e-7 && b[4] > top) top = b[4]; }
     const e = this.spawn(type, x + .5, top, z + .5, this.env.random() * 360)!; m.hatch?.(this, e, x, y, z); return e;
   }
-  remove(e: Ent) { if ((e as Mob).rider) { (e as Mob).rider = undefined; this.env.unride([e.x, e.y + (MOBS[(e as Mob).type].thing ? 0 : 1), e.z]); } const m = MOBS[(e as Mob).type]; if (m?.gone && !e.removed) m.gone(this, e as Mob, this.brain(e as Mob)); e.removed = true; this.shells.delete(e as Mob); const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Mob); this.sent.delete(e.id); this.gone.push(e.id); }
+  remove(e: Ent) { if ((e as Mob).crew?.length && !MOBS[(e as Mob).type].boat) for (const o of this.env.list.filter(o => (o as Mob).aboard === e.id)) this.getDown(o as Mob, e as Mob, true); if ((e as Mob).rider) { (e as Mob).rider = undefined; this.env.unride([e.x, e.y + (MOBS[(e as Mob).type].thing ? 0 : 1), e.z]); } const m = MOBS[(e as Mob).type]; if (m?.gone && !e.removed) m.gone(this, e as Mob, this.brain(e as Mob)); e.removed = true; this.shells.delete(e as Mob); const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e as Mob); this.sent.delete(e.id); this.gone.push(e.id); }
 
   /** слетел с плеча — снова в мире; ум заново */
   back(e: Mob) { this.brains.delete(e); this.gone = this.gone.filter(i => i !== e.id); this.env.list.push(e); secTouch(e); this.changed.add(e); }
@@ -172,8 +180,28 @@ export class Mobs extends MobBody {
   /** Mob.checkDespawn: дальше 128 блоков (мелкая рыба — 64) — сразу, дальше 32 и полминуты без дела — случайно; в мирной сложности монстров нет */
   private fade(e: Mob, b: Brain, p: Ent | null) {
     if (HOSTILE.test(e.type) && this.env.diff() === 0) { this.remove(e); return true; } if (!p || this.keeps(e) || MOBS[e.type].thing) return false;
-    const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2, r = reachOf(e.type), goes = () => /^(cat|ocelot)$/.test(e.type) ? e.tickCount > 2400 : e.type === 'zombie_villager' ? !e.vil?.xp : !stays(e.type);
+    const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2, r = reachOf(e.type), goes = () => /^(cat|ocelot)$/.test(e.type) ? e.tickCount > 2400 : e.type === 'zombie_villager' ? !e.vil?.xp : e.jockey || !stays(e.type);
     if (d > r * r && goes() || b.noAction > 600 && b.rnd.int(800) === 0 && d > 1024 && goes()) { this.remove(e); return true; } return false;
+  }
+  // ─── моб верхом на мобе ───
+  /** startRiding: первый седок правит (getControllingPassenger) */
+  mount(e: Mob, v: Mob) { e.aboard = v.id; (v.crew ??= []).push(e.id); this.seat(e, v); this.changed.add(e); }
+  /** positionRider: место седла повёрнуто вместе с тем, кто везёт */
+  private seat(e: Mob, v: Mob) {
+    const m = MOBS[v.type], [up, back] = v.type === 'chicken' ? [f32(.7), f32(-.1)] : [f32(m.carries ?? m.seat ?? v.tall!), 0], a = f32(f32(-v.rot) * f32(Math.PI / 180)); const z = back * mcos(a), x = back * msin(a);
+    e.x = v.x + x; e.y = v.y + up - (e.age < 0 ? .1875 : f32(MOBS[e.type].perch ?? .7)); e.z = v.z + z; secTouch(e);
+    if (v.type === 'chicken' || BONES.test(e.type)) e.yaw = v.yaw;
+  }
+  /** тик седоков — сразу после того, на ком сидят (ServerLevel.tickPassenger, rideTick) */
+  ride(v: Mob, each: (e: Mob) => void) {
+    const riders = this.env.list.filter(o => !o.removed && (o as Mob).aboard === v.id) as Mob[]; v.crew = riders.map(o => o.id); const vb = this.brain(v); vb.driven = riders.length > 0; if (!riders.length) { v.crew = undefined; return; }
+    riders.forEach((e, i) => { this.brain(e).steed = i ? null : vb; e.vx = e.vy = e.vz = 0; each(e); if (!e.removed && e.aboard === v.id && !v.removed) this.seat(e, v); e.fall = 0; if (!e.removed) this.sync(e); });
+  }
+  /** stopRiding: слез; того уже нет — остаётся, где сидел, если там свободно */
+  getDown(e: Mob, v: Mob, gone = false) {
+    e.aboard = undefined; e.shy = 60; this.brain(e).steed = null; v.crew = v.crew?.filter(i => i !== e.id); if (!v.crew?.length) { v.crew = undefined; this.brain(v).driven = false; } let at = [v.x, v.y + v.tall!, v.z];
+    if (gone) { const y = Math.max(e.y, v.y), w = f32(e.wide! * 2), h = e.tall!, c = freePosition(this.env.get, this.env.minY, [e.x, y + h / 2, e.z], [w, h], [w, h]); at = c ? [c[0], c[1] - h / 2, c[2]] : [e.x, y, e.z]; }
+    e.x = at[0]; e.y = at[1]; e.z = at[2]; secTouch(e); this.changed.add(e);
   }
   /** замер за дальностью симуляции: только исчезает, если совсем далеко (checkDespawn идёт и там) */
   idle(e: Mob) { this.fade(e, this.brain(e), this.env.player()); }
@@ -204,7 +232,7 @@ export class Mobs extends MobBody {
     this.pushOthers(e); // умирающий тоже толкает (его самого — нет)
     if (m.baby && !m.ageless || m.adults) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     if (e.picks && e.hp > 0) this.pick(e, b); m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
-    if (e.tickCount % 5 === 0) b.off = e.aboard === undefined ? 0 : JUMP; // updateControlFlags: в лодке не прыгают
+    if (e.tickCount % 5 === 0) b.off = b.driven ? MOVE | JUMP | LOOK : e.aboard === undefined || b.steed ? 0 : JUMP; // updateControlFlags: везёт моба — правит седок; в лодке не прыгают
     if (e.aboard === undefined) this.sync(e); // седока ещё посадят на место (vehicle/boat.ts)
   }
   /** перемещать мобов и трогать блоки — для лодок */ touch(e: Mob) { this.effects(e); }
@@ -226,7 +254,7 @@ export class Mobs extends MobBody {
   rained(e: Mob) { return e.water > 0 || this.env.rain() && this.sunlit(e); }
   /** задыхается в стене; тонет: воздуха на 15 секунд, потом 2 урона в секунду */
   private breathe(e: Mob) {
-    if (this.inWall(e)) this.hurt(e, 1, { fall: true });
+    if (this.inWall(e)) this.hurt(e, 1, { fall: true }); if (e.aboard !== undefined && this.dunked(e)) { const v = this.env.list.find(o => o.id === e.aboard) as Mob | undefined; if (v && SHAKES.test(v.type)) this.getDown(e, v); } // dismountsUnderwater
     const lungs = MOBS[e.type].gills; if (!(typeof lungs === 'function' ? lungs(e) : lungs) && !e.fx?.has('water_breathing') && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
   }
   /** burnUndead: на солнце загорается на 8 секунд */
@@ -295,7 +323,7 @@ export class Mobs extends MobBody {
       const sure = e.sure ?? [], bow = bony && !e.tool, off = spoils(rnd, e.worn, bow ? BOW : e.tool, sure, mine); for (const [q, s] of off) { this.env.toss(q, [e.x, e.y, e.z], 10); if (s < 0) e.tool = undefined; else e.worn![s] = null; }
       if (mine) [bow && !off.some(q => q[1] < 0) ? BOW : e.tool, ...e.worn ?? []].forEach((q, n) => { if (q && !sure.includes(n - 1)) more += 1 + rnd.int(3); });
     }
-    m.dies?.(this, e); if (mine) this.env.xp(e, more + (m.xp === 'animal' ? 1 + this.brain(e).rnd.int(3) : typeof m.xp === 'function' ? m.xp(e, this.brain(e)) : m.xp));
+    m.dies?.(this, e); if (mine) this.env.xp(e, more + (e.jockey ? 10 : m.xp === 'animal' ? 1 + this.brain(e).rnd.int(3) : typeof m.xp === 'function' ? m.xp(e, this.brain(e)) : m.xp));
   }
   /** createWitherRose: погиб от иссушителя (последним из мобов ранил он) — на этом месте роза иссушения, негде — предметом */
   private rose(e: Mob, b: Brain) {
