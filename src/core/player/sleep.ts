@@ -34,7 +34,7 @@ export class Sleep {
   /** LivingEntity.stopSleeping */
   wake(yaw = 0, skip = false) {
     const c = this.bed, env = this.env; if (!c) return; this.bed = null; this.n = 0; const s = env.get(c[0], c[1], c[2]); if (!isBed(s)) return env.tell({ what: 'up', pos: null, yaw: 0 });
-    this.both(c, q => q.replace('occupied=true', 'occupied=false')); if (isStraw(s)) this.crush(c); const p = standUp(env.get, env.min(), c, sideOf(s), yaw, SIZE) ?? [c[0] + .5, c[1] + 1.1, c[2] + .5]; env.tell({ what: 'up', pos: p, yaw: facing(p, c), ...(skip ? { skip } : {}) });
+    this.both(c, q => q.replace('occupied=true', 'occupied=false')); const straw = isStraw(s); if (straw) this.crush(c); const p = (straw ? null : standUp(env.get, env.min(), c, sideOf(s), yaw, SIZE)) ?? /* с соломенной — где лежал (в записи игры всегда так) */ [c[0] + .5, c[1] + 1.1, c[2] + .5]; env.tell({ what: 'up', pos: p, yaw: facing(p, c), ...(skip ? { skip } : {}) });
   }
   /** начало тика мира: все спят достаточно — ночь прошла */
   dawn(yaw: number) { if (this.bed && this.n >= 100) { this.env.skip(); this.wake(yaw, true); } }
