@@ -74,7 +74,7 @@ export type Env = {
   /** раздатчик ставит вагонетку на рельс перед собой (MinecartDispenseItemBehavior); false — рельса нет, выбросить */
   spawnCart?: (x: number, y: number, z: number, d: number[], type: string) => boolean,
   /** раздатчик кидает пузырёк опыта (ProjectileDispenseBehavior) */
-  spawnXp?: (x: number, y: number, z: number, d: number[], what?: string) => void,
+  spawnXp?: (x: number, y: number, z: number, d: number[], what?: string, components?: unknown) => void,
   /** сущности-контейнеры (вагонетка с воронкой) в коробке [x0, y0, z0, x1, y1, z1]; их предметы — data('cart:' + id) */
   carts?: (b: number[]) => { id: number, type: string }[],
   /** запланировать тик блока (компостер на 7 — через 20 тиков станет 8) */

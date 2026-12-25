@@ -85,7 +85,7 @@ export { DIR };
 
 // ─── ПРЕДМЕТЫ НА ЗЕМЛЕ (ядро: entity/items.ts) ───────────────────────────
 // как ItemEntityRenderer: качается вверх-вниз (0…0.2) и крутится; модель — по display.ground (блок — четверть, плоский — половина)
-const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number, /** можно ударить: размер шара гаста, пули шалкера */ big?: number }>();
+export const drops = new Map<number, { o: THREE.Group, from: THREE.Vector3, to: THREE.Vector3, t: number, off: number, item: string, dir?: number[] | 'thrown', n: number, /** можно ударить: размер шара гаста, пули шалкера */ big?: number }>();
 /** стрела — модель игры (ArrowModel, текстура entity/projectiles/arrow 32×32): две скрещённые полоски 16×4 пикс. (x от −12 до 4, под 45° и 135°
  *  вокруг древка; текстура 16×5 — оперение у u=0, наконечник у u=16) и крестик оперения 5×5 сзади (x = −11, повёрнут на 45°, размер 0.8); всё ×0.9.
  *  +x — вперёд по полёту: наконечник на 0.225 впереди точки стрелы, хвост — на 0.675 позади. Не качается и не крутится */

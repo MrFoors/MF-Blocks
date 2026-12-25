@@ -7,6 +7,7 @@ import { compact, overlayTiles, pick } from '../core/assets/ctm.ts';
 import { arrMat, flushArr, layerOf } from './texarr.ts';
 import { took } from './prof.ts';
 import { st } from '../client/state.ts';
+import { appear } from './lit.ts';
 import { cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist } from './scene.ts';
 import { world } from '../editor/edit.ts';
 import { saveWorld } from '../client/save.ts';
@@ -294,7 +295,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     const trim = (gs: Map<THREE.Material, G>) => { for (const g of gs.values()) { const n = g.v; g.p = g.p.slice(0, n * 3); g.n = g.n.slice(0, n * 3); g.u = g.u.slice(0, n * 2); g.c = g.c.slice(0, n * 3); g.l = g.l.slice(0, n); } return gs; }; // в памяти — без запаса
     cache.set(cell, { groups: trim(groups), twigs: twigs.map(trim), inst });
   }
-  drop(k);
+  if (world.endless && !chunkMeshes.has(k)) appear(c.x, c.z); drop(k);
   // слои — в одну сетку на материал (как раньше: вызовов отрисовки не больше), копированием готовых массивов
   const slabs = [...cache.keys()].sort((a, b) => a - b).map(b => cache!.get(b)!);
   const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, G[]>(); for (const s of slabs) for (const [m, g] of pick(s)) if (g.v) { let a = out.get(m); if (!a) out.set(m, a = []); a.push(g); } return out; };

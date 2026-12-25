@@ -6,13 +6,13 @@ import { SHINY } from '../core/player/inventory.ts';
 
 // ─── ИКОНКИ ──────────────────────────────────────────────────────────────
 export const ir = new THREE.WebGLRenderer({ alpha:true, antialias:true, preserveDrawingBuffer:true }); ir.setSize(128, 128);
-export const iscene = new THREE.Scene(); // свет иконок как в инвентаре игры: у блока (поворот 30°/225°) верх 1, левый бок 0.8, правый 0.6
-iscene.add(new THREE.AmbientLight(0xffffff, .4 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .748 * Math.PI); l.position.set(-.1414, .307, .668); iscene.add(l); }
+export const iscene = new THREE.Scene(); // свет иконок как в инвентаре игры: у блока (поворот 30°/225°) верх 1, левый бок 0,72, правый 0,525 (замер по снимку игры пользователя 2026-12-25; раньше 0,90 и 0,79 — three.js считает в линейном цвете)
+iscene.add(new THREE.AmbientLight(0xffffff, 0.2 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, 0.8474 * Math.PI); l.position.set(-0.1691, 0.5815, 0.5928); iscene.add(l); }
 // камера — как в игре: смотрит спереди (вдоль -z), кадр — слот инвентаря от -0.5 до 0.5
 export const icam = new THREE.OrthographicCamera(-.5, .5, .5, -.5, -10, 10); icam.position.set(0, 0, 5); icam.lookAt(0, 0, 0);
 const BLOCK_GUI = mc.dispM({ rotation: [30, 225, 0], scale: [.625, .625, .625] });
 export const icons = new Map(), ready = new Map(); export let iq: Promise<unknown> = Promise.resolve();
-export const ICON_V = 19, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${mc.packId}/${encodeURIComponent(n)}`; // «light#15»: «#» в адресе — якорь, без кодирования все уровни делили одну иконку // ICON_V менять, когда меняется отрисовка иконок; свой ресурспак — свои иконки (ponytail: иконки старого пака остаются в кэше)
+export const ICON_V = 20, iconKey = n => `https://mfb.local/icon/${version}/${ICON_V}/${mc.packId}/${encodeURIComponent(n)}`; // «light#15»: «#» в адресе — якорь, без кодирования все уровни делили одну иконку // ICON_V менять, когда меняется отрисовка иконок; свой ресурспак — свои иконки (ponytail: иконки старого пака остаются в кэше)
 export function icon(n) {
   if (!icons.has(n)) icons.set(n, mc.cacheGet(iconKey(n)).then(hit => hit ? (ready.set(n, hit), hit) : drawIcon(n)));
   return icons.get(n);
