@@ -171,7 +171,7 @@ export class Minecarts {
     if (e.type !== 'tnt_minecart') return;
     const [x, y, z] = onPos(e, f32(.2), this.env.get), s = this.env.get(x, y, z) ?? '', n = nm(s); let d = e.fall ?? 0;
     if (n === 'powder_snow') return;
-    if (/_bed$/.test(n)) d *= f32(.5); else if (n === 'pointed_dripstone' && /tip_direction=up/.test(s) && /thickness=tip[,\]]/.test(s)) d += 2.5;
+    if (/_bed$/.test(n)) d *= f32(.5); else if (n === 'pointed_dripstone' && /vertical_direction=up/.test(s) && /thickness=tip[,\]]/.test(s)) d += 2.5;
     if (d >= 3) { const p = d / 10; this.boom(e, p * p); }
   }
   /** applyEffectsFromBlocks(position, position): кактус бьёт */

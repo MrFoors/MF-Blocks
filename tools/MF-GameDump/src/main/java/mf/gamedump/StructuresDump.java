@@ -78,7 +78,7 @@ import java.util.zip.CRC32;
 // Структуры (docs/structures.md): постройку собирает и ставит сама игра — тем же путём, что при создании мира: Structure.generate, потом
 // по чанкам StructureStart.placeInChunk в WorldGenRegion со случайным этого чанка. Земля — своя (слои из сцены, ступеньки — по желанию),
 // чанки — заготовки (ProtoChunk) в памяти, мир сервера не трогаем. Число мира — из server.properties (level-seed).
-// Сцена (tests/structures/*.json): {"structure", "chunk": [x, z], "ground": [["блок", толщина], …] от дна мира вверх, "steps": [a, b], "nether": true — мир Незера}.
+// Сцена (tests/structures/*.json): {"structure", "chunk": [x, z], "ground": [["блок", толщина], …] от дна мира вверх, "steps": [a, b], "nether": true — мир Незера, "biome": биом}.
 // Запись: список частей (до и после постановки), контрольная сумма каждого слоя 16×16×1 (что изменилось против земли) и счёт блоков, данные
 // блоков (таблица и число сундука, вещи после открытия), мобы. Самих блоков в записи нет: это почти файл игры, а репозиторий открытый.
 public class StructuresDump implements ModInitializer {
@@ -190,8 +190,8 @@ public class StructuresDump implements ModInitializer {
 			return new NoiseColumn(h.getMinY(), c);
 		}
 		@Override public int getSeaLevel() { return nether ? 32 : 63; }
-		// высоты генератора Незера: от 0 до 127 — от них случайная высота окаменелости
-		@Override public int getMinY() { return nether ? 0 : super.getMinY(); }
+		// высоты генератора Незера: от 0 до 127 — от них случайная высота окаменелости; обычный мир — от −64: шахта, крепость
+		@Override public int getMinY() { return nether ? 0 : -64; }
 		@Override public int getGenDepth() { return nether ? 128 : super.getGenDepth(); }
 	}
 
@@ -218,12 +218,21 @@ public class StructuresDump implements ModInitializer {
 		return a;
 	}
 
+	/** exploration_map → карта номер 0, как будто клад нашёлся */
+	private static void found(JsonElement e) {
+		if (e.isJsonArray()) for (JsonElement x : e.getAsJsonArray()) found(x);
+		if (!e.isJsonObject()) return;
+		JsonObject o = e.getAsJsonObject();
+		if (o.has("type") && o.get("type").isJsonPrimitive() && o.get("type").getAsString().endsWith("exploration_map")) { for (String k : List.copyOf(o.keySet())) o.remove(k); o.addProperty("type", "minecraft:set_components"); JsonObject c = new JsonObject(); c.addProperty("minecraft:map_id", 0); o.add("components", c); }
+		else for (String k : o.keySet()) found(o.get(k));
+	}
+
 	private static JsonObject run(MinecraftServer server, JsonObject sc) throws Exception {
 		ServerLevel level = sc.has("nether") ? server.getLevel(net.minecraft.world.level.Level.NETHER) : server.overworld();
 		var access = level.registryAccess(); var reg = access.lookupOrThrow(Registries.STRUCTURE);
 		Holder.Reference<Structure> holder = reg.getOrThrow(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(sc.get("structure").getAsString())));
 		Structure structure = holder.value();
-		Ground ground = new Ground(new FlatLevelGeneratorSettings(Optional.empty(), access.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS), List.of()), sc);
+		Ground ground = new Ground(new FlatLevelGeneratorSettings(Optional.empty(), access.lookupOrThrow(Registries.BIOME).getOrThrow(sc.has("biome") ? ResourceKey.create(Registries.BIOME, Identifier.parse(sc.get("biome").getAsString())) : Biomes.PLAINS), List.of()), sc);
 		ChunkPos at = new ChunkPos(sc.getAsJsonArray("chunk").get(0).getAsInt(), sc.getAsJsonArray("chunk").get(1).getAsInt());
 		RandomState rs = level.getChunkSource().randomState();
 		StructureStart start = structure.generate(holder, level.dimension(), access, ground, ground.getBiomeSource(), rs.createClimateSampler(SamplerContext.EMPTY_UNCACHED), rs,
@@ -293,10 +302,22 @@ public class StructuresDump implements ModInitializer {
 					SimpleContainer sim = new SimpleContainer(be instanceof Container k ? k.getContainerSize() : 27);
 					table.fill(sim, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(bp)).create(LootContextParamSets.CHEST), ls);
 					o.add("items", items(sim, access));
+					// карта сокровищ: клада в этом мире нет, поэтому второй раз — с готовой картой вместо поиска: какие вещи и в каких слотах
+					var ops = access.createSerializationContext(JsonOps.INSTANCE); String tj = LootTable.DIRECT_CODEC.encodeStart(ops, table).getOrThrow().toString();
+					if (tj.contains("exploration_map")) {
+						JsonObject tm = JsonParser.parseString(tj).getAsJsonObject(); found(tm); SimpleContainer with = new SimpleContainer(sim.getContainerSize());
+						LootTable.DIRECT_CODEC.parse(ops, tm).getOrThrow().fill(with, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(bp)).create(LootContextParamSets.CHEST), ls);
+						o.add("withMap", items(with, access));
+					}
 				} else if (be instanceof Container k) o.add("items", items(k, access));
+				if (be instanceof net.minecraft.world.level.block.entity.SpawnerBlockEntity) o.addProperty("spawn", t.getCompoundOrEmpty("SpawnData").getCompoundOrEmpty("entity").getStringOr("id", ""));
 				data.add(o);
 			}
-			for (CompoundTag e : q.getEntities()) { JsonObject o = new JsonObject(); for (String k : new String[]{ "id", "Pos", "Rotation", "PersistenceRequired", "VillagerData", "Age", "IsBaby", "Item", "Facing" }) if (e.contains(k)) o.add(k, json(e.get(k))); mobs.add(o); }
+			for (CompoundTag e : q.getEntities()) { JsonObject o = new JsonObject(); for (String k : new String[]{ "id", "Pos", "Rotation", "PersistenceRequired", "VillagerData", "Age", "IsBaby", "Item", "Facing" }) if (e.contains(k)) o.add(k, json(e.get(k)));
+				String lt = e.getStringOr("LootTable", ""); if (!lt.isEmpty()) { long ls = e.getLongOr("LootTableSeed", 0L); SimpleContainer sim = new SimpleContainer(27); // вагонетка с сундуком
+					server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse(lt))).fill(sim, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST), ls);
+					o.addProperty("table", lt); o.addProperty("lootSeed", String.valueOf(ls)); o.add("items", items(sim, access)); }
+				mobs.add(o); }
 		}
 		r.addProperty("total", total); JsonObject cn = new JsonObject(); count.forEach(cn::addProperty); r.add("count", cn); r.add("layers", layers); r.add("data", data); r.add("mobs", mobs);
 		return r;

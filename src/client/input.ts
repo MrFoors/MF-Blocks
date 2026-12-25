@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
+import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendLeap, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
 import { M4, pending, queued, rebuild } from '../render/chunks.ts';
@@ -23,7 +23,8 @@ import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, hooks as selHooks, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
 import { give, own, pinv, spend } from './inv.ts';
-import { usedUp } from './item/item.ts';
+import { me, usedUp } from './item/item.ts';
+import { fit } from '../core/world/placing.ts';
 import { inHand } from './item/items.ts';
 import { unpackItems } from '../core/world/containers.ts';
 import { blockSound, sound } from './sound.ts';
@@ -159,6 +160,10 @@ export function act(e, tl) {
     }
     const b = spot(h, cb!); if (b.y < 0) return;
     const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
+    { // по соседям: петля двери, стороны лианы и лишайника, остриё капельника, листва
+      const done = fit(list.map(([k, s]) => { const [x, y, z] = P(k); return [x - b.x, y - b.y, z - b.z, s]; }), { ...ctx(h), hit: [h.point.x - b.x + .5, h.point.z - b.z + .5], inside: !!h.key && h.pos.equals(b), sneak: !!me.w?.sneaking }, (dx, dy, dz) => world.get(K(b.x + dx, b.y + dy, b.z + dz)), b.y);
+      if (!done) return; done.forEach((q, i) => { list[i][1] = q[3]; });
+    }
     if (list.some(([k]) => !room(k) || P(k)[1] < 0) || blocked?.(list)) return;
     for (const it of list) it[1] = soak(it[0], it[1]);
     if (mc.needsFloor(cb) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
@@ -222,6 +227,7 @@ const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
 export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
+  if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
   const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) { edit([[k, f]]); const was = mc.parse(s).name; if (was === 'flower_pot') spend(); else if (own.survival) give({ id: 'minecraft:' + was.replace(/^potted_/, '').replace(/^(azalea|flowering_azalea)_bush$/, '$1'), count: 1 }); } return true; }

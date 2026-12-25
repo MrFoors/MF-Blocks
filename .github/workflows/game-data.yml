@@ -3,13 +3,13 @@ name: Данные игры
 # Результат — data/game/<версия>/states.json.gz, updates.json и ticks.json (порядок оповещений и тиков, Э3), scenes/ (записи сцен tests/scenes, Э4): в ветке (не main) коммитится сам; тесты MF-Blocks сверяют с ним формы и флаги ядра.
 on:
   push:
-    paths: ['tools/MF-GameDump/**', '!tools/MF-GameDump/src/main/java/mf/gamedump/StructuresDump.java', 'tests/scenes/**', '!tests/scenes/baseline.json', '.github/workflows/game-data.yml']
+    paths: ['tools/MF-GameDump/**', '!tools/MF-GameDump/src/main/java/mf/gamedump/StructuresDump.java', '!tools/MF-GameDump/src/main/java/mf/gamedump/EndDump.java', 'tests/scenes/**', '!tests/scenes/baseline.json', '.github/workflows/game-data.yml']
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
   dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults: { run: { working-directory: tools/MF-GameDump } }
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
       - name: Выгрузка
         run: |
           V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V"; mkdir -p "$D"
-          MF_GAMEDUMP_STATES="$D/states.json" MF_GAMEDUMP_UPDATES="$D/updates.json" MF_GAMEDUMP_TICKS="$D/ticks.json" MF_GAMEDUMP_ITEMS="$D/items.json" MF_GAMEDUMP_SCENES="$GITHUB_WORKSPACE/tests/scenes" MF_GAMEDUMP_SCENES_OUT="$D/scenes" timeout 1200 gradle runServer --no-daemon --args="nogui" || true
+          MF_GAMEDUMP_STATES="$D/states.json" MF_GAMEDUMP_UPDATES="$D/updates.json" MF_GAMEDUMP_TICKS="$D/ticks.json" MF_GAMEDUMP_ITEMS="$D/items.json" MF_GAMEDUMP_SCENES="$GITHUB_WORKSPACE/tests/scenes" MF_GAMEDUMP_SCENES_OUT="$D/scenes" timeout 1680 gradle runServer --no-daemon --args="nogui" || true
           test -s "$D/states.json"
           test -s "$D/updates.json"
           test -s "$D/ticks.json"

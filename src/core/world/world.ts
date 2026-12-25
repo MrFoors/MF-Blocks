@@ -17,7 +17,7 @@ export function P3(k: string): [number, number, number] {
 export const pack = (x: number, y: number, z: number) => ((x + 1048576) * 1024 + y) * 2097152 + (z + 1048576);
 type Chunk = { x: number, z: number, layers: Map<number, Uint16Array>, ln: Map<number, number> }; // ln — блоков в слое (пустой слой удаляется)
 /** зона структуры игры: какая, при каком числе, коробки (клетки, включая обе) и считается ли вся коробка целиком (StructureSpawnOverride) */
-export type Zone = { id: string, seed: string, boxes: number[][], full?: boolean };
+export type Zone = { id: string, seed: string, boxes: number[][], full?: boolean, /** остров Края: бой с драконом (entity/monster/dragonFight.ts) */ fight?: object };
 export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string, z?: [string, Zone][] }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
 
 export class World {
@@ -70,6 +70,16 @@ export class World {
     // грань на краю куска видна (или нет) соседнему куску — его тоже пересобираем (там это его край: x 63 или 0)
     if (lx === 0) this.touch(ck(cx - 1, cz), 64, y, lz); else if (lx === 63) this.touch(ck(cx + 1, cz), -1, y, lz);
     if (lz === 0) this.touch(ck(cx, cz - 1), lx, y, 64); else if (lz === 63) this.touch(ck(cx, cz + 1), lx, y, -1);
+  }
+  /** слой куска разом (остров в миллион блоков): runs — [сколько клеток, номер, …], 0 — не трогать, n — pal[n − 1] ('' — воздух) */
+  patch(cx: number, cz: number, y: number, runs: number[], pal: string[]) {
+    const k = ck(cx, cz), ids = pal.map(s => this.id(s)); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() });
+    let l = c.layers.get(y); if (!l) c.layers.set(y, l = new Uint16Array(CH * CH)); let n = c.ln.get(y) ?? 0, i = 0;
+    for (let j = 0; j < runs.length; j += 2) { const to = i + runs[j]; if (!runs[j + 1]) { i = to; continue; } const v = ids[runs[j + 1] - 1];
+      for (; i < to; i++) { const o = l[i]; if (o === v) continue; l[i] = v; this.cnt[o]--; this.cnt[v]++; if (!o) { this.size++; n++; } else if (!v) { this.size--; n--; }
+        if (this.rtCols) { if (this.rt(o)) this.rtAdd(cx * CH + (i & 63), y, cz * CH + (i >> 6), -1); if (this.rt(v)) this.rtAdd(cx * CH + (i & 63), y, cz * CH + (i >> 6), 1); } } }
+    if (n) c.ln.set(y, n); else { c.layers.delete(y); c.ln.delete(y); }
+    this.ver++; if (!this.track) return; this.touch(k); this.unsaved.add(k); for (let q = 8; q < 64; q += 16) { this.touch(ck(cx - 1, cz), 64, y, q); this.touch(ck(cx + 1, cz), -1, y, q); this.touch(ck(cx, cz - 1), q, y, 64); this.touch(ck(cx, cz + 1), q, y, -1); }
   }
   // как у Map
   get(k: string) { const [x, y, z] = P3(k); return this.at(x, y, z); }

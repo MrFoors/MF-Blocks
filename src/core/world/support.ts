@@ -32,7 +32,20 @@ const NEEDS = /lantern$|torch$|_button$|^lever$|^ladder$|_sign$|(^|_)rail$|^(rep
 const NEEDS2 = /^(vine|glow_lichen|sculk_vein|resin_clump|hanging_roots|pale_hanging_moss|spore_blossom|(weeping|twisting|cave)_vines(_plant)?|kelp(_plant)?|bamboo|bamboo_sapling|red_mushroom|brown_mushroom|snow|mangrove_propagule|sea_pickle|seagrass|tall_seagrass)$|^(dead_)?(tube|brain|bubble|fire|horn)_coral(_fan|_wall_fan)?$/;
 const SUBSTRATE = /^(dirt|coarse_dirt|rooted_dirt|mud|muddy_mangrove_roots|moss_block|pale_moss_block|grass_block|podzol|mycelium)$/; // тег substrate_overworld
 const BAMBOO_ON = /^(sand|red_sand|suspicious_sand|gravel|suspicious_gravel|bamboo|bamboo_sapling)$/; // supports_bamboo (+ substrate)
-const MULTIFACE = /^(glow_lichen|sculk_vein|resin_clump)$/;
+export const MULTIFACE = /^(glow_lichen|sculk_vein|resin_clump)$/;
+/** MultifaceBlock.canAttachTo: грань целая — у опоры или у столкновения (у листвы опоры нет, а столкновение полное) */
+export const attaches = (s: string | undefined, face: string) => faceFull(s, face) || !!s && !!((info(s)?.flags ?? 0) & FLAG.collisionFull);
+// капельник и серный шип (SpeleothemBlock): куда остриём и какой толщины
+export const SPIKE = /^(pointed_dripstone|sulfur_spike)$/;
+const tipOf = (s: string | undefined) => { const q = s && parse(s); return q && SPIKE.test(q.name) ? { name: q.name, tip: q.props.vertical_direction, size: q.props.thickness } : null; };
+type Near = (dx: number, dy: number, dz: number) => string | undefined;
+/** isValidSpeleothemPlacement: на целой грани или на таком же шипе */
+export function spikeHolds(name: string, tip: string, nb: Near, y: number) { const s = nb(0, tip === 'up' ? -1 : 1, 0), q = tipOf(s); return tip === 'up' && y === 0 || faceFull(s, tip) || q?.name === name && q.tip === tip; }
+/** calculateSpeleothemThickness: кончик, под ним — потоньше, основание — у опоры, между ними — середина; два острия навстречу — срастаются (merge) */
+export function spike(name: string, tip: string, nb: Near, merge: boolean) {
+  const d = tip === 'up' ? 1 : -1, front = tipOf(nb(0, d, 0)); if (front && front.tip !== tip && front.name === name) return merge || front.size === 'tip_merge' ? 'tip_merge' : 'tip';
+  if (front?.tip !== tip) return 'tip'; if (front.size === 'tip' || front.size === 'tip_merge') return 'frustum'; return tipOf(nb(0, -d, 0))?.tip === tip ? 'middle' : 'base';
+}
 // свет для грибов (MushroomBlock: getRawBrightness < 13): светит сам блок (Blocks: lightLevel ≥ 13) или небо. Важно только «≥ 13» —
 // значит, источник не дальше 2 клеток: проверяем соседей, а не считаем свет по всему миру
 function emits(state: string | undefined): number {
@@ -110,21 +123,23 @@ export const anyGlow = (pal: string[], cnt: number[]) => { for (let i = 1; i < p
 export function settle(state: string, nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, top = y + 64): string | null {
   const { name: n, props: p } = parse(state), at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
   if (n === 'vine') {
-    const q = { ...p }; if (q.up === 'true') q.up = String(faceFull(at('up'), 'up')); // так в коде игры: isAcceptableNeighbour(сверху, DOWN) — грань, обращённая вверх
+    const q = { ...p }; if (q.up === 'true') q.up = String(attaches(at('up'), 'up')); // так в коде игры: isAcceptableNeighbour(сверху, DOWN) — грань, обращённая вверх
     const above = at('up'), ap = above && parse(above).name === 'vine' ? parse(above).props : null;
-    for (const d of ['north', 'south', 'west', 'east']) if (q[d] === 'true') q[d] = String(faceFull(at(d), OPPD[d]) || ap?.[d] === 'true');
+    for (const d of ['north', 'south', 'west', 'east']) if (q[d] === 'true') q[d] = String(attaches(at(d), OPPD[d]) || ap?.[d] === 'true');
     return ['up', 'north', 'south', 'west', 'east'].some(d => q[d] === 'true') ? str(n, q) : null;
   }
   if (MULTIFACE.test(n)) {
     const q = { ...p }; let any = false;
-    for (const d of ['north', 'south', 'west', 'east', 'up', 'down']) if (q[d] === 'true') { if (d === 'down' && y === 0 || faceFull(at(d), OPPD[d])) any = true; else q[d] = 'false'; }
+    for (const d of ['north', 'south', 'west', 'east', 'up', 'down']) if (q[d] === 'true') { if (d === 'down' && y === 0 || attaches(at(d), OPPD[d])) any = true; else q[d] = 'false'; }
     return any ? str(n, q) : null;
   }
+  // толщина — по соседям сверху и снизу. ponytail: без опоры не ломается и не падает (в игре остриё вверх ломается, сосулька падает)
+  if (SPIKE.test(n)) return spikeHolds(n, p.vertical_direction, nb, y) ? str(n, { ...p, thickness: spike(n, p.vertical_direction, nb, p.thickness === 'tip_merge') }) : state;
   return survives(state, nb, y, top) ? state : null;
 }
 const needC = new Map<string, boolean>();
 /** у блока есть правило опоры (быстро, по имени — для больших правок) */
-export function needsSupport(state: string) { let r = needC.get(state); if (r === undefined) { const n = parse(state).name; r = NEEDS.test(n) && n !== 'sea_lantern' && n !== 'jack_o_lantern' || NEEDS2.test(n) || PLANT.test(n) || CROP.test(n); needC.set(state, r); } return r; }
+export function needsSupport(state: string) { let r = needC.get(state); if (r === undefined) { const n = parse(state).name; r = NEEDS.test(n) && n !== 'sea_lantern' && n !== 'jack_o_lantern' || NEEDS2.test(n) || SPIKE.test(n) || PLANT.test(n) || CROP.test(n); needC.set(state, r); } return r; }
 /** блок держится на месте (nb(dx,dy,dz) — соседи; y — высота: 0 — на полу сцены). Блоки без такого правила — всегда да */
 export function survives(state: string, nb: (dx: number, dy: number, dz: number) => string | undefined, y: number, topY = y + 64): boolean {
   const { name: n, props: p } = parse(state), at = (d: string) => nb(FV[d][0], FV[d][1], FV[d][2]);
@@ -142,7 +157,7 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (/_pressure_plate$/.test(n)) return floor || faceFull(below, 'up') || centerSupport(below, 'up');
   if (/_carpet$/.test(n)) return floor || !!below; // ковёр — на чём угодно
   if (n === 'vine') return settle(state, nb, y, topY) !== null; // VineBlock.canSurvive: хоть одна грань держится
-  if (MULTIFACE.test(n)) return ['north', 'south', 'west', 'east', 'up', 'down'].filter(d => p[d] === 'true').every(d => d === 'down' && floor || faceFull(at(d), OPPD[d])) && ['north', 'south', 'west', 'east', 'up', 'down'].some(d => p[d] === 'true');
+  if (MULTIFACE.test(n)) return ['north', 'south', 'west', 'east', 'up', 'down'].filter(d => p[d] === 'true').every(d => d === 'down' && floor || attaches(at(d), OPPD[d])) && ['north', 'south', 'west', 'east', 'up', 'down'].some(d => p[d] === 'true');
   if (n === 'hanging_roots') return faceFull(at('up'), 'down');
   if (n === 'pale_hanging_moss') { const a = at('up'); return faceFull(a, 'down') || !!a && parse(a).name === n; }
   if (n === 'spore_blossom') return centerSupport(at('up'), 'down');

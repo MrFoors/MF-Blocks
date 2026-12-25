@@ -127,7 +127,7 @@ export class Mobs extends MobBody {
   tune(x: number, y: number, z: number, on: boolean) { for (const e of this.env.list as Mob[]) if (e.kind === 'mob' && !e.removed) MOBS[e.type].tune?.(e, this.brain(e), [x, y, z], on); }
 
   /** слез или сбросили (dismountVehicle) */
-  unride(e: Mob) { if (!e.rider) return; e.rider = undefined; this.changed.add(e); this.env.unride(MOBS[e.type].exit?.(this, e) ?? dismountAt(e, this.env)); }
+  unride(e: Mob) { if (!e.rider) return; const at = MOBS[e.type].exit?.(this, e) ?? dismountAt(e, this.env); e.rider = undefined; this.changed.add(e); this.env.unride(at); }
   protected tread(e: Mob, b: Brain, s: string) { const t = MOBS[e.type].tread; if (t) t(this, e, b, s); else this.env.step(e, s); }
   protected bump(e: Mob, o: Mob) { MOBS[e.type].bumps?.(this, e, o, this.brain(e)); }
   protected fell(e: Mob) { MOBS[e.type].fell?.(e, this); }

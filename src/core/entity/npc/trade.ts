@@ -18,10 +18,10 @@ const M = 'minecraft:', PAINTS = Object.values(DYES).map(d => d[0]), clamp = (v:
 const tagged = (v: string | string[], of = 'enchantment') => Array.isArray(v) ? v : v[0] === '#' ? TRADES.tags[of + '/' + v.slice(1)] : [v];
 
 /** EnchantmentHelper.selectEnchantment */
-function enchant(r: LootRandom, item: string, cost: number, from: string[]) {
-  const able = TRADES.enchantable[item], out: [string, number][] = []; if (!able) return out; const q = Math.trunc(able / 4) + 1, E = TRADES.enchants;
+export function enchant(r: LootRandom, item: string, cost: number, from: string[]) {
+  const able = item === 'book' ? 1 : TRADES.enchantable[item], out: [string, number][] = []; if (!able) return out; const q = Math.trunc(able / 4) + 1, E = TRADES.enchants;
   cost += 1 + r.int(q) + r.int(q); const span = f32(f32(f32(r.float() + r.float()) - 1) * f32(.15)); cost = Math.max(1, Math.round(f32(cost + f32(cost * span))));
-  let l = from.flatMap((id): [string, number][] => { const e = E[id]; if (e.items.includes(item)) for (let n = e.max; n >= 1; n--) if (cost >= e.lo[0] + e.lo[1] * (n - 1) && cost <= e.hi[0] + e.hi[1] * (n - 1)) return [[id, n]]; return []; });
+  let l = from.flatMap((id): [string, number][] => { const e = E[id]; if (item === 'book' || e.items.includes(item)) for (let n = e.max; n >= 1; n--) if (cost >= e.lo[0] + e.lo[1] * (n - 1) && cost <= e.hi[0] + e.hi[1] * (n - 1)) return [[id, n]]; return []; });
   const pick = () => { let k = r.int(l.reduce((s, [id]) => s + E[id].w, 0)); out.push(l.find(([id]) => (k -= E[id].w) < 0)!); };
   if (l.length) { pick(); while (r.int(50) <= cost) { const [p] = out.at(-1)!; l = l.filter(([id]) => id !== p && !E[id].not.includes(p) && !E[p].not.includes(id)); if (!l.length) break; pick(); cost = Math.trunc(cost / 2); } }
   return out;

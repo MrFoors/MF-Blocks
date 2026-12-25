@@ -2,11 +2,17 @@
 import type { Piece } from './piece.ts';
 import type { GameRandom } from '../random.ts';
 import { Site, type Box, type Land } from './site.ts';
-import { chunkRandom, startRandom } from './random.ts';
+import { chunkRandom, regionRandom, startRandom } from './random.ts';
 import { SwampHut } from './swampHut.ts';
 import { igloo } from './igloo.ts';
 import { BEACHED, SHIPS, SHIP_LOOT, ship } from './shipwreck.ts';
+import { BuriedTreasure } from './buriedTreasure.ts';
+import { JungleTemple } from './jungleTemple.ts';
+import { DesertPyramid, finishPyramid } from './desertPyramid.ts';
+import { mineshaft } from './mineshaft.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
+import { COLD_FILES, RUIN_LOOT, WARM_FILES, oceanRuin } from './oceanRuin.ts';
+import { PORTALS, PORTAL_FILES, portal } from './ruinedPortal.ts';
 import { jigsaw, type Pools } from './jigsaw.ts';
 import { template, type Template } from './template.ts';
 import { readNBT } from '../../formats/nbt.ts';
@@ -34,6 +40,8 @@ export type Kind = {
   main: (p: Piece[]) => Piece,
   /** какой y у верхнего блока земли, когда постройка встала (для подравнивания); нет — игра землю под постройкой не трогает */
   ground?: (p: Piece[]) => number,
+  /** когда чанк поставлен (Structure.afterPlace) */
+  after?: (w: Site, p: Piece[], chunk: Box) => void,
   /** зона: по коробкам частей или вся целиком (spawn_overrides) */
   zone?: 'piece' | 'full', /** на сколько зона шире постройки: у подогнанных к земле (terrain_adaptation) — 12 */ wide?: number,
 };
@@ -46,6 +54,15 @@ export const KINDS: Record<string, Kind> = {
   pillager_outpost: { step: 4, index: 27, templates: ['base_plate', 'feature_plate', 'watchtower', 'watchtower_overgrown', 'feature_cage1', 'feature_cage2', 'feature_cage_with_allays', 'feature_logs', 'feature_tent1', 'feature_tent2', 'feature_targets'].map(n => 'pillager_outpost/' + n),
     pools: [...['base_plates', 'feature_plates', 'towers', 'features'].map(n => 'template_pool/pillager_outpost/' + n), 'processor_list/outpost_rot'], loot: ['chests/pillager_outpost'],
     build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
+  ocean_ruin_cold: { step: 4, index: 25, templates: COLD_FILES, loot: RUIN_LOOT(false), build: oceanRuin(false), main: p => p[0] },
+  ocean_ruin_warm: { step: 4, index: 26, templates: WARM_FILES, loot: RUIN_LOOT(true), build: oceanRuin(true), main: p => p[0] },
+  ...Object.fromEntries(Object.keys(PORTALS).map((k, i): [string, Kind] => [k, { step: 4, index: 28 + i, templates: PORTAL_FILES, loot: ['chests/ruined_portal'], build: portal(k), main: p => p[0] }])),
+  // стоит в песке, а не на земле: ровнять нечего
+  buried_treasure: { step: 3, index: 0, loot: ['chests/buried_treasure'], build: (_, x, z) => [new BuriedTreasure(x, z)], main: p => p[0] },
+  jungle_pyramid: { step: 4, index: 22, loot: ['chests/jungle_temple', 'chests/jungle_temple_dispenser'], build: (r, x, z) => [new JungleTemple(r, x, z)], main: p => p[0], ground: p => p[0].box[1] - 1 },
+  desert_pyramid: { step: 4, index: 19, loot: ['chests/desert_pyramid', 'archaeology/desert_pyramid'], build: (r, x, z) => [new DesertPyramid(r, x, z)], after: finishPyramid, main: p => p[0], ground: p => (p[0] as DesertPyramid).floor - 1 },
+  mineshaft: { step: 3, index: 1, loot: ['chests/abandoned_mineshaft'], build: mineshaft(false), main: p => p[0], zone: 'full' },
+  mineshaft_mesa: { step: 3, index: 2, loot: ['chests/abandoned_mineshaft'], build: mineshaft(true), main: p => p[0], zone: 'full' },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
@@ -57,11 +74,11 @@ export const assemble = (kind: string, seed: bigint, cx: number, cz: number, f =
 /** постановка по чанкам (StructureStart.placeInChunk): сначала x, потом z; у каждого чанка своё случайное. Шаг — один чанк: между
  *  шагами можно отдать кадр картинке, большая постройка не подвесит телефон */
 export function* place(kind: string, seed: bigint, pieces: Piece[], w: Site): Generator<void> {
-  const k = KINDS[kind], b = hull(pieces);
+  const k = KINDS[kind], b = hull(pieces); w.seed = seed;
   for (let cz = b[2] >> 4; cz <= b[5] >> 4; cz++) for (let cx = b[0] >> 4; cx <= b[3] >> 4; cx++) {
-    const rnd = chunkRandom(seed, cx, cz, k.step, k.index), c: Box = [cx * 16, w.land.min, cz * 16, cx * 16 + 15, Infinity, cz * 16 + 15];
+    const rnd = chunkRandom(seed, cx, cz, k.step, k.index), c: Box = [cx * 16, w.land.min, cz * 16, cx * 16 + 15, Infinity, cz * 16 + 15]; w.region = regionRandom(seed, cx, cz);
     for (const p of pieces) if (p.box[3] >= c[0] && p.box[0] <= c[3] && p.box[5] >= c[2] && p.box[2] <= c[5]) p.place(w, rnd, c);
-    yield;
+    k.after?.(w, pieces, c); yield;
   }
   w.settle();
 }

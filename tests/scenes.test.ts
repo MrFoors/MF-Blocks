@@ -4,13 +4,14 @@
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
 import { setPhase } from '../src/core/entity/monster/enderDragon.ts';
-import { smite } from './dragon-replay.ts';
+import { fight, gem, leave, smite } from './dragon-replay.ts';
 import { nature } from '../src/core/entity/animal/panda.ts';
 import { memOf } from '../src/core/entity/animal/bee.ts';
 import { tradeAct, tradeClock, tradeLog, tradeWant } from './trade-replay.ts';
 import { attackDamage } from '../src/core/player/weapons.ts';
 import { test } from 'node:test';
-import { stackOnto } from '../src/core/world/blocks.ts';
+import { DIR, place, stackOnto, yields } from '../src/core/world/blocks.ts';
+import { fit } from '../src/core/world/placing.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { box } from '../src/core/entity/base.ts';
@@ -82,7 +83,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   if (rec?.spawns) { core.xp.replay = rec.spawns.flat().filter(s => s[1] === 'experience_bottle' || s[1] === 'snowball' || s[1] === 'small_fireball' || s[1] === 'fireball' || s[1] === 'dragon_fireball' || s[1] === 'area_effect_cloud' || s[1] === 'wither_skull' || s[1] === 'llama_spit' || s[1] === 'splash_potion' || s[1] === 'evoker_fangs' || s[1] === 'shulker_bullet' || /wind_charge$/.test(s[1] as string) || s[1] === 'egg' || s[1] === 'ender_pearl' || s[1] === 'arrow' || s[1] === 'trident' || s[1] === 'fishing_bobber') as any; core.xp.orbs = rec.spawns.map(t => t.filter(s => String(s[1]).startsWith('experience_orb'))) as any; } // опыт: разброс пузырька и шаров — из записи
   if (rec?.spawns && sc.actions?.some(a => a[1] === 'rod')) core.xp.caught = rec.spawns.flat().filter(s => s[1] === 'item').map(s => { const [id, n] = String(s[8]).split(':'); return { id: 'minecraft:' + id, count: +n }; });
   if (rec?.spawns) core.carts.replay = rec.spawns.flat().filter(s => /minecart$/.test(s[1] as string)) as any; // вагонетки — номер из записи // TNT: толчок при поджоге и короткий фитиль — случайные
-  { const own = (core as any).hero.bind(core); (core as any).hero = () => { const h = own(), p = h && core.sim.find((q: any) => q.type === 'pig' && q.rider); return p ? { ...h, x: p.x, y: p.y + Math.fround(.86875) - .6, z: p.z } : h; }; } // верхом игрок там, где свинья
+  { const own = (core as any).hero.bind(core); (core as any).hero = () => { const h = own(), p = h && core.sim.find((q: any) => /^(pig|strider)$/.test(q.type) && q.rider); return p ? { ...h, x: p.x, y: p.y + Math.fround((p as any).type === 'pig' ? .86875 : 1.7) - .6, z: p.z } : h; }; } // верхом игрок там, где свинья или страйдер
   for (const a of (sc.actions ?? []) as any[]) if (a[1] === 'beast' && a[9] && /:(cow|pig|chicken)$/.test(a[2])) a.look = a.splice(9); // вид скота и через сколько яйцо — не размер, как у слизня
   if (rec) core.xp.luck = BigInt((sc as any).egg ?? 0); // цыплёнок из яйца
   if ((sc as any).clock) core.level.time = (rec as any)?.clock ?? 0; // время мира — как в игре: сплетни и голем считают от него
@@ -122,6 +123,11 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         const k = `${a[2]},${a[3]},${a[4]}`, item = String(a[5]).replace(/^minecraft:/, ''), b = ({ string: 'tripwire' } as Record<string, string>)[item] ?? item, cur = core.world.get(k);
         const st = stackOnto(cur, b, false, '') ?? (cur ? null : norm('minecraft:' + b + (b === 'sea_pickle' ? '[waterlogged=false]' : '')));
         if (st) core.handle({ t: 'edit', cells: [[k, st]] }); }
+      else if (a[1] === 'put') { // постановка по грани — как в редакторе (client/input.ts): куда, что и держится ли
+        const [x, y, z] = [+a[2], +a[3], +a[4]], n = (DIR as any)[a[5] as string] as number[], item = String(a[6]).replace('minecraft:', ''), R = Math.PI / 180, yw = +a[7] * R, pt = +a[8] * R, look = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], w = core.world;
+        const inside = yields(w.get(`${x},${y},${z}`), item), b = inside ? [x, y, z] : [x + n[0], y + n[1], z + n[2]], p = (a[9] as any as number[] | null) ?? n.map(v => .5 + v / 2), near = (dx: number, dy: number, dz: number) => w.get(`${b[0] + dx},${b[1] + dy},${b[2] + dz}`);
+        const list = fit(place(item, { normal: n, look, hitY: y + p[1] - b[1] }) as any, { normal: n, look, hit: [x + p[0] - b[0], z + p[2] - b[2]], inside, sneak: !!a[10] }, near, b[1]);
+        if (list?.every(([dx, dy, dz]) => yields(near(dx, dy, dz), item))) core.handle({ t: 'edit', cells: list.map(([dx, dy, dz, s]) => [`${b[0] + dx},${b[1] + dy},${b[2] + dz}`, /^minecraft:water\[level=0/.test(near(dx, dy, dz) ?? '') ? s.replace('waterlogged=false', 'waterlogged=true') : s]) }); }
       else if (a[1] === 'ride') { const c = [+a[2], +a[3], +a[4]]; for (const e of core.sim) if (e.kind === 'minecart') (e as any).rider = undefined; // как «Прогулка»: ближайшая вагонетка
         const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 2 && Math.abs(e.y - c[1]) <= 2 && Math.abs(e.z - c[2]) <= 2).sort((p, q) => ((p.x - c[0]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.z - c[2]) ** 2))[0];
         if (cart) core.handle({ t: 'ride', id: cart.id, yaw: +a[5] }); }
@@ -129,7 +135,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'whip') { const p = core.sim.find((q: any) => q.rider) as any; if (p) core.handle({ t: 'rideInput', ...p.rider, jump: 1 }); }
       else if (a[1] === 'dismount') core.handle({ t: 'dismount' });
       else if (a[1] === 'beast') { const e = core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6])!; if (a[8]) core.mobs.setAge(e, +a[8]); if (a[9] !== undefined && e.type === 'ender_dragon') setPhase(core.mobs.brain(e), +a[9] as any); else if (a[9] && e.type === 'warden') e.mem = a[9] === 'emerge' ? { rise: 134 } : { dig: +a[9] }; else if (a[9] && e.type === 'bee') { const [nectar, hive, dry] = a[9] as unknown as [number, number[] | null, number?]; Object.assign(memOf(e), { nectar: !!nectar, hive: hive ?? undefined, dry: dry ?? 0 }); } else if (a[9] && e.type === 'iron_golem') e.made = true; else if (a[9] && e.type === 'goat') { const [jumpCd, ramCd, loud] = a[9] as unknown as number[]; e.mem = { jumpCd, ramCd }; if (loud) e.skin = 'screaming'; } else if (a[9] && e.type === 'panda') { e.skin = String(a[9]); if (nature(e) === 'weak') e.full = e.hp = 10; if (nature(e) === 'lazy') e.speed = Math.fround(.07); } else if (a[9] && (e.type === 'dolphin' || e.type === 'axolotl')) e.air = +a[9]; else if (a[9] && e.type === 'frog') e.mem = { jumpCd: +a[9] }; else if (a[9] && e.type.endsWith('nautilus')) e.mem = { foeCd: +a[9] }; else if (a[9] && e.type === 'tadpole') e.mem = { age: +a[9] }; else if (/^piglin/.test(e.type)) { e.carry = a[9] ? String(a[9]) : e.type === 'piglin' ? 'golden_sword' : 'golden_axe'; } else if (a[9] && e.type === 'drowned') e.carry = 'trident'; else if (a[9]) setSize(e, +a[9], core.mobs.kind(e), core.mobs.brain(e), +a[6]); core.mobs.brain(e).rnd.seed(BigInt(a[7])); tradeClock(e, (sc as any).clock ? 0 : (rec as any)?.clock); }
-      else if (a[1] === 'gem') core.mobs.spawn('end_crystal', +a[2], +a[3], +a[4]);
+      else if (a[1] === 'gem') gem(core, a as number[]);
+      else if (a[1] === 'fight') fight(core, a as number[], (rec as any)?.seed ?? '0');
       else if (a[1] === 'smite') smite(core, a as number[]);
       else if (tradeAct(core, a as any[])) { }
       else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|pig|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
@@ -168,7 +175,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       core.stop();
     }
     now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
-    core.tick(1); core.stop(); tradeLog(core, t, dealt, trades); out.push(snap()); its.push(items()); es.push(ents());
+    if (core.ends.fights.size) leave(core); core.tick(1); core.stop(); tradeLog(core, t, dealt, trades); out.push(snap()); its.push(items()); es.push(ents());
   }
   if (tr >= 0 && !paste) { const g = ((rec as any)?.log || []).slice(0, tr + 1).flatMap((l: any[][], t: number) => l.map(e => [t, ...e.slice(0, 6)].join(' '))), m = mine.map(e => e.slice(0, 7).join(' '));
     writeFileSync('/tmp/trace-game.txt', g.join('\n')); writeFileSync('/tmp/trace-core.txt', m.join('\n')); }

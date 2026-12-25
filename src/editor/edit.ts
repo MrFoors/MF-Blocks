@@ -16,6 +16,7 @@ import { dumpEnts, setDrops, setEnt, takeDrop, vmap } from '../render/ents.ts';
 import { bes, cellListeners, setBe, type BlockData } from '../core/world/bes.ts';
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
+import { isL, patch } from '../server/end.ts';
 import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
@@ -72,7 +73,7 @@ export let asks = 0;
 const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) asks++; syncRules(a); post(a); };
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
-export const coreHooks: { /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void, /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
+export const coreHooks: { /** остров Края встаёт */ island?: (p: number, at?: number[]) => void, /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void, /** попугаи на плечах */ perch?: (birds: string[]) => void, teleport?: (pos: number[], dmg?: number) => void, xp?: (n: number) => void, stabbed?: () => void, mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void, /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void, /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void, rideFell?: (dmg: number) => void, effect?: (id: string, ticks: number) => void, hit?: (e: Extract<Event, { t: 'hit' }>) => void, hook?: (id: number | null, wear: number) => void, fx?: (list: Fx[]) => void } = {};
 export const sendPlayer = (box: number[] | null, guard?: Guard) => send({ t: 'player', box, pick: true, guard });
 export const sendDrop = (pos: number[], v: number[] | undefined, item: It) => send({ t: 'dropItem', pos, v, item });
 /** огниво и ведро в «Прогулке» */
@@ -82,6 +83,8 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 /** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
+/** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
+/** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
@@ -148,6 +151,7 @@ function onEvent(e: Event) {
     case 'cells':
       const heard = e.cells.length <= 256; // вставка, большая отмена — молча
       for (const [k, v] of e.cells) {
+        if (isL(k)) { patch(world, k, v!); continue; }
         const was = heard && v ? world.get(k) : null; if (was && was !== v) { const [x, y, z] = P(k); const s = stateSound(was, v!, world.get(K(x, y + 1, z)) || undefined); play(s, [x, y, z]); if (s) noteOver(v!, x, y, z); }
         v ? world.set(k, v) : world.delete(k);
       }
@@ -179,6 +183,7 @@ function onEvent(e: Event) {
     case 'busy': if (e.busy) wake(); break;
     case 'error': console.error('ядро:', e.msg); toast('⚠ ' + e.msg); break;
     case 'ack': editAck = e.id; break;
+    case 'island': coreHooks.island?.(e.p, e.done); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }
@@ -321,9 +326,9 @@ export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
 // номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
 let editSeq = 0; export let editAck = 0;
-export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[]]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
+export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[]], part?: [number, number, number]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
-  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use, dig, items });
+  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use, dig, items, ...(part ? { part } : {}) });
   return id;
 }
 if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core?.red, core, flying }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)

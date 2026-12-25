@@ -55,9 +55,12 @@ export function stackOnto(cur: string | null | undefined, block: string | null, 
   return str(name, { ...props, [r[1]]: String(n + 1) });
 }
 
+const MULTI = /^(glow_lichen|sculk_vein|resin_clump)$/;
 /** блок уступает место тому, что ставят (BlockBehaviour.canBeReplaced): трава, папоротник, сухой куст, лозы, огонь, вода, один слой снега… — но не цветы. Тем же предметом — нет (стопки — stackOnto) */
 export function yields(cur: string | null | undefined, block: string) {
-  if (!cur) return true; const { name, props } = parse(cur); if (name === 'snow') return props.layers === '1' && block !== 'snow';
+  if (!cur) return true; const { name, props } = parse(cur), faces = Object.values(props).filter(v => v === 'true').length - (props.waterlogged === 'true' ? 1 : 0);
+  if (name === 'vine' && block === name) return faces < 5; if (MULTI.test(name)) return block !== name || faces < 6; // VineBlock, MultifaceBlock: в ту же клетку — ещё на одну сторону
+  if (name === 'snow') return props.layers === '1' && block !== 'snow';
   return !!((info(cur)?.flags ?? 0) & (FLAG.air | FLAG.replaceable)) && (block !== name || /^(water|lava|bubble_column)$/.test(name));
 }
 
@@ -97,6 +100,9 @@ export function place(name, c) {
     else if (/stairs|door|fence_gate|_bed$/.test(name)) p.facing = look; // повторитель и компаратор — как печь (DiodeBlock): развёрнуто, сигнал выходит туда, куда смотрит игрок
     else p.facing = OPP[look];
   }
+  if (V.persistent) p.persistent = 'true'; // LeavesBlock: поставленная рукой не опадает
+  if (V.orientation) { // CrafterBlock: лицом к игроку, верх — вверх (лежит — по взгляду); JigsawBlock: лицом от нажатой грани
+    const front = name === 'jigsaw' ? n : OPP[look3]; p.orientation = front + '_' + (front === 'up' ? name === 'jigsaw' ? OPP[look] : look : front === 'down' ? OPP[look] : 'up'); }
   if (V.axis) p.axis = side ? (n === 'east' || n === 'west' ? 'x' : 'z') : 'y';
   if (V.face) { p.face = n === 'up' ? 'floor' : n === 'down' ? 'ceiling' : 'wall'; p.facing = p.face === 'wall' ? n : look; }
   const upper = n === 'down' || (side && c.hitY > .5);
@@ -188,9 +194,10 @@ export function rotate(state, k) {
     if (p.facing in CCWD) p.facing = CCWD[p.facing];
     if (p.axis === 'x') p.axis = 'z'; else if (p.axis === 'z') p.axis = 'x';
     if (p.rotation != null) p.rotation = String((+p.rotation + 12) % 16);
+    if (/rail$/.test(name) && p.shape) { const t = p.shape.split('_').map(d => CCWD[d] ?? d); p.shape = t[0] === 'ascending' ? t.join('_') : t.includes('north') && t.includes('south') ? 'north_south' : t.sort((a, b) => +/east|west/.test(a) - +/east|west/.test(b)).join('_').replace('west_east', 'east_west'); }
     if ('north' in p && 'east' in p) { const o = { ...p }; for (const d in CCWD) p[CCWD[d]] = o[d]; }
   }
-  return str(name, p); // ponytail: рельсы (shape north_south…) не поворачиваются — добавить, если понадобится
+  return str(name, p);
 }
 
 // «нажать» как правой кнопкой в игре; null — блок не реагирует

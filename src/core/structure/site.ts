@@ -2,15 +2,18 @@
 // сдвиг знает тот, кто читает (Read). Мир меняется потом одной правкой — отсюда одна отмена.
 import * as B from '../world/blocks.ts';
 import { FLAG, info } from '../world/game.ts';
+import type { XoroRandom } from './random.ts';
+import type { Stack } from '../world/containers.ts';
 import type { Folk } from '../entity/npc/job.ts';
 
 export type Box = [number, number, number, number, number, number];
 /** блок земли (undefined — пусто), верхний занятый y столбика (меньше min — пусто), самый нижний y, где можно строить, и какая высота у пустого столбика */
 export type Land = { at: (x: number, y: number, z: number) => string | undefined, top: (x: number, z: number) => number, min: number, empty: number,
-  /** море Незера — только в сверке с игрой: там постройка сама ищет пол пещеры */ sea?: number };
+  /** уровень моря (в Незере — лавы) — только в сверке с игрой: там постройка сама ищет себе высоту */ sea?: number,
+  /** холодно ли там: снег вместо дождя (Biome.coldEnoughToSnow) */ cold?: (x: number, y: number, z: number) => boolean };
 /** данные блока: таблица добычи и её число — вещи появятся при первом открытии */
 export type Data = { id: string, Items?: any[], LootTable?: string, LootTableSeed?: string, [k: string]: any };
-export type Mob = { type: string, x: number, y: number, z: number, yaw: number, skin?: string, /** житель: профессия, сделки */ vil?: Folk };
+export type Mob = { type: string, x: number, y: number, z: number, yaw: number, skin?: string, /** житель: профессия, сделки */ vil?: Folk, /** вагонетка с сундуком: таблица и число */ loot?: { table: string, seed: string }, /** вещи в ней */ items?: Stack[] };
 
 /** карты высот игры (Heightmap): первый сверху свободный y. ground — по земле до постройки (WORLD_SURFACE_WG), surface — сейчас,
  *  floor — дно: земля до постройки без воды (OCEAN_FLOOR_WG), walk — препятствие для ходьбы или жидкость, не листва (MOTION_BLOCKING_NO_LEAVES) */
@@ -25,11 +28,18 @@ export const opaque = (s: string | undefined) => { const i = s ? info(s) : null;
 /** состояние с полным набором свойств: чего не указано — как в игре по умолчанию */
 export const state = (name: string, props: Record<string, string> = {}): string => { const n = name.replace(/^minecraft:/, ''); return B.str(n, { ...B.BLOCKS[n]?.def, ...props }); };
 
+/** «воздух пещеры»: для мира — та же пустота, отличает его только запись игры */
+export const CAVE = 'minecraft:cave_air';
 export class Site {
   readonly land: Land; readonly cells = new Map<string, string | null>(); readonly data = new Map<string, Data>(); readonly mobs: Mob[] = [];
   /** подстроить под соседей, когда всё встанет (markPosForPostProcessing) */
   readonly marks: [number, number, number][] = [];
-  private high = new Map<string, number>();
+  /** число мира и случайное чанка, который ставится (WorldGenRegion.getRandom) */
+  seed = 0n; region?: XoroRandom;
+  /** низ не поместился: земля тоньше постройки */
+  cut = false;
+  readonly cave = new Set<string>();
+  private floors = new Map<string, number>(); private high = new Map<string, number>();
   /** редактор: случайное клетки (порода корабля, мох) не зависит от высоты — то же число даёт ту же постройку и на горе, и в низине */
   private steady: boolean; private zero?: number;
   constructor(land: Land, steady = false) { this.land = land; this.steady = steady; }
@@ -40,11 +50,12 @@ export class Site {
   get(x: number, y: number, z: number): string | undefined { const v = this.cells.get(x + ',' + y + ',' + z); return v === undefined ? this.land.at(x, y, z) : v ?? undefined; }
   set(x: number, y: number, z: number, s: string | null) {
     if (y < this.land.min) return; const k = x + ',' + y + ',' + z, c = x + ',' + z;
+    if (s === CAVE) { s = null; this.cave.add(k); } else this.cave.delete(k);
     this.cells.set(k, s); this.data.delete(k); if (s && y > (this.high.get(c) ?? -Infinity)) this.high.set(c, y);
   }
   height(x: number, z: number, t: Height) {
     const top = this.land.top(x, z); if (t === 'ground') return Math.max(top + 1, this.land.empty);
-    if (t === 'floor') { for (let y = top; y >= this.land.min; y--) { const s = this.land.at(x, y, z); if (s && info(s)?.collision.length) return y + 1; } return this.land.empty; }
+    if (t === 'floor') { const k = x + ',' + z, f = this.floors.get(k); if (f !== undefined) return f; for (let y = top; y >= this.land.min; y--) { const s = this.land.at(x, y, z); if (s && info(s)?.collision.length) { this.floors.set(k, y + 1); return y + 1; } } return this.land.empty; }
     for (let y = Math.max(top, this.high.get(x + ',' + z) ?? top); y >= this.land.min; y--) { const s = this.get(x, y, z); if (s && (t === 'surface' || walks(s))) return y + 1; }
     return this.land.empty;
   }
