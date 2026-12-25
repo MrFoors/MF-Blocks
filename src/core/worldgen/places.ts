@@ -18,7 +18,7 @@ import { Terrain } from './terrain.ts';
 export type AnyFile = (path: string) => Promise<any>;
 type Spread = { salt: number, spacing: number, separation: number, triangle: boolean, frequency: number, how: string, away?: { set: string, chunks: number } };
 type Group = { at: Spread, list: { kind: string, weight: number }[] };
-export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box };
+export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box, /** какие чанки задевает: x, z — от и до */ area: [number, number, number, number] };
 
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
 /** постройки, которые пока не ставим: аванпост подгоняет под себя землю (terrain_adaptation) */
@@ -77,7 +77,8 @@ export class Places {
     let files = this.parts.get(kind); if (!files) { this.parts.set(kind, files = gather(kind, this.get, false)); files.catch(() => this.parts.delete(kind)); } // шаблоны — только когда понадобились
     const f = await files, again = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = again(), b = pieces[0].box;
     if (own && !ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number])) return null; // высоту знает только собранная: шахта, портал
-    return { kind, cx, cz, pieces, again, box: hull(pieces) };
+    const box = hull(pieces), more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
+    return { kind, cx, cz, pieces, again, box, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
   }
   /** постройки, которые начинаются в этом чанке */
   at(cx: number, cz: number): Promise<Start[]> {
@@ -89,7 +90,7 @@ export class Places {
   /** постройки, что задевают чанки от x0, z0 до x1, z1: начало — не дальше 8 чанков, как в игре */
   async over(x0: number, z0: number, x1: number, z1: number) {
     const l: Promise<Start[]>[] = []; for (let z = z0 - 8; z <= z1 + 8; z++) for (let x = x0 - 8; x <= x1 + 8; x++) { const p = this.at(x, z); if (p !== NOTHING) l.push(p); }
-    return (await Promise.all(l)).flat().filter(({ box: b }) => b[3] >> 4 >= x0 && b[0] >> 4 <= x1 && b[5] >> 4 >= z0 && b[2] >> 4 <= z1);
+    return (await Promise.all(l)).flat().filter(({ area: a }) => a[2] >= x0 && a[0] <= x1 && a[3] >= z0 && a[1] <= z1);
   }
   /** клад, на который покажет карта: ближний по кольцам чанков, до 50 (findNearestMapStructure) */
   async treasure(x: number, z: number): Promise<{ x: number, z: number } | null> {

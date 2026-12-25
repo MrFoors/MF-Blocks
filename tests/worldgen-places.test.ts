@@ -5,8 +5,9 @@ import { crc32 } from 'node:zlib';
 import { Site, place } from '../src/core/structure/list.ts';
 import { around, landOf, split } from '../src/core/worldgen/built.ts';
 import type { Chunk } from '../src/core/worldgen/chunk.ts';
-import { Lands } from '../src/core/worldgen/endless.ts';
+import { Endless, Lands, type Tile } from '../src/core/worldgen/endless.ts';
 import { Places } from '../src/core/worldgen/places.ts';
+import { World } from '../src/core/world/world.ts';
 import { D, gameFile, read } from './worldgenData.ts';
 
 const g = read(new URL('places.json', D)), ours = /^(buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|ruined_portal|shipwreck|swamp_hut)/;
@@ -32,4 +33,17 @@ test('блоки построек на настоящей земле — как 
     for (const [k, d] of w.data) data.push([k, d.id.replace('minecraft:', ''), d.LootTable ? 'minecraft:' + d.LootTable : '', d.LootTableSeed ?? '0']); for (const m of w.mobs) mobs.push([m.type.replace(/^(minecraft:)?/, 'minecraft:'), m.x, m.y, m.z, m.loot ? 'minecraft:' + m.loot.table : '', m.loot?.seed ?? '0']);
     assert.deepEqual(data.filter(d => d[2]).sort(), b.data.filter((d: any) => d[2]).sort(), 'сундуки'); assert.deepEqual(mobs.sort(), b.mobs.sort(), 'жильцы');
   });
+});
+
+test('в готовых кусках постройки целые: блоки, сундуки, жильцы, карта на клад; порядок не важен', async t => {
+  const seed = BigInt(g.seed); let e: Endless, p: Places; try { e = await Endless.load(seed, gameFile); p = await Places.load(seed, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  const w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); const done = new Map<string, Tile>(), tile = async (x: number, z: number) => { const k = x + ',' + z; if (!done.has(k)) { const q = await e.tile(x, z); done.set(k, q); w.putChunk(q.pal, q.data); } return done.get(k)!; };
+  const l = await Lands.load(seed, gameFile), seen: string[] = []; for (const b of g.builds.filter((b: any) => /^(mineshaft|buried_treasure|ruined_portal|shipwreck_beached|swamp_hut)$/.test(b.kind))) { const s = (await p.at(b.chunk[0], b.chunk[1])).find(s => s.kind === b.kind)!, [x0, , z0, x1, , z1] = b.box.map((v: number) => v >> 6); let n = 0, bad = 0, ms = 0; const mobs: any[] = [], bes = new Map<string, any>();
+    if (b.kind.startsWith('mineshaft')) { for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const t0 = performance.now(), q = await tile(x, z); ms = Math.max(ms, performance.now() - t0); mobs.push(...q.mobs ?? []); for (const [k, v] of q.bes) bes.set(k, v); }
+      const [spot] = b.data[0]; assert.equal(bes.get(spot)?.id, 'minecraft:mob_spawner'); assert.equal(mobs.filter(m => m.type === 'chest_minecart').length >= b.mobs.length, true); for (const m of b.mobs) assert.ok(mobs.some(q => q.x === m[1] && q.z === m[3] && q.loot.seed === m[5]), 'вагонетка ' + m); seen.push(`${b.kind} ${Math.round(ms)}`); continue; }
+    const all = await around(async (x, z) => l.chunk(x, z), (b.box[0] >> 4) - 1, (b.box[2] >> 4) - 1, (b.box[3] >> 4) + 1, (b.box[5] >> 4) + 1), site = new Site(landOf(p, all)); for (const _ of place(b.kind, seed, s.again(), site));
+    for (const [k, v] of site.cells) { const [x, , z] = k.split(',').map(Number), t0 = performance.now(), q = await tile(x >> 6, z >> 6); ms = Math.max(ms, performance.now() - t0); n++; const now = w.get(k) ?? null; if (now !== v && !(v && /:(stone|deepslate|granite|diorite|andesite|tuff|gravel|dirt)\b/.test(v))) { bad++; if (bad < 4) console.log(b.kind, k, v, now); } if (site.data.has(k)) { const d = q.bes.find(d => d[0] === k)?.[1]; assert.equal(d?.LootTableSeed, site.data.get(k)!.LootTableSeed, k); if (/shipwreck_map/.test(d?.LootTable ?? '')) assert.ok((d as any).treasure, 'карта ведёт на клад'); } }
+    for (const m of b.mobs) assert.ok(done.get(`${Math.floor(m[1]) >> 6},${Math.floor(m[3]) >> 6}`)!.mobs!.some(q => q.x === m[1] && q.y === m[2] && q.z === m[3]), m[0]); assert.equal(bad, 0, `${b.kind}: чужих клеток ${bad} из ${n}`); seen.push(`${b.kind} ${n}`);
+  }
+  console.log(seen.join(', ')); const again = await Endless.load(seed, gameFile); for (const k of [...done.keys()].reverse().slice(0, 5)) { const [x, z] = k.split(',').map(Number); assert.deepEqual(await again.tile(x, z), done.get(k), k); }
 });

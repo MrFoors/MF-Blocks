@@ -12,7 +12,7 @@ const ckey = (x: number, z: number) => (x >> 4) + ',' + (z >> 4);
 /** чистая толща вокруг: загруженные чанки; others — соседние чанки той же постройки */
 export function landOf(p: Places, chunks: Map<string, Chunk>, others?: Map<string, Site>): Land {
   const at = (x: number, z: number) => { const c = chunks.get(ckey(x, z)); if (!c) throw new Error(`постройка смотрит за край: ${x}, ${z}`); return c; };
-  return { min: MIN_Y + 1, empty: MIN_Y, sea: 63, top: (x, z) => at(x, z).top('WORLD_SURFACE_WG', x, z) - 1, at: (x, y, z) => others?.get(ckey(x, z))?.get(x, y, z) ?? at(x, z).get(x, y, z), cold: (x, y, z) => p.cold(at(x, z).biome(x, y, z), x, y, z) };
+  return { min: MIN_Y + 1, empty: MIN_Y, sea: 63, top: (x, z) => at(x, z).top('WORLD_SURFACE_WG', x, z) - 1, at: (x, y, z) => (others?.get(ckey(x, z)) ?? at(x, z)).get(x, y, z), cold: (x, y, z) => p.cold(at(x, z).biome(x, y, z), x, y, z) };
 }
 export async function around(get: Get, x0: number, z0: number, x1: number, z1: number) { const l: Promise<Chunk>[] = []; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) l.push(get(x, z)); return new Map((await Promise.all(l)).map(c => [c.cx + ',' + c.cz, c])); }
 
