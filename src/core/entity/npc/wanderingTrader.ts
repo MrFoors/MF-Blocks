@@ -1,13 +1,15 @@
 // Странствующий торговец (WanderingTrader): свои сделки (три набора), опыта и уровней нет; ночью пьёт невидимость, утром – молоко; уходит от зомби и злыдней.
-// ponytail: сам в мире не появляется (WanderingTraderSpawner), поэтому и не уходит через 40 минут, не идёт к колоколу и не держится места; лам на поводке не водит – поводка нет
+// ponytail: сам в мире не появляется (WanderingTraderSpawner), поэтому и не уходит через 40 минут, не идёт к колоколу и не держится места; двух лам на поводке приводит яйцо призыва (в игре – только когда он приходит сам)
 import { f32 } from '../base.ts';
-import { monster, tone, type Bargain, type Kind } from '../mob.ts';
+import { MOBS } from '../kinds.ts';
+import { monster, tone, type Bargain, type Kind, type Mob } from '../mob.ts';
+import type { Mobs } from '../mobs.ts';
 import { JUMP, LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
 import { avoid, float, nearest, panic, stroll } from '../ai/goal/move.ts';
 import { watch, watchMob } from '../ai/goal/look.ts';
 import { check, deals, folk, quit, tradeOf } from '../ai/behavior/trade.ts';
 import { sold } from './trade.ts';
-import { PT } from '../ai/path.ts';
+import { PT, pathType } from '../ai/path.ts';
 
 export const TRADER = 'wandering_trader';
 const S = state(() => ({ /** сколько тиков ещё пьёт */ left: 0, /** невидим ли: видно только со следующего тика — поэтому пьёт дважды, как в игре */ hid: false })), QUIET = monster.quiet, M = 'minecraft:';
@@ -36,7 +38,14 @@ function act(b: Brain, w: Bargain) {
   if (w.say !== undefined) { if (e.voice > -QUIET + 20) { e.voice = -QUIET; say(w.say ? 'yes' : 'no'); } return; }
   s.n = w.n ?? s.n; const d = deals(b)[w.buy!]; if (d && !sold(d)) { d.uses++; e.voice = -QUIET; env.xp({ ...e, y: e.y + .5 }, 3 + b.rnd.int(4), true); } env.shop(e, s.n);
 }
+/** WanderingTraderSpawner.tryToSpawnLlamaFor: 10 попыток найти место в 4 блоках */
+function llamas(w: Mobs, e: Mob) {
+  const { get, minY, random } = w.env, int = (n: number) => Math.floor(random() * n); for (let n = 0; n < 2; n++) for (let i = 0; i < 10; i++) {
+    const x = Math.floor(e.x) + int(8) - 4, z = Math.floor(e.z) + int(8) - 4, y = [0, 1, -1, 2, -2].map(d => Math.floor(e.y) + d).find(y => !get(x, y, z) && !get(x, y + 1, z) && (y === minY || !!get(x, y - 1, z) && pathType(get, minY, x, y, z) === PT.WALKABLE)); if (y === undefined) continue;
+    const l = w.appear('trader_llama', x + .5, y, z + .5, random() * 360); MOBS.trader_llama.hatch?.(w, l, x, y, z); l.leash = { to: e.id, spin: 0 }; break; }
+}
 export const wandering_trader: Kind = {
+  hatch: (w, e) => llamas(w, e),
   w: .6, h: 1.95, eye: 1.62, hp: 20, speed: .7, swims: true, malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 }, quiet: QUIET, plainSteps: true, loot: [], xp: 0, value: () => 0,
   goals: b => {
     const e = b.e, unseen = () => S(b).hid, foe = (type: RegExp, dist: number) => avoid(b, 1, dist, .5, .5, nearest(b, type, dist)); folk(e).job = TRADER;

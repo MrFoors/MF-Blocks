@@ -6,6 +6,7 @@ import { PT } from './ai/path.ts';
 import type { Brain } from './ai/brain.ts';
 import type { GameRandom } from '../random.ts';
 import type { Item } from './items.ts';
+import type { Leash } from './leash.ts';
 import type { Mobs } from './mobs.ts';
 import type { Folk } from './npc/job.ts';
 import type { Places } from './ai/poi.ts';
@@ -32,6 +33,7 @@ export type Mob = Ent & {
   tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрал пиглин */ pack?: Stack[],
+  /** на поводке: у кого */ leash?: Leash,
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },
@@ -96,6 +98,7 @@ export type Kind = {
   /** удар приняли на щит (blockedByItem): куда отлетит закрывшийся */ parried?: (w: Mobs, e: Mob, t: Ent, b: Brain) => number[] | undefined,
   /** начало тика; true — моба больше нет */ begin?: (w: Mobs, e: Mob, b: Brain) => boolean | void,
   /** перед умом (начало aiStep); часть ума после пути (customServerAiStep) */ wake?: (w: Mobs, e: Mob, b: Brain) => void, think?: (b: Brain) => void,
+  /** поводок потянул (onElasticLeashPull) */ pulled?: (w: Mobs, e: Mob, b: Brain) => void,
   /** не двигается сам (isImmobile вместо «умер»); правит всадник (travelRidden); шаг вместо обычного звука */ still?: (e: Mob, b: Brain) => boolean, ridden?: (w: Mobs, e: Mob, b: Brain) => void, tread?: (w: Mobs, e: Mob, b: Brain, s: string) => void,
   /** конец aiStep; конец тика */ live?: (w: Mobs, e: Mob, b: Brain) => void, tick?: (w: Mobs, e: Mob, b: Brain) => void,
   /** нажали предметом (mobInteract): null — ничего, undefined — дальше общее (корм) */ use?: (w: Mobs, e: Mob, item: string, b: Brain, it?: Item) => Used | null | undefined, /** проигрыватель играет (раз в секунду) или замолчал */ tune?: (e: Mob, b: Brain, at: number[], on: boolean) => void, /** торговля (MerchantMenu): купил сделку, положил в слоты цену, закрыл окно */ trade?: (w: Mobs, e: Mob, b: Brain, what: Bargain) => void, /** окно лошади */ stable?: (w: Mobs, e: Mob, b: Brain, what: Stable) => void, /** поел корм */ ate?: (w: Mobs, e: Mob) => void,
@@ -136,6 +139,7 @@ export type MobEnv = {
   /** сундуки в коробке клеток; сундук в клетке — обе половины, вещи, крышка (со звуком); null — заперт сверху блоком или кошкой; заперт ли он сам */ chests: (a: number[], b: number[]) => number[][], chest: (at: number[]) => Chest | null, lidStuck: (at: number[]) => boolean,
   /** улей в клетке: войти; подрастить посев (и искры) */ hive: (x: number, y: number, z: number) => { full: Hive['full'], fire: Hive['fire'], enter: (e: Mob) => void } | null, tend: (x: number, y: number, z: number, s: string) => void,
   /** раздавил одно яйцо черепахи; есть ли они где-нибудь */ crush: (x: number, y: number, z: number) => void, eggs: () => boolean,
+  /** звук в точке; на сколько сдвинулся игрок за тик; творческий режим или редактор — предметы не тратятся */ noiseAt: (x: number, y: number, z: number, ev: string) => void, pace: () => number[], rich: () => boolean,
   /** ударил (doHurtTarget) — ранил ли; выстрелил */ strike: (e: Mob, t: Ent) => boolean | void, shoot: (e: Mob, t: Ent) => void, /** протаранил: урон, сила толчка, откуда бежал (x, z) */ ram: (e: Mob, t: Ent, dmg: number, power: number, dir: number[], /** злит (обычный удар, не таран) */ angers?: boolean) => void, /** откусил от ростка: стало s */ nibble: (x: number, y: number, z: number, s: string) => void, /** крошки из-под лап: клетка и что роет */ dig: (x: number, y: number, z: number, s: string) => void, /** облако чернил в сторону d */ ink: (e: Mob, d: number[], glow: boolean) => void, /** бросил огненный шар: откуда и в какую сторону */ spit: (e: Mob, at: number[], d: number[], what?: 'fireball') => void, /** бросил трезубец; выстрелил из арбалета (bolt) */ hurl: (e: Mob, t: Ent, what?: 'trident' | 'bolt') => void, /** ранил издали (луч) или уколол (thorns) */ zap: (e: Mob, t: Ent, dmg: number, thorns?: boolean, push?: number[], /** без толчка */ still?: boolean) => void, /** первая свободная клетка над блоками (Heightmap) */ roof: (x: number, z: number) => number, /** бросил снежок; плюнул */ lob: (e: Mob, t: Ent, what?: 'llama_spit') => void,
   /** вихрь бросил заряд ветра: откуда и в какую сторону */ gust: (e: Mob, at: number[], d: number[]) => void, /** первая форма блока на пути (ClipContext.COLLIDER): точка, грань, клетка */ clip: (a: number[], b: number[]) => number[] | null,
   /** кто слушает вибрации; что-то шумнуло: событие, где, кто, у какого блока */ vibes: Vibrations, noise: (ev: Noise, at: number[], who?: Ent | null, state?: string | null) => void, /** вибрация летит к мобу: откуда и сколько тиков */ ripple: (from: number[], e: Mob, ticks: number) => void,

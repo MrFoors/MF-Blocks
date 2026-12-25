@@ -38,6 +38,7 @@ import { settlers } from '../core/structure/settlers.ts';
 import { POTIONS, type Potion } from '../core/entity/projectile/splashPotion.ts';
 import { allied } from '../core/entity/monster/illager.ts';
 import { DAY, EGGS, NIGHT, fewer, hatches } from '../core/world/turtleEgg.ts';
+import { fence, leads } from '../core/entity/leash.ts';
 import { MOVING, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
 import { Fluids } from '../core/world/fluid.ts';
@@ -207,6 +208,7 @@ export class Core {
       hive: (x, y, z) => { const h = this.hop.hive(x, y, z); return h && { full: h.full, fire: h.fire, enter: e => { const m = memOf(e); // Occupant.of
         h.enter({ ...(e.age ? { Age: e.age } : {}), ...(e.extra ? { ForcedAge: e.extra } : {}), ...(e.love > 0 ? { InLove: e.love } : {}), Health: e.hp, HasNectar: m.nectar ? 1 : 0, ...(m.flower ? { flower_pos: [...m.flower] } : {}) }, m.flower); this.mobs.remove(e); this.wake(); } }; },
       crush: (x, y, z) => this.crushEgg(x, y, z), eggs: () => w.pal.some((s, i) => i > 0 && w.cnt[i] > 0 && EGGS.test(s!)),
+      noiseAt: (x, y, z, ev) => this.snd(x, y, z, ev), pace: () => this.pace, rich: () => !this.guard || !!this.guard.inv,
       nibble: (x, y, z, s) => { this.broke(x, y, z, w.at(x, y, z)!); this.level.setBlock(x, y, z, w.id(s), 2); this.wake(); }, dig: (x, y, z, s) => { if (this.fx.length < 64) this.fx.push(['broke', x, y, z, s]); }, ink: (e, d, glow) => { this.fx.push(['ink', e.x + d[0], e.y + d[1] + .5, e.z + d[2], d[0], d[1], d[2], glow ? 1 : 0, e.age < 0 ? .1 : .3]); },
       explode: (e, r, y = e.y) => { this.tnt.explode(e.x, y, e.z, r, e); }, powered: (x, y, z) => this.red.hasNeighborSignal(x, y, z) || DIRS.some(d => this.red.signal(x, y, z, d) > 0),
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
@@ -317,6 +319,7 @@ export class Core {
       case 'noise': { const h = this.hero(); if (h && !this.guard!.dead) this.noise(a.ev, a.at ?? [h.x, h.y, h.z], h, a.state); break; }
       case 'pique': pique(this.mobs, a.seen); break;
       case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item, a.it); if (what) { this.noise('entity_interact', [e.x, e.y, e.z], this.hero()); if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id, ...(what === 'fish' ? { fish: [e.type, e.type === 'sulfur_cube' ? e.grip?.id ?? '' : e.skin ?? '', e.mem?.age ?? e.age, e.hp] } : {}) }); this.wake(); } break; }
+      case 'knot': { const p = P3(a.k); if (fence(this.mobs, p)) { this.noise('block_attach', p, this.hero()); this.wake(); } break; }
       case 'stable': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (e) MOBS[e.type].stable?.(this.mobs, e, this.mobs.brain(e), a); this.wake(); break; }
       case 'trade': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (e) MOBS[e.type].trade?.(this.mobs, e, this.mobs.brain(e), a); this.wake(); break; }
       case 'ring': this.ring(...P3(a.k) as [number, number, number]); break;
@@ -432,7 +435,7 @@ export class Core {
     const it = this.items; if (it.changed.size || it.gone.length) { this.send({ t: 'items', set: [...it.changed].map(e => [e.id, e.x, e.y, e.z, e.item.id, e.item.count] as [number, number, number, number, string, number]), gone: it.gone }); it.changed.clear(); it.gone = []; } // предметы на земле — показать
     const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'hook' ? 'minecraft:fishing_bobber' : e.kind === 'bottle' ? 'minecraft:' + (/fireball$/.test((e as any).what) ? 'fire_charge' : (e as Potion).potion ? 'splash_potion#c' + POTIONS[(e as Potion).potion].color.toString(16) : (e as any).what) : e.kind === 'arrow' ? (e as Arrow).trident ? 'minecraft:trident' : 'minecraft:arrow' : 'minecraft:experience_orb', e.kind === 'xp' ? (e as Orb).value : (e as any).what === 'fireball' ? 3 : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : (e as any).what === 'evoker_fangs' ? [[(e as any).yaw]] : e.kind === 'bottle' || e.kind === 'hook' || e.kind === 'xp' ? ['thrown'] : [])] as [number, number, number, number, string, number, (number[] | 'thrown')?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
     const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
-    if (this.mobs.changed.size || this.mobs.gone.length) this.send({ t: 'mobs', ...this.mobs.take() });
+    if (this.mobs.changed.size || this.mobs.gone.length) { this.send({ t: 'mobs', ...this.mobs.take() }); const l = leads(this.sim), s = JSON.stringify(l); if (s !== this.ropes) { this.ropes = s; this.send({ t: 'leads', list: l }); } }
     const ca = this.carts; if (ca.changed.size || ca.gone.length) { this.send({ t: 'carts', set: [...ca.changed].map(e => [e.id, e.x, e.y, e.z, ...ca.pose(e as Cart), e.type] as [number, number, number, number, number, number, string]), gone: ca.gone }); ca.changed.clear(); ca.gone = []; } // вагонетки — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать
     if (this.watch) { const f = this.hop.furnaceState(this.watch), j = JSON.stringify(f); if (f && j !== this.watchSent) { this.watchSent = j; this.send({ t: 'furnace', k: this.watch, st: f }); } }
@@ -844,7 +847,9 @@ export class Core {
   private landed(e: Mob) { const h = this.hero(); if (h) { e.x = h.x; e.y = h.y + f32(.7); e.z = h.z; } return Object.assign(e, { removed: false, vx: 0, vy: 0, vz: 0, xo: e.x, yo: e.y, zo: e.z, fall: 0, path: [], onGround: false }); }
   /** слетают: прыгнул, упал, в воде, ранили, вышел из прогулки; только сели — ещё секунду сидят */
   private unperch(now = false) { if (!this.birds.length || !now && this.birdT + 20 >= this.level.time) return; for (const e of this.birds) { this.landed(e); this.mobs.back(e); } this.birds = []; this.sayBirds(); this.wake(); }
+  /** что клиент знает о поводках; где был игрок и на сколько сдвинулся за тик (getKnownMovement) */ private ropes = '[]'; private pace = [0, 0, 0]; private trod: number[] | null = null;
   private tickEnts() {
+    { const p = this.player, q = p && [(p[0] + p[3]) / 2, p[1], (p[2] + p[5]) / 2], o = this.trod; this.pace = q && o ? q.map((v, i) => v - o[i]) : [0, 0, 0]; this.trod = q; }
     for (const e of this.birds) { const h = this.hero(); if (h) { e.x = h.x; e.y = h.y + f32(.7); e.z = h.z; } if (Math.random() < 1 / 200) this.snd(e.x, e.y, e.z, 'entity.parrot.ambient', 1, 1 + (Math.random() - Math.random()) * .2); }
     const loud = this.vibes.any; for (const e of [...this.sim]) { if (e.removed) continue; e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
       if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'mob') this.mobs.tick(e as Mob); else if (e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') this.xp.tick(e); else this.items.tick(e as ItemEnt);

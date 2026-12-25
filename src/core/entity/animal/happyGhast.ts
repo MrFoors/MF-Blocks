@@ -75,7 +75,7 @@ function ridden(_w: unknown, e: Mob, b: Brain) {
 function stoodOn(b: Brain) { const { e, env } = b, p = env.player(), a = box(e); return !!p && !e.rider && p.x >= a[0] - 1 && p.x < a[3] + 1 && p.y >= a[4] - 1e-5 && p.y < a[4] + (a[4] - a[1]) / 2 && p.z >= a[2] - 1 && p.z < a[5] + 1; }
 /** checkRestriction: дом — где был, когда ушёл с него дальше радиуса */
 export function settle(b: Brain, r: number, pad: number) {
-  const { e } = b, c = b.cell(), m = e.mem ??= {}, h = m.home as number[] | undefined; if (e.rider) return;
+  const { e } = b, c = b.cell(), m = e.mem ??= {}, h = m.home as number[] | undefined; if (e.rider || e.leash) return;
   if (!h || !((h[0] - c[0]) ** 2 + (h[1] - c[1]) ** 2 + (h[2] - c[2]) ** 2 < (r + pad) ** 2) || m.homeR !== r) { m.home = c; m.homeR = r; }
 }
 const range = (e: Mob) => e.age >= 0 && !e.barding ? 64 : 32;
@@ -106,6 +106,7 @@ export const happy_ghast: Kind = {
     const s = S(b); if (!grown(b)) { w.shells.delete(e); return; } if (s.still > 0 && e.tickCount > 60) s.still--; if (stoodOn(b)) s.still = 10; if (s.still > 0 && e.hp > 0) w.shells.add(e); else w.shells.delete(e);
   },
   gone: (w, e) => { w.shells.delete(e); }, hurt: (e, by, b, harm) => { const ok = harm(); if (ok) S(b).blow = { at: b.env.time(), scary: !by.fall && !by.mild }; void e; return ok; },
+  pulled: (_w, _e, b) => { b.op = 'wait'; },
   exit: (w, e) => { S(w.brain(e)).still = 10; delete e.mem?.home; w.env.sound(e, 'entity.happy_ghast.harness_goggles_up', 4, 1); return [e.x, e.y + e.tall!, e.z]; },
   dies: (w, e) => { if (e.barding) w.env.drop(e, 0, e.barding + '_harness', 1); e.barding = undefined; },
   use: (w, e, item, b) => {

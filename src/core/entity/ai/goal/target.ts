@@ -1,5 +1,5 @@
 // Выбор цели (targetSelector): кто ударил, игрок, добыча
-import { dist2, type Brain } from '../brain.ts';
+import { dist2, foot, type Brain } from '../brain.ts';
 import type { Mob } from '../../mob.ts';
 
 export type Memo = { /** тиков не видно, сколько можно */ un: number, lim: number, id: number | null };
@@ -13,7 +13,7 @@ export function keep(b: Brain, st: Memo, must = true, range = b.range) {
 export function avenge(b: Brain, prio: number, alert = false, meek: () => boolean = () => false, friend?: RegExp, quit?: () => boolean) {
   const st: Memo = { un: 0, lim: 150, id: null }; let at = 0;
   b.hunt(prio, {
-    can: () => { const h = b.hurtBy; return !!h && h.at !== at && !!b.enemy(h.id) && !(friend && friend.test((b.enemy(h.id) as Mob).type)); }, go: () => !quit?.() && keep(b, st), stop: () => { b.foe = st.id = null; },
+    can: () => { const h = b.hurtBy; return !!h && h.at !== at && !!b.enemy(h.id) && b.atHome(foot(b.enemy(h.id)!)) && !(friend && friend.test((b.enemy(h.id) as Mob).type)); }, go: () => !quit?.() && keep(b, st), stop: () => { b.foe = st.id = null; },
     start: () => { const h = b.hurtBy!; b.foe = st.id = h.id; at = h.at; st.un = 0; if (alert || meek()) b.env.alert(b.e, h.id, b.range, meek()); if (meek()) b.foe = st.id = null; },
   });
 }

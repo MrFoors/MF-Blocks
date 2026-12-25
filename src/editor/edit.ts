@@ -24,6 +24,7 @@ import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from 
 import { discSound, stateSound } from '../client/stateSound.ts';
 import { sparks } from '../render/mob/view.ts';
 import { setMobs } from '../render/mobs.ts';
+import { setLeads } from '../render/mob/leash.ts';
 
 // ─── КОПИЯ МИРА ДЛЯ КАРТИНКИ ─────────────────────────────────────────────
 // Мир, историю и правила игры считает ядро (src/server/core.ts — «встроенный сервер», как в Minecraft). Здесь — его копия для рисования:
@@ -82,6 +83,7 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
+export const sendKnot = (k: string) => send({ t: 'knot', k });
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
 /** ударил по нотному блоку */
 export const sendRing = (k: string) => send({ t: 'ring', k });
@@ -168,6 +170,7 @@ function onEvent(e: Event) {
       coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
     case 'mobs': setMobs(e.set, e.gone); break;
+    case 'leads': setLeads(e.list); break;
     case 'carts': carts(e.set, e.gone); break;
     case 'hist': st.undoN = e.undo; st.redoN = e.redo; break;
     case 'busy': if (e.busy) wake(); break;

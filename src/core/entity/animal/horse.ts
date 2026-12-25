@@ -140,7 +140,7 @@ export const ordinary = (b: Brain) => { crazy(b, 1, 1.2); breed(b, 2, 1, o => b.
 export const steed: Omit<Kind, 'w' | 'h' | 'eye'> = {
   ...animal, hp: 53, step: 1, vol: .8, quiet: 400, noFall: true, noClimb: true, speed: f32(.225), leap: .7, loot: [drop('leather', 0, 2)],
   goals: b => { ordinary(b); float(b); panic(b, 1.2); tempt(b, 3, 1.25, LURE); },
-  maxHp: full, still: (e, b) => { const s = S(b); return s.eats || s.stand > 0; }, ridden, tread,
+  pulled: (_w, _e, b) => { S(b).eats = false; }, maxHp: full, still: (e, b) => { const s = S(b); return s.eats || s.stand > 0; }, ridden, tread,
   use: (w, e, item, b) => { // Mob.interact, mobInteract
     if (e.rider) return null; const s = S(b), armor = /^(\w+)_horse_armor$/.exec(item)?.[1];
     if (item === 'shears' && (e.barding || e.saddle)) { // attemptToShearEquipment: сперва броня
