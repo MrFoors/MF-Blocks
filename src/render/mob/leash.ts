@@ -7,7 +7,7 @@ import { scene, wake } from '../scene.ts';
 import { layer, geo } from './skins.ts';
 import type { View } from './view.ts';
 
-const N = 24, D = Math.PI / 180, mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const N = 24, D = Math.PI / 180, mat = new THREE.MeshLambertMaterial({ vertexColors: true }) /* обе стороны — своими треугольниками: DoubleSide перевернул бы нормаль, и лента темнела бы */;
 type Rope = { to: Leash['to'], m: THREE.Mesh, seen: string };
 const ropes = new Map<number, Rope>(), knots = new Map<string, THREE.Group>();
 /** где игрок держит поводок (рука); кто на поводке у игрока — для нажатий */
@@ -20,7 +20,7 @@ const AT: Record<string, [number, number]> = { bee: [.5, .2], snow_golem: [.75, 
 
 function strip() {
   const g = new THREE.BufferGeometry(), c: number[] = [], n: number[] = [], idx: number[] = [];
-  for (const side of [0, 1]) for (let k = 0; k <= N; k++) { const q = k % 2 === side ? .7 : 1; for (let i = 0; i < 2; i++) { c.push(...new THREE.Color().setRGB(.5 * q, .4 * q, .3 * q, THREE.SRGBColorSpace).toArray()); n.push(0, 1, 0); } if (k < N) { const b = (side * (N + 1) + k) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
+  for (const side of [0, 1]) for (let k = 0; k <= N; k++) { const q = k % 2 === side ? .7 : 1; for (let i = 0; i < 2; i++) { c.push(...new THREE.Color().setRGB(.5 * q, .4 * q, .3 * q, THREE.SRGBColorSpace).toArray()); n.push(0, 1, 0); } if (k < N) { const b = (side * (N + 1) + k) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b, b + 2, b + 1, b + 1, b + 2, b + 3); } }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 12), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(idx);
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; scene.add(m); return m;
 }
