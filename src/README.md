@@ -56,6 +56,10 @@ account/           позже: аккаунты MF-Blocks и вход через
 3. Сверка — `tests/structures.test.ts`. Файлы игры и полные записи в репозиторий не кладём.
 4. Название — в `editor/structures.ts`. Общее: `site` — мир под постройкой, `land` — подравнивание, `raise` — одна правка с зоной и жильцами.
 
+**Главный остров Края** — отдельно, он в миллион блоков: `endTerrain.ts` (земля по шуму игры) и `endIsland.ts` (столбы, портал, врата), ставит его ядро слоями — `server/end.ts`
+(ключ истории `l:кусок x,кусок z,y`), кнопка — `editor/endIsland.ts`. Бой — `core/entity/monster/dragonFight.ts`: хранится в зоне острова вместе с центром, поэтому остров можно
+перенести в свой мир, не меняя бой. Сверка — `tests/end.test.ts` (суммы слоёв из игры) и сцены `mob-dragon-fight-*`.
+
 ## Новый блок
 
 1. `core/world/block/` — файл блока: крючки из `block.ts` (`signal`, `changed` — сосед сменился, `tick`, `event`, `shaped`, `placed`, `removed`, `clicked`…), строчка в `list.ts`.
