@@ -62,15 +62,15 @@ function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number) {
 }
 const ONE = new Float32Array(1), DOT = volume(1, 1, 1, 0, 0, 0);
 /** шум в одной точке со своим сдвигом (Noise.get) */
-function at(l: Layer[], x: number, y: number, z: number) { ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
+export function at(l: Layer[], x: number, y: number, z: number) { ONE[0] = 0; for (const o of l) { DOT.x = x * o.freq; DOT.y = y * o.freq; DOT.z = z * o.freq; add(o.freq === 1 ? o : o.unit ??= { ...o, freq: 1 }, ONE, DOT, 1, 1); } return ONE[0]; }
 
 /** NormalNoise: два набора октав, у второго частота чуть больше. Множитель — чтобы разброс вышел заданным */
-export function normalNoise(p: { base_octave: number, octave_count?: number, base_amplitude?: number, normalize?: boolean, amplitude_modifiers?: number[] }, r: XoroRandom): Layer[] {
+export function normalNoise(p: { base_octave: number, octave_count?: number, base_amplitude?: number, normalize?: boolean, amplitude_modifiers?: number[] }, r: XoroRandom, old?: (octave: string) => [any, any]): Layer[] { // old — случайное октав прежнего вида (LegacyRandomSource): цветы
   const n = p.octave_count ?? 1, m = (i: number) => p.amplitude_modifiers?.length ? p.amplitude_modifiers[i] : 1; let amp = p.base_amplitude ?? 1, freq = 2 ** p.base_octave; if (p.normalize !== false) amp *= 2 ** (n - 1) / (2 ** n - 1);
   const oct: [number, number, number][] = []; for (let i = 0; i < n; i++, freq *= 2, amp *= .5) if (m(i)) oct.push([p.base_octave + i, freq, amp * m(i)]);
   let total = 0, spread = 0; for (const [, , v] of oct) { total += Math.abs(v); const d = .2702247831245211 * Math.abs(v); spread += d * d; } const k = spread ? total * .3333333333333333 / (Math.sqrt(spread) * Math.sqrt(2)) : 0;
-  const a = r.positional(), b = r.positional(), out: Layer[] = [];
-  for (const [i, q, v] of oct) { const h = md5('octave_' + i), o = { amp: f(k * v), fudge: 1, smear: false }; out.push({ ...perlin(a.named(...h)), ...o, freq: q }, { ...perlin(b.named(...h)), ...o, freq: q * 1.0181268882175227 }); }
+  const a = old ? null! : r.positional(), b = old ? null! : r.positional(), out: Layer[] = [];
+  for (const [i, q, v] of oct) { const h = md5('octave_' + i), [A, B] = old ? old('octave_' + i) : [a.named(...h), b.named(...h)], o = { amp: f(k * v), fudge: 1, smear: false }; out.push({ ...perlin(A), ...o, freq: q }, { ...perlin(B), ...o, freq: q * 1.0181268882175227 }); }
   return out;
 }
 
