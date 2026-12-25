@@ -16,7 +16,7 @@ function fill(v: View) {
     attach(at, o, new M().makeRotationX(Math.PI), T(0, -.018, 0)); S(v).white = false; wake();
   }).catch(mc.noteErr);
 }
-const PALE = new THREE.MeshBasicMaterial({ color: 0xffffff }), base = cube(.6, (x, y, z) => sparks.goo?.(x, y, z), .999);
+const PALE = new THREE.MeshBasicMaterial({ color: 0xffffff }), base = cube(.6, (x, y, z) => sparks.goo?.(x, y, z, 'minecraft:sulfur'), .999);
 export const sulfur_cube: MobLook = {
   ...base, moves: v => base.moves!(v) || fuse(v) > 0, built: fill, changed: (v, was) => { if (v.coat !== was.coat) fill(v); },
   layers: v => { const s = v.baby ? '_small' : '', t = 'sulfur_cube/sulfur_cube_'; return [...block(v) ? [] : [{ m: `sulfur_cube${s}_inner`, t: t + 'inner' + s }], { m: 'sulfur_cube' + s, t: t + 'outer' + s, veil: true }]; },

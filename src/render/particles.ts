@@ -392,4 +392,4 @@ sparks.bubble = (x, y, z, v = [0, 0, 0]) => particle('bubble', x, y, z, v[0], v[
 sparks.drop = (x, y, z) => particle('splash', x, y, z, 0, 0, 0);
 sparks.portal = (x, y, z, v) => particle('portal', x, y, z, v[0], v[1], v[2]);
 sparks.flame = (x, y, z) => particle('flame', x, y, z);
-sparks.goo = (x, y, z) => { crumb('minecraft:slime_block[]', x, y, z, 0, 0, 0); };
+sparks.goo = (x, y, z, of = 'minecraft:slime_block[]') => { crumb(of, x, y, z, 0, 0, 0); };
