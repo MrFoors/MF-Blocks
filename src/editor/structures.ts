@@ -58,7 +58,7 @@ async function look() {
 }
 hooks.at = (x, z) => { at = [Math.round(x), Math.round(z)]; look(); };
 
-T.ru.stStop = 'Отмена'; T.uk.stStop = 'Скасувати'; T.en.stStop = 'Cancel';
+Object.assign(T.ru, { stStop: 'Отмена' }); Object.assign(T.uk, { stStop: 'Скасувати' }); Object.assign(T.en, { stStop: 'Cancel' });
 /** полоска хода и «Отмена»: видна, пока постройка ставится, какой бы инструмент ни был в руках */
 const work = document.createElement('div'); work.id = 'stWork'; work.hidden = true; document.body.append(work);
 /** поставить порциями: следующая — когда ядро приняло прошлую, между ними — кадр. Всё вместе — один шаг истории, без обновлений соседей: как в игре при создании мира */
