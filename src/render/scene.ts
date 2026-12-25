@@ -21,6 +21,9 @@ renderer.setPixelRatio(pr); // полная чёткость экрана, бе�
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
 export type Gfx = { dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, /** прежняя настройка «день / ночь» — для миров без часов */ night?: boolean, /** время идёт */ cycle?: boolean, clouds?: boolean, fire: boolean, /** дракон ломает блоки */ dragon?: boolean, grow: number, weather: boolean, /** громкость 0…1 */ vol: number, drops: boolean, gui: number, mode: string, diff: number, skin: string, arms: string, skin3d: boolean }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
 export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, grow: 3, weather: false, vol: 1, drops: false, gui: 0, mode: 'creative', diff: 2, skin: 'steve', arms: 'wide', skin3d: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
+/** бесконечный мир без края не нарисовать: дальность «без предела» в нём — столько блоков (0 — мир обычный) */
+export const view = { cap: 0 };
+export const dist = () => gfx.dist || view.cap;
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 // сглаженная тень в three.js r160 (PCF) читает карту теней 17 раз на каждую точку экрана — на телефоне это половина кадра
 // (замер: лес на Mali-G57 — 29 FPS с тенями, 55 без). Как в играх: 4 соседних текселя с плавным смешиванием (билинейно) —
@@ -100,7 +103,7 @@ new ResizeObserver(() => { if (canvas.clientHeight && Math.abs(cam.aspect - canv
 export function applyGfx() {
   if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < 1.5) pr = MAXR;
   renderer.setPixelRatio(pr); resize();
-  scene.fog = gfx.dist ? new THREE.Fog(scene.background as THREE.Color, gfx.dist * .6, gfx.dist) : null; // край дальности — в дымку, а не обрывом
+  scene.fog = dist() ? new THREE.Fog(scene.background as THREE.Color, dist() * .6, dist()) : null; // край дальности — в дымку, а не обрывом
   $('fps').hidden = !gfx.fps; applyShadows();
   document.documentElement.classList.toggle('noanim', !gfx.anim); // анимации интерфейса выключены
 }

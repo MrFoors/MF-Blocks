@@ -2,6 +2,7 @@
 // В игре два соседних чанка украшаются по очереди, и стык зависит от того, кто успел первым. Здесь каждый чанк украшает чистую толщу вокруг себя,
 // его правки запоминаются отдельно; готовый чанк — толща плюс правки девяти соседей, в порядке украшений (сначала жеоды, потом породы, руды…)
 import type { Dump } from '../world/world.ts';
+import { runs } from '../world/mend.ts';
 import type { Data } from '../structure/site.ts';
 import { Carvers } from './carver.ts';
 import { Chunk, HEIGHT, MIN_Y, Palette, Region } from './chunk.ts';
@@ -20,6 +21,8 @@ export class Lands {
   readonly pal: Palette; readonly seed: bigint; private t: Terrain; private k: Carvers;
   private constructor(seed: bigint, t: Terrain, k: Carvers, pal: Palette) { this.seed = seed; this.t = t; this.k = k; this.pal = pal; }
   static async load(seed: bigint, get: Files, pal = new Palette()) { return new Lands(seed, await Terrain.load(seed, p => get('worldgen/' + p)), await Carvers.load([BIOME], get), pal); }
+  /** ближайшая к началу суша — середина чанка (ponytail: в игре место ищут по климату — вместе с биомами) */
+  spawn(): [number, number] { for (let r = 0; r < 64; r++) for (let a = -r; a <= r; a++) for (const [x, z] of [[a, -r], [a, r], [-r, a], [r, a]]) if (this.t.surface(x * 16 + 8, z * 16 + 8) >= 64) return [x * 16 + 8, z * 16 + 8]; return [8, 8]; }
   chunk(cx: number, cz: number) { const c = new Chunk(cx, cz, this.pal), water = this.t.fill(c); this.t.material(c); this.t.carve(c, this.k.mask(this.seed, cx, cz, () => BIOME), water); c.freeze(); return c; }
 }
 /** правки одного украшающего чанка в одном из девяти вокруг: порядок украшения, клетки [место, было, стало] */
@@ -33,9 +36,10 @@ class Recent<T> { private m = new Map<string, T>(); private n: number; construct
 export class Endless {
   private seed: bigint; private pal: Palette; private decor: Decorator; private land: (cx: number, cz: number) => Promise<Chunk> | Chunk; private rock = new Map<number, boolean>();
   private lands = new Recent<Promise<Chunk>>(320); private decos = new Recent<Deco>(1024); // чанк толщи — 196 КБ
-  private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land']) { this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
+  private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn']) { this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке */
-  static async load(seed: bigint, get: Files, land?: { pal: Palette, chunk: Endless['land'] }) { land ??= await Lands.load(seed, get); const l = land; return new Endless(seed, l.pal, await Decorator.load([BIOME], get), (x, z) => l.chunk(x, z)); }
+  /** где появиться: x, z */ readonly spawn: () => [number, number];
+  static async load(seed: bigint, get: Files, land?: { pal: Palette, chunk: Endless['land'], spawn: Endless['spawn'] }) { land ??= await Lands.load(seed, get); const l = land; return new Endless(seed, l.pal, await Decorator.load([BIOME], get), (x, z) => l.chunk(x, z), () => l.spawn()); }
 
   /** порода, поверх которой ложится руда соседа */
   private soft(id: number) { let v = this.rock.get(id); if (v === undefined) this.rock.set(id, v = /^minecraft:(stone|granite|diorite|andesite|tuff|deepslate)\b/.test(this.pal.list[id])); return v; }
@@ -60,7 +64,6 @@ export class Endless {
       const ox = (cx - x * TILE) * 16, oz = (cz - z * TILE) * 16;
       for (let h = 0; h < HEIGHT; h++) { let l = layers[h]; for (let i = 0; i < 256; i++) { const v = ids[h << 8 | i]; if (v < 2) continue; let n = num.get(v); if (n === undefined) num.set(v, n = pal.push(this.pal.list[v]) - 1); if (!l) l = layers[h] = new Uint16Array(CH * CH); l[(oz + (i >> 4)) << 6 | ox + (i & 15)] = n; } }
     }
-    const rle = (l: Uint16Array) => { const o: number[] = []; for (let i = 0; i < l.length;) { let j = i + 1; while (j < l.length && l[j] === l[i]) j++; o.push(j - i, l[i]); i = j; } return o; };
-    return { pal, data: [x, z, layers.flatMap((l, h) => l ? [[h + MIN_Y, rle(l)]] : [])] as unknown as Tile['data'], bes, flow };
+    return { pal, data: [x, z, layers.flatMap((l, h) => l ? [[h + MIN_Y, runs(l)]] : [])] as unknown as Tile['data'], bes, flow };
   }
 }

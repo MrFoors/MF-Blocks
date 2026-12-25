@@ -7,7 +7,7 @@ import { BIOMES } from '../core/world/biomes.ts';
 import { decays, keepLeaves } from '../core/world/leaves.ts';
 import { World } from '../core/world/world.ts';
 import { st, store } from '../client/state.ts';
-import { dirty, pending, queued } from '../render/chunks.ts';
+import { dirty, undone, queued } from '../render/chunks.ts';
 import { toast, ui } from './tools.ts';
 import * as THREE from 'three';
 import { scene, wake, gfx } from '../render/scene.ts';
@@ -219,9 +219,9 @@ function onEvent(e: Event) {
 function oldLeaves() { const cells: [number, number, number, string][] = [], W = world, id = new Set<number>(); W.pal.forEach((s, i) => { if (s && decays(s)) id.add(i); }); if (!id.size) return;
   for (const c of W.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (id.has(l[i])) cells.push([c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6), W.pal[l[i]]!]); keepLeaves(cells, (x, y, z) => W.at(x, y, z), (x, y, z, s) => W.setId(x, y, z, W.id(s))); }
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
-export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); coreHooks.loaded?.(); }
+export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream, endless: world.endless }); coreHooks.loaded?.(); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
-export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => { send({ t: 'chunk', pal, data, bes: b }); if (b.length) coreHooks.loaded?.(); };
+export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = [], flow?: string[]) => { send({ t: 'chunk', pal, data, bes: b, flow }); if (b.length) coreHooks.loaded?.(); };
 export const dropCore = (k: number) => send({ t: 'drop', k });
 
 // ─── ПРАВКА И ОТМЕНА (считает ядро) ──────────────────────────────────────
@@ -255,7 +255,7 @@ function falls(add: [number, number, number, number, string][], gone: number[]) 
 const loop = () => { if (!fallT) { fallT = performance.now(); requestAnimationFrame(step); } };
 function step(now: number) {
   const dt = Math.min(5, (now - fallT) / 50); fallT = now; // в тиках
-  const built = !queued && !pending.size && !world.touched.size; // куски уже перестроены
+  const built = !queued && !undone() && !world.touched.size; // куски уже перестроены
   for (const f of [...flying.values()]) {
     if (f.done) { if (built && --f.wait! <= 0 || now > f.until!) { scene.remove(f.obj); flying.delete(f.id); } continue; } // ждём перестройку (не дольше 0,3 с)
     f.v = (f.v + .04 * dt) * Math.pow(.98, dt); let y = f.y - f.v * dt;

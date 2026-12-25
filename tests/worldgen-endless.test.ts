@@ -1,7 +1,8 @@
 // Бесконечный мир: кусок один и тот же, в каком бы порядке ни ходил игрок; стыки — без дыр; украшения те же, что ставит игра
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { World } from '../src/core/world/world.ts';
+import { World, ck } from '../src/core/world/world.ts';
+import { mend } from '../src/core/world/mend.ts';
 import { Endless, Lands } from '../src/core/worldgen/endless.ts';
 import { gameFile } from './worldgenData.ts';
 
@@ -16,6 +17,11 @@ test('порядок не важен: куски вперемешку и поо�
 });
 test('украшение не портит толщу: чанк после журнала — как новый', async t => {
   let l: Lands; try { l = await Lands.load(SEED, gameFile); } catch { return t.skip('нет сети'); }
-  const clean = new Map<string, Uint16Array>(), kept = new Map<string, any>(), e = await Endless.load(SEED, gameFile, { pal: l.pal, chunk: (x, z) => { const c = l.chunk(x, z); clean.set(x + ',' + z, c.ids.slice()); kept.set(x + ',' + z, c); return c; } });
+  const clean = new Map<string, Uint16Array>(), kept = new Map<string, any>(), e = await Endless.load(SEED, gameFile, { pal: l.pal, spawn: () => l.spawn(), chunk: (x, z) => { const c = l.chunk(x, z); clean.set(x + ',' + z, c.ids.slice()); kept.set(x + ',' + z, c); return c; } });
   await e.tile(0, 0); for (const [k, v] of clean) { assert.deepEqual(kept.get(k).ids, v, k); assert.equal(kept.get(k).data.size, 0); }
+});
+test('правки поверх созданного: храним только сменившиеся клетки', () => {
+  const w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); const base = { pal: ['', 'minecraft:stone'], data: [-1, 2, [[-64, Uint16Array.of(4096, 1)], [5, Uint16Array.of(100, 0, 3996, 1)]]] as any }; w.endless = true; w.edits = new Map(); w.putChunk(base.pal, base.data); const k = ck(-1, 2);
+  w.set('-1,5,190', 'minecraft:dirt'); w.set('-64,40,128', 'minecraft:glass'); w.delete('-30,-64,150'); w.set('500,5,500', 'minecraft:stone'); assert.equal(w.chunks.size, 1, 'в несозданный кусок не ставится');
+  const cells = [...w.edits.get(k)!].flat(); assert.equal(cells.length, 6); const m = mend(base.pal, base.data, w.pal, cells), q = new World(); q.load({ pal: [], c: [], h: [-64, 319] }); q.putChunk(m.pal, m.data); assert.deepEqual([...q.entries()].sort(), [...w.entries()].sort());
 });

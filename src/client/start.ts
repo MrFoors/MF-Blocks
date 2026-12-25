@@ -4,7 +4,7 @@ import * as mc from '../core/assets/mc.ts';
 import { SOLO, st, store } from './state.ts';
 import { $, t, version } from './text.ts';
 import { world } from '../editor/edit.ts';
-import { pending, rebuild, setBudget, warmUp } from '../render/chunks.ts';
+import { undone, rebuild, setBudget, warmUp } from '../render/chunks.ts';
 import { flushWorld, loadCam, loadWorld, saveCam } from './save.ts';
 import { renderer, wake } from '../render/scene.ts';
 import { enterWalk, leave, walker } from './walk.ts';
@@ -72,8 +72,8 @@ export async function start() {
   await mc.timed(preload(), 20000, () => mc.noteErr('preload')); // то, что видно не сразу: оружие в руках, трещины, частицы, броня…
   await mc.timed(warmUp(), 20000, () => mc.noteErr('warm-up')); // вода, лава, огонь и программы шейдеров — без рывка при первой воде
   stage = 'world'; clearTimeout(dog); setBudget(60); rebuild();
-  const total = Math.max(1, pending.size);
-  await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - pending.size} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - pending.size / total) * 100 + '%'; pending.size ? requestAnimationFrame(chk) : r(); }; chk(); });
+  const total = Math.max(1, undone());
+  await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - undone()} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - undone() / total) * 100 + '%'; undone() ? requestAnimationFrame(chk) : r(); }; chk(); });
   setBudget(8);
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит

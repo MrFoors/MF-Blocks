@@ -49,6 +49,7 @@ import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
 import './ui/bossBar.ts';
 import './darkness.ts';
+import { ck } from '../core/world/world.ts';
 import { aimName, anyMobs, mobView, mobAt, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse } from './rideMob.ts';
 
@@ -61,7 +62,7 @@ export const wKeys = new Set<string>(), wIn = { fwd: 0, side: 0, jump: false, sp
 export const wPress = new Set<string>(); let jumpQ = 0, jumpGap = false;
 export const FULL_BOX = [[-.5, -.5, -.5, .5, .5, .5]];
 export function boxesAt(x: number, y: number, z: number) {
-  const st = world.at(x, y, z); if (!st) return null;
+  const st = world.at(x, y, z); if (!st) return world.endless && !world.chunks.has(ck(x >> 6, z >> 6)) ? [[x - .5, y - .5, z - .5, x + .5, y + .5, z + .5]] : null; // кусок ещё не создан — стена: в пустоту не упасть
   const bs = collisionOf(st) ?? (mc.READY.get(st) as any)?.boxes ?? FULL_BOX; // забор, калитка, ограда — столкновение 1.5 (как в игре); модель ещё не готова — как целый блок
   return bs.map(b => [b[0] + x, b[1] + y, b[2] + z, b[3] + x, b[4] + y, b[5] + z]);
 }
@@ -80,13 +81,13 @@ function lockMouse() {
   if (r?.catch) r.catch((e: any) => { if (e?.name === 'NotSupportedError') rawMouse = false; if (walker && !document.pointerLockElement) plain(); });
   else if (!r && !document.pointerLockElement) { rawMouse = false; plain(); }
 }
-export function enterWalk() {
+export function enterWalk(/** место появления; нет — куда смотрела камера */ home?: number[]) {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
   walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
-  const w = new Walker(boxesAt, (x, y, z) => world.at(x, y, z) || null), tx = Math.round(controls.target.x), tz = Math.round(controls.target.z);
+  const w = new Walker(boxesAt, (x, y, z) => world.at(x, y, z) || null), tx = home ? home[0] : Math.round(controls.target.x), tz = home ? home[2] : Math.round(controls.target.z);
   w.min = world.min; let top = world.min - .5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
   for (let y = world.top(tx, tz); y >= world.min && top < world.min; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
-  w.solids = () => solidMobs(w.y); w.place(tx, top, tz);
+  if (home) top = home[1]; w.solids = () => solidMobs(w.y); w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
   me.w = walker = w; me.at = () => walkAcc / TICK; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
   spawn = [tx, top, tz, w.yaw]; const mid = new THREE.Vector3(); takeTo.f = () => { const v = w.view(walkAcc / TICK); return mid.set(v.x, v.y - w.eye / 2, v.z); }; // куда летит подобранный предмет
@@ -485,7 +486,7 @@ function mineTick() { // continueDestroyBlock — каждый тик, пока 
 const breakOn = () => { { const u = using(); if (u && u.kind !== 'loaded' && u.kind !== 'cast') return; } mining = true; hitDone = false; mineStart(); }, breakOff = () => { mining = false; mk = ''; mProg = 0; crackOff(); };
 const slot = (i: number) => { st.slot = (i + 9) % 9; st.cur = st.hotbar[st.slot]; ui(); };
 export const look = (dx: number, dy: number, k: number) => { if (scoping()) k /= 8; /* MouseHandler.turnPlayer */ walker.yaw += dx * k; walker.pitch = Math.max(-90, Math.min(90, walker.pitch + dy * k)); };
-$('walkB').onclick = enterWalk;
+$('walkB').onclick = () => enterWalk();
 $('viewB').onclick = () => setView((view + 1) % 3);
 // ─── ВИД ОТ ТРЕТЬЕГО ЛИЦА (F5, CameraType) ──────────────────────────────
 // 0 — от первого лица, 1 — сзади, 2 — спереди (камера развёрнута: поворот +180°, наклон −наклон). Камера отъезжает на 4 блока

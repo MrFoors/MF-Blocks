@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { $, t } from '../client/text.ts';
 import { bench, cam, controls, gfx, pr, renderer, resize, scene, shadowFloor } from './scene.ts';
-import { applyShadows, built, chunkMeshes, dirty, dirtyAll, pending, queued, setLit, setNoDecoTest, tris } from './chunks.ts';
+import { applyShadows, built, chunkMeshes, dirty, dirtyAll, undone, queued, setLit, setNoDecoTest, tris } from './chunks.ts';
 import { lightBox, lightTex } from './lightTex.ts';
 import { Light } from '../core/world/light.ts';
 import { lightEdits } from '../server/lightBench.ts';
@@ -53,12 +53,12 @@ export async function runBench() {
   }
   // картинка мира: все куски заново — сколько собираются (сборка идёт по кадрам, как обычно)
   box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bMesh');
-  { const n = chunkMeshes.size, t0 = performance.now(); dirtyAll(); await frame(); while (queued || pending.size) await frame();
+  { const n = chunkMeshes.size, t0 = performance.now(); dirtyAll(); await frame(); while (queued || undone()) await frame();
     rows.push(`${t('bMesh')}: ${n} — ${Math.round(performance.now() - t0)} ${t('ms')}`); }
   // свет (docs/light.md): счёт всего мира, правки, сборка кусков и кадры — без света, свет объёмной картинкой, свет в вершинах. Мир не меняется
   try {
     box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bL_full');
-    const l = new Light(world), all = async () => { built.ms = built.worst = built.n = 0; dirtyAll(); await frame(); while (queued || pending.size) await frame(); };
+    const l = new Light(world), all = async () => { built.ms = built.worst = built.n = 0; dirtyAll(); await frame(); while (queued || undone()) await frame(); };
     l.full(); const c0 = performance.now(); l.full(); const c1 = performance.now(), mb = l.pack() / 1048576; rows.push(`${t('bL_full')} — ${Math.round(c1 - c0)} ${t('ms')}, ${mb.toFixed(1)} ${t('bMB')}`);
     const spin = async (ms: number) => { const t0 = performance.now(); let n = 0; for (;;) { const now = await frame(); n++; ang += .006; cam.position.set(tgt.x + Math.cos(ang) * r, tgt.y + y, tgt.z + Math.sin(ang) * r); cam.lookAt(tgt); if (now - t0 >= ms) return (n - 1) * 1000 / (now - t0); } };
     bench.on = true; gfx.shadow = 'off'; // «Авто» гасит тени у большой картинки сама — варианты были бы не равны
@@ -69,7 +69,7 @@ export async function runBench() {
       if (k === 'bL_off') continue;
       for (const e of lightEdits(world, l)) { // факел посреди мира: счёт + картинка
         if (k === 'bL_tex') { const b0 = performance.now(); lightBox(l, e.at.map(v => v - 15), e.at.map(v => v + 15)); rows.push(`  ${t('bL_' + e.k)} — ${e.ms.toFixed(1)} + ${(performance.now() - b0).toFixed(1)} ${t('ms')}`); continue; }
-        built.ms = built.worst = built.n = 0; for (const [ch, s] of e.cells) { world.touched.add(ch); world.touchedY.set(ch, s); } dirty(); await frame(); while (queued || pending.size) await frame();
+        built.ms = built.worst = built.n = 0; for (const [ch, s] of e.cells) { world.touched.add(ch); world.touchedY.set(ch, s); } dirty(); await frame(); while (queued || undone()) await frame();
         rows.push(`  ${t('bL_' + e.k)} — ${e.ms.toFixed(1)} + ${built.ms.toFixed(0)} ${t('ms')}`);
       }
     }
