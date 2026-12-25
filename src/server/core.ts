@@ -6,6 +6,7 @@ import { PHASE, limbs, setPhase, shattered, whole } from '../core/entity/monster
 import { BossBars, type Barred } from '../core/entity/bossBar.ts';
 import { pique } from '../core/entity/monster/piglin.ts';
 import { barter } from '../core/entity/monster/piglinBarter.ts';
+import { placeType } from '../core/entity/ai/poi.ts';
 import { P3, World, ck, ckXZ, pack } from '../core/world/world.ts';
 import { Ends, isL, patch } from './end.ts';
 import { at as hour, creaks, dark, darken, MARKS, moveTo, type Clock } from '../core/world/day.ts';
@@ -416,7 +417,7 @@ export class Core {
       case 'beacon': { const o = this.hop.entry(a.k)?.own as Own | undefined, was = this.bes.get(a.k), [x, y, z] = P3(a.k); if (!isLamp(this.world.get(a.k)) || !fair(a.first, a.second, o?.levels ?? 0)) break; const to = lampData(a.first, a.second);
         if (o?.rays.length) this.hop.env.lamp!.sound(x, y, z, 'power_select'); this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, to && JSON.stringify(to)]]); this.hand = false; this.wake(); break; }
       case 'sign': { const [x, y, z] = P3(a.k); this.sign(x, y, z, a.item, a.from, a.lines); break; }
-      case 'light': this.light.watch = a.on; if (a.on) { this.light.reset(); this.flushNow(); } break;
+      case 'light': this.light.watch = a.on; if (a.on) { this.light.again(); this.flushNow(); } break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
       case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || [], a.flow); break;
@@ -989,7 +990,7 @@ export class Core {
   // Часы идут, пока есть чем заняться; страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
   /** кусок мира целиком подгрузился: блоки, данные блоков (предметы…), воронки и печи — в очередь тиков (как при загрузке) */
   private streamChunk(pal: string[], data: any, b: [string, unknown][], flow?: string[]) {
-    if (this.world.endless) { const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any); if (!this.naps.has(k)) this.fresh.set(k, flow ?? []); this.border(k); return; }
+    if (this.world.endless) { const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any); if (!this.naps.has(k)) this.fresh.set(k, flow ?? []); if (pal.some(s => placeType(s))) this.mobs.places.stale = true; /* кровати, рабочие места, ульи пришли с куском */ this.border(k); return; }
     const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any);
     const c = this.world.chunks.get(k); if (!c) return; const hk: [string, string][] = [];
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const s = this.world.pal[l[i]]; if (l[i] && ticking(s)) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), s!]); }

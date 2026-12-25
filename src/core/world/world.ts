@@ -44,7 +44,7 @@ export class World {
     for (const c of this.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i] && this.rt(l[i])) this.rtAdd(c.x * CH + (i & 63), y, c.z * CH + (i >> 6), 1);
   }
   /** свет (light.ts): узнаёт о каждой смене блока; reset — мир сменился целиком или куском */
-  lit: { mark(x: number, y: number, z: number, a: number, b: number): void, reset(): void } | null = null;
+  lit: { mark(x: number, y: number, z: number, a: number, b: number): void, reset(k?: number): void } | null = null;
   track = true; // false — мир ядра (поток ядра не рисует и не пишет проект): без учёта задетых клеток — это треть времени правки
   // какие клетки куска задеты (16×16 по горизонтали, SLAB по высоте — как секции в игре): картинка пересобирает только их;
   // null — весь кусок (загрузка, подгрузка). Номер клетки — cellId(слой, x/16, z/16)
@@ -170,9 +170,9 @@ export class World {
   }
   // подгрузка мира по кускам: кусок приходит «чистым» (не несохранённым); соседи пересобираются — их грани на стыке теперь закрыты
   private around(k: number) { const [x, z] = ckXZ(k); for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.touch(ck(x + dx, z + dz)); }
-  putChunk(pal: string[], c: Dump['c'][number]) { this.lit?.reset(); const k = ck(c[0], c[1]); this.dropChunk(k); this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; }
+  putChunk(pal: string[], c: Dump['c'][number]) { const k = ck(c[0], c[1]); this.lit?.reset(k); this.dropChunk(k); this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; }
   dropChunk(k: number) {
-    const c = this.chunks.get(k); if (!c) return; this.lit?.reset();
+    const c = this.chunks.get(k); if (!c) return; this.lit?.reset(k);
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) { this.cnt[l[i]]--; this.size--; if (this.rtCols && this.rt(l[i])) this.rtAdd(c.x * CH + (i & 63), y, c.z * CH + (i >> 6), -1); }
     this.chunks.delete(k); this.around(k); this.ver++;
   }
