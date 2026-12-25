@@ -34,9 +34,14 @@ export class Chunk {
   get(x: number, y: number, z: number): string | undefined { const v = this.idAt(x, y, z); return v > 1 ? this.pal.list[v] : undefined; }
   /** поставить; null — воздух. Данные клетки стираются: новые класть после. Выше и ниже мира — ничего */
   set(x: number, y: number, z: number, s: string | null) {
-    const i = this.index(x, y, z); if (i < 0) return; this.ids[i] = this.pal.id(s); if (this.data.size) this.data.delete(x + ',' + y + ',' + z);
+    const i = this.index(x, y, z); if (i < 0) return; this.put(i, this.pal.id(s)); if (this.data.size) this.data.delete(x + ',' + y + ',' + z);
     for (const [k, m] of this.maps) { const c = i & 255; if (m[c] !== NONE && y >= m[c] - 1 && !(this.frozen && k.endsWith('_WG'))) m[c] = NONE; }
   }
+  /** записать номер в клетку ids. Пока открыт журнал — помнит, что было: место, было, стало */
+  put(i: number, id: number) { this.log?.push(i, this.ids[i], id); this.ids[i] = id; }
+  log: number[] | null = null;
+  /** вернуть, как было до журнала: чанк снова без украшений */
+  undo() { const l = this.log!; this.log = null; for (let i = l.length - 3; i >= 0; i -= 3) this.ids[l[i]] = l[i + 1]; for (const [k, m] of this.maps) if (!(this.frozen && k.endsWith('_WG'))) m.fill(NONE); this.data.clear(); return l; }
   /** первый сверху свободный y столбика (Heightmap.getFirstAvailable); пусто — min */
   top(k: HeightMap, x: number, z: number) {
     let m = this.maps.get(k); if (!m) { if (this.frozen && k.endsWith('_WG')) throw new Error('карта ' + k + ' не снята'); this.maps.set(k, m = new Int16Array(256).fill(NONE)); }
