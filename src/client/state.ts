@@ -1,7 +1,21 @@
 import { fixBrush, type Brush } from '../editor/brush.ts';
 // Общее состояние, которое меняют из разных файлов (импортированную let-переменную снаружи не перезаписать).
 // localStorage может быть недоступен (приватный режим) — тогда просто не помним
-export const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+const ls = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+// ─── ОДИНОЧНЫЙ МИР (docs/worldgen.md, раздел 4) ──────────────────────────
+// Открыт адресом ?world=номер; без него — редактор, как всегда. Список миров общий, а то, что относится к самому миру (блоки, инвентарь, жизнь,
+// место игрока), лежит отдельно: у редактора — под старыми именами, у мира — с его номером
+export type SoloWorld = { id: string, name: string, seed: string, size: number, t: number };
+export const soloList = (): SoloWorld[] => { try { const l = JSON.parse(ls.get('mfb-worlds')); return Array.isArray(l) ? l : []; } catch { return []; } };
+export const soloSave = (l: SoloWorld[]) => ls.set('mfb-worlds', JSON.stringify(l));
+/** открытый одиночный мир; null — редактор (мира с таким номером нет — тоже) */
+export const SOLO: SoloWorld | null = (() => { const id = new URLSearchParams(location.search).get('world'); return id && soloList().find(w => w.id === id) || null; })();
+const OWN = new Set(['mfb-world', 'mfb-flow', 'mfb-cam', 'mfb-inv', 'mfb-hotbar', 'mfb-life', 'mfb-proj', 'mfb-images', 'mfb-pos', 'mfb-made']);
+/** имя записи мира в localStorage */
+export const soloKey = (k: string, id: string) => k + '@' + id;
+export const soloKeys = (id: string) => [...OWN].map(k => soloKey(k, id));
+const own = (k: string) => SOLO && OWN.has(k) ? soloKey(k, SOLO.id) : k;
+export const store = { get: (k: string) => ls.get(own(k)), set: (k: string, v) => ls.set(own(k), v) };
 const nav = (navigator.language || 'en').slice(0, 2);
 export const st = {
   stream: null as null | { name: string, y0: number, edited: number[] }, // открыт весь мир Minecraft (editor/stream.ts)
@@ -11,7 +25,7 @@ export const st = {
   tool: 'brush',
   cutY: Infinity,
   rep: false,
-  hotbar: (() => { try { const h = JSON.parse(store.get('mfb-hotbar')); if (h?.length === 9) return h; if (h?.length === 8) return [...h, '']; } catch {} return ['stone_bricks','oak_planks','oak_log','glass','oak_stairs','oak_slab','oak_fence','torch','lantern']; })(),
+  hotbar: (() => { try { const h = JSON.parse(store.get('mfb-hotbar')); if (h?.length === 9) return h; if (h?.length === 8) return [...h, '']; } catch {} if (SOLO) return Array(9).fill(''); return ['stone_bricks','oak_planks','oak_log','glass','oak_stairs','oak_slab','oak_fence','torch','lantern']; })(),
   slot: 0,
   cur: '' as string,
   recent: (() => { try { return JSON.parse(store.get('mfb-recent')) || []; } catch { return []; } })(),

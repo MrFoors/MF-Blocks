@@ -84,8 +84,8 @@ export function enterWalk() {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
   walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
   const w = new Walker(boxesAt, (x, y, z) => world.at(x, y, z) || null), tx = Math.round(controls.target.x), tz = Math.round(controls.target.z);
-  let top = -.5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
-  for (let y = world.top(tx, tz); y >= 0 && top < 0; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
+  w.min = world.min; let top = world.min - .5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
+  for (let y = world.top(tx, tz); y >= world.min && top < world.min; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   w.solids = () => solidMobs(w.y); w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
   me.w = walker = w; me.at = () => walkAcc / TICK; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
@@ -117,15 +117,17 @@ function stickHome() {
   s.hidden = !touch; s.classList.add('home'); $('knob').style.transform = '';
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
+/** прогулка закончилась (одиночный мир показывает своё окно — ui/solo.ts) */
+export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
   ridden.id = null; aimName();
-  if (!walker) return; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; const was = walker; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
   if (document.pointerLockElement) document.exitPointerLock();
   (navigator as any).keyboard?.unlock?.();
-  if (ourFull && document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); ourFull = false;
+  if (ourFull && document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); ourFull = false; walkEnd.f(was);
 }
 export function walkInput() {
   const k = (c: string) => wKeys.has(c) ? 1 : 0;
@@ -499,7 +501,7 @@ function setView(n: number) {
   if (!n) placePlayer(null);
 }
 const back = new THREE.Vector3(), eyeP = new THREE.Vector3(), jit = new THREE.Vector3();
-const FLOOR = new THREE.Box3(new THREE.Vector3(-1e6, -20, -1e6), new THREE.Vector3(1e6, -.5, 1e6)); // пол сцены
+const FLOOR = new THREE.Box3(new THREE.Vector3(-1e6, 0, -1e6), new THREE.Vector3(1e6, 0, 1e6)); // пол сцены: у дна мира
 /** обо что упирается камера от третьего лица (Camera.getMaxZoom: Block.VISUAL, Fluid.NONE): форма столкновения; вода, трава, стекло, решётки, панели
  *  и рыхлый снег не мешают (getVisualShape — пусто), у забора, снега, песка душ и грязи — контур */
 function visualAt(x: number, y: number, z: number): number[][] {
@@ -514,7 +516,7 @@ function thirdPerson(v: { x: number, y: number, z: number }) {
     inWater: w.inWater, swimming, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
-  const d0 = 4, bs: THREE.Box3[] = [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
+  FLOOR.min.y = world.min - 20; FLOOR.max.y = world.min - .5; const d0 = 4, bs: THREE.Box3[] = [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
   for (let x = lo.x; x <= hi.x; x++) for (let y = lo.y; y <= hi.y; y++) for (let z = lo.z; z <= hi.z; z++) for (const b of visualAt(x, y, z)) bs.push(new THREE.Box3(new THREE.Vector3(b[0] + x, b[1] + y, b[2] + z), new THREE.Vector3(b[3] + x, b[4] + y, b[5] + z)));
   let d = d0; const hit = new THREE.Vector3(), line = new THREE.Ray(jit, back);
   for (let i = 0; i < 8; i++) {

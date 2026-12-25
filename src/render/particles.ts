@@ -260,7 +260,7 @@ function fluidFx(x: number, y: number, z: number, s: string) {
   if (h < 1) { const i = f.box ? info(s) : null; if (i && sturdy(i, 'down')) particle(k, x + r(), y - .05, z + r()); return; }
   if (/^minecraft:([a-z_]+_)?(stained_glass|glass|barrier)\b/.test(lo)) return; // #impermeable
   const b = collisionOf(lo)!, m = [0, 1, 2].map(a => Math.min(...b.map(q => q[a])) + .5), M = [0, 2].map(a => Math.max(...b.map(q => q[a + 3])) + .5), px = x + m[0] + r() * (M[0] - m[0]), pz = z + m[2] + r() * (M[1] - m[2]);
-  if (m[1] > 0) particle(k, px, y - 1 + m[1] - .05, pz); else { const l2 = at(x, y - 2, z); if (y >= 2 && topOf(l2) < 1 && !fluidOf(l2)) particle(k, px, y - 1.05, pz); }
+  if (m[1] > 0) particle(k, px, y - 1 + m[1] - .05, pz); else { const l2 = at(x, y - 2, z); if (y >= world.min + 2 && topOf(l2) < 1 && !fluidOf(l2)) particle(k, px, y - 1.05, pz); }
 }
 const fires = new Set<string>(); // горящие костры рядом: дым — каждый тик у каждого (CampfireBlockEntity.particleTick). ponytail: находим случайными клетками animateTick, секунда-две после постановки
 function campfires(cx: number, cz: number) {

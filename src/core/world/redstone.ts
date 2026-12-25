@@ -51,6 +51,7 @@ export class Redstone {
   /** вагонеток в коробке; fill — заполненность первой вагонетки-контейнера (null — такой нет) */ carts: ((b: number[]) => { count: number, fill: number | null }) | null = null;
 
   /** мирная сложность: иссушителя не собрать */ peaceful?: () => boolean; /** собрали голема: кто и где встанет; блок фигуры исчез (частицы) */ onGolem?: (type: string, x: number, y: number, z: number, rust?: number) => void; onVanish?: (x: number, y: number, z: number, s: string) => void;
+  /** низ мира */ min = 0;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, full: (s: string) => boolean) {
     this.get = (x, y, z) => { if (this.moving.size) { const m = this.moving.get(K(x, y, z)); if (m) return m.view; } return get(x, y, z); };
     this.put = put; this.full = full;

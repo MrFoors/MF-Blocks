@@ -33,8 +33,8 @@ export function cells(e: Ent, vs?: Map<string, Variant>) {
 export const supports = (e: Ent, vs?: Map<string, Variant>) => { const d = DIR[e.facing]; return cells(e, vs).map(c => [c[0] - d[0], c[1] - d[1], c[2] - d[2]]); };
 
 // стоит ли (как HangingEntity.survives): за ней везде блок, в её клетках — пусто
-export function survives(e: Ent, solid: (c: number[]) => boolean, empty: (c: number[]) => boolean, vs?: Map<string, Variant>) {
-  return supports(e, vs).every(solid) && cells(e, vs).every(c => c[1] >= 0 && empty(c));
+export function survives(e: Ent, solid: (c: number[]) => boolean, empty: (c: number[]) => boolean, vs?: Map<string, Variant>, min = 0) {
+  return supports(e, vs).every(solid) && cells(e, vs).every(c => c[1] >= min && empty(c));
 }
 
 // картина на стену: как в игре — самая большая по площади из тех, что влезают (среди равных — случайная); клетка нажатия — её якорь (anchor)
