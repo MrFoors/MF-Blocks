@@ -85,7 +85,6 @@ hooks.bar = ib => {
 };
 hooks.act = a => {
   if (!a.startsWith('st')) return false;
-  if (done !== null && a !== 'stput') return true; // остров встаёт — остальное подождёт
   if (a === 'stkind') { kind = list[(list.indexOf(kind) + 1) % list.length]; store.set('mfb-struct', kind); } // ponytail: по кругу; станет много — список
   if (a === 'stother') { seed = random(); free = true; }
   if (a === 'stnum') { const v = prompt(t('stNum'), String(seed))?.trim(); if (v == null) return true; if (!/^-?\d{1,18}$/.test(v)) { toast(t('stBad')); return true; } seed = BigInt(v); free = false; }
@@ -94,3 +93,5 @@ hooks.act = a => {
   return true;
 };
 addEventListener('keydown', e => { if (st.tool === 'struct' && e.key === 'Enter' && at && !(e.target as HTMLElement).closest?.('input,textarea')) put(); });
+// остров Края встаёт — остальные кнопки подождут
+{ const act = hooks.act; hooks.act = a => done !== null && a.startsWith('st') && a !== 'stput' || act(a); }
