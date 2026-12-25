@@ -39,15 +39,19 @@ export class Land extends Region {
 }
 
 const items = (l: any[]) => l.map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
+/** украсить чанк и записать, как записыватель: каждое украшение — [имя, шаг, номер, сколько клеток поменяло, их сумма] */
+export function placedOf(dec: Decorator, w: Region, near: string[], pal: Palette, chunk: (x: number, z: number) => Chunk) {
+  const { cx, cz } = w, got: any[] = [], around = () => { const m = new Map<string, Uint16Array>(); for (let z = cz - 1; z <= cz + 1; z++) for (let x = cx - 1; x <= cx + 1; x++) m.set(x + ',' + z, chunk(x, z).ids.slice()); return m; }; let last = around();
+  dec.run(w, near, p => { const now = around(); let n = 0; const text: string[] = []; for (const [k, b] of now) { const a = last.get(k)!; for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) { n++; text.push(`${k},${i},${pal.list[b[i]] || 'minecraft:air'};`); } } got.push(['minecraft:' + p.name, p.step, p.index, n, crc32(text.join(''))]); last = now; });
+  return got;
+}
 /** сцены prefix-* против записи игры: каждое украшение отдельно, каждый слой, сундуки и рассадники, жидкость */
 export function compare(prefix: string, kinds: string[]) {
   for (const file of readdirSync(S).filter(f => f.startsWith(prefix + '-')).sort()) test('как в игре: ' + file.replace('.json', ''), async t => {
     const sc = read(new URL(file, S)), g = read(new URL(file, D)), seed = BigInt(g.seed), list: string[] = sc.biomes.map(bare); assert.equal(zoomSeed(seed), BigInt(g.zoom));
     let dec: Decorator; try { dec = await Decorator.load(list, gameFile, kinds); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
     const pal = new Palette(), chunks = new Map<string, Chunk>(), was = new Map<string, Uint16Array>(), chunk = (x: number, z: number) => { const k = x + ',' + z; let c = chunks.get(k); if (!c) { chunks.set(k, c = land(sc, x, z, pal)); was.set(k, c.ids.slice()); } return c; };
-    for (const { chunk: [cx, cz], near, placed } of g.chunks) { const w = new Land(seed, cx, cz, chunk, list), got: any[] = []; let last = new Map<string, Uint16Array>(); const around = () => { const m = new Map<string, Uint16Array>(); for (let z = cz - 1; z <= cz + 1; z++) for (let x = cx - 1; x <= cx + 1; x++) m.set(x + ',' + z, chunk(x, z).ids.slice()); return m; };
-      last = around();
-      dec.run(w, near.map(bare), p => { const now = around(); let n = 0; const text: string[] = []; for (const [k, b] of now) { const a = last.get(k)!; for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) { n++; text.push(`${k},${i},${pal.list[b[i]] || 'minecraft:air'};`); } } got.push(['minecraft:' + p.name, p.step, p.index, n, crc32(text.join(''))]); last = now; });
+    for (const { chunk: [cx, cz], near, placed } of g.chunks) { const w = new Land(seed, cx, cz, chunk, list), got = placedOf(dec, w, near.map(bare), pal, chunk);
       assert.deepEqual(got, placed, 'каждое украшение по отдельности'); }
     const layers: any = {}, count: Record<string, number> = {}; for (const [k, c] of chunks) { const a = was.get(k)!, l: any = layers[k] = {}; for (let y = 0; y < c.height; y++) { let n = 0, s = ''; for (let i = 0; i < 256; i++) { const v = c.ids[y << 8 | i]; if (v !== a[y << 8 | i]) { n++; const name = pal.list[v] || 'minecraft:air'; s += i + ',' + name + ';'; count[name] = (count[name] ?? 0) + 1; } } if (n) l[c.min + y] = [n, crc32(s)]; } }
     assert.deepEqual(count, { ...g.count }); const touched = (o: any) => Object.fromEntries(Object.entries(o).filter(([, l]) => Object.keys(l as object).length)); assert.deepEqual(touched(layers), touched(g.layers), 'каждая клетка'); // нетронутые чанки между выбранными запись тоже перечисляет
