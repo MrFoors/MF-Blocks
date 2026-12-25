@@ -32,7 +32,7 @@ test('как в игре: кто, где и куда смотрит', { skip: !e
   const note: string[] = [];
   for (const a of sc.actions) {
     if (a[1] === 'time') core.day.t = a[2]; if (a[1] === 'wildhome') { home = a.slice(2, 5); env.home = home; } if (a[1] !== 'wild' && a[1] !== 'herd') continue; act++; biome = a[2]; const own = a[1] === 'wild', base = own ? a[7] : a[5], n = own ? a[8] : a[6];
-    for (tries = 0; tries < n; tries++) { seed = BigInt(base + tries); now = []; d.seed(seed); if (own) spread(a[3], env, a.slice(4, 7)); else herd(env, a[3], a[4], 319, new GameRandom(seed)); while (note.length < got.length) note.push(a.join()); }
+    for (tries = 0; tries < n; tries++) { seed = BigInt(base + tries); now = []; const mix = BigInt.asIntN(64, seed * 0x9e3779b97f4a7c15n); /* соседние зёрна дают похожие начала */ d.seed(mix); if (own) spread(a[3], env, a.slice(4, 7)); else herd(env, a[3], a[4], 319, new GameRandom(mix)); while (note.length < got.length) note.push(a.join()); }
   }
   const f = (q: any) => [...q.slice(0, 6), Math.fround(q[6])], want = rec.wild; for (let i = 0; i < Math.max(want.length, got.length); i++) if (String(want[i] && f(want[i])) !== String(got[i] && f(got[i]))) assert.deepEqual(got[i], want[i], `№ ${i} из ${want.length}: ${note[i]}`);
   assert.ok(got.length > 1000);
