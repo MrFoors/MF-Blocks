@@ -1,0 +1,95 @@
+// Где в мире постройки (ChunkGenerator.createStructures): сетка из файлов игры (structure_set) → чанк → подходит ли биом и высота → части постройки.
+// Решается заранее, по одному числу мира: ни земли чанка, ни соседей не нужно — высоту даёт та же формула, что и земле, без травы и туннелей.
+import { GameRandom } from '../random.ts';
+import { BEHIND, assemble, gather, hull, type Files as Parts } from '../structure/list.ts';
+import type { Piece } from '../structure/piece.ts';
+import { startRandom } from '../structure/random.ts';
+import type { Box, Land } from '../structure/site.ts';
+import { cold } from '../world/cold.ts';
+import { AIR, LAVA, STONE } from './aquifer.ts';
+import { Climate } from './climate.ts';
+import { climateTable } from './climateTable.ts';
+import { MIN_Y, HEIGHT } from './chunk.ts';
+import type { Files } from './density.ts';
+import type { Warm } from './surface.ts';
+import { Terrain } from './terrain.ts';
+
+/** файл игры: json — разобранный, .nbt — байты */
+export type AnyFile = (path: string) => Promise<any>;
+type Spread = { salt: number, spacing: number, separation: number, triangle: boolean, frequency: number, how: string, away?: { set: string, chunks: number } };
+type Group = { at: Spread, list: { kind: string, weight: number }[] };
+export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box };
+
+const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
+/** постройки, которые пока не ставим: аванпост подгоняет под себя землю (terrain_adaptation) */
+const SETS = ['buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+/** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
+const FLOOR = /^(buried_treasure|ocean_ruin_|shipwreck$)/;
+/** не строить, если хоть один угол ниже моря: ширина и глубина */
+const DRY: Record<string, [number, number]> = { desert_pyramid: [21, 21], jungle_pyramid: [12, 15] };
+
+const salted = (seed: bigint, a: number, b: number, salt: number) => new GameRandom(BigInt.asIntN(64, BigInt(a) * 341873128712n + BigInt(b) * 132897987541n + seed + BigInt(salt)));
+/** редкие постройки: какие чанки сетки пропустить (FrequencyReductionMethod) */
+function lucky(p: Spread, seed: bigint, x: number, z: number) {
+  if (p.frequency >= 1) return true; const f = Math.fround(p.frequency);
+  switch (p.how) {
+    case 'legacy_type_1': { const r = new GameRandom(BigInt((x >> 4) ^ (z >> 4) << 4) ^ seed); r.int(2 ** 31 - 1 | 0); return r.int(Math.trunc(1 / f)) === 0; }
+    case 'legacy_type_2': return salted(seed, x, z, 10387320).float() < f;
+    case 'legacy_type_3': return startRandom(seed, x, z).double() < f;
+  }
+  return salted(seed, p.salt, x, z).float() < f;
+}
+
+export class Places {
+  private seed: bigint; private groups: Group[]; private allowed: Map<string, Set<string>>; private t: Terrain; private climate = new Climate(climateTable()); private warm: Record<string, Warm>; private get: AnyFile;
+  private parts = new Map<string, Promise<Parts>>(); private columns = new Map<string, Uint8Array>(); private known = new Map<string, Promise<Start[]>>();
+  private constructor(seed: bigint, groups: Group[], allowed: Map<string, Set<string>>, t: Terrain, warm: Record<string, Warm>, get: AnyFile) { this.seed = seed; this.groups = groups; this.allowed = allowed; this.t = t; this.warm = warm; this.get = get; }
+  static async load(seed: bigint, get: AnyFile) {
+    const tags = new Map<string, Promise<string[]>>(), tag = (n: string): Promise<string[]> => { let p = tags.get(n); if (!p) tags.set(n, p = get(`tags/worldgen/biome/${n}.json`).then(async j => (await Promise.all((j.values as string[]).map(v => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); return p; };
+    const allowed = new Map<string, Set<string>>(), groups = await Promise.all(SETS.map(async (n): Promise<Group> => { const { placement: p, structures: l } = await get(`worldgen/structure_set/${n}.json`), list = (l as any[]).map(s => ({ kind: bare(s.structure), weight: s.weight as number }));
+      await Promise.all(list.map(async ({ kind }) => { const b = (await get(`worldgen/structure/${kind}.json`)).biomes; allowed.set(kind, new Set((await Promise.all([b].flat().map(async (v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); }));
+      return { list, at: { salt: p.salt, spacing: p.spacing, separation: p.separation, triangle: bare(p.spread_type ?? '') === 'triangular', frequency: p.frequency ?? 1, how: p.frequency_reduction_method ?? 'default' } }; }));
+    const files: Files = p => get('worldgen/' + p), warm = Object.fromEntries(await Promise.all(climateTable().biomes.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
+    return new Places(seed, groups, allowed, await Terrain.load(seed, files, Climate.parts as unknown as any[]), warm, get);
+  }
+
+  /** чанк клетки сетки, где может быть постройка (getPotentialStructureChunk) */
+  private spot(p: Spread, x: number, z: number): [number, number] {
+    if (p.spacing === 1) return [x, z]; const a = Math.floor(x / p.spacing), b = Math.floor(z / p.spacing), r = salted(this.seed, a, b, p.salt), n = p.spacing - p.separation, one = () => p.triangle ? Math.trunc((r.int(n) + r.int(n)) / 2) : r.int(n), dx = one();
+    return [a * p.spacing + dx, b * p.spacing + one()];
+  }
+  private here(p: Spread, x: number, z: number) { const [a, b] = this.spot(p, x, z); return a === x && b === z && lucky(p, this.seed, x, z); }
+
+  // ─── земля по формуле ───
+  /** столбик: что в каждой клетке, снизу вверх */
+  private column(x: number, z: number) { const k = x + ',' + z; let c = this.columns.get(k); if (!c) { if (this.columns.size > 4096) this.columns.clear(); this.columns.set(k, c = this.t.column(x, z, MIN_Y, HEIGHT)); } return c; }
+  /** первый сверху свободный y; floor — без воды */
+  private height(x: number, z: number, floor = false) { const c = this.column(x, z); let h = HEIGHT - 1; while (h >= 0 && (floor ? c[h] !== STONE : c[h] === AIR)) h--; return h + 1 + MIN_Y; }
+  /** биом клетки 4×4×4 — без размытой границы */
+  private biome(x: number, y: number, z: number) { const n = this.climate.numbers(this.t.density, x >> 2, y >> 2, z >> 2) as [number, number, number, number, number, number]; this.t.density.reset(); return this.climate.biomes[this.climate.find(...n)]; }
+  private land: Land = { min: MIN_Y + 1, empty: MIN_Y, sea: SEA, top: (x, z) => this.height(x, z) - 1, at: (x, y, z) => { const v = y < MIN_Y || y >= MIN_Y + HEIGHT ? AIR : this.column(x, z)[y - MIN_Y]; return v === AIR ? undefined : v === STONE ? 'minecraft:stone' : v === LAVA ? 'minecraft:lava[level=0]' : 'minecraft:water[level=0]'; },
+    cold: (x, y, z) => { const w = this.warm[this.biome(x, y, z)]; return cold(w.t, w.patches, x, y, z, SEA); } };
+
+  private async start(kind: string, cx: number, cz: number): Promise<Start | null> {
+    const X = cx * 16, Z = cz * 16, ok = (x: number, y: number, z: number) => this.allowed.get(kind)!.has(this.biome(x, y, z)), own = BEHIND.has(kind);
+    if (!own) { const d = DRY[kind]; if (!ok(X + 8, this.height(X + 8, Z + 8, FLOOR.test(kind)) - 1, Z + 8) || d && [[0, 0], [0, d[1]], [d[0], 0], d].some(([a, b]) => this.height(X + a, Z + b) - 1 < SEA)) return null; }
+    let files = this.parts.get(kind); if (!files) { this.parts.set(kind, files = gather(kind, this.get, false)); files.catch(() => this.parts.delete(kind)); } // шаблоны — только когда понадобились
+    const f = await files, again = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = again(), b = pieces[0].box;
+    if (own && !ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number])) return null; // высоту знает только собранная: шахта, портал
+    return { kind, cx, cz, pieces, again, box: hull(pieces) };
+  }
+  /** постройки, которые начинаются в этом чанке */
+  at(cx: number, cz: number): Promise<Start[]> {
+    const k = cx + ',' + cz; let p = this.known.get(k); if (p) return p; const hit = this.groups.filter(g => this.here(g.at, cx, cz));
+    p = !hit.length ? NOTHING : (async () => { const out: Start[] = []; for (const g of hit) { const list = [...g.list], r = startRandom(this.seed, cx, cz);
+      while (list.length) { let i = 0; if (g.list.length > 1) { let c = r.int(list.reduce((a, o) => a + o.weight, 0)); for (; ; i++) { c -= list[i].weight; if (c < 0) break; } } const s = await this.start(list[i].kind, cx, cz); if (s) { out.push(s); break; } list.splice(i, 1); } } return out; })();
+    p.catch(() => this.known.delete(k)); if (this.known.size > 20000) this.known.clear(); this.known.set(k, p); return p;
+  }
+  /** клад, на который покажет карта: ближний по кольцам чанков, до 50 (findNearestMapStructure) */
+  async treasure(x: number, z: number): Promise<{ x: number, z: number } | null> {
+    const X = x >> 4, Z = z >> 4, g = this.groups.find(g => g.list[0].kind === 'buried_treasure')!;
+    for (let r = 0; r <= 50; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b += Math.abs(a) === r ? 1 : Math.max(1, 2 * r)) if (this.here(g.at, X + a, Z + b) && await this.start('buried_treasure', X + a, Z + b)) return { x: (X + a) * 16 + 9, z: (Z + b) * 16 + 9 };
+    return null;
+  }
+}
+const NOTHING: Promise<Start[]> = Promise.resolve([]);
