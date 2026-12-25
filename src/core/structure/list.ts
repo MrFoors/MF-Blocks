@@ -21,10 +21,17 @@ import { readNBT } from '../../formats/nbt.ts';
 export type Files = { templates: Record<string, Template>, loot: Record<string, any>, pools: Pools };
 export const NONE: Files = { templates: {}, loot: {}, pools: {} };
 /** собрать файлы постройки; get — прочитать файл данных игры по пути (json — байтами или уже разобранный); loot — нужны ли таблицы добычи */
-export async function gather(kind: string, get: (path: string) => Promise<any>, loot_ = true): Promise<Files> {
+export async function gather(kind: string, get: (path: string) => Promise<any>, loot_ = true, /** только главная часть пазла */ first = false): Promise<Files> {
   const k = KINDS[kind], json = async (p: string) => { const b = await get(p); return b instanceof ArrayBuffer || ArrayBuffer.isView(b) ? JSON.parse(new TextDecoder().decode(b)) : b; };
   const nbt = async (p: string) => { const b = await get(p); return readNBT(new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b); };
   const all = <T>(l: string[] | undefined, f: (n: string) => Promise<T>) => Promise.all((l ?? []).map(async n => [n, await f(n)] as const)).then(e => Object.fromEntries(e) as Record<string, T>);
+  if (k.crawl) { // деревня: больше сотни шаблонов, список — по замкам внутри них
+    const out: Files = { templates: {}, loot: {}, pools: {} }, wait: Promise<void>[] = [], seen = new Set<string>(), bare = (s: string) => s.replace('minecraft:', ''), once = (key: string, f: () => Promise<void>) => { if (!seen.has(key)) { seen.add(key); wait.push(f()); } };
+    const one = (e: any): void => { e.elements?.forEach(one); if (typeof e.processors === 'string') { const p = 'processor_list/' + bare(e.processors); once(p, async () => { out.pools[p] = await json(`worldgen/${p}.json`); }); }
+      if (e.location) { const n = bare(e.location); once(n, async () => { const t = out.templates[n] = template(await nbt(`structure/${n}.nbt`)); if (!first) for (const c of t.pals[0]) if (c.s?.startsWith('minecraft:jigsaw')) pool(bare(c.nbt.pool)); }); } };
+    const pool = (n: string) => { const p = 'template_pool/' + n; if (n !== 'empty') once(p, async () => { const j = out.pools[p] = await json(`worldgen/${p}.json`); for (const e of j.elements) one(e.element); if (!first) pool(bare(j.fallback)); }); };
+    pool(k.crawl); while (wait.length) await wait.pop(); return out;
+  }
   const [templates, loot, pools] = await Promise.all([all(k.templates, async n => template(await nbt(`structure/${n}.nbt`))), all(loot_ ? k.loot : [], n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
   return { templates, loot, pools };
 }
@@ -33,9 +40,9 @@ export type Kind = {
   /** шаг генерации и место в очереди шага (data/game/…/structures/_order.json) — от них случайное чанка */
   step: number, index: number,
   /** собрать части: случайное, угол чанка, шаблоны, число мира, земля (нет — высота ещё не нужна), наборы частей пазла */
-  build: (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools) => Piece[],
+  build: (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools, first?: boolean) => Piece[],
   /** файлы игры, без которых не собрать: шаблоны и таблицы добычи */
-  templates?: string[], loot?: string[], /** наборы частей и обработчики пазла */ pools?: string[],
+  templates?: string[], loot?: string[], /** наборы частей и обработчики пазла */ pools?: string[], /** или с какого набора начать: остальное найдётся по замкам. Ставит такую только создание мира */ crawl?: string,
   /** часть на поверхности: её середина — куда нажали, под ней ровняем землю */
   main: (p: Piece[]) => Piece,
   /** какой y у верхнего блока земли, когда постройка встала (для подравнивания); нет — игра землю под постройкой не трогает */
@@ -54,6 +61,7 @@ export const KINDS: Record<string, Kind> = {
   pillager_outpost: { step: 4, index: 27, templates: ['base_plate', 'feature_plate', 'watchtower', 'watchtower_overgrown', 'feature_cage1', 'feature_cage2', 'feature_cage_with_allays', 'feature_logs', 'feature_tent1', 'feature_tent2', 'feature_targets'].map(n => 'pillager_outpost/' + n),
     pools: [...['base_plates', 'feature_plates', 'towers', 'features'].map(n => 'template_pool/pillager_outpost/' + n), 'processor_list/outpost_rot'], loot: ['chests/pillager_outpost'],
     build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
+  ...Object.fromEntries(['desert', 'plains', 'savanna', 'snowy', 'taiga'].map((n, i): [string, Kind] => [`village_${n}`, { step: 4, index: 39 + i, crawl: `village/${n}/town_centers`, build: jigsaw({ start: `village/${n}/town_centers`, depth: 6, reach: 80, hack: true }), main: p => p[0] }])),
   ocean_ruin_cold: { step: 4, index: 25, templates: COLD_FILES, loot: RUIN_LOOT(false), build: oceanRuin(false), main: p => p[0] },
   ocean_ruin_warm: { step: 4, index: 26, templates: WARM_FILES, loot: RUIN_LOOT(true), build: oceanRuin(true), main: p => p[0] },
   ...Object.fromEntries(Object.keys(PORTALS).map((k, i): [string, Kind] => [k, { step: 4, index: 28 + i, templates: PORTAL_FILES, loot: ['chests/ruined_portal'], build: portal(k), main: p => p[0] }])),
@@ -66,12 +74,12 @@ export const KINDS: Record<string, Kind> = {
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
-/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост */
-export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost)/.test(k)));
+/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни */
+export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village)/.test(k)));
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */
-export const assemble = (kind: string, seed: bigint, cx: number, cz: number, f = NONE, land?: Land) => KINDS[kind].build(startRandom(seed, cx, cz), cx * 16, cz * 16, f.templates, seed, land, f.pools);
+export const assemble = (kind: string, seed: bigint, cx: number, cz: number, f = NONE, land?: Land, first?: boolean) => KINDS[kind].build(startRandom(seed, cx, cz), cx * 16, cz * 16, f.templates, seed, land, f.pools, first);
 
 /** постановка по чанкам (StructureStart.placeInChunk): сначала x, потом z; у каждого чанка своё случайное. Шаг — один чанк: между
  *  шагами можно отдать кадр картинке, большая постройка не подвесит телефон */

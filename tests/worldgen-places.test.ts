@@ -10,7 +10,7 @@ import { Places } from '../src/core/worldgen/places.ts';
 import { World } from '../src/core/world/world.ts';
 import { D, gameFile, read } from './worldgenData.ts';
 
-const g = read(new URL('places.json', D)), posts = read(new URL('outposts.json', D)), ours = /^(buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|pillager_outpost|ruined_portal|shipwreck|swamp_hut)/;
+const g = read(new URL('places.json', D)), posts = read(new URL('outposts.json', D)), ours = /^(buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|pillager_outpost|ruined_portal|shipwreck|swamp_hut|village_)/;
 for (const [seed, list] of Object.entries(g.seeds) as [string, any[]][]) test('места построек — как в игре, число мира ' + seed, async t => {
   let p: Places; try { p = await Places.load(BigInt(seed), gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const want = list.filter(l => ours.test(l[0])).map(l => JSON.stringify(l)).sort(), got: string[] = [], R = 120, t0 = performance.now();
