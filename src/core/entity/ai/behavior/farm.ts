@@ -39,7 +39,7 @@ export function feedCrops(b: Brain): Act {
   return lasting(b, ['!look', '!walk'], {
     can: () => e.tickCount % 10 === 0 && (!last || last + 160 <= e.tickCount) && count(e as Bag, 'bone_meal') > 0 && choose(),
     start: t => { aim(); s.hand = { id: 'minecraft:bone_meal', count: 1 }; next = t; worked = 0; }, keep: () => worked < 80 && !!to,
-    tick: t => { if (t < next || !within(b, to!, 1)) return; const i = e.pack?.find(q => nm(q.id) === 'bone_meal'); if (i && env.meal(to![0], to![1], to![2])) { take(e as Bag, i, 1); choose(); aim(); next = t + 40; } worked++; },
+    tick: t => { if (t < next || !within(b, to!, 1)) return; const i = e.pack?.find(q => nm(q.id) === 'bone_meal'); if (i && env.meal(to![0], to![1], to![2], mindOf(b).lvl)) { take(e as Bag, i, 1); choose(); aim(); next = t + 40; } worked++; },
     stop: () => { s.hand = null; last = e.tickCount; },
   });
 }
