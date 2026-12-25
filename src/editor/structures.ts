@@ -1,3 +1,4 @@
+import { ISLE, done, islePlan, islePut, isleStop, isleText } from './endIsland.ts';
 import * as THREE from 'three';
 import { st, store } from '../client/state.ts';
 import { T, t } from '../client/text.ts';
@@ -10,7 +11,6 @@ import { raise, type Raised } from '../core/structure/raise.ts';
 import { edit, world } from './edit.ts';
 import { IMG_I, hooks } from './selection.ts';
 import { TI, toast, ui } from './tools.ts';
-import { ISLE, done, islePlan, islePut, isleStop, isleText } from './endIsland.ts';
 
 // ─── СТРУКТУРЫ ИГРЫ (docs/structures.md) ─────────────────────────────────
 // инструмент «Структура»: нажал в мире — коробка-призрак, «Поставить» — постройка игры вместе с жильцами и зоной, одной отменой.
