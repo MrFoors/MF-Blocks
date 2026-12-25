@@ -333,6 +333,8 @@ export class Level {
   }
   /** тики для сохранения с миром: [блоки, жидкости] — задержка от текущего времени */
   saveTicks(): [Saved[], Saved[]] { return [this.blockTicks.pack(this.time), this.fluidTicks.pack(this.time)]; }
+  /** кусок 64×64 засыпает: забрать его тики */
+  cutTicks(cx: number, cz: number): [Saved[], Saved[]] { const out: [Saved[], Saved[]] = [[], []]; for (let i = 0; i < 16; i++) { const x = cx * 64 + (i & 3) * 16, z = cz * 64 + (i >> 2) * 16; out[0].push(...this.blockTicks.cut(x, z, this.time)); out[1].push(...this.fluidTicks.cut(x, z, this.time)); } return out; }
   loadTicks([b, f]: [Saved[], Saved[]]) { this.blockTicks.unpack(b, this.time); this.fluidTicks.unpack(f, this.time); }
 
   // ─── большая правка ──────────────────────────────────────────────────

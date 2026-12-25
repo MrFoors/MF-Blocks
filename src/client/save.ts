@@ -2,7 +2,7 @@ import '../render/chunks.ts'; // сначала выполняется пред�
 import * as mc from '../core/assets/mc.ts';
 import { World, type Dump } from '../core/world/world.ts';
 import { SOLO, st, store } from './state.ts';
-import { genWorld } from './genWorld.ts';
+import { flushEndless, openEndless } from './tiles.ts';
 import { liveDump, loadCore, simHooks, world } from '../editor/edit.ts';
 import type { Live } from '../server/protocol.ts';
 import { dirty } from '../render/chunks.ts';
@@ -33,6 +33,7 @@ let loaded = !SOLO;
 async function flush() {
   if (!loaded) return;
   if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
+  if (world.endless) { const b = besDirty; besDirty = false; return flushEndless(await liveDump(), b); }
   if (besDirty) { besDirty = false; if (!await dPut(WKEY + '/b', JSON.stringify(dumpBes()))) besDirty = true; }
   if (world.bioDirty) { world.bioDirty = false; if (!await dPut(WKEY + '/v', JSON.stringify({ v: [...world.bio], vd: world.bioDef, z: [...world.zones] }))) world.bioDirty = true; } // биомы — отдельной записью
   // Блоки и тики редстоуна — снимок одного момента: повторитель без своего тика застыл бы навсегда. Поэтому до записи кусков — без await,
@@ -57,17 +58,18 @@ addEventListener('pagehide', saveCam); document.addEventListener('visibilitychan
 type Saved = { live?: Live, i?: string, c?: [number, string][] };
 /** мир — ядру; вода, огонь, редстоун, вагонетки — с того же места */
 export async function loadWorld(step: (done: number) => void = () => { }) {
+  if (SOLO?.gen) { try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); } entsDirty = false; await openEndless(step); loaded = true; return; }
   let s: Saved = {}, flow = []; try { s = JSON.parse(await dGet(WKEY + '/s') || '{}'); flow = JSON.parse(store.get('mfb-flow') || '[]'); } catch {}
-  const born = await loadWorld0(s, step); loaded = true; if (born) flow = born; loadCore(s.live, flow); if (SOLO && world.unsaved.size) saveWorld();
+  await loadWorld0(s); loaded = true; loadCore(s.live, flow);
 }
-async function loadWorld0(s: Saved, step: (done: number) => void): Promise<[string, number][] | void> {
+async function loadWorld0(s: Saved) {
   try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); }
   try { loadBes(JSON.parse(await dGet(WKEY + '/b') || '{}')); } catch { loadBes({}); }
   const old = store.get('mfb-world') || '', i = s.i ?? await dGet(WKEY + '/i'), late = new Map(s.c); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
   if (i) { const { pal, c, stream, h } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => late.get(k) ?? dGet(WKEY + '/' + k))); if (SOLO && cs.some(c => !c)) throw Error('world chunk'); let bv: any = {}; try { bv = JSON.parse(await dGet(WKEY + '/v') || '{}'); } catch {}
     world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)), v: bv.v, vd: bv.vd, z: bv.z, h }); world.unsaved.clear(); world.bioDirty = false; return; }
-  if (SOLO) { if (store.get('mfb-made')) throw Error('world index'); const w = await genWorld(SOLO.seed, SOLO.size, step); loadBes(w.bes); besDirty = true; world.load(w.dump); return w.flow; } // новый мир; уже сохранялся, а записи нет — хранилище не ответило
+  if (SOLO) throw Error('world index'); // прежний мир с краями: записи нет — хранилище не ответило
   world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
 }
 // старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию

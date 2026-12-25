@@ -1,0 +1,27 @@
+// Бесконечный мир: кусок один и тот же, в каком бы порядке ни ходил игрок; стыки — без дыр; украшения те же, что ставит игра
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { World, ck } from '../src/core/world/world.ts';
+import { mend } from '../src/core/world/mend.ts';
+import { Endless, Lands } from '../src/core/worldgen/endless.ts';
+import { gameFile } from './worldgenData.ts';
+
+const SEED = 20261225n;
+test('порядок не важен: куски вперемешку и поодиночке — те же', async t => {
+  let a: Endless; try { a = await Endless.load(SEED, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  const spots = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0]], row = new Map<string, unknown>(); for (const [x, z] of spots) row.set(x + ',' + z, await a.tile(x, z));
+  const b = await Endless.load(SEED, gameFile), back = await Promise.all([[1, 1], [-1, 0], [0, 0]].map(async ([x, z]) => [x + ',' + z, await b.tile(x, z)] as const)); for (const [k, v] of back) assert.deepEqual(v, row.get(k), k); // разом и с другого края
+  const c = await Endless.load(SEED, gameFile); assert.deepEqual(await c.tile(0, 1), row.get('0,1')); assert.deepEqual(await a.tile(0, 1), row.get('0,1'), 'второй раз');
+  const w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); let ores = 0, chests = 0; for (const v of row.values()) { const { pal, data, bes } = v as Awaited<ReturnType<Endless['tile']>>; w.putChunk(pal, data); chests += bes.length; for (const [k] of bes) assert.match(w.get(k)!, /chest|spawner/); }
+  for (let x = 0; x < 128; x++) for (let z = 0; z < 128; z++) { assert.equal(w.at(x, -64, z), 'minecraft:bedrock'); for (let y = -60; y < 60; y += 5) if (/_ore\b/.test(w.at(x, y, z) ?? '')) ores++; } assert.ok(ores > 100); console.log(`# руды ${ores}, сундуков и рассадников ${chests}`);
+});
+test('украшение не портит толщу: чанк после журнала — как новый', async t => {
+  let l: Lands; try { l = await Lands.load(SEED, gameFile); } catch { return t.skip('нет сети'); }
+  const clean = new Map<string, Uint16Array>(), kept = new Map<string, any>(), e = await Endless.load(SEED, gameFile, { pal: l.pal, spawn: () => l.spawn(), chunk: (x, z) => { const c = l.chunk(x, z); clean.set(x + ',' + z, c.ids.slice()); kept.set(x + ',' + z, c); return c; } });
+  await e.tile(0, 0); for (const [k, v] of clean) { assert.deepEqual(kept.get(k).ids, v, k); assert.equal(kept.get(k).data.size, 0); }
+});
+test('правки поверх созданного: храним только сменившиеся клетки', () => {
+  const w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); const base = { pal: ['', 'minecraft:stone'], data: [-1, 2, [[-64, Uint16Array.of(4096, 1)], [5, Uint16Array.of(100, 0, 3996, 1)]]] as any }; w.endless = true; w.edits = new Map(); w.putChunk(base.pal, base.data); const k = ck(-1, 2);
+  w.set('-1,5,190', 'minecraft:dirt'); w.set('-64,40,128', 'minecraft:glass'); w.delete('-30,-64,150'); w.set('500,5,500', 'minecraft:stone'); assert.equal(w.chunks.size, 1, 'в несозданный кусок не ставится');
+  const cells = [...w.edits.get(k)!].flat(); assert.equal(cells.length, 6); const m = mend(base.pal, base.data, w.pal, cells), q = new World(); q.load({ pal: [], c: [], h: [-64, 319] }); q.putChunk(m.pal, m.data); assert.deepEqual([...q.entries()].sort(), [...w.entries()].sort());
+});

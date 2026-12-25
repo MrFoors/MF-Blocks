@@ -271,7 +271,13 @@ export class Fluids {
     if (this.rint(chance) < odds) this.set(x, y, z, this.rint(age + 10) < 5 ? this.fireState(x, y, z, Math.min(age + (this.rint(5) >> 2), 15)) : null);
   }
   // случайные тики: в игре — 3 на секцию 16³ за тик, то есть каждой клетке лавы шанс 3/4096 за тик
+  /** кусок засыпает: его лаву больше не трогать */
+  forget(mine: (k: string) => boolean) { for (const k of this.lava) if (mine(k)) this.lava.delete(k); this.pool = []; }
+  private pool: string[] = []; private poolT = 0;
   private lavaTicks() {
+    if (this.lava.size > 4000) { // озёра лавы под землёй — десятки тысяч клеток: не бросать жребий каждой, а взять столько случайных, скольким выпало бы
+      if (!this.pool.length || this.time - this.poolT > 200) { this.pool = [...this.lava]; this.poolT = this.time; } const m = this.pool.length * 3 / 4096;
+      for (let n = Math.floor(m) + (this.rnd() < m % 1 ? 1 : 0); n > 0; n--) { const k = this.pool[Math.floor(this.rnd() * this.pool.length)], [x, y, z] = k.split(',').map(Number); if (/^minecraft:lava\[/.test(this.get(x, y, z) ?? '')) this.lavaTick(x, y, z); else this.lava.delete(k); } return; }
     for (const k of this.lava) {
       const [x, y, z] = k.split(',').map(Number), s = this.get(x, y, z);
       if (!s || !/^minecraft:lava\[/.test(s)) { this.lava.delete(k); continue; }

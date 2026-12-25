@@ -8,7 +8,7 @@ import { hangs, isSign, runs, sizeOf, yawOf, type Face, type Run, type Side, typ
 import { world } from '../editor/edit.ts';
 import { st } from '../client/state.ts';
 import { fontReady, glyph, glyphs } from '../client/ui/font.ts';
-import { cam, frameHooks, gfx, renderer, scene } from './scene.ts';
+import { cam, frameHooks, dist, renderer, scene } from './scene.ts';
 
 const W = 96, H = 48, PX = W * H * 4, D = Math.PI / 180;
 /** DyeColor.getTextColor */
@@ -99,13 +99,13 @@ const fr = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Spher
 export const signStats = { shown: 0, painted: 0, ms: 0 };
 frameHooks.push(() => {
   if (stale) { for (const k of again) build(k); again.clear(); all = [...plates.values()].flat(); }
-  cam.updateMatrixWorld(); pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (!stale && pv.equals(was) && cut === st.cutY && far === gfx.dist) return false;
+  cam.updateMatrixWorld(); pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (!stale && pv.equals(was) && cut === st.cutY && far === dist()) return false;
   if (!all.length) { if (mesh) mesh.visible = false; was.copy(pv); stale = false; signStats.shown = 0; return false; }
-  const t0 = performance.now(); was.copy(pv); cut = st.cutY; far = gfx.dist; stale = false; fr.setFromProjectionMatrix(pv); if (glyphs.size < 3) return false; // шрифт ещё не готов — придёт fontReady
+  const t0 = performance.now(); was.copy(pv); cut = st.cutY; far = dist(); stale = false; fr.setFromProjectionMatrix(pv); if (glyphs.size < 3) return false; // шрифт ещё не готов — придёт fontReady
   const px = renderer.domElement.height * cam.projectionMatrix.elements[5] / 2; let left = 8, n = 0; const show: Plate[] = [], wait: Plate[] = []; // px — точек экрана на блок в метре от глаз
   for (const p of all) {
     if (world.get(p.k) !== p.state) { again.add(p.k); stale = true; } // повернули или сломали
-    to.subVectors(cam.position, p.at); const d = to.length(); p.seen = p.y <= st.cutY && to.dot(p.n) > 0 && d < Math.min(64, p.px * px * 4) && (!gfx.dist || d < gfx.dist) && fr.intersectsSphere(ball.set(p.at, .7) as THREE.Sphere); if (!p.seen) continue; // буква меньше четверти точки — не прочесть
+    to.subVectors(cam.position, p.at); const d = to.length(); p.seen = p.y <= st.cutY && to.dot(p.n) > 0 && d < Math.min(64, p.px * px * 4) && (!dist() || d < dist()) && fr.intersectsSphere(ball.set(p.at, .7) as THREE.Sphere); if (!p.seen) continue; // буква меньше четверти точки — не прочесть
     const edge = !!p.side.has_glowing_text && (inks(p.side).always || d < 16); if (p.slot >= 0 && p.edge === edge) show.push(p); else if (p.slot >= 0) { show.push(p); wait.push(p); } else wait.push(p); p.want = edge;
   }
   for (const p of wait) { if (!left) { stale = true; break; } // по восемь картинок за кадр — без рывка
