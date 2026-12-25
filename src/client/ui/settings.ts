@@ -47,6 +47,7 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
   ['sTime', 'time', [['morning', 'nMorn'], ['noon', 'nNoon'], ['evening', 'nEve'], ['night', 'nNight'], ['midnight', 'nMid']]], // часы мира — вперёд, до этого времени
   ['sCycle', 'cycle', [[true, 'on'], [false, 'off']]],
   ['sClouds', 'clouds', [[true, 'on'], [false, 'off']]],
+  ['sLight', 'light', [[true, 'on'], [false, 'off']]], // темнота ночью и в пещерах, свет факелов — только в «Прогулке»
   ['sDiff', 'diff', [[0, 'dif0'], [1, 'dif1'], [2, 'dif2'], [3, 'dif3']]],
   ['sMode', 'mode', [['creative', 'gmC'], ['survival', 'gmS']]],
   ['sSkin', 'skin', [['steve', 'Steve'], ['alex', 'Alex'], ['ari', 'Ari'], ['efe', 'Efe'], ['kai', 'Kai'], ['makena', 'Makena'], ['noor', 'Noor'], ['sunny', 'Sunny'], ['zuri', 'Zuri'], ['own', 'skOwn'], ['nick', 'skNick']]], // скины игры (DefaultPlayerSkin) и свой файл
@@ -55,9 +56,9 @@ export const ROWS: [string, string, [any, string][]][] = [ // [название,
 ];
 // разделы настроек: строки из ROWS по ключу; 'pre' — «Сразу всё», 'pack' — ресурспак.
 // Окно настроек — список разделов (с тем, что сейчас выбрано), тап — страница раздела, ‹ — обратно к списку
-const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'vol', 'ver', 'grav', 'drops', 'flow', 'fire', 'dragon', 'grow', 'weather', 'time', 'cycle', 'mode', 'diff', 'skin', 'arms', 'skin3d']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'clouds', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
-const HINT = { gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', dragon: 'sDragonH', grow: 'sGrowH', weather: 'sWeatherH', time: 'sTimeH', cycle: 'sCycleH', mode: 'sModeH', diff: 'sDiffH', skin: 'sSkinH', skin3d: 'sSkin3dH' };
-const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ver' ? version : key === 'time' ? markNow() : key === 'cycle' || key === 'clouds' ? gfx[key] !== false : gfx[key];
+const GROUPS: [string, string[]][] = [['gGen', ['lang', 'theme', 'vol', 'ver', 'grav', 'drops', 'flow', 'fire', 'dragon', 'grow', 'weather', 'time', 'cycle', 'mode', 'diff', 'skin', 'arms', 'skin3d']], ['gGfx', ['pre', 'dist', 'res', 'shadow', 'deco', 'leaves', 'clouds', 'light', 'dyn']], ['pkTitle', ['pack']], ['gUi', ['gui', 'fps', 'anim']]];
+const HINT = { light: 'sLightH', gui: 'sGuiH', dist: 'sDistH', ver: 'sVerH', leaves: 'sLeavesH', dyn: 'sDynH', grav: 'sGravH', drops: 'sDropsH', flow: 'sFlowH', fire: 'sFireH', dragon: 'sDragonH', grow: 'sGrowH', weather: 'sWeatherH', time: 'sTimeH', cycle: 'sCycleH', mode: 'sModeH', diff: 'sDiffH', skin: 'sSkinH', skin3d: 'sSkin3dH' };
+const cur = (key: string) => key === 'theme' ? st.dark : key === 'lang' ? st.lang : key === 'ver' ? version : key === 'time' ? markNow() : key === 'cycle' || key === 'clouds' || key === 'light' ? gfx[key] !== false : gfx[key];
 /** какое сейчас время из списка (рядом с меткой — в пределах получаса игры) */
 const markNow = () => Object.entries(MARKS).find(([, m]) => Math.abs(at(dayTime()) - m) < 500)?.[0];
 onDay(() => { if (!$('set').hidden && view.startsWith('cat:')) showSet(); });

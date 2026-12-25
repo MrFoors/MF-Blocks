@@ -105,6 +105,8 @@ export class LevelTicks {
   }
   /** загрузка: старые тики встают раньше новых (номера постановки отрицательные, LevelChunkTicks.unpack) */
   unpack(list: Saved[], now: number) { let o = -list.length; for (const [type, x, y, z, d, p] of list) this.schedule({ type, x, y, z, t: now + d, p, o: o++ }); }
+  /** забрать тики участка 16×16: кусок мира засыпает (вернуть — unpack) */
+  cut(x: number, z: number, now: number): Saved[] { const k = ck16(x, z), c = this.all.get(k); if (!c) return []; this.all.delete(k); this.next.delete(k); return c.q.a.sort((a, b) => a.o - b.o).map(t => [t.type, t.x, t.y, t.z, Math.max(1, t.t - now), t.p]); }
   /** убрать тики в коробке (LevelTicks.clearArea) */
   clearArea(a: number[], b: number[]) {
     const inside = (t: Tick) => t.x >= a[0] && t.x <= b[0] && t.y >= a[1] && t.y <= b[1] && t.z >= a[2] && t.z <= b[2];

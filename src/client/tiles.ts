@@ -1,0 +1,90 @@
+// Бесконечный одиночный мир: куски 64×64 создаются, приходят и уходят вокруг игрока. На диске — только изменённое: клетки, что стали другими,
+// содержимое сундуков и дела спящих кусков (ядро, Nap); остальное при том же числе мира создастся заново
+import * as mc from '../core/assets/mc.ts';
+import { chest } from '../core/structure/chest.ts';
+import { beOf } from '../formats/nbt.ts';
+import { CH, ck, ckXZ } from '../core/world/world.ts';
+import { mend } from '../core/world/mend.ts';
+import { bes } from '../core/world/bes.ts';
+import { threads } from '../core/worldgen/pool.ts';
+import { giveFile } from './workerFiles.ts';
+import type { Tile } from '../core/worldgen/endless.ts';
+import type { Live } from '../server/protocol.ts';
+import { chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
+import { dirty } from '../render/chunks.ts';
+import { cam, dist, view, DESK } from '../render/scene.ts';
+import { SOLO, store } from './state.ts';
+import { dGet, dPut } from './ui/projects.ts';
+import { WKEY, saveWorld } from './save.ts';
+import { walker } from './walk.ts';
+
+const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<string, any> };
+let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, home = [0, 0], waiting: (() => void) | null = null;
+const asked = new Set<number>(), tries = new Map<number, number>(), born = new Map<number, string>(), wrote = new Map<number, string>(); // born — содержимое сундуков, каким его создала генерация; wrote — каким оно на диске
+/** замер: сколько создано и за сколько */ export const made = { n: 0, ms: 0, put: 0, worst: 0 };
+const file = (path: string) => mc.gameData(path, '26.3').then(r => r.json()); // правила — всегда от этой версии: формула написана под неё
+const tileOf = (key: string) => { const i = key.indexOf(','); return ck(+key.slice(0, i) >> 6, +key.slice(key.lastIndexOf(',') + 1) >> 6); };
+const near = (k: number, x: number, z: number) => { const [cx, cz] = ckXZ(k), a = cx * CH, b = cz * CH; return Math.hypot(Math.max(a - x, 0, x - a - CH), Math.max(b - z, 0, z - b - CH)); };
+const inside = () => { const m = new Map<number, Record<string, any>>(); for (const [key, v] of bes) { if (key.startsWith('cart:')) continue; const k = tileOf(key); let o = m.get(k); if (!o) m.set(k, o = {}); o[key] = v; } return m; };
+
+async function arrive(k: number, t: Tile) {
+  const raw = edits.has(k) ? late.get(k) ?? await dGet(WKEY + '/d/' + k) : null; if (edits.has(k) && !raw) throw Error('world chunk'); // правки были, а записи нет — кусок без них не показываем: сохранение стёрло бы постройку
+  const rec: Rec | null = raw ? JSON.parse(raw) : null, own: Record<string, any> = {};
+  for (const [key, d] of t.bes) { const b = d.LootTable ? { Items: chest(await file(`loot_table/${d.LootTable}.json`), BigInt(d.LootTableSeed!)) } : beOf(d); if (b) own[key] = b; }
+  const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ?? own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
+  for (const [key, v] of b) bes.set(key, v); world.putChunk(pal, data); if (rec) { const m = new Map<number, number>(), ids = rec.p.map(s => world.id(s)); for (let i = 0; i < rec.c.length; i += 2) m.set(rec.c[i], ids[rec.c[i + 1]]); world.edits!.set(k, m); }
+  chunkCore(pal, data, b, t.flow); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
+}
+function leave(k: number) { asked.delete(k); born.delete(k); wrote.delete(k); world.edits!.delete(k); world.dropChunk(k); for (const key of [...bes.keys()]) if (!key.startsWith('cart:') && tileOf(key) === k) bes.delete(key); dropCore(k); dirty(); }
+/** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
+function pump() {
+  if (!worker) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
+  const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)), have = gone.length ? inside() : null;
+  for (const k of gone) if (JSON.stringify(have!.get(k) ?? {}) === wrote.get(k)) leave(k); else { world.unsaved.add(k); saveWorld(); } // сундук тронули, а записать не успели (умер и возродился далеко) — сперва на диск
+  while (busy < ahead) { let best = -1, cost = Infinity;
+    for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
+      const dx = x * CH + 32 - at[0], dz = z * CH + 32 - at[1], c = d - (d > CH ? .4 * (dx * look[0] + dz * look[1]) : 0); if (c < cost) { cost = c; best = k; } }
+    if (best < 0) return; asked.add(best); busy++; const [x, z] = ckXZ(best); worker.postMessage({ k: best, x, z }); }
+}
+/** всё вокруг игрока на месте — ядро считает только куски с восемью соседями */
+const settled = () => { const cx = Math.floor(home[0] / CH), cz = Math.floor(home[1] / CH); let n = 0; for (let i = 0; i < 9; i++) if (world.chunks.has(ck(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3)))) n++; return n; };
+
+/** открыть мир: step — ход работы, от 0 до 1 */
+export async function openEndless(step: (done: number) => void) {
+  const raw = await dGet(WKEY + '/s'); if (!raw && store.get('mfb-made')) throw Error('world index'); // уже сохранялся, а записи нет — хранилище не ответило: новым миром не затираем
+  const saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}'); edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
+  view.cap = DESK.matches ? 160 : 128; world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
+  const n = threads(navigator.hardwareConcurrency); ahead = n > 1 ? 2 : 1; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
+  const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; });
+  worker.onerror = e => fail(Error(e.message || 'worker'));
+  worker.onmessage = async ({ data: m }) => {
+    if (giveFile(worker!, m, file)) return;
+    if (m.spawn) { home = m.spawn; store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
+    busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; await arrive(m.k, m.t); waiting?.(); }
+    catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
+    pump();
+  };
+  worker.postMessage({ seed: SOLO!.seed, threads: n }); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
+  if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) pump();
+  setInterval(pump, 200); await start;
+}
+if ((import.meta as any).env?.DEV) (globalThis as any).mfbTiles = { genSpeed, made, world, edits: () => edits, asked }; // для замера в браузере (только npm run dev)
+/** замер: чанков в секунду при таком числе потоков (первый кусок не в счёт — разгон) */
+export async function genSpeed(threads: number) {
+  const w = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }), N = 6; let left = 0, t0 = 0;
+  try { return await new Promise<number>((ok, no) => {
+    w.onerror = e => no(Error(e.message || 'worker')); w.onmessage = ({ data: m }) => { if (giveFile(w, m, file)) return; if (m.error) return no(Error(m.error));
+      if (!t0) { t0 = performance.now(); left = N; for (let x = 0; x < N; x++) w.postMessage({ k: x, x: x + 9, z: 0 }); } else if (!--left) ok(N * 16 * 1000 / (performance.now() - t0)); };
+    w.postMessage({ seed: '20261225', threads }); w.postMessage({ k: 0, x: 0, z: 0 }); }); } finally { w.terminate(); }
+}
+/** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
+
+/** записать изменённое: живое состояние и правки — одним снимком (журнал), потом каждый кусок отдельно */
+export async function flushEndless(live: Live, besDirty: boolean) {
+  const now = new Set(world.unsaved); world.unsaved.clear(); const have = inside(); if (besDirty) for (const k of world.chunks.keys()) if (JSON.stringify(have.get(k) ?? {}) !== (born.get(k) ?? '{}')) now.add(k);
+  for (const k of now) { if (!world.chunks.has(k)) continue; const m = world.edits!.get(k), p: string[] = [], num = new Map<number, number>(), c: number[] = []; for (const [cell, id] of m ?? []) { let n = num.get(id); if (n === undefined) num.set(id, n = p.push(world.pal[id]) - 1); c.push(cell, n); }
+    const b = have.get(k) ?? {}, rec: Rec = { p, c, ...(JSON.stringify(b) !== (born.get(k) ?? '{}') ? { b } : {}) }; const s = JSON.stringify(rec); wrote.set(k, JSON.stringify(b)); late.set(k, s); edits.add(k); } // late — пока не записано: кусок мог уйти и вернуться раньше
+  let ok = await dPut(WKEY + '/s', JSON.stringify({ live, i: [...edits], d: [...late] })); if (ok) store.set('mfb-made', '1');
+  for (const [k, s] of [...late]) if (!await dPut(WKEY + '/d/' + k, s)) ok = false; else if (late.get(k) === s) late.delete(k);
+  if (!ok) saveWorld();
+}

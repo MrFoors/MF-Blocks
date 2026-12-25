@@ -11,7 +11,7 @@ import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.
 import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendLeap, sendTouch, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
-import { M4, pending, queued, rebuild } from '../render/chunks.ts';
+import { M4, undone, queued, rebuild } from '../render/chunks.ts';
 import { info } from '../core/world/game.ts';
 import { stackOnto } from '../core/world/blocks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
@@ -459,7 +459,7 @@ function keepHolo(id: number) {
   }
   bGhost.visible = false; const t0 = performance.now();
   const check = () => {
-    const done = !id || (editAck >= id && !queued && !pending.size && !world.touched.size);
+    const done = !id || (editAck >= id && !queued && !undone() && !world.touched.size);
     if (done || performance.now() - t0 > 60000) { scene.remove(g); for (const o of g.children as THREE.InstancedMesh[]) o.dispose(); } else requestAnimationFrame(check);
   };
   requestAnimationFrame(check);

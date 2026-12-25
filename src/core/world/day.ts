@@ -50,6 +50,11 @@ export function look(t: number, rain = 0, sky: RGB = skyColor(.8), fog: RGB = rg
   if (rain > 0) { const wet = [byte(.5), byte(.5), byte(.6)]; S = mix(rain, S, gray(S, .6, .75)); F = mix(rain, F, mul(F, wet)); C = mix(rain, C, gray(C, .24, .5)); G = mix(rain, G, [...mul(G.slice(0, 3), wet), G[3]]); B *= 1 - rain; }
   return { sun, moon: (sun + 180) % 360, stars: B, sky: S, fog: F, cloud: C, glow: G };
 }
+const MOON = Math.floor(.48 * 255) / 255, SHINE = track([730, 1, 1, 1], [11270, 1, 1, 1], [13140, MOON, .24, 0], [22860, MOON, .24, 0]);
+/** чем небо освещает блоки на экране: цвет, сила 0,24…1 и сколько в этом солнца (SKY_LIGHT_COLOR, SKY_LIGHT_FACTOR); дождь — на треть ближе к ночи */
+export function skyShine(t: number, rain = 0): { rgb: RGB, k: number, sun: number } {
+  let [c, k, sun] = SHINE(t); const w = rain * .3125; c += (MOON - c) * w; k += (.24 - k) * w; return { rgb: [c, c, 1], k, sun: sun * (1 - rain) };
+}
 /** свет неба, 4…15 (SKY_LIGHT_LEVEL); дождь — темнее */
 export const skyLevel = (t: number, rain = false) => { const l = 15 * LEVEL(t)[0]; return rain ? l + (4 - l) * .3125 : l; };
 /** на сколько небо светит слабее, 0…11 (skyDarken) */

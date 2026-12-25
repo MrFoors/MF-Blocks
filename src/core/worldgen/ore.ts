@@ -61,7 +61,7 @@ export class Ore {
             const can = this.known[id] ??= this.targets.map(t => tri(t.rule, bare(pal.list[id]), this.tags));
             for (let t = 0; t < can.length; t++) { if (!can[t] || can[t] === 2 && !fits(this.targets[t].rule, bare(pal.list[id]), y, this.tags)) continue;
               if (this.lose > 0 && (this.lose >= 1 || rnd.float() < this.lose) && this.airy(w, x, y, z)) continue; // у воздуха — пропала
-              c.ids[at] = this.out[t]; any = true; break; } } } } }
+              c.put(at, this.out[t]); any = true; break; } } } } }
     return any; // ponytail: живые карты высот руда не меняет — камень на камень
   }
   private airy(w: Region, x: number, y: number, z: number) { const a = (x: number, y: number, z: number) => { const c = w.chunk(x, z); return !c || c.idAt(x, y, z) < 2; }; return a(x, y - 1, z) || a(x, y + 1, z) || a(x, y, z - 1) || a(x, y, z + 1) || a(x - 1, y, z) || a(x + 1, y, z); }

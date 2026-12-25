@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { creaks, dark, darken, hiveTime, look, MARKS, moonPhase, moveTo, skyLevel, unburnt } from '../src/core/world/day.ts';
+import { creaks, dark, darken, hiveTime, look, MARKS, moonPhase, moveTo, skyLevel, skyShine, unburnt } from '../src/core/world/day.ts';
 import { hatches } from '../src/core/world/turtleEgg.ts';
 
 const rec = JSON.parse(readFileSync(new URL('../data/game/26.3/day.json', import.meta.url), 'utf8'));
@@ -21,4 +21,8 @@ test('луна — по дням, перевод часов — только в�
   const names = ['full_moon', 'waning_gibbous', 'third_quarter', 'waning_crescent', 'new_moon', 'waxing_crescent', 'first_quarter', 'waxing_gibbous'];
   rec.moon.forEach((m: string, d: number) => assert.equal(names[moonPhase(d * 24000 + 18000)], m.toLowerCase()));
   for (const [from, name, to] of rec.jumps) assert.equal(moveTo(from, MARKS[({ day: 'morning', noon: 'noon', night: 'night', midnight: 'midnight' } as any)[name] as keyof typeof MARKS]), to);
+});
+test('свет неба на экране: полдень, полночь, дождь', () => {
+  assert.deepEqual(skyShine(6000), { rgb: [1, 1, 1], k: 1, sun: 1 }); const n = skyShine(18000), r = skyShine(6000, 1);
+  assert.ok(Math.abs(n.k - .24) < 1e-9 && n.sun === 0 && Math.abs(n.rgb[0] - 122 / 255) < 1e-9 && n.rgb[2] === 1); assert.ok(Math.abs(r.k - .7625) < 1e-9 && r.sun === 0);
 });

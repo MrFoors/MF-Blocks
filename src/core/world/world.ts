@@ -1,6 +1,7 @@
 // Мир блоков: куски 64×64 (по x,z), в куске — слои по высоте, слой — Uint16Array(64×64) номеров из палитры.
 // Миллионы блоков (мир, заполненный внутри) — это несколько МБ, а не сотни МБ строк в Map.
 // Снаружи — как Map<'x,y,z', состояние>: get/set/delete/has/keys/…, чтобы правки постройки остались простыми.
+import { spot } from './mend.ts';
 
 export const CH = 64;
 export const SLAB = 8; // высота клетки пересборки картинки (клетка — 16×16×SLAB, как секции 16×16×16 в игре)
@@ -43,7 +44,7 @@ export class World {
     for (const c of this.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i] && this.rt(l[i])) this.rtAdd(c.x * CH + (i & 63), y, c.z * CH + (i >> 6), 1);
   }
   /** свет (light.ts): узнаёт о каждой смене блока; reset — мир сменился целиком или куском */
-  lit: { mark(x: number, y: number, z: number, a: number, b: number): void, reset(): void } | null = null;
+  lit: { mark(x: number, y: number, z: number, a: number, b: number): void, reset(k?: number): void } | null = null;
   track = true; // false — мир ядра (поток ядра не рисует и не пишет проект): без учёта задетых клеток — это треть времени правки
   // какие клетки куска задеты (16×16 по горизонтали, SLAB по высоте — как секции в игре): картинка пересобирает только их;
   // null — весь кусок (загрузка, подгрузка). Номер клетки — cellId(слой, x/16, z/16)
@@ -60,15 +61,18 @@ export class World {
       s.add(cellId(Math.floor((y + dy) / SLAB), x >> 4, z >> 4));
     }
   }
+  /** бесконечный мир: куска нет — в него ничего не ставится (он ещё не создан или выгружен) */ endless = false;
+  /** бесконечный мир: что поменяли против созданного: кусок → клетка (mend.ts) → номер состояния */ edits: Map<number, Map<number, number>> | null = null;
+  private noted(k: number, y: number, i: number, v: number) { let m = this.edits!.get(k); if (!m) this.edits!.set(k, m = new Map()); m.set(spot(y, i), v); }
   id(s: string) { if (!s) return 0; let i = this.pid.get(s); if (i == null) { this.pid.set(s, i = this.pal.length); this.pal.push(s); this.cnt.push(0); } return i; }
   idAt(x: number, y: number, z: number) { const l = this.chunks.get(ck(x >> 6, z >> 6))?.layers.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 0; }
   at(x: number, y: number, z: number) { return this.pal[this.idAt(x, y, z)] || undefined; }
   setId(x: number, y: number, z: number, v: number) {
     const cx = x >> 6, cz = z >> 6, k = ck(cx, cz); let c = this.chunks.get(k);
-    if (!c) { if (!v) return; this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() }); }
+    if (!c) { if (!v || this.endless) return; this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() }); }
     let l = c.layers.get(y); if (!l) { if (!v) return; c.layers.set(y, l = new Uint16Array(CH * CH)); c.ln.set(y, 0); }
     const i = (z & 63) << 6 | (x & 63), o = l[i]; if (o === v) return;
-    l[i] = v; this.cnt[o]--; this.cnt[v]++; this.lit?.mark(x, y, z, o, v);
+    l[i] = v; if (this.edits) this.noted(k, y, i, v); this.cnt[o]--; this.cnt[v]++; this.lit?.mark(x, y, z, o, v);
     if (this.rtCols && (this.rt(o) || this.rt(v))) { if (this.rt(o)) this.rtAdd(x, y, z, -1); if (this.rt(v)) this.rtAdd(x, y, z, 1); }
     if (!o) { this.size++; c.ln.set(y, c.ln.get(y) + 1); }
     else if (!v) { this.size--; const n = c.ln.get(y) - 1; if (n) c.ln.set(y, n); else { c.layers.delete(y); c.ln.delete(y); } }
@@ -79,10 +83,10 @@ export class World {
   }
   /** слой куска разом (остров в миллион блоков): runs — [сколько клеток, номер, …], 0 — не трогать, n — pal[n − 1] ('' — воздух) */
   patch(cx: number, cz: number, y: number, runs: number[], pal: string[]) {
-    const k = ck(cx, cz), ids = pal.map(s => this.id(s)); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() });
+    const k = ck(cx, cz), ids = pal.map(s => this.id(s)); let c = this.chunks.get(k); if (!c) { if (this.endless) return; this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() }); }
     let l = c.layers.get(y); if (!l) c.layers.set(y, l = new Uint16Array(CH * CH)); let n = c.ln.get(y) ?? 0, i = 0;
     for (let j = 0; j < runs.length; j += 2) { const to = i + runs[j]; if (!runs[j + 1]) { i = to; continue; } const v = ids[runs[j + 1] - 1];
-      for (; i < to; i++) { const o = l[i]; if (o === v) continue; l[i] = v; this.cnt[o]--; this.cnt[v]++; this.lit?.mark(cx * CH + (i & 63), y, cz * CH + (i >> 6), o, v); if (!o) { this.size++; n++; } else if (!v) { this.size--; n--; }
+      for (; i < to; i++) { const o = l[i]; if (o === v) continue; l[i] = v; if (this.edits) this.noted(k, y, i, v); this.cnt[o]--; this.cnt[v]++; this.lit?.mark(cx * CH + (i & 63), y, cz * CH + (i >> 6), o, v); if (!o) { this.size++; n++; } else if (!v) { this.size--; n--; }
         if (this.rtCols) { if (this.rt(o)) this.rtAdd(cx * CH + (i & 63), y, cz * CH + (i >> 6), -1); if (this.rt(v)) this.rtAdd(cx * CH + (i & 63), y, cz * CH + (i >> 6), 1); } } }
     if (n) c.ln.set(y, n); else { c.layers.delete(y); c.ln.delete(y); }
     this.ver++; if (!this.track) return; this.touch(k); this.unsaved.add(k); for (let q = 8; q < 64; q += 16) { this.touch(ck(cx - 1, cz), 64, y, q); this.touch(ck(cx + 1, cz), -1, y, q); this.touch(ck(cx, cz - 1), q, y, 64); this.touch(ck(cx, cz + 1), q, y, -1); }
@@ -166,9 +170,9 @@ export class World {
   }
   // подгрузка мира по кускам: кусок приходит «чистым» (не несохранённым); соседи пересобираются — их грани на стыке теперь закрыты
   private around(k: number) { const [x, z] = ckXZ(k); for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.touch(ck(x + dx, z + dz)); }
-  putChunk(pal: string[], c: Dump['c'][number]) { this.lit?.reset(); const k = ck(c[0], c[1]); this.dropChunk(k); this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; }
+  putChunk(pal: string[], c: Dump['c'][number]) { const k = ck(c[0], c[1]); this.lit?.reset(k); this.dropChunk(k); this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; }
   dropChunk(k: number) {
-    const c = this.chunks.get(k); if (!c) return; this.lit?.reset();
+    const c = this.chunks.get(k); if (!c) return; this.lit?.reset(k);
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) { this.cnt[l[i]]--; this.size--; if (this.rtCols && this.rt(l[i])) this.rtAdd(c.x * CH + (i & 63), y, c.z * CH + (i >> 6), -1); }
     this.chunks.delete(k); this.around(k); this.ver++;
   }
