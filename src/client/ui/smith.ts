@@ -2,17 +2,17 @@
 // Окно как в игре (SmithingScreen, 176×166): шаблон, вещь, чем; справа — что вышло, на фигурке. Пустые слоты по очереди показывают, что в них кладут. Правила — core/player/smithing.ts
 import * as mc from '../../core/assets/mc.ts';
 import { cellListeners } from '../../core/world/bes.ts';
-import { GEAR, SMITH } from '../../core/world/gen/items.ts';
-import { bare, type It } from '../../core/player/inventory.ts';
+import { SMITH } from '../../core/world/gen/items.ts';
+import { bare, equipSlot, type It } from '../../core/player/inventory.ts';
 import { Smithing } from '../../core/player/smithing.ts';
 import { world } from '../../editor/edit.ts';
 import { armorReady } from '../../render/armor.ts';
 import { ir } from '../../render/icons.ts';
-import { drawDoll, parts, setSkin } from '../../render/player.ts';
+import { drawMobDoll } from '../../render/player.ts';
+import { doll as mobDoll } from '../../render/mobs.ts';
 import { gfx } from '../../render/scene.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { sound } from '../sound.ts';
-import { mySkin } from '../walk.ts';
 import { cbox, cont, guest } from './container.ts';
 import { G } from './hotbar.ts';
 import { hideTip, tipFor } from './inventory.ts';
@@ -49,11 +49,12 @@ function hints() {
   HINT[k].forEach((l, i) => { const im = cbox.querySelector<HTMLImageElement>(`[data-m="${i}"] .bgi`); if (!im) return; im.hidden = !l.length; if (l.length) { const u = mc.texUrl('gui/sprites/container/slot/' + l[turn % l.length]); if (im.getAttribute('src') !== u) im.src = u; } });
 }
 function draw() { if (!sm) return; drawSlots(cbox, sm.menu, S); hints(); (cbox.querySelector('#smErr') as HTMLElement).hidden = !sm.wrong; doll(); }
-/** ponytail: в игре — стойка для брони, у нас её модели ещё нет — фигурка игрока в той же позе */
+/** что вышло — на стойке для брони (SmithingScreen.updateArmorStandPreview): броня — надета, остальное — в левой руке; руки видны, доски нет */
+let stood = '', stand: ReturnType<typeof mobDoll> | null = null;
 function doll() {
-  const c = cbox.querySelector<HTMLCanvasElement>('.doll'); if (!c || !sm) return; if (!parts.head) { setSkin(mySkin()).then(() => doll()).catch(() => { }); return; }
-  const r = c.getBoundingClientRect(), it = sm.result, slot = it ? ['feet', 'legs', 'chest', 'head'].indexOf(GEAR[bare(it.id)]?.s ?? '') : -1, armor: (It | null)[] = [null, null, null, null]; if (slot >= 0) armor[slot] = it;
-  if (r.width) drawDoll(ir, c, r.width * devicePixelRatio, r.height * devicePixelRatio, 0, 0, 25, 60, null, it && slot < 0 ? nameOf(it) : null, armor, [30, -25]);
+  const c = cbox.querySelector<HTMLCanvasElement>('.doll'); if (!c || !sm) return; const r = c.getBoundingClientRect(), it = sm.result, to = it ? equipSlot(it.id) - 36 : -1, l: (It | number | null)[] = [null, null, null, null, null, 1]; if (it) l[to >= 0 && to < 4 ? to : 4] = it;
+  const k = JSON.stringify(l); if (k !== stood || !stand) { stood = k; stand = mobDoll('armor_stand', k, () => doll()); stand.rotation.y = 150 * Math.PI / 180; } // модель и вещи грузятся — перерисует, когда придут
+  if (r.width) drawMobDoll(ir, c, r.width * devicePixelRatio, r.height * devicePixelRatio, 25, 25, 60, 1.425, stand); stand.removeFromParent();
 }
 /** подсказка пустого слота (extractOnboardingTooltips) */
 function hint(i: number): string {

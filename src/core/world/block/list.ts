@@ -24,6 +24,7 @@ import { detectorRail, poweredRail, rail } from './rail.ts';
 import { pumpkin } from './pumpkin.ts';
 import { repeater } from './repeater.ts';
 import { shelf } from './shelf.ts';
+import { suspicious } from './brushable.ts';
 import { beehive, cake, candleCake, composter, connected, falling, farmland, golemStatue, lavaCauldron, liquid, noteBlock, portalFrame, redstoneBlock, respawnAnchor, silent, silentBox, snowy, tnt } from './simple.ts';
 import { spike } from './spike.ts';
 import { target } from './target.ts';
@@ -43,7 +44,7 @@ const ONE: Record<string, Block> = {
 };
 const MANY: [RegExp, Block][] = [
   [/_button$/, woodButton], [/_pressure_plate$/, plate], [/_trapdoor$|_fence_gate$/, hatch], [/_door$/, door], [/(^|_)copper_bulb$/, copperBulb], [/^[a-z_]+_shelf$/, shelf], [CHESTS, chest], [/(^|_)shulker_box$/, container],
-  [/_leaves$/, leaves], [/candle_cake$/, candleCake], [/copper_golem_statue$/, golemStatue], [/^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg)$/, falling], [/(_wall|_fence|_pane|_bars|_stairs)$/, connected],
+  [/^suspicious_(sand|gravel)$/, suspicious], [/_leaves$/, leaves], [/candle_cake$/, candleCake], [/copper_golem_statue$/, golemStatue], [/^(sand|red_sand|gravel|[a-z_]+_concrete_powder|anvil|chipped_anvil|damaged_anvil|dragon_egg)$/, falling], [/(_wall|_fence|_pane|_bars|_stairs)$/, connected],
 ];
 const NONE: Block = {}, known = new Map<string, Block>();
 export function blockOf(n: string): Block { let b = known.get(n); if (!b) known.set(n, b = ONE[n] ?? MANY.find(([re]) => re.test(n))?.[1] ?? NONE); return b; }

@@ -1,3 +1,4 @@
+import type { Dir } from '../core/world/block/block.ts';
 import type { Sent } from '../core/world/light.ts';
 import '../render/scene.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import type { BarView } from '../core/entity/bossBar.ts';
@@ -87,7 +88,7 @@ export const coreHooks: { // по одному в строке — чаты до
   teleport?: (pos: number[], dmg?: number, fruit?: boolean) => void,
   xp?: (n: number) => void,
   stabbed?: () => void,
-  mobUsed?: (what: string, id: number, fish?: [string, string, number, number]) => void,
+  mobUsed?: (what: string, id: number, fish?: [string, string, number, number], hand?: Item | null) => void,
   /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void,
   /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void,
   rideFell?: (dmg: number) => void,
@@ -104,6 +105,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 /** нажал на компостер, ягоды (core/world/touch.ts) */
+export const sendBrush = (k: string, side: Dir) => send({ t: 'brush', k, side });
 export const sendTouch = (k: string, item: string, comps?: Record<string, unknown>) => send({ t: 'touch', k, item, comps });
 export const sendBreath = (pos: number[]) => send({ t: 'breath', pos });
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
@@ -117,6 +119,8 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
+export const sendRocket = (pos: number[], item?: unknown, mid?: number[]) => send({ t: 'rocket', pos, item, mid });
+export const sendStand = (pos: number[], yaw: number) => send({ t: 'stand', pos, yaw }), sendGear = (id: number, it: Item | undefined, y: number) => send({ t: 'gear', id, it, y });
 /** положить подушку */ export const sendCushion = (pos: number[], yaw: number, color: string) => send({ t: 'cushion', pos, yaw, color });
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
 /** маяк: эффекты выбраны */ export const sendBeacon = (k: string, first?: string, second?: string) => send({ t: 'beacon', k, first, second });
@@ -197,7 +201,7 @@ function onEvent(e: Event) {
     case 'hook': coreHooks.hook?.(e.id, e.wear ?? 0); break;
     case 'hit': coreHooks.hit?.(e); break;
     case 'stabbed': coreHooks.stabbed?.(); break;
-    case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id, e.fish); break;
+    case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id, e.fish, e.hand); break;
     case 'gear': coreHooks.gear?.(e.id, e.gear); break;
     case 'shop': coreHooks.shop?.(e.id, e.shop); break;
     case 'perch': coreHooks.perch?.(e.birds); break;

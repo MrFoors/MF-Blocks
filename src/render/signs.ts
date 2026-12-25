@@ -14,7 +14,7 @@ import { cam, frameHooks, dist, renderer, scene } from './scene.ts';
 const W = 96, H = 48, PX = W * H * 4, D = Math.PI / 180;
 /** DyeColor.getTextColor */
 const TINT: Record<string, number> = { white: 0xffffff, orange: 0xff681f, magenta: 0xff00ff, light_blue: 0x9ac0cd, yellow: 0xffff00, lime: 0xbfff00, pink: 0xff69b4, gray: 0x808080, light_gray: 0xd3d3d3, cyan: 0x00ffff, purple: 0xa020f0, blue: 0x0000ff, brown: 0x8b4513, green: 0x00ff00, red: 0xff0000, black: 0 };
-const NAMED: Record<string, number> = { black: 0, dark_blue: 0xaa, dark_green: 0xaa00, dark_aqua: 0xaaaa, dark_red: 0xaa0000, dark_purple: 0xaa00aa, gold: 0xffaa00, gray: 0xaaaaaa, dark_gray: 0x555555, blue: 0x5555ff, green: 0x55ff55, aqua: 0x55ffff, red: 0xff5555, light_purple: 0xff55ff, yellow: 0xffff55, white: 0xffffff };
+export const NAMED: Record<string, number> = { black: 0, dark_blue: 0xaa, dark_green: 0xaa00, dark_aqua: 0xaaaa, dark_red: 0xaa0000, dark_purple: 0xaa00aa, gold: 0xffaa00, gray: 0xaaaaaa, dark_gray: 0x555555, blue: 0x5555ff, green: 0x55ff55, aqua: 0x55ffff, red: 0xff5555, light_purple: 0xff55ff, yellow: 0xffff55, white: 0xffffff };
 const dim = (c: number) => [16, 8, 0].reduce((n, b) => n | Math.floor((c >> b & 255) * .4) << b, 0);
 /** цвет букв и обводки (submitSignText, getDarkColor) */
 export function inks(s: Side) { const c = TINT[s.color ?? 'black'] ?? 0, dark = !c && s.has_glowing_text ? 0xf0ebcc : dim(c); return { text: s.has_glowing_text ? c : dark, dark, always: !c }; }

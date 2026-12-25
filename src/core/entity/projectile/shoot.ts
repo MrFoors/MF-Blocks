@@ -6,6 +6,7 @@ import type { Shots } from './projectile.ts';
 import { plain, type Thrown } from './throw.ts';
 import { THROWN } from './throwable.ts';
 import { brewIn } from '../../world/potion.ts';
+import { fuse } from './fireworkRocket.ts';
 import { small } from './windCharge.ts';
 
 /** зелье помнит, что внутри */
@@ -17,7 +18,7 @@ export function dispense(w: Shots, x: number, y: number, z: number, d: number[],
   let p = [x + .5 + far * d[0], y + .5 + far * d[1] + (reach ? 0 : .1), z + .5 + far * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
   const s = w.taped(what); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
   if (what === 'arrow') return w.add<Arrow>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v] });
-  return w.add<Thrown>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0, ...(what === 'wind_charge' ? small : {}), ...filled(what, components) });
+  return w.add<Thrown>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0, ...(what === 'wind_charge' ? small : {}), ...filled(what, components), ...(what === 'firework_rocket' ? { ...fuse(w, components, s), angle: true } : {}) });
 }
 /** игрок бросает или стреляет (Projectile.spawnProjectileFromRotation → shootFromRotation): из глаз −0.1 (ThrowableItemProjectile, AbstractArrow), направление по
  *  повороту (Mth.sin/cos — таблица), разброс (getMovementToShoot: triangle 0.0172275 · неточность), плюс движение игрока (по вертикали — только в воздухе).

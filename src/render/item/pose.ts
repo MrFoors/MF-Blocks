@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 /** чем занята рука (client/item): t — тиков, с долями; off — в левой руке; loaded — арбалет заряжен; cast — удочка заброшена */
-export type Use = { kind: 'bow' | 'crossbow' | 'trident', t: number } | { kind: 'spear', t: number, /** тиков, как копьё кого-то задело */ hit: number } | { kind: 'loaded' } | { kind: 'cast' } | { kind: 'eat', t: number, /** тиков всего */ n: number, off: boolean } | { kind: 'shield' | 'spyglass', t: number, off: boolean } | { kind: 'horn', t: number } | null;
+export type Use = { kind: 'bow' | 'crossbow' | 'trident', t: number } | { kind: 'spear', t: number, /** тиков, как копьё кого-то задело */ hit: number } | { kind: 'loaded' } | { kind: 'cast' } | { kind: 'bundle' } | { kind: 'brush', t: number } | { kind: 'eat', t: number, /** тиков всего */ n: number, off: boolean } | { kind: 'shield' | 'spyglass', t: number, off: boolean } | { kind: 'horn', t: number } | null;
 export type Busy = NonNullable<Use>;
 /** руки со стороны: ra — правая, la — левая; hx, hy — голова; obj — предмет в правой руке */
 export type Arms = { ra: THREE.Euler, la: THREE.Euler, hx: number, hy: number, obj: THREE.Matrix4, item: string | null, /** присел */ crouch: boolean };
