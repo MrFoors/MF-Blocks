@@ -148,7 +148,8 @@ public class WorldgenDump implements ModInitializer {
 		JsonArray st = sc.getAsJsonArray("steps"), bu = sc.getAsJsonArray("burrows"), bi = sc.getAsJsonArray("biomes"); int low = first; List<Holder<Biome>> biomes = new ArrayList<>(); if (!real) for (JsonElement e : bi) biomes.add(access.lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(e.getAsString()))));
 		Map<Long, ProtoChunk> chunks = new LinkedHashMap<>(); Map<Long, BlockState[]> ground = new HashMap<>(); BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 		for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) {
-			if (real) { boolean near = false, own = false; for (int[] d : list) { near |= Math.abs(d[0] - cx) < 2 && Math.abs(d[1] - cz) < 2; own |= d[0] == cx && d[1] == cz; } if (!near) continue; // земля — только там, где украшаем
+			boolean near = false, own = false; for (int[] d : list) { near |= Math.abs(d[0] - cx) < 2 && Math.abs(d[1] - cz) < 2; own |= d[0] == cx && d[1] == cz; } if (!near && (real || sc.get("only").getAsString().equals("plants"))) continue; // земля — только там, где украшаем
+			if (real) {
 				JsonObject o = new JsonObject(); ProtoChunk c = land.terrain(new ChunkPos(cx, cz), own ? (step, q) -> o.add(step, land.sums(q)) : null); if (own) { if (land.full) o.add("biomes", land.biomes(c)); else o.add("density", land.density(c.getPos())); stages.put(c.getPos().pack(), o); } chunks.put(c.getPos().pack(), c); ground.put(c.getPos().pack(), blocks(c, min, max)); continue; }
 			ProtoChunk c = new ProtoChunk(new ChunkPos(cx, cz), UpgradeData.EMPTY, level, level.palettedContainerFactory(), null);
 			c.fillBiomesFromNoise((qx, qy, qz) -> biomes.get(Math.floorMod(Math.floorDiv(qx, 3) + Math.floorDiv(qy, 4) + Math.floorDiv(qz, 3), biomes.size()))); c.setPersistedStatus(ChunkStatus.BIOMES);
