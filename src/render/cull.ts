@@ -19,7 +19,7 @@ const M = new THREE.Matrix4(), C = new THREE.Color();
 export function order(m: THREE.Mesh, on: Uint8Array | null = null) {
   const p = m.userData.part as Part; p.on = on; if (m.userData.tc) { m.userData.sorted = false; return; }
   let k = 0; const inst = (m as any).isInstancedMesh ? m as THREE.InstancedMesh : null, ps = m.userData.ps as number[], col = inst?.instanceColor && (m.userData.col ||= inst.instanceColor.array.slice());
-  const ix = inst ? null : m.geometry.index!, a = ix?.array as Uint32Array; let seen = 0;
+  const ix = inst ? null : m.geometry.index!, a = ix?.array as Uint16Array | Uint32Array; let seen = 0;
   for (const want of on ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (on && on[p.s[j]] !== want) continue;
       if (inst) for (let i = p.q[j]; i < p.q[j + 1]; i++, k++) { inst.setMatrixAt(k, M.makeTranslation(ps[i * 3], ps[i * 3 + 1], ps[i * 3 + 2])); if (col) inst.setColorAt(k, C.fromArray(col, i * 3)); }
       else for (let v = p.q[j] * 4, e = p.q[j + 1] * 4; v < e; v += 4, k += 6) { a[k] = v; a[k + 1] = v + 3; a[k + 2] = v + 2; a[k + 3] = v; a[k + 4] = v + 2; a[k + 5] = v + 1; } }
