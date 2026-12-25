@@ -139,7 +139,7 @@ export abstract class MobBody {
   /** сцены: болванчик записи — не сущность, толкаться не может */ ghost = false; /** …но датчики ума его видят (сцена с "watch") */ watched = false;
   /** pushEntities → Entity.push: живые расталкивают друг друга (0.05); игрок — тоже */
   protected pushOthers(e: Mob) {
-    if (MOBS[e.type].airy || MOBS[e.type].ghostly) return; // вредину толкают, а сама она — нет
+    if (MOBS[e.type].airy || MOBS[e.type].ghostly || MOBS[e.type].thing) return; // вредину толкают, а сама она — нет
     const a = box(e), hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }, p = this.ghost ? null : this.env.player();
     for (const o of p ? [...this.env.list, p] : this.env.list) {
       if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider && !NUDGE.test((o as Mob).type) || e.rider && o === p || !hit(o) || o.kind === 'mob' && MOBS[(o as Mob).type].rooted?.(this.brain(o as Mob))) continue;
@@ -154,7 +154,7 @@ export abstract class MobBody {
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
     eachInside(e, e.path, (x, y, z, _it, precise, from, to) => {
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s);
-      if (n === 'fire' || n === 'soul_fire') { if (e.water > 0 || MOBS[e.type].fireproof) return true; e.fire = Math.max(e.fire ?? 0, 160); if (!e.fx?.has('fire_resistance')) this.hurt(e, n === 'fire' ? 1 : 2); } else if (n === 'cobweb' || n === 'powder_snow' && MOBS[e.type].unstuck) { if (MOBS[e.type].climbs || MOBS[e.type].unstuck) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      if (n === 'fire' || n === 'soul_fire') { if (e.water > 0 || MOBS[e.type].fireproof) return true; e.fire = Math.max(e.fire ?? 0, 160); if (!e.fx?.has('fire_resistance')) this.hurt(e, n === 'fire' ? 1 : 2, { fire: 'in' }); } else if (n === 'cobweb' || n === 'powder_snow' && MOBS[e.type].unstuck) { if (MOBS[e.type].climbs || MOBS[e.type].unstuck) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
       else if (n === 'bubble_column') { if (precise) bubble(e, s, this.env.get, x, y, z); } else if (n === 'cactus') this.hurt(e, 1);
       else return this.env.inside(x, y, z, s, e, from, to);
       return true;

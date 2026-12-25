@@ -40,10 +40,10 @@ function build(v: View, tpl: Tpl) {
 /** материалы: обычный или красный, дальше — своё у вида */
 function dress(v: View) { const seen = !(v.act >> 24 & 1); for (const [m, s] of v.meshes) { m.material = s[v.red]; m.visible = seen; } for (const [m] of v.dyed) m.visible = seen; /* невидимый: только вещи */ LOOKS[v.type].dress?.(v); }
 /** другая модель или картинка (вырос, приручён, разозлился) — собрать заново */
-function shape(v: View, grew: boolean) {
+function shape(v: View, grew: boolean, ready?: () => void) {
   const layers = LOOKS[v.type].layers(v), look = lookKey(layers); if (look === v.look) return; v.look = look;
   const clear = () => { v.inner.clear(); v.parts = {}; v.meshes = []; v.dyed = []; }; if (grew) clear(); // у детёныша другие части
-  load(layers).then(t => { if (v.look !== look) return; clear(); build(v, t); pose(v, 1, v.yaw); }).catch(mc.noteErr); // пока грузится — виден прежний, иначе моб мигнёт
+  load(layers).then(t => { if (v.look !== look) return; clear(); build(v, t); pose(v, 1, v.yaw); ready?.(); }).catch(mc.noteErr); // пока грузится — виден прежний, иначе моб мигнёт
 }
 function create(type: string, to: THREE.Vector3, turn: number[], o: Pick<View, 'baby' | 'coat' | 'red' | 'dead' | 'ground' | 'hits'>): View {
   const obj = new THREE.Group(), inner = new THREE.Group(), [yaw, head, pitch] = turn; obj.add(inner); obj.position.copy(to); obj.rotation.order = 'YZX'; scene.add(obj); inner.matrixAutoUpdate = false; inner.matrix.copy(STAND);
@@ -51,7 +51,7 @@ function create(type: string, to: THREE.Vector3, turn: number[], o: Pick<View, '
   return { type, ...o, act: 0, deadT: performance.now(), obj, inner, look: '', parts: {}, meshes: [], dyed: [], flame: null, from: to.clone(), to: to.clone(), goal: to, aim: to.clone(), left: 0, q: [], want: turn, turn, steps: 0, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, pos: 0, spd: 0, spdO: 0, sw: 0, swO: 0, age: Math.random() * 1000, eat: 0, eating: false };
 }
 /** моб-картинка внутри рассадника: стоит лицом к югу, не живёт */
-export function doll(type: string, coat: string) { const v = create(type, new THREE.Vector3(), [0, 0, 0], { baby: false, coat, red: 0, dead: 0, ground: true, hits: 0 }); v.obj.removeFromParent(); v.obj.rotation.y = Math.PI; shape(v, false); return v.obj; }
+export function doll(type: string, coat: string, /** модель пришла */ ready?: () => void) { const v = create(type, new THREE.Vector3(), [0, 0, 0], { baby: false, coat, red: 0, dead: 0, ground: true, hits: 0 }); v.obj.removeFromParent(); v.obj.rotation.y = Math.PI; shape(v, false, ready); return v.obj; }
 /** новое имя: табличка; Dinnerbone и Grumm — вверх ногами */
 function entitle(v: View, name: string | undefined, baby: boolean) {
   v.name = name; if (v.label) drop(v.label); const h = bodyOf(v.type, baby, LOOKS[v.type].size?.(v)).h; v.label = name ? label(name, h) : undefined; if (v.label) v.obj.add(v.label);

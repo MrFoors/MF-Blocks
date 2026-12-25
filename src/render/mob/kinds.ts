@@ -44,6 +44,7 @@ import { endermite } from './monster/endermite.ts';
 import { evoker, pillager, vindicator } from './monster/illager.ts';
 import { ravager } from './monster/ravager.ts';
 import { strider } from './monster/strider.ts';
+import { armor_stand } from './decoration/armorStand.ts';
 import { cushion } from './decoration/cushion.ts';
 import { hoglin, zoglin } from './monster/hoglin.ts';
 import { piglin, piglin_brute } from './monster/piglin.ts';
@@ -64,4 +65,4 @@ import { witch } from './monster/witch.ts';
 import { villager } from './npc/villager.ts';
 import { wandering_trader } from './npc/wanderingTrader.ts';
 
-export const LOOKS: Record<string, MobLook> = { allay, cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, piglin, piglin_brute, breeze, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee, axolotl, frog, tadpole, armadillo, camel, camel_husk, sniffer, wandering_trader, warden, skeleton_horse, zombie_horse, creaking, copper_golem, happy_ghast, nautilus, zombie_nautilus, sulfur_cube, wither, ender_dragon, end_crystal, cushion };
+export const LOOKS: Record<string, MobLook> = { armor_stand, allay, cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, piglin, piglin_brute, breeze, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee, axolotl, frog, tadpole, armadillo, camel, camel_husk, sniffer, wandering_trader, warden, skeleton_horse, zombie_horse, creaking, copper_golem, happy_ghast, nautilus, zombie_nautilus, sulfur_cube, wither, ender_dragon, end_crystal, cushion };

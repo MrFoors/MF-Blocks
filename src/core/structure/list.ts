@@ -20,12 +20,12 @@ import { readNBT } from '../../formats/nbt.ts';
 /** файлы игры для постройки: читает хозяин (сайт — по сети и с устройства, тест — скачивает) */
 export type Files = { templates: Record<string, Template>, loot: Record<string, any>, pools: Pools };
 export const NONE: Files = { templates: {}, loot: {}, pools: {} };
-/** собрать файлы постройки; get — прочитать файл данных игры по пути */
-export async function gather(kind: string, get: (path: string) => Promise<ArrayBuffer>): Promise<Files> {
-  const k = KINDS[kind], json = async (p: string) => JSON.parse(new TextDecoder().decode(await get(p)));
+/** собрать файлы постройки; get — прочитать файл данных игры по пути (json — байтами или уже разобранный); loot — нужны ли таблицы добычи */
+export async function gather(kind: string, get: (path: string) => Promise<any>, loot_ = true): Promise<Files> {
+  const k = KINDS[kind], json = async (p: string) => { const b = await get(p); return b instanceof ArrayBuffer || ArrayBuffer.isView(b) ? JSON.parse(new TextDecoder().decode(b)) : b; };
   const nbt = async (p: string) => { const b = await get(p); return readNBT(new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b); };
   const all = <T>(l: string[] | undefined, f: (n: string) => Promise<T>) => Promise.all((l ?? []).map(async n => [n, await f(n)] as const)).then(e => Object.fromEntries(e) as Record<string, T>);
-  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => template(await nbt(`structure/${n}.nbt`))), all(k.loot, n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
+  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => template(await nbt(`structure/${n}.nbt`))), all(loot_ ? k.loot : [], n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
   return { templates, loot, pools };
 }
 
@@ -66,6 +66,8 @@ export const KINDS: Record<string, Kind> = {
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
+/** место проверяют по собранной постройке, а не по середине чанка: шахта и порталы */
+export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal)/.test(k)));
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */
@@ -73,13 +75,14 @@ export const assemble = (kind: string, seed: bigint, cx: number, cz: number, f =
 
 /** постановка по чанкам (StructureStart.placeInChunk): сначала x, потом z; у каждого чанка своё случайное. Шаг — один чанк: между
  *  шагами можно отдать кадр картинке, большая постройка не подвесит телефон */
-export function* place(kind: string, seed: bigint, pieces: Piece[], w: Site): Generator<void> {
+export function* place(kind: string, seed: bigint, pieces: Piece[], w: Site, /** только этот чанк; под соседей подгоняет вызывающий */ only?: [number, number]): Generator<void> {
   const k = KINDS[kind], b = hull(pieces); w.seed = seed;
   for (let cz = b[2] >> 4; cz <= b[5] >> 4; cz++) for (let cx = b[0] >> 4; cx <= b[3] >> 4; cx++) {
+    if (only && (cx !== only[0] || cz !== only[1])) continue;
     const rnd = chunkRandom(seed, cx, cz, k.step, k.index), c: Box = [cx * 16, w.land.min, cz * 16, cx * 16 + 15, Infinity, cz * 16 + 15]; w.region = regionRandom(seed, cx, cz);
     for (const p of pieces) if (p.box[3] >= c[0] && p.box[0] <= c[3] && p.box[5] >= c[2] && p.box[2] <= c[5]) p.place(w, rnd, c);
     k.after?.(w, pieces, c); yield;
   }
-  w.settle();
+  if (!only) w.settle();
 }
 export { Site, type Land };

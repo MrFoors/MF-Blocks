@@ -11,6 +11,8 @@
 import { MOVING, box, boxesNear, entityOrder, secTouch, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { bubble } from './tnt.ts';
+import { inBundle } from '../world/bundle.ts';
+import { unpackItems } from '../world/containers.ts';
 import { FLAG, info } from '../world/game.ts';
 import { BLAST_PROOF, FIRE_PROOF, STACK } from '../world/gen/items.ts';
 
@@ -134,7 +136,8 @@ export class ItemEntities {
   /** ItemEntity.hurtServer: огонь и лава не трогают незерит (fireProof), взрыв — звезду Незера… (blastProof); здоровье до 0 — пропал */
   hurt(e: ItemEnt, dmg: number, fire = false, blast = false) {
     if (e.removed || fire && this.fireProof(e) || blast && BLASTPROOF.has(e.item.id.replace(/^minecraft:/, ''))) return;
-    e.health = Math.trunc(e.health - dmg); if (e.health <= 0) this.remove(e);
+    e.health = Math.trunc(e.health - dmg); if (e.health > 0) return;
+    for (const s of unpackItems(e.item.components) ?? inBundle(e.item)) this.spawn(e.x, e.y, e.z, { id: s.id, count: s.count, ...(s.components !== undefined ? { components: s.components } : {}) }); this.remove(e); // шалкер и мешок рассыпаются (onContainerDestroyed)
   }
   /** applyEffectsFromBlocks: блоки на пути — паутина, рыхлый снег держат; кактус колет, пузырьковая колонна несёт, воронка забирает;
    *  жидкость в клетке (если коробка её задела): лава поджигает и жжёт, вода гасит; огонь поджигает и жжёт. Поджог и урон от огня —

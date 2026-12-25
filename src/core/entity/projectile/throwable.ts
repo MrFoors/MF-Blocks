@@ -12,9 +12,11 @@ import { snowball } from './snowball.ts';
 import { lingering_potion, splash_potion } from './splashPotion.ts';
 import { wither_skull } from './witherSkull.ts';
 import { breeze_wind_charge, repelled, wind_charge } from './windCharge.ts';
-import type { Throw, Thrown } from './throw.ts';
+import { plain, type Throw, type Thrown } from './throw.ts';
 
-export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball, fireball, dragon_fireball, llama_spit, splash_potion, lingering_potion, wind_charge, breeze_wind_charge, wither_skull };
+/** ракета — только как вылетает из раздатчика; полёт свой (fireworkRocket.ts) */
+const firework_rocket: Throw = { ...plain, spread: 1, jet: .5, reach: .5000099999997474 };
+export const THROWN: Record<string, Throw> = { firework_rocket, snowball, egg, ender_pearl, experience_bottle, small_fireball, fireball, dragon_fireball, llama_spit, splash_potion, lingering_potion, wind_charge, breeze_wind_charge, wither_skull };
 
 /** ThrowableProjectile.tick */
 export function tickThrown(w: Shots, e: Thrown) {

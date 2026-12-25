@@ -109,7 +109,7 @@ public class WorldgenDump implements ModInitializer {
 	}
 
 	/** держатель готового чанка — WorldGenRegion берёт чанки через него */
-	private static class Ready extends GenerationChunkHolder {
+	static class Ready extends GenerationChunkHolder {
 		final ChunkAccess chunk;
 		Ready(ChunkAccess c) { super(c.getPos()); chunk = c; }
 		@Override public ChunkAccess getChunkIfPresentUnchecked(ChunkStatus s) { return chunk; }
@@ -136,6 +136,7 @@ public class WorldgenDump implements ModInitializer {
 	@SuppressWarnings("unchecked")
 	private static void run(ServerLevel level, ChunkGenerator game, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
 		if (sc.has("scan")) { new WorldgenReal(level, false).scan(sc.get("scan").getAsInt()); return; }
+		if (sc.get("only").getAsString().equals("places")) { write(out.resolve(name + ".json"), WorldgenPlaces.run(level, sc)); return; }
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, game, sc, out, name); return; }
 		boolean own0 = sc.has("want"), real = own0 || sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level, own0) : null;
 		if (own0) { JsonArray found = new JsonArray(); for (JsonElement e : sc.getAsJsonArray("want")) { TreeSet<String> w = new TreeSet<>(); JsonArray a = e.getAsJsonArray(); for (int i = 1; i < a.size(); i++) w.add(a.get(i).getAsString()); JsonArray c = land.seek(w, a.get(0).getAsInt(), sc.has("from") ? sc.get("from").getAsInt() : 0); if (c != null && !found.contains(c)) found.add(c); } if (sc.has("also")) for (JsonElement e : sc.getAsJsonArray("also")) if (!found.contains(e)) found.add(e); sc.add("real", found); }

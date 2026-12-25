@@ -63,6 +63,7 @@ export class Site {
   settle() {
     for (const [x, y, z] of this.marks) { const s = this.get(x, y, z); if (!s) continue;
       if (/_door\[/.test(s)) { const low = s.includes('half=lower'), o = this.get(x, low ? y + 1 : y - 1, z), n = o?.replace(low ? 'half=upper' : 'half=lower', low ? 'half=lower' : 'half=upper'); if (n && n !== o && n !== s && /_door\[/.test(n)) this.cells.set(x + ',' + y + ',' + z, n); continue; }
+      if (s.includes('snowy=')) { const n = s.replace(/snowy=\w+/, 'snowy=' + /^minecraft:(snow|snow_block|powder_snow)\b/.test(this.get(x, y + 1, z) ?? '')); if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); continue; }
       const n = B.connect(s, { north: this.get(x, y, z - 1), south: this.get(x, y, z + 1), west: this.get(x - 1, y, z), east: this.get(x + 1, y, z), up: this.get(x, y + 1, z) });
       if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); }
     this.marks.length = 0;
