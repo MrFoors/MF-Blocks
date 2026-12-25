@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { rained } from '../src/core/world/cauldron.ts';
+import { setBiomeData } from '../src/core/world/biomes.ts';
+import { World } from '../src/core/world/world.ts';
+import { Core } from '../src/server/core.ts';
+import { makeEnv } from '../src/server/env.ts';
 import { touch } from '../src/core/world/touch.ts';
 
 const read = (p: string) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
@@ -15,4 +19,10 @@ test('в руке после котла — то же, что в игре', () =
 test('дождь: пустой и водяной, снег: пустой и снежный; полный — нет', () => {
   assert.deepEqual([rained('minecraft:cauldron', false), rained('minecraft:water_cauldron[level=2]', false), rained('minecraft:water_cauldron[level=3]', false), rained('minecraft:water_cauldron[level=1]', true), rained('minecraft:cauldron', true), rained('minecraft:lava_cauldron', false)],
     ['minecraft:water_cauldron[level=1]', 'minecraft:water_cauldron[level=3]', null, null, 'minecraft:powder_snow_cauldron[level=1]', null]);
+});
+test('дождь в равнине наливает котёл под небом, под крышей и в пустыне — нет', () => {
+  setBiomeData({ plains: { temperature: .8, downfall: .4 }, desert: { temperature: 2, downfall: 0 }, snowy_plains: { temperature: 0, downfall: .5 } });
+  const run = (biome: string) => { const w = new World(); w.bioDef = biome; for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); w.set('3,1,3', 'minecraft:cauldron'); w.set('6,1,6', 'minecraft:cauldron'); w.set('6,3,6', 'minecraft:stone');
+    const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => {}); c.handle({ t: 'load', world: w.dump() }); c.handle({ t: 'rules', rules: { ...c.rules, weather: true, grow: 3 } }); c.stop(); for (let i = 0; i < 400; i++) { c.weather.column(3, 3); c.weather.column(6, 6); } return [c.world.get('3,1,3'), c.world.get('6,1,6')].map(s => s!.replace('minecraft:', '')); };
+  assert.deepEqual(run('plains'), ['water_cauldron[level=3]', 'cauldron']); assert.deepEqual(run('desert'), ['cauldron', 'cauldron']); assert.deepEqual(run('snowy_plains'), ['powder_snow_cauldron[level=3]', 'cauldron']);
 });
