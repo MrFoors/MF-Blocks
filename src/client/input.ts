@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendLeap, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
+import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendLeap, sendTouch, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
 import { M4, pending, queued, rebuild } from '../render/chunks.ts';
@@ -16,6 +16,8 @@ import { info } from '../core/world/game.ts';
 import { stackOnto } from '../core/world/blocks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
 import { stampBlocks } from './ui/settings.ts';
+import { openCutter } from './ui/cutter.ts';
+import { touch } from '../core/world/touch.ts';
 import { menu, setTool, toast, ui } from '../editor/tools.ts';
 import { closeInv, inv, openInv } from './ui/inventory.ts';
 import { openContainer } from './ui/container.ts';
@@ -229,6 +231,8 @@ export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
+  if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }
+  const pat = touch(s, mc.baseOf(st.cur ?? '')); if (pat) { sendTouch(k, mc.baseOf(st.cur ?? '')); if (pat.spend) spend(); return true; } // компостер, ягоды
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
   const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) { edit([[k, f]]); const was = mc.parse(s).name; if (was === 'flower_pot') spend(); else if (own.survival) give({ id: 'minecraft:' + was.replace(/^potted_/, '').replace(/^(azalea|flowering_azalea)_bush$/, '$1'), count: 1 }); } return true; }
   if (mc.parse(s).name !== 'decorated_pot') return false;

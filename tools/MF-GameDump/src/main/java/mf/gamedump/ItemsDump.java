@@ -143,6 +143,11 @@ public final class ItemsDump {
 		for (net.minecraft.world.level.block.Block b : BuiltInRegistries.BLOCK) if (b.defaultBlockState().is(net.minecraft.tags.BlockTags.MOSS_REPLACEABLE)) mossRep.add(BuiltInRegistries.BLOCK.getKey(b).getPath());
 		root.add("mossReplaceable", mossRep);
 		root.add("fireProof", fireProof); root.add("blastProof", blastProof); root.add("fluidBlocking", fluidBlocking);
+		JsonObject cut = new JsonObject(); // камнерез: предмет → что из него пилится, по порядку списка в окне (StonecutterMenu.setupRecipeList)
+		for (Item item : BuiltInRegistries.ITEM) { ItemStack st = new ItemStack(item); if (st.isEmpty()) continue; JsonArray l = new JsonArray();
+			for (var e : server.getRecipeManager().stonecutterRecipes().selectByInput(st).entries()) e.recipe().recipe().ifPresent(h -> { ItemStack r = h.value().assemble(new SingleRecipeInput(st)); JsonArray a = new JsonArray(); a.add(BuiltInRegistries.ITEM.getKey(r.getItem()).getPath()); a.add(r.getCount()); l.add(a); });
+			if (!l.isEmpty()) cut.add(BuiltInRegistries.ITEM.getKey(item).getPath(), l); }
+		root.add("cut", cut);
 		root.add("loot", loot(server));
 		root.add("trades", trades(server));
 		root.addProperty("items", all); root.add("stack", stack); root.add("cook", cook); root.add("fuel", fuel); root.add("remainder", rem); root.add("bottomTake", bottom);
