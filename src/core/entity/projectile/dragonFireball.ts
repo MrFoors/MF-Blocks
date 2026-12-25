@@ -1,6 +1,6 @@
 // Огненный шар дракона (DragonFireball): летит, как у гаста, но не жжёт и не взрывается — оставляет облако дыхания под тем, кто ближе 4 блоков
 import { box, f32 } from '../base.ts';
-import { cloud } from './breathCloud.ts';
+import { cloud } from './areaEffectCloud.ts';
 import { small_fireball } from './smallFireball.ts';
 import type { Throw } from './throw.ts';
 

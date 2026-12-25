@@ -1,6 +1,8 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
+import { beats, Effects } from '../player/effects.ts';
+import { INSTANT } from '../world/potion.ts';
 import type { Spot } from './spawnRules.ts';
 import { hiveTime, unburnt } from '../world/day.ts';
 import { hitch, tug, untie } from './leash.ts';
@@ -8,6 +10,9 @@ import { GameRandom } from '../random.ts';
 import { dismountAt, mad } from './animal/horse.ts';
 import { Brain } from './ai/brain.ts';
 import { MobBody } from './body.ts';
+import { setSize } from './monster/cubemob.ts';
+import { yields } from '../world/blocks.ts';
+import { sturdyTop } from '../world/shapes.ts';
 import { turn } from './monster/zombie.ts';
 import { wrap } from './ai/angles.ts';
 import { Places } from './ai/poi.ts';
@@ -149,13 +154,13 @@ export class Mobs extends MobBody {
     if (!p && !this.replay || p && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2 < 1024) b.noAction = 0; // checkDespawn: дальше 32 блоков от игрока не гуляют; игрока нет (редактор; в записи игры — нет) — гуляют все
     if (b.sprint && !(e.water > 0) && !(e.lava > 0) && e.hp > 0 && this.env.get(...onPos(e, f32(.2), this.env.get))) { r.double(); r.double(); } // spawnSprintParticle. ponytail: крошек пока не видно
     // baseTick: огонь — урон раз в секунду, лава, пустота, удушье
-    this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0) && !e.fx?.fire_resistance) this.hurt(e, 1); e.fire!--; }
-    if (m.fireproof) { e.fire = 0; if (e.lava > 0) e.fall *= .5; } else if (e.lava > 0) { e.fall *= .5; if (!e.fx?.fire_resistance) this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false;
+    this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0) && !e.fx?.has('fire_resistance')) this.hurt(e, 1); e.fire!--; }
+    if (m.fireproof) { e.fire = 0; if (e.lava > 0) e.fall *= .5; } else if (e.lava > 0) { e.fall *= .5; if (!e.fx?.has('fire_resistance')) this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false;
     if (e.y < this.env.minY - 64) { this.remove(e); return; } if (e.leash) tug(this, e, b);
     if (e.hp > 0) this.breathe(e);
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
-    if (e.hp <= 0) { if (m.dying?.(this, e, b)) { if (e.removed) return; } else if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
-    if (e.fx?.wither2 && e.fx.wither2 % 20 === 0 && e.hp > 0) this.hurt(e, 1); if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } if (e.fx && e.hp > 0) for (const id in e.fx) { if (id === 'healing') e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 4); if (id === 'regeneration' && e.fx[id] % 50 === 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 1); if (--e.fx[id] <= 0) delete e.fx[id]; } // tickEffects
+    if (e.hp <= 0) { if (m.dying?.(this, e, b)) { if (e.removed) return; } else if (++e.dead >= 20) { this.env.poof(e); if (e.fx) this.burst(e, r); this.remove(e); return; } }
+    if (e.fx && e.hp > 0) this.suffer(e); // tickEffects
     if (e.hp > 0 && r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); } // умер от яда или иссушения — уже молчит
     if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p || this.replay : this.ai.find(b.hurtBy.id)))) b.hurtBy = null;
     // aiStep
@@ -175,7 +180,7 @@ export class Mobs extends MobBody {
   /** задыхается в стене; тонет: воздуха на 15 секунд, потом 2 урона в секунду */
   private breathe(e: Mob) {
     if (this.inWall(e)) this.hurt(e, 1, { fall: true });
-    const lungs = MOBS[e.type].gills; if (!(typeof lungs === 'function' ? lungs(e) : lungs) && !e.fx?.water_breathing && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
+    const lungs = MOBS[e.type].gills; if (!(typeof lungs === 'function' ? lungs(e) : lungs) && !e.fx?.has('water_breathing') && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
   }
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {
@@ -194,17 +199,41 @@ export class Mobs extends MobBody {
     if (e.hp <= 0 || e.removed) return false; dmg = Math.max(0, dmg); const m = MOBS[e.type], b = this.brain(e); b.noAction = 0; let full = true, d = dmg;
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
     e.last = dmg; const [ar, tough] = e.guard ?? [m.armor ?? 0, 0]; if (ar && !by.magic && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
-    if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
+    if (e.fx) d = e.fx.soak(d); if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
     if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
-    this.changed.add(e); return true;
+    if (e.fx?.has('infested')) this.crawl(e); this.changed.add(e); return true;
   }
-  /** addEffect: дольше прежнего — заменяет; нежить и пауков яд не берёт */
-  afflict(e: Mob, id: string, ticks: number) { if (id === 'poison') { if (!UNDEAD.test(e.type) && !/spider$/.test(e.type)) e.poison = Math.max(e.poison ?? 0, ticks); } else if (id === 'wither2' && /^wither(_skeleton)?$/.test(e.type)) return; else (e.fx ??= {})[id] = Math.max(e.fx[id] ?? 0, ticks); }
-  /** магический вред (HealOrHarmMobEffect): нежить лечит */
-  harming(e: Mob, dmg: number, by: Blow) { if (UNDEAD.test(e.type)) { const m = MOBS[e.type]; if (e.hp > 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + Math.trunc(dmg / 6 * 4 + .5)); } else this.hurt(e, dmg, by); }
+  /** canBeAffected: нежить не берут яд и регенерация, пауков и наутилусов — яд, иссушителя и скелета-иссушителя — иссушение, иссохшего — слабость */
+  takes(e: Mob, id: string) { return !(/^(poison|regeneration)$/.test(id) && UNDEAD.test(e.type) || id === 'poison' && /(spider|nautilus)$/.test(e.type) || /^wither2?$/.test(id) && /^wither(_skeleton)?$/.test(e.type) || id === 'weakness' && e.type === 'parched'); }
+  /** addEffect */
+  afflict(e: Mob, id: string, ticks: number, amp = 0) { if (e.hp > 0 && this.takes(e, id)) (e.fx ??= new Effects()).add(id, ticks, amp); }
+  heal(e: Mob, n: number) { const m = MOBS[e.type]; if (e.hp > 0) e.hp = f32(Math.min(m.maxHp?.(e) ?? m.hp, e.hp + n)); }
+  /** мгновенное лечение и вред (HealOrHarmMobEffect): нежити — наоборот; k — доля силы */
+  jolt(e: Mob, id: string, k: number, amp: number, by: Blow = {}) { if ((id === 'instant_damage') === UNDEAD.test(e.type)) this.heal(e, Math.trunc(k * (4 << amp) + .5)); else this.hurt(e, Math.trunc(k * (6 << amp) + .5), { ...by, magic: true }); }
+  /** поворот следующего появления из записи */
+  private taped() { const r = +(String(this.replay?.[0]?.[8]).split(':')[1] ?? NaN); return Number.isNaN(r) ? undefined : f32(r); }
+  /** умер с эффектом: слизистость — два слизня, плетение — паутина рядом, ветровой заряд — порыв (onMobRemoved) */
+  private burst(e: Mob, r: GameRandom) {
+    const { env } = this, [x, y, z] = [e.x, e.y, e.z].map(Math.floor), web = 'minecraft:cobweb';
+    if (e.fx!.has('wind_charged')) env.gale(e, e.x, e.y + e.tall! / 2, e.z, f32(3 + f32(r.float() * 2)));
+    if (e.fx!.has('weaving')) { const n = 2 + r.int(2), at = new Map<string, number[]>(); for (let i = 0; i < 15 && at.size < n; i++) { const p = [x - 1 + r.int(3), y - 1 + r.int(3), z - 1 + r.int(3)] as [number, number, number], s = env.get(...p); if (yields(s, 'cobweb') && sturdyTop(env.get(p[0], p[1] - 1, p[2]))) at.set(p.join(), p); } for (const p of at.values()) env.set(p[0], p[1], p[2], web); }
+    if (e.fx!.has('oozing')) for (let n = Math.min(2, 24 - env.list.filter(o => o !== e && (o as Mob).type === 'slime' && Math.abs(o.x - e.x) < 2.5 + e.wide! && Math.abs(o.z - e.z) < 2.5 + e.wide! && o.y < e.y + e.tall! + 2 && o.y + 1 > e.y - 2).length); n > 0; n--) { const rot = this.taped() ?? f32(env.random() * 360), c = this.born('slime', e.x, e.y + .5, e.z); setSize(c, 2, MOBS.slime, this.brain(c), f32(f32(180 * c.head) / f32(Math.PI))); c.rot = rot; c.yaw = c.head; }
+  }
+  /** заражение: 1 из 10 ударов — выскочат чешуйницы (InfestedMobEffect.onMobHurt) */
+  private crawl(e: Mob) {
+    const r = this.brain(e).rnd; if (!(r.float() <= f32(.1))) return;
+    for (let n = 1 + r.int(2); n > 0; n--) { const a = f32(f32(r.float() * f32(Math.PI)) - f32(Math.PI / 2)), k = Math.PI / 180, p = e.pitch * k, y = -e.rot * k, d = [Math.sin(y) * Math.cos(p) * .3, -Math.sin(p) * .45, Math.cos(y) * Math.cos(p) * .3], c = Math.cos(a), s = Math.sin(a);
+      const rot = this.taped() ?? f32(this.env.random() * 360), o = this.born('silverfish', e.x, e.y + e.tall! / 2, e.z); o.rot = rot; o.yaw = o.head; o.vx = d[0] * c + d[2] * s; o.vy = d[1]; o.vz = d[2] * c - d[0] * s; this.env.sound(o, 'entity.silverfish.hurt', 1, 1); }
+  }
+  /** tickEffects */
+  private suffer(e: Mob) {
+    e.fx!.tick((id, f) => { if (e.hp <= 0) return;
+      if (id === 'poison') { if (beats(f, 25) && e.hp > 1) this.hurt(e, 1, { magic: true }); } else if (id === 'wither') { if (beats(f, 40)) this.hurt(e, 1); } else if (id === 'regeneration') { if (beats(f, 50)) this.heal(e, 1); } else if (INSTANT.test(id)) this.jolt(e, id, 1, f.a); });
+    if (e.fx!.list.length) this.env.swirl(e, e.fx!.list); else e.fx = undefined;
+  }
   /** dropAllDeathLoot: добыча и опыт (детёныш — ничего); «убил игрок» — бил не позже 5 секунд назад */
   private loot(e: Mob) {
     const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100; if (e.age < 0 && !m.monster) { if (m.pupXp && mine) this.env.xp(e, (m.xp as (e: Mob, b: Brain) => number)(e, this.brain(e))); return; }
@@ -229,7 +258,7 @@ export class Mobs extends MobBody {
   pack(e: Mob): MobView {
     const b = this.brains.get(e), m = MOBS[e.type], down = e.hp <= 0 && !(b && m.stands?.(b));
     return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || down ? 1 : 0, down ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
-      (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0, ...(e.name ? [e.name] as [string] : [] as [string?])];
+      (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (e.fx?.has('invisibility') ? 1 << 24 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0, ...(e.name ? [e.name] as [string] : [] as [string?])];
   }
   take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, JSON.stringify(p)); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
 }

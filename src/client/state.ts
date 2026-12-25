@@ -10,7 +10,7 @@ export const soloList = (): SoloWorld[] => { try { const l = JSON.parse(ls.get('
 export const soloSave = (l: SoloWorld[]) => ls.set('mfb-worlds', JSON.stringify(l));
 /** открытый одиночный мир; null — редактор (мира с таким номером нет — тоже) */
 export const SOLO: SoloWorld | null = (() => { const id = new URLSearchParams(location.search).get('world'); return id && soloList().find(w => w.id === id) || null; })();
-const OWN = new Set(['mfb-world', 'mfb-flow', 'mfb-cam', 'mfb-inv', 'mfb-hotbar', 'mfb-life', 'mfb-proj', 'mfb-images', 'mfb-pos', 'mfb-made', 'mfb-spawn']);
+const OWN = new Set(['mfb-world', 'mfb-flow', 'mfb-cam', 'mfb-inv', 'mfb-hotbar', 'mfb-life', 'mfb-proj', 'mfb-images', 'mfb-pos', 'mfb-made', 'mfb-spawn', 'mfb-gen']);
 if (SOLO && !SOLO.gen && !ls.get('mfb-made@' + SOLO.id)) { SOLO.gen = 1; soloSave(soloList().map(w => w.id === SOLO!.id ? SOLO! : w)); } // мир с краями так и не создали — будет без краёв
 /** имя записи мира в localStorage */
 export const soloKey = (k: string, id: string) => k + '@' + id;

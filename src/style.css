@@ -450,6 +450,8 @@ img[data-foil] { object-position: -999px 0; image-rendering: auto; background: v
 @media (hover: hover) { .bcn:hover { background-image: var(--bch); } }
 .bcn.on { background-image: var(--bcs); } .bcn:disabled { background-image: var(--bcd); opacity: 1; }
 .bcnI { position: absolute; width: 16px; height: 16px; image-rendering: pixelated; pointer-events: none; }
+#smTip { position: fixed; z-index: 40; pointer-events: none; transform: translate(-50%, -100%); padding: 4px 6px; color: #fff; background: #100010f0; border: 2px solid #5000ff80; font-family: 'MF Minecraft', 'Pixelify Sans', monospace; width: max-content; }
+#smTip[hidden] { display: none; }
 #bcnTip { position: fixed; z-index: 40; pointer-events: none; transform: translate(-50%, -100%); padding: 4px 6px; color: #fff; background: #100010f0; border: 2px solid #5000ff80; font-family: 'MF Minecraft', 'Pixelify Sans', monospace; white-space: nowrap; }
 /* табличка (client/ui/sign.ts): строки — поля ввода поверх картинки */
 .signL { position: absolute; width: 96px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0 !important; background: none; text-align: center; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; caret-color: currentColor; user-select: text; -webkit-user-select: text; }

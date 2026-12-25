@@ -6,6 +6,7 @@ import { $, t } from '../client/text.ts';
 import { bench, cam, controls, gfx, pr, renderer, resize, scene, shadowFloor } from './scene.ts';
 import { applyShadows, chunkMeshes, dirtyAll, undone, queued, setNoDecoTest } from './chunks.ts';
 import { grid } from './lightGrid.ts';
+import { glow } from './glow.ts';
 import { Light } from '../core/world/light.ts';
 import { lightEdits } from '../server/lightBench.ts';
 import { world } from '../editor/edit.ts';
@@ -62,12 +63,12 @@ export async function runBench() {
     const l = new Light(world); l.full(); const c0 = performance.now(); l.full(); const c1 = performance.now(), mb = l.pack() / 1048576; rows.push(`${t('bL_full')} — ${Math.round(c1 - c0)} ${t('ms')}, ${mb.toFixed(1)} ${t('bMB')}`);
     const spin = async (ms: number) => { const t0 = performance.now(); let n = 0; for (;;) { const now = await frame(); n++; ang += .006; cam.position.set(tgt.x + Math.cos(ang) * r, tgt.y + y, tgt.z + Math.sin(ang) * r); cam.lookAt(tgt); if (now - t0 >= ms) return (n - 1) * 1000 / (now - t0); } }, filled = async () => { for (let i = 0; i < 600 && grid.left(); i++) await frame(); };
     bench.on = true; gfx.shadow = 'off'; applyShadows(); // «Авто» гасит тени у большой картинки сама — варианты были бы не равны
-    for (const k of ['bL_off', 'bL_tex']) {
-      box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t(k); grid.ms = 0; grid.force = k === 'bL_tex'; await frame(); if (grid.force) await filled(); const ms = grid.ms; await spin(800); const f = await spin(4000);
-      rows.push(`${t(k)} — ${grid.force ? `${Math.round(ms)} ${t('ms')}, ${grid.mb().toFixed(1)} ${t('bMB')}, ` : ''}${Math.round(f)} FPS`);
-      if (grid.force) for (const e of lightEdits(world, l)) { await filled(); grid.ms = 0; grid.near(e.at, 15); await filled(); rows.push(`  ${t('bL_' + e.k)} — ${e.ms.toFixed(1)} + ${grid.ms.toFixed(1)} ${t('ms')}`); }
+    for (const k of ['bL_off', 'bL_tex', 'bL_glow']) {
+      box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t(k); grid.ms = 0; grid.force = k !== 'bL_off'; glow.test = k === 'bL_glow' ? Array.from({ length: 8 }, (_, i) => tgt.clone().add(new THREE.Vector3(Math.cos(i * .8) * r * .4, 2, Math.sin(i * .8) * r * .4))) : null; await frame(); if (grid.force) await filled(); const ms = grid.ms; await spin(800); const f = await spin(4000);
+      rows.push(`${t(k)} — ${k === 'bL_tex' ? `${Math.round(ms)} ${t('ms')}, ${grid.mb().toFixed(1)} ${t('bMB')}, ` : ''}${Math.round(f)} FPS`);
+      if (k === 'bL_tex') for (const e of lightEdits(world, l)) { await filled(); grid.ms = 0; grid.near(e.at, 15); await filled(); rows.push(`  ${t('bL_' + e.k)} — ${e.ms.toFixed(1)} + ${grid.ms.toFixed(1)} ${t('ms')}`); }
     }
-  } catch (e) { rows.push(t('bL_full') + ': ' + e); } finally { grid.force = false; bench.on = false; gfx.shadow = shadow0; applyShadows(); cam.position.copy(tgt).add(off); controls.update(); }
+  } catch (e) { rows.push(t('bL_full') + ': ' + e); } finally { grid.force = false; glow.test = null; bench.on = false; gfx.shadow = shadow0; applyShadows(); cam.position.copy(tgt).add(off); controls.update(); }
   // ядро (Э2): кисть, вода, редстоун — в своём потоке, на своём мире (проект не трогает)
   box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bCore');
   try {

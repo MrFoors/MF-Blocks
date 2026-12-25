@@ -4,6 +4,7 @@
 // восполняются сами: ServerPlayer.tickRegeneration), Player.giveExperiencePoints — опыт и уровни. Воздух: 300 тиков, под водой −1 за тик,
 // на −20 — урон 2 и снова 0; над водой +4 за тик.
 
+import { TOTEM } from '../world/gen/items.ts';
 import { beats, Effects } from './effects.ts';
 
 /** вид урона (damage_type в игре); EXH — истощение от него (поле exhaustion в data/minecraft/damage_type/*.json) */
@@ -29,12 +30,14 @@ export class Life {
   /** поглощение — золотые сердца: урон сначала снимает их; кончились — кончился и эффект */ gold = 0; get maxGold() { return 4 * this.fx.level('absorption'); }
 
   /** ранило (не в неуязвимости) или умер — звук */ onHurt: ((src: Src) => void) | null = null;
+  /** вместо смерти: есть ли в руке тотем (ставит walk.ts; он его и тратит) */ relic: (() => boolean) | null = null;
   hurt(src: Src, dmg: number) {
     if (this.dead || !(dmg > 0) || HOT.has(src) && this.fx.has('fire_resistance')) return false; // Player.hurtServer: урон 0 — не ранит
     if (this.cooldown > 10) { // ещё неуязвим: проходит только сильнее прошлого, и только разница
       if (dmg <= this.lastHurt) return false;
       this.apply(src, dmg - this.lastHurt); this.lastHurt = dmg;
     } else { this.lastHurt = dmg; this.cooldown = 20; this.apply(src, dmg); this.hurtDuration = 10; this.hurtTime = 10; if (!this.dead) this.onHurt?.(src); }
+    if (this.dead && this.relic?.()) { this.hp = 1; this.fx.clear(); this.gold = 0; for (const [, ...l] of TOTEM) for (const d of l) this.affect(...d); } // checkTotemDeathProtection
     if (this.dead) this.onHurt?.(src);
     this.last = src; return true;
   }

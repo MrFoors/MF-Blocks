@@ -24,7 +24,7 @@ export function player(b: Brain, prio: number, calm: () => boolean = () => false
   b.hunt(prio, {
     can: () => {
       if (calm() || b.rnd.int(5) !== 0 || b.env.safe() || !mad()) return false; const p = b.env.player(); if (!p || b.e.tame) return false;
-      const h = b.env.eye(), d = Math.max(b.range * (h > 1 && h < 1.5 ? .8 : 1), 2); return b.far(p) <= d * d && b.see(p);
+      const h = b.env.eye(), d = Math.max(b.range * (h > 1 && h < 1.5 ? .8 : 1) * b.env.veil(), 2); return b.far(p) <= d * d && b.see(p);
     },
     go: () => holds() && keep(b, st), start: () => { b.foe = -1; st.un = 0; }, stop: () => { b.foe = null; },
   });
@@ -36,7 +36,7 @@ export const nobody = (b: Brain, prio: number, calm: () => boolean = () => false
 /** ближайший (от глаз) моб вида, которого видно */
 export function find(b: Brain, type: RegExp, fits: (o: Mob) => boolean = () => true, range = b.range) {
   const { e } = b, d = (o: Mob) => dist2(o, e.x, e.y + b.eye, e.z); let t: Mob | null = null;
-  for (const o of b.env.kin(e, range, range, type)) if (o.hp > 0 && !o.limp && fits(o) && !b.m.spares?.(e, o.id, o) && b.far(o) <= (o.fx?.invisibility ? Math.max(range * .07, 2) : range) ** 2 && b.see(o) && (!t || d(o) < d(t))) t = o; return t;
+  for (const o of b.env.kin(e, range, range, type)) if (o.hp > 0 && !o.limp && fits(o) && !b.m.spares?.(e, o.id, o) && b.far(o) <= (o.fx?.has('invisibility') ? Math.max(range * .07, 2) : range) ** 2 && b.see(o) && (!t || d(o) < d(t))) t = o; return t;
 }
 /** NearestAttackableTargetGoal: на мобов вида; must — бросает, если давно не видно */
 export function prey(b: Brain, prio: number, type: RegExp, must = true, odds = 5, calm: () => boolean = () => false, fits?: (o: Mob) => boolean, range?: number) {
