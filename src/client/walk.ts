@@ -27,7 +27,7 @@ import { EFFECT_COLORS, GEAR, HARDNESS, STACK } from '../core/world/gen/items.ts
 import { closeOwn, ownEl } from './ui/ownwin.ts';
 import './ui/trade.ts';
 import './ui/stable.ts';
-import { asks, pique, sendNoise, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
+import { asks, pique, sendNoise, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendGear, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -55,7 +55,7 @@ import './darkness.ts';
 import { ck } from '../core/world/world.ts';
 import '../render/lightGrid.ts';
 import '../render/glow.ts';
-import { aimName, anyMobs, mobView, mobAt, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
+import { aimName, anyMobs, mobView, mobAt, mobSpot, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse } from './rideMob.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -101,7 +101,7 @@ export function enterWalk(/** место появления; нет — куда
   for (let y = world.top(tx, tz); y >= world.min && top < world.min; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   if (home) top = home[1]; w.solids = () => solidMobs(w.y); w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
-  me.w = walker = w; me.at = () => walkAcc / TICK; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
+  me.w = walker = w; me.seen = seen; me.at = () => walkAcc / TICK; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
   spawn = [tx, top, tz, w.yaw]; const mid = new THREE.Vector3(); takeTo.f = () => { const v = w.view(walkAcc / TICK); return mid.set(v.x, v.y - w.eye / 2, v.z); }; // куда летит подобранный предмет
   const hand = new THREE.Vector3(), D = Math.PI / 180; ropeHand.f = () => { // getRopeHoldPosition: от первого лица — у правой руки, со стороны — у пояса
     const v = w.view(walkAcc / TICK), a = w.yaw * D, p = w.pitch * D, turn = (x: number, y: number, z: number) => hand.set(v.x + x * Math.cos(a) - z * Math.sin(a), v.y - w.eye + y, v.z + z * Math.cos(a) + x * Math.sin(a));
@@ -307,7 +307,7 @@ function gmMouse(e: MouseEvent) {
 const guiS = () => parseFloat(/scale\(([\d.]+)\)/.exec($('hud').style.transform)?.[1] ?? '2') || 2;
 // экран смерти (DeathScreen): красный фон, «Вы умерли!», причина (строки игры), «Возродиться» — через секунду
 const deathEl = document.createElement('div'); deathEl.id = 'deathOv'; deathEl.hidden = true; $('walkUI').append(deathEl);
-const MSG: Record<Src, string> = { magic: 'death.attack.magic', mob: 'death.attack.mob', fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', stalagmite: 'death.attack.stalagmite', arrow: 'death.attack.arrow', trident: 'death.attack.trident', explosion: 'death.attack.explosion', starve: 'death.attack.starve', fallingAnvil: 'death.attack.anvil', fallingStalactite: 'death.attack.fallingStalactite' };
+const MSG: Record<Src, string> = { flyIntoWall: 'death.attack.flyIntoWall', magic: 'death.attack.magic', mob: 'death.attack.mob', fall: 'death.fell.accident.generic', inFire: 'death.attack.inFire', campfire: 'death.attack.inFire', onFire: 'death.attack.onFire', lava: 'death.attack.lava', hotFloor: 'death.attack.hotFloor', cactus: 'death.attack.cactus', drown: 'death.attack.drown', inWall: 'death.attack.inWall', sweetBerryBush: 'death.attack.sweetBerryBush', stalagmite: 'death.attack.stalagmite', arrow: 'death.attack.arrow', trident: 'death.attack.trident', explosion: 'death.attack.explosion', starve: 'death.attack.starve', fallingAnvil: 'death.attack.anvil', fallingStalactite: 'death.attack.fallingStalactite' };
 const KILLER: Partial<Record<Src, string>> = { arrow: 'entity.minecraft.arrow', trident: 'entity.minecraft.trident' }; // кто убил, если не известен стрелок, — сам снаряд
 const N = (k: string, d: string) => (mc.NAMES as any)[k] || d;
 // палец: кнопка под ним светится, как под мышью (можно вести с одной на другую), отпустил — нажата; быстрый тап — вспышка видна 0,12 с
@@ -415,9 +415,11 @@ const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|to
 coreHooks.effect = (id, ticks, amp, soft) => { const w = walker; if (!w) return; if (id === 'mining_fatigue') { if (w.fx.left(id) >= 1200 && w.fx.level(id) > (amp ?? 0)) return; sound('entity.elder_guardian.curse'); } if (id === 'darkness' && w.fx.left(id) >= 200) return; if (id === 'douse') { w.fire = Math.min(0, w.fire); return; } if (id === 'instant_health') { w.life?.heal(ticks); return; } if (id === 'axolotl') { id = 'regeneration'; ticks = Math.min(2400, ticks + w.fx.left(id)); w.fx.clear('mining_fatigue'); } /* applySupportingEffects: за каждую добычу аксолотля — ещё 5 секунд */ w.affect(id, ticks, amp, soft); }; // addEffectToPlayersAround: заново — когда осталось меньше минуты
 /** скорость удара от спешки и усталости */ const swift = () => walker?.fx.swift ?? 1;
 coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
-coreHooks.mobUsed = (what, id, fish) => { if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined); };
+coreHooks.mobUsed = (what, id, fish, hand) => { if (what === 'gear') { pinv.items[st.slot] = hand ?? null; return toBar(); } if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'swept') return wear(); if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined); };
+let gearAt = 0;
 function use(): unknown {
   const mob = mobAim(); if (mob && crouched() && stableUse(mob.id)) return true;
+  if (mob?.type === 'armor_stand' && held() !== 'name_tag') { const now = performance.now(), again = now - gearAt < 350; gearAt = now; if (again) return true; /* кнопка зажата — не вешаем туда-сюда */ const it = pinv.items[st.slot]; sendGear(mob.id, it ?? undefined, ray.ray.origin.y + ray.ray.direction.y * mob.dist - mobSpot(mob.id)!.y + .5); return true; }
   if (mob && held() === 'name_tag' && !MOBS[mob.type].thing) { nameMob(mob.id); return true; }
   if (mob && !MOBS[mob.type].thing && (held() === 'lead' || leashOf(mob.id) !== undefined || crouched() && leading())) { sendMobUse(mob.id, held()); return true; } // поводок
   if (mob?.type === 'allay') { sendMobUse(mob.id, held(), walker?.life ? pinv.items[st.slot] ?? undefined : undefined); return true; }
@@ -518,7 +520,7 @@ $('viewB').onclick = () => setView((view + 1) % 3);
 // (атрибут camera_distance), но не дальше блоков: Camera.getMaxZoom — 8 лучей из точек ±0.1 вокруг глаз, ближайшее попадание.
 // Прицел остаётся из глаз (aimHook), перекрестие в игре в этом виде не рисуется. Модель игрока — render/player.ts
 let view = 0;
-const animTick = () => { const w = walker!; weaponTick(); swingBy(w.fx.level('haste') ? -w.fx.level('haste') : w.fx.level('mining_fatigue') * 2); playerTick({ swap: attackScale(held(), swapT + 1, swift()), x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, item: held() || null, off: offHeld(), swimming: w.swimming || w.crawling, passenger: riding !== null }); }; // анимации тела (render/player.ts)
+const animTick = () => { const w = walker!; weaponTick(); swingBy(w.fx.level('haste') ? -w.fx.level('haste') : w.fx.level('mining_fatigue') * 2); playerTick({ swap: attackScale(held(), swapT + 1, swift()), x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, item: held() || null, off: offHeld(), swimming: w.swimming || w.crawling, passenger: riding !== null, glide: w.gliding ? [w.vx, w.vy, w.vz] : null, crouch: w.sneaking && !w.flying }); }; // анимации тела (render/player.ts)
 export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'slim', d3: gfx.skin3d !== false, own: gfx.skin === 'own' || gfx.skin === 'nick' ? store.get('mfb-skin-own') || undefined : undefined }); // nick — скачанный по нику, хранится так же
 function setView(n: number) {
   me.view = view = n; $('cross').hidden = !!n; $('viewB').classList.toggle('on', !!n);
@@ -538,7 +540,7 @@ function visualAt(x: number, y: number, z: number): number[][] {
 function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
   const swimming = w.swimming || w.crawling;
-  placePlayer({ hidden: w.fx.has('invisibility'), x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, off: offHeld(), armor: pinv.items.slice(36, 40), use: using(),
+  placePlayer({ hidden: w.fx.has('invisibility'), x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, off: offHeld(), armor: pinv.items.slice(36, 40), use: using(), glide: w.gliding ? { t: w.glideT + a, v: [w.vx, w.vy, w.vz] } : null,
     inWater: w.inWater, swimming, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
   if (!view) return;
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot

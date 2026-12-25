@@ -6,6 +6,7 @@ import { mobShot, tickArrow, type Arrow } from './arrow.ts';
 import { fangs, tickFangs, type Fangs } from './evokerFangs.ts';
 import { cast, reel, tickHook, type Hook } from './fishingHook.ts';
 import { spew } from './llamaSpit.ts';
+import { launch, tickRocket, type Rocket } from './fireworkRocket.ts';
 import { Shots } from './projectile.ts';
 import { dispense, mobThrow, shootFrom } from './shoot.ts';
 import { bullet, burst, tickBullet, type Bullet } from './shulkerBullet.ts';
@@ -17,7 +18,7 @@ import { tickThrown } from './throwable.ts';
 
 type Rest<F> = F extends (w: Shots, ...a: infer A) => infer R ? (...a: A) => R : never;
 export class Projectiles extends Shots {
-  tick(e: Ent) { if ((e as Bullet).what === 'shulker_bullet') tickBullet(this, e as Bullet); else if ((e as Fangs).what === 'evoker_fangs') tickFangs(this, e as Fangs); else if ((e as Cloud).what === 'area_effect_cloud') tickCloud(this, e as Cloud); else if (e.kind === 'bottle') tickThrown(this, e as Thrown); else if (e.kind === 'arrow') tickArrow(this, e as Arrow); else if (e.kind === 'hook') tickHook(this, e as Hook); else tickOrb(this, e as Orb); }
+  tick(e: Ent) { if ((e as Bullet).what === 'shulker_bullet') tickBullet(this, e as Bullet); else if ((e as Fangs).what === 'evoker_fangs') tickFangs(this, e as Fangs); else if ((e as Cloud).what === 'area_effect_cloud') tickCloud(this, e as Cloud); else if ((e as Rocket).what === 'firework_rocket') tickRocket(this, e as Rocket); else if (e.kind === 'bottle') tickThrown(this, e as Thrown); else if (e.kind === 'arrow') tickArrow(this, e as Arrow); else if (e.kind === 'hook') tickHook(this, e as Hook); else tickOrb(this, e as Orb); }
   hurt(e: Ent, d: number) { if (e.kind === 'xp') hurtOrb(this, e, d); } // снаряды не ранятся (Projectile.hurtServer — false)
   dispense: Rest<typeof dispense> = (...a) => dispense(this, ...a);
   shootFrom: Rest<typeof shootFrom> = (...a) => shootFrom(this, ...a);
@@ -30,6 +31,7 @@ export class Projectiles extends Shots {
   fangs: Rest<typeof fangs> = (...a) => fangs(this, ...a);
   burst: Rest<typeof burst> = (...a) => burst(this, ...a);
   bullet: Rest<typeof bullet> = (...a) => bullet(this, ...a);
+  launch: Rest<typeof launch> = (...a) => launch(this, ...a);
   lob: Rest<typeof lob> = (...a) => lob(this, ...a);
   cast: Rest<typeof cast> = (...a) => cast(this, ...a);
   reel: Rest<typeof reel> = (...a) => reel(this, ...a);

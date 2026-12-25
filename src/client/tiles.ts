@@ -1,8 +1,7 @@
 // Бесконечный одиночный мир: куски 64×64 создаются, приходят и уходят вокруг игрока. На диске — только изменённое: клетки, что стали другими,
 // содержимое сундуков и дела спящих кусков (ядро, Nap); остальное при том же числе мира создастся заново
 import * as mc from '../core/assets/mc.ts';
-import { chest } from '../core/structure/chest.ts';
-import { beOf } from '../formats/nbt.ts';
+import { chest, contents } from '../core/structure/chest.ts';
 import { CH, ck, ckXZ } from '../core/world/world.ts';
 import { mend, runs } from '../core/world/mend.ts';
 import { bes } from '../core/world/bes.ts';
@@ -22,7 +21,7 @@ const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<st
 let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], full = false, waiting: (() => void) | null = null;
 const asked = new Set<number>(), tries = new Map<number, number>(), born = new Map<number, string>(), wrote = new Map<number, string>(); // born — содержимое сундуков, каким его создала генерация; wrote — каким оно на диске
 /** замер: сколько создано и за сколько */ export const made = { n: 0, /** прочитано с устройства */ read: 0, ms: 0, put: 0, worst: 0 };
-const file = (path: string) => mc.gameData(path, '26.3').then(r => r.json()); // правила — всегда от этой версии: формула написана под неё
+const file = (path: string) => mc.gameData(path, '26.3').then(r => path.endsWith('.json') ? r.json() : r.arrayBuffer()); // правила — всегда от этой версии: формула написана под неё
 const tileOf = (key: string) => { const i = key.indexOf(','); return ck(+key.slice(0, i) >> 6, +key.slice(key.lastIndexOf(',') + 1) >> 6); };
 const near = (k: number, x: number, z: number) => { const [cx, cz] = ckXZ(k), a = cx * CH, b = cz * CH; return Math.hypot(Math.max(a - x, 0, x - a - CH), Math.max(b - z, 0, z - b - CH)); };
 const inside = () => { const m = new Map<number, Record<string, any>>(); for (const [key, v] of bes) { if (key.startsWith('cart:')) continue; const k = tileOf(key); let o = m.get(k); if (!o) m.set(k, o = {}); o[key] = v; } return m; };
@@ -30,10 +29,11 @@ const inside = () => { const m = new Map<number, Record<string, any>>(); for (co
 async function arrive(k: number, t: Tile) {
   const raw = edits.has(k) ? late.get(k) ?? await dGet(WKEY + '/d/' + k) : null; if (edits.has(k) && !raw) throw Error('world chunk'); // правки были, а записи нет — кусок без них не показываем: сохранение стёрло бы постройку
   const rec: Rec | null = raw ? JSON.parse(raw) : null, own: Record<string, any> = {};
-  for (const [key, d] of t.bes) { const b = d.LootTable ? { Items: chest(await file(`loot_table/${d.LootTable}.json`), BigInt(d.LootTableSeed!)) } : beOf(d); if (b) own[key] = b; }
+  for (const [key, d] of t.bes) { const b = contents(d, d.LootTable && await file(`loot_table/${d.LootTable}.json`), d.treasure, d.slots); if (b) own[key] = b; }
+  const mobs = await Promise.all((t.mobs ?? []).map(async ({ loot, ...m }) => ({ ...m, ...loot && { items: chest(await file(`loot_table/${loot.table}.json`), BigInt(loot.seed)) } })));
   const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ?? own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
   for (const [key, v] of b) bes.set(key, v); world.putChunk(pal, data, t.area); if (rec) { const m = new Map<number, number>(), ids = rec.p.map(s => world.id(s)); for (let i = 0; i < rec.c.length; i += 2) m.set(rec.c[i], ids[rec.c[i + 1]]); world.edits!.set(k, m); }
-  chunkCore(pal, data, b, t.flow, t.area); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
+  chunkCore(pal, data, b, t.flow, t.area, mobs, t.zones); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
 }
 function leave(k: number) { asked.delete(k); born.delete(k); wrote.delete(k); world.edits!.delete(k); world.dropChunk(k); for (const key of [...bes.keys()]) if (!key.startsWith('cart:') && tileOf(key) === k) bes.delete(key); dropCore(k); dirty(); }
 // ─── СОЗДАННОЕ — на устройстве: зашёл снова — земля сразу на месте, а не создаётся заново (просил пользователь 2026-12-25). Правки игрока — отдельно, как и были ───
