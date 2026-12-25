@@ -597,7 +597,7 @@ export class Core {
       for (const [n, d] of Object.entries(SIDES)) nb[n] = get(K(p[0] + d[0], p[1], p[2] + d[1]));
       nb.up = get(K(p[0], p[1] + 1, p[2])); // стене — блок сверху (высокая сторона, столбик)
       let c = B.connect(s, nb);
-      if (/chest$/.test(c) || c.includes('chest[')) { // пара сундуков: смотрим и пару партнёра, чтобы третий сундук не цеплялся
+      if ((/chest$/.test(c) || c.includes('chest[')) && !c.startsWith('minecraft:ender_chest')) { // пара сундуков: смотрим и пару партнёра, чтобы третий сундук не цеплялся
         c = B.chestPair(c, nb);
         const pt = B.parse(c).props.type;
         if (pt !== 'single') { const d = SIDES[({ left: { north: 'east', east: 'south', south: 'west', west: 'north' }, right: { north: 'west', east: 'north', south: 'east', west: 'south' } } as any)[pt][B.parse(c).props.facing]];
@@ -740,7 +740,7 @@ export class Core {
       put: it => { // addItemsToContainer: в первый пустой слот или к такому же
         let n = it.count; for (let i = 0; i < c.size; i++) { const q = h.item(c, i); if (!q) { set(i, { ...it, count: n }); return null; } const max = Math.min(99, maxStack(q.id)); if (q.id !== it.id || JSON.stringify(q.components ?? null) !== JSON.stringify(it.components ?? null) || q.count >= max) continue; const k = Math.min(max - q.count, n); set(i, { ...q, count: q.count + k }); n -= k; if (n <= 0) return null; } return { ...it, count: n };
       },
-      lid: open => { const [p, q] = c.parts, o = open ? 'open' : 'close'; this.snd((p.x + (q ?? p).x) / 2 + .5, y + .5, (p.z + (q ?? p).z) / 2 + .5, /copper_chest$/.test(p.block) ? `block.copper_chest${/(weathered|oxidized)_/.exec(p.block)?.[1].replace(/^/, '_') ?? ''}.${o}` : 'block.chest.' + o, .5, .9 + (this.env.random || Math.random)() * .1); },
+      lid: open => { for (const p of c.parts) this.fx.push(['lid', p.x, p.y, p.z, open ? 1 : 0]); const [p, q] = c.parts, o = open ? 'open' : 'close'; this.snd((p.x + (q ?? p).x) / 2 + .5, y + .5, (p.z + (q ?? p).z) / 2 + .5, /copper_chest$/.test(p.block) ? `block.copper_chest${/(weathered|oxidized)_/.exec(p.block)?.[1].replace(/^/, '_') ?? ''}.${o}` : 'block.chest.' + o, .5, .9 + (this.env.random || Math.random)() * .1); },
     };
   }
   // ─── ПЧЁЛЫ (BeehiveBlock) ──────────────────────────────────────────────
