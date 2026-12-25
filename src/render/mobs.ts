@@ -50,6 +50,8 @@ function create(type: string, to: THREE.Vector3, turn: number[], o: Pick<View, '
   for (const l of LOOKS[type].ahead ?? []) layer(l).catch(mc.noteErr);
   return { type, ...o, act: 0, deadT: performance.now(), obj, inner, look: '', parts: {}, meshes: [], dyed: [], flame: null, from: to.clone(), to: to.clone(), goal: to, aim: to.clone(), left: 0, q: [], want: turn, turn, steps: 0, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, pos: 0, spd: 0, spdO: 0, sw: 0, swO: 0, age: Math.random() * 1000, eat: 0, eating: false };
 }
+/** моб-картинка внутри рассадника: стоит лицом к югу, не живёт */
+export function doll(type: string, coat: string) { const v = create(type, new THREE.Vector3(), [0, 0, 0], { baby: false, coat, red: 0, dead: 0, ground: true, hits: 0 }); v.obj.removeFromParent(); v.obj.rotation.y = Math.PI; shape(v, false); return v.obj; }
 /** новое имя: табличка; Dinnerbone и Grumm — вверх ногами */
 function entitle(v: View, name: string | undefined, baby: boolean) {
   v.name = name; if (v.label) drop(v.label); const h = bodyOf(v.type, baby, LOOKS[v.type].size?.(v)).h; v.label = name ? label(name, h) : undefined; if (v.label) v.obj.add(v.label);

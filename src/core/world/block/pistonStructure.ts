@@ -5,7 +5,7 @@ import { D, DIRS, K, OPP, type Dir } from './block.ts';
 
 /** можно ли толкнуть блок s на высоте y в сторону dir; destroy — можно ли сломать; conn — откуда тянут */
 export function pushable(r: Redstone, s: string | undefined, y: number, dir: Dir, destroy: boolean, conn: Dir) {
-  if (y < 0) return false; if (!s) return true; if (dir === 'down' && y === 0) return false; const i = r.of(s)!;
+  if (y < r.min) return false; if (!s) return true; if (dir === 'down' && y === r.min) return false; const i = r.of(s)!;
   if (i.n === 'piston' || i.n === 'sticky_piston') return i.p.extended !== 'true';
   const re = pushReaction(i.n); if (re === 'block') return false; if (re === 'destroy') return destroy; if (re === 'push_only') return dir === conn; return !hasEntity(i.n);
 }

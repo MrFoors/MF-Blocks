@@ -2,6 +2,7 @@
 // Крутит их и двигает картинку видеокарта, процессор только отбирает лучи в кадре (вне экрана не рисуются — идея FeyTweaks). Дальше 96 блоков луч толще, как в игре
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
+import { besLoaded } from '../core/world/bes.ts';
 import { isLamp } from '../core/world/block/entity/beacon.ts';
 import { world } from '../editor/edit.ts';
 import { st } from '../client/state.ts';
@@ -16,6 +17,7 @@ export function setBeam([x, y, z, levels, ...l]: number[]) {
   const k = `${x},${y},${z}`, rays: Beam['rays'] = []; let at = 0; for (let i = 0; i < l.length; i += 2) { rays.push({ color: new THREE.Color(l[i]), from: at, high: i + 2 >= l.length ? TOP : l[i + 1] }); at += l[i + 1]; }
   if (levels || rays.length) beams.set(k, { x, y, z, levels, rays, box: new THREE.Box3(new THREE.Vector3(x - 1, y - .5, z - 1), new THREE.Vector3(x + 1, y + TOP, z + 1)) }); else beams.delete(k); stale = true; beamHooks.change(); wake();
 }
+besLoaded.add(() => { beams.clear(); stale = true; }); // другой мир — ядро пришлёт свои
 const time = { value: 0 }, tex = { value: null as THREE.Texture | null };
 /** r — толщина: середина 0,2 (крутится), свечение 0,25 */
 const make = (glow: boolean) => new THREE.ShaderMaterial({
@@ -54,7 +56,7 @@ function grow(n: number) {
 const fr = new THREE.Frustum(), pv = new THREE.Matrix4(), was = new THREE.Matrix4(); let cut = NaN, sweep = 0;
 /** для замера */ export const beamStats = { shown: 0, calls: 0 };
 frameHooks.push(now => {
-  if (!beams.size && !stale) return false; if (now - sweep > 1000) { sweep = now; for (const [k] of beams) if (!isLamp(world.get(k))) { beams.delete(k); stale = true; } } // другой мир
+  if (!beams.size && !stale) return false; if (now - sweep > 1000) { sweep = now; for (const [k] of beams) if (!isLamp(world.get(k))) { beams.delete(k); stale = true; } }
   if (gfx.anim) time.value = now / 50 % 40; pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
   if (stale || !pv.equals(was) || cut !== st.cutY) {
     stale = false; was.copy(pv); cut = st.cutY; fr.setFromProjectionMatrix(pv); const l = [...beams.values()].filter(b => b.rays.length && b.y <= st.cutY && fr.intersectsBox(b.box)), n = l.reduce((s, b) => s + b.rays.length, 0); if (n > room) grow(n); let i = 0;

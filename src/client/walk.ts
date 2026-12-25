@@ -32,6 +32,7 @@ import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
+import { signUse } from './ui/sign.ts';
 import { sendLeap } from '../editor/edit.ts';
 import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim } from '../render/player.ts';
 import { st } from './state.ts';
@@ -83,8 +84,8 @@ export function enterWalk() {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
   walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
   const w = new Walker(boxesAt, (x, y, z) => world.at(x, y, z) || null), tx = Math.round(controls.target.x), tz = Math.round(controls.target.z);
-  let top = -.5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
-  for (let y = world.top(tx, tz); y >= 0 && top < 0; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
+  w.min = world.min; let top = world.min - .5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
+  for (let y = world.top(tx, tz); y >= world.min && top < world.min; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
   w.solids = () => solidMobs(w.y); w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
   me.w = walker = w; me.at = () => walkAcc / TICK; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
@@ -116,15 +117,17 @@ function stickHome() {
   s.hidden = !touch; s.classList.add('home'); $('knob').style.transform = '';
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
+/** прогулка закончилась (одиночный мир показывает своё окно — ui/solo.ts) */
+export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
   ridden.id = null; aimName();
-  if (!walker) return; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
+  if (!walker) return; const was = walker; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
   document.body.classList.remove('walking'); $('walkUI').hidden = true; ui();
   if (document.pointerLockElement) document.exitPointerLock();
   (navigator as any).keyboard?.unlock?.();
-  if (ourFull && document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); ourFull = false;
+  if (ourFull && document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); ourFull = false; walkEnd.f(was);
 }
 export function walkInput() {
   const k = (c: string) => wKeys.has(c) ? 1 : 0;
@@ -202,14 +205,16 @@ function lifeHud() {
   if (now - lastHpT > 1000) { shownHp = hp; lastHpT = now; }
   lastHp = hp;
   const blink = blinkT > tc && Math.floor((blinkT - tc) / 3) % 2 === 1, eye = walker!.eyeInWater(), air = Math.max(0, Math.min(L.air, MAX_AIR));
-  const key = [hp, shownHp, blink, hp <= 4 ? tc : 0, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.fx.has('poison') ? 1 : L.fx.has('wither') ? 2 : 0, L.fx.has('hunger') ? 1 : 0].join(), sick = L.fx.has('poison') ? 'poisoned_' : L.fx.has('wither') ? 'withered_' : '', hun = L.fx.has('hunger') ? '_hunger' : '';
+  const gold = Math.ceil(L.gold), full = Math.ceil(L.max / 2), rows = Math.ceil((L.max + gold) / 20), rowH = Math.max(12 - rows, 3), wave = L.fx.has('regeneration') ? tc % Math.ceil(L.max + 5) : -1; // золотые сердца — после своих, рядами вверх; при регенерации сердца подпрыгивают волной
+  const key = [hp, shownHp, blink, hp + gold <= 4 || wave >= 0 ? tc : 0, gold, L.max, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.fx.has('poison') ? 1 : L.fx.has('wither') ? 2 : 0, L.fx.has('hunger') ? 1 : 0].join(), sick = L.fx.has('poison') ? 'poisoned_' : L.fx.has('wither') ? 'withered_' : '', hun = L.fx.has('hunger') ? '_hunger' : '';
   if (key === lifeKey) return; lifeKey = key;
   const r = rnd(tc * 312871), img = (src: string, x: number, y: number) => `<img class="px" src="${src}" style="left:${x}px;top:${y}px" alt="">`;
   let h = ''; const ar = Math.floor(armorOf(pinv.items)[0]);
-  if (ar > 0) for (let i = 0; i < 10; i++) h += img(spr('armor_' + (i * 2 + 1 < ar ? 'full' : i * 2 + 1 === ar ? 'half' : 'empty')), i * 8, -27); // Hud.extractArmor
-  for (let i = 9; i >= 0; i--) {
-    const x = i * 8; let y = -17; if (hp <= 4) y += r() % 2;
+  if (ar > 0) for (let i = 0; i < 10; i++) h += img(spr('armor_' + (i * 2 + 1 < ar ? 'full' : i * 2 + 1 === ar ? 'half' : 'empty')), i * 8, -27 - (rows - 1) * rowH); // Hud.extractArmor
+  for (let i = full + Math.ceil(gold / 2) - 1; i >= 0; i--) {
+    const x = i % 10 * 8, g = i * 2 - full * 2; let y = -17 - Math.floor(i / 10) * rowH; if (hp + gold <= 4) y += r() % 2; if (i < full && i === wave) y -= 2;
     h += img(spr('heart/container' + (blink ? '_blinking' : '')), x, y);
+    if (g >= 0 && g < gold) h += img(spr('heart/' + (sick === 'withered_' ? sick : 'absorbing_') + (g + 1 === gold ? 'half' : 'full')), x, y);
     if (blink && i * 2 < shownHp) h += img(spr('heart/' + sick + (i * 2 + 1 === shownHp ? 'half' : 'full') + '_blinking'), x, y);
     if (i * 2 < hp) h += img(spr('heart/' + sick + (i * 2 + 1 === hp ? 'half' : 'full')), x, y);
   }
@@ -371,7 +376,7 @@ coreHooks.hit = e => {
 let atk = 100, swapT = 100, atkItem = ''; // тиков с прошлого удара (attackStrengthTicker) и с промаха или смены предмета (itemSwapTicker — рука поднимается)
 /** каждый тик прогулки: перезарядка удара, предмет в руке */
 function weaponTick() {
-  atk++; swapT++; if (atkItem !== held()) { atkItem = held(); atk = swapT = 0; } if (walker?.life) walker.life.diff = diff(); tickAll(using()); if (anyMobs()) aimName(mobAim()?.id ?? null);
+  atk++; swapT++; if (walker && pinv.items[39]?.id === 'minecraft:turtle_helmet' && !eyeWet()) walker.affect('water_breathing', 200); if (atkItem !== held()) { atkItem = held(); atk = swapT = 0; } if (walker?.life) walker.life.diff = diff(); tickAll(using()); if (anyMobs()) aimName(mobAim()?.id ?? null);
   const k = attackScale(atkItem, atk, swift()), el = $('atkI'), full = k >= 1 && attackDelay(atkItem, swift()) > 5 && anyMobs() && !!mobAim(), show = k < 1 || full; if (el.hidden === show) { el.hidden = !show; if (!el.childElementCount) el.innerHTML = ['full', 'background', 'progress'].map(n => `<div style="background-image:url(${spr('crosshair_attack_indicator_' + n)})"></div>`).join(''); } // полоска перезарядки под перекрестием (Hud.extractCrosshair)
   if (show) { el.classList.toggle('full', full); (el.lastElementChild as HTMLElement).style.width = Math.floor(k * 17) / 16 * 100 + '%'; }
 }
@@ -402,7 +407,7 @@ function use(): unknown {
     if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
     if (/^minecraft:bell\[/.test(s)) { sound('block.bell.use', 2, 1, h.key.split(',').map(Number)); return true; } // BellBlock.attemptToRing. ponytail: сам колокол не качается
     if (cake(h.key, s)) return true;
-    if (potUse(h.key)) return; // горшки: посадить растение, положить предмет
+    if (signUse(h.key, h.normal) || potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
@@ -446,7 +451,7 @@ function mineStart() { // startDestroyBlock
   if (!hitDone || reach()) swingArm(); // взмах при любом ударе, даже мимо — но мимо только один раз за нажатие
   const ball = ballAt(ray.ray, Math.min(seen()?.dist ?? 9, arm().mob)); if (ball !== null) { if (!hitDone) { hitDone = true; atk = 0; const d = ray.ray.direction; sendSwat(ball, [d.x, d.y, d.z]); sound('entity.player.attack.nodamage'); } return; } // шар гаста — отбить
   const mob = mobAim(); if (mob) { if (!hitDone) { // Player.attack
-      hitDone = true; const w = walker!, k = attackScale(it, atk + .5, swift()), strong = k > .9, run = w.sprinting && strong, crit = strong && w.fallDist > 0 && !w.onGround && !w.inWater && !w.sprinting && riding === null,
+      hitDone = true; const w = walker!, k = attackScale(it, atk + .5, swift()), strong = k > .9, run = w.sprinting && strong, crit = strong && w.fallDist > 0 && !w.onGround && !w.inWater && !w.sprinting && !w.fx.has('blindness') && riding === null,
         how = crit ? 'crit' : strong && !run && w.onGround && /_sword$/.test(it) && Math.hypot(w.vx, w.vz) < .25 ? 'sweep' : strong ? 'strong' : 'weak'; // isSweepAttack: стоит или идёт, не бежит
       sendMobHit(mob.id, attackDamage(it, k, w.fallDist, w.fx.might) * (crit ? 1.5 : 1), { pos: [w.x + .5, w.y + .5, w.z + .5], yaw: w.yaw, how, run, charge: k, limb: mob.limb });
       if (run) sound('entity.player.attack.knockback'); atk = 0; // остальное озвучит ядро: попал — crit, sweep…, мимо защиты — nodamage
@@ -496,7 +501,7 @@ function setView(n: number) {
   if (!n) placePlayer(null);
 }
 const back = new THREE.Vector3(), eyeP = new THREE.Vector3(), jit = new THREE.Vector3();
-const FLOOR = new THREE.Box3(new THREE.Vector3(-1e6, -20, -1e6), new THREE.Vector3(1e6, -.5, 1e6)); // пол сцены
+const FLOOR = new THREE.Box3(new THREE.Vector3(-1e6, 0, -1e6), new THREE.Vector3(1e6, 0, 1e6)); // пол сцены: у дна мира
 /** обо что упирается камера от третьего лица (Camera.getMaxZoom: Block.VISUAL, Fluid.NONE): форма столкновения; вода, трава, стекло, решётки, панели
  *  и рыхлый снег не мешают (getVisualShape — пусто), у забора, снега, песка душ и грязи — контур */
 function visualAt(x: number, y: number, z: number): number[][] {
@@ -511,7 +516,7 @@ function thirdPerson(v: { x: number, y: number, z: number }) {
     inWater: w.inWater, swimming, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
-  const d0 = 4, bs: THREE.Box3[] = [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
+  FLOOR.min.y = world.min - 20; FLOOR.max.y = world.min - .5; const d0 = 4, bs: THREE.Box3[] = [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
   for (let x = lo.x; x <= hi.x; x++) for (let y = lo.y; y <= hi.y; y++) for (let z = lo.z; z <= hi.z; z++) for (const b of visualAt(x, y, z)) bs.push(new THREE.Box3(new THREE.Vector3(b[0] + x, b[1] + y, b[2] + z), new THREE.Vector3(b[3] + x, b[4] + y, b[5] + z)));
   let d = d0; const hit = new THREE.Vector3(), line = new THREE.Ray(jit, back);
   for (let i = 0; i < 8; i++) {

@@ -1,6 +1,7 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
+import type { Spot } from './spawnRules.ts';
 import { hiveTime, unburnt } from '../world/day.ts';
 import { hitch, tug, untie } from './leash.ts';
 import { GameRandom } from '../random.ts';
@@ -35,7 +36,7 @@ export class Mobs extends MobBody {
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
     this.ai = {
-      ...env, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
+      ...env, get minY() { return env.minY; }, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
       dusk: () => this.dusk(),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0 && !MOBS[o.type].thing), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && Math.max(a[0] - p.x, p.x - a[3], a[2] - p.z, p.z - a[5]) < r + .3 && p.y < a[4] + r && p.y + (p.tall ?? 1.8) > a[1] - r ? [...l, p] : l; },
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), convert: (e, type) => { turn(this, e, type); }, shells: this.shells, dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
@@ -78,6 +79,11 @@ export class Mobs extends MobBody {
   }
   /** SpawnUtil.trySpawnMob: появился повёрнутым */
   appear(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
+  /** из рассадника: тело и голова прямо, смотрит на yaw; plain — без своих тегов, вид — случайный (finalizeSpawn) */
+  hatch(type: string, at: number[], yaw: number, plain: boolean) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); return e; }
+  /** клетка для правил появления */
+  spot([x, y, z]: number[]): Spot { const { get, light, lit } = this.env, block = lit(x, y, z, false), all = lit(x, y, z, true); return { at: (a, b, c) => get(x + a, y + b, z + c) ?? undefined, block, sky: all > block ? all : 0, raw: light(x, y, z), diff: this.env.diff(), biome: this.env.biome(x, y, z), top: this.env.world?.maxY() ?? 0, y }; }
+  poof(e: Mob) { this.env.poof(e); }
   private summon(type: string, x: number, y: number, z: number, yaw: number) { this.appear(type, x, y, z, yaw); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */
   egg(type: string, x: number, y: number, z: number, d: number[]) {
@@ -211,7 +217,7 @@ export class Mobs extends MobBody {
   /** createWitherRose: погиб от иссушителя (последним из мобов ранил он) — на этом месте роза иссушения, негде — предметом */
   private rose(e: Mob, b: Brain) {
     if (!b.hurtBy || b.hurtBy.id < 0 || this.ai.find(b.hurtBy.id)?.type !== 'wither') return; const [x, y, z] = [e.x, e.y, e.z].map(Math.floor), R = 'minecraft:wither_rose';
-    if (!this.env.get(x, y, z) && survives(R, (i, j, k) => this.env.get(x + i, y + j, z + k) ?? undefined, y)) this.env.set(x, y, z, R); else this.env.drop(e, 0, 'wither_rose', 1);
+    if (!this.env.get(x, y, z) && survives(R, (i, j, k) => this.env.get(x + i, y + j, z + k) ?? undefined, y - this.env.minY)) this.env.set(x, y, z, R); else this.env.drop(e, 0, 'wither_rose', 1);
   }
   private say(e: Mob, what: 'ambient' | 'hurt' | 'death') {
     const m = MOBS[e.type], b = this.brain(e), ev = m.sound?.(e, b, what) ?? `${e.age < 0 && m.babyVoice ? 'baby_' : ''}${m.voice ?? e.type}.${what}`; if (ev) this.env.sound(e, 'entity.' + ev, m.loud?.(e) ?? m.vol ?? 1, this.pitch(e));

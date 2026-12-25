@@ -33,7 +33,7 @@ export type Mob = Ent & {
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
-  marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрал пиглин */ pack?: Stack[],
+  marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрали пиглин и житель */ pack?: Stack[],
   /** на поводке: у кого */ leash?: Leash,
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
@@ -136,7 +136,7 @@ export type MobEnv = {
   around: (b: number[], e: Mob) => Ent[], wreck: () => boolean, boomlet: (x: number, y: number, z: number) => void, breathe: (e: Mob, at: number[], d: number[]) => void, cloud: (e: Mob, at: number[], r: number, ticks: number, amp: number, grow: number) => Ent, clear: (o: Ent) => void, gemGone: (dragon: Mob, gem: Mob, byPlayer: boolean) => void,
   world: World, get: Get, minY: number, list: Ent[], nextId: () => number, random: () => number, time: () => number,
   // мир: свет 0…15, открытое небо, ночь, дождь, биом; луч упирается в блок
-  light: (x: number, y: number, z: number) => number, sky: (x: number, y: number, z: number) => boolean, /** темно снаружи (isDarkOutside) */ night: () => boolean, /** время суток, 0…23999 */ day: () => number, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
+  light: (x: number, y: number, z: number) => number, /** свет днём: блоков, с небом (sky) — ярче из двух */ lit: (x: number, y: number, z: number, sky: boolean) => number, sky: (x: number, y: number, z: number) => boolean, /** темно снаружи (isDarkOutside) */ night: () => boolean, /** время суток, 0…23999 */ day: () => number, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
   // игрок: глаза над ногами, что в руках, куда смотрит (в тыкве — null), в этой ли коробке; творческий или мирная сложность — не трогать; сложность 0…3
   player: () => Ent | null, eye: () => number, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, /** игрок бежит или едет */ rushes: () => boolean, diff: () => number, /** надето ли на нём золото (PIGLIN_SAFE_ARMOR) */ gold: () => boolean,
   // менять мир: поставить блок с обновлением, сломать, поставить, если встанет (рука эндермена), съесть траву (below — дёрн), взорваться

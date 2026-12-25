@@ -5,6 +5,7 @@ import type { Container } from '../../containers.ts';
 import type { LampEnv } from './beacon.ts';
 import type { HiveEnv } from './beehive.ts';
 import type { HeartEnv } from './creakingHeart.ts';
+import type { NestEnv } from './spawner.ts';
 
 export type Item = { id: string, count: number, components?: unknown };
 /** предмет на земле — что нужно воронке (entity/items.ts) */
@@ -38,6 +39,7 @@ export const put = (s: string, prop: string, v: unknown) => s.replace(new RegExp
 
 /** что даёт ядро (server/core.ts) */
 export type Env = {
+  /** низ мира */ min?: () => number,
   get: (x: number, y: number, z: number) => string | undefined,
   data: (k: string) => Container | undefined,
   /** записать предметы клетки (без истории правок — как тики редстоуна) */
@@ -63,6 +65,7 @@ export type Env = {
   itemTaken: (e: Ground, it: Item | null) => void,
   /** выбросить предмет (DefaultDispenseItemBehavior.spawnItem): из клетки x, y, z в сторону d */
   spawnItem: (x: number, y: number, z: number, d: number[], it: Item) => void,
+  /** высыпать предмет в клетке (Containers.dropItemStack): готовое с костра */ spill?: (x: number, y: number, z: number, it: Item) => void,
   /** звук блока (LevelEvent 1000–1002, 1035, 1049, 1050) */ sound?: (x: number, y: number, z: number, ev: string, pitch: number) => void,
   /** выстрелил (levelEvent 2000 — дымок), куда */
   shot?: (x: number, y: number, z: number, d: number[]) => void,
@@ -80,6 +83,7 @@ export type Env = {
   quiet: (x: number, y: number, z: number, s: string) => void,
   /** маяк */ lamp?: LampEnv,
   /** улей: пчёлы вылетают */ hive?: HiveEnv, /** сердце скрипуна */ heart?: HeartEnv, /** раздатчик кормит серный куб в клетке блоком: true — взял */ cube?: (x: number, y: number, z: number, id: string) => boolean, /** раздатчик ножницами или бутылкой по улью: true — был мёд */ harvest?: (x: number, y: number, z: number, item: string) => boolean,
+  /** рассадник */ nest?: NestEnv,
   /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */
   bonemeal: (x: number, y: number, z: number) => boolean,
 };

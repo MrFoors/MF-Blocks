@@ -43,7 +43,7 @@ export const cubeBucket: Item = {
 export const fishBucket: Item = {
   place: h => {
     const type = held().replace(/_bucket$/, ''), s = h.key ? world.get(h.key) ?? '' : '', at = h.key ? P(h.key) : [h.pos.x, h.pos.y, h.pos.z], soak = /waterlogged=false/.test(s);
-    const c = soak || s && (info(s)?.flags ?? 0) & FLAG.replaceable ? at : h.key ? at.map((v, i) => v + Math.round(h.normal[i])) : at, k = K(c[0], c[1], c[2]), there = world.get(k); if (c[1] < 0 || !soak && there && !((info(there)?.flags ?? 0) & FLAG.replaceable)) return;
+    const c = soak || s && (info(s)?.flags ?? 0) & FLAG.replaceable ? at : h.key ? at.map((v, i) => v + Math.round(h.normal[i])) : at, k = K(c[0], c[1], c[2]), there = world.get(k); if (c[1] < world.min || !soak && there && !((info(there)?.flags ?? 0) & FLAG.replaceable)) return;
     if (soak) sendBucket(k, true); else edit([[k, 'minecraft:water[level=0]']]);
     const comp = own.survival ? pinv.items[st.slot]?.components as Record<string, any> | undefined : undefined, data = comp?.['minecraft:bucket_entity_data'], skin = PARTS[type]?.map(q => comp?.[q]).filter(Boolean).join(':'); sendEgg(type, k, [0, 1, 0], skin || undefined, data?.Age, data?.Health); sound('item.bucket.empty_' + (/^(axolotl|tadpole)$/.test(type) ? type : 'fish')); usedUp();
   },

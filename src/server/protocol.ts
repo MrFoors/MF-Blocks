@@ -57,6 +57,8 @@ export type Action =
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
   /** ответ на «pick»: сколько из стопки не влезло в инвентарь (0 — забрал всё) */
   | { t: 'taken', id: number, left: number }
+  /** табличка: нажал предметом (краска, чернила, соты) или, если есть lines, дописал в окне; from — ноги игрока, координаты игры */
+  | { t: 'sign', k: string, item: string, from: [number, number], lines?: string[] }
   /** игрок выбросил предмет (LivingEntity.createItemStackToDrop): откуда, скорость; подобрать — через 40 тиков */
   | { t: 'dropItem', pos: number[], /** нет — выпал из блока: в сторону наугад, подобрать — через 10 тиков */ v?: number[], item: { id: string, count: number, components?: unknown } }
   /** огниво / огненный шар (FlintAndSteelItem, FireChargeItem): клетка, грань (куда поставить огонь); tnt — блок ещё не «отказался» (TntBlock.useItemOn: поджечь) */
@@ -67,7 +69,7 @@ export type Action =
   /** мёд из полного улья: ножницами (shears) или в бутылку (glass_bottle) */
   | { t: 'honey', k: string, item: string }
   /** нажал рукой или предметом: компостер, ягоды */
-  | { t: 'touch', k: string, item: string }
+  | { t: 'touch', k: string, item: string, /** свойства предмета, если важны */ comps?: Record<string, unknown> }
   /** маяк: выбрал эффекты (плата уже взята) */
   | { t: 'beacon', k: string, first?: string, second?: string }
   /** яйцо призыва по блоку k с грани d */
@@ -144,7 +146,7 @@ export type Action =
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
 export type Blow = 'crit' | 'sweep' | 'strong' | 'weak';
-export type Fx = /** луч маяка: клетка, уровень, дальше — цвет и высота каждого куска */ ['beam', ...number[]] | ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof' | /** подросло от пчелы: клетка */ 'bloom' | /** порыв ветра: где и какой радиус */ 'gust' | /** крышка сундука: клетка, 1 — открыли, 0 — закрыли */ 'lid', ...number[]]
+export type Fx = /** луч маяка: клетка, уровень, дальше — цвет и высота каждого куска */ ['beam', ...number[]] | /** рассадник: родил (искры); сколько ждать следующих */ ['nest' | 'nestWait', ...number[]] | ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof' | /** подросло от пчелы: клетка */ 'bloom' | /** порыв ветра: где и какой радиус */ 'gust' | /** крышка сундука: клетка, 1 — открыли, 0 — закрыли */ 'lid', ...number[]]
   | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита

@@ -10,8 +10,10 @@ import { P, world } from '../../editor/edit.ts';
 import { dumpEnts, ents, vmap } from '../../render/ents.ts';
 import { bes, isPot, type BlockData } from '../../core/world/bes.ts';
 import { cells, tag, toNBT } from '../../core/world/entities.ts';
+import { signNBT } from '../../core/world/sign.ts';
 import { exportAs, EXT, FORMATS, GZ, type B, type Fmt } from '../../formats/export.ts';
 import { BE_NUMS } from '../../formats/nbt.ts';
+import { nestNBT } from '../../core/world/block/entity/spawner.ts';
 import { esc, setTool, toast } from '../../editor/tools.ts';
 import { hooks, selKeys, selRange, setClip, startHolo } from '../../editor/selection.ts';
 import { readSchem } from './projects.ts';
@@ -47,6 +49,8 @@ const beNBT = (d?: BlockData) => { if (!d) return undefined;
     const typed = (v: any): any => ({ ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? [8, x] : Array.isArray(x) ? [11, x] : typeof x === 'object' && x ? [10, typed(x)] : [k === 'Health' ? 5 : 3, x]])) });
     if (r.bees) o.bees = [9, [10, r.bees.map(typed)]]; if (r.flower_pos) o.flower_pos = [11, r.flower_pos]; // улей с пчёлами
     for (const f of ['primary_effect', 'secondary_effect']) if (r[f]) o[f] = [8, r[f]]; // маяк
+    Object.assign(o, nestNBT(r, tag)); // рассадник
+    Object.assign(o, signNBT(r, tag)); // табличка
     for (const f of BE_NUMS) if (typeof r[f] === 'number') o[f] = f === 'speed_multiplier' ? [5, r[f]] : f === 'ticks_since_song_started' ? [4, BigInt(r[f])] : [3, r[f]];
     return Object.keys(o).length ? o : undefined; }
   const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };

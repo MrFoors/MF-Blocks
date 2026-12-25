@@ -1,7 +1,7 @@
 import './ui/projects.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import { loadInv } from './inv.ts';
 import * as mc from '../core/assets/mc.ts';
-import { st, store } from './state.ts';
+import { SOLO, st, store } from './state.ts';
 import { $, t, version } from './text.ts';
 import { world } from '../editor/edit.ts';
 import { pending, rebuild, setBudget, warmUp } from '../render/chunks.ts';
@@ -14,6 +14,7 @@ import { loadFont } from './ui/font.ts';
 import { preload } from './preload.ts';
 import { toast } from '../editor/tools.ts';
 import './ui/rotate.ts';
+import { soloStart } from './ui/solo.ts';
 
 // ─── СТАРТ ───────────────────────────────────────────────────────────────
 // не Chromium (Firefox, Safari…) — внизу предупреждение: проверяем и отлаживаем под Chrome; ✕ — больше не показывать
@@ -40,7 +41,7 @@ export async function start() {
   let stage = 'res'; const dog = setTimeout(() => { $('loadT').textContent = t('fail') + ' [' + stage + '] ' + mc.diagText(); $('retry').hidden = false; }, 60000);
   try { await mc.load(version, st.lang); }
   catch (err) { clearTimeout(dog); console.error(err); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; }
-  stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); } loadCam();
+  stage = 'world'; try { await loadWorld(); } catch (err) { console.error(err); if (SOLO) { clearTimeout(dog); $('loadT').textContent = t('fail') + ' [' + (err?.message || err) + ']'; $('retry').hidden = false; return; } } loadCam();
   stage = 'icons';
   st.hotbar = st.hotbar.map(n => n && (mc.BLOCKS[mc.baseOf(n)] || mc.PALETTE.includes(mc.baseOf(n))) ? n : ''); loadInv(); st.cur = st.hotbar[st.slot]; // и рамки, картины
   // обычно ждём только то, что видно сразу: иконки хотбара и вкладок, модели блоков постройки, текстуры интерфейса —
@@ -76,6 +77,6 @@ export async function start() {
   setBudget(8);
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
-  resumeWalk();
+  resumeWalk(); soloStart();
   sizeHud(); setTimeout(() => { mc.loadPaintings().catch(() => {}); }, 3000); // картины — для творческого окна, не спеша
 }
