@@ -10,6 +10,7 @@ import { wrap } from './ai/angles.ts';
 import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
 import { UNDEAD, tone } from './mob.ts';
+import { survives } from '../world/support.ts';
 import type { Item } from './items.ts';
 import type { AiEnv, Blow, Feud, Mob, MobEnv, MobView, Used } from './mob.ts';
 import { box, boxesNear, f32, nm, onPos, secTouch, type Ent } from './base.ts';
@@ -178,7 +179,7 @@ export class Mobs extends MobBody {
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
-    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
+    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e); this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     this.changed.add(e); return true;
   }
   /** addEffect: дольше прежнего — заменяет; нежить и пауков яд не берёт */
@@ -193,6 +194,11 @@ export class Mobs extends MobBody {
       if (n > 0) this.env.drop(e, 0, e.fire! > 0 && COOKED[id] || id, n);
     }
     m.dies?.(this, e); if (mine) this.env.xp(e, m.xp === 'animal' ? 1 + this.brain(e).rnd.int(3) : typeof m.xp === 'function' ? m.xp(e, this.brain(e)) : m.xp);
+  }
+  /** createWitherRose: погиб от иссушителя (последним из мобов ранил он) — на этом месте роза иссушения, негде — предметом */
+  private rose(e: Mob, b: Brain) {
+    if (!b.hurtBy || b.hurtBy.id < 0 || this.ai.find(b.hurtBy.id)?.type !== 'wither') return; const [x, y, z] = [e.x, e.y, e.z].map(Math.floor), R = 'minecraft:wither_rose';
+    if (!this.env.get(x, y, z) && survives(R, (i, j, k) => this.env.get(x + i, y + j, z + k) ?? undefined, y)) this.env.set(x, y, z, R); else this.env.drop(e, 0, 'wither_rose', 1);
   }
   private say(e: Mob, what: 'ambient' | 'hurt' | 'death') {
     const m = MOBS[e.type], b = this.brain(e), ev = m.sound?.(e, b, what) ?? `${e.age < 0 && m.babyVoice ? 'baby_' : ''}${m.voice ?? e.type}.${what}`; if (ev) this.env.sound(e, 'entity.' + ev, m.loud?.(e) ?? m.vol ?? 1, this.pitch(e));

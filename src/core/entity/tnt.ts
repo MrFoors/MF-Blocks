@@ -9,7 +9,7 @@
 // сценой берётся из записи игры. Выпадение блоков (таблицы добычи) — позже: сцены взрывов — со стеклом и обсидианом.
 import { STACK } from '../world/gen/items.ts';
 import type { Item } from './items.ts';
-import { MOBS } from './kinds.ts';
+import { MOBS, eyeH } from './kinds.ts';
 import type { Mob } from './mob.ts';
 import { breaks } from './monster/wither.ts';
 import type { Thrown } from './projectile/throw.ts';
@@ -156,7 +156,7 @@ export class TntEntities {
     for (const e of near) {
       if (e === source || e.removed || (e as Mob).sunk || wind && e.kind === 'item') continue; // ItemEntity.ignoreExplosion: ветер предметы не трогает
       const dist = Math.sqrt((e.x - cx) ** 2 + (e.y - cy) ** 2 + (e.z - cz) ** 2) / dr; if (dist > 1) continue;
-      const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : e.kind === 'mob' ? MOBS[(e as Mob).type].eye : EYE[e.kind]);
+      const oy = e.kind === 'tnt' ? e.y : e.y + (e === pl ? this.env.eye?.() ?? 1.62 : e.kind === 'mob' ? f32(eyeH(e as Mob)) : e.kind === 'bottle' && e.tall && !/wind_charge/.test((e as Thrown).what) ? f32(e.tall * f32(.85)) : EYE[e.kind]);
       let dx = e.x - cx, dy = oy - cy, dz = e.z - cz; const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (l < f32(1e-5)) dx = dy = dz = 0; else { dx /= l; dy /= l; dz /= l; }
       const exposure = seenPercent(cx, cy, cz, e, this.env.get);

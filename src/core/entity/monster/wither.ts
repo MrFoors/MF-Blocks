@@ -1,6 +1,6 @@
 // Иссушитель (WitherBoss): три головы — средняя гонится за целью, боковые выбирают свои; стреляют черепами. Собрали — 11 секунд неуязвим, растёт и взрывается.
 // Здоровья меньше половины — в броне: стрелы и ветер не берут. Ранили — через секунду ломает блоки вокруг. Собирают — block/witherSkull.ts
-import { dims, f32, type Ent } from '../base.ts';
+import { dims, entityOrder, f32, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { UNDEAD, drop, monster, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
@@ -19,12 +19,12 @@ export const breaks = (s: string | null | undefined) => !!s && !TOUGH.test(s);
 const S = state(() => ({ /** за кем: средняя голова, боковые (номера) */ who: [null, null, null] as (number | null)[], /** боковые: когда снова решать, сколько уже без дела, поворот и наклон */ next: [0, 0], bored: [0, 0], yaw: [0, 0], pitch: [0, 0], /** сколько до слома блоков */ smash: 0 }));
 export const powered = (e: Mob) => e.hp <= 150;
 const held = (e: Mob) => (e.life ?? 0) > 0;
-/** getEntity: и умирающий */
-const seek = (b: Brain, id: number | null) => id === null ? null : id === -1 ? b.env.player() : b.env.list.find(o => o.id === id && !o.removed) ?? null;
+/** getEntity: и умирающий; игрока записи (FakePlayer) по номеру не найти */
+const seek = (b: Brain, id: number | null) => id === null ? null : id === -1 ? b.env.taped() ? null : b.env.player() : b.env.list.find(o => o.id === id && !o.removed) ?? null;
 const prey = (o: Ent) => o.kind === 'player' || !UNDEAD.test((o as Mob).type) && (o as Mob).hp > 0 && !(o as Mob).limp;
-/** живые, которых видно и можно трогать; w, h — насколько шире и выше своей коробки, r — дальность */
+/** живые, которых видно и можно трогать, в порядке участков игры (боковые головы берут случайного из списка); w, h — насколько шире и выше своей коробки, r — дальность */
 function near(b: Brain, w: number, h: number, r: number) {
-  const { e, env } = b, l = env.living(e, w).filter(o => prey(o) && !(o.kind === 'player' && env.safe())), hidden = (o: Ent) => (o as Mob).fx?.invisibility ? Math.max(r * .07, 2) : r;
+  const { e, env } = b, l = entityOrder(env.living(e, w)).filter(o => prey(o) && !(o.kind === 'player' && env.safe())), hidden = (o: Ent) => (o as Mob).fx?.invisibility ? Math.max(r * .07, 2) : r;
   return l.filter(o => o.y < e.y + 3.5 + h && o.y + dims(o)[1] > e.y - h && !(b.far(o) > hidden(o) ** 2) && b.see(o));
 }
 /** голова: 0 — средняя, 1 и дальше — сбоку */
@@ -49,7 +49,7 @@ function anyone(b: Brain, prio: number) {
 }
 /** aiStep до движения: зависает, летит за целью средней головы (в броне — не выше неё) */
 function chase(b: Brain) {
-  const { e } = b, t = seek(b, S(b).who[0]); e.vy *= .6;
+  const { e } = b, t = seek(b, S(b).who[0]); e.vy *= .6; b.noAction = 0; // checkDespawn: гуляет и вдали от игрока
   if (t) {
     if (e.y < t.y || !powered(e) && e.y < t.y + 5) { const y = Math.max(0, e.vy); e.vy = y + (.3 - y * f32(.6)); }
     const x = t.x - e.x, z = t.z - e.z, d = x * x + z * z; if (d > 9) { const l = Math.sqrt(d); e.vx += x / l * .3 - e.vx * .6; e.vz += z / l * .3 - e.vz * .6; }
