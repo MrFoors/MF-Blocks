@@ -133,10 +133,10 @@ public class WorldgenDump implements ModInitializer {
 	}
 
 	@SuppressWarnings("unchecked")
-	private static void run(ServerLevel level, ChunkGenerator gen, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
+	private static void run(ServerLevel level, ChunkGenerator game, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
 		if (sc.has("scan")) { new WorldgenReal(level).scan(sc.get("scan").getAsInt()); return; }
-		if (sc.get("only").getAsString().equals("carve")) { carve(level, gen, sc, out, name); return; }
-		boolean real = sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level) : null; Map<Long, JsonObject> stages = new HashMap<>(); if (real) { gen = land.gen; sc.add("chunks", sc.get("real")); }
+		if (sc.get("only").getAsString().equals("carve")) { carve(level, game, sc, out, name); return; }
+		boolean real = sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level) : null; Map<Long, JsonObject> stages = new HashMap<>(); final ChunkGenerator gen = real ? land.gen : game; if (real) { sc.add("chunks", sc.get("real")); }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
 		for (JsonElement e : sc.getAsJsonArray("chunks")) { int[] c = { e.getAsJsonArray().get(0).getAsInt(), e.getAsJsonArray().get(1).getAsInt() }; list.add(c); x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); z0 = Math.min(z0, c[1]); z1 = Math.max(z1, c[1]); }
 		x0--; z0--; x1++; z1++; int min = level.getMinY(), max = level.getMaxY();
