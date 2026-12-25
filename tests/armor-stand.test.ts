@@ -8,7 +8,7 @@ import { Core } from '../src/server/core.ts';
 const it = (id: string, count = 1) => ({ id: 'minecraft:' + id, count });
 const all: Core[] = [];
 function setup() {
-  const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'edit', cells: Array.from({ length: 49 }, (_, i) => [`${i % 7},0,${Math.floor(i / 7)}`, 'minecraft:stone']) }); const w = c.mobs as any; (c as any).guard = { inv: false, eye: 1.62 };
+  const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'edit', cells: Array.from({ length: 49 }, (_, i) => [`${i % 7},0,${Math.floor(i / 7)}`, 'minecraft:stone']) }); const w = c.mobs as any; (c as any).guard = { inv: false, eye: 1.62 }; (c as any).rules.drops = true;
   all.push(c); return { c, w, e: stand(w, 3.5, 1, 3.5, 30)!, items: () => c.sim.filter(o => o.kind === 'item').map(o => (o as any).item.id.slice(10)).sort().join(' ') };
 }
 test('надеть из стопки, поменять, снять по высоте щелчка; не броня — нет', () => {
