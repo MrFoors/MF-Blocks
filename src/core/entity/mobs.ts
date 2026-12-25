@@ -10,6 +10,9 @@ import { GameRandom } from '../random.ts';
 import { dismountAt, mad } from './animal/horse.ts';
 import { Brain } from './ai/brain.ts';
 import { MobBody } from './body.ts';
+import { setSize } from './monster/cubemob.ts';
+import { yields } from '../world/blocks.ts';
+import { sturdyTop } from '../world/shapes.ts';
 import { turn } from './monster/zombie.ts';
 import { wrap } from './ai/angles.ts';
 import { Places } from './ai/poi.ts';
@@ -156,7 +159,7 @@ export class Mobs extends MobBody {
     if (e.y < this.env.minY - 64) { this.remove(e); return; } if (e.leash) tug(this, e, b);
     if (e.hp > 0) this.breathe(e);
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
-    if (e.hp <= 0) { if (m.dying?.(this, e, b)) { if (e.removed) return; } else if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
+    if (e.hp <= 0) { if (m.dying?.(this, e, b)) { if (e.removed) return; } else if (++e.dead >= 20) { this.env.poof(e); if (e.fx) this.burst(e, r); this.remove(e); return; } }
     if (e.fx && e.hp > 0) this.suffer(e); // tickEffects
     if (e.hp > 0 && r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); } // умер от яда или иссушения — уже молчит
     if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p || this.replay : this.ai.find(b.hurtBy.id)))) b.hurtBy = null;
@@ -200,6 +203,7 @@ export class Mobs extends MobBody {
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
+    if (e.fx?.has('infested')) this.crawl(e);
     if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     this.changed.add(e); return true;
   }
@@ -210,6 +214,19 @@ export class Mobs extends MobBody {
   heal(e: Mob, n: number) { const m = MOBS[e.type]; if (e.hp > 0) e.hp = f32(Math.min(m.maxHp?.(e) ?? m.hp, e.hp + n)); }
   /** мгновенное лечение и вред (HealOrHarmMobEffect): нежити — наоборот; k — доля силы */
   jolt(e: Mob, id: string, k: number, amp: number, by: Blow = {}) { if ((id === 'instant_damage') === UNDEAD.test(e.type)) this.heal(e, Math.trunc(k * (4 << amp) + .5)); else this.hurt(e, Math.trunc(k * (6 << amp) + .5), { ...by, magic: true }); }
+  /** умер с эффектом: слизистость — два слизня, плетение — паутина рядом, ветровой заряд — порыв (onMobRemoved) */
+  private burst(e: Mob, r: GameRandom) {
+    const { env } = this, [x, y, z] = [e.x, e.y, e.z].map(Math.floor), web = 'minecraft:cobweb';
+    if (e.fx!.has('wind_charged')) env.gale(e, e.x, e.y + e.tall! / 2, e.z, f32(3 + f32(r.float() * 2)));
+    if (e.fx!.has('weaving')) { const n = 2 + r.int(2), at = new Map<string, number[]>(); for (let i = 0; i < 15 && at.size < n; i++) { const p = [x - 1 + r.int(3), y - 1 + r.int(3), z - 1 + r.int(3)] as [number, number, number], s = env.get(...p); if (yields(s, 'cobweb') && sturdyTop(env.get(p[0], p[1] - 1, p[2]))) at.set(p.join(), p); } for (const p of at.values()) env.set(p[0], p[1], p[2], web); }
+    if (e.fx!.has('oozing')) for (let n = Math.min(2, 24 - env.list.filter(o => o !== e && (o as Mob).type === 'slime' && Math.abs(o.x - e.x) < 2.5 + e.wide! && Math.abs(o.z - e.z) < 2.5 + e.wide! && o.y < e.y + e.tall! + 2 && o.y + 1 > e.y - 2).length); n > 0; n--) { const c = this.appear('slime', e.x, e.y + .5, e.z, f32(env.random() * 360)); setSize(c, 2, MOBS.slime); }
+  }
+  /** заражение: 1 из 10 ударов — выскочат чешуйницы (InfestedMobEffect.onMobHurt) */
+  private crawl(e: Mob) {
+    const r = this.brain(e).rnd; if (!(r.float() <= f32(.1))) return;
+    for (let n = 1 + r.int(2); n > 0; n--) { const a = f32(f32(r.float() * f32(Math.PI)) - f32(Math.PI / 2)), k = Math.PI / 180, p = e.pitch * k, y = -e.rot * k, d = [Math.sin(y) * Math.cos(p) * .3, -Math.sin(p) * .45, Math.cos(y) * Math.cos(p) * .3], c = Math.cos(a), s = Math.sin(a);
+      const o = this.appear('silverfish', e.x, e.y + e.tall! / 2, e.z, f32(this.env.random() * 360)); o.vx = d[0] * c + d[2] * s; o.vy = d[1]; o.vz = d[2] * c - d[0] * s; this.env.sound(o, 'entity.silverfish.hurt', 1, 1); }
+  }
   /** tickEffects */
   private suffer(e: Mob) {
     e.fx!.tick((id, f) => { if (e.hp <= 0) return;

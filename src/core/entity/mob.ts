@@ -30,7 +30,7 @@ export type Mob = Ent & {
   /** возраст: < 0 — детёныш (тиков до взрослого), > 0 — отдых после детёныша; любовь (600 тиков); добавка к возрасту от еды и блёстки */
   age: number, love: number, extra: number, glint: number,
   /** последним бил игрок (тик мира); сколько тиков гореть */
-  byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
+  byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
@@ -132,6 +132,7 @@ export type MobView = [number, number, number, number, number, number, number, s
 /** что мобам нужно от мира — даёт ядро (server/core.ts) */
 export type Bout = { at: number[], gems: number, fresh: boolean, killed: (e: Mob) => void, broke: (gem: Mob, byPlayer: boolean) => void };
 export type MobEnv = {
+  /** порыв ветра */ gale: (e: Mob, x: number, y: number, z: number, r: number) => void,
   /** бой с драконом: центр, живых кристаллов на столбах, первый ли это дракон; умер, кристалл разрушен. Нет боя — null */ bout?: (e: Mob) => Bout | null,
   /** живые и игрок (не творческий) в коробке, кроме самого; ломает ли дракон блоки; искра взрыва; дохнул шаром: откуда и куда; облако дыхания; убрать облако; кристалл, что его лечил, разрушен */
   around: (b: number[], e: Mob) => Ent[], wreck: () => boolean, boomlet: (x: number, y: number, z: number) => void, breathe: (e: Mob, at: number[], d: number[]) => void, cloud: (e: Mob, at: number[], r: number, ticks: number, amp: number, grow: number) => Ent, clear: (o: Ent) => void, gemGone: (dragon: Mob, gem: Mob, byPlayer: boolean) => void,

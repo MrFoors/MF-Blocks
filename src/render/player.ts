@@ -280,9 +280,17 @@ const armRoot = new THREE.Group(), armPx = new THREE.Group(), itemRoot = new THR
 armRoot.matrixAutoUpdate = itemRoot.matrixAutoUpdate = offRoot.matrixAutoUpdate = false; offRoot.add(offObj); armPx.scale.setScalar(1 / 16); armRoot.add(armPx); itemRoot.add(itemObj);
 sway.add(armRoot, itemRoot, offRoot); hand.scene.add(sway);
 const main1p = { obj: itemObj, name: null as string | null, load: 0 }, off1p = { obj: offObj, name: null as string | null, load: 0 };
+// тотем вылетает перед глазами (ScreenEffectRenderer.renderItemActivationAnimation): 40 тиков крутится и подлетает. ponytail: только от первого лица
+const popRoot = new THREE.Group(), pop1p = { obj: new THREE.Group(), name: null as string | null, load: 0 }; let popAt = 0, popX = 0, popY = 0; popRoot.matrixAutoUpdate = false; popRoot.visible = false; popRoot.add(pop1p.obj); hand.scene.add(popRoot);
+export const showItem = (name: string) => { hold(pop1p, name, 'fixed'); popAt = performance.now(); popX = Math.random() * 2 - 1; popY = Math.random() * 2 - 1; };
+function popFrame() {
+  if (!popAt) return; const s = (performance.now() - popAt) / 2000; popRoot.visible = s < 1; if (s >= 1) { popAt = 0; return; }
+  const k = (10.25 * s ** 5 - 24.95 * s ** 4 + 25.5 * s ** 3 - 13.8 * s * s + 4 * s) * Math.PI, side = Math.abs(Math.sin(k * 2)), tilt = 6 * Math.cos(s * 8);
+  popRoot.matrix.copy(T(popX * .3 * innerWidth / innerHeight * side, popY * .3 * side, -10 + 9 * Math.sin(k))).multiply(new THREE.Matrix4().makeScale(.8, .8, .8)).multiply(RY(900 * Math.abs(Math.sin(k)))).multiply(RX(tilt)).multiply(RZ(tilt)); wake();
+}
 /** каждый кадр прогулки; null — руки не видно (вид от третьего лица, смерть, прогулка выключена) */
 export function placeHand(p: { /** невидим: пустой руки не видно */ hidden?: boolean, a: number, pitch: number, yaw: number, bob: { x: number, y: number, pitch: number, roll: number }, use: Use } | null) {
-  hand.on = !!p; if (!p) return;
+  hand.on = !!p; if (!p) return; popFrame();
   const a = p.a, h = 1 - lerp(a, S.hhO, S.hh), sw = swingAt(a), sq = Math.sqrt(sw);
   hand.cam.position.set(0, 0, 0); hand.cam.rotation.set(-p.bob.pitch * D, 0, p.bob.roll * D, 'YXZ'); hand.cam.translateX(p.bob.x); hand.cam.translateY(p.bob.y); // bobView, bobHurt
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)

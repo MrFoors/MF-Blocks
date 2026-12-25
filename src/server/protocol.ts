@@ -64,6 +64,8 @@ export type Action =
   | { t: 'dropItem', pos: number[], /** нет — выпал из блока: в сторону наугад, подобрать — через 10 тиков */ v?: number[], item: { id: string, count: number, components?: unknown } }
   /** огниво / огненный шар (FlintAndSteelItem, FireChargeItem): клетка, грань (куда поставить огонь); tnt — блок ещё не «отказался» (TntBlock.useItemOn: поджечь) */
   | { t: 'ignite', k: string, face: number[], tnt: boolean }
+  /** набрал дыхание дракона в бутылку: ноги игрока; облако тает на полблока */
+  | { t: 'breath', pos: number[] }
   /** ведро: fill = false — набрать (источник воды/лавы, снег, вода из залитого блока); true — залить водой блок (SimpleWaterloggedBlock.placeLiquid) */
   | { t: 'bucket', k: string, fill: boolean }
   /** игрок ударил вагонетку / нажал по ней предметом (топливо в печку): номер сущности, предмет, ноги игрока */

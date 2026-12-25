@@ -354,6 +354,10 @@ public class ScenesDump {
 					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(c, c).inflate(24), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null);
 					if (m != null) for (var d : x.get(5).getAsJsonArray()) { var q = d.getAsJsonArray(); m.addEffect(new net.minecraft.world.effect.MobEffectInstance(BuiltInRegistries.MOB_EFFECT.get(net.minecraft.resources.Identifier.parse("minecraft:" + q.get(0).getAsString())).orElseThrow(), q.get(1).getAsInt(), q.get(2).getAsInt())); }
 					continue; }
+				else if (kind.equals("cure")) { // [тик, "cure", x, y, z, тиков] — ближайший зомби-житель, которого уже лечат: осталось столько
+					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
+					var m = level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.ZombieVillager.class, new AABB(c, c).inflate(24)).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null);
+					if (m != null) { var f = net.minecraft.world.entity.monster.zombie.ZombieVillager.class.getDeclaredField("villagerConversionTime"); f.setAccessible(true); if (f.getInt(m) > 0) f.setInt(m, x.get(5).getAsInt()); } continue; }
 				else if (kind.equals("chop")) { // [тик, "chop", x, y, z] — игрок в творческом ломает блок (ServerPlayerGameMode.destroyBlock); ещё 1 в конце — блок пропал сам (removeBlock)
 					if (x.size() > 5) { level.removeBlock(new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()), false); continue; }
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); boolean had = pl.getAbilities().instabuild; pl.getAbilities().instabuild = true;
