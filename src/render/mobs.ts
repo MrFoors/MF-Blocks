@@ -21,6 +21,7 @@ import { sparks } from './mob/view.ts';
 import { dragonBoxes } from './mob/monster/enderDragon.ts';
 import { takeTo } from './ents.ts';
 import { dressUp } from './mob/gear.ts';
+import { GLOW, halo } from './mob/glow.ts';
 
 export const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 /** доля тика в показанном кадре */ export let part = 0;
@@ -38,7 +39,7 @@ function build(v: View, tpl: Tpl) {
     };
     walk(json, v.inner, (json as any).children?.some((c: any) => c.name === 'root') ? 'model' : 'root'); // у некоторых (лягушка, вредина) внутри есть своя часть root со своим местом
   }
-  LOOKS[v.type].built?.(v); dressUp(v, v.gear); dress(v); wake();
+  LOOKS[v.type].built?.(v); dressUp(v, v.gear); dress(v); halo(v); wake();
 }
 /** материалы: обычный или красный, дальше — своё у вида */
 function dress(v: View) { const seen = !(v.act >> 24 & 1); for (const [m, s] of v.meshes) { m.material = s[v.red]; m.visible = seen; } for (const [m] of v.dyed) m.visible = seen; /* невидимый: только вещи */ LOOKS[v.type].dress?.(v); }
@@ -74,7 +75,7 @@ export function setMobs(set: MobView[], gone: number[]) {
     if (hits !== v.hits) { v.hits = hits; if (!v.sw) v.sw = 1; }
     if (dead && !v.dead) v.deadT = now; v.dead = dead; if (red && !v.red) v.spd = 1.5; // LivingEntity.handleDamageEvent: ударили — ноги засеменили
     const was = { act: v.act, coat: v.coat }, other = act !== was.act || coat !== was.coat, blush = red !== v.red, grew = v.baby !== !!baby; v.baby = !!baby; v.act = act; v.coat = coat; v.red = red;
-    shape(v, grew); if (other) { burn(v, !!(act & 2)); L.changed?.(v, was); } if (other || blush) dress(v);
+    shape(v, grew); if (other) { burn(v, !!(act & 2)); L.changed?.(v, was); if ((act ^ was.act) & GLOW) halo(v); } if (other || blush) dress(v);
   }
   for (const id of gone) { const v = mobs.get(id); if (v) { if (v.label) drop(v.label); scene.remove(v.obj); mobs.delete(id); } }
   wake(); if (mobs.size && !raf) { ticked = now; raf = requestAnimationFrame(step); }
@@ -141,7 +142,7 @@ sparks.middle = id => { if (id < 0) return takeTo.f?.() ?? null; const v = mobs.
 /** где моб (координаты игры, низ) и его размер — для искр */
 export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
 // за стеной не рисуем, в одиночном мире — и дальше, чем в игре (LevelExtractor.isEntityVisible, Entity.shouldRenderAtSqrDistance: 64 блока на блок размера)
-crowd.hide = (k, shown) => { const p = cam.position; for (const [id, v] of mobs) { const q = mobSpot(id)!, far = (q.w * 2 + q.h) / 3 * k; v.obj.visible = !(k && (q.x - .5 - p.x) ** 2 + (q.y - .5 - p.y) ** 2 + (q.z - .5 - p.z) ** 2 > far * far) && shown(q.x, q.y, q.z, q.w / 2 + .5, q.h); } };
+crowd.hide = (k, shown) => { const p = cam.position; for (const [id, v] of mobs) { const q = mobSpot(id)!, far = (q.w * 2 + q.h) / 3 * k; v.obj.visible = !(k && (q.x - .5 - p.x) ** 2 + (q.y - .5 - p.y) ** 2 + (q.z - .5 - p.z) ** 2 > far * far) && (!!(v.act & GLOW) || shown(q.x, q.y, q.z, q.w / 2 + .5, q.h)); } };
 /** моб в окошке (InventoryScreen.extractEntityInInventoryFollowsMouse, 17 пикселей на блок): смотрит на курсор; ax, ay — углы от курсора. На один снимок переезжает из мира в окно */
 export function mobDoll(id: number, ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, gh: number, ax: number, ay: number) {
   const v = mobs.get(id); if (!v?.parts.root) return; const o = v.obj, at = o.position.clone(), turn = o.rotation.clone(), was = [v.yaw, v.yawO, v.head, v.headO, v.pitch, v.pitchO] as const;

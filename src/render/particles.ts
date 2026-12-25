@@ -170,6 +170,7 @@ const mist = new Map<string, number[]>();
 export const mistNear = (x: number, y: number, z: number) => { for (const [k, m] of mist) if (performance.now() - m[4] > 300) mist.delete(k); else if (Math.abs(m[0] - x) < m[3] + 2.3 && Math.abs(m[2] - z) < m[3] + 2.3 && m[1] < y + 3.8 && m[1] + .5 > y - 2) return true; return false; };
 const tint = (c: number) => [16, 8, 0].map(b => (c >> b & 255) / 255);
 /** завиток эффекта вокруг тела: x, y, z — ноги (LivingEntity.tickEffects) */
+/** след стрелы: с эффектом — две капли его цвета, спектральной — белая */ sparks.trail = (hex, x, y, z) => { if (hex) { swirl(parseInt(hex, 16), x, y, z, .5, .5); swirl(parseInt(hex, 16), x, y, z, .5, .5); } else swirl(0xffffff, x, y, z, 0, 0); };
 export const swirl = (color: number, x: number, y: number, z: number, w: number, h: number) => particle('effect', x + (r() - .5) * w, y + r() * h, z + (r() - .5) * w, 0, 0, 0, tint(color));
 coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'beam') { setBeam(f.slice(1) as number[]); continue; }

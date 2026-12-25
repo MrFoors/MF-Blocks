@@ -32,7 +32,7 @@ export const since = (from: number) => (performance.now() - from) / 50;
 /** откуда и куда целится — для ядра. Поворот — в градусах, как в игре (камера: −pitch, 180 − yaw) */
 export const aimed = (w: Walker) => ({ pos: [w.x + .5, w.y + .5, w.z + .5], eye: w.eye, yaw: w.yaw, pitch: w.pitch });
 export const moved = (w: Walker) => [w.x - w.px, w.y - w.py, w.z - w.pz];
-/** в выживании нужна стрела: есть ли, take — потратить (BowItem, CrossbowItem.draw) */
-export const arrow = (take: boolean) => { if (!own.survival) return true; const i = pinv.find(n => /(^|_)arrow$/.test(n)); if (i < 0) return false; if (take) { pinv.shrink(i); toBar(); } return true; };
+/** какой стрелой стрелять (Player.getProjectile): из левой руки, иначе первая по порядку; нет — творческому обычная, в выживании — null; take — потратить */
+export const arrow = (take: boolean): { id: string, count: number, components?: unknown } | null => { const i = pinv.find(n => /(^|_)arrow$/.test(n)); if (i < 0) return own.survival ? null : { id: 'minecraft:arrow', count: 1 }; const it = { ...pinv.items[i]!, count: 1 }; if (take && own.survival) { pinv.shrink(i); toBar(); } return it; };
 /** поставил предмет из руки: в недавние; в выживании он тратится (от ведра остаётся ведро) */
 export const usedUp = () => { used(st.cur); spend(/_bucket$/.test(held()) && held() !== 'milk_bucket' ? 'bucket' : undefined); };
