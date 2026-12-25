@@ -405,6 +405,14 @@ public class ScenesDump {
 						preSpawns = spawns; spawns = null;
 					}
 					continue; }
+				else if (kind.equals("put")) { // [тик, "put", x, y, z, грань, предмет, поворот, наклон, [x, y, z нажатия в клетке]?, присел?] — игрок ставит предмет, нажав по грани блока (без окна самого блока)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); var face = net.minecraft.core.Direction.byName(x.get(5).getAsString()); float yaw = x.get(7).getAsFloat();
+					pl.snapTo(pos.getX() + .5, pos.getY() + 30, pos.getZ() + .5, yaw, x.get(8).getAsFloat()); pl.setYHeadRot(yaw); pl.yHeadRotO = yaw;
+					var at = net.minecraft.world.phys.Vec3.atCenterOf(pos).add(net.minecraft.world.phys.Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(.5)); if (x.size() > 9 && x.get(9).isJsonArray()) { var h = x.get(9).getAsJsonArray(); at = new net.minecraft.world.phys.Vec3(pos.getX() + h.get(0).getAsDouble(), pos.getY() + h.get(1).getAsDouble(), pos.getZ() + h.get(2).getAsDouble()); }
+					var stack = new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(6).getAsString()))); pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack); pl.setShiftKeyDown(x.size() > 10 && x.get(10).getAsBoolean());
+					spawns = preSpawns != null ? preSpawns : new JsonArray();
+					stack.useOn(new net.minecraft.world.item.context.UseOnContext(pl, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(at, face, pos, false)));
+					pl.setShiftKeyDown(false); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("useon")) { // [тик, "useon", x, y, z, грань, предмет] — игрок (FakePlayer) жмёт предметом по грани блока (ServerPlayerGameMode.useItemOn: блок, потом предмет)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt());
 					var face = net.minecraft.core.Direction.byName(x.get(5).getAsString());

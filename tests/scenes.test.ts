@@ -10,7 +10,8 @@ import { memOf } from '../src/core/entity/animal/bee.ts';
 import { tradeAct, tradeClock, tradeLog, tradeWant } from './trade-replay.ts';
 import { attackDamage } from '../src/core/player/weapons.ts';
 import { test } from 'node:test';
-import { stackOnto } from '../src/core/world/blocks.ts';
+import { DIR, place, stackOnto, yields } from '../src/core/world/blocks.ts';
+import { fit } from '../src/core/world/placing.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { box } from '../src/core/entity/base.ts';
@@ -122,6 +123,11 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         const k = `${a[2]},${a[3]},${a[4]}`, item = String(a[5]).replace(/^minecraft:/, ''), b = ({ string: 'tripwire' } as Record<string, string>)[item] ?? item, cur = core.world.get(k);
         const st = stackOnto(cur, b, false, '') ?? (cur ? null : norm('minecraft:' + b + (b === 'sea_pickle' ? '[waterlogged=false]' : '')));
         if (st) core.handle({ t: 'edit', cells: [[k, st]] }); }
+      else if (a[1] === 'put') { // постановка по грани — как в редакторе (client/input.ts): куда, что и держится ли
+        const [x, y, z] = [+a[2], +a[3], +a[4]], n = (DIR as any)[a[5] as string] as number[], item = String(a[6]).replace('minecraft:', ''), R = Math.PI / 180, yw = +a[7] * R, pt = +a[8] * R, look = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], w = core.world;
+        const inside = yields(w.get(`${x},${y},${z}`), item), b = inside ? [x, y, z] : [x + n[0], y + n[1], z + n[2]], p = (a[9] as any as number[] | null) ?? n.map(v => .5 + v / 2), near = (dx: number, dy: number, dz: number) => w.get(`${b[0] + dx},${b[1] + dy},${b[2] + dz}`);
+        const list = fit(place(item, { normal: n, look, hitY: y + p[1] - b[1] }) as any, { normal: n, look, hit: [x + p[0] - b[0], z + p[2] - b[2]], inside, sneak: !!a[10] }, near, b[1]);
+        if (list?.every(([dx, dy, dz]) => yields(near(dx, dy, dz), item))) core.handle({ t: 'edit', cells: list.map(([dx, dy, dz, s]) => [`${b[0] + dx},${b[1] + dy},${b[2] + dz}`, /^minecraft:water\[level=0/.test(near(dx, dy, dz) ?? '') ? s.replace('waterlogged=false', 'waterlogged=true') : s]) }); }
       else if (a[1] === 'ride') { const c = [+a[2], +a[3], +a[4]]; for (const e of core.sim) if (e.kind === 'minecart') (e as any).rider = undefined; // как «Прогулка»: ближайшая вагонетка
         const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 2 && Math.abs(e.y - c[1]) <= 2 && Math.abs(e.z - c[2]) <= 2).sort((p, q) => ((p.x - c[0]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.z - c[2]) ** 2))[0];
         if (cart) core.handle({ t: 'ride', id: cart.id, yaw: +a[5] }); }
