@@ -9,7 +9,7 @@ import { state, type Brain } from '../ai/brain.ts';
 import { breed, followParent, tempt } from '../ai/goal/animal.ts';
 import { idle, watch, watchMob } from '../ai/goal/look.ts';
 import { panic, ramble, visit } from '../ai/goal/move.ts';
-import { steered } from '../steering.ts';
+import { stepOff, steered } from '../steering.ts';
 import { PT } from '../ai/path.ts';
 
 const S = state(() => ({ /** манят */ lured: false, /** мёрзнет */ cold: false }));
@@ -21,7 +21,7 @@ function toLava(b: Brain, prio: number) { // StriderGoToLavaGoal
     fits: (x, y, z) => { if (!/^minecraft:lava\b/.test(env.get(x, y, z) ?? '')) return false; const s = env.get(x, y + 1, z), i = s ? info(s) : null; return !i || i.path !== PT.BLOCKED; } });
 }
 export const strider: Kind = {
-  ...animal, w: f32(.9), h: f32(1.7), eye: f32(f32(1.7) * f32(.85)), baby: [f32(.45), f32(.85), .4375], hp: 20, speed: f32(.175), swims: false, fireproof: true, wades: true, stride: .6, seat: 1.7, malus: { [PT.WATER]: -1, [PT.LAVA]: 0, [PT.NEAR_FIRE]: 0, [PT.FIRE]: 0 },
+  ...animal, w: f32(.9), h: f32(1.7), eye: f32(f32(1.7) * f32(.85)), baby: [f32(.45), f32(.85), .4375], hp: 20, speed: f32(.175), swims: false, fireproof: true, wades: true, stride: .6, seat: 1.7, exit: stepOff, malus: { [PT.WATER]: -1, [PT.LAVA]: 0, [PT.NEAR_FIRE]: 0, [PT.FIRE]: 0 },
   food: /^warped_fungus$/, loot: [drop('string', 2, 5)],
   goals: b => {
     panic(b, 1.65); breed(b, 2); tempt(b, 3, 1.4, /^warped_fungus(_on_a_stick)?$/, undefined, v => { S(b).lured = v; }); toLava(b, 4); followParent(b, 5, 1); ramble(b, 7, 1, 30); watch(b, 8, 8); idle(b, 8); watchMob(b, 9, 8, /^strider$/, f32(.02));

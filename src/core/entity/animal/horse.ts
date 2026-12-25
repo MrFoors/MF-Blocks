@@ -82,11 +82,11 @@ export function dismountAt(e: Mob, { get, minY }: Pick<MobEnv, 'get' | 'minY'>):
   for (const side of [90, -90]) {
     const a = f32(f32(e.rot + side) * f32(Math.PI / 180)), dx = -msin(a), dz = mcos(a), k = Math.max(Math.abs(dx), Math.abs(dz)), x = e.x + dx * far / k, z = e.z + dz * far / k;
     for (const tall of [1.8, 1.5, .6]) for (let y = Math.floor(e.y); y < high; y++) {
-      const X = Math.floor(x), Z = Math.floor(z); if (e.type === 'strider' && fluidOf(get(X, y, Z) ?? undefined)?.t === 'lava') continue; const own = top(X, y, Z), under = top(X, y - 1, Z), h = own > -Infinity ? own : under >= 1 ? under - 1 : -Infinity; if (y + h > high) break; if (h === -Infinity || h >= 1) continue;
+      const X = Math.floor(x), Z = Math.floor(z); const own = top(X, y, Z), under = top(X, y - 1, Z), h = own > -Infinity ? own : under >= 1 ? under - 1 : -Infinity; if (y + h > high) break; if (h === -Infinity || h >= 1) continue;
       const c = [x - .3, y + h, z - .3, x + .3, y + h + tall, z + .3]; if (!boxesNear(get, minY, c, [0, 0, 0]).some(b => b[0] < c[3] - 1e-7 && b[3] > c[0] + 1e-7 && b[1] < c[4] - 1e-7 && b[4] > c[1] + 1e-7 && b[2] < c[5] - 1e-7 && b[5] > c[2] + 1e-7)) return [x, y + h, z];
     }
   }
-  return [e.x, e.type === 'strider' ? e.y + e.tall! : e.y, e.z];
+  return [e.x, e.y, e.z];
 }
 /** LocalPlayer.modifyInput: × 0.98, наискосок — не медленнее */
 export function push(fwd: number, side: number) {
