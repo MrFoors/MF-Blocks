@@ -411,7 +411,7 @@ export class Core {
   private setData(k: string, v: string | null) {
     this.dataOut.set(k, v); // до dataSet: блок может дописать своё (проигрыватель — «играет»)
     if (isE(k)) { const id = +k.slice(2); if (v) this.ents.set(id, JSON.parse(v)); else this.ents.delete(id); }
-    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); if (k.startsWith('v:s:')) settlers(this.mobs, k, v); this.wake(); } // холодный биом — пойдут лёд и снег
+    else if (isV(k)) { if (k === 'v:*') this.world.setBiomeDef(v || 'plains'); else this.world.setBiome(k.slice(2), v); if (k.startsWith('v:s:')) settlers(this.mobs, this.carts, k, v); this.wake(); } // холодный биом — пойдут лёд и снег
     else if (k.startsWith('b:cart:')) { const c = this.cartOf(k.slice(2)); if (c) c.cont = v ? JSON.parse(v) : undefined; this.wake(); } // окно вагонетки с сундуком / воронкой (отмена — тоже); вагонетки уже нет — ничего
     else { const c = k.slice(2), was = this.bes.get(c); if (this.hand) this.smelted(c, was, v); if (v) this.bes.set(c, JSON.parse(v)); else this.bes.delete(c); this.hop.dataSet(c, this.hand ? { was: was as Container | undefined } : undefined); }
   }

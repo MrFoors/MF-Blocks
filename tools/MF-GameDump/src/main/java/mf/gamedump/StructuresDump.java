@@ -190,8 +190,8 @@ public class StructuresDump implements ModInitializer {
 			return new NoiseColumn(h.getMinY(), c);
 		}
 		@Override public int getSeaLevel() { return nether ? 32 : 63; }
-		// высоты генератора Незера: от 0 до 127 — от них случайная высота окаменелости
-		@Override public int getMinY() { return nether ? 0 : super.getMinY(); }
+		// высоты генератора Незера: от 0 до 127 — от них случайная высота окаменелости; обычный мир — от −64: шахта, крепость
+		@Override public int getMinY() { return nether ? 0 : -64; }
 		@Override public int getGenDepth() { return nether ? 128 : super.getGenDepth(); }
 	}
 
@@ -310,9 +310,14 @@ public class StructuresDump implements ModInitializer {
 						o.add("withMap", items(with, access));
 					}
 				} else if (be instanceof Container k) o.add("items", items(k, access));
+				if (be instanceof net.minecraft.world.level.block.entity.SpawnerBlockEntity) o.addProperty("spawn", t.getCompoundOrEmpty("SpawnData").getCompoundOrEmpty("entity").getStringOr("id", ""));
 				data.add(o);
 			}
-			for (CompoundTag e : q.getEntities()) { JsonObject o = new JsonObject(); for (String k : new String[]{ "id", "Pos", "Rotation", "PersistenceRequired", "VillagerData", "Age", "IsBaby", "Item", "Facing" }) if (e.contains(k)) o.add(k, json(e.get(k))); mobs.add(o); }
+			for (CompoundTag e : q.getEntities()) { JsonObject o = new JsonObject(); for (String k : new String[]{ "id", "Pos", "Rotation", "PersistenceRequired", "VillagerData", "Age", "IsBaby", "Item", "Facing" }) if (e.contains(k)) o.add(k, json(e.get(k)));
+				String lt = e.getStringOr("LootTable", ""); if (!lt.isEmpty()) { long ls = e.getLongOr("LootTableSeed", 0L); SimpleContainer sim = new SimpleContainer(27); // вагонетка с сундуком
+					server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse(lt))).fill(sim, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.ZERO).create(LootContextParamSets.CHEST), ls);
+					o.addProperty("table", lt); o.addProperty("lootSeed", String.valueOf(ls)); o.add("items", items(sim, access)); }
+				mobs.add(o); }
 		}
 		r.addProperty("total", total); JsonObject cn = new JsonObject(); count.forEach(cn::addProperty); r.add("count", cn); r.add("layers", layers); r.add("data", data); r.add("mobs", mobs);
 		return r;

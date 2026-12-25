@@ -43,7 +43,7 @@ type Scene = { structure: string, chunk: [number, number], ground: [string, numb
 function land(sc: Scene): Land {
   const col = sc.ground.flatMap(([s, n]) => Array<string>(n).fill(state(s.replace(/\[.*/, ''), Object.fromEntries((/\[(.*)\]/.exec(s)?.[1] ?? '').split(',').filter(Boolean).map(p => p.split('=')))))), first = sc.ground[0][1];
   const lo = sc.nether ? 0 : -64, up = (x: number, z: number) => sc.steps ? ((Math.floor(x / sc.steps[0]) + Math.floor(z / sc.steps[1])) % 4 + 4) % 4 : 0;
-  return { min: lo + 1, empty: lo, ...(sc.nether ? { sea: 32 } : {}), top: (x, z) => lo + col.length + up(x, z) - 1, at: (x, y, z) => { let i = y - lo; const u = up(x, z); if (i >= first) i = Math.max(first - 1, i - u); return i < 0 || col[i] === 'minecraft:air' ? undefined : col[i]; } };
+  return { min: lo + 1, empty: lo, sea: sc.nether ? 32 : 63, top: (x, z) => lo + col.length + up(x, z) - 1, at: (x, y, z) => { let i = y - lo; const u = up(x, z); if (i >= first) i = Math.max(first - 1, i - u); return i < 0 || col[i] === 'minecraft:air' ? undefined : col[i]; } };
 }
 const sorted = (s: string) => s.replace(/\[(.*)\]/, (_, p) => '[' + p.split(',').sort().join(',') + ']');
 
@@ -66,7 +66,7 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     assert.deepEqual(p.map(q => q.box), g.placed.map((q: any) => q.BB), 'части на земле');
     // блоки: что изменилось против земли — счёт по видам, потом суммы слоёв
     const count: Record<string, number> = {}, by = new Map<string, [number, number, number, string][]>();
-    for (const [k, v] of w.cells) { const [x, y, z] = k.split(',').map(Number), s = v ? sorted(v) : 'minecraft:air', o = l.at(x, y, z); if (s === (o ? sorted(o) : 'minecraft:air')) continue;
+    for (const [k, v] of w.cells) { const [x, y, z] = k.split(',').map(Number), s = v ? sorted(v) : w.cave.has(k) ? 'minecraft:cave_air' : 'minecraft:air', o = l.at(x, y, z); if (s === (o ? sorted(o) : 'minecraft:air')) continue;
       count[s] = (count[s] ?? 0) + 1; const q = `${x >> 4},${z >> 4}/${y}`; by.set(q, [...by.get(q) ?? [], [x, y, z, s]]); }
     assert.deepEqual(count, { ...g.count }, 'счёт блоков');
     const sums: Record<string, Record<string, number[]>> = {};
@@ -74,8 +74,8 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     assert.deepEqual(sums, g.layers, 'каждая клетка');
     // данные блоков: сундук — таблица, число и вещи по слотам; остальные — что лежит внутри
     const items = (l: any[]) => (l ?? []).map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
-    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!))) } : { items: items(d.Items ?? []) }) }));
-    const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
+    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!))) } : { items: items(d.Items ?? []) }), ...(d.spawn ? { spawn: 'minecraft:' + d.spawn } : {}) }));
+    const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), ...(d.spawn ? { spawn: d.spawn } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
     const by3 = (a: any, b: any) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0] || a.pos[2] - b.pos[2];
     assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
     for (const d of g.data) if (d.withMap) { // клад в мире есть: в сундуке карта, остальные вещи — в других слотах
@@ -84,8 +84,8 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
       assert.deepEqual(got, items(d.withMap.map((i: any) => ({ Slot: i.slot, ...i.item }))), 'сундук с картой'); }
     // мобы: кто, где, куда смотрит, профессия
     const near = (v: number) => Math.round(v * 1e4) / 1e4, turn = (a: number) => near(((a % 360) + 360) % 360), vil = (v: any) => v ? [v.type, v.job, v.rank] : null, short = (v: string) => v.replace('minecraft:', '');
-    assert.deepEqual(w.mobs.map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil)]),
-      g.mobs.map((m: any) => [m.id.slice(10), ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null]), 'мобы');
+    assert.deepEqual(w.mobs.map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil), ...(m.loot ? ['minecraft:' + m.loot.table, m.loot.seed, items(chest(fs.loot[m.loot.table], BigInt(m.loot.seed)))] : [])]),
+      g.mobs.map((m: any) => [m.id.slice(10), ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null, ...(m.table ? [m.table, m.lootSeed, items(m.items.map((i: any) => ({ Slot: i.slot, ...i.item })))] : [])]), 'мобы');
   });
 }
 

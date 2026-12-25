@@ -1,7 +1,7 @@
 // Часть структуры, которую игра строит кодом (StructurePiece): свои координаты внутри коробки, сторона, коробки из блоков, столбы вниз.
 import type { GameRandom } from '../random.ts';
 import { mirror, rotate, type Mirror } from './turn.ts';
-import { opaque, state, type Box, type Site } from './site.ts';
+import { CAVE, opaque, state, type Box, type Site } from './site.ts';
 
 export type Dir = 'north' | 'east' | 'south' | 'west';
 /** Direction.Plane.HORIZONTAL — порядок, в котором игра выбирает сторону */
@@ -16,29 +16,35 @@ export interface Piece { box: Box; place(w: Site, rnd: GameRandom, chunk: Box): 
 const CHECK = /^minecraft:(nether_brick_fence|torch|wall_torch|(oak|spruce|dark_oak|pale_oak|acacia|birch|jungle)_fence|ladder|iron_bars)\b/;
 const TURN: Record<Dir, [Mirror, number]> = { north: [null, 0], south: ['lr', 0], west: ['lr', 1], east: [null, 1] };
 
+const NONE: [Mirror, number] = [null, 0];
+/** место, которое постройка может занять (isReplaceableByStructures) */
+export const loose = (s: string | undefined) => !s || /^minecraft:(water|lava|bubble_column|glow_lichen|seagrass|tall_seagrass)\b/.test(s);
+
 export abstract class Built implements Piece {
-  box: Box; readonly dir: Dir;
+  box: Box; /** null — координаты мира */ readonly dir: Dir | null;
   /** коробка w×h×d у точки (makeBoundingBox): повёрнутая вбок меняет ширину и глубину местами */
-  constructor(x: number, y: number, z: number, w: number, h: number, d: number, dir: Dir) {
+  constructor(x: number, y: number, z: number, w: number, h: number, d: number, dir: Dir | null) {
     this.dir = dir; const side = dir === 'west' || dir === 'east'; this.box = [x, y, z, x + (side ? d : w) - 1, y + h - 1, z + (side ? w : d) - 1];
   }
   abstract place(w: Site, rnd: GameRandom, chunk: Box): void;
   /** свои координаты → мира */
   at(x: number, y: number, z: number): [number, number, number] {
-    const b = this.box, d = this.dir;
+    const b = this.box, d = this.dir; if (!d) return [x, y, z];
     return [d === 'west' ? b[3] - z : d === 'east' ? b[0] + z : b[0] + x, b[1] + y, d === 'north' ? b[5] - z : d === 'south' ? b[2] + z : b[2] + x];
   }
   put(w: Site, c: Box, s: string | null, x: number, y: number, z: number) {
-    const p = this.at(x, y, z); if (!inside(c, ...p)) { if (s && p[1] < c[1]) w.cut = true; return; } const [m, r] = TURN[this.dir];
-    w.set(...p, s && rotate(mirror(s, m), r)); if (s && CHECK.test(s)) w.marks.push(p);
+    const p = this.at(x, y, z); if (!inside(c, ...p)) { if (s && p[1] < c[1]) w.cut = true; return; } const [m, r] = this.dir ? TURN[this.dir] : NONE;
+    w.set(...p, s && s !== CAVE ? rotate(mirror(s, m), r) : s); if (s && CHECK.test(s)) w.marks.push(p);
   }
+  /** что стоит (getBlock); за краем чанка — пусто */
+  look(w: Site, c: Box, x: number, y: number, z: number) { const p = this.at(x, y, z); return inside(c, ...p) ? w.get(...p) : undefined; }
   fill(w: Site, c: Box, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, edge: string | null, inner = edge) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) this.put(w, c, y !== y0 && y !== y1 && x !== x0 && x !== x1 && z !== z0 && z !== z1 ? inner : edge, x, y, z);
   }
   /** столб вниз, пока пусто или вода (fillColumnDown) — без поворота состояния, как в игре */
   down(w: Site, c: Box, s: string, x: number, y: number, z: number) {
     const p = this.at(x, y, z); if (!inside(c, ...p)) return;
-    for (; p[1] >= w.land.min; p[1]--) { const o = w.get(...p); if (o && !/^minecraft:(water|lava|glow_lichen|seagrass|tall_seagrass)\b/.test(o)) break; w.set(...p, s); }
+    for (; p[1] >= w.land.min; p[1]--) { if (!loose(w.get(...p))) break; w.set(...p, s); }
   }
 }
 
@@ -55,7 +61,7 @@ export abstract class Scattered extends Built {
   }
 }
 
-const STEP: Record<Dir, [number, number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
+export const STEP: Record<Dir, [number, number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
 /** сундук с добычей (createChest): спиной к единственной стене, а нет такой — туда, где открыто. Уже стоит — второй раз не ставится */
 export function putChest(w: Site, rnd: GameRandom, c: Box, p: [number, number, number], table: string): boolean {
   const near = (d: number) => { const [x, z] = STEP[HORIZONTAL[d]]; return w.get(p[0] + x, p[1], p[2] + z); }, is = (s: string | undefined) => !!s && /^minecraft:chest\b/.test(s);
