@@ -454,3 +454,11 @@ img[data-foil] { object-position: -999px 0; image-rendering: auto; background: v
 #signOk { position: absolute; left: 0; bottom: 0; width: 200px; height: 20px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--b) 0 0 / 200px 20px no-repeat; image-rendering: pixelated; color: #fff; font: 8px/20px 'MF Minecraft', 'Pixelify Sans', monospace; text-shadow: 1px 1px #3f3f3f; }
 #signOk:active, #signOk:focus-visible { background-image: var(--h); }
 @media (hover: hover) { #signOk:hover { background-image: var(--h); } }
+/* книга (client/ui/pages.ts): текст — тёмный, без тени */
+.bookL { position: absolute; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0 !important; background: none; resize: none; overflow: hidden; color: #000; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; white-space: pre-wrap; overflow-wrap: break-word; caret-color: #000; user-select: text; -webkit-user-select: text; }
+.mcBtn { position: absolute; bottom: 0; height: 20px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--b) 0 0 / 100% 20px no-repeat; image-rendering: pixelated; color: #fff; font: 8px/20px 'MF Minecraft', 'Pixelify Sans', monospace; text-shadow: 1px 1px #3f3f3f; }
+.mcBtn:active, .mcBtn:focus-visible { background-image: var(--h); }
+.mcBtn:disabled { filter: brightness(.6); }
+@media (hover: hover) { .mcBtn:hover { background-image: var(--h); } }
+.bookGo { position: absolute; top: 149px; width: 35px; height: 25px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--b) center/23px 13px no-repeat; image-rendering: pixelated; }
+.bookGo:active { background-image: var(--h); }

@@ -18,6 +18,7 @@ import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, frameHooks, cam, wake } from './scene.ts';
 import { openLid } from './lids.ts';
 import { corner, foodOn } from './roast.ts';
+import './finds.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
@@ -195,6 +196,7 @@ coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'sweep') { particle('sweep', f[1], f[2], f[3]); continue; }
   if (f[0] === 'hit') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < f[3]; i++) particle('damage', m.x + gauss() * .1, m.y + m.h / 2, m.z + gauss() * .1, gauss() * .2, gauss() * .2, gauss() * .2); if (f[2]) crits.push([f[1], 3]); continue; }
   if (f[0] === 'sound') { sound(f[4], f[5], f[6], S(f[1], f[2], f[3])); continue; }
+  if (f[0] === 'swept') { breakParticles(f[4], f[1], f[2], f[3]); sound(`item.brush.brushing.${f[4].includes('gravel') ? 'gravel' : 'sand'}.complete`, 1, 1, [f[1] + .5, f[2] + .5, f[3] + .5]); continue; } // 3008
   if (f[0] === 'broke') { breakParticles(f[4], f[1], f[2], f[3]); blockSound('break', f[4], [f[1], f[2], f[3]]); continue; } // 2001
   const [t, x, y, z, a, b, c] = f as ['boom', ...number[]] | ['poof' | 'wake' | 'bubble' | 'splash' | 'fuse' | 'fizz' | 'burnout' | 'shoot', ...number[]];
   if (t === 'poof') { particle('poof', x, y, z, gauss() * .02, gauss() * .02, gauss() * .02); continue; } // LivingEntity.makePoofParticles
@@ -227,6 +229,8 @@ async function crumb(state: string, x: number, y: number, z: number, xa: number,
   add({ k: 'terrain', tex: null, c: [], frames: null, x, y, z, xd, yd, zd, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5) * 2 / 2 * scale, grav: 1, fric: .98, phys: true, speedUp: false },
     new THREE.SpriteMaterial({ map: tx, color: new THREE.Color(t.ptint ?? 0xffffff).multiplyScalar(.6), alphaTest: .1 }));
 }
+/** пыль от кисти (BrushItem.spawnDustParticles): 7…11 крошек вбок от взмаха */
+export const dustParticles = (s: string, [x, y, z]: number[], [dx, dz]: number[]) => { for (let i = 7 + Math.floor(r() * 5); i > 0; i--) crumb(s, x, y, z, dx * 3 * r(), 0, dz * 3 * r()); };
 /** ест (LivingEntity.spawnItemParticles): n крошек предмета у рта; x, y, z — глаза (координаты игры), поворот в градусах */
 /** картинка предмета — из его модели: у зачарованного яблока своей нет, она от обычного */
 const foodTex = async (n: string) => { const k = 'food/' + n; let t = texCache.get(k); if (!t) { const { flat } = await mc.iconSource(n) as any; t = flat ? mc.flatTexture(flat) as THREE.Texture : await tex('item/' + n); texCache.set(k, t); } return t; };

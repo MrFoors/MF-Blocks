@@ -12,6 +12,7 @@ import { Ends, isL, patch } from './end.ts';
 import { at as hour, creaks, dark, darken, MARKS, moveTo, type Clock } from '../core/world/day.ts';
 import { chorus } from '../core/player/chorus.ts';
 import { lay, shoved } from '../core/entity/decoration/cushion.ts';
+import { brush, brushable, type Find } from '../core/world/block/brushable.ts';
 import { leap } from '../core/world/block/dragonEgg.ts';
 import { Level } from '../core/world/level.ts';
 import { Vibrations, blockNoise, muffles, type Noise } from '../core/world/vibrations.ts';
@@ -62,7 +63,7 @@ import { fluidOf, Fluids } from '../core/world/fluid.ts';
 import { wireState } from '../core/world/block/wire.ts';
 import { Redstone } from '../core/world/redstone.ts';
 import { CUBE_OF } from '../core/world/gen/cubes.ts';
-import { DIRS } from '../core/world/block/block.ts';
+import { D, DIRS } from '../core/world/block/block.ts';
 import { Growth, earthy, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
@@ -300,6 +301,7 @@ export class Core {
     this.red.onNote = (x, y, z) => this.ring(x, y, z);
     this.grow.hatch = () => hatches(this.mobs.clock ?? hour(this.day.t));
     this.grow.onDrip = (x, y, z, delay) => { this.red.scheduleAt(x, y, z, delay); this.wake(); };
+    this.red.onSettled = (x, y, z) => { const k = K(x, y, z), d = this.bes.get(k) as Find | undefined; if (!d) return; const { hit_direction: _, ...rest } = d; this.setBe(k, Object.keys(rest).length ? rest : null); };
     this.red.onDrip = (x, y, z, f) => this.snd(x + .5, y + .5, z + .5, `block.pointed_dripstone.drip_${f}_into_cauldron`, 2, Math.random() * .1 + .9);
     this.grow.onDecay = (x, y, z, s) => this.dropLoot(x, y, z, s);
     this.grow.onHatch = (x, y, z, n, s) => { // TurtleEggBlock.randomTick: лопнули — черепашата, дом — здесь
@@ -420,6 +422,7 @@ export class Core {
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
       case 'breath': { const [x, y, z] = a.pos, c = this.sim.find(e => (e as Cloud).what === 'area_effect_cloud' && (e as Cloud).brew.color === undefined && Math.abs(e.x - x) < (e as Cloud).r + 2.3 && Math.abs(e.z - z) < (e as Cloud).r + 2.3 && e.y < y + 3.8 && e.y + .5 > y - 2) as Cloud | undefined; if (c) c.r = c.wide = f32(c.r - .5); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
+      case 'brush': this.brushAt(...P3(a.k) as [number, number, number], a.side); break;
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
@@ -817,6 +820,17 @@ export class Core {
   /** вылетевшие ближе 4 блоков злятся на того, кто потревожил; в дыму — нет, но 20 секунд не возвращаются */
   private roused(l: { id: number, x: number, y: number, z: number }[], calm: boolean) { const h = this.hero(); if (h) for (const o of l) if ((h.x - o.x) ** 2 + (h.y - o.y) ** 2 + (h.z - o.z) ** 2 <= 16) { const e = this.sim.find(e => e.id === o.id) as Mob; if (calm) memOf(e).out = 400; else this.mobs.brain(e).foe = -1; } }
   /** полный улей: ножницы — три куска сот, бутылка — мёд (её меняет клиент или раздатчик); без дыма пчёлы злятся. Ответ — был ли мёд */
+  /** взмах кистью по подозрительному песку или гравию (BrushableBlockEntity.brush, brushingCompleted) */
+  private brushAt(x: number, y: number, z: number, side: Dir) {
+    const s = this.world.at(x, y, z), k = K(x, y, z), R = this.env.random || Math.random; if (!s || !brushable(s)) return; const d = this.bes.get(k) as Find | undefined, was = d?.hit_direction, from = DIRS[was ?? DIRS.indexOf(side)];
+    if (was === undefined) this.setBe(k, { ...d, hit_direction: DIRS.indexOf(side) });
+    if (brush(this.red, x, y, z)) {
+      const it = d?.item, [a, b, c] = D[from]; if (it) { const n = it.count ?? 1; this.items.spawn(x + a + .5, y + b + .625, z + c + .5, { id: it.id, count: Math.min(n, 10 + Math.floor(R() * 21)), ...(it.components !== undefined ? { components: it.components } : {}) }, [0, 0, 0]); }
+      const what = s.includes('gravel') ? 'gravel' : 'sand'; this.fx.push(['swept', x, y, z, s]); this.setBe(k, null); this.red.setBlockAndUpdate(x, y, z, 'minecraft:' + what); this.red.schedule(k, 2); this.send({ t: 'mobUsed', what: 'swept', id: -1 });
+    }
+    this.afterSim(this.red.take()); this.wake();
+  }
+  private setBe(k: string, v: unknown) { if (v) this.bes.set(k, v as any); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); }
   /** нажал на компостер (слой — с шансом; готов — костная мука сверху) или собрал ягоды (ComposterBlock, SweetBerryBushBlock, CaveVines.use) */
   private touch(x: number, y: number, z: number, item: string, comps?: Record<string, unknown>) {
     const s = this.world.at(x, y, z), did = s && touch(s, item, comps, fluidOf(this.world.at(x, y + 1, z))?.t === 'water', this.bes.get(K(x, y, z))); if (!s || !did) return; const { name: n, props: p } = B.parse(s), R = this.env.random || Math.random;

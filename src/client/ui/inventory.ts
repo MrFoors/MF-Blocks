@@ -136,11 +136,12 @@ function boxHtml(n: string, items: Stack[], s: number) {
 /** что в мешке (ClientBundleTooltip): сетка по 4 справа снизу, не влезло — «+сколько», снизу — полоска; выбранный — подсвечен, его название сверху. ponytail: иконка мешка не приоткрывается */
 function bagHtml(l: It[], w: number, s: number) {
   const im = (f: string, x = '') => `<img class="px" src="${G('sprites/container/bundle/' + f)}" alt="" style="position:absolute;${x}">`, n = shown(l.length), over = l.length > 12, rows = Math.ceil(Math.min(12, l.length) / 4), h = rows * 24 + 17;
+  const nine = (f: string, x: number, w: number) => w ? `<i style="position:absolute;left:${x}px;top:${rows * 24 + 4}px;box-sizing:border-box;width:${w}px;height:13px;border:2px solid;border-image:url('${G('sprites/container/bundle/' + f)}') 2 fill;image-rendering:pixelated"></i>` : ''; // nine_slice
   const cell = (i: number) => { const p = n - 1 - i + +over, on = i === chosen.i; return `<div style="position:absolute;width:24px;height:24px;left:${72 - p % 4 * 24}px;top:${(rows - 1 - Math.floor(p / 4)) * 24}px">${im(on ? 'slot_highlight_back' : 'slot_background', 'width:24px')}<div class="sl" style="left:4px;top:4px;background:none;box-shadow:none"><img class="ic" data-in="${i}" alt=""><b class="cnt">${decor(l[i])}</b></div>${on ? im('slot_highlight_front', 'width:24px') : ''}</div>`; };
   const L = (k: string, d: string) => `<span style="position:absolute;left:0;width:96px;text-align:center;font-size:8px;line-height:9px;top:${rows * 24 + 7}px">${(mc.NAMES as Record<string, string>)['item.minecraft.bundle.' + k] || d}</span>`;
   return `<div class="shIn" style="width:${96 * s}px;height:${h * s}px"><div style="width:96px;height:${h}px;transform:scale(${s});box-shadow:none">${Array.from({ length: n }, (_, i) => cell(i)).join('')}` +
     (over ? `<span style="position:absolute;left:72px;width:24px;text-align:center;font-size:8px;line-height:9px;top:${rows * 24 - 14}px">+${l.slice(n).reduce((a, e) => a + e.count, 0)}</span>` : '') +
-    im(w >= FULL ? 'bundle_progressbar_full' : 'bundle_progressbar_fill', `left:1px;top:${rows * 24 + 4}px;height:13px;width:${Math.floor(w * 94 / FULL)}px`) + im('bundle_progressbar_border', `left:0;top:${rows * 24 + 4}px;width:96px;height:13px`) + (w >= FULL ? L('full', 'Full') : w ? '' : L('empty', 'Empty')) + '</div></div>';
+    nine(w >= FULL ? 'bundle_progressbar_full' : 'bundle_progressbar_fill', 1, Math.floor(w * 94 / FULL)) + nine('bundle_progressbar_border', 0, 96) + (w >= FULL ? L('full', 'Full') : w ? '' : L('empty', 'Empty')) + '</div></div>';
 }
 export const hideTip = () => { tip.hidden = true; };
 function showTip(el: HTMLElement | null, x?: number, y?: number) {

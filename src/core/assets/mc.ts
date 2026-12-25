@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ENT_ITEMS } from '../world/entities.ts';
 import { TAB_ORDER, VNAME, VCOLOR, VCOMP } from './tabs.ts';
 import { DYES } from '../world/gen/items.ts';
+import { titleOf } from '../world/pages.ts';
 import { cube } from './cube.ts';
 import { cutoutMips } from './mips.ts';
 import { decodePNG } from './png.ts';
@@ -745,7 +746,7 @@ export const loadTips = () => tipsLoad ??= fetch('tips.json').then(r => r.ok ? r
 export type Tip = { t: string, c?: number, i?: boolean }[];
 /** подсказка вещи: rec — запись игры (название и описание); между ними — чары, краска, звёзды…, в конце — остаток прочности (что внутри шалкера — сеткой: ui/inventory.ts) */
 export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, max: number): Tip[] {
-  const c = (it.components ?? {}) as Record<string, any>, N = NAMES as Record<string, string>, key = (id: string) => id.replace(/^minecraft:/, '').replace(/\//g, '.'), out: Tip[] = [rec[0]];
+  const c = (it.components ?? {}) as Record<string, any>, N = NAMES as Record<string, string>, key = (id: string) => id.replace(/^minecraft:/, '').replace(/\//g, '.'), named = titleOf(it), out: Tip[] = [named ? [{ ...rec[0][0], t: named }] : rec[0]]; // подписанная книга — по названию
   // фейерверк, звезда, книга, флаг, крашеное — как addToTooltip у компонентов
   const S = 'item.minecraft.firework_star', color = (n: number) => { const d = Object.keys(DYES).find(k => DYES[k][1] === n); return d ? N[S + '.' + d.replace(/_dye$/, '')] : N[S + '.custom_color']; }, list = (l: number[]) => l.map(color).join(', '), gray = (t: string, i?: boolean) => out.push([{ t, c: 0xaaaaaa, ...(i ? { i } : {}) }]);
   const more = (e: any) => { if (e.colors?.length) gray(list(e.colors)); if (e.fade_colors?.length) gray(N[S + '.fade_to'] + ' ' + list(e.fade_colors)); if (e.has_trail) gray(N[S + '.trail']); if (e.has_twinkle) gray(N[S + '.flicker']); };

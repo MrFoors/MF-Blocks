@@ -9,6 +9,7 @@
 // Клиент не меняет свою копию мира сам: шлёт действие и рисует то, что ответило ядро. Так у всех игроков общего мира — одно и то же.
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
+import type { Dir } from '../core/world/block/block.ts';
 import type { Sent } from '../core/world/light.ts';
 import type { Leash } from '../core/entity/leash.ts';
 import type { Level } from '../core/world/level.ts';
@@ -75,6 +76,7 @@ export type Action =
   /** мёд из полного улья: ножницами (shears) или в бутылку (glass_bottle) */
   | { t: 'honey', k: string, item: string }
   /** нажал рукой или предметом: компостер, ягоды */
+  | { t: 'brush', k: string, /** с какой стороны метёт */ side: Dir }
   | { t: 'touch', k: string, item: string, /** свойства предмета, если важны */ comps?: Record<string, unknown> }
   /** маяк: выбрал эффекты (плата уже взята) */
   | { t: 'beacon', k: string, first?: string, second?: string }
@@ -163,7 +165,7 @@ export type Fx = /** луч маяка: клетка, уровень, дальш
   | ['ink', x: number, y: number, z: number, dx: number, dy: number, dz: number, glow: number, far: number] // чернила спрута
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
-  | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
+  | ['swept', x: number, y: number, z: number, state: string] | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
 export type Event =
   /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */
   | { t: 'error', msg: string }
@@ -200,7 +202,7 @@ export type Event =
   /** полоски боссов, что видит игрок: новые и сменившиеся, пропавшие */
   | { t: 'boss', set: BarView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish' | 'named', id: number, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish' | 'named' | /** кисть очистила блок */ 'swept', id: number, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
   /** окно лошади: что на ней (ответ на open); без gear — закрыть */
   | { t: 'gear', id: number, gear?: Gear }
   /** торговля: сделки жителя, как сейчас (n — сколько покупок этого окна учтено); без shop — окно закрыть */

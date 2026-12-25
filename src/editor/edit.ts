@@ -1,3 +1,4 @@
+import type { Dir } from '../core/world/block/block.ts';
 import type { Sent } from '../core/world/light.ts';
 import '../render/scene.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import type { BarView } from '../core/entity/bossBar.ts';
@@ -103,6 +104,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 /** нажал на компостер, ягоды (core/world/touch.ts) */
+export const sendBrush = (k: string, side: Dir) => send({ t: 'brush', k, side });
 export const sendTouch = (k: string, item: string, comps?: Record<string, unknown>) => send({ t: 'touch', k, item, comps });
 export const sendBreath = (pos: number[]) => send({ t: 'breath', pos });
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
