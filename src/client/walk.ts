@@ -32,6 +32,7 @@ import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
+import { signUse } from './ui/sign.ts';
 import { sendLeap } from '../editor/edit.ts';
 import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim } from '../render/player.ts';
 import { st } from './state.ts';
@@ -404,7 +405,7 @@ function use(): unknown {
     if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
     if (/^minecraft:bell\[/.test(s)) { sound('block.bell.use', 2, 1, h.key.split(',').map(Number)); return true; } // BellBlock.attemptToRing. ponytail: сам колокол не качается
     if (cake(h.key, s)) return true;
-    if (potUse(h.key)) return; // горшки: посадить растение, положить предмет
+    if (signUse(h.key, h.normal) || potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }

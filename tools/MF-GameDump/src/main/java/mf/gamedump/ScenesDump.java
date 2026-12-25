@@ -233,7 +233,7 @@ public class ScenesDump {
 			if (!s.isEmpty()) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); start.add(c); } }
 		r.add("start", start);
 		JsonArray startItems = new JsonArray();
-		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
+		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p) + board(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
 		r.add("startItems", startItems);
 		watched = sc.has("watch"); hurts = new JsonArray(); victim = null; net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
 		JsonArray hands = new JsonArray(), seedTicks = new JsonArray(), tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
@@ -241,6 +241,7 @@ public class ScenesDump {
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime(); subBase = -1;
 		JsonArray trades = new JsonArray(); Map<Integer, String> deals = new HashMap<>(); JsonArray bags = new JsonArray(); Map<Integer, String> bagWas = new HashMap<>();
+		JsonArray signs = new JsonArray(); // нажатия на таблички (rec.signs)
 		if (sc.has("time")) { // свет считается в фоне — дождаться теней
 			var light = level.getChunkSource().getLightEngine();
 			for (int i = 0; i < 200 && (i < 5 || light.hasLightWork()); i++) { light.tryScheduleUpdate(); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); } }
@@ -445,6 +446,14 @@ public class ScenesDump {
 					pl.gameMode.useItemOn(pl, level, stack, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos).add(net.minecraft.world.phys.Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(.5)), face, pos, false));
 					if (sc.has("hands")) { JsonArray h = new JsonArray(); h.add(x.get(0)); var left = pl.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND); if (!left.isEmpty()) h.add(net.minecraft.world.item.ItemStack.CODEC.encodeStart(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), left).getOrThrow()); hands.add(h); } // что осталось в руке
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; continue; }
+				else if (kind.equals("sign")) { // [тик, "sign", x, y, z, ноги x, y, z, предмет, [строки]] — игрок (FakePlayer) жмёт предметом (их три) по табличке; открылась правка — пишет строки. rec.signs: [тик, открылась ли, сколько осталось в руке]
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); pl.snapTo(x.get(5).getAsDouble(), x.get(6).getAsDouble(), x.get(7).getAsDouble(), 0, 0);
+					var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(8).getAsString())), 3); pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
+					var se = (net.minecraft.world.level.block.entity.SignBlockEntity) level.getBlockEntity(pos); se.setAllowedPlayerEditor(null);
+					pl.gameMode.useItemOn(pl, level, stack, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
+					boolean opened = se.getPlayerWhoMayEdit() != null;
+					if (opened && x.size() > 9) { var l = new java.util.ArrayList<net.minecraft.server.network.FilteredText>(); for (JsonElement q : x.get(9).getAsJsonArray()) l.add(net.minecraft.server.network.FilteredText.passThrough(net.minecraft.ChatFormatting.stripFormatting(q.getAsString()))); se.updateSignText(pl, se.getSlotPlayerIsFacing(pl), l); }
+					se.setAllowedPlayerEditor(null); JsonArray q = new JsonArray(); q.add(x.get(0).getAsInt()); q.add(opened); q.add(pl.getMainHandItem().getCount()); signs.add(q); continue; }
 				else if (kind.equals("throw") || kind.equals("bow") || kind.equals("crossbow")) { // [тик, "crossbow", x, y, z, 0, yaw, pitch] — заряженный арбалет (CrossbowItem.use → performShooting) // [тик, "throw", x, y, z, предмет, yaw, pitch] — игрок (FakePlayer) стоит ногами в x,y,z, смотрит и бросает (Item.use);
 					// [тик, "bow", x, y, z, тиков натяжения, yaw, pitch] — стреляет из лука (BowItem.releaseUsing), стрелы — в инвентаре
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
@@ -523,7 +532,7 @@ public class ScenesDump {
 				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); ch.add(c); } }
 			ticks.add(ch);
 			JsonArray ich = new JsonArray(); // предметы в контейнерах: что поменялось за тик
-			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); if (!s.equals(inv.getOrDefault(p.asLong(), ""))) { inv.put(p.asLong(), s); ich.add(cell(p, s)); } }
+			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p) + board(level, p); if (!s.equals(inv.getOrDefault(p.asLong(), ""))) { inv.put(p.asLong(), s); ich.add(cell(p, s)); } }
 			itemTicks.add(ich);
 			// что везут движущиеся блоки (PistonMovingBlockEntity): [x,y,z, блок, куда едет, выдвижение, это рука поршня, прогресс]
 			JsonArray mv = new JsonArray();
@@ -548,6 +557,7 @@ public class ScenesDump {
 		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
 		if (!bags.isEmpty()) r.add("bags", bags);
+		if (!signs.isEmpty()) r.add("signs", signs);
 		if (!trades.isEmpty()) r.add("trades", trades); if (!trades.isEmpty() || sc.has("clock")) r.addProperty("clock", t0); // clock — время мира до первого тика (от него — новый день у торговца)
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
 		r.addProperty("time", level.getGameTime() - t0);
@@ -585,6 +595,13 @@ public class ScenesDump {
 			var pc = st.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS); if (pc != null && pc.potion().isPresent()) sb.append('#').append(pc.potion().get().unwrapKey().get().identifier().getPath()); // зелье: какое
 			sb.append(':').append(st.getCount()); }
 		return sb.toString();
+	}
+	private static String board(ServerLevel level, BlockPos p) {
+		if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.SignBlockEntity se) { // табличка: «back:строки|…,цвет,свечение;front:…;waxed», пустая сторона — ничего
+			StringBuilder sb = new StringBuilder(); for (var slot : net.minecraft.world.level.block.entity.SignTextSlot.values()) { var tx = se.getText(slot); if (tx.equals(net.minecraft.world.level.block.entity.SignText.EMPTY)) continue; if (sb.length() > 0) sb.append(';'); sb.append(slot == net.minecraft.world.level.block.entity.SignTextSlot.FRONT ? "front:" : "back:");
+				var ms = tx.getMessages(false); for (int i = 0; i < ms.size(); i++) sb.append(i > 0 ? "|" : "").append(ms.get(i).getString()); sb.append(',').append(tx.getColor().getName()).append(',').append(tx.hasGlowingText()); }
+			if (se.isWaxed()) sb.append(sb.length() > 0 ? ";" : "").append("waxed"); return sb.toString(); }
+		return "";
 	}
 	private static String blockArg(String s) { return s.isEmpty() ? "minecraft:air" : s; }
 }
