@@ -1,0 +1,63 @@
+// Заготовка чанка для генерации мира (ProtoChunk) и окно 3×3 для украшений (WorldGenRegion) — docs/worldgen.md, раздел 1.
+// Это ещё не мир: в World чанк попадает готовым. Координаты всюду — мира; низ — min, а не ноль. Воздух — undefined.
+import { info } from '../world/game.ts';
+import { CAVE, wet, type Data, type Mob } from '../structure/site.ts';
+
+/** низ и высота обычного мира */
+export const MIN_Y = -64, HEIGHT = 384;
+
+/** состояния ↔ номера, одна палитра на весь мир; 0 — воздух, 1 — «воздух пещеры» (для чтения — тот же воздух, отличает его запись игры) */
+export class Palette {
+  readonly list: string[] = ['', CAVE]; private ids = new Map(this.list.map((s, i) => [s, i]));
+  id(s: string | null | undefined) { if (!s) return 0; let i = this.ids.get(s); if (i === undefined) this.ids.set(s, i = this.list.push(s) - 1); return i; }
+}
+
+/** карты высот игры. _WG — земля до украшений: после freeze() не меняются */
+export type HeightMap = 'WORLD_SURFACE_WG' | 'OCEAN_FLOOR_WG' | 'WORLD_SURFACE' | 'OCEAN_FLOOR' | 'MOTION_BLOCKING' | 'MOTION_BLOCKING_NO_LEAVES';
+const memo = (f: (s: string) => boolean) => { const m = new Map<string, boolean>(); return (s: string) => { let v = m.get(s); if (v === undefined) m.set(s, v = f(s)); return v; }; };
+// ponytail: в игре — тег blocks_motion_in_heightmap; для подземного мира форма для столкновений — то же самое
+const solid = memo(s => !!info(s)?.collision.length), blocks = memo(s => solid(s) || wet(s)), walks = memo(s => blocks(s) && !/_leaves\b/.test(s)), any = () => true;
+const TEST: Record<HeightMap, (s: string) => boolean> = { WORLD_SURFACE_WG: any, OCEAN_FLOOR_WG: solid, WORLD_SURFACE: any, OCEAN_FLOOR: solid, MOTION_BLOCKING: blocks, MOTION_BLOCKING_NO_LEAVES: walks };
+const NONE = 32767;
+
+export class Chunk {
+  readonly cx: number; readonly cz: number; readonly pal: Palette; readonly min: number; readonly height: number;
+  /** клетки слоями снизу вверх: (y − min) · 256 + z · 16 + x */
+  readonly ids: Uint16Array;
+  /** сундуки, рассадники: «x,y,z» → данные; мобы; что подстроить под соседей, когда чанк готов (markPosForPostProcessing) */
+  readonly data = new Map<string, Data>(); readonly mobs: Mob[] = []; readonly marks: [number, number, number][] = [];
+  private maps = new Map<HeightMap, Int16Array>(); private frozen = false;
+  constructor(cx: number, cz: number, pal: Palette, min = MIN_Y, height = HEIGHT) { this.cx = cx; this.cz = cz; this.pal = pal; this.min = min; this.height = height; this.ids = new Uint16Array(256 * height); }
+  /** место клетки в ids; −1 — выше или ниже мира. x, z — этого чанка, проверяет вызывающий */
+  index(x: number, y: number, z: number) { y -= this.min; return y < 0 || y >= this.height ? -1 : y << 8 | (z & 15) << 4 | x & 15; }
+  idAt(x: number, y: number, z: number) { const i = this.index(x, y, z); return i < 0 ? 0 : this.ids[i]; }
+  get(x: number, y: number, z: number): string | undefined { const v = this.idAt(x, y, z); return v > 1 ? this.pal.list[v] : undefined; }
+  /** поставить; null — воздух. Данные клетки стираются: новые класть после. Выше и ниже мира — ничего */
+  set(x: number, y: number, z: number, s: string | null) {
+    const i = this.index(x, y, z); if (i < 0) return; this.ids[i] = this.pal.id(s); if (this.data.size) this.data.delete(x + ',' + y + ',' + z);
+    for (const [k, m] of this.maps) { const c = i & 255; if (m[c] !== NONE && y >= m[c] - 1 && !(this.frozen && k.endsWith('_WG'))) m[c] = NONE; }
+  }
+  /** первый сверху свободный y столбика (Heightmap.getFirstAvailable); пусто — min */
+  top(k: HeightMap, x: number, z: number) {
+    let m = this.maps.get(k); if (!m) { if (this.frozen && k.endsWith('_WG')) throw new Error('карта ' + k + ' не снята'); this.maps.set(k, m = new Int16Array(256).fill(NONE)); }
+    const c = (z & 15) << 4 | x & 15; if (m[c] !== NONE) return m[c]; let y = this.height;
+    for (; y > 0; y--) { const v = this.ids[y - 1 << 8 | c]; if (v > 1 && TEST[k](this.pal.list[v])) break; }
+    return m[c] = y + this.min;
+  }
+  /** земля готова (шаг А): карты _WG снимаются и больше не меняются */
+  freeze() { for (const k of ['WORLD_SURFACE_WG', 'OCEAN_FLOOR_WG'] as HeightMap[]) for (let c = 0; c < 256; c++) this.top(k, c & 15, c >> 4); this.frozen = true; }
+}
+
+/** окно для украшений чанка (cx, cz): читать и писать можно в нём и в восьми соседних, у всех шаг А уже готов */
+export class Region {
+  readonly cx: number; readonly cz: number; /** число мира */ readonly seed: bigint; private around: Chunk[];
+  constructor(seed: bigint, cx: number, cz: number, chunk: (cx: number, cz: number) => Chunk) { this.seed = seed; this.cx = cx; this.cz = cz; this.around = Array.from({ length: 9 }, (_, i) => chunk(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))); }
+  /** чанк этой клетки; нет — она за окном */
+  chunk(x: number, z: number): Chunk | undefined { const a = (x >> 4) - this.cx + 1, b = (z >> 4) - this.cz + 1; return a < 0 || a > 2 || b < 0 || b > 2 ? undefined : this.around[b * 3 + a]; }
+  get(x: number, y: number, z: number) { return this.chunk(x, z)?.get(x, y, z); }
+  /** false — за окном, не поставлено (ensureCanWrite) */
+  set(x: number, y: number, z: number, s: string | null) { const c = this.chunk(x, z); c?.set(x, y, z, s); return !!c; }
+  top(k: HeightMap, x: number, z: number) { const c = this.chunk(x, z); if (!c) throw new Error(`высота за окном чанка ${this.cx}, ${this.cz}: ${x}, ${z}`); return c.top(k, x, z); }
+  /** ponytail: пока весь мир — равнина; биомы — после подземной части */
+  biome(_x: number, _y: number, _z: number) { return 'plains'; }
+}
