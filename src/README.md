@@ -52,6 +52,7 @@ account/           позже: аккаунты MF-Blocks и вход через
 Кровать, сон и якорь возрождения: правила места и где встать — `core/world/bed.ts`, сам сон — `core/player/sleep.ts`, экран сна и точка возрождения (`mfb-bed`, своя у каждого мира) — `client/bed.ts`.
 6. Босс: крючок `bar` у вида (имя, цвет, доля здоровья, `dark` — мир темнеет, `fog` — туман ближе) — полоску вверху экрана ядро и клиент покажут сами (`core/entity/bossBar.ts`, `client/ui/bossBar.ts`).
 7. Рассадник: `core/world/block/entity/spawner.ts`; где кто может появиться — `core/entity/spawnRules.ts` (новый моб — строчка туда), моб внутри — `render/nest.ts`.
+8. Мобы появляются сами (только одиночный мир): `core/entity/natural.ts` — кто, где, пределы, стада нового куска; что вокруг — `wildEnv()` в `server/core.ts`; исчезают вдали — `Mobs.fade`. Не должен исчезать — `e.keep = true`. Кто где живёт — из данных биомов (`BiomeInfo.mobs`). Сверка — `tests/natural.test.ts`.
 
 Кузнечный стол: рецепты — `SMITH` в `gen/items.ts`, что выйдет и слоты — `core/player/smithing.ts`, окно — `client/ui/smith.ts`. Отделка брони: слой поверх — `render/armor.ts`, перекраска палитрой — `paletted` в `mc.ts`, значок — вариант «#tматериал».
 Камнерез: рецепты — `CUT` в `gen/items.ts`, слоты — `core/player/cutter.ts`, окно — `client/ui/cutter.ts`. Нажать рукой на блок без окна (компостер, ягоды, котёл) — `core/world/touch.ts`; правила котла — `core/world/cauldron.ts`, капли и рост капельника — `core/world/drip.ts`. Костёр: готовка — `core/world/block/entity/campfire.ts`, еда на нём — `render/roast.ts`.

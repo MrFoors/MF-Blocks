@@ -92,10 +92,11 @@ export function spread(group: string, w: Wild, [sx, y, sz]: number[], test?: (ty
   }
 }
 
+/** неполные блоки, в которые можно встать (isPathfindable: ил, песок душ, плиты, заборы — нет) */ const LOW = /^minecraft:(snow\[layers=[1-4]\]|(powder_snow|turtle_egg|honey_block|big_dripleaf)\b)/;
 /** первый свободный сверху: листва не в счёт (MOTION_BLOCKING_NO_LEAVES; оцелоту и попугаю — в счёт) */
 function ground(type: string, w: Wild, x: number, z: number) {
   const leafy = type === 'ocelot' || type === 'parrot'; let y = w.top(x, z); for (; y >= w.min; y--) { const s = w.get(x, y, z); if (s && (leafy || !/_leaves\b/.test(s)) && (fluidOf(s) || flags(s) & FLAG.solid)) break; }
-  const s = w.get(x, y, z); return s && !WATER.test(type) && !(flags(s) & FLAG.collisionFull) && !fluidOf(s) ? y : y + 1; // adjustSpawnPosition: в неполный блок можно встать
+  const s = w.get(x, y, z); return s && !WATER.test(type) && LOW.test(s) ? y : y + 1; // adjustSpawnPosition
 }
 /** spawnMobsForChunkGeneration: стада нового чанка; gen — случайное чанка */
 export function herd(w: Wild, cx: number, cz: number, high: number, gen: Dice) {

@@ -46,4 +46,5 @@ export function likes(type: string, q: Spot) {
 /** checkSpawnObstruction: кому жидкость не мешает; кому мешает только она */
 export const SWIMS = /^(cod|salmon|pufferfish|tropical_fish|squid|glow_squid|dolphin|axolotl|nautilus|zombie_nautilus|guardian|elder_guardian|drowned|strider|tadpole)$/;
 /** getSpawnAABB: насколько больше места ищет (spawnDimensionsScale) */
-export const ROOM: Record<string, number> = { slime: 4, magma_cube: 4, sulfur_cube: 2 };
+export const ROOM: Record<string, number> = { slime: 4, magma_cube: 4 };
+/** серный куб в MOBS — взрослый; пока игра ищет ему место, он вдвое меньше */ export const BORN: Record<string, number> = { sulfur_cube: .5 };
