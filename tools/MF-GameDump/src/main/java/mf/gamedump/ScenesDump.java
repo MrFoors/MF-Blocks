@@ -52,8 +52,8 @@ public class ScenesDump {
 	public static void hurt(Entity e, String what, double a, double b, double c) { if (hurts == null || e != victim) return; JsonArray r = new JsonArray(); r.add(hurtTick); r.add(what); r.add(a); r.add(b); r.add(c); hurts.add(r); }
 	/** ленты случайного за тик (TapeRandom): [что, x, y, z, [[вид, число]…]] — костная мука, компостер, добыча… */
 	public static JsonArray tapes;
-	/** мобы появляются сами (NaturalMixin): кого поставила игра — rec.wild: [тик, номер попытки, вид, x, y, z, поворот]; sea — уровень моря сцены */ public static JsonArray wilds; public static Integer sea; static long wildSeed; static int wildTry; static java.util.List<Entity> wildNow = new java.util.ArrayList<>();
-	public static void wild(ServerLevel level, Entity e) { if (wilds == null) return; JsonArray a = new JsonArray(); a.add(restT); a.add(wildTry); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath()); a.add(e.getX()); a.add(e.getY()); a.add(e.getZ()); a.add(e.getYRot()); wilds.add(a); wildNow.add(e); level.getRandom().setSeed(wildSeed * 31 + wildNow.size()); }
+	/** мобы появляются сами (NaturalMixin): кого поставила игра — rec.wild: [номер действия, номер попытки, вид, x, y, z, поворот]; sea — уровень моря сцены */ public static JsonArray wilds; public static Integer sea; static long wildSeed; static int wildTry; static int wildAct; static java.util.List<Entity> wildNow = new java.util.ArrayList<>();
+	public static void wild(ServerLevel level, Entity e) { if (wilds == null) return; JsonArray a = new JsonArray(); a.add(wildAct); a.add(wildTry); a.add(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath()); a.add(e.getX()); a.add(e.getY()); a.add(e.getZ()); a.add(e.getYRot()); wilds.add(a); wildNow.add(e); level.getRandom().setSeed(wildSeed * 31 + wildNow.size()); }
 	static void wildGone() { for (Entity e : wildNow) { for (Entity p : e.getPassengers()) p.discard(); if (e.getVehicle() != null) e.getVehicle().discard(); e.discard(); } wildNow.clear(); }
 	/** биом во всех участках сцены */ static String biomeNow = "";
 	static void biomeAll(ServerLevel level, String name) { if (biomeNow.equals(name)) return; biomeNow = name; var h = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BIOME).getOrThrow(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BIOME, net.minecraft.resources.Identifier.withDefaultNamespace(name))); for (int cx = -3; cx <= 3; cx++) for (int cz = -3; cz <= 3; cz++) level.getChunk(cx, cz).fillBiomesFromNoise((x, y, z) -> h); }
@@ -255,6 +255,7 @@ public class ScenesDump {
 		if (sc.has("time")) { // свет считается в фоне — дождаться теней
 			var light = level.getChunkSource().getLightEngine();
 			for (int i = 0; i < 200 && (i < 5 || light.hasLightWork()); i++) { light.tryScheduleUpdate(); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); } }
+		if (sc.has("lit")) for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) { var done = level.getChunkSource().getLightEngine().waitForPendingTasks(cx, cz); server.managedBlock(done::isDone); } // много света сразу (natural): дождаться всего
 		for (int t = 1; t <= n; t++) { auraT = t;
 			for (JsonElement el : acts) { JsonArray x = el.getAsJsonArray(); if (x.get(0).getAsInt() != t) continue;
 				String kind = x.get(1).getAsString(), cmd;
@@ -468,10 +469,10 @@ public class ScenesDump {
 				else if (kind.equals("wildhome")) { // [тик, "wildhome", x, y, z, уровень моря] — точка появления мира
 					level.setRespawnData(net.minecraft.world.level.storage.LevelData.RespawnData.of(level.dimension(), new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()), 0, 0)); sea = x.get(5).getAsInt(); r.addProperty("seed", String.valueOf(level.getSeed())); continue; }
 				else if (kind.equals("wild")) { // [тик, "wild", биом, группа, x, y, z, зерно, сколько раз] — NaturalSpawner от этой клетки; каждый раз — своё зерно, мобы сразу пропадают
-					if (wilds == null) wilds = new JsonArray(); restT = t; biomeAll(level, x.get(2).getAsString()); var cat = net.minecraft.world.entity.MobCategory.valueOf(x.get(3).getAsString().toUpperCase()); var at = new BlockPos(x.get(4).getAsInt(), x.get(5).getAsInt(), x.get(6).getAsInt());
+					if (wilds == null) { wilds = new JsonArray(); wildAct = -1; } wildAct++; biomeAll(level, x.get(2).getAsString()); var cat = net.minecraft.world.entity.MobCategory.valueOf(x.get(3).getAsString().toUpperCase()); var at = new BlockPos(x.get(4).getAsInt(), x.get(5).getAsInt(), x.get(6).getAsInt());
 					for (int i = 0; i < x.get(8).getAsInt(); i++) { wildTry = i; wildSeed = x.get(7).getAsLong() + i; level.getRandom().setSeed(wildSeed); net.minecraft.world.level.NaturalSpawner.spawnCategoryForPosition(cat, level, at); wildGone(); } continue; }
 				else if (kind.equals("herd")) { // [тик, "herd", биом, чанк x, чанк z, зерно, сколько раз] — стада нового чанка (spawnMobsForChunkGeneration)
-					if (wilds == null) wilds = new JsonArray(); restT = t; biomeAll(level, x.get(2).getAsString()); var cp = new net.minecraft.world.level.ChunkPos(x.get(3).getAsInt(), x.get(4).getAsInt());
+					if (wilds == null) { wilds = new JsonArray(); wildAct = -1; } wildAct++; biomeAll(level, x.get(2).getAsString()); var cp = new net.minecraft.world.level.ChunkPos(x.get(3).getAsInt(), x.get(4).getAsInt());
 					for (int i = 0; i < x.get(6).getAsInt(); i++) { wildTry = i; wildSeed = x.get(5).getAsLong() + i; level.getRandom().setSeed(wildSeed); net.minecraft.world.level.NaturalSpawner.spawnMobsForChunkGeneration(level, cp.getWorldPosition().atY(level.getMaxY()), cp, new net.minecraft.world.level.levelgen.LegacyRandomSource(wildSeed)); wildGone(); } continue; }
 				else if (kind.equals("untame")) { // [тик, "untame"] — все мобы сцены теперь обычные: далеко от игрока пропадают (checkDespawn)
 					for (Entity e : level.getAllEntities()) if (e instanceof net.minecraft.world.entity.Mob m) put(net.minecraft.world.entity.Mob.class, "persistenceRequired", m, false); continue; }

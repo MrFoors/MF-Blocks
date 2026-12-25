@@ -28,7 +28,7 @@ const FREE = /^(fox|panda|evoker|illusioner|phantom|shulker|trader_llama|vex|vin
 const FIREPROOF = /^(blaze|ghast|magma_cube|shulker|strider|vex|warden|wither|wither_skeleton|zoglin|zombified_piglin|ender_dragon|happy_ghast)$/, IMMUNE: Record<string, string> = { fox: 'sweet_berry_bush', polar_bear: 'powder_snow', snow_golem: 'powder_snow', stray: 'powder_snow', wither: 'wither_rose', wither_skeleton: 'wither_rose' };
 /** isValidSpawn: на этом блоке можно появиться */
 function soil(type: string, s: string | null | undefined) {
-  if (!s) return false; const n = nm(s), own = SOIL[type === 'parrot' ? 'ocelot' : type]?.[n] ?? (FIREPROOF.test(type) ? SOIL.blaze?.[n] : undefined) ?? SOIL.zombie?.[n]; if (own !== undefined) return own; const i = info(s); return !!i && !!(i.sturdy & 2) && (i.light & 15) < 14;
+  if (!s) return false; const n = nm(s), own = SOIL[type === 'parrot' ? 'ocelot' : FIREPROOF.test(type) ? 'blaze' : type in SOIL ? type : 'zombie'][n]; if (own !== undefined) return own; const i = info(s); return !!i && !!(i.sturdy & 2) && (i.light & 15) < 14;
 }
 const risky = (type: string, s: string) => IMMUNE[type] !== nm(s) && (!FIREPROOF.test(type) && burns(s) || sour(s));
 /** isValidEmptySpawnBlock */

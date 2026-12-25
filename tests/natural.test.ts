@@ -23,17 +23,17 @@ test('как в игре: кто, где и куда смотрит', { skip: !e
   const w = new World(); for (const s of sc.setup) if (s.length === 4) { if (s[3].endsWith(':air')) w.delete(s.slice(0, 3).join()); else w.set(s.slice(0, 3).join(), s[3]); } else for (let x = s[0]; x <= s[3]; x++) for (let y = s[1]; y <= s[4]; y++) for (let z = s[2]; z <= s[5]; z++) if (s[6].endsWith(':air')) w.delete(`${x},${y},${z}`); else w.set(`${x},${y},${z}`, s[6]);
   const core = make(); core.handle({ t: 'load', world: w.dump(), bes: [] } as any); core.stop(); core.day.run = false; core.day.t = 18000; const hero = sc.actions.find((a: any) => a[1] === 'hero').slice(2), got: any[] = [];
   core.handle({ t: 'player', box: [hero[0] - .3, hero[1], hero[2] - .3, hero[0] + .3, hero[1] + 1.8, hero[2] + .3], guard: { inv: false, diff: 2, eye: 1.62 } } as any); core.stop();
-  const d = new GameRandom(0n); let biome = '', home: number[] | null = null, tick = 0, tries = 0, seed = 0n, now: number[][] = [];
+  const d = new GameRandom(0n); let biome = '', home: number[] | null = null, act = -1, tries = 0, seed = 0n, now: number[][] = [];
   const env: Wild = { ...core.wildEnv(), sea: 103, seed: BigInt(rec.seed), dice: d, biome: () => biome, folk: () => BIOMES.get(biome)?.mobs, live: (x, z) => Math.abs(x) <= 2 && Math.abs(z) <= 2 }, fits = env.fits;
   env.fits = (type, at) => { const b = box({ kind: 'mob', type, x: at[0], y: at[1], z: at[2], wide: Math.fround(MOBS[type].w) / 2, tall: Math.fround(MOBS[type].h) } as any); return fits(type, at) && !now.some(q => q[0] < b[3] && q[3] > b[0] && q[1] < b[4] && q[4] > b[1] && q[2] < b[5] && q[5] > b[2]); };
   env.make = (type, at, yaw, pack: Pack) => {
-    got.push([tick, tries, type, at[0], at[1], at[2], yaw]); let alone = false; if (type === 'tropical_fish') { d.double(); d.double(); d.float(); alone = !pack.first && !(d.float() < .9); pack.first ??= 1; } // одиночка ли — решает finalizeSpawn
+    got.push([act, tries, type, at[0], at[1], at[2], yaw]); let alone = false; if (type === 'tropical_fish') { d.double(); d.double(); d.float(); alone = !pack.first && !(d.float() < .9); pack.first ??= 1; } // одиночка ли — решает finalizeSpawn
     now.push(box({ kind: 'mob', type, x: at[0], y: at[1], z: at[2], wide: Math.fround(MOBS[type].w) / 2, tall: Math.fround(MOBS[type].h) } as any)); d.seed(seed * 31n + BigInt(now.length)); return alone; };
   const note: string[] = [];
   for (const a of sc.actions) {
-    tick = a[0]; if (a[1] === 'time') core.day.t = a[2]; if (a[1] === 'wildhome') { home = a.slice(2, 5); env.home = home; } if (a[1] !== 'wild' && a[1] !== 'herd') continue; biome = a[2]; const own = a[1] === 'wild', base = own ? a[7] : a[5], n = own ? a[8] : a[6];
+    if (a[1] === 'time') core.day.t = a[2]; if (a[1] === 'wildhome') { home = a.slice(2, 5); env.home = home; } if (a[1] !== 'wild' && a[1] !== 'herd') continue; act++; biome = a[2]; const own = a[1] === 'wild', base = own ? a[7] : a[5], n = own ? a[8] : a[6];
     for (tries = 0; tries < n; tries++) { seed = BigInt(base + tries); now = []; d.seed(seed); if (own) spread(a[3], env, a.slice(4, 7)); else herd(env, a[3], a[4], 319, new GameRandom(seed)); while (note.length < got.length) note.push(a.join()); }
   }
-  const want = file(REC).wild.map((q: any) => q.map((v: any) => typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)), have = got.map(q => q.map((v: any) => typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)); for (let i = 0; i < Math.max(want.length, have.length); i++) assert.deepEqual(have[i], want[i], `№ ${i} из ${want.length}: ${note[i]}`);
+  const f = (q: any) => [...q.slice(0, 6), Math.fround(q[6])], want = rec.wild; for (let i = 0; i < Math.max(want.length, got.length); i++) if (String(want[i] && f(want[i])) !== String(got[i] && f(got[i]))) assert.deepEqual(got[i], want[i], `№ ${i} из ${want.length}: ${note[i]}`);
   assert.ok(got.length > 1000);
 });
