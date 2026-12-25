@@ -3,7 +3,7 @@
 // обходом в ширину и слабеет на «гасит», но не меньше чем на 1. Правка: сначала убавить всё, что держалось на прежнем свете, потом прибавить.
 // Хранение — как у блоков: кусок 64×64, слой на каждую высоту, байт на клетку (небо << 4 | блоки). Целиком светлые и тёмные слои — общие.
 // ponytail: слои, а не секции 16×16×16, — номер клетки в слое тот же, что у блоков; если памяти станет мало (одиночный мир) — делить слой на 16 частей
-import { CH, World, ck } from './world.ts';
+import { CH, World, ck, pack as cellKey } from './world.ts';
 import { damp, emits, occludes } from './support.ts';
 import { FLAG, info } from './game.ts';
 
@@ -24,7 +24,7 @@ export class Light {
   private w: World; private D = new Uint8Array(0); private E = new Uint8Array(0); private S = new Uint8Array(0); private pairs = new Map<number, boolean>();
   /** задетые слои последней правки: кусок → y → клетки 16×16 битами (z/16·4 + x/16) */
   touched = new Map<number, Map<number, number>>();
-  private track = false;
+  private track = false; private min = 0; // дно мира (world.min)
   constructor(w: World) { this.w = w; }
 
   private tables() { // свойства состояний по номеру палитры
@@ -44,32 +44,32 @@ export class Light {
     [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dz], d) => { const o = this.chunks.get(ck(x + dx, z + dz)); if (o) { c!.nb[d] = o; o.nb[d ^ 1] = c!; } });
     return c;
   }
-  private ids(c: LC, y: number) { return this.w.chunks.get(ck(c.x, c.z))?.layers.get(y) ?? NONE; }
+  private ids(c: LC, y: number) { return this.w.chunks.get(ck(c.x, c.z))?.layers.get(y + this.min) ?? NONE; } // внутри высота — от дна мира
   private set(c: LC, y: number, i: number, sh: number, v: number) {
     let l = c.L[y]; if (l === undefined || l === FULL || l === DARK) { for (let j = c.L.length; j < y; j++) c.L[j] = FULL; l = c.L[y] = (l ?? FULL).slice(); }
     l[i] = l[i] & (240 >> sh) | v << sh;
-    if (this.track) { const k = ck(c.x, c.z), q = 1 << ((i >> 10) * 4 + (i >> 4 & 3)); let t = this.touched.get(k); if (!t) this.touched.set(k, t = new Map()); t.set(y, (t.get(y) ?? 0) | q); }
+    if (this.track) { const k = ck(c.x, c.z), q = 1 << ((i >> 10) * 4 + (i >> 4 & 3)); let t = this.touched.get(k); if (!t) this.touched.set(k, t = new Map()); y += this.min; t.set(y, (t.get(y) ?? 0) | q); }
   }
 
   /** байт клетки: небо << 4 | блоки; вне мира — открытое небо, под полом — темно */
-  at(x: number, y: number, z: number) { if (y < 0) return 0; const l = this.chunks.get(ck(x >> 6, z >> 6))?.L[y]; return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
+  at(x: number, y: number, z: number) { this.settle(); y -= this.min; if (y < 0) return 0; const l = this.chunks.get(ck(x >> 6, z >> 6))?.L[y]; return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
 
   /** нижняя светлая клетка столбца (findLowestSourceY) */
   private lowest(c: LC, i: number) {
-    const b = this.w.chunks.get(ck(c.x, c.z)); if (!b) return 0; let y = -1; for (const h of b.layers.keys()) if (h > y) y = h;
-    for (let above = 0; y >= 0; y--) { const id = b.layers.get(y)?.[i] ?? 0; if (this.D[id] || this.shut(above, id, 5)) return y + 1; above = id; }
+    const b = this.w.chunks.get(ck(c.x, c.z)); if (!b) return 0; let y = -1; for (const h of b.layers.keys()) if (h - this.min > y) y = h - this.min;
+    for (let above = 0; y >= 0; y--) { const id = b.layers.get(y + this.min)?.[i] ?? 0; if (this.D[id] || this.shut(above, id, 5)) return y + 1; above = id; }
     return 0;
   }
 
   /** весь мир заново */
   full() {
-    this.chunks.clear(); this.pairs.clear(); this.tables(); this.track = false;
+    this.chunks.clear(); this.pairs.clear(); this.tables(); this.track = false; this.min = this.w.min; this.dirty.clear(); this.stale = false;
     const { D, E, S } = this, sky = new Queue(), blk = new Queue();
     for (const b of this.w.chunks.values()) { this.chunk(b.x, b.z); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.chunk(b.x + dx, b.z + dz); } // край мира открыт: под свес свет входит и снаружи
     for (const c of this.chunks.values()) { // столбцы: сверху вниз слоями
-      const b = this.w.chunks.get(ck(c.x, c.z)); if (!b) continue; const ys = [...b.layers.keys()], open = new Uint8Array(N).fill(1), top = Math.max(-1, ...ys); let left = N, above: Uint16Array = NONE;
+      const b = this.w.chunks.get(ck(c.x, c.z)); if (!b) continue; const ys = [...b.layers.keys()].map(y => y - this.min), open = new Uint8Array(N).fill(1), top = Math.max(-1, ...ys); let left = N, above: Uint16Array = NONE;
       for (let y = top; y >= 0; y--) {
-        const l = b.layers.get(y) ?? NONE;
+        const l = b.layers.get(y + this.min) ?? NONE;
         if (l !== NONE || above !== NONE) for (let i = 0; i < N; i++) { const id = l[i]; if (E[id]) blk.push(c, y << 12 | i, E[id]);
           if (open[i] && (D[id] || (S[id] || S[above[i]]) && this.shut(above[i], id, 5))) { open[i] = 0; c.low[i] = y + 1; left--; } }
         above = l;
@@ -138,8 +138,8 @@ export class Light {
   update(cells: [number, number, number][]) {
     this.tables(); this.touched.clear(); this.track = true;
     const sd = new Queue(), su = new Queue(), bd = new Queue(), bu = new Queue(), cols = new Set<string>(); this.lamps = new Queue();
-    for (const [x, y, z] of cells) {
-      const cx = x >> 6, cz = z >> 6, c = this.chunk(cx, cz), i = (z & 63) << 6 | (x & 63), p = y << 12 | i, k = x + ',' + z;
+    for (const [x, wy, z] of cells) {
+      const y = wy - this.min, cx = x >> 6, cz = z >> 6, c = this.chunk(cx, cz), i = (z & 63) << 6 | (x & 63), p = y << 12 | i, k = x + ',' + z;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.chunk(cx + dx, cz + dz);
       if (!cols.has(k)) { cols.add(k); const a = c.low[i], b = c.low[i] = this.lowest(c, i);
         for (let Y = a; Y < b; Y++) { this.set(c, Y, i, SKY, 0); sd.push(c, Y << 12 | i, 15); }
@@ -152,6 +152,21 @@ export class Light {
     this.shrink(sd, SKY, su); this.shrink(bd, BLOCK, bu); this.grow(su, SKY); this.light(bu);
   }
   private light(up: Queue) { const q = this.lamps; for (let j = 0; j < q.p.length; j++) { const c = q.c[j], y = q.p[j] >> 12, i = q.p[j] & 4095, v = c.L[y] ? c.L[y][i] & 15 : 0; if (v < q.v[j]) this.set(c, y, i, BLOCK, q.v[j]); up.push(c, q.p[j], q.v[j]); } this.grow(up, BLOCK); }
+
+  // ─── УЧЁТ ПРАВОК: мир сообщает, что блок сменился (World.lit), досчёт — когда свет спросят
+  private dirty = new Map<number, [number, number, number]>(); private stale = true;
+  /** блок сменился: свет задет, только если он светит, гасит или закрывает иначе (hasDifferentLightProperties) */
+  mark(x: number, y: number, z: number, a: number, b: number) {
+    if (this.stale) return; this.tables(); if (this.D[a] === this.D[b] && this.E[a] === this.E[b] && !this.S[a] && !this.S[b]) return;
+    this.dirty.set(cellKey(x, y, z), [x, y, z]); if (this.dirty.size > 50000) this.reset(); // столько правок дешевле посчитать заново
+  }
+  /** мир сменился целиком или куском: при первом же вопросе — всё заново */
+  reset() { this.stale = true; this.dirty.clear(); }
+  /** досчитать накопившееся; true — что-то изменилось (all — весь свет заново) */
+  settle(): false | 'cells' | 'all' {
+    if (this.stale) { this.full(); return 'all'; }
+    if (!this.dirty.size) return false; const c = [...this.dirty.values()]; this.dirty.clear(); this.update(c); return 'cells';
+  }
 
   /** целиком светлые и тёмные слои — общими; сколько байт занято */
   pack() {

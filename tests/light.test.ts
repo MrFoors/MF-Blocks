@@ -39,3 +39,12 @@ test('свет: как прямой счёт по правилам игры', ()
     for (let y = 0; y < 20; y++) for (let z = 56; z < 74; z++) for (let x = 54; x < 72; x++) { const p = a.at(x, y, z); assert.equal(sky ? p >> 4 : p & 15, v[key(x, y, z)], `${sky ? 'небо' : 'блоки'} ${x},${y},${z} ${st(x, y, z)}`); }
   }
 });
+// мир с дном −64 сам сообщает о правках (World.lit); номера высот — от дна
+test('свет: мир с дном −64, правки через мир', () => {
+  const w = new World(); w.min = -64; w.max = 319; const a = new Light(w); w.lit = a; const up = ([x, y, z]: number[]) => `${x},${y - 64},${z}`;
+  for (let i = 0; i < 900; i++) w.set(up(at()), S[rnd(S.length)]); assert.equal(a.at(60, -65, 60), 0); assert.equal(a.at(60, 300, 60) >> 4, 15);
+  for (let r = 0; r < 25; r++) {
+    for (let j = 0; j < 12; j++) rnd(2) ? w.delete(up(at())) : w.set(up(at()), S[rnd(S.length)]);
+    const b = new Light(w); for (let x = 40; x < 86; x++) for (let z = 42; z < 88; z++) for (let y = -64; y < -30; y++) assert.equal(a.at(x, y, z), b.at(x, y, z), `${r}: ${x},${y},${z}`);
+  }
+});
