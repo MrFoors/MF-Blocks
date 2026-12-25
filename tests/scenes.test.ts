@@ -143,6 +143,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'time') { core.mobs.clock = +a[2]; core.rules.night = +a[2] > 12542; }
       else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], { id: String(a[5]), count: +a[6] }, [0, 0, 0]);
       else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) { (core.grow as any).randomTick(x, y, z, s); core.tickGrow(1); } }
+      else if (a[1] === 'drip') { core.grow.drip(+a[2], +a[3], +a[4], 0); core.tickGrow(1); }
+      else if (a[1] === 'stalk') { core.grow.stalk(+a[2], +a[3], +a[4], !!a[5]); core.tickGrow(1); }
       else if (a[1] === 'hold') { hold = String(a[2]).replace('minecraft:', ''); if (hero) stand(at); }
       else if (a[1] === 'feed') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; if (e) core.mobs.use(e, String(a[5]).replace('minecraft:', '')); }
       else if (a[1] === 'chop') core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, null]], ...(a[5] ? {} : { dig: null }) }); // игрок в творческом сломал блок; 1 — пропал сам
@@ -155,7 +157,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (cart) core.handle(a[1] === 'interact' ? { t: 'cartUse', id: cart.id, item: String(a[5]), pos: [+a[2], +a[3], +a[4]] } : { t: 'cartHit', id: cart.id, dmg: +a[5], creative: false }); }
       else if (a[1] === 'useon') { const D: Record<string, number[]> = { up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }; // как «Прогулка»: огниво, огненный шар
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
-        else core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); // компостер, ягоды
+        else core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), comps: a[7] as any }); // компостер, ягоды, котёл
         if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true }); }
       else if (a[1] === 'throw' && /bucket$/.test(String(a[5]))) { // ведро — как «Прогулка»: луч из глаз (шагами), источник жидкости или блок
         const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, d = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], o = [+a[2], +a[3] + 1.62, +a[4]], fill = a[5] === 'minecraft:water_bucket';

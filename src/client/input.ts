@@ -24,7 +24,8 @@ import { openContainer } from './ui/container.ts';
 import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, hooks as selHooks, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
-import { give, own, pinv, spend } from './inv.ts';
+import { give, own, pinv, spend, toBar } from './inv.ts';
+import { fluidOf } from '../core/world/fluid.ts';
 import { me, usedUp } from './item/item.ts';
 import { fit } from '../core/world/placing.ts';
 import { inHand } from './item/items.ts';
@@ -122,6 +123,7 @@ export function act(e, tl) {
   if (tl === 'place' && !walking() && st.cur.endsWith('_spawn_egg')) { // в редакторе яйцо по такому же мобу — детёныш (в прогулке — walk.ts, use)
     const hb = cast(e, thruFluid), m = mobAt(ray.ray, hb ? hb.dist + .02 : 1e4); if (m && st.cur.endsWith(m.type + '_spawn_egg')) { sendMobUse(m.id, m.type + '_spawn_egg'); return; }
   }
+  if (tl === 'place' && !walking()) { const h = cast(e, thruFluid), s = h?.key && world.get(h.key); if (s && /cauldron\b/.test(s) && pat(h!.key, s)) return; } // ведро, бутылка — в котёл, а не рядом
   if (tl === 'place') { const it = inHand(); if (it.place) { const h = cast(e, it.wet === true ? undefined : it.wet && !walking() ? flowing : thruFluid); if (h) it.place(h); return; } } // мотыга, ведро, яйцо призыва… — client/item
   if (tl === 'break' && !walking()) { aim(e); const c = cartAt(ray.ray, 1e4), hb = cast(e), m = mobAt(ray.ray, Math.min(c?.dist ?? 1e4, hb ? hb.dist + .02 : 1e4)); if (m) { sendMobHit(m.id, 0); return; } if (c && (!hb || c.dist <= hb.dist + .02)) { sendCartHit(c.id, 1, true); return; } } // вагонетка ближе блока — убрать (как удар в творческом)
   const cb = mc.blockOf(st.cur); // что ставит предмет в руке: редстоун — провод, семена — росток; меч, яблоко — ничего (только в рамку)
@@ -227,12 +229,21 @@ const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur
 // ─── ГОРШКИ (core/world/pots.ts) ─────────────────────────────────────────────
 // ПКМ / «Нажать» по горшку предметом из руки: цветочный — посадить или вынуть растение; расписной — положить один предмет
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
+/** нажал рукой или предметом на блок без окна (core/world/touch.ts); true — нажатие съедено */
+function pat(k: string, s: string) {
+  const id = mc.baseOf(st.cur ?? ''), it = pinv.items[st.slot], [x, y, z] = P(k), comps = (it?.components ?? mc.compOf(st.cur ?? '')) as Record<string, any> | undefined, d = touch(s, id, comps, fluidOf(world.get(K(x, y + 1, z)))?.t === 'water'); if (!d) return false;
+  sendTouch(k, id, comps); const g = d.give;
+  if (d.wash) { if (it) { pinv.items[st.slot] = { id: it.id, count: it.count, ...(Object.keys(d.wash).length ? { components: d.wash } : {}) }; toBar(); } } // краска смылась
+  else if (g && !own.survival) { if (/_banner$|shulker_box$/.test(g.id)) give(g); } // творческий: в руке — как было, чистый — в инвентарь
+  else if (d.spend) spend(g?.id.replace('minecraft:', ''), 1, g?.components);
+  return true;
+}
 export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }
-  const pat = touch(s, mc.baseOf(st.cur ?? '')); if (pat) { sendTouch(k, mc.baseOf(st.cur ?? '')); if (pat.spend) spend(); return true; } // компостер, ягоды
+  if (pat(k, s)) return true; // компостер, ягоды, котёл
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
   const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) { edit([[k, f]]); const was = mc.parse(s).name; if (was === 'flower_pot') spend(); else if (own.survival) give({ id: 'minecraft:' + was.replace(/^potted_/, '').replace(/^(azalea|flowering_azalea)_bush$/, '$1'), count: 1 }); } return true; }
   if (mc.parse(s).name !== 'decorated_pot') return false;

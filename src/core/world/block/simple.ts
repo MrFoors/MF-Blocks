@@ -32,7 +32,7 @@ export const connected: Block = {
 };
 /** число для компаратора — в самом состоянии */
 const counts = (f: (p: Info['p']) => number): Block => ({ analog: (_r, _x, _y, _z, i) => f(i.p) });
-export const cake = counts(p => (7 - (+p.bites || 0)) * 2), candleCake = counts(() => 14), cauldron = counts(p => +p.level || 0), lavaCauldron = counts(() => 3), beehive = counts(p => +p.honey_level || 0),
+export const cake = counts(p => (7 - (+p.bites || 0)) * 2), candleCake = counts(() => 14), lavaCauldron = counts(() => 3), beehive = counts(p => +p.honey_level || 0),
   respawnAnchor = counts(p => Math.floor((+p.charges || 0) / 4 * 15)), portalFrame = counts(p => p.eye === 'true' ? 15 : 0), golemStatue = counts(p => ['standing', 'sitting', 'running', 'star'].indexOf(p.copper_golem_pose) + 1 || 1);
 /** «счёт» есть, но пока всегда 0: командный блок, датчик скалка… */
 export const silent = counts(() => 0), silentBox: Block = { ...container, ...silent };

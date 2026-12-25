@@ -235,7 +235,7 @@ public class ScenesDump {
 		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
 		r.add("startItems", startItems);
 		watched = sc.has("watch"); hurts = new JsonArray(); victim = null; net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
-		JsonArray seedTicks = new JsonArray(), tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
+		JsonArray hands = new JsonArray(), seedTicks = new JsonArray(), tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
 		JsonArray ticks = new JsonArray(), acts = sc.has("actions") ? sc.getAsJsonArray("actions") : new JsonArray();
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime(); subBase = -1;
@@ -325,6 +325,10 @@ public class ScenesDump {
 				else if (kind.equals("rtick")) { // [тик, "rtick", x, y, z] — случайный тик блока (BlockState.randomTick)
 					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					level.getBlockState(q).randomTick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
+				else if (kind.equals("drip") || kind.equals("stalk")) { // [тик, "drip", x, y, z] — с сосульки точно капнет (maybeTransferFluid); [тик, "stalk", x, y, z, 1] — растёт она сама, 0 — сталагмит под ней
+					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); var st = level.getBlockState(q); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
+					if (kind.equals("drip")) net.minecraft.world.level.block.PointedDripstoneBlock.maybeTransferFluid(st, level, q, 0); else { long seed = 0; while (net.minecraft.util.RandomSource.create(seed).nextBoolean() != (x.get(5).getAsInt() == 1)) seed++; ((net.minecraft.world.level.block.SpeleothemBlock) st.getBlock()).growStalactiteOrStalagmiteIfPossible(st, level, q, net.minecraft.util.RandomSource.create(seed)); }
+					preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else if (kind.equals("item")) { // [тик, "item", x, y, z, предмет, сколько] — предмет лежит (без скорости)
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), x.get(6).getAsInt()), 0, 0, 0)); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
@@ -430,9 +434,11 @@ public class ScenesDump {
 					var face = net.minecraft.core.Direction.byName(x.get(5).getAsString());
 					pl.snapTo(pos.getX() + .5, pos.getY() + 2, pos.getZ() + .5, 0, 90); pl.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
 					var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(6).getAsString())));
+					if (x.size() > 7) { JsonObject o = new JsonObject(); o.add("id", x.get(6)); o.addProperty("count", 1); o.add("components", x.get(7)); stack = net.minecraft.world.item.ItemStack.CODEC.parse(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), o).getOrThrow(); } // 8-е — свойства предмета (краска, узоры, зелье)
 					pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); // добыча с куста, слой компостера — лентой
 					pl.gameMode.useItemOn(pl, level, stack, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos).add(net.minecraft.world.phys.Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(.5)), face, pos, false));
+					if (sc.has("hands")) { JsonArray h = new JsonArray(); h.add(x.get(0)); var left = pl.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND); if (!left.isEmpty()) h.add(net.minecraft.world.item.ItemStack.CODEC.encodeStart(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), left).getOrThrow()); hands.add(h); } // что осталось в руке
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; continue; }
 				else if (kind.equals("throw") || kind.equals("bow") || kind.equals("crossbow")) { // [тик, "crossbow", x, y, z, 0, yaw, pitch] — заряженный арбалет (CrossbowItem.use → performShooting) // [тик, "throw", x, y, z, предмет, yaw, pitch] — игрок (FakePlayer) стоит ногами в x,y,z, смотрит и бросает (Item.use);
 					// [тик, "bow", x, y, z, тиков натяжения, yaw, pitch] — стреляет из лука (BowItem.releaseUsing), стрелы — в инвентаре
@@ -528,6 +534,7 @@ public class ScenesDump {
 		if (fight != null) { r.addProperty("seed", String.valueOf(level.getSeed())); peace(level); }
 		r.add("tapes", tapeTicks); // tapes[i] — ленты случайного за тик i+1 (костная мука…): [что, x, y, z, [[вид, число]…]]
 		r.add("rands", randTicks); // rands[i] — застрявшие в блоке сущности за тик i+1: [номер, случайное число выталкивания]
+		if (sc.has("hands")) r.add("hands", hands); // что осталось в руке после «useon»: [тик, предмет]
 		r.add("booms", boomTicks); // booms[i] — взрывы за тик i+1: центр, радиус, сила лучей, порядок блоков (случайное — из игры)
 		r.add("ents", entTicks); // ents[i] — предметы, падающие блоки, TNT и вагонетки после тика i+1
 		r.add("items", itemTicks); // items[i] — что поменялось в контейнерах за тик i+1: [x,y,z, "слот:предмет:число;…"], "" — пусто

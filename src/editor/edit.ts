@@ -83,7 +83,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 /** нажал на компостер, ягоды (core/world/touch.ts) */
-export const sendTouch = (k: string, item: string) => send({ t: 'touch', k, item });
+export const sendTouch = (k: string, item: string, comps?: Record<string, unknown>) => send({ t: 'touch', k, item, comps });
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 /** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });

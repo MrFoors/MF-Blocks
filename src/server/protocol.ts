@@ -65,7 +65,7 @@ export type Action =
   /** мёд из полного улья: ножницами (shears) или в бутылку (glass_bottle) */
   | { t: 'honey', k: string, item: string }
   /** нажал рукой или предметом: компостер, ягоды */
-  | { t: 'touch', k: string, item: string }
+  | { t: 'touch', k: string, item: string, /** свойства предмета, если важны */ comps?: Record<string, unknown> }
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** главный остров Края: середина и число мира; stop — передумали */
