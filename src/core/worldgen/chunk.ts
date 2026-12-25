@@ -17,7 +17,7 @@ export class Palette {
 export type HeightMap = 'WORLD_SURFACE_WG' | 'OCEAN_FLOOR_WG' | 'WORLD_SURFACE' | 'OCEAN_FLOOR' | 'MOTION_BLOCKING' | 'MOTION_BLOCKING_NO_LEAVES';
 const memo = (f: (s: string) => boolean) => { const m = new Map<string, boolean>(); return (s: string) => { let v = m.get(s); if (v === undefined) m.set(s, v = f(s)); return v; }; };
 // в игре — тег blocks_motion_in_heightmap: почти то же, что форма для столкновений; исключения — ниже, сверены со всем тегом (tests/worldgen-plants.test.ts)
-const LOW = /(^|_)carpet$|^(ladder|repeater|comparator|lily_pad|cocoa|shelf_mushroom|end_rod|chorus_plant|chorus_flower|pitcher_crop|sea_pickle|scaffolding|(flowering_)?azalea|big_dripleaf|heavy_core|flower_pot)$|^potted_|candle$|_skull$|_head$|copper_golem_statue$/, FLAT = /^(moving_piston|sculk_vein)$|_hanging_sign$|_pressure_plate$|_banner$|^dead_\w+_coral/;
+const LOW = /(^|_)carpet$|^(ladder|repeater|comparator|lily_pad|cocoa|shelf_mushroom|end_rod|chorus_plant|chorus_flower|pitcher_crop|sea_pickle|scaffolding|(flowering_)?azalea|big_dripleaf|heavy_core|flower_pot)$|^potted_|candle$|_skull$|(?<!piston)_head$|copper_golem_statue$/, FLAT = /^(moving_piston|sculk_vein)$|_hanging_sign$|_pressure_plate$|_banner$|^dead_\w+_coral/;
 /** считается ли блок твёрдым в картах высот */
 export const solid = memo(s => { const n = s.replace(/^minecraft:|\[.*/g, ''); return FLAT.test(n) || !!info(s)?.collision.length && !LOW.test(n); }), blocks = memo(s => solid(s) || wet(s)), walks = memo(s => blocks(s) && !/_leaves\b/.test(s)), any = () => true;
 const TEST: Record<HeightMap, (s: string) => boolean> = { WORLD_SURFACE_WG: any, OCEAN_FLOOR_WG: solid, WORLD_SURFACE: any, OCEAN_FLOOR: solid, MOTION_BLOCKING: blocks, MOTION_BLOCKING_NO_LEAVES: walks };
