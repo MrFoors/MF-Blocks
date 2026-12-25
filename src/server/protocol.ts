@@ -9,6 +9,7 @@
 // Клиент не меняет свою копию мира сам: шлёт действие и рисует то, что ответило ядро. Так у всех игроков общего мира — одно и то же.
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
+import type { Sent } from '../core/world/light.ts';
 import type { Leash } from '../core/entity/leash.ts';
 import type { Level } from '../core/world/level.ts';
 import type { Redstone } from '../core/world/redstone.ts';
@@ -131,6 +132,7 @@ export type Action =
   | { t: 'undo' } | { t: 'redo' }
   /** переставить часы вперёд, до этого времени (/time set) */
   | { t: 'time', mark: Mark }
+  | { /** присылать ли свет (light.ts): сразу весь, потом — что изменилось */ t: 'light', on: boolean }
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
@@ -209,6 +211,7 @@ export type Event =
   | { t: 'island', p: number, done?: number[] }
   /** часы мира: переставили, остановили или пора свериться — между сообщениями клиент считает сам, 20 тиков в секунду */
   | { t: 'time', day: Clock }
+  | ({ t: 'light' } & Sent)
   /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
   | { t: 'live', live: Live };
 
