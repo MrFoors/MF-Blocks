@@ -64,6 +64,7 @@ export function cull(whole = false) {
     for (const [c, v] of views) { if (!ok) { if (v.on) apply(c, null); continue; } const on = new Uint8Array(v.cells.length); let n = 0, grow = false, extra = 0; v.cells.forEach((q, i) => { if (sight.sees(v.x * 4 + (q & 3), Math.floor(q / 16), v.z * 4 + (q >> 2 & 3))) { on[i] = 1; n++; if (v.on && !v.on[i]) grow = true; } else if (!v.on || v.on[i]) extra++; });
       cullStats.cells += v.cells.length; cullStats.seen += n; if (grow) apply(c, on); else if (extra > 3 && extra * 4 > n) later.set(c, on); } } // появилось новое — сразу; лишнее убираем понемногу, а мелочь не трогаем
   for (const [c, on] of later) { later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
+  if (whole) for (const l of chunkMeshes.values()) for (const m of l) m.visible = m.userData.on ?? m.visible; // снимок: вернуть и то, что было за краем экрана
   if (!renderer.shadowMap.needsUpdate) { cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const [c, v] of views) if (v.box.isEmpty() || !fr.intersectsBox(v.box)) for (const m of chunkMeshes.get(c) ?? []) m.visible = false; }
   cullStats.ms = performance.now() - t0;
 }
