@@ -93,6 +93,7 @@ export function rebuild() {
   st.rebuilt = true;
   // try: один кривой кусок не должен ронять всю отрисовку каждый кадр
   for (const c of pending) { const first = whole-- > 0; if (world.endless && world.chunks.has(c) && !edged(c)) continue; pending.delete(c); const ys = pendingY.get(c); pendingY.delete(c); const t1 = performance.now(); try { const left = buildChunk(c, T, O, C, Lv, ys, first ? Infinity : t0 + budget); if (left) addPending(c, left); } catch (e) { mc.noteErr(e); } took('сборка', t1); { const d = performance.now() - t1; built.ms += d; built.n++; if (d > built.worst) built.worst = d; } if (whole > 0) continue; if (performance.now() - t0 > budget) break; }
+  if (world.endless && world.unsaved.size) saveWorld(); // не ждём, пока достроится картинка: в пути она достраивается всегда
   if (undone()) return dirty();
   const t2 = performance.now(); tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as THREE.InstancedMesh).count ?? 1);
   applyShadows();
@@ -102,7 +103,7 @@ export function rebuild() {
   const bb = world.bounds(world.size < 20000), q = (v: number, up: boolean) => (up ? Math.ceil((v + 1) / 16) : Math.floor(v / 16)) * 16;
   if (bb) fitSun(new THREE.Vector3(q(bb[0], false), 0, q(bb[2], false)), new THREE.Vector3(q(bb[3], true), q(bb[4], true), q(bb[5], true)));
   ui();
-  if (!world.endless || world.unsaved.size) saveWorld(); took('после сборки', t2);
+  if (!world.endless) saveWorld(); took('после сборки', t2);
 }
 // ─── ЗАРАНЕЕ, НА ЭКРАНЕ ЗАГРУЗКИ ─────────────────────────────────────────
 // раньше первая вода (лава, огонь) давала рывок: модели каждого уровня течения строились по ходу, массив текстур нужного размера
