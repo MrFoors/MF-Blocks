@@ -117,7 +117,7 @@ new ResizeObserver(() => { if (canvas.clientHeight && Math.abs(cam.aspect - canv
 export function applyGfx() {
   if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < 1.5) pr = MAXR;
   renderer.setPixelRatio(pr); resize();
-  scene.fog = dist() ? new THREE.Fog(scene.background as THREE.Color, dist() * .6, dist()) : null; // край дальности — в дымку, а не обрывом
+  scene.fog = dist() ? new THREE.Fog(scene.background as THREE.Color, dist() * (view.cap ? .75 : .6), dist()) : null; // край дальности — в дымку, а не обрывом
   $('fps').hidden = !gfx.fps; applyShadows();
   document.documentElement.classList.toggle('noanim', !gfx.anim); // анимации интерфейса выключены
 }

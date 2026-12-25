@@ -20,10 +20,10 @@ export const lit = {
 /** из чего сложен цвет света: меняйте здесь — таблица перекрасится сама */
 export const mood: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: 10 / 255, dark: 0, boss: 0, bright: .5 };
 const map = new Uint8Array(1024), colors = lit.litMap.value = new THREE.DataTexture(map, 16, 16); colors.minFilter = colors.magFilter = THREE.LinearFilter; let was = '';
-/** новый кусок бесконечного мира проступает из дымки за 0,75 с, а не выскакивает (как мод Chunks Fade In; просил пользователь 2026-12-25): по точке на кусок, 8×8 по кругу */
+/** новый кусок бесконечного мира проступает из дымки, а не выскакивает: участки 16×16 — волной от игрока, каждый за 0,75 с мягкой кривой (как мод Chunks Fade In; просил пользователь 2026-12-25): по точке на кусок, 8×8 по кругу */
 const fade = new Uint8Array(256).fill(255), fades = lit.litFade.value = new THREE.DataTexture(fade, 8, 8), born = new Map<number, number>(); fades.needsUpdate = true;
 export function appear(x: number, z: number) { const i = (z & 7) * 8 + (x & 7); born.set(i, performance.now()); fade[i * 4] = 0; fades.needsUpdate = true; }
-function fading() { if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / 750); fade[i * 4] = Math.round(k * k * k * (k * (k * 6 - 15) + 10) * 255); /* мягко в начале и в конце — как у пользователя в моде (quintic) */ if (k === 1) born.delete(i); } fades.needsUpdate = true; }
+function fading() { if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / 1800); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
 /** перед кадром: свет стал другим — перекрасить таблицу */
 export function paintLight() { fading(); const k = [...mood.sky, mood.k, mood.sun, mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
 /** свет таблицей для того, что красит процессор (частицы): небо и блоки 0…15 → множитель цвета в линейном */
@@ -50,7 +50,9 @@ export function litPatch(s: any, r: unknown, corners = false) {
   vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a) * lk + le, litOn); }
 #include <opaque_fragment>`).replace('#include <fog_fragment>', `#include <fog_fragment>
 #ifdef USE_FOG
-  if (litOn > 0. && vLitH < .5) gl_FragColor.rgb = mix(fogColor, gl_FragColor.rgb, texelFetch(litFade, (ivec2(floor(vLit.xz + .5)) >> 6) & 7, 0).r);
+  if (litOn > 0. && vLitH < .5) { highp vec2 fp = floor(vLit.xz + .5); float ft = texelFetch(litFade, (ivec2(fp) >> 6) & 7, 0).r;
+    if (ft < 1.) { float far = distance(floor(fp / 16.) * 16. + 8., cameraPosition.xz) - distance(floor(fp / 64.) * 64. + 32., cameraPosition.xz); // −34…34: ближний участок — первым
+      float fk = clamp((ft * 1.8 - clamp(far / 68. + .5, 0., 1.) * 1.05) / .75, 0., 1.); gl_FragColor.rgb = mix(fogColor, gl_FragColor.rgb, fk * fk * fk * (fk * (fk * 6. - 15.) + 10.)); } }
 #endif`);
 }
 // обычные материалы берут свет сами; у кого своя onBeforeCompile (массив текстур, таблички, переливание, тающий дракон) — зовут litPatch
