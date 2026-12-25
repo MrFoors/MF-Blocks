@@ -15,7 +15,7 @@ import { walkFrame, walker } from '../client/walk.ts';
 // ─── СЦЕНА ───────────────────────────────────────────────────────────────
 export const canvas = $('c');
 // на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
-export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2 });
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2, powerPreference: 'high-performance' }); // две видеокарты — просим мощную (Chrome на Linux не слушает: там её выбирают при запуске)
 litFor(renderer);
 export const MAXR = Math.min(devicePixelRatio, 3), PRMIN = Math.min(MAXR, 1.5); export let pr = MAXR, prGood = 0, prBad = 0, prCap = MAXR, prCalm = 0;
 export const bench = { on: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
