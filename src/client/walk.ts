@@ -23,7 +23,7 @@ import { GEAR, HARDNESS, STACK } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
 import './ui/trade.ts';
 import './ui/stable.ts';
-import { asks, pique, sendNoise, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
+import { asks, pique, sendNoise, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendRing, sendLeap, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -336,7 +336,7 @@ hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.he
   return list.some(([k, s]) => { const [x, y, z] = k.split(',').map(Number);
     return (collisionOf(s) ?? FULL_BOX).some(b => b[0] + x < w.x + .3 && b[3] + x > w.x - .3 && b[2] + z < w.z + .3 && b[5] + z > w.z - .3 && b[1] + y < w.y + h && b[4] + y > w.y); }); };
 // у этих блоков в игре по ПКМ открывается окно (сундук, верстак, печь…) — блок на них ставится только с Shift
-const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|composter|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf)$/;
+const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|composter|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf|dragon_egg)$/;
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
 coreHooks.teleport = (p, dmg) => { const w = walker; if (!w) return; if (riding !== null && mobSeat(riding)) riding = null; /* лошадь сбросила */ w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', dmg); } }; // жемчуг (урон 5) или слез с вагонетки
 let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
@@ -443,6 +443,7 @@ function mineStart() { // startDestroyBlock
   if (!walker!.life) { crumble(); dig(); mDelay = 5; mk = ''; return; } // творческий — сразу
   if (progress(s) >= 1) { walker!.life.addExh(.005); crumble(); /* Block.playerDestroy */ dig(); dugWith(s); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
   if (/^minecraft:note_block\[/.test(s)) { const n = noteSound(s, world.get(`${kxyz[0]},${kxyz[1] + 1},${kxyz[2]}`) || undefined); play(n, kxyz); if (n) noteOver(s, ...kxyz); sendRing(h.key); } // NoteBlock.attack
+  if (/^minecraft:dragon_egg\b/.test(s)) { sendLeap(h.key); return; } // DragonEggBlock.attack
   mk = h.key; mProg = 0; mTicks = 0; warmBlock(s); blockSound('hit', s, kxyz); if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
 }
 const dig = () => { const s = world.get(reach()?.key ?? ''); if (s) pique(s, false); act(center(), 'break'); };

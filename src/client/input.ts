@@ -8,7 +8,7 @@ import { free } from '../core/world/gravity.ts';
 import { st } from './state.ts';
 import { $, t } from './text.ts';
 import { cam, canvas, controls, gfx, ghost, mark, scene } from '../render/scene.ts';
-import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
+import { K, P, apply, beEdit, choose, edit, editAck, entEdit, redo, undo, world, sendCartHit, sendLeap, sendMobHit, sendMobUse, cartAt } from '../editor/edit.ts';
 import { flowerPotUse, potInsert } from '../core/world/pots.ts';
 import { bes, isPot } from '../core/world/bes.ts';
 import { M4, pending, queued, rebuild } from '../render/chunks.ts';
@@ -222,6 +222,7 @@ const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
 export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
+  if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
   const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) { edit([[k, f]]); const was = mc.parse(s).name; if (was === 'flower_pot') spend(); else if (own.survival) give({ id: 'minecraft:' + was.replace(/^potted_/, '').replace(/^(azalea|flowering_azalea)_bush$/, '$1'), count: 1 }); } return true; }

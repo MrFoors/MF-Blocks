@@ -93,13 +93,13 @@ export class TntEntities {
 
   // ─── ВЗРЫВ (ServerExplosion.explode) ─────────────────────────────────────────
   /** keepRails — горящая TNT-вагонетка: рельсы и блоки под рельсами не ломаются (и лучи через них идут как через прочность 0) */
-  explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false, fire = false, /** ветер: никого не ранит и ничего не ломает — толкает (во сколько раз сильнее) и нажимает */ wind = 0) {
+  explode(cx: number, cy: number, cz: number, r: number, source: Ent | null, keepRails = false, fire = false, /** ветер: никого не ранит и ничего не ломает — толкает (во сколько раз сильнее) и нажимает */ wind = 0, /** блоки не ломает (ExplosionInteraction.NONE) */ soft = false) {
     const rec = this.booms ? this.booms.shift() ?? null : null;
     if (rec && source?.kind === 'minecart') r = rec.r; // ponytail: сила вагонетки случайна (её random) — в сверке из записи
     const blow = this.rays(cx, cy, cz, r, rec, keepRails, !!wind); if (wind) this.onGale?.(cx, cy, cz, r); else this.onBoom?.(cx, cy, cz, r, blow.size); this.env.noise?.('explode', [cx, cy, cz], source);
     this.hurtEntities(cx, cy, cz, r, source, wind);
     // interactWithBlocks: в случайном порядке (Util.shuffle) — в сверке порядок из записи
-    let order = [...blow.values()];
+    if (soft) return; let order = [...blow.values()];
     if (rec) { const want = new Set(rec.order.map(p => p.join(','))); const mine = new Set(order.map(p => p.join(',')));
       if (want.size === mine.size && [...want].every(k => mine.has(k))) order = rec.order as [number, number, number][]; }
     else for (let i = order.length - 1; i >= 1; i--) { const j = Math.floor(this.env.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }

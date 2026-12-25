@@ -15,13 +15,31 @@ function wrong(area: Record<string, [number, number][]>, only = false) {
   return bad;
 }
 test('остров Края: земля, столбы, портал, врата — блок в блок как в игре', () => {
-  const g = island(seed, put), closed: [number, number, number, string][] = []; let r = g.next(); while (!r.done) r = g.next();
+  const g = island(seed, put); let r = g.next(); while (!r.done) r = g.next();
   assert.equal(r.value, rec.portal[1], 'высота портала');
-  assert.deepEqual(wrong(rec.closed, true), [], 'портал закрыт'); void closed;
+  assert.deepEqual(wrong(rec.closed, true), [], 'портал закрыт');
   podium(r.value, true, put); assert.deepEqual(wrong(rec.open, true), [], 'портал открыт');
   const rest = Object.fromEntries(Object.entries(rec.island).filter(([c]) => !(c in rec.closed))) as any; const bad = wrong(rest).filter(k => !/^(лишний )?(-1|0),(-1|0),/.test(k)); assert.deepEqual(bad, [], 'остров');
   assert.deepEqual(pillars(seed).map(p => [p.x, p.z, p.r, p.top, +p.cage]), rec.spikes);
   const key = (l: number[][]) => l.map(String).sort(); assert.deepEqual(key(gems(seed)), key(rec.gems));
   assert.deepEqual(gateOrder(seed), rec.gateways);
   gate(gateOrder(seed).pop()!, put); assert.deepEqual(wrong(Object.fromEntries(Object.entries(rec.gate).filter(([, l]) => (l as any[]).length)) as any, true), [], 'врата');
+});
+
+// ─── остров в мире редактора ───
+import { Core } from '../src/server/core.ts';
+import { makeEnv } from '../src/server/env.ts';
+import { patch } from '../src/server/end.ts';
+import { World } from '../src/core/world/world.ts';
+/** мир без пустых кусков */ const full = (w: World) => JSON.stringify(w.dump().c.filter(c => c[2].length));
+
+test('остров встаёт над миром, клиент получает то же; отмена и повтор — одним шагом', () => {
+  const copy = new World(), msgs: any[] = [], core = new Core(makeEnv(() => undefined, () => [], () => new Map()), m => { msgs.push(m); if (m.t === 'cells') for (const [k, v] of m.cells) k.startsWith('l:') ? patch(copy, k, v!) : v ? copy.set(k, v) : copy.delete(k); });
+  const w = new World(); for (let x = 0; x < 40; x++) for (let z = 0; z < 40; z++) w.set(`${x},3,${z}`, 'minecraft:stone'); core.handle({ t: 'load', world: w.dump() }); core.stop(); copy.load(w.dump());
+  const before = full(core.world); core.handle({ t: 'island', x: 100, z: -37, seed: rec.seed }); core.ends.finish(); core.stop(); core.flushNow();
+  const f = [...core.ends.fights.values()][0]; assert.deepEqual(f.at, [100, 4, -37], 'над самым высоким'); assert.equal(core.world.at(100, 4 + rec.portal[1], -37 + 3), 'minecraft:bedrock');
+  assert.ok(core.world.size > 1e6); assert.equal(full(copy), full(core.world)); assert.equal(core.sim.filter(e => (e as any).type === 'end_crystal').length, 10);
+  assert.ok(msgs.filter(m => m.t === 'cells').length > 10, 'по кускам'); assert.equal(core.hist.length, 1);
+  core.handle({ t: 'undo' }); core.stop(); core.flushNow(); assert.equal(full(core.world), before); assert.equal(full(copy), before); assert.equal(core.sim.length, 0); assert.equal(core.ends.fights.size, 0); assert.equal(copy.size, 1600);
+  core.handle({ t: 'redo' }); core.stop(); core.flushNow(); assert.ok(core.world.size > 1e6 && copy.size === core.world.size); assert.equal(core.sim.length, 10); assert.equal(core.ends.fights.size, 1);
 });

@@ -120,6 +120,7 @@ export class Fluids {
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd = Math.random, shape: Shape = defShape) { this.get = get; this.put = put; this.rnd = rnd; this.shape = shape; }
   private g(x: number, y: number, z: number) { return y < 0 ? 'minecraft:bedrock' : this.get(x, y, z); } // ниже нуля — пол
   get busy() { return (this.ext ? this.ext.pending() : this.due.size > 0) || this.fireOn && this.lava.size > 0; } // лава ждёт случайных тиков (может поджечь)
+  /** остров Края: на бедроке горит вечно */ inEnd?: (x: number, y: number, z: number) => boolean;
   fireOn = true; // огонь (настройка, doFireTick): горит, перекидывается, лава поджигает
   lava = new Set<string>(); // клетки лавы, которые видел движок, — им случайные тики
   /** лава в мире, которую движок не видел (загрузили постройку): ей тоже случайные тики */
@@ -247,7 +248,7 @@ export class Fluids {
     const s = this.get(x, y, z); if (!s || nm(s) !== 'fire') return;
     this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); if (!this.fireOn) return;
     if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; }
-    const infini = /^minecraft:(netherrack|magma_block)$/.test(this.g(x, y - 1, z) || ''); // горит вечно
+    const infini = /^minecraft:(netherrack|magma_block)$/.test(this.g(x, y - 1, z) || '') || this.g(x, y - 1, z) === 'minecraft:bedrock' && !!this.inEnd?.(x, y, z); // горит вечно
     const age = +(/age=(\d+)/.exec(s) || [0, 0])[1], na = Math.min(15, age + (this.rint(3) >> 1));
     if (na !== age) { this.put(x, y, z, s.replace(/age=\d+/, 'age=' + na)); this.changed.add(K(x, y, z)); } // без обновления соседей (флаг 260)
     if (!infini) {

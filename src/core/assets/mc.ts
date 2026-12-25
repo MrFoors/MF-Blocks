@@ -582,6 +582,8 @@ export function template(state) {
     if (/(^|_)shulker_box$/.test(name)) applies = [{ fake: SHULKER(name), ...FACING_XY[props.facing || 'up'] }];
     else if (/(^|_)chest$/.test(name)) applies = [{ fake: CHEST(name, props.type), y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
     else if (name === 'decorated_pot') applies = [{ fake: POT, y: { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 }];
+    else if (name === 'end_portal' || name === 'end_gateway') { // AbstractEndPortalRenderer: у портала — верх (12/16) и низ (6/16), у врат — все грани
+      const f = { texture: '#sky', uv: [0, 0, 4, 4] }, gate = name === 'end_gateway'; applies = [{ fake: { textures: { sky: 'entity/end_portal/end_portal' }, elements: [{ from: [0, gate ? 0 : 6, 0], to: [16, gate ? 16 : 12, 16], faces: { up: f, down: f, ...(gate ? { north: f, south: f, east: f, west: f } : {}) } }] } }]; }
     else if (/_banner$/.test(name)) { const wall = name.includes('_wall_'), y = wall ? { north: 0, east: 90, south: 180, west: 270 }[props.facing] || 0 : (+props.rotation || 0) * 22.5 + 180; applies = BANNER(wall).map(f => ({ fake: f, y })); }
     else if (name === 'water' || name === 'lava') { // как LiquidBlockRenderer: верх и низ — «стоячая» текстура, бока — «текущая» (её левая верхняя четверть), высота 8/9
       const ti = name === 'water' ? 0 : undefined, side = { texture: '#flow', tintindex: ti, uv: [0, 16 / 18, 8, 8] };

@@ -10,6 +10,7 @@ import { raise, type Raised } from '../core/structure/raise.ts';
 import { edit, world } from './edit.ts';
 import { IMG_I, hooks } from './selection.ts';
 import { TI, toast, ui } from './tools.ts';
+import { ISLE, done, islePlan, islePut, isleStop, isleText } from './endIsland.ts';
 
 // ─── СТРУКТУРЫ ИГРЫ (docs/structures.md) ─────────────────────────────────
 // инструмент «Структура»: нажал в мире — коробка-призрак, «Поставить» — постройка игры вместе с жильцами и зоной, одной отменой.
@@ -18,7 +19,7 @@ Object.assign(T.ru, { struct: 'Структура', stTap: 'Нажмите, гд
 Object.assign(T.uk, { struct: 'Структура', stTap: 'Натисніть, де поставити', stPut: 'Поставити', stOther: 'Інша', stEven: 'Рівняти', stNum: 'Число споруди', stBad: 'Потрібне ціле число', stLost: 'Не вся вмістилася: земля тонша за споруду', stBusy: 'Ставимо…', stNet: 'Файли гри не завантажилися — потрібен інтернет', s_swamp_hut: 'Хатина відьми', s_igloo: 'Іглу' });
 Object.assign(T.en, { struct: 'Structure', stTap: 'Tap where to build', stPut: 'Build', stOther: 'Another', stEven: 'Level', stNum: 'Structure number', stBad: 'Enter a whole number', stLost: 'Did not fit: the ground is thinner than the structure', stBusy: 'Building…', stNet: 'Game files did not load — internet is needed', s_swamp_hut: 'Swamp Hut', s_igloo: 'Igloo' });
 
-const list = Object.keys(KINDS), random = () => BigInt(Math.floor(Math.random() * 1e9));
+const list = [...Object.keys(KINDS), ISLE], random = () => BigInt(Math.floor(Math.random() * 1e9));
 let kind = list.includes(store.get('mfb-struct')) ? store.get('mfb-struct') : list[0], seed = random(), even = store.get('mfb-level') !== '0';
 let at: [number, number] | null = null, busy = false, turn = 0, plan: Raised | null = null;
 
@@ -34,7 +35,7 @@ const filesOf = (k: string) => { let p = loaded.get(k); if (!p) { loaded.set(k, 
 
 /** посчитать, отдавая кадр каждые 8 мс: большая постройка не подвешивает телефон; начали новую — старую бросить */
 async function run(x: number, z: number): Promise<Raised | null> {
-  const my = ++turn; let files: Files; try { files = await filesOf(kind); } catch (e) { console.error(e); toast(t('stNet')); return null; } if (my !== turn) return null;
+  if (kind === ISLE) { turn++; return islePlan(x, z); } const my = ++turn; let files: Files; try { files = await filesOf(kind); } catch (e) { console.error(e); toast(t('stNet')); return null; } if (my !== turn) return null;
   const g = raise(world, kind, seed, x, z, even, files);
   for (let from = performance.now(); ;) { const r = g.next(); if (r.done) return my === turn ? r.value : null;
     if (performance.now() - from > 8) { await new Promise(f => setTimeout(f, 0)); if (my !== turn) return null; from = performance.now(); } }
@@ -62,11 +63,12 @@ async function look() {
   for (let i = 0; ; i++) { const r = await run(...at); if (!r || !at) return; if (r.lost && free && i < 16) { seed = random(); continue; } plan = r; if (r.lost) toast(t('stLost')); break; }
   ui(); draw();
 }
-hooks.at = (x, z) => { at = [Math.round(x), Math.round(z)]; look(); };
+hooks.at = (x, z) => { if (done !== null) return; at = [Math.round(x), Math.round(z)]; look(); };
 
 async function put() {
-  if (!at || busy) return; busy = true; ui();
+  if (busy && done !== null) return isleStop(); if (!at || busy) return; busy = true; ui();
   try {
+    if (kind === ISLE) { await islePut(...at, seed, ui); at = null; plan = null; seed = random(); return; }
     const r = await run(...at); if (!r) return; // земля могла измениться — считаем заново
     let n = 1; while (world.zones.has(String(n))) n++;
     edit([...r.cells, ['v:s:' + n, JSON.stringify(r.zone)]], false, true); // без обновлений соседей: как в игре при создании мира
@@ -79,10 +81,11 @@ hooks.bar = ib => {
   setTimeout(draw, 0); if (st.tool !== 'struct') { at = plan = null; return ''; }
   return ib('stkind', TI.struct, t('s_' + kind)) + ib('stother', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/>', t('stOther'))
     + ib('stnum', '<path d="M9 4L7 20M17 4l-2 16M4 9h16M4 15h16"/>', String(seed)) + ib('steven', '<path d="M3 16h18M5 12l3-4 4 3 3-5 4 6"/>', t('stEven'), even ? 'on' : '')
-    + (at ? ib('stput', IMG_I.ok, t(busy ? 'stBusy' : 'stPut'), 'ok') : '');
+    + (at ? ib('stput', IMG_I.ok, done !== null ? isleText() : t(busy ? 'stBusy' : 'stPut'), 'ok') : '');
 };
 hooks.act = a => {
   if (!a.startsWith('st')) return false;
+  if (done !== null && a !== 'stput') return true; // остров встаёт — остальное подождёт
   if (a === 'stkind') { kind = list[(list.indexOf(kind) + 1) % list.length]; store.set('mfb-struct', kind); } // ponytail: по кругу; станет много — список
   if (a === 'stother') { seed = random(); free = true; }
   if (a === 'stnum') { const v = prompt(t('stNum'), String(seed))?.trim(); if (v == null) return true; if (!/^-?\d{1,18}$/.test(v)) { toast(t('stBad')); return true; } seed = BigInt(v); free = false; }

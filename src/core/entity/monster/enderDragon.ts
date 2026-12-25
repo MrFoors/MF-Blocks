@@ -41,7 +41,7 @@ export const dragonPhase = (b: Brain) => S(b).phase;
 const LINKS = [6146, 8197, 8202, 16404, 32808, 32848, 65696, 131392, 131712, 263424, 526848, 525313, 1581057, 3166214, 2138120, 6373424, 4358208, 12910976, 9044480, 9706496, 15216640, 13688832, 11763712, 8257536];
 const den = (b: Brain): number[] => b.e.mem?.den ?? [0, 0, 0];
 /** живых кристаллов на столбах; null — боя нет */
-const gems = (b: Brain) => b.env.bout?.()?.gems ?? null;
+const gems = (b: Brain) => b.env.bout?.(b.e)?.gems ?? null;
 /** getHeightmapPos: над верхним блоком, который держит или с водой */
 export function crown(b: Brain, x: number, z: number) {
   let y = b.env.roof(x, z) - 1; for (; y >= b.env.minY; y--) { const s = b.env.get(x, y, z), i = s ? info(s) : null; if (i && (i.collision?.length || /^(water|lava)$/.test(nm(s))) && !/_leaves$/.test(nm(s))) break; } return y + 1;
@@ -202,10 +202,10 @@ function heal(b: Brain) {
 }
 /** умирает: 10 секунд поднимается и рассыпается опытом (tickDeath). Первого дракона боя — 12000, остальных — 500 */
 function die(w: Mobs, e: Mob, b: Brain) {
-  const s = S(b), { env } = b, all = env.bout?.()?.fresh ? 12000 : 500; s.dying++; (e.mem ??= {}).dying = s.dying; if (s.dying === 1) env.sound(e, 'entity.ender_dragon.death', 5, 1);
+  const s = S(b), { env } = b, all = env.bout?.(e)?.fresh ? 12000 : 500; s.dying++; (e.mem ??= {}).dying = s.dying; if (s.dying === 1) env.sound(e, 'entity.ender_dragon.death', 5, 1);
   if (s.dying >= 180) { b.rnd.float(); b.rnd.float(); b.rnd.float(); } // место большого взрыва
   if (s.dying > 150 && s.dying % 5 === 0) env.xp(e, Math.floor(f32(all * f32(.08)))); e.y += f32(.1); for (const p of s.parts) p[1] += f32(.1); secTouch(e);
-  if (s.dying >= 200) { env.xp(e, Math.floor(f32(all * f32(.2)))); env.bout?.()?.killed(e); env.noise('entity_die', [e.x, e.y, e.z], e); w.remove(e); }
+  if (s.dying >= 200) { env.xp(e, Math.floor(f32(all * f32(.2)))); env.bout?.(e)?.killed(e); env.noise('entity_die', [e.x, e.y, e.z], e); w.remove(e); }
 }
 function begin(w: Mobs, e: Mob, b: Brain) {
   const s = S(b), { env, rnd: r } = b; if (e.mem?.phase !== undefined && s.at < 0) { s.phase = e.mem.phase; s.dying = e.mem.dying ?? 0; s.sat = e.mem.sat ?? 0; } // после загрузки: фаза та же, цель — заново
@@ -226,7 +226,7 @@ export function shattered(w: Mobs, e: Mob, gem: Mob, byPlayer: boolean) { const 
 
 export const ender_dragon: Kind = {
   ...monster, w: 16, h: 8, eye: f32(6.8), hp: HP, speed: f32(.7), swims: false, noFall: true, silent: true, aloof: true, fireproof: true, ghostly: true, airy: true, heavy: 0, vol: 5, xp: 0, loot: [], goals: () => {}, begin,
-  hatch: (w, e) => { const b = w.brain(e), x = Math.floor(e.x), z = Math.floor(e.z); e.mem = { den: b.env.bout?.()?.at ?? [x, Math.floor(e.y) - 60, z] }; e.y += 20; setPhase(b, PHASE.hold); }, // ponytail: из яйца в игре он висит на месте; у нас — кружит над местом призыва, как в бою
+  hatch: (w, e) => { const b = w.brain(e), x = Math.floor(e.x), z = Math.floor(e.z); e.mem = { den: b.env.bout?.(e)?.at ?? [x, Math.floor(e.y) - 60, z] }; e.y += 20; setPhase(b, PHASE.hold); }, // ponytail: из яйца в игре он висит на месте; у нас — кружит над местом призыва, как в бою
   kicked: b => sits(S(b).phase), sound: (_e, _b, what) => what === 'death' ? 'generic.death' : 'ender_dragon.' + what,
   /** не голова и не шея — четверть урона; ранят только игрок и взрывы; сидит — стрелы отскакивают; четверть здоровья за посадку — взлетает */
   hurt: (e, by, b, harm, dmg) => {
