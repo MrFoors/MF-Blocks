@@ -35,7 +35,7 @@ import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
 import { signUse } from './ui/sign.ts';
 import { bedUse, getUp, goHome, nap, napEnd, napFrame, napTick, napYaw } from './bed.ts';
 import { sendLeap } from '../editor/edit.ts';
-import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim } from '../render/player.ts';
+import { setPerch, placePlayer, lying, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim } from '../render/player.ts';
 import { st } from './state.ts';
 import { inv, openInv, closeInv, invHook } from './ui/inventory.ts';
 import { cont, closeContainer, handUse, openCart } from './ui/container.ts';
@@ -172,10 +172,10 @@ export function walkFrame(now: number) {
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
   cam.rotation.set(-(walker.pitch + v.bobPitch) * R, (180 - walker.yaw) * R, (v.bobRoll + hurtRoll(walkAcc / TICK)) * R);
-  if (nap.side && !view) { cam.rotation.set(0, (180 - napYaw()) * R, 0); cam.position.y += .15; }
-  drawScope(); if (view || nap.side) { thirdPerson(v); placeHand(null); }
+  drawScope(); if (view) { thirdPerson(v); placeHand(null); }
   else { placePlayer(null); placeHand(walker.life?.dead || scoping() ? null : { a: walkAcc / TICK, pitch: walker.pitch, yaw: walker.yaw, bob: { x: v.bobX, y: v.bobY, pitch: v.bobPitch, roll: v.bobRoll + hurtRoll(walkAcc / TICK) }, use: using() }); }
   cam.translateX(v.bobX); cam.translateY(v.bobY);
+  lying.side = nap.side; lying.headless = !view; if (nap.side && !view) { cam.rotation.set(0, (180 - napYaw()) * R, 0); cam.position.y += .15; thirdPerson(v); placeHand(null); } // лёжа видно и себя (LevelExtractor)
   // угол по высоте, как в игре; но телефон лёжа на сайте (адресная строка, экран ≈3:1) — по бокам вышло бы ~130° и всё тянется: шире, чем при 20:9, не берём
   const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan(35 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   if (view) cam.updateMatrixWorld(); drawLine();
@@ -529,8 +529,8 @@ function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
   const swimming = w.swimming || w.crawling;
   placePlayer({ x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, off: offHeld(), armor: pinv.items.slice(36, 40), use: using(),
-    inWater: w.inWater, swimming, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), lying: nap.side, headless: !view, red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
-  if (!view) return; // лёжа видно и себя (LevelExtractor)
+    inWater: w.inWater, swimming, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
+  if (!view) return;
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
   FLOOR.min.y = world.min - 20; FLOOR.max.y = world.min - .5; const d0 = 4, bs: THREE.Box3[] = [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
