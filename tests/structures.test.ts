@@ -128,3 +128,16 @@ test('аванпост в редакторе: зона — вся построй
   c.handle({ t: 'edit', quiet: true, cells: [...r.cells, ['v:s:1', JSON.stringify(r.zone)]] }); c.stop(); assert.equal(c.sim.filter(e => !e.removed).length, r.zone.mobs.length);
   c.handle({ t: 'undo' }); c.stop(); assert.equal(JSON.stringify(c.world.dump()), before); assert.equal(c.sim.filter(e => !e.removed).length, 0);
 });
+
+test('житель в подвале иглу — как в игре: без рабочего места он сразу безработный, выпустили — нашёл котёл', async t => {
+  const fs = await files('igloo'); if (!fs) return t.skip('нет сети'); const G = rec('_cellar'); assert.ok(G.ready);
+  let n = 1n; while (!assemble('igloo', n, 0, 0, fs).some((p: any) => p.part === 'bottom')) n++;
+  for (const open of [false, true]) {
+    const w = new World(); for (let x = -12; x < 12; x++) for (let z = -12; z < 12; z++) for (let y = 0; y < 48; y++) w.set(`${x},${y},${z}`, 'minecraft:stone');
+    const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w.dump() });
+    const r = run(raise(w, 'igloo', n, 0, 0, true, fs)); c.handle({ t: 'edit', quiet: true, cells: [...r.cells.map(([k, s]): [string, string | null] => [k, open && s?.startsWith('minecraft:iron_bars') ? null : s]), ['v:s:1', JSON.stringify(r.zone)]] });
+    const v = c.sim.find((e: any) => e.type === 'villager') as any; if (open) c.mobs.remove(c.sim.find((e: any) => e.type === 'zombie_villager') as any);
+    const log: any[] = []; for (let i = 0; i <= 1200; i++) { if (i) c.tick(1); const q = [v.vil.job, v.vil.rank, v.vil.xp, v.vil.deals?.length ?? 0]; if (JSON.stringify(q) !== JSON.stringify(log.at(-1)?.slice(1))) log.push([i, ...q]); } c.stop();
+    const want = G[open ? 'open' : 'closed']; assert.deepEqual(log.slice(0, 2), want.slice(0, 2)); assert.deepEqual(log.map(q => q.slice(1)), want.map((q: any[]) => q.slice(1)), open ? 'клетка открыта' : 'в клетке'); // когда дойдёт до места — случайно
+  }
+});

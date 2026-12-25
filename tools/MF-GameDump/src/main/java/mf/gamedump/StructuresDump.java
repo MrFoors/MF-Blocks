@@ -115,8 +115,8 @@ public class StructuresDump implements ModInitializer {
 	private static JsonObject cellar(MinecraftServer server, ServerLevel level) {
 		var rules = level.getGameRules(); rules.set(net.minecraft.world.level.gamerules.GameRules.ADVANCE_TIME, false, server); rules.set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS, false, server);
 		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) level.setChunkForced(cx, cz, true);
-		boolean ready = false;
-		for (int i = 0; i < 6000 && !ready; i++) { tick(server, level); ready = true; for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) ready &= level.shouldTickBlocksAt(ChunkPos.pack(cx, cz)) && level.areEntitiesActuallyLoadedAndTicking(new ChunkPos(cx, cz)); }
+		boolean ready = false; // хватает середины: подвал весь в ней
+		for (int i = 0; i < 6000 && !ready; i++) { tick(server, level); ready = level.shouldTickBlocksAt(ChunkPos.pack(0, 0)) && level.areEntitiesActuallyLoadedAndTicking(new ChunkPos(0, 0)); }
 		JsonObject o = new JsonObject(); o.addProperty("ready", ready); BlockPos at = new BlockPos(0, 200, 0);
 		var t = server.getStructureTemplateManager().getOrCreate(Identifier.withDefaultNamespace("igloo/bottom")); var box = new BoundingBox(0, 200, 0, t.getSize().getX() - 1, 199 + t.getSize().getY(), t.getSize().getZ() - 1);
 		for (boolean open : new boolean[]{ false, true }) {
