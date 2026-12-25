@@ -9,6 +9,7 @@ import { BEACHED, SHIPS, SHIP_LOOT, ship } from './shipwreck.ts';
 import { BuriedTreasure } from './buriedTreasure.ts';
 import { JungleTemple } from './jungleTemple.ts';
 import { DesertPyramid, finishPyramid } from './desertPyramid.ts';
+import { mineshaft } from './mineshaft.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
 import { COLD_FILES, RUIN_LOOT, WARM_FILES, oceanRuin } from './oceanRuin.ts';
 import { PORTALS, PORTAL_FILES, portal } from './ruinedPortal.ts';
@@ -60,6 +61,8 @@ export const KINDS: Record<string, Kind> = {
   buried_treasure: { step: 3, index: 0, loot: ['chests/buried_treasure'], build: (_, x, z) => [new BuriedTreasure(x, z)], main: p => p[0] },
   jungle_pyramid: { step: 4, index: 22, loot: ['chests/jungle_temple', 'chests/jungle_temple_dispenser'], build: (r, x, z) => [new JungleTemple(r, x, z)], main: p => p[0], ground: p => p[0].box[1] - 1 },
   desert_pyramid: { step: 4, index: 19, loot: ['chests/desert_pyramid', 'archaeology/desert_pyramid'], build: (r, x, z) => [new DesertPyramid(r, x, z)], after: finishPyramid, main: p => p[0], ground: p => (p[0] as DesertPyramid).floor - 1 },
+  mineshaft: { step: 3, index: 1, loot: ['chests/abandoned_mineshaft'], build: mineshaft(false), main: p => p[0], zone: 'full' },
+  mineshaft_mesa: { step: 3, index: 2, loot: ['chests/abandoned_mineshaft'], build: mineshaft(true), main: p => p[0], zone: 'full' },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
