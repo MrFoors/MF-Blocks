@@ -159,7 +159,9 @@ export function setPerch(l: string[]) {
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
 /** LivingEntityRenderer.solveBodyRot: верхом тело — как у моба, а голова поворачивается от него не больше чем на 85° */
 function astride(yaw: number, steed: number) { const d = Math.max(-85, Math.min(85, wrap(yaw - steed))); return yaw - d + (d * d > 2500 ? d * .2 : 0); }
-export function placePlayer(p: { x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, /** как повёрнут моб под ним */ steed?: number, red?: boolean } | null) {
+/** спит: сдвиг к изножью на рост глаз и поворот (LivingEntityRenderer: sleepDirectionToRotation) */
+const LIE: Record<string, number[]> = { south: [0, 1, 90], west: [-1, 0, 0], north: [0, -1, 270], east: [1, 0, 180] };
+export function placePlayer(p: { /** спит: куда головой */ lying?: string | null, x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, /** как повёрнут моб под ним */ steed?: number, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return;
   const shield = p.use?.kind === 'shield' ? p.use : null; heldItem(hands3p[0], p.item, shield?.off ? undefined : useModel(p.use)); heldItem(hands3p[1], p.off, shield?.off ? 'shield_blocking' : undefined); wearArmor(p.armor);
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
@@ -167,7 +169,7 @@ export function placePlayer(p: { x: number, y: number, z: number, yaw: number, p
   const a = p.a, body = p.steed !== undefined ? astride(p.yaw, p.steed) : S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
     sw = swingAt(a), age = S.age + a;
   root.position.set(p.x, p.y - (p.crouch ? 2 / 16 : 0), p.z); root.rotation.set(0, (180 - body) * D, 0); // getRenderOffset: присел — на 2/16 ниже
-  tilt.matrix.identity(); if (swim > 0) { tilt.matrix.makeRotationX(lerp(swim, 0, p.inWater ? -90 - p.pitch : -90) * D); if (p.swimming) tilt.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -1, .3)); }
+  tilt.matrix.identity(); if (p.lying) { const [x, z, a] = LIE[p.lying]; root.position.x -= x * 1.52; root.position.z -= z * 1.52; root.rotation.y = a * D; tilt.matrix.makeRotationZ(Math.PI / 2).multiply(new THREE.Matrix4().makeRotationY(Math.PI * 1.5)); } else if (swim > 0) { tilt.matrix.makeRotationX(lerp(swim, 0, p.inWater ? -90 - p.pitch : -90) * D); if (p.swimming) tilt.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -1, .3)); }
   for (const k in parts) { const g = parts[k], b = g.userData.base; g.position.set(b[0], b[1], b[2]); g.rotation.set(b[3], b[4], b[5], 'ZYX'); }
   const { head, body: bd, right_arm: ra, left_arm: la, right_leg: rl, left_leg: ll } = parts;
   head.rotation.x = p.pitch * D; head.rotation.y = wrap(p.yaw - body) * D;

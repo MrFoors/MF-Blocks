@@ -52,6 +52,8 @@ public class ScenesDump {
 	public static void hurt(Entity e, String what, double a, double b, double c) { if (hurts == null || e != victim) return; JsonArray r = new JsonArray(); r.add(hurtTick); r.add(what); r.add(a); r.add(b); r.add(c); hurts.add(r); }
 	/** ленты случайного за тик (TapeRandom): [что, x, y, z, [[вид, число]…]] — костная мука, компостер, добыча… */
 	public static JsonArray tapes;
+	/** сон (BedMixin): [тик, сообщение], [тик, "lie", x, y, z], [тик, "up", x, y, z, поворот], [тик, "stand", x, y, z] — куда встать; без чисел — некуда */ public static JsonArray rests; public static int restT;
+	public static void rest(Object... l) { if (rests == null) return; JsonArray a = new JsonArray(); a.add(restT); for (Object o : l) { if (o instanceof Number n) a.add(n); else a.add((String) o); } rests.add(a); }
 	/** маяк (BeaconMixin): [тик, "snd", звук], [тик, "fx", эффект, тиков, усилитель], [тик, "set", получилось] */ public static JsonArray auras; public static int auraT;
 	public static void aura(Object... l) { if (auras == null) return; JsonArray a = new JsonArray(); a.add(auraT); for (Object o : l) { if (o instanceof Number n) a.add(n); else if (o instanceof Boolean b) a.add(b); else a.add(String.valueOf(o)); } auras.add(a); }
 	public static void tape(String what, net.minecraft.core.BlockPos p, TapeRandom t) { JsonArray a = new JsonArray(); a.add(what); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); a.add(t.tape); tapes.add(a); }
@@ -449,6 +451,17 @@ public class ScenesDump {
 					pl.gameMode.useItemOn(pl, level, stack, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos).add(net.minecraft.world.phys.Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(.5)), face, pos, false));
 					if (sc.has("hands")) { JsonArray h = new JsonArray(); h.add(x.get(0)); var left = pl.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND); if (!left.isEmpty()) h.add(net.minecraft.world.item.ItemStack.CODEC.encodeStart(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), left).getOrThrow()); hands.add(h); } // что осталось в руке
 					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; continue; }
+				else if (kind.equals("bed")) { // [тик, "bed", x, y, z, ноги x, y, z, поворот] — игрок (FakePlayer) жмёт пустой рукой по кровати
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); restT = t; if (rests == null) rests = new JsonArray(); if (pl.isSleeping()) pl.stopSleeping();
+					pl.snapTo(x.get(5).getAsDouble(), x.get(6).getAsDouble(), x.get(7).getAsDouble(), x.get(8).getAsFloat(), 0); pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+					pl.gameMode.useItemOn(pl, level, net.minecraft.world.item.ItemStack.EMPTY, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
+					if (pl.isSleeping()) rest("lie", pl.getX(), pl.getY(), pl.getZ()); continue; }
+				else if (kind.equals("rise")) { // [тик, "rise", поворот] — встал сам
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); restT = t; pl.setYRot(x.get(2).getAsFloat()); pl.stopSleeping(); rest("up", pl.getX(), pl.getY(), pl.getZ(), pl.getYRot()); continue; }
+				else if (kind.equals("stand")) { // [тик, "stand", x, y, z, поворот] — где встать у изголовья кровати или у якоря
+					var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); var st = level.getBlockState(pos); restT = t; if (rests == null) rests = new JsonArray(); var pt = net.minecraft.world.entity.EntityTypes.PLAYER;
+					var at = st.is(Blocks.RESPAWN_ANCHOR) ? net.minecraft.world.level.block.RespawnAnchorBlock.findStandUpPosition(pt, level, pos) : net.minecraft.world.level.block.AbstractBedBlock.findStandUpPosition(pt, level, pos, st.getValue(net.minecraft.world.level.block.BedBlock.FACING), x.get(5).getAsFloat());
+					if (at.isPresent()) rest("stand", at.get().x, at.get().y, at.get().z); else rest("stand"); continue; }
 				else if (kind.equals("beacon")) { // [тик, "beacon", x, y, z, первый, второй] ("" — нет) — в окне маяка положили слиток и выбрали эффекты
 					var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); auraT = t; var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
 					var menu = new net.minecraft.world.inventory.BeaconMenu(1, pl.getInventory(), (net.minecraft.world.inventory.ContainerData) field(net.minecraft.world.level.block.entity.BeaconBlockEntity.class, "dataAccess", level.getBlockEntity(pos)), net.minecraft.world.inventory.ContainerLevelAccess.create(level, pos));
@@ -568,6 +581,7 @@ public class ScenesDump {
 		if (!auras.isEmpty()) r.add("auras", auras); auras = null;
 		if (!bags.isEmpty()) r.add("bags", bags);
 		if (!signs.isEmpty()) r.add("signs", signs);
+		if (rests != null) r.add("rests", rests); rests = null;
 		if (!trades.isEmpty()) r.add("trades", trades); if (!trades.isEmpty() || sc.has("clock")) r.addProperty("clock", t0); // clock — время мира до первого тика (от него — новый день у торговца)
 		// для проверки записи: шло ли время мира, тикал ли мир, сколько тиков осталось в очереди
 		r.addProperty("time", level.getGameTime() - t0);

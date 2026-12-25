@@ -4,6 +4,7 @@ import { $, t } from '../text.ts';
 import { esc, menu } from '../../editor/tools.ts';
 import { DESK, controls, grid, shadowFloor } from '../../render/scene.ts';
 import { enterWalk, walkEnd, walker } from '../walk.ts';
+import { goHome } from '../bed.ts';
 import { flushWorld, soloUrl } from '../save.ts';
 import { dataBox } from './projects.ts';
 import { world } from '../../editor/edit.ts';
@@ -49,7 +50,7 @@ function land(): number[] {
 }
 function play() {
   el.hidden = true; if (walker) return; const at = land(); controls.target.x = at[0]; controls.target.z = at[1]; enterWalk(); const w = walker!;
-  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } } catch { }
+  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } else goHome(); /* умер и закрыл вкладку — к своей кровати */ } catch { }
 }
 /** мир загружен: на телефоне — сразу играть; на ПК — кнопка (мышь и полный экран браузер даёт только по нажатию) */
 export function soloStart() {
