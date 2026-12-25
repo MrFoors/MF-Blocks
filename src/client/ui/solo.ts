@@ -4,6 +4,7 @@ import { $, t } from '../text.ts';
 import { esc, menu } from '../../editor/tools.ts';
 import { DESK, controls, grid, shadowFloor } from '../../render/scene.ts';
 import { enterWalk, walkEnd, walker } from '../walk.ts';
+import { goHome } from '../bed.ts';
 import { flushWorld, soloUrl } from '../save.ts';
 import { dataBox } from './projects.ts';
 import { world } from '../../editor/edit.ts';
@@ -45,13 +46,17 @@ $('soloB').onclick = () => { menu.hidden = true; show(); };
 // ─── В САМОМ МИРЕ ────────────────────────────────────────────────────────
 /** место игрока; умер — в следующий раз начнёт с середины мира */
 const place = (w = walker) => { if (w) store.set('mfb-pos', w.life?.dead ? '' : JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); };
-/** где появляешься и возрождаешься: точка — от генерации, высота — земля в ней, запоминается один раз */
+/** где появляешься и возрождаешься: чанк — от генерации, место — первое сухое вокруг, как в игре (спираль по чанкам, верх столбика — не вода); запоминается один раз */
 function land(): number[] | undefined {
-  if (!world.endless) return; const p = spawnAt(); if (p.length === 2 && world.chunks.has(ck(p[0] >> 6, p[1] >> 6))) { store.set('mfb-spawn', JSON.stringify([p[0], p[1], world.top(p[0], p[1]) + .5])); return land(); } return [p[0], p[2] ?? 100, p[1]];
+  if (!world.endless) return; const p = spawnAt(); if (p.length > 2) return [p[0], p[2], p[1]]; let [x, z] = p, a = 0, b = 0, da = 0, db = -1;
+  for (let i = 0, found = false; i < 121 && !found; i++) { const X = (p[0] >> 4) + a, Z = (p[1] >> 4) + b;
+    if (world.chunks.has(ck(X >> 2, Z >> 2))) for (let q = 0; q < 256 && !found; q++) { const u = X * 16 + (q >> 4), v = Z * 16 + (q & 15); if (!/^minecraft:(water|lava)\b/.test(world.at(u, world.top(u, v), v) ?? 'minecraft:water')) { x = u; z = v; found = true; } }
+    if (a === b || a < 0 && a === -b || a > 0 && a === 1 - b) [da, db] = [-db, da]; a += da; b += db; }
+  if (!world.chunks.has(ck(x >> 6, z >> 6))) return [x, 100, z]; const y = world.top(x, z) + .5; store.set('mfb-spawn', JSON.stringify([x, z, y])); return [x, y, z];
 }
 function play() {
   el.hidden = true; if (walker) return; controls.target.set(0, 0, 0); enterWalk(land()); const w = walker!;
-  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } } catch { }
+  try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } else goHome(); /* умер и закрыл вкладку — к своей кровати */ } catch { }
 }
 /** мир загружен: на телефоне — сразу играть; на ПК — кнопка (мышь и полный экран браузер даёт только по нажатию) */
 export function soloStart() {

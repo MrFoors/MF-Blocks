@@ -9,11 +9,12 @@
 // Клиент не меняет свою копию мира сам: шлёт действие и рисует то, что ответило ядро. Так у всех игроков общего мира — одно и то же.
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
+import type { Tell } from '../core/player/sleep.ts';
 import type { Sent } from '../core/world/light.ts';
 import type { Leash } from '../core/entity/leash.ts';
 import type { Level } from '../core/world/level.ts';
 import type { Redstone } from '../core/world/redstone.ts';
-import type { Dump } from '../core/world/world.ts';
+import type { Area, Dump } from '../core/world/world.ts';
 import type { Clock, Mark } from '../core/world/day.ts';
 import type { Variant } from '../core/world/entities.ts';
 
@@ -62,6 +63,7 @@ export type Action =
   /** ответ на «pick»: сколько из стопки не влезло в инвентарь (0 — забрал всё) */
   | { t: 'taken', id: number, left: number }
   /** табличка: нажал предметом (краска, чернила, соты) или, если есть lines, дописал в окне; from — ноги игрока, координаты игры */
+  | ({ t: 'sleep' } & ({ /** лечь; home — нынешняя точка возрождения */ do: 'bed', k: string, yaw: number, home?: string } | { do: 'anchor', k: string, item: string, home?: string } | { do: 'up', yaw: number } | { /** где возродиться: кровать или якорь k */ do: 'respawn', k: string, yaw: number }))
   | { t: 'sign', k: string, item: string, from: [number, number], lines?: string[] }
   /** игрок выбросил предмет (LivingEntity.createItemStackToDrop): откуда, скорость; подобрать — через 40 тиков */
   | { t: 'dropItem', pos: number[], /** нет — выпал из блока: в сторону наугад, подобрать — через 10 тиков */ v?: number[], item: { id: string, count: number, components?: unknown } }
@@ -143,7 +145,7 @@ export type Action =
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
-  | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][], /** новый кусок: где жидкость потечёт */ flow?: string[] } | { t: 'drop', k: number }
+  | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][], /** новый кусок: где жидкость потечёт */ flow?: string[], /** биомы куска */ area?: Area } | { t: 'drop', k: number }
   /** сохранить: что ещё идёт в мире (ответ — live) */
   | { t: 'liveDump' }
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
@@ -184,6 +186,7 @@ export type Event =
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
+  | ({ t: 'sleep' } & (Tell | { /** сейчас взорвётся кровать или якорь */ what: 'blast' }))
   | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number, /** плод хоруса: свой звук */ fruit?: boolean }
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */

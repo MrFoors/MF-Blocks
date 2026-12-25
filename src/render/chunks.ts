@@ -49,7 +49,7 @@ export const M4 = new THREE.Matrix4();
 const bcol = new Map<string, number[]>(), tcol = new THREE.Color(); let bcolVer = -1;
 function biomeRGB(kind: Tint, x: number, y: number, z: number) {
   if (bcolVer !== world.bioVer) { bcol.clear(); bcolVer = world.bioVer; }
-  const flat = !world.bio.size && !BIOMES.get(world.bioDef)?.mod, key = flat ? kind : kind + x + ',' + (y >> 2) + ',' + z; // весь мир — один биом без пятен: один цвет
+  const flat = !world.bio.size && !world.areas.size && !BIOMES.get(world.bioDef)?.mod, key = flat ? kind : kind + x + ',' + (y >> 2) + ',' + z; // весь мир — один биом без пятен: один цвет
   let c = bcol.get(key);
   if (!c) { if (bcol.size > 300000) bcol.clear(); tcol.setHex(flat ? biomeColor(kind, world.bioDef, x, z) : blendColor(kind, (a, b, d) => world.biomeAt(a, b, d), x, y, z)); bcol.set(key, c = [tcol.r, tcol.g, tcol.b]); }
   return c;
@@ -57,8 +57,8 @@ function biomeRGB(kind: Tint, x: number, y: number, z: number) {
 export function dirty() { wake(); if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
 export function dirtyAll() { st.allDirty = true; dirty(); } // всё заново: слой
 // куски собираются по нескольку за кадр (≈8 мс) — большой мир не замораживает экран и мини-игру
-/** бесконечный мир: кусок рисуется, когда загружены четыре соседа, — иначе по его краям встали бы стены до самого дна */
-const edged = (k: number) => { const [x, z] = ckXZ(k); return world.chunks.has(ck(x + 1, z)) && world.chunks.has(ck(x - 1, z)) && world.chunks.has(ck(x, z + 1)) && world.chunks.has(ck(x, z - 1)); };
+/** бесконечный мир: кусок рисуется, когда загружены восемь соседей (угловые — для цвета травы на стыке биомов), — иначе по его краям встали бы стены до самого дна */
+const edged = (k: number) => { const [x, z] = ckXZ(k); for (let i = 0; i < 9; i++) if (!world.chunks.has(ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)))) return false; return true; };
 /** сколько кусков ещё собрать (ждущие соседей — не в счёт) */
 export const undone = () => world.endless ? [...pending].filter(c => !world.chunks.has(c) || edged(c)).length : pending.size;
 export function rebuild() {

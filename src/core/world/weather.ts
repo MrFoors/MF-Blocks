@@ -3,9 +3,10 @@
 // Каждый тик на каждый участок 16×16 — speed бросков с шансом 1/48: случайный столбец. Верх столбца (как карта высот MOTION_BLOCKING):
 //  · вода-источник под ним в холодном биоме (< 0,15), свет блоков < 10, не со всех четырёх сторон вода — становится льдом (и без осадков);
 //  · при осадках в холодном биоме — снег слоем (до «наибольшей высоты снега», по умолчанию 1 слой).
-// Пока нет: похолодание с высотой и пятна тепла у замёрзшего океана (шумы игры), дождь гасит огонь. Котёл наполняется дождём и снегом (handlePrecipitation).
+// Пока нет: дождь гасит огонь. Котёл наполняется дождём и снегом (handlePrecipitation).
 import { parse, str } from './blocks.ts';
 import { BIOMES } from './biomes.ts';
+import { cold } from './cold.ts';
 import { rained } from './cauldron.ts';
 import { bright, survives } from './support.ts';
 
@@ -21,14 +22,15 @@ export class Weather {
   private biomeAt: (x: number, y: number, z: number) => string; private areas: () => Iterable<[number, number]>; private top: (x: number, z: number) => number;
   private moves: (s: string) => boolean; private maxY: () => number;
   constructor(o: { get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd: () => number, biomeAt: (x: number, y: number, z: number) => string,
-    areas: () => Iterable<[number, number]>, top: (x: number, z: number) => number, blocksMotion: (s: string) => boolean, maxY: () => number }) {
+    areas: () => Iterable<[number, number]>, top: (x: number, z: number) => number, blocksMotion: (s: string) => boolean, maxY: () => number, /** свет от блоков в клетке (world/light.ts); нет — ищем сами */ lit?: (x: number, y: number, z: number) => number }) { this.lit = o.lit;
     this.get = o.get; this.put = o.put; this.rnd = o.rnd; this.biomeAt = o.biomeAt; this.areas = o.areas; this.top = o.top; this.moves = o.blocksMotion; this.maxY = o.maxY;
   }
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   private set(x: number, y: number, z: number, s: string | null) { this.put(x, y, z, s); this.changed.add(x + ',' + y + ',' + z); }
   /** холодно для снега и льда (Biome.coldEnoughToSnow: температура < 0,15) */
-  cold(x: number, y: number, z: number) { const b = BIOMES.get(this.biomeAt(x, y, z)); return !!b && b.t < .15; }
-  private blockLight(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.maxY() + 1 - this.min, need, false); }
+  cold(x: number, y: number, z: number) { const b = BIOMES.get(this.biomeAt(x, y, z)); return !!b && (this.min < 0 ? cold(b.t, !!b.patches, x, y, z) : b.t < .15); } // с высотой холодает только в мире, где море на 63
+  private lit?: (x: number, y: number, z: number) => number;
+  private blockLight(x: number, y: number, z: number, need: number) { return this.lit ? this.lit(x, y, z) >= need : bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.maxY() + 1 - this.min, need, false); }
   /** один тик игры: броски по участкам 16×16 */
   step() {
     if (this.speed <= 0) return;
