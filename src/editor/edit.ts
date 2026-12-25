@@ -119,6 +119,7 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
+export const sendRocket = (pos: number[], item?: unknown, mid?: number[]) => send({ t: 'rocket', pos, item, mid });
 export const sendStand = (pos: number[], yaw: number) => send({ t: 'stand', pos, yaw }), sendGear = (id: number, it: Item | undefined, y: number) => send({ t: 'gear', id, it, y });
 /** положить подушку */ export const sendCushion = (pos: number[], yaw: number, color: string) => send({ t: 'cushion', pos, yaw, color });
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });

@@ -19,12 +19,14 @@ import { scene, frameHooks, cam, wake } from './scene.ts';
 import { openLid } from './lids.ts';
 import { corner, foodOn } from './roast.ts';
 import './finds.ts';
+import { burst, rgb, showing, tickShows } from './fireworks.ts';
+import type { Star } from '../core/entity/projectile/fireworkRocket.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
-  | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake' | 'crit' | 'damage' | 'sweep' | 'gust' | 'heart' | 'angry' | 'glint' | 'ink' | 'glow_ink' | 'glow' | 'wax' | 'spore' | 'note' | 'drip_honey' | 'fall_honey' | 'fall_nectar' | 'totem' | 'effect' | 'instant' | 'rod' | 'sonic' | 'ripple';
+  | /** ракета: искра, вспышка */ 'spark' | 'flash' | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | 'wake' | 'crit' | 'damage' | 'sweep' | 'gust' | 'heart' | 'angry' | 'glint' | 'ink' | 'glow_ink' | 'glow' | 'wax' | 'spore' | 'note' | 'drip_honey' | 'fall_honey' | 'fall_nectar' | 'totem' | 'effect' | 'instant' | 'rod' | 'sonic' | 'ripple';
 /** s — свой спрайт (крошки); остальные рисуются пачкой: по картинке tex, цвету c, прозрачности op (дым костра) */
-type P = { k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
+type P = { /** искра ракеты: оставляет след, мерцает, цвет к концу */ sp?: { trail: boolean, twinkle: boolean, fade?: number[] }, k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
 const list: P[] = [], MAX = 3000; // ponytail: в игре до 16384 частиц
 const group = new THREE.Group(); scene.add(group);
@@ -32,7 +34,7 @@ const r = Math.random;
 const GENERIC = [7, 6, 5, 4, 3, 2, 1, 0].map(i => 'particle/generic_' + i); // smoke.json, large_smoke.json, dust.json
 const seq = (n: string, a: number) => Array.from({ length: a }, (_, i) => `particle/${n}_${i}`);
 const PICK = new Set<Kind>(['splash', 'wake', 'campfire', 'signal', 'portal']); // одна случайная картинка из списка (SpriteSet.get), а не по возрасту
-const SPRITES: Partial<Record<Kind, string[]>> = { splash: seq('splash', 4), wake: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
+const SPRITES: Partial<Record<Kind, string[]>> = { spark: seq('spark', 8).reverse(), flash: ['particle/flash'], splash: seq('splash', 4), wake: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
   drip_water: ['particle/drip_hang'], drip_lava: ['particle/drip_hang'], fall_water: ['particle/drip_fall'], fall_lava: ['particle/drip_fall'], land_lava: ['particle/drip_land'], drip_honey: ['particle/drip_hang'], fall_honey: ['particle/drip_fall'], fall_nectar: ['particle/drip_fall'],
   campfire: seq('big_smoke', 12), signal: seq('big_smoke', 12), explosion: seq('explosion', 16), poof: GENERIC, portal: seq('generic', 8),
   heart: ['particle/heart'], angry: ['particle/angry'], glint: ['particle/glint'], crit: ['particle/critical_hit'], damage: ['particle/damage'], sweep: seq('sweep', 8), gust: seq('gust', 12), ink: GENERIC, glow_ink: GENERIC, glow: ['particle/glow'], wax: ['particle/glow'], spore: ['particle/generic_0'], note: ['particle/note'], effect: seq('effect', 8).reverse(), rod: seq('glitter', 8).reverse(), totem: seq('glitter', 8).reverse(), instant: seq('spell', 8).reverse(),
@@ -75,11 +77,11 @@ function pack(t: THREE.Texture, fade: boolean) { // картинки прозр�
 }
 const BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3(), BM = new THREE.Matrix4();
 // сколько частица светит сама (getLightCoords): эти — всегда в полную силу; огонь и искры — всё ярче с возрастом, портал — под конец; остальные темнеют вместе с местом
-const FULL = new Set<Kind>(['lava', 'explosion', 'sweep', 'gust', 'sonic', 'rod', 'ink', 'glow_ink', 'ripple']), own = (p: P, a: number) => { if (FULL.has(p.k)) return 15; const s = (p.age + a) / p.life; return p.k.endsWith('flame') || p.k === 'glow' || p.k === 'wax' ? s * 15 : p.k === 'portal' ? s ** 4 * 15 : 0; };
+const FULL = new Set<Kind>(['spark', 'flash', 'lava', 'explosion', 'sweep', 'gust', 'sonic', 'rod', 'ink', 'glow_ink', 'ripple']), own = (p: P, a: number) => { if (FULL.has(p.k)) return 15; const s = (p.age + a) / p.life; return p.k.endsWith('flame') || p.k === 'glow' || p.k === 'wax' ? s * 15 : p.k === 'portal' ? s ** 4 * 15 : 0; };
 function drawPacks(a: number) {
   for (const m of packs.values()) m.count = 0;
   BM.makeRotationFromQuaternion(cam.quaternion).extractBasis(BX, BY, BZ); // лицом к камере
-  for (const p of list) { if (!p.tex) continue; const m = pack(p.tex, p.op !== undefined), i = m.count; if (i >= CAP) continue; m.count++; if (p.op !== undefined) (m.geometry.attributes.op.array as Float32Array)[i] = p.op;
+  for (const p of list) { if (!p.tex || p.sp?.twinkle && p.age >= p.life / 3 && Math.floor((p.age + p.life) / 3) % 2) continue; const m = pack(p.tex, p.op !== undefined), i = m.count; if (i >= CAP) continue; m.count++; if (p.op !== undefined) (m.geometry.attributes.op.array as Float32Array)[i] = p.op;
     const e = m.instanceMatrix.array, c = m.instanceColor!.array, j = i * 16, q = size(p, a) * 2;
     e[j] = BX.x * q; e[j + 1] = BX.y * q; e[j + 2] = BX.z * q; e[j + 4] = BY.x * q; e[j + 5] = BY.y * q; e[j + 6] = BY.z * q; e[j + 8] = BZ.x * q; e[j + 9] = BZ.y * q; e[j + 10] = BZ.z * q;
     e[j + 12] = p.xo + (p.x - p.xo) * a - .5; e[j + 13] = p.yo + (p.y - p.yo) * a - .5; e[j + 14] = p.zo + (p.z - p.zo) * a - .5; e[j + 15] = 1;
@@ -134,9 +136,11 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   } else if (k === 'sonic') { xd = yd = zd = 0; q = 1.5; life = 16; fric = 1; phys = false; const g = r() * .6 + .4; c = [g, g, g]; // SonicBoomParticle
   } else if (k === 'ripple') { xd = yd = zd = 0; q = .3; life = xa; fric = 1; phys = false; // VibrationSignalParticle: xa — сколько тиков лететь. ponytail: повёрнута к камере, а не вдоль пути
   } else if (k === 'gust') { xd = yd = zd = 0; q = 1; life = 12 + Math.floor(r() * 4); fric = 1; phys = false; // GustParticle
+  } else if (k === 'spark') { xd = xa; yd = ya; zd = za; q *= .75; grav = .1; fric = .91; life = 48 + Math.floor(r() * 12); if (color) c = color; // SparkParticle
+  } else if (k === 'flash') { xd = yd = zd = 0; life = 4; phys = false; if (color) c = color; // OverlayParticle
   } else if (k === 'sweep') { xd = yd = zd = 0; q = 1; life = 4; fric = 1; phys = false; const g = r() * .6 + .4; c = [g, g, g]; } // AttackSweepParticle
   const fr = PICK.has(k) ? [f[Math.floor(r() * f.length)]] : f;
-  add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : undefined, o: k === 'portal' ? [x, y, z] : k === 'ripple' ? [ya] : undefined, frames: fr, x, y, z, xd, yd, zd, life, q, grav, fric, phys, speedUp });
+  add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : k === 'spark' ? .99 : k === 'flash' ? .6 : undefined, o: k === 'portal' ? [x, y, z] : k === 'ripple' ? [ya] : undefined, frames: fr, x, y, z, xd, yd, zd, life, q, grav, fric, phys, speedUp });
 }
 // ─── ВЗРЫВ, ШИПЕНИЕ, ДЫМОК (события ядра) ────────────────────────────────
 /** координаты игры → сцены */
@@ -196,6 +200,8 @@ coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'sweep') { particle('sweep', f[1], f[2], f[3]); continue; }
   if (f[0] === 'hit') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < f[3]; i++) particle('damage', m.x + gauss() * .1, m.y + m.h / 2, m.z + gauss() * .1, gauss() * .2, gauss() * .2, gauss() * .2); if (f[2]) crits.push([f[1], 3]); continue; }
   if (f[0] === 'sound') { sound(f[4], f[5], f[6], S(f[1], f[2], f[3])); continue; }
+  if (f[0] === 'rocket') { burst([f[1], f[2], f[3]], [f[4], f[5], f[6]], f[7] as Star[]); continue; }
+  if (f[0] === 'trail') { particle('spark', f[1], f[2], f[3], gauss() * .05, -f[4] * .5, gauss() * .05); continue; }
   if (f[0] === 'swept') { breakParticles(f[4], f[1], f[2], f[3]); sound(`item.brush.brushing.${f[4].includes('gravel') ? 'gravel' : 'sand'}.complete`, 1, 1, [f[1] + .5, f[2] + .5, f[3] + .5]); continue; } // 3008
   if (f[0] === 'broke') { breakParticles(f[4], f[1], f[2], f[3]); blockSound('break', f[4], [f[1], f[2], f[3]]); continue; } // 2001
   const [t, x, y, z, a, b, c] = f as ['boom', ...number[]] | ['poof' | 'wake' | 'bubble' | 'splash' | 'fuse' | 'fizz' | 'burnout' | 'shoot', ...number[]];
@@ -229,6 +235,8 @@ async function crumb(state: string, x: number, y: number, z: number, xa: number,
   add({ k: 'terrain', tex: null, c: [], frames: null, x, y, z, xd, yd, zd, life: Math.floor(4 / (r() * .9 + .1)), q: .1 * (r() * .5 + .5) * 2 / 2 * scale, grav: 1, fric: .98, phys: true, speedUp: false },
     new THREE.SpriteMaterial({ map: tx, color: new THREE.Color(t.ptint ?? 0xffffff).multiplyScalar(.6), alphaTest: .1 }));
 }
+/** цветная искра взрыва ракеты */
+export function spark(x: number, y: number, z: number, xa: number, ya: number, za: number, color: number, fade?: number, trail = false, twinkle = false) { const n = list.length; particle('spark', x, y, z, xa, ya, za, rgb(color)); if (list.length > n) list[n].sp = { trail, twinkle, fade: fade === undefined ? undefined : rgb(fade) }; }
 /** пыль от кисти (BrushItem.spawnDustParticles): 7…11 крошек вбок от взмаха */
 export const dustParticles = (s: string, [x, y, z]: number[], [dx, dz]: number[]) => { for (let i = 7 + Math.floor(r() * 5); i > 0; i--) crumb(s, x, y, z, dx * 3 * r(), 0, dz * 3 * r()); };
 /** ест (LivingEntity.spawnItemParticles): n крошек предмета у рта; x, y, z — глаза (координаты игры), поворот в градусах */
@@ -375,6 +383,9 @@ function tick() {
     else if (p.k === 'campfire' || p.k === 'signal') { p.xd += r() / 5000 * (r() < .5 ? 1 : -1); p.zd += r() / 5000 * (r() < .5 ? 1 : -1); if (p.age >= p.life - 60 && p.op! > .01) { p.op! -= .015; if (p.op! <= 0) { kill(i); continue; } } }
     else if (p.k === 'drip_lava') p.c = [1, 16 / (p.age + 16), 4 / (p.age + 8)]; // CoolingDripHangParticle: остывает
     else if (p.k === 'rod' && p.age > p.life / 2) p.c = p.c.map((v, i) => v + ([.95, .87, .79][i] - v) * .2);
+    else if (p.k === 'flash') p.op = .6 - p.age * .125;
+    else if (p.k === 'spark') { const h = p.life / 2; if (p.age > h) { p.op = 1 - (p.age - h) / p.life; if (p.sp?.fade) p.c = p.c.map((v, i) => v + (p.sp!.fade![i] - v) * .2); }
+      if (p.sp?.trail && p.age < h && (p.age + p.life) % 2 === 0) { const n = list.length; particle('spark', p.x, p.y, p.z, 0, 0, 0, p.c); if (list.length > n) { const q = list[n]; q.age = Math.floor(q.life / 2); q.sp = { ...p.sp, trail: false }; } } }
     else if (p.k === 'crit' || p.k === 'damage') { p.c[1] *= .96; p.c[2] *= .9; }
     p.yd -= .04 * p.grav;
     if (!p.stopped) { // ponytail: столкновение только сверху вниз (с полом и блоками под частицей), по бокам — сквозь
@@ -402,17 +413,18 @@ function tick() {
   // ClientLevel.animateTick: 667 раз по клетке в ±16 и в ±32 от камеры (у игры — от игрока)
   const cx = Math.round(cam.position.x), cy = Math.round(cam.position.y), cz = Math.round(cam.position.z), ri = (n: number) => Math.floor(r() * n);
   for (let i = 0; i < 667; i++) for (const R of [16, 32]) animate(cx + ri(R) - ri(R), cy + ri(R) - ri(R), cz + ri(R) - ri(R));
-  campfires(cx, cz);
+  campfires(cx, cz); tickShows();
 }
 // размер на экране (getQuadSize): огонь к концу меньше, дым и пыль сначала растут, лава тает
 const size = (p: P, a: number) => { const s = (p.age + a) / p.life;
+  if (p.k === 'flash') return 7.1 * Math.sin(Math.max(0, p.age + a - 1) * .25 * Math.PI);
   return p.k.endsWith('flame') ? p.q * (1 - s * s * .5) : p.k === 'lava' ? p.q * (1 - s * s) : p.k === 'portal' ? p.q * (1 - (1 - s) * (1 - s)) : /smoke$|^dust$|^crit$|^damage$|^heart$|^angry$|^note$/.test(p.k) ? p.q * Math.min(1, Math.max(0, s * 32)) : p.q; };
 let acc = 0, last = performance.now();
 frameHooks.push(now => {
   acc += Math.min(250, now - last); last = now; while (acc >= 50) { acc -= 50; tick(); }
   const a = acc / 50; for (const p of list) if (p.s) { p.s.position.set(p.xo + (p.x - p.xo) * a - .5, p.yo + (p.y - p.yo) * a - .5, p.zo + (p.z - p.zo) * a - .5); p.s.scale.setScalar(size(p, a) * 2); const q = p.s.position, l = shineAt(q.x, q.y, q.z), c = p.s.userData.c; p.s.material.color.setRGB(c.r * l[0], c.g * l[1], c.b * l[2]); }
   drawPacks(a);
-  return list.length > 0 || booms.length > 0 || gusts.length > 0 || totems.length > 0;
+  return list.length > 0 || showing() || booms.length > 0 || gusts.length > 0 || totems.length > 0;
 });
 sparks.inks = () => preload('ink', 'glow_ink', 'glow');
 const hums = new Map<object, number>(); setInterval(() => { for (const [k, t] of hums) if (performance.now() - t > 300) { hums.delete(k); stopLoop(k); } }, 300); // пчела пропала с экрана — замолчала

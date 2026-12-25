@@ -127,6 +127,7 @@ export type Action =
   /** игрок поставил вагонетку на рельс (MinecartItem.useOn): клетка рельса и вид вагонетки */
   | { t: 'cart', k: string, what: string }
   /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */
+  | /** пустить ракету: с земли; mid — кончилась у летящего на элитрах, взрыв на месте */ { t: 'rocket', pos: number[], item?: unknown, mid?: number[] }
   | { t: 'throw', what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, /** трезубец — сам предмет */ item?: { id: string, count: number, components?: any } }
   /** удочка (FishingRodItem.use): забросить; уже заброшена — подмотать; off — убрал из рук, поплавок пропал */
   | { t: 'rod', pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }
@@ -168,6 +169,7 @@ export type Fx = /** луч маяка: клетка, уровень, дальш
   | ['ink', x: number, y: number, z: number, dx: number, dy: number, dz: number, glow: number, far: number] // чернила спрута
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
+  | import('../core/entity/projectile/projectile.ts').Fx
   | ['swept', x: number, y: number, z: number, state: string] | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
 export type Event =
   /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */

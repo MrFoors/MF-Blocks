@@ -7,7 +7,7 @@ import { solid } from '../../fluid.ts';
 import type { BlockEntities } from '../../blockEntities.ts';
 import { D, OPP, base, same, type Item, type Part } from './box.ts';
 
-const SHOT = /^(wind_charge|experience_bottle|arrow|snowball|egg|blue_egg|brown_egg|splash_potion|lingering_potion)$/; // ProjectileDispenseBehavior
+const SHOT = /^(wind_charge|firework_rocket|experience_bottle|arrow|snowball|egg|blue_egg|brown_egg|splash_potion|lingering_potion)$/; // ProjectileDispenseBehavior
 /** getRandomSlot: случайный непустой слот (каждый следующий непустой — с шансом 1/n); в сверке — лента ['slot'] из записи игры */
 function pick(r: BlockEntities, p: Part) { const rnd = r.env.lootRnd?.(p.x, p.y, p.z, 'slot'); let slot = -1, odds = 1; for (let i = 0; i < 9; i++) if (r.read(p, i) && (rnd ? rnd.int(odds++) : Math.floor(r.env.random() * odds++)) === 0) slot = i; return slot; }
 /** insertItem: в пустой или такой же слот; не влезло — остаток выпадет */
@@ -23,7 +23,7 @@ export function dispense(r: BlockEntities, p: Part, s: string) {
   if (p.block === 'dropper') { // контейнер перед ним — переложить один; нет — выбросить
     const into = r.containerAt(fx, fy, fz);
     if (into) rest = r.addStack({ parts: [p], size: 9 }, into, { id: st.id, count: 1, components: st.components }, OPP[facing]) ? st : less; else { rest = less; env.spawnItem(x, y, z, d, { ...st, count: 1 }); env.shot?.(x, y, z, d); say('dispense', 1); }
-  } else { rest = behave(r, p, st, less, fx, fy, fz, d); env.shot?.(x, y, z, d); const fly = SHOT.test(base(st.id)), fail = rest === st; say(fly ? 'launch' : fail ? 'fail' : 'dispense', fly || fail ? 1.2 : 1); }
+  } else { rest = behave(r, p, st, less, fx, fy, fz, d); env.shot?.(x, y, z, d); const fly = SHOT.test(base(st.id)), fail = rest === st; if (base(st.id) === 'firework_rocket') env.sound?.(x, y, z, 'entity.firework_rocket.shoot', 1.2); else say(fly ? 'launch' : fail ? 'fail' : 'dispense', fly || fail ? 1.2 : 1); }
   r.write(p, slot, rest); r.notify(p); // setItem → setChanged
 }
 /** DispenseItemBehavior: что останется в слоте; less — без одного; x, y, z — клетка перед раздатчиком */
