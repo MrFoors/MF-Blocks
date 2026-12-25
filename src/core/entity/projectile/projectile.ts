@@ -15,9 +15,10 @@ export type ShotEnv = { /** звук у сущности; случайная в�
   /** снаряд попал в сущность с уроном (hurtOrSimulate): удалось ли ранить (вагонетка — да, TNT и падающий блок — нет) */
   hitEntity?: (p: Shot, t: Ent, dmg: number) => boolean,
   /** попал в кого-то (onHit) — слышно */ struck?: (p: Shot) => void,
-  /** живые и игрок в коробке; свой ли он хозяину клыков; магия снаряда: урон и эффект; осколки зелья */ near?: (b: number[]) => Ent[], friends?: (own: number, t: Ent) => boolean, hex?: (p: Ent & Owned, t: Ent, dmg: number, fx?: [string, number]) => void, /** пуля шалкера разбилась: сама (облачко) или от удара */ burst?: (e: Ent, own: boolean) => void, shatter?: (e: Ent, color: number, instant: boolean) => void,
+  /** живые и игрок в коробке; свой ли он хозяину клыков; магия снаряда: урон и эффект; осколки зелья */ near?: (b: number[]) => Ent[], friends?: (own: number, t: Ent) => boolean, hex?: (p: Ent & Owned, t: Ent, dmg: number, /** эффект, сколько тиков (мгновенный — какая доля силы), усилитель */ fx?: [string, number, number]) => void, /** возьмёт ли этот эффект */ takes?: (t: Ent, id: string) => boolean,
+  /** вода из бутылки: погасить клетку; облить (рядом ли — ближе 4 блоков) */ douse?: (x: number, y: number, z: number) => void, soak?: (p: Shot, t: Ent, close: boolean) => void, /** пуля шалкера разбилась: сама (облачко) или от удара */ burst?: (e: Ent, own: boolean) => void, shatter?: (e: Ent, color: number, instant: boolean) => void,
   /** заряд ветра лопнул: где, радиус, во сколько раз сильнее толкает */ gale?: (e: Ent, x: number, y: number, z: number, r: number, push: number) => void,
-  /** облако дыхания: этот тик, какой радиус; брызги огненного шара дракона */ breath?: (e: Ent, r: number) => void, spew?: (x: number, y: number, z: number) => void,
+  /** облако дыхания: этот тик, какой радиус; брызги огненного шара дракона */ breath?: (e: Ent, r: number, color?: number) => void, spew?: (x: number, y: number, z: number) => void,
   /** взорвался (и поджёг) */ boom?: (e: Ent, r: number, fire?: boolean) => void, /** огонь в пустую клетку, если там держится */ ignite?: (x: number, y: number, z: number) => void,
   /** стрела остановилась после отскока — уронить её предметом (spawnAtLocation, +0.1 по высоте) */
   dropArrow?: (x: number, y: number, z: number) => void,

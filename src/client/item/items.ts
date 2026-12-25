@@ -17,6 +17,7 @@ import { honeycomb } from './honeycomb.ts';
 import { fireCharge, flint } from './igniter.ts';
 import { onStick } from './onStick.ts';
 import { minecart } from './minecart.ts';
+import { flask, potion } from './potion.ts';
 import { shears } from './shears.ts';
 import { shield } from './shield.ts';
 import { spawnEgg } from './spawnEgg.ts';
@@ -29,7 +30,7 @@ import { waterPlant } from './waterPlant.ts';
 
 const ONE: Record<string, Item> = {
   warped_fungus_on_a_stick: onStick, carrot_on_a_stick: onStick,  bow, crossbow, trident, shield, bucket, fishing_rod: fishingRod, water_bucket: waterBucket, flint_and_steel: flint, fire_charge: fireCharge, bone_meal: boneMeal,
-  shears, glass_bottle: bottle, honeycomb, spyglass, goat_horn: goatHorn, lily_pad: waterPlant, frogspawn: waterPlant,
+  potion, splash_potion: flask, lingering_potion: flask, shears, glass_bottle: bottle, honeycomb, spyglass, goat_horn: goatHorn, lily_pad: waterPlant, frogspawn: waterPlant,
   end_crystal: endCrystal, ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable, wind_charge: wind,
 };
 const MANY: [(n: string) => boolean, Item][] = [

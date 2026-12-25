@@ -54,11 +54,11 @@ export const wandering_trader: Kind = {
     panic(b, .5); gaze(b); stroll(b, 8, .35); watch(b, 9, 3, undefined, 1, false, MOVE | LOOK); watchMob(b, 10, 8, /./, f32(.02));
   },
   wake: (w, e, b) => { // updatingUsingItem: глоток раз в 4 тика, допил — подействовало
-    const s = S(b), h = tradeOf(b); s.hid = !!e.fx?.invisibility; if (!(s.left > 0) || !h.hand) return; if (s.left < 25 && s.left % 4 === 0) gulp(b);
+    const s = S(b), h = tradeOf(b); s.hid = !!e.fx?.has('invisibility'); if (!(s.left > 0) || !h.hand) return; if (s.left < 25 && s.left % 4 === 0) gulp(b);
     if (--s.left === 0) { gulp(b); const potion = h.hand.id === M + 'potion'; if (potion) w.afflict(e, 'invisibility', 3600); else e.fx = undefined; h.hand = { id: M + (potion ? 'glass_bottle' : 'bucket'), count: 1 }; }
   },
   use: (_w, e, _item, b) => { const s = tradeOf(b); if (s.open || !deals(b).length) return null; s.open = true; s.n = 0; b.env.shop(e, 0); return 'sit'; }, trade: (_w, _e, b, what) => act(b, what),
   tick: (_w, _e, b) => check(b), gone: (_w, _e, b) => quit(b), hurt: (e, _by, b, harm) => { const ok = harm(); if (e.hp <= 0) quit(b); return ok; },
   sound: (_e, b, what) => `${TRADER}.${what === 'ambient' && tradeOf(b).open ? 'trade' : what}`,
-  coat: (_e, b) => { const h = b && tradeOf(b).hand; return ['', '', '', '', ...(h ? [JSON.stringify(h)] : [])].join(':'); }, act: e => e.fx?.invisibility ? 64 : 0,
+  coat: (_e, b) => { const h = b && tradeOf(b).hand; return ['', '', '', '', ...(h ? [JSON.stringify(h)] : [])].join(':'); },
 };
