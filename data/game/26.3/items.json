@@ -103302,7 +103302,9 @@
         ],
         "items": [
           "chainmail_helmet",
+          "copper_helmet",
           "diamond_helmet",
+          "golden_helmet",
           "iron_helmet",
           "leather_helmet"
         ],
@@ -103321,7 +103323,11 @@
         ],
         "items": [
           "diamond_sword",
-          "iron_sword"
+          "golden_spear",
+          "golden_sword",
+          "iron_spear",
+          "iron_sword",
+          "stone_sword"
         ],
         "not": [
           "sharpness",
@@ -103348,10 +103354,18 @@
           "chainmail_chestplate",
           "chainmail_helmet",
           "chainmail_leggings",
+          "copper_boots",
+          "copper_chestplate",
+          "copper_helmet",
+          "copper_leggings",
           "diamond_boots",
           "diamond_chestplate",
           "diamond_helmet",
           "diamond_leggings",
+          "golden_boots",
+          "golden_chestplate",
+          "golden_helmet",
+          "golden_leggings",
           "iron_boots",
           "iron_chestplate",
           "iron_helmet",
@@ -103379,10 +103393,18 @@
           "chainmail_chestplate",
           "chainmail_helmet",
           "chainmail_leggings",
+          "copper_boots",
+          "copper_chestplate",
+          "copper_helmet",
+          "copper_leggings",
           "diamond_boots",
           "diamond_chestplate",
           "diamond_helmet",
           "diamond_leggings",
+          "golden_boots",
+          "golden_chestplate",
+          "golden_helmet",
+          "golden_leggings",
           "iron_boots",
           "iron_chestplate",
           "iron_helmet",
@@ -103468,7 +103490,9 @@
         ],
         "items": [
           "chainmail_boots",
+          "copper_boots",
           "diamond_boots",
+          "golden_boots",
           "iron_boots",
           "leather_boots"
         ],
@@ -103493,6 +103517,7 @@
           "diamond_hoe",
           "diamond_pickaxe",
           "diamond_shovel",
+          "golden_axe",
           "iron_axe",
           "iron_pickaxe",
           "iron_shovel",
@@ -103516,7 +103541,9 @@
         ],
         "items": [
           "chainmail_boots",
+          "copper_boots",
           "diamond_boots",
+          "golden_boots",
           "iron_boots",
           "leather_boots"
         ],
@@ -103535,7 +103562,11 @@
         ],
         "items": [
           "diamond_sword",
-          "iron_sword"
+          "golden_spear",
+          "golden_sword",
+          "iron_spear",
+          "iron_sword",
+          "stone_sword"
         ],
         "not": []
       },
@@ -103555,10 +103586,18 @@
           "chainmail_chestplate",
           "chainmail_helmet",
           "chainmail_leggings",
+          "copper_boots",
+          "copper_chestplate",
+          "copper_helmet",
+          "copper_leggings",
           "diamond_boots",
           "diamond_chestplate",
           "diamond_helmet",
           "diamond_leggings",
+          "golden_boots",
+          "golden_chestplate",
+          "golden_helmet",
+          "golden_leggings",
           "iron_boots",
           "iron_chestplate",
           "iron_helmet",
@@ -103607,6 +103646,7 @@
           "diamond_hoe",
           "diamond_pickaxe",
           "diamond_shovel",
+          "golden_axe",
           "iron_axe",
           "iron_pickaxe",
           "iron_shovel",
@@ -103633,7 +103673,9 @@
         ],
         "items": [
           "chainmail_boots",
+          "copper_boots",
           "diamond_boots",
+          "golden_boots",
           "iron_boots",
           "leather_boots"
         ],
@@ -103695,7 +103737,11 @@
         ],
         "items": [
           "diamond_sword",
-          "iron_sword"
+          "golden_spear",
+          "golden_sword",
+          "iron_spear",
+          "iron_sword",
+          "stone_sword"
         ],
         "not": []
       },
@@ -103712,7 +103758,11 @@
         ],
         "items": [
           "diamond_sword",
-          "iron_sword"
+          "golden_spear",
+          "golden_sword",
+          "iron_spear",
+          "iron_sword",
+          "stone_sword"
         ],
         "not": []
       },
@@ -103757,7 +103807,10 @@
           25,
           8
         ],
-        "items": [],
+        "items": [
+          "golden_spear",
+          "iron_spear"
+        ],
         "not": []
       },
       "lure": {
@@ -103793,6 +103846,10 @@
           "chainmail_chestplate",
           "chainmail_helmet",
           "chainmail_leggings",
+          "copper_boots",
+          "copper_chestplate",
+          "copper_helmet",
+          "copper_leggings",
           "crossbow",
           "diamond_axe",
           "diamond_boots",
@@ -103804,6 +103861,13 @@
           "diamond_shovel",
           "diamond_sword",
           "fishing_rod",
+          "golden_axe",
+          "golden_boots",
+          "golden_chestplate",
+          "golden_helmet",
+          "golden_leggings",
+          "golden_spear",
+          "golden_sword",
           "iron_axe",
           "iron_boots",
           "iron_chestplate",
@@ -103811,6 +103875,7 @@
           "iron_leggings",
           "iron_pickaxe",
           "iron_shovel",
+          "iron_spear",
           "iron_sword",
           "leather_boots",
           "leather_chestplate",
@@ -103819,7 +103884,8 @@
           "stone_axe",
           "stone_hoe",
           "stone_pickaxe",
-          "stone_shovel"
+          "stone_shovel",
+          "stone_sword"
         ],
         "not": []
       },
@@ -103893,10 +103959,18 @@
           "chainmail_chestplate",
           "chainmail_helmet",
           "chainmail_leggings",
+          "copper_boots",
+          "copper_chestplate",
+          "copper_helmet",
+          "copper_leggings",
           "diamond_boots",
           "diamond_chestplate",
           "diamond_helmet",
           "diamond_leggings",
+          "golden_boots",
+          "golden_chestplate",
+          "golden_helmet",
+          "golden_leggings",
           "iron_boots",
           "iron_chestplate",
           "iron_helmet",
@@ -103929,10 +104003,18 @@
           "chainmail_chestplate",
           "chainmail_helmet",
           "chainmail_leggings",
+          "copper_boots",
+          "copper_chestplate",
+          "copper_helmet",
+          "copper_leggings",
           "diamond_boots",
           "diamond_chestplate",
           "diamond_helmet",
           "diamond_leggings",
+          "golden_boots",
+          "golden_chestplate",
+          "golden_helmet",
+          "golden_leggings",
           "iron_boots",
           "iron_chestplate",
           "iron_helmet",
@@ -103994,7 +104076,9 @@
         ],
         "items": [
           "chainmail_helmet",
+          "copper_helmet",
           "diamond_helmet",
+          "golden_helmet",
           "iron_helmet",
           "leather_helmet"
         ],
@@ -104030,7 +104114,11 @@
         ],
         "items": [
           "diamond_sword",
-          "iron_sword"
+          "golden_spear",
+          "golden_sword",
+          "iron_spear",
+          "iron_sword",
+          "stone_sword"
         ],
         "not": [
           "sharpness",
@@ -104057,6 +104145,7 @@
           "diamond_hoe",
           "diamond_pickaxe",
           "diamond_shovel",
+          "golden_axe",
           "iron_axe",
           "iron_pickaxe",
           "iron_shovel",
@@ -104083,7 +104172,11 @@
         ],
         "items": [
           "diamond_sword",
-          "iron_sword"
+          "golden_spear",
+          "golden_sword",
+          "iron_spear",
+          "iron_sword",
+          "stone_sword"
         ],
         "not": [
           "sharpness",
@@ -104107,7 +104200,9 @@
         ],
         "items": [
           "chainmail_boots",
+          "copper_boots",
           "diamond_boots",
+          "golden_boots",
           "iron_boots",
           "leather_boots"
         ],
@@ -104126,7 +104221,9 @@
         ],
         "items": [
           "diamond_sword",
-          "iron_sword"
+          "golden_sword",
+          "iron_sword",
+          "stone_sword"
         ],
         "not": []
       },
@@ -104143,7 +104240,9 @@
         ],
         "items": [
           "chainmail_leggings",
+          "copper_leggings",
           "diamond_leggings",
+          "golden_leggings",
           "iron_leggings",
           "leather_leggings"
         ],
@@ -104162,7 +104261,9 @@
         ],
         "items": [
           "chainmail_chestplate",
+          "copper_chestplate",
           "diamond_chestplate",
+          "golden_chestplate",
           "iron_chestplate",
           "leather_chestplate"
         ],
@@ -104185,6 +104286,10 @@
           "chainmail_chestplate",
           "chainmail_helmet",
           "chainmail_leggings",
+          "copper_boots",
+          "copper_chestplate",
+          "copper_helmet",
+          "copper_leggings",
           "crossbow",
           "diamond_axe",
           "diamond_boots",
@@ -104196,6 +104301,13 @@
           "diamond_shovel",
           "diamond_sword",
           "fishing_rod",
+          "golden_axe",
+          "golden_boots",
+          "golden_chestplate",
+          "golden_helmet",
+          "golden_leggings",
+          "golden_spear",
+          "golden_sword",
           "iron_axe",
           "iron_boots",
           "iron_chestplate",
@@ -104203,6 +104315,7 @@
           "iron_leggings",
           "iron_pickaxe",
           "iron_shovel",
+          "iron_spear",
           "iron_sword",
           "leather_boots",
           "leather_chestplate",
@@ -104211,7 +104324,8 @@
           "stone_axe",
           "stone_hoe",
           "stone_pickaxe",
-          "stone_shovel"
+          "stone_shovel",
+          "stone_sword"
         ],
         "not": []
       },
@@ -104232,6 +104346,10 @@
           "chainmail_chestplate",
           "chainmail_helmet",
           "chainmail_leggings",
+          "copper_boots",
+          "copper_chestplate",
+          "copper_helmet",
+          "copper_leggings",
           "crossbow",
           "diamond_axe",
           "diamond_boots",
@@ -104243,6 +104361,13 @@
           "diamond_shovel",
           "diamond_sword",
           "fishing_rod",
+          "golden_axe",
+          "golden_boots",
+          "golden_chestplate",
+          "golden_helmet",
+          "golden_leggings",
+          "golden_spear",
+          "golden_sword",
           "iron_axe",
           "iron_boots",
           "iron_chestplate",
@@ -104250,6 +104375,7 @@
           "iron_leggings",
           "iron_pickaxe",
           "iron_shovel",
+          "iron_spear",
           "iron_sword",
           "leather_boots",
           "leather_chestplate",
@@ -104258,7 +104384,8 @@
           "stone_axe",
           "stone_hoe",
           "stone_pickaxe",
-          "stone_shovel"
+          "stone_shovel",
+          "stone_sword"
         ],
         "not": []
       },
@@ -104283,6 +104410,10 @@
       "chainmail_chestplate": 12,
       "chainmail_helmet": 12,
       "chainmail_leggings": 12,
+      "copper_boots": 8,
+      "copper_chestplate": 8,
+      "copper_helmet": 8,
+      "copper_leggings": 8,
       "crossbow": 1,
       "diamond_axe": 10,
       "diamond_boots": 10,
@@ -104294,6 +104425,13 @@
       "diamond_shovel": 10,
       "diamond_sword": 10,
       "fishing_rod": 1,
+      "golden_axe": 22,
+      "golden_boots": 25,
+      "golden_chestplate": 25,
+      "golden_helmet": 25,
+      "golden_leggings": 25,
+      "golden_spear": 22,
+      "golden_sword": 22,
       "iron_axe": 14,
       "iron_boots": 9,
       "iron_chestplate": 9,
@@ -104301,6 +104439,7 @@
       "iron_leggings": 9,
       "iron_pickaxe": 14,
       "iron_shovel": 14,
+      "iron_spear": 14,
       "iron_sword": 14,
       "leather_boots": 15,
       "leather_chestplate": 15,
@@ -104309,7 +104448,8 @@
       "stone_axe": 5,
       "stone_hoe": 5,
       "stone_pickaxe": 5,
-      "stone_shovel": 5
+      "stone_shovel": 5,
+      "stone_sword": 5
     },
     "tags": {
       "enchantment/tradeable": [
@@ -104400,6 +104540,44 @@
         "frost_walker",
         "mending",
         "wind_burst"
+      ],
+      "enchantment/on_mob_spawn_equipment": [
+        "protection",
+        "fire_protection",
+        "feather_falling",
+        "blast_protection",
+        "projectile_protection",
+        "respiration",
+        "aqua_affinity",
+        "thorns",
+        "depth_strider",
+        "sharpness",
+        "smite",
+        "bane_of_arthropods",
+        "knockback",
+        "fire_aspect",
+        "looting",
+        "sweeping_edge",
+        "efficiency",
+        "silk_touch",
+        "unbreaking",
+        "fortune",
+        "power",
+        "punch",
+        "flame",
+        "infinity",
+        "luck_of_the_sea",
+        "lure",
+        "loyalty",
+        "impaling",
+        "riptide",
+        "channeling",
+        "multishot",
+        "quick_charge",
+        "piercing",
+        "density",
+        "breach",
+        "lunge"
       ],
       "potion/tradeable": [
         "wind_charged",
