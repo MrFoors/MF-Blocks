@@ -14,6 +14,7 @@ import { mobSpot, sparks } from './mobs.ts';
 import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { openLid } from './lids.ts';
+import { corner, foodOn } from './roast.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
@@ -260,6 +261,7 @@ const fires = new Set<string>(); // горящие костры рядом: ды
 function campfires(cx: number, cz: number) {
   for (const k of fires) { const s = world.get(k) || '', [x, y, z] = k.split(',').map(Number);
     if (!/campfire\[/.test(s) || prop(s, 'lit') !== 'true' || Math.abs(x - cx) > 64 || Math.abs(z - cz) > 64) { fires.delete(k); continue; }
+    for (const i of foodOn(k)) if (r() < .2) { const [a, b] = corner(prop(s, 'facing') ?? '', i.Slot); for (let q = 0; q < 4; q++) particle('smoke', x + .5 + a, y + .5, z + .5 + b, 0, 5e-4, 0); } // еда дымится
     const sg = () => r() < .5 ? 1 : -1; if (r() < .11) for (let i = 2 + Math.floor(r() * 2); i > 0; i--) particle(prop(s, 'signal_fire') === 'true' ? 'signal' : 'campfire', x + .5 + r() / 3 * sg(), y + r() + r(), z + .5 + r() / 3 * sg(), 0, .07, 0); }
 }
 /** RedstoneWireBlock.COLORS: цвет провода по силе */

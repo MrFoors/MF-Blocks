@@ -26,6 +26,7 @@ import { holo, hooks as selHooks, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
 import { give, own, pinv, spend, toBar } from './inv.ts';
 import { fluidOf } from '../core/world/fluid.ts';
+import { getBe } from '../core/world/bes.ts';
 import { me, usedUp } from './item/item.ts';
 import { fit } from '../core/world/placing.ts';
 import { inHand } from './item/items.ts';
@@ -231,7 +232,7 @@ const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
 /** нажал рукой или предметом на блок без окна (core/world/touch.ts); true — нажатие съедено */
 function pat(k: string, s: string) {
-  const id = mc.baseOf(st.cur ?? ''), it = pinv.items[st.slot], [x, y, z] = P(k), comps = (it?.components ?? mc.compOf(st.cur ?? '')) as Record<string, any> | undefined, d = touch(s, id, comps, fluidOf(world.get(K(x, y + 1, z)))?.t === 'water'); if (!d) return false;
+  const id = mc.baseOf(st.cur ?? ''), it = pinv.items[st.slot], [x, y, z] = P(k), comps = (it?.components ?? mc.compOf(st.cur ?? '')) as Record<string, any> | undefined, d = touch(s, id, comps, fluidOf(world.get(K(x, y + 1, z)))?.t === 'water', getBe(k)); if (!d) return false;
   sendTouch(k, id, comps); const g = d.give;
   if (d.wash) { if (it) { pinv.items[st.slot] = { id: it.id, count: it.count, ...(Object.keys(d.wash).length ? { components: d.wash } : {}) }; toBar(); } } // краска смылась
   else if (g && !own.survival) { if (/_banner$|shulker_box$/.test(g.id)) give(g); } // творческий: в руке — как было, чистый — в инвентарь
