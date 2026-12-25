@@ -37,6 +37,13 @@ footer{bottom:0;display:grid;gap:6px;padding-top:8px;padding-bottom:max(8px,env(
 #selBar.img button.on{background:#ffffff1c;color:#e8eaee}#selBar.img button.on svg{color:var(--acc)}
 #selBar.img button.del svg{color:#ff8a7a}
 #selBar.img button.ok{background:var(--acc);color:#10140e}#selBar.img button.ok svg{color:#10140e}#selBar button.p{background:var(--acc);color:#10140e;font-weight:600}
+/* список построек (editor/structures.ts): над панелью инструмента, группами */
+#stList{position:fixed;left:50%;transform:translateX(-50%);z-index:8;width:min(calc(100% - 16px),440px);overflow:auto;overscroll-behavior:contain;padding:4px 10px 10px;background:#23262d;border-radius:22px;box-shadow:0 8px 28px #000a}
+#stList[hidden]{display:none}#stList h4{margin:10px 0 6px 4px;font-size:12px;font-weight:600;color:var(--dim)}#stList section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#stList button{display:flex;align-items:center;gap:8px;min-height:50px;padding:4px 10px;border-radius:14px;background:#ffffff0d;font-size:13px;line-height:1.2;text-align:left}#stList button.on{background:var(--acc);color:#10140e;font-weight:600}
+#stList img{flex:none;width:30px;height:30px;image-rendering:pixelated}
+@media (orientation:landscape) and (max-height:480px){#stList{width:min(calc(100% - 16px),620px)}#stList section{grid-template-columns:repeat(3,minmax(0,1fr))}}
+body.walking #stList{display:none!important}
 #curName{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--fh) + 8px);max-width:calc(100% - 120px);transition:opacity .4s;background:var(--panel);border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 /* меню — узкая полоска иконок под ☰, выезжает с правого края; настройки — панель справа во весь рост */
 #menu{position:fixed;inset:0;z-index:11}#menu[hidden],#set[hidden]{display:none}

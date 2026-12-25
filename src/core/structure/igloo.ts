@@ -21,7 +21,7 @@ export class IglooPart implements Piece {
     const { pivot, off } = PART[this.part], e = spin([3 - off[0], 0, -off[2]], this.r, pivot); // клетка у входа
     const h = w.height(this.at[0] + e[0], this.at[2] + e[2], 'ground'), at: Pos = [this.at[0], this.at[1] + h - BASE - 1, this.at[2]];
     this.box = boxOf(this.t, at, this.r, pivot);
-    for (const { p, what } of stamp(w, this.t, at, this.r, pivot, c, rnd, folk)) { if (what !== 'chest') continue;
+    for (const { p, what } of stamp(w, this.t, at, this.r, pivot, c, rnd, { mob: folk })) { if (what !== 'chest') continue;
       w.set(...p, null); const q = [p[0], p[1] - 1, p[2]].join(); if (w.data.has(q)) w.data.set(q, { id: 'minecraft:chest', LootTable: 'chests/igloo_chest', LootTableSeed: String(rnd.long()) }); }
     if (this.part !== 'top') return; // подвала нет — люк под ковром не нужен: снег
     const d = spin([3, 0, 5], this.r, pivot), p: Pos = [at[0] + d[0], at[1] + d[1], at[2] + d[2]], under = w.get(p[0], p[1] - 1, p[2]);

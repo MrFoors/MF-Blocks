@@ -12,11 +12,11 @@ export type Raised = { /** [клетка | «b:клетка», состояни�
  *  Каждый шаг — чанк: вызывающий может отдать кадр */
 export function* raise(w: World, kind: string, seed: bigint, x: number, z: number, even: boolean, files = NONE): Generator<void, Raised> {
   const k = KINDS[kind], main = k.main(assemble(kind, seed, 0, 0, files)).box, ox = x - (main[0] + main[3] >> 1), oz = z - (main[2] + main[5] >> 1);
-  let land = landOf(w, ox, oz), parts = assemble(kind, seed, 0, 0, files), site = new Site(land); yield* place(kind, seed, parts, site);
+  let land = landOf(w, ox, oz), parts = assemble(kind, seed, 0, 0, files, land), site = new Site(land, true); yield* place(kind, seed, parts, site);
   const all = new Map<string, string | null>();
-  if (even) { // высота известна — подровнять и поставить заново на ровное
+  if (even && k.ground) { // высота известна — подровнять и поставить заново на ровное
     const l = level(land, [k.main(parts).box], k.ground(parts), (a, b) => w.top(a + ox, b + oz));
-    if (l.cells.size) { for (const [c, s] of l.cells) all.set(c, s); land = l.land; parts = assemble(kind, seed, 0, 0, files); site = new Site(land); yield* place(kind, seed, parts, site); }
+    if (l.cells.size) { for (const [c, s] of l.cells) all.set(c, s); land = l.land; parts = assemble(kind, seed, 0, 0, files, land); site = new Site(land, true); yield* place(kind, seed, parts, site); }
   }
   for (const [c, s] of site.cells) all.set(c, s);
   const cells: [string, string | null][] = [];
@@ -25,5 +25,5 @@ export function* raise(w: World, kind: string, seed: bigint, x: number, z: numbe
   for (const [c, d] of site.data) { if (+c.split(',')[1] < 0) continue; // сундук — вещи по таблице и числу; остальное — как в схемах
     const b = d.LootTable ? { Items: chest(files.loot[d.LootTable], BigInt(d.LootTableSeed!)) } : beOf(d); if (b) cells.push(['b:' + at(c), JSON.stringify(b)]); }
   const move = (b: Box): Box => [b[0] + ox, b[1], b[2] + oz, b[3] + ox, b[4], b[5] + oz], boxes = parts.map(p => move(p.box));
-  return { cells, boxes, lost: parts.some(p => p.box[1] < land.min), zone: { id: kind, seed: String(seed), boxes: k.zone === 'full' ? [move(hull(parts))] : boxes, ...(k.zone === 'full' ? { full: true } : {}), mobs: site.mobs.filter(m => m.y >= 0).map(m => ({ ...m, x: m.x + ox, z: m.z + oz })) } };
+  return { cells, boxes, lost: parts.some(p => p.box[1] < land.min), zone: { id: kind, seed: String(seed), boxes: k.zone === 'full' ? [move(hull(parts)).map((v, i) => v + (k.wide ?? 0) * (i < 3 ? -1 : 1)) as Box] : boxes, ...(k.zone === 'full' ? { full: true } : {}), mobs: site.mobs.filter(m => m.y >= 0).map(m => ({ ...m, x: m.x + ox, z: m.z + oz })) } };
 }

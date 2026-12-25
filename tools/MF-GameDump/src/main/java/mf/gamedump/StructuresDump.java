@@ -78,7 +78,7 @@ import java.util.zip.CRC32;
 // Структуры (docs/structures.md): постройку собирает и ставит сама игра — тем же путём, что при создании мира: Structure.generate, потом
 // по чанкам StructureStart.placeInChunk в WorldGenRegion со случайным этого чанка. Земля — своя (слои из сцены, ступеньки — по желанию),
 // чанки — заготовки (ProtoChunk) в памяти, мир сервера не трогаем. Число мира — из server.properties (level-seed).
-// Сцена (tests/structures/*.json): {"structure", "chunk": [x, z], "ground": [["блок", толщина], …] от дна мира вверх, "steps": [a, b]}.
+// Сцена (tests/structures/*.json): {"structure", "chunk": [x, z], "ground": [["блок", толщина], …] от дна мира вверх, "steps": [a, b], "nether": true — мир Незера}.
 // Запись: список частей (до и после постановки), контрольная сумма каждого слоя 16×16×1 (что изменилось против земли) и счёт блоков, данные
 // блоков (таблица и число сундука, вещи после открытия), мобы. Самих блоков в записи нет: это почти файл игры, а репозиторий открытый.
 public class StructuresDump implements ModInitializer {
@@ -99,15 +99,47 @@ public class StructuresDump implements ModInitializer {
 		Files.createDirectories(out);
 		write(out.resolve("_random.json"), randoms(level));
 		write(out.resolve("_order.json"), order(level));
+		try { write(out.resolve("_cellar.json"), cellar(server, level)); } catch (Throwable e) { System.out.println("MF-GameDump: подвал — ошибка " + e); e.printStackTrace(); }
 		List<Path> files;
 		try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
 		for (Path f : files) {
 			String name = f.getFileName().toString();
 			try {
-				write(out.resolve(name), run(server, level, JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject()));
+				write(out.resolve(name), run(server, JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject()));
 				System.out.println("MF-GameDump: структура " + name);
 			} catch (Throwable e) { System.out.println("MF-GameDump: структура " + name + " — ошибка " + e); e.printStackTrace(); }
 		}
+	}
+
+	/** подвал иглу в живом мире: что с профессией жителя. Как есть — и с открытой клеткой без зомби. Запись: [тик, профессия, уровень, опыт, сделок], когда поменялось */
+	private static JsonObject cellar(MinecraftServer server, ServerLevel level) {
+		var rules = level.getGameRules(); rules.set(net.minecraft.world.level.gamerules.GameRules.ADVANCE_TIME, false, server); rules.set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS, false, server);
+		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) level.setChunkForced(cx, cz, true);
+		boolean ready = false; // хватает середины: подвал весь в ней
+		for (int i = 0; i < 6000 && !ready; i++) { tick(server, level); ready = level.shouldTickBlocksAt(ChunkPos.pack(0, 0)) && level.areEntitiesActuallyLoadedAndTicking(new ChunkPos(0, 0)); }
+		JsonObject o = new JsonObject(); o.addProperty("ready", ready); BlockPos at = new BlockPos(0, 200, 0);
+		var t = server.getStructureTemplateManager().getOrCreate(Identifier.withDefaultNamespace("igloo/bottom")); var box = new BoundingBox(0, 200, 0, t.getSize().getX() - 1, 199 + t.getSize().getY(), t.getSize().getZ() - 1);
+		for (boolean open : new boolean[]{ false, true }) {
+			for (var e : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, net.minecraft.world.phys.AABB.of(box).inflate(40))) e.discard();
+			for (BlockPos p : BlockPos.betweenClosed(-3, 197, -3, 9, 208, 11)) level.setBlock(p, Blocks.STONE.defaultBlockState(), 2);
+			tick(server, level);
+			t.placeInWorld(level, at, at, new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings().addProcessor(net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor.STRUCTURE_BLOCK), RandomSource.create(1L), 2);
+			if (open) { for (BlockPos p : BlockPos.betweenClosed(0, 200, 0, box.maxX(), box.maxY(), box.maxZ())) if (level.getBlockState(p).is(Blocks.IRON_BARS)) level.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
+				for (var z : level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.ZombieVillager.class, net.minecraft.world.phys.AABB.of(box))) z.discard(); }
+			JsonArray log = new JsonArray(); String last = "";
+			for (int i = 0; i <= 1200; i++) {
+				if (i > 0) tick(server, level); var l = level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, net.minecraft.world.phys.AABB.of(box)); if (l.isEmpty()) { log.add("нет жителя, тик " + i); break; }
+				var v = l.get(0); CompoundTag n = new CompoundTag(); try (var rep = new net.minecraft.util.ProblemReporter.ScopedCollector(org.slf4j.LoggerFactory.getLogger("mf"))) { var w = net.minecraft.world.level.storage.TagValueOutput.createWithContext(rep, level.registryAccess()); v.saveWithoutId(w); n = w.buildResult(); }
+				JsonArray q = new JsonArray(); q.add(v.getVillagerData().profession().unwrapKey().get().identifier().getPath()); q.add(v.getVillagerData().level()); q.add(v.getVillagerXp()); q.add(n.getCompoundOrEmpty("Offers").getListOrEmpty("Recipes").size());
+				if (q.toString().equals(last)) continue; last = q.toString(); JsonArray r = new JsonArray(); r.add(i); r.addAll(q); log.add(r);
+			}
+			o.add(open ? "open" : "closed", log);
+		}
+		return o;
+	}
+	private static void tick(MinecraftServer server, ServerLevel level) {
+		level.resetEmptyTime(); level.tick(() -> true); while (level.getChunkSource().pollTask()) { }
+		if (!level.areEntitiesActuallyLoadedAndTicking(new ChunkPos(0, 0))) { long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); }
 	}
 
 	/** место структуры в очереди своего шага — от него случайное чанка (ChunkGenerator.applyBiomeDecoration) */
@@ -139,9 +171,9 @@ public class StructuresDump implements ModInitializer {
 	// ─── земля ───
 	/** слои от дна; steps [a, b] — ступеньки: столбик выше на (⌊x/a⌋ + ⌊z/b⌋) mod 4 — добавка к первому слою */
 	private static class Ground extends FlatLevelSource {
-		final List<BlockState> col = new ArrayList<>(); final int first, sx, sz;
+		final List<BlockState> col = new ArrayList<>(); final int first, sx, sz; final boolean nether;
 		Ground(FlatLevelGeneratorSettings s, JsonObject sc) throws Exception {
-			super(s);
+			super(s); nether = sc.has("nether");
 			for (JsonElement e : sc.getAsJsonArray("ground")) { JsonArray l = e.getAsJsonArray(); BlockState b = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, l.get(0).getAsString(), false).blockState(); for (int i = 0; i < l.get(1).getAsInt(); i++) col.add(b); }
 			first = sc.getAsJsonArray("ground").get(0).getAsJsonArray().get(1).getAsInt();
 			JsonArray st = sc.getAsJsonArray("steps"); sx = st == null ? 0 : st.get(0).getAsInt(); sz = st == null ? 0 : st.get(1).getAsInt();
@@ -157,7 +189,10 @@ public class StructuresDump implements ModInitializer {
 			BlockState[] c = new BlockState[size(x, z)]; for (int i = 0; i < c.length; i++) c[i] = at(x, i, z);
 			return new NoiseColumn(h.getMinY(), c);
 		}
-		@Override public int getSeaLevel() { return 63; }
+		@Override public int getSeaLevel() { return nether ? 32 : 63; }
+		// высоты генератора Незера: от 0 до 127 — от них случайная высота окаменелости
+		@Override public int getMinY() { return nether ? 0 : super.getMinY(); }
+		@Override public int getGenDepth() { return nether ? 128 : super.getGenDepth(); }
 	}
 
 	/** держатель готовой заготовки чанка — WorldGenRegion берёт чанки через него */
@@ -183,7 +218,8 @@ public class StructuresDump implements ModInitializer {
 		return a;
 	}
 
-	private static JsonObject run(MinecraftServer server, ServerLevel level, JsonObject sc) throws Exception {
+	private static JsonObject run(MinecraftServer server, JsonObject sc) throws Exception {
+		ServerLevel level = sc.has("nether") ? server.getLevel(net.minecraft.world.level.Level.NETHER) : server.overworld();
 		var access = level.registryAccess(); var reg = access.lookupOrThrow(Registries.STRUCTURE);
 		Holder.Reference<Structure> holder = reg.getOrThrow(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(sc.get("structure").getAsString())));
 		Structure structure = holder.value();

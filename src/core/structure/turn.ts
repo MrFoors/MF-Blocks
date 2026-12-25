@@ -13,7 +13,7 @@ export function mirror(s: string, m: Mirror): string {
   else if (/chest$/.test(name) && p.type in SWAP) p.type = SWAP[p.type];
   if (p.rotation !== undefined) p.rotation = String(m === 'lr' ? (24 - +p.rotation) % 16 : (16 - +p.rotation) % 16);
   if (a in p && b in p) [p[a], p[b]] = [p[b], p[a]];
-  return B.str(name, p); // ponytail: рельсы на поворотах и пазлы не отражаются — ни в хижине, ни в иглу их нет
+  return B.str(name, p); // ponytail: рельсы на поворотах и пазлы не отражаются — ни одной постройке пока не нужно
 }
 /** Rotation: 0 — нет, 1 — по часовой, 2 — 180°, 3 — против часовой */
 export const rotate = (s: string, r: number): string => B.rotate(s, (4 - r) % 4);
