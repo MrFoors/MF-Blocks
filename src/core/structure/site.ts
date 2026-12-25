@@ -32,6 +32,8 @@ export class Site {
   readonly marks: [number, number, number][] = [];
   /** число мира и случайное чанка, который ставится (WorldGenRegion.getRandom) */
   seed = 0n; region?: XoroRandom;
+  /** низ не поместился: земля тоньше постройки */
+  cut = false;
   private high = new Map<string, number>();
   /** редактор: случайное клетки (порода корабля, мох) не зависит от высоты — то же число даёт ту же постройку и на горе, и в низине */
   private steady: boolean; private zero?: number;
@@ -42,7 +44,7 @@ export class Site {
   ry(y: number) { return y - (this.zero ?? 0); }
   get(x: number, y: number, z: number): string | undefined { const v = this.cells.get(x + ',' + y + ',' + z); return v === undefined ? this.land.at(x, y, z) : v ?? undefined; }
   set(x: number, y: number, z: number, s: string | null) {
-    if (y < this.land.min) return; const k = x + ',' + y + ',' + z, c = x + ',' + z;
+    if (y < this.land.min) { this.cut ||= !!s; return; } const k = x + ',' + y + ',' + z, c = x + ',' + z;
     this.cells.set(k, s); this.data.delete(k); if (s && y > (this.high.get(c) ?? -Infinity)) this.high.set(c, y);
   }
   height(x: number, z: number, t: Height) {

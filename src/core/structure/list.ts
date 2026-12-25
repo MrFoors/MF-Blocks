@@ -37,7 +37,7 @@ export type Kind = {
   /** какой y у верхнего блока земли, когда постройка встала (для подравнивания); нет — игра землю под постройкой не трогает */
   ground?: (p: Piece[]) => number,
   /** когда чанк поставлен (Structure.afterPlace) */
-  after?: (w: Site, p: Piece[], chunk: Box) => void, /** на сколько блоков постройка уходит под свою коробку */ deep?: number,
+  after?: (w: Site, p: Piece[], chunk: Box) => void,
   /** зона: по коробкам частей или вся целиком (spawn_overrides) */
   zone?: 'piece' | 'full', /** на сколько зона шире постройки: у подогнанных к земле (terrain_adaptation) — 12 */ wide?: number,
 };
@@ -52,7 +52,7 @@ export const KINDS: Record<string, Kind> = {
     build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
   // стоит в песке, а не на земле: ровнять нечего
   buried_treasure: { step: 3, index: 0, loot: ['chests/buried_treasure'], build: (_, x, z) => [new BuriedTreasure(x, z)], main: p => p[0] },
-  desert_pyramid: { step: 4, index: 19, loot: ['chests/desert_pyramid', 'archaeology/desert_pyramid'], build: (r, x, z) => [new DesertPyramid(r, x, z)], after: finishPyramid, main: p => p[0], ground: p => (p[0] as DesertPyramid).floor - 1, deep: 14 },
+  desert_pyramid: { step: 4, index: 19, loot: ['chests/desert_pyramid', 'archaeology/desert_pyramid'], build: (r, x, z) => [new DesertPyramid(r, x, z)], after: finishPyramid, main: p => p[0], ground: p => (p[0] as DesertPyramid).floor - 1 },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 

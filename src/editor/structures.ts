@@ -52,7 +52,7 @@ function draw() {
 let free = true;
 async function look() {
   plan = null; if (!at) { ui(); return draw(); }
-  for (let i = 0; ; i++) { const r = await run(...at); if (!r || !at) return; if (r.lost && free && !KINDS[kind].deep && i < 16) { seed = random(); continue; } plan = r.cells.length ? r : null; if (r.lost) toast(t('stLost')); else if (!plan) toast(t('stNone')); break; }
+  for (const from = performance.now(); ;) { const r = await run(...at); if (!r || !at) return; if (r.lost && free && performance.now() - from < 400) { seed = random(); continue; } plan = r.cells.length ? r : null; if (r.lost) toast(t('stLost')); else if (!plan) toast(t('stNone')); break; }
   ui(); draw();
 }
 hooks.at = (x, z) => { at = [Math.round(x), Math.round(z)]; look(); };
