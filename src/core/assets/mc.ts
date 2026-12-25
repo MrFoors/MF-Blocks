@@ -179,12 +179,12 @@ export const TABS = [
 ];
 // компоненты предмета (для рамки в схеме): из выгрузки; свет и тестовый блок — состояние блока
 /** крашеная кожа и звезда фейерверка: вариант «cRRGGBB» — значок и вещь в руке нужного цвета */
-const HUE = /^c([0-9a-f]{6})$/, hue = (n: string) => { const m = HUE.exec(varOf(n) ?? ''); return m ? parseInt(m[1], 16) : null; };
+const HUE = /^c([0-9a-f]{6})(?:t\w+)?$/, /** отделка брони: в конце варианта «t» и материал */ TRIM = /^(?:c[0-9a-f]{6})?t(\w+)$/, hue = (n: string) => { const m = HUE.exec(varOf(n) ?? ''); return m ? parseInt(m[1], 16) : null; };
 /** цвет звезды — среднее её цветов (client/color/item/Firework) */
 const starHue = (e: any): number | null => { const l: number[] = e?.colors ?? []; return l.length ? [16, 8, 0].reduce((r, b) => r << 8 | Math.floor(l.reduce((s, c) => s + (c >> b & 255), 0) / l.length), 0) : null; };
 export const compOf = (n: string): any => hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
 export const fromComp = (id: string, c: any): string => { const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
-  const dc = c?.['minecraft:dyed_color'], h = id === 'firework_star' ? starHue(c?.['minecraft:firework_explosion']) : typeof dc === 'number' ? dc : dc?.rgb; if (h != null) return id + '#c' + (h & 0xffffff).toString(16).padStart(6, '0');
+  const dc = c?.['minecraft:dyed_color'], h = id === 'firework_star' ? starHue(c?.['minecraft:firework_explosion']) : typeof dc === 'number' ? dc : dc?.rgb, tm = c?.['minecraft:trim']?.material, end = typeof tm === 'string' ? 't' + tm.replace(/^minecraft:/, '') : ''; if (h != null) return id + '#c' + (h & 0xffffff).toString(16).padStart(6, '0') + end; if (end) return id + '#' + end;
   const bs = c?.['minecraft:block_state'], p = VAR_PROP[id]; return bs && p && bs[p] != null ? id + '#' + bs[p] : id; };
 // вкладка как в игре: свет — 16 уровней, тестовый блок — 4 режима, картины — каждая отдельно (в «Инструментах оператора» — те,
 // что не появляются при установке: Земля, Вода, Огонь, Ветер). Зелья, стрелы с эффектом… — пока по одному (нужна выгрузка содержимого)
@@ -627,7 +627,7 @@ export function warm(n): Promise<unknown> {
 export async function itemFixed(name: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> { return itemDisplay(name, 'fixed'); }
 /** как предмет показывают (display.<ctx> его модели): fixed — в рамке, ground — на земле, firstperson_righthand — в руке от первого лица */
 /** как броня выглядит на игроке (assets/equipment/<вид>.json): слои — текстура и цвет некрашеной кожи */
-export const equipment = (id: string): Promise<{ layers: Record<string, { texture: string, dyeable?: { color_when_undyed?: number } }[]> }> => json(BASE + 'equipment/' + id + '.json');
+export const equipment = (id: string): Promise<{ trim_overrides?: { when: { material?: string }, palette?: string }[], layers: Record<string, { texture: string, dyeable?: { color_when_undyed?: number } }[]> }> => json(BASE + 'equipment/' + id + '.json');
 export type ItemCtx = 'gui' | 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand';
 /** now — модель вместо обычной (лук натянут: bow_pulling_1) */
 export async function itemDisplay(name: string, ctx: ItemCtx, now?: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
@@ -640,14 +640,15 @@ export async function itemDisplay(name: string, ctx: ItemCtx, now?: string): Pro
 // описание модели предмета (items/*.json) → обычная модель там, где предмет показывают (ctx: gui — инвентарь, fixed — рамка):
 // выбор по месту показа — тот случай, где он есть (трезубец, копья: короткая модель, а не «в руке»); условие — «нет»,
 // выбор по другому — запасной/первый, шкала — первый
-function pickModel(d: any, ctx = 'gui', n = 0): any {
+function pickModel(d: any, ctx = 'gui', n = 0, trim?: string): any {
   if (!d || n > 8) return null;
   const t = String(d.type || '').replace('minecraft:', '');
   if (t === 'model') return d;
-  if (t === 'condition') return pickModel(d.on_false, ctx, n + 1);
+  if (t === 'condition') return pickModel(d.on_false, ctx, n + 1, trim);
   if (t === 'select') {
     const c = /display_context/.test(d.property) && d.cases?.find(c => [].concat(c.when).includes(ctx));
-    return pickModel(c ? c.model : d.fallback || d.cases?.[0]?.model, ctx, n + 1);
+    const tr = trim && /trim_material/.test(d.property) && d.cases?.find(c => [].concat(c.when).includes('minecraft:' + trim));
+    return pickModel(c ? c.model : tr ? tr.model : d.fallback || d.cases?.[0]?.model, ctx, n + 1, trim);
   }
   if (t === 'range_dispatch') return pickModel(d.fallback || d.entries?.[0]?.model, ctx, n + 1);
   if (t === 'composite') return pickModel(d.models?.[0], ctx, n + 1);
@@ -657,12 +658,19 @@ function pickModel(d: any, ctx = 'gui', n = 0): any {
 // плоский предмет: слои layer0, layer1… друг на друга; слой с окраской (tints[i]: кожаная броня, зелье, стрела с эффектом…) —
 // умножен на цвет, как в игре. tint — цвет варианта (зелье «Скорость»…), иначе цвет по умолчанию из описания
 const tintRGB = (t: any, over?: number) => { const c = over ?? (t?.type === 'minecraft:constant' ? t.value : t?.type === 'minecraft:grass' ? 0x7cbd6b /* трава по карте цветов: тепло 0.5, влажность 1 */ : t?.default ?? t?.value); return c == null ? null : [c >> 16 & 255, c >> 8 & 255, c & 255]; };
+/** картинка, перекрашенная палитрой (PaletteMapping): цвет из trim_base — на тот же по счёту цвет палитры */
+export const paletted = (tex: string, pal: string): Promise<HTMLCanvasElement> => once('pal' + tex + pal, async () => {
+  const px = (cv: HTMLCanvasElement) => cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height), [src, from, to] = (await Promise.all([tex, 'palettes/trim_base', 'palettes/' + pal].map(p => texture(p)))).map((t: any) => px(t.userData.canvas)), map = new Map<number, number>();
+  const rgb = (d: ArrayLike<number>, i: number) => d[i] << 16 | d[i + 1] << 8 | d[i + 2]; for (let i = 0; i < from.data.length; i += 4) if (from.data[i + 3]) map.set(rgb(from.data, i), i);
+  const d = src.data; for (let i = 0; i < d.length; i += 4) { const j = d[i + 3] ? map.get(rgb(d, i)) : undefined; if (j === undefined) continue; const a = to.data; d[i] = a[j]; d[i + 1] = a[j + 1]; d[i + 2] = a[j + 2]; d[i + 3] = Math.floor(d[i + 3] * a[j + 3] / 255); }
+  const out = document.createElement('canvas'); out.width = src.width; out.height = src.height; out.getContext('2d')!.putImageData(src, 0, 0); return out;
+});
 async function flatLayers(m: any, tints: any[], over?: number) {
   const base: HTMLCanvasElement = (await texture(resolve(m.textures, '#layer0'))).userData.canvas, w = base.width, h = Math.min(base.height, base.width); // анимация — первый кадр
   const out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!;
   for (let i = 0; ; i++) {
     const p = resolve(m.textures, '#layer' + i); if (!p) break;
-    const cv: HTMLCanvasElement = (await texture(p)).userData.canvas, c = tintRGB(tints[i], /^minecraft:(potion|dye|firework)$/.test(tints[i]?.type) ? over : undefined);
+    const tr = /trims\/items\/(\w+_trim)_(\w+)$/.exec(p), cv: HTMLCanvasElement = tr ? await paletted('trims/items/' + tr[1], 'trim/' + tr[2]) : (await texture(p)).userData.canvas, c = tintRGB(tints[i], /^minecraft:(potion|dye|firework)$/.test(tints[i]?.type) ? over : undefined);
     if (!c) { g.drawImage(cv, 0, 0, w, h, 0, 0, w, h); continue; }
     const t = document.createElement('canvas'); t.width = w; t.height = h; const tg = t.getContext('2d')!; tg.drawImage(cv, 0, 0, w, h, 0, 0, w, h);
     const im = tg.getImageData(0, 0, w, h); for (let k = 0; k < im.data.length; k += 4) { im.data[k] = im.data[k] * c[0] / 255; im.data[k + 1] = im.data[k + 1] * c[1] / 255; im.data[k + 2] = im.data[k + 2] * c[2] / 255; }
@@ -748,11 +756,14 @@ export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, 
   if (ex) { gray(N[S + '.shape.' + ex.shape]); more(ex); }
   if (c['minecraft:stored_enchantments']) rec = [rec[0]]; // у чародейской книги чары уже есть в записи игры
   for (const en of [c['minecraft:stored_enchantments'], c['minecraft:enchantments']]) if (en) for (const [id, l] of Object.entries(en.levels ?? en)) { const k = 'enchantment.minecraft.' + key(id); out.push([{ t: (N[k] || key(id)) + (l === 1 && ONE.has(key(id)) ? '' : ' ' + (N['enchantment.level.' + l] || l)), c: /_curse$/.test(id) ? 0xff5555 : 0xaaaaaa }]); }
+  const tm = c['minecraft:trim']; if (typeof tm?.material === 'string' && typeof tm.pattern === 'string') { const tint = TRIM_INK[key(tm.material)]; gray(N['item.minecraft.smithing_template.upgrade']); for (const s of [N['trim_pattern.minecraft.' + key(tm.pattern)], N['trim_material.minecraft.' + key(tm.material)]]) out.push([{ t: ' ' + (s ?? ''), c: tint }]); } // ArmorTrim.addToTooltip
   if (c['minecraft:dyed_color'] != null) gray(N['item.dyed'], true);
   out.push(...rec.slice(1)); while (!out.at(-1)!.length) out.pop(); // пустой хвост (у еды)
   if (max && left < max) out.push([{ t: fmt(N['item.durability'] || 'Durability: %s / %s', left, max) }]); // в игре — только с F3+H, на телефоне такой кнопки нет
   return out;
 }
+/** цвет названия материала отделки (TrimMaterials) */
+const TRIM_INK: Record<string, number> = { quartz: 14931140, iron: 15527148, netherite: 6445145, redstone: 9901575, copper: 11823181, gold: 14594349, emerald: 1155126, diamond: 7269586, lapis: 4288151, amethyst: 10116294, resin: 16545810 };
 /** чары с единственным уровнем — без цифры */
 const ONE = new Set(['aqua_affinity', 'binding_curse', 'channeling', 'flame', 'infinity', 'mending', 'multishot', 'silk_touch', 'vanishing_curse']);
 /** %s, %1$s — по порядку */
@@ -782,7 +793,7 @@ export async function iconSource(name, tint?: number, ctx: ItemCtx = 'gui', now?
     const top = it.model;
     if (top?.type === 'minecraft:composite' && top.models.every(m => m.type === 'minecraft:model')) // кровать: изголовье + изножье — у каждого свои display и сдвиг
       return { layers: await Promise.all(top.models.map(async m => layer(await build([{ model: m.model }], name), (await model(m.model)).display?.gui, m.transformation))) };
-    const sp = pickModel(top, ctx), def = now && sp?.type !== 'minecraft:special' ? { type: 'minecraft:model', model: 'minecraft:item/' + now } as any : sp; // трезубец на замахе — та же особая модель, другой только display
+    const sp = pickModel(top, ctx, 0, TRIM.exec(v ?? '')?.[1]), def = now && sp?.type !== 'minecraft:special' ? { type: 'minecraft:model', model: 'minecraft:item/' + now } as any : sp; // трезубец на замахе — та же особая модель, другой только display
     if (def?.type === 'minecraft:special') {
       const g = await guiLayer(full) || await guiLayer(name); if (g) return { layers: [g] }; // как нарисовала игра
       if (SPECIAL[def.model?.type]) { const tpl = await SPECIAL[def.model.type](def.model); return { layers: [{ tpl, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: false }] }; } // без выгрузки — примерно

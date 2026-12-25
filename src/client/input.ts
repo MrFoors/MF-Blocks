@@ -18,6 +18,7 @@ import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W
 import { stampBlocks } from './ui/settings.ts';
 import { openBeacon } from './ui/beacon.ts';
 import { openCutter } from './ui/cutter.ts';
+import { openSmithing } from './ui/smith.ts';
 import { openSign, signUse } from './ui/sign.ts';
 import { isSign } from '../core/world/sign.ts';
 import { touch } from '../core/world/touch.ts';
@@ -248,6 +249,7 @@ export function potUse(k: string) {
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }
+  if (mc.parse(s).name === 'smithing_table') { openSmithing(k); return true; }
   if (pat(k, s)) return true; // компостер, ягоды, котёл
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
   const f = flowerPotUse(s, st.cur); if (f !== undefined) { if (f) { edit([[k, f]]); const was = mc.parse(s).name; if (was === 'flower_pot') spend(); else if (own.survival) give({ id: 'minecraft:' + was.replace(/^potted_/, '').replace(/^(azalea|flowering_azalea)_bush$/, '$1'), count: 1 }); } return true; }
