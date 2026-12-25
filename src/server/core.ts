@@ -2,7 +2,7 @@
 // считает правила игры: соединения заборов и стен, пары сундуков, опору, падение, воду и лаву, огонь, редстоун.
 // С клиентом говорит только сообщениями (protocol.ts): получает действия, отдаёт изменения. Без three.js и браузера —
 // поэтому одно и то же ядро работает в фоновом потоке браузера и в облаке. Перенесено из editor/edit.ts без изменения правил.
-import { limbs, shattered, whole } from '../core/entity/monster/enderDragon.ts';
+import { PHASE, limbs, setPhase, shattered, whole } from '../core/entity/monster/enderDragon.ts';
 import { BossBars, type Barred } from '../core/entity/bossBar.ts';
 import { pique } from '../core/entity/monster/piglin.ts';
 import { barter } from '../core/entity/monster/piglinBarter.ts';
@@ -264,9 +264,11 @@ export class Core {
       for (let i = 0; i < n; i++) { const e = this.mobs.spawn('tadpole', x + off(), y - .5, z + off(), 1 + Math.floor(R() * 360)); if (e && !i) this.mobs.env.sound(e, 'block.frogspawn.hatch', 1, 1); } this.wake();
     };
     this.red.onFall = (x, y, z, s) => { if (this.rules.gravity) this.falling.blockTick(x, y, z, s); }; // тик сыпучего блока: под ним свободно — сущность
-    this.ends = new Ends(w, { get: (x, y, z) => w.at(x, y, z), set: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s || null); }, swap: (x, y, z, s) => { if (nmOf(w.at(x, y, z)) === nmOf(s)) return; this.level.destroyBlock(x, y, z, true); this.red.setBlockAndUpdate(x, y, z, s || null); },
+    const lay = (x: number, y: number, z: number, s: string) => { this.red.setBlockAndUpdate(x, y, z, s || null); if (!s) bare(x, y, z); }, bare = (x: number, y: number, z: number) => { // убрали опору — факел рядом падает сразу (updateShape)
+      for (const [a, b, c] of [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1], [0, 1, 0]]) { const X = x + a, Y = y + b, Z = z + c, t = w.at(X, Y, Z); if (t && needsSupport(t) && !settleSupport(t, (d, e, f) => w.at(X + d, Y + e, Z + f), Y, 0)) this.level.destroyBlock(X, Y, Z, true); } };
+    this.ends = new Ends(w, { get: (x, y, z) => w.at(x, y, z), set: lay, swap: (x, y, z, s) => { const was = w.at(x, y, z); if (nmOf(was) === nmOf(s)) return; if (was) { this.level.destroyBlock(x, y, z, true); bare(x, y, z); } if (s) lay(x, y, z, s); },
       top: (x, z) => { let y = w.top(x, z); for (; y >= 0; y--) { const s = w.at(x, y, z); if (s && (/^minecraft:(water|lava)\b/.test(s) || (env.boxes(s)?.length ?? 1) > 0)) break; } return y + 1; },
-      mobs: () => this.sim.filter(e => e.kind === 'mob') as Mob[], spawn: (t, x, y, z, yaw = 0) => { const e = this.mobs.appear(t, x, y, z, yaw); this.wake(); return e; }, remove: e => { if (!e.removed) this.mobs.remove(e); }, changed: e => { this.mobs.changed.add(e); },
+      mobs: () => this.sim.filter(e => e.kind === 'mob') as Mob[], spawn: (t, x, y, z, yaw = 0) => { const rec = this.mobs.replay?.[0]?.[8], e = this.mobs.born(t, x, y, z); e.rot = rec ? Math.fround(+String(rec).split(':')[1]) : yaw; this.wake(); return e; }, fly: e => setPhase(this.mobs.brain(e), PHASE.hold), remove: e => { if (!e.removed) this.mobs.remove(e); }, changed: e => { this.mobs.changed.add(e); },
       explode: (e, x, y, z, r, blocks) => { this.tnt.explode(x, y, z, r, e, false, false, 0, !blocks); this.wake(); }, roar: (x, y, z) => this.snd(x, y, z, 'entity.ender_dragon.growl', 64, .8 + Math.random() * .3), gateway: (x, y, z) => { this.snd(x + .5, y + .5, z + .5, 'block.end_gateway.spawn', 10, (1 + (Math.random() - Math.random()) * .2) * .7); this.fx.push(['burst', x + .5, y + .5, z + .5]); },
       random: () => (env.random || Math.random)(), wreck: () => !!this.rules.dragon, shattered: (d, gem, mine) => shattered(this.mobs, d, gem, mine) },
       { cells: c => this.send({ t: 'cells', cells: c }), zone: (k, v) => { this.world.setBiome(k.slice(2), v); this.dataOut.set(k, v); }, told: (p, done) => this.send({ t: 'island', p, done }), step: ch => { this.setData(ch[ch.length - 1][0], ch[ch.length - 1][2]); this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = []; this.flush(); } });

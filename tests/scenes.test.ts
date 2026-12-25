@@ -4,7 +4,7 @@
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
 import { setPhase } from '../src/core/entity/monster/enderDragon.ts';
-import { fight, gem, smite } from './dragon-replay.ts';
+import { fight, gem, leave, smite } from './dragon-replay.ts';
 import { nature } from '../src/core/entity/animal/panda.ts';
 import { memOf } from '../src/core/entity/animal/bee.ts';
 import { tradeAct, tradeClock, tradeLog, tradeWant } from './trade-replay.ts';
@@ -161,7 +161,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       core.stop();
     }
     now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
-    core.tick(1); core.stop(); tradeLog(core, t, dealt, trades); out.push(snap()); its.push(items()); es.push(ents());
+    if (core.ends.fights.size) leave(core); core.tick(1); core.stop(); tradeLog(core, t, dealt, trades); out.push(snap()); its.push(items()); es.push(ents());
   }
   if (tr >= 0 && !paste) { const g = ((rec as any)?.log || []).slice(0, tr + 1).flatMap((l: any[][], t: number) => l.map(e => [t, ...e.slice(0, 6)].join(' '))), m = mine.map(e => e.slice(0, 7).join(' '));
     writeFileSync('/tmp/trace-game.txt', g.join('\n')); writeFileSync('/tmp/trace-core.txt', m.join('\n')); }

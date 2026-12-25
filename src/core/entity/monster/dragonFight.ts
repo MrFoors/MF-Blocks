@@ -12,7 +12,7 @@ export const STAGE = { start: 0, prepare: 1, pillars: 2, dragon: 3 };
 export type Arena = {
   get: (x: number, y: number, z: number) => string | null | undefined, /** как у игры: соседи узнают */ set: Put, /** сломать с добычей, потом поставить */ swap: Put,
   /** клетка над верхним блоком, который держит */ top: (x: number, z: number) => number,
-  mobs: () => Mob[], spawn: (type: string, x: number, y: number, z: number, yaw?: number) => Mob, remove: (e: Mob) => void, changed: (e: Mob) => void,
+  mobs: () => Mob[], /** дракон кружит */ fly: (e: Mob) => void, spawn: (type: string, x: number, y: number, z: number, yaw?: number) => Mob, remove: (e: Mob) => void, changed: (e: Mob) => void,
   explode: (e: Mob | null, x: number, y: number, z: number, r: number, blocks: boolean) => void, roar: (x: number, y: number, z: number) => void, gateway: (x: number, y: number, z: number) => void,
   random: () => number, /** можно ломать чужое */ wreck: () => boolean, /** кристалл лечил дракона боя */ shattered: (d: Mob, gem: Mob, byPlayer: boolean) => void, save: () => void };
 
@@ -49,7 +49,7 @@ export class DragonFight implements Bout {
   private born = false;
   private create() {
     this.born = true; const [x, y, z] = this.st.at, other = this.a.mobs().find(e => e.type === 'ender_dragon' && !e.removed && String(e.mem?.den) === String(this.st.at)); if (other) { other.mem!.boss = true; return; }
-    const e = this.a.spawn('ender_dragon', x, y + 128, z, Math.fround(Math.fround(this.a.random()) * 360)); e.mem = { ...e.mem, den: [...this.st.at], boss: true };
+    const e = this.a.spawn('ender_dragon', x, y + 128, z, Math.fround(Math.fround(this.a.random()) * 360)); e.mem = { ...e.mem, den: [...this.st.at], boss: true }; this.a.fly(e);
   }
   private to(stage: number) { this.st.stage = stage; this.st.time = 0; this.a.save(); }
   private stage(stage: number, t: number, calls: Mob[]) {
