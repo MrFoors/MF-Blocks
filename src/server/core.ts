@@ -183,9 +183,9 @@ export class Core {
         if (fx) { if (!this.guard?.inv) this.send({ t: 'effect', id: fx[0], ticks: fx[1] }); } else { if (p.own !== undefined) this.mobs.struck = { id: p.own, at: this.level.time }; this.strike('magic', dmg, p, { dir: [-dir[0], -dir[1]], by: this.kindOf(p.own) }); } },
       burst: (e, own) => { this.fx.push(['sparkle', e.x, e.y, e.z, own ? 1 : 0]); },
       shatter: (e, color, instant) => { this.fx.push(['shatter', Math.floor(e.x), Math.floor(e.y), Math.floor(e.z), color, instant ? 1 : 0]); },
-      chick: (egg, x, y, z, yaw) => this.mobs.chick(egg, x, y, z, yaw),
       gale: (e, x, y, z, r, push) => { this.tnt.explode(x, y, z, r, e, false, false, push); this.snd(x, y, z, `entity.${(e as Thrown).what === 'wind_charge' ? 'wind_charge.wind_burst' : 'breeze.wind_burst'}`, 4, (1 + (Math.random() - Math.random()) * .2) * .7); this.wake(); },
       ignite: kindle, boom: (e, r) => { this.tnt.explode(e.x, e.y, e.z, r, e, false, true); this.wake(); },
+      chick: (egg, x, y, z, yaw) => this.mobs.chick(egg, x, y, z, yaw),
       dropArrow: (x, y, z) => { this.items.spawn(x, y, z, { id: 'minecraft:arrow', count: 1 }, undefined, 10); }, teleport: (x, y, z) => { if (this.player) this.send({ t: 'teleport', pos: [x, y, z], dmg: 5 }); },
       inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s) return true; const plate = /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s); if (!plate && !/_button\[/.test(s)) return true;
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), minY: 0, random: env.random || Math.random, list: this.sim, nextId });
