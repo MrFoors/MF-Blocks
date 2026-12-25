@@ -51,7 +51,9 @@ import { memOf } from '../core/entity/animal/bee.ts';
 import { bind, crumble, stuck, twitch } from '../core/entity/monster/creaking.ts';
 import { smoky } from '../core/world/block/entity/beehive.ts';
 import { GameRandom } from '../core/random.ts';
-import { settlers } from '../core/structure/settlers.ts';
+import { settle, settlers } from '../core/structure/settlers.ts';
+import type { Mob as Folk } from '../core/structure/site.ts';
+import type { Zone } from '../core/world/world.ts';
 import type { Cloud } from '../core/entity/projectile/areaEffectCloud.ts';
 import type { Potion } from '../core/entity/projectile/splashPotion.ts';
 import { Effects } from '../core/player/effects.ts';
@@ -442,7 +444,7 @@ export class Core {
       case 'light': this.light.watch = a.on; if (a.on) { this.light.again(); this.flushNow(); } break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
       case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
-      case 'chunk': this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area); break;
+      case 'chunk': this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area, a.mobs, a.zones); break;
       case 'drop': this.streamDrop(a.k); break;
       case 'liveDump': this.send({ t: 'live', live: { day: { ...this.day }, sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps() } : {}) } }); return;
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
@@ -582,7 +584,7 @@ export class Core {
   private load(a: Extract<Action, { t: 'load' }>) {
     this.sim.forEach(e => this.goneEnt(e)); this.sim.length = 0; this.vibes.clear(); // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
-    this.world.endless = !!a.endless; this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
+    this.world.endless = !!a.endless; this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.homes.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
     this.world.load(a.world); this.mobs.places.stale = true; this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
@@ -1022,8 +1024,8 @@ export class Core {
   // одни часы: тик мира (Level.tick) — тики блоков (пока редстоун), жидкостей (вода, лава, огонь), участков (рост, лёд, снег).
   // Часы идут, пока есть чем заняться; страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
   /** кусок мира целиком подгрузился: блоки, данные блоков (предметы…), воронки и печи — в очередь тиков (как при загрузке) */
-  private streamChunk(pal: string[], data: any, b: [string, unknown][], flow?: string[], area?: Area) {
-    if (this.world.endless) { const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data, area); for (const [key, v] of b) this.bes.set(key, v as any); if (!this.naps.has(k)) this.fresh.set(k, flow ?? []); if (pal.some(s => placeType(s))) this.mobs.places.stale = true; /* кровати, рабочие места, ульи пришли с куском */ this.border(k); return; }
+  private streamChunk(pal: string[], data: any, b: [string, unknown][], flow?: string[], area?: Area, mobs?: Folk[], zones?: [string, Zone][]) {
+    if (this.world.endless) { const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data, area); for (const [key, v] of b) this.bes.set(key, v as any); if (!this.naps.has(k)) this.fresh.set(k, { flow: flow ?? [], mobs: mobs ?? [] }); if (zones) { this.homes.set(k, zones.map(z => z[0])); for (const [n, z] of zones) this.world.zones.set(n, z); } if (pal.some(s => placeType(s))) this.mobs.places.stale = true; /* кровати, рабочие места, ульи пришли с куском */ this.border(k); return; }
     const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any);
     const c = this.world.chunks.get(k); if (!c) return; const hk: [string, string][] = [];
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const s = this.world.pal[l[i]]; if (l[i] && ticking(s)) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), s!]); }
@@ -1039,7 +1041,7 @@ export class Core {
   }
   /** кусок выгружен: его данные блоков и тикающие блоки — тоже */
   // ─── бесконечный мир: кусок живёт, когда вокруг него загружены все восемь (в игре — так же у края); остальные спят: их тики, мобы и печи ждут ───
-  private awake = new Set<number>(); private naps = new Map<number, Nap & { hop?: ReturnType<BlockEntities['cut']> }>(); private fresh = new Map<number, string[]>(); private early = new Map<number, Nap>();
+  private awake = new Set<number>(); private naps = new Map<number, Nap & { hop?: ReturnType<BlockEntities['cut']> }>(); private fresh = new Map<number, { flow: string[], mobs: Folk[] }>(); /** чьи зоны пришли с куском */ private homes = new Map<number, string[]>(); private early = new Map<number, Nap>();
   private around(k: number) { const [x, z] = ckXZ(k); return Array.from({ length: 9 }, (_, i) => ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3))); }
   /** кусок появился или пропал: кому вокруг проснуться, кому уснуть */
   private border(k: number) { for (const q of this.around(k)) { const live = this.world.chunks.has(q) && this.around(q).every(n => this.world.chunks.has(n)); if (live && !this.awake.has(q)) this.rouse(q); else if (!live) this.lull(q); } this.wake(); }
@@ -1054,19 +1056,19 @@ export class Core {
   /** сущность в спящем куске ждёт его, а не падает в пустоту */
   private rest(e: SimEnt) { if (e.kind !== 'hook') this.waiting.push(this.saveEnt(e)); this.goneEnt(e); this.sim.splice(this.sim.indexOf(e), 1); }
   private rouse(k: number) {
-    this.awake.add(k); const n = this.naps.get(k), c = this.world.chunks.get(k)!, flow = this.fresh.get(k); this.fresh.delete(k); this.naps.set(k, {});
+    this.awake.add(k); const n = this.naps.get(k), c = this.world.chunks.get(k)!, first = this.fresh.get(k); this.fresh.delete(k); this.naps.set(k, {});
     const kinds = this.world.pal.map(s => !s ? 0 : (s.startsWith('minecraft:lava[') ? 1 : 0) | (growTicks(s) || earthy(s) ? 2 : 0) | (ticking(s) ? 4 : 0)), lava: string[] = [], grow: string[] = [], hk: [string, string][] = [];
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const f = kinds[l[i]]; if (!f) continue; const key = K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)); if (f & 1) lava.push(key); if (f & 2) grow.push(key); if (f & 4) hk.push([key, this.world.pal[l[i]]!]); }
     this.fluids.seed(lava); if (grow.length) this.grow.touch(grow);
     if (n?.hop) this.hop.paste(n.hop); for (const [key, s] of hk.sort((p, q) => { const a = P3(p[0]), b = P3(q[0]); return a[1] - b[1] || a[2] - b[2] || a[0] - b[0]; })) if (!this.hop.has(key)) this.hop.sync(key, s);
-    for (const q of [n, this.early.get(k)]) { if (q?.red) this.red.restore(q.red); if (q?.ticks) this.level.loadTicks(q.ticks); } this.early.delete(k); if (!n) { this.ripen([c]); for (const key of flow ?? []) { const [x, y, z] = P3(key), t = this.level.fluidType(this.world.idAt(x, y, z)); if (t) this.level.scheduleFluidTick(x, y, z, t, 1); } }
+    for (const q of [n, this.early.get(k)]) { if (q?.red) this.red.restore(q.red); if (q?.ticks) this.level.loadTicks(q.ticks); } this.early.delete(k); if (!n) { this.ripen([c]); for (const key of first?.flow ?? []) { const [x, y, z] = P3(key), t = this.level.fluidType(this.world.idAt(x, y, z)); if (t) this.level.scheduleFluidTick(x, y, z, t, 1); } settle(this.mobs, this.carts, first?.mobs ?? []); }
     const mine = this.waiting.filter(e => chunkOf(e) === k); if (mine.length) { this.waiting = this.waiting.filter(e => chunkOf(e) !== k); this.restoreEnts(mine); }
   }
   /** ушли из живого куска в спящий — тоже ждут */
   private strays() { if (this.world.endless) for (const e of [...this.sim]) if (!e.removed && !this.awake.has(chunkOf(e))) this.rest(e); }
   private saveNaps(): [number, Nap][] { return [...this.naps].map(([k, n]) => [k, this.awake.has(k) || !n.red ? {} : { ...(Object.values(n.red!).some((l: unknown[]) => l.length) ? { red: n.red } : {}), ...(n.ticks?.some(l => l.length) ? { ticks: n.ticks } : {}) }]); }
   private streamDrop(k: number) {
-    if (this.world.endless) { if (!this.world.chunks.has(k)) return; const [cx, cz] = ckXZ(k); this.fresh.delete(k); this.lull(k); this.world.dropChunk(k); for (const key of [...this.bes.keys()]) { const [x, , z] = P3(key); if (x >> 6 === cx && z >> 6 === cz) this.bes.delete(key); } this.border(k); return; }
+    if (this.world.endless) { if (!this.world.chunks.has(k)) return; const [cx, cz] = ckXZ(k); this.fresh.delete(k); for (const n of this.homes.get(k) ?? []) this.world.zones.delete(n); this.homes.delete(k); this.lull(k); this.world.dropChunk(k); for (const key of [...this.bes.keys()]) { const [x, , z] = P3(key); if (x >> 6 === cx && z >> 6 === cz) this.bes.delete(key); } this.border(k); return; }
     for (const e of this.sim.filter(e => !e.removed && e.kind !== 'hook' && chunkOf(e) === k)) { this.waiting.push(this.saveEnt(e)); this.goneEnt(e); this.sim.splice(this.sim.indexOf(e), 1); } // кусок выгружен — сущности ждут его, а не падают в пустоту
     const c = this.world.chunks.get(k);
     if (c) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) { const key = K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)); if (ticking(this.world.pal[l[i]])) this.hop.sync(key, null); }

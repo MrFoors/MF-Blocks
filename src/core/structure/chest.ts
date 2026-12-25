@@ -6,6 +6,8 @@ import { TRADES } from '../world/gen/trades.ts';
 import { enchant } from '../entity/npc/trade.ts';
 import type { Item } from '../entity/items.ts';
 import { maxStack, type Stack } from '../world/containers.ts';
+import { beOf } from '../../formats/nbt.ts';
+import type { Data } from './site.ts';
 
 const shuffle = <T>(l: T[], r: GameRandom) => { for (let i = l.length; i > 1; i--) { const k = r.int(i); [l[i - 1], l[k]] = [l[k], l[i - 1]]; } };
 /** тег regular_goat_horns — рога обычных коз */
@@ -33,6 +35,10 @@ const shape = (r: GameRandom, treasure?: Treasure) => (f: any, it: Item): Item =
   }
   return it;
 };
+/** данные блока постройки → что лежит в мире: сундук — вещи по таблице и числу, странный песок — одна вещь, остальное — как в схемах */
+export function contents(d: Data, table?: any, treasure?: Treasure, slots = 27) {
+  if (!table) return beOf(d); const l = chest(table, BigInt(d.LootTableSeed!), treasure, slots); return d.id === 'minecraft:brushable_block' ? beOf({ item: l[0] }) : { Items: l };
+}
 export function chest(table: any, seed: bigint, treasure?: Treasure, slots = 27): Stack[] {
   const r = new GameRandom(seed), range = (a: number, b: number) => a >= b ? a : r.int(b - a + 1) + a;
   const got = roll(table, { name: '', props: {}, rnd: r, at: () => undefined, more: shape(r, treasure) }).flatMap(i => { const m = maxStack(i.id), l = []; for (let n = i.count; n > 0; n -= m) l.push({ ...i, count: Math.min(m, n) }); return l; });
