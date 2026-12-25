@@ -58,7 +58,31 @@ export class Walker {
   fallDist = 0; // Entity.fallDistance: сколько пролетел вниз с последней опоры
   /** эффекты: в творческом жизни нет, а эффекты есть */ private free = new Effects(); get fx() { return this.life?.fx ?? this.free; }
   affect(id: string, ticks: number, amp = 0, soft = false) { if (this.life) this.life.affect(id, ticks, amp, soft); else this.free.add(id, ticks, amp, soft); }
-  height() { return this.swimming || this.crawling ? .6 : this.sneaking && !this.flying ? H_SNEAK : H; }
+  // ─── элитры (LivingEntity.travelFallFlying) ───
+  /** летит на элитрах; сколько тиков */ gliding = false; glideT = 0;
+  /** надеты ли целые элитры; прошло 20 тиков полёта — износ на 1 */ wings: () => boolean = () => false; onWear: () => void = () => { };
+  /** ракеты в руке: сколько тиков им осталось; тик ракеты — искра (first — звук пуска); кончилась */ boosts: { left: number, first: boolean, end: () => void }[] = []; onBoost: (first: boolean) => void = () => { };
+  private get canGlide() { return !this.onGround && !this.flying && !this.fx.has('levitation') && this.wings(); }
+  /** куда смотрит (calculateViewVector) */
+  private look() { const p = Math.fround(Math.fround(this.pitch) * RAD), y = Math.fround(-Math.fround(this.yaw) * RAD), s = (r: number) => SIN[Math.trunc(r * 10430.378350470453) & 65535], c = (r: number) => SIN[Math.trunc(r * 10430.378350470453 + 16384) & 65535], cp = c(p); return [Math.fround(s(y) * cp), -s(p), Math.fround(c(y) * cp)]; }
+  private glide(i: Input) {
+    const l = this.look(), lean = Math.fround(Math.fround(this.pitch) * RAD), hor = Math.sqrt(l[0] * l[0] + l[2] * l[2]), was = Math.sqrt(this.vx * this.vx + this.vz * this.vz), lift = Math.cos(lean) ** 2; // updateFallFlyingMovement
+    this.vy += this.gravity * (-1 + lift * .75);
+    if (this.vy < 0 && hor > 0) { const k = this.vy * -.1 * lift; this.vx += l[0] * k / hor; this.vy += k; this.vz += l[2] * k / hor; } // падение — в скорость вперёд
+    if (lean < 0 && hor > 0) { const k = was * -SIN[Math.trunc(lean * 10430.378350470453) & 65535] * .04; this.vx -= l[0] * k / hor; this.vy += k * 3.2; this.vz -= l[2] * k / hor; } // нос вверх — скорость в высоту
+    if (hor > 0) { this.vx += (l[0] / hor * was - this.vx) * .1; this.vz += (l[2] / hor * was - this.vz) * .1; }
+    this.vx *= Math.fround(.99); this.vy *= Math.fround(.98); this.vz *= Math.fround(.99); this.move([this.vx, this.vy, this.vz]);
+    const dmg = Math.fround((was - Math.sqrt(this.vx * this.vx + this.vz * this.vz)) * 10 - 3); if (this.hcol && dmg > 0) { this.onSound?.('hurtFall', '', [this.x, this.y, this.z], dmg); this.life?.hurt('flyIntoWall', dmg); } // handleFallFlyingCollisions
+    this.bob += (0 - this.bob) * .4; this.widen(this.sprinting, i);
+  }
+  /** ракеты тянут туда, куда смотришь (FireworkRocketEntity.tick, прицеплена к игроку) — после его шага */
+  private boosted() {
+    for (const b of [...this.boosts]) {
+      if (this.gliding) { const l = this.look(); this.vx += l[0] * .1 + (l[0] * 1.5 - this.vx) * .5; this.vy += l[1] * .1 + (l[1] * 1.5 - this.vy) * .5; this.vz += l[2] * .1 + (l[2] * 1.5 - this.vz) * .5; }
+      this.onBoost(b.first); b.first = false; if (--b.left < 0) { this.boosts.splice(this.boosts.indexOf(b), 1); b.end(); }
+    }
+  }
+  height() { return this.swimming || this.crawling || this.gliding ? .6 : this.sneaking && !this.flying ? H_SNEAK : H; }
   private nameAt(x: number, y: number, z: number) { const s = this.blockAt(x, y, z); return s ? s.replace(/^minecraft:/, '').replace(/\[.*$/, '') : ''; }
   // блок под ногами (центр блока — целые координаты). Как в игре: если стоишь на краю, это блок, на который реально опираешься (mainSupportingBlockPos), —
   // по нему скольжение льда и т.п., даже если под центром игрока пусто
@@ -166,7 +190,7 @@ export class Walker {
     const L = this.life;
     if (!L) this.free.tick();
     if (L) { L.tickStart(); if (L.dead) i = { fwd: 0, side: 0, jump: false, sprint: false }; } // умер — не управляешь
-    this.step(i); this.bubbles(); this.effects(i); L?.foodTick();
+    this.step(i); this.boosted(); this.bubbles(); this.effects(i); L?.foodTick();
   }
   /** тик верхом (Entity.rideTick): ног нет — везут, а голод, эффекты, воздух, огонь и лава идут как обычно */
   /** угол обзора за тик — на полпути к нужному (getFieldOfViewModifier, tickFov); подзорная труба — 0.1 от обычного */
@@ -179,7 +203,7 @@ export class Walker {
   // горишь (Entity.remainingFireTicks): лава — 15 с, огонь — +1–2 тика и не меньше 8 с; вода гасит; каждый тик −1.
   // Не горишь — счётчик −20 (Player.getFireImmuneTicks): в огне сначала 20 тиков «разгорается», урон от самого огня идёт сразу
   fire = -20;
-  private eyeH() { return this.swimming || this.crawling ? .4 : this.sneaking && !this.flying ? EYE_SNEAK : EYE; }
+  private eyeH() { return this.swimming || this.crawling || this.gliding ? .4 : this.sneaking && !this.flying ? EYE_SNEAK : EYE; }
   // Entity.baseTick / LivingEntity.baseTick — после расчёта жидкостей, до движения: горение (урон раз в секунду, в лаве — нет),
   // в лаве падение вдвое меньше, в воде — сброс; удушье в блоке, воздух под водой; Player.aiStep — восстановление здоровья
   private base() {
@@ -300,7 +324,7 @@ export class Walker {
     if (!want && hw) { this.sneaking = false; if (this.gather(this.aabb()).some(c => this.overlaps(c))) this.sneaking = true; } else this.sneaking = want;
     // ползание (Player.updatePlayerPose, в конце прошлого тика — то же место): лёжа (0.6) помещается, а желаемая поза и пригнувшись (1.5) — нет — ложится;
     // лёжа не помещается — поза не меняется. Встаёт сам, как только есть место. Не в воде (там своё плавание)
-    if (!this.swimming && !this.flying) {
+    if (!this.swimming && !this.flying && !this.gliding) {
       const fit = (h: number) => { const b: Box = [this.x - HW, this.y, this.z - HW, this.x + HW, this.y + h, this.z + HW]; return !this.gather(b).some(c => this.overlaps(c, b)); };
       if (fit(.6)) this.crawling = !fit(want ? H_SNEAK : H) && !fit(H_SNEAK);
     } else this.crawling = false;
@@ -310,18 +334,23 @@ export class Walker {
     // бег только вперёд, не крадучись, не с предметом в деле; упёрся в стену не вскользь — бега нет (LocalPlayer.aiStep: начать и сразу остановить)
     this.sprinting = i.sprint && (this.sprinting || !this.fx.has('blindness')) && (!this.life || this.life.canRun) && i.fwd >= .8 && !this.sneaking && !this.crawling && !i.using && !(this.hcol && !this.minor);
     // двойной прыжок — полёт вкл/выкл (как в творческом)
-    if (this.jumpTrigger > 0) this.jumpTrigger--;
-    if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
+    if (this.jumpTrigger > 0) this.jumpTrigger--; const press = i.jump && !this.lastJump, flew = this.flying;
+    if (press && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
     this.lastJump = i.jump;
     if (this.flying) this.fallDist = 0; // Player.aiStep
-    if (this.flying) return this.fly(i, fwd, side);
+    if (this.flying) { this.gliding = false; return this.fly(i, fwd, side); }
     this.inWater = this.wet >= 0; this.inLava = !this.inWater && this.hot;
+    const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
+    if (press && !flew && !this.gliding && !this.inWater && !this.inLava && !(this.life?.dead) && this.canGlide && !onClimb()) { this.gliding = true; this.glideT = 0; } // tryToStartFallFlying
+    if (this.gliding) { // updateFallFlying: упал ниже — урон не копится, пока не пикируешь
+      if (this.vy > -.5 && this.fallDist > 1) this.fallDist = 1; if (!this.canGlide || this.life?.dead) this.gliding = false; else if (++this.glideT % 20 === 0) this.onWear();
+    }
     if (this.fx.has('slow_falling') || this.fx.has('levitation')) this.fallDist = 0;
     if (this.inWater || this.inLava) return this.swim(i, fwd, side);
     this.swimming = false;
-    const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
-    this.climbing = onClimb();
+    this.climbing = onClimb(); if (this.climbing) this.gliding = false;
     if (this.climbing) this.fallDist = 0; // LivingEntity.handleOnClimbable
+    if (this.gliding) { this.noJumpDelay = i.jump ? this.noJumpDelay : 0; return this.glide(i); }
     if (i.jump) {
       if (this.onGround && this.noJumpDelay === 0) {
         this.vy = JUMP * (this.below() === 'honey_block' ? .5 : 1) + this.fx.spring; this.noJumpDelay = 10; this.life?.addExh(this.sprinting ? .2 : .05); // ServerPlayer.jumpFromGround

@@ -89,6 +89,7 @@ export type Action =
   /** кристалл Края на верх блока */
   | { t: 'crystal', k: string }
   /** подушка на верх блока: середина клетки, высота нажатия (координаты игры), куда смотрит игрок, цвет */
+  | { t: 'stand', pos: number[], yaw: number } /** стойке для брони: предмет из руки (нет — снять) и куда нажал — высота от её ног */ | { t: 'gear', id: number, it?: Item, y: number }
   | { t: 'cushion', pos: number[], yaw: number, color: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'knot', /** нажал на забор: привязать своих или отвязать */ k: string }
@@ -126,6 +127,7 @@ export type Action =
   /** игрок поставил вагонетку на рельс (MinecartItem.useOn): клетка рельса и вид вагонетки */
   | { t: 'cart', k: string, what: string }
   /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */
+  | /** пустить ракету: с земли; mid — кончилась у летящего на элитрах, взрыв на месте */ { t: 'rocket', pos: number[], item?: unknown, mid?: number[] }
   | { t: 'throw', what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, /** трезубец — сам предмет */ item?: { id: string, count: number, components?: any } }
   /** удочка (FishingRodItem.use): забросить; уже заброшена — подмотать; off — убрал из рук, поплавок пропал */
   | { t: 'rod', pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }
@@ -167,6 +169,7 @@ export type Fx = /** луч маяка: клетка, уровень, дальш
   | ['ink', x: number, y: number, z: number, dx: number, dy: number, dz: number, glow: number, far: number] // чернила спрута
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
+  | import('../core/entity/projectile/projectile.ts').Fx
   | ['swept', x: number, y: number, z: number, state: string] | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
 export type Event =
   /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */
@@ -205,7 +208,7 @@ export type Event =
   /** полоски боссов, что видит игрок: новые и сменившиеся, пропавшие */
   | { t: 'boss', set: BarView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish' | 'named' | /** кисть очистила блок */ 'swept', id: number, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish' | 'named' | /** кисть очистила блок */ 'swept' | 'gear', id: number, /** что теперь в руке */ hand?: Item | null, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
   /** окно лошади: что на ней (ответ на open); без gear — закрыть */
   | { t: 'gear', id: number, gear?: Gear }
   /** торговля: сделки жителя, как сейчас (n — сколько покупок этого окна учтено); без shop — окно закрыть */
