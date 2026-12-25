@@ -356,7 +356,7 @@ export class Core {
       { cells: c => this.send({ t: 'cells', cells: c }), zone: (k, v) => { this.world.setBiome(k.slice(2), v); this.dataOut.set(k, v); }, told: (p, done) => this.send({ t: 'island', p, done }), step: ch => { this.setData(ch[ch.length - 1][0], ch[ch.length - 1][2]); this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = []; this.flush(); } });
     const ents = this.level.onEntities; this.level.onEntities = () => { for (const f of this.ends.fights.values()) f.tick(this.guard?.dead ? null : this.hero(), this.mobs.ghost); ents?.(); }; // бой с драконом — перед сущностями (ServerLevel.tick)
     this.fluids.inEnd = (x, y, z) => [...this.ends.fights.values()].some(f => f.holds({ x, y, z } as Mob));
-    this.gauge();
+    this.gauge(); const far = (x: number, z: number) => this.afar(x, z); this.grow.far = this.level.blockTicks.far = this.level.fluidTicks.far = far;
   }
 
   // ─── ДЕЙСТВИЯ ──────────────────────────────────────────────────────────
@@ -1080,7 +1080,7 @@ export class Core {
   // ─── мобы появляются сами (core/entity/natural.ts) ───
   /** дальность симуляции (simulationDistance): дальше сущности замирают (ServerLevel.tick, inEntityTickingRange) — на телефоне две сотни мобов занимали весь тик (замер пользователя 2026-12-25: 46–51 мс) */
   private range = 8;
-  private afar(x: number, z: number) { const p = this.world.endless && this.range < 8 ? this.hero() : null; return !!p && Math.max(Math.abs((Math.floor(x) >> 4) - (Math.floor(p.x) >> 4)), Math.abs((Math.floor(z) >> 4) - (Math.floor(p.z) >> 4))) > this.range; }
+  private afar(x: number, z: number) { if (this.range >= 8 || !this.world.endless) return false; const p = this.hero(); return !!p && Math.max(Math.abs((Math.floor(x) >> 4) - (Math.floor(p.x) >> 4)), Math.abs((Math.floor(z) >> 4) - (Math.floor(p.z) >> 4))) > this.range; }
   private wildSeed = 0n; private wildHome: number[] | null = null; private herds: number[] = [];
   /** что вокруг — правилам появления */
   wildEnv(): Wild {
@@ -1143,7 +1143,7 @@ export class Core {
   }
   /** замер (render/deep.ts): тики с прошлого вопроса и из чего они */
   private perf = { n: 0, ms: 0, max: 0, by: {} as Record<string, number> };
-  private gauge() { for (const [k, name] of [['onBlockTicks', 'редстоун'], ['onFluidTicks', 'вода'], ['onChunks', 'рост и появление мобов'], ['onEntities', 'мобы'], ['onBlockEntities', 'печи и сундуки']] as const) { const f = this.level[k]; if (f) this.level[k] = () => { const t = performance.now(); f(); this.perf.by[name] = (this.perf.by[name] ?? 0) + performance.now() - t; }; } }
+  private gauge() { { const l = this.light, f = l.settle.bind(l); l.settle = () => { const t = performance.now(), r = f(); this.perf.by['в том числе свет'] = (this.perf.by['в том числе свет'] ?? 0) + performance.now() - t; return r; }; } for (const [k, name] of [['onBlockTicks', 'редстоун'], ['onFluidTicks', 'вода'], ['onChunks', 'рост и появление мобов'], ['onEntities', 'мобы'], ['onBlockEntities', 'печи и сундуки']] as const) { const f = this.level[k]; if (f) this.level[k] = () => { const t = performance.now(); f(); this.perf.by[name] = (this.perf.by[name] ?? 0) + performance.now() - t; }; } }
   tick(n = 1) { for (let i = 0; i < n; i++) { if (this.nap.bed) this.nap.dawn(this.yawOf()); if (this.day.run && ++this.day.t % 200 === 0) this.tellDay = true; this.level.tick(); if (this.nap.bed) { this.nap.tick(this.yawOf()); this.afterSim(this.red.take()); } } }
   /** часы мира (ServerClockManager): идут, пока идёт мир; стоял без дела — простой засчитан в catchUp */ readonly day: Clock = { t: MARKS.morning, run: true }; private tellDay = false;
   /** n тиков воды, лавы и огня (тесты зовут напрямую) */

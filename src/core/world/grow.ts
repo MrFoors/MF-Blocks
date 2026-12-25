@@ -103,12 +103,16 @@ export class Growth {
   /** костная мука ставит блоки флагом 2 (пятно мха: без оповещения соседей, только формы) */
   quiet = false;
   /** один тик игры */
+  /** за дальностью симуляции не растёт */ far?: (x: number, z: number) => boolean;
   step() {
     if (this.soil.length) this.stepSoil(); const ch = this.speed / 4096, whole = Math.floor(ch), part = ch - whole;
-    for (const k of [...this.list]) {
-      const [x, y, z] = P(k), s = this.get(x, y, z);
+    // обычная скорость: каждому растению — свой жребий, но бросаем сразу «сколько пропустить» (то же распределение). В новых мирах растений тысячи: перебор с разбором
+    // каждого занимал на телефоне 18 мс из 50 (замер пользователя 2026-12-25)
+    let who: Iterable<string>; if (whole || !part) who = [...this.list]; else { const l: string[] = [], q = Math.log(1 - part), gap = () => Math.floor(Math.log(1 - this.rnd()) / q); let skip = gap(); if (skip < this.list.size) for (const k of this.list) { if (skip--) continue; l.push(k); skip = gap(); } who = l; }
+    for (const k of who) {
+      const [x, y, z] = P(k), s = this.get(x, y, z); if (this.far?.(x, z)) continue;
       if (!ticks(s)) { this.list.delete(k); continue; }
-      for (let n = whole + (this.rnd() < part ? 1 : 0); n > 0; n--) { const c = this.get(x, y, z); if (!ticks(c)) break; this.randomTick(x, y, z, c!); }
+      for (let n = whole || !part ? whole + (part && this.rnd() < part ? 1 : 0) : 1; n > 0; n--) { const c = this.get(x, y, z); if (!ticks(c)) break; this.randomTick(x, y, z, c!); }
     }
   }
   private light(x: number, y: number, z: number, need: number, sky = true) { return this.lit ? this.lit(x, y, z, sky) >= need : bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, need, sky); }
