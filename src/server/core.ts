@@ -2,6 +2,7 @@
 // считает правила игры: соединения заборов и стен, пары сундуков, опору, падение, воду и лаву, огонь, редстоун.
 // С клиентом говорит только сообщениями (protocol.ts): получает действия, отдаёт изменения. Без three.js и браузера —
 // поэтому одно и то же ядро работает в фоновом потоке браузера и в облаке. Перенесено из editor/edit.ts без изменения правил.
+import { BossBars, type Barred } from '../core/entity/bossBar.ts';
 import { pique } from '../core/entity/monster/piglin.ts';
 import { barter } from '../core/entity/monster/piglinBarter.ts';
 import { P3, World, ck, pack } from '../core/world/world.ts';
@@ -433,12 +434,14 @@ export class Core {
     const xp = this.xp; if (xp.changed.size || xp.gone.length) { this.send({ t: 'items', set: [...xp.changed].map(e => [e.id, e.x, e.y, e.z, e.kind === 'hook' ? 'minecraft:fishing_bobber' : e.kind === 'bottle' ? 'minecraft:' + (/fireball$/.test((e as any).what) ? 'fire_charge' : (e as Potion).potion ? 'splash_potion#c' + POTIONS[(e as Potion).potion].color.toString(16) : (e as any).what) : e.kind === 'arrow' ? (e as Arrow).trident ? 'minecraft:trident' : 'minecraft:arrow' : 'minecraft:experience_orb', e.kind === 'xp' ? (e as Orb).value : (e as any).what === 'fireball' ? 3 : 1, ...(e.kind === 'arrow' ? [(e as Arrow).dir] : (e as any).what === 'evoker_fangs' ? [[(e as any).yaw]] : e.kind === 'bottle' || e.kind === 'hook' || e.kind === 'xp' ? ['thrown'] : [])] as [number, number, number, number, string, number, (number[] | 'thrown')?]), gone: xp.gone }); xp.changed.clear(); xp.gone = []; } // ponytail: пузырёк и шар опыта показаны предметом-пузырьком (своей модели шара пока нет)
     const tn = this.tnt; if (tn.changed.size || tn.gone.length) { this.send({ t: 'tnts', set: [...tn.changed].map(e => [e.id, e.x, e.y, e.z, e.fuse] as [number, number, number, number, number]), gone: tn.gone }); tn.changed.clear(); tn.gone = []; } // подожжённый TNT — показать
     if (this.mobs.changed.size || this.mobs.gone.length) this.send({ t: 'mobs', ...this.mobs.take() });
+    const bb = this.bars.take(this.player && { x: (this.player[0] + this.player[3]) / 2, y: this.player[1], z: (this.player[2] + this.player[5]) / 2 }, this.bosses()); if (bb) this.send({ t: 'boss', ...bb });
     const ca = this.carts; if (ca.changed.size || ca.gone.length) { this.send({ t: 'carts', set: [...ca.changed].map(e => [e.id, e.x, e.y, e.z, ...ca.pose(e as Cart), e.type] as [number, number, number, number, number, number, string]), gone: ca.gone }); ca.changed.clear(); ca.gone = []; } // вагонетки — показать
     const fl = this.falling; if (fl.added.length || fl.gone.length) { this.send({ t: 'falls', add: fl.added, gone: fl.gone }); fl.added = []; fl.gone = []; } // падающие блоки — показать
     if (this.watch) { const f = this.hop.furnaceState(this.watch), j = JSON.stringify(f); if (f && j !== this.watchSent) { this.watchSent = j; this.send({ t: 'furnace', k: this.watch, st: f }); } }
     if (hist) this.send({ t: 'hist', undo: this.hist.length, redo: this.fut.length });
     const busy = this.fluids.busy || this.red.busy; if (busy !== this.wasBusy) { this.wasBusy = busy; this.send({ t: 'busy', busy }); }
   }
+  private bars = new BossBars(); private *bosses(): Generator<[Mob, Barred | null]> { for (const e of this.sim) if (e.kind === 'mob') { const f = MOBS[(e as Mob).type]?.bar; if (f) yield [e as Mob, f(e as Mob)]; } }
   private wasBusy = false;
   /** открытое окно печи: клетка и что уже отправили (огонёк и стрелка — AbstractFurnaceMenu.data) */
   private watch: string | null = null; private watchSent = '';
