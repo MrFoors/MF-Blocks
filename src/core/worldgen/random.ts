@@ -9,6 +9,8 @@ const F = Math.fround(5.9604645e-8), DB = Math.fround(1.110223e-16);
 /** WorldgenRandom поверх Xoroshiro128++: 64-битные половины — парами int32 */
 export class WorldRandom extends GameRandom {
   private declare al: number; private declare ah: number; private declare bl: number; private declare bh: number;
+  /** запасное нормальное число переживает новое зерно: в игре оно одно на все украшения чанка */ private spare: number | null = null;
+  override gauss() { if (this.spare !== null) { const v = this.spare; this.spare = null; return v; } let x, y, q; do { x = 2 * this.double() - 1; y = 2 * this.double() - 1; q = x * x + y * y; } while (q >= 1 || q === 0); const m = Math.sqrt(-2 * Math.log(q) / q); this.spare = y * m; return x * m; }
   override seed(v: bigint) {
     super.seed(v); const lo = (v ^ SILVER) & M64; let a = mix(lo), b = mix(lo + GOLD & M64); if (!(a | b)) { a = GOLD; b = SILVER; }
     this.al = Number(a & 0xffffffffn) | 0; this.ah = Number(a >> 32n) | 0; this.bl = Number(b & 0xffffffffn) | 0; this.bh = Number(b >> 32n) | 0;
