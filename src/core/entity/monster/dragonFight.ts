@@ -33,7 +33,7 @@ export class DragonFight implements Bout {
   private aim(e: Mob, to: number[] | null) { const m = (e.mem ??= {}); if (to) m.beam = to; else delete m.beam; this.a.changed(e); }
   private sky() { const [x, y, z] = this.st.at; return [x, y + 128, z]; }
   /** портал заново: открытый или закрытый */
-  private exit(open: boolean) { podium(this.st.portal, open, this.put(this.a.set), this.put(this.a.swap)); }
+  exit(open: boolean) { podium(this.st.portal, open, this.put(this.a.set), this.put(this.a.swap)); }
 
   /** раз в тик, до сущностей. hero — игрок: без него рядом бой стоит */
   tick(hero: { x: number, y: number, z: number } | null, always = false) {

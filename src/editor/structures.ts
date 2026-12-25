@@ -80,7 +80,7 @@ new MutationObserver(draw).observe(document.body, { attributes: true, attributeF
 hooks.bar = ib => {
   setTimeout(draw, 0); if (st.tool !== 'struct') { at = plan = null; return ''; }
   return ib('stkind', TI.struct, t('s_' + kind)) + ib('stother', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/>', t('stOther'))
-    + ib('stnum', '<path d="M9 4L7 20M17 4l-2 16M4 9h16M4 15h16"/>', String(seed)) + ib('steven', '<path d="M3 16h18M5 12l3-4 4 3 3-5 4 6"/>', t('stEven'), even ? 'on' : '')
+    + ib('stnum', '<path d="M9 4L7 20M17 4l-2 16M4 9h16M4 15h16"/>', String(seed)) + (kind === ISLE ? '' : ib('steven', '<path d="M3 16h18M5 12l3-4 4 3 3-5 4 6"/>', t('stEven'), even ? 'on' : ''))
     + (at ? ib('stput', IMG_I.ok, done !== null ? isleText() : t(busy ? 'stBusy' : 'stPut'), 'ok') : '');
 };
 hooks.act = a => {

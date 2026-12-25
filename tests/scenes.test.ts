@@ -4,7 +4,7 @@
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
 import { setPhase } from '../src/core/entity/monster/enderDragon.ts';
-import { smite } from './dragon-replay.ts';
+import { fight, gem, smite } from './dragon-replay.ts';
 import { nature } from '../src/core/entity/animal/panda.ts';
 import { memOf } from '../src/core/entity/animal/bee.ts';
 import { tradeAct, tradeClock, tradeLog, tradeWant } from './trade-replay.ts';
@@ -125,7 +125,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'input') core.handle({ t: 'rideInput', fwd: +a[2], side: +a[3], yaw: +a[4] });
       else if (a[1] === 'dismount') core.handle({ t: 'dismount' });
       else if (a[1] === 'beast') { const e = core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6])!; if (a[8]) core.mobs.setAge(e, +a[8]); if (a[9] !== undefined && e.type === 'ender_dragon') setPhase(core.mobs.brain(e), +a[9] as any); else if (a[9] && e.type === 'warden') e.mem = a[9] === 'emerge' ? { rise: 134 } : { dig: +a[9] }; else if (a[9] && e.type === 'bee') { const [nectar, hive, dry] = a[9] as unknown as [number, number[] | null, number?]; Object.assign(memOf(e), { nectar: !!nectar, hive: hive ?? undefined, dry: dry ?? 0 }); } else if (a[9] && e.type === 'iron_golem') e.made = true; else if (a[9] && e.type === 'goat') { const [jumpCd, ramCd, loud] = a[9] as unknown as number[]; e.mem = { jumpCd, ramCd }; if (loud) e.skin = 'screaming'; } else if (a[9] && e.type === 'panda') { e.skin = String(a[9]); if (nature(e) === 'weak') e.full = e.hp = 10; if (nature(e) === 'lazy') e.speed = Math.fround(.07); } else if (a[9] && (e.type === 'dolphin' || e.type === 'axolotl')) e.air = +a[9]; else if (a[9] && e.type === 'frog') e.mem = { jumpCd: +a[9] }; else if (a[9] && e.type.endsWith('nautilus')) e.mem = { foeCd: +a[9] }; else if (a[9] && e.type === 'tadpole') e.mem = { age: +a[9] }; else if (/^piglin/.test(e.type)) { e.carry = a[9] ? String(a[9]) : e.type === 'piglin' ? 'golden_sword' : 'golden_axe'; } else if (a[9] && e.type === 'drowned') e.carry = 'trident'; else if (a[9]) setSize(e, +a[9], core.mobs.kind(e), core.mobs.brain(e), +a[6]); core.mobs.brain(e).rnd.seed(BigInt(a[7])); tradeClock(e, (sc as any).clock ? 0 : (rec as any)?.clock); }
-      else if (a[1] === 'gem') core.mobs.spawn('end_crystal', +a[2], +a[3], +a[4]);
+      else if (a[1] === 'gem') gem(core, a as number[]);
+      else if (a[1] === 'fight') fight(core, a as number[], (rec as any)?.seed ?? '0');
       else if (a[1] === 'smite') smite(core, a as number[]);
       else if (tradeAct(core, a as any[])) { }
       else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }

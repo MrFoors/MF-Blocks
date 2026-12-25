@@ -2,7 +2,7 @@
 // Где ядро впервые расходится с записью игры — по каждому мобу (место, скорость, повороты, случайное): node tools/dev/scene-diff.ts mob-vex 5 (из корня репозитория)
 import { readFileSync } from 'node:fs';
 import { setPhase } from '../../src/core/entity/monster/enderDragon.ts';
-import { smite } from '../../tests/dragon-replay.ts';
+import { fight, gem, smite } from '../../tests/dragon-replay.ts';
 import { memOf } from '../../src/core/entity/animal/bee.ts';
 import { setSize } from '../../src/core/entity/monster/cubemob.ts';
 import { Core } from '../../src/server/core.ts';
@@ -27,7 +27,7 @@ for (let t = 1; t <= sc.ticks && n < N; t++) {
     if (a[1] === 'useon') { if (at.length) { at = [0, 0, a[2] + .5, a[3] + 2, a[4] + .5, 0, 90]; c.handle({ t: 'player', box: [at[2] - .3, at[3], at[4] - .3, at[2] + .3, at[3] + 1.8, at[4] + .3], guard: { inv: false, diff: 2, eye: 1.62, hold: [hold], look: [0, 90] } } as any); } if (/shears|bottle/.test(a[6])) c.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: a[6].replace('minecraft:', '') }); }
     if (a[1] === 'use') { const k = `${a[2]},${a[3]},${a[4]}`; c.handle({ t: 'edit', cells: [[k, use(w.get(k) as string)]] } as any); }
     if (a[1] === 'throw' || a[1] === 'bow') { at = a; c.handle({ t: 'player', box: [a[2] - .3, a[3], a[4] - .3, a[2] + .3, a[3] + 1.8, a[4] + .3], guard: { inv: false, diff: 2, eye: 1.62, hold: [hold], look: [0, 0] } } as any); (c as any).playerPickup = () => {}; c.handle({ t: 'throw', what: a[1] === 'bow' ? 'bow' : a[5].replace('minecraft:', ''), pos: [a[2], a[3], a[4]], eye: 1.62, yaw: a[6], pitch: a[7], move: [0, 0, 0], onGround: false, held: a[1] === 'bow' ? a[5] : undefined } as any); }
-    if (a[1] === 'gem') c.mobs.spawn('end_crystal', a[2], a[3], a[4]); if (a[1] === 'smite') smite(c, a);
+    if (a[1] === 'gem') gem(c, a); if (a[1] === 'fight') fight(c, a, rec.seed); if (a[1] === 'smite') smite(c, a);
     if (a[1] === 'time') { c.mobs.clock = a[2]; c.rules.night = a[2] > 12542; }
     if (a[1] === 'dismount') c.handle({ t: 'dismount' });
     if (a[1] === 'chop') c.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, null]], ...(a[5] ? {} : { dig: null }) });
