@@ -22,6 +22,7 @@ import { box } from '../src/core/entity/base.ts';
 import { setSize } from '../src/core/entity/monster/cubemob.ts';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
+import { mcos, msin } from '../src/core/mth.ts';
 import { surface } from '../src/core/entity/vehicle/boat.ts';
 import { chorus } from '../src/core/player/chorus.ts';
 import { dip } from '../src/core/player/dip.ts';
@@ -158,7 +159,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'rocket') core.handle({ t: 'rocket', pos: [+a[2], +a[3], +a[4]], item: (a[5] as any).components });
       else if (a[1] === 'boat') core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6]);
       else if (a[1] === 'row' || a[1] === 'bash') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => /_(boat|raft)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any, c = core as any, was = c.guard; c.guard = { inv: false, eye: 1.62 }; if (e) { if (a[1] === 'bash') core.mobs.hurt(e, +a[5], { player: true }); else core.handle({ t: 'ride', id: e.id, yaw: 0 }); } c.guard = was; }
-      else if (a[1] === 'throw' && /_(boat|raft)$/.test(String(a[5]))) { const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, o = [+a[2], +a[3] + 1.62, +a[4]], v = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], get = (x: number, y: number, z: number) => core.world.at(x, y, z), far = (p: number[] | null) => p ? Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]) : 99;
+      else if (a[1] === 'throw' && /_(boat|raft)$/.test(String(a[5]))) { const R = Math.fround(Math.PI / 180), F = Math.fround, yw = F(-a[6] * R), pt = F(+a[7] * R), o = [+a[2], +a[3] + F(1.62), +a[4]], v = [F(msin(yw) * mcos(pt)), -msin(pt), F(mcos(yw) * mcos(pt))], get = (x: number, y: number, z: number) => core.world.at(x, y, z), far = (p: number[] | null) => p ? Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]) : 99;
         const w = surface(get, o, v, 4.5), b = core.mobs.env.clip(o, o.map((q, i) => q + v[i] * 4.5)), p = far(w) < far(b) ? w : b; if (p) core.handle({ t: 'launch', pos: p.slice(0, 3), yaw: +a[6], what: String(a[5]).replace('minecraft:', '') }); }
       else if (a[1] === 'rack') { const e = core.mobs.spawn('armor_stand', +a[2], +a[3], +a[4], +a[5])!; e.worn = (a[6] as any as string[]).map(id => id ? { id, count: 1 } : null); }
       else if (a[1] === 'smack') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => (e as any).type === 'armor_stand').sort((p, q) => d(p) - d(q))[0] as any, c = core as any, was = c.guard; c.guard = { inv: false, eye: 1.62 }; if (e) core.mobs.hurt(e, 1, { player: true }); c.guard = was; }

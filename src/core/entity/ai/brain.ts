@@ -172,7 +172,7 @@ export class Brain {
 
   // ─── путь (PathNavigation, GroundPathNavigation) ───
   done() { return !this.path || this.path.next >= this.path.nodes.length; }
-  canUpdate() { return this.m.nav ? this.m.nav !== 'swim' || this.m.breach || this.e.water > 0 || this.e.lava > 0 : this.e.onGround || this.e.aboard !== undefined || this.e.water > 0 || this.e.lava > 0; }
+  canUpdate() { return this.m.nav ? this.m.nav !== 'swim' && !(this.m.nav === 'fly' && this.e.aboard !== undefined) || this.m.breach || this.e.water > 0 || this.e.lava > 0 : this.e.onGround || this.e.aboard !== undefined || this.e.water > 0 || this.e.lava > 0; }
   create(p: number[], reach: number) {
     if (this.m.climbs) this.climbTo = p;
     let [x, y, z] = p; const { get, minY } = this.env, air = (q: number) => q >= minY && !get(x, q, z); // findSurfacePosition
