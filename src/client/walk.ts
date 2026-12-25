@@ -34,6 +34,8 @@ import { store } from './state.ts';
 import { editImg, imgEdit } from '../editor/images.ts';
 import { act, cast, aimHook, hooks, potUse, thruFluid, ray } from './input.ts';
 import { signUse } from './ui/sign.ts';
+import { bedUse, getUp, goHome, nap, napEnd, napFrame, napTick, napYaw } from './bed.ts';
+import { lying } from '../render/player.ts';
 import { sendLeap } from '../editor/edit.ts';
 import { setPerch, placePlayer, placeHand, setSkin, playerTick, swingArm, swingBy, resetAnim, showItem } from '../render/player.ts';
 import { st } from './state.ts';
@@ -131,7 +133,7 @@ function stickHome() {
 /** прогулка закончилась (одиночный мир показывает своё окно — ui/solo.ts) */
 export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
-  ridden.id = null; aimName();
+  ridden.id = null; aimName(); napEnd();
   if (!walker) return; const was = walker; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
@@ -173,7 +175,9 @@ export function walkFrame(now: number) {
     if (!mobRide(riding, walker, i, i.jump || wKeys.has('Space') || $('jumpB').classList.contains('on'))) { const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); } }
     rideSeat(); walker.ride(i.scope); if (walker.life?.dead) { riding = null; sendDismount(); break; } sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); }
   if (riding !== null) { walkAcc = Math.min(walkAcc, TICK); rideSeat(); }
-  while (walkAcc >= TICK && riding === null) { stepFx(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); } // 20 тиков в секунду, как в игре
+  while (walkAcc >= TICK && nap.side) { walkInput(); wPress.clear(); walkAcc -= TICK; animTick(); rest(); }
+  if (nap.side) walkAcc = Math.min(walkAcc, TICK);
+  while (walkAcc >= TICK && riding === null && !nap.side) { stepFx(); napTick(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); } // 20 тиков в секунду, как в игре
   if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); sneakHeld = false; $('sneakB').classList.toggle('on', sneakOn && !walker.flying); } // взлетел / сел — кнопка «красться» показывает своё
   const v = walker.view(walkAcc / TICK), R = Math.PI / 180;
   cam.position.set(v.x, v.y, v.z); cam.rotation.order = 'YXZ';
@@ -181,12 +185,20 @@ export function walkFrame(now: number) {
   drawScope(); if (view) { thirdPerson(v); placeHand(null); }
   else { placePlayer(null); placeHand(walker.life?.dead || scoping() ? null : { hidden: walker.fx.has('invisibility'), a: walkAcc / TICK, pitch: walker.pitch, yaw: walker.yaw, bob: { x: v.bobX, y: v.bobY, pitch: v.bobPitch, roll: v.bobRoll + hurtRoll(walkAcc / TICK) }, use: using() }); }
   cam.translateX(v.bobX); cam.translateY(v.bobY);
+  lying.side = nap.side; lying.headless = !view; if (nap.side && !view) { cam.rotation.set(0, (180 - napYaw()) * R, 0); cam.position.y += .15; thirdPerson(v); placeHand(null); } // лёжа видно и себя (LevelExtractor)
   // угол по высоте, как в игре; но телефон лёжа на сайте (адресная строка, экран ≈3:1) — по бокам вышло бы ~130° и всё тянется: шире, чем при 20:9, не берём
   const wide = LAND.matches ? Math.min(1, 20 / 9 / cam.aspect) : 1, fov = Math.atan(Math.tan(35 * v.fov * R) * wide) * 2 / R; if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; cam.updateProjectionMatrix(); }
   if (view) cam.updateMatrixWorld(); drawLine();
   fireOverlay(walker.fire > 0);
-  lifeHud();
+  lifeHud(); napFrame(guiS());
 }
+/** тик лёжа: эффекты, голод и урон идут; ранен — просыпается */
+function rest() {
+  const w = walker!, hp = w.life?.hp ?? 0; w.place(nap.at[0], nap.at[1], nap.at[2]); w.eye = w.oEye = .2; w.ride(); w.eye = w.oEye = .2; napTick(); sendPlayer([w.x + .4, w.y + .5, w.z + .4, w.x + .6, w.y + .7, w.z + .6], guarded());
+  if (w.life && (w.life.dead || w.life.hp < hp)) getUp();
+}
+nap.lie = () => { me.alight(); breakOff(); useOff(); if (document.pointerLockElement) document.exitPointerLock(); }; nap.up = () => { if (DESK.matches && !walker?.life?.dead) lockMouse(); };
+nap.born = (p, yaw) => { if (p) { spawnAt(p, yaw); } else reborn(); };
 // ─── ЗДОРОВЬЕ (выживание) ────────────────────────────────────────────────
 // камера от удара и при смерти (GameRenderer.bobHurt): наклон −14° · sin(t⁴·π) на 10 тиков; умер — заваливается на бок до 40°
 function hurtRoll(pt: number) {
@@ -310,18 +322,20 @@ function showDeath(src: Src | null) {
   { const w = walker!, L = w.life!, n = Math.min(L.lvl * 7, 100); if (n) sendXp([w.x + .5, w.y + .5, w.z + .5], n); L.lvl = 0; L.xp = 0; } // getBaseExperienceReward: уровень × 7, не больше 100; остальное пропало
   if (document.pointerLockElement) document.exitPointerLock();
   const by = killer && (src === 'mob' || src === 'arrow' || src === 'explosion') ? N('entity.minecraft.' + killer, killer) : '';
-  const why = src ? N(killer === 'warden' && src === 'magic' ? 'death.attack.sonic_boom' : by && src === 'explosion' ? 'death.attack.explosion.player' : MSG[src], '').replace(/%2\$s/, by || N(KILLER[src] ?? '', '')).replace(/%(1\$)?s/, t('pName')) : '';
+  const why = src ? N(killer === 'warden' && src === 'magic' ? 'death.attack.sonic_boom' : by && src === 'explosion' ? 'death.attack.explosion.player' : src === 'explosion' && performance.now() - nap.blast < 1000 ? 'death.attack.badRespawnPoint.message' : MSG[src], '').replace(/%2\$s/, by || (src === 'explosion' && performance.now() - nap.blast < 1000 ? '[' + N('death.attack.badRespawnPoint.link', '') + ']' : N(KILLER[src] ?? '', ''))).replace(/%(1\$)?s/, t('pName')) : '';
   // места — как в игре, в точках интерфейса: заголовок ×2 на 60, причина 85, счёт 100, кнопки 200×20 на высота/4 + 72 и + 96; экран ниже — всё выше, но не налезая
   const S = Math.min(guiS(), innerHeight / 170, innerWidth / 210), H = innerHeight / S, up = Math.max(0, 60 - H / 4), btn = (id: string, y: number, s: string) => `<button id="${id}" style="top:${y}px" disabled>${s}</button>`, top = Math.min(H / 4 + 72, H - 48);
   deathEl.style.setProperty('--s', String(S)); for (const n of ['', '_highlighted', '_disabled']) deathEl.style.setProperty('--b' + n, `url("${G('sprites/widget/button' + n)}")`);
-  deathEl.innerHTML = `<div class="ds"><h1 style="top:${60 - up}px">${N('deathScreen.title', 'You Died!')}</h1><p style="top:${85 - up}px">${why}</p><p style="top:${100 - up}px">${N('deathScreen.score.value', 'Score: %s').replace(/%(1\$)?s/, `<em>${walker!.life!.score}</em>`)}</p>${btn('respawnB', top, N('deathScreen.respawn', 'Respawn'))}${btn('deathX', top + 24, t('deathExit'))}</div>`;
+  deathEl.innerHTML = `<div class="ds"><h1 style="top:${60 - up}px">${N('deathScreen.title', 'You Died!')}</h1><p style="top:${94 - up}px;width:${Math.min(320, innerWidth / S - 8)}px;white-space:normal;transform:translate(-50%,-100%)">${why}</p><p style="top:${100 - up}px">${N('deathScreen.score.value', 'Score: %s').replace(/%(1\$)?s/, `<em>${walker!.life!.score}</em>`)}</p>${btn('respawnB', top, N('deathScreen.respawn', 'Respawn'))}${btn('deathX', top + 24, t('deathExit'))}</div>`;
   deathEl.hidden = false;
   setTimeout(() => deathEl.querySelectorAll('button').forEach(b => b.disabled = false), 1000); // как в игре: кнопки — через 20 тиков
   ($('respawnB') as HTMLButtonElement).onclick = respawn; ($('deathX') as HTMLButtonElement).onclick = exitWalk;
 }
-function respawn() {
-  const w = walker; if (!w) return;
-  w.place(spawn[0], spawn[1], spawn[2]); w.yaw = spawn[3]; w.pitch = 0; w.life = newLife(); w.fire = -20; w.fallDist = 0; w.flying = false;
+const respawn = () => { if (!goHome()) reborn(); }; // у кровати или якоря — место скажет ядро
+export const reborn = () => spawnAt(spawn, spawn[3]);
+function spawnAt(p: number[], yaw: number) {
+  const w = walker; if (!w) return; if (!w.life?.dead) { w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; return; }
+  w.place(p[0], p[1], p[2]); w.yaw = yaw; w.pitch = 0; w.life = newLife(); w.fire = -20; w.fallDist = 0; w.flying = false;
   deathEl.hidden = true; lastHp = shownHp = 20; lifeKey = '';
   if (DESK.matches) lockMouse();
 }
@@ -362,7 +376,7 @@ hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.he
   return list.some(([k, s]) => { const [x, y, z] = k.split(',').map(Number);
     return (collisionOf(s) ?? FULL_BOX).some(b => b[0] + x < w.x + .3 && b[3] + x > w.x - .3 && b[2] + z < w.z + .3 && b[5] + z > w.z - .3 && b[1] + y < w.y + h && b[4] + y > w.y); }); };
 // у этих блоков в игре по ПКМ открывается окно (сундук, верстак, печь…) — блок на них ставится только с Shift
-const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf|dragon_egg)$/;
+const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf|dragon_egg)$/;
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
 let asking = false; me.ask = q => { wKeys.clear(); useOff(); asking = true; const r = prompt(q)?.trim(); setTimeout(() => { asking = false; }, 500); return r; };
 me.alight = () => { if (riding !== null) { riding = null; sendDismount(); } };
@@ -394,7 +408,7 @@ function weaponTick() {
 /** крадёшься: Shift или кнопка «красться» на телефоне — тогда ПКМ/тап по сундуку, верстаку, рычагу ставит блок, а не открывает (как в игре) */
 const crouched = () => !!(wIn as any).sneak;
 /** нажать ПКМ: сначала блок, потом предмет в руке; сработало — взмах (InteractionResult.Success) */
-export function wUse() { const n = asks, r = riding; const did = use() === true || asks !== n || riding !== r || anyWin(); if (did) swingArm(); return did; }
+export function wUse() { if (nap.side) return false; const n = asks, r = riding; const did = use() === true || asks !== n || riding !== r || anyWin(); if (did) swingArm(); return did; }
 /** на что моб откликается (Mob.interact); подошло ли — решит ядро */
 const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|brush|bucket|flint_and_steel|fire_charge|bowl|iron_ingot|\w+_dye|\w+_spawn_egg)$/, WOLF_USE = /^(bone|(cooked_)?(beef|chicken|mutton|porkchop|rabbit|cod|salmon)|rotten_flesh|tropical_fish|pufferfish|rabbit_stew)$/;
 { const plain = invHook.own; invHook.own = () => { if (riding === null || !mobSeat(riding) || mobView(riding)?.type === 'cushion') return !!plain?.(); stableUse(riding); return true; }; } // верхом инвентарь — окно лошади (HasCustomInventoryScreen); не приручена — ничего, как в игре
@@ -418,6 +432,7 @@ function use(): unknown {
     if (handUse(h as any, false)) return; // пластинка, книга, полки — рукой, без окна
     if (/^minecraft:bell\[/.test(s)) { sound('block.bell.use', 2, 1, h.key.split(',').map(Number)); return true; } // BellBlock.attemptToRing. ponytail: сам колокол не качается
     if (cake(h.key, s)) return true;
+    if (bedUse(h.key, s)) return true;
     if (signUse(h.key, h.normal) || potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
@@ -431,7 +446,7 @@ const useOn = () => {
   if (!wUse() && (it.hold?.(false) || off.off && off.hold!(true))) return; if (anyWin() || itemOf(held()).once) return; useT = setInterval(() => { if (anyWin()) useOff(); else wUse(); }, 200);
 }, useOff = () => { if (useT) clearInterval(useT); useT = null; releaseAll(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
-const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name)) { wUse(); return true; } return false; };
+const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name) || /respawn_anchor\[charges=[1-4]/.test(s)) { wUse(); return true; } return false; };
 /** моб под прицелом — ближе блока и вагонетки */
 const mobAim = () => { const h = seen(), m = arm().mob, d = Math.min(h?.dist ?? m, m), c = cartAt(ray.ray, d, riding); return mobAt(ray.ray, c?.dist ?? d, riding); };
 /** вагонетка под прицелом ближе блока, докуда достаёт игрок */
@@ -525,6 +540,7 @@ function thirdPerson(v: { x: number, y: number, z: number }) {
   const swimming = w.swimming || w.crawling;
   placePlayer({ hidden: w.fx.has('invisibility'), x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, off: offHeld(), armor: pinv.items.slice(36, 40), use: using(),
     inWater: w.inWater, swimming, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
+  if (!view) return;
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);
   FLOOR.min.y = world.min - 20; FLOOR.max.y = world.min - .5; const d0 = 4, bs: THREE.Box3[] = [FLOOR], lo = eyeP.clone().addScaledVector(back, d0).min(eyeP).subScalar(.7).round(), hi = eyeP.clone().addScaledVector(back, d0).max(eyeP).addScalar(.7).round(); // ponytail: camera_distance — всегда 4 (атрибут игрока по умолчанию)
@@ -542,6 +558,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (!inv.hidden) { if (e.code === 'Escape' || e.code === 'KeyE' && (e.target as HTMLElement).id !== 'q') { e.stopImmediatePropagation(); closeInv(); } return; } // в инвентаре — свои клавиши (поиск)
   if (!ownEl.hidden) return; // свой инвентарь, верстак — ownwin.ts
   if (!cont.hidden) return; // сундук, печь — container.ts
+  if (nap.side) { e.stopImmediatePropagation(); if (e.code === 'Escape' && !e.repeat) getUp(); if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); } return; }
   e.stopImmediatePropagation(); if (e.ctrlKey || e.metaKey || e.altKey) e.preventDefault(); // Ctrl+S, Ctrl+D, Ctrl+F… браузера в прогулке не срабатывают
   if (e.code === 'F3' || e.code === 'F4') e.preventDefault(); // F3 в браузере — поиск
   if (e.code === 'F5') { e.preventDefault(); if (!e.repeat) setView((view + 1) % 3); return; } // F5 в браузере — перезагрузка
@@ -557,7 +574,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3' && gmSel) gmClose(true); }, { capture: true });
 document.addEventListener('pointerlockchange', () => { // Esc снял захват — выходим; но только если мышь и правда была захвачена (неудачная попытка
   const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
-  if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !relocking && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
+  if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !relocking && !nap.side && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
 { const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && gmSel) return gmMouse(e); if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });

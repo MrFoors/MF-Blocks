@@ -24,6 +24,7 @@ import { info, sturdy } from './game.ts';
 import { decays } from './leaves.ts';
 import { GROW, drip, grown } from './drip.ts';
 import { MOSS_REPLACEABLE } from './gen/items.ts';
+type Lit = (x: number, y: number, z: number, sky: boolean) => number;
 export const wet = (s: string | undefined) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || s.includes('waterlogged=true'));
 
 /** нужен ли блоку случайный тик (isRandomlyTicking) */
@@ -64,7 +65,8 @@ export class Growth {
   private list = new Set<string>(); private changed = new Set<string>();
   /** низ мира */ min = 0;
   private get: Get; private put: (x: number, y: number, z: number, s: string | null) => void; private rnd: () => number; private top: () => number;
-  constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd: () => number, top: () => number) { this.get = get; this.put = put; this.rnd = rnd; this.top = top; }
+  /** свет клетки, 0…15: с небом или только от блоков (world/light.ts); нет — ищем сами (тесты без ядра) */ private lit?: Lit;
+  constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd: () => number, top: () => number, lit?: Lit) { this.lit = lit; this.get = get; this.put = put; this.rnd = rnd; this.top = top; }
   get busy() { return this.speed > 0 && this.list.size + this.soil.length > 0; }
   /** клетки поменялись: тем, кому нужны тики, — в список */
   touch(keys: Iterable<string>) { let n = 0; for (const k of keys) { const [x, y, z] = P(k); if (ticks(this.get(x, y, z))) this.list.add(k); this.earth(x, y, z); this.earth(x, y - 1, z); if (n++ < 2000) this.around(x, y, z); } } // ponytail: огромная правка — соседнюю землю не ищем, зарастёт после следующей правки рядом
@@ -109,7 +111,7 @@ export class Growth {
       for (let n = whole + (this.rnd() < part ? 1 : 0); n > 0; n--) { const c = this.get(x, y, z); if (!ticks(c)) break; this.randomTick(x, y, z, c!); }
     }
   }
-  private light(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, need); }
+  private light(x: number, y: number, z: number, need: number, sky = true) { return this.lit ? this.lit(x, y, z, sky) >= need : bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, need, sky); }
   /** CropBlock.getGrowthSpeed: пашня под ним (мокрая — втрое), такие же посевы рядом — вдвое медленнее (сажайте рядами) */
   private speedOf(x: number, y: number, z: number, n: string) {
     let sp = 1;
@@ -141,7 +143,7 @@ export class Growth {
     if (n === 'pointed_dripstone') { this.drip(x, y, z, this.rF()); if (this.rF() < GROW) this.stalk(x, y, z, this.rnd() < .5); return; }
     if (p.persistent) { if (decays(s)) { this.onDecay?.(x, y, z, s); this.set(x, y, z, p.waterlogged === 'true' ? 'minecraft:water[level=0]' : null); } return; } // LeavesBlock.randomTick
     if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
-      if (bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
+      if (this.light(x, y, z, n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
       return;
     }
     if (n in CROPS) {

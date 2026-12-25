@@ -7,7 +7,7 @@ import type { Stack } from '../core/world/containers.ts';
 import * as mc from '../core/assets/mc.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { decays, keepLeaves } from '../core/world/leaves.ts';
-import { World } from '../core/world/world.ts';
+import { type Area, World } from '../core/world/world.ts';
 import { st, store } from '../client/state.ts';
 import { dirty, undone, queued } from '../render/chunks.ts';
 import { toast, ui } from './tools.ts';
@@ -79,6 +79,7 @@ const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) 
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
   /** мир или кусок загружен */ loaded?: () => void,
+  /** кровать и якорь возрождения (client/bed.ts) */ sleep?: (e: Extract<Event, { t: 'sleep' }>) => void,
   /** часы мира */ time?: (d: Clock) => void,
   /** свет: весь или сменившееся */ light?: (e: Sent) => void,
   /** остров Края встаёт */ island?: (p: number, at?: number[]) => void,
@@ -122,6 +123,8 @@ export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: n
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
 /** маяк: эффекты выбраны */ export const sendBeacon = (k: string, first?: string, second?: string) => send({ t: 'beacon', k, first, second });
 /** табличка (core/world/sign.ts) */ export const sendSign = (k: string, item: string, from: [number, number], lines?: string[]) => send({ t: 'sign', k, item, from, lines });
+type Rest = Extract<Action, { t: 'sleep' }>;
+/** кровать, якорь, встать, возродиться */ export const sendSleep = (a: Rest extends infer R ? R extends unknown ? Omit<R, 't'> : never : never) => send({ t: 'sleep', ...a } as Rest);
 /** ударил по нотному блоку */
 export const sendRing = (k: string) => send({ t: 'ring', k });
 /** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */
@@ -202,6 +205,7 @@ function onEvent(e: Event) {
     case 'perch': coreHooks.perch?.(e.birds); break;
     case 'effect': coreHooks.effect?.(e.id, e.ticks, e.amp, e.soft); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
+    case 'sleep': coreHooks.sleep?.(e); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg, e.fruit); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
@@ -228,7 +232,7 @@ function oldLeaves() { const cells: [number, number, number, string][] = [], W =
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
 export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream, endless: world.endless }); coreHooks.loaded?.(); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
-export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = [], flow?: string[]) => { send({ t: 'chunk', pal, data, bes: b, flow }); if (b.length) coreHooks.loaded?.(); };
+export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = [], flow?: string[], area?: Area) => { send({ t: 'chunk', pal, data, bes: b, flow, area }); if (b.length) coreHooks.loaded?.(); };
 export const dropCore = (k: number) => send({ t: 'drop', k });
 
 // ─── ПРАВКА И ОТМЕНА (считает ядро) ──────────────────────────────────────

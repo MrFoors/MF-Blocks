@@ -19,6 +19,10 @@ export const SKINS = ['steve', 'alex', 'ari', 'efe', 'kai', 'makena', 'noor', 's
 export type Skin = { name: string, slim: boolean, own?: string, d3?: boolean }; // d3 — объёмный второй слой // own — свой скин (картинка data:)
 
 const root = new THREE.Group(), tilt = new THREE.Group(), inner = new THREE.Group(); root.add(tilt); tilt.add(inner); root.visible = false; scene.add(root);
+/** спит: куда головой; headless — смотрит сам, голова и шлем не заслоняют */
+export const lying = { side: null as string | null, headless: false };
+/** сдвиг к изножью на рост глаз и поворот (LivingEntityRenderer: sleepDirectionToRotation) */
+const LIE: Record<string, number[]> = { south: [0, 1, 90], west: [-1, 0, 0], north: [0, -1, 270], east: [1, 0, 180] };
 tilt.matrixAutoUpdate = false; // плавание и ползание: наклон тела (AvatarRenderer.setupRotations)
 inner.matrixAutoUpdate = false;
 inner.matrix.makeScale(-.9375, -.9375, .9375).multiply(new THREE.Matrix4().makeTranslation(0, -1.501, 0)).multiply(new THREE.Matrix4().makeScale(1 / 16, 1 / 16, 1 / 16));
@@ -167,10 +171,10 @@ export function placePlayer(p: { /** невидим: видно только б�
   const a = p.a, body = p.steed !== undefined ? astride(p.yaw, p.steed) : S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
     sw = swingAt(a), age = S.age + a;
   root.position.set(p.x, p.y - (p.crouch ? 2 / 16 : 0), p.z); root.rotation.set(0, (180 - body) * D, 0); // getRenderOffset: присел — на 2/16 ниже
-  tilt.matrix.identity(); if (swim > 0) { tilt.matrix.makeRotationX(lerp(swim, 0, p.inWater ? -90 - p.pitch : -90) * D); if (p.swimming) tilt.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -1, .3)); }
+  tilt.matrix.identity(); if (lying.side) { const [x, z, a] = LIE[lying.side]; root.position.x -= x * 1.52; root.position.z -= z * 1.52; root.rotation.y = a * D; tilt.matrix.makeRotationZ(Math.PI / 2).multiply(new THREE.Matrix4().makeRotationY(Math.PI * 1.5)); } else if (swim > 0) { tilt.matrix.makeRotationX(lerp(swim, 0, p.inWater ? -90 - p.pitch : -90) * D); if (p.swimming) tilt.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -1, .3)); }
   for (const k in parts) { const g = parts[k], b = g.userData.base; g.position.set(b[0], b[1], b[2]); g.rotation.set(b[3], b[4], b[5], 'ZYX'); }
   const { head, body: bd, right_arm: ra, left_arm: la, right_leg: rl, left_leg: ll } = parts;
-  head.rotation.x = p.pitch * D; head.rotation.y = wrap(p.yaw - body) * D;
+  head.visible = !(lying.side && lying.headless); head.rotation.x = p.pitch * D; head.rotation.y = wrap(p.yaw - body) * D;
   ra.rotation.x = Math.cos(pos * .6662 + Math.PI) * spd; la.rotation.x = Math.cos(pos * .6662) * spd; // × 2 × 0.5 / speedValue (1)
   rl.rotation.x = Math.cos(pos * .6662) * 1.4 * spd; ll.rotation.x = Math.cos(pos * .6662 + Math.PI) * 1.4 * spd;
   rl.rotation.y = .005; ll.rotation.y = -.005; rl.rotation.z = .005; ll.rotation.z = -.005;

@@ -2,6 +2,7 @@
 // Это ещё не мир: в World чанк попадает готовым. Координаты всюду — мира; низ — min, а не ноль. Воздух — undefined.
 import { info } from '../world/game.ts';
 import { CAVE, wet, type Data, type Mob } from '../structure/site.ts';
+import type { Zoom } from './zoom.ts';
 
 /** низ и высота обычного мира */
 export const MIN_Y = -64, HEIGHT = 384;
@@ -19,6 +20,8 @@ const memo = (f: (s: string) => boolean) => { const m = new Map<string, boolean>
 const solid = memo(s => !!info(s)?.collision.length), blocks = memo(s => solid(s) || wet(s)), walks = memo(s => blocks(s) && !/_leaves\b/.test(s)), any = () => true;
 const TEST: Record<HeightMap, (s: string) => boolean> = { WORLD_SURFACE_WG: any, OCEAN_FLOOR_WG: solid, WORLD_SURFACE: any, OCEAN_FLOOR: solid, MOTION_BLOCKING: blocks, MOTION_BLOCKING_NO_LEAVES: walks };
 const NONE = 32767;
+/** биомы чанка клетками 4×4×4 — с каймой в одну клетку, она нужна размытым границам: 6×6×(высота / 4), порядок z, x, y; names — имена по номерам */
+export type Zones = { ids: Uint8Array, names: string[], zoom: Zoom };
 
 export class Chunk {
   readonly cx: number; readonly cz: number; readonly pal: Palette; readonly min: number; readonly height: number;
@@ -27,6 +30,14 @@ export class Chunk {
   /** сундуки, рассадники: «x,y,z» → данные; мобы; что подстроить под соседей, когда чанк готов (markPosForPostProcessing) */
   readonly data = new Map<string, Data>(); readonly mobs: Mob[] = []; readonly marks: [number, number, number][] = [];
   private maps = new Map<HeightMap, Int16Array>(); private frozen = false;
+  zones: Zones | null = null; private all: Set<string> | null = null;
+  /** какие биомы есть в чанке и сразу за краем */ get around() { if (!this.all) { this.all = new Set(); if (!this.zones) this.all.add('plains'); else for (const i of new Set(this.zones.ids)) this.all.add(this.zones.names[i]); } return this.all; }
+  /** какие биомы в самом чанке */ get biomes() { const o = new Set<string>(), q = this.zones, n = this.height >> 2; if (!q) return this.around; for (let c = 0; c < 36; c++) if (c % 6 % 5 && Math.floor(c / 6) % 5) for (let y = 0; y < n; y++) o.add(q.names[q.ids[c * n + y]]); return o; }
+  /** биом клетки, граница размыта (zoom.ts) */
+  biome(x: number, y: number, z: number): string {
+    const { zones: q, around } = this; if (!q) return 'plains'; if (around.size === 1) return q.names[q.ids[0]]; const n = this.height >> 2, X = this.cx * 4 - 1, Z = this.cz * 4 - 1, lo = this.min >> 2;
+    return q.zoom.biome(x, y, z, (a, b, c) => q.names[q.ids[((c - Z) * 6 + a - X) * n + Math.max(0, Math.min(n - 1, b - lo))]]);
+  }
   constructor(cx: number, cz: number, pal: Palette, min = MIN_Y, height = HEIGHT, ids = new Uint16Array(256 * height)) { this.cx = cx; this.cz = cz; this.pal = pal; this.min = min; this.height = height; this.ids = ids; }
   /** место клетки в ids; −1 — выше или ниже мира. x, z — этого чанка, проверяет вызывающий */
   index(x: number, y: number, z: number) { y -= this.min; return y < 0 || y >= this.height ? -1 : y << 8 | (z & 15) << 4 | x & 15; }
@@ -39,6 +50,9 @@ export class Chunk {
   }
   /** записать номер в клетку ids. Пока открыт журнал — помнит, что было: место, было, стало */
   put(i: number, id: number) { this.log?.push(i, this.ids[i], id); this.ids[i] = id; }
+  /** вырезать: карты высот живые */ dig(i: number, id: number) { this.ids[i] = id; for (const m of this.maps.values()) m[i & 255] = NONE; }
+  /** заменить клетку, пока строится земля: карты высот живые, жидкость потом потечёт */
+  paint(i: number, id: number, x: number, y: number, z: number) { if (this.ids[i] < 2 !== id < 2) this.dig(i, id); else this.ids[i] = id; if (/^minecraft:(water|lava)\b/.test(this.pal.list[id])) this.marks.push([x, y, z]); }
   log: number[] | null = null;
   /** вернуть, как было до журнала: чанк снова без украшений */
   undo() { const l = this.log!; this.log = null; for (let i = l.length - 3; i >= 0; i -= 3) this.ids[l[i]] = l[i + 1]; for (const [k, m] of this.maps) if (!(this.frozen && k.endsWith('_WG'))) m.fill(NONE); this.data.clear(); return l; }
@@ -63,6 +77,7 @@ export class Region {
   /** false — за окном, не поставлено (ensureCanWrite) */
   set(x: number, y: number, z: number, s: string | null) { const c = this.chunk(x, z); c?.set(x, y, z, s); return !!c; }
   top(k: HeightMap, x: number, z: number) { const c = this.chunk(x, z); if (!c) throw new Error(`высота за окном чанка ${this.cx}, ${this.cz}: ${x}, ${z}`); return c.top(k, x, z); }
-  /** ponytail: пока весь мир — равнина; биомы — после подземной части */
-  biome(_x: number, _y: number, _z: number) { return 'plains'; }
+  /** биом клетки мира; за окном — равнина */
+  biome(x: number, y: number, z: number): string { return this.chunk(x, z)?.biome(x, y, z) ?? 'plains'; }
+  /** какие биомы есть в окне — чьи украшения пробовать */ get near() { const o = new Set<string>(); for (const c of this.around) for (const b of c.biomes) o.add(b); return o; }
 }
