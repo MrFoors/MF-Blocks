@@ -154,7 +154,7 @@ export class Mobs extends MobBody {
     if (!p && !this.replay || p && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2 < 1024) b.noAction = 0; // checkDespawn: дальше 32 блоков от игрока не гуляют; игрока нет (редактор; в записи игры — нет) — гуляют все
     if (b.sprint && !(e.water > 0) && !(e.lava > 0) && e.hp > 0 && this.env.get(...onPos(e, f32(.2), this.env.get))) { r.double(); r.double(); } // spawnSprintParticle. ponytail: крошек пока не видно
     // baseTick: огонь — урон раз в секунду, лава, пустота, удушье
-    this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0) && !e.fx?.has('fire_resistance')) this.hurt(e, 1); e.fire!--; }
+    this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0) && !e.fx?.has('fire_resistance')) this.hurt(e, 1, { fire: 'on' }); e.fire!--; }
     if (m.fireproof) { e.fire = 0; if (e.lava > 0) e.fall *= .5; } else if (e.lava > 0) { e.fall *= .5; if (!e.fx?.has('fire_resistance')) this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false;
     if (e.y < this.env.minY - 64) { this.remove(e); return; } if (e.leash) tug(this, e, b);
     if (e.hp > 0) this.breathe(e);

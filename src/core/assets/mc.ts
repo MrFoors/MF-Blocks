@@ -630,7 +630,7 @@ export async function itemFixed(name: string): Promise<{ rotation?: number[], tr
 /** как предмет показывают (display.<ctx> его модели): fixed — в рамке, ground — на земле, firstperson_righthand — в руке от первого лица */
 /** как броня выглядит на игроке (assets/equipment/<вид>.json): слои — текстура и цвет некрашеной кожи */
 export const equipment = (id: string): Promise<{ trim_overrides?: { when: { material?: string }, palette?: string }[], layers: Record<string, { texture: string, dyeable?: { color_when_undyed?: number } }[]> }> => json(BASE + 'equipment/' + id + '.json');
-export type ItemCtx = 'gui' | 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand';
+export type ItemCtx = 'gui' | 'head' | 'fixed' | 'ground' | 'firstperson_righthand' | 'thirdperson_righthand' | 'firstperson_lefthand' | 'thirdperson_lefthand';
 /** now — модель вместо обычной (лук натянут: bow_pulling_1) */
 export async function itemDisplay(name: string, ctx: ItemCtx, now?: string): Promise<{ rotation?: number[], translation?: number[], scale?: number[] }> {
   name = baseOf(name); const right = ctx.replace('left', 'right'); // для левой руки нет своего — как для правой (ItemTransforms)
