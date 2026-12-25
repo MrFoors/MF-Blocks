@@ -54,6 +54,7 @@ function steer(b: Brain) {
   e.rot = e.yaw = turnTo(e.rot, f32(f32(atan2(z, x) * DEG) - 90), 90); b.setSpeed(b.speed + f32(.125) * f32(f32(b.wantSpeed * .25) - b.speed)); e.vy += b.speed * (y / l) * .1;
 }
 export const turtle: Kind = {
+  zapped: (w, e) => { w.hurt(e, 1e9, { bolt: true }); return true; },
   ...animal, w: f32(1.2), h: f32(.4), eye: f32(f32(.4) * f32(.85)), baby: [f32(f32(1.2) * f32(.3)), f32(f32(.4) * f32(.3)), f32(f32(f32(.4) * f32(.85)) * f32(.3))], hp: 30, step: 1, speed: .25, quiet: 200, swims: false, gills: true, steady: true, food: /^seagrass$/, loot: [drop('seagrass', 0, 2)],
   nav: 'amphi', stroke: .1, stride: .15, malus: { ...animal.malus, [PT.WATER]: 0, [PT.DOOR_IRON]: -1, [PT.DOOR_WOOD]: -1, [PT.DOOR_OPEN]: -1 }, steer, sinks: b => !S(b).homing || !near(b.e, 20),
   lands: (b, x, y, z) => S(b).to ? isWater(b, [x, y, z]) : y - 1 >= b.env.minY && !!b.env.get(x, y - 1, z),

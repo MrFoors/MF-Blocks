@@ -33,6 +33,7 @@ export type Mob = Ent & {
   byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   /** в руке (зомби, скелеты); поднимает ли вещи; что поднял — упадёт всегда: −1 — рука, 0…3 — место в worn */ tool?: { id: string, count: number, components?: unknown }, picks?: boolean, sure?: number[],
+  /** крипер: заряжен молнией — взрыв вдвое сильнее */ charged?: boolean,
   /** не пропадает вдали от игрока (setPersistenceRequired) */ keep?: boolean,
   /** стойка для брони: ботинки, поножи, нагрудник, шлем */ worn?: ({ id: string, count: number, components?: unknown } | null)[],
   /** лодка: кто в ней (номера, без игрока), сколько накопила ударов, груз; моб: в какой лодке сидит, через сколько тиков снова сядет */ crew?: number[], harm?: number, cont?: Container, aboard?: number, shy?: number,
@@ -60,6 +61,7 @@ export type Drop = { id: string, min: number, max: number, player?: boolean, cha
 export const drop = (id: string, min: number, max: number, o: Partial<Drop> = {}): Drop => ({ id, min, max, ...o }); // числа — из таблиц игры loot_table/entities/<вид>. ponytail: руками; выгрузить MF-GameDump, когда мобов станет много
 /** удар: dir — откуда (сущность → бьющий), нет — без толчка */
 export type Blow = {
+  /** молния: броня считается */ bolt?: boolean,
   /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** огонь: в нём стоит или горит сам */ fire?: 'in' | 'on', /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
 };
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
@@ -112,6 +114,7 @@ export type Kind = {
   /** конец aiStep; конец тика */ live?: (w: Mobs, e: Mob, b: Brain) => void, tick?: (w: Mobs, e: Mob, b: Brain) => void,
   /** нажали предметом (mobInteract): null — ничего, undefined — дальше общее (корм) */ use?: (w: Mobs, e: Mob, item: string, b: Brain, it?: Item) => Used | null | undefined, /** проигрыватель играет (раз в секунду) или замолчал */ tune?: (e: Mob, b: Brain, at: number[], on: boolean) => void, /** торговля (MerchantMenu): купил сделку, положил в слоты цену, закрыл окно */ trade?: (w: Mobs, e: Mob, b: Brain, what: Bargain) => void, /** окно лошади */ stable?: (w: Mobs, e: Mob, b: Brain, what: Stable) => void, /** поел корм */ ate?: (w: Mobs, e: Mob) => void,
   /** подбросил ударом (HoglinBase.throwTarget): толчок; heavy — насколько тот не поддаётся */ toss?: (e: Mob, t: Ent, b: Brain, heavy?: number) => number[] | undefined,
+  /** ударила молния (thunderHit); fresh — эта молния впервые; true — стал другим или ей всё равно: ни урона, ни огня */ zapped?: (w: Mobs, e: Mob, fresh: boolean) => boolean | void,
   /** убил моба (killedEntity) */ slew?: (w: Mobs, e: Mob, o: Mob, b: Brain) => void,
   /** какой детёныш у a и b (getBreedOffspring); каким появляется из яйца (finalizeSpawn) */ child?: (w: Mobs, a: Mob, b: Mob, r: Brain['rnd']) => Partial<Mob>, hatch?: (w: Mobs, e: Mob, x: number, y: number, z: number) => void,
   /** какой звук издаёт */ sound?: (e: Mob, b: Brain, what: 'ambient' | 'hurt' | 'death') => string,

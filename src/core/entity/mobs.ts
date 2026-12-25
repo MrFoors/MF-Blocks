@@ -236,6 +236,8 @@ export class Mobs extends MobBody {
   }
 
   // ─── урон ───
+  /** Entity.thunderHit: 5 урона; кто-то превращается. Поджечь моба игра хочет, но не поджигает: ждёт, что счётчик огня был −1, а он у них 0 */
+  thunder(e: Mob, fresh: boolean) { const m = MOBS[e.type]; if (m.zapped?.(this, e, fresh)) return; e.fire = Math.max(0, e.fire ?? 0) + 1; this.hurt(e, 5, { bolt: true }); this.changed.add(e); }
   /** hurtServer. Ответ — ранило ли */
   hurt(e: Mob, dmg: number, by: Blow = {}): boolean {
     if (by.player) this.hit = { id: e.id, at: this.env.time() }; const m = MOBS[e.type], harm = (d = dmg) => this.harm(e, d, by);
@@ -245,7 +247,7 @@ export class Mobs extends MobBody {
   private harm(e: Mob, dmg: number, by: Blow) {
     if (e.hp <= 0 || e.removed) return false; dmg = Math.max(0, dmg); const m = MOBS[e.type], b = this.brain(e); b.noAction = 0; let full = true, d = dmg;
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
-    e.last = dmg; const kit = e.worn ? armorOf([...Array(36).fill(null), ...e.worn]) : [0, 0], [ar, tough] = e.guard ?? [(m.armor ?? 0) + kit[0], kit[1]]; if (ar && !by.magic && (by.dir || by.player)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
+    e.last = dmg; const kit = e.worn ? armorOf([...Array(36).fill(null), ...e.worn]) : [0, 0], [ar, tough] = e.guard ?? [(m.armor ?? 0) + kit[0], kit[1]]; if (ar && !by.magic && (by.dir || by.player || by.bolt)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
     if (e.fx) d = e.fx.soak(d); if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();

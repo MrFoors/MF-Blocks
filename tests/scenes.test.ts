@@ -3,6 +3,8 @@
 // Пока ядро не переехало на Level целиком, сцены расходятся — сколько тиков расходится, записано в tests/scenes/baseline.json:
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
+import { scrub } from '../src/core/entity/lightning.ts';
+import { GameRandom } from '../src/core/random.ts';
 import { fair, isLamp, lampKey } from '../src/core/world/block/entity/beacon.ts';
 import { beOf } from '../src/formats/nbt.ts';
 import { beside, isAnchor, sideOf, standUp } from '../src/core/world/bed.ts';
@@ -155,6 +157,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'tame' || a[1] === 'mount') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob' && /^((skeleton_|zombie_)?horse|donkey|mule|strider|pig|(trader_)?llama)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any; if (e) { if (a[1] === 'tame') e.tame = true; else if (!core.sim.some((q: any) => q.kind === 'mob' && q.rider)) core.handle({ t: 'ride', id: e.id, yaw: 0 }); } }
       else if (a[1] === 'time') core.day.t = +a[2];
       else if (a[1] === 'untame') core.fading = true;
+      else if (a[1] === 'bolt') { (core as any).rules.fire = !!(sc as any).blaze; /* без игрока рядом игра огонь не разводит */ core.bolt(+a[2], +a[3], +a[4], BigInt(a[5])); }
+      else if (a[1] === 'scrub') { const r = new GameRandom(BigInt(a[5])); scrub(+a[2], +a[3], +a[4], r, { get: (x, y, z) => core.world.at(x, y, z), set: (x, y, z, s) => { core.level.setBlock(x, y, z, core.level.id(s), 3); } }); }
       else if (a[1] === 'wear') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any, S = ['feet', 'legs', 'chest', 'head']; for (const [k, v] of Object.entries(a[5] as any as Record<string, string>)) { const [id, wear] = v.split('@'), it = { id, count: 1, ...(wear ? { components: { 'minecraft:damage': +wear } } : {}) }; if (k === 'mainhand') e.tool = it; else (e.worn ??= [null, null, null, null])[S.indexOf(k)] = it; } if (a[6]) e.picks = true; }
       else if (a[1] === 'brush') core.handle({ t: 'brush', k: `${a[2]},${a[3]},${a[4]}`, side: a[5] as any });
       else if (a[1] === 'rocket') core.handle({ t: 'rocket', pos: [+a[2], +a[3], +a[4]], item: (a[5] as any).components });

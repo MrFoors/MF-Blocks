@@ -4,6 +4,7 @@
 // assets/particles/*.json игры). Вода и взрывы (шаг 3): брызги (SplashParticle), пузыри (BubbleParticle, BubbleColumnUpParticle), воронка вниз
 // (WaterCurrentDownParticle), капли с потолка (DripParticle), взвесь под водой (SuspendedParticle), дым костра (CampfireSmokeParticle), взрыв
 // (HugeExplosionSeedParticle → HugeExplosionParticle, облачка ExplodeParticle), портал (PortalParticle). Блоки сами выпускают частицы (animateTick): каждый тик 667 × 2 случайных клеток вокруг камеры (±16 и ±32)
+import { strike } from './lightning.ts';
 import { setBeam } from './beams.ts';
 import { nestFx } from './nest.ts';
 import { shineAt } from './lightGrid.ts';
@@ -174,6 +175,7 @@ export const swirl = (color: number, x: number, y: number, z: number, w: number,
 coreHooks.fx = l => { for (const f of l) {
   if (f[0] === 'beam') { setBeam(f.slice(1) as number[]); continue; }
   if (f[0] === 'lid') { openLid(`${f[1]},${f[2]},${f[3]}`, !!f[4]); continue; }
+  if (f[0] === 'bolt') { strike(f[1], f[2], f[3], f[4], !!f[5]); continue; }
   if (f[0] === 'nest' || f[0] === 'nestWait') { const [t, x, y, z, n] = f; nestFx(t, x, y, z, n); continue; }
   if (f[0] === 'shake') { shakeCart(f[1], f[2]); continue; }
   if (f[0] === 'hearts') { const m = mobSpot(f[1]); if (m) for (let i = 0; i < f[2]; i++) particle(f[3] === 3 ? 'angry' : f[3] === 2 ? 'smoke' : f[3] ? 'glint' : 'heart', m.x + (r() * 2 - 1) * m.w, m.y + r() * m.h + .5, m.z + (r() * 2 - 1) * m.w); continue; }

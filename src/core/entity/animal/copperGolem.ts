@@ -57,5 +57,6 @@ export const copper_golem: Kind = {
     if (/_axe$/.test(item) && e.rust) { e.rust--; env.sound(e, 'item.axe.scrape', 1, 1); return 'shear'; } return null;
   },
   sound: (e, _b, what) => `${voice(e)}.${what}`, tread: (w, e) => w.env.sound(e, `entity.${voice(e)}.step`, 1, 1),
+  zapped: (w, e, fresh) => { if (fresh && e.rust) { e.rust--; w.changed.add(e); } },
   coat: e => [e.rust ?? 0, e.bloom ? 1 : 0, e.grip ? JSON.stringify({ id: e.grip.id, ...(e.grip.components ? { components: e.grip.components } : {}) }) : ''].join(':'), act: (_e, b) => S(b).does * 64 | (S(b).spin > 0 ? 512 : 0),
 };
