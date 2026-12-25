@@ -41,12 +41,14 @@ coreHooks.light = (e: Sent) => {
   if (!on) return; copy.apply(e); got = true; if (e.all) { if (mid) window(mid, null); return; }
   for (const [cx, cz, y, q] of e.list) if (q >= 0) want(cx * 64 + (q & 3) * B, y, cz * 64 + (q >> 2) * B); else if (q === -2) chunk(ck(cx, cz)); else for (let i = 0; i < 16; i++) want(cx * 64 + (i & 3) * B, y, cz * 64 + (i >> 2) * B);
 };
+// видеокарта забыла картинки (телефон был в фоне) — окно заново, свет у нас остался
+renderer.domElement.addEventListener('webglcontextrestored', () => { tex = null; W = 0; });
 /** для замера: включить свет и без прогулки; сколько коробок ждёт, сколько времени ушло */
 export const grid = { force: false, ms: 0, boxes: 0, left: () => got ? todo.size : -1, mb: () => W * W * H * 2 / 1048576, /** переписать всё в r клетках от точки */ near(p: number[], r: number) { for (let x = p[0] - r >> 4; x <= p[0] + r >> 4; x++) for (let y = p[1] - r >> 4; y <= p[1] + r >> 4; y++) for (let z = p[2] - r >> 4; z <= p[2] + r >> 4; z++) want(x * B, y * B, z * B); } };
 frameHooks.push(now => {
   const need = gfx.light !== false && !!me.w || grid.force, dt = Math.min(100, now - last); last = now;
   if (need !== on) { on = need; got = false; mid = null; todo.clear(); sendLight(on); if (!on) { lit.litOn.value = 0; copy.apply({ all: true, min: 0, list: [] }); tex?.dispose(); tex = null; W = 0; lit.litT.value = lit.none; } }
-  if (!on || !got) return on;
+  if (!on || !got || renderer.getContext().isContextLost()) return on;
   const w = Math.max(128, Math.min(256, Math.ceil((2 * (gfx.dist || 256) + 32) / 32) * 32)); // за окном — открытое небо
   if (w !== W) { W = w; tex?.dispose(); tex = new THREE.Data3DTexture(new Uint16Array(W * W * H).fill(0xf0f0) as any, W, H, W); tex.type = THREE.UnsignedShort4444Type; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 2; tex.needsUpdate = true;
     lit.litT.value = tex; lit.litSize.value.set(W, H, W); renderer.initTexture(tex); (tex.image as any).data = null; mid = null; }
