@@ -27,7 +27,7 @@ render/            рисование: scene, chunks (сборка кусков)
                    player (модель и руки игрока); item/ — как предмет держат, когда им заняты (натянут лук, закрыт щит…)
 client/            оболочка: boot, start, state (общее состояние), text (переводы), input, save, walk (прогулка),
                    item/ — что делает каждый предмет в руке (лук, ведро, еда…: свой файл), inv (инвентарь игрока и хотбар), ui/ (хотбар, inventory — творческое окно, book — книга рецептов, ownwin — свой инвентарь и
-                   верстак, slots — щелчки по слотам, container — окна контейнеров, настройки, проекты, импорт/экспорт, ориентация, «Назад»)
+                   верстак, slots — щелчки по слотам, container — окна контейнеров, настройки, проекты, solo — окно «Одиночный мир», импорт/экспорт, ориентация, «Назад»). Одиночный мир открывается адресом ?world=номер, его записи — отдельно (state.ts: SOLO)
 editor/            редактор: edit (правка, отмена, течение и редстоун по тикам), tools, selection, ruler, hold,
                    brush (кисти), tinker (подгонка), images (картинки-образцы), templates и terrain (шаблоны мира),
                    stream (весь мир Minecraft кусками), runner (мини-игра на загрузке)
@@ -47,9 +47,10 @@ account/           позже: аккаунты MF-Blocks и вход через
 3. Сцена `tests/scenes/mob-*.json`, запись игры (Actions «Данные игры»), сверка тик в тик. Общие файлы (`mobs`, `brain`) менять, только если правило общее.
 4. Моб с умом-памятью (Brain игры: житель) — вместо целей план занятий: `core/entity/npc/villager.ts` (образец), ум — `ai/mind.ts`, поведения — `ai/behavior/`, датчики — `ai/sensor.ts`, места деревни — `ai/poi.ts`.
 5. Торговля: сделки — `core/entity/npc/trade.ts` (данные — `gen/trades.ts`), житель — `ai/behavior/trade.ts`, слоты окна — `core/player/merchant.ts`, окно — `client/ui/trade.ts`.
+Табличка: правила, текст из файлов и обратно — `core/world/sign.ts`, окно — `client/ui/sign.ts`, картинки текста (все одним вызовом) — `render/signs.ts`.
 6. Босс: крючок `bar` у вида (имя, цвет, доля здоровья, `dark` — мир темнеет, `fog` — туман ближе) — полоску вверху экрана ядро и клиент покажут сами (`core/entity/bossBar.ts`, `client/ui/bossBar.ts`).
 
-Камнерез: рецепты — `CUT` в `gen/items.ts`, слоты — `core/player/cutter.ts`, окно — `client/ui/cutter.ts`. Нажать рукой на блок без окна (компостер, ягоды) — `core/world/touch.ts`.
+Камнерез: рецепты — `CUT` в `gen/items.ts`, слоты — `core/player/cutter.ts`, окно — `client/ui/cutter.ts`. Нажать рукой на блок без окна (компостер, ягоды, котёл) — `core/world/touch.ts`; правила котла — `core/world/cauldron.ts`, капли и рост капельника — `core/world/drip.ts`. Костёр: готовка — `core/world/block/entity/campfire.ts`, еда на нём — `render/roast.ts`.
 
 ## Новая структура игры (`core/structure`, план — `docs/structures.md`)
 

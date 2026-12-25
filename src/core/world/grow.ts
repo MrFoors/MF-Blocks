@@ -22,6 +22,7 @@ const MAINTAINS = /^(wheat|carrots|potatoes|beetroots|torchflower_crop|torchflow
 /** вода в клетке (FluidState воды): вода, затопленный блок, водоросли, пузыри */
 import { info, sturdy } from './game.ts';
 import { decays } from './leaves.ts';
+import { GROW, drip, grown } from './drip.ts';
 import { MOSS_REPLACEABLE } from './gen/items.ts';
 export const wet = (s: string | undefined) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || s.includes('waterlogged=true'));
 
@@ -37,6 +38,7 @@ export function ticks(s: string | undefined) {
   if (n === 'bamboo_sapling' || SAPLINGS.test(n)) return true;
   if (n === 'ice' || n === 'snow') return true; // тают от света (IceBlock, SnowLayerBlock)
   if (n === 'turtle_egg') return true;
+  if (n === 'pointed_dripstone') return p.vertical_direction === 'down';
   if (p.persistent) return decays(s);
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
@@ -60,6 +62,7 @@ export class Growth {
   /** накрытый дёрн и открытая земля: где есть чему меняться. Полей бывает на десятки тысяч клеток, поэтому не бросаем жребий каждой, а берём столько случайных, сколько в среднем выпало бы */
   private soil: string[] = []; private inSoil = new Set<string>();
   private list = new Set<string>(); private changed = new Set<string>();
+  /** низ мира */ min = 0;
   private get: Get; private put: (x: number, y: number, z: number, s: string | null) => void; private rnd: () => number; private top: () => number;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd: () => number, top: () => number) { this.get = get; this.put = put; this.rnd = rnd; this.top = top; }
   get busy() { return this.speed > 0 && this.list.size + this.soil.length > 0; }
@@ -104,7 +107,7 @@ export class Growth {
       for (let n = whole + (this.rnd() < part ? 1 : 0); n > 0; n--) { const c = this.get(x, y, z); if (!ticks(c)) break; this.randomTick(x, y, z, c!); }
     }
   }
-  private light(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y, this.top(), need); }
+  private light(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, need); }
   /** CropBlock.getGrowthSpeed: пашня под ним (мокрая — втрое), такие же посевы рядом — вдвое медленнее (сажайте рядами) */
   private speedOf(x: number, y: number, z: number, n: string) {
     let sp = 1;
@@ -121,6 +124,11 @@ export class Growth {
   /** яйца черепахи: шанс треснуть за случайный тик; лопнули — сколько черепашат */
   hatch: () => number = () => .002; onHatch: ((x: number, y: number, z: number, n: number, s: string) => void) | null = null;
   /** листва опала — добыча */ onDecay: ((x: number, y: number, z: number, s: string) => void) | null = null;
+  /** сосулька капает (drip.ts): v — случайное число */
+  drip(x: number, y: number, z: number, v: number) { const d = drip(this.get, [x, y, z], v); if (!d) return; if ('clay' in d) this.set(...d.clay, 'minecraft:clay'); else this.onDrip?.(...d.pot, d.delay); }
+  /** растёт сама или сталагмит под ней */
+  stalk(x: number, y: number, z: number, down: boolean) { for (const c of grown(this.get, [x, y, z], down, this.min)) this.set(...c); }
+  /** капля полетела в котёл: долетит через delay тиков */ onDrip: ((x: number, y: number, z: number, delay: number) => void) | null = null;
   private randomTick(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = parse(s), age = +p.age || 0;
     if (n === 'turtle_egg') { // TurtleEggBlock.randomTick
@@ -128,9 +136,10 @@ export class Growth {
       if (+(p.hatch ?? 0) < 2) this.set(x, y, z, str(n, { ...p, hatch: String(+(p.hatch ?? 0) + 1) })); else { this.set(x, y, z, null); this.onHatch?.(x, y, z, +(p.eggs ?? 1), s); }
       return;
     }
+    if (n === 'pointed_dripstone') { this.drip(x, y, z, this.rF()); if (this.rF() < GROW) this.stalk(x, y, z, this.rnd() < .5); return; }
     if (p.persistent) { if (decays(s)) { this.onDecay?.(x, y, z, s); this.set(x, y, z, p.waterlogged === 'true' ? 'minecraft:water[level=0]' : null); } return; } // LeavesBlock.randomTick
     if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
-      if (bright((a, b, c) => this.get(x + a, y + b, z + c), y, this.top(), n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
+      if (bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
       return;
     }
     if (n in CROPS) {

@@ -52,5 +52,5 @@ assert(fall(10, 'minecraft:slime_block') === 0, 'на слизь — без ур
 // верхом: воздух, голод и эффекты идут как обычно
 { const b: Map = {}; for (let y = 0; y < 4; y++) b[`0,${y},0`] = 'minecraft:water[level=0]'; const w = walker(b); w.place(0, -.5, 0); w.life!.exh = 5; w.life!.sat = 2; w.life!.affect('slowness', 40);
   let first = -1; for (let i = 1; i <= 400 && first < 0; i++) { w.ride(); if (w.life!.hp < 20) first = i; }
-  assert(first === 320, 'верхом под водой тонет так же: ' + first); assert(w.life!.sat === 1 && !w.life!.eff.slowness, 'верхом тратится сытость и проходят эффекты: ' + w.life!.sat); assert(w.y === -.5 && w.vy === 0, 'сам не движется'); }
+  assert(first === 320, 'верхом под водой тонет так же: ' + first); assert(w.life!.sat === 1 && !w.life!.fx.has('slowness'), 'верхом тратится сытость и проходят эффекты: ' + w.life!.sat); assert(w.y === -.5 && w.vy === 0, 'сам не движется'); }
 console.log('life ok');

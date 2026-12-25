@@ -9,10 +9,12 @@ import * as mc from '../core/assets/mc.ts';
 import { info, sturdy } from '../core/world/game.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { fluidOf } from '../core/world/fluid.ts';
+import { above, hangs } from '../core/world/drip.ts';
 import { mobSpot, sparks } from './mobs.ts';
 import { world, coreHooks, shakeCart } from '../editor/edit.ts';
 import { scene, frameHooks, cam } from './scene.ts';
 import { openLid } from './lids.ts';
+import { corner, foodOn } from './roast.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
@@ -258,12 +260,13 @@ function fluidFx(x: number, y: number, z: number, s: string) {
   if (h < 1) { const i = f.box ? info(s) : null; if (i && sturdy(i, 'down')) particle(k, x + r(), y - .05, z + r()); return; }
   if (/^minecraft:([a-z_]+_)?(stained_glass|glass|barrier)\b/.test(lo)) return; // #impermeable
   const b = collisionOf(lo)!, m = [0, 1, 2].map(a => Math.min(...b.map(q => q[a])) + .5), M = [0, 2].map(a => Math.max(...b.map(q => q[a + 3])) + .5), px = x + m[0] + r() * (M[0] - m[0]), pz = z + m[2] + r() * (M[1] - m[2]);
-  if (m[1] > 0) particle(k, px, y - 1 + m[1] - .05, pz); else { const l2 = at(x, y - 2, z); if (y >= 2 && topOf(l2) < 1 && !fluidOf(l2)) particle(k, px, y - 1.05, pz); }
+  if (m[1] > 0) particle(k, px, y - 1 + m[1] - .05, pz); else { const l2 = at(x, y - 2, z); if (y >= world.min + 2 && topOf(l2) < 1 && !fluidOf(l2)) particle(k, px, y - 1.05, pz); }
 }
 const fires = new Set<string>(); // горящие костры рядом: дым — каждый тик у каждого (CampfireBlockEntity.particleTick). ponytail: находим случайными клетками animateTick, секунда-две после постановки
 function campfires(cx: number, cz: number) {
   for (const k of fires) { const s = world.get(k) || '', [x, y, z] = k.split(',').map(Number);
     if (!/campfire\[/.test(s) || prop(s, 'lit') !== 'true' || Math.abs(x - cx) > 64 || Math.abs(z - cz) > 64) { fires.delete(k); continue; }
+    for (const i of foodOn(k)) if (r() < .2) { const [a, b] = corner(prop(s, 'facing') ?? '', i.Slot); for (let q = 0; q < 4; q++) particle('smoke', x + .5 + a, y + .5, z + .5 + b, 0, 5e-4, 0); } // еда дымится
     const sg = () => r() < .5 ? 1 : -1; if (r() < .11) for (let i = 2 + Math.floor(r() * 2); i > 0; i--) particle(prop(s, 'signal_fire') === 'true' ? 'signal' : 'campfire', x + .5 + r() / 3 * sg(), y + r() + r(), z + .5 + r() / 3 * sg(), 0, .07, 0); }
 }
 /** RedstoneWireBlock.COLORS: цвет провода по силе */
@@ -279,6 +282,7 @@ function animate(x: number, y: number, z: number) {
   if (n === 'respawn_anchor') { if (prop(s, 'charges') !== '0' && r() < .01) sound('block.respawn_anchor.ambient', 1, 1, at3); return; }
   if (n === 'creaking_heart') { if (prop(s, 'creaking_heart_state') === 'awake' && r() < 1 / 16 && [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]].every(d => /^minecraft:(stripped_)?pale_oak_(log|wood)\b/.test(at(x + d[0], y + d[1], z + d[2])))) sound('block.creaking_heart.idle', 1, 1, at3); return; }
   if (n === 'dried_ghast') { const wet = prop(s, 'waterlogged') === 'true'; if (r() < 1 / 40 && (wet || /^minecraft:soul_(sand|soil)\b/.test(at(x, y - 1, z) ?? ''))) sound('block.dried_ghast.ambient' + (wet ? '_water' : ''), 1, 1, at3); if (r() < 1 / 6) { if (wet) particle('glint', x + .5 + (r() * 2 - 1) / 3, y + .9, z + .5 + (r() * 2 - 1) / 3, 0, r(), 0); else particle('poof', x + .5, y + .5, z + .5, 0, .02, 0); } return; }
+  if (n === 'pointed_dripstone') { const v = r(); if (v > .12 || !hangs(s)) return; const a = above(at, [x, y, z]); if (a && (v < .02 || a.fluid)) particle(a.fluid === 'lava' ? 'drip_lava' : 'drip_water', x + .5, y + .25, z + .5); return; } // PointedDripstoneBlock.animateTick: чаще — под водой и лавой
   if (n === 'ender_chest') { for (let i = 0; i < 3; i++) { const a = r() < .5 ? -1 : 1, b = r() < .5 ? -1 : 1; particle('portal', x + .5 + .25 * a, y + r(), z + .5 + .25 * b, r() * a, (r() - .5) * .125, r() * b); } return; } // EnderChestBlock
   if (n === 'nether_portal') { if (r() < .01) sound('block.portal.ambient', .5, r() * .4 + .8, at3); // NetherPortalBlock: 4 искры втягиваются в портал с обеих сторон
     const ax = !same(x - 1, y, z, n) && !same(x + 1, y, z, n);

@@ -84,7 +84,7 @@ export function endHolo() {
 export function pasteHolo() {
   const k = ((Math.round(holo.g.rotation.y / (Math.PI / 2)) % 4) + 4) % 4, p = holo.g.position;
   const list = clip.map(([x, y, z, s, d]) => { let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx]; return [K(Math.round(p.x + rx), Math.round(p.y + y), Math.round(p.z + rz)), mc.rotate(s, k), d]; })
-    .filter(([key]) => P(key)[1] >= 0);
+    .filter(([key]) => P(key)[1] >= world.min);
   // данные блоков — как в схеме: предметы встают вместе с контейнером, у вставленного без предметов старые пропадают
   const data = list.flatMap(([key, s, d]) => d ? [['b:' + key, JSON.stringify(d)]] : bes.has(key) && s ? [['b:' + key, null]] : []);
   edit([...list.map(([key, s]) => [key, s]), ...data], false, true); toast(t('pasted') + ' ' + list.length); // как Litematica: без обновлений — механизмы из схемы не срабатывают сами // голограмма остаётся — можно вставлять дальше, закрыть — ✕

@@ -118,7 +118,8 @@ export function playerTick(p: { x: number, z: number, yaw: number, pitch: number
   S.body += wrap(t - S.body) * .3; const hd = wrap(p.yaw - S.body); if (Math.abs(hd) > 50) S.body += hd - Math.sign(hd) * 50;
 }
 /** взмах рукой (LivingEntity.swing → SwingState.startIfAble): удар, ломание каждый тик, постановка; новый — не раньше середины старого */
-export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = SPEARS[S.shown ?? '']?.hit ?? 6; S.swT = 0; }
+/** взмах короче от спешки, длиннее от усталости (getModifiedSwingDuration) */ let swingPlus = 0; export const swingBy = (n: number) => { swingPlus = n; };
+export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = Math.max(1, (SPEARS[S.shown ?? '']?.hit ?? 6) + swingPlus); S.swT = 0; }
 /** взмах сейчас, 0…1 (getSwingAnimation); at — доля тика */
 export const swingAt = (at: number) => S.swA >= S.swAO ? lerp(at, S.swAO, S.swA) : lerp(at, S.swAO, S.swA + 1);
 /** предмет в руку: пока новый грузится, виден прежний (лук не мигает между стадиями); готовые держим — натягивают часто */

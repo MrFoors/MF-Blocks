@@ -5,9 +5,14 @@ import { decodePNG } from '../../core/assets/png.ts';
 import { buildTtf, sheetGlyphs, type Glyph, type Sheet } from '../../core/assets/ttf.ts';
 
 let now: FontFace | null = null;
+/** знаки шрифта пикселями (таблички рисуют сами) */ export let glyphs = new Map<number, Glyph>();
+/** сменился ресурспак — шрифт другой */ export const fontReady = new Set<() => void>();
+const UNKNOWN: Glyph = { ch: 0, adv: 6, rects: [[0, 0, 5, 1], [0, 6, 5, 1], [0, 1, 1, 5], [4, 1, 1, 5]] };
+export const glyph = (c: string) => glyphs.get(c.codePointAt(0)!) ?? UNKNOWN;
+/** Font.width */ export const widthOf = (s: string) => { let w = 0; for (const c of s) w += glyph(c).adv; return Math.ceil(w); };
 export async function loadFont() {
   const have = new Map<number, Glyph>([[32, { ch: 32, adv: 4, rects: [] }], [160, { ch: 160, adv: 4, rects: [] }]]); // include/space.json: пробел — 4
   const d = await mc.fontInfo(); // первый, у кого есть знак, — главный (как в игре)
   for (const p of d.providers) if (p.type === 'bitmap') { const r = await mc.cfetch(mc.texUrl(p.file.replace(/^minecraft:/, '').replace(/\.png$/, ''))); if (r.ok) sheetGlyphs(await decodePNG(await r.arrayBuffer()), p, have); }
-  const f = new FontFace('MF Minecraft', buildTtf([...have.values()], 'MF Minecraft')); await f.load(); if (now) document.fonts.delete(now); document.fonts.add(now = f);
+  const f = new FontFace('MF Minecraft', buildTtf([...have.values()], 'MF Minecraft')); await f.load(); if (now) document.fonts.delete(now); document.fonts.add(now = f); glyphs = have; for (const g of fontReady) g();
 }

@@ -1,7 +1,8 @@
 import '../render/chunks.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as mc from '../core/assets/mc.ts';
 import { World, type Dump } from '../core/world/world.ts';
-import { st, store } from './state.ts';
+import { SOLO, st, store } from './state.ts';
+import { flatWorld } from '../core/worldgen/flat.ts';
 import { liveDump, loadCore, simHooks, world } from '../editor/edit.ts';
 import type { Live } from '../server/protocol.ts';
 import { dirty } from '../render/chunks.ts';
@@ -16,7 +17,9 @@ simHooks.change = () => saveWorld(); // вагонетки, предметы н�
 
 // постройка — в большом хранилище браузера, по кускам: правка одного блока переписывает один кусок, а не весь мир
 export let wSaveT: ReturnType<typeof setTimeout> | undefined;
-export const WKEY = 'https://mfb.local/world';
+/** где лежит мир с таким номером (у редактора свой адрес — старый) */
+export const soloUrl = (id: string) => 'https://mfb.local/single/' + id;
+export const WKEY = SOLO ? soloUrl(SOLO.id) : 'https://mfb.local/world';
 let since = 0, saving: Promise<void> | null = null;
 /** через 0,5 с тишины; мир меняется без остановки (часы на редстоуне, вагонетка по кругу) — не реже раза в 3 с */
 export function saveWorld() { const now = Date.now(); since ||= now; clearTimeout(wSaveT); wSaveT = setTimeout(flushWorld, Math.max(0, Math.min(500, since + 3000 - now))); }
@@ -25,7 +28,10 @@ const hide = () => { if (since || world.unsaved.size || entsDirty || besDirty ||
 addEventListener('pagehide', hide); document.addEventListener('visibilitychange', () => document.hidden && hide());
 /** по одной записи за раз: следующая ждёт, пока допишется прошлая */
 export async function flushWorld() { clearTimeout(wSaveT); since = 0; while (saving) await saving; saving = flush().finally(() => { saving = null; }); return saving; }
+/** одиночный мир не прочитался — ничего не пишем: иначе пустой мир лёг бы поверх настоящего */
+let loaded = !SOLO;
 async function flush() {
+  if (!loaded) return;
   if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
   if (besDirty) { besDirty = false; if (!await dPut(WKEY + '/b', JSON.stringify(dumpBes()))) besDirty = true; }
   if (world.bioDirty) { world.bioDirty = false; if (!await dPut(WKEY + '/v', JSON.stringify({ v: [...world.bio], vd: world.bioDef, z: [...world.zones] }))) world.bioDirty = true; } // биомы — отдельной записью
@@ -33,13 +39,13 @@ async function flush() {
   // а сами куски сначала целиком в записи «/s» (как журнал): закрыли посреди записи — при открытии возьмутся оттуда
   const live = await liveDump(), cs = [...world.unsaved]; world.unsaved.clear();
   if (st.stream) for (const c of cs) if (!st.stream.edited.includes(c)) st.stream.edited.push(c); // весь мир: храним только правленые куски
-  const idx = st.stream ? { pal: world.pal, c: st.stream.edited, stream: st.stream } : { pal: world.pal, c: [...world.chunks.keys()] }, index = JSON.stringify(idx);
+  const idx = st.stream ? { pal: world.pal, c: st.stream.edited, stream: st.stream } : { pal: world.pal, c: [...world.chunks.keys()], ...(world.min || world.max !== 1023 ? { h: [world.min, world.max] } : {}) }, index = JSON.stringify(idx);
   const data = cs.flatMap(c => { const d = world.chunkData(c); return d ? [[c, JSON.stringify(d)] as [number, string]] : []; });
   const busy = live.red.sched.length || live.red.moving.length || live.red.events.length; // ничего не тикает — журнал кусков не нужен (большая вставка не пишется дважды)
   store.set('mfb-flow', ''); // раньше течение хранилось тут
   await dPut(WKEY + '/s', JSON.stringify({ live, ...(busy ? { i: index, c: data } : {}) }));
   for (const [c, s] of data) if (!await dPut(WKEY + '/' + c, s)) world.unsaved.add(c); // не записалось — попробуем в следующий раз
-  if (await dPut(WKEY + '/i', index)) { store.set('mfb-world', ''); dataBox.then(b => b?.delete(WKEY)); } // старая запись одним списком больше не нужна
+  if (await dPut(WKEY + '/i', index)) { if (SOLO) store.set('mfb-made', '1'); store.set('mfb-world', ''); dataBox.then(b => b?.delete(WKEY)); } // старая запись одним списком больше не нужна
   else store.set('mfb-world', JSON.stringify(world.dump()));
 }
 // камера: где была при выходе — там и откроется (позиция + точка, вокруг которой крутится)
@@ -52,15 +58,16 @@ type Saved = { live?: Live, i?: string, c?: [number, string][] };
 /** мир — ядру; вода, огонь, редстоун, вагонетки — с того же места */
 export async function loadWorld() {
   let s: Saved = {}, flow = []; try { s = JSON.parse(await dGet(WKEY + '/s') || '{}'); flow = JSON.parse(store.get('mfb-flow') || '[]'); } catch {}
-  await loadWorld0(s); loadCore(s.live, flow);
+  await loadWorld0(s); loaded = true; loadCore(s.live, flow); if (SOLO && world.unsaved.size) saveWorld();
 }
 async function loadWorld0(s: Saved) {
   try { loadEnts(JSON.parse(await dGet(WKEY + '/e') || '[]')); } catch { loadEnts([]); }
   try { loadBes(JSON.parse(await dGet(WKEY + '/b') || '{}')); } catch { loadBes({}); }
   const old = store.get('mfb-world') || '', i = s.i ?? await dGet(WKEY + '/i'), late = new Map(s.c); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
-  if (i) { const { pal, c, stream } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => late.get(k) ?? dGet(WKEY + '/' + k))); let bv: any = {}; try { bv = JSON.parse(await dGet(WKEY + '/v') || '{}'); } catch {}
-    world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)), v: bv.v, vd: bv.vd, z: bv.z }); world.unsaved.clear(); world.bioDirty = false; return; }
+  if (i) { const { pal, c, stream, h } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => late.get(k) ?? dGet(WKEY + '/' + k))); if (SOLO && cs.some(c => !c)) throw Error('world chunk'); let bv: any = {}; try { bv = JSON.parse(await dGet(WKEY + '/v') || '{}'); } catch {}
+    world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)), v: bv.v, vd: bv.vd, z: bv.z, h }); world.unsaved.clear(); world.bioDirty = false; return; }
+  if (SOLO) { if (store.get('mfb-made')) throw Error('world index'); world.load(flatWorld(SOLO.size)); return; } // новый мир; уже сохранялся, а записи нет — хранилище не ответило
   world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
 }
 // старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию
