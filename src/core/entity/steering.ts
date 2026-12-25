@@ -33,7 +33,7 @@ export function getOff(w: Mobs, e: Mob): number[] {
 }
 /** Strider.getDismountLocationForPassenger: вперёд, куда смотрит седок, и чуть в стороны; сверху вниз, но не в лаву; некуда — на спину */
 export function stepOff(w: Mobs, e: Mob): number[] {
-  const yaw = w.env.gaze()?.[0] ?? e.rot, far = (f32(e.wide! * 2) + f32(.6) + f32(1e-5)) / 2, top = e.y + e.tall!, seen = new Set<string>();
+  const yaw = e.rider?.yaw ?? e.rot, far = (f32(e.wide! * 2) + f32(.6) + f32(1e-5)) / 2, top = e.y + e.tall!, seen = new Set<string>();
   for (const turn of [0, -22.5, 22.5, -45, 45]) {
     const a = f32(f32(yaw + turn) * f32(Math.PI / 180)), dx = -msin(a), dz = mcos(a), k = Math.max(Math.abs(dx), Math.abs(dz)), X = Math.floor(e.x + dx * far / k), Z = Math.floor(e.z + dz * far / k);
     for (let y = top, Y = Math.floor(top); y > e.y - .5; y--, Y--) seen.add([X, Y, Z].join());
