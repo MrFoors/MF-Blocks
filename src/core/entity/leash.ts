@@ -7,8 +7,8 @@ import type { Mob } from './mob.ts';
 import type { Mobs } from './mobs.ts';
 import { MOVE, foot, type Brain } from './ai/brain.ts';
 
-/** за что держит: 'me' — игрок, номер моба, клетка забора; spin — насколько верёвка раскручивает (angularMomentum) */
-export type Leash = { to: 'me' | number | number[], spin: number };
+/** за что держит: 'me' — игрок, номер моба, клетка забора; spin — насколько верёвка его раскручивает (angularMomentum) */
+export type Leash = { to: 'me' | number | number[], spin: number, /** когда завязан узел на заборе (тик мира) */ at?: number };
 type Holder = { x: number, y: number, z: number, w: number, h: number, cell: number[], v: number[] };
 /** блоки, на которых держится узел (тег fences) */
 export const FENCE = /^minecraft:[a-z_]*fence(\[|$)/;
@@ -18,7 +18,7 @@ export const tieable = (type: string, angry = false) => type === 'zoglin' || !MO
 const may = (w: Mobs, e: Mob) => tieable(e.type, w.brain(e).foe !== null || !!w.brain(e).angry);
 const snap = (e: Mob) => e.type === 'happy_ghast' ? 16 : 12, slack = (e: Mob) => e.type === 'happy_ghast' ? 10 : 6;
 const mid = (b: number[]) => [0, 1, 2].map(i => (b[i] + b[i + 3]) / 2), gap = (a: number[], b: number[]) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
-const of = (o: Ent, v: number[]): Holder => { const [r, h] = dims(o); return { x: o.x, y: o.y, z: o.z, w: f32(r * 2), h, cell: foot(o), v }; };
+const of = (o: Ent, v: number[]): Holder => { const [r, h] = dims(o); return { x: o.x, y: o.y, z: o.z, w: f32(r * 2), h: f32(h), cell: foot(o), v }; };
 const knot = (c: number[]): Holder => ({ x: c[0] + .5, y: c[1] + .375, z: c[2] + .5, w: .375, h: .5, cell: c, v: [0, 0, 0] });
 const center = (h: Holder) => [h.x, h.y + h.h / 2, h.z];
 /** кто держит; нет его — null */
@@ -31,14 +31,14 @@ const reaches = (w: Mobs, e: Mob, h: Holder) => gap(mid(box(e)), center(h)) <= s
 const say = (w: Mobs, h: Holder | Mob, ev: string) => w.env.noiseAt(h.x, h.y, h.z, 'item.lead.' + ev);
 /** отвязать; lead — поводок падает на землю */
 export function untie(w: Mobs, e: Mob, lead: boolean) { if (!e.leash) return; e.leash = undefined; w.brain(e).post = null; w.changed.add(e); if (lead) w.env.drop(e, 0, 'lead', 1); }
-function tie(w: Mobs, e: Mob, to: Leash['to']) { if (e.leash) e.leash.to = to; else e.leash = { to, spin: 0 }; w.changed.add(e); }
+function tie(w: Mobs, e: Mob, to: Leash['to'], at?: number) { if (e.leash) Object.assign(e.leash, { to, at }); else e.leash = { to, spin: 0, at }; w.changed.add(e); }
 /** leashableInArea: кто на поводке у него, в 16 блоках */
 const held = (w: Mobs, at: number[], ok: (to: Leash['to']) => boolean) => (w.env.list as Mob[]).filter(o => o.kind === 'mob' && !o.removed && o.leash && ok(o.leash.to) && (b => at.every((v, i) => b[i] < v + 16 && b[i + 3] > v - 16))(box(o)));
 const same = (c: number[]) => (to: Leash['to']) => Array.isArray(to) && to[0] === c[0] && to[1] === c[1] && to[2] === c[2];
 
 /** Leashable.tickLeash — в конце Entity.baseTick */
 export function tug(w: Mobs, e: Mob, b: Brain) {
-  const l = e.leash; if (!l) return; const h = holder(w, e), cut = Array.isArray(l.to) && e.tickCount % 100 === 0 && !FENCE.test(w.env.get(l.to[0], l.to[1], l.to[2]) ?? ''); // узел проверяет забор раз в 5 секунд
+  const l = e.leash; if (!l) return; const h = holder(w, e), cut = Array.isArray(l.to) && (w.env.time() - (l.at ?? 0)) % 101 === 1 && w.env.time() > (l.at ?? 0) + 1 && !FENCE.test(w.env.get(l.to[0], l.to[1], l.to[2]) ?? ''); // BlockAttachedEntity.tick: узел проверяет забор раз в 101 тик
   if (!h || cut || e.hp <= 0) { if (h && cut) say(w, h, 'untied'); return untie(w, e, true); }
   const d = gap(mid(box(e)), center(h)), W = f32(e.wide! * 2); b.post = { c: h.cell, r: slack(e) - 1 }; // whenLeashedTo: дальше 5 блоков сам не уходит
   if (d > snap(e)) { say(w, h, 'break'); untie(w, e, true); b.off = MOVE; }
@@ -68,7 +68,7 @@ export function hitch(w: Mobs, e: Mob, item: string): 'fed' | 'sit' | 'shear' | 
 /** нажали на забор (LeadItem.bindPlayerMobs) или на узел (LeashFenceKnotEntity.interact): свои — к забору; своих нет — отвязанных с узла берёт игрок */
 export function fence(w: Mobs, c: number[]) {
   if (!FENCE.test(w.env.get(c[0], c[1], c[2]) ?? '')) return false; const h = knot(c), p = w.env.player(), tied = held(w, center(h), same(c)), eye = w.env.eye(); let any = false; if (!p) return false;
-  const me = of(p, []); for (const o of held(w, tied.length ? center(me) : c.map(v => v + .5), to => to === 'me')) if (reaches(w, o, h)) { tie(w, o, c); any = true; }
+  const me = of(p, []); for (const o of held(w, tied.length ? center(me) : c.map(v => v + .5), to => to === 'me')) if (reaches(w, o, h)) { tie(w, o, c, tied[0]?.leash!.at ?? w.env.time()); any = true; }
   if (!any && !(eye < 1.5 && eye > 1)) for (const o of tied) if (reaches(w, o, me)) { tie(w, o, 'me'); any = true; }
   if (any) say(w, h, 'tied'); return any;
 }
