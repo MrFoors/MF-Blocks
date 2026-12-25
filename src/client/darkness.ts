@@ -10,7 +10,7 @@ const FADE = 22, lights = [sun, skyLight], base = lights.map(l => l.intensity), 
 let k = 0, d = 0, last = performance.now(), age = 0, fog: THREE.Fog | null = null, was: THREE.Scene['fog'] = null, on = false;
 const shut = () => { if (fog && scene.fog === fog) scene.fog = was; fog = null; };
 frameHooks.push(now => {
-  const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.eff.darkness ?? 0 : 0, b = w ? mood() : { dark: false, fog: false }; last = now; age += dt;
+  const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.fx.left('darkness') : 0, b = w ? mood() : { dark: false, fog: false }; last = now; age += dt;
   if (!w) k = d = 0; else { k = Math.max(0, Math.min(1, k + (left > FADE ? dt : -dt) / FADE)); d = Math.max(0, Math.min(1, d + (b.dark ? .05 : -.0125) * dt)); }
   const bg = scene.background as THREE.Color, misty = k > 0 || b.fog;
   if (!misty && !d) { if (!on) return false; on = false; shut(); tone.k = 1; tone.end = Infinity; bg.copy(sky); lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }

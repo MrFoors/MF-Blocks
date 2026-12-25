@@ -20,7 +20,7 @@ function crumbs(n: number) {
 }
 function finish() {
   crumbs(16); sendNoise(FOOD[what][4] ? 'drink' : 'eat'); const f = FOOD[what], slot = left ? OFFHAND : st.slot, L = me.w!.life;
-  if (L) { L.eat(f[0], f[1]); if (what === 'milk_bucket') L.eff = {}; else if (what === 'honey_bottle') delete L.eff.poison; } if (what === 'chorus_fruit') { me.alight(); sendChorus(); chorusAt = performance.now(); } if (what !== 'milk_bucket') sound('entity.player.burp', .5, Math.random() * .1 + .9);
+  if (L) { L.eat(f[0], f[1]); if (what === 'milk_bucket') L.fx.clear(); else if (what === 'honey_bottle') L.fx.clear('poison'); } if (what === 'chorus_fruit') { me.alight(); sendChorus(); chorusAt = performance.now(); } if (what !== 'milk_bucket') sound('entity.player.burp', .5, Math.random() * .1 + .9);
   if (own.survival) { const it = pinv.items[slot]; pinv.shrink(slot, 1); if (f[5]) { const rest = { id: 'minecraft:' + f[5], count: 1 }; if ((it?.count ?? 0) <= 1) pinv.items[slot] = rest; else give(rest); } toBar(); } // UseRemainder: миска, бутылочка
   if (!start(left)) from = 0; // держит дальше — ест следующее
 }

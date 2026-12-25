@@ -22,7 +22,7 @@ const wet = (b: Brain) => b.e.water > 0, sea = (b: Brain, c: number[]) => fluidO
 /** AxolotlAttackablesSensor: враги в воде — всегда, рыба — пока не сыт; не дальше 8 блоков */
 const quarry = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b); m.set('prey', m.get('seen')?.first(o => b.far(o) <= 64 && (o as Mob).water > 0 && (HOSTILE.test((o as Mob).type) || !m.has('sated') && HUNTED.test((o as Mob).type)) && !!b.enemy(o.id))); } });
 /** onStopAttacking: добычу добил игрок рядом — ему восстановление, и усталость проходит */
-function thank(b: Brain, o: Ent) { const p = b.env.player(), W = b.e.wide! + 20; if ((o as Mob).hp <= 0 && b.env.mind(o as Mob).hurtBy?.id === -1 && p && b.env.touches([b.e.x - W, b.e.y - 20, b.e.z - W, b.e.x + W, b.e.y + b.e.tall! + 20, b.e.z + W])) b.env.bless('regeneration', 100); }
+function thank(b: Brain, o: Ent) { const p = b.env.player(), W = b.e.wide! + 20; if ((o as Mob).hp <= 0 && b.env.mind(o as Mob).hurtBy?.id === -1 && p && b.env.touches([b.e.x - W, b.e.y - 20, b.e.z - W, b.e.x + W, b.e.y + b.e.tall! + 20, b.e.z + W])) b.env.bless('axolotl', 100); }
 
 function plan(b: Brain): Plan {
   const land = f32(.15), pace = (sea: number) => () => wet(b) ? f32(sea) : land, breeds = () => mindOf(b).has('breed');
