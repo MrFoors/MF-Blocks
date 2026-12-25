@@ -83,6 +83,8 @@ export type Action =
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** главный остров Края: середина и число мира; stop — передумали */
+  /** мобы появляются сами: зерно мира (слизневые чанки) и точка появления — рядом с ней никого */
+  | { t: 'wild', seed: string, home: number[] | null }
   | { t: 'island', x: number, z: number, seed: string, stop?: boolean }
   /** кристалл Края на верх блока */
   | { t: 'crystal', k: string }

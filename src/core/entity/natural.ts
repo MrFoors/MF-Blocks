@@ -1,0 +1,130 @@
+// Мобы появляются сами (NaturalSpawner, ServerChunkCache.tickChunks, SpawnPlacements): каждый тик в каждом чанке 16×16 не дальше 128 блоков от игрока — по попытке на группу видов, пока их не слишком много.
+// Кто где живёт — из данных биомов игры (biomes.ts, поле mobs). Исчезают вдали — Mobs.fade (checkDespawn). Без браузера; что вокруг — Wild, даёт ядро
+import { f32, type Get } from './base.ts';
+import { fluidOf } from '../world/fluid.ts';
+import { FLAG, info } from '../world/game.ts';
+import { KIN, SOIL } from '../world/gen/items.ts';
+import { burns, sour } from '../world/bed.ts';
+import { GameRandom } from '../random.ts';
+import { HOSTILE, SWIMS, allowed, bright, canopy, dark, likes, type Dice, type Spot } from './spawnRules.ts';
+
+/** кто живёт в биоме: группа → [вид, вес, от, до]; chance — часто ли у нового чанка стада; cost — в Незере: насколько тесно [заряд, предел] */
+export type Folk = { by: Record<string, [string, number, number, number][]>, chance?: number, cost?: Record<string, [number, number]> };
+/** группа: сколько самое большее, как далеко исчезает (MobCategory, порядок игры) */
+export const GROUPS: [string, number, number][] = [['monster', 70, 128], ['creature', 10, 128], ['ambient', 15, 128], ['axolotls', 5, 128], ['underground_water_creature', 5, 128], ['water_creature', 5, 128], ['water_ambient', 20, 64]];
+const REACH = Object.fromEntries(GROUPS.map(g => [g[0], g[2]]));
+/** с какого расстояния моб пропадает сразу */
+export const reachOf = (type: string) => REACH[KIN[type]] ?? 128;
+/** из одной стаи: первый и сколько уже есть */
+export type Pack = { n: number, first?: unknown };
+export type Wild = {
+  get: Get, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** точка появления мира */ home: number[] | null,
+  /** зерно мира — слизневые чанки */ seed: bigint, /** доля луны: слизни на болоте */ moon: () => number, /** участок живой */ live: (cx: number, cz: number) => boolean, /** квадрат расстояния до игрока; null — игрока нет */ far: (x: number, y: number, z: number) => number | null,
+  /** место от блоков (getSpawnAABB) */ room: (type: string, at: number[]) => boolean, /** не мешают вода и другие мобы (checkSpawnObstruction) */ fits: (type: string, at: number[]) => boolean, /** поставить; true — больше в стаю не надо (рыба-одиночка) */ make: (type: string, at: number[], yaw: number, pack: Pack) => boolean | void, dice: Dice };
+
+const nm = (s: string | null | undefined) => (s ?? 'air').replace(/^minecraft:/, '').replace(/\[.*/, ''), flags = (s: string | null | undefined) => s ? info(s)?.flags ?? 0 : 0;
+const wet = (s: string | null | undefined) => fluidOf(s ?? undefined)?.t === 'water', pure = (s: string | null | undefined) => nm(s) === 'water';
+const FREE = /^(fox|panda|evoker|illusioner|phantom|shulker|trader_llama|vex|vindicator|warden)$/, WATER = /^(axolotl|cod|dolphin|drowned|guardian|elder_guardian|pufferfish|salmon|squid|glow_squid|tropical_fish|nautilus)$/;
+const FIREPROOF = /^(blaze|ghast|magma_cube|shulker|strider|vex|warden|wither|wither_skeleton|zoglin|zombified_piglin|ender_dragon|happy_ghast)$/, IMMUNE: Record<string, string> = { fox: 'sweet_berry_bush', polar_bear: 'powder_snow', snow_golem: 'powder_snow', stray: 'powder_snow', wither: 'wither_rose', wither_skeleton: 'wither_rose' };
+/** isValidSpawn: на этом блоке можно появиться */
+function soil(type: string, s: string | null | undefined) {
+  if (!s) return false; const n = nm(s), own = SOIL[type === 'parrot' ? 'ocelot' : type]?.[n] ?? (FIREPROOF.test(type) ? SOIL.blaze?.[n] : undefined) ?? SOIL.zombie?.[n]; if (own !== undefined) return own; const i = info(s); return !!i && !!(i.sturdy & 2) && (i.light & 15) < 14;
+}
+const risky = (type: string, s: string) => IMMUNE[type] !== nm(s) && (!FIREPROOF.test(type) && burns(s) || sour(s));
+/** isValidEmptySpawnBlock */
+const empty = (type: string, s: string | null | undefined) => !s || !(flags(s) & (FLAG.collisionFull | FLAG.signal)) && !fluidOf(s) && !/^(\w+_)?rail$/.test(nm(s)) && !risky(type, s);
+/** SpawnPlacementTypes: в воде, в лаве, на опоре */
+export function placed(type: string, get: Get, x: number, y: number, z: number) {
+  if (FREE.test(type)) return true; const s = get(x, y, z); if (WATER.test(type)) return wet(s) && !(flags(get(x, y + 1, z)) & FLAG.conductor); if (type === 'strider') return fluidOf(s ?? undefined)?.t === 'lava';
+  return soil(type, get(x, y - 1, z)) && empty(type, s) && empty(type, get(x, y + 1, z));
+}
+/** слизневый чанк (WorldgenRandom.seedSlimeChunk): в скобках — 32 бита, как int в игре */
+export const slimy = (cx: number, cz: number, seed: bigint) => { const i = Math.imul; return new GameRandom(BigInt.asIntN(64, seed + BigInt(i(i(cx, cx), 4987142)) + BigInt(i(cx, 5947611)) + BigInt(i(cz, cz)) * 4392871n + BigInt(i(cz, 389711))) ^ 987234911n).int(10) === 0; };
+const SURFACE = /^(cod|salmon|pufferfish|squid|dolphin)$/;
+/** SpawnPlacements.checkSpawnRules с причиной NATURAL */
+export function may(type: string, w: Wild, x: number, y: number, z: number, r: Dice): boolean {
+  const q = w.spot([x, y, z]); if (HOSTILE.test(type) && q.diff === 0) return false; const under = w.get(x, y - 1, z), on = () => soil(type, under), sea = w.sea, fishy = () => wet(under) && pure(w.get(x, y + 1, z)), high = () => y >= sea - 13 && y <= sea && fishy();
+  if (SURFACE.test(type)) return high();
+  switch (type) {
+    case 'husk': case 'parched': case 'camel_husk': return dark(q, r) && on() && q.sky >= 15;
+    case 'stray': { if (!dark(q, r) || !on()) return false; let h = y; while (nm(w.get(x, h + 1, z)) === 'powder_snow') h++; return (h === y ? q : w.spot([x, h, z])).sky >= 15; }
+    case 'slime': {
+      if (/^(mangrove_)?swamp$/.test(w.biome(x, y, z)) && y > 50 && y < 70 && r.float() < f32(w.moon() * .5) && q.raw <= r.int(8)) return on();
+      return r.int(10) === 0 && slimy(x >> 4, z >> 4, w.seed) && y < 40 && on(); }
+    case 'magma_cube': case 'sulfur_cube': return true;
+    case 'drowned': { if (!wet(under)) return false; const ok = dark(q, r) && wet(w.get(x, y, z)); return /^(frozen_)?river$/.test(w.biome(x, y, z)) ? r.int(15) === 0 && ok : r.int(40) === 0 && y < sea - 5 && ok; }
+    case 'tropical_fish': return fishy() && (w.biome(x, y, z) === 'lush_caves' || high());
+    case 'nautilus': return y >= sea - 25 && y <= sea - 5 && fishy();
+    case 'glow_squid': return y <= sea - 33 && Math.max(q.sky, q.block) === 0 && pure(w.get(x, y, z));
+    case 'turtle': return y < sea + 4 && allowed(type, q, r);
+    case 'ghast': return r.int(20) === 0 && on();
+    case 'bat': return y < w.top(x, z) + 1 && !r.int(2) && !(q.raw > r.int(4)) && canopy.test(under ?? '') && on();
+    case 'blaze': case 'breeze': case 'zoglin': case 'silverfish': case 'endermite': return on();
+    case 'pillager': return !(q.block > 8) && on();
+    case 'skeleton_horse': return nm(under) === 'grass_block' && bright(q);
+  }
+  return allowed(type, q, r) && (KIN[type] !== 'monster' || /^(ocelot|hoglin|piglin|zombified_piglin)$/.test(type) || on()); // у животных — своя опора
+}
+/** checkSpawnObstruction: оцелоту нужны ещё высота и трава или листва */
+const obstructed = (type: string, w: Wild, at: number[]) => !w.fits(type, at) || type === 'ocelot' && !(at[1] >= w.sea && /^(grass_block|\w+_leaves|(flowering_)?azalea_leaves)$/.test(nm(w.get(Math.floor(at[0]), Math.floor(at[1]) - 1, Math.floor(at[2])))));
+/** не пропадает вдали (removeWhenFarAway) */
+export const stays = (type: string) => KIN[type] === 'creature' && !/^(hoglin|zombie_horse|camel_husk)$/.test(type) || /^(warden|allay|villager|wandering_trader|iron_golem|snow_golem|copper_golem|shulker_bullet)$/.test(type) || !KIN[type];
+const crowdMax = (type: string) => /^(horse|donkey|mule|llama|skeleton_horse|zombie_horse|camel|camel_husk)$/.test(type) ? 6 : type === 'salmon' ? 5 : /^(wolf|cod|pufferfish|tropical_fish)$/.test(type) ? 8 : /^(happy_)?ghast$/.test(type) ? 1 : 4;
+type Entry = [string, number, number, number];
+const pick = (l: Entry[] | undefined, r: Dice): Entry | null => { if (!l?.length) return null; let n = r.int(l.reduce((s, e) => s + e[1], 0)); return l.find(e => (n -= e[1]) < 0)!; };
+const count = (e: Entry, r: Dice) => e[2] === e[3] ? e[2] : e[2] + r.int(e[3] - e[2] + 1);
+
+/** spawnCategoryForPosition: от клетки start — до трёх стай рядом; test — не тесно ли (Незер), done — появился */
+export function spread(group: string, w: Wild, [sx, y, sz]: number[], test?: (type: string, x: number, y: number, z: number) => boolean, done?: (type: string, x: number, y: number, z: number) => void) {
+  const r = w.dice; if (flags(w.get(sx, y, sz)) & FLAG.conductor) return; let all = 0;
+  for (let g = 0; g < 3; g++) {
+    let x = sx, z = sz, who: Entry | null = null, max = Math.ceil(f32(r.float() * 4)); const pack: Pack = { n: 0 };
+    for (let i = 0; i < max; i++) {
+      x += r.int(6) - r.int(6); z += r.int(6) - r.int(6); const at = [x + .5, y, z + .5], far = w.far(at[0], y, at[2]); if (far === null || far <= 576) continue;
+      if (w.home && (w.home[0] - x) ** 2 + (w.home[1] + .5 - y) ** 2 + (w.home[2] - z) ** 2 < 576 || (x >> 4 !== sx >> 4 || z >> 4 !== sz >> 4) && !w.live(x >> 4, z >> 4)) continue;
+      const list = () => w.folk(x, y, z)?.by[group];
+      if (!who) { if (group === 'water_ambient' && /^(frozen_)?river$/.test(w.biome(x, y, z)) && r.float() < f32(.98)) break; who = pick(list(), r); if (!who) break; max = count(who, r); }
+      const type = who[0], lim = reachOf(type) ** 2; if (!/^(pillager|shulker)$/.test(type) && far > lim || !list()?.some(e => e === who || e.every((v, k) => v === who![k] || k === 1))) continue; // тот же вид бывает и здесь
+      if (!placed(type, w.get, x, y, z) || !may(type, w, x, y, z, r) || !w.room(type, at) || test && !test(type, x, y, z)) continue;
+      const yaw = f32(r.float() * 360); if (far > lim && !stays(type) || !likes(type, w.spot([x, y, z])) || obstructed(type, w, at)) continue;
+      const lone = w.make(type, at, yaw, pack); pack.n++; all++; done?.(type, x, y, z); if (all >= crowdMax(type)) return; if (lone) break;
+    }
+  }
+}
+
+/** первый свободный сверху: листва не в счёт (MOTION_BLOCKING_NO_LEAVES; оцелоту и попугаю — в счёт) */
+function ground(type: string, w: Wild, x: number, z: number) {
+  const leafy = type === 'ocelot' || type === 'parrot'; let y = w.top(x, z); for (; y >= w.min; y--) { const s = w.get(x, y, z); if (s && (leafy || !/_leaves\b/.test(s)) && (fluidOf(s) || flags(s) & FLAG.solid)) break; }
+  const s = w.get(x, y, z); return s && !WATER.test(type) && !(flags(s) & FLAG.collisionFull) && !fluidOf(s) ? y : y + 1; // adjustSpawnPosition: в неполный блок можно встать
+}
+/** spawnMobsForChunkGeneration: стада нового чанка; gen — случайное чанка */
+export function herd(w: Wild, cx: number, cz: number, high: number, gen: Dice) {
+  const x0 = cx * 16, z0 = cz * 16, f = w.folk(x0, high, z0), l = f?.by.creature; if (!l?.length) return;
+  while (gen.float() < f32(f!.chance ?? .1)) {
+    const who = pick(l, gen)!, type = who[0], n = count(who, gen), pack: Pack = { n: 0 }; let x = x0 + gen.int(16), z = z0 + gen.int(16); const sx = x, sz = z;
+    for (let i = 0; i < n; i++) for (let ok = false, a = 0; !ok && a < 4; a++) {
+      const y = ground(type, w, x, z);
+      if (placed(type, w.get, x, y, z)) {
+        const half = w.spot && widthOf(type), fx = Math.min(Math.max(x, x0 + half), x0 + 16 - half), fz = Math.min(Math.max(z, z0 + half), z0 + 16 - half), at = [fx, y, fz], X = Math.floor(fx), Z = Math.floor(fz);
+        if (!w.room(type, at) || !may(type, w, X, y, Z, w.dice)) continue; const yaw = f32(gen.float() * 360);
+        if (likes(type, w.spot([X, y, Z])) && !obstructed(type, w, at)) { w.make(type, at, yaw, pack); pack.n++; ok = true; }
+      }
+      x += gen.int(5) - gen.int(5); for (z += gen.int(5) - gen.int(5); x < x0 || x >= x0 + 16 || z < z0 || z >= z0 + 16; z = sz + gen.int(5) - gen.int(5)) x = sx + gen.int(5) - gen.int(5);
+    }
+  }
+}
+let widthOf = (_t: string) => 0; /** ширина вида — из kinds.ts (без кольца импортов) */ export const setWidth = (f: (t: string) => number) => { widthOf = f; };
+
+/** один тик: какие группы ещё не полны, все чанки вокруг игрока — вперемешку (ServerChunkCache.tickChunks) */
+export function roam(w: Wild, hero: { x: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[]) {
+  const r = w.dice, all: Record<string, number> = {}, near: Record<string, number> = {}, close = (cx: number, cz: number) => (cx * 16 + 8 - hero.x) ** 2 + (cz * 16 + 8 - hero.z) ** 2 < 16384, load: [number[], number][] = [];
+  const add = (type: string, x: number, y: number, z: number) => { const g = KIN[type]; if (!g) return; all[g] = (all[g] ?? 0) + 1; if (close(x >> 4, z >> 4)) near[g] = (near[g] ?? 0) + 1; const c = w.folk(x, y, z)?.cost?.[type]; if (c) load.push([[x, y, z], c[0]]); };
+  for (const e of mobs) add(e.type, Math.floor(e.x), Math.floor(e.y), Math.floor(e.z));
+  const now = GROUPS.filter(([g, max]) => (g !== 'monster' || !peace) && (g !== 'creature' || time % 400 === 0) && (all[g] ?? 0) < max); if (!now.length) return; // 17×17 чанков вокруг игрока — пределы как есть
+  const list: [number, number][] = [], hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; for (let cx = hx - 8; cx <= hx + 8; cx++) for (let cz = hz - 8; cz <= hz + 8; cz++) if (close(cx, cz) && w.live(cx, cz)) list.push([cx, cz]);
+  for (let i = list.length; i > 1; i--) { const j = r.int(i); [list[i - 1], list[j]] = [list[j], list[i - 1]]; } // Util.shuffle
+  const test = (type: string, x: number, y: number, z: number) => { const c = w.folk(x, y, z)?.cost?.[type]; if (!c) return true; let e = 0; for (const [p, q] of load) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2; e += d ? q / Math.sqrt(d) : Infinity; } return e * c[0] <= c[1]; };
+  for (const [cx, cz] of list) for (const [g, max] of now) {
+    if ((near[g] ?? 0) >= max) continue; const x = cx * 16 + r.int(16), z = cz * 16 + r.int(16), y = w.min + r.int(w.top(x, z) + 1 - w.min + 1); if (y >= w.min + 1) spread(g, w, [x, y, z], test, add);
+  }
+}

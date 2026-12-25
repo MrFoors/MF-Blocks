@@ -11,5 +11,5 @@ export function settlers(w: Mobs, carts: Minecarts, key: string, v: string | nul
   all.delete(key); if (!v) return;
   all.set(key, ((JSON.parse(v).mobs ?? []) as Mob[]).flatMap(m => {
     if (m.type === 'chest_minecart') { const c = carts.spawn(m.x, m.y, m.z, m.type); if (m.items?.length) c.cont = { Items: m.items }; return [c.id]; }
-    const e = w.spawn(m.type, m.x, m.y, m.z, m.yaw); if (!e) return []; if (m.skin) e.skin = m.skin; if (m.vil) e.vil = m.vil; return [e.id]; }));
+    const e = w.spawn(m.type, m.x, m.y, m.z, m.yaw); if (!e) return []; e.keep = true; if (m.skin) e.skin = m.skin; if (m.vil) e.vil = m.vil; return [e.id]; }));
 }
