@@ -7,7 +7,7 @@ import { enterWalk, walkEnd, walker } from '../walk.ts';
 import { goHome } from '../bed.ts';
 import { flushWorld, soloUrl } from '../save.ts';
 import { dataBox } from './projects.ts';
-import { world } from '../../editor/edit.ts';
+import { world, sendWild } from '../../editor/edit.ts';
 import { ck } from '../../core/world/world.ts';
 import { GEN } from '../../core/worldgen/endless.ts';
 import { spawnAt } from '../tiles.ts';
@@ -62,6 +62,7 @@ function play() {
 export function soloStart() {
   if (!SOLO) return;
   soloSave(soloList().map(w => w.id === SOLO!.id ? { ...w, t: Date.now() } : w)); document.title = SOLO.name + ' — MF-Blocks';
+  const p = spawnAt(); sendWild(SOLO.seed, world.endless ? [Math.round(p[0]), Math.round(p[2] ?? 63), Math.round(p[1])] : null);
   el.classList.add('in'); shadowFloor.position.y = world.min - .5; grid.position.y = world.min - .499;
   walkEnd.f = w => { place(w); show(); }; addEventListener('pagehide', () => place()); document.addEventListener('visibilitychange', () => document.hidden && place()); setInterval(() => place(), 3000);
   addEventListener('keydown', e => { if (!el.hidden && !(e.target as HTMLElement).matches?.('input, textarea') && !($('set').hidden === false && e.code === 'Escape')) e.stopImmediatePropagation(); }, true); // клавиши редактора под окном не работают

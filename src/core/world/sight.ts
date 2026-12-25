@@ -35,6 +35,11 @@ export class Sight {
   private at(x: number, y: number, z: number) { return ((y - this.y0) * this.nz + z - this.z0) * this.nx + x - this.x0; }
   set(x: number, y: number, z: number, links: number) { this.m[this.at(x, y, z)] = links; }
   sees(x: number, y: number, z: number) { return this.from[this.at(x, y, z)] !== 0; }
+  /** видна ли хоть одна клетка коробки (числа — клетками, включительно); за краем сетки пусто — видно */
+  seesBox(a: number[], b: number[]) {
+    const { x0, y0, z0, nx, ny, nz } = this;
+    for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) for (let x = a[0]; x <= b[0]; x++) if (x < x0 || y < y0 || z < z0 || x >= x0 + nx || y >= y0 + ny || z >= z0 + nz || this.sees(x, y, z)) return true; return false;
+  }
   /** камера — в клетке (x, y, z); снаружи сетки — у её края */
   look(x: number, y: number, z: number) {
     const { nx, ny, nz, m, from, q } = this, n = nx * ny * nz, cl = (v: number, l: number) => Math.max(0, Math.min(l - 1, v)), cx = cl(x - this.x0, nx), cy = cl(y - this.y0, ny), cz = cl(z - this.z0, nz), L = nx * nz;

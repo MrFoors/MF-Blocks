@@ -21,7 +21,9 @@ export function lieAt(get: Get, c: number[]): number[] | null {
 // ponytail: Незер и Край — по биому, как у хоглина: измерений нет
 export const NETHER = /^(minecraft:)?(nether_wastes|crimson_forest|warped_forest|soul_sand_valley|basalt_deltas)$/, END = /^(minecraft:)?(the_end|small_end_islands|end_midlands|end_highlands|end_barrens)$/;
 
-const HOT = /^minecraft:(fire|soul_fire|lava|magma_block|lava_cauldron|wither_rose|sweet_berry_bush|cactus|powder_snow)\b|campfire\[.*lit=true/, CLIMB = /^minecraft:(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)\b|trapdoor\[.*open=true/;
+/** isBlockDangerous: горит (огнестойким не страшно) и колет, морозит */
+export const burns = (s: string) => /^minecraft:(fire|soul_fire|lava|magma_block|lava_cauldron)\b|campfire\[.*lit=true/.test(s), sour = (s: string) => /^minecraft:(wither_rose|sweet_berry_bush|cactus|powder_snow)\b/.test(s);
+const HOT = { test: (s: string) => burns(s) || sour(s) }, CLIMB = /^minecraft:(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)\b|trapdoor\[.*open=true/;
 /** DismountHelper.findSafeDismountLocation: куда встать в клетке; null — нельзя */
 function spot(get: Get, min: number, [x, y, z]: number[], wide: number, tall: number, safe: boolean): number[] | null {
   const s = get(x, y, z), b = y - 1 < min ? undefined : get(x, y - 1, z); if (safe && HOT.test(s ?? '')) return null;

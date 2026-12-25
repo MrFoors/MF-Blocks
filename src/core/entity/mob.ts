@@ -32,6 +32,7 @@ export type Mob = Ent & {
   /** последним бил игрок (тик мира); сколько тиков гореть */
   byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
+  /** не пропадает вдали от игрока (setPersistenceRequired) */ keep?: boolean,
   /** стойка для брони: ботинки, поножи, нагрудник, шлем */ worn?: ({ id: string, count: number, components?: unknown } | null)[],
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
@@ -139,6 +140,7 @@ export type MobEnv = {
   around: (b: number[], e: Mob) => Ent[], wreck: () => boolean, boomlet: (x: number, y: number, z: number) => void, breathe: (e: Mob, at: number[], d: number[]) => void, cloud: (e: Mob, at: number[], r: number, ticks: number, amp: number, grow: number) => Ent, clear: (o: Ent) => void, gemGone: (dragon: Mob, gem: Mob, byPlayer: boolean) => void,
   world: World, get: Get, minY: number, list: Ent[], nextId: () => number, random: () => number, time: () => number,
   // мир: свет 0…15, открытое небо, ночь, дождь, биом; луч упирается в блок
+  /** одиночный мир: вдали от игрока пропадают */ fades?: () => boolean,
   light: (x: number, y: number, z: number) => number, /** свет днём: блоков, с небом (sky) — ярче из двух */ lit: (x: number, y: number, z: number, sky: boolean) => number, sky: (x: number, y: number, z: number) => boolean, /** темно снаружи (isDarkOutside) */ night: () => boolean, /** время суток, 0…23999 */ day: () => number, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
   // игрок: глаза над ногами, что в руках, куда смотрит (в тыкве — null), в этой ли коробке; творческий или мирная сложность — не трогать; сложность 0…3
   player: () => Ent | null, eye: () => number, /** насколько ближе надо подойти, чтобы заметить невидимого (getVisibilityPercent); 1 — виден */ veil: () => number, /** завитки эффектов вокруг моба */ swirl: (e: Mob, l: [string, Fx][]) => void, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, /** игрок бежит или едет */ rushes: () => boolean, diff: () => number, /** надето ли на нём золото (PIGLIN_SAFE_ARMOR) */ gold: () => boolean,
