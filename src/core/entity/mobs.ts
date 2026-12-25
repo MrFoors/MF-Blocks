@@ -13,7 +13,8 @@ import { UNDEAD, tone } from './mob.ts';
 import { survives } from '../world/support.ts';
 import type { Item } from './items.ts';
 import type { AiEnv, Blow, Feud, Mob, MobEnv, MobView, Used } from './mob.ts';
-import { box, boxesNear, f32, nm, onPos, secTouch, type Ent } from './base.ts';
+import { eggKin } from './animal/chicken.ts';
+import { box, boxesNear, f32, freePosition, nm, onPos, secTouch, type Ent } from './base.ts';
 
 export * from './mob.ts';
 export { MOBS, bodyOf };
@@ -91,6 +92,11 @@ export class Mobs extends MobBody {
   setAge(e: Mob, age: number) { const was = e.age < 0; e.age = age; if (was !== age < 0) { const b = bodyOf(e.type, age < 0), [w, h] = MOBS[e.type].posed?.(e) ?? [b.w, b.h]; e.wide = f32(w) / 2; e.tall = f32(h); this.changed.add(e); if (was) MOBS[e.type].grew?.(this, e); } }
   /** AgeableMob.ageUp: на сколько секунд подрос; от еды (fed) — ещё и добавка к отдыху, блёстки */
   ageUp(e: Mob, sec: number, fed: boolean) { const n = Math.min(0, e.age + sec * 20), d = n - e.age; this.setAge(e, n); if (fed) { e.extra += d; if (!e.glint) e.glint = 40; } if (e.age === 0) this.setAge(e, e.extra); }
+  /** цыплёнок из разбитого яйца (ThrownEgg.onHit): растёт из точки туда, где есть место; тесно — false */
+  chick(egg: string, x: number, y: number, z: number, yaw: number) {
+    const { get, minY } = this.env, b = bodyOf('chicken', true), W = f32(b.w), H = f32(b.h), p = freePosition(get, minY, [x, y, z], [W + 1e-6, H + 1e-6], [W, H]), q = p ? [p[0], p[1] - H / 2, p[2]] : freePosition(get, minY, [x, y, z], [W + 1e-6, 1e-6], [W, 0]); if (!q) return false;
+    if (!p) q[1] += 1e-6; const c = this.born('chicken', q[0], q[1], q[2]); c.rot = f32(yaw); c.skin = eggKin(egg); this.setAge(c, -24000); return true;
+  }
   /** каким будет детёныш; у обычных — вид (тёплый, холодный) от одного из родителей */
   private traits(a: Mob, b: Mob) { const r = this.brain(a).rnd, m = MOBS[a.type]; if (m.child) return m.child(this, a, b, r); r.int(2); return {}; }
   private child(a: Mob, traits: Partial<Mob>) { const c = this.born(traits.type ?? a.type, a.x, a.y, a.z); Object.assign(c, traits); this.setAge(c, MOBS[c.type].youth ?? -24000); return c; }

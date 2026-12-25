@@ -54,10 +54,17 @@ public class ScenesDump {
 	public static JsonArray tapes;
 	public static void tape(String what, net.minecraft.core.BlockPos p, TapeRandom t) { JsonArray a = new JsonArray(); a.add(what); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); a.add(t.tape); tapes.add(a); }
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
+	static long eggSeed;
+	/** скот: вид по биому (обычный, тёплый, холодный) */
+	static net.minecraft.resources.Identifier breed(Entity e) { net.minecraft.core.component.DataComponentType<?> t = e instanceof net.minecraft.world.entity.animal.cow.Cow ? net.minecraft.core.component.DataComponents.COW_VARIANT : e instanceof net.minecraft.world.entity.animal.pig.Pig ? net.minecraft.core.component.DataComponents.PIG_VARIANT : net.minecraft.core.component.DataComponents.CHICKEN_VARIANT; Object h = e.get(t); return h == null ? null : ((net.minecraft.core.Holder<?>) h).unwrapKey().get().identifier(); }
+	static void breed(Entity e, String k) { var id = net.minecraft.resources.Identifier.withDefaultNamespace(k); var r = e.level().registryAccess();
+		if (e instanceof net.minecraft.world.entity.animal.cow.Cow) e.setComponent(net.minecraft.core.component.DataComponents.COW_VARIANT, r.lookupOrThrow(net.minecraft.core.registries.Registries.COW_VARIANT).get(id).orElseThrow());
+		else if (e instanceof net.minecraft.world.entity.animal.pig.Pig) e.setComponent(net.minecraft.core.component.DataComponents.PIG_VARIANT, r.lookupOrThrow(net.minecraft.core.registries.Registries.PIG_VARIANT).get(id).orElseThrow());
+		else e.setComponent(net.minecraft.core.component.DataComponents.CHICKEN_VARIANT, r.lookupOrThrow(net.minecraft.core.registries.Registries.CHICKEN_VARIANT).get(id).orElseThrow()); }
 	static JsonArray preSpawns, preTapes;
 	public static void spawned(Entity e) { if (spawns == null) return; if (e instanceof net.minecraft.world.entity.monster.Vex vx) vx.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE).removeModifiers(); /* случайная прибавка к зрению из finalizeSpawn */ if (e instanceof net.minecraft.world.entity.monster.creaking.Creaking cr) cr.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE).removeModifiers(); JsonArray a = ent(e); spawns.add(a);
 		if ((e instanceof net.minecraft.world.entity.AgeableMob || e instanceof net.minecraft.world.entity.monster.Silverfish || e instanceof net.minecraft.world.entity.monster.Vex || hog(e)) && log != null || e instanceof net.minecraft.world.entity.animal.allay.Allay && !folk.contains(e) /* вторая тихоня — от осколка, ещё до тика */ || e instanceof net.minecraft.world.entity.boss.wither.WitherBoss && !folk.contains(e) /* собрали из черепов */ || e instanceof net.minecraft.world.entity.animal.golem.AbstractGolem || e instanceof net.minecraft.world.entity.monster.zombie.Zombie && log != null) { if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem || e instanceof net.minecraft.world.entity.boss.wither.WitherBoss) folk.add(e); ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); if (e instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000; if (e instanceof net.minecraft.world.entity.animal.goat.Goat g) goat(g); if (hog(e)) rebrain((net.minecraft.world.entity.LivingEntity) e); }
-		if (e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg) ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(0); // цыплёнок не вылупится
+		if (e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg) ((net.minecraft.util.RandomSource) field(Entity.class, "random", e)).setSeed(eggSeed); // от 0 цыплёнок не вылупится; "egg": зерно в сцене
 		if (e instanceof net.minecraft.world.entity.projectile.ShulkerBullet b) bullet(b); // родился в тике — случайное от зерна 0
 		if (e instanceof net.minecraft.world.entity.animal.bee.Bee b && (log != null || b.hasHive())) bee(b, 0); // и вылетела из улья
 		if (e instanceof net.minecraft.world.entity.projectile.FishingHook h) { // поплавок: дальше всё случайное (качание, поклёвка) — от зерна 0; второе зерно — от UUID и времени мира: их младшие 48 бит
@@ -177,7 +184,7 @@ public class ScenesDump {
 	private static int[] ints(JsonArray a, int from, int n) { int[] r = new int[n]; for (int i = 0; i < n; i++) r[i] = a.get(from + i).getAsInt(); return r; }
 
 	private static JsonObject run(MinecraftServer server, ServerLevel level, JsonObject sc) throws Exception {
-		int[] area = ints(sc.getAsJsonArray("area"), 0, 6);
+		eggSeed = sc.has("egg") ? sc.get("egg").getAsLong() : 0; int[] area = ints(sc.getAsJsonArray("area"), 0, 6);
 		BlockPos a = new BlockPos(area[0], area[1], area[2]), b = new BlockPos(area[3], area[4], area[5]);
 		BoundingBox wide = BoundingBox.fromCorners(a.offset(-8, -8, -8), b.offset(8, 8, 8));
 		// чистое место: воздух без обновлений, без запланированных тиков и сущностей (кроме игроков)
@@ -252,7 +259,8 @@ public class ScenesDump {
 				else if (kind.equals("beast")) { // [тик, "beast", вид, x, y, z, поворот, зерно] — живой моб с ИИ; всё его случайное — от зерна
 					var m = (net.minecraft.world.entity.Mob) BuiltInRegistries.ENTITY_TYPE.getValue(net.minecraft.resources.Identifier.parse(x.get(2).getAsString())).create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND); float yaw = x.get(6).getAsFloat();
 					m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); m.setYHeadRot(yaw); m.yBodyRot = yaw; m.setPersistenceRequired();
-					if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = 1000000;
+					if (m instanceof net.minecraft.world.entity.animal.chicken.Chicken c) c.eggTime = x.size() > 10 ? x.get(10).getAsInt() : 1000000; // 11-е — через сколько тиков снесёт яйцо
+					if (x.size() > 9 && (m instanceof net.minecraft.world.entity.animal.cow.Cow || m instanceof net.minecraft.world.entity.animal.pig.Pig || m instanceof net.minecraft.world.entity.animal.chicken.Chicken)) breed(m, x.get(9).getAsString()); // 10-е — вид: warm, cold
 					if (x.size() > 8 && m instanceof net.minecraft.world.entity.AgeableMob g) { g.setAge(x.get(8).getAsInt()); m.snapTo(x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsDouble(), yaw, 0); } // 9-е — возраст: меньше нуля — детёныш
 					if (x.size() > 8 && x.get(8).getAsInt() < 0 && m instanceof net.minecraft.world.entity.monster.zombie.Zombie z) z.setBaby(true);
 					if (x.size() > 9 && m instanceof net.minecraft.world.entity.monster.cubemob.AbstractCubeMob cube) { cube.setSize(x.get(9).getAsInt(), true); var mc = cube.getMoveControl(); Class<?> cc = mc.getClass(); if (m instanceof net.minecraft.world.entity.monster.cubemob.SulfurCube) cc = cc.getSuperclass(); var fy = cc.getDeclaredField("yRot"); fy.setAccessible(true); fy.setFloat(mc, yaw); } // размер слизня; сторона хода — из зерна не восстановить, ставим как поворот
@@ -341,7 +349,7 @@ public class ScenesDump {
 				else if (kind.equals("mount")) { // [тик, "mount", x, y, z] — игрок с пустой рукой садится на ближайшую лошадь (mobInteract; дальше — как "ride"); уже верхом — ничего
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); if (pl.isPassenger()) continue; var hand = net.minecraft.world.InteractionHand.MAIN_HAND; var had = pl.getItemInHand(hand).copy();
 					var c = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble());
-					var m = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(c, c).inflate(16), e -> e instanceof net.minecraft.world.entity.animal.equine.AbstractHorse || e instanceof net.minecraft.world.entity.monster.Strider).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); if (m == null) continue;
+					var m = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(c, c).inflate(16), e -> e instanceof net.minecraft.world.entity.animal.equine.AbstractHorse || e instanceof net.minecraft.world.entity.monster.Strider || e instanceof net.minecraft.world.entity.animal.pig.Pig).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); if (m == null) continue;
 					pl.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY); pl.interactOn(m, hand, m.position()); pl.setItemInHand(hand, had); pl.setPose(net.minecraft.world.entity.Pose.STANDING);
 					((mf.gamedump.mixin.RideAccess) pl).mfSetVehicle(m); ((mf.gamedump.mixin.RideAccess) m).mfAddPassenger(pl); continue; }
 				else if (kind.equals("ride")) { // [тик, "ride", cx, cy, cz, поворот] — игрок (FakePlayer) садится в ближайшую к точке вагонетку (Minecart.interact → startRiding)
@@ -355,6 +363,8 @@ public class ScenesDump {
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); int f = x.get(2).getAsInt(), l = x.get(3).getAsInt(); float yaw = x.get(4).getAsFloat();
 					pl.setYRot(yaw); pl.setYHeadRot(yaw); pl.setLastClientInput(new net.minecraft.world.entity.player.Input(f > 0, f < 0, l > 0, l < 0, false, false, false));
 					continue; }
+				else if (kind.equals("whip")) { // [тик, "whip"] — верхом с приманкой на удочке: рывок (FoodOnAStickItem.use)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.getMainHandItem().use(level, pl, net.minecraft.world.InteractionHand.MAIN_HAND); continue; }
 				else if (kind.equals("dismount")) { // [тик, "dismount"] — седок слезает
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.stopRiding();
 					continue; }
@@ -465,6 +475,7 @@ public class ScenesDump {
 				c.add(m.isExtending()); c.add(m.isSourcePiston()); c.add(m.getProgress(0)); mv.add(c); }
 			moving.add(mv);
 		}
+		if (sc.has("looks")) { JsonArray lk = new JsonArray(); for (var m : level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, AABB.of(wide).inflate(4))) if (breed(m) != null) { JsonArray q = new JsonArray(); q.add(m.getId()); q.add(breed(m).getPath()); lk.add(q); } r.add("looks", lk); } // "looks": true — какого вида скот в конце
 		r.add("moving", moving); if (sc.has("seeds")) r.add("seeds", seedTicks);
 		r.add("spawns", spawnTicks); // spawns[i] — сущности, появившиеся за тик i+1 (с начальной скоростью)
 		((java.util.List<?>) field(ServerLevel.class, "players", level)).clear();

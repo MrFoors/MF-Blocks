@@ -24,7 +24,7 @@ export function panic(b: Brain, speed: number, onRun?: () => void, may: () => bo
 export function stroll(b: Brain, prio: number, speed = 1, odds = f32(.001)) {
   const { e, rnd: r } = b; let to: number[] | null = null;
   const pick = () => e.water > 0 ? b.land(15, 7) ?? b.anywhere(10, 7) : r.float() >= odds ? b.land(10, 7) : b.anywhere(10, 7);
-  b.goal(prio, MOVE, { can: () => b.noAction < 100 && r.int(60) === 0 && !!(to = pick()), go: () => !b.done(), start: () => { b.moveTo(to!, speed); }, stop: () => { b.path = null; } });
+  b.goal(prio, MOVE, { can: () => !b.led && b.noAction < 100 && r.int(60) === 0 && !!(to = pick()), go: () => !b.done() && !b.led, start: () => { b.moveTo(to!, speed); }, stop: () => { b.path = null; } });
 }
 
 /** FleeSunGoal.getHidePos: 10 попыток найти тёмную клетку без неба */
@@ -44,7 +44,7 @@ export function visit(b: Brain, prio: number, o: { speed: number, range: number,
 
 /** RandomStrollGoal: гуляет куда угодно, воды не сторонится */
 export function ramble(b: Brain, prio: number, speed = 1, odds = 60, may: () => boolean = () => true) {
-  let to: number[] | null = null; b.goal(prio, MOVE, { can: () => may() && b.noAction < 100 && b.rnd.int(odds) === 0 && !!(to = b.anywhere(10, 7)), go: () => !b.done(), start: () => { b.moveTo(to!, speed); }, stop: () => { b.path = null; } });
+  let to: number[] | null = null; b.goal(prio, MOVE, { can: () => !b.led && may() && b.noAction < 100 && b.rnd.int(odds) === 0 && !!(to = b.anywhere(10, 7)), go: () => !b.done() && !b.led, start: () => { b.moveTo(to!, speed); }, stop: () => { b.path = null; } });
 }
 /** RandomSwimmingGoal: плывёт куда глаза глядят */
 export function paddle(b: Brain, prio: number, odds: number, may: () => boolean = () => true) {

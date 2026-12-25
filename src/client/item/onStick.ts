@@ -1,7 +1,8 @@
-// Удочка с искажённым грибом (FoodOnAStickItem): верхом на страйдере — рывок, изнашивается на 1
+// Удочка с искажённым грибом и с морковью (FoodOnAStickItem): верхом на страйдере, на свинье — рывок; изнашивается на 1 и на 7, кончилась — просто удочка
+import { STICKS } from '../../core/entity/steering.ts';
 import { sendRideInput } from '../../editor/edit.ts';
 import { dashes } from '../rideMob.ts';
 import { wear } from '../inv.ts';
-import { me, type Item } from './item.ts';
+import { held, me, type Item } from './item.ts';
 
-export const onStick: Item = { once: true, use: () => { const w = me.w; if (!w || !dashes()) return false; sendRideInput(0, 0, w.yaw, w.pitch, 1); wear(1); return true; } };
+export const onStick: Item = { once: true, use: () => { const w = me.w; if (!w || !dashes()) return false; sendRideInput(0, 0, w.yaw, w.pitch, 1); wear(held() === STICKS.pig ? 7 : 1, undefined, 'minecraft:fishing_rod'); return true; } };

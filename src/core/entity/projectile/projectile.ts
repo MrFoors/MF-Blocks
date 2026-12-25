@@ -17,6 +17,7 @@ export type ShotEnv = { /** звук у сущности; случайная в�
   /** попал в кого-то (onHit) — слышно */ struck?: (p: Shot) => void,
   /** живые и игрок в коробке; свой ли он хозяину клыков; магия снаряда: урон и эффект; осколки зелья */ near?: (b: number[]) => Ent[], friends?: (own: number, t: Ent) => boolean, hex?: (p: Ent & Owned, t: Ent, dmg: number, fx?: [string, number]) => void, /** пуля шалкера разбилась: сама (облачко) или от удара */ burst?: (e: Ent, own: boolean) => void, shatter?: (e: Ent, color: number, instant: boolean) => void,
   /** заряд ветра лопнул: где, радиус, во сколько раз сильнее толкает */ gale?: (e: Ent, x: number, y: number, z: number, r: number, push: number) => void,
+  /** из яйца вылупился цыплёнок; нет места — false */ chick?: (egg: string, x: number, y: number, z: number, yaw: number) => boolean,
   /** взорвался (и поджёг) */ boom?: (e: Ent, r: number, fire?: boolean) => void, /** огонь в пустую клетку, если там держится */ ignite?: (x: number, y: number, z: number) => void,
   /** стрела остановилась после отскока — уронить её предметом (spawnAtLocation, +0.1 по высоте) */
   dropArrow?: (x: number, y: number, z: number) => void,
@@ -28,7 +29,7 @@ export type Fx = ['wake' | 'splash' | 'bubble', ...number[]];
 export class Shots {
   env: ShotEnv;
   /** сверка со сценой: появления снарядов из записи, по порядку; шары — по тикам записи (orbs) */
-  replay: Spawn[] | null = null; /** сверка: что выловили — из записи */ caught: { id: string, count: number }[] | null = null; orbs: Spawn[][] | null = null;
+  replay: Spawn[] | null = null; /** сверка: зерно случайного у яйца */ luck: bigint | null = null; /** сверка: что выловили — из записи */ caught: { id: string, count: number }[] | null = null; orbs: Spawn[][] | null = null;
   changed = new Set<Ent>(); gone: number[] = [];
   constructor(env: ShotEnv) { this.env = env; }
 
@@ -38,7 +39,8 @@ export class Shots {
   }
   remove(e: Ent) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.changed.delete(e); this.gone.push(e.id); }
   /** сверка: этот снаряд уже появился в записи — номер, место и скорость оттуда */
-  taped(what: string) { const i = this.replay?.findIndex(s => s[1] === what) ?? -1; return i < 0 ? null : this.replay!.splice(i, 1)[0]; }
+  taped(what: string) { what = what.replace(/^(brown|blue)_egg$/, 'egg'); // сущность у всех яиц одна
+    const i = this.replay?.findIndex(s => s[1] === what) ?? -1; return i < 0 ? null : this.replay!.splice(i, 1)[0]; }
 
   /** Entity.applyEffectsFromBlocks на одном сдвиге: огонь (FIRE_IGNITE: −1 → 0, потом 8 с), лава (LAVA_IGNITE: 15 с), вода гасит —
    *  по шагам и в конце, как у предметов (InsideBlockEffectApplier.StepBasedCollector); плиты, нить, кнопки — env.inside.
