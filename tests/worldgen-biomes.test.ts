@@ -8,7 +8,7 @@ import { Climate } from '../src/core/worldgen/climate.ts';
 import { climateTable } from '../src/core/worldgen/climateTable.ts';
 import { Chunk, Region } from '../src/core/worldgen/chunk.ts';
 import { Lands } from '../src/core/worldgen/endless.ts';
-import { Decorator } from '../src/core/worldgen/features.ts';
+import { Decorator, UNDER } from '../src/core/worldgen/features.ts';
 import { Terrain } from '../src/core/worldgen/terrain.ts';
 import { D, gameFile, placedOf, read, sums } from './worldgenData.ts';
 
@@ -22,7 +22,7 @@ test('климат и биом в 2000 точках, точка появлени
   for (const [s, x, z] of cl.spawn) { const q = await Terrain.load(BigInt(s), files); assert.deepEqual(Climate.spawn(q.density, q.settings.spawn_target), [x, z], `число мира ${s}`); }
 });
 test('биомы, толща, поверхность, туннели и украшения — как в игре, 28 чанков', async t => {
-  let l: Lands, dec: Decorator; try { l = await Lands.load(BigInt(g.seed), gameFile); dec = await Decorator.load(T.biomes, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  let l: Lands, dec: Decorator; try { l = await Lands.load(BigInt(g.seed), gameFile); dec = await Decorator.load(T.biomes, gameFile, UNDER); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   let ms = 0, n = 0; const diff: string[] = [];
   for (const rec of g.chunks) {
     const [x, z] = rec.chunk, name = `${x},${z}`, st: any = {}, tie = TIES[name], t0 = performance.now();

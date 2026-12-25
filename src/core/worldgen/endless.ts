@@ -7,15 +7,15 @@ import type { Data } from '../structure/site.ts';
 import { Carvers } from './carver.ts';
 import { Chunk, HEIGHT, MIN_Y, Palette, Region } from './chunk.ts';
 import type { Files } from './density.ts';
-import { Decorator } from './features.ts';
+import { Decorator, UNDER } from './features.ts';
 import { Terrain } from './terrain.ts';
 import { Climate } from './climate.ts';
 import { climateTable } from './climateTable.ts';
 import { Surface, loadRules, type Warm } from './surface.ts';
 import { Zoom } from './zoom.ts';
 
-/** версия генерации: пишется в мир. Меняешь то, от чего зависят блоки, — новый номер, а прежний мир создаётся по-прежнему. 1 — всюду равнина, голый камень; 2 — биомы и поверхность */
-export const GEN = 2;
+/** версия генерации: пишется в мир. Меняешь то, от чего зависят блоки, — новый номер, а прежний мир создаётся по-прежнему. 1 — всюду равнина, голый камень; 2 — биомы и поверхность; 3 — растения без деревьев, лёд и снег */
+export const GEN = 3;
 /** правило материала первой версии: без поверхности */
 export const BARE = { type: 'sequence', sequence: ['bedrock_floor', 'overworld/copper_ore_vein', 'overworld/iron_ore_vein', 'overworld/underground'] };
 export const TILE = 4; const PLAIN = 'plains', CH = 64, SIDE = TILE + 4;
@@ -59,7 +59,7 @@ export class Endless {
   private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn']) { this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке */
   /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
-  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource) { land ??= await Lands.load(seed, get, gen); const l = land, table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get), (x, z) => l.chunk(x, z), () => l.spawn()); }
+  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource) { land ??= await Lands.load(seed, get, gen); const l = land, table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : undefined), (x, z) => l.chunk(x, z), () => l.spawn()); }
 
   /** порода, поверх которой ложится руда соседа */
   private soft(id: number) { let v = this.rock.get(id); if (v === undefined) this.rock.set(id, v = /^minecraft:(stone|granite|diorite|andesite|tuff|deepslate)\b/.test(this.pal.list[id])); return v; }

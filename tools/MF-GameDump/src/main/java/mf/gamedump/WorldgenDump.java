@@ -69,7 +69,7 @@ import java.util.zip.CRC32;
 // Генерация мира, украшения под землёй (docs/worldgen.md, шаг Б): что и куда ставит сама игра при том же числе мира.
 // Земля — своя, слоями: самих блоков мира в записи нет, репозиторий открытый. Сцена (tests/worldgen/*.json): {"chunks": [[x, z], …] — какие чанки украсить,
 // "ground": [["блок", толщина], …] от дна −64, "steps": [a, b] — ступеньки, "burrows": [a, b, w] — ходы вдоль z: пусто, где x mod a < w и y mod b < w,
-// "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений: ore, geode, room или under — все вместе}.
+// "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений: ore, geode, room, under — эти три вместе, plants — поверхность без деревьев}.
 // Ставится тем же путём, что в ChunkGenerator.applyBiomeDecoration: своё случайное у каждой штуки, номер — из общего списка всех биомов.
 // "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
 // (земля не нужна); сумма каждого вырезателя отдельно и всех вместе по слоям.
@@ -187,7 +187,9 @@ public class WorldgenDump implements ModInitializer {
 		write(out.resolve(name + ".json"), r);
 	}
 	private static boolean mine(JsonObject sc, PlacedFeature f) { return switch (sc.get("only").getAsString()) { case "ore" -> f.feature().value() instanceof AbstractOreFeature; case "geode" -> f.feature().value() instanceof GeodeFeature; case "room" -> f.feature().value() instanceof MonsterRoomFeature;
-		case "under" -> f.feature().value() instanceof AbstractOreFeature || f.feature().value() instanceof GeodeFeature || f.feature().value() instanceof MonsterRoomFeature; default -> throw new IllegalArgumentException("only"); }; }
+		case "under" -> f.feature().value() instanceof AbstractOreFeature || f.feature().value() instanceof GeodeFeature || f.feature().value() instanceof MonsterRoomFeature; case "plants" -> f.getFeatures().allMatch(h -> PLANTS.contains(h.value().getClass().getSimpleName())); default -> throw new IllegalArgumentException("only"); }; }
+	/** поверхность без деревьев: украшение берётся, если все его части — из этих видов */
+	private static final java.util.Set<String> PLANTS = java.util.Set.of("SimpleBlockFeature", "DiskFeature", "BlockColumnFeature", "VinesFeature", "SpringFeature", "SnowAndFreezeFeature", "SimpleRandomSelectorFeature", "WeightedRandomSelectorFeature");
 	static BlockState[] blocks(ChunkAccess c, int min, int max) {
 		BlockState[] a = new BlockState[(max - min + 1) * 256]; int i = 0;
 		for (int y = min; y <= max; y++) { var s = c.getSection(c.getSectionIndex(y)); for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) a[i++] = s.getBlockState(x, y & 15, z); }
