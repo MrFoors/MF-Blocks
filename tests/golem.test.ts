@@ -26,3 +26,13 @@ test('снежный голем: ножницы снимают тыкву оди
   const { c, put, tick } = field(); put([['0,0,0', 'minecraft:grass_block[snowy=false]']]); const g = c.mobs.spawn('snow_golem', .5, 1, .5)!; tick(2);
   assert.equal(c.mobs.use(g, 'shears'), 'shear'); assert.equal(c.mobs.use(g, 'shears'), null); assert.equal(c.world.get('0,1,0'), 'minecraft:snow[layers=1]'); assert.equal(c.world.get('0,0,0'), 'minecraft:grass_block[snowy=true]'); c.stop();
 });
+test('медный голем: топор счищает окись, ножницы срезают мак, пустой рукой — забрать ношу', () => {
+  const { c, hero } = field(), g = c.mobs.spawn('copper_golem', .5, 1, .5)!; hero(); g.rust = 2; g.bloom = true; g.grip = { id: 'minecraft:dirt', count: 5 };
+  assert.equal(c.mobs.use(g, 'iron_axe'), 'shear'); assert.equal(g.rust, 1); assert.equal(c.mobs.use(g, 'shears'), 'shear'); assert.equal(c.mobs.use(g, 'shears'), null); assert.equal(c.mobs.use(g, ''), 'sit'); assert.equal(g.grip, undefined);
+  const got = c.sim.filter(e => e.kind === 'item').map((e: any) => e.item.id + e.item.count).sort(); assert.deepEqual(got, ['minecraft:dirt5', 'minecraft:poppy1']); c.stop();
+});
+test('медный голем из окисленного блока со временем застывает статуей и роняет ношу; рядом с ним — медный сундук', () => {
+  const { c, mobs, put, tick } = field(); put([['0,1,0', 'minecraft:waxed_oxidized_copper']]); put([['0,2,0', 'minecraft:carved_pumpkin[facing=east]']]);
+  assert.equal(c.world.get('0,1,0'), 'minecraft:waxed_oxidized_copper_chest[facing=east,type=single,waterlogged=false]'); const [g] = mobs(); assert.equal(g.type, 'copper_golem'); assert.equal(g.rust, 3); g.grip = { id: 'minecraft:stick', count: 2 };
+  tick(4000); assert.equal(mobs().length, 0); assert.ok([...c.world.entries()].some(([, s]) => s.startsWith('minecraft:oxidized_copper_golem_statue['))); assert.ok(c.sim.some((e: any) => e.kind === 'item' && e.item.id === 'minecraft:stick')); c.stop();
+});

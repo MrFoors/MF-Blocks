@@ -13,6 +13,8 @@ const CLIMB = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_
 
 /** страйдеру лава — как плита в полблока (LiquidBlock.getCollisionShape), если он выше неё, а над ней лавы нет */
 const overLava = (e: Mob, get: MobEnv['get']): MobEnv['get'] => (x, y, z) => { const s = get(x, y, z), f = s ? fluidOf(s) : null; return f?.t === 'lava' && f.src && e.y > y + .5 - f32(1e-5) && fluidOf(get(x, y + 1, z) ?? undefined)?.t !== 'lava' ? 'minecraft:stone_slab[type=bottom,waterlogged=false]' : s; };
+/** computeModifiedFriction: трение × свойство моба */
+export const rub = (f: number, by: number) => Math.max(0, Math.min(1, f32(1 - f32(f32(1 - f32(f)) * f32(by)))));
 export abstract class MobBody {
   env!: MobEnv; changed = new Set<Mob>();
   protected abstract tread(e: Mob, b: Brain, s: string): void; protected abstract fell(e: Mob): void;
@@ -38,7 +40,7 @@ export abstract class MobBody {
   /** ввод ума → прыжок и ходьба (LivingEntity.aiStep) */
   protected walk(e: Mob, b: Brain) {
     if (b.jumping) {
-      const water = e.water > 0, lava = e.lava > 0, h = lava ? e.lava : e.water, th = MOBS[e.type].dip ?? (eyeH(e) < .4 ? 0 : .4), wet = water && h > 0;
+      const water = e.water > 0, lava = e.lava > 0, h = lava ? e.lava : e.water, dip = MOBS[e.type].dip, th = (typeof dip === 'function' ? dip(e) : dip) ?? (eyeH(e) < .4 ? 0 : .4), wet = water && h > 0;
       if (wet && !(e.onGround && !(h > th)) || lava && !(e.onGround && e.lava <= th)) { const own = lava && MOBS[e.type].hop?.(e, true).set; if (own) e.vy = own; else e.vy += MOBS[e.type].buoy ?? (lava || MOBS[e.type].swims ? f32(.04) : .3); } // jumpInLiquid
       else if ((e.onGround || wet && h <= th) && b.noJump === 0) { // jumpFromGround; на бегу — ещё и вперёд
         e.vy = Math.max(f32(f32(MOBS[e.type].spring?.(e, b) ?? e.leap ?? MOBS[e.type].leap ?? .42) * (nm(this.env.get(...onPos(e, f32(.500001), this.env.get))) === 'honey_block' ? .5 : 1)), e.vy); b.noJump = 10; const more = MOBS[e.type].hop?.(e, false).add; if (more) e.vy = f32(e.vy + more); MOBS[e.type].sprung?.(e, b);
@@ -57,10 +59,10 @@ export abstract class MobBody {
   }
   private go(e: Mob, b: Brain, water: boolean, lava: boolean, falling: boolean, y0: number, x0: number, z0: number, fr: number) {
     const get = this.env.get;
-    if (MOBS[e.type].drifts) { e.path = []; if (MOBS[e.type].glides === 'steered') moveRelative(e, b.xxa, b.yya, b.zza, water || lava ? f32(.02) : b.speed); /* travelFlying */ move(e, get, this.env.minY, GRAVITY); if (!(e.water > 0) && !MOBS[e.type].aloof) this.fluid(e, b); if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e); if (MOBS[e.type].glides) { const k = f32(water ? .8 : lava ? .5 : .91); e.vx *= k; e.vy *= k; e.vz *= k; } return; }
+    if (MOBS[e.type].drifts) { const push = MOBS[e.type].thrust; if (push) moveRelative(e, b.xxa, b.yya, b.zza, push); if (MOBS[e.type].glides === 'steered') moveRelative(e, b.xxa, b.yya, b.zza, water || lava ? f32(.02) : b.speed); /* travelFlying */ e.path = []; move(e, get, this.env.minY, GRAVITY); if (!(e.water > 0) && !MOBS[e.type].aloof) this.fluid(e, b); if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e); if (MOBS[e.type].glides) { const k = f32(water ? .8 : lava ? .5 : .91); e.vx *= k; e.vy *= k; e.vz *= k; } return; }
     const swum = water && (MOBS[e.type].nav === 'swim' || MOBS[e.type].nav === 'amphi' && (MOBS[e.type].dives?.(b) ?? true));
-    if (!water && !lava && e.onGround) { const p = onPos(e, f32(.500001), get); fr = f32(friction(get(p[0], p[1], p[2]))); }
-    { const sp = water && MOBS[e.type].breach ? b.speed : swum ? f32(MOBS[e.type].stroke ?? .01) : water && MOBS[e.type].stroke ? f32(MOBS[e.type].stroke!) : water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed; moveRelative(e, b.xxa, b.yya, b.zza, sp); }
+    if (!water && !lava && e.onGround) { const p = onPos(e, f32(.500001), get); fr = f32(friction(get(p[0], p[1], p[2]))); if (e.slip !== undefined) fr = rub(fr, e.slip); }
+    { const sp = water && (MOBS[e.type].breach || MOBS[e.type].paces) ? b.speed : swum ? f32(MOBS[e.type].stroke ?? .01) : water && MOBS[e.type].stroke ? f32(MOBS[e.type].stroke!) : water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed; moveRelative(e, b.xxa, b.yya, b.zza, sp); }
     const ladder = () => !MOBS[e.type].noClimb && (b.climbing || CLIMB.test(nm(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))))), air = !water && !lava, L = f32(.15);
     if (air && ladder()) { e.fall = 0; e.vx = Math.max(-L, Math.min(L, e.vx)); e.vz = Math.max(-L, Math.min(L, e.vz)); e.vy = Math.max(e.vy, -L); } // handleOnClimbable
     e.path = []; if (MOBS[e.type].ghostly) { e.path.push([e.x, e.y, e.z, e.x += e.vx, e.y += e.vy, e.z += e.vz, e.vx, e.vy, e.vz]); e.hcol = false; secTouch(e); } else move(e, MOBS[e.type].wades ? overLava(e, get) : get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && ladder()) e.vy = .2;
@@ -70,8 +72,9 @@ export abstract class MobBody {
     if (swum) { e.vx *= .9; e.vy *= .9; e.vz *= .9; if (!b.enemy() && (MOBS[e.type].sinks?.(b) ?? true)) e.vy -= .005; } // AbstractFish.travelInWater
     else if (water) { const k = f32(MOBS[e.type].wade ?? .8); e.vx *= k; e.vy *= f32(.8); e.vz *= k; if (!b.light) e.vy = this.sink(e, falling); this.climbOut(e, y0); }
     else if (lava) { if (e.lava <= (eyeH(e) < .4 ? 0 : .4)) { e.vx *= .5; e.vy *= f32(.8); e.vz *= .5; e.vy = this.sink(e, falling); } else { e.vx *= .5; e.vy *= .5; e.vz *= .5; } e.vy -= GRAVITY / 4; this.climbOut(e, y0); }
-    if ((water || lava) && e.rider && (water ? e.water : e.lava) > .4) e.vy += f32(.04); // floatInLiquidWhileRidden
-    if (air && b.slick) e.vy -= GRAVITY; else if (air) { const k = f32(fr * f32(.91)); e.vx *= k; e.vy = (e.fx?.levitation ? e.vy + (.05 - e.vy) * .2 : e.vy - (b.light ? 0 : GRAVITY)) * f32(MOBS[e.type].nav === 'fly' ? .91 : .98); e.vz *= k; }
+    if (water || lava) MOBS[e.type].bobs?.(e, b);
+    if ((water || lava) && e.rider && !MOBS[e.type].sinksRidden && (water ? e.water : e.lava) > .4) e.vy += f32(.04); // floatInLiquidWhileRidden
+    if (air && b.slick) e.vy -= GRAVITY; else if (air) { const k = f32(fr * (e.drag ?? f32(.91))); e.vx *= k; e.vy = (e.fx?.levitation ? e.vy + (.05 - e.vy) * .2 : e.vy - (b.light ? 0 : GRAVITY)) * (e.drag ?? f32(MOBS[e.type].nav === 'fly' ? .91 : .98)); e.vz *= k; }
   }
   /** Entity.move вне travel (дельфин всплывает за воздухом): сдвиг и всплеск */
   shift(e: Mob, b: Brain) { move(e, this.env.get, this.env.minY, GRAVITY); this.steps(e, b, f32(e.went! * f32(.6))); }
@@ -107,7 +110,8 @@ export abstract class MobBody {
   }
   /** LivingEntity.knockback: (x, z) — откуда ударили */
   knock(e: Mob, power: number, x: number, z: number) {
-    power *= 1 - (MOBS[e.type].heavy ?? 0); if (!(power > 0)) return;
+    if (MOBS[e.type].kicked?.(this.brain(e), power)) return;
+    if (MOBS[e.type].rooted?.(this.brain(e))) return; power *= 1 - (MOBS[e.type].heavy ?? 0); if (!(power > 0)) return;
     const r = this.brain(e).rnd; while (x * x + z * z < f32(1e-5)) { x = (r.double() - r.double()) * .01; z = (r.double() - r.double()) * .01; } const l = Math.sqrt(x * x + z * z); // не hypot: он иногда расходится с игрой в последнем знаке
     e.vx = e.vx / 2 - x / l * power; e.vz = e.vz / 2 - z / l * power; if (e.onGround) e.vy = Math.min(.4, e.vy / 2 + power);
   }
@@ -118,10 +122,10 @@ export abstract class MobBody {
     if (MOBS[e.type].airy || MOBS[e.type].ghostly) return; // вредину толкают, а сама она — нет
     const a = box(e), hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }, p = this.ghost ? null : this.env.player();
     for (const o of p ? [...this.env.list, p] : this.env.list) {
-      if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider || e.rider && o === p || !hit(o)) continue;
+      if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider || e.rider && o === p || !hit(o) || o.kind === 'mob' && MOBS[(o as Mob).type].rooted?.(this.brain(o as Mob))) continue;
       MOBS[e.type].rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1
-      if (!e.rider && e.hp > 0 && !e.sunk) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { o.vx += xa; o.vz += za; } else { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
+      const fixed = MOBS[e.type].rooted?.(this.brain(e)); if (!e.rider && e.hp > 0 && !e.sunk && !fixed) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { o.vx += xa; o.vz += za; } else if (!fixed) { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
     }
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */

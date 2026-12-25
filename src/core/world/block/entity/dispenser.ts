@@ -32,6 +32,7 @@ function behave(r: BlockEntities, me: Part, st: Item, less: Item, x: number, y: 
   const swap = (to: string, components?: unknown): Item => { const it: Item = { id: 'minecraft:' + to, count: 1, ...(components ? { components } : {}) }; if (less.count <= 0) return it; const left = insert(r, me, it); if (left) env.spawnItem(me.x, me.y, me.z, d, left); return less; }; // consumeWithRemainder
   if (/(^|_)minecart$/.test(id) && env.spawnCart?.(me.x, me.y, me.z, d, id)) return less;
   if (SHOT.test(id) && env.spawnXp) { env.spawnXp(me.x, me.y, me.z, d, /egg$/.test(id) ? 'egg' : id); return less; }
+  if (env.cube?.(x, y, z, id)) return less; // SulfurCubeBlockDispenseItemBehavior: блок – серному кубу в клетке
   if (id === 'tnt') { env.spawnTnt?.(x, y, z); return less; } // подожжённый TNT в клетке перед раздатчиком
   if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
     const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;

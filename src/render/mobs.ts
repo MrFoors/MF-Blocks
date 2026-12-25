@@ -80,7 +80,7 @@ function tick(v: View) {
   v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch;
   if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
   v.swO = v.sw; if (v.sw) v.sw = (v.sw + 1) % 7; v.age++;
-  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * (LOOKS[v.type].stride?.(v) ?? 4), 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (LOOKS[v.type].ease ?? .4); if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
+  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * (LOOKS[v.type].stride?.(v) ?? 4), LOOKS[v.type].top ?? 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (LOOKS[v.type].ease ?? .4); if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
   LOOKS[v.type].tick?.(v);
 }
 function step(at: number) {
@@ -111,8 +111,9 @@ export function mobShove(b: number[], x: number, z: number) {
   }
   return [vx, vz];
 }
-/** твёрдые мобы (шалкеры) — коробки сцены для игрока: на них стоят */
-export function solidMobs() { const out: number[][] = []; for (const v of mobs.values()) if (v.type === 'shulker' && !v.dead) { const { face, peek } = lid(v), k = .5 - Math.sin((.5 + peek) * Math.PI) * .5, b = [v.to.x - .5, v.to.y, v.to.z - .5, v.to.x + .5, v.to.y + 1, v.to.z + .5], ax = [1, 2, 0][face >> 1]; if (face & 1) b[ax] -= k; else b[ax + 3] += k; out.push(b); } return out; }
+/** твёрдые мобы (шалкеры; счастливый гаст — кто над ним: y — ноги игрока) — коробки сцены для игрока: на них стоят */
+export function solidMobs(y = Infinity) { const out: number[][] = []; for (const v of mobs.values()) if (v.type === 'happy_ghast' && !v.dead && !v.baby && !(v.act & 64) && y >= v.to.y + 4 - 1e-4) out.push([v.to.x - 2, v.to.y, v.to.z - 2, v.to.x + 2, v.to.y + 4, v.to.z + 2]);
+  for (const v of mobs.values()) if (v.type === 'shulker' && !v.dead) { const { face, peek } = lid(v), k = .5 - Math.sin((.5 + peek) * Math.PI) * .5, b = [v.to.x - .5, v.to.y, v.to.z - .5, v.to.x + .5, v.to.y + 1, v.to.z + .5], ax = [1, 2, 0][face >> 1]; if (face & 1) b[ax] -= k; else b[ax + 3] += k; out.push(b); } return out; }
 /** приручён ли моб под прицелом — нажатие велит сесть или встать */
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };
 sparks.middle = id => { if (id < 0) return takeTo.f?.() ?? null; const v = mobs.get(id); return v ? v.obj.position.clone().setY(v.obj.position.y + bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)).h / 2) : null; };

@@ -1,7 +1,9 @@
 // Поведения: идти, гулять, убегать, плавать
 import { fluidOf } from '../../../world/fluid.ts';
 import { f32, nm, type Ent } from '../../base.ts';
+import { mcos, msin } from '../../../mth.ts';
 import { around } from '../around.ts';
+import { air } from '../goal/fly.ts';
 import { dist2, type Brain } from '../brain.ts';
 import { lasting, mindOf, now, onCell, once, steps, type Act, type Key, type Walk } from '../mind.ts';
 import type { Path } from '../path.ts';
@@ -49,7 +51,7 @@ export const paddle = (b: Brain, speed: number) => once(b, ['!walk'], () => {
     let p: number[] | null = null;
     if (!to) { let c = b.anywhere(h, v), n = 0; while (c && fluidOf(env.get(c[0], c[1], c[2]) ?? undefined)?.t !== 'water' && n++ < 10) c = b.anywhere(h, v); p = c && [c[0] + .5, c[1], c[2] + .5]; }
     else { const x = to[0] - e.x, y = to[1] - e.y, z = to[2] - e.z, l = Math.sqrt(x * x + y * y + z * z), k = l < f32(1e-5) ? 0 : 1; p = [e.x + (k && x / l) * h, e.y + (k && y / l) * v, e.z + (k && z / l) * h]; }
-    if (!p || !fluidOf(env.get(Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2])) ?? undefined)) break; to = p;
+    if (!p || !fluidOf(env.get(Math.floor(p[0]), Math.floor(p[1]), Math.floor(p[2])) ?? undefined) || !b.strays(h) && !b.inYard(p)) break; to = p; // за край дома (homeRadius) не плывёт
   }
   go(b, to && to.map(Math.floor), speed, 0); return true;
 });
@@ -62,6 +64,8 @@ export function seek(b: Brain, r: number, speed: number): Act {
     if (to) { m.set('look', onCell(to)); m.set('walk', { to: onCell(to), speed: f32(speed), near: 0 }); } next = t + 40; return true;
   });
 }
+/** RandomStroll.fly: по воздуху, куда смотрит */
+export const flutter = (b: Brain, speed: number) => once(b, ['!walk'], () => { const a = f32(-b.e.head * f32(Math.PI / 180)), c = f32(b.e.pitch * f32(Math.PI / 180)), k = mcos(c); go(b, air(b, { x: f32(msin(a) * k), z: f32(mcos(a) * k), h: 10, v: 7, up: -2 }), speed, 0); return true; });
 /** VillageBoundRandomStroll: гуляет; вне деревни — в сторону ближайшей */
 export const wander = (b: Brain, speed: number, h = 10, v = 7) => once(b, ['!walk'], () => {
   const pl = b.env.places, c = b.cell(); let p: number[] | null = null;

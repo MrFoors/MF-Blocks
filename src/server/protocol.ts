@@ -84,7 +84,7 @@ export type Action =
   | { t: 'watch', k: string | null }
   /** игрок садится в вагонетку (Minecart.interact), жмёт кнопки (вперёд/назад, влево +1/вправо −1, поворот в градусах), слезает (присел) — место слезания придёт «teleport» */
   | { t: 'ride', id: number, yaw: number }
-  | { t: 'rideInput', fwd: number, side: number, yaw: number, /** верхом: наклон взгляда; отпустил прыжок — заряд 0…100; бежит (верблюд) */ pitch?: number, jump?: number, run?: boolean }
+  | { t: 'rideInput', fwd: number, side: number, yaw: number, /** верхом: наклон взгляда; отпустил прыжок — заряд 0…100; бежит (верблюд); зажат прыжок — вверх (счастливый гаст) */ pitch?: number, jump?: number, run?: boolean }
   | { t: 'dismount' }
   /** опыт рассыпался (игрок умер): место и сколько */
   | { t: 'xp', pos: number[], n: number }

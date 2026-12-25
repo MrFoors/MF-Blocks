@@ -75,6 +75,14 @@ public final class ItemsDump {
 		root.add("craft", craft(server)); root.add("cookBook", cookBook(server));
 		food(server, level, root); gear(server, level, root); special(server, level, root);
 		root.add("brew", brew(server, level, pos));
+		JsonObject cubes = new JsonObject(); // серный куб: каким становится от проглоченного блока (SulfurCubeArchetypes): прибавки к свойствам, плавает ли, взрыв [сила, фитиль], жжётся ли, толчок от удара [вбок, вверх], звуки, блоки
+		server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.SULFUR_CUBE_ARCHETYPE).listElements().forEach(h -> { var q = h.value(); JsonObject o = new JsonObject();
+			for (var m : q.attributeModifiers()) o.addProperty(m.attribute().unwrapKey().get().identifier().getPath(), m.modifier().amount());
+			o.addProperty("floats", q.buoyant()); q.explosion().ifPresent(x -> { JsonArray b = new JsonArray(); b.add(x.power()); b.add(x.fuse()); o.add("boom", b); }); o.addProperty("hot", q.contactDamage().isPresent());
+			JsonArray k = new JsonArray(); k.add(q.knockbackModifiers().horizontalPower()); k.add(q.knockbackModifiers().verticalPower()); o.add("kick", k);
+			var v = q.soundSettings(); JsonArray n = new JsonArray(); n.add(v.hitSound().value().location().getPath()); n.add(v.pushSound().value().location().getPath()); n.add(v.pushSoundImpulseThreshold()); n.add(v.pushSoundCooldown()); o.add("sound", n);
+			JsonArray l = new JsonArray(); q.items().forEach(i -> l.add(BuiltInRegistries.ITEM.getKey(i.value()).getPath())); o.add("items", l); cubes.add(h.key().identifier().getPath(), o); });
+		root.add("cubes", cubes);
 		JsonArray shelf = new JsonArray(); for (Item item : BuiltInRegistries.ITEM) if (new ItemStack(item).is(ItemTags.BOOKSHELF_BOOKS)) shelf.add(BuiltInRegistries.ITEM.getKey(item).getPath());
 		root.add("bookshelfBooks", shelf);
 		JsonObject songs = new JsonObject(); // пластинки: [сигнал компаратора, длина в тиках] (JukeboxSong.comparatorOutput, lengthInTicks)

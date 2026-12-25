@@ -40,7 +40,8 @@ export class Redstone {
   /** жидкость узнала о соседе */ onLiquid?: (x: number, y: number, z: number) => void;
   /** тик сыпучего блока — падающие блоки (entity/falling.ts) */ onFall: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** нотный блок зазвенел от сигнала */ onNote: ((x: number, y: number, z: number) => void) | null = null;
-  /** икра созрела (block/frogspawn.ts), яйцо нюхача лопнуло (snifferEgg.ts) */ onSpawn: ((x: number, y: number, z: number) => void) | null = null;
+  /** сердце скрипуна: сила сигнала, ночь ли */ onHeart: ((x: number, y: number, z: number) => { signal: number, awake: boolean }) | null = null;
+  /** икра созрела (block/frogspawn.ts), яйцо нюхача лопнуло (snifferEgg.ts), высушенный гаст ожил (driedGhast.ts) */ onSpawn: ((x: number, y: number, z: number) => void) | null = null;
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */ onPrime: ((x: number, y: number, z: number) => void) | null = null;
   /** факел перегорел (levelEvent 1502) */ onBurnout?: (x: number, y: number, z: number) => void;
   /** после каждого события блока: снаружи — опора и вид от соседей (в игре — сразу в setBlock), новые события — в этом же тике */ afterEvent: (() => void) | null = null;
@@ -48,7 +49,7 @@ export class Redstone {
   /** стрел в коробке */ arrows: ((b: number[]) => number) | null = null;
   /** вагонеток в коробке; fill — заполненность первой вагонетки-контейнера (null — такой нет) */ carts: ((b: number[]) => { count: number, fill: number | null }) | null = null;
 
-  /** собрали голема: кто и где встанет; блок фигуры исчез (частицы) */ onGolem?: (type: string, x: number, y: number, z: number) => void; onVanish?: (x: number, y: number, z: number, s: string) => void;
+  /** собрали голема: кто и где встанет; блок фигуры исчез (частицы) */ onGolem?: (type: string, x: number, y: number, z: number, rust?: number) => void; onVanish?: (x: number, y: number, z: number, s: string) => void;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, full: (s: string) => boolean) {
     this.get = (x, y, z) => { if (this.moving.size) { const m = this.moving.get(K(x, y, z)); if (m) return m.view; } return get(x, y, z); };
     this.put = put; this.full = full;

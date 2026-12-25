@@ -60,7 +60,7 @@ export class Life {
     if (this.dead) this.deathTime++; }
   /** LivingEntity.baseTick: воздух (глаза в воде, не в пузырьковом столбе; в столбе — восполняется) */
   breathe(eyeInWater: boolean, bubbles: boolean) {
-    if (eyeInWater && !bubbles) { this.air--; if (this.air <= -20) { this.air = 0; this.hurt('drown', 2); } }
+    if (eyeInWater && !bubbles) { if (this.eff.breath_of_the_nautilus) return; /* верхом на наутилусе воздух не тратится (и не копится) */ this.air--; if (this.air <= -20) { this.air = 0; this.hurt('drown', 2); } }
     else if (this.air < MAX_AIR) this.air = Math.min(this.air + 4, MAX_AIR);
   }
   /** ServerPlayer.tickRegeneration (мирная) — в Player.aiStep, до движения */

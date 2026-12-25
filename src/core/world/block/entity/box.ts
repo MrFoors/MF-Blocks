@@ -3,6 +3,7 @@
 import type { BlockEntities } from '../../blockEntities.ts';
 import type { Container } from '../../containers.ts';
 import type { HiveEnv } from './beehive.ts';
+import type { HeartEnv } from './creakingHeart.ts';
 
 export type Item = { id: string, count: number, components?: unknown };
 /** предмет на земле — что нужно воронке (entity/items.ts) */
@@ -16,7 +17,7 @@ export type Entry = { box: Box, cool: number, ticked: number, own: any };
 type R = BlockEntities;
 export type Box = {
   // ─── тик ───
-  /** своё состояние при появлении */ load?: (r: R, p: Part) => unknown, /** каждый тик мира; true — есть работа и в следующем */ tick?: (r: R, p: Part, s: string, h: Entry) => boolean | void, /** ждать тика стоит */ busy?: (h: Entry) => boolean,
+  /** своё состояние при появлении */ load?: (r: R, p: Part) => unknown, /** каждый тик мира; true — есть работа и в следующем */ tick?: (r: R, p: Part, s: string, h: Entry) => boolean | void, /** блока не стало (preRemoveSideEffects) */ gone?: (r: R, p: Part, own: unknown) => void, /** ждать тика стоит */ busy?: (h: Entry) => boolean,
   // ─── куда и что можно (стороны — как у воронки: face — с какой стороны контейнера) ───
   slots?: (r: R, c: Cont, face: string | null) => number[] | null, /** canPlaceItem */ canPlace?: (r: R, c: Cont, slot: number, it: Item) => boolean, /** canTakeItem */ canTake?: (r: R, c: Cont, slot: number, it: Item, face: string, into?: Cont) => boolean,
   // ─── слот ───
@@ -76,7 +77,7 @@ export type Env = {
   schedule: (x: number, y: number, z: number, delay: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
   quiet: (x: number, y: number, z: number, s: string) => void,
-  /** улей: пчёлы вылетают */ hive?: HiveEnv, /** раздатчик ножницами или бутылкой по улью: true — был мёд */ harvest?: (x: number, y: number, z: number, item: string) => boolean,
+  /** улей: пчёлы вылетают */ hive?: HiveEnv, /** сердце скрипуна */ heart?: HeartEnv, /** раздатчик кормит серный куб в клетке блоком: true — взял */ cube?: (x: number, y: number, z: number, id: string) => boolean, /** раздатчик ножницами или бутылкой по улью: true — был мёд */ harvest?: (x: number, y: number, z: number, item: string) => boolean,
   /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */
   bonemeal: (x: number, y: number, z: number) => boolean,
 };
