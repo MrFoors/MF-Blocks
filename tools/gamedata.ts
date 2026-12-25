@@ -227,7 +227,7 @@ export const MOSS_REPLACEABLE: string[] = ${JSON.stringify(d.mossReplaceable ?? 
 
 /** gen/cubes.ts: серный куб (items.json → cubes, MF-GameDump ItemsDump) */
 export function renderCubes(root: string) {
-  const all = Object.entries(JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')).cubes ?? {}) as [string, any][];
+  const all = Object.entries(readItems(root).cubes ?? {}) as [string, any][];
   return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump, SulfurCubeArchetypes) — не править руками.
 // Серный куб: какой блок проглотил — такой у него нрав. heavy — не поддаётся толчку (меньше нуля — летит дальше), bounce — отскок, slip и drag — во сколько раз сильнее трение и воздух, floats — всплывает,
 // boom — [сила взрыва, фитиль], hot — жжётся, kick — толчок от удара [вбок, вверх], hit и push — звуки удара и толчка, loud — с какого толчка слышно, rest — через сколько секунд снова
