@@ -1,7 +1,7 @@
 // Часть структуры, которую игра строит кодом (StructurePiece): свои координаты внутри коробки, сторона, коробки из блоков, столбы вниз.
 import type { GameRandom } from '../random.ts';
 import { mirror, rotate, type Mirror } from './turn.ts';
-import type { Box, Site } from './site.ts';
+import { opaque, state, type Box, type Site } from './site.ts';
 
 export type Dir = 'north' | 'east' | 'south' | 'west';
 /** Direction.Plane.HORIZONTAL — порядок, в котором игра выбирает сторону */
@@ -29,11 +29,16 @@ export abstract class Built implements Piece {
     return [d === 'west' ? b[3] - z : d === 'east' ? b[0] + z : b[0] + x, b[1] + y, d === 'north' ? b[5] - z : d === 'south' ? b[2] + z : b[2] + x];
   }
   put(w: Site, c: Box, s: string | null, x: number, y: number, z: number) {
-    const p = this.at(x, y, z); if (!inside(c, ...p)) return; const [m, r] = TURN[this.dir];
+    const p = this.at(x, y, z); if (!inside(c, ...p)) { if (s && p[1] < c[1]) w.cut = true; return; } const [m, r] = TURN[this.dir];
     w.set(...p, s && rotate(mirror(s, m), r)); if (s && CHECK.test(s)) w.marks.push(p);
   }
   fill(w: Site, c: Box, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, edge: string | null, inner = edge) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) this.put(w, c, y !== y0 && y !== y1 && x !== x0 && x !== x1 && z !== z0 && z !== z1 ? inner : edge, x, y, z);
+  }
+  /** раздатчик с добычей (createDispenser) */
+  dispenser(w: Site, rnd: GameRandom, c: Box, x: number, y: number, z: number, facing: Dir, table: string): boolean {
+    const p = this.at(x, y, z); if (!inside(c, ...p) || /^minecraft:dispenser\b/.test(w.get(...p) ?? '')) return false;
+    this.put(w, c, state('dispenser', { facing }), x, y, z); w.data.set(p.join(), { id: 'minecraft:dispenser', LootTable: table, LootTableSeed: String(rnd.long()) }); return true;
   }
   /** столб вниз, пока пусто или вода (fillColumnDown) — без поворота состояния, как в игре */
   down(w: Site, c: Box, s: string, x: number, y: number, z: number) {
@@ -53,4 +58,14 @@ export abstract class Scattered extends Built {
     if (!n) return false;
     this.floor = Math.trunc(sum / n); const d = this.floor - b[1]; b[1] += d; b[4] += d; return true;
   }
+}
+
+const STEP: Record<Dir, [number, number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
+/** сундук с добычей (createChest): спиной к единственной стене, а нет такой — туда, где открыто. Уже стоит — второй раз не ставится */
+export function putChest(w: Site, rnd: GameRandom, c: Box, p: [number, number, number], table: string): boolean {
+  const near = (d: number) => { const [x, z] = STEP[HORIZONTAL[d]]; return w.get(p[0] + x, p[1], p[2] + z); }, is = (s: string | undefined) => !!s && /^minecraft:chest\b/.test(s);
+  if (!inside(c, ...p) || is(w.get(...p))) return false;
+  const walls: number[] = []; let d = 0, pair = false; for (let i = 0; i < 4 && walls.length < 2; i++) { if (is(near(i))) { pair = true; break; } if (opaque(near(i))) walls.push(i); }
+  if (!pair) { if (walls.length === 1) d = (walls[0] + 2) % 4; else for (const turn of [2, 1, 2]) if (opaque(near(d))) d = (d + turn) % 4; } // север, юг, запад, восток
+  w.set(...p, state('chest', { facing: HORIZONTAL[d] })); w.data.set(p.join(), { id: 'minecraft:chest', LootTable: table, LootTableSeed: String(rnd.long()) }); return true;
 }

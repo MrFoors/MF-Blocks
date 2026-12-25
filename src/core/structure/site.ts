@@ -30,6 +30,8 @@ export class Site {
   readonly land: Land; readonly cells = new Map<string, string | null>(); readonly data = new Map<string, Data>(); readonly mobs: Mob[] = [];
   /** подстроить под соседей, когда всё встанет (markPosForPostProcessing) */
   readonly marks: [number, number, number][] = [];
+  /** низ не поместился: земля тоньше постройки */
+  cut = false;
   private high = new Map<string, number>();
   /** редактор: случайное клетки (порода корабля, мох) не зависит от высоты — то же число даёт ту же постройку и на горе, и в низине */
   private steady: boolean; private zero?: number;

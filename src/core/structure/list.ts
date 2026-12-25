@@ -6,6 +6,8 @@ import { chunkRandom, startRandom } from './random.ts';
 import { SwampHut } from './swampHut.ts';
 import { igloo } from './igloo.ts';
 import { BEACHED, SHIPS, SHIP_LOOT, ship } from './shipwreck.ts';
+import { BuriedTreasure } from './buriedTreasure.ts';
+import { JungleTemple } from './jungleTemple.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
 import { COLD_FILES, RUIN_LOOT, WARM_FILES, oceanRuin } from './oceanRuin.ts';
 import { PORTALS, PORTAL_FILES, portal } from './ruinedPortal.ts';
@@ -51,6 +53,9 @@ export const KINDS: Record<string, Kind> = {
   ocean_ruin_cold: { step: 4, index: 25, templates: COLD_FILES, loot: RUIN_LOOT(false), build: oceanRuin(false), main: p => p[0] },
   ocean_ruin_warm: { step: 4, index: 26, templates: WARM_FILES, loot: RUIN_LOOT(true), build: oceanRuin(true), main: p => p[0] },
   ...Object.fromEntries(Object.keys(PORTALS).map((k, i): [string, Kind] => [k, { step: 4, index: 28 + i, templates: PORTAL_FILES, loot: ['chests/ruined_portal'], build: portal(k), main: p => p[0] }])),
+  // стоит в песке, а не на земле: ровнять нечего
+  buried_treasure: { step: 3, index: 0, loot: ['chests/buried_treasure'], build: (_, x, z) => [new BuriedTreasure(x, z)], main: p => p[0] },
+  jungle_pyramid: { step: 4, index: 22, loot: ['chests/jungle_temple', 'chests/jungle_temple_dispenser'], build: (r, x, z) => [new JungleTemple(r, x, z)], main: p => p[0], ground: p => p[0].box[1] - 1 },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 

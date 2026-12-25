@@ -218,6 +218,15 @@ public class StructuresDump implements ModInitializer {
 		return a;
 	}
 
+	/** exploration_map → карта номер 0, как будто клад нашёлся */
+	private static void found(JsonElement e) {
+		if (e.isJsonArray()) for (JsonElement x : e.getAsJsonArray()) found(x);
+		if (!e.isJsonObject()) return;
+		JsonObject o = e.getAsJsonObject();
+		if (o.has("type") && o.get("type").isJsonPrimitive() && o.get("type").getAsString().endsWith("exploration_map")) { for (String k : List.copyOf(o.keySet())) o.remove(k); o.addProperty("type", "minecraft:set_components"); JsonObject c = new JsonObject(); c.addProperty("minecraft:map_id", 0); o.add("components", c); }
+		else for (String k : o.keySet()) found(o.get(k));
+	}
+
 	private static JsonObject run(MinecraftServer server, JsonObject sc) throws Exception {
 		ServerLevel level = sc.has("nether") ? server.getLevel(net.minecraft.world.level.Level.NETHER) : server.overworld();
 		var access = level.registryAccess(); var reg = access.lookupOrThrow(Registries.STRUCTURE);
@@ -293,6 +302,13 @@ public class StructuresDump implements ModInitializer {
 					SimpleContainer sim = new SimpleContainer(be instanceof Container k ? k.getContainerSize() : 27);
 					table.fill(sim, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(bp)).create(LootContextParamSets.CHEST), ls);
 					o.add("items", items(sim, access));
+					// карта сокровищ: клада в этом мире нет, поэтому второй раз — с готовой картой вместо поиска: какие вещи и в каких слотах
+					var ops = access.createSerializationContext(JsonOps.INSTANCE); String tj = LootTable.DIRECT_CODEC.encodeStart(ops, table).getOrThrow().toString();
+					if (tj.contains("exploration_map")) {
+						JsonObject tm = JsonParser.parseString(tj).getAsJsonObject(); found(tm); SimpleContainer with = new SimpleContainer(sim.getContainerSize());
+						LootTable.DIRECT_CODEC.parse(ops, tm).getOrThrow().fill(with, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(bp)).create(LootContextParamSets.CHEST), ls);
+						o.add("withMap", items(with, access));
+					}
 				} else if (be instanceof Container k) o.add("items", items(k, access));
 				data.add(o);
 			}
