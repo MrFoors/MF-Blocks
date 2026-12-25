@@ -2,7 +2,7 @@
 // (сервер без экрана в GitHub Actions, MF-GameDump); сгенерированные из неё таблицы ядра не устарели, и наши правила с ней сходятся.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { F, load, render, renderPush, renderStates, renderConnect, renderItems, renderSounds, renderTrades } from '../tools/gamedata.ts';
+import { F, load, render, renderPush, renderStates, renderConnect, renderItems, renderSounds, renderTrades, renderCubes } from '../tools/gamedata.ts';
 import { FLAG, info, sturdy } from '../src/core/world/game.ts';
 import { faceFull, sturdyTop, centerSupport } from '../src/core/world/shapes.ts';
 import { ticks } from '../src/core/world/grow.ts';
@@ -19,6 +19,7 @@ assert.equal(readFileSync(`${root}src/core/world/gen/connect.ts`, 'utf8'), rende
 assert.equal(readFileSync(`${root}src/core/world/gen/states.ts`, 'utf8'), renderStates(g), 'gen/states.ts устарел — node tools/gamedata.ts');
 assert.equal(readFileSync(`${root}src/core/world/gen/sounds.ts`, 'utf8'), renderSounds(g), 'gen/sounds.ts устарел — node tools/gamedata.ts');
 assert.equal(readFileSync(`${root}src/core/world/gen/items.ts`, 'utf8'), renderItems(root), 'gen/items.ts устарел — node tools/gamedata.ts');
+assert.equal(readFileSync(`${root}src/core/world/gen/cubes.ts`, 'utf8'), renderCubes(root), 'gen/cubes.ts устарел — node tools/gamedata.ts');
 assert.equal(readFileSync(`${root}src/core/world/gen/trades.ts`, 'utf8'), renderTrades(root), 'gen/trades.ts устарел — node tools/gamedata.ts');
 
 // формы и опора — по данным игры, для любого состояния по строке (свойства не указаны — как по умолчанию)

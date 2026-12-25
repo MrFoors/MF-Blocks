@@ -40,6 +40,8 @@ const slowBox = () => { if (!boxOk && ++slow >= 5) cbox = null; };
 // счётчики для экрана загрузки: если встанет — видно, на чём (сеть, разбор PNG, текстуры) и первые ошибки
 export const diag = { net: 0, netOk: 0, png: 0, pngOk: 0, tex: 0, texOk: 0, errs: [] as string[] };
 export const diagText = () => `net ${diag.netOk}/${diag.net} png ${diag.pngOk}/${diag.png} tex ${diag.texOk}/${diag.tex}` + (diag.errs.length ? ' | ' + diag.errs.join(' | ') : '');
+/** файл данных игры (шаблон структуры, таблица добычи) — оттуда же, откуда текстуры, и так же остаётся на устройстве */
+export async function gameData(path: string) { const r = await cfetch(`${RAW}${VER}-data/data/minecraft/${path}`); if (!r.ok) throw new Error(path + ': ' + r.status); return r; }
 export async function cfetch(u) {
   if (PACK && u.startsWith(BASE)) { // файл из ресурспаков игрока — поверх ванильного; '@id/путь' — именно из этого пака (плитки CTM)
     const rel = u.slice(BASE.length), at = rel[0] === '@' ? rel.indexOf('/') : -1;

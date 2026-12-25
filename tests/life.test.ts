@@ -49,4 +49,8 @@ assert(fall(10, 'minecraft:slime_block') === 0, 'на слизь — без ур
 // магма: стоишь — 1, крадёшься — нет
 { const w = walker({ '0,0,0': 'minecraft:magma_block' }); w.place(0, .5, 0); w.tick(idle); w.tick(idle); assert(w.life!.hp === 19, 'магма −1: ' + w.life!.hp);
   const s = walker({ '0,0,0': 'minecraft:magma_block' }); s.place(0, .5, 0); s.tick({ ...idle, sneak: true }); s.tick({ ...idle, sneak: true }); assert(s.life!.hp === 20, 'крадучись по магме — без урона'); }
+// верхом: воздух, голод и эффекты идут как обычно
+{ const b: Map = {}; for (let y = 0; y < 4; y++) b[`0,${y},0`] = 'minecraft:water[level=0]'; const w = walker(b); w.place(0, -.5, 0); w.life!.exh = 5; w.life!.sat = 2; w.life!.affect('slowness', 40);
+  let first = -1; for (let i = 1; i <= 400 && first < 0; i++) { w.ride(); if (w.life!.hp < 20) first = i; }
+  assert(first === 320, 'верхом под водой тонет так же: ' + first); assert(w.life!.sat === 1 && !w.life!.eff.slowness, 'верхом тратится сытость и проходят эффекты: ' + w.life!.sat); assert(w.y === -.5 && w.vy === 0, 'сам не движется'); }
 console.log('life ok');

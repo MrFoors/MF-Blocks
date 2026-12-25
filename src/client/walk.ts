@@ -1,3 +1,4 @@
+import { CUBE_OF } from '../core/world/gen/cubes.ts';
 import './start.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
@@ -22,7 +23,7 @@ import { GEAR, HARDNESS, STACK } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
 import './ui/trade.ts';
 import './ui/stable.ts';
-import { asks, pique, sendNoise, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
+import { asks, pique, sendNoise, sendXp, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -77,7 +78,7 @@ export function enterWalk() {
   const w = new Walker(boxesAt, (x, y, z) => world.at(x, y, z) || null), tx = Math.round(controls.target.x), tz = Math.round(controls.target.z);
   let top = -.5; // встаём на самый верх столбика, на который смотрела камера (цветы и трава не в счёт)
   for (let y = world.top(tx, tz); y >= 0 && top < 0; y--) for (const b of boxesAt(tx, y, tz) || []) top = Math.max(top, b[4]);
-  w.solids = solidMobs; w.place(tx, top, tz);
+  w.solids = () => solidMobs(w.y); w.place(tx, top, tz);
   const d = controls.target.clone().sub(cam.position); w.yaw = Math.atan2(-d.x, d.z) * 180 / Math.PI; w.pitch = 0;
   me.w = walker = w; me.at = () => walkAcc / TICK; setMode(gfx.mode === 'survival' ? 'survival' : 'creative', false); setSkin(mySkin()).catch(() => {}); resetAnim();
   spawn = [tx, top, tz, w.yaw]; const mid = new THREE.Vector3(); takeTo.f = () => { const v = w.view(walkAcc / TICK); return mid.set(v.x, v.y - w.eye / 2, v.z); }; // куда летит подобранный предмет
@@ -145,7 +146,7 @@ export function walkFrame(now: number) {
   while (walkAcc >= TICK && riding !== null) { const i = walkInput(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); // в вагонетке: свои шаги не считаются — кнопки уходят ядру
     if ((i as any).sneak) { riding = null; sendDismount(); break; } // присел — слезть (место пришлёт ядро)
     if (!mobRide(riding, walker, i, i.jump || wKeys.has('Space') || $('jumpB').classList.contains('on'))) { const f = sgn(i.fwd), s = sgn(i.side), y = Math.round(walker.yaw * 10) / 10, k = f + ',' + s + ',' + y; if (k !== rideSent) { rideSent = k; sendRideInput(f, s, y); } }
-    rideSeat(); sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); }
+    rideSeat(); walker.ride(); if (walker.life?.dead) { riding = null; sendDismount(); break; } sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); }
   if (riding !== null) { walkAcc = Math.min(walkAcc, TICK); rideSeat(); }
   while (walkAcc >= TICK && riding === null) { stepFx(); wPress.clear(); walkAcc -= TICK; if (mining) mineTick(); animTick(); /* сцена: клетка вокруг целого числа, ядро — от целого (+.5) */ sendPlayer([walker.x + .2, walker.y + .5, walker.z + .2, walker.x + .8, walker.y + .5 + walker.height(), walker.z + .8], guarded()); } // 20 тиков в секунду, как в игре
   if (document.body.classList.contains('flying') !== walker.flying) { document.body.classList.toggle('flying', walker.flying); sneakHeld = false; $('sneakB').classList.toggle('on', sneakOn && !walker.flying); } // взлетел / сел — кнопка «красться» показывает своё
@@ -370,10 +371,11 @@ const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|to
 { const plain = invHook.own; invHook.own = () => { if (riding === null || !mobSeat(riding)) return !!plain?.(); stableUse(riding); return true; }; } // верхом инвентарь — окно лошади (HasCustomInventoryScreen); не приручена — ничего, как в игре
 coreHooks.effect = (id, ticks) => { const w = walker; if (!w) return; if (id === 'mining_fatigue') { if (w.eff[id] >= 1200) return; sound('entity.elder_guardian.curse'); } if (id === 'darkness' && w.eff[id] >= 200) return; if (id === 'regeneration') { ticks = Math.min(2400, ticks + (w.eff[id] ?? 0)); delete w.eff.mining_fatigue; } /* applySupportingEffects: за каждую добычу аксолотля — ещё 5 секунд */ w.affect(id, ticks); }; // addEffectToPlayersAround: заново — когда осталось меньше минуты
 coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
-coreHooks.mobUsed = (what, id, fish) => { if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : held() === 'tropical_fish_bucket' ? 'water_bucket' : undefined); };
+coreHooks.mobUsed = (what, id, fish) => { if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined); };
 function use(): unknown {
   const mob = mobAim(); if (mob && crouched() && stableUse(mob.id)) return true;
-  if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || MOBS[mob.type]?.food?.test(held()) || held() === 'water_bucket' && /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)$/.test(mob.type) || held() === 'cookie' && mob.type === 'parrot' || tameMob(mob.id) || steedUse(mob.id) || /^(villager|wandering_trader)$/.test(mob.type))) { sendMobUse(mob.id, held()); return true; }
+  if (mob?.type === 'allay') { sendMobUse(mob.id, held(), walker?.life ? pinv.items[st.slot] ?? undefined : undefined); return true; }
+  if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || MOBS[mob.type]?.food?.test(held()) || held() === 'water_bucket' && /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)$/.test(mob.type) || held() === 'cookie' && mob.type === 'parrot' || tameMob(mob.id) || steedUse(mob.id) || /^(villager|wandering_trader)$/.test(mob.type) || mob.type === 'sulfur_cube' && (held() in CUBE_OF || held() === 'slime_ball') || mob.type === 'copper_golem' && (!held() || /_axe$/.test(held())))) { sendMobUse(mob.id, held()); return true; }
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
     if (c.type === 'minecart' && w && !crouched() && riding === null) { riding = c.id; rideSent = ''; sendRide(c.id, w.yaw); rideSeat(); return; } if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();
@@ -439,7 +441,7 @@ function mineStart() { // startDestroyBlock
   const kxyz = h.key.split(',').map(Number) as [number, number, number], crumble = () => breakParticles(s, ...kxyz); // крошки (LevelEvent 2001)
   if (!walker!.life) { crumble(); dig(); mDelay = 5; mk = ''; return; } // творческий — сразу
   if (progress(s) >= 1) { walker!.life.addExh(.005); crumble(); /* Block.playerDestroy */ dig(); dugWith(s); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
-  if (/^minecraft:note_block\[/.test(s)) { const n = noteSound(s, world.get(`${kxyz[0]},${kxyz[1] + 1},${kxyz[2]}`) || undefined); play(n, kxyz); if (n) noteOver(s, ...kxyz); } // NoteBlock.attack
+  if (/^minecraft:note_block\[/.test(s)) { const n = noteSound(s, world.get(`${kxyz[0]},${kxyz[1] + 1},${kxyz[2]}`) || undefined); play(n, kxyz); if (n) noteOver(s, ...kxyz); sendRing(h.key); } // NoteBlock.attack
   mk = h.key; mProg = 0; mTicks = 0; warmBlock(s); blockSound('hit', s, kxyz); if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
 }
 const dig = () => { const s = world.get(reach()?.key ?? ''); if (s) pique(s, false); act(center(), 'break'); };

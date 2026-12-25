@@ -20,7 +20,7 @@ import { menu, setTool, toast, ui } from '../editor/tools.ts';
 import { closeInv, inv, openInv } from './ui/inventory.ts';
 import { openContainer } from './ui/container.ts';
 import { rulerLine, showRuler } from '../editor/ruler.ts';
-import { holo, showSel } from '../editor/selection.ts';
+import { holo, hooks as selHooks, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
 import { give, own, pinv, spend } from './inv.ts';
 import { usedUp } from './item/item.ts';
@@ -126,6 +126,7 @@ export function act(e, tl) {
   // как в игре, луч проходит сквозь воду и лаву (ClipContext.Fluid.NONE): ставишь в воду, а не на неё. В редакторе «Сломать» воду задевает (убрать руками)
   const h = cast(e, tl === 'break' && !walking() || tl === 'ruler' ? undefined : thruFluid); if (!h) return;
   if (tl === 'place' && isEntItem(mc.baseOf(st.cur))) return placeEnt(h);
+  if (tl === 'struct') return selHooks.at?.(h.pos.x, h.pos.z);
   if (tl === 'ruler') { // линейка: два блока → длины по осям (с обоими крайними блоками) и расстояние
     const b = h.key ? h.pos : target(h);
     if (!st.ruler || st.ruler.b) { st.ruler = { a: b.clone(), b: null }; mark.position.copy(b); mark.visible = true; rulerLine.visible = false; $('rulerL').hidden = true; toast(t('second')); }

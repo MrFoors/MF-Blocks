@@ -1,5 +1,9 @@
 // Как выглядит каждый вид: новый моб — новый файл и строчка здесь
 import type { MobLook } from './view.ts';
+import { allay } from './animal/allay.ts';
+import { sulfur_cube } from './monster/sulfurCube.ts';
+import { nautilus, zombie_nautilus } from './animal/nautilus.ts';
+import { happy_ghast } from './animal/happyGhast.ts';
 import { armadillo } from './animal/armadillo.ts';
 import { axolotl } from './animal/axolotl.ts';
 import { bat } from './animal/bat.ts';
@@ -10,11 +14,12 @@ import { chicken } from './animal/chicken.ts';
 import { cod, pufferfish, salmon, tropical_fish } from './animal/fish.ts';
 import { dolphin } from './animal/dolphin.ts';
 import { fox } from './animal/fox.ts';
+import { copper_golem } from './animal/copperGolem.ts';
 import { cow } from './animal/cow.ts';
 import { frog, tadpole } from './animal/frog.ts';
 import { goat } from './animal/goat.ts';
 import { iron_golem, snow_golem } from './animal/golem.ts';
-import { donkey, horse, mule } from './animal/horse.ts';
+import { donkey, horse, mule, skeleton_horse, zombie_horse } from './animal/horse.ts';
 import { llama, trader_llama } from './animal/llama.ts';
 import { panda } from './animal/panda.ts';
 import { mooshroom } from './animal/mooshroom.ts';
@@ -30,6 +35,7 @@ import { turtle } from './animal/turtle.ts';
 import { wolf } from './animal/wolf.ts';
 import { blaze } from './monster/blaze.ts';
 import { magma_cube, slime } from './monster/cubemob.ts';
+import { creaking } from './monster/creaking.ts';
 import { creeper } from './monster/creeper.ts';
 import { enderman } from './monster/enderman.ts';
 import { endermite } from './monster/endermite.ts';
@@ -54,4 +60,4 @@ import { witch } from './monster/witch.ts';
 import { villager } from './npc/villager.ts';
 import { wandering_trader } from './npc/wanderingTrader.ts';
 
-export const LOOKS: Record<string, MobLook> = { cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, piglin, piglin_brute, breeze, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee, axolotl, frog, tadpole, armadillo, camel, camel_husk, sniffer, wandering_trader, warden };
+export const LOOKS: Record<string, MobLook> = { allay, cow, pig, sheep, chicken, mooshroom, wolf, cat, zombie, husk, skeleton, stray, bogged, parched, creeper, spider, cave_spider, enderman, silverfish, endermite, horse, donkey, mule, villager, slime, magma_cube, iron_golem, snow_golem, zombie_villager, polar_bear, rabbit, ocelot, wither_skeleton, zombified_piglin, blaze, phantom, vindicator, pillager, evoker, vex, witch, hoglin, zoglin, piglin, piglin_brute, breeze, shulker, ravager, drowned, guardian, elder_guardian, ghast, dolphin, turtle, bat, squid, glow_squid, cod, salmon, tropical_fish, pufferfish, fox, parrot, goat, panda, llama, trader_llama, strider, bee, axolotl, frog, tadpole, armadillo, camel, camel_husk, sniffer, wandering_trader, warden, skeleton_horse, zombie_horse, creaking, copper_golem, happy_ghast, nautilus, zombie_nautilus, sulfur_cube };

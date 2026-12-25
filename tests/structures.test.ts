@@ -1,0 +1,116 @@
+// Структуры (docs/structures.md): наша сборка и постановка против записи игры (Actions «Структуры» → data/game/26.3/structures)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { crc32, gunzipSync } from 'node:zlib';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { KINDS, Site, assemble, place, type Files, type Land } from '../src/core/structure/list.ts';
+import { state } from '../src/core/structure/site.ts';
+import { setBlocks } from '../src/core/world/blocks.ts';
+import { load } from '../tools/gamedata.ts';
+import { World } from '../src/core/world/world.ts';
+import { Core } from '../src/server/core.ts';
+import { makeEnv } from '../src/server/env.ts';
+import { raise } from '../src/core/structure/raise.ts';
+import { template } from '../src/core/structure/template.ts';
+import { chest } from '../src/core/structure/chest.ts';
+import { readNBT } from '../src/formats/nbt.ts';
+import { GameRandom } from '../src/core/random.ts';
+import { XoroRandom, chunkRandom, legacyAt, startRandom } from '../src/core/structure/random.ts';
+
+// свойства блоков — из данных игры (как в браузере из файлов игры)
+const g0 = load(new URL('..', import.meta.url).pathname), B: Parameters<typeof setBlocks>[0] = {};
+for (const b of g0.blocks) B[b.name.slice(10)] = { props: b.props || {}, def: Object.fromEntries((g0.states.props[b.default] || '').split(',').filter(Boolean).map((p: string) => p.split('='))) };
+setBlocks(B, Object.keys(B), 5000);
+
+const D = new URL('../data/game/26.3/structures/', import.meta.url), rec = (n: string) => JSON.parse(readFileSync(new URL(n + '.json', D), 'utf8'));
+
+test('случайные числа — как в игре', () => {
+  const R = rec('_random'), seed = BigInt(R.seed);
+  const draws = (r: GameRandom | XoroRandom) => Array.from({ length: 3 }, () => [r.int(10), r.int(16), r.float(), r.double(), r.long(), r.bool(), r.gauss()]).flat();
+  const same = (n: string, r: GameRandom | XoroRandom) => draws(r).forEach((v, i) => { const w = R[n][i];
+    assert.ok(typeof v === 'bigint' ? v === BigInt(w) : typeof v === 'boolean' ? v === w : i % 7 === 2 ? v === Math.fround(+w) : v === +w, `${n}[${i}]: ${v} — в игре ${w}`); });
+  same('legacy', new GameRandom(seed));
+  same('legacyAt', legacyAt(new GameRandom(seed).long(), -7, 70, 123));
+  same('xoroshiro', new XoroRandom(seed));
+  same('xoroshiroAt', new XoroRandom(seed).positional().at(-7, 70, 123));
+  same('start', startRandom(seed, -5, 9));
+  same('chunk', chunkRandom(seed, -5, 9, 4, 3));
+});
+
+// ─── постройки ───
+type Scene = { structure: string, chunk: [number, number], ground: [string, number][], steps?: [number, number] };
+/** земля сцены — так же, как у записывателя (StructuresDump.Ground): слои от y = −64, ступеньки mod 4 */
+function land(sc: Scene): Land {
+  const col = sc.ground.flatMap(([s, n]) => Array<string>(n).fill(state(s.replace(/\[.*/, ''), Object.fromEntries((/\[(.*)\]/.exec(s)?.[1] ?? '').split(',').filter(Boolean).map(p => p.split('=')))))), first = sc.ground[0][1];
+  const up = (x: number, z: number) => sc.steps ? ((Math.floor(x / sc.steps[0]) + Math.floor(z / sc.steps[1])) % 4 + 4) % 4 : 0;
+  return { min: -63, empty: -64, top: (x, z) => -64 + col.length + up(x, z) - 1, at: (x, y, z) => { let i = y + 64; const u = up(x, z); if (i >= first) i = Math.max(first - 1, i - u); return i < 0 ? undefined : col[i]; } };
+}
+const sorted = (s: string) => s.replace(/\[(.*)\]/, (_, p) => '[' + p.split(',').sort().join(',') + ']');
+
+/** файлы игры — в репозитории их нет: скачать оттуда же, откуда берёт сайт, и держать во временной папке; сети нет — null, тест пропускается */
+async function files(kind: string): Promise<Files | null> {
+  const k = KINDS[kind], dir = join(tmpdir(), 'mf-blocks-26.3-data'), out: Files = { templates: {}, loot: {} };
+  const get = async (path: string) => { const f = join(dir, path.replaceAll('/', '_')); if (!existsSync(f)) { const r = await fetch('https://raw.githubusercontent.com/misode/mcmeta/26.3-data/data/minecraft/' + path); if (!r.ok) throw new Error(path + ' ' + r.status); mkdirSync(dir, { recursive: true }); writeFileSync(f, Buffer.from(await r.arrayBuffer())); } return readFileSync(f); };
+  try {
+    for (const n of k.templates ?? []) { const b = gunzipSync(await get('structure/' + n + '.nbt')); out.templates[n] = template(readNBT(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))); }
+    for (const n of k.loot ?? []) out.loot[n] = JSON.parse((await get('loot_table/' + n + '.json')).toString('utf8'));
+    return out;
+  } catch (e) { console.error('файлы игры не скачались — ' + kind + ' не сверяется:', String(e)); return null; }
+}
+
+for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
+  const n = f.replace('.json', ''), sc: Scene = JSON.parse(readFileSync(new URL('./structures/' + f, import.meta.url), 'utf8')), kind = sc.structure.slice(10);
+  if (KINDS[kind]) test('как в игре: ' + n, async t => {
+    const fs = await files(kind); if (!fs) return t.skip('нет сети');
+    const g = rec(n), seed = BigInt(g.seed), l = land(sc), w = new Site(l), p = assemble(kind, seed, ...sc.chunk, fs);
+    assert.deepEqual([KINDS[kind].step, KINDS[kind].index], [g.step, g.index], 'место в очереди');
+    assert.deepEqual(p.map(q => q.box), g.pieces.map((q: any) => q.BB), 'части');
+    for (const _ of place(kind, seed, p, w));
+    assert.deepEqual(p.map(q => q.box), g.placed.map((q: any) => q.BB), 'части на земле');
+    // блоки: что изменилось против земли — счёт по видам, потом суммы слоёв
+    const count: Record<string, number> = {}, by = new Map<string, [number, number, number, string][]>();
+    for (const [k, v] of w.cells) { const [x, y, z] = k.split(',').map(Number), s = v ? sorted(v) : 'minecraft:air', o = l.at(x, y, z); if (s === (o ? sorted(o) : 'minecraft:air')) continue;
+      count[s] = (count[s] ?? 0) + 1; const q = `${x >> 4},${z >> 4}/${y}`; by.set(q, [...by.get(q) ?? [], [x, y, z, s]]); }
+    assert.deepEqual(count, { ...g.count }, 'счёт блоков');
+    const sums: Record<string, Record<string, number[]>> = {};
+    for (const [q, list] of by) { const [c, y] = q.split('/'); list.sort((a, b) => a[2] - b[2] || a[0] - b[0]); (sums[c] ??= {})[y] = [list.length, crc32(list.map(([x, y, z, s]) => `${x},${y},${z},${s};`).join(''))]; }
+    assert.deepEqual(sums, g.layers, 'каждая клетка');
+    // данные блоков: сундук — таблица, число и вещи по слотам; остальные — что лежит внутри
+    const items = (l: any[]) => (l ?? []).map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
+    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!))) } : { items: items(d.Items ?? []) }) }));
+    const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
+    const by3 = (a: any, b: any) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0] || a.pos[2] - b.pos[2];
+    assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
+    // мобы: кто, где, куда смотрит, профессия
+    const near = (v: number) => Math.round(v * 1e4) / 1e4, turn = (a: number) => near(((a % 360) + 360) % 360), vil = (v: any) => v ? [v.type, v.job, v.rank] : null, short = (v: string) => v.replace('minecraft:', '');
+    assert.deepEqual(w.mobs.map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil)]),
+      g.mobs.map((m: any) => [m.id.slice(10), ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null]), 'мобы');
+  });
+}
+
+// ─── в мире редактора ───
+const flat = (n: number, y = 4) => { const w = new World(); for (let x = -n; x < n; x++) for (let z = -n; z < n; z++) { for (let h = 0; h < y; h++) w.set(`${x},${h},${z}`, 'minecraft:dirt'); w.set(`${x},${y},${z}`, 'minecraft:grass_block[snowy=false]'); } return w; };
+const run = <T>(g: Generator<void, T>) => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
+
+test('поставить и отменить: блоки, жильцы и зона — одним шагом', () => {
+  const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); const w0 = flat(24); c.handle({ t: 'load', world: w0.dump() }); c.stop();
+  const before = JSON.stringify(c.world.dump()), r = run(raise(w0, 'swamp_hut', 5n, 3, -2, true));
+  c.handle({ t: 'edit', quiet: true, cells: [...r.cells, ['v:s:1', JSON.stringify(r.zone)]] }); c.stop();
+  assert.equal(c.world.get('0,0,0'), 'minecraft:dirt'); assert.equal(c.world.zones.get('1')?.id, 'swamp_hut'); assert.equal((c.world.zones.get('1') as any).mobs, undefined);
+  assert.deepEqual(c.sim.filter(e => !e.removed).map((e: any) => [e.type, e.skin]), [['witch', undefined], ['cat', 'all_black']]);
+  const after = JSON.stringify(c.world.dump()); assert.ok(JSON.parse(after).z.length);
+  c.handle({ t: 'undo' }); c.stop(); assert.equal(JSON.stringify(c.world.dump()), before); assert.equal(c.sim.filter(e => !e.removed).length, 0);
+  c.handle({ t: 'redo' }); c.stop(); assert.equal(JSON.stringify(c.world.dump()), after); assert.equal(c.sim.filter(e => !e.removed).length, 2);
+  assert.equal(new Set(run(raise(w0, 'swamp_hut', 5n, 9, 9, true)).cells.map(q => q[1])).size, new Set(r.cells.map(q => q[1])).size, 'то же число — та же хижина');
+});
+
+test('ровнять: на ровной земле ничего не меняет, на склоне — под домом ровно', () => {
+  const w = flat(24), key = (r: { cells: unknown[] }) => JSON.stringify(r.cells);
+  assert.equal(key(run(raise(w, 'swamp_hut', 5n, 0, 0, true))), key(run(raise(w, 'swamp_hut', 5n, 0, 0, false))));
+  for (let x = 0; x < 24; x++) for (let z = -24; z < 24; z++) for (let h = 5; h < 5 + Math.min(12, x); h++) w.set(`${x},${h},${z}`, 'minecraft:stone'); // склон
+  const r = run(raise(w, 'swamp_hut', 5n, 4, 0, true)); for (const [k, v] of r.cells) if (!k.includes(':')) v ? w.set(k, v) : w.delete(k);
+  const [b] = r.boxes; for (let x = b[0]; x <= b[3]; x++) for (let z = b[2]; z <= b[5]; z++) assert.ok(w.has(`${x},${b[1] - 1},${z}`), 'земля под домом');
+  for (let x = b[0]; x <= b[3]; x++) for (let z = b[2]; z <= b[5]; z++) assert.ok(!/stone|dirt|grass/.test(w.get(`${x},${b[1]},${z}`) ?? ''), 'склон не лезет в дом');
+});

@@ -18,7 +18,7 @@ import { imgAction, imgEdit } from './images.ts';
 export let clip = null, holo = null;
 // биомы буфера: точки [x, y, z, биом] относительно того же центра (по одной на клетку 4×4×4); null — не трогать биомы при вставке
 export let clipBio: [number, number, number, string][] | null = null;
-export const hooks: { exportSel?: () => void } = {};
+export const hooks: { exportSel?: () => void, /** панель инструмента «Структура» и её кнопки (editor/structures.ts) */ bar?: (ib: (a: string, icon: string, l: string, cls?: string) => string) => string, act?: (a: string) => boolean, /** нажали в мире */ at?: (x: number, z: number) => void } = {};
 export const setClip = (c: any, bio: [number, number, number, string][] | null = null) => { clip = c; clipBio = bio?.length ? bio : null; };
 export const selBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color:0x4fc3ff }));
 selBox.visible = false; scene.add(selBox);
@@ -97,7 +97,7 @@ export function pasteHolo() {
   }
 }
 export function selAction(a) {
-  if (a[0] === 'i' && imgAction(a)) return;
+  if (a[0] === 'i' && imgAction(a) || hooks.act?.(a)) return;
   if (a === 'copy') startHolo(copySel());
   if (a === 'cut') { const c = copySel(); edit(selKeys().map(k => [k, null])); startHolo(c); }
   if (a === 'del') { edit(selKeys().map(k => [k, null])); st.sel = null; showSel(); }
@@ -126,9 +126,11 @@ export const IMG_I = {
 export function selBar() {
   // правка картинки — капсула с иконками и короткими подписями (влезает и на узкий телефон), текущий режим подсвечен
   const ib = (a: string, icon: string, l: string, cls = '') => `<button data-a="${a}" class="${cls}"><svg viewBox="0 0 24 24">${icon}</svg><span>${esc(l)}</span></button>`;
+  const own = hooks.bar?.(ib) ?? ''; // всегда: заодно прячет коробки структур, когда инструмент другой
   const html = imgEdit ? ib('imove', IMG_I.move, t('imgMove'), tc.mode === 'translate' ? 'on' : '') + ib('irot', IMG_I.rot, t('imgRot'), tc.mode === 'rotate' ? 'on' : '') + ib('isize', IMG_I.size, t('imgSize'), tc.mode === 'scale' ? 'on' : '')
       + ib('iop', IMG_I.op, Math.round(imgEdit.userData.img.op * 100) + '%') + ib('idel', IMG_I.del, t('del'), 'del') + ib('idone', IMG_I.ok, t('imgDone'), 'ok')
     : holo ? ib('rotl', IMG_I.rotl, '90°') + ib('rotr', IMG_I.rotr, '90°') + ib('put', IMG_I.paste, t('paste'), 'ok') + ib('close', IMG_I.x, t('close'))
+    : st.tool === 'struct' ? own
     : st.tool === 'exp' && st.sel?.b ? ib('expok', IMG_I.ok, t('expGo'), 'ok') + ib('close', IMG_I.x, t('close'))
     : st.tool === 'select' && st.sel?.b ? ib('copy', IMG_I.copy, t('copy')) + ib('cut', IMG_I.cut, t('cutSel')) + ib('del', IMG_I.del, t('del'), 'del') + (clip ? ib('paste', IMG_I.paste, t('paste')) : '') + ib('close', IMG_I.x, t('close'))
     : st.tool === 'select' && clip ? ib('paste', IMG_I.paste, t('paste'), 'ok')

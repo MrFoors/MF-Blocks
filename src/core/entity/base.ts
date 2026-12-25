@@ -27,6 +27,8 @@ export type Ent = {
   support: [number, number, number] | null, /** на земле, а опоры не нашлось (onGroundNoBlocks) */ ledge?: boolean,
   /** застрял (паутина, рыхлый снег): следующий шаг умножается на это (Entity.makeStuckInBlock) */
   stuck?: number[],
+  /** серный куб с блоком внутри: отскок (BOUNCINESS), во сколько раз сильнее трение о землю (FRICTION_MODIFIER), трение воздуха (getAirDrag) */
+  bounce?: number, slip?: number, drag?: number, /** не поддаётся взрыву, 0…1 (EXPLOSION_KNOCKBACK_RESISTANCE) */ firm?: number,
   /** путь за тик (для блоков, через которые прошла) */
   path: number[][],
   /** участок 16³, в котором сущность числится, и когда она в него попала (порядок внутри участка) */
@@ -168,11 +170,11 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   } else { e.support = null; e.ledge = false; }
   const effPos = onPos(e, f32(.2), get), effState = get(effPos[0], effPos[1], effPos[2]);
   if (vert && Math.abs(m[1]) > 0 || xc || zc) { // restituteMovementAfterCollisions
-    let rest = 0; const cur = [e.vx, e.vy, e.vz], nv = [...cur];
+    let rest = e.bounce ?? 0; const cur = [e.vx, e.vy, e.vz], nv = [...cur];
     if (xc) nv[0] = -cur[0] * rest; if (zc) nv[2] = -cur[2] * rest;
     if (vert) {
       if (below) rest = !(-cur[1] <= gravity) && !NOBOUNCE.has(nm(effState)) ? Math.max(rest, f32(bounce(effState) * (e.kind === 'mob' ? 1 : f32(.8)))) : 0; // не живое — отскок × 0.8
-      let gc = 0, dr = 1; if (rest > 0) { const part = r[1] / cur[1]; gc = part * gravity; dr = 1 + part * (DRAG - 1); }
+      let gc = 0, dr = 1; if (rest > 0) { const part = r[1] / cur[1]; gc = part * gravity; dr = 1 + part * ((e.drag ?? DRAG) - 1); }
       nv[1] = (gc - cur[1]) * dr * rest;
     }
     e.vx = nv[0]; e.vy = nv[1]; e.vz = nv[2];
@@ -222,7 +224,7 @@ export function clipBox(c: number[], f: number[], t: number[]): number[] | null 
   return hit ? [f[0] + sc * d[0], f[1] + sc * d[1], f[2] + sc * d[2]] : null;
 }
 /** BlockGetter.forEachBlockIntersectedBetween: клетки, которые задела коробка на пути from→to (коробка — в конце пути), с номером шага */
-function blocksBetween(from: number[], to: number[], a: number[], visit: (x: number, y: number, z: number, it: number) => boolean) {
+export function blocksBetween(from: number[], to: number[], a: number[], visit: (x: number, y: number, z: number, it: number) => boolean) {
   const tr = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   if (tr[0] * tr[0] + tr[1] * tr[1] + tr[2] * tr[2] < f32(1e-5) ** 2) { // BlockPos.betweenClosed: x, потом y, потом z
     const lo = fl3(a, 0), hi = fl3(a, 3);

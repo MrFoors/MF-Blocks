@@ -4,10 +4,12 @@ export class GameRandom {
   private s = 0n; private g: number | null = null;
   constructor(seed: bigint) { this.seed(seed); }
   seed(v: bigint) { this.s = (v ^ MUL) & MASK; this.g = null; }
-  private next(bits: number) { this.s = this.s * MUL + 11n & MASK; return Number(this.s >> BigInt(48 - bits)); }
+  protected next(bits: number) { this.s = this.s * MUL + 11n & MASK; return Number(this.s >> BigInt(48 - bits)); }
   float() { return Math.fround(this.next(24) * F); }
   bool() { return this.next(1) !== 0; }
   double() { const a = this.next(26); return (a * 2 ** 27 + this.next(27)) * DB; }
+  /** nextLong: 64 бита со знаком */
+  long() { return BigInt.asIntN(64, (BigInt(this.next(32)) << 32n) + BigInt(this.next(32) | 0)); }
   /** 0…n−1 */
   int(n: number) { if ((n & n - 1) === 0) return Number(BigInt(n) * BigInt(this.next(31)) >> 31n); for (;;) { const v = this.next(31), m = v % n; if (v - m + n - 1 < 2 ** 31) return m; } }
   /** nextGaussian (MarsagliaPolarGaussian): считает по два, второе — в запас */

@@ -14,7 +14,7 @@ const water = (b: Brain, p: number[]) => fluidOf(b.env.get(p[0], p[1], p[2]) ?? 
 /** RandomPos.generateRandomDirectionWithinRadians: наугад в сторону */
 function dir(b: Brain, { x, z, h, v, up = 0, wide = HALF }: Aim) {
   const { e, rnd: r } = b, a = atan2(z, x) - HALF + f32(f32(2 * r.float()) - 1) * wide, d = Math.sqrt(r.double()) * h * f32(Math.sqrt(2)), X = -d * Math.sin(a), Z = d * Math.cos(a);
-  if (Math.abs(X) > h || Math.abs(Z) > h) return null; return [Math.floor(Math.floor(X) + e.x), Math.floor(r.int(2 * v + 1) - v + up + e.y), Math.floor(Math.floor(Z) + e.z)];
+  if (Math.abs(X) > h || Math.abs(Z) > h) return null; const dy = r.int(2 * v + 1) - v + up, [q, w] = b.homing(Math.floor(X), Math.floor(Z), h), p = [Math.floor(q + e.x), Math.floor(dy + e.y), Math.floor(w + e.z)]; return b.strays(h) || b.atHome(p) ? p : null;
 }
 /** 10 попыток, лучшая по весу клетки */
 function best(b: Brain, make: () => number[] | null) { let top = -Infinity, to: number[] | null = null; for (let i = 0; i < 10; i++) { const p = make(); if (!p) continue; const v = b.value(p[0], p[1], p[2]); if (v > top) { top = v; to = p; } } return to; }

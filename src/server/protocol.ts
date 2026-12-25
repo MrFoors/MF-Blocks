@@ -39,6 +39,7 @@ export type Live = {
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
 import type { BiomeInfo } from '../core/world/biomes.ts';
+import type { Item } from '../core/entity/items.ts';
 import type { Stack } from '../core/world/containers.ts';
 import type { Bargain, Gear, MobView, Stable } from '../core/entity/mob.ts';
 import type { Noise } from '../core/world/vibrations.ts';
@@ -62,7 +63,8 @@ export type Action =
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** нажали на моба предметом (Mob.interact) */
-  | { t: 'mobUse', id: number, item: string }
+  | { t: 'mobUse', id: number, item: string, /** сам предмет, если важны его свойства */ it?: Item }
+  | { t: 'ring', /** ударил по нотному блоку */ k: string }
   /** игрок шумнул — вибрация: шаг, приземлился, ест, открыл сундук (at — где, если не у ног) */
   | { t: 'noise', ev: Noise, at?: number[], state?: string }
   /** открыл сундук (seen) или сломал золотой блок: пиглины рядом злятся */
@@ -82,7 +84,7 @@ export type Action =
   | { t: 'watch', k: string | null }
   /** игрок садится в вагонетку (Minecart.interact), жмёт кнопки (вперёд/назад, влево +1/вправо −1, поворот в градусах), слезает (присел) — место слезания придёт «teleport» */
   | { t: 'ride', id: number, yaw: number }
-  | { t: 'rideInput', fwd: number, side: number, yaw: number, /** верхом: наклон взгляда; отпустил прыжок — заряд 0…100; бежит (верблюд) */ pitch?: number, jump?: number, run?: boolean }
+  | { t: 'rideInput', fwd: number, side: number, yaw: number, /** верхом: наклон взгляда; отпустил прыжок — заряд 0…100; бежит (верблюд); зажат прыжок — вверх (счастливый гаст) */ pitch?: number, jump?: number, run?: boolean }
   | { t: 'dismount' }
   /** опыт рассыпался (игрок умер): место и сколько */
   | { t: 'xp', pos: number[], n: number }

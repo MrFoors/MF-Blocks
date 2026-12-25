@@ -48,6 +48,13 @@ account/           позже: аккаунты MF-Blocks и вход через
 4. Моб с умом-памятью (Brain игры: житель) — вместо целей план занятий: `core/entity/npc/villager.ts` (образец), ум — `ai/mind.ts`, поведения — `ai/behavior/`, датчики — `ai/sensor.ts`, места деревни — `ai/poi.ts`.
 5. Торговля: сделки — `core/entity/npc/trade.ts` (данные — `gen/trades.ts`), житель — `ai/behavior/trade.ts`, слоты окна — `core/player/merchant.ts`, окно — `client/ui/trade.ts`.
 
+## Новая структура игры (`core/structure`, план — `docs/structures.md`)
+
+1. Файл постройки в `core/structure/` (образец — `swampHut.ts`) и строчка в `list.ts`: шаг и место в очереди — из `data/game/26.3/structures/_order.json`.
+2. Сцены в `tests/structures` (каждый поворот, ступеньки, вода), Actions «Структуры» запишет, как её ставит игра: части, суммы слоёв, сундуки, мобы.
+3. Сверка — `tests/structures.test.ts`. Файлы игры и полные записи в репозиторий не кладём.
+4. Название — в `editor/structures.ts`. Общее: `site` — мир под постройкой, `land` — подравнивание, `raise` — одна правка с зоной и жильцами.
+
 ## Новый блок
 
 1. `core/world/block/` — файл блока: крючки из `block.ts` (`signal`, `changed` — сосед сменился, `tick`, `event`, `shaped`, `placed`, `removed`, `clicked`…), строчка в `list.ts`.

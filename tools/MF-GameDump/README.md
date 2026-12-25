@@ -11,6 +11,8 @@
 
 Нужен Fabric API.
 
+- **структуры** (Actions «Структуры», `docs/structures.md`): сервер игры собирает и ставит постройки из `tests/structures` тем же путём, что при создании мира; запись — `data/game/26.3/structures`: списки частей, контрольные суммы слоёв, сундуки, мобы. Самих блоков в записи нет.
+
 **Собрать**: `./gradlew build` (Java 25) — `build/libs/MF-GameDump-*.jar`. Или GitHub Action «MF-GameDump» (Actions → последний запуск → артефакт `MF-GameDump`, внутри zip — jar).
 
 **Сверка физики MF-Blocks с игрой** (из корня репозитория):

@@ -14,7 +14,7 @@ import { proj } from '../client/ui/projects.ts';
 import { closePick, openPick } from './images.ts';
 
 // ─── ИНТЕРФЕЙС ───────────────────────────────────────────────────────────
-export const menu = $('menu'), TOOLS = ['brush','line','box','select','ruler','use','tinker','paint','image','imp','exp']; // «Ставить» — это кисть (тап — один блок, провёл — кисть); «Ломать» — большая кнопка: переключение большой кнопкой / ПКМ
+export const menu = $('menu'), TOOLS = ['brush','line','box','select','ruler','use','tinker','paint','image','struct','imp','exp']; // «Ставить» — это кисть (тап — один блок, провёл — кисть); «Ломать» — большая кнопка: переключение большой кнопкой / ПКМ
 export const TI = {
   place:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 9v6M9 12h6"/>',
   brush:'<path d="M4 20c3 0 5-2 5-4.5 0-1.4-1.1-2.5-2.5-2.5S4 14 4 15.5z"/><path d="M8.5 13.5L19 3l2 2-10.5 10.5"/>',
@@ -28,6 +28,7 @@ export const TI = {
   pick:'<path d="M14 4l6 6-2 2-6-6z"/><path d="M13 9l-8 8v3h3l8-8"/>',
   paint:'<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>',
   image:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 3 3 3-4 5 6"/>',
+  struct:'<path d="M4 21V9l8-5 8 5v12z"/><path d="M10 21v-6h4v6M4 9h16"/>', // структура игры: хижина, иглу…
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   imp:'<path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', // импорт схемы: в постройку

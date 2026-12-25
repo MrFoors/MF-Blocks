@@ -28,7 +28,7 @@ export async function flushWorld() { clearTimeout(wSaveT); since = 0; while (sav
 async function flush() {
   if (entsDirty) { entsDirty = false; if (!await dPut(WKEY + '/e', JSON.stringify(dumpEnts()))) entsDirty = true; }
   if (besDirty) { besDirty = false; if (!await dPut(WKEY + '/b', JSON.stringify(dumpBes()))) besDirty = true; }
-  if (world.bioDirty) { world.bioDirty = false; if (!await dPut(WKEY + '/v', JSON.stringify({ v: [...world.bio], vd: world.bioDef }))) world.bioDirty = true; } // биомы — отдельной записью
+  if (world.bioDirty) { world.bioDirty = false; if (!await dPut(WKEY + '/v', JSON.stringify({ v: [...world.bio], vd: world.bioDef, z: [...world.zones] }))) world.bioDirty = true; } // биомы — отдельной записью
   // Блоки и тики редстоуна — снимок одного момента: повторитель без своего тика застыл бы навсегда. Поэтому до записи кусков — без await,
   // а сами куски сначала целиком в записи «/s» (как журнал): закрыли посреди записи — при открытии возьмутся оттуда
   const live = await liveDump(), cs = [...world.unsaved]; world.unsaved.clear();
@@ -60,7 +60,7 @@ async function loadWorld0(s: Saved) {
   const old = store.get('mfb-world') || '', i = s.i ?? await dGet(WKEY + '/i'), late = new Map(s.c); // в localStorage — если хранилища не было (или старая версия)
   if (old) return world.load(toDump(JSON.parse(old)));
   if (i) { const { pal, c, stream } = JSON.parse(i); st.stream = stream || null; const cs = await Promise.all(c.map((k: number) => late.get(k) ?? dGet(WKEY + '/' + k))); let bv: any = {}; try { bv = JSON.parse(await dGet(WKEY + '/v') || '{}'); } catch {}
-    world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)), v: bv.v, vd: bv.vd }); world.unsaved.clear(); world.bioDirty = false; return; }
+    world.load({ pal, c: cs.filter(Boolean).map(s => JSON.parse(s)), v: bv.v, vd: bv.vd, z: bv.z }); world.unsaved.clear(); world.bioDirty = false; return; }
   world.load(toDump(JSON.parse(await dGet(WKEY) || '[]'))); // мир старой версии — одним списком
 }
 // старый формат (список [ключ, состояние] или [x,y,z,имя]) → Dump; имена без состояния → состояние по умолчанию

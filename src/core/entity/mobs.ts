@@ -10,6 +10,7 @@ import { wrap } from './ai/angles.ts';
 import { Places } from './ai/poi.ts';
 import { MOBS, bodyOf, eyeH } from './kinds.ts';
 import { UNDEAD, tone } from './mob.ts';
+import type { Item } from './items.ts';
 import type { AiEnv, Blow, Feud, Mob, MobEnv, MobView, Used } from './mob.ts';
 import { box, boxesNear, f32, nm, onPos, secTouch, type Ent } from './base.ts';
 
@@ -69,7 +70,8 @@ export class Mobs extends MobBody {
     c.head = f32(head >= 0 ? head : Math.random() * Math.PI * 2); if (this.replay) this.brain(c).rnd.seed(0n); return c;
   }
   /** SpawnUtil.trySpawnMob: появился повёрнутым */
-  private summon(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); }
+  appear(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
+  private summon(type: string, x: number, y: number, z: number, yaw: number) { this.appear(type, x, y, z, yaw); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */
   egg(type: string, x: number, y: number, z: number, d: number[]) {
     const { get, minY } = this.env, m = MOBS[type]; if (!m) return null;
@@ -103,17 +105,20 @@ export class Mobs extends MobBody {
     if (e.age !== 0) e.love = 0; if (e.love > 0 && --e.love % 10 === 0) { r.gauss(); r.gauss(); r.gauss(); spot(); this.env.hearts(e, 1); }
   }
   /** нажали предметом (Mob.interact, mobInteract): что вышло — ответ клиенту, он тратит предмет; null — ничего */
-  use(e: Mob, item: string): Used | null {
+  use(e: Mob, item: string, it?: Item): Used | null {
     if (e.hp <= 0 || e.removed) return null; const m = MOBS[e.type], baby = e.age < 0; this.changed.add(e);
     if (item === e.type + '_spawn_egg') { if (!m.baby) return null; this.child(e, this.traits(e, e)); return 'egg'; }
-    const own = m.use?.(this, e, item, this.brain(e)); if (own !== undefined) return own;
+    const own = m.use?.(this, e, item, this.brain(e), it); if (own !== undefined) return own;
     if (!m.food?.test(item) || item === 'carrot_on_a_stick') return null; // Animal.mobInteract: корм
     if (e.age === 0 && e.love <= 0) { e.love = 600; this.env.hearts(e, 7); } else if (baby) this.ageUp(e, Math.trunc(f32(Math.trunc(-e.age / 20) * f32(.1))), true); else return null;
     m.ate?.(this, e); return 'fed';
   }
 
+  /** нотный блок, проигрыватель: кто слушает (GameEvent) */
+  tune(x: number, y: number, z: number, on: boolean) { for (const e of this.env.list as Mob[]) if (e.kind === 'mob' && !e.removed) MOBS[e.type].tune?.(e, this.brain(e), [x, y, z], on); }
+
   /** слез или сбросили (dismountVehicle) */
-  unride(e: Mob) { if (!e.rider) return; e.rider = undefined; this.changed.add(e); this.env.unride(dismountAt(e, this.env)); }
+  unride(e: Mob) { if (!e.rider) return; e.rider = undefined; this.changed.add(e); this.env.unride(MOBS[e.type].exit?.(this, e) ?? dismountAt(e, this.env)); }
   protected tread(e: Mob, b: Brain, s: string) { const t = MOBS[e.type].tread; if (t) t(this, e, b, s); else this.env.step(e, s); }
   protected bump(e: Mob, o: Mob) { MOBS[e.type].bumps?.(this, e, o, this.brain(e)); }
   protected fell(e: Mob) { MOBS[e.type].fell?.(e, this); }
@@ -130,7 +135,7 @@ export class Mobs extends MobBody {
     if (e.y < this.env.minY - 64) { this.remove(e); return; }
     if (e.hp > 0) this.breathe(e);
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
-    if (e.hp <= 0) { if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
+    if (e.hp <= 0) { if (m.dying?.(this, e, b)) { if (e.removed) return; } else if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
     else if (r.int(1000) < e.voice++) { e.voice = -m.quiet; if (!m.mute) this.say(e, 'ambient'); }
     if (e.wither! > 0 && e.hp > 0) { if (e.wither! % 40 === 0) this.hurt(e, 1); e.wither!--; } if (e.poison! > 0 && e.hp > 0) { if (e.poison! % 25 === 0 && e.hp > 1) this.hurt(e, 1); e.poison!--; } if (e.fx && e.hp > 0) for (const id in e.fx) { if (id === 'healing') e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 4); if (id === 'regeneration' && e.fx[id] % 50 === 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + 1); if (--e.fx[id] <= 0) delete e.fx[id]; } // tickEffects
     if (b.hurtBy && (e.tickCount - b.hurtBy.at > 100 || !(b.hurtBy.id < 0 ? p || this.replay : this.ai.find(b.hurtBy.id)))) b.hurtBy = null;
@@ -150,12 +155,12 @@ export class Mobs extends MobBody {
   /** задыхается в стене; тонет: воздуха на 15 секунд, потом 2 урона в секунду */
   private breathe(e: Mob) {
     if (this.inWall(e)) this.hurt(e, 1, { fall: true });
-    if (!MOBS[e.type].gills && !e.fx?.water_breathing && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
+    const lungs = MOBS[e.type].gills; if (!(typeof lungs === 'function' ? lungs(e) : lungs) && !e.fx?.water_breathing && this.dunked(e) && nm(this.env.get(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z))) !== 'bubble_column') { if (--e.air <= -20) { e.air = 0; this.hurt(e, 2, { fall: true }); } } else { const full = MOBS[e.type].lungs ?? 300; if (e.air < full) e.air = MOBS[e.type].lungs ? full : Math.min(full, e.air + 4); }
   }
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {
     if (this.env.night()) return; const br = b.magic();
-    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e)) e.fire = Math.max(e.fire ?? 0, 160);
+    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e) && !e.barding /* броня зомби-лошади (sunProtectionSlot) */) e.fire = Math.max(e.fire ?? 0, 160);
   }
 
   // ─── урон ───
@@ -182,12 +187,12 @@ export class Mobs extends MobBody {
   harming(e: Mob, dmg: number, by: Blow) { if (UNDEAD.test(e.type)) { const m = MOBS[e.type]; if (e.hp > 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + Math.trunc(dmg / 6 * 4 + .5)); } else this.hurt(e, dmg, by); }
   /** dropAllDeathLoot: добыча и опыт (детёныш — ничего); «убил игрок» — бил не позже 5 секунд назад */
   private loot(e: Mob) {
-    const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100; if (e.age < 0 && !m.monster) { if (m.pupXp && mine) this.env.xp(e, (m.xp as (e: Mob) => number)(e)); return; }
+    const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100; if (e.age < 0 && !m.monster) { if (m.pupXp && mine) this.env.xp(e, (m.xp as (e: Mob, b: Brain) => number)(e, this.brain(e))); return; }
     for (const d of m.loot) {
       if (d.player && !mine || d.chance && R() >= d.chance) continue; const n = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'), id = ids[Math.floor(R() * ids.length)];
       if (n > 0) this.env.drop(e, 0, e.fire! > 0 && COOKED[id] || id, n);
     }
-    m.dies?.(this, e); if (mine) this.env.xp(e, m.xp === 'animal' ? 1 + Math.floor(R() * 3) : typeof m.xp === 'function' ? m.xp(e) : m.xp);
+    m.dies?.(this, e); if (mine) this.env.xp(e, m.xp === 'animal' ? 1 + this.brain(e).rnd.int(3) : typeof m.xp === 'function' ? m.xp(e, this.brain(e)) : m.xp);
   }
   private say(e: Mob, what: 'ambient' | 'hurt' | 'death') {
     const m = MOBS[e.type], b = this.brain(e), ev = m.sound?.(e, b, what) ?? `${e.age < 0 && m.babyVoice ? 'baby_' : ''}${m.voice ?? e.type}.${what}`; if (ev) this.env.sound(e, 'entity.' + ev, m.loud?.(e) ?? m.vol ?? 1, this.pitch(e));
@@ -197,8 +202,8 @@ export class Mobs extends MobBody {
 
   // ─── для показа ───
   pack(e: Mob): MobView {
-    const b = this.brains.get(e), m = MOBS[e.type];
-    return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || e.hp <= 0 ? 1 : 0, e.hp <= 0 ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
+    const b = this.brains.get(e), m = MOBS[e.type], down = e.hp <= 0 && !(b && m.stands?.(b));
+    return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || down ? 1 : 0, down ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
       (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0];
   }
   take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, JSON.stringify(p)); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }

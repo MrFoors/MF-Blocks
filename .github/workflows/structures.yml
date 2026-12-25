@@ -1,0 +1,37 @@
+name: Структуры
+# Сервер игры без экрана с MF-GameDump собирает и ставит структуры из tests/structures (docs/structures.md, раздел 4).
+# Результат — data/game/<версия>/structures: списки частей, контрольные суммы слоёв, сундуки, мобы (самих блоков нет — репозиторий открытый);
+# в ветке (не main) коммитится сам.
+on:
+  push:
+    paths: ['tools/MF-GameDump/src/main/java/mf/gamedump/StructuresDump.java', 'tests/structures/**', '.github/workflows/structures.yml']
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.8.2' }
+      - name: Запись
+        working-directory: tools/MF-GameDump
+        run: |
+          mkdir -p run
+          echo "eula=true" > run/eula.txt
+          # обычный мир: уровень моря 63 и случайное чанков — как у настоящего; число мира одно на все сцены
+          printf 'level-seed=20261225\ngenerate-structures=false\nonline-mode=false\nview-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n' > run/server.properties
+          V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V/structures"; mkdir -p "$D"
+          MF_GAMEDUMP_STRUCTURES="$GITHUB_WORKSPACE/tests/structures" MF_GAMEDUMP_STRUCTURES_OUT="$D" timeout 900 gradle runServer --no-daemon --args="nogui" || true
+          test -s "$D/_random.json"
+          for f in "$GITHUB_WORKSPACE"/tests/structures/*.json; do test -s "$D/$(basename "$f")" || { echo "нет записи $f"; exit 1; }; done
+      - name: В ветку (кроме main)
+        if: github.ref_name != 'main'
+        run: |
+          git add data/game
+          if git diff --cached --quiet; then echo "данные не изменились"; exit 0; fi
+          git -c user.name=MF-GameDump -c user.email=noreply@github.com commit -m "Данные игры: структуры (MF-GameDump)"
+          git push origin HEAD:${{ github.ref_name }}

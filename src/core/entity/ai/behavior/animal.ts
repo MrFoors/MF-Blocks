@@ -17,7 +17,7 @@ export function panic(b: Brain, speed: number): Act {
   });
 }
 /** CountDownCooldownTicks */
-export function countdown(b: Brain, key: 'temptCd' | 'jumpCd' | 'ramCd' | 'gazeCd'): Act {
+export function countdown(b: Brain, key: 'temptCd' | 'jumpCd' | 'ramCd' | 'gazeCd' | 'noteCd' | 'grabCd' | 'haulCd' | 'chargeCd' | 'foeCd'): Act {
   return lasting(b, [key], { endless: true, keep: () => (mindOf(b).get(key) ?? 0) > 0, tick: () => { const m = mindOf(b); m.set(key, m.get(key)! - 1); }, stop: () => mindOf(b).forget(key) });
 }
 /** SetEntityLookTargetSometimes: на игрока (who — на кого) ближе dist — раз в столько-то тиков */
@@ -41,14 +41,14 @@ export function court(b: Brain, speed = 1, near = 2, /** может ли эта 
   function mate() { return mindOf(b).get('seen')!.first(o => fits(o) && !env.panics(o as Mob)) as Mob | undefined; }
 }
 /** FollowTemptation: за едой в руке; убрали — 5 секунд не реагирует */
-export function tempted(b: Brain, speed: Pace, /** насколько близко подойти */ close = () => 2.5): Act {
+export function tempted(b: Brain, speed: Pace, /** насколько близко подойти */ close = () => 2.5, /** к лицу (lookInTheEyes) */ eyes = false): Act {
   return lasting(b, ['!temptCd', 'tempt', '!breed', '!panic'], {
     endless: true, keep: () => mindOf(b).met(['tempt', '!breed', '!panic']), stop: () => { const m = mindOf(b); m.set('temptCd', 100); m.forget('walk', 'look'); },
-    tick: () => { const m = mindOf(b), p = m.get('tempt')!; m.set('look', onEnt(b, p)); if (b.far(now(b, p) ?? p) < close() ** 2) m.forget('walk'); else m.set('walk', { to: onEnt(b, p, false), speed: paceOf(speed), near: 2 }); },
+    tick: () => { const m = mindOf(b), p = m.get('tempt')!; m.set('look', onEnt(b, p)); if (b.far(now(b, p) ?? p) < close() ** 2) m.forget('walk'); else m.set('walk', { to: onEnt(b, p, eyes, eyes), speed: paceOf(speed), near: 2 }); },
   });
 }
 /** BabyFollowAdult: взрослый дальше lo, но не дальше hi + 1 */
-export const followAdult = (b: Brain, [lo, hi]: readonly number[], speed: Pace) => once(b, ['adult', '!walk'], (_t, m) => {
-  if (b.e.age >= 0) return false; const o = m.get('adult')!, d = b.far(o); if (!(d < (hi + 1) ** 2) || d < lo * lo) return false;
-  m.set('look', onEnt(b, o)); m.set('walk', { to: onEnt(b, o, false), speed: f32(paceOf(speed)), near: lo - 1 }); return true;
+export const followAdult = (b: Brain, [lo, hi]: readonly number[], speed: Pace, /** за кем; к лицу (targetEye) */ who: 'adult' | 'guest' = 'adult', eyes = false) => once(b, [who, '!walk'], (_t, m) => {
+  if (b.e.age >= 0) return false; const o = m.get(who)!, d = b.far(now(b, o) ?? o); if (!(d < (hi + 1) ** 2) || d < lo * lo) return false;
+  m.set('look', onEnt(b, o, true, eyes)); m.set('walk', { to: onEnt(b, o, eyes, eyes), speed: f32(paceOf(speed)), near: lo - 1 }); return true;
 });
