@@ -167,6 +167,11 @@ export class Walker {
     if (L) { L.tickStart(); if (L.dead) i = { fwd: 0, side: 0, jump: false, sprint: false }; } // умер — не управляешь
     this.step(i); this.bubbles(); this.effects(i); L?.foodTick();
   }
+  /** тик верхом (Entity.rideTick): ног нет — везут, а голод, эффекты, воздух, огонь и лава идут как обычно */
+  ride() {
+    const L = this.life; if (!L) for (const k in this.free) if (--this.free[k] <= 0) delete this.free[k]; L?.tickStart(); this.swimming = this.crawling = this.sneaking = this.sprinting = this.onGround = false; this.lastMove = [0, 0, 0];
+    this.wet = this.fluidPush('water', 0); this.hot = this.fluidPush('lava', 0) > 0; this.base(); this.effects({ fwd: 0, side: 0, jump: false, sprint: false }); L?.foodTick(); this.vx = this.vy = this.vz = 0;
+  }
   // горишь (Entity.remainingFireTicks): лава — 15 с, огонь — +1–2 тика и не меньше 8 с; вода гасит; каждый тик −1.
   // Не горишь — счётчик −20 (Player.getFireImmuneTicks): в огне сначала 20 тиков «разгорается», урон от самого огня идёт сразу
   fire = -20;
