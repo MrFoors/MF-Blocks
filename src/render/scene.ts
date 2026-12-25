@@ -23,11 +23,11 @@ export const bench = { on: false }; // идёт замер скорости (ren
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
 export type Gfx = { /** темнота и свет факелов в «Прогулке»; нет — включены */ light?: boolean, /** светят предметы в руках, на земле и горящие мобы; нет — включено */ glow?: boolean, dist: number, res: number, shadow: string, deco: string, fps: boolean, anim: boolean, leaves: string, dyn: boolean, grav: boolean, flow: boolean, /** прежняя настройка «день / ночь» — для миров без часов */ night?: boolean, /** время идёт */ cycle?: boolean, clouds?: boolean, fire: boolean, /** дракон ломает блоки */ dragon?: boolean, grow: number, weather: boolean, /** громкость 0…1 */ vol: number, drops: boolean, gui: number, mode: string, diff: number, skin: string, arms: string, skin3d: boolean }; // mode — режим прогулки: creative / survival // gui — масштаб интерфейса, как в игре (0 — авто)
-export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'own', dyn: true, grav: true, flow: true, fire: true, grow: 3, weather: false, vol: 1, drops: false, gui: 0, mode: 'creative', diff: 2, skin: 'steve', arms: 'wide', skin3d: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
-if (!['own', 'pack', 'fast'].includes(gfx.leaves)) gfx.leaves = 'own'; // было «вкл» и «рядом»: своя листва — по умолчанию (решено пользователем 2026-12-26)
+export const gfx: Gfx = { dist: 0, res: 0, shadow: 'auto', deco: 'near', fps: true, anim: true, leaves: 'near', dyn: true, grav: true, flow: true, fire: true, grow: 3, weather: false, vol: 1, drops: false, gui: 0, mode: 'creative', diff: 2, skin: 'steve', arms: 'wide', skin3d: true, ...(() => { try { return JSON.parse(store.get('mfb-gfx')); } catch { return null; } })() };
 /** бесконечный мир без края не нарисовать: дальность «без предела» в нём — столько блоков (0 — мир обычный) */
 export const view = { cap: 0 };
 export const dist = () => gfx.dist || view.cap;
+if (!['own', 'pack', 'fast'].includes(gfx.leaves)) gfx.leaves = 'own'; // было «вкл» и «рядом»: своя листва — по умолчанию (решено пользователем 2026-12-26)
 // тень не пересчитывается каждый кадр: солнце стоит на месте — карту тени рисуем заново только после правки мира
 // сглаженная тень в three.js r160 (PCF) читает карту теней 17 раз на каждую точку экрана — на телефоне это половина кадра
 // (замер: лес на Mali-G57 — 29 FPS с тенями, 55 без). Как в играх: 4 соседних текселя с плавным смешиванием (билинейно) —
