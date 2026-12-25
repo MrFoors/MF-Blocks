@@ -8,6 +8,7 @@ import { bottle } from './bottle.ts';
 import { bow } from './bow.ts';
 import { bucket, cubeBucket, fishBucket, waterBucket } from './bucket.ts';
 import { crossbow } from './crossbow.ts';
+import { cushion } from './cushion.ts';
 import { endCrystal } from './endCrystal.ts';
 import { fishingRod } from './fishingRod.ts';
 import { food } from './food.ts';
@@ -32,7 +33,7 @@ const ONE: Record<string, Item> = {
   end_crystal: endCrystal, ender_pearl: pearl, snowball: throwable, egg: throwable, blue_egg: throwable, brown_egg: throwable, experience_bottle: throwable, wind_charge: wind,
 };
 const MANY: [(n: string) => boolean, Item][] = [
-  [n => n === 'sulfur_cube_bucket', cubeBucket], [n => /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)_bucket$/.test(n), fishBucket],  [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
+  [n => n === 'sulfur_cube_bucket', cubeBucket], [n => /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)_bucket$/.test(n), fishBucket],  [n => n.endsWith('_cushion'), cushion], [n => n.endsWith('_spear'), spear], [n => n.endsWith('minecart'), minecart], [n => n.endsWith('_spawn_egg'), spawnEgg], [n => /_(hoe|shovel|axe)$/.test(n), tool], [n => n in FOOD, food], [n => !!GEAR[n]?.w, armor],
 ];
 const NONE: Item = {}, known = new Map<string, Item>();
 export function itemOf(n: string | null): Item { if (!n) return NONE; let i = known.get(n); if (!i) known.set(n, i = ONE[n] ?? MANY.find(([is]) => is(n))?.[1] ?? NONE); return i; }

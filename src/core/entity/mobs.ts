@@ -22,6 +22,9 @@ export { MOBS, bodyOf };
 /** furnace_smelt: умер горящим — мясо жареное */
 const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', rabbit: 'cooked_rabbit', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato' };
 
+/** custom_name предмета: строкой или { text } */
+const nameIn = (it?: Item) => { const c = (it?.components as Record<string, any> | undefined)?.['minecraft:custom_name'], s = typeof c === 'string' ? c : c?.text; return typeof s === 'string' ? s.slice(0, 50) : ''; };
+
 export class Mobs extends MobBody {
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
   /** кто последним ранил игрока, кого последним ударил игрок */ struck: Feud = null; private hit: Feud = null;
@@ -114,9 +117,9 @@ export class Mobs extends MobBody {
   }
   /** нажали предметом (Mob.interact, mobInteract): что вышло — ответ клиенту, он тратит предмет; null — ничего */
   use(e: Mob, item: string, it?: Item): Used | null {
-    if (e.hp <= 0 || e.removed) return null; const m = MOBS[e.type], baby = e.age < 0; this.changed.add(e);
+    if (e.hp <= 0 || e.removed) return null; const m = MOBS[e.type], baby = e.age < 0; this.changed.add(e); if (m.thing) return m.use?.(this, e, item, this.brain(e), it) ?? null;
     if (item === e.type + '_spawn_egg') { if (!m.baby) return null; this.child(e, this.traits(e, e)); return 'egg'; }
-    const tied = hitch(this, e, item); if (tied) return tied;
+    const tied = hitch(this, e, item); if (tied) return tied; if (item === 'name_tag') { const n = nameIn(it); if (!n) return null; e.name = n; return 'named'; } // NameTagItem.interactLivingEntity
     const own = m.use?.(this, e, item, this.brain(e), it); if (own === 'fish' && e.leash) untie(this, e, true); if (own !== undefined) return own;
     if (!m.food?.test(item) || item === 'carrot_on_a_stick') return null; // Animal.mobInteract: корм
     if (e.age === 0 && e.love <= 0) { e.love = 600; this.env.hearts(e, 7); } else if (baby) this.ageUp(e, Math.trunc(f32(Math.trunc(-e.age / 20) * f32(.1))), true); else return null;
@@ -219,7 +222,7 @@ export class Mobs extends MobBody {
   pack(e: Mob): MobView {
     const b = this.brains.get(e), m = MOBS[e.type], down = e.hp <= 0 && !(b && m.stands?.(b));
     return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || down ? 1 : 0, down ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
-      (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0];
+      (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0, ...(e.name ? [e.name] as [string] : [] as [string?])];
   }
   take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, JSON.stringify(p)); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
 }

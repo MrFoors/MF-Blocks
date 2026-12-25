@@ -15,6 +15,7 @@ import { drawLine } from './item/fishingRod.ts';
 import { cake } from './item/food.ts';
 import { held, me, offHeld } from './item/item.ts';
 import { cancelAll, inHand, inOff, itemOf, leaveAll, releaseAll, tickAll, using } from './item/items.ts';
+import { nameMob } from './item/nameTag.ts';
 import { blocked, disarm } from './item/shield.ts';
 import { drawScope, scoping } from './item/spyglass.ts';
 import { G, swapOff } from './ui/hotbar.ts';
@@ -46,7 +47,7 @@ import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
 import './ui/bossBar.ts';
 import './darkness.ts';
-import { anyMobs, mobAt, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
+import { aimName, anyMobs, mobView, mobAt, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse } from './rideMob.ts';
 
 // ─── ПРОГУЛКА ────────────────────────────────────────────────────────────
@@ -115,7 +116,7 @@ function stickHome() {
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
 export function exitWalk() {
-  ridden.id = null;
+  ridden.id = null; aimName();
   if (!walker) return; saveLife(); leaveAll(); takeTo.f = ropeHand.f = null; setView(0); placeHand(null); gmClose(false); riding = null; breakOff(); if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer(); mobRideFrame(null, null); me.w = walker = null; own.survival = false; toBar(); sendPlayer(null); lifeEl.hidden = true; deathEl.hidden = true; sneakOn = sneakHeld = false; $('sneakB').classList.remove('on'); breakOff(); useOff(); document.body.classList.remove('flying');
   cam.position.copy(walkSaved.pos); controls.target.copy(walkSaved.target); cam.fov = walkSaved.fov; cam.near = .15; cam.rotation.z = 0; cam.updateProjectionMatrix();
   controls.enabled = true; controls.update();
@@ -346,6 +347,7 @@ hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.he
 // у этих блоков в игре по ПКМ открывается окно (сундук, верстак, печь…) — блок на них ставится только с Shift
 const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|respawn_anchor|composter|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf|dragon_egg)$/;
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
+let asking = false; me.ask = q => { wKeys.clear(); useOff(); asking = true; const r = prompt(q)?.trim(); setTimeout(() => { asking = false; }, 500); return r; };
 me.alight = () => { if (riding !== null) { riding = null; sendDismount(); } };
 coreHooks.teleport = (p, dmg, fruit) => { const w = walker; if (!w) return; if (riding !== null && mobSeat(riding)) riding = null; /* лошадь сбросила */ w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (fruit) sound('item.chorus_fruit.teleport'); if (dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', dmg); } }; // жемчуг (урон 5) или слез с вагонетки
 let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
@@ -368,7 +370,7 @@ coreHooks.hit = e => {
 let atk = 100, swapT = 100, atkItem = ''; // тиков с прошлого удара (attackStrengthTicker) и с промаха или смены предмета (itemSwapTicker — рука поднимается)
 /** каждый тик прогулки: перезарядка удара, предмет в руке */
 function weaponTick() {
-  atk += walker?.life?.eff.mining_fatigue ? .7 : 1; swapT++; if (atkItem !== held()) { atkItem = held(); atk = swapT = 0; } if (walker?.life) walker.life.diff = diff(); tickAll(using());
+  atk += walker?.life?.eff.mining_fatigue ? .7 : 1; swapT++; if (atkItem !== held()) { atkItem = held(); atk = swapT = 0; } if (walker?.life) walker.life.diff = diff(); tickAll(using()); if (anyMobs()) aimName(mobAim()?.id ?? null);
   const k = attackScale(atkItem, atk), el = $('atkI'), full = k >= 1 && attackDelay(atkItem) > 5 && anyMobs() && !!mobAim(), show = k < 1 || full; if (el.hidden === show) { el.hidden = !show; if (!el.childElementCount) el.innerHTML = ['full', 'background', 'progress'].map(n => `<div style="background-image:url(${spr('crosshair_attack_indicator_' + n)})"></div>`).join(''); } // полоска перезарядки под перекрестием (Hud.extractCrosshair)
   if (show) { el.classList.toggle('full', full); (el.lastElementChild as HTMLElement).style.width = Math.floor(k * 17) / 16 * 100 + '%'; }
 }
@@ -378,15 +380,16 @@ const crouched = () => !!(wIn as any).sneak;
 export function wUse() { const n = asks, r = riding; const did = use() === true || asks !== n || riding !== r || anyWin(); if (did) swingArm(); return did; }
 /** на что моб откликается (Mob.interact); подошло ли — решит ядро */
 const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|brush|bucket|flint_and_steel|fire_charge|bowl|iron_ingot|\w+_dye|\w+_spawn_egg)$/, WOLF_USE = /^(bone|(cooked_)?(beef|chicken|mutton|porkchop|rabbit|cod|salmon)|rotten_flesh|tropical_fish|pufferfish|rabbit_stew)$/;
-{ const plain = invHook.own; invHook.own = () => { if (riding === null || !mobSeat(riding)) return !!plain?.(); stableUse(riding); return true; }; } // верхом инвентарь — окно лошади (HasCustomInventoryScreen); не приручена — ничего, как в игре
+{ const plain = invHook.own; invHook.own = () => { if (riding === null || !mobSeat(riding) || mobView(riding)?.type === 'cushion') return !!plain?.(); stableUse(riding); return true; }; } // верхом инвентарь — окно лошади (HasCustomInventoryScreen); не приручена — ничего, как в игре
 coreHooks.effect = (id, ticks) => { const w = walker; if (!w) return; if (id === 'mining_fatigue') { if (w.eff[id] >= 1200) return; sound('entity.elder_guardian.curse'); } if (id === 'darkness' && w.eff[id] >= 200) return; if (id === 'regeneration') { ticks = Math.min(2400, ticks + (w.eff[id] ?? 0)); delete w.eff.mining_fatigue; } /* applySupportingEffects: за каждую добычу аксолотля — ещё 5 секунд */ w.affect(id, ticks); }; // addEffectToPlayersAround: заново — когда осталось меньше минуты
 coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
 coreHooks.mobUsed = (what, id, fish) => { if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined); };
 function use(): unknown {
   const mob = mobAim(); if (mob && crouched() && stableUse(mob.id)) return true;
-  if (mob && (held() === 'lead' || leashOf(mob.id) !== undefined || crouched() && leading())) { sendMobUse(mob.id, held()); return true; } // поводок
+  if (mob && held() === 'name_tag' && !MOBS[mob.type].thing) { nameMob(mob.id); return true; }
+  if (mob && !MOBS[mob.type].thing && (held() === 'lead' || leashOf(mob.id) !== undefined || crouched() && leading())) { sendMobUse(mob.id, held()); return true; } // поводок
   if (mob?.type === 'allay') { sendMobUse(mob.id, held(), walker?.life ? pinv.items[st.slot] ?? undefined : undefined); return true; }
-  if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || MOBS[mob.type]?.food?.test(held()) || held() === 'water_bucket' && /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)$/.test(mob.type) || held() === 'cookie' && mob.type === 'parrot' || tameMob(mob.id) || steedUse(mob.id) || /^(villager|wandering_trader)$/.test(mob.type) || mob.type === 'sulfur_cube' && (held() in CUBE_OF || held() === 'slime_ball') || mob.type === 'copper_golem' && (!held() || /_axe$/.test(held())))) { sendMobUse(mob.id, held()); return true; }
+  if (mob && (MOB_USE.test(held()) || mob.type === 'wolf' && WOLF_USE.test(held()) || MOBS[mob.type]?.food?.test(held()) || held() === 'water_bucket' && /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)$/.test(mob.type) || held() === 'cookie' && mob.type === 'parrot' || tameMob(mob.id) || steedUse(mob.id) && !(mob.type === 'cushion' && (crouched() || riding !== null)) || /^(villager|wandering_trader)$/.test(mob.type) || mob.type === 'sulfur_cube' && (held() in CUBE_OF || held() === 'slime_ball') || mob.type === 'copper_golem' && (!held() || /_axe$/.test(held())))) { sendMobUse(mob.id, held()); return true; }
   const c = cartAim(); if (c) { const w = walker; if (c.type === 'chest_minecart' || c.type === 'hopper_minecart') { openCart(c.id, c.type); return; }
     if (c.type === 'minecart' && w && !crouched() && riding === null) { riding = c.id; rideSent = ''; sendRide(c.id, w.yaw); rideSeat(); return; } if (w && c.type === 'furnace_minecart') sendCartUse(c.id, held(), [w.x + .5, w.y + .5, w.z + .5]); return; } // вагонетка ближе блока: печке — топливо (сесть — дальше)
   const h = reach();
@@ -536,7 +539,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3' && gmSel) gmClose(true); }, { capture: true });
 document.addEventListener('pointerlockchange', () => { // Esc снял захват — выходим; но только если мышь и правда была захвачена (неудачная попытка
   const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
-  if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
+  if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
 { const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && gmSel) return gmMouse(e); if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });

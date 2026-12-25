@@ -13,6 +13,7 @@ import { mobView, part } from '../render/mobs.ts';
 let sent = '', charge = 0, ticks = 0, was = false;
 const isGhast = (v: { type: string }) => v.type === 'happy_ghast';
 const isCamel = (v: { type: string }) => v.type.startsWith('camel');
+const isSeat = (v: { type: string }) => v.type === 'cushion'; // подушка: только сидят
 const isSea = (v: { type: string }) => v.type.endsWith('nautilus');
 const seatOf = (type: string) => MOBS[type]?.seat;
 /** на этого моба садятся или кормят его — нажатие уходит ядру */
@@ -25,7 +26,7 @@ const onStick = (type: string) => [held(), offHeld()].some(n => n === STICKS[typ
 export const dashes = () => !!rides && !!STICKS[rides.type] && leads(rides);
 let rides: ReturnType<typeof mobView>;
 /** ядро ответило «сел»: взгляд — как у лошади (doPlayerRide) */
-export function mounted(id: number, w: Walker) { sent = ''; charge = ticks = 0; was = false; const v = mobView(id); if (v && !isGhast(v)) { w.yaw = v.yaw; w.pitch = v.pitch; } }
+export function mounted(id: number, w: Walker) { sent = ''; charge = ticks = 0; was = false; const v = mobView(id); if (v && !isGhast(v) && !isSeat(v)) { w.yaw = v.yaw; w.pitch = v.pitch; } }
 /** как повёрнут моб под седоком на экране */
 export const steedYaw = (id: number) => { const v = mobView(id); return v && v.yawO + ((v.yaw - v.yawO) % 360 + 540) % 360 * part - 180 * part; };
 /** где сидит (координаты сцены, ноги игрока): точка посадки, на дыбах — выше и назад (getPassengerAttachmentPoint) */

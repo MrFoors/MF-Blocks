@@ -127,6 +127,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         const st = stackOnto(cur, b, false, '') ?? (cur ? null : norm('minecraft:' + b + (b === 'sea_pickle' ? '[waterlogged=false]' : '')));
         if (st) core.handle({ t: 'edit', cells: [[k, st]] }); }
       else if (a[1] === 'put' && a[6] === 'minecraft:honeycomb') { const k = `${a[2]},${a[3]},${a[4]}`, to = toolUse('honeycomb', core.world.get(k), undefined, String(a[5])); if (to) core.handle({ t: 'edit', cells: bothHalves((x, y, z) => core.world.at(x, y, z), +a[2], +a[3], +a[4], to) }); }
+      else if (a[1] === 'put' && /_cushion$/.test(String(a[6]))) { const p = (a[9] as any as number[] | null) ?? [.5, 1, .5]; if (a[5] === 'up') core.handle({ t: 'cushion', pos: [+a[2] + .5, +a[3] + p[1], +a[4] + .5], yaw: +a[7], color: String(a[6]).slice(10, -8) }); }
       else if (a[1] === 'put') { // постановка по грани — как в редакторе (client/input.ts): куда, что и держится ли
         const [x, y, z] = [+a[2], +a[3], +a[4]], n = (DIR as any)[a[5] as string] as number[], item = String(a[6]).replace('minecraft:', ''), R = Math.PI / 180, yw = +a[7] * R, pt = +a[8] * R, look = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], w = core.world;
         const inside = yields(w.get(`${x},${y},${z}`), item), b = inside ? [x, y, z] : [x + n[0], y + n[1], z + n[2]], p = (a[9] as any as number[] | null) ?? n.map(v => .5 + v / 2), near = (dx: number, dy: number, dz: number) => w.get(`${b[0] + dx},${b[1] + dy},${b[2] + dz}`);

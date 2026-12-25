@@ -10,6 +10,7 @@ import { drawMobDoll } from './player.ts';
 import { burn, flicker } from './mob/flame.ts';
 import { lid } from './mob/monster/shulker.ts';
 import { LOOKS } from './mob/kinds.ts';
+import { drop, flips, label } from './mob/label.ts';
 import { dragRopes } from './mob/leash.ts';
 import { geo, layer, load, lookKey, type Tpl } from './mob/skins.ts';
 import { STAND, lerp, wrap, type View } from './mob/view.ts';
@@ -49,19 +50,27 @@ function create(type: string, to: THREE.Vector3, turn: number[], o: Pick<View, '
   for (const l of LOOKS[type].ahead ?? []) layer(l).catch(mc.noteErr);
   return { type, ...o, act: 0, deadT: performance.now(), obj, inner, look: '', parts: {}, meshes: [], dyed: [], flame: null, from: to.clone(), to: to.clone(), goal: to, aim: to.clone(), left: 0, q: [], want: turn, turn, steps: 0, yaw, yawO: yaw, head, headO: head, pitch, pitchO: pitch, pos: 0, spd: 0, spdO: 0, sw: 0, swO: 0, age: Math.random() * 1000, eat: 0, eating: false };
 }
+/** новое имя: табличка; Dinnerbone и Grumm — вверх ногами */
+function entitle(v: View, name: string | undefined, baby: boolean) {
+  v.name = name; if (v.label) drop(v.label); const h = bodyOf(v.type, baby, LOOKS[v.type].size?.(v)).h; v.label = name ? label(name, h) : undefined; if (v.label) v.obj.add(v.label);
+  if (flips(name)) { const g = new THREE.Group(); g.position.y = h + .1; g.rotation.z = Math.PI; g.add(v.inner); v.obj.add(g); } else if (v.inner.parent !== v.obj) { v.inner.parent?.removeFromParent(); v.obj.add(v.inner); }
+}
+/** чьё имя видно: моб под прицелом, null — ничьё; без номера — все (редактор) */
+export function aimName(id?: number | null) { if (id !== shown) { shown = id; wake(); } } let shown: number | null | undefined;
 /** от ядра: кто где (координаты игры) */
 export function setMobs(set: MobView[], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat, baby, coat, act, hits] of set) {
+  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat, baby, coat, act, hits, name] of set) {
     const L = LOOKS[type]; if (!L) continue; const to = new THREE.Vector3(x - .5, y - .5, z - .5), turn = [yaw, head, pitch]; let v = mobs.get(id);
     if (!v) mobs.set(id, v = create(type, to, turn, { baby: !!baby, coat, red, dead, ground: !!ground, hits }));
     v.q.push([to, !!ground, turn, eat]); if (v.q.length > 6) jumpTo(v);
+    if (name !== v.name || !!baby !== v.baby && v.label) entitle(v, name, !!baby);
     if (hits !== v.hits) { v.hits = hits; if (!v.sw) v.sw = 1; }
     if (dead && !v.dead) v.deadT = now; v.dead = dead; if (red && !v.red) v.spd = 1.5; // LivingEntity.handleDamageEvent: ударили — ноги засеменили
     const was = { act: v.act, coat: v.coat }, other = act !== was.act || coat !== was.coat, blush = red !== v.red, grew = v.baby !== !!baby; v.baby = !!baby; v.act = act; v.coat = coat; v.red = red;
     shape(v, grew); if (other) { burn(v, !!(act & 2)); L.changed?.(v, was); } if (other || blush) dress(v);
   }
-  for (const id of gone) { const v = mobs.get(id); if (v) { scene.remove(v.obj); mobs.delete(id); } }
+  for (const id of gone) { const v = mobs.get(id); if (v) { if (v.label) drop(v.label); scene.remove(v.obj); mobs.delete(id); } }
   wake(); if (mobs.size && !raf) { ticked = now; raf = requestAnimationFrame(step); }
 }
 /** был в фоне или подвис — сразу туда, где моб сейчас */
@@ -88,7 +97,8 @@ function tick(v: View) {
 function step(at: number) {
   const now = frameTime(at); let n = Math.floor((now - ticked) / 50), live = false; if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
   const pt = part = Math.max(0, Math.min(1, (now - ticked) / 50)); flicker(now);
-  for (const v of mobs.values()) {
+  for (const [id, v] of mobs) {
+    if (v.label) v.label.visible = shown === undefined || shown === id;
     const L = LOOKS[v.type], moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0 || v.left > 0 || !v.to.equals(v.goal);
     if (moving || v.spd || v.spdO || v.dead || v.sw || v.flame || v.yaw !== v.yawO || v.head !== v.headO || v.pitch !== v.pitchO || L.moves?.(v)) live = true; // стоячей корове перерисовка не нужна; у зомби и скелета покачиваются руки
     v.obj.position.lerpVectors(v.from, v.to, pt); const yaw = lerp(pt, v.yawO, v.yaw) + (v.act & 64 && LOOKS[v.type].shakes ? Math.cos(Math.floor(v.age) * 3.25) * Math.PI * .4 : 0); v.obj.rotation.y = (180 - yaw) * Math.PI / 180;
