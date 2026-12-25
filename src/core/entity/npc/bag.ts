@@ -1,6 +1,6 @@
 // Мешок жителя (InventoryCarrier): 8 мест под еду, семена и урожай. Подбирает сам — на ходу, а к лежащему ближе 4 блоков подходит.
 // При смерти не выпадает, зомби-житель его теряет — как в игре.
-import type { Ent } from '../base.ts';
+import { f32, type Ent } from '../base.ts';
 import type { Item } from '../items.ts';
 import type { Mob } from '../mob.ts';
 import type { Mobs } from '../mobs.ts';
@@ -30,6 +30,18 @@ export function put(e: Bag, it: Item): number {
 export function take(e: Bag, s: Stack, n: number) { if ((s.count -= n) <= 0) e.pack = e.pack!.filter(q => q !== s); }
 /** countItem */
 export const count = (e: Bag, what: string) => (e.pack ?? []).reduce((n, s) => n + (id(s) === what ? s.count : 0), 0);
+/** сытность всего мешка (countFoodPointsInInventory) */
+export const points = (e: Bag) => (e.pack ?? []).reduce((n, s) => n + (FOOD[id(s)] ?? 0) * s.count, 0);
+/** throwHalfStack: половину большой стопки (больше половины полной) или всё сверх 24 — другому под ноги */
+function half(b: Brain, o: Mob, ok: (what: string) => boolean) {
+  const { e, env } = b; for (const s of e.pack ?? []) { if (!ok(id(s))) continue; const n = s.count > maxStack(s.id) >> 1 ? s.count >> 1 : s.count - 24; if (n <= 0) continue;
+    const { Slot: _, ...it } = s, v = [o.x - e.x, o.y - e.y, o.z - e.z], l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); take(e, s, n); env.toss({ ...it, count: n }, [e.x, e.y + b.eye - f32(.3), e.z], 10, v.map(q => l < f32(1e-5) ? 0 : q / l * f32(.3)) as [number, number, number]); return; }
+}
+/** TradeWithVillager.tick: лишняя еда — тому, кому мало (фермер отдаёт всем); у фермера — ещё и пшеница, а ему — семена, пшеница и костная мука */
+export function share(b: Brain, o: Mob) {
+  const farmer = b.e.vil!.job === 'farmer'; if (points(b.e) >= 24 && (farmer || points(o) < 12)) half(b, o, w => w in FOOD);
+  if (farmer && count(b.e, 'wheat') > 32) half(b, o, w => w === 'wheat'); if (!farmer && o.vil?.job === 'farmer') half(b, o, w => /^(wheat|wheat_seeds|beetroot_seeds|bone_meal)$/.test(w));
+}
 /** Mob.aiStep: предметы вплотную — в мешок */
 export function pick(w: Mobs, e: Mob) {
   if (e.hp > 0) for (const i of w.env.loose(e, 1, 0)) { const it = itemOf(i); if (i.removed || !wants(e, it)) continue; const n = it.count - put(e, { ...it }); if (n) w.env.grab(e, i, n < it.count ? n : true); w.changed.add(e); }
