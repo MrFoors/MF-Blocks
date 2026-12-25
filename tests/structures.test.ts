@@ -78,6 +78,10 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
     const by3 = (a: any, b: any) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0] || a.pos[2] - b.pos[2];
     assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
+    for (const d of g.data) if (d.withMap) { // клад в мире есть: в сундуке карта, остальные вещи — в других слотах
+      const got = items(chest(fs.loot[d.table.slice(10)], BigInt(d.lootSeed), { x: 5, z: -9, map: 0 })), map = got.find(i => i[1] === 'minecraft:buried_treasure_map')!;
+      assert.deepEqual(map[3]['minecraft:map_decorations'], { '+': { type: 'minecraft:red_x', x: 5, z: -9, rotation: 180 } }); delete map[3]['minecraft:map_decorations'];
+      assert.deepEqual(got, items(d.withMap.map((i: any) => ({ Slot: i.slot, ...i.item }))), 'сундук с картой'); }
     // мобы: кто, где, куда смотрит, профессия
     const near = (v: number) => Math.round(v * 1e4) / 1e4, turn = (a: number) => near(((a % 360) + 360) % 360), vil = (v: any) => v ? [v.type, v.job, v.rank] : null, short = (v: string) => v.replace('minecraft:', '');
     assert.deepEqual(w.mobs.map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil)]),
@@ -118,6 +122,15 @@ test('корабль и окаменелость в редакторе: то ж�
       assert.ok(Object.keys(a.c).length); assert.deepEqual(a, b, kind + ' ' + n);
     }
   }
+});
+
+test('клад и карта: в корабле — карта к ближайшему кладу, без клада её нет', async t => {
+  const tr = await files('buried_treasure'), ship = await files('shipwreck'); if (!tr || !ship) return t.skip('нет сети');
+  const w = flat(40, 12); for (const y of [9, 10, 11, 12]) for (let x = -40; x < 40; x++) for (let z = -40; z < 40; z++) w.set(`${x},${y},${z}`, y < 10 ? 'minecraft:sandstone' : 'minecraft:sand');
+  const put = (x: number, z: number, n: string) => { const r = run(raise(w, 'buried_treasure', 1n, x, z, true, tr)); assert.deepEqual(r.boxes, [[x, 10, z, x, 10, z]]); assert.ok(r.cells.some(([k, s]) => k === `b:${x},10,${z}` && s!.includes('heart_of_the_sea'))); return () => w.zones.set(n, r.zone); };
+  const maps = () => { for (let n = 1n; ; n++) { const r = run(raise(w, 'shipwreck', n, 20, 20, true, ship)), c = r.cells.filter(([k, s]) => k.startsWith('b:') && /"minecraft:(compass|clock|paper|feather|map)"/.test(s!)); if (!c.length) continue; return c.flatMap(([, s]) => JSON.parse(s!).Items).filter((i: any) => i.id === 'minecraft:buried_treasure_map').map((i: any) => { const d = i.components['minecraft:map_decorations']['+']; return [i.components['minecraft:map_id'], d.x, d.z]; }); } };
+  const near = put(15, 9, '4'), far = put(-30, -30, '2'); assert.deepEqual(maps(), []); far(); assert.deepEqual(maps(), [[2, -30, -30]]); near(); assert.deepEqual(maps(), [[4, 15, 9]]);
+  assert.deepEqual(run(raise(flat(24), 'buried_treasure', 1n, 0, 0, true, tr)).cells, [], 'без камня внизу клада нет');
 });
 
 test('аванпост в редакторе: зона — вся постройка с запасом, жильцы клеток, отмена убирает всё', async t => {

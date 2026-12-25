@@ -6,6 +6,7 @@ import { chunkRandom, startRandom } from './random.ts';
 import { SwampHut } from './swampHut.ts';
 import { igloo } from './igloo.ts';
 import { BEACHED, SHIPS, SHIP_LOOT, ship } from './shipwreck.ts';
+import { BuriedTreasure } from './buriedTreasure.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
 import { jigsaw, type Pools } from './jigsaw.ts';
 import { template, type Template } from './template.ts';
@@ -46,6 +47,8 @@ export const KINDS: Record<string, Kind> = {
   pillager_outpost: { step: 4, index: 27, templates: ['base_plate', 'feature_plate', 'watchtower', 'watchtower_overgrown', 'feature_cage1', 'feature_cage2', 'feature_cage_with_allays', 'feature_logs', 'feature_tent1', 'feature_tent2', 'feature_targets'].map(n => 'pillager_outpost/' + n),
     pools: [...['base_plates', 'feature_plates', 'towers', 'features'].map(n => 'template_pool/pillager_outpost/' + n), 'processor_list/outpost_rot'], loot: ['chests/pillager_outpost'],
     build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
+  // стоит в песке, а не на земле: ровнять нечего
+  buried_treasure: { step: 3, index: 0, loot: ['chests/buried_treasure'], build: (_, x, z) => [new BuriedTreasure(x, z)], main: p => p[0] },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
