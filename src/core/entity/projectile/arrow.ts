@@ -8,7 +8,7 @@ import type { Dose } from '../../world/gen/items.ts';
 
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
 export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[],
-  /** чем была: спектральная, с эффектом (нет — обычная); выстрелил творческий игрок — подберёт только он */ ammo?: Ammo, free?: boolean,
+  /** чем была: спектральная, с эффектом (нет — обычная); выстрелил творческий игрок — подберёт только он */ ammo?: Ammo, free?: boolean, crit?: boolean,
   /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean } & Owned;
 
 type Ammo = { id: string, count: number, components?: any };
@@ -48,7 +48,7 @@ export function tickArrow(w: Shots, e: Arrow) {
   if (hits.length) { if (!e.removed) for (const h of hits) { arrowHit(w, e, h.t); if (e.removed) break; } } // hitTargetsOrDeflectSelf: пока стрела жива
   else if (hit && !e.removed) { // onHitBlock: запомнить блок, отойти на 0.05 назад, воткнуться
     e.last = get(hit[4], hit[5], hit[6]) ?? null; w.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e);
-    const d = f32(.05); e.x -= Math.sign(e.vx) * d; e.y -= Math.sign(e.vy) * d; e.z -= Math.sign(e.vz) * d; e.vx = e.vy = e.vz = 0; e.inGround = true; thud(w, e);
+    const d = f32(.05); e.x -= Math.sign(e.vx) * d; e.y -= Math.sign(e.vy) * d; e.z -= Math.sign(e.vz) * d; e.vx = e.vy = e.vz = 0; e.inGround = true; e.crit = false; thud(w, e);
   }
   if (!e.wet) { const k = f32(.99); e.vx *= k; e.vy *= k; e.vz *= k; }
   if (!e.inGround) e.vy -= .05;
@@ -56,10 +56,10 @@ export function tickArrow(w: Shots, e: Arrow) {
   if (e.fire > 0) e.fire--; // baseTick: горит — убывает (урон снаряду ничего не делает)
 }
 /** AbstractArrow.onHitEntity: урон — ⌈скорость × 2⌉; ранил — стрела исчезает; нет (TNT, падающий блок) — отскок назад (×−0.1),
- *  почти остановилась — падает предметом. Крит (полный лук, арбалет) — ponytail: добавка случайная, у нас без неё */
+ *  почти остановилась — падает предметом. Крит (полный лук, арбалет игрока) — до половины урона сверху, случайно; в сверке с записью — без него */
 function arrowHit(w: Shots, e: Arrow, t: Ent) {
   if (repelled(w, e, t)) return; if (e.trident) return stab(w, e, t);
-  const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), dmg = Math.ceil(Math.max(0, pow * (e.base ?? 2)));
+  const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), hit = Math.ceil(Math.max(0, pow * (e.base ?? 2))), dmg = hit + (e.crit && !w.replay ? Math.floor(w.env.random() * (Math.trunc(hit / 2) + 2)) : 0);
   const hurt = w.env.hitEntity?.(e, t, dmg); w.env.struck?.(e); if (hurt) { thud(w, e); w.remove(e); return; }
   e.vx *= -.1; e.vy *= -.1; e.vz *= -.1; // ProjectileDeflection.REVERSE, сила 0.2: × −0.5 · 0.2
   if (e.vx * e.vx + e.vy * e.vy + e.vz * e.vz < 1e-7) { w.env.dropArrow?.(e.x, e.y + f32(.1), e.z, e.ammo); w.remove(e); }

@@ -25,10 +25,10 @@ export function dispense(w: Shots, x: number, y: number, z: number, d: number[],
  *  Снежок и яйцо — сила 1.5, пузырёк — 0.7 и на 20° выше, лук — 3 · натяжение (BowItem.getPowerForTime) */
 export function shootFrom(w: Shots, what: string, x: number, y: number, z: number, eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held = 20, item?: Arrow['trident']) { // what: снаряд, 'bow' или 'crossbow' (заряженный)
   const R = w.env.random, rad = f32(Math.PI / 180), xbow = what === 'crossbow', bow = what === 'bow' || xbow, trident = what === 'trident', m = THROWN[what] ?? plain;
-  let pow = m.power;
+  let pow = m.power, crit = xbow;
   if (trident) pow = 2.5; // TridentItem: PROJECTILE_SHOOT_POWER
   else if (xbow) pow = f32(3.15); // CrossbowItem: ARROW_POWER
-  else if (bow) { let k = f32(held / f32(20)); k = f32(f32(f32(k * k) + f32(k * f32(2))) / f32(3)); if (k > 1) k = 1; if (k < .1) return null; pow = f32(k * f32(3)); }
+  else if (bow) { let k = f32(held / f32(20)); k = f32(f32(f32(k * k) + f32(k * f32(2))) / f32(3)); if (k > 1) k = 1; if (k < .1) return null; crit = k === 1; pow = f32(k * f32(3)); }
   const yOff = m.lift ?? 0, xr = f32(pitch), yr = f32(yaw);
   let xd = f32(-msin(f32(yr * rad)) * mcos(f32(xr * rad))), yd = -msin(f32(f32(xr + yOff) * rad)), zd = f32(mcos(f32(yr * rad)) * mcos(f32(xr * rad)));
   if (xbow) { const rx = f32(xr * rad), ry = f32(-yr * rad); xd = f32(msin(ry) * mcos(rx)); yd = -msin(rx); zd = f32(mcos(ry) * mcos(rx)); move = [0, 0, 0]; } // арбалет: getViewVector (calculateViewVector), projectile.shoot — без скорости стрелка
@@ -36,7 +36,7 @@ export function shootFrom(w: Shots, what: string, x: number, y: number, z: numbe
   let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - (m.brow ? 0 : f32(.1)), z], id = 0;
   const kind = bow ? item?.id === 'minecraft:spectral_arrow' ? 'spectral_arrow' : 'arrow' : what;
   const s = w.taped(kind); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
-  if (bow || trident) return w.add<Arrow>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : loaded(item)) });
+  if (bow || trident) return w.add<Arrow>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : { ...loaded(item), crit }) });
   return w.add<Thrown>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0, ...(kind === 'wind_charge' ? small : {}), ...filled(kind, item?.components) });
 }
 /** снежный голем бросает (SnowGolem.performRangedAttack): от глаз − 0.1 туда, где глаза цели − 1.1, чем дальше — тем выше; сила 1.6, разброс 12 */
