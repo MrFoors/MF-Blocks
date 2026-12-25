@@ -3,6 +3,7 @@
 import { GameRandom } from '../random.ts';
 import { num, roll } from '../world/loot.ts';
 import { TRADES } from '../world/gen/trades.ts';
+import { enchant } from '../entity/npc/trade.ts';
 import type { Item } from '../entity/items.ts';
 import { maxStack, type Stack } from '../world/containers.ts';
 
@@ -19,6 +20,8 @@ const shape = (r: GameRandom, treasure?: Treasure) => (f: any, it: Item): Item =
   switch (bare(f.type)) {
     case 'set_stew_effect': { const e = f.effects[r.int(f.effects.length)], t = num(e.duration, { rnd: r }), ticks = bare(e.type) === 'saturation' ? t : t * 20; return put('suspicious_stew_effects', [{ id: e.type, ...(ticks === 160 ? {} : { duration: ticks }) }]); } // 160 тиков игра не пишет
     case 'enchant_randomly': { const book = bare(it.id) === 'book', l = TRADES.tags['enchantment/tradeable'].filter(e => book || TRADES.enchants[e].items.includes(bare(it.id)) || e === 'thorns' && /_(helmet|leggings|boots)$/.test(it.id)), e = l[r.int(l.length)], v = { [M + e]: 1 + (TRADES.enchants[e].max > 1 ? r.int(TRADES.enchants[e].max) : 0) };
+      return book ? { ...put('stored_enchantments', v), id: M + 'enchanted_book' } : put('enchantments', v); }
+    case 'enchant_with_levels': { const book = bare(it.id) === 'book', l = enchant(r, bare(it.id), num(f.levels, { rnd: r }), TRADES.tags['enchantment/tradeable']); if (!l.length) return it; const v = Object.fromEntries(l.map(([e, n]) => [M + e, n]));
       return book ? { ...put('stored_enchantments', v), id: M + 'enchanted_book' } : put('enchantments', v); }
     case 'set_instrument': { const l = HORNS; return put('instrument', M + l[r.int(l.length)]); }
     case 'set_potion': return put('potion_contents', { potion: f.id });

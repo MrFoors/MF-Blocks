@@ -35,6 +35,11 @@ export abstract class Built implements Piece {
   fill(w: Site, c: Box, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, edge: string | null, inner = edge) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) this.put(w, c, y !== y0 && y !== y1 && x !== x0 && x !== x1 && z !== z0 && z !== z1 ? inner : edge, x, y, z);
   }
+  /** раздатчик с добычей (createDispenser) */
+  dispenser(w: Site, rnd: GameRandom, c: Box, x: number, y: number, z: number, facing: Dir, table: string): boolean {
+    const p = this.at(x, y, z); if (!inside(c, ...p) || /^minecraft:dispenser\b/.test(w.get(...p) ?? '')) return false;
+    this.put(w, c, state('dispenser', { facing }), x, y, z); w.data.set(p.join(), { id: 'minecraft:dispenser', LootTable: table, LootTableSeed: String(rnd.long()) }); return true;
+  }
   /** столб вниз, пока пусто или вода (fillColumnDown) — без поворота состояния, как в игре */
   down(w: Site, c: Box, s: string, x: number, y: number, z: number) {
     const p = this.at(x, y, z); if (!inside(c, ...p)) return;

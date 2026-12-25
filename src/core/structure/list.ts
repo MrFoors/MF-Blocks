@@ -7,6 +7,7 @@ import { SwampHut } from './swampHut.ts';
 import { igloo } from './igloo.ts';
 import { BEACHED, SHIPS, SHIP_LOOT, ship } from './shipwreck.ts';
 import { BuriedTreasure } from './buriedTreasure.ts';
+import { JungleTemple } from './jungleTemple.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
 import { jigsaw, type Pools } from './jigsaw.ts';
 import { template, type Template } from './template.ts';
@@ -49,6 +50,7 @@ export const KINDS: Record<string, Kind> = {
     build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
   // стоит в песке, а не на земле: ровнять нечего
   buried_treasure: { step: 3, index: 0, loot: ['chests/buried_treasure'], build: (_, x, z) => [new BuriedTreasure(x, z)], main: p => p[0] },
+  jungle_pyramid: { step: 4, index: 22, loot: ['chests/jungle_temple', 'chests/jungle_temple_dispenser'], build: (r, x, z) => [new JungleTemple(r, x, z)], main: p => p[0], ground: p => p[0].box[1] - 1 },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 

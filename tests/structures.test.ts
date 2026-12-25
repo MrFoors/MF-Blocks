@@ -13,6 +13,7 @@ import { World } from '../src/core/world/world.ts';
 import { Core } from '../src/server/core.ts';
 import { makeEnv } from '../src/server/env.ts';
 import { raise } from '../src/core/structure/raise.ts';
+import { slotsOf } from '../src/core/world/containers.ts';
 import { chest } from '../src/core/structure/chest.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { XoroRandom, chunkRandom, legacyAt, startRandom } from '../src/core/structure/random.ts';
@@ -74,7 +75,7 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     assert.deepEqual(sums, g.layers, 'каждая клетка');
     // данные блоков: сундук — таблица, число и вещи по слотам; остальные — что лежит внутри
     const items = (l: any[]) => (l ?? []).map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
-    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!))) } : { items: items(d.Items ?? []) }) }));
+    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!), undefined, slotsOf(w.cells.get(k)))) } : { items: items(d.Items ?? []) }) }));
     const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
     const by3 = (a: any, b: any) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0] || a.pos[2] - b.pos[2];
     assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
