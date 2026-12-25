@@ -425,7 +425,7 @@ body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidde
 #gmCur { position: absolute; left: 0; top: 0; width: 12px; height: 19px; }
 #gmCur[hidden] { display: none; }
 #gmSw i img.it { left: 5px; top: 5px; width: 16px; height: 16px; }
-#bench{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#0b0c0fee;color:#fff;padding:14px 16px;border-radius:14px;white-space:pre-line;font-size:14px;line-height:1.5;max-width:calc(100% - 32px);box-shadow:0 8px 24px #000a}
+#bench{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#0b0c0fee;color:#fff;padding:14px 16px;border-radius:14px;white-space:pre-line;font-size:13px;line-height:1.4;width:max-content;max-width:calc(100% - 32px);max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;box-shadow:0 8px 24px #000a}
 #effs{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));transform-origin:100% 0;pointer-events:none;z-index:5}#effs b{display:flex;flex-direction:row-reverse;gap:1px;height:26px}#effs[hidden]{display:none}#effs i{width:24px;height:24px;background-size:24px 24px;image-rendering:pixelated}#effs img{width:18px;height:18px;margin:3px;display:block}
 
 /* зачарованное переливается: узор поверх картинки, обрезан по ней; сама картинка — фоном (предмет: enchanted_glint_item, время — как TextureTransform). ponytail: без поворота узора на 10° */
