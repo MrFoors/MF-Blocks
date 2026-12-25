@@ -13,6 +13,10 @@ export class Terrain {
   static async load(seed: bigint, files: Files, extra: any[] = [], noises: string[] = []) {
     const s = await files('noise_settings/overworld.json'); return new Terrain(await Density.load(seed, [s.noise_router.final_density, s.noise_router.chunk_surface_level, ...Object.values(s.aquifers), ...Object.keys(Object.assign({}, ...s.spawn_target)), ...extra], files, noises), s);
   }
+  /** столбик земли до поверхности и туннелей (getBaseColumn): что в каждой клетке снизу вверх — STONE, AIR, WATER, LAVA */
+  column(x: number, z: number, min: number, height: number) {
+    const { density: d } = this; d.reset(); const p = d.sample(this.settings.noise_router.final_density, volume(1, height, 1, x, min, z)), a = new Aquifer(this.water, x >> 4, z >> 4, min, height), out = new Uint8Array(height); for (let h = height - 1; h >= 0; h--) out[h] = p[h] > 0 ? STONE : a.cell(x, min + h, z, p[h]); return out;
+  }
   /** примерная высота земли */ surface(x: number, z: number) { return this.water.surface(x, z); }
   /** А1: заполнить чанк. Возвращает расчёт воды — он же решает, чем заполнить туннели */
   fill(c: Chunk) {

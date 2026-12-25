@@ -31,3 +31,10 @@ test('мир сохранён и открыт снова: спящее и жив
 test('бесконечный полёт: памяти и тиков не прибавляется', () => {
   const { c } = make(); let max = 0; for (let x = 0; x < 30; x++) { for (let z = -1; z <= 1; z++) put(c, x, z, x % 3 ? [] : [[x * 64 + 5, 0, z * 64 + 5, 'water[level=0]']], x % 3 ? [] : [`${x * 64 + 5},0,${z * 64 + 5}`]); if (x > 4) for (let z = -1; z <= 1; z++) c.handle({ t: 'drop', k: ck(x - 4, z) }); ticks(c, 10); max = Math.max(max, c.world.chunks.size); } assert.ok(max <= 3 * 9, String(max)); assert.ok(c.level.blockTicks.count() + c.level.fluidTicks.count() < 2000); for (const k of c.world.chunks.keys()) assert.ok(Math.abs(ckXZ(k)[1]) <= 1);
 });
+test('жильцы постройки рождаются, когда игрок пришёл впервые, и только раз; зона — пока кусок загружен', () => {
+  const mobs = [{ type: 'witch', x: 9.5, y: 0, z: 9.5, yaw: 0 }, { type: 'chest_minecart', x: 20.5, y: 0, z: 9.5, yaw: 0, items: [{ Slot: 0, id: M + 'rail', count: 3 }] }] as any[], zones: [string, any][] = [['swamp_hut:0,0', { id: 'swamp_hut', seed: '1', boxes: [[0, 0, 0, 8, 6, 8]] }]];
+  const home = (c: Core) => { const { pal, data } = stone(0, 0); c.handle({ t: 'chunk', pal, data, mobs, zones }); c.stop(); }, kinds = (c: Core) => c.sim.filter((e: any) => !e.removed).map((e: any) => e.kind).sort();
+  const a = make(); home(a.c); assert.equal(a.c.sim.length, 0, 'соседей нет — рано'); all((x, z) => { if (x || z) put(a.c, x, z); }); assert.deepEqual(kinds(a.c), ['minecart', 'mob']); assert.ok(a.c.world.zones.has('swamp_hut:0,0'));
+  a.c.handle({ t: 'drop', k: ck(0, 0) }); a.c.stop(); assert.equal(a.c.world.zones.size, 0); home(a.c); assert.deepEqual(kinds(a.c), ['minecart', 'mob'], 'вернулся — те же');
+  const b = make(a.live()); home(b.c); all((x, z) => { if (x || z) put(b.c, x, z); }); assert.deepEqual(kinds(b.c), ['minecart', 'mob'], 'открыл мир снова — не двоятся');
+});

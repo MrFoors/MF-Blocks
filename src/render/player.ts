@@ -100,18 +100,19 @@ async function load(s: Skin, k: string) {
 // ─── АНИМАЦИИ (HumanoidModel.setupAnim) ─────────────────────────────────
 // Состояние за тик, как у LivingEntity: поворот тела догоняет голову (tickHeadTurn: ×0.3, не дальше 50°, при ходьбе — по направлению шага),
 // ходьба (WalkAnimationState: скорость → min(шаг × 4, 1), сглаживание 0.4), плавание (swimAmount ±0.09 за тик), взмах (SwingState, 6 тиков)
-const S = { xBob: 0, yBob: 0, xBobO: 0, yBobO: 0, hh: 0, hhO: 0, shown: null as string | null, oh: 0, ohO: 0, off: null as string | null, age: 0, body: 0, bodyO: 0, wPos: 0, wSpd: 0, wSpdO: 0, swim: 0, swimO: 0, sw: 0, swT: 0, swA: 0, swAO: 0, px: NaN, pz: NaN }; // sw — длина текущего взмаха (0 — нет)
+const FOLD = [15 * Math.PI / 180, 0, -15 * Math.PI / 180];
+const S = { /** поворот левого крыла */ wing: FOLD, wingO: FOLD, xBob: 0, yBob: 0, xBobO: 0, yBobO: 0, hh: 0, hhO: 0, shown: null as string | null, oh: 0, ohO: 0, off: null as string | null, age: 0, body: 0, bodyO: 0, wPos: 0, wSpd: 0, wSpdO: 0, swim: 0, swimO: 0, sw: 0, swT: 0, swA: 0, swAO: 0, px: NaN, pz: NaN }; // sw — длина текущего взмаха (0 — нет)
 const wrap = (d: number) => { d %= 360; return d >= 180 ? d - 360 : d < -180 ? d + 360 : d; };
 const wrapR = (r: number) => { r %= Math.PI * 2; return r >= Math.PI ? r - Math.PI * 2 : r < -Math.PI ? r + Math.PI * 2 : r; };
 const rotLerpR = (a: number, x: number, y: number) => x + a * wrapR(y - x);
 /** каждый тик прогулки: x, z — где игрок, yaw — куда смотрит, swimming — плывёт или ползёт (isVisuallySwimming), passenger — едет */
-export function playerTick(p: { x: number, z: number, yaw: number, pitch: number, item: string | null, /** вторая рука */ off: string | null, /** насколько рука поднялась после промаха или смены предмета (getItemSwapScale) */ swap: number, swimming: boolean, passenger: boolean }) {
+export function playerTick(p: { x: number, z: number, yaw: number, pitch: number, item: string | null, /** вторая рука */ off: string | null, /** насколько рука поднялась после промаха или смены предмета (getItemSwapScale) */ swap: number, swimming: boolean, /** скорость полёта на элитрах */ glide?: number[] | null, crouch?: boolean, passenger: boolean }) {
   if (isNaN(S.px)) { S.px = p.x; S.pz = p.z; S.body = S.bodyO = p.yaw; S.xBob = S.xBobO = p.pitch; S.yBob = S.yBobO = p.yaw; S.shown = p.item; S.off = p.off; S.hh = S.hhO = S.oh = S.ohO = 1; }
   S.xBobO = S.xBob; S.yBobO = S.yBob; S.xBob += (p.pitch - S.xBob) * .5; S.yBob += (p.yaw - S.yBob) * .5; // LocalPlayer: рука отстаёт от взгляда
   // FirstPersonHandsAndItems.tick: сменил предмет — рука опускается (до 0.4 за тик), внизу меняется предмет, поднимается обратно
   S.hhO = S.hh; S.hh += Math.max(-.4, Math.min(.4, (S.shown !== p.item ? 0 : p.swap ** 3) - S.hh)); if (S.hh < .1) S.shown = p.item;
   S.ohO = S.oh; S.oh += Math.max(-.4, Math.min(.4, (S.off !== p.off ? 0 : 1) - S.oh)); if (S.oh < .1) S.off = p.off;
-  S.age++;
+  S.age++; S.wingO = S.wing; { const v = p.glide, l = v && Math.hypot(...v), k = v && v[1] < 0 ? 1 - (-v[1] / l!) ** 1.5 : 1, to = v ? [lerp(k, 15, 20) * D, 0, lerp(k, -15, -90) * D] : p.crouch ? [40 * D, 5 * D, -45 * D] : FOLD; S.wing = S.wing.map((q, i) => q + (to[i] - q) * .3); } // ElytraAnimationState
   S.swAO = S.swA; if (S.sw) { S.swA = Math.min(S.swT / S.sw, 1); if (S.swT++ > S.sw) { S.sw = 0; S.swA = 0; } } else S.swA = 0; // baseTick → swingState.tick
   const dx = p.x - S.px, dz = p.z - S.pz; S.px = p.x; S.pz = p.z;
   S.wSpdO = S.wSpd; if (p.passenger) S.wSpd = S.wSpdO = S.wPos = 0; else { S.wSpd += (Math.min(Math.hypot(dx, dz) * 4, 1) - S.wSpd) * .4; S.wPos += S.wSpd; } // calculateEntityAnimation
@@ -163,18 +164,21 @@ export function setPerch(l: string[]) {
 /** где игрок (ноги, координаты сцены) и поза; a — доля тика; null — спрятать (вид от первого лица) */
 /** LivingEntityRenderer.solveBodyRot: верхом тело — как у моба, а голова поворачивается от него не больше чем на 85° */
 function astride(yaw: number, steed: number) { const d = Math.max(-85, Math.min(85, wrap(yaw - steed))); return yaw - d + (d * d > 2500 ? d * .2 : 0); }
-export function placePlayer(p: { /** невидим: видно только броню и вещи */ hidden?: boolean, x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, /** как повёрнут моб под ним */ steed?: number, red?: boolean } | null) {
+export function placePlayer(p: { /** невидим: видно только броню и вещи */ hidden?: boolean, x: number, y: number, z: number, yaw: number, pitch: number, a: number, crouch: boolean, item: string | null, off: string | null, /** ботинки, поножи, нагрудник, шлем */ armor: (It | null)[], use: Use, inWater: boolean, swimming: boolean, passenger: boolean, /** летит на элитрах: сколько тиков и скорость */ glide?: { t: number, v: number[] } | null, /** как повёрнут моб под ним */ steed?: number, red?: boolean } | null) {
   root.visible = !!p; if (!p || !parts.head) return; mat.visible = !p.hidden;
-  const shield = p.use?.kind === 'shield' ? p.use : null; heldItem(hands3p[0], p.item, shield?.off ? undefined : useModel(p.use)); heldItem(hands3p[1], p.off, shield?.off ? 'shield_blocking' : undefined); wearArmor(p.armor);
+  const shield = p.use?.kind === 'shield' ? p.use : null; heldItem(hands3p[0], p.item, shield?.off ? undefined : useModel(p.use)); heldItem(hands3p[1], p.off, shield?.off ? 'shield_blocking' : undefined); wearArmor(p.armor, S.wingO.map((v, i) => lerp(p.a, v, S.wing[i])).concat(p.crouch ? 3 : 0));
   // ранен или умирает (hurtTime > 0 || deathTime > 0) — красный оттенок: OverlayTexture 0xB2FF0000, шейдер entity — mix(красный, цвет, 0.698)
   if (p.red) { mat.color.setScalar(.698); mat.emissive.setRGB(.302, 0, 0); } else { mat.color.setScalar(1); mat.emissive.setRGB(0, 0, 0); }
-  const a = p.a, body = p.steed !== undefined ? astride(p.yaw, p.steed) : S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1),
+  const a = p.a, body = p.steed !== undefined ? astride(p.yaw, p.steed) : S.bodyO + a * wrap(S.body - S.bodyO), swim = lerp(a, S.swimO, S.swim), pos = S.wPos - S.wSpd * (1 - a), spd = Math.min(lerp(a, S.wSpdO, S.wSpd), 1) / (p.glide ? Math.max(1, (p.glide.v.reduce((q, v) => q + v * v, 0) / .2) ** 3) : 1),
     sw = swingAt(a), age = S.age + a;
   root.position.set(p.x, p.y - (p.crouch ? 2 / 16 : 0), p.z); root.rotation.set(0, (180 - body) * D, 0); // getRenderOffset: присел — на 2/16 ниже
-  tilt.matrix.identity(); if (lying.side) { const [x, z, a] = LIE[lying.side]; root.position.x -= x * 1.52; root.position.z -= z * 1.52; root.rotation.y = a * D; tilt.matrix.makeRotationZ(Math.PI / 2).multiply(new THREE.Matrix4().makeRotationY(Math.PI * 1.5)); } else if (swim > 0) { tilt.matrix.makeRotationX(lerp(swim, 0, p.inWater ? -90 - p.pitch : -90) * D); if (p.swimming) tilt.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -1, .3)); }
+  tilt.matrix.identity(); if (lying.side) { const [x, z, a] = LIE[lying.side]; root.position.x -= x * 1.52; root.position.z -= z * 1.52; root.rotation.y = a * D; tilt.matrix.makeRotationZ(Math.PI / 2).multiply(new THREE.Matrix4().makeRotationY(Math.PI * 1.5)); } else if (p.glide) { // AvatarRenderer.setupRotations: лежит по полёту, кренится, если летит не туда, куда смотрит
+    const { t, v } = p.glide, y = p.yaw * D, lx = -Math.sin(y), lz = Math.cos(y), h = Math.hypot(v[0], v[2]); tilt.matrix.makeRotationX(Math.min(1, t * t / 100) * (-90 - p.pitch) * D);
+    if (h * h > 1e-5 && Math.abs(p.pitch) < 89) tilt.matrix.multiply(new THREE.Matrix4().makeRotationY(Math.sign(v[0] * lz - v[2] * lx) * Math.acos(Math.min(1, Math.abs(v[0] * lx + v[2] * lz) / h))));
+  } else if (swim > 0) { tilt.matrix.makeRotationX(lerp(swim, 0, p.inWater ? -90 - p.pitch : -90) * D); if (p.swimming) tilt.matrix.multiply(new THREE.Matrix4().makeTranslation(0, -1, .3)); }
   for (const k in parts) { const g = parts[k], b = g.userData.base; g.position.set(b[0], b[1], b[2]); g.rotation.set(b[3], b[4], b[5], 'ZYX'); }
   const { head, body: bd, right_arm: ra, left_arm: la, right_leg: rl, left_leg: ll } = parts;
-  head.visible = !(lying.side && lying.headless); head.rotation.x = p.pitch * D; head.rotation.y = wrap(p.yaw - body) * D;
+  head.visible = !(lying.side && lying.headless); head.rotation.x = p.glide ? -Math.PI / 4 : p.pitch * D; head.rotation.y = wrap(p.yaw - body) * D;
   ra.rotation.x = Math.cos(pos * .6662 + Math.PI) * spd; la.rotation.x = Math.cos(pos * .6662) * spd; // × 2 × 0.5 / speedValue (1)
   rl.rotation.x = Math.cos(pos * .6662) * 1.4 * spd; ll.rotation.x = Math.cos(pos * .6662 + Math.PI) * 1.4 * spd;
   rl.rotation.y = .005; ll.rotation.y = -.005; rl.rotation.z = .005; ll.rotation.z = -.005;
@@ -212,17 +216,16 @@ export function placePlayer(p: { /** невидим: видно только б�
     }
     ll.rotation.x = lerp(swim, ll.rotation.x, .3 * Math.cos(pos / 3 + Math.PI)); rl.rotation.x = lerp(swim, rl.rotation.x, .3 * Math.cos(pos / 3));
   }
-  // ponytail: без поз элитр, взгляда в подзорную трубу — когда ими можно будет пользоваться
 }
 // ─── ИГРОК В ОКНЕ ИНВЕНТАРЯ (InventoryScreen.extractEntityInInventoryFollowsMouse) ───
 const dollScene = new THREE.Scene(), dollTilt = new THREE.Group(), dollCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10); dollScene.add(dollTilt); dollCam.position.z = 5;
 dollScene.add(new THREE.AmbientLight(0xffffff, .5 * Math.PI)); { const l = new THREE.DirectionalLight(0xffffff, .6 * Math.PI); l.position.set(-.3, .8, 1); dollScene.add(l); }
 /** нарисовать игрока в canvas w × h точек: dx, dy — от курсора до середины окошка (пиксели игры), size — пикселей игры на блок, gh — высота окошка в них.
  *  Рисует отрисовщик иконок (свой WebGL), модель — та же, что в мире: на время кадра переезжает в свою сцену */
-export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, dx: number, dy: number, size: number, gh: number, item: string | null, off: string | null, armor: (It | null)[], /** не за курсором, а стоит так: поворот и наклон, градусы */ pose?: number[]) {
-  if (!parts.head) return; w = Math.round(w); h = Math.round(h); const ax = pose?.[0] ?? Math.atan(dx / 40) * 20, ay = pose?.[1] ?? Math.atan(dy / 40) * 20, keep = { ...S }, vis = root.visible;
+export function drawDoll(ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, dx: number, dy: number, size: number, gh: number, item: string | null, off: string | null, armor: (It | null)[]) {
+  if (!parts.head) return; w = Math.round(w); h = Math.round(h); const ax = Math.atan(dx / 40) * 20, ay = Math.atan(dy / 40) * 20, keep = { ...S }, vis = root.visible;
   Object.assign(S, { body: ax, bodyO: ax, wSpd: 0, wSpdO: 0, swA: 0, swAO: 0, swim: 0, swimO: 0 });
-  placePlayer({ x: 0, y: 0, z: 0, yaw: pose ? ax : ax * 2, pitch: pose ? 0 : -ay, a: 0, crouch: false, item, off, armor, use: null, inWater: false, swimming: false, passenger: false });
+  placePlayer({ x: 0, y: 0, z: 0, yaw: ax * 2, pitch: -ay, a: 0, crouch: false, item, off, armor, use: null, inWater: false, swimming: false, passenger: false });
   Object.assign(S, keep); dollTilt.add(root); dollTilt.rotation.x = -ay * D; dollScene.updateMatrixWorld(true);
   shot(ir, cv, w, h, size, gh, .9 + .0625);
   scene.add(root); root.visible = vis; root.updateMatrixWorld(true);
@@ -298,7 +301,7 @@ export function placeHand(p: { /** невидим: пустой руки не в
   const a = p.a, h = 1 - lerp(a, S.hhO, S.hh), sw = swingAt(a), sq = Math.sqrt(sw);
   hand.cam.position.set(0, 0, 0); hand.cam.rotation.set(-p.bob.pitch * D, 0, p.bob.roll * D, 'YXZ'); hand.cam.translateX(p.bob.x); hand.cam.translateY(p.bob.y); // bobView, bobHurt
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)
-  const name = S.shown, u = name === 'bow' || name === 'crossbow' || name === 'trident' || spear(name) || p.use?.kind === 'cast' && name === 'fishing_rod' || p.use?.kind === 'horn' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
+  const name = S.shown, u = name === 'bow' || name === 'crossbow' || name === 'trident' || spear(name) || p.use?.kind === 'cast' && name === 'fishing_rod' || p.use?.kind === 'horn' || p.use?.kind === 'brush' && name === 'brush' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
   const shield = p.use?.kind === 'shield' ? p.use : null;
   hold(main1p, name, 'firstperson_righthand', shield && !shield.off && name === 'shield' ? 'shield_blocking' : useModel(u)); hold(off1p, S.off, 'firstperson_lefthand', shield?.off && S.off === 'shield' ? 'shield_blocking' : undefined);
   offRoot.visible = !!S.off && !poseOf(u)?.both; offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * (spear(S.off) ? 1.95 : 1) * .6, -.72)); // вторая рука: пустая не видна; с натянутым луком и заряженным арбалетом — тоже (evaluateWhichHandsToRender)

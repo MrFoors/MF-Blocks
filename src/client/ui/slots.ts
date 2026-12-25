@@ -3,6 +3,7 @@
 // поровну (правой — по одному, колесиком в творческом — по полной стопке), двойной щелчок — собрать такие же, цифры — в слот хотбара, Q — выбросить (Ctrl — всё), мимо окна — выбросить.
 // Телефон: тап — взять / положить; держать — подсказка о предмете, дальше влево-вправо — выбрать, сколько взять (count.ts), вверх-вниз — потащить (выбранное или половину; результат крафта — скрафтить всё); со взятым держать —
 // положить один; двойной тап — перекинуть (как Shift);
+// мешок: держать — что внутри, влево-вправо — выбрать предмет, отпустил — достал (мышь — колесо и правая кнопка);
 // крестик творческого окна (решено пользователем 2026-12-22): двойной тап — удалить всё; держать его и вторым пальцем отметить вещи (ещё раз — снять) —
 // отпустил крестик — отмеченные удалены;
 // потащил предмет — отпустил над слотом — положил; повёл пальцем со взятым — разложил поровну.
@@ -11,6 +12,7 @@ import { $ } from '../text.ts';
 import { setIcon } from '../../render/icons.ts';
 import { decor } from './hotbar.ts';
 import { nameOf, own } from '../inv.ts';
+import { chosen, inBundle, isBundle, shown } from '../../core/world/bundle.ts';
 import { maxStack } from '../../core/world/containers.ts';
 import { Count } from './count.ts';
 import { shines, type It, type Menu } from '../../core/player/inventory.ts';
@@ -28,7 +30,8 @@ export function drawSlots(root: HTMLElement, m: Menu | null, S: number) {
   drawHand(m?.carried ?? null, S);
 }
 export function bindSlots(root: HTMLElement, o: Opt) {
-  type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, /** колесиком в творческом */ clone: boolean, mouse: boolean, mode: '' | 'done' | 'tip' | 'count' | 'spread' | 'carry', list: number[], timer?: any, cnt?: Count };
+  /** сколько предметов мешка можно выбрать */ const sees = (it: It | null) => isBundle(it) ? shown(inBundle(it!).length) : 0;
+  type G = { x: number, y: number, el: HTMLElement | null, i: number, win: boolean, right: boolean, /** колесиком в творческом */ clone: boolean, mouse: boolean, mode: '' | 'done' | 'tip' | 'bag' | 'count' | 'spread' | 'carry', list: number[], timer?: any, cnt?: Count };
   let g: G | null = null, last = { i: -1, t: 0, took: false }, hover: HTMLElement | null = null;
   let trash: { id: number, t: number, marks: Set<number> } | null = null, wipe = 0; // палец на крестике и что отмечено; когда был первый тап
   const paint = () => { for (const el of root.querySelectorAll<HTMLElement>('[data-m]')) el.classList.toggle('del', !!trash && trash.marks.has(num(el))); };
@@ -57,10 +60,12 @@ export function bindSlots(root: HTMLElement, o: Opt) {
   root.addEventListener('pointermove', e => {
     at = { x: e.clientX, y: e.clientY }; const m = o.menu(); if (!m) return;
     if (m.carried) { const d = dragEl(); d.style.left = at.x + 'px'; d.style.top = at.y + 'px'; }
-    if (e.pointerType === 'mouse') { hover = slotAt(e.clientX, e.clientY); const it = hover && !m.carried ? m.slots[num(hover)].get() : null; if (!g || g.mode === 'done') { mark(hover ? [num(hover)] : []); o.tip?.(it, hover, e.clientX, e.clientY - 8); } }
+    if (e.pointerType === 'mouse') { const over = slotAt(e.clientX, e.clientY); if (over !== hover) chosen.i = -1; hover = over; const it = hover && !m.carried ? m.slots[num(hover)].get() : null; if (!g || g.mode === 'done') { mark(hover ? [num(hover)] : []); o.tip?.(it, hover, e.clientX, e.clientY - 8); } }
     if (!g || g.i < 0 || g.mode === 'done') return;
     if (g.mode === 'tip') { if (Math.hypot(e.clientX - g.x, e.clientY - g.y) <= 12) return; o.tip?.(null, null); const it = m.slots[g.i].get(); if (!it) { g.mode = 'done'; return; }
-      if (m.slots[g.i].result) { g.mode = 'done'; m.quick(g.i); } else if (it.count > 1 && Math.abs(e.clientX - g.x) > Math.abs(e.clientY - g.y)) { const r = g.el!.getBoundingClientRect(); g.mode = 'count'; g.cnt = new Count(Math.ceil(it.count / 2), it.count, () => [r.left + r.width / 2, r.top - 10]); g.cnt.move(e.clientX); return; } else { m.click(g.i, true); g.mode = 'carry'; } return o.changed(); }
+      if (m.slots[g.i].result) { g.mode = 'done'; m.quick(g.i); } else if (sees(it)) g.mode = 'bag'; else if (it.count > 1 && Math.abs(e.clientX - g.x) > Math.abs(e.clientY - g.y)) { const r = g.el!.getBoundingClientRect(); g.mode = 'count'; g.cnt = new Count(Math.ceil(it.count / 2), it.count, () => [r.left + r.width / 2, r.top - 10]); g.cnt.move(e.clientX); return; } else { m.click(g.i, true); g.mode = 'carry'; } if (g.mode !== 'bag') return o.changed(); }
+    if (g.mode === 'bag') { const it = m.slots[g.i].get(); if (Math.abs(e.clientY - g.y) >= 44) { o.tip?.(null, null); m.click(g.i, true); g.mode = 'carry'; return o.changed(); } // увёл от строки — потащил выбранное
+      const k = sees(it); chosen.i = ((Math.round((e.clientX - g.x) / 24) % k) + k) % k; return o.tip?.(it, g.el); }
     if (g.mode === 'count') { if (Math.abs(e.clientY - g.y) < 44) return g.cnt!.move(e.clientX); const n = g.cnt!.end(); if (n) m.grab(g.i, n); g.mode = n ? 'carry' : 'done'; return o.changed(); } // увёл от строки — потащил выбранное
     if (!g.mode && Math.hypot(e.clientX - g.x, e.clientY - g.y) > (g.mouse ? 4 : 9)) { clearTimeout(g.timer);
       if (m.carried) { g.mode = 'spread'; addSpread(g.x, g.y); } else if (m.slots[g.i].get()) { m.click(g.i); g.mode = 'carry'; o.changed(); } else g.mode = 'done'; }
@@ -71,6 +76,7 @@ export function bindSlots(root: HTMLElement, o: Opt) {
       if (marks.size) { for (const i of marks) m.slots[i]?.set(null); wipe = 0; navigator.vibrate?.(20); return o.changed(); }
       if (e.timeStamp - t > 300) { wipe = 0; return; } if (wipe && t - wipe < 400) { wipe = 0; m.slots.find(s => s.clear)!.clear!(); navigator.vibrate?.(25); o.changed(); } else wipe = e.timeStamp; return; }
     if (!g) return; clearTimeout(g.timer); const G0 = g, m = o.menu(); g = null; mark([]); if (G0.mode === 'tip') { e.stopPropagation(); return o.tip?.(null, null); } if (!m) return; e.stopPropagation(); if (G0.mode === 'done') return;
+    if (G0.mode === 'bag') { o.tip?.(null, null); if (e.type === 'pointercancel') chosen.i = -1; else m.click(G0.i, true); return o.changed(); }
     if (G0.mode === 'count') { const n = G0.cnt!.end(); if (e.type !== 'pointercancel' && n) m.grab(G0.i, n); return o.changed(); }
     if (e.type === 'pointercancel') return o.changed();
     if (G0.i < 0) { if (!G0.win) { if (m.carried) { m.out(G0.right); o.changed(); } else o.close?.(); } return; }
@@ -79,6 +85,8 @@ export function bindSlots(root: HTMLElement, o: Opt) {
       else if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.win')) m.out(); return o.changed(); }
     const had = !!m.carried; if (!poke(G0.i)) m.click(G0.i, G0.right); last = { i: G0.i, t: e.timeStamp, took: !had && !!m.carried }; o.changed();
   };
+  root.addEventListener('wheel', e => { const m = o.menu(), i = num(hover), it = m && !m.carried && i >= 0 && hover && root.contains(hover) ? m.slots[i].get() : null, k = sees(it); if (!k) return; // BundleMouseActions
+    e.preventDefault(); e.stopPropagation(); const c = Math.max(-1, chosen.i + Math.sign(e.deltaY)); chosen.i = c < 0 ? k - 1 : c % k; o.tip?.(it, hover, e.clientX, e.clientY - 8); }, { passive: false });
   root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => { const m = o.menu(); if (!m || !hover || !root.contains(hover) || (e.target as HTMLElement)?.tagName === 'INPUT') return; const i = num(hover);
     if (/^Digit[1-9]$/.test(e.code)) m.swap(i, +e.code[5] - 1); else if (e.code === 'KeyF') m.swap(i, 40); else if (e.code === 'KeyQ') m.toss(i, e.ctrlKey); else return;

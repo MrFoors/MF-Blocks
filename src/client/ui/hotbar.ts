@@ -8,6 +8,7 @@ import { setIcon } from '../../render/icons.ts';
 import { lastBuild, setTool, ui } from '../../editor/tools.ts';
 import { nameOf, own, pinv, toBar } from '../inv.ts';
 import { Count } from './count.ts';
+import { FULL, isBundle, weight } from '../../core/world/bundle.ts';
 import { maxStack } from '../../core/world/containers.ts';
 import { bar, damageOf } from '../../core/player/gear.ts';
 import { OFFHAND, shines, type It } from '../../core/player/inventory.ts';
@@ -51,7 +52,7 @@ export function countHtml(n: number, one = false) {
   return [...s].map((ch, i) => g(ch, x0 + i * 6 + 1, 10, true)).join('') + [...s].map((ch, i) => g(ch, x0 + i * 6, 9, false)).join('');
 }
 /** полоска прочности (GuiGraphics.itemBar): 13×2 снизу, поверх — число */
-export const barHtml = (it: It | null | undefined) => { const b = it && bar(it); return b ? `<u class="dur"><s style="width:${b.w}px;background:hsl(${b.hue} 100% 50%)"></s></u>` : ''; };
+export const barHtml = (it: It | null | undefined) => { const w = isBundle(it) ? weight(it!) : 0, b = w ? { w: Math.min(13, 1 + Math.floor(w * 12 / FULL)), c: w >= FULL ? '#f55' : '#7087ff' } : it && bar(it); return b ? `<u class="dur"><s style="width:${b.w}px;background:${'c' in b ? b.c : `hsl(${b.hue} 100% 50%)`}"></s></u>` : ''; };
 export const decor = (it: It | null | undefined) => it ? barHtml(it) + countHtml(it.count) : '';
 let hudDark: boolean | null = null;
 const walks = () => document.body.classList.contains('walking'); let offOn = false;
@@ -67,7 +68,7 @@ export function hud() {
   const off = walks() ? pinv.items[OFFHAND] : null, [obg, oit, ocnt] = [20, 21, 22].map(i => h.children[i] as HTMLElement); obg.hidden = !off; setIcon(oit, off ? nameOf(off) : '', shines(off)); oit.style.display = off ? '' : 'none'; ocnt.innerHTML = off ? decor(off) : '';
   if (offOn !== !!off) { offOn = !!off; sizeHud(); }
   (h.children[1] as HTMLElement).style.left = 20 * st.slot - 1 + 'px';
-  for (let i = 0; i < 9; i++) { const it = pinv.items[i]; setIcon(h.children[2 + i], st.hotbar[i], it ? shines(it) : undefined); const n = it?.count ?? 0, b = h.children[11 + i] as HTMLElement, k = n + '|' + (it ? damageOf(it) + it.id : ''); if (b.dataset.n !== k) { b.dataset.n = k; b.innerHTML = barHtml(it) + countHtml(n); } } // числа — всегда, как в игре (просил пользователь 2026-12-22)
+  for (let i = 0; i < 9; i++) { const it = pinv.items[i]; setIcon(h.children[2 + i], st.hotbar[i], it ? shines(it) : undefined); const n = it?.count ?? 0, b = h.children[11 + i] as HTMLElement, k = n + '|' + (it ? damageOf(it) + it.id + (isBundle(it) ? weight(it) : '') : ''); if (b.dataset.n !== k) { b.dataset.n = k; b.innerHTML = barHtml(it) + countHtml(n); } } // числа — всегда, как в игре (просил пользователь 2026-12-22)
 }
 export function sizeHud() {
   // телефон лёжа: по бокам кнопки под большие пальцы (~90 px с каждой стороны), хотбар не выше ~50 px — место под постройку
