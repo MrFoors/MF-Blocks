@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { litPatch } from './lit.ts';
+import { thinTwig } from './thin.ts';
 
 // ─── МАССИВ ТЕКСТУР ──────────────────────────────────────────────────────
 // Куски мира рисуются не «по материалу на каждую текстуру» (сотни команд видеокарте на кусок), а из массивов текстур:
@@ -78,17 +79,17 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   diffuseColor *= tc;`);
 };
 const mats = new Map<string, THREE.Material>();
-export function arrMat(a: Arr, src: THREE.MeshLambertMaterial) {
-  const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two;
+export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, twig = false) {
+  const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two + (twig ? '|twig' : '');
   let m = mats.get(k) as THREE.MeshLambertMaterial;
   if (!m) {
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); litPatch(s, r, true); }; m.customProgramCacheKey = () => 'texarr';
+    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (twig) thinTwig(s); litPatch(s, r, true); }; m.customProgramCacheKey = () => twig ? 'texarr-twig' : 'texarr';
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
-    mats.set(k, m);
+    mats.set(k, m); if (!twig) m.userData.twig = () => arrMat(a, src, true);
   }
   return m;
 }

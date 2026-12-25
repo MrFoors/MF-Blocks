@@ -1,0 +1,30 @@
+// Трава, цветы и веточки листвы вдали не выключаются разом, а растворяются: у каждого растения своё расстояние (от NEAR до FAR — по месту в мире),
+// последние FADE блоков до него оно тает точками. В игре растения видны до края мира, у Sodium — тоже: своё, ради телефона.
+// Кого уже не видно, тех видеокарте не отправляем: в клетке растения лежат от самых стойких, берём начало (cull.ts, thin)
+import * as THREE from 'three';
+import { litPatch } from './lit.ts';
+
+export const NEAR = 48, FAR = 112, FADE = 8, TWIG = 52;
+/** 0…1: насколько растение стойкое. По столбцу: у высокой травы обе половины исчезают вместе. То же считает шейдер */
+export function hardy(x: number, z: number) { let u = Math.imul(x, 73856093) ^ Math.imul(z, 83492791); u ^= u >>> 13; u = Math.imul(u, 1274126177); return ((u ^ u >>> 16) & 0xffff) / 65536; }
+/** 0 — растворять, 1 — видно всё (настройка «Трава и цветы: показывать», снимок постройки) */
+export const thinAll = { value: 0 };
+const NOISE = `
+if (vThin < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= vThin) discard;
+#include <alphatest_fragment>`;
+const patch = (s: any, at: string) => { s.uniforms.thinAll = thinAll;
+  s.vertexShader = 'uniform float thinAll; varying float vThin;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + at);
+  s.fragmentShader = 'varying float vThin;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', NOISE); };
+const mats = new WeakMap<THREE.Material, THREE.Material>();
+/** тот же материал, но растворяется вдали: для копий модели (трава, цветы, факелы) */
+export function thinMat(m: THREE.Material) {
+  let q = mats.get(m); if (q) return q; mats.set(m, q = m.clone()); q.userData = m.userData;
+  q.onBeforeCompile = (s: any, r: any) => { patch(s, `#ifdef USE_INSTANCING
+{ highp vec3 tp = instanceMatrix[3].xyz; uvec2 tc = uvec2(ivec2(floor(tp.xz + .5))); uint tu = tc.x * 73856093u ^ tc.y * 83492791u; tu ^= tu >> 13; tu *= 1274126177u; tu = (tu ^ tu >> 16) & 65535u;
+  vThin = max(thinAll, clamp((mix(${NEAR}., ${FAR}., float(tu) / 65536.) - distance(tp, cameraPosition)) / ${FADE}., 0., 1.)); if (vThin <= 0.) transformed = vec3(0.); }
+#else
+  vThin = 1.;
+#endif`); litPatch(s, r); }; q.customProgramCacheKey = () => 'thin'; return q;
+}
+/** веточки листвы (массив текстур): тают все вместе, полосой перед TWIG */
+export const thinTwig = (s: any) => patch(s, `vThin = clamp((${TWIG}. - distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition)) / 12., 0., 1.);`);

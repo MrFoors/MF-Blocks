@@ -17,6 +17,7 @@ import { fluidOf, solid as fSolid, corners, flowVec } from '../core/world/fluid.
 import { info as gInfo, FLAG } from '../core/world/game.ts';
 import { links } from '../core/world/sight.ts';
 import { built1, gone1, order, partOf } from './cull.ts';
+import { FAR, TWIG, hardy, thinMat } from './thin.ts';
 
 export let queued = false, maxY = 0, shadowsOn = true, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
 export const setBudget = (ms: number) => { budget = ms; };
@@ -105,6 +106,7 @@ export async function warmUp() {
   const g = new THREE.Group(), tri = new THREE.BufferGeometry(); tri.boundingSphere = new THREE.Sphere();
   packed(tri, new Uint16Array(12), new Uint16Array(6), new Uint8Array(12), new Int8Array(12)); tri.setIndex([0, 1, 2]);
   for (const m of arrM) { const o = new THREE.Mesh(tri, m); o.customDepthMaterial = m.userData.depth; o.castShadow = !(m as any).transparent; o.frustumCulled = false; g.add(o); }
+  for (const t of mc.READY.values() as any) if (!t?.boxes?.length) for (const p of t?.parts || []) if (p.mat) partM.set(thinMat(p.mat), p.geo);
   for (const [m, geo] of partM) { const o = new THREE.InstancedMesh(geo, m, 1); o.setMatrixAt(0, M4.identity()); o.castShadow = casts(o); o.frustumCulled = false; g.add(o); }
   scene.add(g);
   try { flushArr(renderer); renderer.compile(scene, cam);
@@ -318,6 +320,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     for (const r of runs.values()) flush(r);
     for (const o of rects.values()) emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl);
     const trim = (gs: Map<THREE.Material, G>) => { for (const [m, g] of gs) bySide(g, m.side === THREE.DoubleSide); return gs; }; // в памяти — без запаса
+    for (const [id, a] of inst) if (id < BARE && !T[id].boxes?.length && a.length > 3) { const l: number[][] = []; for (let i = 0; i < a.length; i += 3) l.push([a[i], a[i + 1], a[i + 2], hardy(a[i], a[i + 2])]); l.sort((p, q) => q[3] - p[3]); l.forEach((p, i) => { a[i * 3] = p[0]; a[i * 3 + 1] = p[1]; a[i * 3 + 2] = p[2]; }); } // от самых стойких (thin.ts)
     cache.set(cell, { groups: trim(groups), twigs: twigs.map(trim), inst, see: links(deaf, dn0) });
   }
   if (world.endless && !chunkMeshes.has(k)) appear(c.x, c.z); drop(k);
@@ -331,7 +334,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     let o = 0; for (const [, g] of gl) { P.set(g.p, o * 4); U.set(g.u, o * 2); Cc.set(g.c, o * 4); N.set(g.n, o * 4); o += g.v; }
     const geo = new THREE.BufferGeometry(); packed(geo, P, U, Cc, N); geo.setIndex(new THREE.BufferAttribute(n > 65536 ? new Uint32Array(n / 4 * 6) : new Uint16Array(n / 4 * 6), 1)); // порядок граней — order()
     const y0 = Math.floor(keys[gl[0][0]] / 16) * SLAB, y1 = (Math.floor(keys[gl[gl.length - 1][0]] / 16) + 1) * SLAB; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(CH / 2, (y0 + y1) / 2, CH / 2), Math.hypot(CH / 2 + 2, (y1 - y0) / 2 + 2, CH / 2 + 2));
-    const m = new THREE.Mesh(geo, mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number] => [i, k, d]).filter(e => e[1]))); order(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
+    const m = new THREE.Mesh(geo, gi ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number] => [i, k, d]).filter(e => e[1]))); order(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
     if (gi) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = false; } // угол четверти; показ — в lod()
     // сначала непрозрачное, потом вырезанное (листва): стволы и земля заранее закрывают часть листвы — её не считают (на телефоне это главное)
     m.renderOrder = (mat as THREE.Material).alphaTest > 0 ? 1 : 0;
@@ -339,7 +342,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     m.castShadow = casts(m); scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of (id < BARE ? T[id] : mc.READY.get(bareStates[id - BARE]))?.parts || []) {
-    const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = id < BARE && !T[id].boxes?.length; // трава, цветы, факелы
+    const deco = id < BARE && !T[id].boxes?.length, m = new THREE.InstancedMesh(part.geo, deco ? thinMat(part.mat) : part.mat, ps.length / 3); m.userData.deco = deco; // трава, цветы, факелы
     m.renderOrder = (part.mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
     const kd = (part.mat as any).userData?.kind as Tint | null, mcl = (part.mat as any).color as THREE.Color;
@@ -397,10 +400,9 @@ export function lod() {
   for (const k of world.chunks.keys()) if (!chunkMeshes.has(k) && !pending.has(k) && !far(k, 16) && (!world.endless || edged(k))) { pending.add(k); dirty(); }
   for (const [k, l] of chunkMeshes) {
     if (far(k, 64)) { drop(k); continue; }
-    // трава появляется ближе 100, а прячется дальше 120 блоков — на границе она не мигает от малейшего поворота камеры
-    const d = chunkDist(k), on = d < (dist() || Infinity), was = l.find(m => m.userData.deco)?.userData.on, deco = on && !noDecoTest && (gfx.deco === 'all' || d < (was ? 120 : 100));
+    const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR);
     for (const m of l) { const tw = m.userData.twig;
-      // веточки «рядом»: четверть куска ближе 40 блоков — видны, дальше 48 — нет (между — как было, чтобы не мигали)
-      m.visible = m.userData.on = m.userData.deco ? deco : tw && on && gfx.leaves === 'near' ? (d => d < 40 || d < 48 && m.userData.on)(boxDist(tw[0], tw[1], 32)) : on; }
+      // веточки «рядом»: четверть куска ближе TWIG; к этому расстоянию они уже растаяли (thin.ts), поэтому не мигают
+      m.visible = m.userData.on = m.userData.deco ? deco : tw && on && gfx.leaves === 'near' ? boxDist(tw[0], tw[1], 32) < TWIG : on; }
   }
 }
