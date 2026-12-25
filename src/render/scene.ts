@@ -2,7 +2,7 @@ import '../client/text.ts'; // сначала выполняется преды�
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { $ } from '../client/text.ts';
-import { st, store } from '../client/state.ts';
+import { SOLO, st, store } from '../client/state.ts';
 import { world } from '../editor/edit.ts';
 import { applyShadows, lod, shadowsOn, sortTranslucent } from './chunks.ts';
 import { placeRulerLabel } from '../editor/ruler.ts';
@@ -122,7 +122,7 @@ export function applyGfx() {
   document.documentElement.classList.toggle('noanim', !gfx.anim); // анимации интерфейса выключены
 }
 export const genEl = $('gen');
-export const fpsEl = $('fps'); export let fpsN = 0, fpsT = performance.now(); let fpsMax = 0, fpsLast = performance.now();
+const loadEl = $('load'); export const fpsEl = $('fps'); export let fpsN = 0, fpsT = performance.now(); let fpsMax = 0, fpsLast = performance.now();
 // динамический FPS (как мод Dynamic FPS): 2 с ничего не трогаешь и сцена не меняется — 10 кадров в секунду вместо 60+
 // (телефон не греется и не садится). Любое касание, колёсико, клавиша, движение камеры или пересборка — снова полный FPS
 let active = performance.now(), idleSec = false, idleLast = 0;
@@ -154,6 +154,7 @@ export const frameHooks: ((now: number) => boolean)[] = [];
 function frame(at: number) { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now();
   for (const h of frameHooks) if (h(now)) active = now;
+  if (SOLO && !loadEl.hidden && now - fpsLast < 400) return; // мир грузится под экраном загрузки: картинку не рисуем, время — кускам
   if (bench.on || held.size) active = now;
   if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
   fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
