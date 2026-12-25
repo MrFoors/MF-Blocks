@@ -3,7 +3,7 @@ import { GameRandom } from '../random.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { faceFull } from '../world/shapes.ts';
-import { survives } from '../world/support.ts';
+import { SPIKE, spikeHolds, survives } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import { at, normalNoise } from './density.ts';
@@ -25,7 +25,8 @@ export function holds(w: Region, s: string, x: number, y: number, z: number) {
   const drip = /^minecraft:(small|big)_dripleaf(_stem)?\b/.exec(s); if (drip) { const n = name(w, x, y - 1, z); return /half=upper/.test(s) ? n === 'small_dripleaf' : drip[1] === 'big' ? BIG.test(n) : SMALL.test(n) || EARTH.test(n) && w.get(x, y, z) === 'minecraft:water[level=0]'; }
   if (/^minecraft:(red|brown)_mushroom\b/.test(s)) return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(name(w, x, y - 1, z));
   const nb = (a: number, b: number, c: number) => w.get(x + a, y + b, z + c);
-  return survives(s, nb, 1 + y - w.chunk(w.cx * 16, w.cz * 16)!.min); // счёт от дна: нулевая высота у survives — пол редактора
+  const low = 1 + y - w.chunk(w.cx * 16, w.cz * 16)!.min, n = bare(s); if (SPIKE.test(n)) return spikeHolds(n, /direction=(\w+)/.exec(s)![1], nb, low);
+  return survives(s, nb, low); // счёт от дна: нулевая высота у survives — пол редактора
 }
 /** BlockState.canBeReplaced */ export const soft = (s: string | undefined) => !s || !!((info(s)?.flags ?? 0) & FLAG.replaceable);
 /** isSolid */ export const solid = (s: string | undefined) => !!s && !!((info(s)?.flags ?? 0) & FLAG.solid);

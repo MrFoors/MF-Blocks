@@ -11,12 +11,16 @@ import { holds, int, name, oneOf, pick, soft, test, type Pick, type Tags, type T
 const TALL = /^minecraft:(sunflower|lilac|rose_bush|peony|tall_grass|large_fern|pitcher_plant|small_dripleaf|tall_seagrass)\b/;
 const half = (w: Region, s: string, h: string, x: number, y: number, z: number) => { s = s.replace(/half=\w+/, 'half=' + h); return s.includes('waterlogged=') ? s.replace(/waterlogged=\w+/, 'waterlogged=' + (fluidOf(w.get(x, y, z))?.t === 'water')) : s; };
 
-/** MossyCarpetBlock: бледный ковёр залезает на стены вокруг — в своей клетке и клеткой выше */
+/** MossyCarpetBlock: бледный ковёр залезает на стены вокруг — в своей клетке и клеткой выше. Стороны заново: у нижнего и у нового — где есть опора, у верхнего — только прежние */
+const SIDE4 = ['north', 'east', 'south', 'west'], CARPET = 'minecraft:pale_moss_carpet', part = (s: string | undefined, d: string) => s?.startsWith(CARPET) ? RegExp(d + '=(\\w+)').exec(s)![1] : '';
+export function carpetAt(w: Region, x: number, y: number, z: number, base: boolean, was?: string): string | null {
+  const over = w.get(x, y + 1, z), under = w.get(x, y - 1, z), o: Record<string, string> = { bottom: String(base) };
+  for (const d of SIDE4) { const [a, b, c] = WAY[d]; let s = attaches(w.get(x + a, y + b, z + c), OPP[d]) ? was && !base ? part(was, d) : 'low' : 'none'; if (s === 'low') { if (over?.includes('bottom=false') && !/^(|none)$/.test(part(over, d))) s = 'tall'; if (!base && part(under, d) === 'none') s = 'none'; } o[d] = s; }
+  return base || SIDE4.some(d => o[d] !== 'none') ? state('pale_moss_carpet', o) : null;
+}
 function carpet(w: Region, x: number, y: number, z: number) {
-  const D = ['north', 'east', 'south', 'west'], at = (s: string | undefined, d: string) => s?.startsWith('minecraft:pale_moss_carpet') ? RegExp(d + '=(\\w+)').exec(s)![1] : '', r = w.random;
-  const sides = (base: boolean, y: number) => { const over = w.get(x, y + 1, z), under = w.get(x, y - 1, z); return Object.fromEntries(D.map(d => { const [a, b, c] = WAY[d]; let s = attaches(w.get(x + a, y + b, z + c), OPP[d]) ? 'low' : 'none'; if (s === 'low') { if (over?.includes('bottom=false') && !/^(|none)$/.test(at(over, d))) s = 'tall'; if (!base && at(under, d) === 'none') s = 'none'; } return [d, s]; })); };
-  const put = () => w.set(x, y, z, state('pale_moss_carpet', { bottom: 'true', ...sides(true, y) })); put(); const over = w.get(x, y + 1, z), mine = !!at(over, 'north'); if (mine ? over!.includes('bottom=true') : !soft(over)) return;
-  const s = sides(false, y + 1); for (const d of D) if (s[d] !== 'none' && !r.bool()) s[d] = 'none'; const top = state('pale_moss_carpet', { bottom: 'false', ...s }); if (D.some(d => s[d] !== 'none') && top !== over) { w.set(x, y + 1, z, top); put(); }
+  const r = w.random; w.set(x, y, z, carpetAt(w, x, y, z, true)); const over = w.get(x, y + 1, z); if (over?.startsWith(CARPET) ? over.includes('bottom=true') : !soft(over)) return; let top = carpetAt(w, x, y + 1, z, false); if (!top) return;
+  for (const d of SIDE4) if (part(top, d) !== 'none' && !r.bool()) top = top.replace(RegExp(d + '=\\w+'), d + '=none'); if (SIDE4.some(d => part(top!, d) !== 'none') && top !== over) { w.set(x, y + 1, z, top); w.set(x, y, z, carpetAt(w, x, y, z, true)); }
 }
 /** SimpleBlockFeature: блок, если он здесь удержится; высокому растению нужна и клетка сверху */
 export class One implements Feature {

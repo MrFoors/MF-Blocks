@@ -9,6 +9,7 @@ import { needsSupport, settle } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
+import { carpetAt } from './plants.ts';
 import { holds, int, name, oneOf, pick, soft, test, type Pick, type Tags, type Test } from './blocks.ts';
 
 export type V = [number, number, number]; export type Dir = readonly [string, number, number, number];
@@ -201,6 +202,8 @@ export const TREE_TAGS = ['replaceable_by_trees', 'leaves', 'logs', 'replaceable
 /** updateShape у соседей дерева: что держалось за прежний блок — отпадает. gone — направление, откуда пришла перемена */
 function react(w: Region, p: V, from: string) {
   const s = w.get(...p); if (!s || !needsSupport(s)) return; const n = name(w, ...p); if (/^(sugar_cane|cactus|bamboo|bamboo_sapling)$/.test(n) || n === 'vine' && from === 'down') return; // тростник, кактус, бамбук ломаются своим тиком
+  if (n === 'pale_hanging_moss') { w.set(...p, state(n, { tip: String(name(w, ...up(p, -1)) !== n) })); return; } // без опоры — упадёт своим тиком
+  if (n === 'pale_moss_carpet') { const base = s.includes('bottom=true'), low = w.get(...up(p, -1)); w.set(...p, (base ? low : low?.includes('bottom=true') && name(w, ...up(p, -1)) === n) ? carpetAt(w, ...p, base, s) : null); return; }
   const half = /half=(upper|lower)/.exec(s)?.[1]; if (half) { const q = up(p, half === 'lower' ? 1 : -1); if (name(w, ...q) !== n || !w.get(...q)!.includes('half=' + (half === 'lower' ? 'upper' : 'lower'))) { w.set(...p, null); return; } if (half === 'upper') return; }
   if (/^(vine|glow_lichen|sculk_vein|resin_clump)$/.test(n)) { const t = settle(s, (a, b, c) => w.get(p[0] + a, p[1] + b, p[2] + c), 1); if (t !== s) w.set(...p, t); } else if (!holds(w, s, ...p)) w.set(...p, null);
 }

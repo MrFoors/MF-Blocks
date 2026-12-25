@@ -1,4 +1,5 @@
 // Создание кусков бесконечного мира в своём потоке: украшает сам, толщу раздаёт потокам landWorker (один поток — считает и её)
+import { setBlocks } from '../core/world/blocks.ts';
 import { Endless } from '../core/worldgen/endless.ts';
 import { Pool } from '../core/worldgen/pool.ts';
 import { giveFile, workerFiles } from './workerFiles.ts';
@@ -10,7 +11,7 @@ function pool(seed: string, gen: number, n: number) {
 }
 onmessage = async ({ data: m }: MessageEvent) => {
   if (files.took(m)) return;
-  if (m.seed) { const n = typeof Worker === 'undefined' ? 1 : m.threads; world = Endless.load(BigInt(m.seed), files.get, m.gen, n > 1 ? pool(m.seed, m.gen, n) : undefined); world.catch(() => { }); return; }
+  if (m.seed) { setBlocks(m.blocks, [], 0); /* свойства блоков по умолчанию: без них у коралла на стене нет стороны */ const n = typeof Worker === 'undefined' ? 1 : m.threads; world = Endless.load(BigInt(m.seed), files.get, m.gen, n > 1 ? pool(m.seed, m.gen, n) : undefined); world.catch(() => { }); return; }
   try { const w = await world; if (m.spawn) return postMessage({ spawn: await w.spawn() }); const t0 = performance.now(), t = await w.tile(m.x, m.z), move = (t.data[2] as unknown as [number, Uint16Array][]).map(l => l[1].buffer); (postMessage as (m: unknown, t: Transferable[]) => void)({ k: m.k, t, ms: performance.now() - t0 }, move); }
   catch (e) { postMessage({ k: m.k, error: String((e as Error)?.message ?? e) }); }
 };

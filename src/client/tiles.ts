@@ -3,6 +3,7 @@
 import * as mc from '../core/assets/mc.ts';
 import { chest, contents } from '../core/structure/chest.ts';
 import { CH, ck, ckXZ } from '../core/world/world.ts';
+import { BLOCKS } from '../core/world/blocks.ts';
 import { mend, runs } from '../core/world/mend.ts';
 import { bes } from '../core/world/bes.ts';
 import { threads } from '../core/worldgen/pool.ts';
@@ -79,7 +80,7 @@ export async function openEndless(step: (done: number) => void) {
     catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
-  worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, threads: n }); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
+  worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, threads: n, blocks: BLOCKS }); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
   if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) pump();
   setInterval(pump, 200); await start;
 }
@@ -90,7 +91,7 @@ export async function genSpeed(threads: number) {
   try { return await new Promise<number>((ok, no) => {
     w.onerror = e => no(Error(e.message || 'worker')); w.onmessage = ({ data: m }) => { if (giveFile(w, m, file)) return; if (m.error) return no(Error(m.error));
       if (!t0) { t0 = performance.now(); left = N; for (let x = 0; x < N; x++) w.postMessage({ k: x, x: x + 9, z: 0 }); } else if (!--left) ok(N * 16 * 1000 / (performance.now() - t0)); };
-    w.postMessage({ seed: '20261225', gen: GEN, threads }); w.postMessage({ k: 0, x: 0, z: 0 }); }); } finally { w.terminate(); }
+    w.postMessage({ seed: '20261225', gen: GEN, threads, blocks: BLOCKS }); w.postMessage({ k: 0, x: 0, z: 0 }); }); } finally { w.terminate(); }
 }
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 
