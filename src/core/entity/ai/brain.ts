@@ -49,6 +49,7 @@ export class Brain {
   /** ищет путь к самой цели, даже если она в блоке (setCanPathToTargetsBelowSurface) */ deep = false;
   path: Path | null = null; /** speedModifier: пока никуда не шёл — 0 */ sm = 0; target: number[] | null = null; reach = 1; navT = 0; stuckT = 0; stuckPos = [0, 0, 0]; node = '0,0,0'; timer = 0; lastCheck = 0; timeLimit = 0; later = false; lastPath = 0; climbTo: number[] | null = null; /** застрял (isStuck); закрытая деревянная дверь — не помеха пути (canOpenDoors) */ stuck = false; doors = false;
   // MoveControl, LookControl, BodyRotationControl
+  /** на поводке: от кого и насколько отходит (setHomeTo); какие цели сейчас нельзя (disableControlFlag) */ post: { c: number[], r: number } | null = null; off = 0;
   op: 'wait' | 'move' | 'jump' | 'strafe' = 'wait'; want = [0, 0, 0]; wantSpeed = 0; side = [0, 0]; look = [0, 0, 0]; lookT = 0; lookSpeed = 0; lookPitch = 40; stable = 0; stableHead = 0;
   private aim: number | null = null; private seen = new Map<number, boolean>();
 
@@ -103,9 +104,9 @@ export class Brain {
   private halt(g: Goal) { if (g.on) { g.on = false; g.stop?.(); } }
   private run(all: boolean, list = this.goals) { for (const g of list) if (g.on && (all || g.every)) g.tick?.(); }
   private select(list = this.goals) {
-    for (const g of list) if (g.on && !g.go()) this.halt(g);
+    for (const g of list) if (g.on && (this.off & g.flags || !g.go())) this.halt(g);
     for (let i = 0; i < 4; i++) if (this.lock[i] && !this.lock[i]!.on) this.lock[i] = null;
-    for (const g of list) { if (g.on) continue; const mine = [0, 1, 2, 3].filter(i => g.flags & 1 << i);
+    for (const g of list) { if (g.on || this.off & g.flags) continue; const mine = [0, 1, 2, 3].filter(i => g.flags & 1 << i);
       if (!mine.every(i => !this.lock[i] || !this.lock[i]!.firm && g.prio < this.lock[i]!.prio) || !g.can()) continue;
       for (const i of mine) { if (this.lock[i]) this.halt(this.lock[i]!); this.lock[i] = g; } if (!g.on) { g.on = true; g.start?.(); } }
     this.run(true, list);
@@ -118,7 +119,7 @@ export class Brain {
   }
 
   /** как далеко от дома уходит (homeRadius); null — дома нет */
-  private yard() { const a = this.m.area, c = a && this.e.mem?.home; return c ? { c, r: typeof a === 'number' ? a : a!(this.e) } : null; }
+  private yard() { if (this.post) return this.post; const a = this.m.area, c = a && this.e.mem?.home; return c ? { c, r: typeof a === 'number' ? a : a!(this.e) } : null; }
   /** isWithinHome: дом недалеко (у кого он есть) */
   atHome(p: number[]) { const h = this.yard(); return !h || (p[0] - h.c[0]) ** 2 + (p[1] - h.c[1]) ** 2 + (p[2] - h.c[2]) ** 2 < h.r ** 2; }
   /** то же для точки, а не клетки */

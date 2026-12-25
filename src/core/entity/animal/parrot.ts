@@ -39,7 +39,7 @@ function tail(b: Brain, prio: number) {
 /** LandOnOwnersShoulderGoal: задел хозяина — сел ему на плечо; слетел — 5 секунд не садится */
 function shoulder(b: Brain, prio: number) {
   const { e, env } = b, from = e.tickCount, can = () => !!e.tame && !e.sit && e.tickCount - from > 100 && !!env.player();
-  b.goal(prio, 0, { can, go: can, tick: () => { const a = box(e); if (!e.pose && env.touches(a)) env.perch(e); } });
+  b.goal(prio, 0, { can, go: can, tick: () => { const a = box(e); if (!e.pose && !e.leash && env.touches(a)) env.perch(e); } });
 }
 const COPY = /^(breeze|piglin|piglin_brute|hoglin|zoglin|shulker|witch|evoker|vex|blaze|phantom|bogged|creeper|drowned|(elder_)?guardian|endermite|ghast|husk|magma_cube|parched|pillager|ravager|vindicator|silverfish|skeleton|slime|(cave_)?spider|stray|wither_skeleton|zombie|zombie_villager)$/;
 const SKINS = ['red_blue', 'blue', 'green', 'yellow_blue', 'grey'];

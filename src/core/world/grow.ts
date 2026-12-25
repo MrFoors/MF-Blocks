@@ -35,6 +35,7 @@ export function ticks(s: string | undefined) {
   if (n === 'mangrove_propagule' && p.hanging === 'true') return age < 4; // висящий росток только взрослеет
   if (n === 'bamboo_sapling' || SAPLINGS.test(n)) return true;
   if (n === 'ice' || n === 'snow') return true; // тают от света (IceBlock, SnowLayerBlock)
+  if (n === 'turtle_egg') return true;
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
 
@@ -114,8 +115,15 @@ export class Growth {
     else if (is(-1, -1) || is(1, -1) || is(1, 1) || is(-1, 1)) sp /= 2;
     return sp;
   }
+  /** яйца черепахи: шанс треснуть за случайный тик; лопнули — сколько черепашат */
+  hatch: () => number = () => .002; onHatch: ((x: number, y: number, z: number, n: number, s: string) => void) | null = null;
   private randomTick(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = parse(s), age = +p.age || 0;
+    if (n === 'turtle_egg') { // TurtleEggBlock.randomTick
+      if (!(this.rF() < this.hatch()) || !SAND.test(parse(this.get(x, y - 1, z) ?? 'air').name)) return;
+      if (+(p.hatch ?? 0) < 2) this.set(x, y, z, str(n, { ...p, hatch: String(+(p.hatch ?? 0) + 1) })); else { this.set(x, y, z, null); this.onHatch?.(x, y, z, +(p.eggs ?? 1), s); }
+      return;
+    }
     if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
       if (bright((a, b, c) => this.get(x + a, y + b, z + c), y, this.top(), n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
       return;

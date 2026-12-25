@@ -304,6 +304,9 @@ public class ScenesDump {
 						if (!o.get(1).isJsonNull()) { int[] h = ints(o.get(1).getAsJsonArray(), 0, 3); q.setHivePos(new BlockPos(h[0], h[1], h[2])); } if (o.size() > 2) put(net.minecraft.world.entity.animal.bee.Bee.class, "ticksWithoutNectarSinceExitingHive", q, o.get(2).getAsInt()); } }
 					preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("time")) { cmd(server, "time set " + x.get(2).getAsInt()); continue; } // [тик, "time", время суток]
+				else if (kind.equals("rtick")) { // [тик, "rtick", x, y, z] — случайный тик блока (BlockState.randomTick)
+					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
+					level.getBlockState(q).randomTick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else if (kind.equals("item")) { // [тик, "item", x, y, z, предмет, сколько] — предмет лежит (без скорости)
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(level, x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString())), x.get(6).getAsInt()), 0, 0, 0)); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("hold")) { // [тик, "hold", предмет] — у игрока в руке («» — ничего)
@@ -328,6 +331,12 @@ public class ScenesDump {
 				else if (kind.equals("maul")) { // [тик, "maul", x, y, z, x2, y2, z2, урон] — ближайшего к первой точке моба кусает ближайший ко второй (mobAttack)
 					var near = new net.minecraft.world.entity.Mob[2]; for (int i = 0; i < 2; i++) { var c = new net.minecraft.world.phys.Vec3(x.get(2 + i * 3).getAsDouble(), x.get(3 + i * 3).getAsDouble(), x.get(4 + i * 3).getAsDouble()); near[i] = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(c, c).inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); }
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); if (near[0] != null && near[1] != null) near[0].hurtServer(level, level.damageSources().mobAttack(near[1]), x.get(8).getAsFloat()); preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("tie")) { // [тик, "tie", x, y, z, x2, y2, z2] — ближайший к первой точке моб — на поводке у ближайшего ко второй (как лама у торговца)
+					var near = new net.minecraft.world.entity.Mob[2]; for (int i = 0; i < 2; i++) { var c = new net.minecraft.world.phys.Vec3(x.get(2 + i * 3).getAsDouble(), x.get(3 + i * 3).getAsDouble(), x.get(4 + i * 3).getAsDouble()); near[i] = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(c, c).inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.position().distanceToSqr(c))).orElse(null); }
+					near[0].setLeashedTo(near[1], true); continue; }
+				else if (kind.equals("knot")) { // [тик, "knot", x, y, z] — игрок нажал на забор или на узел на нём пустой рукой
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); var hand = net.minecraft.world.InteractionHand.MAIN_HAND; pl.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); var kn = net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getKnot(level, q); if (kn.isPresent()) kn.get().interact(pl, hand, kn.get().position()); else net.minecraft.world.item.LeadItem.bindPlayerMobs(pl, level, q); preSpawns = spawns; spawns = null; continue; }
 				else if (kind.equals("job")) { // [тик, "job", x, y, z, профессия, одежда, уровень] — ближайшему жителю дали профессию (Villager.setVillagerData): прежние сделки забыты
 					if (!(trader(level, x) instanceof net.minecraft.world.entity.npc.villager.Villager v)) continue; var ra = level.registryAccess(); var id = net.minecraft.resources.Identifier.withDefaultNamespace(x.get(5).getAsString());
 					v.setVillagerData(v.getVillagerData().withProfession(ra, net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.VILLAGER_PROFESSION, id))

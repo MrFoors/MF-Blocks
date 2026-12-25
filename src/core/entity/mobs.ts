@@ -1,6 +1,7 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
+import { hitch, tug, untie } from './leash.ts';
 import { GameRandom } from '../random.ts';
 import { dismountAt, mad } from './animal/horse.ts';
 import { Brain } from './ai/brain.ts';
@@ -115,7 +116,8 @@ export class Mobs extends MobBody {
   use(e: Mob, item: string, it?: Item): Used | null {
     if (e.hp <= 0 || e.removed) return null; const m = MOBS[e.type], baby = e.age < 0; this.changed.add(e);
     if (item === e.type + '_spawn_egg') { if (!m.baby) return null; this.child(e, this.traits(e, e)); return 'egg'; }
-    const own = m.use?.(this, e, item, this.brain(e), it); if (own !== undefined) return own;
+    const tied = hitch(this, e, item); if (tied) return tied;
+    const own = m.use?.(this, e, item, this.brain(e), it); if (own === 'fish' && e.leash) untie(this, e, true); if (own !== undefined) return own;
     if (!m.food?.test(item) || item === 'carrot_on_a_stick') return null; // Animal.mobInteract: корм
     if (e.age === 0 && e.love <= 0) { e.love = 600; this.env.hearts(e, 7); } else if (baby) this.ageUp(e, Math.trunc(f32(Math.trunc(-e.age / 20) * f32(.1))), true); else return null;
     m.ate?.(this, e); return 'fed';
@@ -139,7 +141,7 @@ export class Mobs extends MobBody {
     // baseTick: огонь — урон раз в секунду, лава, пустота, удушье
     this.fluid(e, b); if (this.rained(e)) e.fire = 0; if (e.fire! > 0) { if (e.fire! % 20 === 0 && !(e.lava > 0) && !e.fx?.fire_resistance) this.hurt(e, 1); e.fire!--; }
     if (m.fireproof) { e.fire = 0; if (e.lava > 0) e.fall *= .5; } else if (e.lava > 0) { e.fall *= .5; if (!e.fx?.fire_resistance) this.hurt(e, 4); e.fire = Math.max(e.fire ?? 0, 300); } b.first = false;
-    if (e.y < this.env.minY - 64) { this.remove(e); return; }
+    if (e.y < this.env.minY - 64) { this.remove(e); return; } if (e.leash) tug(this, e, b);
     if (e.hp > 0) this.breathe(e);
     if (e.hurt > 0) e.hurt--; if (e.cd > 0) e.cd--;
     if (e.hp <= 0) { if (m.dying?.(this, e, b)) { if (e.removed) return; } else if (++e.dead >= 20) { this.env.poof(e); this.remove(e); return; } }
@@ -155,6 +157,7 @@ export class Mobs extends MobBody {
     this.pushOthers(e); // умирающий тоже толкает (его самого — нет)
     if (m.baby && !m.ageless || m.adults) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
+    if (b.off && e.tickCount % 5 === 0) b.off = 0; // updateControlFlags
     if (JSON.stringify(this.pack(e)) !== this.sent.get(e.id)) this.changed.add(e); // стоит — клиенту слать нечего
   }
   /** isInWaterOrRain */

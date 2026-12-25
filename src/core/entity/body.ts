@@ -6,6 +6,7 @@ import { MOBS, eyeH } from './kinds.ts';
 import { info, FLAG } from '../world/game.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { msin, mcos } from '../mth.ts';
+import { EGGS } from '../world/turtleEgg.ts';
 import { fallDamage } from '../world/landing.ts';
 import { MOVING, box, boxesNear, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, onPos, secTouch, type Ent } from './base.ts';
 
@@ -95,8 +96,13 @@ export abstract class MobBody {
     e.walk = f32(e.walk + d); if (!(e.walk > (e.next ?? 1))) return; const get = this.env.get, at = get(...onPos(e, f32(1e-5), get)), leg = get(...onPos(e, f32(.2), get));
     if (!at || !e.onGround && !(e.water > 0)) return; const st = MOBS[e.type].stride; e.next = st ? f32(e.walk + f32(st)) : Math.trunc(e.walk) + 1; if (e.onGround) { if (leg && !mute) this.tread(e, b, leg); this.env.noise('step', [e.x, e.y, e.z], e, at); } else { if (!mute) { b.rnd.float(); b.rnd.float(); } this.env.noise('swim', [e.x, e.y, e.z], e); } // в воздухе шаг ждёт земли
   }
+  /** TurtleEggBlock.destroyEgg: наступил на яйца (каждый тик 1 из 100) или упал на них (1 из 3) — одно разбилось; черепахи и летучие мыши не давят */
+  private crush(e: Mob, n: number) {
+    const p = onPos(e, f32(.2), this.env.get); if (!EGGS.test(this.env.get(...p) ?? '') || e.type === 'turtle' || e.type === 'bat') return;
+    if ((this.ghost ? this.brain(e).rnd.int(n) : Math.floor(this.env.random() * n)) === 0) this.env.crush(...p); // сверка: случайное — моба (EggMixin)
+  }
   /** causeFallDamage: дальше 3 блоков — по урону за блок; курица — нет */
-  protected land(e: Mob) { const fell = e.fall > 0; this.thump(e); if (fell && !MOBS[e.type].aloof) this.env.noise('hit_ground', [e.x, e.y, e.z], e, this.env.get(...onPos(e, e.support ? 0 : f32(.2), this.env.get))); }
+  protected land(e: Mob) { const fell = e.fall > 0; if (fell && !STOMPS.test(e.type)) this.crush(e, 3); this.thump(e); if (fell && !MOBS[e.type].aloof) this.env.noise('hit_ground', [e.x, e.y, e.z], e, this.env.get(...onPos(e, e.support ? 0 : f32(.2), this.env.get))); }
   private thump(e: Mob) {
     const n = fallDamage(e.fall - (MOBS[e.type].soft ?? 0), this.env.get(...onPos(e, f32(.2), this.env.get))).dmg - (MOBS[e.type].pads ?? 0); this.fell(e); e.fall = 0; if (n <= 0 || MOBS[e.type].noFall || e.hp <= 0) return;
     this.env.sound(e, MOBS[e.type].monster ? n > 4 ? 'entity.hostile.big_fall' : 'entity.hostile.small_fall' : n > 4 ? 'entity.generic.big_fall' : 'entity.generic.small_fall', 1, 1); this.hurt(e, n, { fall: true });
@@ -132,6 +138,7 @@ export abstract class MobBody {
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */
   protected effects(e: Mob) {
+    if (e.onGround) this.crush(e, 100); // stepOn
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
     eachInside(e, e.path, (x, y, z, _it, precise, from, to) => {
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s);
@@ -143,3 +150,5 @@ export abstract class MobBody {
     e.path = []; if (e.fire! > 0 && (e.water > 0 || this.env.rain() && this.sunlit(e))) { const r = this.brain(e).rnd; e.fire = 0; this.env.sound(e, 'entity.generic.extinguish_fire', .7, 1.6 + (r.float() - r.float()) * .4); }
   }
 }
+/** упали на яйца — не бьют их (TurtleEggBlock.fallOn): зомби и родня */
+const STOMPS = /^(zombie|husk|drowned|zombie_villager|zombified_piglin)$/;

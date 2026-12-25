@@ -1,4 +1,5 @@
 {
+	"server": ["EggMixin"],
 	"required": true,
 	"package": "mf.gamedump.mixin",
 	"compatibilityLevel": "JAVA_21",

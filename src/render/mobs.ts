@@ -10,6 +10,7 @@ import { drawMobDoll } from './player.ts';
 import { burn, flicker } from './mob/flame.ts';
 import { lid } from './mob/monster/shulker.ts';
 import { LOOKS } from './mob/kinds.ts';
+import { dragRopes } from './mob/leash.ts';
 import { geo, layer, load, lookKey, type Tpl } from './mob/skins.ts';
 import { STAND, lerp, wrap, type View } from './mob/view.ts';
 export { sparks } from './mob/view.ts';
@@ -94,7 +95,7 @@ function step(at: number) {
     if (v.flame) v.flame.rotation.y = Math.atan2(cam.position.x - v.obj.position.x, cam.position.z - v.obj.position.z) - v.obj.rotation.y;
     L.frame?.(v, pt); if (v.parts.root) pose(v, pt, yaw);
   }
-  if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
+  if (dragRopes(mobs)) live = true; if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
 }
 function pose(v: View, pt: number, yaw: number) {
   const P = v.parts, D = Math.PI / 180; for (const n in P) { const b = P[n].userData.base; P[n].position.set(b[0], b[1], b[2]); P[n].rotation.set(b[3], b[4], b[5]); }
