@@ -134,6 +134,8 @@ export class Core {
   constructor(env: Env, send: (e: Event) => void) {
     this.env = env; this.send = send;
     const w = this.world; w.lit = this.light = new Light(w);
+    // свет у мобов и растений — из общего счёта (world/light.ts): небо и блоки отдельно, как в игре
+    const day = (x: number, y: number, z: number, sky = true) => { const l = this.light.at(x, y, z); return sky ? Math.max(l >> 4, l & 15) : l & 15; };
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z)); this.red.onHeart = (x, y, z) => ({ signal: (this.hop.entry(K(x, y, z))?.own as { signal?: number } | undefined)?.signal ?? 0, awake: creaks(this.day.t) });
     this.hop = new BlockEntities({ min: () => w.min, get: (x, y, z) => w.at(x, y, z), data: k => k.startsWith('cart:') ? this.cartOf(k)?.cont : this.bes.get(k) as Container | undefined, time: () => this.level.time, tune: (x, y, z, on) => this.mobs.tune(x, y, z, on),
@@ -217,8 +219,6 @@ export class Core {
       dropArrow: (x, y, z) => { this.items.spawn(x, y, z, { id: 'minecraft:arrow', count: 1 }, undefined, 10); }, teleport: (x, y, z) => { if (this.player) this.send({ t: 'teleport', pos: [x, y, z], dmg: 5 }); },
       inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s) return true; const plate = /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s); if (!plate && !/_button\[/.test(s)) return true;
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId });
-    // свет у мобов и растений — из общего счёта (world/light.ts): небо и блоки отдельно, как в игре
-    const day = (x: number, y: number, z: number, sky = true) => { const l = this.light.at(x, y, z); return sky ? Math.max(l >> 4, l & 15) : l & 15; };
     const near = (e: Mob) => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); };
     this.mobs = new Mobs({ world: w,
       get: (x, y, z) => w.at(x, y, z), get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId, time: () => this.level.time,
