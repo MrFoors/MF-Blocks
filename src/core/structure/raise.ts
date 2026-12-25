@@ -7,7 +7,7 @@ import { slotsOf } from '../world/containers.ts';
 import { beOf } from '../../formats/nbt.ts';
 import { Site, type Box, type Mob } from './site.ts';
 
-export type Raised = { /** [клетка | «b:клетка», состояние | данные | null] */ cells: [string, string | null][], zone: Zone & { mobs: Mob[] }, /** части — для коробки-призрака */ boxes: Box[], /** часть ушла под дно мира */ lost: boolean };
+export type Raised = { /** [клетка | «b:клетка», состояние | данные | null] */ cells: [string, string | null][], zone: Zone & { mobs: Mob[] }, /** части — для коробки-призрака */ boxes: Box[], /** низ ушёл под дно мира */ lost: boolean };
 
 /** клад, на который покажет карта из корабля: ближайший в мире (findNearestMapStructure) */
 function treasure(w: World, cell: string, ox: number, oz: number): Treasure | undefined {
@@ -32,5 +32,5 @@ export function* raise(w: World, kind: string, seed: bigint, x: number, z: numbe
   for (const [c, d] of site.data) { if (+c.split(',')[1] < 0) continue; // сундук — вещи по таблице и числу; остальное — как в схемах
     const b = d.LootTable ? { Items: chest(files.loot[d.LootTable], BigInt(d.LootTableSeed!), treasure(w, c, ox, oz), slotsOf(site.cells.get(c))) } : beOf(d); if (b) cells.push(['b:' + at(c), JSON.stringify(b)]); }
   const move = (b: Box): Box => [b[0] + ox, b[1], b[2] + oz, b[3] + ox, b[4], b[5] + oz], boxes = parts.map(p => move(p.box));
-  return { cells, boxes, lost: parts.some(p => p.box[1] < land.min), zone: { id: kind, seed: String(seed), boxes: k.zone === 'full' ? [move(hull(parts)).map((v, i) => v + (k.wide ?? 0) * (i < 3 ? -1 : 1)) as Box] : boxes, ...(k.zone === 'full' ? { full: true } : {}), mobs: site.mobs.filter(m => m.y >= 0).map(m => ({ ...m, x: m.x + ox, z: m.z + oz })) } };
+  return { cells, boxes, lost: site.cut, zone: { id: kind, seed: String(seed), boxes: k.zone === 'full' ? [move(hull(parts)).map((v, i) => v + (k.wide ?? 0) * (i < 3 ? -1 : 1)) as Box] : boxes, ...(k.zone === 'full' ? { full: true } : {}), mobs: site.mobs.filter(m => m.y >= 0).map(m => ({ ...m, x: m.x + ox, z: m.z + oz })) } };
 }

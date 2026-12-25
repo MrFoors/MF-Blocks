@@ -29,6 +29,8 @@ export class Site {
   readonly land: Land; readonly cells = new Map<string, string | null>(); readonly data = new Map<string, Data>(); readonly mobs: Mob[] = [];
   /** подстроить под соседей, когда всё встанет (markPosForPostProcessing) */
   readonly marks: [number, number, number][] = [];
+  /** низ не поместился: земля тоньше постройки */
+  cut = false;
   private high = new Map<string, number>();
   /** редактор: случайное клетки (порода корабля, мох) не зависит от высоты — то же число даёт ту же постройку и на горе, и в низине */
   private steady: boolean; private zero?: number;
@@ -39,7 +41,7 @@ export class Site {
   ry(y: number) { return y - (this.zero ?? 0); }
   get(x: number, y: number, z: number): string | undefined { const v = this.cells.get(x + ',' + y + ',' + z); return v === undefined ? this.land.at(x, y, z) : v ?? undefined; }
   set(x: number, y: number, z: number, s: string | null) {
-    if (y < this.land.min) return; const k = x + ',' + y + ',' + z, c = x + ',' + z;
+    if (y < this.land.min) { this.cut ||= !!s; return; } const k = x + ',' + y + ',' + z, c = x + ',' + z;
     this.cells.set(k, s); this.data.delete(k); if (s && y > (this.high.get(c) ?? -Infinity)) this.high.set(c, y);
   }
   height(x: number, z: number, t: Height) {
