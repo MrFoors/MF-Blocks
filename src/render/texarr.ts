@@ -90,17 +90,17 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   diffuseColor *= tc;`);
 };
 const mats = new Map<string, THREE.Material>();
-export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'leaf' | 'solid' = '') { // twig — веточки, leaf — листва, solid — она же вдали
+export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'leaf' | 'solid' | 'lush' = '') { // twig — веточки, leaf — листва, solid — она же вдали, lush — своя пышная (lush.ts)
   const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two + '|' + kind;
   let m = mats.get(k) as THREE.MeshLambertMaterial;
   if (!m) {
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig') thinTwig(s); if (kind === 'leaf') thinLeaf(s); if (kind === 'solid') solidLeaf(s); litPatch(s, r, true); }; m.customProgramCacheKey = () => 'texarr' + kind;
+    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ if (kind === 'leaf') thinLeaf(s); if (kind === 'solid') solidLeaf(s); litPatch(s, r, true); }; m.customProgramCacheKey = () => 'texarr' + kind;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
-    mats.set(k, m); if (kind !== 'twig') m.userData.twig = () => arrMat(a, src, 'twig'); if (kind === 'leaf') { m.userData.solid = arrMat(a, src, 'solid'); m.userData.solid.userData.leaf = m; }
+    mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig'); if (kind === 'leaf') { m.userData.solid = arrMat(a, src, 'solid'); m.userData.solid.userData.leaf = m; }
   }
   return m;
 }

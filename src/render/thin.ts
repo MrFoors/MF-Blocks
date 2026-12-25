@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { litPatch } from './lit.ts';
 
-export const NEAR = 48, FAR = 112, FADE = 8, TWIG = 52;
+export const NEAR = 48, FAR = 112, FADE = 8, TWIG = 32;
 /** 0…1: насколько растение стойкое. По столбцу: у высокой травы обе половины исчезают вместе. То же считает шейдер */
 export function hardy(x: number, z: number) { let u = Math.imul(x, 73856093) ^ Math.imul(z, 83492791); u ^= u >>> 13; u = Math.imul(u, 1274126177); return ((u ^ u >>> 16) & 0xffff) / 65536; }
 /** что прореживать понемногу: растения. Факелы, рельсы, провод, таблички — все вместе, у самого FAR: по ним видно постройку и механизм */
@@ -30,7 +30,7 @@ export function thinMat(m: THREE.Material, weed: boolean) {
 }
 /** листва вдали: прорези от LEAF − 16 до LEAF блоков закрываются точками, дальше — сплошная картинка: без вырезов видеокарта не считает то, что за ней (в игре так — «быстрая» графика) */
 export const LEAF = 48;
-/** 0 — прорези везде («Пышная листва: вкл», снимок постройки) */ export const leafShut = { value: 1 };
+/** 0 — прорези везде (снимок постройки) */ export const leafShut = { value: 1 };
 export function thinLeaf(s: any) { s.uniforms.leafShut = leafShut;
   s.vertexShader = 'uniform float leafShut; varying float vShut;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvShut = leafShut * clamp((distance((modelMatrix * vec4(transformed, 1.)).xyz, cameraPosition) - ${LEAF - 16}.) / 16., 0., 1.);`);
   s.fragmentShader = 'varying float vShut;\n' + s.fragmentShader.replace('vec4 tc = texture(mapArr, vec3(vMapUv, vLayer));', `vec4 tc; vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv);
