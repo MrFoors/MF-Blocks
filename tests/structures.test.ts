@@ -17,7 +17,7 @@ import { raise } from '../src/core/structure/raise.ts';
 import { slotsOf } from '../src/core/world/containers.ts';
 import { chest } from '../src/core/structure/chest.ts';
 import { GameRandom } from '../src/core/random.ts';
-import { XoroRandom, chunkRandom, legacyAt, startRandom } from '../src/core/structure/random.ts';
+import { XoroRandom, chunkRandom, legacyAt, regionRandom, startRandom } from '../src/core/structure/random.ts';
 
 // свойства блоков — из данных игры (как в браузере из файлов игры)
 const g0 = load(new URL('..', import.meta.url).pathname), B: Parameters<typeof setBlocks>[0] = {};
@@ -36,6 +36,7 @@ test('случайные числа — как в игре', () => {
   same('xoroshiro', new XoroRandom(seed));
   same('xoroshiroAt', new XoroRandom(seed).positional().at(-7, 70, 123));
   same('start', startRandom(seed, -5, 9));
+  same('region', regionRandom(seed, -5, 9));
   same('chunk', chunkRandom(seed, -5, 9, 4, 3));
 });
 
@@ -76,7 +77,7 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     assert.deepEqual(sums, g.layers, 'каждая клетка');
     // данные блоков: сундук — таблица, число и вещи по слотам; остальные — что лежит внутри
     const items = (l: any[]) => (l ?? []).map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
-    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!), undefined, slotsOf(w.cells.get(k)))) } : { items: items(d.Items ?? []) }) }));
+    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!), undefined, slotsOf(w.cells.get(k)) || 27)) } : { items: items(d.Items ?? []) }) }));
     const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
     const by3 = (a: any, b: any) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0] || a.pos[2] - b.pos[2];
     assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
@@ -118,7 +119,7 @@ test('ровнять: на ровной земле ничего не меняе�
 });
 
 test('корабль, окаменелость и портал в редакторе: то же число — та же постройка на любой высоте', async t => {
-  for (const kind of ['shipwreck', 'shipwreck_beached', 'nether_fossil', 'ocean_ruin_cold', 'ocean_ruin_warm', 'ruined_portal_desert', 'ruined_portal_jungle', 'ruined_portal_nether']) {
+  for (const kind of ['shipwreck', 'shipwreck_beached', 'nether_fossil', 'desert_pyramid', 'ocean_ruin_cold', 'ocean_ruin_warm', 'ruined_portal_desert', 'ruined_portal_jungle', 'ruined_portal_nether']) {
     const fs = await files(kind); if (!fs) return t.skip('нет сети');
     for (const n of [3n, 8n, 21n]) {
       const [a, b] = [[30, 5, 5], [47, -9, 12]].map(([y, x, z]) => { const r = run(raise(flat(40, y), kind, n, x, z, true, fs)), c: Record<string, number> = {}; for (const [k, s] of r.cells) if (s && !k.startsWith('b:')) c[s] = (c[s] ?? 0) + 1; return { c, n: r.boxes[0].map((v, i) => v - [x, y, z][i % 3]) }; });
@@ -143,6 +144,15 @@ test('храм в джунглях в редакторе: задел нить �
   const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w.dump() }); c.handle({ t: 'edit', quiet: true, cells: [...r.cells, ['v:s:1', JSON.stringify(r.zone)]] });
   c.tick(20); assert.equal(c.sim.length, 0, 'сама не срабатывает'); const [x, y, z] = r.cells.find(([, s]) => s?.startsWith('minecraft:tripwire['))![0].split(',').map(Number);
   c.mobs.spawn('zombie', x + .5, y, z + .5, 0); let shot = false; for (let i = 0; i < 30; i++) { c.tick(1); shot ||= c.sim.some(e => e.kind === 'arrow'); } c.stop(); assert.ok(shot, 'стрела');
+});
+test('пирамида в редакторе: сундуки и находки на месте, ловушка взрывается, на тонкой земле — предупреждение', async t => {
+  const fs = await files('desert_pyramid'); if (!fs) return t.skip('нет сети');
+  const w = flat(24, 24), r = run(raise(w, 'desert_pyramid', 3n, 0, 0, true, fs)), b = r.boxes[0], be = r.cells.filter(([k]) => k.startsWith('b:')).map(([k, s]) => [r.cells.find(q => 'b:' + q[0] === k)![1]!, JSON.parse(s!)]);
+  assert.equal(r.lost, false); assert.equal(run(raise(flat(24), 'desert_pyramid', 3n, 0, 0, true, fs)).lost, true);
+  assert.equal(be.filter(([s, d]) => /:chest/.test(s) && d.Items.length).length, 4); const finds = be.filter(([s]) => /:suspicious_sand/.test(s)); assert.ok(finds.length >= 6 && finds.length <= 8 && finds.every(([, d]) => d.pot.count === 1));
+  const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }); c.handle({ t: 'load', world: w.dump() }); c.handle({ t: 'edit', quiet: true, cells: [...r.cells, ['v:s:1', JSON.stringify(r.zone)]] });
+  c.tick(20); assert.equal(c.sim.length, 0, 'сама не срабатывает'); const [plate] = r.cells.find(([, s]) => s?.includes('pressure_plate'))!, [x, y, z] = plate.split(',').map(Number); assert.equal(y, b[1] - 11);
+  c.mobs.spawn('zombie', x + .5, y, z + .5, 0); c.tick(10); assert.ok(c.sim.some((e: any) => e.kind === 'tnt'), 'встали на плиту — TNT горит'); c.stop();
 });
 
 test('аванпост в редакторе: зона — вся постройка с запасом, жильцы клеток, отмена убирает всё', async t => {

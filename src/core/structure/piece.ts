@@ -32,8 +32,10 @@ export abstract class Built implements Piece {
     const p = this.at(x, y, z); if (!inside(c, ...p)) { if (s && p[1] < c[1]) w.cut = true; return; } const [m, r] = TURN[this.dir];
     w.set(...p, s && rotate(mirror(s, m), r)); if (s && CHECK.test(s)) w.marks.push(p);
   }
-  fill(w: Site, c: Box, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, edge: string | null, inner = edge) {
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) this.put(w, c, y !== y0 && y !== y1 && x !== x0 && x !== x1 && z !== z0 && z !== z1 ? inner : edge, x, y, z);
+  /** что стоит (getBlock); за краем чанка — пусто */
+  look(w: Site, c: Box, x: number, y: number, z: number) { const p = this.at(x, y, z); return inside(c, ...p) ? w.get(...p) : undefined; }
+  fill(w: Site, c: Box, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, edge: string | null, inner = edge, /** только там, где не пусто */ solid = false) {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) if (!solid || this.look(w, c, x, y, z)) this.put(w, c, y !== y0 && y !== y1 && x !== x0 && x !== x1 && z !== z0 && z !== z1 ? inner : edge, x, y, z);
   }
   /** раздатчик с добычей (createDispenser) */
   dispenser(w: Site, rnd: GameRandom, c: Box, x: number, y: number, z: number, facing: Dir, table: string): boolean {
@@ -56,11 +58,18 @@ export abstract class Scattered extends Built {
     if (this.floor >= 0) return true; let sum = 0, n = 0; const b = this.box;
     for (let z = b[2]; z <= b[5]; z++) for (let x = b[0]; x <= b[3]; x++) if (x >= c[0] && x <= c[3] && z >= c[2] && z <= c[5]) { sum += w.height(x, z, 'walk'); n++; }
     if (!n) return false;
-    this.floor = Math.trunc(sum / n); const d = this.floor - b[1]; b[1] += d; b[4] += d; return true;
+    this.sit(Math.trunc(sum / n)); return true;
   }
+  /** по самому низкому месту под всей частью (updateHeightPositionToLowestGroundHeight) */
+  settleLowest(w: Site, off: number) {
+    if (this.floor >= 0) return; let low = Infinity; const b = this.box;
+    for (let z = b[2]; z <= b[5]; z++) for (let x = b[0]; x <= b[3]; x++) low = Math.min(low, w.height(x, z, 'walk'));
+    this.sit(low, off);
+  }
+  private sit(y: number, off = 0) { this.floor = y; const d = y - this.box[1] + off; this.box[1] += d; this.box[4] += d; }
 }
 
-const STEP: Record<Dir, [number, number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
+export const STEP: Record<Dir, [number, number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
 /** сундук с добычей (createChest): спиной к единственной стене, а нет такой — туда, где открыто. Уже стоит — второй раз не ставится */
 export function putChest(w: Site, rnd: GameRandom, c: Box, p: [number, number, number], table: string): boolean {
   const near = (d: number) => { const [x, z] = STEP[HORIZONTAL[d]]; return w.get(p[0] + x, p[1], p[2] + z); }, is = (s: string | undefined) => !!s && /^minecraft:chest\b/.test(s);
