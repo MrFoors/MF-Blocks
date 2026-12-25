@@ -31,7 +31,7 @@ function behave(r: BlockEntities, me: Part, st: Item, less: Item, x: number, y: 
   const { env } = r, id = base(st.id), front = env.get(x, y, z), f = front ? parse(front) : null, fn = f ? base(f.name) : undefined, fluidHere = fn === 'water' || fn === 'lava', full = f?.props.level === '0';
   const drop = () => { env.spawnItem(me.x, me.y, me.z, d, { ...st, count: 1 }); return less; }; // DefaultDispenseItemBehavior: выбросить один
   const swap = (to: string, components?: unknown): Item => { const it: Item = { id: 'minecraft:' + to, count: 1, ...(components ? { components } : {}) }; if (less.count <= 0) return it; const left = insert(r, me, it); if (left) env.spawnItem(me.x, me.y, me.z, d, left); return less; }; // consumeWithRemainder
-  if (/(^|_)minecart$/.test(id) && env.spawnCart?.(me.x, me.y, me.z, d, id)) return less;
+  if (/(^|_)(minecart|boat|raft)$/.test(id) && env.spawnCart?.(me.x, me.y, me.z, d, id)) return less;
   if (SHOT.test(id) && env.spawnXp) { env.spawnXp(me.x, me.y, me.z, d, id, st.components); return less; }
   if (env.cube?.(x, y, z, id)) return less; // SulfurCubeBlockDispenseItemBehavior: блок – серному кубу в клетке
   if (id === 'tnt') { env.spawnTnt?.(x, y, z); return less; } // подожжённый TNT в клетке перед раздатчиком

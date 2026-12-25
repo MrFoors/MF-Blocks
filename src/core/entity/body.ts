@@ -18,7 +18,7 @@ const overLava = (e: Mob, get: MobEnv['get']): MobEnv['get'] => (x, y, z) => { c
 /** computeModifiedFriction: трение × свойство моба */
 export const rub = (f: number, by: number) => Math.max(0, Math.min(1, f32(1 - f32(f32(1 - f32(f)) * f32(by)))));
 /** под всадником их не сдвинуть, но сами других отталкивают; у лошадей под всадником — ни того, ни другого (AbstractHorse.isPushable) */
-const NUDGE = /^(pig|strider|(zombie_)?nautilus)$/;
+const NUDGE = /^(pig|strider|(zombie_)?nautilus|\w+_(boat|raft))$/;
 /** getEffectiveGravity: с медленным падением вниз тянет в 8 раз слабее */
 const weight = (e: Mob) => e.vy <= 0 && e.fx?.has('slow_falling') ? .01 : GRAVITY;
 export abstract class MobBody {
@@ -28,8 +28,14 @@ export abstract class MobBody {
   abstract brain(e: Mob): Brain;
   abstract hurt(e: Mob, dmg: number, by?: Blow): boolean;
 
+  /** коробка для воды, если сидит в лодке (modifyPassengerFluidInteractionBox): что ниже борта — сухо; null — сухо совсем */
+  private dry(e: Mob) {
+    const v = e.aboard === undefined ? undefined : this.env.list.find(o => o.id === e.aboard) as Mob | undefined; if (!v || this.sunk(v)) return undefined; const b = box(e).map((q, i) => q + (i < 3 ? .001 : -.001)), top = v.y + v.tall!;
+    if (top >= b[4]) return null; b[1] = Math.max(b[1], top); return b;
+  }
+  /** лодка под водой */ private sunk(v: Mob) { return !!(MOBS[v.type].act?.(v, this.brain(v))! & 128); }
   /** глаза под водой (isEyeInFluid) */
-  dunked(e: Mob) { const h = e.y + eyeH(e), [x, y, z] = [e.x, h, e.z].map(Math.floor), f = fluidOf(this.env.get(x, y, z) ?? undefined); return f?.t === 'water' && h < y + fluidHeight(this.env.get, x, y, z, f); }
+  dunked(e: Mob) { if (e.aboard !== undefined && this.dry(e) === null) return false; const h = e.y + eyeH(e), [x, y, z] = [e.x, h, e.z].map(Math.floor), f = fluidOf(this.env.get(x, y, z) ?? undefined); return f?.t === 'water' && h < y + fluidHeight(this.env.get, x, y, z, f); }
   /** LivingEntity.isInWall: глаза в глухом блоке */
   protected inWall(e: Mob) {
     if (e.bed || MOBS[e.type].ghostly) return false;
@@ -39,7 +45,7 @@ export abstract class MobBody {
   }
   /** Entity.updateFluidInteraction: глубина, течение; вошёл — брызги (их случайное — по порядку игры) */
   protected fluid(e: Mob, b: Brain) {
-    const v = [e.vx, e.vy, e.vz], fl = fluidPush(e, this.env.get, !MOBS[e.type].steady); e.water = fl.water; e.lava = fl.lava;
+    const v = [e.vx, e.vy, e.vz], fl = fluidPush(e, this.env.get, !MOBS[e.type].steady, this.dry(e)); e.water = fl.water; e.lava = fl.lava;
     if (fl.water > 0) { e.fall = 0; if (!b.wet && !b.first) { const r = b.rnd; r.float(); r.float(); for (let i = 0, n = Math.ceil(f32(1 + f32(f32(e.wide! * 2) * 20))) * 5; i < n; i++) r.double(); this.env.splash(e, v); this.env.noise('splash', [e.x, e.y, e.z], e); } }
     b.wet = fl.water > 0; return fl;
   }
@@ -95,7 +101,7 @@ export abstract class MobBody {
   }
   /** applyMovementEmissionAndPlaySound: шаг слышно раз в 1/0.6 блока; плывёт — всплеск (звука нет, но случайное тратится) */
   protected steps(e: Mob, b: Brain, d: number) {
-    if (MOBS[e.type].silent) return; const mute = MOBS[e.type].worm; // MovementEmission.EVENTS: шагов не слышно, но они есть — вибрацией
+    if (MOBS[e.type].silent || e.aboard !== undefined) return; const mute = MOBS[e.type].worm; // MovementEmission.EVENTS: шагов не слышно, но они есть — вибрацией
     e.walk = f32(e.walk + d); if (!(e.walk > (e.next ?? 1))) return; const get = this.env.get, at = get(...onPos(e, f32(1e-5), get)), leg = get(...onPos(e, f32(.2), get));
     if (!at || !e.onGround && !(e.water > 0)) return; const st = MOBS[e.type].stride; e.next = st ? f32(e.walk + f32(st)) : Math.trunc(e.walk) + 1; if (e.onGround) { if (leg && !mute) this.tread(e, b, leg); this.env.noise('step', [e.x, e.y, e.z], e, at); } else { if (!mute) { b.rnd.float(); b.rnd.float(); } this.env.noise('swim', [e.x, e.y, e.z], e); } // в воздухе шаг ждёт земли
   }
@@ -144,9 +150,10 @@ export abstract class MobBody {
     for (const o of p ? [...this.env.list, p] : this.env.list) {
       if (Math.abs(o.x - e.x) > near || Math.abs(o.z - e.z) > near) continue; // мобов в мире сотни
       if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider && !NUDGE.test((o as Mob).type) || e.rider && o === p || !hit(o) || o.kind === 'mob' && MOBS[(o as Mob).type].rooted?.(this.brain(o as Mob))) continue;
+      if (o.kind === 'mob' && (e.aboard !== undefined && (e.aboard === o.id || e.aboard === (o as Mob).aboard) || (o as Mob).aboard === e.id || MOBS[(o as Mob).type].boat && e.y > o.y)) continue; // isPassengerOfSameVehicle; AbstractBoat.push
       MOBS[e.type].rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
       dd = Math.sqrt(dd); xa /= dd; za /= dd; const k = Math.min(1, 1 / dd); xa = xa * k * f32(.05); za = za * k * f32(.05); // по очереди, как в игре: у широких (лошадь) k < 1
-      const fixed = MOBS[e.type].rooted?.(this.brain(e)); if (!e.rider && e.hp > 0 && !e.sunk && !fixed) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { if (!(o as Mob).rider) { o.vx += xa; o.vz += za; } } else if (!fixed) { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
+      const fixed = MOBS[e.type].rooted?.(this.brain(e)); if (!e.rider && e.hp > 0 && !e.sunk && !fixed) { e.vx -= xa; e.vz -= za; } if (o.kind === 'mob') { if (!(o as Mob).rider && !(o as Mob).crew?.length) { o.vx += xa; o.vz += za; } } else if (!fixed) { e.vx -= xa; e.vz -= za; } // игрок толкает сам в свой тик (второй раз); его самого мобы пока не двигают
     }
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */
@@ -156,7 +163,8 @@ export abstract class MobBody {
     eachInside(e, e.path, (x, y, z, _it, precise, from, to) => {
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s);
       if (n === 'fire' || n === 'soul_fire') { if (e.water > 0 || MOBS[e.type].fireproof) return true; e.fire = Math.max(e.fire ?? 0, 160); if (!e.fx?.has('fire_resistance')) this.hurt(e, n === 'fire' ? 1 : 2, { fire: 'in' }); } else if (n === 'cobweb' || n === 'powder_snow' && MOBS[e.type].unstuck) { if (MOBS[e.type].climbs || MOBS[e.type].unstuck) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
-      else if (n === 'bubble_column') { if (precise) bubble(e, s, this.env.get, x, y, z); } else if (n === 'cactus') this.hurt(e, 1);
+      else if (n === 'lily_pad' && MOBS[e.type].boat) this.env.destroy(x, y, z);
+      else if (n === 'bubble_column') { const top = this.env.get(x, y + 1, z); if (!precise) return true; if (MOBS[e.type].over && !(top && info(top)?.collision?.length) && !fluidOf(top ?? undefined)) MOBS[e.type].over!(e, this.brain(e), /drag=true/.test(s)); else bubble(e, s, this.env.get, x, y, z); } else if (n === 'cactus') this.hurt(e, 1);
       else return this.env.inside(x, y, z, s, e, from, to);
       return true;
     });

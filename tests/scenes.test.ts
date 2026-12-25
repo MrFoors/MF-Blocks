@@ -22,6 +22,7 @@ import { box } from '../src/core/entity/base.ts';
 import { setSize } from '../src/core/entity/monster/cubemob.ts';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
+import { surface } from '../src/core/entity/vehicle/boat.ts';
 import { chorus } from '../src/core/player/chorus.ts';
 import { dip } from '../src/core/player/dip.ts';
 import { survives } from '../src/core/world/support.ts';
@@ -108,7 +109,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     for (const e of core.sim) if (e.kind === 'tnt' && inArea(e)) m.set('TNT ' + e.id, ent(e.x, e.y, e.z, String((e as any).fuse)));
     for (const e of core.sim) if (e.kind === 'minecart' && inArea(e)) m.set('вагонетка ' + e.id, ent(e.x, e.y, e.z, [(e as any).type, ...((e as any).cont?.Items ?? []).filter((i: any) => i.count > 0).map((i: any) => `${i.Slot}=${i.id.replace('minecraft:', '')}:${i.count}`)].join(' ')));
     for (const e of core.sim) if ((e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') && inArea(e)) m.set((e.kind === 'xp' ? 'опыт ' : 'бросок ') + e.id, ent(e.x, e.y, e.z, e.kind === 'xp' ? (e as any).value + ':' + (e as any).count : ''));
-    for (const e of core.sim as any[]) if (e.kind === 'mob' && inArea(e)) m.set('моб ' + e.id, ent(e.x, e.y, e.z, e.type + ' ' + turns([Math.max(0, e.hp), e.rot, e.yaw, e.head, e.pitch])));
+    for (const e of core.sim as any[]) if (e.kind === 'mob' && inArea(e)) m.set('моб ' + e.id, ent(e.x, e.y, e.z, e.type + ' ' + turns([/_(boat|raft)$/.test(e.type) ? e.harm ?? 0 : Math.max(0, e.hp), e.rot, e.yaw, e.head, e.pitch])));
     let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling' && inArea(e)).sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
   const out = [snap()], its = [items()], es = [ents()], trades: any[] = [], dealt = new Map<number, string>(), signs: any[] = [], boards: [number, string, string][] = [], bags: any[] = [], bagged = new Map<number, string>();
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
@@ -155,6 +156,10 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'untame') core.fading = true;
       else if (a[1] === 'brush') core.handle({ t: 'brush', k: `${a[2]},${a[3]},${a[4]}`, side: a[5] as any });
       else if (a[1] === 'rocket') core.handle({ t: 'rocket', pos: [+a[2], +a[3], +a[4]], item: (a[5] as any).components });
+      else if (a[1] === 'boat') core.mobs.spawn(String(a[2]).replace('minecraft:', ''), +a[3], +a[4], +a[5], +a[6]);
+      else if (a[1] === 'row' || a[1] === 'bash') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => /_(boat|raft)$/.test((e as any).type)).sort((p, q) => d(p) - d(q))[0] as any, c = core as any, was = c.guard; c.guard = { inv: false, eye: 1.62 }; if (e) { if (a[1] === 'bash') core.mobs.hurt(e, +a[5], { player: true }); else core.handle({ t: 'ride', id: e.id, yaw: 0 }); } c.guard = was; }
+      else if (a[1] === 'throw' && /_(boat|raft)$/.test(String(a[5]))) { const R = Math.PI / 180, yw = +a[6] * R, pt = +a[7] * R, o = [+a[2], +a[3] + 1.62, +a[4]], v = [-Math.sin(yw) * Math.cos(pt), -Math.sin(pt), Math.cos(yw) * Math.cos(pt)], get = (x: number, y: number, z: number) => core.world.at(x, y, z), far = (p: number[] | null) => p ? Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]) : 99;
+        const w = surface(get, o, v, 4.5), b = core.mobs.env.clip(o, o.map((q, i) => q + v[i] * 4.5)), p = far(w) < far(b) ? w : b; if (p) core.handle({ t: 'launch', pos: p.slice(0, 3), yaw: +a[6], what: String(a[5]).replace('minecraft:', '') }); }
       else if (a[1] === 'rack') { const e = core.mobs.spawn('armor_stand', +a[2], +a[3], +a[4], +a[5])!; e.worn = (a[6] as any as string[]).map(id => id ? { id, count: 1 } : null); }
       else if (a[1] === 'smack') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => (e as any).type === 'armor_stand').sort((p, q) => d(p) - d(q))[0] as any, c = core as any, was = c.guard; c.guard = { inv: false, eye: 1.62 }; if (e) core.mobs.hurt(e, 1, { player: true }); c.guard = was; }
       else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], typeof a[5] === 'object' ? { count: 1, ...a[5] as any } : { id: String(a[5]), count: +a[6] }, [0, 0, 0], +(a[7] ?? 0));
