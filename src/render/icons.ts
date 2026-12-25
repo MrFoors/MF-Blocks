@@ -53,7 +53,7 @@ function foil() {
 export function setIcon(im, n, shiny = SHINY.test(n || '')) {
   n = n || ''; if (im.dataset.foil !== (n && shiny ? '1' : undefined)) { if (n && shiny) im.dataset.foil = '1'; else { delete im.dataset.foil; im.style.removeProperty('--ic'); } delete im.dataset.n; }
   if (im.dataset.n === n && (!n || im.getAttribute('src'))) return; // уже стоит — не трогаем (прокрутка 60 раз в секунду)
-  im.dataset.n = n; if (!n) return im.removeAttribute('src');
+  delete im.dataset.f; im.dataset.n = n; if (!n) return im.removeAttribute('src');
   const put = u => { im.src = u; if (im.dataset.foil) { im.style.setProperty('--ic', `url("${u}")`); foil(); } };
   if (ready.has(n)) put(ready.get(n)); else { im.removeAttribute('src'); icon(n).then(u => { if (im.dataset.n === n && u) put(u); }); }
 }

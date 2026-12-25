@@ -57,7 +57,7 @@ account/           позже: аккаунты MF-Blocks и вход через
 Кузнечный стол: рецепты — `SMITH` в `gen/items.ts`, что выйдет и слоты — `core/player/smithing.ts`, окно — `client/ui/smith.ts`. Отделка брони: слой поверх — `render/armor.ts`, перекраска палитрой — `paletted` в `mc.ts`, значок — вариант «#tматериал».
 Камнерез: рецепты — `CUT` в `gen/items.ts`, слоты — `core/player/cutter.ts`, окно — `client/ui/cutter.ts`. Нажать рукой на блок без окна (компостер, ягоды, котёл) — `core/world/touch.ts`; правила котла — `core/world/cauldron.ts`, капли и рост капельника — `core/world/drip.ts`. Костёр: готовка — `core/world/block/entity/campfire.ts`, еда на нём — `render/roast.ts`.
 Мешок: вес и что влезет — `core/world/bundle.ts`, щелчки — `Menu.click` в `core/player/inventory.ts`, подсказка — `client/ui/inventory.ts`. Книга: страницы и подпись — `core/world/pages.ts`, окно — `client/ui/pages.ts`.
-Кисть: `core/world/block/brushable.ts`, находка в блоке — `render/finds.ts`. Стойка для брони: `core/entity/decoration/armorStand.ts`, вид — `render/mob/decoration/armorStand.ts`; броня на любой модели — `wearer` в `render/armor.ts`.
+Кисть: `core/world/block/brushable.ts`, находка в блоке — `render/finds.ts`. Стойка для брони: `core/entity/decoration/armorStand.ts`, вид — `render/mob/decoration/armorStand.ts`; броня на любой модели — `wearer` в `render/armor.ts`. Компас и часы: `client/item/compass.ts`, стрелка (кадры-модели) — `render/item/needle.ts`.
 Фейерверк: полёт и урон — `core/entity/projectile/fireworkRocket.ts`, взрыв — `render/fireworks.ts`. Элитры: полёт — `Walker.glide` в `core/player/physics.ts`, износ, ракета и ветер — `client/item/elytra.ts`.
 
 ## Новая структура игры (`core/structure`, план — `docs/structures.md`)
