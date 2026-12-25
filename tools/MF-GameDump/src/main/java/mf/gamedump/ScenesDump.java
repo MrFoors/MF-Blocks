@@ -477,6 +477,7 @@ public class ScenesDump {
 						var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString().split("#")[0])), 16); // «splash_potion#harming» — какое зелье
 						if (x.get(5).getAsString().contains("#")) stack.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(BuiltInRegistries.POTION.get(net.minecraft.resources.Identifier.parse("minecraft:" + x.get(5).getAsString().split("#")[1])).orElseThrow()));
 						pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack); stack.use(level, pl, net.minecraft.world.InteractionHand.MAIN_HAND);
+						if (x.get(5).getAsString().contains("#")) for (var th : level.getEntitiesOfClass(net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion.class, pl.getBoundingBox().inflate(4))) if (th.tickCount == 0) th.setOwner((Entity) null); // зелье — ничьё: болванчик ранит, а его в мире нет, и моб идёт мстить в никуда
 					} else if (kind.equals("crossbow")) {
 						var xb = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CROSSBOW);
 						xb.set(net.minecraft.core.component.DataComponents.CHARGED_PROJECTILES, net.minecraft.world.item.component.ChargedProjectiles.ofNonEmpty(java.util.List.of(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW))));
