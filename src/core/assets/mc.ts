@@ -154,7 +154,7 @@ export function tintKind(n: string): Tint | null {
 export const soundIndex = (): Promise<Record<string, { sounds: (string | { name: string, volume?: number, pitch?: number, weight?: number, type?: string, attenuation_distance?: number })[] }>> => json(BASE + './sounds.json');
 export const soundFile = async (n: string) => { const r = await cfetch(BASE + 'sounds/' + n + '.ogg'); return r.ok ? r.arrayBuffer() : null; };
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
-export const nameOf = n => { if (VNAME[n]) return VNAME[n]; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
+export const nameOf = n => { if (VNAME[n]) return VNAME[n]; if (n?.startsWith('compass#@')) return NAMES['item.minecraft.lodestone_compass'] || 'Lodestone Compass'; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
   if (v == null || HUE.test(v)) return s;
   const L = (k: string, d = k) => NAMES[k] || d, lvl = (x: number) => L('enchantment.level.' + x, String(x)); // уровень — римскими, как в игре
   const what = n === 'painting' ? L('painting.minecraft.' + v + '.title', v) : n === 'light' ? v : n === 'test_block' ? L('test_block.mode.' + v, v)
@@ -184,8 +184,9 @@ export const TABS = [
 const HUE = /^c([0-9a-f]{6})(?:t\w+)?$/, /** отделка брони: в конце варианта «t» и материал */ TRIM = /^(?:c[0-9a-f]{6})?t(\w+)$/, hue = (n: string) => { const m = HUE.exec(varOf(n) ?? ''); return m ? parseInt(m[1], 16) : null; };
 /** цвет звезды — среднее её цветов (client/color/item/Firework) */
 const starHue = (e: any): number | null => { const l: number[] = e?.colors ?? []; return l.length ? [16, 8, 0].reduce((r, b) => r << 8 | Math.floor(l.reduce((s, c) => s + (c >> b & 255), 0) / l.length), 0) : null; };
-export const compOf = (n: string): any => hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
-export const fromComp = (id: string, c: any): string => { const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
+const STONE = 'minecraft:lodestone_tracker'; // компас, привязанный к магнетиту: «compass#@x,y,z», цели уже нет — «compass#@»
+export const compOf = (n: string): any => n.startsWith('compass#@') ? { [STONE]: { ...n.length > 9 ? { target: { pos: n.slice(9).split(',').map(Number), dimension: 'minecraft:overworld' } } : {}, tracked: true } } : hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
+export const fromComp = (id: string, c: any): string => { if (id === 'compass' && c?.[STONE]) return 'compass#@' + (c[STONE].target?.pos?.join() ?? ''); const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
   const dc = c?.['minecraft:dyed_color'], h = id === 'firework_star' ? starHue(c?.['minecraft:firework_explosion']) : typeof dc === 'number' ? dc : dc?.rgb, tm = c?.['minecraft:trim']?.material, end = typeof tm === 'string' ? 't' + tm.replace(/^minecraft:/, '') : ''; if (h != null) return id + '#c' + (h & 0xffffff).toString(16).padStart(6, '0') + end; if (end) return id + '#' + end;
   const bs = c?.['minecraft:block_state'], p = VAR_PROP[id]; return bs && p && bs[p] != null ? id + '#' + bs[p] : id; };
 // вкладка как в игре: свет — 16 уровней, тестовый блок — 4 режима, картины — каждая отдельно (в «Инструментах оператора» — те,
@@ -787,6 +788,7 @@ async function guiLayer(name: string): Promise<IconLayer | null> {
 }
 /** из чего рисовать предмет: ctx — где (в руке у копья, трезубца и подзорной трубы — своя модель), now — какая модель сейчас */
 export async function iconSource(name, tint?: number, ctx: ItemCtx = 'gui', now?: string): Promise<{ flat?: HTMLCanvasElement, layers?: IconLayer[] }> {
+  if (name.includes('>')) [name, now] = name.split('>'); // кадр стрелки: «compass>compass_17»
   const full = name, v = varOf(name); name = baseOf(name); if (v != null && VCOLOR[v] != null) tint ??= VCOLOR[v]; tint ??= hue(full) ?? undefined; // зелье, стрела с эффектом — цветом своего зелья
   const layer = async (tpl: any, disp: any, tr?: any, front = false): Promise<IconLayer> => { const local = localM(tr); return { tpl, local, gui: dispM(disp).multiply(local), front }; };
   try {

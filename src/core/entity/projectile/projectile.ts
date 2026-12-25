@@ -4,6 +4,7 @@ import { fluidOf } from '../../world/fluid.ts';
 import { box, boxesNear, clipBox, eachInside, f32, fluidHeight, nm, secTouch, sweptHits, type Ent, type Get } from '../base.ts';
 
 /** снаряд игрока: пока не отлетел (left), в него самого не попадает (Projectile.leftOwner) */
+type Ride = Ent & { rider?: unknown, crew?: number[], aboard?: number };
 export type Owned = { mine?: boolean, left?: boolean, /** номер моба, который стрелял; урон на единицу скорости */ own?: number, base?: number, /** вид стрелявшего (эффект стрелы) */ from?: string };
 export type Shot = Ent & { fire: number, wet: boolean } & Owned;
 /** [номер, тип, x, y, z, vx, vy, vz] — появление из записи игры */
@@ -65,10 +66,15 @@ export class Shots {
     for (const t of done) { if (t === 'fire') { if (e.fire < 0) e.fire++; if (e.fire >= 0) e.fire = Math.max(e.fire, 160); } else if (t === 'lava') e.fire = Math.max(e.fire, 300); else e.fire = Math.min(0, e.fire); }
     if (!(e.fire > 0) && !(e.fire > fire0)) e.fire = 0;
   }
+  /** хозяин снаряда и все, кто едет с ним вместе: лодка, лошадь, сосед (getRootVehicle, getSelfAndPassengers) */
+  private party(e: Ent & Owned): Ent[] {
+    const l = this.env.list as Ride[], me = e.mine ? this.env.player?.() : l.find(o => o.id === e.own); if (!me) return []; const at = (me as Ride).aboard, v = l.find(o => !o.removed && (e.mine ? !!o.rider : at !== undefined && o.id === at)), p = v?.rider && !e.mine ? this.env.player?.() : null;
+    return v ? [me, v, ...p ? [p] : [], ...l.filter(o => o !== me && v.crew?.includes(o.id))] : [me];
+  }
   /** Projectile.checkLeftOwner: коробка снаряда, растянутая на скорость и на 1, больше не задевает хозяина */
-  leave(e: Ent & Owned) { if (!e.mine && e.own === undefined || e.left) return; const p = e.mine ? this.env.player?.() : this.env.list.find(o => o.id === e.own); if (!e.mine && !p) e.left = true; if (!p) return; const a = this.searchBox(e), b = box(p); e.left = !(a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]); }
+  leave(e: Ent & Owned) { if (!e.mine && e.own === undefined || e.left) return; const l = this.party(e); if (!e.mine && !l.length) e.left = true; if (!l.length) return; const a = this.searchBox(e); e.left = !l.some(p => { const b = box(p); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; }); }
   /** в кого можно попасть: свой снаряд, пока не отлетел, хозяина не заденет; поплавок игрока не цепляет */
-  targets(e: Ent & Owned, items = false) { return (this.env.pickable?.(this.searchBox(e), items) ?? []).filter(o => o.kind !== 'player' || e.kind !== 'hook' && !(e.mine && !e.left)).filter(o => e.own === undefined || o.id !== e.own || e.left); }
+  targets(e: Ent & Owned, items = false) { const own = e.left || !e.mine && e.own === undefined ? [] : this.party(e).filter(o => o.kind !== 'player' || !e.mine); return (this.env.pickable?.(this.searchBox(e), items) ?? []).filter(o => o.kind !== 'player' || e.kind !== 'hook' && !(e.mine && !e.left)).filter(o => !own.some(q => q.id === o.id && q.kind === o.kind)); }
   /** ProjectileUtil.computeMargin: коробка цели шире на (тиков − 2) / 20, но не больше 0.3 (первые 2 тика — без запаса) */
   margin(e: Ent) { return Math.max(0, Math.min(f32(.3), f32((e.tickCount - 2) / f32(20)))); }
   /** где искать цели: своя коробка, растянутая на скорость и расширенная на 1 (expandTowards(delta).inflate(1)) */

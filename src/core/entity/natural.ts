@@ -15,8 +15,8 @@ export const GROUPS: [string, number, number][] = [['monster', 70, 128], ['creat
 const REACH = Object.fromEntries(GROUPS.map(g => [g[0], g[2]]));
 /** с какого расстояния моб пропадает сразу */
 export const reachOf = (type: string) => REACH[KIN[type]] ?? 128;
-/** в постройке — свои жильцы (spawn_overrides): в хижине ведьмы — ведьмы и кошки */
-const LODGERS: Record<string, Folk['by']> = { swamp_hut: { monster: [['witch', 1, 1, 1]], creature: [['cat', 1, 1, 1]] } }, INNER = new Map<Folk, Map<string, Folk>>();
+/** в постройке — свои жильцы (spawn_overrides): в хижине ведьмы — ведьмы и кошки, у аванпоста — разбойники */
+const LODGERS: Record<string, Folk['by']> = { swamp_hut: { monster: [['witch', 1, 1, 1]], creature: [['cat', 1, 1, 1]] }, pillager_outpost: { monster: [['pillager', 1, 1, 1]] } }, INNER = new Map<Folk, Map<string, Folk>>();
 export function lodged(f: Folk, zones: Iterable<{ id: string, boxes: number[][] }>, x: number, y: number, z: number): Folk {
   for (const q of zones) if (LODGERS[q.id] && q.boxes.some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5])) { let m = INNER.get(f); if (!m) INNER.set(f, m = new Map()); if (!m.has(q.id)) m.set(q.id, { ...f, by: { ...f.by, ...LODGERS[q.id] } }); return m.get(q.id)!; } return f;
 }
@@ -122,12 +122,12 @@ export function herd(w: Wild, cx: number, cz: number, high: number, gen: Dice) {
 let widthOf = (_t: string) => 0; /** ширина вида — из kinds.ts (без кольца импортов) */ export const setWidth = (f: (t: string) => number) => { widthOf = f; };
 
 /** один тик: какие группы ещё не полны, все чанки вокруг игрока — вперемешку (ServerChunkCache.tickChunks) */
-export function roam(w: Wild, hero: { x: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[]) {
+export function roam(w: Wild, hero: { x: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[], /** дальность симуляции, чанков; меньше 8 — и пределы меньше, по площади (в игре остаются прежними: мобы жили бы втрое гуще, а телефону их столько не потянуть) */ range = 8) {
   const r = w.dice, all: Record<string, number> = {}, near: Record<string, number> = {}, close = (cx: number, cz: number) => (cx * 16 + 8 - hero.x) ** 2 + (cz * 16 + 8 - hero.z) ** 2 < 16384, load: [number[], number][] = [];
   const add = (type: string, x: number, y: number, z: number) => { const g = KIN[type]; if (!g) return; all[g] = (all[g] ?? 0) + 1; if (close(x >> 4, z >> 4)) near[g] = (near[g] ?? 0) + 1; const c = w.folk(x, y, z)?.cost?.[type]; if (c) load.push([[x, y, z], c[0]]); };
   for (const e of mobs) add(e.type, Math.floor(e.x), Math.floor(e.y), Math.floor(e.z));
-  const now = GROUPS.filter(([g, max]) => (g !== 'monster' || !peace) && (g !== 'creature' || time % 400 === 0) && (all[g] ?? 0) < max); if (!now.length) return; // 17×17 чанков вокруг игрока — пределы как есть
-  const list: [number, number][] = [], hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; for (let cx = hx - 8; cx <= hx + 8; cx++) for (let cz = hz - 8; cz <= hz + 8; cz++) if (close(cx, cz) && w.live(cx, cz)) list.push([cx, cz]);
+  const share = Math.min(1, ((range * 2 + 1) / 17) ** 2), caps = GROUPS.map(([g, max, d]): [string, number, number] => [g, Math.ceil(max * share), d]), now = caps.filter(([g, max]) => (g !== 'monster' || !peace) && (g !== 'creature' || time % 400 === 0) && (all[g] ?? 0) < max); if (!now.length) return; // 17×17 чанков вокруг игрока — пределы как есть
+  const list: [number, number][] = [], hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; for (let cx = hx - range; cx <= hx + range; cx++) for (let cz = hz - range; cz <= hz + range; cz++) if (close(cx, cz) && w.live(cx, cz)) list.push([cx, cz]);
   for (let i = list.length; i > 1; i--) { const j = r.int(i); [list[i - 1], list[j]] = [list[j], list[i - 1]]; } // Util.shuffle
   const test = (type: string, x: number, y: number, z: number) => { const c = w.folk(x, y, z)?.cost?.[type]; if (!c) return true; let e = 0; for (const [p, q] of load) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2; e += d ? q / Math.sqrt(d) : Infinity; } return e * c[0] <= c[1]; };
   for (const [cx, cz] of list) for (const [g, max] of now) {

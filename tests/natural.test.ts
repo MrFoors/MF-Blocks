@@ -66,7 +66,8 @@ test('слизневые чанки: каждый десятый, от зерн�
   let n = 0; for (let x = -50; x < 50; x++) for (let z = -50; z < 50; z++) if (slimy(x, z, 12345n)) n++; assert.ok(n > 850 && n < 1150, `${n} из 10000`);
 });
 
-test('в хижине ведьмы — только ведьмы и кошки', () => {
+test('в хижине ведьмы — только ведьмы и кошки, у аванпоста — разбойники', () => {
   const f = { by: { monster: [['zombie', 95, 4, 4]], ambient: [['bat', 10, 8, 8]] } } as any, zone = [{ id: 'swamp_hut', boxes: [[0, 64, 0, 6, 70, 8]] }]; const at = (x: number) => lodged(f, zone, x, 65, 3);
   assert.deepEqual([at(6).by.monster[0][0], at(6).by.creature[0][0], at(6).by.ambient[0][0]], ['witch', 'cat', 'bat']); assert.equal(at(7), f);
+  assert.deepEqual(lodged(f, [{ id: 'pillager_outpost', boxes: [[0, 64, 0, 6, 70, 8]] }], 3, 65, 3).by.monster, [['pillager', 1, 1, 1]], 'у аванпоста — разбойники');
 });

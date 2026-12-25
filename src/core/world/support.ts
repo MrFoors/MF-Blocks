@@ -152,7 +152,7 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (/coral(_fan)?$/.test(n)) return top(); // BaseCoralPlantTypeBlock: целый верх снизу
   if (n === 'red_mushroom' || n === 'brown_mushroom') return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(bn) || !bright(nb, y, topY) && (floor || opaque(below)); // MushroomBlock: при свете < 13 на целом непрозрачном
   if (n === 'snow') { if (floor) return true; if (/^(ice|packed_ice|barrier)$/.test(bn)) return false; if (/^(honey_block|soul_sand|mud)$/.test(bn)) return true; // SnowLayerBlock
-    return bn === 'snow' ? parse(below!).props.layers === '8' : faceFull(below, 'up'); }
+    return bn === 'snow' ? parse(below!).props.layers === '8' : attaches(below, 'up'); } // по столкновению: на листве снег лежит
   if (n === 'mangrove_propagule') return p.hanging === 'true' ? parse(at('up') || 'minecraft:air').name === 'mangrove_leaves' : floor || DIRT.test(bn) || bn === 'clay';
   if (n === 'lily_pad' || n === 'frogspawn') return fluidOf(below)?.t === 'water' || n === 'lily_pad' && /^(ice|frosted_ice)$/.test(bn); // LilyPadBlock, FrogspawnBlock.mayPlaceOn
   if (n === 'azalea' || n === 'flowering_azalea') return floor || DIRT.test(bn) || bn === 'clay'; // supports_azalea

@@ -27,7 +27,7 @@ test('толща, вода и лава, бедрок и сланец — как 
 test('жилы, туннели поверх них и украшения — как в игре, все девять чанков', async t => {
   const seed = BigInt(g.seed); let w: Lands, dec: Decorator; try { w = await Lands.load(seed, gameFile, 1); dec = await Decorator.load(['plains'], gameFile, UNDER); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const { pal } = w, plain = (o: any) => JSON.parse(JSON.stringify(o)), all = new Map<string, Chunk>(), steps = new Map<string, any>(); const t0 = performance.now();
-  const chunk = (x: number, z: number) => { const key = x + ',' + z; let c = all.get(key); if (c) return c; const own = g.chunks.some((q: any) => q.chunk.join() === key), s: any = {}; c = w.chunk(x, z, own ? (n, c) => { s[n] = plain(sums(c)); } : undefined); all.set(key, c); if (own) steps.set(key, s); return c; };
+  const chunk = (x: number, z: number) => { const key = x + ',' + z; let c = all.get(key); if (c) return c; const own = g.chunks.some((q: any) => q.chunk.join() === key), s: any = {}; c = w.chunk(x, z, undefined, own ? (n, c) => { s[n] = plain(sums(c)); } : undefined); all.set(key, c); if (own) steps.set(key, s); return c; };
   for (const { chunk: [x, z], veins, carve } of g.chunks) { chunk(x, z); const s = steps.get(x + ',' + z); assert.deepEqual(s.surface, veins, `${x},${z}: жилы`); assert.deepEqual(s.carve, carve, `${x},${z}: туннели`); }
   for (const { chunk: [cx, cz], placed } of g.chunks) { const r = new Region(seed, cx, cz, chunk), got = placedOf(dec, r, ['plains'], pal, chunk); assert.deepEqual(got, placed, `${cx},${cz}: украшения`); }
   console.log(`# вместе со сверкой: ${Math.round((performance.now() - t0) / all.size)} мс на чанк`);

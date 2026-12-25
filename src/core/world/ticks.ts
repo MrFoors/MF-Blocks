@@ -39,6 +39,7 @@ class ChunkTicks {
 }
 
 export class LevelTicks {
+  /** участок за дальностью симуляции: его тики ждут (isPositionTickingWithEntitiesLoaded) */ far?: (x: number, z: number) => boolean;
   private all = new Map<number, ChunkTicks>();
   private next = new Map<number, number>(); // участок → время его первого тика
   private toTick = new Heap<ChunkTicks>((a, b) => INTRA(a.peek()!, b.peek()!));
@@ -73,7 +74,7 @@ export class LevelTicks {
   private collect(now: number, max: number) {
     // участки, у которых первый тик пора выполнить
     for (const [k, at] of this.next) {
-      if (at > now) continue;
+      if (at > now || this.far?.(((k / 131072 | 0) - 65536) * 16, (k % 131072 - 65536) * 16)) continue;
       const c = this.all.get(k), head = c?.peek();
       if (!c || !head) this.next.delete(k);
       else if (head.t > now) this.next.set(k, head.t);

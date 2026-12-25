@@ -13,5 +13,5 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Player.class)
 public abstract class SteerMixin {
 	@Inject(method = "isClientAuthoritative", at = @At("HEAD"), cancellable = true)
-	private void mfServer(CallbackInfoReturnable<Boolean> cir) { if ((Object) this instanceof FakePlayer p && (p.getVehicle() instanceof Pig || p.getVehicle() instanceof Strider)) cir.setReturnValue(false); }
+	private void mfServer(CallbackInfoReturnable<Boolean> cir) { if ((Object) this instanceof FakePlayer p && (p.getVehicle() instanceof Pig || p.getVehicle() instanceof Strider || p.getVehicle() instanceof net.minecraft.world.entity.vehicle.boat.AbstractBoat)) cir.setReturnValue(false); }
 }

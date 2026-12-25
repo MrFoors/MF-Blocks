@@ -67,7 +67,12 @@ class WorldgenReal {
 	/** после шага: name — fill (А1), material (А2 без жил, на отдельном чанке), veins (А2 с жилами), carve (А3) */
 	interface Stage { void after(String name, ProtoChunk c) throws Exception; }
 	private ProtoChunk start(ChunkPos p) { ProtoChunk c = new ProtoChunk(p, UpgradeData.EMPTY, level, level.palettedContainerFactory(), null); c.fillBiomesFromNoise(at); c.setPersistedStatus(ChunkStatus.BIOMES); return c; }
-	private NoiseChunk noise(ProtoChunk c) { return new NoiseChunk(state, null, game.generatorSettings().value(), fluids, Blender.empty(), new DensityVolume(16, max - min + 1, 16, c.getPos().getMinBlockX(), min, c.getPos().getMinBlockZ())); }
+	/** под какую постройку подстроить землю (Beardifier) */ net.minecraft.world.level.levelgen.structure.StructureStart fit;
+	private net.minecraft.world.level.levelgen.Beardifier beard(ChunkPos p) {
+		if (fit == null || !fit.getBoundingBox().intersects(p.getMinBlockX(), p.getMinBlockZ(), p.getMaxBlockX(), p.getMaxBlockZ())) return null;
+		return net.minecraft.world.level.levelgen.Beardifier.forStructuresInChunk(new net.minecraft.world.level.StructureManager(level, null, null) { @Override public List<net.minecraft.world.level.levelgen.structure.StructureStart> startsForStructure(int x, int z, java.util.function.Predicate<net.minecraft.world.level.levelgen.structure.Structure> m) { return m.test(fit.getStructure()) ? List.of(fit) : List.of(); } }, p);
+	}
+	private NoiseChunk noise(ProtoChunk c) { return new NoiseChunk(state, beard(c.getPos()), game.generatorSettings().value(), fluids, Blender.empty(), new DensityVolume(16, max - min + 1, 16, c.getPos().getMinBlockX(), min, c.getPos().getMinBlockZ())); }
 	/** как в игре: шаги А1–А3 с биомами; список биомов — из окна 3×3 (ChunkStatusTasks) */
 	private ProtoChunk land(ChunkPos p, Stage s) throws Exception {
 		ProtoChunk c = start(p); Set<Holder<Biome>> near = new HashSet<>(); ChunkPos.rangeClosed(p, 1).forEach(q -> { for (var x : (q.equals(p) ? c : start(q)).getSections()) x.getBiomes().getAll(near::add); }); Object rule = game.generatorSettings().value().materialRule().value();

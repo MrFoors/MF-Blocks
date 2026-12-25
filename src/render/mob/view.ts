@@ -14,7 +14,7 @@ export type View = {
   /** WalkAnimationState */ pos: number, spd: number, spdO: number, /** ударов всего; взмах: тик 0…6 */ hits: number, sw: number, swO: number, /** сколько тиков показан */ age: number, /** овца жуёт траву: 40 тиков до конца */ eat: number, eating: boolean,
 };
 /** кадр: части, доля тика, фаза и сила шага, возраст, взмах 0…1, поворот головы */
-export type Pose = { P: Parts, pt: number, pos: number, a: number, spd: number, age: number, sw: number };
+export type Pose = { P: Parts, pt: number, pos: number, a: number, spd: number, age: number, sw: number, /** сидит в лодке */ sit?: boolean };
 /** как выглядит вид */
 export type MobLook = {
   layers: (v: View) => Layer[],
