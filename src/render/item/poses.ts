@@ -4,13 +4,15 @@ import { bow } from './bow.ts';
 import { crossbow, loaded } from './crossbow.ts';
 import { fishingRod } from './fishingRod.ts';
 import { food } from './food.ts';
+import { goatHorn } from './goatHorn.ts';
 import { shield } from './shield.ts';
 import { spear } from './spear.ts';
+import { spyglass } from './spyglass.ts';
 import { trident } from './trident.ts';
 
-const POSES: Record<Busy['kind'], ItemPose> = { bow, crossbow, loaded, trident, spear, shield, eat: food, cast: fishingRod };
+const POSES: Record<Busy['kind'], ItemPose> = { bow, crossbow, loaded, trident, spear, shield, eat: food, cast: fishingRod, spyglass, horn: goatHorn };
 export const poseOf = (u: Use): ItemPose | null => u ? POSES[u.kind] : null;
 /** какая модель сейчас */
 export const useModel = (u: Use): string | undefined => poseOf(u)?.model?.(u);
 /** все модели предмета, пока им заняты, — загрузить заранее */
-export const useModels = (n: string): string[] => ({ bow, trident, shield, fishing_rod: fishingRod } as Record<string, ItemPose>)[n]?.models ?? (n === 'crossbow' ? [...crossbow.models!, ...loaded.models!] : []);
+export const useModels = (n: string): string[] => ({ bow, trident, shield, fishing_rod: fishingRod, goat_horn: goatHorn } as Record<string, ItemPose>)[n]?.models ?? (n === 'crossbow' ? [...crossbow.models!, ...loaded.models!] : []);

@@ -74,11 +74,17 @@ export type Action =
   | { t: 'island', x: number, z: number, seed: string, stop?: boolean }
   /** кристалл Края на верх блока */
   | { t: 'crystal', k: string }
+  /** подушка на верх блока: середина клетки, высота нажатия (координаты игры), куда смотрит игрок, цвет */
+  | { t: 'cushion', pos: number[], yaw: number, color: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'knot', /** нажал на забор: привязать своих или отвязать */ k: string }
   | { t: 'mobUse', id: number, item: string, /** сам предмет, если важны его свойства */ it?: Item }
   /** яйцо дракона тронули: прыгает */
   | { t: 'leap', k: string }
+  /** ножницами по тыкве: куда смотрит вырезанное лицо (сторона по горизонтали) */
+  | { t: 'carve', k: string, face: number[] }
+  /** съел плод хоруса: переносит */
+  | { t: 'chorus' }
   | { t: 'ring', /** ударил по нотному блоку */ k: string }
   /** игрок шумнул — вибрация: шаг, приземлился, ест, открыл сундук (at — где, если не у ног) */
   | { t: 'noise', ev: Noise, at?: number[], state?: string }
@@ -167,7 +173,7 @@ export type Event =
   | { t: 'stabbed' }
   /** поплавок: номер (null — его больше нет), wear — износ удочки за подмотку */
   | { t: 'hook', id: number | null, wear?: number }
-  | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number }
+  | { t: 'teleport', pos: number[], /** урон от падения (жемчуг — 5); слез с вагонетки — без урона */ dmg?: number, /** плод хоруса: свой звук */ fruit?: boolean }
   | { t: 'items', /** id, x, y, z, предмет, число; стрела — ещё направление (куда смотрит) */ set: [number, number, number, number, string, number, (number[] | 'thrown')?][], gone: number[] }
   /** подожжённый TNT: появился или сдвинулся [id, x, y, z, тиков до взрыва] (координаты игры), пропал (взорвался) — id */
   | { t: 'tnts', set: [number, number, number, number, number][], gone: number[] }
@@ -183,7 +189,7 @@ export type Event =
   /** полоски боссов, что видит игрок: новые и сменившиеся, пропавшие */
   | { t: 'boss', set: BarView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
-  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish', id: number, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
+  | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish' | 'named', id: number, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
   /** окно лошади: что на ней (ответ на open); без gear — закрыть */
   | { t: 'gear', id: number, gear?: Gear }
   /** торговля: сделки жителя, как сейчас (n — сколько покупок этого окна учтено); без shop — окно закрыть */

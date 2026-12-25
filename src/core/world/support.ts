@@ -29,7 +29,7 @@ const PLANT = /^(short_grass|grass|fern|tall_grass|large_fern|dandelion|golden_d
 const CROP = /^(wheat|carrots|potatoes|beetroots|torchflower_crop|pitcher_crop|melon_stem|pumpkin_stem|attached_melon_stem|attached_pumpkin_stem)$/;
 const NEEDS = /lantern$|torch$|_button$|^lever$|^ladder$|_sign$|(^|_)rail$|^(repeater|comparator|redstone_wire|nether_wart|sugar_cane|cactus|dead_bush|short_dry_grass|tall_dry_grass|nether_sprouts)$|_pressure_plate$|_carpet$|^(crimson|warped)_(fungus|roots)$/;
 // лианы, лишайник, корни, мох, кораллы, бамбук, грибы, снег слоем, ламинария, морская трава… (код 26.3 — ниже, в survives / settle)
-const NEEDS2 = /^(vine|glow_lichen|sculk_vein|resin_clump|hanging_roots|pale_hanging_moss|spore_blossom|(weeping|twisting|cave)_vines(_plant)?|kelp(_plant)?|bamboo|bamboo_sapling|red_mushroom|brown_mushroom|snow|mangrove_propagule|sea_pickle|seagrass|tall_seagrass)$|^(dead_)?(tube|brain|bubble|fire|horn)_coral(_fan|_wall_fan)?$/;
+const NEEDS2 = /^(vine|glow_lichen|sculk_vein|resin_clump|hanging_roots|pale_hanging_moss|spore_blossom|(weeping|twisting|cave)_vines(_plant)?|kelp(_plant)?|bamboo|bamboo_sapling|red_mushroom|brown_mushroom|snow|mangrove_propagule|sea_pickle|seagrass|tall_seagrass|lily_pad)$|^(dead_)?(tube|brain|bubble|fire|horn)_coral(_fan|_wall_fan)?$/;
 const SUBSTRATE = /^(dirt|coarse_dirt|rooted_dirt|mud|muddy_mangrove_roots|moss_block|pale_moss_block|grass_block|podzol|mycelium)$/; // тег substrate_overworld
 const BAMBOO_ON = /^(sand|red_sand|suspicious_sand|gravel|suspicious_gravel|bamboo|bamboo_sapling)$/; // supports_bamboo (+ substrate)
 export const MULTIFACE = /^(glow_lichen|sculk_vein|resin_clump)$/;
@@ -172,6 +172,7 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (n === 'snow') { if (floor) return true; if (/^(ice|packed_ice|barrier)$/.test(bn)) return false; if (/^(honey_block|soul_sand|mud)$/.test(bn)) return true; // SnowLayerBlock
     return bn === 'snow' ? parse(below!).props.layers === '8' : faceFull(below, 'up'); }
   if (n === 'mangrove_propagule') return p.hanging === 'true' ? parse(at('up') || 'minecraft:air').name === 'mangrove_leaves' : floor || DIRT.test(bn) || bn === 'clay';
+  if (n === 'lily_pad' || n === 'frogspawn') return fluidOf(below)?.t === 'water' || n === 'lily_pad' && /^(ice|frosted_ice)$/.test(bn); // LilyPadBlock, FrogspawnBlock.mayPlaceOn
   if (n === 'azalea' || n === 'flowering_azalea') return floor || DIRT.test(bn) || bn === 'clay'; // supports_azalea
   if (n === 'sea_pickle') return floor || !!below && (shapeOf(below) ?? [[0, 0, 0, 0, .5, 0]]).some((b: number[]) => b[4] >= .4999); // верх коробки — у самого верха клетки
   if (n === 'seagrass' || n === 'tall_seagrass' && p.half !== 'upper') return floor || faceFull(below, 'up') && bn !== 'magma_block';

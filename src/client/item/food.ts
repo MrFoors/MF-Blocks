@@ -1,7 +1,7 @@
 // Еда и питьё (Consumable, FoodProperties): держишь ПКМ — ест, если не сыт (или еда такая, что можно всегда); в творческом — всегда и не тратится
 import { OFFHAND } from '../../core/player/inventory.ts';
 import { FOOD } from '../../core/world/gen/items.ts';
-import { edit, sendNoise } from '../../editor/edit.ts';
+import { edit, sendChorus, sendNoise } from '../../editor/edit.ts';
 import { eatParticles } from '../../render/particles.ts';
 import { give, own, pinv, toBar } from '../inv.ts';
 import { sound, tri } from '../sound.ts';
@@ -9,8 +9,9 @@ import { st } from '../state.ts';
 import { held, me, offHeld, since, type Item } from './item.ts';
 
 FOOD.milk_bucket ??= [0, 0, 1, 32, 1, 'bucket']; // молоко — не еда (в данных игры его тут нет): пьётся всегда, снимает эффекты
+let chorusAt = -1e9; // use_cooldown: 1 секунда
 let from = 0, left = false, what = '', done = 0; // done — сколько тиков уже отработано
-const can = (n: string | null) => { const f = n && FOOD[n], L = me.w?.life; return !!f && (!L || !!f[2] || L.food < 20); };
+const can = (n: string | null) => { const f = n && FOOD[n], L = me.w?.life; return !!f && !(n === 'chorus_fruit' && since(chorusAt) < 20) && (!L || !!f[2] || L.food < 20); };
 const start = (off: boolean) => { const n = off ? offHeld() : held(); if (!can(n)) return false; what = n!; left = off; done = 0; from = performance.now(); return true; };
 function crumbs(n: number) {
   const w = me.w!, drink = FOOD[what][4], r = Math.random;
@@ -19,7 +20,7 @@ function crumbs(n: number) {
 }
 function finish() {
   crumbs(16); sendNoise(FOOD[what][4] ? 'drink' : 'eat'); const f = FOOD[what], slot = left ? OFFHAND : st.slot, L = me.w!.life;
-  if (L) { L.eat(f[0], f[1]); if (what === 'milk_bucket') L.eff = {}; else if (what === 'honey_bottle') delete L.eff.poison; } if (what !== 'milk_bucket') sound('entity.player.burp', .5, Math.random() * .1 + .9);
+  if (L) { L.eat(f[0], f[1]); if (what === 'milk_bucket') L.eff = {}; else if (what === 'honey_bottle') delete L.eff.poison; } if (what === 'chorus_fruit') { me.alight(); sendChorus(); chorusAt = performance.now(); } if (what !== 'milk_bucket') sound('entity.player.burp', .5, Math.random() * .1 + .9);
   if (own.survival) { const it = pinv.items[slot]; pinv.shrink(slot, 1); if (f[5]) { const rest = { id: 'minecraft:' + f[5], count: 1 }; if ((it?.count ?? 0) <= 1) pinv.items[slot] = rest; else give(rest); } toBar(); } // UseRemainder: миска, бутылочка
   if (!start(left)) from = 0; // держит дальше — ест следующее
 }
