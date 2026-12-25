@@ -1,6 +1,6 @@
 // Броня на игроке (HumanoidArmorLayer, EquipmentLayerRenderer): коробки чуть больше тела, прицеплены к частям модели — двигаются вместе с ними.
 // Размеры — HumanoidModel.createArmorMeshSet: шлем, нагрудник и ботинки +1 пиксель, поножи +0.5 (ноги ещё −0.1); картинка 64×32.
-// Вид и слои — из игры (equipment/*.json); кожа — цвет краски или коричневый. Отделка — ещё один слой поверх (узор, перекрашенный палитрой материала). ponytail: блеска чар, элитр на спине и голов на голове пока нет
+// Вид и слои — из игры (equipment/*.json); кожа — цвет краски или коричневый. Отделка — ещё один слой поверх (узор, перекрашенный палитрой материала). ponytail: блеска чар и голов на голове игрока пока нет
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { GEAR } from '../core/world/gen/items.ts';
@@ -26,13 +26,16 @@ async function trimMat(tex: string, pal: string) {
 const dye = (it: It) => { const d = ((it.components ?? {}) as Record<string, any>)['minecraft:dyed_color']; return typeof d === 'number' ? d : d?.rgb as number | undefined; };
 /** надеть на модель: ботинки, поножи, нагрудник, шлем (слоты 36…39). Зовётся каждый кадр — пересобирает, только если что-то сменилось */
 export const armorReady: { f?: () => void } = {}; // картинка брони пришла — перерисовать фигурку в инвентаре (она рисуется не каждый кадр)
+const boxGeo = (u: number, v: number, at: number[], size: number[], g: number, mir: boolean) => { const c = cube(u, v, at, size, g, mir), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(c.nrm, 3)); geo.setIndex(c.idx); return geo; };
 /** своя броня у каждой модели (игрок, стойка); up — ноги брони выше на столько пикселей (у стойки) */
-export function wearer(up = 0) { let key = '', on: THREE.Object3D | null = null, meshes: THREE.Mesh[] = []; return (parts: Record<string, THREE.Object3D>, items: (It | null)[]) => {
-  const list = items.map((it, i) => { const g = it && GEAR[bare(it.id)]; return g?.a && g.s === SLOTS[i][0] ? [g.a, dye(it!), trimOf(it)] as [string, number | undefined, Trim | null] : null; }), k = JSON.stringify(list);
-  if (k === key && on === parts.head) return; key = k; on = parts.head; for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); } meshes = [];
+export function wearer(up = 0) { let key = '', on: THREE.Object3D | null = null, meshes: THREE.Mesh[] = []; let wings: THREE.Group | null = null; return (parts: Record<string, THREE.Object3D>, items: (It | null)[], /** крылья: поворот левого и на сколько ниже (присел) */ fold: number[] = [Math.PI / 12, 0, -Math.PI / 12, 0]) => {
+  if (wings) { const [l, r] = wings.children; l.rotation.set(fold[0], fold[1], fold[2], 'ZYX'); r.rotation.set(fold[0], -fold[1], -fold[2], 'ZYX'); l.position.y = r.position.y = fold[3]; }
+  const list = items.map((it, i) => { const g = it && GEAR[bare(it.id)]; return g?.a && g.s === SLOTS[i][0] ? [g.a, dye(it!), trimOf(it)] as [string, number | undefined, Trim | null] : null; }), fly = bare(items[2]?.id ?? '') === 'elytra', k = JSON.stringify(list) + fly;
+  if (k === key && on === parts.head) return; key = k; on = parts.head; for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); } meshes = []; wings?.removeFromParent(); wings = null;
+  if (fly) mc.equipment('elytra').then(e => material('entity/equipment/wings/' + e.layers.wings[0].texture.replace(/^minecraft:/, ''), 0xffffff)).then(m => { // ElytraModel: два крыла за спиной, от корня модели
+    if (key !== k || on !== parts.head) return; wings = new THREE.Group(); wings.position.z = 2; for (const s of [1, -1]) { const g = new THREE.Group(), w = new THREE.Mesh(boxGeo(22, 0, [s > 0 ? -10 : 0, 0, 0], [10, 20, 2], 1, s < 0), m); g.position.x = 5 * s; g.add(w); wings.add(g); meshes.push(w); } parts.body.parent!.add(wings); wake(); armorReady.f?.(); }).catch(mc.noteErr);
   list.forEach(async (a, i) => { if (!a) return; const [, boxes, g] = SLOTS[i];
-    const put = (m: THREE.Material, n: number) => boxes.forEach(([part, u, v, at, size, mir], bi) => { const c = cube(u, v, at, size, (part.endsWith('_leg') ? g - .1 : g) + (i === 3 && bi === 1 ? .5 : 0), mir), geo = new THREE.BufferGeometry();
-          geo.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(c.uv, 2)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(c.nrm, 3)); geo.setIndex(c.idx);
+    const put = (m: THREE.Material, n: number) => boxes.forEach(([part, u, v, at, size, mir], bi) => { const geo = boxGeo(u, v, at, size, (part.endsWith('_leg') ? g - .1 : g) + (i === 3 && bi === 1 ? .5 : 0), mir);
           const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = n; mesh.userData.armor = true; if (up && part.endsWith('_leg')) mesh.position.y = -up; parts[part].add(mesh); meshes.push(mesh); });
     try { const e = await mc.equipment(a[0]), dir = i === 1 ? 'humanoid_leggings' : 'humanoid';
       for (const [n, l] of (e.layers[dir] ?? []).entries()) { const color = l.dyeable ? a[1] ?? l.dyeable.color_when_undyed : 0xffffff; if (color == null) continue;
@@ -40,7 +43,7 @@ export function wearer(up = 0) { let key = '', on: THREE.Object3D | null = null,
       const t = a[2]; if (t) { const pal = e.trim_overrides?.find(o => o.when.material === 'minecraft:' + t.material)?.palette ?? 'minecraft:trim/' + t.material, m = await trimMat(`trims/entity/${dir}/${t.pattern}`, pal.replace('minecraft:', '')); if (key !== k || on !== parts.head) return; put(m, (e.layers[dir] ?? []).length); } armorReady.f?.(); } catch (err) { mc.noteErr(err); } });
 }; }
 const mine = wearer();
-export const wearArmor = (items: (It | null)[]) => mine(parts, items);
+export const wearArmor = (items: (It | null)[], fold?: number[]) => mine(parts, items, fold);
 /** вещь на части модели: at — куда её поставить */
 const hung = (ctx: mc.ItemCtx, at: (g: THREE.Group) => void) => () => {
   let was = '', o: THREE.Object3D | null = null, on: THREE.Object3D | null = null;
