@@ -4,7 +4,7 @@ import { dims, f32, type Ent } from '../base.ts';
 import { mcos, msin } from '../../mth.ts';
 import { UNDEAD, drop, monster, type Kind, type Mob } from '../mob.ts';
 import { JUMP, LOOK, MOVE, state, type Brain } from '../ai/brain.ts';
-import { DEG, atan2, wrap, yawTo } from '../ai/angles.ts';
+import { DEG, atan2, wrap } from '../ai/angles.ts';
 import { ranged } from '../ai/goal/attack.ts';
 import { air, glide, hover } from '../ai/goal/fly.ts';
 import { idle, watch } from '../ai/goal/look.ts';
@@ -12,7 +12,7 @@ import { avenge, keep, type Memo } from '../ai/goal/target.ts';
 import { GameRandom } from '../../random.ts';
 import { fluidOf } from '../../world/fluid.ts';
 
-const FLY = f32(.6), D = f32(Math.PI / 180), HOLD = 220;
+const FLY = f32(.6), D = f32(Math.PI / 180), PI = f32(Math.PI), HOLD = 220;
 /** WITHER_IMMUNE */
 const TOUGH = /^minecraft:(barrier|bedrock|end_portal|end_portal_frame|end_gateway|(repeating_|chain_)?command_block|structure_block|jigsaw|moving_piston|light|reinforced_deepslate)\b/;
 export const breaks = (s: string | null | undefined) => !!s && !TOUGH.test(s);
@@ -54,14 +54,14 @@ function chase(b: Brain) {
     if (e.y < t.y || !powered(e) && e.y < t.y + 5) { const y = Math.max(0, e.vy); e.vy = y + (.3 - y * f32(.6)); }
     const x = t.x - e.x, z = t.z - e.z, d = x * x + z * z; if (d > 9) { const l = Math.sqrt(d); e.vx += x / l * .3 - e.vx * .6; e.vz += z / l * .3 - e.vz * .6; }
   }
-  if (e.vx * e.vx + e.vz * e.vz > .05) e.rot = yawTo(e.vx, e.vz);
+  if (e.vx * e.vx + e.vz * e.vz > .05) e.rot = f32(f32(f32(atan2(e.vz, e.vx)) * DEG) - 90);
 }
 /** aiStep после движения: боковые головы поворачиваются; дым — случайное тратится, рисует клиент */
 function look(b: Brain) {
   const { e, rnd: r } = b, s = S(b);
   for (const i of [0, 1]) {
     const t = seek(b, s.who[i + 1]); if (!t) { s.yaw[i] = turn(s.yaw[i], e.yaw, 10); continue; }
-    const h = skull(e, i + 1), x = t.x - h[0], y = b.eyesOf(t) - h[1], z = t.z - h[2]; s.pitch[i] = turn(s.pitch[i], f32(-(atan2(y, Math.sqrt(x * x + z * z)) * DEG)), 40); s.yaw[i] = turn(s.yaw[i], yawTo(x, z), 10);
+    const h = skull(e, i + 1), x = t.x - h[0], y = b.eyesOf(t) - h[1], z = t.z - h[2]; s.pitch[i] = turn(s.pitch[i], f32(-(atan2(y, Math.sqrt(x * x + z * z)) * 180 / PI)), 40); s.yaw[i] = turn(s.yaw[i], f32(f32(atan2(z, x) * 180 / PI) - 90), 10);
   }
   const luck = powered(e) ? new GameRandom(BigInt(e.tickCount * 31 + e.id)) : null, g = () => { r.gauss(); r.gauss(); r.gauss(); };
   for (let i = 0; i < 3; i++) { g(); if (luck?.int(4) === 0) g(); } if (held(e)) for (let i = 0; i < 3; i++) { r.gauss(); r.float(); r.gauss(); }
@@ -89,7 +89,7 @@ function think(b: Brain) {
 export function summoned(e: Mob, yaw: number) { e.rot = e.yaw = yaw; e.life = HOLD; e.hp = 100; }
 
 export const wither: Kind = {
-  ...monster, w: .9, h: 3.5, eye: f32(2.975), hp: 300, armor: 4, speed: FLY, range: 40, xp: 50, loot: [drop('nether_star', 1, 1)], swims: false, gills: true, fireproof: true, noFall: true, nav: 'fly', dense: true, unstuck: true, spares: (_e, _id, o) => !!o && UNDEAD.test(o.type),
+  ...monster, w: .9, h: 3.5, eye: f32(3.5 * f32(.85)), hp: 300, armor: 4, speed: FLY, range: 40, xp: 50, loot: [drop('nether_star', 1, 1)], swims: false, gills: true, fireproof: true, noFall: true, nav: 'fly', dense: true, unstuck: true, spares: (_e, _id, o) => !!o && UNDEAD.test(o.type),
   bane: { id: 'wither2', ticks: [0, 0, 200, 800] },
   goals: b => { b.goal(0, MOVE | JUMP | LOOK, { can: () => held(b.e), go: () => held(b.e) }); ranged(b, 2, 1, 40, 20); drift(b, 5); watch(b, 6, 8); idle(b, 7); avenge(b, 1); anyone(b, 2); },
   steer: b => glide(b, 10, FLY, FLY, true), wake: (_w, _e, b) => chase(b), think, live: (_w, _e, b) => look(b), throws: (_w, _e, t, b) => at(b, 0, t),
