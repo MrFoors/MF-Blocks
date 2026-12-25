@@ -1,10 +1,8 @@
 // Руды и породы (docs/worldgen.md, шаг Б) против записи игры (Actions «Генерация мира» → data/game/26.3/worldgen)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Chunk, Palette, Region } from '../src/core/worldgen/chunk.ts';
 import { Decorator } from '../src/core/worldgen/features.ts';
 import { WorldRandom, decorationSeed, zoomSeed } from '../src/core/worldgen/random.ts';
@@ -13,14 +11,13 @@ import { chunkRandom } from '../src/core/structure/random.ts';
 import { render } from '../tools/worldgen.ts';
 import { setBlocks } from '../src/core/world/blocks.ts';
 import { load } from '../tools/gamedata.ts';
+import { gameFile } from './worldgenData.ts';
 
 const g0 = load(new URL('..', import.meta.url).pathname), B: Parameters<typeof setBlocks>[0] = {}; // свойства блоков — из данных игры
 for (const b of g0.blocks) B[b.name.slice(10)] = { props: b.props || {}, def: Object.fromEntries((g0.states.props[b.default] || '').split(',').filter(Boolean).map((p: string) => p.split('='))) };
 setBlocks(B, Object.keys(B), 5000);
 const D = new URL('../data/game/26.3/worldgen/', import.meta.url), S = new URL('./worldgen/', import.meta.url), read = (u: URL) => JSON.parse(readFileSync(u, 'utf8'));
 const mod = (a: number, b: number) => (a % b + b) % b, bare = (s: string) => s.replace('minecraft:', '');
-/** данные игры — в репозитории их нет: скачать оттуда же, откуда берёт сайт, и держать во временной папке */
-const get = async (path: string) => { const dir = join(tmpdir(), 'mf-blocks-26.3-data'), f = join(dir, path.replaceAll('/', '_')); if (!existsSync(f)) { const r = await fetch('https://raw.githubusercontent.com/misode/mcmeta/26.3-data/data/minecraft/' + path); if (!r.ok) throw new Error(path + ' ' + r.status); mkdirSync(dir, { recursive: true }); writeFileSync(f, Buffer.from(await r.arrayBuffer())); } return JSON.parse(readFileSync(f, 'utf8')); };
 
 /** земля сцены — как у записывателя (WorldgenDump): слои, ступеньки, ходы вдоль z */
 function land(sc: any, cx: number, cz: number, pal: Palette) {
@@ -43,7 +40,7 @@ test('случайное генерации: быстрое — то же, чт�
 
 for (const file of readdirSync(S).filter(f => f.startsWith('ores-')).sort()) test('как в игре: ' + file.replace('.json', ''), async t => {
   const sc = read(new URL(file, S)), g = read(new URL(file, D)), seed = BigInt(g.seed), list: string[] = sc.biomes.map(bare); assert.equal(zoomSeed(seed), BigInt(g.zoom));
-  let dec: Decorator; try { dec = await Decorator.load(list, get); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  let dec: Decorator; try { dec = await Decorator.load(list, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const pal = new Palette(), chunks = new Map<string, Chunk>(), was = new Map<string, Uint16Array>(), chunk = (x: number, z: number) => { const k = x + ',' + z; let c = chunks.get(k); if (!c) { chunks.set(k, c = land(sc, x, z, pal)); was.set(k, c.ids.slice()); } return c; };
   for (const { chunk: [cx, cz], near, placed } of g.chunks) { const w = new Land(seed, cx, cz, chunk, list), got: any[] = []; let last = new Map<string, Uint16Array>(); const around = () => { const m = new Map<string, Uint16Array>(); for (let z = cz - 1; z <= cz + 1; z++) for (let x = cx - 1; x <= cx + 1; x++) m.set(x + ',' + z, chunk(x, z).ids.slice()); return m; };
     last = around();

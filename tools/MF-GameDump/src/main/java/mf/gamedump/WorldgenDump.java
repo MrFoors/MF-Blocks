@@ -25,14 +25,18 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.FeatureSorter;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.chunk.status.ChunkPyramid;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.WorldGenerationContext;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
+import net.minecraft.world.level.levelgen.carver.WorldCarver;
 import net.minecraft.world.level.levelgen.feature.AbstractOreFeature;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
@@ -57,6 +61,8 @@ import java.util.zip.CRC32;
 // "ground": [["блок", толщина], …] от дна −64, "steps": [a, b] — ступеньки, "burrows": [a, b, w] — ходы вдоль z: пусто, где x mod a < w и y mod b < w,
 // "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений (ore)}.
 // Ставится тем же путём, что в ChunkGenerator.applyBiomeDecoration: своё случайное у каждой штуки, номер — из общего списка всех биомов.
+// "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
+// (земля не нужна); сумма каждого вырезателя отдельно и всех вместе по слоям.
 // Запись: сколько клеток поменяла каждая штука и их сумма, счёт блоков, сумма каждого изменённого слоя 16×16. _features.json — порядок штук по шагам.
 public class WorldgenDump implements ModInitializer {
 	@Override
@@ -101,7 +107,23 @@ public class WorldgenDump implements ModInitializer {
 		@Override public int getQueueLevel() { return 0; }
 	}
 
+	private static void carve(ServerLevel level, ChunkGenerator gen, JsonObject sc, Path out, String name) throws Exception {
+		int min = level.getMinY(), max = level.getMaxY(); List<Holder<Biome>> biomes = new ArrayList<>(); for (JsonElement e : sc.getAsJsonArray("biomes")) biomes.add(level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse(e.getAsString()))));
+		WorldGenerationContext context = new WorldGenerationContext(gen, level); WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L)); JsonArray log = new JsonArray();
+		for (JsonElement e : sc.getAsJsonArray("chunks")) { ChunkPos at = new ChunkPos(e.getAsJsonArray().get(0).getAsInt(), e.getAsJsonArray().get(1).getAsInt()); JsonObject o = new JsonObject(); o.add("chunk", e); JsonArray each = new JsonArray();
+			for (int only = 0; only <= 3; only++) { CarvingMask mask = new CarvingMask(min + 1, max - 7); // 3 — все вместе
+				for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) { ChunkPos from = new ChunkPos(at.x() + dx, at.z() + dz); int i = 0;
+					for (Holder<WorldCarver> h : gen.getBiomeGenerationSettings(biomes.get(Math.floorMod(from.x() + from.z(), biomes.size()))).getCarvers()) { if (only == 3 || only == i) { random.setLargeFeatureSeed(level.getSeed() + i, from.x(), from.z()); if (h.value().isStartChunk(random)) h.value().carve(context, random, at, from, mask); } i++; } }
+				boolean[] cut = new boolean[(max - min + 1) * 256]; mask.visit((x, z, y0, y1) -> { for (int y = y0; y <= y1; y++) cut[(y - min) * 256 + z * 16 + x] = true; });
+				CRC32 all = new CRC32(); int count = 0; JsonObject layers = new JsonObject();
+				for (int y = 0; y <= max - min; y++) { CRC32 crc = new CRC32(); int n = 0; for (int k = 0; k < 256; k++) if (cut[y * 256 + k]) { n++; byte[] t = (k + ";").getBytes(StandardCharsets.UTF_8); crc.update(t); all.update((y * 256 + k + ";").getBytes(StandardCharsets.UTF_8)); } count += n; if (n > 0) { JsonArray v = new JsonArray(); v.add(n); v.add(crc.getValue()); layers.add(String.valueOf(min + y), v); } }
+				if (only < 3) { JsonArray v = new JsonArray(); v.add(count); v.add(all.getValue()); each.add(v); } else { o.add("each", each); o.addProperty("count", count); o.add("layers", layers); } }
+			log.add(o); }
+		JsonObject r = new JsonObject(); r.addProperty("seed", String.valueOf(level.getSeed())); r.add("chunks", log); write(out.resolve(name + ".json"), r);
+	}
+
 	private static void run(ServerLevel level, ChunkGenerator gen, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
+		if (sc.get("only").getAsString().equals("carve")) { carve(level, gen, sc, out, name); return; }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
 		for (JsonElement e : sc.getAsJsonArray("chunks")) { int[] c = { e.getAsJsonArray().get(0).getAsInt(), e.getAsJsonArray().get(1).getAsInt() }; list.add(c); x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); z0 = Math.min(z0, c[1]); z1 = Math.max(z1, c[1]); }
 		x0--; z0--; x1++; z1++; int min = level.getMinY(), max = level.getMaxY();
