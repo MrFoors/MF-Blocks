@@ -1,0 +1,73 @@
+// Вода и лава под землёй (Aquifer): мир поделён на ячейки 16×12×16, у каждой случайный центр и свой уровень жидкости — море, свой водоём, лава или сухо.
+// Клетку решают три ближайших центра: на границе разных уровней встаёт каменная перегородка. Решение — и для пустот формулы, и для туннелей (плотность 0)
+import type { XoroRandom } from '../structure/random.ts';
+import { volume, type Density } from './density.ts';
+
+/** что в клетке: камень остаётся, пусто, вода, лава */
+export const STONE = 0, AIR = 1, WATER = 2, LAVA = 3;
+/** уровень ячейки: ниже level — жидкость type */
+type Fluid = { level: number, type: number };
+const NEVER = -32512, FAR = 2147483647, DEEP_LAVA = -54, FLOW = 1 - 44 / 25, RIGHT = 5;
+const near = (a: number, b: number) => 1 - (b - a) / 25, same = (a: Fluid, b: Fluid) => a.level === b.level && a.type === b.type, at = (s: Fluid, y: number) => y < s.level ? s.type : AIR;
+const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v, map = (v: number, a: number, b: number, c: number, d: number) => c + (v - a) / (b - a) * (d - c);
+/** куда смотрит ячейка, проверяя, не близко ли поверхность, — в чанках */
+const AROUND = [[0, 0], [-2, -1], [-1, -1], [0, -1], [1, -1], [-3, 0], [-2, 0], [-1, 0], [1, 0], [-2, 1], [-1, 1], [0, 1], [1, 1]];
+
+export type AquiferRules = { barrier: any, exclusion: any, fluid_level_floodedness: any, fluid_level_spread: any, lava: any, surface_level: any };
+/** общее для всех чанков мира: примерная высота земли считается плитками 16×16 и помнится */
+export class AquiferWorld {
+  readonly d: Density; readonly rules: AquiferRules; readonly random: ReturnType<XoroRandom['positional']>; readonly sea: number; private tiles = new Map<string, Int16Array>();
+  constructor(d: Density, rules: AquiferRules, sea: number) { this.d = d; this.rules = rules; this.sea = sea; this.random = d.named('aquifer').positional(); }
+  surface(x: number, z: number) {
+    const cx = x >> 4, cz = z >> 4, k = cx + ',' + cz; let t = this.tiles.get(k);
+    if (!t) { if (this.tiles.size > 4096) this.tiles.clear(); this.tiles.set(k, t = Int16Array.from(this.d.sample(this.rules.surface_level, volume(4, 1, 4, cx * 16, 0, cz * 16, 4, 1, 4)), Math.floor)); }
+    return t[(z >> 2 & 3) << 2 | x >> 2 & 3];
+  }
+  /** жидкость «вообще»: внизу лава, выше — море */
+  global(y: number): Fluid { return y < DEEP_LAVA ? { level: DEEP_LAVA, type: LAVA } : { level: this.sea, type: WATER }; }
+}
+
+/** расчёт для одного чанка */
+export class Aquifer {
+  /** после cell(): жидкость здесь должна потечь, когда чанк готов */ flows = false;
+  private w: AquiferWorld; private x0: number; private y0: number; private z0: number; private at3: Int32Array; private status: (Fluid | undefined)[]; private known: Uint8Array; private high: number;
+  constructor(w: AquiferWorld, cx: number, cz: number, min: number, height: number) {
+    this.w = w; this.x0 = cx * 16 - RIGHT >> 4; this.z0 = cz * 16 - RIGHT >> 4; this.y0 = Math.floor((min + 1) / 12) - 1; const n = 9 * (Math.floor((min + height) / 12) + 1 - this.y0 + 1); // по x и z — по три ячейки
+    this.at3 = new Int32Array(n * 3); this.known = new Uint8Array(n); this.status = Array(n);
+    let top = -Infinity; for (let x = this.x0 * 16; x <= (this.x0 + 2) * 16 + 9; x += 4) for (let z = this.z0 * 16; z <= (this.z0 + 2) * 16 + 9; z += 4) top = Math.max(top, w.surface(x, z)); this.high = (Math.floor((top + 8 + 12) / 12) + 1) * 12 + 10;
+  }
+  cell(x: number, y: number, z: number, density: number): number {
+    this.flows = false; if (density > 0) return STONE; const w = this.w, all = w.global(y); if (y > this.high) return at(all, y); if (at(all, y) === LAVA) return LAVA;
+    const gx = (x - RIGHT >> 4) - this.x0, gy = Math.floor((y + 1) / 12) - this.y0, gz = (z - RIGHT >> 4) - this.z0, P = this.at3; let d1 = FAR, d2 = FAR, d3 = FAR, d4 = FAR, i1 = 0, i2 = 0, i3 = 0, i4 = 0;
+    for (let a = 0; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = 0; c <= 1; c++) {
+      const i = ((gy + b) * 3 + gz + c) * 3 + gx + a, o = i * 3; if (!this.known[i]) this.place(i, gx + a + this.x0, gy + b + this.y0, gz + c + this.z0);
+      const dx = P[o] - x, dy = P[o + 1] - y, dz = P[o + 2] - z, q = dx * dx + dy * dy + dz * dz;
+      if (d1 >= q) { i4 = i3; i3 = i2; i2 = i1; i1 = i; d4 = d3; d3 = d2; d2 = d1; d1 = q; } else if (d2 >= q) { i4 = i3; i3 = i2; i2 = i; d4 = d3; d3 = d2; d2 = q; } else if (d3 >= q) { i4 = i3; i3 = i; d4 = d3; d3 = q; } else if (d4 >= q) { i4 = i; d4 = q; }
+    }
+    const s1 = this.fluid(i1), n12 = near(d1, d2), here = at(s1, y);
+    if (n12 <= 0) { this.flows = n12 >= FLOW && !same(s1, this.fluid(i2)); return here; }
+    if (here === WATER && at(w.global(y - 1), y - 1) === LAVA) { this.flows = true; return here; }
+    this.wall = NaN; const s2 = this.fluid(i2); if (density + n12 * this.pressure(x, y, z, s1, s2) > 0) return STONE;
+    const s3 = this.fluid(i3), n13 = near(d1, d3), n23 = near(d2, d3); if (n13 > 0 && density + n12 * n13 * this.pressure(x, y, z, s1, s3) > 0) return STONE; if (n23 > 0 && density + n12 * n23 * this.pressure(x, y, z, s2, s3) > 0) return STONE;
+    this.flows = !same(s1, s2) || n23 >= FLOW && !same(s2, s3) || n13 >= FLOW && !same(s1, s3) || n13 >= FLOW && near(d1, d4) >= FLOW && !same(s1, this.fluid(i4)); return here;
+  }
+  private wall = NaN;
+  private place(i: number, gx: number, gy: number, gz: number) { const r = this.w.random.at(gx, gy, gz); this.known[i] = 1; this.at3[i * 3] = gx * 16 + r.int(10); this.at3[i * 3 + 1] = gy * 12 + r.int(9); this.at3[i * 3 + 2] = gz * 16 + r.int(10); }
+  /** сколько камня между двумя водоёмами: больше всего — посередине между уровнями */
+  private pressure(x: number, y: number, z: number, a: Fluid, b: Fluid) {
+    const p = at(a, y), q = at(b, y); if (p === LAVA && q === WATER || p === WATER && q === LAVA) return 2; const gap = Math.abs(a.level - b.level); if (!gap) return 0;
+    const above = y + .5 - .5 * (a.level + b.level), in1 = gap / 2 - Math.abs(above), c = above > 0 ? in1 : 3 + in1, g = above > 0 ? c > 0 ? c / 1.5 : c / 2.5 : c > 0 ? c / 3 : c / 10;
+    if (g < -2 || g > 2) return 2 * g; if (Number.isNaN(this.wall)) this.wall = this.w.d.value(this.w.rules.barrier, x, y, z); return 2 * (this.wall + g);
+  }
+  private fluid(i: number): Fluid { return this.status[i] ??= this.decide(this.at3[i * 3], this.at3[i * 3 + 1], this.at3[i * 3 + 2]); }
+  private decide(x: number, y: number, z: number): Fluid {
+    const { w } = this, all = w.global(y), { d, rules } = w; let low = FAR, sunk = false;
+    for (const [a, b] of AROUND) { const top = w.surface(x + a * 16, z + b * 16), up = top + 8, own = !a && !b; if (own && y - 12 > up) return all; const pokes = y + 12 > up;
+      if (pokes || own) { const g = w.global(up); if (at(g, up) !== AIR) { if (own) sunk = true; if (pokes) return g; } } low = Math.min(low, top); }
+    let level = NEVER;
+    if (!(d.value(rules.exclusion, x, y, z) > 0)) { const k = sunk ? map(clamp((low + 8 - y) / 64, 0, 1), 0, 1, 1, 0) : 0, n = clamp(d.value(rules.fluid_level_floodedness, x, y, z), -1, 1);
+      if (n - map(k, 1, 0, -.3, .8) > 0) level = all.level;
+      else if (n - map(k, 1, 0, -.8, .4) > 0) { const s = Math.fround(d.value(rules.fluid_level_spread, Math.floor(x / 16), Math.floor(y / 40), Math.floor(z / 16)) * 10); level = Math.min(low, Math.floor(y / 40) * 40 + 20 + Math.floor(s / 3) * 3); } }
+    let type = all.type; if (level <= -10 && level !== NEVER && type !== LAVA && Math.abs(d.value(rules.lava, Math.floor(x / 64), Math.floor(y / 40), Math.floor(z / 64))) > .3) type = LAVA; return { level, type };
+  }
+}
