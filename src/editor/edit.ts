@@ -17,7 +17,7 @@ import { scene, wake, gfx } from '../render/scene.ts';
 import { free } from '../core/world/gravity.ts';
 import { collisionOf } from '../core/world/collision.ts';
 import { dumpEnts, setDrops, setEnt, takeDrop, vmap } from '../render/ents.ts';
-import { bes, cellListeners, setBe, type BlockData } from '../core/world/bes.ts';
+import { bes, cellListeners, getBe, setBe, type BlockData } from '../core/world/bes.ts';
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
 import { isL, patch } from '../server/end.ts';
@@ -217,7 +217,7 @@ function onEvent(e: Event) {
     case 'tnts': for (const [id, x, y, z] of e.set) if (!lit.has(id)) sound('entity.tnt.primed', 1, 1, [x - .5, y - .5, z - .5]); tnts(e.set, e.gone); // TntBlock.prime
       coreHooks.fx?.(e.set.map(([, x, y, z]) => ['fuse', x, y, z])); break;
     case 'fx': coreHooks.fx?.(e.list); wake(); break;
-    case 'mobs': setMobs(e.set, e.gone); break;
+    case 'mobs': setMobs(e.set, e.gone); for (const id of e.gone) { if (getBe('cart:' + id)) setBe('cart:' + id, null); for (const f of cartGone) f(id); } break;
     case 'leads': setLeads(e.list); break;
     case 'boss': coreHooks.boss?.(e.set, e.gone); break;
     case 'carts': carts(e.set, e.gone); break;

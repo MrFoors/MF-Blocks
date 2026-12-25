@@ -133,7 +133,7 @@ const boat = (type: string): Kind => ({
   gone: (w, e) => { w.fleet.delete(e); for (const p of crewOf(w, e)) { p.aboard = undefined; p.shy = 60; } for (const it of (e.cont as Container | undefined)?.Items ?? []) if (it.count > 0) w.env.toss({ ...it } as any, [e.x, e.y, e.z], 10); e.cont = undefined; e.crew = undefined; }, // ponytail: стопки — одной кучкой, как у вагонеток
   use: (w, e, _item, b) => { if (e.rider || size(e) >= room4(e) || S(b).lost >= 60 || w.dunked(e)) return null; w.env.noise('entity_mount', [e.x, e.y, e.z]); return 'ride'; },
   over: (e, b, down) => { const s = S(b); s.over = true; s.down = down; if (!s.bubble) s.bubble = BUBBLES; },
-  /** 4, 8 — вёсла; 16 — сидят двое; 32 — качается в другую сторону; 64 — на земле; 128 — под водой; 256 — правит игрок; 512 — на пузырьках; дальше — сколько ещё качаться (4 бита) и насколько сильно */
-  act: (e, b) => { const s = S(b), u = s.now === 'under' || s.now === 'stream'; return (s.left ? 4 : 0) | (s.right ? 8 : 0) | (size(e) > 1 ? 16 : 0) | (s.side < 0 ? 32 : 0) | (s.now === 'land' ? 64 : 0) | (u ? 128 : 0) | (e.rider ? 256 : 0) | (s.bubble > 0 ? 512 : 0) | s.hurt << 10 | Math.min(127, Math.ceil(e.harm ?? 0)) << 14; },
+  /** 4, 8 — вёсла; 16 — мест нет; 32 — качается в другую сторону; 64 — на земле; 128 — под водой; 256 — правит игрок; 512 — на пузырьках; дальше — сколько ещё качаться (4 бита) и насколько сильно */
+  act: (e, b) => { const s = S(b), u = s.now === 'under' || s.now === 'stream'; return (s.left ? 4 : 0) | (s.right ? 8 : 0) | (size(e) >= room4(e) ? 16 : 0) | (s.side < 0 ? 32 : 0) | (s.now === 'land' ? 64 : 0) | (u ? 128 : 0) | (e.rider ? 256 : 0) | (s.bubble > 0 ? 512 : 0) | s.hurt << 10 | Math.min(127, Math.ceil(e.harm ?? 0)) << 14; },
 });
 export const boats: Record<string, Kind> = Object.fromEntries([...WOODS.flatMap(n => [n + '_boat', n + '_chest_boat']), 'bamboo_raft', 'bamboo_chest_raft'].map(n => [n, boat(n)]));
