@@ -72,6 +72,9 @@ body.walking #stList{display:none!important}
 #contBox img{position:absolute;pointer-events:none;left:0;top:0;width:16px;height:16px}
 .cbg{position:absolute;left:0;top:0;width:176px;background:0 0/256px 256px no-repeat;image-rendering:pixelated}
 #contBox .ct,#ownBox .ct{position:absolute;color:#e0e0e0;white-space:nowrap;pointer-events:none}.light #ownBox .ct,.light #contBox .ct,.light #contBox .cpg{pointer-events:auto;cursor:pointer;padding:0 3px}
+/* камнерез (ui/cutter.ts) */
+#cutList{position:absolute;left:52px;top:15px;width:64px;height:54px;overflow:hidden auto;touch-action:pan-y;scrollbar-width:none;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(4,16px);grid-auto-rows:18px;align-content:start}#cutList::-webkit-scrollbar{display:none}
+#cutList button{position:relative;width:16px;height:18px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:var(--cr) 0 0/16px 18px no-repeat;image-rendering:pixelated;touch-action:pan-y}#cutList .ic{position:absolute;left:0;top:1px;width:16px;height:16px}#cutList button.on{background-image:var(--cs)}@media(hover:hover){#cutList button:not(.on):hover{background-image:var(--ch)}}
 /* торговля с жителем (ui/trade.ts) */
 .vs{position:absolute;background:0 0 no-repeat;image-rendering:pixelated;pointer-events:none}.vt{transform:translateX(-50%)}
 #vList{position:absolute;left:5px;top:18px;width:88px;height:140px;overflow:hidden auto;touch-action:pan-y;scrollbar-width:none;overscroll-behavior:contain}#vList::-webkit-scrollbar{display:none}

@@ -1,6 +1,7 @@
 // Постановка по соседям (getStateForPlacement): петля двери, листва, лианы, лишайник, капельник. То, что видно по одному взгляду, — в blocks.ts (place)
 import { DIR, OPP, dirOf, parse, str } from './blocks.ts';
 import { FLAG, info } from './game.ts';
+import { distance } from './leaves.ts';
 import { MULTIFACE, SPIKE, attaches, spike, spikeHolds } from './support.ts';
 
 export type Cells = [number, number, number, string][];
@@ -21,10 +22,6 @@ function hinge(facing: string, c: Tap, nb: Near) {
   const balance = full(at(nb, r)) + full(at(nb, r, 1)) - full(at(nb, l)) - full(at(nb, l, 1)), dl = door(at(nb, l)), dr = door(at(nb, r));
   if (dl && !dr || balance > 0) return 'right'; if (dr && !dl || balance < 0) return 'left';
   const [sx, , sz] = (DIR as any)[facing], [x, z] = c.hit ?? [.5, .5]; return sx < 0 && z < .5 || sx > 0 && z > .5 || sz < 0 && x > .5 || sz > 0 && x < .5 ? 'right' : 'left';
-}
-/** LeavesBlock.updateDistance: до ближайшего бревна по листве, не дальше 7. ponytail: только при постановке — соседняя листва не пересчитывается (листва у нас и не опадает) */
-function distance(nb: Near) {
-  let n = 7; for (const d in DIR) { const s = at(nb, d); if (!s) continue; const { name, props } = parse(s); n = Math.min(n, (/_(log|wood|hyphae)$|^(stripped_)?(crimson|warped)_stem$/.test(name) ? 0 : +(props.distance ?? 7)) + 1); } return String(n);
 }
 /** клетки из place — по соседям; null — здесь не ставится */
 export function fit(list: Cells, c: Tap, nb: Near, y: number): Cells | null {

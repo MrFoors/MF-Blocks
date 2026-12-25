@@ -21,6 +21,7 @@ const SUBSTRATE = /^(dirt|coarse_dirt|rooted_dirt|mud|muddy_mangrove_roots|moss_
 const MAINTAINS = /^(wheat|carrots|potatoes|beetroots|torchflower_crop|torchflower|pitcher_crop|pumpkin_stem|melon_stem|attached_pumpkin_stem|attached_melon_stem|moving_piston|[a-z_]+_fence_gate)$/;
 /** вода в клетке (FluidState воды): вода, затопленный блок, водоросли, пузыри */
 import { info, sturdy } from './game.ts';
+import { decays } from './leaves.ts';
 import { MOSS_REPLACEABLE } from './gen/items.ts';
 export const wet = (s: string | undefined) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || s.includes('waterlogged=true'));
 
@@ -36,6 +37,7 @@ export function ticks(s: string | undefined) {
   if (n === 'bamboo_sapling' || SAPLINGS.test(n)) return true;
   if (n === 'ice' || n === 'snow') return true; // тают от света (IceBlock, SnowLayerBlock)
   if (n === 'turtle_egg') return true;
+  if (p.persistent) return decays(s);
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
 
@@ -118,6 +120,7 @@ export class Growth {
   }
   /** яйца черепахи: шанс треснуть за случайный тик; лопнули — сколько черепашат */
   hatch: () => number = () => .002; onHatch: ((x: number, y: number, z: number, n: number, s: string) => void) | null = null;
+  /** листва опала — добыча */ onDecay: ((x: number, y: number, z: number, s: string) => void) | null = null;
   private randomTick(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = parse(s), age = +p.age || 0;
     if (n === 'turtle_egg') { // TurtleEggBlock.randomTick
@@ -125,6 +128,7 @@ export class Growth {
       if (+(p.hatch ?? 0) < 2) this.set(x, y, z, str(n, { ...p, hatch: String(+(p.hatch ?? 0) + 1) })); else { this.set(x, y, z, null); this.onHatch?.(x, y, z, +(p.eggs ?? 1), s); }
       return;
     }
+    if (p.persistent) { if (decays(s)) { this.onDecay?.(x, y, z, s); this.set(x, y, z, p.waterlogged === 'true' ? 'minecraft:water[level=0]' : null); } return; } // LeavesBlock.randomTick
     if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
       if (bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
       return;

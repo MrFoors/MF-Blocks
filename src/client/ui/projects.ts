@@ -1,3 +1,4 @@
+import { keepList } from '../../core/world/leaves.ts';
 import './settings.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import { buildSchem, readNBT, parseAny } from '../../formats/nbt.ts';
 import * as mc from '../../core/assets/mc.ts';
@@ -78,7 +79,7 @@ export async function readSchem(f: Blob) { // .schem / .litematic / .nbt / ст�
   // данные блоков (предметы в сундуках, воронках…; что в горшке) — пятым элементом у своего блока
   const data = new Map<string, any>(); for (const [x, y, z, d] of bes || []) data.set(x + ',' + y + ',' + z, beData(d));
   const list: ([number, number, number, string] | [number, number, number, string, any])[] = blocks.map(([x, y, z, s]) => { const { name, props } = mc.parse(s), d = data.get(x + ',' + y + ',' + z);
-    const b: [number, number, number, string] = [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; return d ? [...b, d] : b; });
+    const b: [number, number, number, string] = [x - (W >> 1), y, z - (L >> 1), mc.str(name, props)]; return d ? [...b, d] : b; }); keepList(list);
   if (entities?.length) await mc.loadPaintings().catch(() => {});
   const vs = vmap(), ents = (entities || []).map((n: any) => fromNBT(n, vs, [-(W >> 1), 0, -(L >> 1)], mc.fromComp)).filter(Boolean).map((e: any, i: number) => ({ ...e, id: i + 1 })); // рамки, картины
   const bioList: [number, number, number, string][] = (bio || []).map(([x, y, z, b]: any) => [x - (W >> 1), y, z - (L >> 1), b]); // биомы — тем же сдвигом

@@ -22,6 +22,10 @@ const floor: [string, string][] = []; for (let x = -6; x <= 6; x++) for (let z =
 const empty = new World(); core.handle({ t: 'load', world: empty.dump() });
 core.handle({ t: 'edit', cells: floor }); same();
 
+// сундук Края рядом с таким же — не пара (раньше правка падала с ошибкой)
+core.handle({ t: 'edit', cells: [['5,1,5', 'minecraft:ender_chest[facing=south,waterlogged=false]'], ['4,1,5', 'minecraft:ender_chest[facing=south,waterlogged=false]']] }); same();
+assert.equal(core.world.get('5,1,5'), 'minecraft:ender_chest[facing=south,waterlogged=false]'); core.handle({ t: 'undo' }); same();
+
 // песок падает, как в игре: через 2 тика — сущность (клетка пустеет, клиенту — «появился»), долетел — встал блоком («пропал»)
 core.handle({ t: 'edit', cells: [['3,5,3', 'minecraft:sand']] }); core.stop();
 assert.equal(core.world.get('3,5,3'), 'minecraft:sand', 'сразу ещё висит');

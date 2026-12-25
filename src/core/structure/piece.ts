@@ -74,11 +74,17 @@ export abstract class Scattered extends Built {
 }
 
 export const STEP: Record<Dir, [number, number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
+/** куда смотрит сундук (StructurePiece.reorient): near — соседи по сторонам HORIZONTAL; ответ — номер стороны */
+export function chestSide(near: (d: number) => string | undefined): number {
+  const is = (s: string | undefined) => !!s && /^minecraft:chest\b/.test(s);
+  const walls: number[] = []; let d = 0, pair = false; for (let i = 0; i < 4 && walls.length < 2; i++) { if (is(near(i))) { pair = true; break; } if (opaque(near(i))) walls.push(i); }
+  if (!pair) { if (walls.length === 1) d = (walls[0] + 2) % 4; else for (const turn of [2, 1, 2]) if (opaque(near(d))) d = (d + turn) % 4; } // север, юг, запад, восток
+  return d;
+}
 /** сундук с добычей (createChest): спиной к единственной стене, а нет такой — туда, где открыто. Уже стоит — второй раз не ставится */
 export function putChest(w: Site, rnd: GameRandom, c: Box, p: [number, number, number], table: string): boolean {
   const near = (d: number) => { const [x, z] = STEP[HORIZONTAL[d]]; return w.get(p[0] + x, p[1], p[2] + z); }, is = (s: string | undefined) => !!s && /^minecraft:chest\b/.test(s);
   if (!inside(c, ...p) || is(w.get(...p))) return false;
-  const walls: number[] = []; let d = 0, pair = false; for (let i = 0; i < 4 && walls.length < 2; i++) { if (is(near(i))) { pair = true; break; } if (opaque(near(i))) walls.push(i); }
-  if (!pair) { if (walls.length === 1) d = (walls[0] + 2) % 4; else for (const turn of [2, 1, 2]) if (opaque(near(d))) d = (d + turn) % 4; } // север, юг, запад, восток
+  const d = chestSide(near);
   w.set(...p, state('chest', { facing: HORIZONTAL[d] })); w.data.set(p.join(), { id: 'minecraft:chest', LootTable: table, LootTableSeed: String(rnd.long()) }); return true;
 }

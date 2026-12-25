@@ -133,7 +133,7 @@ export function settle(state: string, nb: (dx: number, dy: number, dz: number) =
     for (const d of ['north', 'south', 'west', 'east', 'up', 'down']) if (q[d] === 'true') { if (d === 'down' && y === 0 || attaches(at(d), OPPD[d])) any = true; else q[d] = 'false'; }
     return any ? str(n, q) : null;
   }
-  // толщина — по соседям сверху и снизу. ponytail: без опоры не ломается и не падает (в игре остриё вверх ломается, сосулька падает)
+  // толщина — по соседям сверху и снизу; без опоры ломается и падает своим тиком (block/spike.ts)
   if (SPIKE.test(n)) return spikeHolds(n, p.vertical_direction, nb, y) ? str(n, { ...p, thickness: spike(n, p.vertical_direction, nb, p.thickness === 'tip_merge') }) : state;
   return survives(state, nb, y, top) ? state : null;
 }

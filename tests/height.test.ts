@@ -23,6 +23,7 @@ const scene = (): [number, number, number, string][] => {
   put(-8, 1, -8, 'farmland[moisture=7]'); put(-8, 2, -8, 'wheat[age=0]'); put(-9, 1, -8, 'water[level=0]'); put(-6, 1, -6, 'dirt'); put(-6, 2, -6, 'oak_sapling[stage=1]'); put(-10, 1, 4, 'grass_block[snowy=false]'); put(-9, 1, 4, 'dirt');
   put(5, 1, -9, 'redstone_block'); for (let x = 6; x < 10; x++) put(x, 1, -9, 'redstone_wire[east=side,north=none,power=0,south=none,west=side]'); put(10, 1, -9, 'sticky_piston[extended=false,facing=up]'); put(10, 2, -9, 'slime_block');
   put(0, 1, 9, 'torch'); put(2, 1, 9, 'glow_lichen[down=true,east=false,north=false,south=false,up=false,waterlogged=false,west=false]'); put(4, 1, 9, 'red_mushroom'); put(3, 0, 0, 'sand'); put(2, 0, 2, 'rail[shape=north_south,waterlogged=false]');
+  const drip = (x: number, y: number, z: number, d: string) => put(x, y, z, `pointed_dripstone[thickness=tip,vertical_direction=${d},waterlogged=false]`); drip(-2, 0, -2, 'up'); drip(9, 4, 2, 'down'); put(9, 5, 2, 'stone'); // сосулька — под камнем, его ниже уберут
   return out;
 };
 function run(min: number) {
@@ -30,7 +31,7 @@ function run(min: number) {
   if (min) { w.min = min; w.max = 319; } for (const [x, y, z, s] of scene()) w.set(`${x},${y + min},${z}`, s);
   c.handle({ t: 'load', world: w.dump() }); c.stop(); assert.equal(c.world.min, min);
   const edit = (cells: [number, number, number, string | null][]) => { c.handle({ t: 'edit', cells: cells.map(([x, y, z, s]): [string, string | null] => [`${x},${y + min},${z}`, s && M + s]) }); c.stop(); };
-  edit([[-4, 3, 1, 'water[level=0]'], [8, 4, 7, 'stone'], [0, 5, 0, 'sand'], [4, 0, 0, null], [0, 0, 9, null], [5, 1, -9, 'redstone_block'], [6, 4, -6, 'sand']]);
+  edit([[-4, 3, 1, 'water[level=0]'], [8, 4, 7, 'stone'], [0, 5, 0, 'sand'], [4, 0, 0, null], [0, 0, 9, null], [5, 1, -9, 'redstone_block'], [6, 4, -6, 'sand'], [9, 5, 2, null], [-2, 1, -2, 'stone']]);
   for (const [t, x, z] of [['cow', -5, 5], ['zombie', 5, 5], ['chicken', 0, -5], ['bat', 0, -5], ['parrot', 3, 3], ['villager', 8, 0], ['slime', -8, 8], ['skeleton', 9, -4]] as [string, number, number][]) c.mobs.spawn(t, x + .5, 1 + min, z + .5, 30);
   const log: unknown[] = [];
   for (let i = 0; i < 400; i++) {

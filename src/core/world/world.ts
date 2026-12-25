@@ -46,6 +46,8 @@ export class World {
   // какие клетки куска задеты (16×16 по горизонтали, SLAB по высоте — как секции в игре): картинка пересобирает только их;
   // null — весь кусок (загрузка, подгрузка). Номер клетки — cellId(слой, x/16, z/16)
   touchedY = new Map<number, Set<number> | null>();
+  /** блок тот же, а нарисовать его надо иначе (крышка сундука) */
+  redraw(x: number, y: number, z: number) { this.touch(ck(Math.floor(x / 64), Math.floor(z / 64)), x & 63, y, z & 63); }
   private touch(k: number, lx?: number, y?: number, lz?: number) {
     this.touched.add(k);
     if (y == null) { this.touchedY.set(k, null); return; }
