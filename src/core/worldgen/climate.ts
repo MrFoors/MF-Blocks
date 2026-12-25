@@ -20,21 +20,24 @@ function build(l: Node[]): Node {
 
 const PARTS = ['temperature', 'vegetation', 'continents', 'erosion', 'depth', 'ridges'].map(p => 'minecraft:overworld/' + p), f = Math.fround, whole = (v: number) => Math.trunc(f(v * 10000)) + 0;
 export class Climate {
-  readonly biomes: string[]; private root: Node; private at = new Float64Array(D);
-  constructor(t: ClimateTable) { this.biomes = t.biomes; this.root = build(t.rows.map(r => ({ box: [...r.slice(0, 12), r[12], r[12]], biome: r[13] }))); }
-  /** какие части формулы нужны — для Terrain.load */ static readonly parts = PARTS;
-  private far(n: Node) { const { at } = this, { box } = n; let s = 0; for (let d = 0; d < D; d++) { const v = at[d], o = v > box[d * 2 + 1] ? v - box[d * 2 + 1] : v < box[d * 2] ? box[d * 2] - v : 0; s += o * o; } return s; }
-  private search(n: Node, best: Node | null, least: number): Node | null {
-    for (const k of n.kids!) { const d = this.far(k); if (d >= least) continue; const l = k.kids ? this.search(k, best, least) : k; if (!l || l === best) continue; const e = l === k ? d : this.far(l); if (e < least) { least = e; best = l; } } return best;
+  readonly biomes: string[]; /** какие части формулы нужны — для Terrain.load */ static readonly parts = PARTS;
+  // дерево одним списком чисел: дети узла лежат подряд (first, count; 0 — строка таблицы), у узла — шесть пар «от, до». Смещение у обычного мира всегда 0, в счёт не идёт
+  private box: Int32Array; private first: Int32Array; private count: Uint8Array; private biome: Int16Array; private at = new Int32Array(6); private best = 0; private least = 0;
+  constructor(t: ClimateTable) {
+    this.biomes = t.biomes; if (t.rows.some(r => r[12])) throw new Error('климат: смещение'); const all = [build(t.rows.map(r => ({ box: [...r.slice(0, 12), r[12], r[12]], biome: r[13] })))]; for (let i = 0; i < all.length; i++) for (const k of all[i].kids ?? []) all.push(k);
+    const n = all.length; this.box = new Int32Array(n * 12); this.first = new Int32Array(n); this.count = new Uint8Array(n); this.biome = new Int16Array(n); let next = 1; all.forEach((q, i) => { this.box.set(q.box.slice(0, 12), i * 12); this.biome[i] = q.biome; this.first[i] = next; this.count[i] = q.kids?.length ?? 0; next += this.count[i]; });
   }
-  /** номер биома по шести целым */
-  find(t: number, h: number, c: number, e: number, d: number, w: number) { const a = this.at; a[0] = t; a[1] = h; a[2] = c; a[3] = e; a[4] = d; a[5] = w; return this.root.kids ? this.search(this.root, null, Infinity)!.biome : this.root.biome; }
+  /** квадрат расстояния до коробки; не ближе max — дальше не считаем */
+  private far(n: number, max: number) { const { at, box } = this; let s = 0; for (let d = 0, b = n * 12; d < 6; d++, b += 2) { const v = at[d], lo = box[b], hi = box[b + 1], o = v > hi ? v - hi : v < lo ? lo - v : 0; if (o) { s += o * o; if (s >= max) return s; } } return s; }
+  private search(n: number) { for (let k = this.first[n], e = k + this.count[n]; k < e; k++) { const d = this.far(k, this.least); if (d >= this.least) continue; if (this.count[k]) this.search(k); else { this.least = d; this.best = k; } } }
+  /** номер биома по шести целым. Начинаем с прошлой находки: дальше неё не смотрим. На ответ это не влияет — при равном расстоянии всё равно решает порядок дерева */
+  find(t: number, h: number, c: number, e: number, d: number, w: number) { const a = this.at; a[0] = t; a[1] = h; a[2] = c; a[3] = e; a[4] = d; a[5] = w; this.least = this.count[this.best] ? Infinity : this.far(this.best, Infinity) + 1; this.search(0); return this.biome[this.best]; }
   /** шесть чисел в клетке 4×4×4 */
   numbers(f: Density, qx: number, qy: number, qz: number) { return PARTS.map(p => whole(f.value(p, qx * 4, qy * 4, qz * 4))); }
   /** биомы объёма клеток 4×4×4 от (qx, qy, qz): порядок z, x, y */
   volume(f: Density, nx: number, ny: number, nz: number, qx: number, qy: number, qz: number): Uint8Array {
-    const v = volume(nx, ny, nz, qx * 4, qy * 4, qz * 4, 4, 4, 4), p = PARTS.map(k => f.sample(k, v)), out = new Uint8Array(nx * ny * nz); let last = '', biome = 0;
-    for (let i = 0; i < out.length; i++) { const n = p.map(b => whole(b[i])), k = n.join(); if (k !== last) { last = k; biome = this.find(n[0], n[1], n[2], n[3], n[4], n[5]); } out[i] = biome; } return out;
+    const v = volume(nx, ny, nz, qx * 4, qy * 4, qz * 4, 4, 4, 4), p = PARTS.map(k => f.sample(k, v)), out = new Uint8Array(nx * ny * nz), n = [NaN, 0, 0, 0, 0, 0]; let biome = 0;
+    for (let i = 0; i < out.length; i++) { let same = true; for (let d = 0; d < 6; d++) { const v = whole(p[d][i]); if (v !== n[d]) { n[d] = v; same = false; } } if (!same) biome = this.find(n[0], n[1], n[2], n[3], n[4], n[5]); out[i] = biome; } return out;
   }
   /** точка появления (NoiseSpawnFinder): кругами от начала мира ищет место, чей климат ближе всего к нужному; далеко от начала — хуже. targets — spawn_target из настроек */
   static spawn(den: Density, targets: Record<string, [number, number] | number>[]): [number, number] {
