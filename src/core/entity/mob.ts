@@ -1,5 +1,6 @@
 // Моб (5е): что у него есть и чем виды отличаются. Каждый вид — в своём файле (animal/, monster/), список видов — kinds.ts,
 // жизнь (тик, урон, добыча) — mobs.ts, движение тела — body.ts, ум — ai/brain.ts
+import type { Barred } from './bossBar.ts';
 import { f32, type Ent, type Get } from './base.ts';
 export type { Ent };
 import { PT } from './ai/path.ts';
@@ -68,6 +69,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 
 /** вид моба (EntityTypes, createAttributes, registerGoals): числа и своё поведение. w — все мобы, b — ум */
 export type Kind = {
+  /** босс: полоска вверху экрана; null — сейчас не показывать (бой ещё не начался) */ bar?: (e: Mob) => Barred | null,
   // тело
   w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** размер в этой позе (верблюд лёг) */ posed?: (e: Mob) => [number, number, number] | undefined, /** сколько детёнышу расти (getBabyStartAge, обычно −24000) */ youth?: number, /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean | 'slow', /** …или своя прибавка: маленький пиглин — в 1.2 раза */ hasty?: number, /** на какую высоту поднимается без прыжка */ step?: number,
   hp: number, armor?: number, /** какая доля магии доходит (ведьма — 0.15, а своя — совсем нет) */ ward?: number, /** не ранится при падении */ noFall?: boolean, /** checkFallDamage пустой: что в воде, узнаёт только в начале тика */ aloof?: boolean, /** всплывает, только когда вода выше (getFluidJumpThreshold, обычно 0.4) */ dip?: number | ((e: Mob) => number), /** в воде и лаве — после движения (travelInFluid) */ bobs?: (e: Mob, b: Brain) => void, /** отлетает по-своему (knockback): true — уже */ kicked?: (b: Brain, power: number) => boolean, /** всплывает по-своему (jumpInLiquid) */ buoy?: number, /** ушла в улей, превратился — в этот тик ещё толкает соседей */ nudges?: boolean, /** дышит под водой */ gills?: boolean | ((e: Mob) => boolean), /** как тормозит в воде (getWaterSlowDown): нет — 0.8 */ wade?: number, /** горит на солнце */ undead?: boolean,

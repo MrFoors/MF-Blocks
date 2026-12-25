@@ -16,8 +16,6 @@ const CLIMB = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_
 const overLava = (e: Mob, get: MobEnv['get']): MobEnv['get'] => (x, y, z) => { const s = get(x, y, z), f = s ? fluidOf(s) : null; return f?.t === 'lava' && f.src && e.y > y + .5 - f32(1e-5) && fluidOf(get(x, y + 1, z) ?? undefined)?.t !== 'lava' ? 'minecraft:stone_slab[type=bottom,waterlogged=false]' : s; };
 /** computeModifiedFriction: трение × свойство моба */
 export const rub = (f: number, by: number) => Math.max(0, Math.min(1, f32(1 - f32(f32(1 - f32(f)) * f32(by)))));
-/** упали на яйца — не бьют их (TurtleEggBlock.fallOn): зомби и родня */
-const STOMPS = /^(zombie|husk|drowned|zombie_villager|zombified_piglin)$/;
 export abstract class MobBody {
   env!: MobEnv; changed = new Set<Mob>();
   protected abstract tread(e: Mob, b: Brain, s: string): void; protected abstract fell(e: Mob): void;
@@ -150,3 +148,5 @@ export abstract class MobBody {
     e.path = []; if (e.fire! > 0 && (e.water > 0 || this.env.rain() && this.sunlit(e))) { const r = this.brain(e).rnd; e.fire = 0; this.env.sound(e, 'entity.generic.extinguish_fire', .7, 1.6 + (r.float() - r.float()) * .4); }
   }
 }
+/** упали на яйца — не бьют их (TurtleEggBlock.fallOn): зомби и родня */
+const STOMPS = /^(zombie|husk|drowned|zombie_villager|zombified_piglin)$/;
