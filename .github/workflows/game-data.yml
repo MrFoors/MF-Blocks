@@ -3,7 +3,7 @@ name: Данные игры
 # Результат — data/game/<версия>/states.json.gz, updates.json и ticks.json (порядок оповещений и тиков, Э3), scenes/ (записи сцен tests/scenes, Э4): в ветке (не main) коммитится сам; тесты MF-Blocks сверяют с ним формы и флаги ядра.
 on:
   push:
-    paths: ['tools/MF-GameDump/**', '!tools/MF-GameDump/src/main/java/mf/gamedump/StructuresDump.java', '!tools/MF-GameDump/src/main/java/mf/gamedump/EndDump.java', '!tools/MF-GameDump/src/main/java/mf/gamedump/WorldgenDump.java', '!tools/MF-GameDump/src/main/java/mf/gamedump/DayDump.java', 'tests/scenes/**', '!tests/scenes/baseline.json', '.github/workflows/game-data.yml']
+    paths: ['tools/MF-GameDump/**', '!tools/MF-GameDump/src/main/java/mf/gamedump/StructuresDump.java', '!tools/MF-GameDump/src/main/java/mf/gamedump/EndDump.java', '!tools/MF-GameDump/src/main/java/mf/gamedump/Worldgen*.java', '!tools/MF-GameDump/src/main/java/mf/gamedump/DayDump.java', 'tests/scenes/**', '!tests/scenes/baseline.json', '.github/workflows/game-data.yml']
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
