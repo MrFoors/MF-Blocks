@@ -7,7 +7,8 @@ import type { Folk } from '../entity/npc/job.ts';
 export type Box = [number, number, number, number, number, number];
 /** блок земли (undefined — пусто), верхний занятый y столбика (меньше min — пусто), самый нижний y, где можно строить, и какая высота у пустого столбика */
 export type Land = { at: (x: number, y: number, z: number) => string | undefined, top: (x: number, z: number) => number, min: number, empty: number,
-  /** море Незера — только в сверке с игрой: там постройка сама ищет пол пещеры */ sea?: number };
+  /** уровень моря (в Незере — лавы) — только в сверке с игрой: там постройка сама ищет себе высоту */ sea?: number,
+  /** холодно ли там: снег вместо дождя (Biome.coldEnoughToSnow) */ cold?: (x: number, y: number, z: number) => boolean };
 /** данные блока: таблица добычи и её число — вещи появятся при первом открытии */
 export type Data = { id: string, Items?: any[], LootTable?: string, LootTableSeed?: string, [k: string]: any };
 export type Mob = { type: string, x: number, y: number, z: number, yaw: number, skin?: string, /** житель: профессия, сделки */ vil?: Folk };

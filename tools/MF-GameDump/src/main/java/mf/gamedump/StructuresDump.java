@@ -78,7 +78,7 @@ import java.util.zip.CRC32;
 // Структуры (docs/structures.md): постройку собирает и ставит сама игра — тем же путём, что при создании мира: Structure.generate, потом
 // по чанкам StructureStart.placeInChunk в WorldGenRegion со случайным этого чанка. Земля — своя (слои из сцены, ступеньки — по желанию),
 // чанки — заготовки (ProtoChunk) в памяти, мир сервера не трогаем. Число мира — из server.properties (level-seed).
-// Сцена (tests/structures/*.json): {"structure", "chunk": [x, z], "ground": [["блок", толщина], …] от дна мира вверх, "steps": [a, b], "nether": true — мир Незера}.
+// Сцена (tests/structures/*.json): {"structure", "chunk": [x, z], "ground": [["блок", толщина], …] от дна мира вверх, "steps": [a, b], "nether": true — мир Незера, "biome": биом}.
 // Запись: список частей (до и после постановки), контрольная сумма каждого слоя 16×16×1 (что изменилось против земли) и счёт блоков, данные
 // блоков (таблица и число сундука, вещи после открытия), мобы. Самих блоков в записи нет: это почти файл игры, а репозиторий открытый.
 public class StructuresDump implements ModInitializer {
@@ -223,7 +223,7 @@ public class StructuresDump implements ModInitializer {
 		var access = level.registryAccess(); var reg = access.lookupOrThrow(Registries.STRUCTURE);
 		Holder.Reference<Structure> holder = reg.getOrThrow(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(sc.get("structure").getAsString())));
 		Structure structure = holder.value();
-		Ground ground = new Ground(new FlatLevelGeneratorSettings(Optional.empty(), access.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS), List.of()), sc);
+		Ground ground = new Ground(new FlatLevelGeneratorSettings(Optional.empty(), access.lookupOrThrow(Registries.BIOME).getOrThrow(sc.has("biome") ? ResourceKey.create(Registries.BIOME, Identifier.parse(sc.get("biome").getAsString())) : Biomes.PLAINS), List.of()), sc);
 		ChunkPos at = new ChunkPos(sc.getAsJsonArray("chunk").get(0).getAsInt(), sc.getAsJsonArray("chunk").get(1).getAsInt());
 		RandomState rs = level.getChunkSource().randomState();
 		StructureStart start = structure.generate(holder, level.dimension(), access, ground, ground.getBiomeSource(), rs.createClimateSampler(SamplerContext.EMPTY_UNCACHED), rs,

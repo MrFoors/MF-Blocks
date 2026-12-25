@@ -3,6 +3,7 @@
 // На ровной земле не меняется ничего, и постройка выходит ровно как в игре.
 import type { World } from '../world/world.ts';
 import { info } from '../world/game.ts';
+import { BIOMES } from '../world/biomes.ts';
 import { wet, type Box, type Land } from './site.ts';
 
 const PLANT = /_(log|wood|leaves|stem|hyphae|sapling|roots)\b|^minecraft:(vine|bamboo|cactus|sugar_cane|bee_nest|cocoa|mushroom_stem|(red|brown)_mushroom_block|shroomlight)\b/;
@@ -12,7 +13,7 @@ const earthy = (s: string | undefined) => !!s && (wet(s) || !PLANT.test(s) && !!
 /** мир редактора, сдвинутый так, что постройка оказывается в своих координатах; y — те же, дно — 0 */
 export function landOf(w: World, ox: number, oz: number): Land {
   const tops = new Map<string, number>();
-  return { min: 0, empty: 0, at: (x, y, z) => w.at(x + ox, y, z + oz), top: (x, z) => {
+  return { min: 0, empty: 0, cold: (x, y, z) => (BIOMES.get(w.biomeAt(x + ox, y, z + oz))?.t ?? 1) < .15, at: (x, y, z) => w.at(x + ox, y, z + oz), top: (x, z) => {
     const k = x + ',' + z; let t = tops.get(k); if (t !== undefined) return t;
     for (t = w.top(x + ox, z + oz); t >= 0 && !earthy(w.at(x + ox, t, z + oz)); t--); tops.set(k, t); return t; } };
 }
@@ -34,5 +35,5 @@ export function level(l: Land, foot: Box[], y: number, high: (x: number, z: numb
     if (t > g) set(x, t, z, top);
     if (t !== g) tops.set(x + ',' + z, t);
   }
-  return { cells, land: { min: l.min, empty: l.empty, top: (x, z) => tops.get(x + ',' + z) ?? l.top(x, z), at: (x, h, z) => { const v = cells.get(x + ',' + h + ',' + z); return v === undefined ? l.at(x, h, z) : v ?? undefined; } } };
+  return { cells, land: { ...l, top: (x, z) => tops.get(x + ',' + z) ?? l.top(x, z), at: (x, h, z) => { const v = cells.get(x + ',' + h + ',' + z); return v === undefined ? l.at(x, h, z) : v ?? undefined; } } };
 }

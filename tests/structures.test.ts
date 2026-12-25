@@ -38,12 +38,12 @@ test('случайные числа — как в игре', () => {
 });
 
 // ─── постройки ───
-type Scene = { structure: string, chunk: [number, number], ground: [string, number][], steps?: [number, number], /** Незер: дно мира 0, море лавы 32 */ nether?: boolean };
+type Scene = { structure: string, chunk: [number, number], ground: [string, number][], steps?: [number, number], /** Незер: дно мира 0, море лавы 32 */ nether?: boolean, /** биом (равнины) — от него холод */ biome?: string };
 /** земля сцены — так же, как у записывателя (StructuresDump.Ground): слои от y = −64, ступеньки mod 4 */
 function land(sc: Scene): Land {
   const col = sc.ground.flatMap(([s, n]) => Array<string>(n).fill(state(s.replace(/\[.*/, ''), Object.fromEntries((/\[(.*)\]/.exec(s)?.[1] ?? '').split(',').filter(Boolean).map(p => p.split('=')))))), first = sc.ground[0][1];
   const lo = sc.nether ? 0 : -64, up = (x: number, z: number) => sc.steps ? ((Math.floor(x / sc.steps[0]) + Math.floor(z / sc.steps[1])) % 4 + 4) % 4 : 0;
-  return { min: lo + 1, empty: lo, ...(sc.nether ? { sea: 32 } : {}), top: (x, z) => lo + col.length + up(x, z) - 1, at: (x, y, z) => { let i = y - lo; const u = up(x, z); if (i >= first) i = Math.max(first - 1, i - u); return i < 0 || col[i] === 'minecraft:air' ? undefined : col[i]; } };
+  return { min: lo + 1, empty: lo, sea: sc.nether ? 32 : 63, cold: () => /snowy|frozen/.test(sc.biome ?? ''), top: (x, z) => lo + col.length + up(x, z) - 1, at: (x, y, z) => { let i = y - lo; const u = up(x, z); if (i >= first) i = Math.max(first - 1, i - u); return i < 0 || col[i] === 'minecraft:air' ? undefined : col[i]; } };
 }
 const sorted = (s: string) => s.replace(/\[(.*)\]/, (_, p) => '[' + p.split(',').sort().join(',') + ']');
 
@@ -81,7 +81,8 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     // мобы: кто, где, куда смотрит, профессия
     const near = (v: number) => Math.round(v * 1e4) / 1e4, turn = (a: number) => near(((a % 360) + 360) % 360), vil = (v: any) => v ? [v.type, v.job, v.rank] : null, short = (v: string) => v.replace('minecraft:', '');
     assert.deepEqual(w.mobs.map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil)]),
-      g.mobs.map((m: any) => [m.id.slice(10), ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null]), 'мобы');
+      g.mobs.map((m: any) => [m.id === 'minecraft:zombie_nautilus' ? 'drowned' : m.id.slice(10), // утопленник с трезубцем бывает верхом: снаряжение в игре случайное, у нас он сам по себе
+        ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null]), 'мобы');
   });
 }
 
@@ -110,8 +111,8 @@ test('ровнять: на ровной земле ничего не меняе�
   for (let x = b[0]; x <= b[3]; x++) for (let z = b[2]; z <= b[5]; z++) assert.ok(!/stone|dirt|grass/.test(w.get(`${x},${b[1]},${z}`) ?? ''), 'склон не лезет в дом');
 });
 
-test('корабль и окаменелость в редакторе: то же число — та же порода и кости на любой высоте', async t => {
-  for (const kind of ['shipwreck', 'shipwreck_beached', 'nether_fossil']) {
+test('корабль, окаменелость и портал в редакторе: то же число — та же постройка на любой высоте', async t => {
+  for (const kind of ['shipwreck', 'shipwreck_beached', 'nether_fossil', 'ocean_ruin_cold', 'ocean_ruin_warm', 'ruined_portal_desert', 'ruined_portal_jungle', 'ruined_portal_nether']) {
     const fs = await files(kind); if (!fs) return t.skip('нет сети');
     for (const n of [3n, 8n, 21n]) {
       const [a, b] = [[30, 5, 5], [47, -9, 12]].map(([y, x, z]) => { const r = run(raise(flat(40, y), kind, n, x, z, true, fs)), c: Record<string, number> = {}; for (const [k, s] of r.cells) if (s && !k.startsWith('b:')) c[s] = (c[s] ?? 0) + 1; return { c, n: r.boxes[0].map((v, i) => v - [x, y, z][i % 3]) }; });
