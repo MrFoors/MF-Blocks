@@ -458,9 +458,9 @@ public class ScenesDump {
 					if (pl.isSleeping()) rest("lie", pl.getX(), pl.getY(), pl.getZ()); continue; }
 				else if (kind.equals("rise")) { // [тик, "rise", поворот] — встал сам
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); restT = t; pl.setYRot(x.get(2).getAsFloat()); pl.stopSleeping(); rest("up", pl.getX(), pl.getY(), pl.getZ(), pl.getYRot()); continue; }
-				else if (kind.equals("stand")) { // [тик, "stand", x, y, z, поворот] — где встать у изголовья кровати или у якоря
+				else if (kind.equals("stand")) { // [тик, "stand", x, y, z, поворот, куда головой?] — где встать у изголовья кровати (или где она была) или у якоря
 					var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); var st = level.getBlockState(pos); restT = t; if (rests == null) rests = new JsonArray(); var pt = net.minecraft.world.entity.EntityTypes.PLAYER;
-					var at = st.is(Blocks.RESPAWN_ANCHOR) ? net.minecraft.world.level.block.RespawnAnchorBlock.findStandUpPosition(pt, level, pos) : net.minecraft.world.level.block.AbstractBedBlock.findStandUpPosition(pt, level, pos, st.getValue(net.minecraft.world.level.block.BedBlock.FACING), x.get(5).getAsFloat());
+					var at = st.is(Blocks.RESPAWN_ANCHOR) ? net.minecraft.world.level.block.RespawnAnchorBlock.findStandUpPosition(pt, level, pos) : net.minecraft.world.level.block.AbstractBedBlock.findStandUpPosition(pt, level, pos, x.size() > 6 ? net.minecraft.core.Direction.byName(x.get(6).getAsString()) : st.getValue(net.minecraft.world.level.block.BedBlock.FACING), x.get(5).getAsFloat());
 					if (at.isPresent()) rest("stand", at.get().x, at.get().y, at.get().z); else rest("stand"); continue; }
 				else if (kind.equals("beacon")) { // [тик, "beacon", x, y, z, первый, второй] ("" — нет) — в окне маяка положили слиток и выбрали эффекты
 					var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); auraT = t; var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
