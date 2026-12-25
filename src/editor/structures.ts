@@ -33,10 +33,10 @@ async function run(x: number, z: number): Promise<Raised | null> {
     if (performance.now() - from > 8) { await new Promise(f => setTimeout(f, 0)); if (my !== turn) return null; from = performance.now(); } }
 }
 
-// коробки: части будущей постройки — жёлтые, зоны, что уже стоят, — голубые
+// коробки: части будущей постройки — жёлтые, зоны, что уже стоят, — голубые; рёбра видны сквозь землю — клад и подвалы под ней
 const ghosts = new THREE.Group(), zones = new THREE.Group(); scene.add(ghosts, zones);
 const EDGE = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), CUBE = new THREE.BoxGeometry(1, 1, 1);
-const YELLOW = new THREE.LineBasicMaterial({ color: 0xffd54a }), BLUE = new THREE.LineBasicMaterial({ color: 0x4fc3ff }), GLASS = new THREE.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: .16, depthWrite: false });
+const YELLOW = new THREE.LineBasicMaterial({ color: 0xffd54a, transparent: true, depthTest: false }), BLUE = new THREE.LineBasicMaterial({ color: 0x4fc3ff, transparent: true, depthTest: false }), GLASS = new THREE.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: .16, depthWrite: false });
 function outline(g: THREE.Group, b: number[], line: THREE.Material, fill?: THREE.Material) {
   for (const o of [new THREE.LineSegments(EDGE, line), ...(fill ? [new THREE.Mesh(CUBE, fill)] : [])]) {
     o.position.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2); o.scale.set(b[3] - b[0] + 1.04, b[4] - b[1] + 1.04, b[5] - b[2] + 1.04); g.add(o); }
