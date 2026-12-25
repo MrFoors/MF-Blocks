@@ -71,11 +71,11 @@ async function put() {
 
 new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] }); // ушёл гулять — без коробок
 // список построек: по местам, с картинкой; новая постройка — строчка здесь (нет строчки — встанет в «Сушу» с картой)
-const PLACES: Record<string, Record<string, string>> = { stLand: { swamp_hut: 'cauldron', igloo: 'snow_block', pillager_outpost: 'crossbow' }, stSea: { shipwreck: 'oak_boat', shipwreck_beached: 'oak_planks' }, stNether: { nether_fossil: 'bone_block' } };
+const PLACES: Record<string, Record<string, string>> = { stLand: { swamp_hut: 'cauldron', igloo: 'snow_block', pillager_outpost: 'crossbow' }, stSea: { shipwreck: 'oak_boat', shipwreck_beached: 'oak_planks' }, stNether: { nether_fossil: 'bone_block' }, stEnd: { end_island: 'end_crystal' } };
 const box = $('stList');
 function openList() {
   const rest = list.filter(k => !Object.values(PLACES).some(p => k in p)), group = (g: string, ks: [string, string][]) => ks.length ? `<h4>${esc(t(g))}</h4><section>${ks.map(([k, i]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}"><img alt="" data-i="${i}"><span>${esc(t('s_' + k))}</span></button>`).join('')}</section>` : '';
-  box.innerHTML = Object.entries(PLACES).map(([g, p]) => group(g, [...Object.entries(p).filter(([k]) => k in KINDS), ...(g === 'stLand' ? rest.map((k): [string, string] => [k, 'filled_map']) : [])])).join('');
+  box.innerHTML = Object.entries(PLACES).map(([g, p]) => group(g, [...Object.entries(p).filter(([k]) => list.includes(k)), ...(g === 'stLand' ? rest.map((k): [string, string] => [k, 'filled_map']) : [])])).join('');
   for (const im of box.querySelectorAll('img')) icon(im.dataset.i!).then((u: string) => { if (u) im.src = u; });
   const top = $('selBar').getBoundingClientRect().top; box.style.bottom = innerHeight - top + 6 + 'px'; box.style.maxHeight = Math.min(top - 14, 460) + 'px'; // над самой панелью, где бы она ни стояла
   box.hidden = false; box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });

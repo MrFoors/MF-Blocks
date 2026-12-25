@@ -4,9 +4,9 @@ import { coreHooks, sendIsland, world } from './edit.ts';
 import { toast } from './tools.ts';
 import type { Raised } from '../core/structure/raise.ts';
 
-Object.assign(T.ru, { s_end_island: 'Остров Края', isWait: '%p% — отменить', isStop: 'Отменено', isDone: 'Остров готов. Дракон прилетит, когда войдёте в «Прогулку»' });
-Object.assign(T.uk, { s_end_island: 'Острів Енду', isWait: '%p% — скасувати', isStop: 'Скасовано', isDone: 'Острів готовий. Дракон прилетить, коли увійдете в «Прогулянку»' });
-Object.assign(T.en, { s_end_island: 'End Island', isWait: '%p% — cancel', isStop: 'Cancelled', isDone: 'The island is ready. The dragon comes when you start walking' });
+Object.assign(T.ru, { stEnd: 'Край', s_end_island: 'Остров Края', isWait: '%p% — отменить', isStop: 'Отменено', isDone: 'Остров готов. Дракон прилетит, когда войдёте в «Прогулку»' });
+Object.assign(T.uk, { stEnd: 'Край', s_end_island: 'Острів Енду', isWait: '%p% — скасувати', isStop: 'Скасовано', isDone: 'Острів готовий. Дракон прилетить, коли увійдете в «Прогулянку»' });
+Object.assign(T.en, { stEnd: 'The End', s_end_island: 'End Island', isWait: '%p% — cancel', isStop: 'Cancelled', isDone: 'The island is ready. The dragon comes when you start walking' });
 export const ISLE = 'end_island';
 /** сколько готово, %; null — не ставится */
 export let done: number | null = null;
