@@ -201,7 +201,7 @@ export function act(e, tl) {
   }
   if (!h.key) return;
   if (tl === 'use') { // как правая кнопка: дверь — обе половины
-    if (potUse(h.key, h.normal)) return;
+    if (signUse(h.key, h.normal) || potUse(h.key)) return;
     const ns = mc.use(world.get(h.key)); if (!ns) return;
     const list = [[h.key, ns]], o = partner(h.key);
     if (o && world.has(o) && 'open' in mc.parse(ns).props) { const os = mc.use(world.get(o)); if (os) list.push([o, os]); }
@@ -229,9 +229,8 @@ const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur
 // ─── ГОРШКИ (core/world/pots.ts) ─────────────────────────────────────────────
 // ПКМ / «Нажать» по горшку предметом из руки: цветочный — посадить или вынуть растение; расписной — положить один предмет
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
-export function potUse(k: string, face?: number[]) {
+export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
-  if (isSign(s)) { const r = signUse(k, s, face); if (r !== undefined) return r; }
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }

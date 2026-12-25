@@ -85,7 +85,6 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 /** нажал на компостер, ягоды (core/world/touch.ts) */
 export const sendTouch = (k: string, item: string) => send({ t: 'touch', k, item });
-/** табличка (core/world/sign.ts) */ export const sendSign = (k: string, item: string, from: [number, number], lines?: string[]) => send({ t: 'sign', k, item, from, lines });
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 /** вырезать тыкву */ export const sendCarve = (k: string, face: number[]) => send({ t: 'carve', k, face });
 /** съел плод хоруса */ export const sendChorus = () => send({ t: 'chorus' });
@@ -98,6 +97,7 @@ export const sendSwat = (id: number, v: [number, number, number]) => send({ t: '
 export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 /** положить подушку */ export const sendCushion = (pos: number[], yaw: number, color: string) => send({ t: 'cushion', pos, yaw, color });
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
+/** табличка (core/world/sign.ts) */ export const sendSign = (k: string, item: string, from: [number, number], lines?: string[]) => send({ t: 'sign', k, item, from, lines });
 /** ударил по нотному блоку */
 export const sendRing = (k: string) => send({ t: 'ring', k });
 /** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */

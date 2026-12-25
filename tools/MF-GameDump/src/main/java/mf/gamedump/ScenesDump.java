@@ -233,7 +233,7 @@ public class ScenesDump {
 			if (!s.isEmpty()) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); start.add(c); } }
 		r.add("start", start);
 		JsonArray startItems = new JsonArray();
-		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
+		for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p) + board(level, p); inv.put(p.asLong(), s); if (!s.isEmpty()) startItems.add(cell(p, s)); }
 		r.add("startItems", startItems);
 		watched = sc.has("watch"); hurts = new JsonArray(); victim = null; net.fabricmc.fabric.api.entity.FakePlayer.get(level).setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
 		JsonArray seedTicks = new JsonArray(), tapeTicks = new JsonArray(), randTicks = new JsonArray(), boomTicks = new JsonArray(), moving = new JsonArray(), logs = new JsonArray(), itemTicks = new JsonArray(), spawnTicks = new JsonArray(), entTicks = new JsonArray();
@@ -524,7 +524,7 @@ public class ScenesDump {
 				JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); ch.add(c); } }
 			ticks.add(ch);
 			JsonArray ich = new JsonArray(); // предметы в контейнерах: что поменялось за тик
-			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p); if (!s.equals(inv.getOrDefault(p.asLong(), ""))) { inv.put(p.asLong(), s); ich.add(cell(p, s)); } }
+			for (BlockPos p : BlockPos.betweenClosed(a, b)) { String s = items(level, p) + board(level, p); if (!s.equals(inv.getOrDefault(p.asLong(), ""))) { inv.put(p.asLong(), s); ich.add(cell(p, s)); } }
 			itemTicks.add(ich);
 			// что везут движущиеся блоки (PistonMovingBlockEntity): [x,y,z, блок, куда едет, выдвижение, это рука поршня, прогресс]
 			JsonArray mv = new JsonArray();
@@ -577,10 +577,6 @@ public class ScenesDump {
 	private static JsonArray cell(BlockPos p, String s) { JsonArray c = new JsonArray(); c.add(p.getX()); c.add(p.getY()); c.add(p.getZ()); c.add(s); return c; }
 	/** содержимое контейнера в клетке: «слот:предмет:число» через «;», только непустые слоты; не контейнер — "" */
 	private static String items(ServerLevel level, BlockPos p) {
-		if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.SignBlockEntity se) { // табличка: «front:строки|…,цвет,свечение;back:…;waxed», пустая сторона — ничего
-			StringBuilder sb = new StringBuilder(); for (var slot : net.minecraft.world.level.block.entity.SignTextSlot.values()) { var tx = se.getText(slot); if (tx.equals(net.minecraft.world.level.block.entity.SignText.EMPTY)) continue; if (sb.length() > 0) sb.append(';'); sb.append(slot == net.minecraft.world.level.block.entity.SignTextSlot.FRONT ? "front:" : "back:");
-				var ms = tx.getMessages(false); for (int i = 0; i < ms.size(); i++) sb.append(i > 0 ? "|" : "").append(ms.get(i).getString()); sb.append(',').append(tx.getColor().getName()).append(',').append(tx.hasGlowingText()); }
-			if (se.isWaxed()) sb.append(sb.length() > 0 ? ";" : "").append("waxed"); return sb.toString(); }
 		if (!(level.getBlockEntity(p) instanceof net.minecraft.world.Container c)) return "";
 		StringBuilder sb = new StringBuilder();
 		for (int i = 0; i < c.getContainerSize(); i++) { net.minecraft.world.item.ItemStack st = c.getItem(i); if (st.isEmpty()) continue;
@@ -588,6 +584,13 @@ public class ScenesDump {
 			var pc = st.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS); if (pc != null && pc.potion().isPresent()) sb.append('#').append(pc.potion().get().unwrapKey().get().identifier().getPath()); // зелье: какое
 			sb.append(':').append(st.getCount()); }
 		return sb.toString();
+	}
+	private static String board(ServerLevel level, BlockPos p) {
+		if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.SignBlockEntity se) { // табличка: «back:строки|…,цвет,свечение;front:…;waxed», пустая сторона — ничего
+			StringBuilder sb = new StringBuilder(); for (var slot : net.minecraft.world.level.block.entity.SignTextSlot.values()) { var tx = se.getText(slot); if (tx.equals(net.minecraft.world.level.block.entity.SignText.EMPTY)) continue; if (sb.length() > 0) sb.append(';'); sb.append(slot == net.minecraft.world.level.block.entity.SignTextSlot.FRONT ? "front:" : "back:");
+				var ms = tx.getMessages(false); for (int i = 0; i < ms.size(); i++) sb.append(i > 0 ? "|" : "").append(ms.get(i).getString()); sb.append(',').append(tx.getColor().getName()).append(',').append(tx.hasGlowingText()); }
+			if (se.isWaxed()) sb.append(sb.length() > 0 ? ";" : "").append("waxed"); return sb.toString(); }
+		return "";
 	}
 	private static String blockArg(String s) { return s.isEmpty() ? "minecraft:air" : s; }
 }

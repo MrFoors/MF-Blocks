@@ -392,11 +392,11 @@ export class Core {
       case 'bonemeal': { const p = P(a.k), m = this.grow.bonemeal(...p as [number, number, number]); if (m) this.snd(p[0] + .5, p[1] + .5, p[2] + .5, 'item.bone_meal.use'); if (m) this.apply([...m].map(([k, v]) => [k, this.world.get(k) || null, v] as Change).flatMap(c => c[2]?.startsWith('minecraft:bee_nest[') ? [c, ['b:' + c[0], null, this.swarm()] as Change] : [c])); break; }
       case 'honey': { const [x, y, z] = P3(a.k); this.harvest(x, y, z, a.item, true); break; }
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item); break; }
-      case 'sign': { const [x, y, z] = P3(a.k); this.sign(x, y, z, a.item, a.from, a.lines); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
       case 'redo': { this.ends.cancel(); const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
+      case 'sign': { const [x, y, z] = P3(a.k); this.sign(x, y, z, a.item, a.from, a.lines); break; }
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
       case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || []); break;
@@ -741,6 +741,12 @@ export class Core {
     cells = cells.map(([k, to]) => { const s = this.world.get(k); return !to && EGGS.test(s ?? '') ? [k, fewer(s!)] : [k, to]; }); // яйца черепахи ломаются по одному (playerDestroy)
     this.edit(cells); for (const [[x, y, z], s, own] of hives) { this.roused(this.hop.evict(x, y, z, s, own), smoky((a, b, c) => this.world.at(a, b, c), x, y, z)); this.enrage(x, y, z); } for (const b of bugs) this.infest(...b); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience
   }
+  /** табличка: предметом или текстом из окна — той стороне, что перед игроком; отменяется, как постановка */
+  private sign(x: number, y: number, z: number, item: string, from: [number, number], lines?: string[]) {
+    const s = this.world.at(x, y, z), k = K(x, y, z); if (!isSign(s)) return; const d = this.bes.get(k) as Sign | undefined, face = faceOf(s, x, z, ...from), p = lines ? null : press(s, d, item, face);
+    if (p?.sound) this.snd(x + .5, y + .5, z + .5, p.sound); const to = lines ? write(d, face, lines) : p?.to; if (to === undefined) return;
+    this.hand = true; this.apply([['b:' + k, d ? JSON.stringify(d) : null, to ? JSON.stringify(to) : null]]); this.hand = false; if (p) this.noise('block_change', [x + .5, y + .5, z + .5], this.hero(), s);
+  }
   /** скрипун, который подходит */
   private creak(ok: (e: Mob) => boolean) { return (this.sim.find(e => e.kind === 'mob' && (e as Mob).type === 'creaking' && !e.removed && ok(e as Mob)) as Mob | undefined) ?? null; }
   // ─── СУНДУКИ для медного голема ───
@@ -773,12 +779,6 @@ export class Core {
   private roused(l: { id: number, x: number, y: number, z: number }[], calm: boolean) { const h = this.hero(); if (h) for (const o of l) if ((h.x - o.x) ** 2 + (h.y - o.y) ** 2 + (h.z - o.z) ** 2 <= 16) { const e = this.sim.find(e => e.id === o.id) as Mob; if (calm) memOf(e).out = 400; else this.mobs.brain(e).foe = -1; } }
   /** полный улей: ножницы — три куска сот, бутылка — мёд (её меняет клиент или раздатчик); без дыма пчёлы злятся. Ответ — был ли мёд */
   /** нажал на компостер (слой — с шансом; готов — костная мука сверху) или собрал ягоды (ComposterBlock, SweetBerryBushBlock, CaveVines.use) */
-  /** табличка: предметом или текстом из окна — той стороне, что перед игроком; отменяется, как постановка */
-  private sign(x: number, y: number, z: number, item: string, from: [number, number], lines?: string[]) {
-    const s = this.world.at(x, y, z), k = K(x, y, z); if (!isSign(s)) return; const d = this.bes.get(k) as Sign | undefined, face = faceOf(s, x, z, ...from), p = lines ? null : press(s, d, item, face);
-    if (p?.sound) this.snd(x + .5, y + .5, z + .5, p.sound); const to = lines ? write(d, face, lines) : p?.to; if (to === undefined) return;
-    this.hand = true; this.apply([['b:' + k, d ? JSON.stringify(d) : null, to ? JSON.stringify(to) : null]]); this.hand = false; if (p) this.noise('block_change', [x + .5, y + .5, z + .5], this.hero(), s);
-  }
   private touch(x: number, y: number, z: number, item: string) {
     const s = this.world.at(x, y, z); if (!s || !touch(s, item)) return; const { name: n, props: p } = B.parse(s), R = this.env.random || Math.random;
     if (n === 'composter') {

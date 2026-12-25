@@ -25,11 +25,12 @@ const feet = (): [number, number] => { const p = walker ?? cam.position; return 
 /** откуда смотреть на эту сторону: ядру нужна сторона окна, даже если игрок успел отойти */
 let from: [number, number] = [0, 0];
 
-/** нажал на табличку; undefined — нажатие не для неё (висячую к висячей, необычный текст) */
-export function signUse(k: string, s: string, normal?: number[]): boolean | undefined {
+/** нажал на табличку; false — нажатие не для неё (висячую к висячей, необычный текст) */
+export function signUse(k: string, normal?: number[]): boolean {
+  const s = world.get(k); if (!isSign(s)) return false;
   const item = mc.baseOf(st.cur ?? ''), [x, , z] = P(k), at = feet(), d = bes.get(k) as Sign | undefined;
-  if (item.endsWith('_hanging_sign') && hangs(s) && normal) { const f = mc.parse(s).props.facing; if (f ? !(/north|south/.test(f) ? normal[2] : normal[0]) : normal[1] === -1) return undefined; } // shouldTryToChainAnotherHangingSign
-  const face = faceOf(s, x, z, ...at), p = press(s, d, item, face); if (!p) return undefined;
+  if (item.endsWith('_hanging_sign') && hangs(s) && normal) { const f = mc.parse(s).props.facing; if (f ? !(/north|south/.test(f) ? normal[2] : normal[0]) : normal[1] === -1) return false; } // shouldTryToChainAnotherHangingSign
+  const face = faceOf(s, x, z, ...at), p = press(s, d, item, face); if (!p) return false;
   if (p.open) { openSign(k, s, face, at); return true; } if (p.sound) sendSign(k, item, at); if (p.wax) waxParticles(...(P(k) as [number, number, number])); if (p.spend) spend(); return true;
 }
 export function openSign(k: string, s: string, face: Face, at?: [number, number]) {

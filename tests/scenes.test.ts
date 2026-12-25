@@ -3,7 +3,7 @@
 // Пока ядро не переехало на Level целиком, сцены расходятся — сколько тиков расходится, записано в tests/scenes/baseline.json:
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
-import { faceOf, isSign, press, signKey } from '../src/core/world/sign.ts';
+import { faceOf, press, signKey } from '../src/core/world/sign.ts';
 import { setPhase } from '../src/core/entity/monster/enderDragon.ts';
 import { fight, gem, leave, smite } from './dragon-replay.ts';
 import { nature } from '../src/core/entity/animal/panda.ts';
@@ -78,7 +78,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     if (ord.length) core.hop.load(ord.map(k => [k, core.world.get(k)!])); }
   let hero = false, hold = '', at: any[] = []; const stand = (a: any[]) => { at = a; const [x, y, z] = [+a[2], +a[3], +a[4]]; core.handle({ t: 'player', box: hero ? [x - .3, y, z - .3, x + .3, y + 1.8, z + .3] : null, guard: { inv: !(sc as any).time, diff: 2, eye: 1.62, hold: [hold], look: [+(a[5] ?? 0), +(a[6] ?? 0)] } }); };
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
-  const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); else if (isSign(core.world.get(k))) m.set(k, signKey(core.bes.get(k) as any)); } return m; };
+  const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k))) m.set(k, itemsKey(core.bes.get(k) as Container)); } return m; };
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
   { const env = core.mobs.env, toss = env.toss; env.toss = (id, ...a) => toss(/^(torchflower_seeds|pitcher_pod)$/.test(String(id)) ? String((core.items.replay as any)?.[0]?.[8] ?? id).split(':')[0] : id, ...a); } // что выкопал нюхач — из записи
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item' && s[8] !== 'air:0') as any;
@@ -105,7 +105,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     for (const e of core.sim) if ((e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') && inArea(e)) m.set((e.kind === 'xp' ? 'опыт ' : 'бросок ') + e.id, ent(e.x, e.y, e.z, e.kind === 'xp' ? (e as any).value + ':' + (e as any).count : ''));
     for (const e of core.sim as any[]) if (e.kind === 'mob' && inArea(e)) m.set('моб ' + e.id, ent(e.x, e.y, e.z, e.type + ' ' + turns([Math.max(0, e.hp), e.rot, e.yaw, e.head, e.pitch])));
     let i = 0; for (const e of [...core.sim].filter(e => e.kind === 'falling' && inArea(e)).sort((p, q) => p.x - q.x || p.z - q.z || p.y - q.y)) m.set('падает ' + i++, ent(e.x, e.y, e.z, (e as any).state.replace('minecraft:', ''))); return m; };
-  const out = [snap()], its = [items()], es = [ents()], trades: any[] = [], signs: any[] = [], dealt = new Map<number, string>();
+  const out = [snap()], its = [items()], es = [ents()], trades: any[] = [], signs: any[] = [], boards: [number, string, string][] = [], dealt = new Map<number, string>();
   // MF_TRACE=номер тика записи: журнал ядра (тики, планирование, события поршней) рядом с журналом игры
   const tr = +(process.env.MF_TRACE || -1), mine: (string | number)[][] = []; if (tr >= 0 && !paste) core.red.trace = core.level.ftrace = e => { if (core.level.time <= tr + 1) mine.push([core.level.time - 1, ...e]); };
   let tickNo = 0; if ((sc as any).loot && rec?.spawns) { const M = core.mobs as any; M.loot = (e: any) => { // добыча — вся из записи: сколько выпало, случайно
@@ -160,7 +160,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         const cart = core.sim.filter(e => e.kind === 'minecart' && !e.removed && Math.abs(e.x - c[0]) <= 1.5 && Math.abs(e.y - c[1]) <= 1.5 && Math.abs(e.z - c[2]) <= 1.5).sort((p, q) => ((p.x - c[0]) ** 2 + (p.y - c[1]) ** 2 + (p.z - c[2]) ** 2) - ((q.x - c[0]) ** 2 + (q.y - c[1]) ** 2 + (q.z - c[2]) ** 2))[0];
         if (cart) core.handle(a[1] === 'interact' ? { t: 'cartUse', id: cart.id, item: String(a[5]), pos: [+a[2], +a[3], +a[4]] } : { t: 'cartHit', id: cart.id, dmg: +a[5], creative: false }); }
       else if (a[1] === 'sign') { const k = `${a[2]},${a[3]},${a[4]}`, s = core.world.get(k)!, item = String(a[8]).replace('minecraft:', ''), from: [number, number] = [+a[5], +a[7]], p = press(s, core.bes.get(k) as any, item, faceOf(s, +a[2], +a[4], ...from)); // как client/ui/sign.ts
-        core.handle({ t: 'sign', k, item, from }); if (p?.open && a[9]) core.handle({ t: 'sign', k, item: '', from, lines: a[9] as any }); signs.push([+a[0], !!p?.open, item === 'air' ? 0 : 3 - (p?.spend ?? 0)]); }
+        core.handle({ t: 'sign', k, item, from }); if (p?.open && a[9]) core.handle({ t: 'sign', k, item: '', from, lines: a[9] as any }); boards.push([+a[0], k, signKey(core.bes.get(k) as any)]); signs.push([+a[0], !!p?.open, item === 'air' ? 0 : 3 - (p?.spend ?? 0)]); }
       else if (a[1] === 'useon') { const D: Record<string, number[]> = { up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] }; // как «Прогулка»: огниво, огненный шар
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
         else core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); // компостер, ягоды
@@ -197,6 +197,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
     writeFileSync('/tmp/trace-game.txt', g.join('\n')); writeFileSync('/tmp/trace-core.txt', m.join('\n')); }
   const want = ((rec as any)?.hurts ?? []).map((h: any[]) => h[1] === 'knock' ? `${h[0]} knock ${n6(h[3])} ${n6(h[4])}` : h[1] === 'push' ? `${h[0]} push ${h.slice(2).map(n6).join(' ')}` : `${h[0]} ${h[1]} ${n6(h[2])} ${h[3]}`);
   const looks = core.sim.filter(e => e.kind === 'mob' && /^(cow|pig|chicken)$/.test((e as any).type)).map(e => [e.id, (e as any).skin ?? 'temperate']);
+  for (const [t, k, v] of boards) for (let i = t; i < its.length; i++) its[i].set(k, v); // текст меняют только нажатия
   return { out, its, es, hits, want, trades, looks, signs };
 }
 function game(sc: Scene, r: Rec) {
