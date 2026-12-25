@@ -308,7 +308,7 @@ export class Walker {
     this.oEye = this.eye; this.eye += (this.eyeH() - this.eye) * .5; // плывёшь или ползёшь — глаза низко
     const k = (this.sneaking || this.crawling ? Math.min(1, Math.max(this.sneakAttr, SNEAK + .15 * this.ench.swiftSneak)) : 1) * (i.using ? .2 : 1), fwd = i.fwd * .98 * k, side = i.side * .98 * k; // проворство: +0.15 за уровень
     // бег только вперёд, не крадучись, не с предметом в деле; упёрся в стену не вскользь — бега нет (LocalPlayer.aiStep: начать и сразу остановить)
-    this.sprinting = i.sprint && (!this.life || this.life.canRun) && i.fwd >= .8 && !this.sneaking && !this.crawling && !i.using && !(this.hcol && !this.minor);
+    this.sprinting = i.sprint && (this.sprinting || !this.fx.has('blindness')) && (!this.life || this.life.canRun) && i.fwd >= .8 && !this.sneaking && !this.crawling && !i.using && !(this.hcol && !this.minor);
     // двойной прыжок — полёт вкл/выкл (как в творческом)
     if (this.jumpTrigger > 0) this.jumpTrigger--;
     if (i.jump && !this.lastJump && this.mayfly) { if (this.jumpTrigger > 0) { this.flying = !this.flying; this.jumpTrigger = 0; } else this.jumpTrigger = DOUBLE; } // летать можно — творческий (в выживании двойной прыжок ничего не делает)
@@ -316,6 +316,7 @@ export class Walker {
     if (this.flying) this.fallDist = 0; // Player.aiStep
     if (this.flying) return this.fly(i, fwd, side);
     this.inWater = this.wet >= 0; this.inLava = !this.inWater && this.hot;
+    if (this.fx.has('slow_falling') || this.fx.has('levitation')) this.fallDist = 0;
     if (this.inWater || this.inLava) return this.swim(i, fwd, side);
     this.swimming = false;
     const onClimb = () => this.touches(n => CLIMB.test(n), [this.x - .01, this.y, this.z - .01, this.x + .01, this.y + .01, this.z + .01]); // лестница там, где ноги
@@ -349,7 +350,7 @@ export class Walker {
       this.minor = this.hcol && d2 >= 1e-5 && d3 >= 1e-5 && Math.acos(Math.max(-1, Math.min(1, (d0 * mv[0] + d1 * mv[2]) / Math.sqrt(d2 * d3)))) < .13962634; }
     if (wall && !this.minor) this.sprinting = false; // упёрся в стену — бег прекращается
     if ((wall || i.jump) && onClimb()) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх; как в игре, лестница проверяется уже после шага (вылез наверх — не толкает)
-    this.vy = (this.fx.has('levitation') ? this.vy + (.05 - this.vy) * .2 : this.vy - GRAVITY) * AIR_DRAG; if (this.fx.has('levitation')) this.fallDist = 0;
+    const up = this.fx.level('levitation'); this.vy = (up ? this.vy + (.05 * up - this.vy) * .2 : this.vy - this.gravity) * AIR_DRAG;
     this.vx *= fr; this.vz *= fr;
     // покачивание камеры и поле зрения при беге — как в игре
     const hs = Math.hypot(this.x - this.px, this.z - this.pz);
@@ -396,7 +397,7 @@ export class Walker {
       const ly = -Math.sin(this.pitch * Math.PI / 180), headWet = isWater(this.blockAt(Math.round(this.x), Math.round(this.y + .9), Math.round(this.z)));
       if (ly <= 0 || i.jump || headWet) this.vy += (ly - this.vy) * (ly < -.2 ? .085 : .06);
     }
-    const falling = this.vy <= 0;
+    const falling = this.vy <= 0, G = this.gravity;
     let ix = side, iz = fwd; const l2 = ix * ix + iz * iz;
     // подводная ходьба: сопротивление воды меньше, разгон — ближе к суше (на дне — полностью, в толще — наполовину)
     const eff = this.inWater ? Math.min(1, this.ench.depthStrider / 3) * (this.onGround ? 1 : .5) : 0;
@@ -404,16 +405,17 @@ export class Walker {
     if (l2 > 1e-7) { if (l2 > 1) { const l = Math.sqrt(l2); ix /= l; iz /= l; } ix *= acc; iz *= acc;
       const s = msin(this.yaw), c = mcos(this.yaw); this.vx += ix * c - iz * s; this.vz += iz * c + ix * s; }
     const y0 = this.y, wall = this.move([this.vx, this.vy, this.vz]);
-    if (this.inLava) { this.vx *= .5; this.vz *= .5; this.vy = this.vy * .5 - GRAVITY / 4; }
+    if (this.inLava) { this.vx *= .5; this.vz *= .5; this.vy = this.vy * .5 - G / 4; }
     else {
       this.vx *= f; this.vz *= f; this.vy *= .8;
-      if (!this.sprinting) this.vy = falling && Math.abs(this.vy - .005) >= .003 && Math.abs(this.vy - GRAVITY / 16) < .003 ? -.003 : this.vy - GRAVITY / 16;
+      if (!this.sprinting) this.vy = falling && Math.abs(this.vy - .005) >= .003 && Math.abs(this.vy - G / 16) < .003 ? -.003 : this.vy - G / 16;
     }
     if (wall) { const b = this.aabb(), dy = this.vy + .6 - this.y + y0, t: Box = [b[0] + this.vx, b[1] + dy, b[2] + this.vz, b[3] + this.vx, b[4] + dy, b[5] + this.vz];
       if (!this.gather(t).some(c => c[0] < t[3] && c[3] > t[0] && c[1] < t[4] && c[4] > t[1] && c[2] < t[5] && c[5] > t[2])) this.vy = .3; } // у берега — выбираешься
     this.bob += (0 - this.bob) * .4; this.widen(false, i);
   }
 
+  /** медленное падение: вниз тянет в 8 раз слабее (getEffectiveGravity) */ private get gravity() { return this.vy <= 0 && this.fx.has('slow_falling') ? .01 : GRAVITY; }
   // полёт (LocalPlayer.aiStep + Player.travel в игре): вверх/вниз — толчок 0.15 за тик, по вертикали затухание 0.6;
   // по горизонтали — как в воздухе, ускорение 0.05 (бег — 0.1): ~10.9 блока/с, с бегом ~21.8
   private fly(i: Input, fwd: number, side: number) {

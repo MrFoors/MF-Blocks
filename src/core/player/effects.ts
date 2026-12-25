@@ -17,10 +17,10 @@ export class Effects {
     if (id === 'wither2') { id = 'wither'; a = 1; } // так иссушение II зовётся у мобов
     if (!(t > 0)) return; const n: Fx = { t, a, soft }, e = this.on.get(id); if (e) over(e, n); else this.on.set(id, n);
   }
-  /** tickEffects: act — что делает эффект в этот тик */
-  tick(act?: (id: string, e: Fx) => void) {
+  /** tickEffects: act — что делает эффект в этот тик; false — кончился раньше срока */
+  tick(act?: (id: string, e: Fx) => boolean | void) {
     for (const [id, e] of this.on) {
-      act?.(id, e); for (let u: Fx | undefined = e; u; u = u.under) u.t--;
+      if (act?.(id, e) === false) { this.on.delete(id); continue; } for (let u: Fx | undefined = e; u; u = u.under) u.t--;
       if (e.t <= 0 && e.under) { const u = e.under; e.t = u.t; e.a = u.a; e.soft = u.soft; e.under = u.under; }
       if (e.t <= 0) this.on.delete(id);
     }
