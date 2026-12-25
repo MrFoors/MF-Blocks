@@ -254,7 +254,6 @@
  "mob-sulfur-swim": 0,
  "mob-tempt": 0,
  "mob-tadpole": 0,
- "mob-tempt": 0,
  "mob-trader": 0,
  "mob-trader-night": 0,
  "mob-turtle": 0,
@@ -396,5 +395,8 @@
  "wire-shapes": 0,
  "xp-bottle": 0,
  "xp-follow": 0,
- "xp-pit": 0
+ "xp-pit": 0,
+ "mob-boss": 0,
+ "mob-boss-hunt": 0,
+ "mob-boss-armor": 0
 }
