@@ -40,12 +40,12 @@ test('случайные числа — как в игре', () => {
 });
 
 // ─── постройки ───
-type Scene = { structure: string, chunk: [number, number], ground: [string, number][], steps?: [number, number] };
+type Scene = { structure: string, chunk: [number, number], ground: [string, number][], steps?: [number, number], /** Незер: дно мира 0, море лавы 32 */ nether?: boolean };
 /** земля сцены — так же, как у записывателя (StructuresDump.Ground): слои от y = −64, ступеньки mod 4 */
 function land(sc: Scene): Land {
   const col = sc.ground.flatMap(([s, n]) => Array<string>(n).fill(state(s.replace(/\[.*/, ''), Object.fromEntries((/\[(.*)\]/.exec(s)?.[1] ?? '').split(',').filter(Boolean).map(p => p.split('=')))))), first = sc.ground[0][1];
-  const up = (x: number, z: number) => sc.steps ? ((Math.floor(x / sc.steps[0]) + Math.floor(z / sc.steps[1])) % 4 + 4) % 4 : 0;
-  return { min: -63, empty: -64, top: (x, z) => -64 + col.length + up(x, z) - 1, at: (x, y, z) => { let i = y + 64; const u = up(x, z); if (i >= first) i = Math.max(first - 1, i - u); return i < 0 ? undefined : col[i]; } };
+  const lo = sc.nether ? 0 : -64, up = (x: number, z: number) => sc.steps ? ((Math.floor(x / sc.steps[0]) + Math.floor(z / sc.steps[1])) % 4 + 4) % 4 : 0;
+  return { min: lo + 1, empty: lo, ...(sc.nether ? { sea: 32 } : {}), top: (x, z) => lo + col.length + up(x, z) - 1, at: (x, y, z) => { let i = y - lo; const u = up(x, z); if (i >= first) i = Math.max(first - 1, i - u); return i < 0 || col[i] === 'minecraft:air' ? undefined : col[i]; } };
 }
 const sorted = (s: string) => s.replace(/\[(.*)\]/, (_, p) => '[' + p.split(',').sort().join(',') + ']');
 
@@ -64,7 +64,7 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
   const n = f.replace('.json', ''), sc: Scene = JSON.parse(readFileSync(new URL('./structures/' + f, import.meta.url), 'utf8')), kind = sc.structure.slice(10);
   if (KINDS[kind]) test('как в игре: ' + n, async t => {
     const fs = await files(kind); if (!fs) return t.skip('нет сети');
-    const g = rec(n), seed = BigInt(g.seed), l = land(sc), w = new Site(l), p = assemble(kind, seed, ...sc.chunk, fs);
+    const g = rec(n), seed = BigInt(g.seed), l = land(sc), w = new Site(l), p = assemble(kind, seed, ...sc.chunk, fs, l);
     assert.deepEqual([KINDS[kind].step, KINDS[kind].index], [g.step, g.index], 'место в очереди');
     assert.deepEqual(p.map(q => q.box), g.pieces.map((q: any) => q.BB), 'части');
     for (const _ of place(kind, seed, p, w));

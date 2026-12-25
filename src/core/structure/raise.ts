@@ -12,11 +12,11 @@ export type Raised = { /** [клетка | «b:клетка», состояни�
  *  Каждый шаг — чанк: вызывающий может отдать кадр */
 export function* raise(w: World, kind: string, seed: bigint, x: number, z: number, even: boolean, files = NONE): Generator<void, Raised> {
   const k = KINDS[kind], main = k.main(assemble(kind, seed, 0, 0, files)).box, ox = x - (main[0] + main[3] >> 1), oz = z - (main[2] + main[5] >> 1);
-  let land = landOf(w, ox, oz), parts = assemble(kind, seed, 0, 0, files), site = new Site(land); yield* place(kind, seed, parts, site);
+  let land = landOf(w, ox, oz), parts = assemble(kind, seed, 0, 0, files, land), site = new Site(land, true); yield* place(kind, seed, parts, site);
   const all = new Map<string, string | null>();
-  if (even) { // высота известна — подровнять и поставить заново на ровное
+  if (even && k.ground) { // высота известна — подровнять и поставить заново на ровное
     const l = level(land, [k.main(parts).box], k.ground(parts), (a, b) => w.top(a + ox, b + oz));
-    if (l.cells.size) { for (const [c, s] of l.cells) all.set(c, s); land = l.land; parts = assemble(kind, seed, 0, 0, files); site = new Site(land); yield* place(kind, seed, parts, site); }
+    if (l.cells.size) { for (const [c, s] of l.cells) all.set(c, s); land = l.land; parts = assemble(kind, seed, 0, 0, files, land); site = new Site(land, true); yield* place(kind, seed, parts, site); }
   }
   for (const [c, s] of site.cells) all.set(c, s);
   const cells: [string, string | null][] = [];

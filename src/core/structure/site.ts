@@ -6,17 +6,20 @@ import type { Folk } from '../entity/npc/job.ts';
 
 export type Box = [number, number, number, number, number, number];
 /** блок земли (undefined — пусто), верхний занятый y столбика (меньше min — пусто), самый нижний y, где можно строить, и какая высота у пустого столбика */
-export type Land = { at: (x: number, y: number, z: number) => string | undefined, top: (x: number, z: number) => number, min: number, empty: number };
+export type Land = { at: (x: number, y: number, z: number) => string | undefined, top: (x: number, z: number) => number, min: number, empty: number,
+  /** море Незера — только в сверке с игрой: там постройка сама ищет пол пещеры */ sea?: number };
 /** данные блока: таблица добычи и её число — вещи появятся при первом открытии */
 export type Data = { id: string, Items?: any[], LootTable?: string, LootTableSeed?: string, [k: string]: any };
 export type Mob = { type: string, x: number, y: number, z: number, yaw: number, skin?: string, /** житель: профессия, сделки */ vil?: Folk };
 
 /** карты высот игры (Heightmap): первый сверху свободный y. ground — по земле до постройки (WORLD_SURFACE_WG), surface — сейчас,
- *  walk — препятствие для ходьбы или жидкость, не листва (MOTION_BLOCKING_NO_LEAVES) */
-export type Height = 'ground' | 'surface' | 'walk';
+ *  floor — дно: земля до постройки без воды (OCEAN_FLOOR_WG), walk — препятствие для ходьбы или жидкость, не листва (MOTION_BLOCKING_NO_LEAVES) */
+export type Height = 'ground' | 'floor' | 'surface' | 'walk';
 const solid = new Map<string, boolean>();
 const walks = (s: string) => { let v = solid.get(s); if (v === undefined) solid.set(s, v = !/_leaves\b/.test(s) && (!!info(s)?.collision.length || wet(s))); return v; };
 export const wet = (s: string | undefined) => !!s && /^minecraft:(water|lava|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b|waterlogged=true/.test(s);
+/** жидкость в клетке: источник воды или лавы, течёт, нет */
+export const fluid = (s: string | undefined): 'water' | 'lava' | 'flow' | null => { if (!s) return null; const m = /^minecraft:(water|lava)\b(?:.*level=(\d+))?/.exec(s); return m ? +(m[2] ?? 0) ? 'flow' : m[1] as 'water' : wet(s) ? 'water' : null; };
 /** целый непрозрачный куб (isSolidRender) */
 export const opaque = (s: string | undefined) => { const i = s ? info(s) : null; return !!i && !!(i.flags & FLAG.occlude) && i.sturdy === 63 && !!(i.flags & FLAG.collisionFull); };
 /** состояние с полным набором свойств: чего не указано — как в игре по умолчанию */
@@ -27,7 +30,13 @@ export class Site {
   /** подстроить под соседей, когда всё встанет (markPosForPostProcessing) */
   readonly marks: [number, number, number][] = [];
   private high = new Map<string, number>();
-  constructor(land: Land) { this.land = land; }
+  /** редактор: случайное клетки (порода корабля, мох) не зависит от высоты — то же число даёт ту же постройку и на горе, и в низине */
+  private steady: boolean; private zero?: number;
+  constructor(land: Land, steady = false) { this.land = land; this.steady = steady; }
+  /** высота постройки найдена */
+  anchor(y: number) { if (this.steady) this.zero ??= y - 64; }
+  /** y для случайного клетки */
+  ry(y: number) { return y - (this.zero ?? 0); }
   get(x: number, y: number, z: number): string | undefined { const v = this.cells.get(x + ',' + y + ',' + z); return v === undefined ? this.land.at(x, y, z) : v ?? undefined; }
   set(x: number, y: number, z: number, s: string | null) {
     if (y < this.land.min) return; const k = x + ',' + y + ',' + z, c = x + ',' + z;
@@ -35,6 +44,7 @@ export class Site {
   }
   height(x: number, z: number, t: Height) {
     const top = this.land.top(x, z); if (t === 'ground') return Math.max(top + 1, this.land.empty);
+    if (t === 'floor') { for (let y = top; y >= this.land.min; y--) { const s = this.land.at(x, y, z); if (s && info(s)?.collision.length) return y + 1; } return this.land.empty; }
     for (let y = Math.max(top, this.high.get(x + ',' + z) ?? top); y >= this.land.min; y--) { const s = this.get(x, y, z); if (s && (t === 'surface' || walks(s))) return y + 1; }
     return this.land.empty;
   }
