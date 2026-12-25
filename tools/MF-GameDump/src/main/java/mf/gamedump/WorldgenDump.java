@@ -100,7 +100,7 @@ public class WorldgenDump implements ModInitializer {
 		Files.createDirectories(out); Registry<PlacedFeature> reg = access.lookupOrThrow(Registries.PLACED_FEATURE); var steps = steps(gen);
 		JsonObject all = new JsonObject(); JsonArray order = new JsonArray();
 		for (var s : steps) { JsonArray a = new JsonArray(); for (PlacedFeature f : s.features()) a.add(String.valueOf(reg.getKey(f))); order.add(a); }
-		all.add("steps", order); write(out.resolve("_features.json"), all);
+		all.add("steps", order); write(out.resolve("_features.json"), all); write(out.resolve("_climate.json"), new WorldgenReal(level, true).climate());
 		List<Path> files; try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
 		for (Path f : files) { String name = f.getFileName().toString().replace(".json", "");
 			try { run(level, gen, reg, steps, JsonParser.parseString(Files.readString(f, StandardCharsets.UTF_8)).getAsJsonObject(), out, name); System.out.println("MF-GameDump: генерация " + name); }
@@ -134,9 +134,11 @@ public class WorldgenDump implements ModInitializer {
 
 	@SuppressWarnings("unchecked")
 	private static void run(ServerLevel level, ChunkGenerator game, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
-		if (sc.has("scan")) { new WorldgenReal(level).scan(sc.get("scan").getAsInt()); return; }
+		if (sc.has("scan")) { new WorldgenReal(level, false).scan(sc.get("scan").getAsInt()); return; }
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, game, sc, out, name); return; }
-		boolean real = sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level) : null; Map<Long, JsonObject> stages = new HashMap<>(); final ChunkGenerator gen = real ? land.gen : game; if (real) { sc.add("chunks", sc.get("real")); }
+		boolean own0 = sc.has("want"), real = own0 || sc.has("real"); WorldgenReal land = real ? new WorldgenReal(level, own0) : null;
+		if (own0) { JsonArray found = new JsonArray(); for (JsonElement e : sc.getAsJsonArray("want")) { TreeSet<String> w = new TreeSet<>(); JsonArray a = e.getAsJsonArray(); for (int i = 1; i < a.size(); i++) w.add(a.get(i).getAsString()); JsonArray c = land.seek(w, a.get(0).getAsInt()); if (c != null && !found.contains(c)) found.add(c); } sc.add("real", found); }
+		 Map<Long, JsonObject> stages = new HashMap<>(); final ChunkGenerator gen = real ? land.gen : game; if (real) { sc.add("chunks", sc.get("real")); }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
 		for (JsonElement e : sc.getAsJsonArray("chunks")) { int[] c = { e.getAsJsonArray().get(0).getAsInt(), e.getAsJsonArray().get(1).getAsInt() }; list.add(c); x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); z0 = Math.min(z0, c[1]); z1 = Math.max(z1, c[1]); }
 		x0--; z0--; x1++; z1++; int min = level.getMinY(), max = level.getMaxY();
@@ -146,7 +148,7 @@ public class WorldgenDump implements ModInitializer {
 		Map<Long, ProtoChunk> chunks = new LinkedHashMap<>(); Map<Long, BlockState[]> ground = new HashMap<>(); BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
 		for (int cz = z0; cz <= z1; cz++) for (int cx = x0; cx <= x1; cx++) {
 			if (real) { boolean near = false, own = false; for (int[] d : list) { near |= Math.abs(d[0] - cx) < 2 && Math.abs(d[1] - cz) < 2; own |= d[0] == cx && d[1] == cz; } if (!near) continue; // земля — только там, где украшаем
-				JsonObject o = new JsonObject(); ProtoChunk c = land.terrain(new ChunkPos(cx, cz), own ? (step, q) -> o.add(step, land.sums(q)) : null); if (own) { o.add("density", land.density(c.getPos())); stages.put(c.getPos().pack(), o); } chunks.put(c.getPos().pack(), c); ground.put(c.getPos().pack(), blocks(c, min, max)); continue; }
+				JsonObject o = new JsonObject(); ProtoChunk c = land.terrain(new ChunkPos(cx, cz), own ? (step, q) -> o.add(step, land.sums(q)) : null); if (own) { if (land.full) o.add("biomes", land.biomes(c)); else o.add("density", land.density(c.getPos())); stages.put(c.getPos().pack(), o); } chunks.put(c.getPos().pack(), c); ground.put(c.getPos().pack(), blocks(c, min, max)); continue; }
 			ProtoChunk c = new ProtoChunk(new ChunkPos(cx, cz), UpgradeData.EMPTY, level, level.palettedContainerFactory(), null);
 			c.fillBiomesFromNoise((qx, qy, qz) -> biomes.get(Math.floorMod(Math.floorDiv(qx, 3) + Math.floorDiv(qy, 4) + Math.floorDiv(qz, 3), biomes.size()))); c.setPersistedStatus(ChunkStatus.BIOMES);
 			for (int x = cx * 16; x < cx * 16 + 16; x++) for (int z = cz * 16; z < cz * 16 + 16; z++) { int up = st == null ? 0 : Math.floorMod(Math.floorDiv(x, st.get(0).getAsInt()) + Math.floorDiv(z, st.get(1).getAsInt()), 4);
