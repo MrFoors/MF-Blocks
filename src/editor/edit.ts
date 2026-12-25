@@ -78,6 +78,7 @@ const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) 
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
   /** мир или кусок загружен */ loaded?: () => void,
+  /** кровать и якорь возрождения (client/bed.ts) */ sleep?: (e: Extract<Event, { t: 'sleep' }>) => void,
   /** часы мира */ time?: (d: Clock) => void,
   /** свет: весь или сменившееся */ light?: (e: Sent) => void,
   /** остров Края встаёт */ island?: (p: number, at?: number[]) => void,
@@ -120,6 +121,8 @@ export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: n
 export const sendMobUse = (id: number, item: string, it?: Item) => send({ t: 'mobUse', id, item, it });
 /** маяк: эффекты выбраны */ export const sendBeacon = (k: string, first?: string, second?: string) => send({ t: 'beacon', k, first, second });
 /** табличка (core/world/sign.ts) */ export const sendSign = (k: string, item: string, from: [number, number], lines?: string[]) => send({ t: 'sign', k, item, from, lines });
+type Rest = Extract<Action, { t: 'sleep' }>;
+/** кровать, якорь, встать, возродиться */ export const sendSleep = (a: Rest extends infer R ? R extends unknown ? Omit<R, 't'> : never : never) => send({ t: 'sleep', ...a } as Rest);
 /** ударил по нотному блоку */
 export const sendRing = (k: string) => send({ t: 'ring', k });
 /** пиглины: открыл сундук, сломал золото (guarded_by_piglins) */
@@ -200,6 +203,7 @@ function onEvent(e: Event) {
     case 'perch': coreHooks.perch?.(e.birds); break;
     case 'effect': coreHooks.effect?.(e.id, e.ticks, e.amp, e.soft); break;
     case 'rideFell': coreHooks.rideFell?.(e.dmg); break;
+    case 'sleep': coreHooks.sleep?.(e); break;
     case 'teleport': coreHooks.teleport?.(e.pos, e.dmg, e.fruit); break;
     case 'took': takeDrop(e.id); sound('entity.experience_orb.pickup', .1, tri() * .35 + .9); coreHooks.xp?.(e.xp); break; // ClientPacketListener.handleTakeItemEntity
     case 'pick': { const l = pinv.add(e.item); if (!own.survival || (l?.count ?? 0) < e.item.count) { takeDrop(e.id, !own.survival || !l?.count); sound('entity.item.pickup', .2, tri() * 1.4 + 2); } toBar(); send({ t: 'taken', id: e.id, left: own.survival ? l?.count ?? 0 : 0 }); break; } // творческий: не влезло — просто исчезает (Inventory.add, hasInfiniteMaterials)
