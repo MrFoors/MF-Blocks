@@ -1,0 +1,36 @@
+name: Генерация мира
+# Сервер игры без экрана с MF-GameDump создаёт чанки и ставит в них руды и прочее из tests/worldgen (docs/worldgen.md).
+# Результат — data/game/<версия>/worldgen: толща до и контрольные суммы после; в ветке (не main) коммитится сам.
+on:
+  push:
+    paths: ['tools/MF-GameDump/src/main/java/mf/gamedump/WorldgenDump.java', 'tests/worldgen/**', '.github/workflows/worldgen.yml']
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.8.2' }
+      - name: Запись
+        working-directory: tools/MF-GameDump
+        run: |
+          mkdir -p run
+          echo "eula=true" > run/eula.txt
+          # обычный мир: уровень моря 63 и случайное чанков — как у настоящего; число мира одно на все сцены
+          printf 'level-seed=20261225\ngenerate-structures=false\nonline-mode=false\nview-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n' > run/server.properties
+          V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V/worldgen"; mkdir -p "$D"
+          MF_GAMEDUMP_WORLDGEN="$GITHUB_WORKSPACE/tests/worldgen" MF_GAMEDUMP_WORLDGEN_OUT="$D" timeout 900 gradle runServer --no-daemon --args="nogui" || true
+          test -s "$D/_features.json"
+          for f in "$GITHUB_WORKSPACE"/tests/worldgen/*.json; do test -s "$D/$(basename "$f")" || { echo "нет записи $f"; exit 1; }; done
+      - name: В ветку (кроме main)
+        if: github.ref_name != 'main'
+        run: |
+          git add data/game
+          if git diff --cached --quiet; then echo "данные не изменились"; exit 0; fi
+          git -c user.name=MF-GameDump -c user.email=noreply@github.com commit -m "Данные игры: генерация мира (MF-GameDump)"
+          git push origin HEAD:${{ github.ref_name }}

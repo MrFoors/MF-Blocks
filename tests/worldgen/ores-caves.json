@@ -1,0 +1,1 @@
+{"only": "ore", "chunks": [[20, 31]], "ground": [["minecraft:bedrock", 1], ["minecraft:deepslate", 55], ["minecraft:tuff", 16], ["minecraft:deepslate", 3], ["minecraft:stone", 51]], "steps": [5, 7], "burrows": [9, 8, 2], "biomes": ["minecraft:plains", "minecraft:lush_caves", "minecraft:dripstone_caves", "minecraft:deep_dark"]}
