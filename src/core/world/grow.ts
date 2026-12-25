@@ -58,6 +58,7 @@ export class Growth {
   /** накрытый дёрн и открытая земля: где есть чему меняться. Полей бывает на десятки тысяч клеток, поэтому не бросаем жребий каждой, а берём столько случайных, сколько в среднем выпало бы */
   private soil: string[] = []; private inSoil = new Set<string>();
   private list = new Set<string>(); private changed = new Set<string>();
+  /** низ мира */ min = 0;
   private get: Get; private put: (x: number, y: number, z: number, s: string | null) => void; private rnd: () => number; private top: () => number;
   constructor(get: Get, put: (x: number, y: number, z: number, s: string | null) => void, rnd: () => number, top: () => number) { this.get = get; this.put = put; this.rnd = rnd; this.top = top; }
   get busy() { return this.speed > 0 && this.list.size + this.soil.length > 0; }
@@ -101,7 +102,7 @@ export class Growth {
       for (let n = whole + (this.rnd() < part ? 1 : 0); n > 0; n--) { const c = this.get(x, y, z); if (!ticks(c)) break; this.randomTick(x, y, z, c!); }
     }
   }
-  private light(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y, this.top(), need); }
+  private light(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, need); }
   /** CropBlock.getGrowthSpeed: пашня под ним (мокрая — втрое), такие же посевы рядом — вдвое медленнее (сажайте рядами) */
   private speedOf(x: number, y: number, z: number, n: string) {
     let sp = 1;
@@ -125,7 +126,7 @@ export class Growth {
       return;
     }
     if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
-      if (bright((a, b, c) => this.get(x + a, y + b, z + c), y, this.top(), n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
+      if (bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.top() - this.min, n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
       return;
     }
     if (n in CROPS) {

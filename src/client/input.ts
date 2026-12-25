@@ -41,13 +41,13 @@ export const probe = new THREE.Mesh();
 export function cast(e, skip?: (x: number, y: number, z: number) => boolean) { aim(e); return castRay(skip); }
 /** то же по уже заданному лучу (ray.ray); far — дальше не искать */
 export function castRay(skip?: (x: number, y: number, z: number) => boolean, far = 1500) {
-  const o = ray.ray.origin, d = ray.ray.direction, tg = d.y < 0 && o.y > -.5 ? (-.5 - o.y) / d.y : Infinity, maxT = Math.min(tg, far);
+  const o = ray.ray.origin, d = ray.ray.direction, tg = d.y < 0 && o.y > world.min - .5 ? (world.min - .5 - o.y) / d.y : Infinity, maxT = Math.min(tg, far);
   let x = Math.round(o.x), y = Math.round(o.y), z = Math.round(o.z), t = 0, f = null;
   const s = [Math.sign(d.x), Math.sign(d.y), Math.sign(d.z)], dt = [Math.abs(1 / d.x), Math.abs(1 / d.y), Math.abs(1 / d.z)];
   const tm = [d.x ? (x + s[0] * .5 - o.x) / d.x : Infinity, d.y ? (y + s[1] * .5 - o.y) / d.y : Infinity, d.z ? (z + s[2] * .5 - o.z) / d.z : Infinity];
   while (t <= maxT) {
     // клетка, где стоит камера (глаз в проёме двери, у люка): как в игре, луч задевает и её — но только неполные блоки, по их форме
-    const id0 = y >= 0 && y <= st.cutY && !skip?.(x, y, z) ? world.idAt(x, y, z) : 0, tp0 = id0 ? mc.READY.get(world.pal[id0]) : null;
+    const id0 = y >= world.min && y <= st.cutY && !skip?.(x, y, z) ? world.idAt(x, y, z) : 0, tp0 = id0 ? mc.READY.get(world.pal[id0]) : null;
     const id = f || (tp0 && !tp0.cube) ? id0 : 0;
     if (id) {
       const tp = tp0;
@@ -158,23 +158,23 @@ export function act(e, tl) {
       if (name === cb && mc.BLOCKS[name]?.props.type?.includes('double') && ((props.type === 'bottom' && up > 0) || (props.type === 'top' && up < 0)))
         { const s2 = mc.str(name, { ...props, type:'double' }); edit([[h.key, s2]]); placed(h.key, s2); return; }
     }
-    const b = spot(h, cb!); if (b.y < 0) return;
+    const b = spot(h, cb!); if (b.y < world.min) return;
     const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
     { // по соседям: петля двери, стороны лианы и лишайника, остриё капельника, листва
-      const done = fit(list.map(([k, s]) => { const [x, y, z] = P(k); return [x - b.x, y - b.y, z - b.z, s]; }), { ...ctx(h), hit: [h.point.x - b.x + .5, h.point.z - b.z + .5], inside: !!h.key && h.pos.equals(b), sneak: !!me.w?.sneaking }, (dx, dy, dz) => world.get(K(b.x + dx, b.y + dy, b.z + dz)), b.y);
+      const done = fit(list.map(([k, s]) => { const [x, y, z] = P(k); return [x - b.x, y - b.y, z - b.z, s]; }), { ...ctx(h), hit: [h.point.x - b.x + .5, h.point.z - b.z + .5], inside: !!h.key && h.pos.equals(b), sneak: !!me.w?.sneaking }, (dx, dy, dz) => world.get(K(b.x + dx, b.y + dy, b.z + dz)), b.y - world.min);
       if (!done) return; done.forEach((q, i) => { list[i][1] = q[3]; });
     }
-    if (list.some(([k]) => !room(k) || P(k)[1] < 0) || blocked?.(list)) return;
+    if (list.some(([k]) => !room(k) || P(k)[1] < world.min) || blocked?.(list)) return;
     for (const it of list) it[1] = soak(it[0], it[1]);
-    if (mc.needsFloor(cb) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
+    if (mc.needsFloor(cb) && b.y > world.min && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
     if (mc.isLantern(cb)) { // как LanternBlock.getStateForPlacement: смотришь вверх — сначала висеть, иначе — сначала стоять; не держится никак — не ставится
       const below = world.get(K(b.x, b.y - 1, b.z)), above = world.get(K(b.x, b.y + 1, b.z)), { name, props } = mc.parse(list[0][1]);
-      const hg = (ctx(h).look[1] > 0 ? ['true', 'false'] : ['false', 'true']).find(v => mc.lanternHolds(mc.str(name, { ...props, hanging: v }), below, above, b.y));
+      const hg = (ctx(h).look[1] > 0 ? ['true', 'false'] : ['false', 'true']).find(v => mc.lanternHolds(mc.str(name, { ...props, hanging: v }), below, above, b.y - world.min));
       if (!hg) return; list[0][1] = mc.str(name, { ...props, hanging: hg });
     }
     { // не держится (факел, кнопка, табличка, рельсы, растение…) — настенный пробуем стоячим; никак — не ставим (как canSurvive в игре)
       const over = new Map<string, string>(list.map(([k, s]) => [k, s] as [string, string])), nbOf = (k: string) => { const [x, y, z] = P(k); return (dx: number, dy: number, dz: number) => { const q = K(x + dx, y + dy, z + dz); return over.get(q) ?? world.get(q); }; };
-      const top = world.maxY() + 1, ok = () => list.every(([k, s]) => mc.survives(s, nbOf(k), P(k)[1], top));
+      const top = world.maxY() + 1 - world.min, ok = () => list.every(([k, s]) => mc.survives(s, nbOf(k), P(k)[1] - world.min, top));
       if (!ok()) {
         const up = mc.place(cb, { ...ctx(h), normal: [0, 1, 0] });
         if (up.length !== list.length || mc.parse(up[0][3]).name === mc.parse(list[0][1]).name) return;
@@ -186,12 +186,12 @@ export function act(e, tl) {
     edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); placed(list[0][0], list[0][1]); return;
   }
   if (tl === 'line' || tl === 'box') {
-    const b = st.rep ? (h.key ? h.pos : null) : spot(h, cb!); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
+    const b = st.rep ? (h.key ? h.pos : null) : spot(h, cb!); if (!b || b.y < world.min) return; // с заменой — точки на самих блоках
     if (!mark.visible) { mark.position.copy(b); mark.visible = true; toast(t('second')); return; }
     mark.visible = false;
     const a = mark.position, s = mc.vary(st.cur, mc.place(cb, ctx(h))[0][3]);
     if (tl === 'box' && (Math.abs(a.x-b.x)+1) * (Math.abs(a.y-b.y)+1) * (Math.abs(a.z-b.z)+1) > 200000) return toast(t('big'));
-    const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= 0 && (st.rep ? world.has(K(x,y,z)) : room(K(x,y,z)))).map(([x,y,z]) => [K(x,y,z), soak(K(x,y,z), s)]);
+    const list = (tl === 'line' ? line(a, b) : cube(a, b)).filter(([x,y,z]) => y >= world.min && (st.rep ? world.has(K(x,y,z)) : room(K(x,y,z)))).map(([x,y,z]) => [K(x,y,z), soak(K(x,y,z), s)]);
     if (list.length) { edit(list); usedUp(); }
     return;
   }
@@ -264,7 +264,7 @@ const emptyAt = (c: number[]) => { const s = world.get(c.join(',')); return !s |
 async function placeEnt(h) {
   if (!h.key) return; // только на блок
   const facing = mc.dirOf(h.normal), c = target(h), busy = taken(), vs = vmap();
-  const ok = (e: Ent) => survives(e, solidAt, emptyAt, vs) && cells(e, vs).every(q => !busy.has(q.join(',')));
+  const ok = (e: Ent) => survives(e, solidAt, emptyAt, vs, world.min) && cells(e, vs).every(q => !busy.has(q.join(',')));
   let e: Ent | null;
   const type = mc.baseOf(st.cur), v = mc.varOf(st.cur);
   // картина: выбранная — именно она; просто «картина» — как в игре, самая большая из тех, что ставятся случайно (не «операторские»)
@@ -288,7 +288,7 @@ export let stroke = null;
 export const plane = new THREE.Plane(), hitP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 // пока ведёшь — правки копятся в stroke.over и видны голограммой (как в Axiom); отпустил — встают в мир одним шагом
 const put = (k, v) => { stroke.over.set(k, v); stroke.fresh.push(k); }; // fresh — новые клетки для голограммы (дорисовываем только их)
-const at = (x: number, y: number, z: number) => { if (y < 0) return world.at(x, y, z); const k = K(x, y, z); return stroke.over.has(k) ? stroke.over.get(k) : world.at(x, y, z); };
+const at = (x: number, y: number, z: number) => { if (y < world.min) return world.at(x, y, z); const k = K(x, y, z); return stroke.over.has(k) ? stroke.over.get(k) : world.at(x, y, z); };
 export const sHolo = new THREE.Group(); scene.add(sHolo);
 const rmMat = new THREE.MeshBasicMaterial({ color: 0xff5050, transparent: true, opacity: .5, depthWrite: false }), rmGeo = new THREE.BoxGeometry(1.02, 1.02, 1.02);
 // сначала вся голограмма пишет только глубину, потом цвет — виден один внешний слой, а не стопка граней каждого блока (иначе мутнеет)
@@ -339,7 +339,7 @@ function drawHolo() { // раз в кадр: блоки штриха — пол�
   });
 }
 const solid = (s: string) => !!mc.READY.get(s)?.full;
-const W_: W = { get: at, solid, set: (x, y, z, v) => { if (y >= 0) put(K(x, y, z), v); } };
+const W_: W = { get: at, solid, set: (x, y, z, v) => { if (y >= world.min) put(K(x, y, z), v); } };
 let rnd = 1; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647; // свой генератор — штрих повторяемый
 // блок из смеси (или в руке); состояние — по умолчанию (бревно стоя и т.п.)
 const block = () => { const n = stroke.b.mix.length ? pick(stroke.b.mix, rand()) : st.cur, b = n && (n.includes(':') ? n : mc.blockOf(n)); return b ? (b.includes(':') ? b : mc.vary(n, mc.defaultState(b))) : null; }; // рамки кистью не рисуем
@@ -352,18 +352,18 @@ function whole(v: string, x: number, y: number, z: number, cur: string | undefin
   if (multi === undefined) parts.set(n, multi = mc.place(n, { normal: [0, 1, 0], look: [0, 0, 1], hitY: 0 }).length > 1);
   if (!multi) return false;
   const list = mc.place(n, { normal: [0, 1, 0], look: cam.getWorldDirection(new THREE.Vector3()).toArray(), hitY: 0 });
-  if (cur || list.some(([dx, dy, dz]) => y + dy < 0 || at(x + dx, y + dy, z + dz))) return true;
-  if (mc.needsFloor(n) && y > 0 && !mc.sturdyTop(at(x, y - 1, z))) return true;
+  if (cur || list.some(([dx, dy, dz]) => y + dy < world.min || at(x + dx, y + dy, z + dz))) return true;
+  if (mc.needsFloor(n) && y > world.min && !mc.sturdyTop(at(x, y - 1, z))) return true;
   for (const [dx, dy, dz, s] of list) W_.set(x + dx, y + dy, z + dz, s);
   return true;
 }
 function stamp(cx: number, cy: number, cz: number) {
   const b = stroke.b, mode = stroke.mode;
-  if (mode === 'biome') { for (const [x, y, z] of shapeCells(b, cx, cy, cz, stroke.seed)) if (y >= 0) stroke.bio.add((x >> 2) + ',' + (y >> 2) + ',' + (z >> 2)); return; } // биом — клетками 4×4×4
+  if (mode === 'biome') { for (const [x, y, z] of shapeCells(b, cx, cy, cz, stroke.seed)) if (y >= world.min) stroke.bio.add((x >> 2) + ',' + (y >> 2) + ',' + (z >> 2)); return; } // биом — клетками 4×4×4
   if (TERRAIN.test(mode)) return terrainStamp(b, W_, cx, cy, cz, stroke.acc, stroke.flatY);
   if (mode === 'stamp') { // штамп из .schem: на поверхность, со случайным поворотом
     const list = stroke.stamp; if (!list) return;
-    const y0 = surface(W_, cx, cz, cy + 8, Math.max(0, cy - 16)) + 1, k = b.rot ? Math.floor(rand() * 4) : 0;
+    const y0 = surface(W_, cx, cz, cy + 8, Math.max(world.min, cy - 16)) + 1, k = b.rot ? Math.floor(rand() * 4) : 0;
     for (const [x, y, z, s] of list) {
       let rx = x, rz = z; for (let i = 0; i < k; i++) [rx, rz] = [rz, -rx];
       const a = at(cx + rx, y0 + y, cz + rz); if (!a || !solid(a)) W_.set(cx + rx, y0 + y, cz + rz, mc.rotate(s, k));
@@ -371,7 +371,7 @@ function stamp(cx: number, cy: number, cz: number) {
     return;
   }
   for (const [x, y, z] of shapeCells(b, cx, cy, cz, stroke.seed)) {
-    if (y < 0) continue;
+    if (y < world.min) continue;
     const cur = at(x, y, z);
     if (mode === 'add') { if (!cur || free(cur)) { const v = block(); if (v && !whole(v, x, y, z, cur)) W_.set(x, y, z, v); } } // как в игре: только в пустое (и траву, воду…) — плиты, люки, стекло под кистью не заменяет
     else if (mode === 'erase') { if (cur) W_.set(x, y, z, null); }
@@ -384,7 +384,7 @@ function pathStamp(px: number, pz: number) { // путь: отпечатки в�
   const b = stroke.b, cy = stroke.y;
   for (const [x, z, d] of disk(px, pz, b.size)) {
     // поверхность столбика — одна на весь штрих: отпечатки внахлёст не копают русло глубже и не ставят второй слой
-    const ck = x + ',' + z; if (!stroke.tops.has(ck)) stroke.tops.set(ck, surface(W_, x, z, cy + 8, Math.max(0, cy - 16)));
+    const ck = x + ',' + z; if (!stroke.tops.has(ck)) stroke.tops.set(ck, surface(W_, x, z, cy + 8, Math.max(world.min, cy - 16)));
     const top = stroke.tops.get(ck);
     if (b.style === 'river') { // русло: верх — пусто (берег-ступенька), ниже — вода; к берегу мельче; трава над руслом — долой
       if (top < 0) continue;

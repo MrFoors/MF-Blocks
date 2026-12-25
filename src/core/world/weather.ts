@@ -13,6 +13,7 @@ const nameOf = (s?: string) => s ? parse(s).name : '';
 const isWater = (s?: string) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || s.includes('waterlogged=true'));
 
 export class Weather {
+  /** низ мира */ min = 0;
   speed = 3; snow = false; maxSnow = 1; // правила: randomTickSpeed, идут ли осадки, MAX_SNOW_ACCUMULATION_HEIGHT
   private changed = new Set<string>();
   private get: Get; private put: (x: number, y: number, z: number, s: string | null) => void; private rnd: () => number;
@@ -26,7 +27,7 @@ export class Weather {
   private set(x: number, y: number, z: number, s: string | null) { this.put(x, y, z, s); this.changed.add(x + ',' + y + ',' + z); }
   /** холодно для снега и льда (Biome.coldEnoughToSnow: температура < 0,15) */
   cold(x: number, y: number, z: number) { const b = BIOMES.get(this.biomeAt(x, y, z)); return !!b && b.t < .15; }
-  private blockLight(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y, this.maxY() + 1, need, false); }
+  private blockLight(x: number, y: number, z: number, need: number) { return bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.maxY() + 1 - this.min, need, false); }
   /** один тик игры: броски по участкам 16×16 */
   step() {
     if (this.speed <= 0) return;
@@ -36,13 +37,13 @@ export class Weather {
   }
   /** верх столбца (MOTION_BLOCKING): первый сверху блок, который мешает движению или с жидкостью; topY — клетка над ним */
   private surface(x: number, z: number) {
-    for (let y = this.top(x, z); y >= 0; y--) { const s = this.get(x, y, z); if (s && (this.moves(s) || isWater(s) || /^minecraft:lava\b/.test(s))) return y + 1; }
-    return 0;
+    for (let y = this.top(x, z); y >= this.min; y--) { const s = this.get(x, y, z); if (s && (this.moves(s) || isWater(s) || /^minecraft:lava\b/.test(s))) return y + 1; }
+    return this.min;
   }
   column(x: number, z: number) {
     const top = this.surface(x, z), below = top - 1;
     // лёд: вода-источник (ровно вода, не затопленный блок), свет блоков < 10, хотя бы с одной стороны не вода
-    if (below >= 0 && this.cold(x, top, z)) {
+    if (below >= this.min && this.cold(x, top, z)) {
       const s = this.get(x, below, z);
       if (s && /^minecraft:water\[level=0\]$/.test(s) && !this.blockLight(x, below, z, 10)
         && !(isWater(this.get(x - 1, below, z)) && isWater(this.get(x + 1, below, z)) && isWater(this.get(x, below, z - 1)) && isWater(this.get(x, below, z + 1)))) this.set(x, below, z, 'minecraft:ice');
@@ -54,6 +55,6 @@ export class Weather {
     if (cur) { const n = +parse(cur).props.layers || 1; if (n < Math.min(this.maxSnow, 8)) this.set(x, top, z, str('snow', { layers: String(n + 1) })); return; }
     const sn = 'minecraft:snow[layers=1]', bl = this.get(x, top - 1, z);
     if (/^minecraft:(ice|packed_ice|barrier)$/.test(bl || '')) return; // SnowLayerBlock.canSurvive: на льду не лежит
-    if (survives(sn, (a, b, c) => this.get(x + a, top + b, z + c), top, this.maxY())) this.set(x, top, z, sn);
+    if (survives(sn, (a, b, c) => this.get(x + a, top + b, z + c), top - this.min, this.maxY() - this.min)) this.set(x, top, z, sn);
   }
 }

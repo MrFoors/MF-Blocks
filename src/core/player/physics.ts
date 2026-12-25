@@ -39,7 +39,7 @@ export class Walker {
   ench = { swiftSneak: 0, soulSpeed: 0, depthStrider: 0 }; // проворство (поножи), скорость души и подводная ходьба (ботинки)
   speedAttr = WALK; // скорость игрока (атрибут movement_speed; зелье скорости — +20% за уровень)
   sneakAttr = SNEAK; // скорость крадучись (атрибут sneaking_speed: 0.3, проворство +0.15 за уровень)
-  floor = true; // бесконечный пол редактора
+  floor = true; /** низ мира: ниже — пол */ min = 0; // бесконечный пол редактора
   stuck = false; lastMove = [0, 0, 0]; hcol = false; minor = false; // столкновение вбок на прошлом шаге и «вскользь» ли оно (< 8°)
   onGround = false; sprinting = false; noJumpDelay = 0; sneaking = false; eye = EYE; oEye = EYE; inWater = false; inLava = false; climbing = false;
   flying = false; mayfly = true; private jumpTrigger = 0; private lastJump = false; // полёт; окно двойного прыжка
@@ -86,7 +86,7 @@ export class Walker {
 
   /** твёрдые мобы рядом (шалкеры) */ solids: (() => number[][]) | null = null;
   private gather(a: Box): Box[] {
-    const out: Box[] = this.floor ? [[a[0] - 2, FLOOR - 100, a[2] - 2, a[3] + 2, FLOOR, a[5] + 2]] : []; // бесконечный пол (в сверке с записью игры — без него)
+    const out: Box[] = this.floor ? [[a[0] - 2, this.min + FLOOR - 100, a[2] - 2, a[3] + 2, this.min + FLOOR, a[5] + 2]] : []; // бесконечный пол (в сверке с записью игры — без него)
     for (let x = Math.round(a[0]) - 1; x <= Math.round(a[3]) + 1; x++)
       for (let y = Math.round(a[1]) - 1; y <= Math.round(a[4]) + 1; y++)
         for (let z = Math.round(a[2]) - 1; z <= Math.round(a[5]) + 1; z++) {
@@ -213,7 +213,7 @@ export class Walker {
   /** Entity.applyMovementEmissionAndPlaySound: каждые ~1,67 блока пути — шаг; крадёшься или летишь — тихо (Player.getMovementEmission) */
   private stepSound(r: number[]) {
     if (!this.onSound || this.flying || this.onGround && this.sneaking) return;
-    const [x, y, z] = this.onPos(), s = this.blockAt(x, y, z) ?? (this.floor && y < 0 ? 'minecraft:stone' : ''), n = this.nameAt(x, y, z), climb = CLIMB.test(n) || n === 'powder_snow'; // ponytail: пол редактора звучит камнем — своего блока у него нет
+    const [x, y, z] = this.onPos(), s = this.blockAt(x, y, z) ?? (this.floor && y < this.min ? 'minecraft:stone' : ''), n = this.nameAt(x, y, z), climb = CLIMB.test(n) || n === 'powder_snow'; // ponytail: пол редактора звучит камнем — своего блока у него нет
     this.moveDist += (climb ? Math.hypot(r[0], r[1], r[2]) : Math.hypot(r[0], r[2])) * .6; if (this.moveDist <= this.nextStep || !s) return;
     const swim = () => this.onSound!('swim', '', [this.x, this.y, this.z], Math.min(1, Math.hypot(this.vx * Math.sqrt(.2), this.vy, this.vz * Math.sqrt(.2)) * .35));
     if ((this.onGround || climb) && !this.swimming) {
@@ -230,7 +230,7 @@ export class Walker {
     const L = this.life; if (!L) return; // творческий (mayfly) — урона нет (Player.causeFallDamage)
     const [x, y, z] = this.onPos(), s = this.blockAt(x, y, z) ?? '', n = s.replace(/^minecraft:/, '').replace(/\[.*$/, '');
     const soft = this.sneaking && n === 'slime_block' ? null : s, { dmg, tip } = fallDamage(this.fallDist, soft), src: Src = tip ? 'stalagmite' : 'fall';
-    if (!(dmg > 0)) return; this.onSound?.('hurtFall', '', [this.x, this.y, this.z], dmg); this.onSound?.('fall', s || (this.floor && y < 0 ? 'minecraft:stone' : ''), [this.x, this.y, this.z], 0); L.hurt(src, dmg);
+    if (!(dmg > 0)) return; this.onSound?.('hurtFall', '', [this.x, this.y, this.z], dmg); this.onSound?.('fall', s || (this.floor && y < this.min ? 'minecraft:stone' : ''), [this.x, this.y, this.z], 0); L.hurt(src, dmg);
   }
   // ClipContext(FALLDAMAGE_RESETTING, WATER) по пути движения (не дальше 8 блоков от ног): вода, лестницы и лианы, паутина, ягодный куст
   private softAlong(r: number[]) {

@@ -37,6 +37,7 @@ export const put = (s: string, prop: string, v: unknown) => s.replace(new RegExp
 
 /** что даёт ядро (server/core.ts) */
 export type Env = {
+  /** низ мира */ min?: () => number,
   get: (x: number, y: number, z: number) => string | undefined,
   data: (k: string) => Container | undefined,
   /** записать предметы клетки (без истории правок — как тики редстоуна) */

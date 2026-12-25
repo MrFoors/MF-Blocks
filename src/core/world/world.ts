@@ -13,27 +13,29 @@ export function P3(k: string): [number, number, number] {
   const a = k.indexOf(','), b = k.indexOf(',', a + 1);
   return [+k.slice(0, a), +k.slice(a + 1, b), +k.slice(b + 1)];
 }
-/** клетка одним числом (Э2): x, z — ±2^20, y — 0…1023; ключ Map без строк */
-export const pack = (x: number, y: number, z: number) => ((x + 1048576) * 1024 + y) * 2097152 + (z + 1048576);
+/** клетка одним числом (Э2): x, z — ±2^20, y — ±1024; ключ Map без строк */
+export const pack = (x: number, y: number, z: number) => ((x + 1048576) * 2048 + y + 1024) * 2097152 + (z + 1048576);
 type Chunk = { x: number, z: number, layers: Map<number, Uint16Array>, ln: Map<number, number> }; // ln — блоков в слое (пустой слой удаляется)
 /** зона структуры игры: какая, при каком числе, коробки (клетки, включая обе) и считается ли вся коробка целиком (StructureSpawnOverride) */
 export type Zone = { id: string, seed: string, boxes: number[][], full?: boolean, /** остров Края: бой с драконом (entity/monster/dragonFight.ts) */ fight?: object };
-export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string, z?: [string, Zone][] }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
+export type Dump = { pal: string[], c: [number, number, [number, number[]][]][], v?: [string, string][], vd?: string, z?: [string, Zone][], /** нижний и верхний слой, если не 0…1023 */ h?: [number, number] }; // палитра; [cx, cz, [y, RLE: длина, номер, …][]]; биомы: клетка 4×4×4 → биом, биом мира
 
 export class World {
   pal: string[] = ['']; cnt: number[] = [0]; private pid = new Map<string, number>();
   chunks = new Map<number, Chunk>(); size = 0; ver = 0;
+  /** нижний и верхний слой мира: у редактора — 0…1023, у одиночного мира — −64…319 */
+  min = 0; max = 1023;
   // биомы — клетками 4×4×4, как в игре (ключ «x/4,y/4,z/4»); нет записи — биом мира (bioDef). bioVer — менялись ли (кэш цветов картинки)
   bio = new Map<string, string>(); bioDef = 'plains'; bioVer = 0; bioDirty = false;
   zones = new Map<string, Zone>(); // зоны структур (номер → зона): core/structure
   touched = new Set<number>(); unsaved = new Set<number>(); // куски для пересборки / для записи
   // случайные тики (Э3): сколько тикающих блоков в каждой секции 16×16×16 (LevelChunkSection.tickingBlockCount) — секции без них
-  // пропускаются. Столбец 16×16 → счётчики по y/16. Включает Level (ядро), в главном потоке не ведётся
+  // пропускаются. Столбец 16×16 → счётчики по y/16 + 64. Включает Level (ядро), в главном потоке не ведётся
   rtCols: Map<number, Uint16Array> | null = null; private rtIs: (id: number) => boolean = () => false; private rtC: number[] = [];
   private rt(id: number) { let v = this.rtC[id]; if (v === undefined) v = this.rtC[id] = id && this.rtIs(id) ? 1 : 0; return v; }
   private rtAdd(x: number, y: number, z: number, d: number) {
     const k = ((x >> 4) + 65536) * 131072 + ((z >> 4) + 65536); let c = this.rtCols!.get(k);
-    if (!c) this.rtCols!.set(k, c = new Uint16Array(64)); c[y >> 4] += d;
+    if (!c) this.rtCols!.set(k, c = new Uint16Array(128)); c[(y >> 4) + 64] += d;
   }
   /** вести счётчики тикающих блоков (is — тикает ли состояние); пересчитать весь мир */
   countTicking(is: (id: number) => boolean) {
@@ -111,8 +113,9 @@ export class World {
       for (const [y, l] of c.layers) if (y >= a[1] && y <= b[1]) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (l[(z & 63) << 6 | (x & 63)]) yield K(x, y, z);
     }
   }
-  top(x: number, z: number) { const c = this.chunks.get(ck(x >> 6, z >> 6)); let t = -1; if (c) for (const [y, l] of c.layers) if (y > t && l[(z & 63) << 6 | (x & 63)]) t = y; return t; }
-  maxY() { let m = 0; for (const c of this.chunks.values()) for (const y of c.layers.keys()) if (y > m) m = y; return m; }
+  /** верхний занятый y столбика; пусто — min − 1 */
+  top(x: number, z: number) { const c = this.chunks.get(ck(x >> 6, z >> 6)); let t = this.min - 1; if (c) for (const [y, l] of c.layers) if (y > t && l[(z & 63) << 6 | (x & 63)]) t = y; return t; }
+  maxY() { let m = this.min; for (const c of this.chunks.values()) for (const y of c.layers.keys()) if (y > m) m = y; return m; }
   // точные границы (exact) или по кускам — быстро на любом размере
   bounds(exact = true): number[] | null {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -136,11 +139,11 @@ export class World {
   dump(): Dump {
     const map = new Map<number, number>(), pal = [''], m = (v: number) => { let r = map.get(v); if (r == null) { map.set(v, r = pal.length); pal.push(this.pal[v]); } return r; };
     const c = [...this.chunks].sort((a, b) => a[0] - b[0]).map(([, ch]) => [ch.x, ch.z, [...ch.layers].sort((a, b) => a[0] - b[0]).map(([y, l]) => [y, this.rle(l, m)])] as Dump['c'][number]);
-    const d: Dump = { pal, c }; if (this.bio.size) d.v = [...this.bio].sort((a, b) => a[0] < b[0] ? -1 : 1); if (this.bioDef !== 'plains') d.vd = this.bioDef; if (this.zones.size) d.z = [...this.zones];
+    const d: Dump = { pal, c }; if (this.bio.size) d.v = [...this.bio].sort((a, b) => a[0] < b[0] ? -1 : 1); if (this.bioDef !== 'plains') d.vd = this.bioDef; if (this.zones.size) d.z = [...this.zones]; if (this.min || this.max !== 1023) d.h = [this.min, this.max];
     return d;
   }
   load(d: Dump) { // заменяет мир; '' в палитре — пусто
-    this.clear(); const m = d.pal.map(s => this.id(s));
+    this.clear(); [this.min, this.max] = d.h ?? [0, 1023]; const m = d.pal.map(s => this.id(s));
     for (const c of d.c) { this.decode(m, c); this.unsaved.add(ck(c[0], c[1])); }
     this.bio = new Map(d.v || []); this.bioDef = d.vd || 'plains'; this.bioVer++; this.zones = new Map(d.z || []);
   }
