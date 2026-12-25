@@ -101,7 +101,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   let tickNo = 0; if ((sc as any).loot && rec?.spawns) { const M = core.mobs as any; M.loot = (e: any) => { // добыча — вся из записи: сколько выпало, случайно
     for (const s of (rec.spawns as any[][])[tickNo - 1] ?? []) if (s[1] === 'item' && Math.hypot(s[2] - e.x, s[4] - e.z) < 1.5) { const [id, n] = String(s[8]).split(':'); M.env.drop(e, 0, id, +n); }
     if (e.type === 'sulfur_cube' && e.grip) { M.brain(e).rnd.float(); e.grip = undefined; } // шанс выпасть у блока внутри — dies
-    if (core.level.time - (e.byPlayer ?? -1e9) < 100) M.env.xp(e, typeof M.kind(e).xp === 'function' ? M.kind(e).xp(e, M.brain(e)) : M.kind(e).xp); }; }
+    if (core.level.time - (e.byPlayer ?? -1e9) < 100) M.env.xp(e, M.kind(e).xp === 'animal' ? 1 + M.brain(e).rnd.int(3) : typeof M.kind(e).xp === 'function' ? M.kind(e).xp(e, M.brain(e)) : M.kind(e).xp); }; }
   for (let t = 1; t <= sc.ticks; t++) { tickNo = t;
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
