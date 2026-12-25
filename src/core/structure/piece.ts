@@ -29,7 +29,7 @@ export abstract class Built implements Piece {
     return [d === 'west' ? b[3] - z : d === 'east' ? b[0] + z : b[0] + x, b[1] + y, d === 'north' ? b[5] - z : d === 'south' ? b[2] + z : b[2] + x];
   }
   put(w: Site, c: Box, s: string | null, x: number, y: number, z: number) {
-    const p = this.at(x, y, z); if (!inside(c, ...p)) return; const [m, r] = TURN[this.dir];
+    const p = this.at(x, y, z); if (!inside(c, ...p)) { if (s && p[1] < c[1]) w.cut = true; return; } const [m, r] = TURN[this.dir];
     w.set(...p, s && rotate(mirror(s, m), r)); if (s && CHECK.test(s)) w.marks.push(p);
   }
   fill(w: Site, c: Box, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, edge: string | null, inner = edge) {
