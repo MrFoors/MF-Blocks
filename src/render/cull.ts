@@ -29,7 +29,7 @@ export function order(m: THREE.Mesh, on: Uint8Array | null = null) {
 /** копии модели: место — три последних числа матрицы, остальное у всех одно. Растения (thin.ts) — без тех, что уже растаяли */
 function orderInst(m: THREE.InstancedMesh, p: Part, on: Uint8Array | null) {
   const ps = m.userData.ps as number[], M = m.instanceMatrix.array, ic = m.instanceColor?.array, col = ic && (m.userData.col ||= ic.slice()), deco = m.userData.deco, cut = deco ? p.cut : null; let k = 0, seen = 0;
-  for (const want of on && !deco ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (on && (on[p.s[j]] ? 1 : 0) !== want) continue; const min = cut ? cut[p.s[j]] / 16 : 0; if (min > 1) continue;
+  for (const want of on && !deco ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (on && (on[p.s[j]] ? 1 : 0) !== want) continue; let min = cut ? cut[p.s[j]] / 16 : 0; if (min > 1) continue; if (!m.userData.weed) min = 0;
       for (let i = p.q[j] * 3, e = p.q[j + 1] * 3; i < e; i += 3, k++) { if (min && hardy(ps[i], ps[i + 2]) < min) break; const o = k * 16 + 12, q = k * 3; M[o] = ps[i]; M[o + 1] = ps[i + 1]; M[o + 2] = ps[i + 2]; if (col) { ic[q] = col[i]; ic[q + 1] = col[i + 1]; ic[q + 2] = col[i + 2]; } } }
     if (want) seen = k; }
   m.count = seen; m.instanceMatrix.needsUpdate = true; if (ic) m.instanceColor!.needsUpdate = true;

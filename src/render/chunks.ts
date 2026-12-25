@@ -17,7 +17,7 @@ import { fluidOf, solid as fSolid, corners, flowVec } from '../core/world/fluid.
 import { info as gInfo, FLAG } from '../core/world/game.ts';
 import { links } from '../core/world/sight.ts';
 import { built1, gone1, order, partOf } from './cull.ts';
-import { FAR, TWIG, hardy, thinMat } from './thin.ts';
+import { FAR, TWIG, WEED, hardy, thinMat } from './thin.ts';
 
 export let queued = false, maxY = 0, shadowsOn = true, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
 export const setBudget = (ms: number) => { budget = ms; };
@@ -106,7 +106,7 @@ export async function warmUp() {
   const g = new THREE.Group(), tri = new THREE.BufferGeometry(); tri.boundingSphere = new THREE.Sphere();
   packed(tri, new Uint16Array(12), new Uint16Array(6), new Uint8Array(12), new Int8Array(12)); tri.setIndex([0, 1, 2]);
   for (const m of arrM) { const o = new THREE.Mesh(tri, m); o.customDepthMaterial = m.userData.depth; o.castShadow = !(m as any).transparent; o.frustumCulled = false; g.add(o); }
-  for (const t of mc.READY.values() as any) if (!t?.boxes?.length) for (const p of t?.parts || []) if (p.mat) partM.set(thinMat(p.mat), p.geo);
+  for (const [s, t] of mc.READY as Map<string, any>) if (!t?.boxes?.length) for (const p of t?.parts || []) if (p.mat) partM.set(thinMat(p.mat, WEED.test(s.split('[')[0])), p.geo);
   for (const [m, geo] of partM) { const o = new THREE.InstancedMesh(geo, m, 1); o.setMatrixAt(0, M4.identity()); o.castShadow = casts(o); o.frustumCulled = false; g.add(o); }
   scene.add(g);
   try { flushArr(renderer); renderer.compile(scene, cam);
@@ -342,7 +342,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     m.castShadow = casts(m); scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of (id < BARE ? T[id] : mc.READY.get(bareStates[id - BARE]))?.parts || []) {
-    const deco = id < BARE && !T[id].boxes?.length, m = new THREE.InstancedMesh(part.geo, deco ? thinMat(part.mat) : part.mat, ps.length / 3); m.userData.deco = deco; // трава, цветы, факелы
+    const deco = id < BARE && !T[id].boxes?.length, weed = deco && WEED.test(Nm[id]), m = new THREE.InstancedMesh(part.geo, deco ? thinMat(part.mat, weed) : part.mat, ps.length / 3); m.userData.deco = deco; m.userData.weed = weed; // трава, цветы, факелы
     m.renderOrder = (part.mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
     const kd = (part.mat as any).userData?.kind as Tint | null, mcl = (part.mat as any).color as THREE.Color;
