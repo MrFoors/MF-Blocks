@@ -86,7 +86,7 @@ export class FallingBlocks {
     e.time++; e.xo = e.x; e.yo = e.y; e.zo = e.z;
     e.vy -= .04; // applyGravity
     e.path = []; const y0 = e.y; move(e, this.env.get, this.env.minY, .04);
-    if (e.y < y0) e.fall += y0 - e.y; if (e.onGround) { this.landed(e); if (e.removed) return; } // Entity.checkFallDamage: высота падения
+    if (e.y < y0) e.fall -= f32(e.y - y0); if (e.onGround) { this.landed(e); if (e.removed) return; } // Entity.checkFallDamage: высота падения
     this.inside(e);
     const bx = Math.floor(e.x), bz = Math.floor(e.z); let by = Math.floor(e.y);
     const isPowder = powder(e.state); let stuck = isPowder && isWater(this.env.get(bx, by, bz));
