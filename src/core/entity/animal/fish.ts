@@ -65,6 +65,7 @@ export const tropical_fish: Kind = {
   ...fish, ...school(8), w: .5, h: .4, eye: f32(.26), loot: catchable('tropical_fish'), coat: e => e.skin ?? 'kob:white:white',
   hatch: (w, e) => { const one = <T>(l: T[]) => l[Math.floor(w.env.random() * l.length)]; e.skin = w.env.random() < .9 ? one(COMMON) : [one(PATTERNS), one(COLORS), one(COLORS)].join(':'); },
 };
+/** редкого окраса — сама по себе, без стаи (isMaxGroupSizeReached) */ export const lone = (skin?: string) => !!skin && !COMMON.includes(skin);
 
 /** кого фугу боится: игрока и всех, кроме водных (NOT_SCARY_FOR_PUFFERFISH) */
 const CALM = /^(turtle|(elder_)?guardian|cod|pufferfish|salmon|tropical_fish|dolphin|(glow_)?squid|tadpole|(zombie_)?nautilus)$/;

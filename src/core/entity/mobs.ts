@@ -1,6 +1,10 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
+import { reachOf, setWidth, stays, type Pack } from './natural.ts';
+import { KIN } from '../world/gen/items.ts';
+import { lone } from './animal/fish.ts';
+import { HOSTILE } from './spawnRules.ts';
 import { beats, Effects } from '../player/effects.ts';
 import { INSTANT } from '../world/potion.ts';
 import type { Spot } from './spawnRules.ts';
@@ -32,11 +36,13 @@ const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_
 /** custom_name предмета: строкой или { text } */
 const nameIn = (it?: Item) => { const c = (it?.components as Record<string, any> | undefined)?.['minecraft:custom_name'], s = typeof c === 'string' ? c : c?.text; return typeof s === 'string' ? s.slice(0, 50) : ''; };
 
+/** в стае все одного окраса */ const KIND = /^(horse|llama|rabbit|wolf|fox|tropical_fish)$/, /** как часто в стае детёныш (обычно — один из двадцати) */ KIDS: Record<string, number> = { ocelot: 1, polar_bear: 1, rabbit: 1, donkey: .2, mule: .2, panda: .2, dolphin: .1, strider: .5 };
+setWidth(t => f32(MOBS[t]?.w ?? 0));
 export class Mobs extends MobBody {
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
   /** кто последним ранил игрока, кого последним ударил игрок */ struck: Feud = null; private hit: Feud = null;
   /** места деревни; время суток сцены (нет — часы мира) */ places: Places; clock?: number; private luck = new GameRandom(BigInt(Math.floor(Math.random() * 2 ** 48)));
-  private sent = new Map<number, string>(); private brains = new WeakMap<Mob, Brain>(); private ai: AiEnv;
+  private sent = new Map<number, MobView>(); private brains = new WeakMap<Mob, Brain>(); private ai: AiEnv;
 
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
@@ -86,8 +92,14 @@ export class Mobs extends MobBody {
   appear(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
   /** из рассадника: тело и голова прямо, смотрит на yaw; plain — без своих тегов, вид — случайный (finalizeSpawn) */
   hatch(type: string, at: number[], yaw: number, plain: boolean) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); return e; }
+  /** появился сам: в стае — того же вида, что первый; детёныши (AgeableMobGroupData) — с их частотой; true — рыба-одиночка, стаи не будет */
+  join(type: string, at: number[], yaw: number, pack: Pack) {
+    const e = this.hatch(type, at, yaw, true), a = pack.first as Mob | undefined, R = this.env.random; if (!a) pack.first = e; else if (KIND.test(type)) e.skin = a.skin;
+    if (type === 'fox' || type === 'axolotl' ? pack.n >= 2 : pack.n > 0 && MOBS[type].baby && (KIN[type] !== 'monster' || type === 'ocelot') && !/^(wolf|parrot)$/.test(type) && R() <= (KIDS[type] ?? .05)) this.setAge(e, MOBS[type].youth ?? -24000);
+    return type === 'tropical_fish' && !a && lone(e.skin);
+  }
   /** клетка для правил появления */
-  spot([x, y, z]: number[]): Spot { const { get, light, lit } = this.env, block = lit(x, y, z, false), all = lit(x, y, z, true); return { at: (a, b, c) => get(x + a, y + b, z + c) ?? undefined, block, sky: all > block ? all : 0, raw: light(x, y, z), diff: this.env.diff(), biome: this.env.biome(x, y, z), top: this.env.world?.maxY() ?? 0, y }; }
+  spot([x, y, z]: number[]): Spot { const { get, light, lit, world } = this.env, block = lit(x, y, z, false), all = lit(x, y, z, true); return { at: (a, b, c) => get(x + a, y + b, z + c) ?? undefined, block, sky: all > block ? all : 0, raw: light(x, y, z), diff: this.env.diff(), biome: this.env.biome(x, y, z), get top() { return world?.maxY() ?? 0; }, y }; }
   poof(e: Mob) { this.env.poof(e); }
   private summon(type: string, x: number, y: number, z: number, yaw: number) { this.appear(type, x, y, z, yaw); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */
@@ -147,10 +159,19 @@ export class Mobs extends MobBody {
   protected bump(e: Mob, o: Mob) { MOBS[e.type].bumps?.(this, e, o, this.brain(e)); }
   protected fell(e: Mob) { MOBS[e.type].fell?.(e, this); }
 
+  /** сам не пропадёт: с именем, на поводке, из ведра или постройки, под седоком, с вещью (isPersistenceRequired, requiresCustomPersistence) */
+  private keeps(e: Mob) { return !!(e.keep || e.name || e.leash || e.rider || e.grip || e.tame || e.type === 'enderman' && e.carry) || /^(ender_dragon|wither|elder_guardian|end_crystal|cushion)$/.test(e.type); }
+  /** Mob.checkDespawn: дальше 128 блоков (мелкая рыба — 64) — сразу, дальше 32 и полминуты без дела — случайно; в мирной сложности монстров нет */
+  private fade(e: Mob, b: Brain, p: Ent | null) {
+    if (HOSTILE.test(e.type) && this.env.diff() === 0) { this.remove(e); return true; } if (!p || this.keeps(e) || MOBS[e.type].thing) return false;
+    const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2, r = reachOf(e.type), goes = () => /^(cat|ocelot)$/.test(e.type) ? e.tickCount > 2400 : e.type === 'zombie_villager' ? !e.vil?.xp : !stays(e.type);
+    if (d > r * r && goes() || b.noAction > 600 && b.rnd.int(800) === 0 && d > 1024 && goes()) { this.remove(e); return true; } return false;
+  }
   // ─── тик ───
   tick(e: Mob) {
     const m = MOBS[e.type], b = this.brain(e), r = b.rnd, p = this.env.player(); e.xo = e.x; e.yo = e.y; e.zo = e.z; if (m.worm) e.yaw = e.rot;
     if (m.begin?.(this, e, b)) return;
+    if (this.env.fades?.() && this.fade(e, b, p)) return;
     if (!p && !this.replay || p && (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2 < 1024) b.noAction = 0; // checkDespawn: дальше 32 блоков от игрока не гуляют; игрока нет (редактор; в записи игры — нет) — гуляют все
     if (b.sprint && !(e.water > 0) && !(e.lava > 0) && e.hp > 0 && this.env.get(...onPos(e, f32(.2), this.env.get))) { r.double(); r.double(); } // spawnSprintParticle. ponytail: крошек пока не видно
     // baseTick: огонь — урон раз в секунду, лава, пустота, удушье
@@ -173,7 +194,7 @@ export class Mobs extends MobBody {
     if (m.baby && !m.ageless || m.adults) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
     if (b.off && e.tickCount % 5 === 0) b.off = 0; // updateControlFlags
-    if (JSON.stringify(this.pack(e)) !== this.sent.get(e.id)) this.changed.add(e); // стоит — клиенту слать нечего
+    if (!this.changed.has(e)) { const p = this.pack(e), q = this.sent.get(e.id); if (!q || p.length !== q.length || p.some((v, i) => v !== q[i])) this.changed.add(e); } // стоит — клиенту слать нечего
   }
   /** isInWaterOrRain */
   rained(e: Mob) { return e.water > 0 || this.env.rain() && this.sunlit(e); }
@@ -260,5 +281,5 @@ export class Mobs extends MobBody {
     return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || down ? 1 : 0, down ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
       (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (e.fx?.has('invisibility') ? 1 << 24 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0, ...(e.name ? [e.name] as [string] : [] as [string?])];
   }
-  take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, JSON.stringify(p)); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
+  take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, p); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
 }

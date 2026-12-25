@@ -24,7 +24,7 @@ export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /**
 
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
 /** какие наборы ставим: новый набор — новая версия генерации */
-const SETS = (gen: number) => [...gen < 5 ? [] : ['pillager_outposts'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+const SETS = (gen: number) => [...gen < 6 ? [] : ['pillager_outposts'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
 const FLOOR = /^(buried_treasure|ocean_ruin_|shipwreck$)/;
 /** не строить, если хоть один угол ниже моря: ширина и глубина */

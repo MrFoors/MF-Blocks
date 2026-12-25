@@ -4,17 +4,25 @@
 // Без браузера: и ядро, и картинка.
 
 import { patch } from './cold.ts';
+import type { Folk } from '../entity/natural.ts';
 
-export type BiomeInfo = { t: number, d: number, water: number, grass?: number, foliage?: number, dry?: number, /** цвет неба и дымки */ sky?: number, fog?: number, mod?: 'swamp' | 'dark_forest', snow?: boolean, /** тёплые пятна замёрзшего океана */ patches?: boolean };
+export type BiomeInfo = { /** кто здесь появляется сам */ mobs?: Folk, t: number, d: number, water: number, grass?: number, foliage?: number, dry?: number, /** цвет неба и дымки */ sky?: number, fog?: number, mod?: 'swamp' | 'dark_forest', snow?: boolean, /** тёплые пятна замёрзшего океана */ patches?: boolean };
 export const BIOMES = new Map<string, BiomeInfo>();
 export const DEFAULT_BIOME = 'plains';
 const hex = (s?: string) => s == null ? undefined : parseInt(s.replace('#', ''), 16) & 0xffffff;
+const short = (s: string) => s.replace('minecraft:', '');
+/** gameplay/natural_mob_spawns → кто появляется */
+function folkOf(a: Record<string, any>): Folk | undefined {
+  const m = a['minecraft:gameplay/natural_mob_spawns'], q = m?.argument ?? m; if (!q?.spawns_by_category) return; const c = Object.entries(q.spawn_costs ?? {}) as [string, any][];
+  const by = Object.fromEntries(Object.entries(q.spawns_by_category as Record<string, any[]>).map(([g, l]) => [g, l.map(e => [short(e.type), e.weight, e.count?.min_inclusive ?? e.count, e.count?.max_inclusive ?? e.count] as [string, number, number, number])]));
+  return { by, chance: a['minecraft:gameplay/creature_world_gen_spawn_probability'], ...(c.length ? { cost: Object.fromEntries(c.map(([t, v]) => [short(t), [v.charge, v.energy_budget] as [number, number]])) } : {}) };
+}
 /** данные биомов из игры (summary: worldgen/biome/data.min.json) */
 export function setBiomeData(json: Record<string, any>) {
   BIOMES.clear();
   for (const [id, b] of Object.entries(json)) {
     const e = b.effects || {}, a = b.attributes || {}, c = (k: string) => { const v = a['minecraft:visual/' + k] ?? e[k]; return typeof v === 'string' ? hex(v) : typeof v === 'number' ? v & 0xffffff : undefined; };
-    BIOMES.set(id, { t: b.temperature, d: b.downfall, water: hex(e.water_color) ?? 0x3f76e4, grass: hex(e.grass_color), foliage: hex(e.foliage_color), dry: hex(e.dry_foliage_color), sky: c('sky_color'), fog: c('fog_color'),
+    BIOMES.set(id, { mobs: folkOf(a), t: b.temperature, d: b.downfall, water: hex(e.water_color) ?? 0x3f76e4, grass: hex(e.grass_color), foliage: hex(e.foliage_color), dry: hex(e.dry_foliage_color), sky: c('sky_color'), fog: c('fog_color'),
       mod: e.grass_color_modifier === 'swamp' || e.grass_color_modifier === 'dark_forest' ? e.grass_color_modifier : undefined, snow: b.temperature_modifier === 'frozen' || b.temperature < .15 });
   }
 }
