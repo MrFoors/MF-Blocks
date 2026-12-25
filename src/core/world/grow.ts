@@ -90,7 +90,8 @@ export class Growth {
   clear() { this.soil = []; this.inSoil.clear(); this.list.clear(); this.changed.clear(); }
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   private set(x: number, y: number, z: number, s: string | null) { const k = K(x, y, z); this.put(x, y, z, s); this.changed.add(k); if (ticks(s || undefined)) this.list.add(k); }
-  private int(n: number) { return Math.floor(this.rnd() * n); }
+  /** чьё случайное: удобряет житель — его же (level.random в его тик) */ private own: { int(n: number): number } | null = null;
+  private int(n: number) { return this.own ? this.own.int(n) : Math.floor(this.rnd() * n); }
   /** сверка со сценой: ленты случайного из записи игры (TapeRandom) — [что, x, y, z, [[вид, число]…]] */
   tapes: [string, number, number, number, [string, number][]][] | null = null;
   private tp: [string, number][] | null = null;
@@ -227,12 +228,12 @@ export class Growth {
     for (let yy = y, a = age; ; yy--) { const c = this.get(x, yy, z); if (!c || parse(c).name !== 'bamboo') break; const cp = parse(c).props; if (a <= +cp.age) break; this.set(x, yy, z, str('bamboo', { ...cp, age: '1' })); a = 1; }
   }
   /** костная мука (BoneMealItem.growCrop → isValidBonemealTarget, isBonemealSuccess, performBonemeal): что поменять; null — не действует */
-  bonemeal(x: number, y: number, z: number): Map<string, string | null> | null {
+  bonemeal(x: number, y: number, z: number, own: { int(n: number): number } | null = null): Map<string, string | null> | null {
     const g = this.get, pt = this.put, ch = this.changed, over = new Map<string, string | null>();
     this.get = (a, b, c) => { const k = K(a, b, c); return over.has(k) ? over.get(k) || undefined : g(a, b, c); };
     this.put = (a, b, c, s) => { over.set(K(a, b, c), s); }; this.changed = new Set();
     this.quiet = false; if (this.tapes) { const i = this.tapes.findIndex(t => t[0] === 'bonemeal' && t[1] === x && t[2] === y && t[3] === z); if (i >= 0) this.tp = [...this.tapes.splice(i, 1)[0][4]]; }
-    let ok = false; try { ok = this.meal(x, y, z); } finally { this.get = g; this.put = pt; this.changed = ch; this.tp = null; }
+    let ok = false; this.own = own; try { ok = this.meal(x, y, z); } finally { this.own = null; this.get = g; this.put = pt; this.changed = ch; this.tp = null; }
     return ok ? over : null;
   }
   private meal(x: number, y: number, z: number): boolean {

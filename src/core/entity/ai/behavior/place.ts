@@ -10,6 +10,7 @@ import type { Brain } from '../brain.ts';
 import { lasting, mindOf, onCell, once, within, type Act, type Key } from '../mind.ts';
 import type { Node, Path } from '../path.ts';
 import { release } from './walk.ts';
+import { compost } from './farm.ts';
 import { restock } from './trade.ts';
 
 const isBed = (s?: string | null) => !!s && /_bed\[/.test(s) && !s.startsWith('minecraft:straw'), taken = (s?: string | null) => isBed(s) && /occupied=true/.test(s!);
@@ -177,5 +178,5 @@ export const fire = (b: Brain, changed: () => void) => once(b, ['!job'], () => {
 /** WorkAtPoi: раз в 15 секунд и реже — работает. Пополняет товар. ponytail: фермер не печёт хлеб и не компостирует — вместе с инвентарём */
 export function work(b: Brain): Act {
   let last = -1e9; const at = () => { const c = mindOf(b).get('job'); return !!c && within(b, c, 1.73); };
-  return lasting(b, ['job'], { can: t => { if (t - last < 300 || mindOf(b).lvl.int(2) !== 0) return false; last = t; return at(); }, start: () => { const m = mindOf(b); m.set('look', onCell(m.get('job')!)); const j = data(b.e).job as Job; if (JOBS.includes(j)) b.env.say(b.e, 'entity.villager.work_' + j); restock(b); }, keep: at });
+  return lasting(b, ['job'], { can: t => { if (t - last < 300 || mindOf(b).lvl.int(2) !== 0) return false; last = t; return at(); }, start: () => { const m = mindOf(b); m.set('look', onCell(m.get('job')!)); const j = data(b.e).job as Job; if (JOBS.includes(j)) b.env.say(b.e, 'entity.villager.work_' + j); if (j === 'farmer') compost(b, m.get('job')!); restock(b); }, keep: at });
 }

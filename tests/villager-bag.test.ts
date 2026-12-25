@@ -17,3 +17,10 @@ test('мешок переживает перезаход', () => {
   const v = b.c.sim.find(e => (e as Mob).type === 'villager') as Mob; b.c.mobs.hurt(v, 100, {} as any); for (let i = 0; i < 30; i++) b.c.level.tick(); b.c.stop();
   assert.equal(b.c.sim.filter(e => e.kind === 'item').map(e => (e as any).item.id).join(), 'minecraft:stone');
 });
+
+test('добыча выключена — фермер всё равно с урожаем и сажает снова', () => {
+  const w = new World(), M = (s: string) => 'minecraft:' + s; for (let x = -3; x < 4; x++) for (let z = -3; z < 4; z++) { const edge = Math.max(Math.abs(x), Math.abs(z)) === 3; w.set(`${x},0,${z}`, M(edge ? 'stone' : 'farmland[moisture=7]')); if (edge) { w.set(`${x},1,${z}`, M('stone')); w.set(`${x},2,${z}`, M('stone')); } else if (z) w.set(`${x},1,${z}`, M('carrots[age=7]')); }
+  w.set('0,0,0', M('stone')); w.set('0,1,0', M('composter[level=0]')); const a = mk(); a.c.handle({ t: 'load', world: w.dump() }); a.c.handle({ t: 'rules', rules: { ...a.c.rules, drops: false, grow: 0 } } as any); a.c.stop(); a.c.day.run = false; a.c.day.t = 3000; a.c.mobs.born('villager', 1.5, 1, .5);
+  for (let i = 0; i < 6000; i++) a.c.level.tick(); a.c.stop(); const n = (s: string) => [...a.c.world.keys()].filter(k => a.c.world.get(k)?.startsWith(M(s))).length;
+  assert.ok(n('carrots[age=0]') > 0, 'посадил снова'); assert.match(bag(a.c), /carrot/);
+});

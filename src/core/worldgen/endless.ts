@@ -9,6 +9,7 @@ import { Chunk, HEIGHT, MIN_Y, Palette, Region } from './chunk.ts';
 import type { Files } from './density.ts';
 import { Decorator } from './features.ts';
 import { Terrain } from './terrain.ts';
+import { Veins } from './vein.ts';
 
 /** версия генерации: пишется в мир. Меняешь то, от чего зависят блоки, — новый номер, а прежний мир создаётся по-прежнему */
 export const GEN = 1;
@@ -18,12 +19,12 @@ export type Tile = { pal: string[], data: Dump['c'][number], bes: [string, Data]
 
 /** толща чанка: заливка, материал, туннели. Чанки друг от друга не зависят — считать можно в нескольких потоках */
 export class Lands {
-  readonly pal: Palette; readonly seed: bigint; private t: Terrain; private k: Carvers;
-  private constructor(seed: bigint, t: Terrain, k: Carvers, pal: Palette) { this.seed = seed; this.t = t; this.k = k; this.pal = pal; }
-  static async load(seed: bigint, get: Files, pal = new Palette()) { return new Lands(seed, await Terrain.load(seed, p => get('worldgen/' + p)), await Carvers.load([BIOME], get), pal); }
+  readonly pal: Palette; readonly seed: bigint; private t: Terrain; private k: Carvers; private v: Veins;
+  private constructor(seed: bigint, t: Terrain, k: Carvers, v: Veins, pal: Palette) { this.v = v; this.seed = seed; this.t = t; this.k = k; this.pal = pal; }
+  static async load(seed: bigint, get: Files, pal = new Palette()) { const files: Files = p => get('worldgen/' + p), v = await Veins.load(files); return new Lands(seed, await Terrain.load(seed, files, v.parts), await Carvers.load([BIOME], get), v, pal); }
   /** ближайшая к началу суша — середина чанка (ponytail: в игре место ищут по климату — вместе с биомами) */
   spawn(): [number, number] { for (let r = 0; r < 64; r++) for (let a = -r; a <= r; a++) for (const [x, z] of [[a, -r], [a, r], [-r, a], [r, a]]) if (this.t.surface(x * 16 + 8, z * 16 + 8) >= 64) return [x * 16 + 8, z * 16 + 8]; return [8, 8]; }
-  chunk(cx: number, cz: number) { const c = new Chunk(cx, cz, this.pal), water = this.t.fill(c); this.t.material(c); this.t.carve(c, this.k.mask(this.seed, cx, cz, () => BIOME), water); c.freeze(); return c; }
+  chunk(cx: number, cz: number) { const c = new Chunk(cx, cz, this.pal), water = this.t.fill(c); this.t.material(c, this.v.at(this.t, c)); this.t.carve(c, this.k.mask(this.seed, cx, cz, () => BIOME), water); c.freeze(); return c; }
 }
 /** правки одного украшающего чанка в одном из девяти вокруг: порядок украшения, клетки [место, было, стало] */
 type Part = { order: number, from: number, log: number[] }; type Mark = [number, number, number];
