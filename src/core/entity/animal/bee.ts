@@ -136,14 +136,14 @@ export const bee: Kind = {
     const s = S(b), { e } = b, m = memOf(e); s.wet = e.water > 0 ? s.wet + 1 : 0; if (s.wet > 20) s.w!.hurt(e, 1, { fall: true });
     if (m.stung) { s.since++; if (s.since % 5 === 0 && b.rnd.int(Math.max(1, Math.min(1200, 1200 - s.since))) === 0) s.w!.hurt(e, e.hp, { fall: true }); } if (!m.nectar) m.dry++; updateAnger(b, false);
   },
-  live: (_w, e, b) => {
+  live: (w, e, b) => {
     const s = S(b), m = memOf(e), t = b.enemy(); if (m.out > 0) m.out--; if (s.hiveWait > 0) s.hiveWait--; if (s.flowerWait > 0) s.flowerWait--; s.rolls = isAngry(b) && !m.stung && !!t && b.far(t) < 4;
     if (e.tickCount % 20 === 0 && !hiveOf(b)) m.hive = undefined; if (e.hp <= 0 || !b.env.diff()) return;
     const a = box(e).map((v, i) => v + (i < 3 ? 1e-5 : -1e-5)); for (let x = Math.floor(a[0]); x <= Math.floor(a[3]); x++) for (let y = Math.floor(a[1]); y <= Math.floor(a[4]); y++) for (let z = Math.floor(a[2]); z <= Math.floor(a[5]); z++) { const n = nm(b.env.get(x, y, z)); // EyeblossomBlock, WitherRoseBlock.entityInside
-      if (n === 'open_eyeblossom' && !(e.poison! > 0)) e.poison = 25; else if (n === 'wither_rose') e.wither = Math.max(e.wither ?? 0, 40); }
+      if (n === 'open_eyeblossom' && !e.fx?.has('poison')) w.afflict(e, 'poison', 25); else if (n === 'wither_rose') w.afflict(e, 'wither', 40); }
   },
   tick: (_w, e, b) => { const m = memOf(e), r = b.rnd; if (m.nectar && m.crops < 10 && r.float() < f32(.05)) for (let i = 0; i < r.int(2) + 1; i++); }, // капли пыльцы рисует клиент, случайное тратит ядро
   tread: () => { }, hurt: (_e, _by, b, harm) => { S(b).busy = false; return harm(); }, child: () => ({}),
-  use: (w, e, item) => { if (item !== 'wither_rose' && item !== 'open_eyeblossom') return undefined; if (item === 'wither_rose') e.wither = Math.max(e.wither ?? 0, 40); else e.poison = Math.max(e.poison ?? 0, 25); w.changed.add(e); return 'fed'; }, // getBeeInteractionEffect
+  use: (w, e, item) => { if (item !== 'wither_rose' && item !== 'open_eyeblossom') return undefined; if (item === 'wither_rose') w.afflict(e, 'wither', 40); else w.afflict(e, 'poison', 25); w.changed.add(e); return 'fed'; }, // getBeeInteractionEffect
   coat: (e, b) => (memOf(e).nectar ? 'nectar' : '') + ':' + (b && isAngry(b) ? 'angry' : ''), act: (e, b) => (S(b).rolls ? 64 : 0) | (memOf(e).stung ? 128 : 0),
 };

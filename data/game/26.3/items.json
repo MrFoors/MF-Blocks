@@ -63881,6 +63881,206 @@
       ]
     ]
   },
+  "smith": {
+    "up": [
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_axe": "netherite_axe"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_boots": "netherite_boots"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_chestplate": "netherite_chestplate"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_helmet": "netherite_helmet"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_hoe": "netherite_hoe"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_horse_armor": "netherite_horse_armor"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_leggings": "netherite_leggings"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_nautilus_armor": "netherite_nautilus_armor"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_pickaxe": "netherite_pickaxe"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_shovel": "netherite_shovel"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_spear": "netherite_spear"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ],
+      [
+        [
+          "netherite_upgrade_smithing_template"
+        ],
+        {
+          "diamond_sword": "netherite_sword"
+        },
+        [
+          "netherite_ingot"
+        ]
+      ]
+    ],
+    "pattern": {
+      "bolt_armor_trim_smithing_template": "bolt",
+      "coast_armor_trim_smithing_template": "coast",
+      "dune_armor_trim_smithing_template": "dune",
+      "eye_armor_trim_smithing_template": "eye",
+      "flow_armor_trim_smithing_template": "flow",
+      "host_armor_trim_smithing_template": "host",
+      "raiser_armor_trim_smithing_template": "raiser",
+      "rib_armor_trim_smithing_template": "rib",
+      "sentry_armor_trim_smithing_template": "sentry",
+      "shaper_armor_trim_smithing_template": "shaper",
+      "silence_armor_trim_smithing_template": "silence",
+      "snout_armor_trim_smithing_template": "snout",
+      "spire_armor_trim_smithing_template": "spire",
+      "tide_armor_trim_smithing_template": "tide",
+      "vex_armor_trim_smithing_template": "vex",
+      "ward_armor_trim_smithing_template": "ward",
+      "wayfinder_armor_trim_smithing_template": "wayfinder",
+      "wild_armor_trim_smithing_template": "wild"
+    },
+    "wear": [
+      "leather_boots",
+      "copper_boots",
+      "chainmail_boots",
+      "golden_boots",
+      "iron_boots",
+      "diamond_boots",
+      "netherite_boots",
+      "leather_leggings",
+      "copper_leggings",
+      "chainmail_leggings",
+      "golden_leggings",
+      "iron_leggings",
+      "diamond_leggings",
+      "netherite_leggings",
+      "leather_chestplate",
+      "copper_chestplate",
+      "chainmail_chestplate",
+      "golden_chestplate",
+      "iron_chestplate",
+      "diamond_chestplate",
+      "netherite_chestplate",
+      "leather_helmet",
+      "copper_helmet",
+      "chainmail_helmet",
+      "golden_helmet",
+      "iron_helmet",
+      "diamond_helmet",
+      "netherite_helmet",
+      "turtle_helmet"
+    ],
+    "material": {
+      "amethyst_shard": "amethyst",
+      "copper_ingot": "copper",
+      "diamond": "diamond",
+      "emerald": "emerald",
+      "gold_ingot": "gold",
+      "iron_ingot": "iron",
+      "lapis_lazuli": "lapis",
+      "netherite_ingot": "netherite",
+      "quartz": "quartz",
+      "redstone": "redstone",
+      "resin_brick": "resin"
+    }
+  },
   "loot": {
     "stone": {
       "type": "minecraft:block",

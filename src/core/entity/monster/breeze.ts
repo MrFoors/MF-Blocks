@@ -51,7 +51,7 @@ function shoot(b: Brain): Act {
   });
 }
 /** ShootWhenStuck: в воде или в воздухе не попрыгаешь — бросает */
-const stuck = (b: Brain) => lasting(b, ['target', '!inhale', '!spot', '!walk', '!gust'], { can: () => b.e.water > 0 || !!b.e.fx?.levitation, start: () => mindOf(b).setFor('gust', true, 60) });
+const stuck = (b: Brain) => lasting(b, ['target', '!inhale', '!spot', '!walk', '!gust'], { can: () => b.e.water > 0 || !!b.e.fx?.has('levitation'), start: () => mindOf(b).setFor('gust', true, 60) });
 
 // ─── прыжок ───
 /** snapToSurface: на поверхность под точкой или над ней — до 10 блоков */

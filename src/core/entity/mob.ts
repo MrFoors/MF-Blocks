@@ -1,5 +1,6 @@
 // Моб (5е): что у него есть и чем виды отличаются. Каждый вид — в своём файле (animal/, monster/), список видов — kinds.ts,
 // жизнь (тик, урон, добыча) — mobs.ts, движение тела — body.ts, ум — ai/brain.ts
+import type { Effects, Fx } from '../player/effects.ts';
 import type { Barred } from './bossBar.ts';
 import { f32, type Ent, type Get } from './base.ts';
 export type { Ent };
@@ -29,7 +30,7 @@ export type Mob = Ent & {
   /** возраст: < 0 — детёныш (тиков до взрослого), > 0 — отдых после детёныша; любовь (600 тиков); добавка к возрасту от еды и блёстки */
   age: number, love: number, extra: number, glint: number,
   /** последним бил игрок (тик мира); сколько тиков гореть */
-  byPlayer?: number, fire?: number, /** иссушён, отравлен: сколько тиков */ wither?: number, poison?: number, /** остальные эффекты — сколько тиков: slowness, weakness, speed, fire_resistance, water_breathing */ fx?: Record<string, number>, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
+  byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
@@ -131,6 +132,7 @@ export type MobView = [number, number, number, number, number, number, number, s
 /** что мобам нужно от мира — даёт ядро (server/core.ts) */
 export type Bout = { at: number[], gems: number, fresh: boolean, killed: (e: Mob) => void, broke: (gem: Mob, byPlayer: boolean) => void };
 export type MobEnv = {
+  /** порыв ветра */ gale: (e: Mob, x: number, y: number, z: number, r: number) => void,
   /** бой с драконом: центр, живых кристаллов на столбах, первый ли это дракон; умер, кристалл разрушен. Нет боя — null */ bout?: (e: Mob) => Bout | null,
   /** живые и игрок (не творческий) в коробке, кроме самого; ломает ли дракон блоки; искра взрыва; дохнул шаром: откуда и куда; облако дыхания; убрать облако; кристалл, что его лечил, разрушен */
   around: (b: number[], e: Mob) => Ent[], wreck: () => boolean, boomlet: (x: number, y: number, z: number) => void, breathe: (e: Mob, at: number[], d: number[]) => void, cloud: (e: Mob, at: number[], r: number, ticks: number, amp: number, grow: number) => Ent, clear: (o: Ent) => void, gemGone: (dragon: Mob, gem: Mob, byPlayer: boolean) => void,
@@ -138,7 +140,7 @@ export type MobEnv = {
   // мир: свет 0…15, открытое небо, ночь, дождь, биом; луч упирается в блок
   light: (x: number, y: number, z: number) => number, /** свет днём: блоков, с небом (sky) — ярче из двух */ lit: (x: number, y: number, z: number, sky: boolean) => number, sky: (x: number, y: number, z: number) => boolean, /** темно снаружи (isDarkOutside) */ night: () => boolean, /** время суток, 0…23999 */ day: () => number, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
   // игрок: глаза над ногами, что в руках, куда смотрит (в тыкве — null), в этой ли коробке; творческий или мирная сложность — не трогать; сложность 0…3
-  player: () => Ent | null, eye: () => number, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, /** игрок бежит или едет */ rushes: () => boolean, diff: () => number, /** надето ли на нём золото (PIGLIN_SAFE_ARMOR) */ gold: () => boolean,
+  player: () => Ent | null, eye: () => number, /** насколько ближе надо подойти, чтобы заметить невидимого (getVisibilityPercent); 1 — виден */ veil: () => number, /** завитки эффектов вокруг моба */ swirl: (e: Mob, l: [string, Fx][]) => void, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, /** игрок бежит или едет */ rushes: () => boolean, diff: () => number, /** надето ли на нём золото (PIGLIN_SAFE_ARMOR) */ gold: () => boolean,
   // менять мир: поставить блок с обновлением, сломать, поставить, если встанет (рука эндермена), съесть траву (below — дёрн), взорваться
   set: (x: number, y: number, z: number, s: string | null) => void, destroy: (x: number, y: number, z: number) => void, place: (e: Mob, x: number, y: number, z: number, s: string) => boolean, eat: (x: number, y: number, z: number, below: boolean) => void, explode: (e: Mob, r: number, y?: number) => void, /** сигнал редстоуна в клетке или рядом (getBestOwnOrNeighbourSignal) */ powered: (x: number, y: number, z: number) => boolean,
   /** нить и плиты (true — клетка пройдена) */ inside: (x: number, y: number, z: number, s: string, e: Ent, from: number[], to: number[]) => boolean,

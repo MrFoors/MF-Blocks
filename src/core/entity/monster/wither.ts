@@ -24,7 +24,7 @@ const seek = (b: Brain, id: number | null) => id === null ? null : id === -1 ? b
 const prey = (o: Ent) => o.kind === 'player' || !UNDEAD.test((o as Mob).type) && (o as Mob).hp > 0 && !(o as Mob).limp;
 /** живые, которых видно и можно трогать, в порядке участков игры (боковые головы берут случайного из списка); w, h — насколько шире и выше своей коробки, r — дальность */
 function near(b: Brain, w: number, h: number, r: number) {
-  const { e, env } = b, l = entityOrder(env.living(e, w)).filter(o => prey(o) && !(o.kind === 'player' && env.safe())), hidden = (o: Ent) => (o as Mob).fx?.invisibility ? Math.max(r * .07, 2) : r;
+  const { e, env } = b, l = entityOrder(env.living(e, w)).filter(o => prey(o) && !(o.kind === 'player' && env.safe())), hidden = (o: Ent) => (o as Mob).fx?.has('invisibility') ? Math.max(r * .07, 2) : r;
   return l.filter(o => o.y < e.y + 3.5 + h && o.y + dims(o)[1] > e.y - h && !(b.far(o) > hidden(o) ** 2) && b.see(o));
 }
 /** голова: 0 — средняя, 1 и дальше — сбоку */

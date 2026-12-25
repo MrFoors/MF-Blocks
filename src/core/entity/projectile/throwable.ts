@@ -9,12 +9,12 @@ import { llama_spit } from './llamaSpit.ts';
 import type { Shots } from './projectile.ts';
 import { small_fireball } from './smallFireball.ts';
 import { snowball } from './snowball.ts';
-import { splash_potion } from './splashPotion.ts';
+import { lingering_potion, splash_potion } from './splashPotion.ts';
 import { wither_skull } from './witherSkull.ts';
 import { breeze_wind_charge, repelled, wind_charge } from './windCharge.ts';
 import type { Throw, Thrown } from './throw.ts';
 
-export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball, fireball, dragon_fireball, llama_spit, splash_potion, wind_charge, breeze_wind_charge, wither_skull };
+export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball, fireball, dragon_fireball, llama_spit, splash_potion, lingering_potion, wind_charge, breeze_wind_charge, wither_skull };
 
 /** ThrowableProjectile.tick */
 export function tickThrown(w: Shots, e: Thrown) {
@@ -28,7 +28,7 @@ export function tickThrown(w: Shots, e: Thrown) {
   if (e.fire > 0) e.fire--; if (m.burns) e.fire = Math.max(e.fire, 20);
   w.changed.add(e); if (ent && repelled(w, e, ent.t)) return w.leave(e);
   if (ent && m.late) { w.env.hitEntity?.(e, ent.t, m.dmg ?? 0); w.env.struck?.(e); m.late(e); w.leave(e); } // плевок летит дальше сквозь того, в кого попал
-  else if (ent) { if (m.taps) w.env.hitEntity?.(e, ent.t, m.dmg ?? 0); m.hit?.(w, e, from, ent.p, [-e.vx, -e.vy, -e.vz]); w.env.struck?.(e); w.remove(e); } // onHitEntity, потом onHit — как об блок, но без onProjectileHit
+  else if (ent) { if (m.taps) w.env.hitEntity?.(e, ent.t, m.dmg ?? 0); m.hit?.(w, e, from, ent.p, [-e.vx, -e.vy, -e.vz], ent.t); w.env.struck?.(e); w.remove(e); } // onHitEntity, потом onHit — как об блок, но без onProjectileHit
   else if (hit) { w.env.hit?.(hit[4], hit[5], hit[6], hit[3], hit, e); m.hit?.(w, e, from, hit, hit[3]); w.remove(e); } // onHitBlock → onProjectileHit
   else if (m.late) { if (e.wet || w.env.get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))) return w.remove(e); m.late(e); w.leave(e); } // ponytail: «вокруг нет воздуха» — по одной клетке
   else w.leave(e);

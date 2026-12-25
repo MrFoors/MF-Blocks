@@ -1,7 +1,7 @@
 // Снаряды и шарики опыта мира: кто как тикает. Новый снаряд — свой файл рядом; брошенное рукой — ещё и строчка в throwable.ts
 import type { Ent } from '../base.ts';
 import { award, hurtOrb, oneOrb, tickOrb, type Orb } from '../experienceOrb.ts';
-import { cloud, tickCloud, type Cloud } from './breathCloud.ts';
+import { cloud, tickCloud, type Cloud } from './areaEffectCloud.ts';
 import { mobShot, tickArrow, type Arrow } from './arrow.ts';
 import { fangs, tickFangs, type Fangs } from './evokerFangs.ts';
 import { cast, reel, tickHook, type Hook } from './fishingHook.ts';

@@ -8,15 +8,16 @@ import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { world } from '../editor/edit.ts';
 import { cam, scene, wake } from './scene.ts';
+import { shineAt } from './lightGrid.ts';
 
 const MAX = 4000;
 type P = { x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number, age: number, life: number, size: number, down: boolean, angle: number, stuck: boolean };
 const ps: P[] = [];
 const ids = new Map<number, boolean>(); let palLen = -1; // номер палитры → столб вниз (над магмой)?
 const pos = new Float32Array(MAX * 3), size = new Float32Array(MAX), geo = new THREE.BufferGeometry();
-geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('psize', new THREE.BufferAttribute(size, 1));
+geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const tone = new Float32Array(MAX * 3); geo.setAttribute('color', new THREE.BufferAttribute(tone, 3)); geo.setAttribute('psize', new THREE.BufferAttribute(size, 1));
 // Layer.OPAQUE — вырезанный (без полупрозрачности), размер у каждого свой (в мире, а не в пикселях)
-const mat = new THREE.PointsMaterial({ size: 1, sizeAttenuation: true, alphaTest: .1, transparent: false });
+const mat = new THREE.PointsMaterial({ size: 1, sizeAttenuation: true, alphaTest: .1, transparent: false, vertexColors: true });
 mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('uniform float size;', 'uniform float size;\nattribute float psize;').replace('gl_PointSize = size;', 'gl_PointSize = size * psize;'); };
 const points = new THREE.Points(geo, mat); points.frustumCulled = false; points.visible = false; scene.add(points);
 let texd = false, lastTick = performance.now();
@@ -75,6 +76,6 @@ setInterval(() => { tick(); animateTick(); lastTick = performance.now(); points.
 // между тиками — плавно (как partialTick в игре): место — между прошлым и новым
 points.onBeforeRender = () => {
   const a = Math.min(1, (performance.now() - lastTick) / 50), k = 1 / Math.tan(cam.fov * Math.PI / 360); // размер точки: сторона в мире → пиксели (как у квадрата в перспективе)
-  for (let i = 0; i < ps.length; i++) { const p = ps[i]; pos[i * 3] = p.xo + (p.x - p.xo) * a; pos[i * 3 + 1] = p.yo + (p.y - p.yo) * a; pos[i * 3 + 2] = p.zo + (p.z - p.zo) * a; size[i] = p.size * 2 * k; }
-  geo.setDrawRange(0, ps.length); geo.attributes.position.needsUpdate = true; (geo.attributes.psize as THREE.BufferAttribute).needsUpdate = true;
+  for (let i = 0; i < ps.length; i++) { const p = ps[i]; pos[i * 3] = p.xo + (p.x - p.xo) * a; pos[i * 3 + 1] = p.yo + (p.y - p.yo) * a; pos[i * 3 + 2] = p.zo + (p.z - p.zo) * a; size[i] = p.size * 2 * k; const l = shineAt(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); tone[i * 3] = l[0]; tone[i * 3 + 1] = l[1]; tone[i * 3 + 2] = l[2]; }
+  geo.setDrawRange(0, ps.length); geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true; (geo.attributes.psize as THREE.BufferAttribute).needsUpdate = true;
 };
