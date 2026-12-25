@@ -36,7 +36,7 @@ export function litPatch(s: any, r: unknown, corners = false) {
   s.fragmentShader = `varying highp vec4 vLit; varying vec3 vLitN; uniform highp vec4 litSrc[${SOURCES}]; uniform int litN;` + 'uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform float litOn;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
   vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; if (max(lo.x, max(lo.y, lo.z)) > 0.) lt = vec4(1., 0., 1., 0.); // дальше окна — открытое небо
   vec2 lv = min(lt.gr / max(lt.b, .07), 1.);
-  for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - vLit.xyz; lv.x = max(lv.x, (litSrc[i].w - length(ld) / 15.) * smoothstep(-1., 0., dot(ld, vLitN))); } // каждый блок пути — на 1 слабее, как свет блоков; грань спиной к источнику темна
+  for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - vLit.xyz; lv.x = max(lv.x, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); } // каждый блок пути — на 1 слабее, как свет блоков; за угол свет идёт в обход — втрое слабее
   vec4 lc = texture2D(litMap, lv * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.b)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном
   vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a) * lk + le, litOn); }
 #include <opaque_fragment>`);
