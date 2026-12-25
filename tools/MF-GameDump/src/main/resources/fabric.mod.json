@@ -13,7 +13,8 @@
 		"main": [
 			"mf.gamedump.StatesDump",
 			"mf.gamedump.EndDump",
-			"mf.gamedump.StructuresDump"
+			"mf.gamedump.StructuresDump",
+			"mf.gamedump.WorldgenDump"
 		],
 		"client": [
 			"mf.gamedump.MFGameDump"
