@@ -72,7 +72,7 @@ export type Kind = {
   // голос: громкость, пауза (getAmbientSoundInterval), молчит, чей голос (муумка — коровы), у детёныша свой; шаги — звук блока, а не свой
   vol?: number, quiet: number, mute?: boolean, voice?: string, babyVoice?: boolean, plainSteps?: boolean,
   // после смерти
-  loot: Drop[], xp: 'animal' | number | ((e: Mob) => number),
+  loot: Drop[], xp: 'animal' | number | ((e: Mob, b: Brain) => number),
   /** и детёныш даёт опыт (хоглин) */ pupXp?: boolean, /** твёрдый: на нём стоят, в него упираются (шалкер); стоит на месте и не двигается */ solid?: boolean,
   // удар: урон, чем отравит удар или стрела, горящий поджигает
   hit?: number, /** урон, если у каждого свой */ power?: (e: Mob, b: Brain) => number, /** подбрасывает; отшвыривает (ATTACK_KNOCKBACK); на столько дальше достаёт; звук удара */ lift?: number, shove?: number, reach?: number, swing?: string, bane?: Bane, ignites?: boolean,

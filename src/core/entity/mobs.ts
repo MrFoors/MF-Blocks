@@ -183,12 +183,12 @@ export class Mobs extends MobBody {
   harming(e: Mob, dmg: number, by: Blow) { if (UNDEAD.test(e.type)) { const m = MOBS[e.type]; if (e.hp > 0) e.hp = Math.min(m.maxHp?.(e) ?? m.hp, e.hp + Math.trunc(dmg / 6 * 4 + .5)); } else this.hurt(e, dmg, by); }
   /** dropAllDeathLoot: добыча и опыт (детёныш — ничего); «убил игрок» — бил не позже 5 секунд назад */
   private loot(e: Mob) {
-    const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100; if (e.age < 0 && !m.monster) { if (m.pupXp && mine) this.env.xp(e, (m.xp as (e: Mob) => number)(e)); return; }
+    const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100; if (e.age < 0 && !m.monster) { if (m.pupXp && mine) this.env.xp(e, (m.xp as (e: Mob, b: Brain) => number)(e, this.brain(e))); return; }
     for (const d of m.loot) {
       if (d.player && !mine || d.chance && R() >= d.chance) continue; const n = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'), id = ids[Math.floor(R() * ids.length)];
       if (n > 0) this.env.drop(e, 0, e.fire! > 0 && COOKED[id] || id, n);
     }
-    m.dies?.(this, e); if (mine) this.env.xp(e, m.xp === 'animal' ? 1 + Math.floor(R() * 3) : typeof m.xp === 'function' ? m.xp(e) : m.xp);
+    m.dies?.(this, e); if (mine) this.env.xp(e, m.xp === 'animal' ? 1 + Math.floor(R() * 3) : typeof m.xp === 'function' ? m.xp(e, this.brain(e)) : m.xp);
   }
   private say(e: Mob, what: 'ambient' | 'hurt' | 'death') {
     const m = MOBS[e.type], b = this.brain(e), ev = m.sound?.(e, b, what) ?? `${e.age < 0 && m.babyVoice ? 'baby_' : ''}${m.voice ?? e.type}.${what}`; if (ev) this.env.sound(e, 'entity.' + ev, m.loud?.(e) ?? m.vol ?? 1, this.pitch(e));

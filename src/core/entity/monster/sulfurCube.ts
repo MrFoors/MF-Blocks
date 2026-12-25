@@ -70,7 +70,7 @@ function shove(w: Mobs, e: Mob, b: Brain) {
 const jumps = steer(1);
 export const sulfur_cube: Kind = {
   ...cube, w: f32(f32(.49) * 2), h: f32(f32(.49) * 2), eye: f32(f32(.175) * 2), baby: [.49, .49, .175], hp: 8, speed: f32(f32(.2) + f32(f32(.1) * 2)), maxHp: e => 4 * sizeOf(e), food: /^slime_ball$/, scale: undefined, power: undefined, bumped: undefined, goals: hunger, dip: e => f32(e.tall!) * .2,
-  xp: e => e.age < 0 ? 0 : 1 + Math.floor(Math.random() * 2), gills: e => !!e.grip, tread: (w, e, _b, on) => { if (!e.grip) w.env.step(e, on); },
+  xp: (e, b) => e.age < 0 ? 0 : 1 + b.rnd.int(2), gills: e => !!e.grip, tread: (w, e, _b, on) => { if (!e.grip) w.env.step(e, on); },
   hatch: (w, e) => { setSize(e, 2, sulfur_cube); C(w.brain(e)).dir = w.env.random() * 360; }, grew: (_w, e) => { setSize(e, 2, sulfur_cube); }, child: () => ({}),
   begin: (w, e, b) => { // tick: фитиль, сигнал редстоуна
     if (e.size === undefined || e.age < 0 && e.size > 1) { const hp = e.hp; setSize(e, e.age < 0 ? 1 : 2, sulfur_cube); if (e.age >= 0) e.hp = Math.min(8, hp); }
@@ -83,7 +83,7 @@ export const sulfur_cube: Kind = {
   live: (w, e, b) => { if (e.hp <= 0 || e.age < 0 || e.grip || S(b).rest > 0) return; const i = w.env.loose(e, 1, 0).find(q => eats((q as Ent & { item: { id: string } }).item.id)); if (i) swallow(e, b, w.env.grab(e, i, 'one')); },
   tick: (w, e, b) => { tick(w, e, b); shove(w, e, b); },
   bumps: (w, e, o, b) => { if (e.grip && S(b).kind?.hot && e.hp > 0) w.hurt(o, 1, {}); }, kicked: (b, power) => { if (!b.e.grip) return false; const f = S(b).blow?.from; if (f) kick(b, [msin(f32(f[4] * D)), -mcos(f32(f[4] * D))], power); return true; },
-  hurt, gone: (w, e, b) => split(w, e, b, () => lit(e) ? 0 : 2), dies: (w, e) => { if (e.grip) w.env.drop(e, 0, bare(e.grip.id), 1); e.grip = undefined; },
+  hurt, gone: (w, e, b) => split(w, e, b, () => lit(e) ? 0 : 2), dies: (w, e) => { if (e.grip) w.brain(e).rnd.float(); /* шанс выпасть – всегда */ if (e.grip) w.env.drop(e, 0, bare(e.grip.id), 1); e.grip = undefined; },
   use: (w, e, item, b) => {
     if (e.age < 0) return item === 'slime_ball' ? undefined : null; if (lit(e)) return null; const { env } = w;
     if (ripe(e, b) && /^(flint_and_steel|fire_charge)$/.test(item)) { prime(e, b, false); return 'lit'; }
