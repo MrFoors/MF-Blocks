@@ -55,6 +55,8 @@ export class Brain {
     m.goals(this);
   }
   goal(prio: number, flags: number, g: GoalDef) { this.goals.push({ prio, flags, on: false, ...g }); }
+  /** removeAllGoals: всё бросил и больше ничего не хочет */
+  wipe() { for (const g of this.goals) this.halt(g); this.goals = []; }
   hunt(prio: number, g: GoalDef, flags = TARGET) { this.hunts.push({ prio, flags, on: false, ...g }); }
 
   // ─── что вокруг ───

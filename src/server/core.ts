@@ -41,6 +41,8 @@ import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/p
 import { Fluids } from '../core/world/fluid.ts';
 import { wireState } from '../core/world/block/wire.ts';
 import { Redstone } from '../core/world/redstone.ts';
+import { CUBE_OF } from '../core/world/gen/cubes.ts';
+import { DIRS } from '../core/world/block/block.ts';
 import { Growth, earthy, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
@@ -126,6 +128,7 @@ export class Core {
         near: (x, y, z) => { const p = this.hero(); return !!p && !this.guard?.dead && this.guard?.diff !== 0 && (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < 1024; },
         spawn: (at, yaw, heart) => { const a = [at[0] - .45, at[1], at[2] - .45, at[0] + .45, at[1] + 2.7, at[2] + .45]; if (boxesNear((x, y, z) => w.at(x, y, z), 0, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7)) || this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) || this.hitsPlayer(a).length && !this.mobs.ghost) return null; const e = this.mobs.appear('creaking', at[0], at[1], at[2], yaw); bind(this.mobs, e, heart); this.wake(); return e; },
         stuck: c => stuck(this.mobs.brain(c as Mob)), crumble: c => crumble(this.mobs, c as Mob), twitch: c => { twitch(this.mobs, c as Mob); this.wake(); }, sound: (x, y, z, ev, vol) => this.snd(x + .5, y + .5, z + .5, ev, vol) },
+      cube: (x, y, z, id) => id in CUBE_OF && this.entitiesIn([x, y, z, x + 1, y + 1, z + 1]).some(o => o.kind === 'mob' && (o as Mob).type === 'sulfur_cube' && this.mobs.use(o as Mob, id) === 'fed'),
       harvest: (x, y, z, item) => this.harvest(x, y, z, item, false),
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
       carts: b => this.entitiesIn(b).filter(e => e.kind === 'minecart' && CART_SLOTS[(e as Cart).type] !== undefined) as Cart[],
@@ -202,10 +205,10 @@ export class Core {
       hive: (x, y, z) => { const h = this.hop.hive(x, y, z); return h && { full: h.full, fire: h.fire, enter: e => { const m = memOf(e); // Occupant.of
         h.enter({ ...(e.age ? { Age: e.age } : {}), ...(e.extra ? { ForcedAge: e.extra } : {}), ...(e.love > 0 ? { InLove: e.love } : {}), Health: e.hp, HasNectar: m.nectar ? 1 : 0, ...(m.flower ? { flower_pos: [...m.flower] } : {}) }, m.flower); this.mobs.remove(e); this.wake(); } }; },
       nibble: (x, y, z, s) => { this.broke(x, y, z, w.at(x, y, z)!); this.level.setBlock(x, y, z, w.id(s), 2); this.wake(); }, dig: (x, y, z, s) => { if (this.fx.length < 64) this.fx.push(['broke', x, y, z, s]); }, ink: (e, d, glow) => { this.fx.push(['ink', e.x + d[0], e.y + d[1] + .5, e.z + d[2], d[0], d[1], d[2], glow ? 1 : 0, e.age < 0 ? .1 : .3]); },
-      explode: (e, r) => { this.tnt.explode(e.x, e.y, e.z, r, e); },
+      explode: (e, r, y = e.y) => { this.tnt.explode(e.x, y, e.z, r, e); }, powered: (x, y, z) => this.red.hasNeighborSignal(x, y, z) || DIRS.some(d => this.red.signal(x, y, z, d) > 0),
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; },
       spit: (e, at, d, what) => { this.xp.spit(e, at, d, what); }, hurl: (e, t, what = 'trident') => { this.xp.mobShot(e, eyeH(e), t, this.guard?.diff ?? 2, what); },
-      zap: (e, t, dmg, thorns, push) => { if (t.kind === 'mob') { if (dmg) this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id, shot: true }); if (push) { t.vx += push[0]; t.vy += push[1]; t.vz += push[2]; } } else { this.mobs.struck = { id: e.id, at: this.level.time }; this.strike(thorns ? 'mob' : 'magic', dmg, e, { dir: [t.x - e.x, t.z - e.z], push, by: e.type }); } }, roof: (x, z) => w.top(x, z) + 1,
+      zap: (e, t, dmg, thorns, push, still) => { if (t.kind === 'mob') { if (dmg) this.mobs.hurt(t as Mob, dmg, { dir: [e.x - t.x, e.z - t.z], by: e.id, shot: true }); if (push) { t.vx += push[0]; t.vy += push[1]; t.vz += push[2]; } } else { this.mobs.struck = { id: e.id, at: this.level.time }; this.strike(thorns ? 'mob' : 'magic', dmg, e, { dir: still ? undefined : [t.x - e.x, t.z - e.z], push, by: e.type }); } }, roof: (x, z) => w.top(x, z) + 1,
       lob: (e, t, what) => { if (what) { const s = this.xp.spew(e, eyeH(e), t); for (let i = 0; i < 7; i++) this.fx.push(['poof', s.x + s.vx * i * .1, s.y, s.z + s.vz * i * .1]); return; } this.xp.mobThrow('snowball', e, eyeH(e), t, t.y + (t.kind === 'mob' ? eyeH(t as Mob) : this.guard?.eye ?? 1.62)); }, strike: (e, t) => this.mobStrike(e, t), ram: (e, t, dmg, power, dir, angers) => this.ram(e, t, dmg, power, dir, angers), shoot: (e, t) => { this.xp.mobShot(e, f32(1.74), t, this.guard?.diff ?? 2); this.snd(e.x, e.y, e.z, 'entity.skeleton.shoot', 1, 1 / (this.mobs.brain(e).rnd.float() * .4 + .8)); },
       vibes: this.vibes, noise: (ev, at, who, state) => this.noise(ev, at, who, state), ripple: (at, e, ticks) => { this.fx.push(['ripple', at[0], at[1], at[2], e.id, ticks]); },
       sonic: (e, t, at, d, steps) => { // SonicBoom: 10 урона мимо брони и щита, отбрасывает — если ранило
@@ -301,16 +304,16 @@ export class Core {
         if (/^minecraft:(water|lava)\[level=0\]$/.test(s) || s === 'minecraft:powder_snow') this.red.setBlockAndUpdate(x, y, z, null); // LiquidBlock / PowderSnowBlock.pickupBlock — флаг 11
         else if (/waterlogged=true/.test(s)) { this.red.setBlockAndUpdate(x, y, z, s.replace('waterlogged=true', 'waterlogged=false')); } // SimpleWaterloggedBlock.pickupBlock
         else break; this.wake(); break; }
-      case 'egg': { const p = P3(a.k); const e = this.mobs.egg(a.type, p[0], p[1], p[2], a.d); if (e) { if (a.skin) e.skin = a.skin; if (a.age) { if (a.type === 'tadpole') e.mem = { age: a.age }; else this.mobs.setAge(e, a.age); } if (a.hp) e.hp = a.hp; this.wake(); } break; }
+      case 'egg': { const p = P3(a.k); const e = this.mobs.egg(a.type, p[0], p[1], p[2], a.d); if (e) { if (a.skin) { if (a.type === 'sulfur_cube') e.grip = { id: a.skin, count: 1 }; else e.skin = a.skin; } if (a.age) { if (a.type === 'tadpole') e.mem = { age: a.age }; else this.mobs.setAge(e, a.age); } if (a.hp) e.hp = a.hp; this.wake(); } break; }
       case 'noise': { const h = this.hero(); if (h && !this.guard!.dead) this.noise(a.ev, a.at ?? [h.x, h.y, h.z], h, a.state); break; }
       case 'pique': pique(this.mobs, a.seen); break;
-      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { this.noise('entity_interact', [e.x, e.y, e.z], this.hero()); if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id, ...(what === 'fish' ? { fish: [e.type, e.skin ?? '', e.mem?.age ?? e.age, e.hp] } : {}) }); this.wake(); } break; }
+      case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item); if (what) { this.noise('entity_interact', [e.x, e.y, e.z], this.hero()); if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id, ...(what === 'fish' ? { fish: [e.type, e.type === 'sulfur_cube' ? e.grip?.id ?? '' : e.skin ?? '', e.mem?.age ?? e.age, e.hp] } : {}) }); this.wake(); } break; }
       case 'stable': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (e) MOBS[e.type].stable?.(this.mobs, e, this.mobs.brain(e), a); this.wake(); break; }
       case 'trade': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (e) MOBS[e.type].trade?.(this.mobs, e, this.mobs.brain(e), a); this.wake(); break; }
       case 'swat': { const q = this.sim.find(e => e.id === a.id && (e as Thrown).what === 'shulker_bullet' && !e.removed); if (q) { this.xp.burst(q); this.wake(); break; } const e = this.sim.find(e => e.id === a.id && ((e as Thrown).what === 'fireball' || /wind_charge$/.test((e as Thrown).what) && !(e.tickCount < 5 && (e as Thrown).what === 'wind_charge')) && !e.removed) as Thrown | undefined; if (e) { [e.vx, e.vy, e.vz] = a.v; e.mine = e.left = true; e.own = undefined; this.wake(); } break; } // Projectile.deflect, AIM_DEFLECT
       case 'mobHit': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined; if (!e) break; if (a.creative) { this.mobs.remove(e); break; }
         const p = a.pos, hp = e.hp, r = f32(f32(a.yaw ?? 0) * f32(Math.PI / 180)), say = (n: string) => { if (p) this.snd(p[0], p[1], p[2], 'entity.player.attack.' + n); }; this.wake(); // Player.attack
-        if (!this.mobs.hurt(e, a.dmg, { dir: p && [p[0] - e.x, p[2] - e.z], player: true })) { say('nodamage'); break; }
+        if (!this.mobs.hurt(e, a.dmg, { dir: p && [p[0] - e.x, p[2] - e.z], player: true, from: p && [p[0], p[1], p[2], this.guard?.eye ?? 1.62, a.yaw ?? 0, this.guard?.look?.[1] ?? 0] })) { say('nodamage'); break; }
         if (a.run) this.mobs.knock(e, .5, msin(r), -mcos(r)); // causeExtraKnockback
         if (p && a.how === 'sweep') { const b = box(e); // doSweepAttack: 1 урона (зачарований нет) всем живым рядом с целью, ближе 3 блоков от игрока
           for (const o of this.entitiesIn([b[0] - 1, b[1] - .25, b[2] - 1, b[3] + 1, b[4] + .25, b[5] + 1])) if (o !== e && o.kind === 'mob' && (o.x - p[0]) ** 2 + (o.y - p[1]) ** 2 + (o.z - p[2]) ** 2 < 9 && this.mobs.hurt(o as Mob, a.charge ?? 1, { dir: [p[0] - o.x, p[2] - o.z], player: true })) this.mobs.knock(o as Mob, f32(.4), msin(r), -mcos(r));

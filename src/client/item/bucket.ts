@@ -27,7 +27,15 @@ const PARTS: Record<string, string[]> = { salmon: ['minecraft:salmon/size'], tro
 /** поймал рыбу ведром воды */
 export const caught = (type: string, skin: string, age = 0, hp?: number) => {
   const v = skin.split(':'), p = PARTS[type], c: Record<string, unknown> = p && v.length === p.length && v[0] ? Object.fromEntries(p.map((k, i) => [k, v[i]])) : {};
+  if (type === 'sulfur_cube' && skin) c['minecraft:sulfur_cube_content'] = { id: skin, count: 1 };
   if (age || hp) c['minecraft:bucket_entity_data'] = { ...hp ? { Health: hp } : {}, ...age ? { Age: age } : {} }; /* ponytail: сколько аксолотль ещё сыт (HuntingCooldown), забывается */ spend(type + '_bucket', 1, Object.keys(c).length ? c : undefined);
+};
+/** серный куб в ведре: воды нет; что проглотил — sulfur_cube_content */
+export const cubeBucket: Item = {
+  place: h => {
+    const s = h.key ? world.get(h.key) ?? '' : '', at = h.key ? P(h.key) : [h.pos.x, h.pos.y, h.pos.z], c = !h.key || s && (info(s)?.flags ?? 0) & FLAG.replaceable ? at : at.map((v, i) => v + Math.round(h.normal[i])), k = K(c[0], c[1], c[2]), there = world.get(k); if (c[1] < 0 || there && !((info(there)?.flags ?? 0) & FLAG.replaceable)) return;
+    const comp = own.survival ? pinv.items[st.slot]?.components as Record<string, any> | undefined : undefined, data = comp?.['minecraft:bucket_entity_data']; sendEgg('sulfur_cube', k, [0, 1, 0], comp?.['minecraft:sulfur_cube_content']?.id, data?.Age, data?.Health); sound('item.bucket.empty_sulfur_cube'); usedUp();
+  },
 };
 export const fishBucket: Item = {
   place: h => {

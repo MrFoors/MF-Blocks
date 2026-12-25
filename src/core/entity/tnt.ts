@@ -161,7 +161,7 @@ export class TntEntities {
       const pw = (1 - dist) * exposure; if (e === pl) { const k = (1 - dist) * exposure * (wind || 1); this.env.blast?.(wind ? 0 : f32((pw * pw + pw) / 2 * 7 * dr + 1), [dx * k, dy * k, dz * k], source ?? { x: cx, z: cz }); continue; }
       if (!wind) this.env.hurt(e, f32((pw * pw + pw) / 2 * 7 * dr + 1)); // getEntityDamageAmount
       if (e.removed) continue;
-      const kp = (1 - dist) * exposure * (wind || 1);
+      const kp = (1 - dist) * exposure * (wind || 1) * (1 - (e.firm ?? 0));
       e.vx += dx * kp; e.vy += dy * kp; e.vz += dz * kp; // pushFromExplosion
     }
   }

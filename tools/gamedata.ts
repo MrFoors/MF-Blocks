@@ -225,6 +225,19 @@ export const MOSS_REPLACEABLE: string[] = ${JSON.stringify(d.mossReplaceable ?? 
 `;
 }
 
+/** gen/cubes.ts: серный куб (items.json → cubes, MF-GameDump ItemsDump) */
+export function renderCubes(root: string) {
+  const all = Object.entries(JSON.parse(readFileSync(`${root}data/game/26.3/items.json`, 'utf8')).cubes ?? {}) as [string, any][];
+  return `// Сгенерировано tools/gamedata.ts из data/game/26.3/items.json (MF-GameDump, SulfurCubeArchetypes) — не править руками.
+// Серный куб: какой блок проглотил — такой у него нрав. heavy — не поддаётся толчку (меньше нуля — летит дальше), bounce — отскок, slip и drag — во сколько раз сильнее трение и воздух, floats — всплывает,
+// boom — [сила взрыва, фитиль], hot — жжётся, kick — толчок от удара [вбок, вверх], hit и push — звуки удара и толчка, loud — с какого толчка слышно, rest — через сколько секунд снова
+export type CubeKind = { heavy: number, bounce: number, slip: number, drag: number, floats: boolean, boom?: [number, number], hot: boolean, kick: [number, number], hit: string, push: string, loud: number, rest: number };
+export const CUBES: Record<string, CubeKind> = ${JSON.stringify(Object.fromEntries(all.map(([k, v]) => [k, { heavy: v.knockback_resistance, bounce: v.bounciness, slip: 1 + v.friction_modifier, drag: 1 + v.air_drag_modifier, floats: v.floats, boom: v.boom, hot: v.hot, kick: v.kick, hit: v.sound[0], push: v.sound[1], loud: v.sound[2], rest: v.sound[3] }])))};
+/** блок → нрав */
+export const CUBE_OF: Record<string, string> = ${JSON.stringify(Object.fromEntries(all.flatMap(([k, v]) => v.items.map((i: string) => [i, k]))))};
+`;
+}
+
 /** gen/trades.ts: торговля жителей (items.json → trades, MF-GameDump ItemsDump.trades) */
 export function renderTrades(root: string) {
   const clean = (v: any): any => typeof v === 'string' ? v.replace(/^(#?)minecraft:/, '$1') : Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'components' ? x : clean(x)])) : v;
@@ -263,5 +276,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(`${root}src/core/world/gen/items.ts`, renderItems(root));
   writeFileSync(`${root}src/core/world/gen/loot.ts`, renderLoot(root));
   writeFileSync(`${root}src/core/world/gen/trades.ts`, renderTrades(root));
+  writeFileSync(`${root}src/core/world/gen/cubes.ts`, renderCubes(root));
   console.log('inert.ts:', Object.keys(inert(g)).length, 'блоков');
 }
