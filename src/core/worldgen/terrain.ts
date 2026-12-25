@@ -23,6 +23,8 @@ export class Terrain {
     for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) { const col = (z * 16 + x) * c.height; for (let h = c.height - 1; h >= 0; h--) { const q = p[col + h], r = q > 0 ? STONE : a.cell(X + x, c.min + h, Z + z, q); if (r === AIR) continue; c.ids[h << 8 | z << 4 | x] = id[r]; if (r !== STONE && a.flows) c.marks.push([X + x, c.min + h, Z + z]); } }
     return a;
   }
+  /** числа части формулы («overworld/ore_vein/richness») в клетках чанка: (z · 16 + x) · высота + (y − min). Годятся до следующего fill() */
+  field(part: string, c: Chunk) { return this.density.sample(part, volume(16, c.height, 16, c.cx * 16, c.min, c.cz * 16)); }
   /** А2: материал — только вместо камня. vein — жила в этой клетке или ничего */
   material(c: Chunk, vein?: (x: number, y: number, z: number) => string | undefined) {
     const X = c.cx * 16, Z = c.cz * 16, stone = c.pal.id(this.stone), bed = c.pal.id(M + 'bedrock'), slate = c.pal.id(M + 'deepslate[axis=y]'), hit = (e: Edge, x: number, y: number, z: number) => y <= e.lo || y < e.hi && e.random.at(x, y, z).float() < 1 - (y - e.lo) / (e.hi - e.lo);
