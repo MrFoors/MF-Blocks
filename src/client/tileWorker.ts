@@ -1,11 +1,16 @@
-// Создание кусков бесконечного мира в своём потоке. Файлы игры просит у страницы: там они уже в хранилище браузера
+// Создание кусков бесконечного мира в своём потоке: украшает сам, толщу раздаёт потокам landWorker (один поток — считает и её)
 import { Endless } from '../core/worldgen/endless.ts';
+import { Pool } from '../core/worldgen/pool.ts';
+import { giveFile, workerFiles } from './workerFiles.ts';
 
-const wait = new Map<string, [(v: unknown) => void, (e: Error) => void]>(), got = new Map<string, Promise<any>>(); let world: Promise<Endless>;
-const get = (path: string) => { let p = got.get(path); if (!p) { got.set(path, p = new Promise((ok, no) => { wait.set(path, [ok, no]); postMessage({ file: path }); })); p.catch(() => got.delete(path)); } return p; };
+let world: Promise<Endless>; const files = workerFiles(m => postMessage(m));
+function pool(seed: string, n: number) {
+  const ws = Array.from({ length: n }, () => new Worker(new URL('./landWorker.ts', import.meta.url), { type: 'module' })), p = new Pool(ws.map(w => m => w.postMessage(m)));
+  ws.forEach((w, i) => { w.onmessage = ({ data: m }) => { if (!giveFile(w, m, files.get)) p.got(i, m); }; w.onerror = e => p.lost(i, e.message || 'worker'); w.postMessage({ seed }); }); return p;
+}
 onmessage = async ({ data: m }: MessageEvent) => {
-  if (m.file) { const [ok, no] = wait.get(m.file)!; wait.delete(m.file); if (m.error) no(Error(m.error)); else ok(m.json); return; }
-  if (m.seed) { world = Endless.load(BigInt(m.seed), get); world.catch(() => { }); return; }
-  try { const w = await world; if (m.spawn) return postMessage({ spawn: w.spawn() }); const t0 = performance.now(), t = await w.tile(m.x, m.z), move = (t.data[2] as unknown as [number, Uint16Array][]).map(l => l[1].buffer); (postMessage as (m: unknown, t: Transferable[]) => void)({ k: m.k, t, ms: performance.now() - t0 }, move); }
+  if (files.took(m)) return;
+  if (m.seed) { const n = typeof Worker === 'undefined' ? 1 : m.threads; world = Endless.load(BigInt(m.seed), files.get, n > 1 ? pool(m.seed, n) : undefined); world.catch(() => { }); return; }
+  try { const w = await world; if (m.spawn) return postMessage({ spawn: await w.spawn() }); const t0 = performance.now(), t = await w.tile(m.x, m.z), move = (t.data[2] as unknown as [number, Uint16Array][]).map(l => l[1].buffer); (postMessage as (m: unknown, t: Transferable[]) => void)({ k: m.k, t, ms: performance.now() - t0 }, move); }
   catch (e) { postMessage({ k: m.k, error: String((e as Error)?.message ?? e) }); }
 };

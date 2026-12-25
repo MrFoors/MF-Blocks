@@ -1,6 +1,7 @@
 // Замер скорости: тап по счётчику FPS — сцена крутится вокруг точки обзора, по 4 с на каждый вариант графики, FPS каждого — в окне.
 // Видно, что тормозит именно на этом телефоне: тени, чёткость экрана, трава и цветы или листва с вырезами. Им же — замер «до» и «после».
 import * as THREE from 'three';
+import { genSpeed } from '../client/tiles.ts';
 import { $, t } from '../client/text.ts';
 import { bench, cam, controls, gfx, pr, renderer, resize, scene, shadowFloor } from './scene.ts';
 import { applyShadows, built, chunkMeshes, dirty, dirtyAll, undone, queued, setLit, setNoDecoTest, tris } from './chunks.ts';
@@ -84,6 +85,8 @@ export async function runBench() {
     if (r.error) rows.push(t('bCore') + ': ' + r.error);
     else for (const x of r.rows) rows.push(`${t('bC_' + x.k)} — ${Math.round(x.per * 10) / 10} ${t('ms')}`);
   } catch (e) { rows.push(t('bCore') + ': ' + e); }
+  // создание мира: чанков в секунду на 1, 2 и 4 потоках толщи
+  for (const n of [1, 2, 4]) { box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bGen') + ` ×${n}`; try { rows.push(`${t('bGen')} ×${n} — ${(await genSpeed(n)).toFixed(1)} ${t('bChunks')}`); } catch (e) { rows.push(t('bGen') + ': ' + e); break; } }
   box.textContent = t('bDone') + '\n' + rows.join('\n') + '\n' + t('bHint') + '\n\n' + gpuName() + ' · ' + innerWidth + '×' + innerHeight + ' ×' + Math.round(pr0 * 100) / 100 + '\n' + t('bClose');
   box.onclick = () => { box.hidden = true; };
 }

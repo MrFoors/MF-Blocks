@@ -6,6 +6,8 @@ import { beOf } from '../formats/nbt.ts';
 import { CH, ck, ckXZ } from '../core/world/world.ts';
 import { mend } from '../core/world/mend.ts';
 import { bes } from '../core/world/bes.ts';
+import { threads } from '../core/worldgen/pool.ts';
+import { giveFile } from './workerFiles.ts';
 import type { Tile } from '../core/worldgen/endless.ts';
 import type { Live } from '../server/protocol.ts';
 import { chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
@@ -17,7 +19,7 @@ import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
 
 const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<string, any> };
-let worker: Worker | null = null, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, home = [0, 0], waiting: (() => void) | null = null;
+let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, home = [0, 0], waiting: (() => void) | null = null;
 const asked = new Set<number>(), tries = new Map<number, number>(), born = new Map<number, string>(); // born — содержимое сундуков, каким его создала генерация
 /** замер: сколько создано и за сколько */ export const made = { n: 0, ms: 0, put: 0, worst: 0 };
 const file = (path: string) => mc.gameData(path, '26.3').then(r => r.json()); // правила — всегда от этой версии: формула написана под неё
@@ -38,7 +40,7 @@ function leave(k: number) { asked.delete(k); born.delete(k); world.edits!.delete
 function pump() {
   if (!worker) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
   for (const k of world.chunks.keys()) if (near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)) leave(k);
-  while (busy < 1) { let best = -1, cost = Infinity;
+  while (busy < ahead) { let best = -1, cost = Infinity;
     for (let x = Math.floor((at[0] - R) / CH); x <= Math.floor((at[0] + R) / CH); x++) for (let z = Math.floor((at[1] - R) / CH); z <= Math.floor((at[1] + R) / CH); z++) { const k = ck(x, z); if (asked.has(k)) continue; const d = near(k, at[0], at[1]); if (d > R) continue;
       const dx = x * CH + 32 - at[0], dz = z * CH + 32 - at[1], c = d - (d > CH ? .4 * (dx * look[0] + dz * look[1]) : 0); if (c < cost) { cost = c; best = k; } }
     if (best < 0) return; asked.add(best); busy++; const [x, z] = ckXZ(best); worker.postMessage({ k: best, x, z }); }
@@ -51,21 +53,29 @@ export async function openEndless(step: (done: number) => void) {
   const raw = await dGet(WKEY + '/s'); if (!raw && store.get('mfb-made')) throw Error('world index'); // уже сохранялся, а записи нет — хранилище не ответило: новым миром не затираем
   const saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}'); edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
   view.cap = DESK.matches ? 160 : 128; world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
-  worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
+  const n = threads(navigator.hardwareConcurrency); ahead = n > 1 ? 2 : 1; worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
   const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; });
   worker.onerror = e => fail(Error(e.message || 'worker'));
   worker.onmessage = async ({ data: m }) => {
-    if (m.file) { file(m.file).then(json => worker!.postMessage({ file: m.file, json }), e => worker!.postMessage({ file: m.file, error: String(e?.message ?? e) })); return; }
+    if (giveFile(worker!, m, file)) return;
     if (m.spawn) { home = m.spawn; store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
     busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; await arrive(m.k, m.t); waiting?.(); }
     catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
-  worker.postMessage({ seed: SOLO!.seed }); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
+  worker.postMessage({ seed: SOLO!.seed, threads: n }); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
   if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) pump();
   setInterval(pump, 200); await start;
 }
-if ((import.meta as any).env?.DEV) (globalThis as any).mfbTiles = { made, world, edits: () => edits, asked }; // для замера в браузере (только npm run dev)
+if ((import.meta as any).env?.DEV) (globalThis as any).mfbTiles = { genSpeed, made, world, edits: () => edits, asked }; // для замера в браузере (только npm run dev)
+/** замер: чанков в секунду при таком числе потоков (первый кусок не в счёт — разгон) */
+export async function genSpeed(threads: number) {
+  const w = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }), N = 6; let left = 0, t0 = 0;
+  try { return await new Promise<number>((ok, no) => {
+    w.onerror = e => no(Error(e.message || 'worker')); w.onmessage = ({ data: m }) => { if (giveFile(w, m, file)) return; if (m.error) return no(Error(m.error));
+      if (!t0) { t0 = performance.now(); left = N; for (let x = 0; x < N; x++) w.postMessage({ k: x, x: x + 9, z: 0 }); } else if (!--left) ok(N * 16 * 1000 / (performance.now() - t0)); };
+    w.postMessage({ seed: '20261225', threads }); w.postMessage({ k: 0, x: 0, z: 0 }); }); } finally { w.terminate(); }
+}
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 
 /** записать изменённое: живое состояние и правки — одним снимком (журнал), потом каждый кусок отдельно */

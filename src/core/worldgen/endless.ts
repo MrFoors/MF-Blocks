@@ -17,8 +17,10 @@ export const TILE = 4; const BIOME = 'plains', CH = 64, SIDE = TILE + 4; // pony
 /** готовый кусок 64×64: блоки (вид — как в World.dump), сундуки и рассадники, где жидкость потечёт */
 export type Tile = { pal: string[], data: Dump['c'][number], bes: [string, Data][], flow: string[] };
 
+/** кто считает толщу: сам (Lands) или потоки (pool.ts) */
+export type LandSource = { pal: Palette, chunk: (cx: number, cz: number) => Chunk | Promise<Chunk>, spawn: () => [number, number] | Promise<[number, number]> };
 /** толща чанка: заливка, материал, туннели. Чанки друг от друга не зависят — считать можно в нескольких потоках */
-export class Lands {
+export class Lands implements LandSource {
   readonly pal: Palette; readonly seed: bigint; private t: Terrain; private k: Carvers; private v: Veins;
   private constructor(seed: bigint, t: Terrain, k: Carvers, v: Veins, pal: Palette) { this.v = v; this.seed = seed; this.t = t; this.k = k; this.pal = pal; }
   static async load(seed: bigint, get: Files, pal = new Palette()) { const files: Files = p => get('worldgen/' + p), v = await Veins.load(files); return new Lands(seed, await Terrain.load(seed, files, v.parts), await Carvers.load([BIOME], get), v, pal); }
@@ -32,15 +34,16 @@ type Deco = { parts: Part[], data: [string, Data][], marks: Mark[] }[];
 const key = (x: number, z: number) => x + ',' + z;
 /** помнит последние n: старое — вон */
 class Recent<T> { private m = new Map<string, T>(); private n: number; constructor(n: number) { this.n = n; }
-  get(k: string, make: () => T): T { let v = this.m.get(k); if (v !== undefined) this.m.delete(k); else v = make(); this.m.set(k, v); if (this.m.size > this.n) this.m.delete(this.m.keys().next().value!); return v; } }
+  get(k: string, make: () => T): T { let v = this.m.get(k); if (v !== undefined) this.m.delete(k); else v = make(); this.m.set(k, v); if (v instanceof Promise) v.catch(() => this.m.delete(k)); // не вышло — в следующий раз заново
+    if (this.m.size > this.n) this.m.delete(this.m.keys().next().value!); return v; } }
 
 export class Endless {
-  private seed: bigint; private pal: Palette; private decor: Decorator; private land: (cx: number, cz: number) => Promise<Chunk> | Chunk; private rock = new Map<number, boolean>();
+  private seed: bigint; private pal: Palette; private decor: Decorator; private land: LandSource['chunk']; private rock = new Map<number, boolean>();
   private lands = new Recent<Promise<Chunk>>(320); private decos = new Recent<Deco>(1024); // чанк толщи — 196 КБ
   private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn']) { this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке */
-  /** где появиться: x, z */ readonly spawn: () => [number, number];
-  static async load(seed: bigint, get: Files, land?: { pal: Palette, chunk: Endless['land'], spawn: Endless['spawn'] }) { land ??= await Lands.load(seed, get); const l = land; return new Endless(seed, l.pal, await Decorator.load([BIOME], get), (x, z) => l.chunk(x, z), () => l.spawn()); }
+  /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
+  static async load(seed: bigint, get: Files, land?: LandSource) { land ??= await Lands.load(seed, get); const l = land; return new Endless(seed, l.pal, await Decorator.load([BIOME], get), (x, z) => l.chunk(x, z), () => l.spawn()); }
 
   /** порода, поверх которой ложится руда соседа */
   private soft(id: number) { let v = this.rock.get(id); if (v === undefined) this.rock.set(id, v = /^minecraft:(stone|granite|diorite|andesite|tuff|deepslate)\b/.test(this.pal.list[id])); return v; }

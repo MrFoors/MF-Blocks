@@ -27,7 +27,7 @@ export class Chunk {
   /** сундуки, рассадники: «x,y,z» → данные; мобы; что подстроить под соседей, когда чанк готов (markPosForPostProcessing) */
   readonly data = new Map<string, Data>(); readonly mobs: Mob[] = []; readonly marks: [number, number, number][] = [];
   private maps = new Map<HeightMap, Int16Array>(); private frozen = false;
-  constructor(cx: number, cz: number, pal: Palette, min = MIN_Y, height = HEIGHT) { this.cx = cx; this.cz = cz; this.pal = pal; this.min = min; this.height = height; this.ids = new Uint16Array(256 * height); }
+  constructor(cx: number, cz: number, pal: Palette, min = MIN_Y, height = HEIGHT, ids = new Uint16Array(256 * height)) { this.cx = cx; this.cz = cz; this.pal = pal; this.min = min; this.height = height; this.ids = ids; }
   /** место клетки в ids; −1 — выше или ниже мира. x, z — этого чанка, проверяет вызывающий */
   index(x: number, y: number, z: number) { y -= this.min; return y < 0 || y >= this.height ? -1 : y << 8 | (z & 15) << 4 | x & 15; }
   idAt(x: number, y: number, z: number) { const i = this.index(x, y, z); return i < 0 ? 0 : this.ids[i]; }
