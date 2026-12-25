@@ -85,6 +85,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 /** нажал на компостер, ягоды (core/world/touch.ts) */
 export const sendTouch = (k: string, item: string) => send({ t: 'touch', k, item });
+/** табличка (core/world/sign.ts) */ export const sendSign = (k: string, item: string, from: [number, number], lines?: string[]) => send({ t: 'sign', k, item, from, lines });
 export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item });
 /** вырезать тыкву */ export const sendCarve = (k: string, face: number[]) => send({ t: 'carve', k, face });
 /** съел плод хоруса */ export const sendChorus = () => send({ t: 'chorus' });

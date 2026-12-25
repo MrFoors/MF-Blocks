@@ -17,6 +17,8 @@ import { stackOnto } from '../core/world/blocks.ts';
 import { disk, path, pick, riverDepth, shapeCells, surface, terrainStamp, type W } from '../editor/brush.ts';
 import { stampBlocks } from './ui/settings.ts';
 import { openCutter } from './ui/cutter.ts';
+import { openSign, signUse } from './ui/sign.ts';
+import { isSign } from '../core/world/sign.ts';
 import { touch } from '../core/world/touch.ts';
 import { menu, setTool, toast, ui } from '../editor/tools.ts';
 import { closeInv, inv, openInv } from './ui/inventory.ts';
@@ -185,7 +187,7 @@ export function act(e, tl) {
       }
     }
     const inHand = /shulker_box$/.test(cb) ? unpackItems(pinv.items[st.slot]?.components) : null; // шалкер ставится с содержимым (BlockItem: applyComponentsFromItemStack)
-    edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); placed(list[0][0], list[0][1]); return;
+    edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); placed(list[0][0], list[0][1]); if (walking() && isSign(list[0][1])) openSign(list[0][0], list[0][1], 'front_text'); return; // SignBlock.setPlacedBy
   }
   if (tl === 'line' || tl === 'box') {
     const b = st.rep ? (h.key ? h.pos : null) : spot(h, cb!); if (!b || b.y < 0) return; // с заменой — точки на самих блоках
@@ -199,7 +201,7 @@ export function act(e, tl) {
   }
   if (!h.key) return;
   if (tl === 'use') { // как правая кнопка: дверь — обе половины
-    if (potUse(h.key)) return;
+    if (potUse(h.key, h.normal)) return;
     const ns = mc.use(world.get(h.key)); if (!ns) return;
     const list = [[h.key, ns]], o = partner(h.key);
     if (o && world.has(o) && 'open' in mc.parse(ns).props) { const os = mc.use(world.get(o)); if (os) list.push([o, os]); }
@@ -227,8 +229,9 @@ const placed = (k: string, s: string) => { const b = FILLS.exec(mc.baseOf(st.cur
 // ─── ГОРШКИ (core/world/pots.ts) ─────────────────────────────────────────────
 // ПКМ / «Нажать» по горшку предметом из руки: цветочный — посадить или вынуть растение; расписной — положить один предмет
 // (в игре горшок качается; у нас — подсказка, что внутри). true — это горшок, нажатие съедено (блок на него не ставится)
-export function potUse(k: string) {
+export function potUse(k: string, face?: number[]) {
   const s = world.get(k); if (!s) return false;
+  if (isSign(s)) { const r = signUse(k, s, face); if (r !== undefined) return r; }
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }

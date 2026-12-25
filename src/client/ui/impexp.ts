@@ -10,6 +10,7 @@ import { P, world } from '../../editor/edit.ts';
 import { dumpEnts, ents, vmap } from '../../render/ents.ts';
 import { bes, isPot, type BlockData } from '../../core/world/bes.ts';
 import { cells, tag, toNBT } from '../../core/world/entities.ts';
+import type { Side } from '../../core/world/sign.ts';
 import { exportAs, EXT, FORMATS, GZ, type B, type Fmt } from '../../formats/export.ts';
 import { BE_NUMS } from '../../formats/nbt.ts';
 import { esc, setTool, toast } from '../../editor/tools.ts';
@@ -46,6 +47,7 @@ const beNBT = (d?: BlockData) => { if (!d) return undefined;
     if (r.Book) o.Book = item(r.Book); if (r.RecordItem) o.RecordItem = item(r.RecordItem); // кафедра, проигрыватель
     const typed = (v: any): any => ({ ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? [8, x] : Array.isArray(x) ? [11, x] : typeof x === 'object' && x ? [10, typed(x)] : [k === 'Health' ? 5 : 3, x]])) });
     if (r.bees) o.bees = [9, [10, r.bees.map(typed)]]; if (r.flower_pos) o.flower_pos = [11, r.flower_pos]; // улей с пчёлами
+    if (r.front_text || r.back_text || r.is_waxed) { const side = (s?: Side) => { const m = s?.messages ?? ['', '', '', '']; return [10, { messages: [9, m.every(l => typeof l !== 'object') ? [8, m] : [10, m.map(l => tag(typeof l === 'object' ? l : { '': l })[1])]], color: [8, s?.color ?? 'black'], has_glowing_text: [1, +!!s?.has_glowing_text] }]; }; o.front_text = side(r.front_text); o.back_text = side(r.back_text); o.is_waxed = [1, +!!r.is_waxed]; } // табличка
     for (const f of BE_NUMS) if (typeof r[f] === 'number') o[f] = f === 'speed_multiplier' ? [5, r[f]] : f === 'ticks_since_song_started' ? [4, BigInt(r[f])] : [3, r[f]];
     return Object.keys(o).length ? o : undefined; }
   const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };

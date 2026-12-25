@@ -68,6 +68,8 @@ export type Action =
   | { t: 'honey', k: string, item: string }
   /** нажал рукой или предметом: компостер, ягоды */
   | { t: 'touch', k: string, item: string }
+  /** табличка: нажал предметом (краска, чернила, соты) или, если есть lines, дописал в окне; from — ноги игрока, координаты игры */
+  | { t: 'sign', k: string, item: string, from: [number, number], lines?: string[] }
   /** яйцо призыва по блоку k с грани d */
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** главный остров Края: середина и число мира; stop — передумали */

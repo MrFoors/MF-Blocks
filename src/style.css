@@ -436,3 +436,9 @@ img[data-foil] { object-position: -999px 0; image-rendering: auto; background: v
 #scope { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
 #scope i { position: absolute; left: 50%; top: 50%; width: 112.5vmin; height: 112.5vmin; margin: -56.25vmin; background-size: 100% 100%; image-rendering: pixelated; box-shadow: 0 0 0 200vmax #000; animation: scope .3s ease-out; }
 @keyframes scope { from { transform: scale(.45); } }
+/* табличка (client/ui/sign.ts): строки — поля ввода поверх картинки */
+.signL { position: absolute; width: 96px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; text-align: center; font: 8px/9px 'MF Minecraft', 'Pixelify Sans', monospace; caret-color: currentColor; user-select: text; -webkit-user-select: text; }
+.signL:focus { background: #ffffff22; }
+#signOk { position: absolute; left: 0; bottom: 0; width: 200px; height: 20px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--b) 0 0 / 200px 20px no-repeat; image-rendering: pixelated; color: #fff; font: 8px/20px 'MF Minecraft', 'Pixelify Sans', monospace; text-shadow: 1px 1px #3f3f3f; }
+#signOk:active, #signOk:focus-visible { background-image: var(--h); }
+@media (hover: hover) { #signOk:hover { background-image: var(--h); } }
