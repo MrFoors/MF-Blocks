@@ -62,6 +62,7 @@ import { Growth, earthy, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { keepsData } from '../core/world/bes.ts';
+import { fair, isLamp, lampData, type Own } from '../core/world/block/entity/beacon.ts';
 import { isNest, setNest, type Nest } from '../core/world/block/entity/spawner.ts';
 import { HOSTILE, ROOM, SWIMS, allowed, likes } from '../core/entity/spawnRules.ts';
 import { faceOf, isSign, press, write, type Sign } from '../core/world/sign.ts';
@@ -149,6 +150,8 @@ export class Core {
         near: (x, y, z) => { const p = this.hero(); return !!p && !this.guard?.dead && this.guard?.diff !== 0 && (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < 1024; },
         spawn: (at, yaw, heart) => { const a = [at[0] - .45, at[1], at[2] - .45, at[0] + .45, at[1] + 2.7, at[2] + .45]; if (boxesNear((x, y, z) => w.at(x, y, z), w.min, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7)) || this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) || this.hitsPlayer(a).length && !this.mobs.ghost) return null; const e = this.mobs.appear('creaking', at[0], at[1], at[2], yaw); bind(this.mobs, e, heart); this.wake(); return e; },
         stuck: c => stuck(this.mobs.brain(c as Mob)), crumble: c => crumble(this.mobs, c as Mob), twitch: c => { twitch(this.mobs, c as Mob); this.wake(); }, sound: (x, y, z, ev, vol) => this.snd(x + .5, y + .5, z + .5, ev, vol) },
+      lamp: { roof: (x, z) => w.top(x, z) + 1, floor: () => w.min, sound: (x, y, z, ev) => this.snd(x + .5, y + .5, z + .5, 'block.beacon.' + ev), shine: (x, y, z, n, l) => { this.fx.push(['beam', x, y, z, n, ...l.flatMap(q => [q.color, q.high])]); },
+        bless: (b, id, ticks, amp) => { const p = this.player; if (p && !this.guard?.dead && p[0] < b[3] && p[3] > b[0] && p[1] < b[4] && p[4] > b[1] && p[2] < b[5] && p[5] > b[2]) this.send({ t: 'effect', id, ticks, amp, soft: true }); } },
       nest: { near: (x, y, z, r) => { const p = this.hero(); return !!p && !this.guard?.dead && (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 < r * r; }, dice: (x, y, z) => this.lootRnd(x, y, z, 'spawner'), known: t => !!MOBS[t],
         room: (t, at) => { const k = ROOM[t] ?? 1, a = this.mobRoom(t, at, k); return !boxesNear((x, y, z) => w.at(x, y, z), w.min, a, [0, 0, 0]).some(b => [0, 1, 2].every(i => b[i] < a[i + 3] - 1e-7 && b[i + 3] > a[i] + 1e-7)); },
         allowed: (t, at, r, rules) => { const q = this.mobs.spot(at.map(Math.floor)); if (!rules) return allowed(t, q, r); if (HOSTILE.test(t) && q.diff === 0) return false; const ok = (l: any, v: number) => { const [a, b] = Array.isArray(l) ? l : [l?.min_inclusive ?? 0, l?.max_inclusive ?? 15]; return typeof l === 'number' ? v === l : v >= a && v <= b; }; return ok(rules.block_light_limit, q.block) && ok(rules.sky_light_limit, q.sky && q.raw); },
@@ -408,6 +411,8 @@ export class Core {
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
       case 'redo': { this.ends.cancel(); const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
+      case 'beacon': { const o = this.hop.entry(a.k)?.own as Own | undefined, was = this.bes.get(a.k), [x, y, z] = P3(a.k); if (!isLamp(this.world.get(a.k)) || !fair(a.first, a.second, o?.levels ?? 0)) break; const to = lampData(a.first, a.second);
+        if (o?.rays.length) this.hop.env.lamp!.sound(x, y, z, 'power_select'); this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, to && JSON.stringify(to)]]); this.hand = false; this.wake(); break; }
       case 'sign': { const [x, y, z] = P3(a.k); this.sign(x, y, z, a.item, a.from, a.lines); break; }
       case 'light': this.light.watch = a.on; if (a.on) { this.light.reset(); this.flushNow(); } break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
