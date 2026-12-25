@@ -1,14 +1,23 @@
-// Эффект «Тьма» на экране (DarknessFogEnvironment, LightmapRenderStateExtractor): туман подступает до 15 блоков, небо гаснет, свет темнеет волнами. Накрывает и отпускает за 22 тика
+// Что гасит экран: эффект «Тьма» (DarknessFogEnvironment, LightmapRenderStateExtractor) — туман подступает до 15 блоков, небо гаснет, свет темнеет волнами, накрывает и отпускает за 22 тика;
+// и боссы: у дракона туман от 10 до 96 блоков (AtmosphericFogEnvironment), при иссушителе мир темнеет за секунду и светлеет за четыре (GameRenderer.bossOverlayWorldDarkening, lightmap.fsh)
 import * as THREE from 'three';
 import { frameHooks, gfx, scene, skyLight, sun } from '../render/scene.ts';
 import { me } from './item/item.ts';
+import { mood } from './ui/bossBar.ts';
 
-const FADE = 22, sky = (scene.background as THREE.Color).clone(), suns = [sun.intensity, skyLight.intensity]; let k = 0, last = performance.now(), age = 0, fog: THREE.Fog | null = null, was: THREE.Scene['fog'] = null;
+const FADE = 22, sky = (scene.background as THREE.Color).clone(), lights = [sun, skyLight], base = lights.map(l => l.intensity), tint = lights.map(l => l.color.clone());
+let k = 0, d = 0, last = performance.now(), age = 0, fog: THREE.Fog | null = null, was: THREE.Scene['fog'] = null, on = false;
+const shut = () => { if (fog && scene.fog === fog) scene.fog = was; fog = null; };
 frameHooks.push(now => {
-  const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.eff.darkness ?? 0 : 0; last = now; age += dt; if (!w) k = 0; else k = Math.max(0, Math.min(1, k + (left > FADE ? dt : -dt) / FADE));
-  const bg = scene.background as THREE.Color;
-  if (!k) { if (fog) { if (scene.fog === fog) scene.fog = was; fog = null; bg.copy(sky); sun.intensity = suns[0]; skyLight.intensity = suns[1]; return true; } return false; }
-  if (scene.fog !== fog || !fog) { was = scene.fog; scene.fog = fog = new THREE.Fog(0, 1, 2); } // настройка дальности могла поставить свой
-  const far = THREE.MathUtils.lerp(gfx.dist || 256, 15, k); fog.near = far * .75; fog.far = far; bg.copy(sky).multiplyScalar((1 - k) ** 2); fog.color.copy(bg);
-  const dim = 1 - Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k - .2 * k; sun.intensity = suns[0] * dim; skyLight.intensity = suns[1] * dim; return true; // ponytail: своего света у блоков нет — темнеет всё сразу; 0.2 — ползунок яркости игры (0.5), который Тьма убирает
+  const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.eff.darkness ?? 0 : 0, b = w ? mood() : { dark: false, fog: false }; last = now; age += dt;
+  if (!w) k = d = 0; else { k = Math.max(0, Math.min(1, k + (left > FADE ? dt : -dt) / FADE)); d = Math.max(0, Math.min(1, d + (b.dark ? .05 : -.0125) * dt)); }
+  const bg = scene.background as THREE.Color, misty = k > 0 || b.fog;
+  if (!misty && !d) { if (!on) return false; on = false; shut(); bg.copy(sky); lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }
+  on = true; bg.copy(sky).multiplyScalar((1 - k) ** 2);
+  if (misty) {
+    if (scene.fog !== fog || !fog) { was = scene.fog; scene.fog = fog = new THREE.Fog(0, 1, 2); } // настройка дальности могла поставить свой
+    const own = gfx.dist || 256, far0 = b.fog ? Math.min(own, 96) : own, far = THREE.MathUtils.lerp(far0, 15, k); fog.near = THREE.MathUtils.lerp(b.fog ? 10 : far * .75, far * .75, k); fog.far = far; fog.color.copy(bg);
+  } else shut();
+  const dim = 1 - Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k - .2 * k; // ponytail: своего света у блоков нет — темнеет всё сразу; 0.2 — ползунок яркости игры (0.5), который Тьма убирает
+  lights.forEach((l, i) => { l.intensity = base[i] * dim; const c = tint[i]; l.color.setRGB(c.r * (1 - .3 * d), c.g * (1 - .4 * d), c.b * (1 - .4 * d)); }); return true;
 });
