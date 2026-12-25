@@ -6,6 +6,7 @@
 // иначе ломается (выпадет предметом — шаг 2: предметы на земле). Сухой бетон в воде — останавливается в ней и застывает.
 // Координаты — как в игре: клетка x занимает [x, x + 1), сущность — центр по x и z, низ по y.
 import { FLAG, info } from '../world/game.ts';
+import { SPIKE, spikeHolds } from '../world/support.ts';
 import { DRAG, f32, insideCells, move, secTouch, type Ent } from './base.ts';
 
 const NAME = /^minecraft:([^\[]+)/;
@@ -39,13 +40,15 @@ export type FallEnv = {
   sound?: (x: number, y: number, z: number, ev: string, vol: number) => void,
   /** случайное 0…1 (у сущности своё — наковальня бьётся с шансом) */
   random?: () => number,
+  /** упал на живых (causeFallDamage) */
+  crush?: (e: Falling, dmg: number) => void,
   /** общий список сущностей (порядок тиков) и номер следующей */
   list: Ent[], nextId: () => number,
   /** сломался — выпадает предметом (spawnAtLocation) */
   drop: (x: number, y: number, z: number, item: Item) => void,
 };
 /** cancel — не встаёт блоком (подозрительный песок и гравий: disableDrop — долетел и рассыпался, без предмета) */
-export type Falling = Ent & { kind: 'falling', time: number, state: string, cancel: boolean, fall: number };
+export type Falling = Ent & { kind: 'falling', time: number, state: string, cancel: boolean, fall: number, /** урон тем, на кого упал: за блок высоты (setHurtsEntities; не больше 40) */ hurts?: number };
 /** наковальня бьётся при падении (AnvilBlock.damage): целая → со сколом → повреждённая → разбилась */
 const CHIP: Record<string, string | null> = { anvil: 'chipped_anvil', chipped_anvil: 'damaged_anvil', damaged_anvil: null };
 /** предмет из блока (что выпадает, когда падающий блок сломался): наковальня — наковальня, порошок — порошок… */
@@ -65,24 +68,25 @@ export class FallingBlocks {
     this.spawn(x, y, z, s);
   }
   /** FallingBlockEntity.fall: клетка — жидкость блока (затопленный — вода), сущность — в центре клетки */
-  spawn(x: number, y: number, z: number, s: string) {
+  spawn(x: number, y: number, z: number, s: string, hurts = CHIP[nm(s)] === undefined ? 0 : 2) {
     const st = s.replace(/waterlogged=true/, 'waterlogged=false');
     this.env.set(x, y, z, /waterlogged=true/.test(s) ? 'minecraft:water[level=0]' : null);
     const e: Falling = { id: this.env.nextId(), kind: 'falling', x: x + .5, y, z: z + .5, vx: 0, vy: 0, vz: 0, xo: x + .5, yo: y, zo: z + .5, tickCount: 0, removed: false,
-      onGround: false, support: null, path: [], time: 0, state: st, cancel: /^suspicious_/.test(nm(st)), fall: 0 };
+      onGround: false, support: null, path: [], time: 0, state: st, cancel: /^suspicious_/.test(nm(st)), fall: 0, ...(hurts ? { hurts } : {}) };
     this.env.list.push(e); secTouch(e); this.added.push([e.id, e.x, e.y, e.z, st]);
   }
 
   private remove(e: Falling) { e.removed = true; const i = this.env.list.indexOf(e); if (i >= 0) this.env.list.splice(i, 1); this.gone.push(e.id); }
   /** сломался: выпадает предметом (если не подозрительный) */
-  private broke(e: Falling) { this.remove(e); if (!e.cancel) this.env.drop(e.x, e.y, e.z, itemOf(e.state)); }
+  private broke(e: Falling) { this.remove(e); if (SPIKE.test(nm(e.state)) && e.onGround) this.env.sound?.(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z), `block.${nm(e.state)}.land`, 2); // onBrokenAfterFall
+    if (!e.cancel) this.env.drop(e.x, e.y, e.z, itemOf(e.state)); }
 
   /** FallingBlockEntity.tick */
   tick(e: Falling) {
     e.time++; e.xo = e.x; e.yo = e.y; e.zo = e.z;
     e.vy -= .04; // applyGravity
     e.path = []; const y0 = e.y; move(e, this.env.get, this.env.minY, .04);
-    if (e.onGround) { this.landed(e); if (e.removed) return; } else if (e.y < y0) e.fall += y0 - e.y; // Entity.checkFallDamage: высота падения
+    if (e.y < y0) e.fall -= f32(e.y - y0); if (e.onGround) { this.landed(e); if (e.removed) return; } // Entity.checkFallDamage: высота падения
     this.inside(e);
     const bx = Math.floor(e.x), bz = Math.floor(e.z); let by = Math.floor(e.y);
     const isPowder = powder(e.state); let stuck = isPowder && isWater(this.env.get(bx, by, bz));
@@ -97,7 +101,8 @@ export class FallingBlocks {
       if (nm(cur) !== 'moving_piston' && e.cancel) { if (/anvil$/.test(nm(e.state))) this.env.sound?.(bx, by, bz, 'block.anvil.destroy', 1); this.remove(e); } // BrushableBlock: рассыпался
       else if (nm(cur) !== 'moving_piston') {
         const goOn = isFree(this.env.get(bx, by - 1, bz)) && by - 1 >= this.env.minY && !(isPowder && stuck);
-        if (replaceable(cur) && !goOn) {
+        const tip = /vertical_direction=(\w+)/.exec(e.state)?.[1], holds = !tip || spikeHolds(nm(e.state), tip, (a, b, c) => this.env.get(bx + a, by + b, bz + c) ?? undefined, by); // canSurvive: сосульке нужен потолок — разбивается
+        if (replaceable(cur) && !goOn && holds) {
           let st = e.state; if (/waterlogged=false/.test(st) && isWater(cur) && nm(cur) === 'water') st = st.replace('waterlogged=false', 'waterlogged=true');
           this.remove(e); this.env.set(bx, by, bz, st); if (/anvil$/.test(nm(st))) this.env.sound?.(bx, by, bz, 'block.anvil.land', .3);
           if (isPowder && (isWater(cur) || this.touchesWater(bx, by, bz))) this.env.set(bx, by, bz, hardened(st)); // ConcretePowderBlock.onLand
@@ -106,10 +111,11 @@ export class FallingBlocks {
     }
     e.vx *= DRAG; e.vy *= DRAG; e.vz *= DRAG; // getAirDrag (0.98F)
   }
-  /** FallingBlockEntity.causeFallDamage: наковальня с высоты ≥ 2 — с шансом 5 % + 5 % за блок бьётся (сильнее — разбивается) */
+  /** FallingBlockEntity.causeFallDamage: ранит тех, на кого упал; наковальня с высоты ≥ 2 — с шансом 5 % + 5 % за блок бьётся (сильнее — разбивается) */
   private landed(e: Falling) {
-    const n = Math.ceil(e.fall - 1); e.fall = 0; const c = CHIP[nm(e.state)];
-    if (c === undefined || n < 1 || Math.min(Math.floor(n * 2), 40) <= 0) return;
+    const n = Math.ceil(e.fall - 1), dmg = Math.min(Math.floor(n * (e.hurts ?? 0)), 40), c = CHIP[nm(e.state)]; e.fall = 0;
+    if (n >= 0 && e.hurts) this.env.crush?.(e, dmg);
+    if (c === undefined || n < 1) return;
     if (f32((this.env.random ?? Math.random)()) < f32(.05 + n * .05)) { if (c === null) e.cancel = true; else e.state = e.state.replace(/minecraft:[a-z_]*anvil/, 'minecraft:' + c); }
   }
   /** applyEffectsFromBlocks: паутина (0,25; 0,05; 0,25) и рыхлый снег (0,9; 1,5; 0,9) держат */

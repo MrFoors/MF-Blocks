@@ -1,0 +1,1 @@
+{"only": "under", "chunks": [[0, 7], [0, 8], [1, 8], [1, 7], [-1, 7]], "ground": [["minecraft:bedrock", 1], ["minecraft:deepslate", 50], ["minecraft:tuff", 6], ["minecraft:deepslate", 7], ["minecraft:stone", 80]], "burrows": [17, 13, 2], "steps": [7, 11], "biomes": ["minecraft:plains", "minecraft:badlands", "minecraft:jagged_peaks"]}

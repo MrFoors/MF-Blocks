@@ -13,6 +13,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -20,6 +21,7 @@ import net.minecraft.server.level.GenerationChunkHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.util.StaticCache2D;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -38,8 +40,16 @@ import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.carver.WorldCarver;
 import net.minecraft.world.level.levelgen.feature.AbstractOreFeature;
+import net.minecraft.world.level.levelgen.feature.GeodeFeature;
+import net.minecraft.world.level.levelgen.feature.MonsterRoomFeature;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.ticks.ProtoChunkTicks;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -59,7 +69,7 @@ import java.util.zip.CRC32;
 // Генерация мира, украшения под землёй (docs/worldgen.md, шаг Б): что и куда ставит сама игра при том же числе мира.
 // Земля — своя, слоями: самих блоков мира в записи нет, репозиторий открытый. Сцена (tests/worldgen/*.json): {"chunks": [[x, z], …] — какие чанки украсить,
 // "ground": [["блок", толщина], …] от дна −64, "steps": [a, b] — ступеньки, "burrows": [a, b, w] — ходы вдоль z: пусто, где x mod a < w и y mod b < w,
-// "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений (ore)}.
+// "biomes": […] — биомы кубиками 12×16×12, "only": вид украшений: ore, geode, room или under — все вместе}.
 // Ставится тем же путём, что в ChunkGenerator.applyBiomeDecoration: своё случайное у каждой штуки, номер — из общего списка всех биомов.
 // "only": "carve" — туннели и каньоны: карта вырезанного у каждого чанка, как в NoiseBasedChunkGenerator.generateCarvers, но без применения к земле
 // (земля не нужна); сумма каждого вырезателя отдельно и всех вместе по слоям.
@@ -122,6 +132,7 @@ public class WorldgenDump implements ModInitializer {
 		JsonObject r = new JsonObject(); r.addProperty("seed", String.valueOf(level.getSeed())); r.add("chunks", log); write(out.resolve(name + ".json"), r);
 	}
 
+	@SuppressWarnings("unchecked")
 	private static void run(ServerLevel level, ChunkGenerator gen, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, gen, sc, out, name); return; }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
@@ -159,9 +170,18 @@ public class WorldgenDump implements ModInitializer {
 		for (ProtoChunk c : chunks.values()) { BlockState[] b = blocks(c, min, max), g = ground.get(c.getPos().pack()); JsonObject a = new JsonObject();
 			for (int y = 0; y <= max - min; y++) { CRC32 crc = new CRC32(); int n = 0; for (int k = y * 256; k < y * 256 + 256; k++) if (b[k] != g[k]) { n++; count.merge(str(b[k]), 1, Integer::sum); crc.update(((k & 255) + "," + str(b[k]) + ";").getBytes(StandardCharsets.UTF_8)); } if (n > 0) { JsonArray v = new JsonArray(); v.add(n); v.add(crc.getValue()); a.add(String.valueOf(min + y), v); } }
 			layers.add(c.getPos().x() + "," + c.getPos().z(), a); }
-		JsonObject cn = new JsonObject(); count.forEach(cn::addProperty); r.add("count", cn); r.add("layers", layers); write(out.resolve(name + ".json"), r);
+		JsonObject cn = new JsonObject(); count.forEach(cn::addProperty); r.add("count", cn); r.add("layers", layers);
+		// ─── сундуки, рассадники, жидкость, которая потечёт ───
+		TreeMap<String, JsonObject> data = new TreeMap<>(); TreeSet<String> flow = new TreeSet<>();
+		for (ProtoChunk c : chunks.values()) { for (BlockPos q : c.getBlockEntitiesPos()) { var e = c.getBlockEntity(q); if (e == null) continue; CompoundTag t = e.saveWithFullMetadata(access); JsonObject o = new JsonObject(); o.addProperty("id", t.getStringOr("id", "")); if (t.contains("LootTable")) { o.addProperty("LootTable", t.getStringOr("LootTable", "")); long ls = t.getLongOr("LootTableSeed", 0L); o.addProperty("LootTableSeed", String.valueOf(ls)); SimpleContainer sim = new SimpleContainer(27); // вещи — как при первом открытии без игрока
+				level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse(t.getStringOr("LootTable", "")))).fill(sim, new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(q)).create(LootContextParamSets.CHEST), ls); o.add("items", StructuresDump.items(sim, access)); } String mob = t.getCompoundOrEmpty("SpawnData").getCompoundOrEmpty("entity").getStringOr("id", ""); if (!mob.isEmpty()) o.addProperty("mob", mob); data.put(q.getX() + "," + q.getY() + "," + q.getZ(), o); }
+			for (var t : ((ProtoChunkTicks<Fluid>) c.getFluidTicks()).scheduledTicks()) flow.add(t.pos().getX() + "," + t.pos().getY() + "," + t.pos().getZ()); }
+		if (!data.isEmpty()) { JsonObject d = new JsonObject(); data.forEach(d::add); r.add("data", d); }
+		if (!flow.isEmpty()) { CRC32 crc = new CRC32(); flow.forEach(t -> crc.update((t + ";").getBytes(StandardCharsets.UTF_8))); JsonArray v = new JsonArray(); v.add(flow.size()); v.add(crc.getValue()); r.add("flow", v); }
+		write(out.resolve(name + ".json"), r);
 	}
-	private static boolean mine(JsonObject sc, PlacedFeature f) { return switch (sc.get("only").getAsString()) { case "ore" -> f.feature().value() instanceof AbstractOreFeature; default -> throw new IllegalArgumentException("only"); }; }
+	private static boolean mine(JsonObject sc, PlacedFeature f) { return switch (sc.get("only").getAsString()) { case "ore" -> f.feature().value() instanceof AbstractOreFeature; case "geode" -> f.feature().value() instanceof GeodeFeature; case "room" -> f.feature().value() instanceof MonsterRoomFeature;
+		case "under" -> f.feature().value() instanceof AbstractOreFeature || f.feature().value() instanceof GeodeFeature || f.feature().value() instanceof MonsterRoomFeature; default -> throw new IllegalArgumentException("only"); }; }
 	private static BlockState[] blocks(ChunkAccess c, int min, int max) {
 		BlockState[] a = new BlockState[(max - min + 1) * 256]; int i = 0;
 		for (int y = min; y <= max; y++) { var s = c.getSection(c.getSectionIndex(y)); for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) a[i++] = s.getBlockState(x, y & 15, z); }

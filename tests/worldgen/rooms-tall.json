@@ -1,0 +1,1 @@
+{"only": "room", "chunks": [[-7, -7], [-1, -1], [-1, 0], [-3, 3], [2, -2], [2, -3]], "ground": [["minecraft:deepslate", 60], ["minecraft:gravel", 3], ["minecraft:stone", 40], ["minecraft:glass", 2], ["minecraft:stone", 30]], "burrows": [12, 9, 2], "steps": [5, 9], "biomes": ["minecraft:plains", "minecraft:desert"]}

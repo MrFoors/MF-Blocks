@@ -1,0 +1,1 @@
+{"only": "geode", "chunks": [[-9, -4], [0, 8], [5, -6], [8, 8], [-8, 0]], "ground": [["minecraft:bedrock", 1], ["minecraft:deepslate", 30], ["minecraft:water", 5], ["minecraft:deepslate", 28], ["minecraft:chest", 1], ["minecraft:stone", 12], ["minecraft:water", 4], ["minecraft:stone", 40]], "burrows": [13, 17, 4], "biomes": ["minecraft:plains"]}

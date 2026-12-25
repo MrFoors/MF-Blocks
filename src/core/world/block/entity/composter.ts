@@ -7,10 +7,11 @@ import { base, put, type Box, type Item, type Part } from './box.ts';
 
 /** шанс слоя по правилу игры (ContextIntProviders.compostable: 30, 50, 65, 85, 100 %) */
 const CHANCE: Record<string, number> = { 'compostable/low': 30, 'compostable/low_medium': 50, 'compostable/medium': 65, 'compostable/medium_high': 85, 'compostable/always_add_one': 100 };
-const level = (r: BlockEntities, p: Part) => { const s = r.env.get(p.x, p.y, p.z); return s ? +(parse(s).props.level || 0) : 0; };
-const setLevel = (r: BlockEntities, p: Part, n: number) => r.env.place(p.x, p.y, p.z, put(r.env.get(p.x, p.y, p.z)!, 'level', n));
+type Cell = { x: number, y: number, z: number };
+const level = (r: BlockEntities, p: Cell) => { const s = r.env.get(p.x, p.y, p.z); return s ? +(parse(s).props.level || 0) : 0; };
+const setLevel = (r: BlockEntities, p: Cell, n: number) => r.env.place(p.x, p.y, p.z, put(r.env.get(p.x, p.y, p.z)!, 'level', n));
 /** addLayer: пустой — всегда +1, иначе с шансом (LootContext: лента игры); стал 7 — через 20 тиков костная мука */
-function add(r: BlockEntities, p: Part, it: Item) {
+export function add(r: BlockEntities, p: Cell, it: Item) {
   const lv = level(r, p), c = COMPOST[base(it.id)], rnd = r.env.lootRnd?.(p.x, p.y, p.z), n = typeof c === 'number' ? c : lv === 0 || CHANCE[c] >= 100 ? 1 : (rnd ? rnd.int(100) : Math.floor(r.env.random() * 100)) < (CHANCE[c] ?? 0) ? 1 : 0;
   if (n <= 0) return; const to = Math.min(7, lv + n); setLevel(r, p, to); if (to === 7) r.env.schedule(p.x, p.y, p.z, 20);
 }

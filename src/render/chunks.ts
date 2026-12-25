@@ -28,6 +28,9 @@ export function applyShadows() {
 // веточки пышной листвы тоже: тень и так бросает сам блок листвы
 export function casts(m: THREE.Mesh) { return shadowsOn && !(m.material as THREE.Material).transparent && !m.userData.deco && !m.userData.twig;
 }
+/** клетки, что рисуются иначе, чем стоят: сундук без крышки, раскрытая бочка (lids.ts). Состояния — своими номерами после палитры: номера не меняются, пока куски в памяти */
+export const bare = new Map<string, string>(); const BARE = 1e6, bareStates: string[] = [];
+const bareId = (s: string) => { let i = bareStates.indexOf(s); if (i < 0) i = bareStates.push(s) - 1; return BARE + i; };
 export const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
 // какие слои по высоте куска пересобрать (null — весь кусок); собранные слои — в slabCache: правка пересобирает свой слой, остальные — из памяти
 const pendingY = new Map<number, Set<number> | null>();
@@ -235,12 +238,12 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     const up = y + 1 > st.cutY ? null : c.layers.get(y + 1), dn = c.layers.get(y - 1);
     for (let j = 0; j < 256; j++) { const i = ids[j];
       const id = l[i]; if (!id) continue; cid = id;
-      const lx = i & 63, lz = i >> 6;
+      const lx = i & 63, lz = i >> 6, odd = bare.size ? bare.get(`${c.x * CH + lx},${y},${c.z * CH + lz}`) : undefined;
       if (Ft[id] === 1 && !Lq[id]) { // залит водой (ступенька, плита, ламинария…): вода внутри — как источник
         const x = c.x * CH + lx, z = c.z * CH + lz, W = mc.READY.get(WATER);
         if (W) { for (let d = 0; d < 6; d++) nb[d] = world.idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (y + 1 > st.cutY) nb[2] = 0; liquid(W, x, y, z, 1, true, selfFaces(T[id] || {})); }
       }
-      if (!C[id]) { let a = inst.get(id); if (!a) inst.set(id, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
+      if (odd || !C[id]) { const as = odd ? bareId(odd) : id; let a = inst.get(as); if (!a) inst.set(as, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
       // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
       const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;
       if (a0 > 0 && a1 > 0 && a4 > 0 && a5 > 0 && O[a0] & O[a1] & O[a2] & O[a3] & O[a4] & O[a5]) continue;
@@ -295,8 +298,8 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     if ((mat as THREE.Material).transparent) prepSort(m, n); // вода, цветное стекло — грани по удалённости (sortTranslucent)
     m.castShadow = casts(m); scene.add(m); list.push(m);
   }
-  for (const [id, ps] of inst) for (const part of T[id]?.parts || []) {
-    const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = !T[id].boxes?.length; // трава, цветы, факелы
+  for (const [id, ps] of inst) for (const part of (id < BARE ? T[id] : mc.READY.get(bareStates[id - BARE]))?.parts || []) {
+    const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.userData.deco = id < BARE && !T[id].boxes?.length; // трава, цветы, факелы
     m.renderOrder = (part.mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
     const kd = (part.mat as any).userData?.kind as Tint | null, mcl = (part.mat as any).color as THREE.Color;
