@@ -6,12 +6,14 @@ import * as THREE from 'three';
 import { lightmap, type Glow } from '../core/world/lightmap.ts';
 
 const none = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 0]), 1, 1, 1); none.needsUpdate = true;
+/** сколько подвижных источников разом (glow.ts) */ export const SOURCES = 8;
 export const lit = {
   none,
   /** картинка света, её размер в клетках, середина окна и сколько от неё верно */
   litT: { value: none as THREE.Data3DTexture }, litSize: { value: new THREE.Vector3(1, 1, 1) }, litMid: { value: new THREE.Vector3() }, litHalf: { value: new THREE.Vector3() },
   /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4() },
+  /** подвижные источники: место и сила 0…1; сколько их */ litSrc: { value: Array.from({ length: SOURCES }, () => new THREE.Vector4()) }, litN: { value: 0 },
   /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
 };
 /** из чего сложен цвет света: меняйте здесь — таблица перекрасится сама */
@@ -25,15 +27,17 @@ export const litFor = (r: THREE.WebGLRenderer) => { main = r; };
 /** вписать свет в шейдер. Своя onBeforeCompile у материала — вызвать в ней; corners — затенять углы (кубы) */
 export function litPatch(s: any, r: unknown, corners = false) {
   if (r !== main) return; const { none: _, ...u } = lit; Object.assign(s.uniforms, u);
-  s.vertexShader = 'varying highp vec4 vLit; uniform vec4 litAt;\n' + s.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  s.vertexShader = 'varying highp vec4 vLit; varying vec3 vLitN; uniform vec4 litAt;\n' + s.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
 { vec4 lp = vec4(transformed, 1.); vec3 ln = objectNormal;
 #ifdef USE_INSTANCING
   lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
 #endif
-  ln = normalize(mat3(modelMatrix) * ln); vec3 n2 = ln * ln; vLit = vec4(mix((modelMatrix * lp).xyz + ln * .5, litAt.xyz, litAt.w), pow(n2.x * .6 + n2.y * (3. + ln.y) * .25 + n2.z * .8, 2.2)); }`);
-  s.fragmentShader = 'varying highp vec4 vLit; uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform float litOn;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
+  ln = normalize(mat3(modelMatrix) * ln); vLitN = ln * (1. - litAt.w); vec3 n2 = ln * ln; vLit = vec4(mix((modelMatrix * lp).xyz + ln * .5, litAt.xyz, litAt.w), pow(n2.x * .6 + n2.y * (3. + ln.y) * .25 + n2.z * .8, 2.2)); }`);
+  s.fragmentShader = `varying highp vec4 vLit; varying vec3 vLitN; uniform highp vec4 litSrc[${SOURCES}]; uniform int litN;` + 'uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform float litOn;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
   vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; if (max(lo.x, max(lo.y, lo.z)) > 0.) lt = vec4(1., 0., 1., 0.); // дальше окна — открытое небо
-  vec4 lc = texture2D(litMap, min(lt.gr / max(lt.b, .07), 1.) * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.b)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном
+  vec2 lv = min(lt.gr / max(lt.b, .07), 1.);
+  for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - vLit.xyz; lv.x = max(lv.x, (litSrc[i].w - length(ld) / 15.) * smoothstep(-1., 0., dot(ld, vLitN))); } // каждый блок пути — на 1 слабее, как свет блоков; грань спиной к источнику темна
+  vec4 lc = texture2D(litMap, lv * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.b)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном
   vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a) * lk + le, litOn); }
 #include <opaque_fragment>`);
 }
