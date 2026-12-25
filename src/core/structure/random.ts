@@ -32,7 +32,8 @@ export class XoroRandom {
   double() { return Number(this.g.long() >> 11n) * DB; }
   gauss() { if (this.spare !== null) { const v = this.spare; this.spare = null; return v; } let x, y, q; do { x = 2 * this.double() - 1; y = 2 * this.double() - 1; q = x * x + y * y; } while (q >= 1 || q === 0); const m = Math.sqrt(-2 * Math.log(q) / q); this.spare = y * m; return x * m; }
   /** forkPositional: своё случайное у каждой клетки */
-  positional() { const lo = this.g.long(), hi = this.g.long(); return { at: (x: number, y: number, z: number) => new XoroRandom(new Xoro(BigInt.asUintN(64, posSeed(x, y, z)) ^ lo, hi)) }; }
+  positional() { const lo = this.g.long(), hi = this.g.long(); return { at: (x: number, y: number, z: number) => new XoroRandom(new Xoro(BigInt.asUintN(64, posSeed(x, y, z)) ^ lo, hi)),
+    /** fromHashOf: половинки MD5 имени */ named: (a: bigint, b: bigint) => new XoroRandom(new Xoro(a ^ lo, b ^ hi)) }; }
 }
 
 /** Mth.getSeed: число клетки */
@@ -60,3 +61,7 @@ export function chunkRandom(seed: bigint, cx: number, cz: number, step: number, 
   const r = new XoroBits(seed), a = r.long() | 1n, b = r.long() | 1n;
   r.seed(S((BigInt(cx * 16) * a + BigInt(cz * 16) * b ^ seed) + BigInt(index + 10000 * step))); return r;
 }
+/** случайное «самого мира» в чанке (WorldGenRegion.getRandom); числа — MD5 от minecraft:worldgen_region_random */
+export const regionRandom = (seed: bigint, cx: number, cz: number) => new XoroRandom(seed).positional().named(0x801bc97bf768dab0n, 0x48c569aa46fb5065n).positional().at(cx * 16, 0, cz * 16);
+/** BlockPos.asLong */
+export const longPos = (x: number, y: number, z: number) => S(BigInt.asUintN(26, BigInt(x)) << 38n | BigInt.asUintN(26, BigInt(z)) << 12n | BigInt.asUintN(12, BigInt(y)));

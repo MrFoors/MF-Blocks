@@ -2,6 +2,7 @@
 // сдвиг знает тот, кто читает (Read). Мир меняется потом одной правкой — отсюда одна отмена.
 import * as B from '../world/blocks.ts';
 import { FLAG, info } from '../world/game.ts';
+import type { XoroRandom } from './random.ts';
 import type { Folk } from '../entity/npc/job.ts';
 
 export type Box = [number, number, number, number, number, number];
@@ -29,6 +30,8 @@ export class Site {
   readonly land: Land; readonly cells = new Map<string, string | null>(); readonly data = new Map<string, Data>(); readonly mobs: Mob[] = [];
   /** подстроить под соседей, когда всё встанет (markPosForPostProcessing) */
   readonly marks: [number, number, number][] = [];
+  /** число мира и случайное чанка, который ставится (WorldGenRegion.getRandom) */
+  seed = 0n; region?: XoroRandom;
   private high = new Map<string, number>();
   /** редактор: случайное клетки (порода корабля, мох) не зависит от высоты — то же число даёт ту же постройку и на горе, и в низине */
   private steady: boolean; private zero?: number;

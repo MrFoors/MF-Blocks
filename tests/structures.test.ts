@@ -15,7 +15,7 @@ import { makeEnv } from '../src/server/env.ts';
 import { raise } from '../src/core/structure/raise.ts';
 import { chest } from '../src/core/structure/chest.ts';
 import { GameRandom } from '../src/core/random.ts';
-import { XoroRandom, chunkRandom, legacyAt, startRandom } from '../src/core/structure/random.ts';
+import { XoroRandom, chunkRandom, legacyAt, regionRandom, startRandom } from '../src/core/structure/random.ts';
 
 // свойства блоков — из данных игры (как в браузере из файлов игры)
 const g0 = load(new URL('..', import.meta.url).pathname), B: Parameters<typeof setBlocks>[0] = {};
@@ -34,6 +34,7 @@ test('случайные числа — как в игре', () => {
   same('xoroshiro', new XoroRandom(seed));
   same('xoroshiroAt', new XoroRandom(seed).positional().at(-7, 70, 123));
   same('start', startRandom(seed, -5, 9));
+  same('region', regionRandom(seed, -5, 9));
   same('chunk', chunkRandom(seed, -5, 9, 4, 3));
 });
 
