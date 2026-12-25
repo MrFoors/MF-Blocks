@@ -241,7 +241,7 @@ public class ScenesDump {
 		int n = sc.get("ticks").getAsInt();
 		long t0 = level.getGameTime(); subBase = -1;
 		JsonArray trades = new JsonArray(); Map<Integer, String> deals = new HashMap<>();
-		JsonArray signs = new JsonArray(); // нажатия на таблички
+		JsonArray signs = new JsonArray(); // нажатия на таблички (rec.signs)
 		if (sc.has("time")) { // свет считается в фоне — дождаться теней
 			var light = level.getChunkSource().getLightEngine();
 			for (int i = 0; i < 200 && (i < 5 || light.hasLightWork()); i++) { light.tryScheduleUpdate(); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); } }
