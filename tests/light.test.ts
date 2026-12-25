@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { World } from '../src/core/world/world.ts';
+import { World, ck } from '../src/core/world/world.ts';
 import { Light, LightCopy } from '../src/core/world/light.ts';
 import { Core } from '../src/server/core.ts';
 import { collisionOf } from '../src/core/world/collision.ts';
@@ -74,4 +74,18 @@ test('свет: ядро → копия у картинки', () => {
   assert.equal(check('сразу')[0].all, true);
   for (let r = 0; r < 12; r++) { c.handle({ t: 'edit', raw: true, cells: Array.from({ length: 8 }, () => [at().join(), rnd(2) ? null : S[rnd(2) ? 0 : 5]] as [string, string | null]) }); assert.ok(check('правка ' + r).every(e => !e.all)); }
   c.handle({ t: 'undo' }); check('отмена'); c.handle({ t: 'light', on: false }); c.handle({ t: 'edit', cells: [['60,30,60', 'minecraft:glowstone']] }); assert.ok(!evs.some(e => e.t === 'light')); c.stop();
+});
+// бесконечный мир: куски приходят и уходят вперемешку с правками — то же, что счёт заново; лишние куски не копятся
+test('свет: куски приходят и уходят', () => {
+  const src = new World(), P = ['minecraft:stone', ...S]; for (let i = 0; i < 9000; i++) src.set(`${rnd(192) - 64},${rnd(14)},${rnd(192) - 64}`, P[rnd(P.length)]);
+  for (let x = -40; x < 100; x++) for (let z = -40; z < 100; z++) if ((x * z + x) % 11) src.set(`${x},15,${z}`, 'minecraft:stone'); // крыша с дырами
+  const d = src.dump(), w = new World(), l = new Light(w); w.lit = l; l.watch = true; const copy = new LightCopy(); l.settle();
+  const check = (note: string) => { const m = l.take(); if (m) copy.apply(m); const b = new Light(w); b.full(); const near = (x: number, z: number) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([p, q]) => w.chunks.has(ck((x >> 6) + p, (z >> 6) + q))); for (let x = -80; x < 144; x++) for (let z = -80; z < 144; z++) if (near(x, z)) for (let y = 0; y < 32; y++) { const g = b.at(x, y, z), a = l.at(x, y, z), c = copy.at(x, y, z); if (a !== g || c !== g) assert.fail(`${note}: ${x},${y},${z} куском ${a}, у картинки ${c}, заново ${g}`); } };
+  w.putChunk(d.pal, d.c[0]); check('первый');
+  for (let r = 0; r < 24; r++) {
+    for (let j = 0; j <= rnd(3); j++) { const c = d.c[rnd(d.c.length)]; rnd(3) ? w.putChunk(d.pal, c) : w.dropChunk(ck(c[0], c[1])); }
+    for (let j = 0; j < rnd(6); j++) w.set(`${rnd(192) - 64},${rnd(14)},${rnd(192) - 64}`, S[rnd(S.length)]);
+    check('шаг ' + r);
+  }
+  for (const k of [...w.chunks.keys()]) w.dropChunk(k); l.settle(); assert.equal(l.chunks.size, 0);
 });
