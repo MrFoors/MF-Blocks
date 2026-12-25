@@ -48,8 +48,8 @@ const settled = () => { const cx = Math.floor(home[0] / CH), cz = Math.floor(hom
 
 /** открыть мир: step — ход работы, от 0 до 1 */
 export async function openEndless(step: (done: number) => void) {
-  let saved: { live?: Live, i?: number[], d?: [number, string][] } = {}; try { saved = JSON.parse(await dGet(WKEY + '/s') || '{}'); } catch { }
-  const i = saved.i ?? JSON.parse(await dGet(WKEY + '/i') || 'null')?.d; if (!i && store.get('mfb-made')) throw Error('world index'); edits = new Set(i ?? []); late = new Map(saved.d ?? []);
+  const raw = await dGet(WKEY + '/s'); if (!raw && store.get('mfb-made')) throw Error('world index'); // уже сохранялся, а записи нет — хранилище не ответило: новым миром не затираем
+  const saved: { live?: Live, i?: number[], d?: [number, string][] } = JSON.parse(raw || '{}'); edits = new Set(saved.i ?? []); late = new Map(saved.d ?? []);
   view.cap = DESK.matches ? 160 : 128; world.endless = true; world.edits = new Map(); world.load({ pal: [], c: [], h: [MIN, MAX] }); world.unsaved.clear(); bes.clear(); loadCore(saved.live);
   worker = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' }); let fail: (e: Error) => void = () => { }; const spot = store.get('mfb-spawn');
   const start = new Promise<void>((ok, no) => { fail = no; waiting = () => { const n = settled(); step(n / 9); if (n === 9) { waiting = null; ok(); } }; });
@@ -65,13 +65,15 @@ export async function openEndless(step: (done: number) => void) {
   if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) pump();
   setInterval(pump, 200); await start;
 }
+if ((import.meta as any).env?.DEV) (globalThis as any).mfbTiles = { made, world, edits: () => edits, asked }; // для замера в браузере (только npm run dev)
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 
 /** записать изменённое: живое состояние и правки — одним снимком (журнал), потом каждый кусок отдельно */
 export async function flushEndless(live: Live, besDirty: boolean) {
   const now = new Set(world.unsaved); world.unsaved.clear(); const have = inside(); if (besDirty) for (const k of world.chunks.keys()) if (JSON.stringify(have.get(k) ?? {}) !== (born.get(k) ?? '{}')) now.add(k);
-  const out: [number, string][] = []; for (const k of now) { if (!world.chunks.has(k)) continue; const m = world.edits!.get(k), p: string[] = [], num = new Map<number, number>(), c: number[] = []; for (const [cell, id] of m ?? []) { let n = num.get(id); if (n === undefined) num.set(id, n = p.push(world.pal[id]) - 1); c.push(cell, n); }
-    const b = have.get(k) ?? {}, rec: Rec = { p, c, ...(JSON.stringify(b) !== (born.get(k) ?? '{}') ? { b } : {}) }; out.push([k, JSON.stringify(rec)]); edits.add(k); }
-  const i = [...edits]; let ok = await dPut(WKEY + '/s', JSON.stringify({ live, i, d: out })); for (const [k, s] of out) { late.delete(k); if (!await dPut(WKEY + '/d/' + k, s)) { late.set(k, s); world.unsaved.add(k); ok = false; } }
-  if (await dPut(WKEY + '/i', JSON.stringify({ d: i })) && ok) store.set('mfb-made', '1'); if (!ok) saveWorld();
+  for (const k of now) { if (!world.chunks.has(k)) continue; const m = world.edits!.get(k), p: string[] = [], num = new Map<number, number>(), c: number[] = []; for (const [cell, id] of m ?? []) { let n = num.get(id); if (n === undefined) num.set(id, n = p.push(world.pal[id]) - 1); c.push(cell, n); }
+    const b = have.get(k) ?? {}, rec: Rec = { p, c, ...(JSON.stringify(b) !== (born.get(k) ?? '{}') ? { b } : {}) }; const s = JSON.stringify(rec); late.set(k, s); edits.add(k); } // late — пока не записано: кусок мог уйти и вернуться раньше
+  let ok = await dPut(WKEY + '/s', JSON.stringify({ live, i: [...edits], d: [...late] })); if (ok) store.set('mfb-made', '1');
+  for (const [k, s] of [...late]) if (!await dPut(WKEY + '/d/' + k, s)) ok = false; else if (late.get(k) === s) late.delete(k);
+  if (!ok) saveWorld();
 }
