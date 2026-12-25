@@ -1,4 +1,5 @@
 // Ведро (BucketItem): набрать источник воды или лавы, рыхлый снег, воду из залитого блока; ведро воды — залить сам блок (плиту, ступеньку…)
+import { dip } from '../../core/player/dip.ts';
 import { FLAG, info } from '../../core/world/game.ts';
 import { K, P, edit, sendBucket, sendEgg, world } from '../../editor/edit.ts';
 import { ray } from '../input.ts';
@@ -16,6 +17,8 @@ function find(h: Hit | null) {
   for (let t = 0; t <= end; t += .05) { const k = `${Math.round(o.x + d.x * t)},${Math.round(o.y + d.y * t)},${Math.round(o.z + d.z * t)}`; if (SOURCE.test(world.get(k) ?? '')) return k; }
   return h?.key && full(world.get(h.key) ?? '') ? h.key : null;
 }
+/** вода под взглядом (источник или залитый блок), не дальше блока */
+export const water = (h: Hit | null) => { const o = ray.ray.origin, d = ray.ray.direction, c = dip((x, y, z) => world.at(x, y, z), [o.x + .5, o.y + .5, o.z + .5], [d.x, d.y, d.z], Math.min((h?.dist ?? REACH) + .02, REACH)); return c && K(c[0], c[1], c[2]); };
 export const bucket: Item = {
   use: h => { const k = find(h); if (!k) return; const s = world.get(k) ?? '', of = s.startsWith('minecraft:lava') ? 'lava' : s === 'minecraft:powder_snow' ? 'powder_snow' : 'water'; sendBucket(k, false); sound('item.bucket.fill' + (of === 'water' ? '' : '_' + of)); spend(of + '_bucket'); },
   wet: true, place: h => { const s = h.key ? world.get(h.key) ?? '' : ''; if (h.key && (SOURCE.test(s) || full(s))) sendBucket(h.key, false); },

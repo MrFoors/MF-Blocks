@@ -31,7 +31,7 @@ export type Mob = Ent & {
   /** последним бил игрок (тик мира); сколько тиков гореть */
   byPlayer?: number, fire?: number, /** иссушён, отравлен: сколько тиков */ wither?: number, poison?: number, /** остальные эффекты — сколько тиков: slowness, weakness, speed, fire_resistance, water_breathing */ fx?: Record<string, number>, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
-  tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
+  /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрал пиглин */ pack?: Stack[],
   /** на поводке: у кого */ leash?: Leash,
@@ -58,7 +58,7 @@ export type Blow = {
   /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
 };
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
-export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride' | 'fish';
+export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride' | 'fish' | 'named';
 
 /** окно лошади (HorseInventoryMenu): слот 0 — седло, 1 — конская броня, с 2 — сундук; что в нём сейчас */
 export type Gear = { saddle: boolean, barding: string, /** сундука нет — null */ pack: Stack[] | null, /** сколько мест */ room: number };
@@ -126,7 +126,7 @@ export const owned = (o: Mob) => !!o.tame && !/^(fox|ocelot)$/.test(o.type);
 export const monster = { quiet: 80, xp: 5, monster: true };
 
 /** для показа: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву, детёныш ли, шерсть (цвет; «-» — пострижена), что делает (1 — руки подняты, 2 — горит, 4 — натягивает лук, 8 — шипит, 16 — эндермен или волк зол, 32 — сидит, 64 — просит еду, 128 — отряхивается, 256 — мокрый, кошка: 512 — лежит, 1024 — крадётся, 2048 — бежит), сколько раз ударил */
-export type MobView = [number, number, number, number, number, number, number, string, number, number, number, number, number, string, number, number];
+export type MobView = [number, number, number, number, number, number, number, string, number, number, number, number, number, string, number, number, /** имя */ string?];
 
 /** что мобам нужно от мира — даёт ядро (server/core.ts) */
 export type Bout = { at: number[], gems: number, fresh: boolean, killed: (e: Mob) => void, broke: (gem: Mob, byPlayer: boolean) => void };
@@ -136,7 +136,7 @@ export type MobEnv = {
   around: (b: number[], e: Mob) => Ent[], wreck: () => boolean, boomlet: (x: number, y: number, z: number) => void, breathe: (e: Mob, at: number[], d: number[]) => void, cloud: (e: Mob, at: number[], r: number, ticks: number, amp: number, grow: number) => Ent, clear: (o: Ent) => void, gemGone: (dragon: Mob, gem: Mob, byPlayer: boolean) => void,
   world: World, get: Get, minY: number, list: Ent[], nextId: () => number, random: () => number, time: () => number,
   // мир: свет 0…15, открытое небо, ночь, дождь, биом; луч упирается в блок
-  light: (x: number, y: number, z: number) => number, sky: (x: number, y: number, z: number) => boolean, night: () => boolean, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
+  light: (x: number, y: number, z: number) => number, sky: (x: number, y: number, z: number) => boolean, /** темно снаружи (isDarkOutside) */ night: () => boolean, /** время суток, 0…23999 */ day: () => number, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,
   // игрок: глаза над ногами, что в руках, куда смотрит (в тыкве — null), в этой ли коробке; творческий или мирная сложность — не трогать; сложность 0…3
   player: () => Ent | null, eye: () => number, hold: () => string[], gaze: () => number[] | null, touches: (b: number[]) => boolean, safe: () => boolean, /** игрок бежит или едет */ rushes: () => boolean, diff: () => number, /** надето ли на нём золото (PIGLIN_SAFE_ARMOR) */ gold: () => boolean,
   // менять мир: поставить блок с обновлением, сломать, поставить, если встанет (рука эндермена), съесть траву (below — дёрн), взорваться

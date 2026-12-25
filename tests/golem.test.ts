@@ -7,7 +7,7 @@ import { collisionOf } from '../src/core/world/collision.ts';
 
 function field() {
   const sent: any[] = [], c = new Core({ boxes: (s: string) => collisionOf(s) ?? null, full: () => true, variants: () => new Map(), random: Math.random } as any, (m: any) => sent.push(m)), w = new World();
-  for (let x = -8; x <= 8; x++) for (let z = -8; z <= 8; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() } as any); c.stop(); c.rules.night = true;
+  for (let x = -8; x <= 8; x++) for (let z = -8; z <= 8; z++) w.set(`${x},0,${z}`, 'minecraft:stone'); c.handle({ t: 'load', world: w.dump() } as any); c.stop(); c.day.t = 18000;
   const hero = () => { c.handle({ t: 'player', box: [1.7, 1, .2, 2.3, 2.8, .8], guard: { inv: false, diff: 2, eye: 1.62, hold: [''] } } as any); c.stop(); };
   return { c, sent, hero, mobs: () => c.sim.filter(e => e.kind === 'mob') as any[], tick: (n: number) => { for (let i = 0; i < n; i++) { c.tick(1); c.stop(); } }, put: (cells: [string, string][]) => { c.handle({ t: 'edit', cells } as any); c.stop(); } };
 }

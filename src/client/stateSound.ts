@@ -58,7 +58,7 @@ export function lidSound(name: string, open: boolean): Played | null {
 /** предмет-инструмент сделал своё: мотыга, лопата, топор (кора, окисление, воск) */
 export function toolSound(tool: string, was: string): string | null {
   if (/campfire/.test(was)) return null; // погас — своим звуком
-  return /_hoe$/.test(tool) ? 'item.hoe.till' : /_shovel$/.test(tool) ? 'item.shovel.flatten' : /^minecraft:waxed_/.test(was) ? 'item.axe.wax_off' : /copper/.test(was) ? 'item.axe.scrape' : 'item.axe.strip';
+  return tool === 'honeycomb' ? 'item.honeycomb.wax_on' : tool === 'shears' ? 'block.growing_plant.crop' : /_hoe$/.test(tool) ? 'item.hoe.till' : /_shovel$/.test(tool) ? 'item.shovel.flatten' : /^minecraft:waxed_/.test(was) ? 'item.axe.wax_off' : /copper/.test(was) ? 'item.axe.scrape' : 'item.axe.strip';
 }
 const MATS: Record<string, string> = { leather: 'leather', copper: 'copper', chainmail: 'chain', iron: 'iron', golden: 'gold', diamond: 'diamond', netherite: 'netherite', turtle: 'turtle' };
 /** надел (ArmorMaterials) */
