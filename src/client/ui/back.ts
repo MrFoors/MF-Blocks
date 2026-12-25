@@ -1,6 +1,6 @@
 import '../../editor/stream.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import { closeOwn, ownEl } from './ownwin.ts';
-import { st } from '../state.ts';
+import { SOLO, st } from '../state.ts';
 import { $ } from '../text.ts';
 import { closeInv, inv } from './inventory.ts';
 import { bookBack } from './book.ts';
@@ -26,6 +26,7 @@ function closeTop(): boolean {
   if (!inv.hidden) { closeInv(); return true; }
   if (shown('set')) { // раздел — к списку разделов; список (или ресурспаки верхнего уровня) — закрыть
     const box = $('setBox'), b = box.querySelector<HTMLElement>(box.querySelector('.cats') ? '[data-x]' : '[data-back]'); b?.click(); return true; }
+  if (shown('solo')) { if (!SOLO) $('solo').hidden = true; return !SOLO; } // в одиночном мире под этим окном ничего нет — «Назад» закрывает приложение
   for (const id of ['tpl', 'proj']) if (shown(id)) { $(id).hidden = true; return true; }
   if (shown('gen')) return true; // мир строится — назад некуда, ждём
   if (pick.classList.contains('open')) { closePick(); return true; }
