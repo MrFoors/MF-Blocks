@@ -3,7 +3,9 @@
 // Данные биомов (температура, осадки, цвета) — из данных игры (worldgen/biome); карты цветов — текстуры colormap/*.png.
 // Без браузера: и ядро, и картинка.
 
-export type BiomeInfo = { t: number, d: number, water: number, grass?: number, foliage?: number, dry?: number, /** цвет неба и дымки */ sky?: number, fog?: number, mod?: 'swamp' | 'dark_forest', snow?: boolean };
+import { patch } from './cold.ts';
+
+export type BiomeInfo = { t: number, d: number, water: number, grass?: number, foliage?: number, dry?: number, /** цвет неба и дымки */ sky?: number, fog?: number, mod?: 'swamp' | 'dark_forest', snow?: boolean, /** тёплые пятна замёрзшего океана */ patches?: boolean };
 export const BIOMES = new Map<string, BiomeInfo>();
 export const DEFAULT_BIOME = 'plains';
 const hex = (s?: string) => s == null ? undefined : parseInt(s.replace('#', ''), 16) & 0xffffff;
@@ -28,13 +30,6 @@ function fromMap(k: 'grass' | 'foliage' | 'dry', temp: number, rain: number) {
   return m[i * 4] << 16 | m[i * 4 + 1] << 8 | m[i * 4 + 2];
 }
 const cl = (v: number) => Math.min(1, Math.max(0, v));
-// шум пятен болота (Biome.BIOME_INFO_NOISE): пятна светлой и тёмной травы; здесь — свой гладкий шум с теми же масштабом и порогом
-function swampNoise(x: number, z: number) {
-  const h = (i: number, j: number) => { let n = Math.imul(i, 374761393) + Math.imul(j, 668265263) + 2345; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967295 * 2 - 1; };
-  const fx = Math.floor(x), fz = Math.floor(z), u = x - fx, v = z - fz, s = (t: number) => t * t * (3 - 2 * t);
-  const a = h(fx, fz) + (h(fx + 1, fz) - h(fx, fz)) * s(u), b = h(fx, fz + 1) + (h(fx + 1, fz + 1) - h(fx, fz + 1)) * s(u);
-  return a + (b - a) * s(v);
-}
 export type Tint = 'grass' | 'foliage' | 'dry' | 'water';
 /** цвет биома b в точке (x, z) для вида окраски */
 export function biomeColor(kind: Tint, b: string, x: number, z: number) {
@@ -44,7 +39,7 @@ export function biomeColor(kind: Tint, b: string, x: number, z: number) {
   if (kind === 'dry') return i.dry ?? fromMap('dry', cl(i.t), cl(i.d));
   let c = i.grass ?? fromMap('grass', cl(i.t), cl(i.d));
   if (i.mod === 'dark_forest') c = ((c & 0xfefefe) + 0x28340a) >> 1;
-  else if (i.mod === 'swamp') c = swampNoise(x * .0225, z * .0225) < -.1 ? 0x4c763c : 0x6a7039;
+  else if (i.mod === 'swamp') c = patch(x * .0225, z * .0225) < -.1 ? 0x4c763c : 0x6a7039;
   return c;
 }
 /** BiomeColors.getAverage…: среднее по квадрату 5×5 вокруг блока (на той же высоте) */

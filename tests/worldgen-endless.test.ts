@@ -17,7 +17,7 @@ test('порядок не важен: куски вперемешку и поо�
 });
 test('украшение не портит толщу: чанк после журнала — как новый', async t => {
   let l: Lands; try { l = await Lands.load(SEED, gameFile); } catch { return t.skip('нет сети'); }
-  const clean = new Map<string, Uint16Array>(), kept = new Map<string, any>(), e = await Endless.load(SEED, gameFile, { pal: l.pal, spawn: () => l.spawn(), chunk: (x, z) => { const c = l.chunk(x, z); clean.set(x + ',' + z, c.ids.slice()); kept.set(x + ',' + z, c); return c; } });
+  const clean = new Map<string, Uint16Array>(), kept = new Map<string, any>(), e = await Endless.load(SEED, gameFile, 2, { pal: l.pal, spawn: () => l.spawn(), chunk: (x, z) => { const c = l.chunk(x, z); clean.set(x + ',' + z, c.ids.slice()); kept.set(x + ',' + z, c); return c; } });
   await e.tile(0, 0); for (const [k, v] of clean) { assert.deepEqual(kept.get(k).ids, v, k); assert.equal(kept.get(k).data.size, 0); }
 });
 test('правки поверх созданного: храним только сменившиеся клетки', () => {

@@ -8,7 +8,7 @@ import { mend } from '../core/world/mend.ts';
 import { bes } from '../core/world/bes.ts';
 import { threads } from '../core/worldgen/pool.ts';
 import { giveFile } from './workerFiles.ts';
-import type { Tile } from '../core/worldgen/endless.ts';
+import { GEN, type Tile } from '../core/worldgen/endless.ts';
 import type { Live } from '../server/protocol.ts';
 import { chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
 import { dirty } from '../render/chunks.ts';
@@ -32,13 +32,13 @@ async function arrive(k: number, t: Tile) {
   const rec: Rec | null = raw ? JSON.parse(raw) : null, own: Record<string, any> = {};
   for (const [key, d] of t.bes) { const b = d.LootTable ? { Items: chest(await file(`loot_table/${d.LootTable}.json`), BigInt(d.LootTableSeed!)) } : beOf(d); if (b) own[key] = b; }
   const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ?? own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
-  for (const [key, v] of b) bes.set(key, v); world.putChunk(pal, data); if (rec) { const m = new Map<number, number>(), ids = rec.p.map(s => world.id(s)); for (let i = 0; i < rec.c.length; i += 2) m.set(rec.c[i], ids[rec.c[i + 1]]); world.edits!.set(k, m); }
-  chunkCore(pal, data, b, t.flow); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
+  for (const [key, v] of b) bes.set(key, v); world.putChunk(pal, data, t.area); if (rec) { const m = new Map<number, number>(), ids = rec.p.map(s => world.id(s)); for (let i = 0; i < rec.c.length; i += 2) m.set(rec.c[i], ids[rec.c[i + 1]]); world.edits!.set(k, m); }
+  chunkCore(pal, data, b, t.flow, t.area); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
 }
 function leave(k: number) { asked.delete(k); born.delete(k); wrote.delete(k); world.edits!.delete(k); world.dropChunk(k); for (const key of [...bes.keys()]) if (!key.startsWith('cart:') && tileOf(key) === k) bes.delete(key); dropCore(k); dirty(); }
 /** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
 function pump() {
-  if (!worker) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
+  if (!worker) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
   const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)), have = gone.length ? inside() : null;
   for (const k of gone) if (JSON.stringify(have!.get(k) ?? {}) === wrote.get(k)) leave(k); else { world.unsaved.add(k); saveWorld(); } // сундук тронули, а записать не успели (умер и возродился далеко) — сперва на диск
   while (busy < ahead) { let best = -1, cost = Infinity;
@@ -64,7 +64,7 @@ export async function openEndless(step: (done: number) => void) {
     catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
-  worker.postMessage({ seed: SOLO!.seed, threads: n }); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
+  worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, threads: n }); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
   if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) pump();
   setInterval(pump, 200); await start;
 }
@@ -75,7 +75,7 @@ export async function genSpeed(threads: number) {
   try { return await new Promise<number>((ok, no) => {
     w.onerror = e => no(Error(e.message || 'worker')); w.onmessage = ({ data: m }) => { if (giveFile(w, m, file)) return; if (m.error) return no(Error(m.error));
       if (!t0) { t0 = performance.now(); left = N; for (let x = 0; x < N; x++) w.postMessage({ k: x, x: x + 9, z: 0 }); } else if (!--left) ok(N * 16 * 1000 / (performance.now() - t0)); };
-    w.postMessage({ seed: '20261225', threads }); w.postMessage({ k: 0, x: 0, z: 0 }); }); } finally { w.terminate(); }
+    w.postMessage({ seed: '20261225', gen: GEN, threads }); w.postMessage({ k: 0, x: 0, z: 0 }); }); } finally { w.terminate(); }
 }
 /** точка появления: x, z */ export const spawnAt = () => JSON.parse(store.get('mfb-spawn') || '[0,0]') as number[];
 

@@ -3,6 +3,7 @@
 // Снаружи — как Map<'x,y,z', состояние>: get/set/delete/has/keys/…, чтобы правки постройки остались простыми.
 import { spot } from './mend.ts';
 
+/** биомы куска: 16×16 клеток 4×4×4 в слое; names — имена по номерам */ export type Area = { ids: Uint8Array, names: string[] };
 export const CH = 64;
 export const SLAB = 8; // высота клетки пересборки картинки (клетка — 16×16×SLAB, как секции 16×16×16 в игре)
 export const cellId = (b: number, qx: number, qz: number) => b * 16 + qz * 4 + qx; // b — слой по высоте (y / SLAB), qx, qz — 0…3
@@ -99,7 +100,8 @@ export class World {
   *entries(): Generator<[string, string]> { for (const c of this.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) yield [K(c.x * CH + (i & 63), y, c.z * CH + (i >> 6)), this.pal[l[i]]]; }
   *keys() { for (const [k] of this.entries()) yield k; }
   [Symbol.iterator]() { return this.entries(); }
-  biomeAt(x: number, y: number, z: number) { return this.bio.size ? this.bio.get((x >> 2) + ',' + (y >> 2) + ',' + (z >> 2)) ?? this.bioDef : this.bioDef; }
+  /** бесконечный мир: биомы созданных кусков, клетками 4×4×4 — ids по порядку y, z, x */ areas = new Map<number, Area>();
+  biomeAt(x: number, y: number, z: number): string { const a = this.areas.size ? this.areas.get(ck(x >> 6, z >> 6)) : undefined; if (a) return a.names[a.ids[Math.max(0, Math.min((a.ids.length >> 8) - 1, (y - this.min) >> 2)) << 8 | (z >> 2 & 15) << 4 | x >> 2 & 15]]; return this.bio.size ? this.bio.get((x >> 2) + ',' + (y >> 2) + ',' + (z >> 2)) ?? this.bioDef : this.bioDef; }
   /** клетка биома q («x/4,y/4,z/4»): b — биом (null или биом мира — как у мира); картинка кусков рядом пересоберётся (цвета смешиваются на 2 блока) */
   setBiome(q: string, b: string | null) {
     if (q.startsWith('s:')) { if (b) { const { mobs, ...z } = JSON.parse(b); this.zones.set(q.slice(2), z); } else this.zones.delete(q.slice(2)); this.bioDirty = true; return; } // зона структуры — той же дорогой: история и сохранение у них общие
@@ -170,10 +172,10 @@ export class World {
   }
   // подгрузка мира по кускам: кусок приходит «чистым» (не несохранённым); соседи пересобираются — их грани на стыке теперь закрыты
   private around(k: number) { const [x, z] = ckXZ(k); for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) this.touch(ck(x + dx, z + dz)); }
-  putChunk(pal: string[], c: Dump['c'][number]) { const k = ck(c[0], c[1]); this.lit?.reset(k); this.dropChunk(k); this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; }
+  putChunk(pal: string[], c: Dump['c'][number], area?: Area) { const k = ck(c[0], c[1]); this.lit?.reset(k); this.dropChunk(k); if (area) { this.areas.set(k, area); this.bioVer++; } this.decode(pal.map(s => this.id(s)), c); this.around(k); this.ver++; }
   dropChunk(k: number) {
     const c = this.chunks.get(k); if (!c) return; this.lit?.reset(k);
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (l[i]) { this.cnt[l[i]]--; this.size--; if (this.rtCols && this.rt(l[i])) this.rtAdd(c.x * CH + (i & 63), y, c.z * CH + (i >> 6), -1); }
-    this.chunks.delete(k); this.around(k); this.ver++;
+    this.chunks.delete(k); this.areas.delete(k); this.around(k); this.ver++;
   }
 }
