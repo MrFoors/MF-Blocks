@@ -2,7 +2,7 @@
 import { SOLO, soloKeys, soloList, soloSave, store, type SoloWorld } from '../state.ts';
 import { $, t } from '../text.ts';
 import { esc, menu } from '../../editor/tools.ts';
-import { DESK, grid, shadowFloor } from '../../render/scene.ts';
+import { DESK, controls, grid, shadowFloor } from '../../render/scene.ts';
 import { enterWalk, walkEnd, walker } from '../walk.ts';
 import { flushWorld, soloUrl } from '../save.ts';
 import { dataBox } from './projects.ts';
@@ -42,8 +42,13 @@ $('soloB').onclick = () => { menu.hidden = true; show(); };
 // ─── В САМОМ МИРЕ ────────────────────────────────────────────────────────
 /** место игрока; умер — в следующий раз начнёт с середины мира */
 const place = (w = walker) => { if (w) store.set('mfb-pos', w.life?.dead ? '' : JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); };
+/** где появиться: ближайшая к середине суша; кругом море — середина (ponytail: в игре место ищут по климату — вместе с биомами) */
+function land(): number[] {
+  for (let r = 0; r < SOLO!.size / 2; r += 4) for (let a = -r; a <= r; a += 4) for (const [x, z] of [[a, -r], [a, r], [-r, a], [r, a]]) { const y = world.top(x, z), s = world.at(x, y, z); if (y >= 62 && s && !/^minecraft:(water|lava)\b/.test(s)) return [x, z]; }
+  return [0, 0];
+}
 function play() {
-  el.hidden = true; if (walker) return; enterWalk(); const w = walker!;
+  el.hidden = true; if (walker) return; const at = land(); controls.target.x = at[0]; controls.target.z = at[1]; enterWalk(); const w = walker!;
   try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } } catch { }
 }
 /** мир загружен: на телефоне — сразу играть; на ПК — кнопка (мышь и полный экран браузер даёт только по нажатию) */
