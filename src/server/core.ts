@@ -576,7 +576,8 @@ export class Core {
   private load(a: Extract<Action, { t: 'load' }>) {
     this.sim.forEach(e => this.goneEnt(e)); this.sim.length = 0; this.vibes.clear(); // другой мир — сущности прошлого пропали
     this.stop(); this.fluids.clear(); this.red.clear(); this.grow.clear(); this.hop.clear(); this.hist = []; this.fut = [];
-    this.world.endless = !!a.endless; this.herds = []; this.tops.clear(); this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
+    this.herds = []; this.tops.clear();
+    this.world.endless = !!a.endless; this.naps.clear(); this.awake.clear(); this.fresh.clear(); this.early.clear(); for (const [k, n] of a.live?.naps ?? []) this.naps.set(k, n);
     this.world.load(a.world); this.mobs.places.stale = true; this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
@@ -1037,7 +1038,8 @@ export class Core {
   /** сущность в спящем куске ждёт его, а не падает в пустоту */
   private rest(e: SimEnt) { if (e.kind !== 'hook') this.waiting.push(this.saveEnt(e)); this.goneEnt(e); this.sim.splice(this.sim.indexOf(e), 1); }
   private rouse(k: number) {
-    this.awake.add(k); const n = this.naps.get(k), c = this.world.chunks.get(k)!, flow = this.fresh.get(k); this.fresh.delete(k); this.naps.set(k, {}); if (!n) this.herds.push(k); // впервые — со стадами
+    this.awake.add(k); const n = this.naps.get(k), c = this.world.chunks.get(k)!, flow = this.fresh.get(k); this.fresh.delete(k); this.naps.set(k, {});
+    if (!n) this.herds.push(k); // впервые — со стадами
     const kinds = this.world.pal.map(s => !s ? 0 : (s.startsWith('minecraft:lava[') ? 1 : 0) | (growTicks(s) || earthy(s) ? 2 : 0) | (ticking(s) ? 4 : 0)), lava: string[] = [], grow: string[] = [], hk: [string, string][] = [];
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const f = kinds[l[i]]; if (!f) continue; const key = K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)); if (f & 1) lava.push(key); if (f & 2) grow.push(key); if (f & 4) hk.push([key, this.world.pal[l[i]]!]); }
     this.fluids.seed(lava); if (grow.length) this.grow.touch(grow);
