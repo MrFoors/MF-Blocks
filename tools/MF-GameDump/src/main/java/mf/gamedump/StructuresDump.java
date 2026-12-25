@@ -99,6 +99,7 @@ public class StructuresDump implements ModInitializer {
 		Files.createDirectories(out);
 		write(out.resolve("_random.json"), randoms(level));
 		write(out.resolve("_order.json"), order(level));
+		try { write(out.resolve("_cellar.json"), cellar(server, level)); } catch (Throwable e) { System.out.println("MF-GameDump: подвал — ошибка " + e); e.printStackTrace(); }
 		List<Path> files;
 		try (Stream<Path> s = Files.list(in)) { files = s.filter(p -> p.toString().endsWith(".json")).sorted().toList(); }
 		for (Path f : files) {
@@ -108,6 +109,37 @@ public class StructuresDump implements ModInitializer {
 				System.out.println("MF-GameDump: структура " + name);
 			} catch (Throwable e) { System.out.println("MF-GameDump: структура " + name + " — ошибка " + e); e.printStackTrace(); }
 		}
+	}
+
+	/** подвал иглу в живом мире: что с профессией жителя. Как есть — и с открытой клеткой без зомби. Запись: [тик, профессия, уровень, опыт, сделок], когда поменялось */
+	private static JsonObject cellar(MinecraftServer server, ServerLevel level) {
+		var rules = level.getGameRules(); rules.set(net.minecraft.world.level.gamerules.GameRules.ADVANCE_TIME, false, server); rules.set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS, false, server);
+		for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) level.setChunkForced(cx, cz, true);
+		boolean ready = false;
+		for (int i = 0; i < 6000 && !ready; i++) { tick(server, level); ready = true; for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) ready &= level.shouldTickBlocksAt(ChunkPos.pack(cx, cz)) && level.areEntitiesActuallyLoadedAndTicking(new ChunkPos(cx, cz)); }
+		JsonObject o = new JsonObject(); o.addProperty("ready", ready); BlockPos at = new BlockPos(0, 200, 0);
+		var t = server.getStructureTemplateManager().getOrCreate(Identifier.withDefaultNamespace("igloo/bottom")); var box = new BoundingBox(0, 200, 0, t.getSize().getX() - 1, 199 + t.getSize().getY(), t.getSize().getZ() - 1);
+		for (boolean open : new boolean[]{ false, true }) {
+			for (var e : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, net.minecraft.world.phys.AABB.of(box).inflate(40))) e.discard();
+			for (BlockPos p : BlockPos.betweenClosed(-3, 197, -3, 9, 208, 11)) level.setBlock(p, Blocks.STONE.defaultBlockState(), 2);
+			tick(server, level);
+			t.placeInWorld(level, at, at, new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings().addProcessor(net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor.STRUCTURE_BLOCK), RandomSource.create(1L), 2);
+			if (open) { for (BlockPos p : BlockPos.betweenClosed(0, 200, 0, box.maxX(), box.maxY(), box.maxZ())) if (level.getBlockState(p).is(Blocks.IRON_BARS)) level.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
+				for (var z : level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.ZombieVillager.class, net.minecraft.world.phys.AABB.of(box))) z.discard(); }
+			JsonArray log = new JsonArray(); String last = "";
+			for (int i = 0; i <= 1200; i++) {
+				if (i > 0) tick(server, level); var l = level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, net.minecraft.world.phys.AABB.of(box)); if (l.isEmpty()) { log.add("нет жителя, тик " + i); break; }
+				var v = l.get(0); CompoundTag n = new CompoundTag(); try (var rep = new net.minecraft.util.ProblemReporter.ScopedCollector(org.slf4j.LoggerFactory.getLogger("mf"))) { var w = net.minecraft.world.level.storage.TagValueOutput.createWithContext(rep, level.registryAccess()); v.saveWithoutId(w); n = w.buildResult(); }
+				JsonArray q = new JsonArray(); q.add(v.getVillagerData().profession().unwrapKey().get().identifier().getPath()); q.add(v.getVillagerData().level()); q.add(v.getVillagerXp()); q.add(n.getCompoundOrEmpty("Offers").getListOrEmpty("Recipes").size());
+				if (q.toString().equals(last)) continue; last = q.toString(); JsonArray r = new JsonArray(); r.add(i); r.addAll(q); log.add(r);
+			}
+			o.add(open ? "open" : "closed", log);
+		}
+		return o;
+	}
+	private static void tick(MinecraftServer server, ServerLevel level) {
+		level.resetEmptyTime(); level.tick(() -> true); while (level.getChunkSource().pollTask()) { }
+		if (!level.areEntitiesActuallyLoadedAndTicking(new ChunkPos(0, 0))) { long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); }
 	}
 
 	/** место структуры в очереди своего шага — от него случайное чанка (ChunkGenerator.applyBiomeDecoration) */
