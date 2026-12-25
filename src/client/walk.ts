@@ -52,6 +52,7 @@ import './ui/bossBar.ts';
 import './darkness.ts';
 import { ck } from '../core/world/world.ts';
 import '../render/lightGrid.ts';
+import '../render/glow.ts';
 import { aimName, anyMobs, mobView, mobAt, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse } from './rideMob.ts';
 

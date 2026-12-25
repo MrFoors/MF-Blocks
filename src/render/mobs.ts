@@ -19,7 +19,7 @@ import { sparks } from './mob/view.ts';
 import { dragonBoxes } from './mob/monster/enderDragon.ts';
 import { takeTo } from './ents.ts';
 
-const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
+export const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 /** доля тика в показанном кадре */ export let part = 0;
 
 function build(v: View, tpl: Tpl) {

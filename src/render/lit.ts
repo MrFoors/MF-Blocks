@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { lightmap, type Glow } from '../core/world/lightmap.ts';
 
 const none = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 0]), 1, 1, 1); none.needsUpdate = true;
+/** сколько подвижных источников разом (glow.ts) */ export const SOURCES = 8;
 export const lit = {
   none,
   /** картинка света, её размер в клетках, середина окна и сколько от неё верно */
@@ -13,6 +14,7 @@ export const lit = {
   /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
   /** за окном: столбцы мира 512×512 по кругу — где кончается глухое (r + 256·g от дна) и сколько воды или листвы над ним (b); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4() },
+  /** подвижные источники: место и сила 0…1; сколько их */ litSrc: { value: Array.from({ length: SOURCES }, () => new THREE.Vector4()) }, litN: { value: 0 },
   /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
 };
 /** из чего сложен цвет света: меняйте здесь — таблица перекрасится сама */
@@ -26,17 +28,19 @@ export const litFor = (r: THREE.WebGLRenderer) => { main = r; };
 /** вписать свет в шейдер. Своя onBeforeCompile у материала — вызвать в ней; corners — затенять углы (кубы) */
 export function litPatch(s: any, r: unknown, corners = false) {
   if (r !== main) return; const { none: _, ...u } = lit; Object.assign(s.uniforms, u);
-  s.vertexShader = 'varying highp vec4 vLit; uniform vec4 litAt;\n' + s.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  s.vertexShader = 'varying highp vec4 vLit; varying vec3 vLitN; uniform vec4 litAt;\n' + s.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
 { vec4 lp = vec4(transformed, 1.); vec3 ln = objectNormal;
 #ifdef USE_INSTANCING
   lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
 #endif
-  ln = normalize(mat3(modelMatrix) * ln); vec3 n2 = ln * ln; vLit = vec4(mix((modelMatrix * lp).xyz + ln * .5, litAt.xyz, litAt.w), pow(n2.x * .6 + n2.y * (3. + ln.y) * .25 + n2.z * .8, 2.2)); }`);
-  s.fragmentShader = 'varying highp vec4 vLit; uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform highp sampler2D litCol; uniform float litOn, litMin;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
+  ln = normalize(mat3(modelMatrix) * ln); vLitN = ln * (1. - litAt.w); vec3 n2 = ln * ln; vLit = vec4(mix((modelMatrix * lp).xyz + ln * .5, litAt.xyz, litAt.w), pow(n2.x * .6 + n2.y * (3. + ln.y) * .25 + n2.z * .8, 2.2)); }`);
+  s.fragmentShader = `varying highp vec4 vLit; varying vec3 vLitN; uniform highp vec4 litSrc[${SOURCES}]; uniform int litN;` + 'uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform highp sampler2D litCol; uniform float litOn, litMin;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
   vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z));
   if (lf > -12.) { ivec3 lq = ivec3(floor(vLit.xyz + .5)); vec4 lh = texelFetch(litCol, lq.xz & 511, 0) * 255.; float lt0 = lh.r + lh.g * 256. + litMin, ld = float(lq.y) < lt0 ? lt0 - float(lq.y) : max(0., lt0 + lh.b - float(lq.y));
     lt = mix(lt, vec4(clamp(1. - ld / 15., 0., 1.), 0., 1., 0.), smoothstep(-12., 0., lf)); } // дальше окна — по высоте столбца: в глубине воды и под землёй темнеет так же, а не «открытое небо»
-  vec4 lc = texture2D(litMap, min(lt.gr / max(lt.b, .07), 1.) * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.b)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном
+  vec2 lv = min(lt.gr / max(lt.b, .07), 1.);
+  for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - vLit.xyz; lv.x = max(lv.x, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); } // каждый блок пути — на 1 слабее, как свет блоков; за угол свет идёт в обход — втрое слабее
+  vec4 lc = texture2D(litMap, lv * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.b)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном
   vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a) * lk + le, litOn); }
 #include <opaque_fragment>`);
 }
