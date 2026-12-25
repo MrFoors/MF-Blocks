@@ -410,10 +410,15 @@ body.walking:has(#deathOv:not([hidden])) footer, #walkUI:has(#deathOv:not([hidde
 #deathOv button { display: block; min-width: 0; min-height: 0; width: 200px; height: 20px; padding: 0; border: 0; border-radius: 0; background: var(--b) 0 0 / 200px 20px no-repeat; image-rendering: pixelated; color: #fff; font-size: 8px; line-height: 20px; }
 #deathOv button.hot, #deathOv button:active:enabled, #deathOv button:focus-visible { background-image: var(--b_highlighted); }
 #deathOv { touch-action: none; }
+#napOv { position: fixed; inset: 0; z-index: 30; touch-action: none; }
+#napOv > div { position: absolute; inset: 0; }
+#napOv button { position: absolute; left: 50%; bottom: calc(20px * var(--s) + env(safe-area-inset-bottom)); width: 200px; height: 20px; min-height: 0; margin-left: -100px; padding: 0; border: 0; border-radius: 0; transform: scale(var(--s)); transform-origin: 50% 100%; background: var(--b) 0 0 / 200px 20px no-repeat; image-rendering: pixelated; color: #fff; font-size: 8px; line-height: 20px; text-shadow: 1px 1px 0 #3f3f3f; }
+#napOv button:active, #napOv button:focus-visible { background-image: var(--h); }
+@media (hover: hover) { #napOv button:hover { background-image: var(--h); } }
 @media (hover: hover) { #deathOv button:hover:enabled { background-image: var(--b_highlighted); } }
 #deathOv button:disabled { background-image: var(--b_disabled); color: #a0a0a0; text-shadow: 1px 1px 0 #282828; }
 /* выбор режима F3+F4 — как GameModeSwitcherScreen: фон 125×75, ячейки 26 через 31, в масштабе интерфейса */
-#gmSw, #deathOv, #deathOv button { font-family: 'MF Minecraft', 'Pixelify Sans', monospace; }
+#gmSw, #deathOv, #deathOv button, #napOv button { font-family: 'MF Minecraft', 'Pixelify Sans', monospace; }
 #gmSw { position: absolute; inset: 0; z-index: 25; pointer-events: none; display: grid; place-items: center; }
 #gmSw .gm { position: relative; width: 125px; height: 75px; transform: translateY(calc(-20.5px * var(--s))) scale(var(--s)); transform-origin: 50% 50%; color: #fff; font-size: 8px; line-height: 9px; text-shadow: 1px 1px 0 #3f3f3f; }
 #gmSw .bg { position: absolute; left: 0; top: 0; width: 128px; height: 128px; clip-path: inset(0 3px 53px 0); }
