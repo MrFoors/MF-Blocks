@@ -1,6 +1,7 @@
 // Счёт света: правка по месту даёт то же, что счёт всего мира заново, а числа — те же, что у прямого счёта по правилам игры
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { World } from '../src/core/world/world.ts';
 import { Light } from '../src/core/world/light.ts';
 import { damp, emits, occludes } from '../src/core/world/support.ts';
@@ -47,4 +48,17 @@ test('свет: мир с дном −64, правки через мир', () =>
     for (let j = 0; j < 12; j++) rnd(2) ? w.delete(up(at())) : w.set(up(at()), S[rnd(S.length)]);
     const b = new Light(w); for (let x = 40; x < 86; x++) for (let z = 42; z < 88; z++) for (let y = -64; y < -30; y++) assert.equal(a.at(x, y, z), b.at(x, y, z), `${r}: ${x},${y},${z}`);
   }
+});
+// запись самой игры (MF-GameDump, LightDump): случайные постройки и правки — свет каждой клетки
+const REC = new URL('../data/game/26.3/light.json', import.meta.url);
+test('свет: как в записи игры', { skip: !existsSync(REC) }, () => {
+  const { w: W, h: H, scenes } = JSON.parse(readFileSync(REC, 'utf8')); let bad = 0, n = 0; const seen: string[] = [];
+  for (const s of scenes) {
+    const w = new World(), l = new Light(w), P = (i: number) => [i % W - W / 2, 1 + Math.floor(i / (W * W)), Math.floor(i / W) % W - W / 2] as const, put = (i: number, id: number) => { const [x, y, z] = P(i); w.setId(x, y, z, w.id(s.pal[id])); };
+    for (let x = -W / 2 - 18; x < W / 2 + 18; x++) for (let z = -W / 2 - 18; z < W / 2 + 18; z++) w.setId(x, 0, z, w.id('minecraft:stone'));
+    s.blocks.forEach((id: number, i: number) => put(i, id)); w.lit = l;
+    const cmp = (rec: string, note: string) => { for (let i = 0; i < W * W * H; i++) { const [x, y, z] = P(i), g = parseInt(rec.slice(i * 2, i * 2 + 2), 16), o = l.at(x, y, z); n++; if (g !== o) { bad++; if (seen.length < 12) seen.push(`${s.name}, ${note}: ${x},${y},${z} ${w.at(x, y, z) ?? 'воздух'} игра ${g >> 4}/${g & 15}, у нас ${o >> 4}/${o & 15}`); } } };
+    cmp(s.light, 'сразу'); s.steps.forEach((q: any, j: number) => { for (const [i, id] of q.cells) put(i, id); cmp(q.light, 'правка ' + j); });
+  }
+  assert.equal(bad, 0, `расхождений ${bad} из ${n}\n` + seen.join('\n'));
 });

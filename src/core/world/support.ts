@@ -73,7 +73,7 @@ const occFace = (state: string | undefined, dir: string) => { const g = state ? 
 export function occludes(from: string | undefined, to: string | undefined, dir: string) {
   const f = [...occFace(from, dir), ...occFace(to, OPP[dir])]; if (!f.length) return false;
   const ax = FV[dir].findIndex(c => c !== 0), u = (ax + 1) % 3, w = (ax + 2) % 3;
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const p = -.5 + (i + .5) / 8, q = -.5 + (j + .5) / 8; if (!f.some(b => b[u] <= p && p <= b[u + 3] && b[w] <= q && q <= b[w + 3])) return false; }
+  for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { const p = -.5 + (i + .5) / 16, q = -.5 + (j + .5) / 16; /* по пикселям: у тропинки щель в 1/16 */ if (!f.some(b => b[u] <= p && p <= b[u + 3] && b[w] <= q && q <= b[w + 3])) return false; }
   return true;
 }
 const opaqueOld = (state: string | undefined) => { if (!state) return false; const bs = shapeOf(state); if (CLEAR.test(parse(state).name)) return false; if (!bs) return !/^minecraft:(water|lava|air)\b/.test(state); // модель ещё не загружена — как целый (так же считает faceFull)
