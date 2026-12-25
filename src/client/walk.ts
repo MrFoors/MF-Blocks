@@ -78,11 +78,18 @@ export function boxesAt(x: number, y: number, z: number) {
 let rawMouse = !/Linux/.test(navigator.userAgent) || /Android|CrOS/.test(navigator.userAgent), mouseHeld = false;
 function lockMouse() {
   const el = $('walkUI') as any; if (!el.requestPointerLock) return;
-  const plain = () => (el.requestPointerLock() as any)?.catch?.(() => {});
+  // после Esc Chrome секунду с лишним не даёт захват — просим ещё, пока действует нажатие (одиночный мир: Esc → «Играть» — мышь терялась, заметил пользователь 2026-12-25)
+  const plain = (n = 0) => (el.requestPointerLock() as any)?.catch?.(() => { if (n < 8) setTimeout(() => { if (walker && !document.pointerLockElement && !anyWin()) plain(n + 1); }, 400); });
   if (!rawMouse) { plain(); return; }
   let r: any; try { r = el.requestPointerLock({ unadjustedMovement: true }); } catch { r = null; }
   if (r?.catch) r.catch((e: any) => { if (e?.name === 'NotSupportedError') rawMouse = false; if (walker && !document.pointerLockElement) plain(); });
   else if (!r && !document.pointerLockElement) { rawMouse = false; plain(); }
+}
+/** окно развернулось на весь экран — захват заново: на Linux (Wayland) прежний держал старые границы окна, и курсор упирался в край */
+let relocking = false;
+function relock() {
+  if (!walker) return; if (!document.pointerLockElement) return lockMouse(); relocking = true;
+  document.addEventListener('pointerlockchange', () => { relocking = false; if (walker && !anyWin()) lockMouse(); }, { once: true }); document.exitPointerLock();
 }
 export function enterWalk(/** место появления; нет — куда смотрела камера */ home?: number[]) {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
@@ -103,7 +110,7 @@ export function enterWalk(/** место появления; нет — куда
   document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome(); ui(); // вторая рука — у хотбара
   if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
     lockMouse(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; if (walker && !document.pointerLockElement) lockMouse(); return lockKeys(); }).catch(() => {});
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; relock(); return lockKeys(); }).catch(() => {});
     else lockKeys();
   }
 }
@@ -550,7 +557,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3' && gmSel) gmClose(true); }, { capture: true });
 document.addEventListener('pointerlockchange', () => { // Esc снял захват — выходим; но только если мышь и правда была захвачена (неудачная попытка
   const held = mouseHeld; mouseHeld = !!document.pointerLockElement; // захвата тоже шлёт pointerlockchange — от неё прогулка мигала и закрывалась)
-  if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
+  if (held && walker && DESK.matches && !document.pointerLockElement && !anyWin() && !asking && !relocking && !walker.life?.dead) exitWalk(); }); // на экране смерти мышь отпущена — кнопки // для инвентаря мышь отпускаем сами
 // закрыл инвентарь — мышь снова в игре
 { const mo = new MutationObserver(() => { if (walker && DESK.matches && !anyWin()) lockMouse(); }); mo.observe(inv, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(cont, { attributes: true, attributeFilter: ['hidden'] }); mo.observe(ownEl, { attributes: true, attributeFilter: ['hidden'] }); } // Esc снял захват мыши — выходим
 document.addEventListener('mousemove', e => { if (walker && gmSel) return gmMouse(e); if (walker && document.pointerLockElement) look(e.movementX, e.movementY, .15); });
