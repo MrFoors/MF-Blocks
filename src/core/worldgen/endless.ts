@@ -5,6 +5,7 @@ import type { Area, Dump } from '../world/world.ts';
 import { runs } from '../world/mend.ts';
 import type { Data, Mob } from '../structure/site.ts';
 import { KINDS } from '../structure/list.ts';
+import { BLOCKS } from '../world/blocks.ts';
 import { slotsOf } from '../world/containers.ts';
 import type { Zone } from '../world/world.ts';
 import type { Beard } from './beard.ts';
@@ -38,6 +39,7 @@ export class Lands implements LandSource {
   private constructor(seed: bigint, t: Terrain, k: Carvers, s: Surface, climate: Climate | null, pal: Palette) { this.seed = seed; this.t = t; this.k = k; this.s = s; this.climate = climate; this.zoom = new Zoom(seed); this.pal = pal; }
   /** gen — версия генерации этого мира */
   static async load(seed: bigint, get: Files, gen = GEN, pal = new Palette()) {
+    if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); // без неё у блоков нет свойств «по умолчанию»: потоку её передают при запуске
     const table = gen < 2 ? null : climateTable();
     const files: Files = p => get('worldgen/' + p), rules = await loadRules(files), names = table?.biomes ?? [PLAIN], warm = Object.fromEntries(await Promise.all(names.map(async b => { const o = await files(`biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen' }] as [string, Warm]; })));
     const t = await Terrain.load(seed, files, [...rules.parts, ...Climate.parts], rules.noises); return new Lands(seed, t, await Carvers.load([PLAIN], get), new Surface(t.density, rules, t.settings, warm, table ? undefined : BARE), table ? new Climate(table) : null, pal);
@@ -69,7 +71,7 @@ export class Endless {
   private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn'], places: Places | null, woods: boolean) { this.woods = woods; this.places = places; this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке. get — любой файл игры: json — разобранный, шаблон — байтами */
   /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
-  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource) { land ??= await Lands.load(seed, get, gen); const l = land, table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : undefined, gen < 7 ? [] : YARD), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5); }
+  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource) { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen); const l = land, table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : undefined, gen < 7 ? [] : YARD), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5); }
 
   /** толща чанка, уже подогнанная под постройки рядом */
   private ground = (cx: number, cz: number) => this.lands.get(key(cx, cz), async () => this.land(cx, cz, await this.places?.beard(cx, cz)));
