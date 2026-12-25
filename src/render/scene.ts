@@ -37,10 +37,13 @@ export const dist = () => gfx.dist || view.cap;
 			float s00 = texture2DCompare( shadowMap, b0, shadowCoord.z ), s10 = texture2DCompare( shadowMap, b0 + vec2( texelSize.x, 0.0 ), shadowCoord.z );
 			float s01 = texture2DCompare( shadowMap, b0 + vec2( 0.0, texelSize.y ), shadowCoord.z ), s11 = texture2DCompare( shadowMap, b0 + texelSize, shadowCoord.z );
 			shadow = mix( mix( s00, s10, f.x ), mix( s01, s11, f.x ), f.y );
+			vec2 e = abs( shadowCoord.xy - 0.5 ); shadow = mix( shadow, 1.0, smoothstep( 0.47, 0.5, max( e.x, e.y ) ) ); // край карты — сходит на нет
 		` + src.slice(b); }
 // сглаживание краёв берёт цвет чуть за краем грани — туда попадал соседний ряд текстуры: тонкие пунктирные линии над травой, на спинах лошадей
 // (заметил пользователь 2026-12-24). centroid — брать только внутри грани
 for (const k of ['uv_pars_vertex', 'uv_pars_fragment']) { const c = THREE.ShaderChunk as any; c[k] = c[k].replace('varying vec2 vMapUv', 'centroid varying vec2 vMapUv'); }
+// туман — по расстоянию до точки, а не по глубине экрана (как в игре): по краям экрана куски появлялись раньше, чем их закрывала дымка, и на лету мигали (заметил пользователь 2026-12-25)
+(THREE.ShaderChunk as any).fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 export const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16181d);
 // ближняя граница не впритык — точнее глубина вдали (меньше мерцания); в прогулке — .05
@@ -68,9 +71,18 @@ scene.add(sun, sun.target);
 export const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI/2), new THREE.ShadowMaterial({ opacity:.35 }));
 shadowFloor.position.y = -.5; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
 let sunKey = '';
-export function fitSun(mn, mx) { // тень покрывает всю постройку
-  const k = mn.toArray() + ',' + mx.toArray(); if (k === sunKey) return; sunKey = k;
-  const c = new THREE.Vector3().addVectors(mn, mx).multiplyScalar(.5), R = Math.max(8, mn.distanceTo(mx) / 2 + 3);
+let sunBox: [THREE.Vector3, THREE.Vector3] | null = null;
+export function fitSun(mn: THREE.Vector3, mx: THREE.Vector3) { // тень покрывает всю постройку
+  sunBox = [mn, mx]; if (walker) return; const k = mn.toArray() + ',' + mx.toArray(); if (k === sunKey) return; sunKey = k;
+  aimSun(new THREE.Vector3().addVectors(mn, mx).multiplyScalar(.5), Math.max(8, mn.distanceTo(mx) / 2 + 3));
+}
+/** в «Прогулке» тень — только вокруг игрока, шагами по 16 блоков (решено пользователем 2026-12-25): на большом мире одна карта на всё давала рваные края и щели света в яме */
+function walkSun() {
+  if (!walker) { if (sunKey[0] === 'w') { sunKey = ''; if (sunBox) fitSun(...sunBox); renderer.shadowMap.needsUpdate = true; } return; }
+  const c = [cam.position.x, cam.position.y, cam.position.z].map(v => Math.round(v / 16) * 16), k = 'w' + c; if (k === sunKey) return; sunKey = k; aimSun(new THREE.Vector3(...c), DESK.matches ? 96 : 64); renderer.shadowMap.needsUpdate = true;
+}
+function aimSun(c: THREE.Vector3, R: number) {
+  const texel = 2 * R / sun.shadow.mapSize.x; sun.shadow.normalBias = Math.max(.03, 1.5 * texel); sun.shadow.bias = -.03 / (R * 4); // запас — в блоках: раньше он рос вместе с миром, до полублока
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(SUN, R * 2);
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: .1, far: R * 4 });
   sun.shadow.camera.updateProjectionMatrix();
@@ -163,6 +175,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   }
   let t0 = performance.now(); lod(); took('lod', t0);
   if (walker) walkFrame(at); else { controls.update(); keepAbove(); }
+  if (shadowsOn) walkSun();
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);

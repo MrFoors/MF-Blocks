@@ -6,7 +6,8 @@ import { $, t, version } from './text.ts';
 import { world } from '../editor/edit.ts';
 import { undone, rebuild, setBudget, warmUp } from '../render/chunks.ts';
 import { flushWorld, loadCam, loadWorld, saveCam } from './save.ts';
-import { renderer, wake } from '../render/scene.ts';
+import { gfx, renderer, wake } from '../render/scene.ts';
+import { lit } from '../render/lit.ts';
 import { enterWalk, leave, walker } from './walk.ts';
 import { icon, iconKey, loadIcons, ready, saveIcons } from '../render/icons.ts';
 import { G, makeDark, sizeHud } from './ui/hotbar.ts';
@@ -80,6 +81,7 @@ export async function start() {
   const total = Math.max(1, undone());
   await new Promise<void>(r => { const chk = () => { $('loadT').textContent = `${t('bWorld')} ${total - undone()} / ${total}`; ($('prog').firstChild as HTMLElement).style.width = (1 - undone() / total) * 100 + '%'; undone() ? requestAnimationFrame(chk) : r(); }; chk(); });
   setBudget(8);
+  if (SOLO && gfx.light !== false) await mc.timed((async () => { while (lit.litOn.value < 1) await new Promise(r => setTimeout(r, 30)); })(), 8000); // сперва темнота, потом мир: раньше он показывался светлым и темнел на глазах
   clearTimeout(dog); $('load').hidden = true;
   if (st.stream) toast(t('streamAgain').replace('%', st.stream.name)); // весь мир: правки на месте, а файлы мира браузер не помнит
   resumeWalk(); soloStart();
