@@ -96,7 +96,7 @@ function tick(v: View) {
   v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch;
   if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
   v.swO = v.sw; if (v.sw) v.sw = (v.sw + 1) % 7; v.age++;
-  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * (LOOKS[v.type].stride?.(v) ?? 4), LOOKS[v.type].top ?? 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (LOOKS[v.type].ease ?? .4); if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
+  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * (LOOKS[v.type].stride?.(v) ?? 4), LOOKS[v.type].top ?? 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (LOOKS[v.type].ease ?? .4); if (v.dead || v.act >> 25 & 1) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
   LOOKS[v.type].tick?.(v);
 }
 function step(at: number) {
@@ -113,11 +113,13 @@ function step(at: number) {
   }
   if (dragRopes(mobs)) live = true; if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
 }
+const PI10 = Math.PI / 10;
 function pose(v: View, pt: number, yaw: number) {
   const P = v.parts, D = Math.PI / 180; for (const n in P) { const b = P[n].userData.base; P[n].position.set(b[0], b[1], b[2]); P[n].rotation.set(b[3], b[4], b[5]); }
   if (P.head) { P.head.rotation.x = lerp(pt, v.pitchO, v.pitch) * D; P.head.rotation.y = wrap(lerp(pt, v.headO, v.head) - yaw) * D; }
   const pos = v.pos - v.spd * (v.baby ? 3 : 1) * (1 - pt); // WalkAnimationState.position
   LOOKS[v.type].pose(v, { P, pt, pos, a: pos * .6662, spd: Math.min(1, lerp(pt, v.spdO, v.spd)), age: v.age + pt, sw: v.sw || v.swO ? lerp(pt, v.swO, v.sw || 7) / 6 : 0 });
+  if (v.act >> 25 & 1 && P.right_leg && P.left_leg) { P.right_leg.rotation.set(-1.4137167, PI10, .07853982); P.left_leg.rotation.set(-1.4137167, -PI10, -.07853982); } // верхом: ноги врозь (HumanoidModel, isPassenger)
 }
 
 /** мобы отодвигают игрока (LivingEntity.pushEntities на клиенте, Entity.push): b — его коробка (координаты сцены, как у walker). Без этого он стоит стеной, и моб перед ним ползёт на месте */

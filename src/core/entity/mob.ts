@@ -33,6 +33,7 @@ export type Mob = Ent & {
   byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   /** в руке (зомби, скелеты); поднимает ли вещи; что поднял — упадёт всегда: −1 — рука, 0…3 — место в worn */ tool?: { id: string, count: number, components?: unknown }, picks?: boolean, sure?: number[],
+  /** верхом на мобе: его номер; кто на нём сидит; курица под маленьким зомби (не несётся, пропадает вдали) */ on?: number, load?: number[], jockey?: boolean,
   /** не пропадает вдали от игрока (setPersistenceRequired) */ keep?: boolean,
   /** стойка для брони: ботинки, поножи, нагрудник, шлем */ worn?: ({ id: string, count: number, components?: unknown } | null)[],
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
@@ -87,7 +88,7 @@ export type Kind = {
   hit?: number, /** урон, если у каждого свой */ power?: (e: Mob, b: Brain) => number, /** подбрасывает; отшвыривает (ATTACK_KNOCKBACK); на столько дальше достаёт; звук удара */ lift?: number, shove?: number, reach?: number, swing?: string, bane?: Bane, ignites?: boolean,
   // ходьба: скорость, как далеко видит цель, штрафы клеток пути, всплывает ли (FloatGoal), лазает по стенам, тело поворачивается сразу за ходом (чешуйница, эндермит)
   speed: number, /** как далеко ищет путь, если дальше, чем видит; открывает двери */ trek?: number, doors?: boolean, range?: number, malus?: Record<number, number>, swims: boolean, climbs?: boolean, worm?: boolean,
-  /** сила прыжка (JUMP_STRENGTH, обычно 0.42); не лазает по лестницам; ездят верхом: на какой высоте сидят и насколько сзади */ leap?: number, noClimb?: boolean, seat?: number, seatBack?: number,
+  /** сила прыжка (JUMP_STRENGTH, обычно 0.42); не лазает по лестницам; ездят верхом: на какой высоте сидят и насколько сзади */ leap?: number, noClimb?: boolean, seat?: number, seatBack?: number, /** моб на нём сидит на такой высоте, а игроку нельзя (паук); сам верхом — насколько ниже седла (VEHICLE; обычно 0.7) */ carries?: number, perch?: number,
   /** плывёт со своей скоростью, как аксолотль, но не выныривает */ paces?: boolean, /** под всадником не всплывает (нет в CAN_FLOAT_WHILE_RIDDEN) */ sinksRidden?: boolean,
   /** сейчас его не сдвинуть: ни толчком, ни ударом (скрипун, на которого смотрят) */ rooted?: (b: Brain) => boolean, /** умирает по-своему, каждый тик: true — сам (tickDeath); стоя, не краснея */ dying?: (w: Mobs, e: Mob, b: Brain) => boolean, stands?: (b: Brain) => boolean,
   /** всадник слезает — куда (getDismountLocationForPassenger) */ exit?: (w: Mobs, e: Mob) => number[],
