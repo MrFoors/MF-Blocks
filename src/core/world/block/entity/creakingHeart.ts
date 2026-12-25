@@ -29,7 +29,7 @@ function hatch(r: BlockEntities, p: Part, dice: GameRandom) {
   const { get } = r.env, shape = (x: number, y: number, z: number) => { const s = get(x, y, z); return s ? info(s)?.collision ?? [] : []; };
   for (let i = 0; i < 5; i++) {
     const x = p.x + dice.int(33) - 16, z = p.z + dice.int(33) - 16;
-    for (let y = p.y + 7, n = 0; n <= 16 && y >= 0; y--, n++) {
+    for (let y = p.y + 7, n = 0; n <= 16 && y >= (r.env.min?.() ?? 0); y--, n++) {
       if (shape(x, y + 1, z).length || /_leaves\b/.test(get(x, y, z) ?? '') || !shape(x, y, z).some(b => b[0] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[5] >= .5 && b[4] >= .5)) continue;
       const yaw = Math.fround(Math.fround(dice.float() * 360) % 360), c = r.env.heart!.spawn([x + .5, y + 1, z + .5], yaw >= 180 ? Math.fround(yaw - 360) : yaw, [p.x, p.y, p.z]); if (c) { dice.double(); dice.double(); dice.float(); return c; } break;
     }

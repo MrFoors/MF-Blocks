@@ -148,7 +148,7 @@ export class Level {
   // ─── Level.setBlock ──────────────────────────────────────────────────
   /** поставить состояние s в клетку (как Level.setBlock): false — ничего не поменялось */
   setBlock(x: number, y: number, z: number, s: number, flags: number = UPDATE.ALL, limit = UPDATE_LIMIT): boolean {
-    if (y < 0 || y > 1023) return false; // за пределами мира
+    if (y < this.w.min || y > this.w.max) return false; // за пределами мира
     // LevelChunk.setBlockState
     const old = this.w.idAt(x, y, z); if (old === s) return false;
     this.w.setId(x, y, z, s);
@@ -317,8 +317,8 @@ export class Level {
       const x0 = c.x * 64 + qx * 16, z0 = c.z * 64 + qz * 16;
       if (this.onPrecipitation) for (let i = 0; i < n; i++) if (this.nextInt(48) === 0) { const p = this.blockRandomPos(x0, 0, z0, 15); this.onPrecipitation(p[0], p[2]); }
       const col = this.w.rtCols!.get(((x0 >> 4) + 65536) * 131072 + ((z0 >> 4) + 65536)); if (!col) continue;
-      for (let sy = 0; sy < 64; sy++) if (col[sy]) for (let i = 0; i < n; i++) {
-        const [x, y, z] = this.blockRandomPos(x0, sy * 16, z0, 15), s = this.w.idAt(x, y, z);
+      for (let sy = 0; sy < 128; sy++) if (col[sy]) for (let i = 0; i < n; i++) {
+        const [x, y, z] = this.blockRandomPos(x0, (sy - 64) * 16, z0, 15), s = this.w.idAt(x, y, z);
         if (this.flags(s) & FLAG.randomTick) this.beh(s)?.randomTick?.(this, x, y, z, s);
         const ft = this.fluidType(s); if (ft && RANDOM_FLUID.has(ft)) FLUID_BEHAVIOUR.get(ft)?.randomTick?.(this, x, y, z, s);
       }

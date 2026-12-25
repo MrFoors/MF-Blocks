@@ -1,34 +1,36 @@
 // Здоровье, сытость и воздух игрока в выживании — как в игре (код 26.3):
 // LivingEntity.hurtServer (неуязвимость после удара: 20 тиков, за первые 10 проходит только урон сильнее прошлого — разница),
-// Player.hurtServer / actuallyHurt (броня — gear.ts; без поглощения), FoodData.tick — голод по сложности (на мирной сытость и здоровье
+// Player.hurtServer / actuallyHurt (броня — gear.ts, потом сопротивление и поглощение), FoodData.tick — голод по сложности (на мирной сытость и здоровье
 // восполняются сами: ServerPlayer.tickRegeneration), Player.giveExperiencePoints — опыт и уровни. Воздух: 300 тиков, под водой −1 за тик,
 // на −20 — урон 2 и снова 0; над водой +4 за тик.
+
+import { beats, Effects } from './effects.ts';
 
 /** вид урона (damage_type в игре); EXH — истощение от него (поле exhaustion в data/minecraft/damage_type/*.json) */
 export type Src = 'fall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite';
 /** сложность: 0 мирная, 1 лёгкая, 2 нормальная, 3 сложная */
 export type Difficulty = 0 | 1 | 2 | 3;
 /** что помнится между прогулками */
-export type Saved = { hp: number, food: number, sat: number, exh: number, lvl: number, xp: number, /** счёт — все набранные очки опыта */ score: number, /** эффекты: сколько тиков осталось */ eff?: Record<string, number> };
+export type Saved = { hp: number, food: number, sat: number, exh: number, lvl: number, xp: number, /** счёт — все набранные очки опыта */ score: number, /** поглощение */ gold?: number, /** эффекты (effects.ts) */ eff?: Record<string, number | number[]> };
 const EXH: Partial<Record<Src, number>> = { inFire: .1, lava: .1, hotFloor: .1, cactus: .1, campfire: .1, sweetBerryBush: .1, arrow: .1, trident: .1, explosion: .1, mob: .1, fallingAnvil: .1, fallingStalactite: .1 };
+/** огненный урон (тег is_fire): от него спасает огнестойкость */ const HOT = new Set<Src>(['inFire', 'onFire', 'lava', 'hotFloor', 'campfire']);
 export const MAX_AIR = 300;
 
 const f = Math.fround;
 
 export class Life {
-  hp = 20; max = 20; food = 20; sat = 5; exh = 0; private foodTimer = 0; air = MAX_AIR;
+  hp = 20; food = 20; sat = 5; exh = 0; private foodTimer = 0; air = MAX_AIR;
   cooldown = 0; lastHurt = 0; hurtTime = 0; hurtDuration = 10; ticks = 0; deathTime = 0;
   /** сложность мира */ diff: Difficulty = 2; /** уровень и доля до следующего */ lvl = 0; xp = 0; score = 0;
   last: Src | null = null; // от чего последний урон (надпись на экране смерти)
   get dead() { return this.hp <= 0; }
-  /** эффекты (MobEffect) 1 уровня: яд, голод, замедление, слабость — сколько тиков осталось; новый такой же — только если дольше */
-  eff: Record<string, number> = {}; affect(id: string, ticks: number) { if (!this.dead && ticks > (this.eff[id] ?? 0)) this.eff[id] = ticks; }
-  /** замедление — −15 % скорости (атрибут) */
-  get pace() { return this.eff.slowness ? .85 : 1; }
+  fx = new Effects(); affect(id: string, ticks: number, amp = 0, soft = false) { if (this.dead) return; this.fx.add(id, ticks, amp, soft); if (id === 'absorption') this.gold = Math.min(this.maxGold, Math.max(this.gold, 4 * (amp + 1))); }
+  /** здоровье с «Приливом здоровья» (+4 за уровень) */ get max() { return 20 + 4 * this.fx.level('health_boost'); }
+  /** поглощение — золотые сердца: урон сначала снимает их; кончились — кончился и эффект */ gold = 0; get maxGold() { return 4 * this.fx.level('absorption'); }
 
   /** ранило (не в неуязвимости) или умер — звук */ onHurt: ((src: Src) => void) | null = null;
   hurt(src: Src, dmg: number) {
-    if (this.dead || !(dmg > 0)) return false; // Player.hurtServer: урон 0 — не ранит
+    if (this.dead || !(dmg > 0) || HOT.has(src) && this.fx.has('fire_resistance')) return false; // Player.hurtServer: урон 0 — не ранит
     if (this.cooldown > 10) { // ещё неуязвим: проходит только сильнее прошлого, и только разница
       if (dmg <= this.lastHurt) return false;
       this.apply(src, dmg - this.lastHurt); this.lastHurt = dmg;
@@ -40,12 +42,12 @@ export class Life {
   blocked() { if (this.cooldown <= 10) { this.lastHurt = 0; this.cooldown = 20; } }
   /** броня: сколько урона пройдёт (и её износ) — ставит walk.ts */
   guard: ((src: Src, dmg: number) => number) | null = null;
-  private apply(src: Src, dmg: number) { if (this.guard) dmg = this.guard(src, dmg); if (!(dmg > 0)) return; this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }
+  private apply(src: Src, dmg: number) { if (this.guard) dmg = this.guard(src, dmg); if (src !== 'starve') dmg = this.fx.soak(dmg); const g = Math.min(this.gold, dmg); this.gold = f(this.gold - g); dmg = f(dmg - g); if (!(dmg > 0)) return; this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }
   heal(n: number) { if (this.hp > 0) this.hp = Math.min(this.max, this.hp + n); }
   addExh(a: number) { this.exh = Math.min(f(this.exh + f(a)), 40); }
-  save(): Saved { return { hp: this.hp, food: this.food, sat: this.sat, exh: this.exh, lvl: this.lvl, xp: this.xp, score: this.score, eff: { ...this.eff } }; }
-  load(s: Partial<Saved> | null) { const n = (v: unknown, a: number, b: number, d: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; if (!s || !(n(s.hp, 0, 20, 0) > 0)) return;
-    this.hp = n(s.hp, 0, 20, 20); this.food = Math.round(n(s.food, 0, 20, 20)); this.sat = n(s.sat, 0, this.food, 5); this.exh = n(s.exh, 0, 40, 0); this.lvl = Math.floor(n(s.lvl, 0, 1e6, 0)); this.xp = n(s.xp, 0, .9999, 0); this.score = n(s.score, 0, 2 ** 31, 0); for (const k of ['poison', 'hunger', 'slowness', 'weakness', 'wither', /** иссушение II */ 'wither2', 'regeneration']) { const t = Math.floor(n(s.eff?.[k], 0, 1e5, 0)); if (t) this.eff[k] = t; } }
+  save(): Saved { return { hp: this.hp, food: this.food, sat: this.sat, exh: this.exh, lvl: this.lvl, xp: this.xp, score: this.score, ...(this.gold ? { gold: this.gold } : {}), eff: this.fx.save() }; }
+  load(s: Partial<Saved> | null) { const n = (v: unknown, a: number, b: number, d: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; if (!s || !(n(s.hp, 0, 1e3, 0) > 0)) return;
+    this.fx.load(s.eff); this.gold = n(s.gold, 0, this.maxGold, 0); this.hp = n(s.hp, 0, this.max, 20); this.food = Math.round(n(s.food, 0, 20, 20)); this.sat = n(s.sat, 0, this.food, 5); this.exh = n(s.exh, 0, 40, 0); this.lvl = Math.floor(n(s.lvl, 0, 1e6, 0)); this.xp = n(s.xp, 0, .9999, 0); this.score = n(s.score, 0, 2 ** 31, 0); }
   /** FoodData.eat */
   eat(food: number, sat: number) { this.food = Math.min(20, this.food + food); this.sat = Math.max(0, Math.min(this.food, f(this.sat + sat))); }
   /** хватает ли сил бежать (hasEnoughFood) */
@@ -56,11 +58,12 @@ export class Life {
 
   /** ServerPlayer.tick: кулдаун урона — в начале тика */
   tickStart() { if (this.cooldown > 0) this.cooldown--; this.ticks++;
-    if (!this.dead) for (const k in this.eff) { const n = this.eff[k]; if (k === 'poison' && n % 25 === 0 && this.hp > 1) this.hurt('magic', 1); else if (k === 'wither' && n % 40 === 0) this.hurt('magic', 1); else if (k === 'wither2') { if (n % 20 === 0) this.hurt('magic', 1); } else if (k === 'regeneration') { if (n % 50 === 0) this.heal(1); } else if (k === 'hunger') this.addExh(.005); if (n <= 1) delete this.eff[k]; else this.eff[k] = n - 1; } // яд не убивает
+    if (!this.dead) this.fx.tick((k, e) => { if (k === 'poison') { if (beats(e, 25) && this.hp > 1) this.hurt('magic', 1); } else if (k === 'wither') { if (beats(e, 40)) this.hurt('magic', 1); } else if (k === 'regeneration') { if (beats(e, 50)) this.heal(1); } else if (k === 'hunger') this.addExh(f(.005) * (e.a + 1)); else if (k === 'saturation') this.eat(e.a + 1, 2 * (e.a + 1)); else if (k === 'absorption') return this.gold > 0; }); // яд не убивает
+    this.gold = Math.min(this.gold, this.maxGold); this.hp = Math.min(this.hp, this.max);
     if (this.dead) this.deathTime++; }
   /** LivingEntity.baseTick: воздух (глаза в воде, не в пузырьковом столбе; в столбе — восполняется) */
   breathe(eyeInWater: boolean, bubbles: boolean) {
-    if (eyeInWater && !bubbles) { if (this.eff.breath_of_the_nautilus) return; /* верхом на наутилусе воздух не тратится (и не копится) */ this.air--; if (this.air <= -20) { this.air = 0; this.hurt('drown', 2); } }
+    if (eyeInWater && !bubbles) { if (this.fx.has('water_breathing') || this.fx.has('conduit_power')) { this.air = Math.min(this.air + 4, MAX_AIR); return; } if (this.fx.has('breath_of_the_nautilus')) return; /* верхом на наутилусе воздух не тратится (и не копится) */ this.air--; if (this.air <= -20) { this.air = 0; this.hurt('drown', 2); } }
     else if (this.air < MAX_AIR) this.air = Math.min(this.air + 4, MAX_AIR);
   }
   /** ServerPlayer.tickRegeneration (мирная) — в Player.aiStep, до движения */
