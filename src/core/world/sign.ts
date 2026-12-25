@@ -43,12 +43,18 @@ const tidy = (d: Sign): Sign | null => { const o: Sign = {}; for (const f of ['f
 /** из файла: 1.20+ — front_text и back_text, раньше — Text1…Text4, Color, GlowingText; строки — JSON (до 1.21.5) или сами компоненты */
 export function readSign(raw: any): Sign | null {
   const old = [1, 2, 3, 4].map(i => raw['Text' + i]), json = (l: any[]) => { const p = l.map(v => { if (typeof v !== 'string') return undefined; try { const j = JSON.parse(v); return j === null ? '' : typeof j === 'object' || typeof j === 'string' ? j : undefined; } catch { return undefined; } }); return p; };
-  const flat = (v: any): any => v && typeof v === 'object' && !Array.isArray(v) && typeof v[''] === 'string' && Object.keys(v).length === 1 ? v[''] : v, side = (s: any): Side | undefined => { if (!s || !Array.isArray(s.messages)) return; const m = s.messages.map(flat), j = json(m); return { messages: j.every((v: any) => v !== undefined) ? j as Line[] : m, color: s.color, has_glowing_text: !!Number(s.has_glowing_text ?? 0) }; };
+  const yes = (v: any): any => { if (Array.isArray(v)) return v.map(yes); if (!v || typeof v !== 'object') return v; return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /^(bold|italic|underlined|strikethrough|obfuscated)$/.test(k) ? !!Number(x) : k === 'extra' ? yes(x) : x])); }; // в NBT да/нет — числа
+  const flat = (v: any): any => v && typeof v === 'object' && !Array.isArray(v) && typeof v[''] === 'string' && Object.keys(v).length === 1 ? v[''] : v, side = (s: any): Side | undefined => { if (!s || !Array.isArray(s.messages)) return; const m = s.messages.map(flat), j = json(m); return { messages: (j.every((v: any) => v !== undefined) ? j as Line[] : m).map(yes), color: s.color, has_glowing_text: !!Number(s.has_glowing_text ?? 0) }; };
   if (old.some(v => v !== undefined)) { const l = old.map(v => v ?? '""'), j = json(l); return tidy({ front_text: { messages: l.map((v, i) => (j[i] ?? v) as Line), color: raw.Color, has_glowing_text: !!Number(raw.GlowingText ?? 0) } }); }
   if (!raw.front_text && !raw.back_text && !raw.is_waxed) return null; return tidy({ front_text: side(raw.front_text), back_text: side(raw.back_text), is_waxed: !!Number(raw.is_waxed ?? 0) });
 }
-/** как записыватель сцен: «front:строки|…,цвет,свечение;back:…;waxed» */
-export const signKey = (d: Sign | null | undefined) => [...(['front_text', 'back_text'] as const).filter(f => d?.[f]).map(f => `${f.slice(0, -5)}:${linesOf(d![f]).join('|')},${d![f]!.color ?? 'black'},${!!d![f]!.has_glowing_text}`), ...(d?.is_waxed ? ['waxed'] : [])].join(';');
+/** обратно в файл, как пишет игра с 1.21.5: обе стороны целиком; если строки вперемешку с компонентами, строка — { "": строка }. tag — значение → NBT с типом */
+export function signNBT(d: Sign, tag: (v: any) => any[]): Record<string, any> | null {
+  if (!d.front_text && !d.back_text && !d.is_waxed) return null; const side = (s?: Side) => { const m = full(s), flat = m.every(l => typeof l !== 'object'); return [10, { messages: [9, flat ? [8, m] : [10, m.map(l => tag(typeof l === 'object' ? l : { '': l })[1])]], color: [8, s?.color ?? 'black'], has_glowing_text: [1, +!!s?.has_glowing_text] }]; };
+  return { front_text: side(d.front_text), back_text: side(d.back_text), is_waxed: [1, +!!d.is_waxed] };
+}
+/** как записыватель сцен (зад — первым, как в игре): «back:строки|…,цвет,свечение;front:…;waxed» */
+export const signKey = (d: Sign | null | undefined) => [...(['back_text', 'front_text'] as const).filter(f => d?.[f]).map(f => `${f.slice(0, -5)}:${linesOf(d![f]).join('|')},${d![f]!.color ?? 'black'},${!!d![f]!.has_glowing_text}`), ...(d?.is_waxed ? ['waxed'] : [])].join(';');
 
 // ─── нажатие ───
 export type Press = { /** новые данные */ to?: Sign, /** открыть окно */ open?: boolean, spend: number, sound?: string, /** искры воска */ wax?: boolean };

@@ -1,4 +1,4 @@
-// Соты (HoneycombItem): вощат медь. ponytail: табличку — когда её можно будет править, медного голема — вместе с ним
+// Соты (HoneycombItem): вощат медь; табличку — ui/sign.ts. ponytail: медного голема — вместе с ним
 import { P } from '../../editor/edit.ts';
 import { waxParticles } from '../../render/particles.ts';
 import { spend } from '../inv.ts';

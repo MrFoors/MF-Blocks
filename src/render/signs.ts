@@ -40,6 +40,11 @@ export function paint(s: Side, state: string, edge: boolean) {
   for (const [x, y, c] of dots) put(x, y, c); return out;
 }
 
+/** прямоугольник с буквами, с запасом в точку */
+function bounds(a: Uint8Array): [number, number, number, number] {
+  let x0 = W, y0 = H, x1 = 0, y1 = 0; for (let i = 3, n = 0; i < PX; i += 4, n++) if (a[i]) { const x = n % W, y = n / W | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < x0) return [0, 0, 0, 0]; x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); return [x0, y0, Math.min(W, x1 + 2) - x0, Math.min(H, y1 + 2) - y0];
+}
 // ─── массив картинок ───
 let cap = 64, data = new Uint8Array(PX * cap), tex = make(), free: number[] = [], top = 0; const uni = { value: tex }, fresh = new Set<number>();
 function make() { const t = new THREE.DataArrayTexture(data as any, W, H, cap); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }
@@ -61,7 +66,7 @@ function flush() {
 }
 
 // ─── стороны ───
-type Plate = { k: string, f: Face, side: Side, state: string, /** середина текста и нормаль */ at: THREE.Vector3, n: THREE.Vector3, m: THREE.Matrix4, /** пиксель шрифта в блоках */ px: number, slot: number, /** обведён */ edge: boolean, want: boolean, seen: boolean, y: number };
+type Plate = { k: string, f: Face, side: Side, state: string, /** середина текста и нормаль */ at: THREE.Vector3, n: THREE.Vector3, m: THREE.Matrix4, /** пиксель шрифта в блоках */ px: number, slot: number, /** обведён */ edge: boolean, want: boolean, /** где в картинке буквы: x, y, ширина, высота (точки) — остальное не рисуем */ crop: [number, number, number, number], seen: boolean, y: number };
 let all: Plate[] = [], stale = true; const plates = new Map<string, Plate[]>(), again = new Set<string>();
 const drop = (k: string) => { for (const p of plates.get(k) ?? []) if (p.slot >= 0) free.push(p.slot); plates.delete(k); };
 function build(k: string) {
@@ -70,24 +75,24 @@ function build(k: string) {
     const m = new THREE.Matrix4().makeTranslation(x, y + (hang ? .4375 - .3125 : 0), z).multiply(new THREE.Matrix4().makeRotationY(-a * D)), px = hang ? .0140625 : .010416667;
     if (wall) m.multiply(new THREE.Matrix4().makeTranslation(0, -.3125, -.4375)); if (f === 'back_text') m.multiply(new THREE.Matrix4().makeRotationY(Math.PI));
     m.multiply(hang ? new THREE.Matrix4().makeTranslation(0, -.32, .073) : new THREE.Matrix4().makeTranslation(0, .33333334, .046666667)); const e = m.elements;
-    l.push({ k, f, side, state: s, at: new THREE.Vector3(e[12], e[13], e[14]), n: new THREE.Vector3(e[8], e[9], e[10]), m: m.scale(new THREE.Vector3(W * px, H * px, 1)), px, slot: -1, edge: false, want: false, seen: false, y }); }
+    l.push({ k, f, side, state: s, at: new THREE.Vector3(e[12], e[13], e[14]), n: new THREE.Vector3(e[8], e[9], e[10]), m, px, slot: -1, edge: false, want: false, crop: [0, 0, W, H], seen: false, y }); }
   if (l.length) plates.set(k, l);
 }
 const reset = () => { free = []; top = 0; plates.clear(); again.clear(); for (const [k, d] of bes) if ('front_text' in d || 'back_text' in d) again.add(k); stale = true; };
 beListeners.add(k => { if (plates.has(k) || bes.get(k) && ('front_text' in bes.get(k)! || 'back_text' in bes.get(k)!)) { again.add(k); stale = true; } }); besLoaded.add(reset); fontReady.add(reset);
 
 // ─── один вызов на все таблички ───
-let room = 0, mesh: THREE.InstancedMesh | null = null, layer: THREE.InstancedBufferAttribute, glow: THREE.InstancedBufferAttribute;
+let room = 0, mesh: THREE.InstancedMesh | null = null, layer: THREE.InstancedBufferAttribute, glow: THREE.InstancedBufferAttribute, crop: THREE.InstancedBufferAttribute; const quad = new THREE.Matrix4();
 // смешивание есть, но рисуется вместе с непрозрачным (после доски, до воды и стекла): transparent = false + CustomBlending
-const mat = new THREE.MeshLambertMaterial({ blending: THREE.CustomBlending, depthWrite: false, map: (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })() });
+const mat = new THREE.MeshLambertMaterial({ blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, map: (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })() });
 mat.onBeforeCompile = s => {
-  s.uniforms.mapArr = uni; s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute float layer, glow; varying float vLayer, vGlow;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvLayer = layer; vGlow = glow;');
+  s.uniforms.mapArr = uni; s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute float layer, glow; attribute vec4 crop; varying float vLayer, vGlow;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvLayer = layer; vGlow = glow; vMapUv = (crop.xy + uv * crop.zw) / vec2(96., 48.);');
   s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr; varying float vLayer, vGlow;').replace('#include <map_fragment>', 'vec4 tc = texture(mapArr, vec3(vMapUv, vLayer)); if (tc.a < .02) discard; diffuseColor *= tc;')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vGlow; diffuseColor.rgb *= 1. - vGlow;').replace('#include <opaque_fragment>', 'gl_FragColor = vec4(outgoingLight, tc.a);');
 };
 function grow(n: number) {
   if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); } room = Math.max(64, room * 2, n); const g = new THREE.PlaneGeometry(1, 1), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  g.setAttribute('layer', layer = new THREE.InstancedBufferAttribute(new Float32Array(room), 1)); g.setAttribute('glow', glow = new THREE.InstancedBufferAttribute(new Float32Array(room), 1)); mesh = new THREE.InstancedMesh(g, mat, room); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = 1; scene.add(mesh);
+  g.setAttribute('layer', layer = new THREE.InstancedBufferAttribute(new Float32Array(room), 1)); g.setAttribute('glow', glow = new THREE.InstancedBufferAttribute(new Float32Array(room), 1)); g.setAttribute('crop', crop = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4)); mesh = new THREE.InstancedMesh(g, mat, room); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = 2; /* после вырезанных кусков — доска среди них */ scene.add(mesh);
 }
 const fr = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), .7), to = new THREE.Vector3(), was = new THREE.Matrix4(); let cut = NaN, far = -1;
 /** для замера: сколько сторон нарисовано и сколько картинок перерисовано */
@@ -104,9 +109,9 @@ frameHooks.push(() => {
     const edge = !!p.side.has_glowing_text && (inks(p.side).always || d < 16); if (p.slot >= 0 && p.edge === edge) show.push(p); else if (p.slot >= 0) { show.push(p); wait.push(p); } else wait.push(p); p.want = edge;
   }
   for (const p of wait) { if (!left) { stale = true; break; } // по восемь картинок за кадр — без рывка
-    if (p.slot < 0) { const s = take(); if (s < 0) continue; p.slot = s; show.push(p); } p.edge = p.want; data.set(paint(p.side, p.state, p.edge), p.slot * PX); fresh.add(p.slot); left--; signStats.painted++; }
+    if (p.slot < 0) { const s = take(); if (s < 0) continue; p.slot = s; show.push(p); } p.edge = p.want; const pic = paint(p.side, p.state, p.edge); p.crop = bounds(pic); data.set(pic, p.slot * PX); fresh.add(p.slot); left--; signStats.painted++; }
   if (show.length > room || !mesh) grow(show.length);
-  for (const p of show) { mesh!.setMatrixAt(n, p.m); layer.array[n] = p.slot; glow.array[n++] = +!!p.side.has_glowing_text; }
-  mesh!.count = n; mesh!.visible = n > 0; mesh!.instanceMatrix.needsUpdate = layer.needsUpdate = glow.needsUpdate = true; flush(); signStats.shown = n; signStats.ms = performance.now() - t0; return stale;
+  for (const p of show) { const [x, y, w, h] = p.crop; quad.makeScale(w * p.px, h * p.px, 1).setPosition((x + w / 2 - W / 2) * p.px, (H / 2 - y - h / 2) * p.px, 0).premultiply(p.m); mesh!.setMatrixAt(n, quad); crop.setXYZW(n, x, y, w, h); layer.array[n] = p.slot; glow.array[n++] = +!!p.side.has_glowing_text; }
+  mesh!.count = n; mesh!.visible = n > 0; mesh!.instanceMatrix.needsUpdate = layer.needsUpdate = glow.needsUpdate = crop.needsUpdate = true; flush(); signStats.shown = n; signStats.ms = performance.now() - t0; return stale;
 });
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbSigns = signStats;
