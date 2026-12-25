@@ -23,7 +23,8 @@ import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, hooks as selHooks, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
 import { give, own, pinv, spend } from './inv.ts';
-import { usedUp } from './item/item.ts';
+import { me, usedUp } from './item/item.ts';
+import { fit } from '../core/world/placing.ts';
 import { inHand } from './item/items.ts';
 import { unpackItems } from '../core/world/containers.ts';
 import { blockSound, sound } from './sound.ts';
@@ -159,6 +160,10 @@ export function act(e, tl) {
     }
     const b = spot(h, cb!); if (b.y < 0) return;
     const list = mc.place(cb, ctx(h)).map(([dx,dy,dz,s]) => [K(b.x+dx, b.y+dy, b.z+dz), mc.vary(st.cur, s)]); // свет 15, режим тестового блока
+    { // по соседям: петля двери, стороны лианы и лишайника, остриё капельника, листва
+      const done = fit(list.map(([k, s]) => { const [x, y, z] = P(k); return [x - b.x, y - b.y, z - b.z, s]; }), { ...ctx(h), hit: [h.point.x - b.x + .5, h.point.z - b.z + .5], inside: !!h.key && h.pos.equals(b), sneak: !!me.w?.sneaking }, (dx, dy, dz) => world.get(K(b.x + dx, b.y + dy, b.z + dz)), b.y);
+      if (!done) return; done.forEach((q, i) => { list[i][1] = q[3]; });
+    }
     if (list.some(([k]) => !room(k) || P(k)[1] < 0) || blocked?.(list)) return;
     for (const it of list) it[1] = soak(it[0], it[1]);
     if (mc.needsFloor(cb) && b.y > 0 && !mc.sturdyTop(world.get(K(b.x, b.y - 1, b.z)))) return; // как в игре: дверь — только на блок (или на пол), молча
