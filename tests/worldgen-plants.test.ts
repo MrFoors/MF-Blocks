@@ -2,12 +2,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { climateTable } from '../src/core/worldgen/climateTable.ts';
-import { Region, type Chunk } from '../src/core/worldgen/chunk.ts';
+import { state } from '../src/core/structure/site.ts';
+import { BLOCKS } from '../src/core/world/blocks.ts';
+import { Region, solid, type Chunk } from '../src/core/worldgen/chunk.ts';
 import { Lands } from '../src/core/worldgen/endless.ts';
 import { Decorator } from '../src/core/worldgen/features.ts';
 import { D, compare, gameFile, placedOf, read } from './worldgenData.ts';
 
 const PLANTS = ['simple_block', 'disk', 'block_column', 'vines', 'spring_feature', 'freeze_top_layer', 'simple_random_selector', 'weighted_random_selector'];
+test('карты высот: что считается твёрдым — как тег игры', async t => {
+  const tag = async (n: string): Promise<string[]> => (await Promise.all((await gameFile(`tags/block/${n}.json`)).values.map((v: string) => v[0] === '#' ? tag(v.slice(11)) : [v.slice(10)]))).flat();
+  let on: Set<string>; try { on = new Set(await tag('blocks_motion_in_heightmap')); } catch (e) { console.error(String(e)); return t.skip('нет сети'); } assert.deepEqual(Object.keys(BLOCKS).filter(n => solid(state(n)) !== on.has(n)), []);
+});
 compare('plants', PLANTS);
 test('растения в настоящих чанках — как в игре', async t => {
   const g = read(new URL('real-plants.json', D)); let l: Lands, dec: Decorator; try { l = await Lands.load(BigInt(g.seed), gameFile); dec = await Decorator.load(climateTable().biomes, gameFile, PLANTS); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }

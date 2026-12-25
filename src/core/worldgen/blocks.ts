@@ -3,7 +3,7 @@ import { GameRandom } from '../random.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { faceFull } from '../world/shapes.ts';
-import { damp, survives } from '../world/support.ts';
+import { survives } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import { at, normalNoise } from './density.ts';
@@ -18,10 +18,10 @@ const NAMES = new Map<string, string>();
 /** список блоков или «#тег» */
 export const oneOf = (v: string | string[], tags: Tags): Set<string> => { const l = typeof v === 'string' ? [v] : v, out = new Set<string>(); for (const s of l) if (s[0] === '#') { const t = tags[bare(s.slice(1))]; if (!t) throw new Error('нет тега ' + s); for (const b of t) out.add(b); } else out.add(bare(s)); return out; };
 
-/** удержится ли блок в клетке. Пока мир создаётся, света ещё нет: грибу темно всюду, хватит глухого блока снизу */
+/** удержится ли блок в клетке. Пока мир создаётся, свет в игре всюду полный: гриб встаёт только там, где свет ему не важен */
 export function holds(w: Region, s: string, x: number, y: number, z: number) {
+  if (/^minecraft:(red|brown)_mushroom\b/.test(s)) return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(name(w, x, y - 1, z));
   const nb = (a: number, b: number, c: number) => w.get(x + a, y + b, z + c);
-  if (/^minecraft:(red|brown)_mushroom\b/.test(s)) return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(name(w, x, y - 1, z)) || damp(nb(0, -1, 0)) >= 15;
   return survives(s, nb, 1 + y - w.chunk(w.cx * 16, w.cz * 16)!.min); // счёт от дна: нулевая высота у survives — пол редактора
 }
 /** BlockState.canBeReplaced */ export const soft = (s: string | undefined) => !s || !!((info(s)?.flags ?? 0) & FLAG.replaceable);
