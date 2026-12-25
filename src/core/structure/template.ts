@@ -61,7 +61,7 @@ export function stamp(w: Site, t: Template, at: Pos, r: number, pivot: Pos, c: B
     if (nbt) w.data.set(q.join(), nbt); if (nbt && s && RANDOM.test(s)) { const n = String(rnd.long()); if (nbt.LootTable) w.data.set(q.join(), { ...nbt, LootTable: nbt.LootTable.replace('minecraft:', ''), LootTableSeed: n }); } }
   // сухие клетки набирают воду от источника рядом (кроме воды самого шаблона), и так по цепочке
   for (let more = true; more && dry.length;) { more = false; dry = dry.filter(q => { for (const d of UP_FIRST) { const n: Pos = [q[0] + d[0], q[1] + d[1], q[2] + d[2]], f = fluid(w.get(...n)); if (f !== 'water' && f !== 'lava' || own.has(n.join())) continue;
-    if (f === 'water') w.set(...q, soak(w.get(...q)!)); more = true; return false; } return true; }); }
+    if (f === 'water') { const d = w.data.get(q.join()); w.set(...q, soak(w.get(...q)!)); if (d) w.data.set(q.join(), d); } more = true; return false; } return true; }); }
   if (!o.still) { const mine = new Set(put.map(q => q.join())), edge = new Map<string, Pos>(), rim: Pos[] = []; // сначала край: соседи снаружи и клетки у края (updateShapeAtEdge), потом все по порядку — забор смотрит на уже исправленную ступеньку
   for (const q of put) for (const d of FACES) { const n: Pos = [q[0] + d[0], q[1] + d[1], q[2] + d[2]], k = n.join(); if (!mine.has(k)) { edge.set(k, n); if (!d[1]) rim.push(q); } }
   w.marks.push(...edge.values(), ...rim, ...put); w.settle(); } // форма по соседям — сразу, пока следующие части не встали

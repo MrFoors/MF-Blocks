@@ -1,0 +1,35 @@
+// Постройка → клетки каждого чанка. Ставится на чистую толщу: без руд и озёр соседей, поэтому выходит одинаковой, с какой стороны ни подойди.
+// Небольшая — вся разом: высоту ей даёт первый чанк, остальные её помнят. Шахта — по чанкам: она бывает в 10×10 чанков, а чанки у неё независимы
+import { KINDS, Site, place, type Land } from '../structure/list.ts';
+import type { Box, Data, Mob } from '../structure/site.ts';
+import { MIN_Y, type Chunk } from './chunk.ts';
+import type { Places, Start } from './places.ts';
+
+export type Built = { /** чья это часть: чанк начала и коробки частей, как встали */ kind: string, at: [number, number], boxes: Box[], step: number, index: number, cells: [x: number, y: number, z: number, s: string | null][], data: [string, Data][], mobs: Mob[] };
+type Get = (cx: number, cz: number) => Promise<Chunk>;
+const ckey = (x: number, z: number) => (x >> 4) + ',' + (z >> 4);
+
+/** чистая толща вокруг: загруженные чанки; others — соседние чанки той же постройки */
+export function landOf(p: Places, chunks: Map<string, Chunk>, others?: Map<string, Site>): Land {
+  const at = (x: number, z: number) => { const c = chunks.get(ckey(x, z)); if (!c) throw new Error(`постройка смотрит за край: ${x}, ${z}`); return c; };
+  return { min: MIN_Y + 1, empty: MIN_Y, sea: 63, top: (x, z) => at(x, z).top('WORLD_SURFACE_WG', x, z) - 1, at: (x, y, z) => others?.get(ckey(x, z))?.get(x, y, z) ?? at(x, z).get(x, y, z), cold: (x, y, z) => p.cold(at(x, z).biome(x, y, z), x, y, z) };
+}
+export async function around(get: Get, x0: number, z0: number, x1: number, z1: number) { const l: Promise<Chunk>[] = []; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) l.push(get(x, z)); return new Map((await Promise.all(l)).map(c => [c.cx + ',' + c.cz, c])); }
+
+const big = (s: Start) => s.kind.startsWith('mineshaft');
+/** чанк шахты до подгонки под соседей. ponytail: коридор с пауками на стыке чанков изредка получит два рассадника — в игре он запомнил бы первый */
+async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const w = new Site(landOf(p, await around(get, cx, cz, cx, cz), others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }
+
+/** постройка s в чанке cx, cz; small — где помнить целую */
+export async function built(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, whole: (make: () => Promise<Map<string, Built>>) => Promise<Map<string, Built>>): Promise<Built | undefined> {
+  if (!big(s)) return (await whole(async () => { const [x0, , z0, x1, , z1] = s.box, w = new Site(landOf(p, await around(get, (x0 >> 4) - 1, (z0 >> 4) - 1, (x1 >> 4) + 1, (z1 >> 4) + 1))), q = s.again(); for (const _ of place(s.kind, seed, q, w)); return split(s, w, q.map(p => p.box)); })).get(cx + ',' + cz);
+  const near = new Map<string, Site>(), w = await shaft(p, s, cx, cz, get, seed, near), ask = new Set<string>(); for (const [x, , z] of w.marks) for (const [a, b] of [[x - 1, z], [x + 1, z], [x, z - 1], [x, z + 1]]) if (ckey(a, b) !== cx + ',' + cz) ask.add(ckey(a, b));
+  for (const k of ask) { const [a, b] = k.split(',').map(Number); near.set(k, await shaft(p, s, a, b, get, seed)); } w.settle(); return split(s, w).get(cx + ',' + cz);
+}
+/** разложить поставленное по чанкам */
+export function split(s: Start, w: Site, boxes = [s.box]) {
+  const { step, index } = KINDS[s.kind], m = new Map<string, Built>(), of = (x: number, z: number) => { const k = ckey(x, z); let b = m.get(k); if (!b) m.set(k, b = { kind: s.kind, at: [s.cx, s.cz], boxes, step, index, cells: [], data: [], mobs: [] }); return b; };
+  for (const [k, v] of w.cells) { const [x, y, z] = k.split(',').map(Number); of(x, z).cells.push([x, y, z, v ?? (w.cave.has(k) ? 'minecraft:cave_air' : null)]); }
+  for (const [k, d] of w.data) { const [x, , z] = k.split(',').map(Number); of(x, z).data.push([k, d]); }
+  for (const o of w.mobs) of(Math.floor(o.x), Math.floor(o.z)).mobs.push(o); return m;
+}

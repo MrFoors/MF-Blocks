@@ -65,10 +65,11 @@ export class Places {
   private column(x: number, z: number) { const k = x + ',' + z; let c = this.columns.get(k); if (!c) { if (this.columns.size > 4096) this.columns.clear(); this.columns.set(k, c = this.t.column(x, z, MIN_Y, HEIGHT)); } return c; }
   /** первый сверху свободный y; floor — без воды */
   private height(x: number, z: number, floor = false) { const c = this.column(x, z); let h = HEIGHT - 1; while (h >= 0 && (floor ? c[h] !== STONE : c[h] === AIR)) h--; return h + 1 + MIN_Y; }
+  cold(biome: string, x: number, y: number, z: number) { const w = this.warm[biome]; return cold(w.t, w.patches, x, y, z, SEA); }
   /** биом клетки 4×4×4 — без размытой границы */
   private biome(x: number, y: number, z: number) { const n = this.climate.numbers(this.t.density, x >> 2, y >> 2, z >> 2) as [number, number, number, number, number, number]; this.t.density.reset(); return this.climate.biomes[this.climate.find(...n)]; }
   private land: Land = { min: MIN_Y + 1, empty: MIN_Y, sea: SEA, top: (x, z) => this.height(x, z) - 1, at: (x, y, z) => { const v = y < MIN_Y || y >= MIN_Y + HEIGHT ? AIR : this.column(x, z)[y - MIN_Y]; return v === AIR ? undefined : v === STONE ? 'minecraft:stone' : v === LAVA ? 'minecraft:lava[level=0]' : 'minecraft:water[level=0]'; },
-    cold: (x, y, z) => { const w = this.warm[this.biome(x, y, z)]; return cold(w.t, w.patches, x, y, z, SEA); } };
+    cold: (x, y, z) => this.cold(this.biome(x, y, z), x, y, z) };
 
   private async start(kind: string, cx: number, cz: number): Promise<Start | null> {
     const X = cx * 16, Z = cz * 16, ok = (x: number, y: number, z: number) => this.allowed.get(kind)!.has(this.biome(x, y, z)), own = BEHIND.has(kind);
@@ -84,6 +85,11 @@ export class Places {
     p = !hit.length ? NOTHING : (async () => { const out: Start[] = []; for (const g of hit) { const list = [...g.list], r = startRandom(this.seed, cx, cz);
       while (list.length) { let i = 0; if (g.list.length > 1) { let c = r.int(list.reduce((a, o) => a + o.weight, 0)); for (; ; i++) { c -= list[i].weight; if (c < 0) break; } } const s = await this.start(list[i].kind, cx, cz); if (s) { out.push(s); break; } list.splice(i, 1); } } return out; })();
     p.catch(() => this.known.delete(k)); if (this.known.size > 20000) this.known.clear(); this.known.set(k, p); return p;
+  }
+  /** постройки, что задевают чанки от x0, z0 до x1, z1: начало — не дальше 8 чанков, как в игре */
+  async over(x0: number, z0: number, x1: number, z1: number) {
+    const l: Promise<Start[]>[] = []; for (let z = z0 - 8; z <= z1 + 8; z++) for (let x = x0 - 8; x <= x1 + 8; x++) { const p = this.at(x, z); if (p !== NOTHING) l.push(p); }
+    return (await Promise.all(l)).flat().filter(({ box: b }) => b[3] >> 4 >= x0 && b[0] >> 4 <= x1 && b[5] >> 4 >= z0 && b[2] >> 4 <= z1);
   }
   /** клад, на который покажет карта: ближний по кольцам чанков, до 50 (findNearestMapStructure) */
   async treasure(x: number, z: number): Promise<{ x: number, z: number } | null> {

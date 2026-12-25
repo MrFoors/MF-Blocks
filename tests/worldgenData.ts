@@ -18,9 +18,8 @@ const saved = async (path: string) => {
   if (!existsSync(f)) { const r = await fetch('https://raw.githubusercontent.com/misode/mcmeta/26.3-data/data/minecraft/' + path); if (!r.ok) throw new Error(path + ' ' + r.status); mkdirSync(dir, { recursive: true }); writeFileSync(f, Buffer.from(await r.arrayBuffer())); }
   return readFileSync(f);
 };
-export const gameFile = async (path: string): Promise<any> => JSON.parse((await saved(path)).toString());
 /** любой файл игры: json — разобранный, шаблон — байтами */
-export const anyFile = async (path: string): Promise<any> => path.endsWith('.json') ? gameFile(path) : new Uint8Array(await saved(path)).buffer;
+export const gameFile = async (path: string): Promise<any> => { const b = await saved(path); return path.endsWith('.json') ? JSON.parse(b.toString()) : new Uint8Array(b).buffer; };
 
 const g0 = load(new URL('..', import.meta.url).pathname), B: Parameters<typeof setBlocks>[0] = {}; // свойства блоков — из данных игры
 for (const b of g0.blocks) B[b.name.slice(10)] = { props: b.props || {}, def: Object.fromEntries((g0.states.props[b.default] || '').split(',').filter(Boolean).map((p: string) => p.split('='))) };

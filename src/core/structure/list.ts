@@ -75,13 +75,14 @@ export const assemble = (kind: string, seed: bigint, cx: number, cz: number, f =
 
 /** постановка по чанкам (StructureStart.placeInChunk): сначала x, потом z; у каждого чанка своё случайное. Шаг — один чанк: между
  *  шагами можно отдать кадр картинке, большая постройка не подвесит телефон */
-export function* place(kind: string, seed: bigint, pieces: Piece[], w: Site): Generator<void> {
+export function* place(kind: string, seed: bigint, pieces: Piece[], w: Site, /** только этот чанк; под соседей подгоняет вызывающий */ only?: [number, number]): Generator<void> {
   const k = KINDS[kind], b = hull(pieces); w.seed = seed;
   for (let cz = b[2] >> 4; cz <= b[5] >> 4; cz++) for (let cx = b[0] >> 4; cx <= b[3] >> 4; cx++) {
+    if (only && (cx !== only[0] || cz !== only[1])) continue;
     const rnd = chunkRandom(seed, cx, cz, k.step, k.index), c: Box = [cx * 16, w.land.min, cz * 16, cx * 16 + 15, Infinity, cz * 16 + 15]; w.region = regionRandom(seed, cx, cz);
     for (const p of pieces) if (p.box[3] >= c[0] && p.box[0] <= c[3] && p.box[5] >= c[2] && p.box[2] <= c[5]) p.place(w, rnd, c);
     k.after?.(w, pieces, c); yield;
   }
-  w.settle();
+  if (!only) w.settle();
 }
 export { Site, type Land };

@@ -2,9 +2,8 @@
 import type { World, Zone } from '../world/world.ts';
 import { KINDS, NONE, assemble, hull, place } from './list.ts';
 import { landOf, level } from './land.ts';
-import { chest, type Treasure } from './chest.ts';
+import { chest, contents, type Treasure } from './chest.ts';
 import { slotsOf } from '../world/containers.ts';
-import { beOf } from '../../formats/nbt.ts';
 import { Site, type Box, type Mob } from './site.ts';
 
 export type Raised = { /** [клетка | «b:клетка», состояние | данные | null] */ cells: [string, string | null][], zone: Zone & { mobs: Mob[] }, /** части — для коробки-призрака */ boxes: Box[], /** низ ушёл под дно мира */ lost: boolean };
@@ -31,7 +30,7 @@ export function* raise(w: World, kind: string, seed: bigint, x: number, z: numbe
   for (const [c, s] of all) { const q = at(c); if ((w.get(q) ?? null) !== s) cells.push([q, s]); }
   for (const [c, d] of site.data) { if (+c.split(',')[1] < 0) continue; // сундук — вещи по таблице и числу; остальное — как в схемах
     const t = d.LootTable && files.loot[d.LootTable]; if (d.LootTable && !t) continue;
-    const l = t && chest(t, BigInt(d.LootTableSeed!), treasure(w, c, ox, oz), slotsOf(site.cells.get(c)) || 27), b = l ? d.id === 'minecraft:brushable_block' ? beOf({ item: l[0] }) : { Items: l } : beOf(d); if (b) cells.push(['b:' + at(c), JSON.stringify(b)]); }
+    const b = contents(d, t, treasure(w, c, ox, oz), slotsOf(site.cells.get(c)) || 27); if (b) cells.push(['b:' + at(c), JSON.stringify(b)]); }
   const move = (b: Box): Box => [b[0] + ox, b[1], b[2] + oz, b[3] + ox, b[4], b[5] + oz], boxes = parts.map(p => move(p.box));
   return { cells, boxes, lost: site.cut || parts.some(p => p.box[1] < land.min), zone: { id: kind, seed: String(seed), boxes: k.zone === 'full' ? [move(hull(parts)).map((v, i) => v + (k.wide ?? 0) * (i < 3 ? -1 : 1)) as Box] : boxes, ...(k.zone === 'full' ? { full: true } : {}), mobs: site.mobs.filter(m => m.y >= 0).map(({ loot, ...m }) => ({ ...m, ...(loot ? { items: chest(files.loot[loot.table], BigInt(loot.seed)) } : {}), x: m.x + ox, z: m.z + oz })) } };
 }

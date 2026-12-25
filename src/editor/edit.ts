@@ -6,7 +6,8 @@ import type { Stack } from '../core/world/containers.ts';
 import * as mc from '../core/assets/mc.ts';
 import { BIOMES } from '../core/world/biomes.ts';
 import { decays, keepLeaves } from '../core/world/leaves.ts';
-import { type Area, World } from '../core/world/world.ts';
+import { type Area, World, type Zone } from '../core/world/world.ts';
+import type { Mob } from '../core/structure/site.ts';
 import { st, store } from '../client/state.ts';
 import { dirty, undone, queued } from '../render/chunks.ts';
 import { toast, ui } from './tools.ts';
@@ -230,7 +231,7 @@ function oldLeaves() { const cells: [number, number, number, string][] = [], W =
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
 export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream, endless: world.endless }); coreHooks.loaded?.(); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
-export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = [], flow?: string[], area?: Area) => { send({ t: 'chunk', pal, data, bes: b, flow, area }); if (b.length) coreHooks.loaded?.(); };
+export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = [], flow?: string[], area?: Area, mobs?: Mob[], zones?: [string, Zone][]) => { send({ t: 'chunk', pal, data, bes: b, flow, area, mobs, zones }); if (b.length) coreHooks.loaded?.(); };
 export const dropCore = (k: number) => send({ t: 'drop', k });
 
 // ─── ПРАВКА И ОТМЕНА (считает ядро) ──────────────────────────────────────

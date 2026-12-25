@@ -33,9 +33,10 @@ export class Decorator {
     return new Decorator(list.filter(p => !!p), byBiome);
   }
   /** near — биомы окна 3×3; each — для сверки: что поставлено */
-  run(w: Region, near: Iterable<string>, each?: (p: Placed) => void) {
+  run(w: Region, near: Iterable<string>, each?: (p: Placed) => void, /** перед украшениями этого шага: встают постройки */ before?: (step: number) => void) {
     const base = decorationSeed(w.seed, w.cx, w.cz), rnd = new WorldRandom(0n), can = new Set<string>(); for (const b of near) for (const n of this.byBiome.get(b) ?? []) can.add(n);
-    for (const p of this.list) { if (!can.has(p.name)) continue; rnd.seed(BigInt.asIntN(64, base + BigInt(p.index + 10000 * p.step))); this.spots(w, rnd, p, 0, [w.cx * 16, w.chunk(w.cx * 16, w.cz * 16)!.min, w.cz * 16]); each?.(p); }
+    for (const p of this.list) { if (!can.has(p.name)) continue; before?.(p.step); rnd.seed(BigInt.asIntN(64, base + BigInt(p.index + 10000 * p.step))); this.spots(w, rnd, p, 0, [w.cx * 16, w.chunk(w.cx * 16, w.cz * 16)!.min, w.cz * 16]); each?.(p); }
+    before?.(Infinity);
   }
   /** расстановка: каждое правило превращает точку в ноль, одну или несколько; дальше — вглубь по каждой */
   private spots(w: Region, rnd: GameRandom, p: Placed, i: number, [x, y, z]: Pos): void {
