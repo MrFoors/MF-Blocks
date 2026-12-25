@@ -2,6 +2,7 @@
 // и второй слой скина), скин — 64×64, как в игре. Видна только в виде от третьего лица (в игре своё тело от первого лица не рисуется).
 // Положение — как LivingEntityRenderer: поворот по Y на 180° − поворот тела, scale(-1, -1, 1), × 0.9375 (AvatarRenderer.scale), сдвиг −1.501
 import * as THREE from 'three';
+import { needles } from './item/needle.ts';
 import * as mc from '../core/assets/mc.ts';
 import { scene, hand, renderer, wake } from './scene.ts';
 import { geo, load as mobSkin } from './mob/skins.ts';
@@ -136,7 +137,7 @@ export function held(name: string, ctx: mc.ItemCtx, now?: string) {
   objs.set(k, o); o.catch(() => objs.delete(k)); if (objs.size > 240) objs.delete(objs.keys().next().value!); return { k, o };
 }
 function hold(h: { obj: THREE.Group, name: string | null, load: number }, name: string | null, ctx: mc.ItemCtx, now?: string) {
-  const c = name ? held(name, ctx, now) : null; if ((c?.k ?? null) === h.name) return; h.name = c?.k ?? null; const n = ++h.load; if (!c) { h.obj.clear(); return; }
+  const c = name ? held(name.replace(/^compass#.*/, 'compass'), ctx, now ?? needles.now(name)) : null; if ((c?.k ?? null) === h.name) return; h.name = c?.k ?? null; const n = ++h.load; if (!c) { h.obj.clear(); return; }
   c.o.then(o => { if (n === h.load) { h.obj.clear(); h.obj.add(o); } }).catch(() => {});
 }
 /** предметы — заранее: от первого лица и со стороны, в обе руки (main — только в правую); у лука и арбалета — все стадии */

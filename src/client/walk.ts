@@ -379,6 +379,7 @@ hooks.blocked = list => { const w = walker; if (!w) return false; const h = w.he
 const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|enchanting_table|brewing_stand|hopper|dispenser|dropper|loom|stonecutter|grindstone|cartography_table|smithing_table|beacon|lectern|bed|crafter|command_block|structure_block|jigsaw|bell|cake|jukebox|vault|trial_spawner|decorated_pot|chiseled_bookshelf|shelf|dragon_egg)$/;
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
 let asking = false; me.ask = q => { wKeys.clear(); useOff(); asking = true; const r = prompt(q)?.trim(); setTimeout(() => { asking = false; }, 500); return r; };
+me.spawn = () => [spawn[0], spawn[2]];
 me.alight = () => { if (riding !== null) { riding = null; sendDismount(); } };
 coreHooks.teleport = (p, dmg, fruit) => { const w = walker; if (!w) return; if (riding !== null && mobSeat(riding)) riding = null; /* лошадь сбросила */ w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (fruit) sound('item.chorus_fruit.teleport'); if (dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', dmg); } }; // жемчуг (урон 5) или слез с вагонетки
 let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
