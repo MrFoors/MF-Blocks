@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { cam, frameHooks, gfx, scene, skyLight, sun } from '../render/scene.ts';
 import { backdrop as sky, tone } from '../render/sky.ts';
-import { lit } from '../render/lit.ts';
+import { lit, mood as glow } from '../render/lit.ts';
 import { me } from './item/item.ts';
 import { mood } from './ui/bossBar.ts';
 
@@ -25,8 +25,8 @@ const shut = () => { if (fog && scene.fog === fog) scene.fog = was; fog = null; 
 frameHooks.push(now => {
   const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.fx.left('darkness') : 0, b = w ? mood() : { dark: false, fog: false }; last = now; age += dt; const swings = dizzy(dt), blind = w && !w.life?.dead ? Math.min(1, w.fx.left('blindness') / 20) : 0;
   if (!w) k = d = 0; else { k = Math.max(0, Math.min(1, k + (left > FADE ? dt : -dt) / FADE)); d = Math.max(0, Math.min(1, d + (b.dark ? .05 : -.0125) * dt)); }
-  const nv = w && !w.life?.dead ? w.fx.left('night_vision') : 0, see = Math.max(10 / 255, .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : 0)); lit.litDim.value.setScalar(see);
-  lit.litFx.value.set(Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k, d, Math.max(0, .5 - k)); // со светом темнеет сам свет, а не лампы сцены
+  const nv = w && !w.life?.dead ? w.fx.left('night_vision') : 0, see = Math.max(10 / 255, .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : 0)); glow.dim = see;
+  glow.dark = Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k; glow.boss = d; glow.bright = Math.max(0, .5 - k); // со светом темнеет сам свет, а не лампы сцены
   const bg = scene.background as THREE.Color, misty = k > 0 || b.fog || blind > 0;
   if (!misty && !d) { if (!on) return swings; on = false; shut(); tone.k = 1; tone.end = Infinity; bg.copy(sky); lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }
   on = true; tone.k = (1 - Math.max(k, blind)) ** 2; tone.end = Infinity; bg.copy(sky).multiplyScalar(tone.k);

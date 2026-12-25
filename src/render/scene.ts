@@ -7,7 +7,7 @@ import { world } from '../editor/edit.ts';
 import { applyShadows, lod, shadowsOn, sortTranslucent } from './chunks.ts';
 import { placeRulerLabel } from '../editor/ruler.ts';
 import { flushArr } from './texarr.ts';
-import { lit, litFor } from './lit.ts';
+import { lit, litFor, paintLight } from './lit.ts';
 import { tickAnims } from './anim.ts';
 import { took, worst } from './prof.ts';
 import { walkFrame, walker } from '../client/walk.ts';
@@ -163,7 +163,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;
   gridMat.uniforms.R.value = Math.max(40, cam.position.distanceTo(controls.target) * 3); placeRulerLabel(); t0 = performance.now(); tickAnims(t0); flushArr(renderer); took('текстуры', t0);
-  t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
+  paintLight(); t0 = performance.now(); sortTranslucent(); took('сортировка', t0);
   const sh = renderer.shadowMap.needsUpdate; t0 = performance.now(); renderer.render(scene, cam); took(sh ? 'тени+кадр' : 'кадр', t0); renderer.shadowMap.needsUpdate = false; // тени выключены — three.js сам не сбрасывает, и редактор никогда не отдыхал
   if (hand.on) { hand.cam.aspect = cam.aspect; hand.cam.updateProjectionMatrix(); renderer.autoClear = false; renderer.clearDepth(); lit.litAt.value.w = 1; renderer.render(hand.scene, hand.cam); lit.litAt.value.w = 0; renderer.autoClear = true; } }
 // рука от первого лица (render/player.ts): своя сцена поверх мира — как в игре, глубина очищена, своё поле зрения 70° (GameRenderer.renderItemInHand)

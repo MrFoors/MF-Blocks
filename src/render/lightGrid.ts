@@ -7,7 +7,7 @@ import { ck, ckXZ } from '../core/world/world.ts';
 import { coreHooks, sendLight, world } from '../editor/edit.ts';
 import { me } from '../client/item/item.ts';
 import { lit } from './lit.ts';
-import { bench, cam, frameHooks, gfx, hand, renderer } from './scene.ts';
+import { bench, cam, controls, frameHooks, gfx, hand, renderer } from './scene.ts';
 
 const B = 16, H = 128, copy = new LightCopy(), todo = new Set<string>(), buf = new Uint16Array(B * B * B);
 let W = 0, tex: THREE.Data3DTexture | null = null, mid: number[] | null = null, got = false, on = false, last = 0;
@@ -50,7 +50,7 @@ frameHooks.push(now => {
   const w = Math.max(128, Math.min(256, Math.ceil((2 * (gfx.dist || 256) + 32) / 32) * 32)); // за окном — открытое небо
   if (w !== W) { W = w; tex?.dispose(); tex = new THREE.Data3DTexture(new Uint16Array(W * W * H).fill(0xf0f0) as any, W, H, W); tex.type = THREE.UnsignedShort4444Type; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 2; tex.needsUpdate = true;
     lit.litT.value = tex; lit.litSize.value.set(W, H, W); renderer.initTexture(tex); (tex.image as any).data = null; mid = null; }
-  const c = [cam.position.x, cam.position.y, cam.position.z].map(v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
+  const eye = grid.force ? controls.target : cam.position, c = [eye.x, eye.y, eye.z].map(/* в замере камера летает вокруг — окно стоит на месте */ v => Math.round((v + .5) / B)); if (!mid || c.some((v, i) => v !== mid![i])) window(c, mid);
   if (todo.size) { const t0 = performance.now(), near = todo.size > 64 ? [...todo].map(k => { const p = k.split(',').map(Number); return [(p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2, k] as [number, string]; }).sort((a, b) => a[0] - b[0]).slice(0, 512).map(e => e[1]) : [...todo];
     for (const k of near) { put(k); todo.delete(k); grid.boxes++; if (performance.now() - t0 > (lit.litOn.value ? 4 : 12)) break; } grid.ms += performance.now() - t0; }
   if (lit.litOn.value < 1 && (lit.litOn.value || todo.size < W * W * H / B ** 3 / 2)) lit.litOn.value = Math.min(1, lit.litOn.value + dt / 250); // темнота — не рывком

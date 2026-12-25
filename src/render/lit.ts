@@ -1,8 +1,9 @@
-// Свет в шейдере (lightmap.fsh, LightmapRenderStateExtractor): одно место для всех освещаемых материалов — блоки, ступеньки, мобы, предметы, рука.
+// Свет в шейдере: одно место для всех освещаемых материалов — блоки, ступеньки, мобы, предметы, рука.
 // Свет лежит объёмной картинкой (lightGrid.ts): небо, блоки и «открыта ли клетка». Точка читает её один раз — в полублоке перед собой, видеокарта
 // усредняет четыре клетки. Глухие в среднее не входят (делим на долю открытых), а доля глухих затеняет угол — то же, что плавный свет игры.
 // Солнце и тени — только в свете неба и только днём: у факела и ночью их нет.
 import * as THREE from 'three';
+import { lightmap, type Glow } from '../core/world/lightmap.ts';
 
 const none = new THREE.Data3DTexture(new Uint8Array([255, 0, 255, 0]), 1, 1, 1); none.needsUpdate = true;
 export const lit = {
@@ -11,10 +12,13 @@ export const lit = {
   litT: { value: none as THREE.Data3DTexture }, litSize: { value: new THREE.Vector3(1, 1, 1) }, litMid: { value: new THREE.Vector3() }, litHalf: { value: new THREE.Vector3() },
   /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4() },
-  /** небо: цвет и сила */ litSky: { value: new THREE.Vector4(1, 1, 1, 1) }, /** сила солнца и теней, 0…1 */ litSun: { value: 1 },
-  /** свет, который есть всегда; ночное зрение — сюда же */ litDim: { value: new THREE.Vector3(10 / 255, 10 / 255, 10 / 255) },
-  /** «Тьма», тень босса, ползунок яркости */ litFx: { value: new THREE.Vector3(0, 0, .5) },
+  /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
 };
+/** из чего сложен цвет света: меняйте здесь — таблица перекрасится сама */
+export const mood: Glow = { sky: [1, 1, 1], k: 1, sun: 1, dim: 10 / 255, dark: 0, boss: 0, bright: .5 };
+const map = new Uint8Array(1024), colors = lit.litMap.value = new THREE.DataTexture(map, 16, 16); colors.minFilter = colors.magFilter = THREE.LinearFilter; let was = '';
+/** перед кадром: свет стал другим — перекрасить таблицу */
+export function paintLight() { const k = [...mood.sky, mood.k, mood.sun, mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
 let main: THREE.WebGLRenderer | null = null;
 /** чей движок рисует мир: значкам и кукле в инвентаре свет не нужен */
 export const litFor = (r: THREE.WebGLRenderer) => { main = r; };
@@ -27,13 +31,10 @@ export function litPatch(s: any, r: unknown, corners = false) {
   lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
 #endif
   ln = normalize(mat3(modelMatrix) * ln); vec3 n2 = ln * ln; vLit = vec4(mix((modelMatrix * lp).xyz + ln * .5, litAt.xyz, litAt.w), pow(n2.x * .6 + n2.y * (3. + ln.y) * .25 + n2.z * .8, 2.2)); }`);
-  s.fragmentShader = 'varying highp vec4 vLit; uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform vec4 litSky, litAt; uniform vec3 litDim, litFx; uniform float litOn, litSun;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
+  s.fragmentShader = 'varying highp vec4 vLit; uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform float litOn;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
   vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; if (max(lo.x, max(lo.y, lo.z)) > 0.) lt = vec4(1., 0., 1., 0.); // дальше окна — открытое небо
-  vec2 lv = min(lt.rg / max(lt.b, .07), 1.); lv = lv / (4. - 3. * lv) * vec2(litSky.w, 1.4); float lm = min(lt.g / max(lt.b, .07), 1.) * 2. - 1.;
-  vec3 ls = litSky.rgb * lv.x, lb = mix(vec3(1., .847, .549), vec3(1.), .9 * lm * lm) * lv.y, lc = litDim + ls + lb; float lk = litSun * ls.g / max(lc.g, 1e-3);
-  lc = clamp(mix(lc, lc * vec3(.7, .6, .6), litFx.y) - litFx.x, 0., 1.); float lx = max(lc.r, max(lc.g, lc.b)), li = 1. - lx; li *= li; lc *= mix(1., (1. - li * li) / max(lx, 1e-3), litFx.z);
-  ${corners ? 'lc *= .2 + .8 * lt.b;' : ''}
-  vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lk) * lc * lc * (.8 + .2 * lc) + le, litOn); }
+  vec4 lc = texture2D(litMap, min(lt.gr / max(lt.b, .07), 1.) * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.b)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном
+  vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a) * lk + le, litOn); }
 #include <opaque_fragment>`);
 }
 // обычные материалы берут свет сами; у кого своя onBeforeCompile (массив текстур, таблички, переливание, тающий дракон) — зовут litPatch
