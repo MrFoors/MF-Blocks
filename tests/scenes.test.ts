@@ -3,6 +3,7 @@
 // Пока ядро не переехало на Level целиком, сцены расходятся — сколько тиков расходится, записано в tests/scenes/baseline.json:
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
+import { beOf } from '../src/formats/nbt.ts';
 import { setPhase } from '../src/core/entity/monster/enderDragon.ts';
 import { fight, gem, leave, smite } from './dragon-replay.ts';
 import { nature } from '../src/core/entity/animal/panda.ts';
@@ -65,7 +66,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   const bes: [string, unknown][] = []; // данные блок-сущностей в начале (5-й элемент — SNBT, как data merge в записывателе)
   for (const t of sc.setup || []) {
     const put = (k: string, s: string) => { if (s) w.set(k, s); else w.delete(k); }; // воздух в начальном мире — тоже (дырка в полу)
-    if (t.length === 4 || t.length === 5) { put(`${t[0]},${t[1]},${t[2]}`, norm(t[3] as string)); if (t.length === 5) bes.push([`${t[0]},${t[1]},${t[2]}`, snbt(t[4] as string)]); continue; }
+    if (t.length === 4 || t.length === 5) { put(`${t[0]},${t[1]},${t[2]}`, norm(t[3] as string)); if (t.length === 5) bes.push([`${t[0]},${t[1]},${t[2]}`, /spawner$/.test(t[3] as string) ? beOf({ id: 'minecraft:mob_spawner', ...snbt(t[4] as string) }) : snbt(t[4] as string)]); continue; }
     const [x0, y0, z0, x1, y1, z1] = t as number[], s = norm(t[6] as string);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(`${x},${y},${z}`, s);
   }

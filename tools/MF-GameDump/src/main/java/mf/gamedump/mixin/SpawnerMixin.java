@@ -34,4 +34,8 @@ public abstract class SpawnerMixin {
 
 	@Redirect(method = "delay", at = @At(value = "FIELD", target = "Lnet/minecraft/world/level/Level;random:Lnet/minecraft/util/RandomSource;"))
 	private RandomSource mfDelay(Level level, Level l, BlockPos pos) { return mfRandom(level.getRandom(), pos); }
+
+	// ум появившегося — от зерна 0, ядро делает так же
+	@Redirect(method = "serverTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;tryAddFreshEntityWithPassengers(Lnet/minecraft/world/entity/Entity;)Z"))
+	private boolean mfAdd(ServerLevel level, net.minecraft.world.entity.Entity e) { if (ScenesDump.tapes != null) e.getRandom().setSeed(0L); return level.tryAddFreshEntityWithPassengers(e); }
 }
