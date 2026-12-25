@@ -5,7 +5,7 @@ import { sound } from '../sound.ts';
 import { aimed, held, me, moved, type Item } from './item.ts';
 
 const send = () => {
-  const w = me.w!, n = /egg$/.test(held()) ? 'egg' : held(); sound(`entity.${n}.throw`, .5, .4 / (Math.random() * .4 + .8)); sendThrow({ what: n, ...aimed(w), move: moved(w), onGround: w.onGround }); spend();
+  const w = me.w!, n = held(); sound(`entity.${/egg$/.test(n) ? 'egg' : n}.throw`, .5, .4 / (Math.random() * .4 + .8)); sendThrow({ what: n, ...aimed(w), move: moved(w), onGround: w.onGround }); spend();
 };
 export const throwable: Item = { use: send };
 let at = 0; // перезарядка 1 с (use_cooldown)

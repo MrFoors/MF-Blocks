@@ -1,4 +1,5 @@
 import type { MobLook } from '../view.ts';
 import { quadruped } from '../pose.ts';
 
-export const pig: MobLook = { layers: v => [v.baby ? { m: 'pig_baby', t: 'pig/pig_temperate_baby' } : { m: 'pig', t: 'pig/pig_temperate' }], pose: quadruped };
+/** холодная — мохнатая; тёплая отличается только цветом */
+export const pig: MobLook = { layers: v => { const k = v.coat || 'temperate'; return [v.baby ? { m: 'pig_baby', t: `pig/pig_${k}_baby` } : { m: k === 'cold' ? 'pig_cold' : 'pig', t: 'pig/pig_' + k }]; }, pose: quadruped };
