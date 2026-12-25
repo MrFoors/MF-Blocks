@@ -40,6 +40,7 @@ import { breakParticles, hitParticles, preload, splash, sprintDust } from '../re
 import { ui } from '../editor/tools.ts';
 import { blockSound, play, sound, tri, warmBlock } from './sound.ts';
 import { noteSound } from './stateSound.ts';
+import './ui/bossBar.ts';
 import './darkness.ts';
 import { anyMobs, mobAt, mobShove, tameMob, solidMobs } from '../render/mobs.ts';
 import { mobRide, mobRideFrame, mobSeat, mounted, stableUse, steedYaw, steedUse } from './rideMob.ts';
