@@ -8,7 +8,7 @@ import type { Palette, Region } from './chunk.ts';
 
 const f = Math.fround, PI = f(Math.PI), bare = (s: string) => s.replace('minecraft:', '').replace(/\[.*/, '');
 /** состояние из файла игры — со всеми свойствами */
-const full = (s: any) => { const { name, props } = typeof s === 'string' ? parse(s) : { name: s.Name, props: s.Properties }; return state(name, props); };
+export const full = (s: any) => { const { name, props } = typeof s === 'string' ? parse(s) : { name: s.Name, props: s.Properties }; return state(name, props); };
 /** что заменять: правило файла игры (RuleTest) */
 export type Rule = { predicate_type: string, block?: string, tag?: string, rule?: Rule, rules?: Rule[], min_inclusive?: number, max_inclusive?: number };
 /** 0 — нет, 1 — да, 2 — зависит от высоты */

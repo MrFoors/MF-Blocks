@@ -3,6 +3,7 @@
 import type { GameRandom } from '../random.ts';
 import type { Region } from './chunk.ts';
 import { ORDER } from './gen/order.ts';
+import { Geode } from './geode.ts';
 import { Ore } from './ore.ts';
 import { WorldRandom, decorationSeed } from './random.ts';
 
@@ -12,8 +13,8 @@ export interface Feature { place(w: Region, rnd: GameRandom, x: number, y: numbe
 type Placed = { name: string, step: number, index: number, feature: Feature, placement: any[] };
 const bare = (s: string) => s.replace('minecraft:', '');
 /** какие украшения уже умеем: вид из файла → чем ставить. Остальных в списке просто нет: на соседей это не влияет, случайное у каждого своё */
-const KINDS: Record<string, (o: any, tags: Record<string, Set<string>>) => Feature> = { ore: (o, tags) => new Ore(o, tags) };
-const TAGS = ['stone_ore_replaceables', 'deepslate_ore_replaceables', 'base_stone_overworld', 'height_specific_ore_replaceables'];
+const KINDS: Record<string, (o: any, tags: Record<string, Set<string>>) => Feature> = { ore: (o, tags) => new Ore(o, tags), geode: (o, tags) => new Geode(o, tags) };
+const TAGS = ['stone_ore_replaceables', 'deepslate_ore_replaceables', 'base_stone_overworld', 'height_specific_ore_replaceables', 'features_cannot_replace', 'geode_invalid_blocks'];
 
 /** шаги под землёй: озёра, жеоды, подземелья, руды, камень с чешуйницами (GenerationStep.Decoration) */
 const STEPS = [1, 2, 3, 6, 7];
@@ -21,13 +22,13 @@ const STEPS = [1, 2, 3, 6, 7];
 export class Decorator {
   private list: Placed[]; private byBiome: Map<string, Set<string>>;
   constructor(list: Placed[], byBiome: Map<string, Set<string>>) { this.list = list; this.byBiome = byBiome; }
-  /** get — прочитать файл данных игры (json); biomes — какие биомы бывают в мире */
-  static async load(biomes: string[], get: (path: string) => Promise<any>): Promise<Decorator> {
+  /** get — прочитать файл данных игры (json); biomes — какие биомы бывают в мире; kinds — какие виды ставить (для сверки по одному) */
+  static async load(biomes: string[], get: (path: string) => Promise<any>, kinds = Object.keys(KINDS)): Promise<Decorator> {
     const byBiome = new Map(await Promise.all(biomes.map(async b => [b, new Set((await get(`worldgen/biome/${b}.json`)).features.flat().map(bare) as string[])] as const)));
     const tags: Record<string, Set<string>> = {}, tag = async (n: string): Promise<string[]> => (await Promise.all((await get(`tags/block/${n}.json`)).values.map((v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat();
     await Promise.all(TAGS.map(async n => { tags[n] = new Set(await tag(n)); }));
     const want = STEPS.flatMap(step => (ORDER[step] ?? []).map((name, index) => ({ name, step, index }))).filter(p => [...byBiome.values()].some(s => s.has(p.name)));
-    const list = await Promise.all(want.map(async p => { const o = await get(`worldgen/placed_feature/${p.name}.json`), q = typeof o.feature === 'string' ? await get(`worldgen/feature/${bare(o.feature)}.json`) : o.feature, make = KINDS[bare(q.type)]; return make ? { ...p, placement: o.placement, feature: make(q, tags) } : null; }));
+    const list = await Promise.all(want.map(async p => { const o = await get(`worldgen/placed_feature/${p.name}.json`), q = typeof o.feature === 'string' ? await get(`worldgen/feature/${bare(o.feature)}.json`) : o.feature, kind = bare(q.type), make = KINDS[kind]; return make && kinds.includes(kind) ? { ...p, placement: o.placement, feature: make(q, tags) } : null; }));
     return new Decorator(list.filter(p => !!p), byBiome);
   }
   /** near — биомы окна 3×3; each — для сверки: что поставлено */
@@ -50,7 +51,7 @@ export class Decorator {
 }
 const between = (r: GameRandom, a: number, b: number) => r.int(b - a + 1) + a;
 /** IntProvider */
-function int(v: any, r: GameRandom): number { if (typeof v === 'number') return v; if (bare(v.type) === 'uniform') return between(r, v.min_inclusive, v.max_inclusive); if (bare(v.type) === 'constant') return v.value; throw new Error('число ' + v.type); }
+export function int(v: any, r: GameRandom): number { if (typeof v === 'number') return v; if (bare(v.type) === 'uniform') return between(r, v.min_inclusive, v.max_inclusive); if (bare(v.type) === 'constant') return v.value; throw new Error('число ' + v.type); }
 /** HeightProvider: ровно или «горкой» */
 function height(h: any, r: GameRandom, w: Region): number {
   const c = w.chunk(w.cx * 16, w.cz * 16)!, y = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.height - 1 - a.below_top);
