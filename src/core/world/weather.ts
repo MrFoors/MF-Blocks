@@ -3,9 +3,10 @@
 // Каждый тик на каждый участок 16×16 — speed бросков с шансом 1/48: случайный столбец. Верх столбца (как карта высот MOTION_BLOCKING):
 //  · вода-источник под ним в холодном биоме (< 0,15), свет блоков < 10, не со всех четырёх сторон вода — становится льдом (и без осадков);
 //  · при осадках в холодном биоме — снег слоем (до «наибольшей высоты снега», по умолчанию 1 слой).
-// Пока нет: похолодание с высотой и пятна тепла у замёрзшего океана (шумы игры), дождь гасит огонь. Котёл наполняется дождём и снегом (handlePrecipitation).
+// Пока нет: дождь гасит огонь. Котёл наполняется дождём и снегом (handlePrecipitation).
 import { parse, str } from './blocks.ts';
 import { BIOMES } from './biomes.ts';
+import { cold } from './cold.ts';
 import { rained } from './cauldron.ts';
 import { bright, survives } from './support.ts';
 
@@ -27,7 +28,7 @@ export class Weather {
   take() { const c = [...this.changed]; this.changed.clear(); return c; }
   private set(x: number, y: number, z: number, s: string | null) { this.put(x, y, z, s); this.changed.add(x + ',' + y + ',' + z); }
   /** холодно для снега и льда (Biome.coldEnoughToSnow: температура < 0,15) */
-  cold(x: number, y: number, z: number) { const b = BIOMES.get(this.biomeAt(x, y, z)); return !!b && b.t < .15; }
+  cold(x: number, y: number, z: number) { const b = BIOMES.get(this.biomeAt(x, y, z)); return !!b && (this.min < 0 ? cold(b.t, !!b.patches, x, y, z) : b.t < .15); } // с высотой холодает только в мире, где море на 63
   private lit?: (x: number, y: number, z: number) => number;
   private blockLight(x: number, y: number, z: number, need: number) { return this.lit ? this.lit(x, y, z) >= need : bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.maxY() + 1 - this.min, need, false); }
   /** один тик игры: броски по участкам 16×16 */

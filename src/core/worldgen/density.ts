@@ -97,16 +97,19 @@ export class Density {
   private json: Map<string, Json>; private nodes = new Map<string, Node>(); private noises = new Map<string, Layer[]>();
   private constructor(seed: bigint, json: Map<string, Json>) { this.random = new XoroRandom(seed).positional(); this.json = json; }
   /** прочитать файлы частей roots («overworld/final_density» или сам узел) и всего, на что они ссылаются */
-  static async files(roots: Json[], files: Files): Promise<Map<string, Json>> {
+  static async files(roots: Json[], files: Files, noises: string[] = []): Promise<Map<string, Json>> {
     const out = new Map<string, Json>(), wait: Promise<void>[] = [];
     const read = (path: string) => { if (out.has(path)) return; out.set(path, null); wait.push(files(path + '.json').then(j => { out.set(path, j); if (path.startsWith('density')) walk(j); })); };
     const walk = (o: Json) => { if (typeof o === 'string') read('density_function/' + bare(o)); else if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (k === 'type' || k === 'axis' || k === 'tiling') continue; if (k === 'noise' && typeof v === 'string') read('noise/' + bare(v)); else walk(v); } };
-    roots.forEach(walk); while (wait.length) await wait.pop(); return out;
+    roots.forEach(walk); for (const n of noises) read('noise/' + bare(n)); while (wait.length) await wait.pop(); return out;
   }
-  static async load(seed: bigint, roots: Json[], files: Files) { return new Density(seed, await Density.files(roots, files)); }
+  /** noises — шумы сами по себе (point) */
+  static async load(seed: bigint, roots: Json[], files: Files, noises: string[] = []) { return new Density(seed, await Density.files(roots, files, noises)); }
   /** зерно именованного случайного (RandomState.getOrCreateRandomFactory и createRandom) */
   named(name: string) { return this.random.named(...md5('minecraft:' + bare(name))); }
   noise(name: string) { let n = this.noises.get(name = bare(name)); if (!n) this.noises.set(name, n = normalNoise(this.json.get('noise/' + name), this.named(name))); return n; }
+
+  /** шум по имени в одной точке */ point(name: string, x: number, y: number, z: number) { return at(this.noise(name), x, y, z); }
 
   /** посчитать часть формулы на объёме. Числа живут до reset() */
   sample(root: Json, v: Volume) { return get(this.node(root), v, this.arena); }

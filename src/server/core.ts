@@ -7,7 +7,7 @@ import { BossBars, type Barred } from '../core/entity/bossBar.ts';
 import { pique } from '../core/entity/monster/piglin.ts';
 import { barter } from '../core/entity/monster/piglinBarter.ts';
 import { placeType } from '../core/entity/ai/poi.ts';
-import { P3, World, ck, ckXZ, pack } from '../core/world/world.ts';
+import { type Area, P3, World, ck, ckXZ, pack } from '../core/world/world.ts';
 import { Ends, isL, patch } from './end.ts';
 import { at as hour, creaks, dark, darken, MARKS, moveTo, type Clock } from '../core/world/day.ts';
 import { chorus } from '../core/player/chorus.ts';
@@ -429,7 +429,7 @@ export class Core {
       case 'light': this.light.watch = a.on; if (a.on) { this.light.again(); this.flushNow(); } break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
       case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.weather.snow = !!a.rules.weather; this.wake(); break;
-      case 'chunk': this.streamChunk(a.pal, a.data, a.bes || [], a.flow); break;
+      case 'chunk': this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area); break;
       case 'drop': this.streamDrop(a.k); break;
       case 'liveDump': this.send({ t: 'live', live: { day: { ...this.day }, sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps() } : {}) } }); return;
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
@@ -998,8 +998,8 @@ export class Core {
   // одни часы: тик мира (Level.tick) — тики блоков (пока редстоун), жидкостей (вода, лава, огонь), участков (рост, лёд, снег).
   // Часы идут, пока есть чем заняться; страница тормозит — пропущенные тики догоняем, до 20 за раз (1 с игры)
   /** кусок мира целиком подгрузился: блоки, данные блоков (предметы…), воронки и печи — в очередь тиков (как при загрузке) */
-  private streamChunk(pal: string[], data: any, b: [string, unknown][], flow?: string[]) {
-    if (this.world.endless) { const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any); if (!this.naps.has(k)) this.fresh.set(k, flow ?? []); if (pal.some(s => placeType(s))) this.mobs.places.stale = true; /* кровати, рабочие места, ульи пришли с куском */ this.border(k); return; }
+  private streamChunk(pal: string[], data: any, b: [string, unknown][], flow?: string[], area?: Area) {
+    if (this.world.endless) { const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data, area); for (const [key, v] of b) this.bes.set(key, v as any); if (!this.naps.has(k)) this.fresh.set(k, flow ?? []); if (pal.some(s => placeType(s))) this.mobs.places.stale = true; /* кровати, рабочие места, ульи пришли с куском */ this.border(k); return; }
     const k = ck(data[0], data[1]); this.streamDrop(k); this.world.putChunk(pal, data); for (const [key, v] of b) this.bes.set(key, v as any);
     const c = this.world.chunks.get(k); if (!c) return; const hk: [string, string][] = [];
     for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) { const s = this.world.pal[l[i]]; if (l[i] && ticking(s)) hk.push([K(c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6)), s!]); }
@@ -1084,7 +1084,7 @@ export class Core {
   /** есть ли в мире холодный биом (тогда идут тики льда и снега) */
   private cold() {
     const ver = this.world.bioVer * 1024 + BIOMES.size; // данные биомов могли прийти позже
-    if (this.coldVer !== ver) { this.coldVer = ver; const c = (b: string) => (BIOMES.get(b)?.t ?? 1) < .15; this.coldAny = c(this.world.bioDef) || [...new Set(this.world.bio.values())].some(c); }
+    if (this.coldVer !== ver) { this.coldVer = ver; const c = (b: string) => (BIOMES.get(b)?.t ?? 1) < .15; this.coldAny = this.world.areas.size > 0 || c(this.world.bioDef) || [...new Set(this.world.bio.values())].some(c); }
     return this.coldAny && (this.rules.grow ?? 3) > 0;
   }
   /** осадки и котёл под небом: столбцы — и в тёплых биомах */

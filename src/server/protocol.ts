@@ -13,7 +13,7 @@ import type { Sent } from '../core/world/light.ts';
 import type { Leash } from '../core/entity/leash.ts';
 import type { Level } from '../core/world/level.ts';
 import type { Redstone } from '../core/world/redstone.ts';
-import type { Dump } from '../core/world/world.ts';
+import type { Area, Dump } from '../core/world/world.ts';
 import type { Clock, Mark } from '../core/world/day.ts';
 import type { Variant } from '../core/world/entities.ts';
 
@@ -143,7 +143,7 @@ export type Action =
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
   /** кусок мира подгрузился / выгрузился (весь мир Minecraft — по кускам, editor/stream.ts) */
-  | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][], /** новый кусок: где жидкость потечёт */ flow?: string[] } | { t: 'drop', k: number }
+  | { t: 'chunk', pal: string[], data: Dump['c'][number], bes?: [string, unknown][], /** новый кусок: где жидкость потечёт */ flow?: string[], /** биомы куска */ area?: Area } | { t: 'drop', k: number }
   /** сохранить: что ещё идёт в мире (ответ — live) */
   | { t: 'liveDump' }
   /** данные игры для ядра в фоновом потоке: свойства блоков (summary/blocks), размеры картин, формы моделей
