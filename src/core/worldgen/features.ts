@@ -3,6 +3,7 @@
 import type { GameRandom } from '../random.ts';
 import type { Region } from './chunk.ts';
 import { ORDER } from './gen/order.ts';
+import { Dungeon } from './dungeon.ts';
 import { Geode } from './geode.ts';
 import { Ore } from './ore.ts';
 import { WorldRandom, decorationSeed } from './random.ts';
@@ -13,7 +14,7 @@ export interface Feature { place(w: Region, rnd: GameRandom, x: number, y: numbe
 type Placed = { name: string, step: number, index: number, feature: Feature, placement: any[] };
 const bare = (s: string) => s.replace('minecraft:', '');
 /** какие украшения уже умеем: вид из файла → чем ставить. Остальных в списке просто нет: на соседей это не влияет, случайное у каждого своё */
-const KINDS: Record<string, (o: any, tags: Record<string, Set<string>>) => Feature> = { ore: (o, tags) => new Ore(o, tags), geode: (o, tags) => new Geode(o, tags) };
+const KINDS: Record<string, (o: any, tags: Record<string, Set<string>>) => Feature> = { ore: (o, tags) => new Ore(o, tags), geode: (o, tags) => new Geode(o, tags), monster_room: (_, tags) => new Dungeon(tags) };
 const TAGS = ['stone_ore_replaceables', 'deepslate_ore_replaceables', 'base_stone_overworld', 'height_specific_ore_replaceables', 'features_cannot_replace', 'geode_invalid_blocks'];
 
 /** шаги под землёй: озёра, жеоды, подземелья, руды, камень с чешуйницами (GenerationStep.Decoration) */
