@@ -53,7 +53,7 @@ export type Drop = { id: string, min: number, max: number, player?: boolean, cha
 export const drop = (id: string, min: number, max: number, o: Partial<Drop> = {}): Drop => ({ id, min, max, ...o }); // числа — из таблиц игры loot_table/entities/<вид>. ponytail: руками; выгрузить MF-GameDump, когда мобов станет много
 /** удар: dir — откуда (сущность → бьющий), нет — без толчка */
 export type Blow = {
-  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
+  /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
 };
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
 export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride' | 'fish';
@@ -67,6 +67,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 
 /** вид моба (EntityTypes, createAttributes, registerGoals): числа и своё поведение. w — все мобы, b — ум */
 export type Kind = {
+  /** не живой, хоть и среди мобов (кристалл Края): его не замечают */ thing?: boolean, /** смертельный удар: может и не умереть (дракон) */ spared?: (e: Mob, b: Brain) => void,
   /** босс: полоска вверху экрана; null — сейчас не показывать (бой ещё не начался) */ bar?: (e: Mob) => Barred | null,
   // тело
   w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** размер в этой позе (верблюд лёг) */ posed?: (e: Mob) => [number, number, number] | undefined, /** сколько детёнышу расти (getBabyStartAge, обычно −24000) */ youth?: number, /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean | 'slow', /** …или своя прибавка: маленький пиглин — в 1.2 раза */ hasty?: number, /** на какую высоту поднимается без прыжка */ step?: number,
@@ -125,7 +126,11 @@ export const monster = { quiet: 80, xp: 5, monster: true };
 export type MobView = [number, number, number, number, number, number, number, string, number, number, number, number, number, string, number, number];
 
 /** что мобам нужно от мира — даёт ядро (server/core.ts) */
+export type Bout = { at: number[], gems: number, fresh: boolean, killed: (e: Mob) => void, broke: (gem: Mob, byPlayer: boolean) => void };
 export type MobEnv = {
+  /** бой с драконом: центр, живых кристаллов на столбах, первый ли это дракон; умер, кристалл разрушен. Нет боя — null */ bout?: () => Bout | null,
+  /** живые и игрок (не творческий) в коробке, кроме самого; ломает ли дракон блоки; искра взрыва; дохнул шаром: откуда и куда; облако дыхания; убрать облако; кристалл, что его лечил, разрушен */
+  around: (b: number[], e: Mob) => Ent[], wreck: () => boolean, boomlet: (x: number, y: number, z: number) => void, breathe: (e: Mob, at: number[], d: number[]) => void, cloud: (e: Mob, at: number[], r: number, ticks: number, amp: number, grow: number) => Ent, clear: (o: Ent) => void, gemGone: (dragon: Mob, gem: Mob, byPlayer: boolean) => void,
   world: World, get: Get, minY: number, list: Ent[], nextId: () => number, random: () => number, time: () => number,
   // мир: свет 0…15, открытое небо, ночь, дождь, биом; луч упирается в блок
   light: (x: number, y: number, z: number) => number, sky: (x: number, y: number, z: number) => boolean, night: () => boolean, rain: () => boolean, biome: (x: number, y: number, z: number) => string, blocked: (a: number[], b: number[]) => boolean,

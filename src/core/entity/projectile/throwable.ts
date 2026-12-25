@@ -4,6 +4,7 @@ import { egg } from './egg.ts';
 import { ender_pearl } from './enderPearl.ts';
 import { experience_bottle } from './experienceBottle.ts';
 import { fireball } from './fireball.ts';
+import { dragon_fireball } from './dragonFireball.ts';
 import { llama_spit } from './llamaSpit.ts';
 import type { Shots } from './projectile.ts';
 import { small_fireball } from './smallFireball.ts';
@@ -12,7 +13,7 @@ import { splash_potion } from './splashPotion.ts';
 import { breeze_wind_charge, repelled, wind_charge } from './windCharge.ts';
 import type { Throw, Thrown } from './throw.ts';
 
-export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball, fireball, llama_spit, splash_potion, wind_charge, breeze_wind_charge };
+export const THROWN: Record<string, Throw> = { snowball, egg, ender_pearl, experience_bottle, small_fireball, fireball, dragon_fireball, llama_spit, splash_potion, wind_charge, breeze_wind_charge };
 
 /** ThrowableProjectile.tick */
 export function tickThrown(w: Shots, e: Thrown) {

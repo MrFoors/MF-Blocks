@@ -1,6 +1,7 @@
 // Снаряды и шарики опыта мира: кто как тикает. Новый снаряд — свой файл рядом; брошенное рукой — ещё и строчка в throwable.ts
 import type { Ent } from '../base.ts';
 import { award, hurtOrb, oneOrb, tickOrb, type Orb } from '../experienceOrb.ts';
+import { cloud, tickCloud, type Cloud } from './breathCloud.ts';
 import { mobShot, tickArrow, type Arrow } from './arrow.ts';
 import { fangs, tickFangs, type Fangs } from './evokerFangs.ts';
 import { cast, reel, tickHook, type Hook } from './fishingHook.ts';
@@ -16,12 +17,13 @@ import { tickThrown } from './throwable.ts';
 
 type Rest<F> = F extends (w: Shots, ...a: infer A) => infer R ? (...a: A) => R : never;
 export class Projectiles extends Shots {
-  tick(e: Ent) { if ((e as Bullet).what === 'shulker_bullet') tickBullet(this, e as Bullet); else if ((e as Fangs).what === 'evoker_fangs') tickFangs(this, e as Fangs); else if (e.kind === 'bottle') tickThrown(this, e as Thrown); else if (e.kind === 'arrow') tickArrow(this, e as Arrow); else if (e.kind === 'hook') tickHook(this, e as Hook); else tickOrb(this, e as Orb); }
+  tick(e: Ent) { if ((e as Bullet).what === 'shulker_bullet') tickBullet(this, e as Bullet); else if ((e as Fangs).what === 'evoker_fangs') tickFangs(this, e as Fangs); else if ((e as Cloud).what === 'area_effect_cloud') tickCloud(this, e as Cloud); else if (e.kind === 'bottle') tickThrown(this, e as Thrown); else if (e.kind === 'arrow') tickArrow(this, e as Arrow); else if (e.kind === 'hook') tickHook(this, e as Hook); else tickOrb(this, e as Orb); }
   hurt(e: Ent, d: number) { if (e.kind === 'xp') hurtOrb(this, e, d); } // снаряды не ранятся (Projectile.hurtServer — false)
   dispense: Rest<typeof dispense> = (...a) => dispense(this, ...a);
   shootFrom: Rest<typeof shootFrom> = (...a) => shootFrom(this, ...a);
   mobShot: Rest<typeof mobShot> = (...a) => mobShot(this, ...a);
   mobThrow: Rest<typeof mobThrow> = (...a) => mobThrow(this, ...a);
+  cloud: Rest<typeof cloud> = (...a) => cloud(this, ...a);
   spit: Rest<typeof spit> = (...a) => spit(this, ...a);
   puff: Rest<typeof puff> = (...a) => puff(this, ...a);
   spew: Rest<typeof spew> = (...a) => spew(this, ...a);
