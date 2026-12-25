@@ -19,6 +19,7 @@ export { sparks } from './mob/view.ts';
 import { sparks } from './mob/view.ts';
 import { dragonBoxes } from './mob/monster/enderDragon.ts';
 import { takeTo } from './ents.ts';
+import { dressUp } from './mob/gear.ts';
 
 export const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 /** доля тика в показанном кадре */ export let part = 0;
@@ -36,7 +37,7 @@ function build(v: View, tpl: Tpl) {
     };
     walk(json, v.inner, (json as any).children?.some((c: any) => c.name === 'root') ? 'model' : 'root'); // у некоторых (лягушка, вредина) внутри есть своя часть root со своим местом
   }
-  LOOKS[v.type].built?.(v); dress(v); wake();
+  LOOKS[v.type].built?.(v); dressUp(v, v.gear); dress(v); wake();
 }
 /** материалы: обычный или красный, дальше — своё у вида */
 function dress(v: View) { const seen = !(v.act >> 24 & 1); for (const [m, s] of v.meshes) { m.material = s[v.red]; m.visible = seen; } for (const [m] of v.dyed) m.visible = seen; /* невидимый: только вещи */ LOOKS[v.type].dress?.(v); }
@@ -63,10 +64,11 @@ export function aimName(id?: number | null) { if (id !== shown) { shown = id; wa
 /** от ядра: кто где (координаты игры) */
 export function setMobs(set: MobView[], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat, baby, coat, act, hits, name] of set) {
+  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat, baby, coat, act, hits, name, gear] of set) {
     const L = LOOKS[type]; if (!L) continue; const to = new THREE.Vector3(x - .5, y - .5, z - .5), turn = [yaw, head, pitch]; let v = mobs.get(id);
     if (!v) mobs.set(id, v = create(type, to, turn, { baby: !!baby, coat, red, dead, ground: !!ground, hits }));
     v.q.push([to, !!ground, turn, eat]); if (v.q.length > 6) jumpTo(v);
+    if (gear !== v.gear) { v.gear = gear; dressUp(v, gear); wake(); }
     if (name !== v.name || !!baby !== v.baby && v.label) entitle(v, name, !!baby);
     if (hits !== v.hits) { v.hits = hits; if (!v.sw) v.sw = 1; }
     if (dead && !v.dead) v.deadT = now; v.dead = dead; if (red && !v.red) v.spd = 1.5; // LivingEntity.handleDamageEvent: ударили — ноги засеменили

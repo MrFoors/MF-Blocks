@@ -53,7 +53,7 @@ export const drowned: Kind = {
     avenge(b, 1, true, undefined, /^drowned$/); player(b, 2, undefined, () => fits(b, b.env.player())); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/); prey(b, 3, /^axolotl$/); eggling(b, 5);
   },
   throws: (w, e, t, b) => { w.env.hurl(e, t); w.env.sound(e, 'entity.drowned.shoot', 1, f32(1 / f32(f32(b.rnd.float() * f32(.4)) + f32(.8)))); },
-  hatch: (w, e, x, y, z) => { zombie.hatch!(w, e, x, y, z); const R = w.env.random; if (R() > .9) e.carry = R() * 16 < 10 ? 'trident' : 'fishing_rod'; if (R() < .03) (e.mem ??= {}).shell = true; },
+  hatch: (w, e) => { const R = w.env.random; if (R() < .05) w.setAge(e, -1); if (R() > .9) e.carry = R() * 16 < 10 ? 'trident' : 'fishing_rod'; if (R() < .03) (e.mem ??= {}).shell = true; },
   dies: (w, e) => { if (e.mem?.shell) w.env.drop(e, 0, 'nautilus_shell', 1); if (e.carry && w.env.time() - (e.byPlayer ?? -1e9) < 100 && w.env.random() < .085) w.env.drop(e, 0, e.carry, 1); }, // ponytail: выпавшее — целое, в игре — потрёпанное
   sound: (e, _b, what) => `drowned.${what}${e.water > 0 ? '_water' : ''}`, coat: e => [e.carry ?? '', e.mem?.shell ? 'nautilus_shell' : ''].join(':').replace(/^:$/, ''), act: (_e, b) => dives(b) ? 512 : 0,
 };

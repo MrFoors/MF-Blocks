@@ -7,7 +7,7 @@ export type Layer = { m: string, t: string, glow?: boolean, dye?: 'wool' | 'unde
 export type Skin = [normal: THREE.Material, hurt: THREE.Material];
 export type Parts = Record<string, THREE.Group>;
 export type View = {
-  type: string, baby: boolean, /** имя с бирки и табличка с ним */ name?: string, label?: THREE.Sprite, /** окрас и что делает — см. MobView в core/entity/mob.ts */ coat: string, act: number, red: number, dead: number, deadT: number, ground: boolean,
+  type: string, baby: boolean, /** имя с бирки и табличка с ним */ name?: string, /** броня и вещь в руке, как прислало ядро */ gear?: string, label?: THREE.Sprite, /** окрас и что делает — см. MobView в core/entity/mob.ts */ coat: string, act: number, red: number, dead: number, deadT: number, ground: boolean,
   obj: THREE.Group, inner: THREE.Group, /** какие слои собраны, части модели, детали и их материалы, крашеные детали */ look: string, parts: Parts, meshes: [THREE.Mesh, Skin][], dyed: [THREE.Mesh, Skin, Layer['dye']][], flame: THREE.Group | null,
   from: THREE.Vector3, to: THREE.Vector3, /** последнее место от ядра; куда едет сейчас и сколько тиков осталось */ goal: THREE.Vector3, aim: THREE.Vector3, left: number, /** шаги ядра, которые ещё не показаны: место, на земле ли, повороты (вместе — иначе идёт в одну сторону, а смотрит в другую), жуёт ли */ q: [THREE.Vector3, boolean, number[], number][],
   /** куда поворачивается: тело, голова, наклон; через сколько тиков дойдёт */ want: number[], turn: number[], steps: number, yaw: number, yawO: number, head: number, headO: number, pitch: number, pitchO: number,

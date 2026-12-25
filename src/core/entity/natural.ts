@@ -21,7 +21,7 @@ export function lodged(f: Folk, zones: Iterable<{ id: string, boxes: number[][] 
   for (const q of zones) if (LODGERS[q.id] && q.boxes.some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5])) { let m = INNER.get(f); if (!m) INNER.set(f, m = new Map()); if (!m.has(q.id)) m.set(q.id, { ...f, by: { ...f.by, ...LODGERS[q.id] } }); return m.get(q.id)!; } return f;
 }
 /** из одной стаи: первый и сколько уже есть */
-export type Pack = { n: number, first?: unknown };
+export type Pack = { n: number, first?: unknown, gang?: { baby?: boolean, camel?: boolean } };
 export type Wild = {
   get: Get, min: number, /** самый верхний блок столбца */ top: (x: number, z: number) => number, folk: (x: number, y: number, z: number) => Folk | undefined, biome: (x: number, y: number, z: number) => string, spot: (c: number[]) => Spot, sea: number, /** точка появления мира */ home: number[] | null,
   /** зерно мира — слизневые чанки */ seed: bigint, /** доля луны: слизни на болоте */ moon: () => number, /** участок живой */ live: (cx: number, cz: number) => boolean, /** квадрат расстояния до игрока; null — игрока нет */ far: (x: number, y: number, z: number) => number | null,

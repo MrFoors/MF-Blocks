@@ -32,6 +32,7 @@ export type Mob = Ent & {
   /** последним бил игрок (тик мира); сколько тиков гореть */
   byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
+  /** в руке (зомби, скелеты); поднимает ли вещи; что поднял — упадёт всегда: −1 — рука, 0…3 — место в worn */ tool?: { id: string, count: number, components?: unknown }, picks?: boolean, sure?: number[],
   /** не пропадает вдали от игрока (setPersistenceRequired) */ keep?: boolean,
   /** стойка для брони: ботинки, поножи, нагрудник, шлем */ worn?: ({ id: string, count: number, components?: unknown } | null)[],
   /** имя с бирки */ name?: string, tame?: boolean, sit?: boolean, pose?: boolean, skin?: string, voiced?: string,
@@ -129,7 +130,7 @@ export const owned = (o: Mob) => !!o.tame && !/^(fox|ocelot)$/.test(o.type);
 export const monster = { quiet: 80, xp: 5, monster: true };
 
 /** для показа: номер, место, поворот тела, головы, наклон головы, вид, красный ли, тик смерти + 1 (0 — жив), на земле ли, сколько ещё жуёт траву, детёныш ли, шерсть (цвет; «-» — пострижена), что делает (1 — руки подняты, 2 — горит, 4 — натягивает лук, 8 — шипит, 16 — эндермен или волк зол, 32 — сидит, 64 — просит еду, 128 — отряхивается, 256 — мокрый, кошка: 512 — лежит, 1024 — крадётся, 2048 — бежит), сколько раз ударил */
-export type MobView = [number, number, number, number, number, number, number, string, number, number, number, number, number, string, number, number, /** имя */ string?];
+export type MobView = [number, number, number, number, number, number, number, string, number, number, number, number, number, string, number, number, /** имя */ string?, /** броня и вещь в руке: ботинки, поножи, нагрудник, шлем, рука (JSON) */ string?];
 
 /** что мобам нужно от мира — даёт ядро (server/core.ts) */
 export type Bout = { at: number[], gems: number, fresh: boolean, killed: (e: Mob) => void, broke: (gem: Mob, byPlayer: boolean) => void };
@@ -162,6 +163,7 @@ export type MobEnv = {
   /** сел игроку на плечо */ perch: (e: Mob) => boolean,
   /** предметы рядом, которые можно поднять (насколько шире и выше своей коробки); any — и только что брошенные; моб взял один (all — всю стопку, one или число — столько, а остальные лежат, где лежали), остальное — на землю */ loose: (e: Mob, w: number, h: number, any?: boolean) => Ent[], grab: (e: Mob, i: Ent, all?: boolean | 'one' | number) => string, /** обмен с пиглином: что даст за слиток */ barter: () => Item[], /** выпадают ли вещи из блоков (BLOCK_DROPS) */ spills: () => boolean, /** выбросил предмет (откуда, сколько тиков не поднять) */ toss: (id: string | Item, at: number[], wait?: number, v?: [number, number, number]) => void, /** игрок плывёт (isSwimming); дать ему эффект */ swims: () => boolean, bless: (id: string, ticks: number, amp?: number) => void,
   /** выпало, как из блока (Block.popResource) */ pop: (x: number, y: number, z: number, it: { id: string, count: number, components?: unknown }) => void,
+  /** насколько местность опасна: 0…1 (getSpecialMultiplier) */ harsh: () => number,
   /** предмет выпал из моба; опыт (one — одним шариком) */ drop: (e: Mob, dy: number, id: string, count: number) => Ent, xp: (e: Mob, n: number, one?: boolean) => void,
   // звук и искры: сердечки (или блёстки роста), дымок — не приручился, облачка вокруг (исчез), одно облачко, брызги, шаг, след переноса
   sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean | 'angry') => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,
