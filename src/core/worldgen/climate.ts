@@ -18,7 +18,7 @@ function build(l: Node[]): Node {
   return wrap(order(best, by, true).map(p => build(p.kids!)));
 }
 
-const PARTS = ['temperature', 'vegetation', 'continents', 'erosion', 'depth', 'ridges'].map(p => 'minecraft:overworld/' + p), f = Math.fround, whole = (v: number) => Math.trunc(f(v * 10000));
+const PARTS = ['temperature', 'vegetation', 'continents', 'erosion', 'depth', 'ridges'].map(p => 'minecraft:overworld/' + p), f = Math.fround, whole = (v: number) => Math.trunc(f(v * 10000)) + 0;
 export class Climate {
   readonly biomes: string[]; private root: Node; private at = new Float64Array(D);
   constructor(t: ClimateTable) { this.biomes = t.biomes; this.root = build(t.rows.map(r => ({ box: [...r.slice(0, 12), r[12], r[12]], biome: r[13] }))); }
