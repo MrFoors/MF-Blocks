@@ -8,7 +8,7 @@ import { arrMat, flushArr, layerOf } from './texarr.ts';
 import { took } from './prof.ts';
 import { st } from '../client/state.ts';
 import { appear } from './lit.ts';
-import { cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist } from './scene.ts';
+import { DESK, cam, fitSun, gfx, wake, renderer, scene, shadowFloor, sun, dist } from './scene.ts';
 import { world } from '../editor/edit.ts';
 import { saveWorld } from '../client/save.ts';
 import { ui } from '../editor/tools.ts';
@@ -16,14 +16,17 @@ import { g, list } from '../client/ui/inventory.ts';
 import { fluidOf, solid as fSolid, corners, flowVec } from '../core/world/fluid.ts';
 import { info as gInfo, FLAG } from '../core/world/game.ts';
 import { links } from '../core/world/sight.ts';
-import { built1, gone1, order, partOf } from './cull.ts';
+import { built1, gone1, order, partOf, unseen } from './cull.ts';
 import { FAR, TWIG, WEED, hardy, thinMat } from './thin.ts';
 
 export let queued = false, maxY = 0, shadowsOn = true, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
 export const setBudget = (ms: number) => { budget = ms; };
 // тень — это вся сцена ещё раз (и расчёт тени на каждой точке): «Авто» — только у небольших построек
+let heavy = false;
 export function applyShadows() {
-  const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && tris < 600000);
+  // включить или выключить тени — пересобрать все шейдеры (секунда рывка), поэтому в мире без краёв «Авто» не передумывает: на телефоне теней нет, на компьютере — пока тянет
+  if (world.endless && (tris >= 600000 || !DESK.matches)) heavy = true;
+  const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && !heavy && tris < 600000);
   sun.castShadow = on; shadowFloor.visible = on; // без тени у солнца шейдеры вообще не считают тень
   shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
   renderer.shadowMap.needsUpdate = true;
@@ -38,7 +41,12 @@ const bareId = (s: string) => { let i = bareStates.indexOf(s); if (i < 0) i = ba
 export const chunkMeshes = new Map<number, THREE.Mesh[]>(), pending = new Set<number>();
 // какие слои по высоте куска пересобрать (null — весь кусок); собранные слои — в slabCache: правка пересобирает свой слой, остальные — из памяти
 const pendingY = new Map<number, Set<number> | null>();
-const addPending = (k: number, ys: Set<number> | null | undefined) => { pending.add(k); const o = pendingY.get(k); if (o === null) return; if (!ys) { pendingY.set(k, null); return; } if (!o) pendingY.set(k, new Set(ys)); else for (const y of ys) o.add(y); };
+/** правки там, где игроку не видно (в новом мире в глубине долго текут родники — земля пересобиралась по нескольку раз за кадр, нашёл замер 2026-12-25): клетки ждут, пока не покажутся */
+const asleep = new Map<number, Set<number>>(); let later: ReturnType<typeof setTimeout> | 0 = 0;
+const cellDist = (k: number, q: number) => { const [x, z] = ckXZ(k), p = cam.position; return Math.hypot(x * CH + (q & 3) * 16 + 8 - p.x, Math.floor(q / 16) * SLAB + 4 - p.y, z * CH + (q >> 2 & 3) * 16 + 8 - p.z) - 13; };
+/** что видно, стало другим (cull.ts) — разбудить показавшиеся клетки */
+export function wakeCells() { let any = false; for (const [k, z] of asleep) { const ys = new Set([...z].filter(q => !unseen(k, [q]))); if (!ys.size) continue; for (const q of ys) z.delete(q); const rest = new Set(z); asleep.delete(k); addPending(k, ys); if (rest.size) asleep.set(k, rest); any = true; } if (any) dirty(); }
+const addPending = (k: number, ys: Set<number> | null | undefined) => { if (!ys) asleep.delete(k); pending.add(k); const o = pendingY.get(k); if (o === null) return; if (!ys) { pendingY.set(k, null); return; } if (!o) pendingY.set(k, new Set(ys)); else for (const y of ys) o.add(y); };
 // материал модели (текстура, тон, прозрачность) → материал массива, слой и тон для вершин
 const SRGB = Uint8Array.from({ length: 65536 }, (_, i) => { const v = i / 65535; return Math.round((v < .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055) * 255); }), srgb = (v: number) => SRGB[Math.round(Math.min(1, Math.max(0, v)) * 65535)]; // тон хранится байтом, как в игре
 const infos = new WeakMap<THREE.Material, { mat: THREE.Material, layer: number, r: number, g: number, b: number, kind: Tint | null }>();
@@ -72,6 +80,12 @@ export function rebuild() {
     if (miss.length) { queued = true; Promise.all(miss.map(s => mc.template(s).catch(() => mc.READY.set(s, { parts: [], quads: [], full: false })))).then(() => { queued = false; dirty(); }); return; }
   }
   if (st.allDirty) { for (const c of world.chunks.keys()) addPending(c, null); for (const c of chunkMeshes.keys()) addPending(c, null); st.allDirty = false; }
+  if (world.endless) { for (const c of [...world.touched]) { const ys = world.touchedY.get(c); if (!ys || pending.has(c)) continue;
+      if (!chunkMeshes.has(c)) { for (const q of ys) slabCache.get(c)?.delete(q); world.touched.delete(c); world.touchedY.delete(c); continue; } // за дальностью: соберётся, когда подойдёшь (lod)
+      let far = false; for (const q of ys) { const no = unseen(c, [q]); if (!no && cellDist(c, q) < 48) continue; ys.delete(q); far ||= !no; const h = asleep.get(c); if (h) h.add(q); else asleep.set(c, new Set([q])); }
+      if (far && !later) later = setTimeout(() => { later = 0; wakeCells(); }, 250); // видно, но далеко (течёт вода) — не чаще 4 раз в секунду
+      if (!ys.size) { world.touched.delete(c); world.touchedY.delete(c); } }
+    if (!world.touched.size && !undone()) { if (world.unsaved.size) saveWorld(); return; } }
   // правка на краю: сломанный блок — в одном куске, открывшаяся стена — в соседнем. Собираем их первыми и в одном кадре, иначе на миг видно сквозь землю
   // (заметил пользователь 2026-12-25). ponytail: до 4 кусков (угол); взрыв и потоп шире — по-прежнему по частям, чтобы кадр не замирал
   let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями
@@ -323,7 +337,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     for (const [id, a] of inst) if (id < BARE && !T[id].boxes?.length && a.length > 3) { const l: number[][] = []; for (let i = 0; i < a.length; i += 3) l.push([a[i], a[i + 1], a[i + 2], hardy(a[i], a[i + 2])]); l.sort((p, q) => q[3] - p[3]); l.forEach((p, i) => { a[i * 3] = p[0]; a[i * 3 + 1] = p[1]; a[i * 3 + 2] = p[2]; }); } // от самых стойких (thin.ts)
     cache.set(cell, { groups: trim(groups), twigs: twigs.map(trim), inst, see: links(deaf, dn0) });
   }
-  if (world.endless && !chunkMeshes.has(k)) appear(c.x, c.z); drop(k);
+  if (world.endless && !chunkMeshes.has(k)) appear(c.x, c.z); drop(k, false);
   // слои — в одну сетку на материал (как раньше: вызовов отрисовки не больше), копированием готовых массивов
   const keys = [...cache.keys()].sort((a, b) => a - b), slabs = keys.map(b => cache!.get(b)!);
   const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, [number, G][]>(); slabs.forEach((s, i) => { for (const [m, g] of pick(s)) if (g.v) { let a = out.get(m); if (!a) out.set(m, a = []); a.push([i, g]); } }); return out; };
@@ -386,7 +400,8 @@ export function sortTranslucent() {
     if (!m.userData.sorted || chunkDist(k) < 16 || budget-- > 0) sortMesh(m, P);
   }
 }
-export function drop(k: number) { for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); gone1(k); } // модель блока общая — её не трогаем
+/** убрать картинку куска; gone — насовсем (не замена на новую) */
+export function drop(k: number, gone = true) { for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
 // от камеры до коробки куска (по высоте — от дна до верха мира)
 export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
 function boxDist(x0: number, z0: number, s: number) { const p = cam.position;

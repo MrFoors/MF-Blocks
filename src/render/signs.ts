@@ -98,7 +98,7 @@ function grow(n: number) {
 const fr = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), .7), to = new THREE.Vector3(), was = new THREE.Matrix4(); let cut = NaN, far = -1;
 /** для замера: сколько сторон нарисовано и сколько картинок перерисовано */
 export const signStats = { shown: 0, painted: 0, ms: 0 };
-frameHooks.push(() => {
+frameHooks.push(Object.assign(() => {
   if (stale) { for (const k of again) build(k); again.clear(); all = [...plates.values()].flat(); }
   cam.updateMatrixWorld(); pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (!stale && pv.equals(was) && cut === st.cutY && far === dist()) return false;
   if (!all.length) { if (mesh) mesh.visible = false; was.copy(pv); stale = false; signStats.shown = 0; return false; }
@@ -114,5 +114,5 @@ frameHooks.push(() => {
   if (show.length > room || !mesh) grow(show.length);
   for (const p of show) { const [x, y, w, h] = p.crop; quad.makeScale(w * p.px, h * p.px, 1).setPosition((x + w / 2 - W / 2) * p.px, (H / 2 - y - h / 2) * p.px, 0).premultiply(p.m); mesh!.setMatrixAt(n, quad); crop.setXYZW(n, x, y, w, h); layer.array[n] = p.slot; glow.array[n++] = +!!p.side.has_glowing_text; }
   mesh!.count = n; mesh!.visible = n > 0; mesh!.instanceMatrix.needsUpdate = layer.needsUpdate = glow.needsUpdate = crop.needsUpdate = true; flush(); signStats.shown = n; signStats.ms = performance.now() - t0; return stale;
-});
+}, { tag: 'таблички' }));
 if ((import.meta as any).env?.DEV) (globalThis as any).mfbSigns = signStats;

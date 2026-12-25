@@ -151,10 +151,10 @@ renderer.setAnimationLoop(t => { try { frame(frameTime(t)); } catch (e: any) {
     el.onclick = () => el.remove(); document.body.append(el); }
 } });
 /** анимации каждого кадра (предметы на земле): true — ещё что-то движется, кадры не реже обычного */
-export const frameHooks: ((now: number) => boolean)[] = [];
+export const frameHooks: (((now: number) => boolean) & { tag?: string })[] = []; // tag — имя для замера
 function frame(at: number) { if (!genEl.hidden) return; // под экраном загрузки сцену не рисуем — мини-игре вся мощность
   const now = performance.now();
-  for (const h of frameHooks) if (h(now)) active = now;
+  for (const h of frameHooks) { const t = performance.now(); if (h(now)) active = now; took(h.tag ?? 'мелочи', t); }
   if (SOLO && !loadEl.hidden && now - fpsLast < 400) return; // мир грузится под экраном загрузки: картинку не рисуем, время — кускам
   if (bench.on || held.size) active = now;
   if (gfx.dyn && !walker && !renderer.shadowMap.needsUpdate && now - active > 2000) { idleSec = true; if (now - idleLast < 95) return; idleLast = now; fpsLast = now; }
@@ -164,19 +164,19 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
     // чёткость под 60 кадров: 2 с подряд меньше 50 FPS — на ступень (0.25) ниже, но не ниже 1.5; 6 с подряд 58+ — на ступень выше, но не выше
     // «потолка»: чёткости, на которой уже не тянуло (иначе качели: поднял — упало — опустил). Потолок раз в 30 спокойных секунд — на ступень выше.
     // Раньше снижали только ниже 30 FPS — а телефон, которому чуть не хватает на 60, показывает ровно 30 (экран берёт каждый второй кадр) и так и оставался
-    if (st.rebuilt || idleSec) prBad = 0; else prBad = fps < 50 ? prBad + 1 : 0; st.rebuilt = false;
+    if (st.rebuilt && fps >= 25 || idleSec) prBad = 0; else prBad = fps < 50 ? prBad + 1 : 0; st.rebuilt = false;
     if (fps >= 58 && !idleSec && ++prCalm >= 30) { prCalm = 0; prCap = Math.min(MAXR, prCap + .25); } else if (fps < 58) prCalm = 0;
     let npr = pr;
     if (!gfx.res && !bench.on) {
-      if (prBad >= 2 && pr > PRMIN) { npr = Math.max(PRMIN, pr - .25); prCap = npr; }
+      if (prBad >= 2 && pr > PRMIN) { npr = fps < 25 ? PRMIN : Math.max(PRMIN, pr - .25); prCap = npr; } // совсем плохо — сразу вниз; земля в мире без краёв собирается всё время, это не повод ждать (заметил пользователь 2026-12-25: 3 FPS при 91%)
       else if (fps >= 58 && pr < Math.min(MAXR, prCap) && ++prGood >= 6) npr = Math.min(MAXR, prCap, pr + .25);
     }
     if (fps < 58 || idleSec) prGood = 0;
     if (npr !== pr) { pr = npr; prGood = prBad = 0; renderer.setPixelRatio(pr); resize(); }
-    fpsEl.textContent = fps + ' FPS' + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
+    fpsEl.textContent = fps + ' FPS' + (SOLO && walker ? ' · проверить ▸' : '') + (idleSec ? ' · 💤' : '') + (pr < MAXR && !gfx.res ? ' · ' + Math.round(pr / MAXR * 100) + '%' : '') + (fpsMax > 60 ? ' · ⚡' + Math.round(fpsMax) + ' мс' + ((w => w ? ' (' + w + ')' : '')(worst())) : ''); fpsMax = 0; idleSec = false;
   }
   let t0 = performance.now(); lod(); took('lod', t0);
-  if (walker) walkFrame(at); else { controls.update(); keepAbove(); }
+  t0 = performance.now(); if (walker) { walkFrame(at); took('игрок', t0); } else { controls.update(); keepAbove(); }
   if (shadowsOn) walkSun();
   // камера под землёй (влетели в постройку): пол под блоками виден изнутри, а тень на нём там пятнами — прячем её
   const cp = cam.position; shadowFloor.visible = shadowsOn && cp.y > world.top(Math.round(cp.x), Math.round(cp.z)) + .5;

@@ -15,7 +15,7 @@ import { lit, mood } from './lit.ts';
 export const backdrop = (scene.background as THREE.Color).clone(); const plain = backdrop.clone();
 /** «Тьма» и дракон: во сколько раз темнее небо, где кончается туман */
 export const tone = { k: 1, end: Infinity };
-const FAR = 'gl_Position.z = gl_Position.w;', root = new THREE.Group(); root.visible = false; scene.add(root);
+const FAR = 'gl_Position.z = gl_Position.w;', root = new THREE.Group(); root.name = 'sky'; root.visible = false; scene.add(root);
 const mat = (o: THREE.ShaderMaterialParameters) => new THREE.ShaderMaterial({ depthWrite: false, side: THREE.DoubleSide, ...o });
 function put(g: THREE.BufferGeometry, m: THREE.Material, order: number, to: THREE.Object3D = root) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; to.add(o); return o; }
 const verts = (l: number[], size = 3) => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(l, size));
@@ -63,6 +63,7 @@ const cloudU = { color: { value: new THREE.Vector4() }, end: { value: REACH } },
   vertexShader: 'attribute vec4 cell; varying vec2 k; void main(){ vec4 p = modelMatrix * vec4(cell.xyz, 1.); k = vec2(cell.w, distance(p.xyz, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * p; }',
   fragmentShader: 'varying vec2 k; uniform vec4 color; uniform float end; void main(){ float a = color.a * (1. - min(k.y / end, 1.)); if (a < .004) discard; gl_FragColor = vec4(color.rgb * k.x, a); }' }), 1e3, scene); clouds.visible = false;
 let map: Uint8Array | null = null, mapping = false, built = '';
+clouds.name = 'clouds';
 function loadClouds() { if (mapping) return; mapping = true; mc.picture('environment/clouds').then(i => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, 256, 256).data; map = new Uint8Array(65536).map((_, j) => d[j * 4 + 3] >= 10 ? 1 : 0); }).catch(e => console.error('облака', e)); }
 // грани клетки: углы против часовой снаружи; яркость — как у граней в игре
 const FACES = { down: [.7, [0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], up: [1, [0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], north: [.8, [0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], south: [.8, [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], west: [.9, [0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], east: [.9, [1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]] } as const;
@@ -91,7 +92,7 @@ function tint(now: number) {
   biome.at = now; for (let j = 0; j < 3; j++) { biome.sky[j] += (S[j] - biome.sky[j]) * k; biome.fog[j] += (F[j] - biome.fog[j]) * k; }
 }
 let shown = false, wet = 0; const fwd = new THREE.Vector3(), D = Math.PI / 180;
-frameHooks.push(now => {
+frameHooks.push(Object.assign(now => {
   if (!me.w) { if (shown) { shown = root.visible = clouds.visible = false; grid.visible = true; backdrop.copy(plain); (scene.background as THREE.Color).copy(plain); scene.fog?.color.copy(plain); biome.at = 0; Object.assign(mood, { sky: [1, 1, 1], k: 1, sun: 1 }); (shadowFloor.material as THREE.Material).opacity = .35; } return false; }
   if (!shown) { shown = root.visible = true; grid.visible = false; loadClouds(); }
   const t = dayTime(), p = cam.position; wet = Math.max(0, Math.min(1, wet + (gfx.weather ? .004 : -.004))); tint(now); // дождь темнеет не сразу (rainLevel ±0.01 за тик)
@@ -109,4 +110,4 @@ frameHooks.push(now => {
   if (clouds.visible) { const low = CLOUD_Y - .5 - p.y, where = low + 4 < 0 ? -1 : low > 0 ? 1 : 0, X = p.x + .5 + t * .03, Z = p.z + .5 + 3.96, cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), key = `${cx},${cz},${where}`;
     if (key !== built) { built = key; buildClouds(cx, cz, where); } clouds.position.set(p.x - (X - cx * CELL), CLOUD_Y - .5, p.z - (Z - cz * CELL)); const c = l.cloud; cloudU.color.value.set(c[0] * dim, c[1] * dim, c[2] * dim, c[3]); cloudU.end.value = Math.min(REACH, tone.end); }
   return false;
-});
+}, { tag: 'небо' }));

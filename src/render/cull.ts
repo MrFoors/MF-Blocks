@@ -8,7 +8,7 @@ import { SLAB, ckXZ } from '../core/world/world.ts';
 import { OPEN, Sight } from '../core/world/sight.ts';
 import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
-import { chunkMeshes, slabCache } from './chunks.ts';
+import { chunkMeshes, slabCache, wakeCells } from './chunks.ts';
 import { FAR, NEAR, hardy, thinAll } from './thin.ts';
 import { cam, dist, gfx, renderer } from './scene.ts';
 
@@ -72,6 +72,8 @@ export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
 /** для замера: рисовать всё */ export const cullOff = { on: false };
 
 let blind = true; // что видно — неизвестно: рисуем всё
+/** ни одной из этих клеток куска не видно */
+export function unseen(k: number, cells: Iterable<number>) { if (blind || cullOff.on) return false; const [x, z] = ckXZ(k); for (const q of cells) { const c = [x * 4 + (q & 3), Math.floor(q / 16), z * 4 + (q >> 2 & 3)]; if (sight.seesBox(c, c)) return false; } return true; }
 /** мобов в мире сотни, большинство — в пещерах: кого не видно, тех не рисуем. Ставит mobs.ts: k — множитель дальности, как в игре (0 — без предела); shown — видна ли коробка (координаты блоков, x − r…) */
 export const crowd = { hide: (_far: number, _shown: (x: number, y: number, z: number, r: number, h: number) => boolean) => { } };
 const boxSeen = (x: number, y: number, z: number, r: number, h: number) => sight.seesBox([Math.floor((x - r) / 16), Math.floor((y - .5) / SLAB), Math.floor((z - r) / 16)], [Math.floor((x + r) / 16), Math.floor((y + h + .5) / SLAB), Math.floor((z + r) / 16)]);
@@ -86,7 +88,7 @@ export function cull(whole = false) {
   const k = whole ? 'all' : `${x >> 4},${Math.floor(y / SLAB)},${z >> 4}`, cx = x >> 4, cy = Math.floor(y / SLAB), cz = z >> 4, news = fresh.size > 0 && (hurry || t0 - lastLook > 250);
   if (k !== key || news) { key = k; hurry = false; lastLook = t0; const ok = !whole && fill(); blind = !ok; if (ok) sight.look(cx, cy, cz); cullStats.cells = cullStats.seen = 0; later.clear(); must.clear();
     for (const [c, v] of views) { if (!ok) { if (v.on) apply(c, null); continue; } const on = new Uint8Array(v.cells.length); let n = 0, bits = 0, grow = false, soon = false, extra = 0; v.cells.forEach((q, i) => { const X = v.x * 4 + (q & 3), Y = Math.floor(q / 16), Z = v.z * 4 + (q >> 2 & 3), was = v.on ? v.on[i] : 127; if (sight.sees(X, Y, Z)) { on[i] = sides(cx - X, cy - Y, cz - Z, 1); n++; bits += ONES[on[i]]; if (sides(cx - X, cy - Y, cz - Z, 0) & ~was) grow = true; else if (on[i] & ~was) soon = true; } extra += ONES[was & ~on[i]]; });
-      cullStats.cells += v.cells.length; cullStats.seen += n; if (grow) must.set(c, { on, box: boxOf(v.x, v.z, v.cells, on) }); else if (soon || extra > 12 && extra * 4 > bits) later.set(c, on); } } // появилось новое — до того, как попадёт в кадр; лишнее убираем понемногу, а мелочь не трогаем
+      cullStats.cells += v.cells.length; cullStats.seen += n; if (grow) must.set(c, { on, box: boxOf(v.x, v.z, v.cells, on) }); else if (soon || extra > 12 && extra * 4 > bits) later.set(c, on); } wakeCells(); } // появилось новое — до того, как попадёт в кадр; лишнее убираем понемногу, а мелочь не трогаем
   cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   for (const [c, m] of must) if (fr.intersectsBox(m.box) || performance.now() - t0 < 3) { must.delete(c); apply(c, m.on); } // за краем экрана — в следующих кадрах: резкий перенос камеры без рывка
   thinAll.value = shot || gfx.deco === 'all' ? 1 : 0; thin(cx, cy, cz, !!thinAll.value, shot ? Infinity : t0);

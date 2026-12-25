@@ -1,3 +1,4 @@
+import { took } from '../render/prof.ts';
 import type { Dir } from '../core/world/block/block.ts';
 import type { Sent } from '../core/world/light.ts';
 import '../render/scene.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
@@ -56,7 +57,7 @@ export function choose(n) {
 // Нет потоков (или ?core=main в адресе — для проверки) — в этом же потоке. Говорим с ним только сообщениями (protocol.ts)
 const inThread = typeof Worker === 'undefined' || /[?&]core=main\b/.test(location.search);
 let worker: Worker | null = null;
-if (!inThread) try { worker = new Worker(new URL('../server/worker.ts', import.meta.url), { type: 'module' }); worker.onmessage = e => onEvent(e.data); worker.onerror = e => console.error('ядро', e); } catch (e) { console.error(e); worker = null; }
+if (!inThread) try { worker = new Worker(new URL('../server/worker.ts', import.meta.url), { type: 'module' }); worker.onmessage = e => { const t = performance.now(); onEvent(e.data); took('вести от ядра', t); }; worker.onerror = e => console.error('ядро', e); } catch (e) { console.error(e); worker = null; }
 /** ядро в этом же потоке (без фонового — нет потоков или ?core=main) */
 export const core: Core | null = worker ? null : new Core(makeEnv(s => mc.READY.get(s), () => mc.READY, vmap), e => onEvent(e));
 // данные игры — ядру в фоновом потоке: свойства блоков, размеры картин и форма каждой модели, как только её собрали (до действий)
@@ -174,6 +175,8 @@ let liveWait: ((d: Live) => void)[] = [];
 /** сущности (вагонетки, предметы на земле…) появились, сдвинулись, пропали — сохранить (client/save.ts) */
 export const simHooks = { change: () => { } };
 /** что ещё идёт в мире (для сохранения). Сразу после await копия мира здесь — от того же тика: бери её данные до следующего await */
+const perfWait: ((p: { n: number, ms: number, max: number, by: Record<string, number> }) => void)[] = [];
+/** сколько занимали тики ядра с прошлого вопроса */ export const corePerf = () => new Promise<Parameters<(typeof perfWait)[0]>[0]>(r => { perfWait.push(r); send({ t: 'perf' }); });
 export const liveDump = () => new Promise<Live>(r => { liveWait.push(r); send({ t: 'liveDump' }); });
 /** пластинку вставили / вынули (JukeboxSongPlayer) — по данным проигрывателя */
 const spinning = new Map<string, string>();
@@ -227,6 +230,7 @@ function onEvent(e: Event) {
     case 'island': coreHooks.island?.(e.p, e.done); break;
     case 'time': coreHooks.time?.(e.day); break;
     case 'light': coreHooks.light?.(e); break;
+    case 'perf': perfWait.splice(0).forEach(f => f(e)); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }
