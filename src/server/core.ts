@@ -24,7 +24,7 @@ import { FLAG, info } from '../core/world/game.ts';
 import { add as compost } from '../core/world/block/entity/composter.ts';
 import { touch } from '../core/world/touch.ts';
 import { Light } from '../core/world/light.ts';
-import { anyGlow, bright, lightLevel, needsFloor, needsSupport, settle as settleSupport, survives as stands } from '../core/world/support.ts';
+import { needsFloor, needsSupport, settle as settleSupport, survives as stands } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
@@ -168,7 +168,7 @@ export class Core {
     this.red.onLiquid = (x, y, z) => { if (this.rules.flow) this.fluids.liquidChanged(x, y, z); };
     this.red.onDispense = (x, y, z, s) => s.startsWith('minecraft:crafter') ? this.hop.crafterFire(x, y, z, s) : this.hop.dispense(x, y, z, s);
     this.fluids = new Fluids((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.random || Math.random, (_x, _y, _z, s) => !s ? [] : env.boxes(s));
-    this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => { this.put(K(x, y, z), s); if (s?.startsWith('minecraft:bee_nest[')) this.setData('b:' + K(x, y, z), this.swarm()); }, env.random || Math.random, () => w.maxY() + 1);
+    this.grow = new Growth((x, y, z) => w.at(x, y, z), (x, y, z, s) => { this.put(K(x, y, z), s); if (s?.startsWith('minecraft:bee_nest[')) this.setData('b:' + K(x, y, z), this.swarm()); }, env.random || Math.random, () => w.maxY() + 1, day);
     this.level = new Level(w);
     this.vibes = new Vibrations((x, y, z) => w.at(x, y, z), () => this.level.time);
     this.level.onChange = (x, y, z, old, now) => { this.reshaped(x, y, z, w.pal[old], w.pal[now]); const k = K(x, y, z), v = this.world.get(k) || null; this.out.set(k, v); if (this.hop.size || ticking(v)) this.hop.sync(k, v); }; // Level.setBlock в обход put (огонь от огнива, треснувший горшок) — клиенту и воронкам
@@ -217,15 +217,13 @@ export class Core {
       dropArrow: (x, y, z) => { this.items.spawn(x, y, z, { id: 'minecraft:arrow', count: 1 }, undefined, 10); }, teleport: (x, y, z) => { if (this.player) this.send({ t: 'teleport', pos: [x, y, z], dmg: 5 }); },
       inside: (e, x, y, z, from, to) => { const s = w.at(x, y, z); if (!s) return true; const plate = /^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s); if (!plate && !/_button\[/.test(s)) return true;
         if (plate && !this.touches(e, x, y, z, s, from, to)) return false; if (this.rules.redstone) this.red.entityInside(x, y, z); return true; }, /* нить и плита: не задел — клетку не отмечать (как у предметов) */ get: (x, y, z) => w.at(x, y, z), get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId });
-    // свет у мобов: помним, пока мир не поменялся
-    const lights = [new Map<string, number>(), new Map<string, number>()]; let ver = -1, glowing = false;
-    const day = (x: number, y: number, z: number, sky = true) => { if (ver !== w.ver) { ver = w.ver; lights[0].clear(); lights[1].clear(); glowing = anyGlow(w.pal, w.cnt); } if (!sky && !glowing) return 0;
-      const m = lights[+sky], k = K(x, y, z); let l = m.get(k); if (l === undefined) { if (m.size > 2e4) m.clear(); m.set(k, l = lightLevel((a, c, d) => w.at(x + a, y + c, z + d) ?? undefined, y - w.min, w.maxY() - w.min, sky)); } return l; };
+    // свет у мобов и растений — из общего счёта (world/light.ts): небо и блоки отдельно, как в игре
+    const day = (x: number, y: number, z: number, sky = true) => { const l = this.light.at(x, y, z); return sky ? Math.max(l >> 4, l & 15) : l & 15; };
     const near = (e: Mob) => { for (let i = 0; i < 20; i++) this.fx.push(['poof', e.x + (Math.random() * 2 - 1) * e.wide!, e.y + Math.random() * e.tall!, e.z + (Math.random() * 2 - 1) * e.wide!]); };
     this.mobs = new Mobs({ world: w,
       get: (x, y, z) => w.at(x, y, z), get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId, time: () => this.level.time,
-      light: (x, y, z) => { const l = day(x, y, z); const dim = l > 0 ? darken(this.day.t, !!this.rules.weather) : 0; return dim ? Math.max(l - dim, day(x, y, z, false)) : l; }, // ночью небо светит слабее, до 11 (skyDarken)
-      lit: day, sky: (x, y, z) => day(x, y, z) >= 15, night: () => dark(this.day.t, !!this.rules.weather), day: () => hour(this.day.t), rain: () => !!this.rules.weather, biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''),
+      light: (x, y, z) => { const l = this.light.at(x, y, z); return Math.max((l >> 4) - darken(this.day.t, !!this.rules.weather), l & 15); }, // ночью небо светит слабее, до 11 (skyDarken)
+      lit: day, sky: (x, y, z) => this.light.at(x, y, z) >> 4 >= 15, night: () => dark(this.day.t, !!this.rules.weather), day: () => hour(this.day.t), rain: () => !!this.rules.weather, biome: (x, y, z) => w.biomeAt(x, y, z).replace('minecraft:', ''),
       blocked: (a, b) => boxesNear((x, y, z) => w.at(x, y, z), w.min, [...a, ...a], [b[0] - a[0], b[1] - a[1], b[2] - a[2]]).some(c => clipBox(c, a, b) || [0, 1, 2].every(i => { const p = a[i] + (b[i] - a[i]) * .001; return c[i] <= p && p < c[i + 3]; })), // глаза внутри блока (вредина в стене) — ничего не видит
       player: () => this.guard?.dead ? null : this.hero(), eye: () => f32(this.guard?.eye ?? 1.62), hold: () => this.guard?.hold ?? [], gaze: () => this.guard?.look ?? null, touches: b => this.hitsPlayer(b).length > 0,
       safe: () => !this.guard || this.guard.inv || this.guard.diff === 0, rushes: () => !!this.guard?.run, diff: () => this.guard?.diff ?? 2, gold: () => !!this.guard?.gold, barter: () => this.barter(),
@@ -321,7 +319,7 @@ export class Core {
       for (const [e, x, y, z] of flat) if (e.x !== x || e.y !== y || e.z !== z) shoved(this.mobs, e, x, y, z); pushes.length = nps.length = 0;
     }; // воронки — после сущностей (ServerLevel.tickBlockEntities); есть предметы на земле — воронки берут их и без дела
     this.weather = new Weather({ get: (x, y, z) => w.at(x, y, z), put: (x, y, z, s) => this.put(K(x, y, z), s), rnd: env.random || Math.random, biomeAt: (x, y, z) => this.world.biomeAt(x, y, z),
-      areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY() });
+      areas: () => this.areas(), top: (x, z) => this.world.top(x, z), blocksMotion: s => (env.boxes(s)?.length ?? 1) > 0, maxY: () => this.world.maxY(), lit: (x, y, z) => day(x, y, z, false) });
     const lay = (x: number, y: number, z: number, s: string) => { this.red.setBlockAndUpdate(x, y, z, s || null); if (!s) bare(x, y, z); }, bare = (x: number, y: number, z: number) => { // убрали опору — факел рядом падает сразу (updateShape)
       for (const [a, b, c] of [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1], [0, 1, 0]]) { const X = x + a, Y = y + b, Z = z + c, t = w.at(X, Y, Z); if (t && needsSupport(t) && !settleSupport(t, (d, e, f) => w.at(X + d, Y + e, Z + f), Y - w.min, 0)) this.level.destroyBlock(X, Y, Z, true); } };
     this.ends = new Ends(w, { get: (x, y, z) => w.at(x, y, z), set: lay, swap: (x, y, z, s) => { const was = w.at(x, y, z); if (nmOf(was) === nmOf(s)) return; if (was) { this.level.destroyBlock(x, y, z, true); bare(x, y, z); } if (s) lay(x, y, z, s); },
