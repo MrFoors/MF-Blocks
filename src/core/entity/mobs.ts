@@ -175,6 +175,8 @@ export class Mobs extends MobBody {
     const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2, r = reachOf(e.type), goes = () => /^(cat|ocelot)$/.test(e.type) ? e.tickCount > 2400 : e.type === 'zombie_villager' ? !e.vil?.xp : !stays(e.type);
     if (d > r * r && goes() || b.noAction > 600 && b.rnd.int(800) === 0 && d > 1024 && goes()) { this.remove(e); return true; } return false;
   }
+  /** замер за дальностью симуляции: только исчезает, если совсем далеко (checkDespawn идёт и там) */
+  idle(e: Mob) { this.fade(e, this.brain(e), this.env.player()); }
   // ─── тик ───
   tick(e: Mob) {
     const m = MOBS[e.type], b = this.brain(e), r = b.rnd, p = this.env.player(); e.xo = e.x; e.yo = e.y; e.zo = e.z; if (m.worm) e.yaw = e.rot;

@@ -444,7 +444,7 @@ export class Core {
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
       case 'perf': this.send({ t: 'perf', ...this.perf }); this.perf = { n: 0, ms: 0, max: 0, by: {} }; break;
-      case 'wild': this.wildSeed = BigInt(a.seed); this.wildHome = a.home; break;
+      case 'wild': this.wildSeed = BigInt(a.seed); this.wildHome = a.home; this.range = a.range ?? 8; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
       case 'redo': { this.ends.cancel(); const c = this.fut.pop(); if (c) { this.hand = true; this.run(c); this.hand = false; this.hist.push(c); } break; }
@@ -1016,7 +1016,7 @@ export class Core {
     MOVING.hulls = this.mobs.fleet.size ? e => hulls(this.mobs, e) : null;
     { const p = this.player, q = p && [(p[0] + p[3]) / 2, p[1], (p[2] + p[5]) / 2], o = this.trod; this.pace = q && o ? q.map((v, i) => v - o[i]) : [0, 0, 0]; this.trod = q; }
     for (const e of this.birds) { const h = this.hero(); if (h) { e.x = h.x; e.y = h.y + f32(.7); e.z = h.z; } if (Math.random() < 1 / 200) this.snd(e.x, e.y, e.z, 'entity.parrot.ambient', 1, 1 + (Math.random() - Math.random()) * .2); }
-    const loud = this.vibes.any; for (const e of [...this.sim]) { if (e.removed) continue; { const p = e as Mob, v = p.aboard === undefined ? undefined : this.sim.find(o => o.id === p.aboard) as Mob | undefined; if (v?.crew?.includes(p.id)) continue; /* седока ведёт лодка */ if (p.aboard !== undefined) p.aboard = undefined; } e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
+    const loud = this.vibes.any; for (const e of [...this.sim]) { if (e.removed) continue; { const p = e as Mob, v = p.aboard === undefined ? undefined : this.sim.find(o => o.id === p.aboard) as Mob | undefined; if (v?.crew?.includes(p.id)) continue; /* седока ведёт лодка */ if (p.aboard !== undefined) p.aboard = undefined; if (/^(mob|minecart|item)$/.test(e.kind) && !(e as Mob).rider && this.afar(e.x, e.z)) { if (e.kind === 'mob' && (this.level.time + e.id) % 20 === 0) this.mobs.idle(p); continue; } } e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
       if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'mob') this.mobs.tick(e as Mob); else if (e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') this.xp.tick(e); else this.items.tick(e as ItemEnt);
       if (late) this.shot(e); if (loud && /^(falling|item|tnt|minecart|xp)$/.test(e.kind)) this.thud(e, y);
       if (!e.removed) secTouch(e); } // сдвинулась в другой участок — в его конец (EntitySectionStorage)
@@ -1078,6 +1078,9 @@ export class Core {
     const mine = this.waiting.filter(e => chunkOf(e) === k); if (mine.length) { this.waiting = this.waiting.filter(e => chunkOf(e) !== k); this.restoreEnts(mine); }
   }
   // ─── мобы появляются сами (core/entity/natural.ts) ───
+  /** дальность симуляции (simulationDistance): дальше сущности замирают (ServerLevel.tick, inEntityTickingRange) — на телефоне две сотни мобов занимали весь тик (замер пользователя 2026-12-25: 46–51 мс) */
+  private range = 8;
+  private afar(x: number, z: number) { const p = this.world.endless && this.range < 8 ? this.hero() : null; return !!p && Math.max(Math.abs((Math.floor(x) >> 4) - (Math.floor(p.x) >> 4)), Math.abs((Math.floor(z) >> 4) - (Math.floor(p.z) >> 4))) > this.range; }
   private wildSeed = 0n; private wildHome: number[] | null = null; private herds: number[] = [];
   /** что вокруг — правилам появления */
   wildEnv(): Wild {
@@ -1097,7 +1100,7 @@ export class Core {
   private roamers() {
     const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 1200 === 0) this.tops.clear(); const w = this.wildEnv(), n = this.sim.length;
     const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k); for (let i = 0; i < 16; i++) herd(w, x * 4 + (i & 3), z * 4 + (i >> 2), this.world.max, w.dice); } // кусок 64×64 — шестнадцать чанков, по куску за тик
-    if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep) as Mob[]); if (this.sim.length !== n) this.wake();
+    if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep && !this.afar(e.x, e.z)) as Mob[], this.range); if (this.sim.length !== n) this.wake();
   }
   /** ушли из живого куска в спящий — тоже ждут */
   private strays() { if (this.world.endless) for (const e of [...this.sim]) if (!e.removed && !this.awake.has(chunkOf(e))) this.rest(e); }
@@ -1159,7 +1162,7 @@ export class Core {
       if (now !== b) this.put(bk, now); }
   }
   /** участки 16×16 мира (для льда и снега) */
-  private *areas(): Generator<[number, number]> { for (const c of this.world.chunks.values()) for (let i = 0; i < 16; i++) yield [c.x * 64 + (i & 3) * 16, c.z * 64 + (i >> 2) * 16]; }
+  private *areas(): Generator<[number, number]> { for (const c of this.world.chunks.values()) for (let i = 0; i < 16; i++) if (!this.afar(c.x * 64 + (i & 3) * 16, c.z * 64 + (i >> 2) * 16)) yield [c.x * 64 + (i & 3) * 16, c.z * 64 + (i >> 2) * 16]; }
   /** есть ли в мире холодный биом (тогда идут тики льда и снега) */
   private cold() {
     const ver = this.world.bioVer * 1024 + BIOMES.size; // данные биомов могли прийти позже

@@ -122,12 +122,12 @@ export function herd(w: Wild, cx: number, cz: number, high: number, gen: Dice) {
 let widthOf = (_t: string) => 0; /** ширина вида — из kinds.ts (без кольца импортов) */ export const setWidth = (f: (t: string) => number) => { widthOf = f; };
 
 /** один тик: какие группы ещё не полны, все чанки вокруг игрока — вперемешку (ServerChunkCache.tickChunks) */
-export function roam(w: Wild, hero: { x: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[]) {
+export function roam(w: Wild, hero: { x: number, z: number }, time: number, peace: boolean, mobs: { type: string, x: number, y: number, z: number }[], /** дальность симуляции, чанков; меньше 8 — и пределы меньше, по площади (в игре остаются прежними: мобы жили бы втрое гуще, а телефону их столько не потянуть) */ range = 8) {
   const r = w.dice, all: Record<string, number> = {}, near: Record<string, number> = {}, close = (cx: number, cz: number) => (cx * 16 + 8 - hero.x) ** 2 + (cz * 16 + 8 - hero.z) ** 2 < 16384, load: [number[], number][] = [];
   const add = (type: string, x: number, y: number, z: number) => { const g = KIN[type]; if (!g) return; all[g] = (all[g] ?? 0) + 1; if (close(x >> 4, z >> 4)) near[g] = (near[g] ?? 0) + 1; const c = w.folk(x, y, z)?.cost?.[type]; if (c) load.push([[x, y, z], c[0]]); };
   for (const e of mobs) add(e.type, Math.floor(e.x), Math.floor(e.y), Math.floor(e.z));
-  const now = GROUPS.filter(([g, max]) => (g !== 'monster' || !peace) && (g !== 'creature' || time % 400 === 0) && (all[g] ?? 0) < max); if (!now.length) return; // 17×17 чанков вокруг игрока — пределы как есть
-  const list: [number, number][] = [], hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; for (let cx = hx - 8; cx <= hx + 8; cx++) for (let cz = hz - 8; cz <= hz + 8; cz++) if (close(cx, cz) && w.live(cx, cz)) list.push([cx, cz]);
+  const share = Math.min(1, ((range * 2 + 1) / 17) ** 2), caps = GROUPS.map(([g, max, d]): [string, number, number] => [g, Math.ceil(max * share), d]), now = caps.filter(([g, max]) => (g !== 'monster' || !peace) && (g !== 'creature' || time % 400 === 0) && (all[g] ?? 0) < max); if (!now.length) return; // 17×17 чанков вокруг игрока — пределы как есть
+  const list: [number, number][] = [], hx = Math.floor(hero.x) >> 4, hz = Math.floor(hero.z) >> 4; for (let cx = hx - range; cx <= hx + range; cx++) for (let cz = hz - range; cz <= hz + range; cz++) if (close(cx, cz) && w.live(cx, cz)) list.push([cx, cz]);
   for (let i = list.length; i > 1; i--) { const j = r.int(i); [list[i - 1], list[j]] = [list[j], list[i - 1]]; } // Util.shuffle
   const test = (type: string, x: number, y: number, z: number) => { const c = w.folk(x, y, z)?.cost?.[type]; if (!c) return true; let e = 0; for (const [p, q] of load) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2; e += d ? q / Math.sqrt(d) : Infinity; } return e * c[0] <= c[1]; };
   for (const [cx, cz] of list) for (const [g, max] of now) {
