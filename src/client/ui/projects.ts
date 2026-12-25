@@ -12,6 +12,8 @@ import { esc, menu, toast, ui } from '../../editor/tools.ts';
 import { images, projData, setImages } from '../../editor/images.ts';
 import { dumpEnts, ents, vmap } from '../../render/ents.ts';
 import { cells, fromNBT, toNBT } from '../../core/world/entities.ts';
+import { cull } from '../../render/cull.ts';
+import { sortTranslucent } from '../../render/chunks.ts';
 
 // ─── ПРОЕКТЫ ─────────────────────────────────────────────────────────────
 // список (название, дата, блоки, миниатюра) — в localStorage, сами блоки — в хранилище браузера (Cache API)
@@ -29,7 +31,7 @@ export let proj: Proj | null = projList().find(p => p.id === store.get('mfb-proj
 export function setProj(p: Proj | null) { proj = p; store.set('mfb-proj', p?.id || ''); ui(); }
 export function thumb() { // снимок всей постройки 160×100, камера потом возвращается
   const cp = cam.position.clone(), tg = controls.target.clone(), gv = ghost.visible;
-  frameAll(); ghost.visible = false; renderer.render(scene, cam);
+  frameAll(); ghost.visible = false; cull(true); sortTranslucent(); renderer.render(scene, cam);
   cam.position.copy(cp); controls.target.copy(tg); controls.update(); ghost.visible = gv;
   const c = document.createElement('canvas'); c.width = 160; c.height = 100;
   const s = renderer.domElement, k = Math.min(s.width / 160, s.height / 100);

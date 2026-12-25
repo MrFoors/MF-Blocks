@@ -6,14 +6,15 @@ import { $, t } from '../client/text.ts';
 import { bench, cam, controls, gfx, pr, renderer, resize, scene, shadowFloor } from './scene.ts';
 import { applyShadows, chunkMeshes, dirtyAll, undone, queued, setNoDecoTest } from './chunks.ts';
 import { grid } from './lightGrid.ts';
+import { cullOff } from './cull.ts';
 import { glow } from './glow.ts';
 import { Light } from '../core/world/light.ts';
 import { lightEdits } from '../server/lightBench.ts';
 import { world } from '../editor/edit.ts';
 import { BLOCKS, DATA_VERSION, PALETTE } from '../core/world/blocks.ts';
 
-type Cfg = { k: string, shadow?: boolean, px1?: boolean, deco?: boolean, solidLeaves?: boolean, basic?: boolean, noFloor?: boolean };
-const CFGS: Cfg[] = [{ k: 'bNow' }, { k: 'bNoShadow', shadow: true }, { k: 'bNoFloor', noFloor: true }, { k: 'bBasic', basic: true }, { k: 'bPx1', px1: true }, { k: 'bNoDeco', deco: true }, { k: 'bLeaves', solidLeaves: true },
+type Cfg = { k: string, shadow?: boolean, px1?: boolean, deco?: boolean, solidLeaves?: boolean, basic?: boolean, noFloor?: boolean, /** рисовать и невидимое (cull.ts) */ whole?: boolean };
+const CFGS: Cfg[] = [{ k: 'bNow' }, { k: 'bWhole', whole: true }, { k: 'bNoShadow', shadow: true }, { k: 'bNoFloor', noFloor: true }, { k: 'bBasic', basic: true }, { k: 'bPx1', px1: true }, { k: 'bNoDeco', deco: true }, { k: 'bLeaves', solidLeaves: true },
   { k: 'bAll', shadow: true, px1: true, deco: true, solidLeaves: true }];
 const frame = () => new Promise<number>(r => requestAnimationFrame(r));
 function gpuName() { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { return '?'; } }
@@ -30,7 +31,7 @@ export async function runBench() {
     const ty = c.basic ? THREE.BasicShadowMap : type0; // тень одной выборкой вместо сглаженной
     if (renderer.shadowMap.type !== ty) { renderer.shadowMap.type = ty; renderer.shadowMap.needsUpdate = true; scene.traverse(o => { const m = (o as any).material; if (m) for (const x of [].concat(m)) x.needsUpdate = true; }); }
     renderer.setPixelRatio(c.px1 ? 1 : pr0); resize();
-    setNoDecoTest(!!c.deco);
+    setNoDecoTest(!!c.deco); cullOff.on = !!c.whole;
     for (const m of cut) { const a = c.solidLeaves ? 0 : .5; if (m.alphaTest !== a) { m.alphaTest = a; m.needsUpdate = true; } }
   };
   const tgt = controls.target.clone(), off = cam.position.clone().sub(tgt), r = Math.hypot(off.x, off.z), a0 = Math.atan2(off.z, off.x), y = off.y;
@@ -50,7 +51,7 @@ export async function runBench() {
       rows.push(`${t(c.k)} — ${f} FPS` + (c.k === 'bNow' ? '' : ` (${f - base >= 0 ? '+' : ''}${f - base})`) + `, ⚡${Math.round(m.worst)} ${t('ms')}`);
     }
   } finally {
-    set({ k: '' }); renderer.shadowMap.type = type0; gfx.shadow = shadow0; applyShadows(); renderer.setPixelRatio(pr0); resize(); setNoDecoTest(false);
+    set({ k: '' }); renderer.shadowMap.type = type0; gfx.shadow = shadow0; applyShadows(); renderer.setPixelRatio(pr0); resize(); setNoDecoTest(false); cullOff.on = false;
     cam.position.copy(tgt).add(off); controls.update(); bench.on = false;
   }
   // картинка мира: все куски заново — сколько собираются (сборка идёт по кадрам, как обычно)
