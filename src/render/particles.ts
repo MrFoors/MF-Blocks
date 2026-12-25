@@ -29,7 +29,7 @@ type Kind = 'terrain' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_fl
 type P = { /** искра ракеты: оставляет след, мерцает, цвет к концу */ sp?: { trail: boolean, twinkle: boolean, fade?: number[] }, k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
 const list: P[] = [], MAX = 3000; // ponytail: в игре до 16384 частиц
-const group = new THREE.Group(); scene.add(group);
+const group = new THREE.Group(); group.name = 'particles'; scene.add(group);
 const r = Math.random;
 const GENERIC = [7, 6, 5, 4, 3, 2, 1, 0].map(i => 'particle/generic_' + i); // smoke.json, large_smoke.json, dust.json
 const seq = (n: string, a: number) => Array.from({ length: a }, (_, i) => `particle/${n}_${i}`);
@@ -420,12 +420,12 @@ const size = (p: P, a: number) => { const s = (p.age + a) / p.life;
   if (p.k === 'flash') return 7.1 * Math.sin(Math.max(0, p.age + a - 1) * .25 * Math.PI);
   return p.k.endsWith('flame') ? p.q * (1 - s * s * .5) : p.k === 'lava' ? p.q * (1 - s * s) : p.k === 'portal' ? p.q * (1 - (1 - s) * (1 - s)) : /smoke$|^dust$|^crit$|^damage$|^heart$|^angry$|^note$/.test(p.k) ? p.q * Math.min(1, Math.max(0, s * 32)) : p.q; };
 let acc = 0, last = performance.now();
-frameHooks.push(now => {
+frameHooks.push(Object.assign(now => {
   acc += Math.min(250, now - last); last = now; while (acc >= 50) { acc -= 50; tick(); }
   const a = acc / 50; for (const p of list) if (p.s) { p.s.position.set(p.xo + (p.x - p.xo) * a - .5, p.yo + (p.y - p.yo) * a - .5, p.zo + (p.z - p.zo) * a - .5); p.s.scale.setScalar(size(p, a) * 2); const q = p.s.position, l = shineAt(q.x, q.y, q.z), c = p.s.userData.c; p.s.material.color.setRGB(c.r * l[0], c.g * l[1], c.b * l[2]); }
   drawPacks(a);
   return list.length > 0 || showing() || booms.length > 0 || gusts.length > 0 || totems.length > 0;
-});
+}, { tag: 'частицы' }));
 sparks.inks = () => preload('ink', 'glow_ink', 'glow');
 const hums = new Map<object, number>(); setInterval(() => { for (const [k, t] of hums) if (performance.now() - t > 300) { hums.delete(k); stopLoop(k); } }, 300); // пчела пропала с экрана — замолчала
 sparks.hum = (key, angry, vol, pitch, x, y, z) => { const k = key as { ev?: string }, ev = 'entity.bee.loop' + (angry ? '_aggressive' : ''); if (k.ev !== ev) { stopLoop(key); k.ev = ev; } hums.set(key, performance.now()); loopSound(key, ev, vol, pitch, [x, y, z]); };

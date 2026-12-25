@@ -355,6 +355,7 @@ export class Core {
       { cells: c => this.send({ t: 'cells', cells: c }), zone: (k, v) => { this.world.setBiome(k.slice(2), v); this.dataOut.set(k, v); }, told: (p, done) => this.send({ t: 'island', p, done }), step: ch => { this.setData(ch[ch.length - 1][0], ch[ch.length - 1][2]); this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = []; this.flush(); } });
     const ents = this.level.onEntities; this.level.onEntities = () => { for (const f of this.ends.fights.values()) f.tick(this.guard?.dead ? null : this.hero(), this.mobs.ghost); ents?.(); }; // бой с драконом — перед сущностями (ServerLevel.tick)
     this.fluids.inEnd = (x, y, z) => [...this.ends.fights.values()].some(f => f.holds({ x, y, z } as Mob));
+    this.gauge();
   }
 
   // ─── ДЕЙСТВИЯ ──────────────────────────────────────────────────────────
@@ -440,6 +441,7 @@ export class Core {
       case 'sleep': this.doze(a); break;
       case 'touch': { const [x, y, z] = P3(a.k); this.touch(x, y, z, a.item, a.comps); break; }
       case 'apply': this.hand = !!a.hand; this.apply(a.changes); this.hand = false; break;
+      case 'perf': this.send({ t: 'perf', ...this.perf }); this.perf = { n: 0, ms: 0, max: 0, by: {} }; break;
       case 'wild': this.wildSeed = BigInt(a.seed); this.wildHome = a.home; break;
       case 'island': if (a.stop) this.ends.cancel(); else this.ends.put(a.x, a.z, BigInt(a.seed)); break;
       case 'undo': { this.ends.cancel(); const c = this.hist.pop(); if (c) { this.hand = true; this.run(c, true); this.hand = false; if (c !== this.batch?.ch) this.fut.push(c); } break; }
@@ -1112,8 +1114,8 @@ export class Core {
     this.clockLast = Date.now();
     const run = () => { // следующий тик — ровно к своему времени; отстали — каждый тик отдельным сообщением, иначе на экране рывок (склеенные шаги)
       const me = this.clock, now = Date.now(), n = Math.min(20, Math.floor((now - this.clockLast + 1) / TICK)); // +1: часы целые, таймер мог сработать на долю мс раньше
-      if (n) { this.clockLast = n === 20 ? now : this.clockLast + n * TICK; if (n > 3) this.tick(n); else for (let i = 0; i < n; i++) { if (i) this.flush(false); this.tick(1); }
-        if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false); }
+      if (n) { const t0 = performance.now(); this.clockLast = n === 20 ? now : this.clockLast + n * TICK; if (n > 3) this.tick(n); else for (let i = 0; i < n; i++) { if (i) this.flush(false); this.tick(1); } const mid = performance.now();
+        if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false); const p = this.perf, d = performance.now(); p.n += n; p.ms += d - t0; p.max = Math.max(p.max, (d - t0) / n); p.by['отправка'] = (p.by['отправка'] ?? 0) + d - mid; }
       if (this.clock === me) this.clock = setTimeout(run, Math.max(0, this.clockLast + TICK - Date.now()));
     };
     this.clock = setTimeout(run, TICK);
@@ -1134,6 +1136,9 @@ export class Core {
     if (a.do === 'up') this.nap.wake(a.yaw); else if (a.do === 'respawn') this.nap.respawn(a.k, a.yaw); else if (a.do === 'bed') this.nap.use(P3(a.k), a.yaw, a.home); else this.nap.anchor(P3(a.k), a.item, a.home);
     this.afterSim(this.red.take()); this.wake();
   }
+  /** замер (render/deep.ts): тики с прошлого вопроса и из чего они */
+  private perf = { n: 0, ms: 0, max: 0, by: {} as Record<string, number> };
+  private gauge() { for (const [k, name] of [['onBlockTicks', 'редстоун'], ['onFluidTicks', 'вода'], ['onChunks', 'рост и появление мобов'], ['onEntities', 'мобы'], ['onBlockEntities', 'печи и сундуки']] as const) { const f = this.level[k]; if (f) this.level[k] = () => { const t = performance.now(); f(); this.perf.by[name] = (this.perf.by[name] ?? 0) + performance.now() - t; }; } }
   tick(n = 1) { for (let i = 0; i < n; i++) { if (this.nap.bed) this.nap.dawn(this.yawOf()); if (this.day.run && ++this.day.t % 200 === 0) this.tellDay = true; this.level.tick(); if (this.nap.bed) { this.nap.tick(this.yawOf()); this.afterSim(this.red.take()); } } }
   /** часы мира (ServerClockManager): идут, пока идёт мир; стоял без дела — простой засчитан в catchUp */ readonly day: Clock = { t: MARKS.morning, run: true }; private tellDay = false;
   /** n тиков воды, лавы и огня (тесты зовут напрямую) */

@@ -22,7 +22,7 @@ scene.onBeforeRender = (_r, _s, c) => {
 };
 let k = 0, d = 0, last = performance.now(), age = 0, fog: THREE.Fog | null = null, was: THREE.Scene['fog'] = null, on = false;
 const shut = () => { if (fog && scene.fog === fog) scene.fog = was; fog = null; };
-frameHooks.push(now => {
+frameHooks.push(Object.assign(now => {
   const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.fx.left('darkness') : 0, b = w ? mood() : { dark: false, fog: false }; last = now; age += dt; const swings = dizzy(dt), blind = w && !w.life?.dead ? Math.min(1, w.fx.left('blindness') / 20) : 0;
   if (!w) k = d = 0; else { k = Math.max(0, Math.min(1, k + (left > FADE ? dt : -dt) / FADE)); d = Math.max(0, Math.min(1, d + (b.dark ? .05 : -.0125) * dt)); }
   const nv = w && !w.life?.dead ? w.fx.left('night_vision') : 0, see = Math.max(10 / 255, .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : 0)); glow.dim = see;
@@ -37,4 +37,4 @@ frameHooks.push(now => {
   if (lit.litOn.value) { lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }
   const dim = 1 - Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k - .2 * k; // свет выключен в настройках — темнеет всё сразу; 0.2 — ползунок яркости игры (0.5), который Тьма убирает
   lights.forEach((l, i) => { l.intensity = base[i] * dim; const c = tint[i]; l.color.setRGB(c.r * (1 - .3 * d), c.g * (1 - .4 * d), c.b * (1 - .4 * d)); }); return true;
-});
+}, { tag: 'темнота' }));

@@ -7,6 +7,7 @@ import { MOBS, bodyOf } from '../core/entity/kinds.ts';
 import type { MobView } from '../core/entity/mob.ts';
 import { cam, frameTime, scene, wake } from './scene.ts';
 import { crowd } from './cull.ts';
+import { took } from './prof.ts';
 import { drawMobDoll } from './player.ts';
 import { burn, flicker } from './mob/flame.ts';
 import { lid } from './mob/monster/shulker.ts';
@@ -100,7 +101,7 @@ function tick(v: View) {
   LOOKS[v.type].tick?.(v);
 }
 function step(at: number) {
-  const now = frameTime(at); let n = Math.floor((now - ticked) / 50), live = false; if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
+  const t0 = performance.now(), now = frameTime(at); let n = Math.floor((now - ticked) / 50), live = false; if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
   const pt = part = Math.max(0, Math.min(1, (now - ticked) / 50)); flicker(now);
   for (const [id, v] of mobs) {
     if (v.label) v.label.visible = shown === undefined || shown === id;
@@ -111,7 +112,7 @@ function step(at: number) {
     if (v.flame) v.flame.rotation.y = Math.atan2(cam.position.x - v.obj.position.x, cam.position.z - v.obj.position.z) - v.obj.rotation.y;
     L.frame?.(v, pt); if (v.parts.root) pose(v, pt, yaw);
   }
-  if (dragRopes(mobs)) live = true; if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0;
+  if (dragRopes(mobs)) live = true; if (live) wake(); raf = mobs.size ? requestAnimationFrame(step) : 0; took('мобы: движение', t0);
 }
 const PI10 = Math.PI / 10;
 function pose(v: View, pt: number, yaw: number) {
