@@ -23,7 +23,7 @@ const map = new Uint8Array(1024), colors = lit.litMap.value = new THREE.DataText
 /** новый кусок бесконечного мира проступает из дымки за 0,75 с, а не выскакивает (как мод Chunks Fade In; просил пользователь 2026-12-25): по точке на кусок, 8×8 по кругу */
 const fade = new Uint8Array(256).fill(255), fades = lit.litFade.value = new THREE.DataTexture(fade, 8, 8), born = new Map<number, number>(); fades.needsUpdate = true;
 export function appear(x: number, z: number) { const i = (z & 7) * 8 + (x & 7); born.set(i, performance.now()); fade[i * 4] = 0; fades.needsUpdate = true; }
-function fading() { if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / 750); fade[i * 4] = Math.round(k * 255); if (k === 1) born.delete(i); } fades.needsUpdate = true; }
+function fading() { if (!born.size) return; const now = performance.now(); for (const [i, t] of born) { const k = Math.min(1, (now - t) / 750); fade[i * 4] = Math.round(k * k * k * (k * (k * 6 - 15) + 10) * 255); /* мягко в начале и в конце — как у пользователя в моде (quintic) */ if (k === 1) born.delete(i); } fades.needsUpdate = true; }
 /** перед кадром: свет стал другим — перекрасить таблицу */
 export function paintLight() { fading(); const k = [...mood.sky, mood.k, mood.sun, mood.dim, mood.dark, mood.boss, mood.bright].map(v => Math.round(v * 500)).join(); if (k === was) return; was = k; lightmap(mood, map); colors.needsUpdate = true; }
 /** свет таблицей для того, что красит процессор (частицы): небо и блоки 0…15 → множитель цвета в линейном */
