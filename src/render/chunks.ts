@@ -112,7 +112,10 @@ export async function warmUp() {
   for (const m of arrM) { const o = new THREE.Mesh(tri, m); o.customDepthMaterial = m.userData.depth; o.castShadow = !(m as any).transparent; o.frustumCulled = false; g.add(o); }
   for (const [m, geo] of partM) { const o = new THREE.InstancedMesh(geo, m, 1); o.setMatrixAt(0, M4.identity()); o.castShadow = casts(o); o.frustumCulled = false; g.add(o); }
   scene.add(g);
-  try { flushArr(renderer); await (renderer as any).compileAsync?.(scene, cam); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); } // тени — тоже: их программы собираются при первой отрисовке карты тени
+  try { flushArr(renderer); renderer.compile(scene, cam);
+    // не compileAsync: он ждёт материалы, и если какой-то за это время убрали — падает и не отвечает никогда (вход стоял все 20 с запаса)
+    while (renderer.info.programs!.some(p => !(p as any).isReady())) await new Promise(r => setTimeout(r, 10));
+    renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); } // тени — тоже: их программы собираются при первой отрисовке карты тени
   catch (e) { mc.noteErr(e); }
   scene.remove(g); tri.dispose(); for (const o of g.children) if ((o as any).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
   renderer.shadowMap.needsUpdate = true;

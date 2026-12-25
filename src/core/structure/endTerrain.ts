@@ -11,9 +11,9 @@ const GX = [1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0, 1, 0, -1, 0], GY = [1, 1, -1
 export type Octave = { p: Uint8Array, x: number, y: number, z: number, fudge: number, freq: number, amp: number };
 
 /** сдвиг и перестановка одной октавы (GradientNoise) */
-export function perlin(r: GameRandom) { const x = r.double() * 256, y = r.double() * 256, z = r.double() * 256, p = Uint8Array.from({ length: 256 }, (_, j) => j); for (let j = 0; j < 256; j++) { const o = r.int(256 - j), t = p[j]; p[j] = p[o + j]; p[o + j] = t; } return { p, x, y, z }; }
+export function perlin(r: Pick<GameRandom, 'double' | 'int'>) { const x = r.double() * 256, y = r.double() * 256, z = r.double() * 256, p = Uint8Array.from({ length: 256 }, (_, j) => j); for (let j = 0; j < 256; j++) { const o = r.int(256 - j), t = p[j]; p[j] = p[o + j]; p[o + j] = t; } return { p, x, y, z }; }
 /** createFbm: октавы от самой крупной; у каждой свой сдвиг и перестановка */
-function fbm(r: GameRandom, first: number, smear: number, value: number): Octave[] {
+export function fbm(r: Pick<GameRandom, 'double' | 'int'>, first: number, smear: number, value: number): Octave[] {
   const n = -first + 1, out: Octave[] = []; let k = 1; value /= 2 ** n - 1;
   for (let i = 0; i < n; i++) {
     out.push({ ...perlin(r), fudge: smear * k, freq: k, amp: f(value) }); k /= 2; value *= 2;
