@@ -3,7 +3,7 @@ name: Генерация мира
 # Результат — data/game/<версия>/worldgen: толща до и контрольные суммы после; в ветке (не main) коммитится сам.
 on:
   push:
-    paths: ['tools/MF-GameDump/src/main/java/mf/gamedump/WorldgenDump.java', 'tests/worldgen/**', '.github/workflows/worldgen.yml']
+    paths: ['tools/MF-GameDump/src/main/java/mf/gamedump/Worldgen*.java', 'tests/worldgen/**', '.github/workflows/worldgen.yml']
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
@@ -26,7 +26,7 @@ jobs:
           V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V/worldgen"; mkdir -p "$D"
           MF_GAMEDUMP_WORLDGEN="$GITHUB_WORKSPACE/tests/worldgen" MF_GAMEDUMP_WORLDGEN_OUT="$D" timeout 900 gradle runServer --no-daemon --args="nogui" || true
           test -s "$D/_features.json"
-          for f in "$GITHUB_WORKSPACE"/tests/worldgen/*.json; do test -s "$D/$(basename "$f")" || { echo "нет записи $f"; exit 1; }; done
+          for f in "$GITHUB_WORKSPACE"/tests/worldgen/*.json; do case "$f" in */scan*) continue;; esac; test -s "$D/$(basename "$f")" || { echo "нет записи $f"; exit 1; }; done
       - name: В ветку (кроме main)
         if: github.ref_name != 'main'
         run: |

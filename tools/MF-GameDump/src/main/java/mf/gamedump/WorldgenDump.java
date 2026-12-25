@@ -85,7 +85,7 @@ public class WorldgenDump implements ModInitializer {
 		});
 	}
 	private static void write(Path f, JsonElement j) throws Exception { Files.writeString(f, new GsonBuilder().disableHtmlEscaping().create().toJson(j) + "\n", StandardCharsets.UTF_8); }
-	private static String str(BlockState s) {
+	static String str(BlockState s) {
 		String t = BlockStateParser.serialize(s); int i = t.indexOf('['); if (i < 0) return t;
 		String[] p = t.substring(i + 1, t.length() - 1).split(","); Arrays.sort(p); return t.substring(0, i) + "[" + String.join(",", p) + "]";
 	}
@@ -134,6 +134,7 @@ public class WorldgenDump implements ModInitializer {
 
 	@SuppressWarnings("unchecked")
 	private static void run(ServerLevel level, ChunkGenerator gen, Registry<PlacedFeature> reg, List<FeatureSorter.StepFeatureData> steps, JsonObject sc, Path out, String name) throws Exception {
+		if (sc.has("scan")) { new WorldgenReal(level).scan(sc.get("scan").getAsInt()); return; }
 		if (sc.get("only").getAsString().equals("carve")) { carve(level, gen, sc, out, name); return; }
 		var access = level.registryAccess(); List<int[]> list = new ArrayList<>(); int x0 = 1 << 30, x1 = -(1 << 30), z0 = x0, z1 = x1;
 		for (JsonElement e : sc.getAsJsonArray("chunks")) { int[] c = { e.getAsJsonArray().get(0).getAsInt(), e.getAsJsonArray().get(1).getAsInt() }; list.add(c); x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); z0 = Math.min(z0, c[1]); z1 = Math.max(z1, c[1]); }
@@ -182,7 +183,7 @@ public class WorldgenDump implements ModInitializer {
 	}
 	private static boolean mine(JsonObject sc, PlacedFeature f) { return switch (sc.get("only").getAsString()) { case "ore" -> f.feature().value() instanceof AbstractOreFeature; case "geode" -> f.feature().value() instanceof GeodeFeature; case "room" -> f.feature().value() instanceof MonsterRoomFeature;
 		case "under" -> f.feature().value() instanceof AbstractOreFeature || f.feature().value() instanceof GeodeFeature || f.feature().value() instanceof MonsterRoomFeature; default -> throw new IllegalArgumentException("only"); }; }
-	private static BlockState[] blocks(ChunkAccess c, int min, int max) {
+	static BlockState[] blocks(ChunkAccess c, int min, int max) {
 		BlockState[] a = new BlockState[(max - min + 1) * 256]; int i = 0;
 		for (int y = min; y <= max; y++) { var s = c.getSection(c.getSectionIndex(y)); for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) a[i++] = s.getBlockState(x, y & 15, z); }
 		return a;
