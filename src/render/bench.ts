@@ -1,10 +1,11 @@
 // Замер скорости: тап по счётчику FPS — сцена крутится вокруг точки обзора, по 4 с на каждый вариант графики, FPS каждого — в окне.
 // Видно, что тормозит именно на этом телефоне: тени, чёткость экрана, трава и цветы или листва с вырезами. Им же — замер «до» и «после».
 import * as THREE from 'three';
+import { genSpeed } from '../client/tiles.ts';
 import { $, t } from '../client/text.ts';
 import { bench, cam, controls, gfx, pr, renderer, resize, scene, shadowFloor } from './scene.ts';
-import { applyShadows, built, chunkMeshes, dirty, dirtyAll, pending, queued, setLit, setNoDecoTest, tris } from './chunks.ts';
-import { lightBox, lightTex } from './lightTex.ts';
+import { applyShadows, chunkMeshes, dirtyAll, undone, queued, setNoDecoTest } from './chunks.ts';
+import { grid } from './lightGrid.ts';
 import { Light } from '../core/world/light.ts';
 import { lightEdits } from '../server/lightBench.ts';
 import { world } from '../editor/edit.ts';
@@ -53,28 +54,20 @@ export async function runBench() {
   }
   // картинка мира: все куски заново — сколько собираются (сборка идёт по кадрам, как обычно)
   box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bMesh');
-  { const n = chunkMeshes.size, t0 = performance.now(); dirtyAll(); await frame(); while (queued || pending.size) await frame();
+  { const n = chunkMeshes.size, t0 = performance.now(); dirtyAll(); await frame(); while (queued || undone()) await frame();
     rows.push(`${t('bMesh')}: ${n} — ${Math.round(performance.now() - t0)} ${t('ms')}`); }
-  // свет (docs/light.md): счёт всего мира, правки, сборка кусков и кадры — без света, свет объёмной картинкой, свет в вершинах. Мир не меняется
+  // свет (docs/light.md): счёт всего мира, картинка света вокруг камеры, факел, кадры без света и со светом. Мир не меняется
   try {
     box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bL_full');
-    const l = new Light(world), all = async () => { built.ms = built.worst = built.n = 0; dirtyAll(); await frame(); while (queued || pending.size) await frame(); };
-    l.full(); const c0 = performance.now(); l.full(); const c1 = performance.now(), mb = l.pack() / 1048576; rows.push(`${t('bL_full')} — ${Math.round(c1 - c0)} ${t('ms')}, ${mb.toFixed(1)} ${t('bMB')}`);
-    const spin = async (ms: number) => { const t0 = performance.now(); let n = 0; for (;;) { const now = await frame(); n++; ang += .006; cam.position.set(tgt.x + Math.cos(ang) * r, tgt.y + y, tgt.z + Math.sin(ang) * r); cam.lookAt(tgt); if (now - t0 >= ms) return (n - 1) * 1000 / (now - t0); } };
-    bench.on = true; gfx.shadow = 'off'; // «Авто» гасит тени у большой картинки сама — варианты были бы не равны
-    for (const k of ['bL_off', 'bL_tex', 'bL_soft']) { // без света; объёмной картинкой (lightTex.ts); в вершинах граней
-      box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t(k); setLit(k === 'bL_soft' ? l : null); const g0 = performance.now(), gb = lightTex(k === 'bL_tex' ? l : null, world), g1 = performance.now();
-      if (k !== 'bL_tex') await all(); const ms = k === 'bL_tex' ? g1 - g0 : built.ms, n = tris; await spin(800); const f = await spin(4000);
-      rows.push(`${t(k)} — ${Math.round(ms)} ${t('ms')}${gb ? ', ' + (gb / 1048576).toFixed(1) + ' ' + t('bMB') : ''}, ▲${Math.round(n / 1000)}k, ${Math.round(f)} FPS`);
-      if (k === 'bL_off') continue;
-      for (const e of lightEdits(world, l)) { // факел посреди мира: счёт + картинка
-        if (k === 'bL_tex') { const b0 = performance.now(); lightBox(l, e.at.map(v => v - 15), e.at.map(v => v + 15)); rows.push(`  ${t('bL_' + e.k)} — ${e.ms.toFixed(1)} + ${(performance.now() - b0).toFixed(1)} ${t('ms')}`); continue; }
-        built.ms = built.worst = built.n = 0; for (const [ch, s] of e.cells) { world.touched.add(ch); world.touchedY.set(ch, s); } dirty(); await frame(); while (queued || pending.size) await frame();
-        rows.push(`  ${t('bL_' + e.k)} — ${e.ms.toFixed(1)} + ${built.ms.toFixed(0)} ${t('ms')}`);
-      }
+    const l = new Light(world); l.full(); const c0 = performance.now(); l.full(); const c1 = performance.now(), mb = l.pack() / 1048576; rows.push(`${t('bL_full')} — ${Math.round(c1 - c0)} ${t('ms')}, ${mb.toFixed(1)} ${t('bMB')}`);
+    const spin = async (ms: number) => { const t0 = performance.now(); let n = 0; for (;;) { const now = await frame(); n++; ang += .006; cam.position.set(tgt.x + Math.cos(ang) * r, tgt.y + y, tgt.z + Math.sin(ang) * r); cam.lookAt(tgt); if (now - t0 >= ms) return (n - 1) * 1000 / (now - t0); } }, filled = async () => { for (let i = 0; i < 600 && grid.left(); i++) await frame(); };
+    bench.on = true; gfx.shadow = 'off'; applyShadows(); // «Авто» гасит тени у большой картинки сама — варианты были бы не равны
+    for (const k of ['bL_off', 'bL_tex']) {
+      box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t(k); grid.ms = 0; grid.force = k === 'bL_tex'; await frame(); if (grid.force) await filled(); const ms = grid.ms; await spin(800); const f = await spin(4000);
+      rows.push(`${t(k)} — ${grid.force ? `${Math.round(ms)} ${t('ms')}, ${grid.mb().toFixed(1)} ${t('bMB')}, ` : ''}${Math.round(f)} FPS`);
+      if (grid.force) for (const e of lightEdits(world, l)) { await filled(); grid.ms = 0; grid.near(e.at, 15); await filled(); rows.push(`  ${t('bL_' + e.k)} — ${e.ms.toFixed(1)} + ${grid.ms.toFixed(1)} ${t('ms')}`); }
     }
-    setLit(null); await all();
-  } catch (e) { rows.push(t('bL_full') + ': ' + e); setLit(null); lightTex(null); dirtyAll(); } finally { bench.on = false; gfx.shadow = shadow0; applyShadows(); cam.position.copy(tgt).add(off); controls.update(); }
+  } catch (e) { rows.push(t('bL_full') + ': ' + e); } finally { grid.force = false; bench.on = false; gfx.shadow = shadow0; applyShadows(); cam.position.copy(tgt).add(off); controls.update(); }
   // ядро (Э2): кисть, вода, редстоун — в своём потоке, на своём мире (проект не трогает)
   box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bCore');
   try {
@@ -84,6 +77,8 @@ export async function runBench() {
     if (r.error) rows.push(t('bCore') + ': ' + r.error);
     else for (const x of r.rows) rows.push(`${t('bC_' + x.k)} — ${Math.round(x.per * 10) / 10} ${t('ms')}`);
   } catch (e) { rows.push(t('bCore') + ': ' + e); }
+  // создание мира: чанков в секунду на 1, 2 и 4 потоках толщи
+  for (const n of [1, 2, 4]) { box.textContent = t('bRun') + '\n' + rows.join('\n') + '\n▶ ' + t('bGen') + ` ×${n}`; try { rows.push(`${t('bGen')} ×${n} — ${(await genSpeed(n)).toFixed(1)} ${t('bChunks')}`); } catch (e) { rows.push(t('bGen') + ': ' + e); break; } }
   box.textContent = t('bDone') + '\n' + rows.join('\n') + '\n' + t('bHint') + '\n\n' + gpuName() + ' · ' + innerWidth + '×' + innerHeight + ' ×' + Math.round(pr0 * 100) / 100 + '\n' + t('bClose');
   box.onclick = () => { box.hidden = true; };
 }

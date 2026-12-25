@@ -36,6 +36,9 @@ export class BlockEntities {
   sync(k: string, s: string | null | undefined) {
     this.poked = true; if (!ticking(s)) { const h = this.list.get(k); this.list.delete(k); if (h?.box.gone) h.box.gone(this, { ...this.part(k, 'minecraft:air'), box: h.box }, h.own); return; } const was = this.list.get(k); if (was?.box === boxOf(parse(s!).name)) return; this.list.delete(k); this.add(k, s!);
   }
+  /** кусок засыпает: забрать его тикающие блоки как есть (печь горит, воронка перезаряжается) и вернуть потом */
+  cut(mine: (k: string) => boolean) { const out = [...this.list].filter(([k]) => mine(k)); for (const [k] of out) this.list.delete(k); return out; }
+  paste(l: ReturnType<BlockEntities['cut']>) { for (const [k, e] of l) this.list.set(k, e); if (l.length) this.poked = true; }
   /** данные клетки поменялись снаружи (вставка, история); hand — из окна */
   dataSet(k: string, hand?: { was?: Container }) { this.poked = true; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (!s) return; const p = this.part(k, s); p.box.data?.(this, p, s, parse(s).props, hand); }
   /** загрузка мира: тикают в порядке cells (в игре — как блок-сущности добавлены в мир; в сцене — порядок постановки) */

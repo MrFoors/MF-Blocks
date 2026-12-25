@@ -29,7 +29,7 @@ export function bedUse(k: string, s: string): boolean {
 }
 /** вернуться к кровати или якорю; false — точки нет, на обычное место */
 export function goHome(): boolean {
-  const h = home(), w = me.w; if (!h || !w) return false; const [x, y, z] = h.k.split(',').map(Number), here = () => !('endless' in world && world.endless) || world.chunks.has(ck(x >> 6, z >> 6));
+  const h = home(), w = me.w; if (!h || !w) return false; const [x, y, z] = h.k.split(',').map(Number), here = () => !world.endless || world.chunks.has(ck(x >> 6, z >> 6));
   const go = () => { if (me.w !== w) return; if (here()) sendSleep({ do: 'respawn', ...h }); else setTimeout(go, 200); }; if (!here()) w.place(x, y + 1, z); go(); return true; // мир без краёв: кровать далеко — сперва туда, пусть кусок загрузится
 }
 export const getUp = () => { if (nap.side) sendSleep({ do: 'up', yaw: me.w?.yaw ?? 0 }); };

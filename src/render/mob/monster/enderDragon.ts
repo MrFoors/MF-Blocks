@@ -1,5 +1,6 @@
 // Дракон Края (EnderDragonModel, EnderDragonRenderer): шея, хвост и наклон — по последним 64 тикам полёта, крылья машут тем реже, чем быстрее летит;
 // луч от кристалла, что лечит; умирает — рассыпается дырами и светит лучами
+import { litPatch } from '../../lit.ts';
 import * as THREE from 'three';
 import * as mc from '../../../core/assets/mc.ts';
 import { GameRandom } from '../../../core/random.ts';
@@ -32,7 +33,7 @@ function shine(g: THREE.BufferGeometry, k: number) {
 function melting(v: View) {
   const s = S(v), body = v.meshes[0]?.[1][0] as THREE.MeshLambertMaterial | undefined; if (!body || s.melt) return s.melt; const m = s.melt = body.clone();
   (mc.texture('entity/enderdragon/dragon_exploding') as Promise<THREE.Texture>).then(t => { s.mask.value = t; dress(v); }).catch(mc.noteErr);
-  m.onBeforeCompile = h => { h.uniforms.uMask = s.mask; h.uniforms.uHole = s.hole; h.fragmentShader = 'uniform sampler2D uMask; uniform float uHole;\n' + h.fragmentShader.replace('#include <alphatest_fragment>', 'if (uHole < texture2D(uMask, vMapUv).a) discard;\n#include <alphatest_fragment>'); }; m.customProgramCacheKey = () => 'dragon-melt'; return m;
+  m.onBeforeCompile = (h, r) => { litPatch(h, r); h.uniforms.uMask = s.mask; h.uniforms.uHole = s.hole; h.fragmentShader = 'uniform sampler2D uMask; uniform float uHole;\n' + h.fragmentShader.replace('#include <alphatest_fragment>', 'if (uHole < texture2D(uMask, vMapUv).a) discard;\n#include <alphatest_fragment>'); }; m.customProgramCacheKey = () => 'dragon-melt'; return m;
 }
 function dress(v: View) { const s = S(v); if (!s.melt || !s.mask.value || !info(v).dying) return; for (const m of v.meshes) if (m[1][0] !== m[1][1]) m[0].material = s.melt; } // глаза (у них один материал) не тают
 function tick(v: View) {

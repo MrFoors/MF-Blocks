@@ -8,12 +8,15 @@ import { goHome } from '../bed.ts';
 import { flushWorld, soloUrl } from '../save.ts';
 import { dataBox } from './projects.ts';
 import { world } from '../../editor/edit.ts';
+import { ck } from '../../core/world/world.ts';
+import { GEN } from '../../core/worldgen/endless.ts';
+import { spawnAt } from '../tiles.ts';
 
 const el = $('solo');
 function show() {
   el.innerHTML = `<div id="soloBox"><div class="ph"><b>${esc(t('solo'))}</b>${SOLO ? '' : '<button data-x aria-label="close">✕</button>'}</div>
     ${SOLO ? `<div id="soloGo"><button data-go>▶ ${esc(t('soloGo'))}</button><button data-set>${esc(t('set'))}</button><button data-ed>${esc(t('soloEd'))}</button></div>` : ''}
-    ${soloList().map(w => `<div class="pr${w.id === SOLO?.id ? ' on' : ''}" data-id="${esc(w.id)}"><div><b>${esc(w.name)}</b><small>${w.size}×${w.size} · ${w.id === SOLO?.id ? esc(t('soloHere')) : new Date(w.t).toLocaleString()}</small></div>${w.id === SOLO?.id ? '' : '<button class="del" aria-label="delete">🗑</button>'}</div>`).join('') || `<p>${esc(t('soloNone'))}</p>`}
+    ${soloList().map(w => `<div class="pr${w.id === SOLO?.id ? ' on' : ''}" data-id="${esc(w.id)}"><div><b>${esc(w.name)}</b><small>${w.size ? `${w.size}×${w.size} · ` : ''}${w.id === SOLO?.id ? esc(t('soloHere')) : new Date(w.t).toLocaleString()}</small></div>${w.id === SOLO?.id ? '' : '<button class="del" aria-label="delete">🗑</button>'}</div>`).join('') || `<p>${esc(t('soloNone'))}</p>`}
     <button data-new>＋ ${esc(t('soloNew'))}</button></div>`;
   el.hidden = false;
 }
@@ -30,7 +33,7 @@ el.onclick = async e => {
   else if (on('go')) play(); else if (on('set')) $('setB').click(); else if (on('ed')) open(null);
   else if (on('new')) {
     const l = soloList(), name = prompt(t('soloQ'), `${t('soloNew')} ${l.length + 1}`)?.trim(); if (!name) return;
-    const w: SoloWorld = { id: Date.now().toString(36), name, seed: String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: DESK.matches ? 256 : 128, t: Date.now() }; // размеры решил пользователь 2026-12-25, после замера — заново
+    const w: SoloWorld = { id: Date.now().toString(36), name, seed: String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: 0, t: Date.now(), gen: GEN }; // без краёв (решил пользователь 2026-12-25)
     soloSave([w, ...l]); open(w.id);
   } else if (row) {
     const w = soloList().find(x => x.id === row.dataset.id); if (!w) return;
@@ -43,13 +46,12 @@ $('soloB').onclick = () => { menu.hidden = true; show(); };
 // ─── В САМОМ МИРЕ ────────────────────────────────────────────────────────
 /** место игрока; умер — в следующий раз начнёт с середины мира */
 const place = (w = walker) => { if (w) store.set('mfb-pos', w.life?.dead ? '' : JSON.stringify([w.x, w.y, w.z, w.yaw, w.pitch, w.flying])); };
-/** где появиться: ближайшая к середине суша; кругом море — середина (ponytail: в игре место ищут по климату — вместе с биомами) */
-function land(): number[] {
-  for (let r = 0; r < SOLO!.size / 2; r += 4) for (let a = -r; a <= r; a += 4) for (const [x, z] of [[a, -r], [a, r], [-r, a], [r, a]]) { const y = world.top(x, z), s = world.at(x, y, z); if (y >= 62 && s && !/^minecraft:(water|lava)\b/.test(s)) return [x, z]; }
-  return [0, 0];
+/** где появляешься и возрождаешься: точка — от генерации, высота — земля в ней, запоминается один раз */
+function land(): number[] | undefined {
+  if (!world.endless) return; const p = spawnAt(); if (p.length === 2 && world.chunks.has(ck(p[0] >> 6, p[1] >> 6))) { store.set('mfb-spawn', JSON.stringify([p[0], p[1], world.top(p[0], p[1]) + .5])); return land(); } return [p[0], p[2] ?? 100, p[1]];
 }
 function play() {
-  el.hidden = true; if (walker) return; const at = land(); controls.target.x = at[0]; controls.target.z = at[1]; enterWalk(); const w = walker!;
+  el.hidden = true; if (walker) return; controls.target.set(0, 0, 0); enterWalk(land()); const w = walker!;
   try { const p = JSON.parse(store.get('mfb-pos') || 'null'); if (Array.isArray(p) && p.slice(0, 5).every(Number.isFinite)) { w.place(p[0], p[1], p[2]); w.yaw = p[3]; w.pitch = p[4]; w.flying = !!p[5] && w.mayfly; } else goHome(); /* умер и закрыл вкладку — к своей кровати */ } catch { }
 }
 /** мир загружен: на телефоне — сразу играть; на ПК — кнопка (мышь и полный экран браузер даёт только по нажатию) */

@@ -1,3 +1,4 @@
+import type { Sent } from '../core/world/light.ts';
 import '../render/scene.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
 import type { BarView } from '../core/entity/bossBar.ts';
 import type { Item } from '../core/entity/items.ts';
@@ -7,7 +8,7 @@ import { BIOMES } from '../core/world/biomes.ts';
 import { decays, keepLeaves } from '../core/world/leaves.ts';
 import { World } from '../core/world/world.ts';
 import { st, store } from '../client/state.ts';
-import { dirty, pending, queued } from '../render/chunks.ts';
+import { dirty, undone, queued } from '../render/chunks.ts';
 import { toast, ui } from './tools.ts';
 import * as THREE from 'three';
 import { scene, wake, gfx } from '../render/scene.ts';
@@ -79,6 +80,7 @@ export const coreHooks: { // по одному в строке — чаты до
   /** мир или кусок загружен */ loaded?: () => void,
   /** кровать и якорь возрождения (client/bed.ts) */ sleep?: (e: Extract<Event, { t: 'sleep' }>) => void,
   /** часы мира */ time?: (d: Clock) => void,
+  /** свет: весь или сменившееся */ light?: (e: Sent) => void,
   /** остров Края встаёт */ island?: (p: number, at?: number[]) => void,
   /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void,
   /** попугаи на плечах */ perch?: (birds: string[]) => void,
@@ -107,6 +109,7 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** вырезать тыкву */ export const sendCarve = (k: string, face: number[]) => send({ t: 'carve', k, face });
 /** съел плод хоруса */ export const sendChorus = () => send({ t: 'chorus' });
 /** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
+/** присылать ли свет (render/lightGrid.ts) */ export const sendLight = (on: boolean) => send({ t: 'light', on });
 /** часы вперёд до этого времени */ export const sendTime = (mark: Mark) => send({ t: 'time', mark });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
@@ -216,6 +219,7 @@ function onEvent(e: Event) {
     case 'ack': editAck = e.id; break;
     case 'island': coreHooks.island?.(e.p, e.done); break;
     case 'time': coreHooks.time?.(e.day); break;
+    case 'light': coreHooks.light?.(e); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
   }
 }
@@ -223,9 +227,9 @@ function onEvent(e: Event) {
 function oldLeaves() { const cells: [number, number, number, string][] = [], W = world, id = new Set<number>(); W.pal.forEach((s, i) => { if (s && decays(s)) id.add(i); }); if (!id.size) return;
   for (const c of W.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (id.has(l[i])) cells.push([c.x * 64 + (i & 63), y, c.z * 64 + (i >> 6), W.pal[l[i]]!]); keepLeaves(cells, (x, y, z) => W.at(x, y, z), (x, y, z, s) => W.setId(x, y, z, W.id(s))); }
 /** мир целиком — ядру (открыли проект, шаблон, импорт): копия для картинки уже загружена. live — всё, что шло: редстоун, вода, вагонетки… */
-export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream }); coreHooks.loaded?.(); }
+export function loadCore(live?: Live, flow: [string, number][] = []) { hush(); spinning.clear(); if (!live?.leaves && !st.stream) oldLeaves(); if (live && !live.day) live = { ...live, day: { t: MARKS[gfx.night ? 'midnight' : 'morning'], run: true } }; /* мир до часов: как стояло в настройке «день / ночь» */ send({ t: 'load', world: world.dump(), bes: [...bes], ents: dumpEnts(), flow, live, stream: !!st.stream, endless: world.endless }); coreHooks.loaded?.(); }
 /** кусок всего мира Minecraft подгрузился / выгрузился (stream.ts) */
-export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = []) => { send({ t: 'chunk', pal, data, bes: b }); if (b.length) coreHooks.loaded?.(); };
+export const chunkCore = (pal: string[], data: any, b: [string, BlockData][] = [], flow?: string[]) => { send({ t: 'chunk', pal, data, bes: b, flow }); if (b.length) coreHooks.loaded?.(); };
 export const dropCore = (k: number) => send({ t: 'drop', k });
 
 // ─── ПРАВКА И ОТМЕНА (считает ядро) ──────────────────────────────────────
@@ -259,7 +263,7 @@ function falls(add: [number, number, number, number, string][], gone: number[]) 
 const loop = () => { if (!fallT) { fallT = performance.now(); requestAnimationFrame(step); } };
 function step(now: number) {
   const dt = Math.min(5, (now - fallT) / 50); fallT = now; // в тиках
-  const built = !queued && !pending.size && !world.touched.size; // куски уже перестроены
+  const built = !queued && !undone() && !world.touched.size; // куски уже перестроены
   for (const f of [...flying.values()]) {
     if (f.done) { if (built && --f.wait! <= 0 || now > f.until!) { scene.remove(f.obj); flying.delete(f.id); } continue; } // ждём перестройку (не дольше 0,3 с)
     f.v = (f.v + .04 * dt) * Math.pow(.98, dt); let y = f.y - f.v * dt;

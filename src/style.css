@@ -189,7 +189,7 @@ header .sp,header b,#stat{pointer-events:none}
 }
 /* прогулка от первого лица */
 /* в прогулке от верхней панели остаётся только счётчик FPS — под кнопками слева */
-body.walking header{visibility:hidden;pointer-events:none;backdrop-filter:none}body.walking #fps{visibility:visible;position:fixed;left:max(14px,env(safe-area-inset-left));top:calc(60px + env(safe-area-inset-top));color:#fff;text-shadow:0 1px 2px #000}
+body.walking header{visibility:hidden;pointer-events:none;backdrop-filter:none}body.walking #fps{visibility:visible;position:fixed;left:max(14px,env(safe-area-inset-left));top:calc(60px + env(safe-area-inset-top));color:#fff;text-shadow:0 1px 2px #000}body.walking:has(#inv:not([hidden]),#own:not([hidden]),#cont:not([hidden])) #fps{visibility:hidden}/* под окном счётчик не нужен: на телефоне на миг вспыхивал светлым */
 body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,body.walking #tools,body.walking #menu{display:none!important}
 #walkUI{position:fixed;inset:0;z-index:20;touch-action:none;user-select:none;-webkit-user-select:none}
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);mix-blend-mode:difference;pointer-events:none}

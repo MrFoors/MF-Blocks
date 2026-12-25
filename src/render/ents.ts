@@ -1,3 +1,4 @@
+import { litPatch } from './lit.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { scene, frameHooks, cam } from './scene.ts';
@@ -151,7 +152,7 @@ function extrude(cv: HTMLCanvasElement) {
 const foil = { glintT: { value: null as THREE.Texture | null }, glintO: { value: new THREE.Vector2() } };
 function shine(m: THREE.MeshLambertMaterial) {
   if (!foil.glintT.value) { foil.glintT.value = new THREE.Texture(); (mc.texture('misc/enchanted_glint_item') as Promise<THREE.Texture>).then(t => { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.minFilter = c.magFilter = THREE.LinearFilter; c.generateMipmaps = false; c.needsUpdate = true; foil.glintT.value = c; }).catch(mc.noteErr); }
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, foil); s.fragmentShader = 'uniform sampler2D glintT; uniform vec2 glintO;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `vec2 gu = mat2(.985, .174, -.174, .985) * (vMapUv * vec2(.125, .25)) + glintO; vec3 gl = pow(texture2D(glintT, gu).rgb, vec3(1. / 2.2)) * .75; outgoingLight = pow(pow(outgoingLight, vec3(1. / 2.2)) + gl * gl, vec3(2.2)); // прибавляется, как в игре, к цвету экрана
+  m.onBeforeCompile = (s, r) => { litPatch(s, r); Object.assign(s.uniforms, foil); s.fragmentShader = 'uniform sampler2D glintT; uniform vec2 glintO;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `vec2 gu = mat2(.985, .174, -.174, .985) * (vMapUv * vec2(.125, .25)) + glintO; vec3 gl = pow(texture2D(glintT, gu).rgb, vec3(1. / 2.2)) * .75; outgoingLight = pow(pow(outgoingLight, vec3(1. / 2.2)) + gl * gl, vec3(2.2)); // прибавляется, как в игре, к цвету экрана
 #include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'foil'; return m;
 }
 frameHooks.push(now => { foil.glintO.value.set(-(now % 27500) / 27500, (now % 7500) / 7500); return false; });
