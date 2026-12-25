@@ -27,7 +27,7 @@ export function hops(b: Brain) {
   b.goal(1, JUMP | MOVE, { every: true, can: wet, go: wet, tick: () => { if (r.float() < f32(.8)) b.jump = true; go(b, 1.2); } }); // CubeMobFloatGoal
   const free = () => !b.enemy() && (e.onGround || wet());
   b.goal(4, LOOK, { can: free, go: free, tick: () => { if (--turn <= 0) { turn = Math.ceil((40 + r.int(60)) / 2); to = r.int(360); } s.dir = to; s.mad = false; } }); // CubeMobRandomDirectionGoal
-  b.goal(5, JUMP | MOVE, { can: () => true, go: () => true, tick: () => go(b, 1) }); // CubeMobKeepOnJumpingGoal
+  b.goal(5, JUMP | MOVE, { can: () => e.aboard === undefined, go: () => e.aboard === undefined, tick: () => go(b, 1) }); // CubeMobKeepOnJumpingGoal
 }
 function goals(b: Brain) {
   const { e } = b, s = S(b); let tired = 0; hops(b);

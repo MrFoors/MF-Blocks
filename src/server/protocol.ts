@@ -87,12 +87,13 @@ export type Action =
   | { t: 'egg', type: string, k: string, d: number[], /** окрас, возраст и здоровье рыбы из ведра */ skin?: string, age?: number, hp?: number }
   /** главный остров Края: середина и число мира; stop — передумали */
   /** мобы появляются сами: зерно мира (слизневые чанки) и точка появления — рядом с ней никого */
-  | { t: 'wild', seed: string, home: number[] | null }
+  | { t: 'wild', seed: string, home: number[] | null, /** дальность симуляции, чанков 16×16 (в игре 5…32); нет — 8 */ range?: number }
   | { t: 'island', x: number, z: number, seed: string, stop?: boolean }
   /** кристалл Края на верх блока */
   | { t: 'crystal', k: string }
   /** подушка на верх блока: середина клетки, высота нажатия (координаты игры), куда смотрит игрок, цвет */
   | { t: 'stand', pos: number[], yaw: number } /** стойке для брони: предмет из руки (нет — снять) и куда нажал — высота от её ног */ | { t: 'gear', id: number, it?: Item, y: number }
+  /** спустить лодку (what — предмет) в точку */ | { t: 'launch', pos: number[], yaw: number, what: string }
   | { t: 'cushion', pos: number[], yaw: number, color: string }
   /** нажали на моба предметом (Mob.interact) */
   | { t: 'knot', /** нажал на забор: привязать своих или отвязать */ k: string }

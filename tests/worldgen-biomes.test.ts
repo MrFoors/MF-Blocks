@@ -26,8 +26,8 @@ test('биомы, толща, поверхность, туннели и укра
   let ms = 0, n = 0; const diff: string[] = [];
   for (const rec of g.chunks) {
     const [x, z] = rec.chunk, name = `${x},${z}`, st: any = {}, tie = TIES[name], t0 = performance.now();
-    const c = l.chunk(x, z, (s, c) => { if (s !== 'biomes') st[s] = plain(sums(c)); }); ms += performance.now() - t0; n++; if (tie?.[0]) { // второй вариант: запись — между ними
-      l.chunk(x, z, (s, c) => { if (s === 'biomes') { const q = c.zones!, [a, b] = [q.names.indexOf(tie[0]), q.names.indexOf(tie[1])]; q.ids.forEach((v, i) => { if (v === a && Math.floor(i / 96) === tie[2] && (tie[3] === undefined || i % 96 === tie[3])) q.ids[i] = b; }); return; }
+    const c = l.chunk(x, z, undefined, (s, c) => { if (s !== 'biomes') st[s] = plain(sums(c)); }); ms += performance.now() - t0; n++; if (tie?.[0]) { // второй вариант: запись — между ними
+      l.chunk(x, z, undefined, (s, c) => { if (s === 'biomes') { const q = c.zones!, [a, b] = [q.names.indexOf(tie[0]), q.names.indexOf(tie[1])]; q.ids.forEach((v, i) => { if (v === a && Math.floor(i / 96) === tie[2] && (tie[3] === undefined || i % 96 === tie[3])) q.ids[i] = b; }); return; }
         const p = st[s].count, o = sums(c).count, r = rec[s].count; for (const b of new Set([...Object.keys(p), ...Object.keys(o), ...Object.keys(r)])) { const l = [p[b] ?? 0, o[b] ?? 0], v = r[b] ?? 0; if (v < Math.min(...l) || v > Math.max(...l)) diff.push(`${name} ${s} ${b}: ${l} — ${v}`); } }); continue; }
     const q = c.zones!; if (!tie) { const count: Record<string, number> = {}; let crc = 0, i = 0; for (let y = 0; y < 96; y++) for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) { const v = q.names[q.ids[((b + 1) * 6 + a + 1) * 96 + y]]; count[v] = (count[v] ?? 0) + 1; crc = crc32(i++ + ',' + v + ';', crc); } assert.deepEqual({ count, sum: crc }, rec.biomes, `${name}: биомы`); }
     for (const s of ['fill', 'surface', 'carve']) try { assert.deepEqual(st[s], rec[s]); } catch { diff.push(`${name} ${s}`); }

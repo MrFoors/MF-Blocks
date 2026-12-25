@@ -20,6 +20,7 @@ export { sparks } from './mob/view.ts';
 import { sparks } from './mob/view.ts';
 import { dragonBoxes } from './mob/monster/enderDragon.ts';
 import { takeTo } from './ents.ts';
+import { dressUp } from './mob/gear.ts';
 
 export const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 /** доля тика в показанном кадре */ export let part = 0;
@@ -37,7 +38,7 @@ function build(v: View, tpl: Tpl) {
     };
     walk(json, v.inner, (json as any).children?.some((c: any) => c.name === 'root') ? 'model' : 'root'); // у некоторых (лягушка, вредина) внутри есть своя часть root со своим местом
   }
-  LOOKS[v.type].built?.(v); dress(v); wake();
+  LOOKS[v.type].built?.(v); dressUp(v, v.gear); dress(v); wake();
 }
 /** материалы: обычный или красный, дальше — своё у вида */
 function dress(v: View) { const seen = !(v.act >> 24 & 1); for (const [m, s] of v.meshes) { m.material = s[v.red]; m.visible = seen; } for (const [m] of v.dyed) m.visible = seen; /* невидимый: только вещи */ LOOKS[v.type].dress?.(v); }
@@ -64,10 +65,11 @@ export function aimName(id?: number | null) { if (id !== shown) { shown = id; wa
 /** от ядра: кто где (координаты игры) */
 export function setMobs(set: MobView[], gone: number[]) {
   const now = performance.now();
-  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat, baby, coat, act, hits, name] of set) {
+  for (const [id, x, y, z, yaw, head, pitch, type, red, dead, ground, eat, baby, coat, act, hits, name, gear] of set) {
     const L = LOOKS[type]; if (!L) continue; const to = new THREE.Vector3(x - .5, y - .5, z - .5), turn = [yaw, head, pitch]; let v = mobs.get(id);
     if (!v) mobs.set(id, v = create(type, to, turn, { baby: !!baby, coat, red, dead, ground: !!ground, hits }));
     v.q.push([to, !!ground, turn, eat]); if (v.q.length > 6) jumpTo(v);
+    if (gear !== v.gear) { v.gear = gear; dressUp(v, gear); wake(); }
     if (name !== v.name || !!baby !== v.baby && v.label) entitle(v, name, !!baby);
     if (hits !== v.hits) { v.hits = hits; if (!v.sw) v.sw = 1; }
     if (dead && !v.dead) v.deadT = now; v.dead = dead; if (red && !v.red) v.spd = 1.5; // LivingEntity.handleDamageEvent: ударили — ноги засеменили
@@ -88,14 +90,15 @@ function chew(v: View, eat: number) { if (eat && !v.eating) v.eat = 40; else if 
 function tick(v: View) {
   if (v.eat > 0) v.eat--;
   v.from.copy(v.to); for (let n = v.q.length > 3 ? 2 : 1; n > 0 && v.q.length; n--) { const s = v.q.shift()!; [v.goal, v.ground, v.want] = s; chew(v, s[3]); }
-  if (MOBS[v.type].seat && v.act & 256) { v.to.copy(v.goal); v.left = 0; } // под всадником — без сглаживания: лошадь ведёт он сам (isLocalInstanceAuthoritative)
+  const tied = !!(v.act & 1 << 25) || !!MOBS[v.type].boat; // лодка и кто в ней — вместе
+  if (tied || MOBS[v.type].seat && v.act & 256) { v.to.copy(v.goal); v.left = 0; } // под всадником — без сглаживания: лошадь ведёт он сам (isLocalInstanceAuthoritative)
   else { if (v.left <= 0 && !v.to.equals(v.goal)) { v.aim.copy(v.goal); v.left = v.aim.distanceToSquared(v.to) > 16 ? 1 : 3; } // место — тоже раз в 3 тика и на 3 тика: иначе лошадь взлетает на блок рывком. Далеко (эндермен) — сразу
     if (v.left > 0) { if (v.left === 1) v.to.copy(v.aim); else v.to.lerp(v.aim, 1 / v.left); v.left--; } }
-  if (v.steps <= 0 && v.want.some((w, i) => w !== v.turn[i])) { v.turn = v.want; v.steps = 3; }
+  if (v.steps <= 0 && v.want.some((w, i) => w !== v.turn[i])) { v.turn = v.want; v.steps = tied ? 1 : 3; }
   v.yawO = v.yaw; v.headO = v.head; v.pitchO = v.pitch;
   if (v.steps > 0) { const [y, h, p] = v.turn, k = v.steps--; v.yaw += wrap(y - v.yaw) / k; v.head += wrap(h - v.head) / k; v.pitch += (p - v.pitch) / k; }
   v.swO = v.sw; if (v.sw) v.sw = (v.sw + 1) % 7; v.age++;
-  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * (LOOKS[v.type].stride?.(v) ?? 4), LOOKS[v.type].top ?? 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (LOOKS[v.type].ease ?? .4); if (v.dead) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
+  const go = Math.hypot(v.to.x - v.from.x, v.to.z - v.from.z), d = Math.max(Math.min(go * (LOOKS[v.type].stride?.(v) ?? 4), LOOKS[v.type].top ?? 1), LOOKS[v.type].trot ? Math.min(go * 10, .4) : 0); v.spdO = v.spd; v.spd += (d - v.spd) * (LOOKS[v.type].ease ?? .4); if (v.dead || v.act & 1 << 25) v.spd = v.spdO = v.pos = 0; if (v.spd < 1e-3) v.spd = 0; v.pos += v.spd * (v.baby ? 3 : 1);
   LOOKS[v.type].tick?.(v);
 }
 function step(at: number) {
@@ -116,19 +119,20 @@ function pose(v: View, pt: number, yaw: number) {
   const P = v.parts, D = Math.PI / 180; for (const n in P) { const b = P[n].userData.base; P[n].position.set(b[0], b[1], b[2]); P[n].rotation.set(b[3], b[4], b[5]); }
   if (P.head) { P.head.rotation.x = lerp(pt, v.pitchO, v.pitch) * D; P.head.rotation.y = wrap(lerp(pt, v.headO, v.head) - yaw) * D; }
   const pos = v.pos - v.spd * (v.baby ? 3 : 1) * (1 - pt); // WalkAnimationState.position
-  LOOKS[v.type].pose(v, { P, pt, pos, a: pos * .6662, spd: Math.min(1, lerp(pt, v.spdO, v.spd)), age: v.age + pt, sw: v.sw || v.swO ? lerp(pt, v.swO, v.sw || 7) / 6 : 0 });
+  LOOKS[v.type].pose(v, { P, pt, pos, a: pos * .6662, spd: Math.min(1, lerp(pt, v.spdO, v.spd)), age: v.age + pt, sit: !!(v.act & 1 << 25), sw: v.sw || v.swO ? lerp(pt, v.swO, v.sw || 7) / 6 : 0 });
 }
 
 /** мобы отодвигают игрока (LivingEntity.pushEntities на клиенте, Entity.push): b — его коробка (координаты сцены, как у walker). Без этого он стоит стеной, и моб перед ним ползёт на месте */
 export function mobShove(b: number[], x: number, z: number) {
   let vx = 0, vz = 0; for (const v of mobs.values()) {
-    const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)), h = m.w / 2; if (v.dead || MOBS[v.type].airy || !(p.x - h < b[3] && p.x + h > b[0] && p.y < b[4] && p.y + m.h > b[1] && p.z - h < b[5] && p.z + h > b[2])) continue;
+    const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)), h = m.w / 2; if (v.dead || MOBS[v.type].airy || MOBS[v.type].boat && b[1] > p.y || !(p.x - h < b[3] && p.x + h > b[0] && p.y < b[4] && p.y + m.h > b[1] && p.z - h < b[5] && p.z + h > b[2])) continue;
     const dx = x - p.x, dz = z - p.z, far = Math.max(Math.abs(dx), Math.abs(dz)); if (far < .01) continue; const d = Math.sqrt(far), k = Math.min(1, 1 / d) / d * Math.fround(.05); vx += dx * k; vz += dz * k;
   }
   return [vx, vz];
 }
 /** твёрдые мобы (шалкеры; счастливый гаст — кто над ним: y — ноги игрока) — коробки сцены для игрока: на них стоят */
-export function solidMobs(y = Infinity) { const out: number[][] = []; for (const v of mobs.values()) if (v.type === 'happy_ghast' && !v.dead && !v.baby && !(v.act & 64) && y >= v.to.y + 4 - 1e-4) out.push([v.to.x - 2, v.to.y, v.to.z - 2, v.to.x + 2, v.to.y + 4, v.to.z + 2]);
+export function solidMobs(y = Infinity) { const out: number[][] = []; for (const v of mobs.values()) if (MOBS[v.type].boat) { const h = MOBS[v.type].w / 2; out.push([v.to.x - h, v.to.y, v.to.z - h, v.to.x + h, v.to.y + MOBS[v.type].h, v.to.z + h]); }
+  for (const v of mobs.values()) if (v.type === 'happy_ghast' && !v.dead && !v.baby && !(v.act & 64) && y >= v.to.y + 4 - 1e-4) out.push([v.to.x - 2, v.to.y, v.to.z - 2, v.to.x + 2, v.to.y + 4, v.to.z + 2]);
   for (const v of mobs.values()) if (v.type === 'shulker' && !v.dead) { const { face, peek } = lid(v), k = .5 - Math.sin((.5 + peek) * Math.PI) * .5, b = [v.to.x - .5, v.to.y, v.to.z - .5, v.to.x + .5, v.to.y + 1, v.to.z + .5], ax = [1, 2, 0][face >> 1]; if (face & 1) b[ax] -= k; else b[ax + 3] += k; out.push(b); } return out; }
 /** приручён ли моб под прицелом — нажатие велит сесть или встать */
 export const tameMob = (id: number) => { const v = mobs.get(id); return !!v && !!MOBS[v.type].tame && !!v.coat.split(':')[1]; };

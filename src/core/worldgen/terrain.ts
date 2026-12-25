@@ -2,6 +2,7 @@
 // Материал (бедрок, жилы, поверхность, сланец) — surface.ts, туннели — после него, их клетки решает тот же aquifer с плотностью 0
 import type { Chunk } from './chunk.ts';
 import { Aquifer, AquiferWorld, AIR, LAVA, STONE, WATER } from './aquifer.ts';
+import { beardify, type Beard } from './beard.ts';
 import type { Mask } from './carver.ts';
 import { Density, volume, type Files } from './density.ts';
 
@@ -18,9 +19,10 @@ export class Terrain {
     const { density: d } = this; d.reset(); const p = d.sample(this.settings.noise_router.final_density, volume(1, height, 1, x, min, z)), a = new Aquifer(this.water, x >> 4, z >> 4, min, height), out = new Uint8Array(height); for (let h = height - 1; h >= 0; h--) out[h] = p[h] > 0 ? STONE : a.cell(x, min + h, z, p[h]); return out;
   }
   /** примерная высота земли */ surface(x: number, z: number) { return this.water.surface(x, z); }
-  /** А1: заполнить чанк. Возвращает расчёт воды — он же решает, чем заполнить туннели */
-  fill(c: Chunk) {
-    const { density: d } = this; d.reset(); const X = c.cx * 16, Z = c.cz * 16, p = d.sample(this.settings.noise_router.final_density, volume(16, c.height, 16, X, c.min, Z)), a = new Aquifer(this.water, c.cx, c.cz, c.min, c.height), id = [c.pal.id(this.stone), 0, c.pal.id(LIQUID[WATER]), c.pal.id(LIQUID[LAVA])];
+  /** А1: заполнить чанк; beard — постройки рядом, под которые подстроить землю. Возвращает расчёт воды — он же решает, чем заполнить туннели */
+  fill(c: Chunk, beard?: Beard) {
+    const { density: d } = this; d.reset(); const X = c.cx * 16, Z = c.cz * 16, p = d.sample(this.settings.noise_router.final_density, volume(16, c.height, 16, X, c.min, Z)); if (beard) beardify(p, beard, X, c.min, Z, c.height); // последнее слагаемое формулы
+    const a = new Aquifer(this.water, c.cx, c.cz, c.min, c.height), id = [c.pal.id(this.stone), 0, c.pal.id(LIQUID[WATER]), c.pal.id(LIQUID[LAVA])];
     for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) { const col = (z * 16 + x) * c.height; for (let h = c.height - 1; h >= 0; h--) { const q = p[col + h], r = q > 0 ? STONE : a.cell(X + x, c.min + h, Z + z, q); if (r === AIR) continue; c.ids[h << 8 | z << 4 | x] = id[r]; if (r !== STONE && a.flows) c.marks.push([X + x, c.min + h, Z + z]); } }
     return a;
   }
