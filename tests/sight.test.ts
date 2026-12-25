@@ -36,3 +36,7 @@ test('пещера под сплошной землёй сверху не вид
   const g = grid((x, y, z) => y < 34 && !(y > 4 && y < 12 && x > 4 && x < 70 && z > 4 && z < 70)); g.s.look(2, 5, 2); assert.ok(g.s.sees(1, 4, 1)); assert.ok(!g.s.sees(2, 0, 2)); assert.ok(!g.s.sees(2, 1, 2));
   g.s.look(2, 1, 2); assert.ok(g.s.sees(3, 1, 3)); assert.ok(!g.s.sees(2, 4, 2)); assert.equal(links(new Uint8Array(2048), 0), OPEN); assert.equal(links(new Uint8Array(2048).fill(1), 2048), 0);
 });
+test('моб за стеной: коробка по клеткам', () => {
+  const g = grid((x, y, z) => y < 34 && !(y > 4 && y < 12 && x > 4 && x < 70 && z > 4 && z < 70)); g.s.look(2, 5, 2);
+  assert.ok(!g.s.seesBox([2, 0, 2], [2, 1, 2]), 'в пещере'); assert.ok(g.s.seesBox([1, 4, 1], [1, 5, 1]), 'на земле'); assert.ok(g.s.seesBox([2, 99, 2], [2, 99, 2]), 'над сеткой');
+});
