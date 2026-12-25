@@ -18,7 +18,7 @@ const near = (a: number, b: number, m: string) => assert.ok(Math.abs(a - b) < 1e
 // яйцо: на верх блока, на полблока, в траву (без формы — в её клетку), сбоку
 const egg = (type: string, k: string, d: number[]) => { c.handle({ t: 'egg', type, k, d }); c.stop(); return last(); };
 const cow = egg('cow', '4,0,4', [0, 1, 0]); near(cow.y, 1, 'на блоке'); near(cow.x, 4.5, 'по центру'); near(egg('pig', '10,1,4', [0, 1, 0]).y, 1.5, 'на полублоке'); near(egg('chicken', '14,1,4', [0, 1, 0]).y, 1, 'в траве'); near(egg('sheep', '0,0,4', [-1, 0, 0]).x, -.5, 'сбоку');
-const fl = egg('pig', '-8,0,4', [0, 1, 0]); near(fl.y, 0, 'на полу сцены'); ticks(5); near(fl.y, 0, 'и не провалилась'); assert.ok(fl.onGround); const n0 = c.sim.length; egg('ender_dragon', '4,0,4', [0, 1, 0]); assert.equal(c.sim.length, n0, 'ещё нет — не появится');
+const fl = egg('pig', '-8,0,4', [0, 1, 0]); near(fl.y, 0, 'на полу сцены'); ticks(5); near(fl.y, 0, 'и не провалилась'); assert.ok(fl.onGround); const n0 = c.sim.length; egg('giant', '4,0,4', [0, 1, 0]); assert.equal(c.sim.length, n0, 'ещё нет — не появится');
 assert.ok(sent.some(m => m.t === 'mobs' && m.set.some((s: any) => s[7] === 'cow')), 'показать корову');
 ticks(3); assert.ok(cow.onGround);
 // удар с юга: 0.4 на север и вверх; второй сразу — только разница
