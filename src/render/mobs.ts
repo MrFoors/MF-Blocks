@@ -6,7 +6,7 @@ import * as mc from '../core/assets/mc.ts';
 import { MOBS, bodyOf } from '../core/entity/kinds.ts';
 import type { MobView } from '../core/entity/mob.ts';
 import { crowd, cam, frameTime, scene, wake } from './scene.ts';
-import { took } from './prof.ts';
+import { took, beat } from './prof.ts';
 import { drawMobDoll } from './player.ts';
 import { burn, flicker } from './mob/flame.ts';
 import { lid } from './mob/monster/shulker.ts';
@@ -103,8 +103,8 @@ function tick(v: View) {
   LOOKS[v.type].tick?.(v);
 }
 function step(at: number) {
-  const t0 = performance.now(), now = frameTime(at); let n = Math.floor((now - ticked) / 50), live = false; if (n > 0) { ticked += n * 50; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
-  const pt = part = Math.max(0, Math.min(1, (now - ticked) / 50)); flicker(now);
+  const t0 = performance.now(), now = frameTime(at); const T = beat.ms; let n = Math.floor((now - ticked) / T), live = false; if (n > 0) { ticked += n * T; n = Math.min(n, 5); while (n--) for (const v of mobs.values()) tick(v); }
+  const pt = part = Math.max(0, Math.min(1, (now - ticked) / T)); flicker(now);
   for (const [id, v] of mobs) {
     if (v.label) v.label.visible = shown === undefined || shown === id;
     const L = LOOKS[v.type], moving = !v.obj.position.equals(v.to) || v.q.length > 0 || v.steps > 0 || v.left > 0 || !v.to.equals(v.goal);
