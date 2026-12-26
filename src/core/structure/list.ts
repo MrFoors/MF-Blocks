@@ -11,6 +11,7 @@ import { JungleTemple } from './jungleTemple.ts';
 import { DesertPyramid, finishPyramid } from './desertPyramid.ts';
 import { mineshaft } from './mineshaft.ts';
 import { stronghold } from './stronghold.ts';
+import { MANSION, footing, mansion } from './mansion.ts';
 import { monument } from './monument.ts';
 import { FOSSILS, fossil } from './netherFossil.ts';
 import { COLD_FILES, RUIN_LOOT, WARM_FILES, oceanRuin } from './oceanRuin.ts';
@@ -82,6 +83,8 @@ export const KINDS: Record<string, Kind> = {
   mineshaft: { step: 3, index: 1, loot: ['chests/abandoned_mineshaft'], build: mineshaft(false), main: p => p[0], zone: 'full' },
   mineshaft_mesa: { step: 3, index: 2, loot: ['chests/abandoned_mineshaft'], build: mineshaft(true), main: p => p[0], zone: 'full' },
   stronghold: { step: 4, index: 37, loot: ['corridor', 'crossing', 'library'].map(n => 'chests/stronghold_' + n), build: stronghold, main: p => p[0] },
+  // нижний этаж — на уровне земли у входа, где ниже — досыпан булыжник
+  mansion: { step: 4, index: 23, templates: MANSION, loot: ['chests/woodland_mansion'], build: mansion, main: p => p[0], after: footing },
   // высота — всегда 39: низ на дне глубокого океана, верх под водой
   monument: { step: 4, index: 24, build: monument, main: p => p[0], zone: 'full' },
   // земля вокруг на 12 блоков — тоже его: в нём никто не появляется
@@ -92,8 +95,8 @@ export const KINDS: Record<string, Kind> = {
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
-/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни, лагеря, руины троп, древний город, камеры испытаний */
-export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village|abandoned_camp|trail_ruins|ancient_city|trial_chambers)/.test(k)));
+/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни, лагеря, руины троп, древний город, камеры испытаний, особняк */
+export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village|abandoned_camp|trail_ruins|ancient_city|trial_chambers|mansion)/.test(k)));
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */
