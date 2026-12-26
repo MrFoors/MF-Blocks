@@ -12,6 +12,7 @@ import { GEN, type Tile } from '../core/worldgen/endless.ts';
 import type { Live } from '../server/protocol.ts';
 import { chunkCore, dropCore, loadCore, world } from '../editor/edit.ts';
 import { dirty } from '../render/chunks.ts';
+import { openLines } from '../render/meshJobs.ts';
 import { applyGfx, cam, dist, view, DESK } from '../render/scene.ts';
 import { SOLO, store } from './state.ts';
 import { dGet, dPut, dataBox } from './ui/projects.ts';
@@ -81,7 +82,7 @@ export async function openEndless(step: (done: number) => void) {
     catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
-  worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, threads: n, blocks: BLOCKS }); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
+  const mesh = openLines(n); worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, threads: n, blocks: BLOCKS, mesh }, mesh); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
   if (p) { home = [p[0], p[2]]; cam.position.set(p[0], p[1], p[2]); } if (spot) { if (!p) home = JSON.parse(spot); } else worker.postMessage({ spawn: true }); if (p || spot) pump();
   setInterval(pump, 200); await start;
 }
