@@ -43,6 +43,7 @@ const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31)
 export type Act = { on: boolean, go: (t: number) => boolean, tick: (t: number) => void, stop: (t: number) => void, /** сработать разом, без «начато» (Trigger) */ fire?: (t: number) => boolean };
 /** условие: память есть; «!» — нет */
 export type Need = Key | `!${Key}`;
+/** условие без «!» */ const BARE = new Map<Need, Key>();
 export type Sensor = { rate: number, run: () => void };
 export type Plan = { sensors: Sensor[], acts: [Activity, [number, Act][]][], /** без какой памяти занятие невозможно */ needs: Partial<Record<Activity, Key>>, /** расписание: с какого времени суток что делать */ day: [number, Activity][], /** вместо расписания: первое, чьи условия выполнены (setActiveActivityToFirstValid) */ first?: [Activity, Need[]][] };
 
@@ -77,7 +78,7 @@ export class Mind {
   /** сколько тиков ещё помнит (getTimeUntilExpiry); бессрочно или нет такой памяти — Infinity */
   lasts(k: Key) { return this.ttl.get(k) ?? Infinity; }
   forget(...ks: Key[]) { for (const k of ks) this.set(k, null); }
-  met(need: Need[]) { return need.every(n => n[0] === '!' ? !this.has(n.slice(1) as Key) : this.has(n as Key)); }
+  met(need: Need[]) { for (const n of need) { let k = BARE.get(n); if (!k) BARE.set(n, k = n[0] === '!' ? n.slice(1) as Key : n as Key); if (this.mem.has(k) !== (k === n)) return false; } return true; }
 
   // ─── занятия ───
   busy(a: Activity) { return this.active.has(a); }
@@ -98,12 +99,12 @@ export class Mind {
 
   // ─── тик ───
   tick() {
-    const t = this.b.env.time(); for (const [k, n] of [...this.ttl]) if (n <= 0) this.forget(k); else this.ttl.set(k, n - 1);
-    this.plan.sensors.forEach((s, i) => { if (--this.left[i] <= 0) { this.left[i] = s.rate; s.run(); } });
+    const t = this.b.env.time(); for (const [k, n] of this.ttl) if (n <= 0) this.forget(k); else this.ttl.set(k, n - 1);
+    const { sensors } = this.plan; for (let i = 0; i < sensors.length; i++) if (--this.left[i] <= 0) { this.left[i] = sensors[i].rate; sensors[i].run(); }
     for (const [, a, list] of this.order) if (this.active.has(a)) for (const act of list) if (!act.on) act.go(t);
     for (const act of this.running()) act.tick(t);
   }
-  private running() { return this.order.flatMap(o => o[2].filter(a => a.on)); }
+  private running() { const l: Act[] = []; for (const o of this.order) for (const a of o[2]) if (a.on) l.push(a); return l; }
   stopAll() { const t = this.b.env.time(); for (const a of this.running()) a.stop(t); }
 }
 

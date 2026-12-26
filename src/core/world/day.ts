@@ -60,7 +60,8 @@ export function skyShine(t: number, rain = 0, storm = 0): { rgb: RGB, k: number,
 /** свет неба, 4…15 (SKY_LIGHT_LEVEL); дождь — темнее, гроза — ещё темнее */
 export const skyLevel = (t: number, rain: Sky = false) => { const l = 15 * LEVEL(t)[0]; return rain ? l + (4 - l) * (rain === 'storm' ? DIM : .3125) : l; };
 /** на сколько небо светит слабее, 0…11 (skyDarken) */
-export const darken = (t: number, rain: Sky = false) => Math.floor(15 - skyLevel(t, rain) + 1e-6);
+let asked: [number, Sky, number] = [-1, false, 0]; // спрашивают на каждую клетку света, а меняется раз в тик
+export const darken = (t: number, rain: Sky = false) => { if (asked[0] !== t || asked[1] !== rain) asked = [t, rain, Math.floor(15 - skyLevel(t, rain) + 1e-6)]; return asked[2]; };
 /** isDarkOutside: ночь для мобов — примерно с 12523 по 23477 */
 export const dark = (t: number, rain: Sky = false) => darken(t, rain) >= 4;
 const during = (a: number, b: number) => (t: number) => at(t) >= a && at(t) < b;

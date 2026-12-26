@@ -61,8 +61,8 @@ export class Mobs extends MobBody {
         const b = this.brain(o); if (o !== e && (MOBS[o.type].heeds?.(o) ?? true) && !(grown && o.age < 0) && b.foe === null && !o.tame === !e.tame && !(o.tame && foe === -1)) b.foe = foe; } },
       feud: () => { if (this.struck && env.time() - this.struck.at > 100) this.struck = null; return { by: this.struck, hit: this.hit }; },
       kin: (e, w, h, type) => {
-        const a = box(e);
-        return list.filter(o => { if (o.kind !== 'mob' || (type ? !type.test((o as Mob).type) : (o as Mob).type !== e.type) || o.removed) return false; const b = box(o); return b[0] < a[3] + w && b[3] > a[0] - w && b[1] < a[4] + h && b[4] > a[1] - h && b[2] < a[5] + w && b[5] > a[2] - w; }) as Mob[];
+        const a = box(e), X = e.x, Z = e.z, far = w + a[3] - a[0] + 9; /* шире 16 никого нет */
+        return list.filter(o => { if (Math.abs(o.x - X) > far || Math.abs(o.z - Z) > far || o.kind !== 'mob' || (type ? !type.test((o as Mob).type) : (o as Mob).type !== e.type) || o.removed) return false; const b = box(o); return b[0] < a[3] + w && b[3] > a[0] - w && b[1] < a[4] + h && b[4] > a[1] - h && b[2] < a[5] + w && b[5] > a[2] - w; }) as Mob[];
       },
     };
   }
@@ -238,7 +238,7 @@ export class Mobs extends MobBody {
   /** перемещать мобов и трогать блоки — для лодок */ touch(e: Mob) { this.effects(e); }
   /** изменилось видимое — послать клиенту */
   sync(e: Mob) {
-    if (!this.changed.has(e)) { const p = this.pack(e), q = this.sent.get(e.id); if (!q || p.length !== q.length || p.some((v, i) => v !== q[i])) this.changed.add(e); } // стоит — клиенту слать нечего
+    if (!this.changed.has(e)) { const q = this.sent.get(e.id); if (!q || q[1] !== e.x || q[2] !== e.y || q[3] !== e.z || q[4] !== e.yaw || q[5] !== e.head) { this.changed.add(e); return; } const p = this.pack(e); if ( p.length !== q.length || p.some((v, i) => v !== q[i])) this.changed.add(e); } // стоит — клиенту слать нечего
   }
   /** aiStep, pickUpItem: поднял и надел, если лучше; прежнее поднятое — на землю */
   private pick(e: Mob, b: Brain) {

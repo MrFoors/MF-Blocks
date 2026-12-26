@@ -38,7 +38,11 @@ export const soaked = (b: Brain): Sensor => ({ rate: 20, run: () => mindOf(b).se
 /** PlayerSensor: игрок, на которого можно напасть, на виду */
 export const prey = (b: Brain): Sensor => ({ rate: 20, run: () => { const m = mindOf(b), h = b.env.eye(), k = h > 1 && h < 1.5 ? .8 : 1, q = b.env.player(), p = q && b.far(q) <= Math.max(b.range * k, 2) ** 2 && b.see(q) ? q : null; m.set('guest', p); m.set('prey', b.env.safe() ? null : p); } });
 /** ближайший по клеткам блок вокруг: до 8 вбок, до 4 вверх и вниз (findBlocksInBoxByManhattanDistance) */
-export const nearest = (b: Brain, ok: (s: string) => boolean) => { for (const p of around(b.cell(), 8, 4)) { const s = b.env.get(p[0], p[1], p[2]); if (s && ok(s)) return p; } return null; };
+const NEAR = [...around([0, 0, 0], 8, 4)], found = new WeakMap<Brain, { c: number[], sum: number, p: number[] | null }>();
+export const nearest = (b: Brain, ok: (s: string) => boolean) => {
+  const c = b.cell(), [x, y, z] = c, { get } = b.env, sum = get.w?.revOf(x - 8, y - 4, z - 8, x + 8, y + 4, z + 8), was = found.get(b); if (was && was.sum === sum && was.c[0] === x && was.c[1] === y && was.c[2] === z) return was.p; // стоит там же, блоки те же
+  const p = NEAR.find(d => { const s = get(x + d[0], y + d[1], z + d[2]); return !!s && ok(s); }), at = p ? [x + p[0], y + p[1], z + p[2]] : null; if (sum !== undefined) found.set(b, { c, sum, p: at }); return at;
+};
 /** GolemSensor: железный голем рядом — раз в 10 секунд */
 export const golems = (b: Brain): Sensor => ({ rate: 200, run: () => { const m = mindOf(b); if (m.get('living')?.some(is('iron_golem'))) sawGolem(m, b.env.time()); } });
 /** SecondaryPoiSensor: блоки вокруг, у которых тоже есть работа (у фермера — грядки) */

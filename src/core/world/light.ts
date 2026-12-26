@@ -56,7 +56,7 @@ export class Light {
   }
 
   /** байт клетки: небо << 4 | блоки; вне мира — открытое небо, под полом — темно */
-  at(x: number, y: number, z: number) { this.settle(); y -= this.min; if (y < 0) return 0; const l = this.chunks.get(ck(x >> 6, z >> 6))?.L[y]; return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
+  at(x: number, y: number, z: number) { if (this.stale || this.gone.size || this.dirty.size) this.settle(); y -= this.min; if (y < 0) return 0; const l = this.chunks.get(ck(x >> 6, z >> 6))?.L[y]; return l ? l[(z & 63) << 6 | (x & 63)] : 240; }
 
   /** нижняя светлая клетка столбца (findLowestSourceY) */
   private lowest(c: LC, i: number) {

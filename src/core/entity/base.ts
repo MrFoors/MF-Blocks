@@ -10,14 +10,15 @@ import { mcos, msin } from '../mth.ts';
 export const f32 = Math.fround;
 export const DRAG = f32(.98); // getAirDrag: 0.98F
 const NAME = /^minecraft:([^\[]+)/;
-export const nm = (s: string | null | undefined) => s ? NAME.exec(s)?.[1] ?? '' : '';
+const NAMES = new Map<string, string>(); // состояний немного, а спрашивают имя сотни раз за тик
+export const nm = (s: string | null | undefined) => { if (!s) return ''; let n = NAMES.get(s); if (n === undefined) { if (NAMES.size > 100000) NAMES.clear(); NAMES.set(s, n = NAME.exec(s)?.[1] ?? ''); } return n; };
 const NOBOUNCE = new Set(NO_BOUNCE);
 /** трение блока (Block.getFriction): обычный — 0.6, лёд — 0.98, синий лёд — 0.989, слизь — 0.8 */
 export const friction = (s: string | null | undefined) => BLOCK_PHYS[nm(s)]?.[0] ?? f32(.6);
 export const speedFactor = (s: string | null | undefined) => BLOCK_PHYS[nm(s)]?.[1] ?? 1;
 const bounce = (s: string | null | undefined) => BLOCK_PHYS[nm(s)]?.[3] ?? 0;
 
-export type Get = (x: number, y: number, z: number) => string | null | undefined;
+export type Get = ((x: number, y: number, z: number) => string | null | undefined) & { /** мир за этой функцией: менялся ли он (World.ver, revOf) */ w?: { ver: number, revOf: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => number } };
 export type Ent = {
   /** horizontalCollision: последний сдвиг упёрся вбок */
   hcol?: boolean, /** прошёл вбок за последний move() — и когда уперся и место не сменил (clippedMovement) */ went?: number, /** высота игрока: присел, ползёт — ниже */ tall?: number, /** полширины моба — у каждого своя */ wide?: number, /** на какую ступеньку поднимается (maxUpStep: мобы 0.6) */ step?: number,
@@ -39,6 +40,7 @@ export type Ent = {
   pd?: number[], pdT?: number,
 };
 let SEQ = 0;
+/** сколько раз сущности меняли участок (и появлялись) */ export const secMoves = () => SEQ;
 /** EntitySectionStorage: сущность числится в участке своей клетки; перешла в другой — встаёт в его конец */
 export function secTouch(e: Ent) {
   const k = (Math.floor(e.x) >> 4) + ',' + (Math.floor(e.y) >> 4) + ',' + (Math.floor(e.z) >> 4);
@@ -57,7 +59,8 @@ export const SIZE: Record<Ent['kind'], readonly [number, number]> = { falling: [
 /** коробки столкновений блоков вокруг (в координатах игры); ниже minY — пол редактора */
 /** движущиеся блоки поршня: форма клетки (в долях, от её угла) — задаёт ядро; noclip — направление толчка поршнем сейчас */
 /** solids — коробки сущностей, в которые упирается движущаяся (getEntityCollisions: вагонетка — в толкаемые сущности) */
-export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null, solids: number[][] | null, /** лодки, в которые упрётся эта сущность */ hulls: ((e: Ent) => number[][] | null) | null } = { at: null, noclip: null, solids: null, hulls: null };
+export const MOVING: { at: ((x: number, y: number, z: number) => number[][] | null) | null, noclip: string | null, solids: number[][] | null, /** лодки, в которые упрётся эта сущность */ hulls: ((e: Ent) => number[][] | null) | null, /** едет ли сейчас хоть один блок */ any: (() => boolean) | null } = { at: null, noclip: null, solids: null, hulls: null, any: null };
+const still = () => !MOVING.at || !!MOVING.any && !MOVING.any();
 export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {
   const out: number[][] = [], x0 = Math.floor(Math.min(a[0], a[0] + m[0])) - 1, x1 = Math.floor(Math.max(a[3], a[3] + m[0])) + 1;
   const y0 = Math.floor(Math.min(a[1], a[1] + m[1])) - 1, y1 = Math.floor(Math.max(a[4], a[4] + m[1])) + 1;
@@ -70,6 +73,49 @@ export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {
     for (const b of c) out.push([x + .5 + b[0], y + .5 + b[1], z + .5 + b[2], x + .5 + b[3], y + .5 + b[4], z + .5 + b[5], x, y, z]);
   }
   return out;
+}
+/** что есть в клетках вокруг: жидкость; то, что действует на того, кто внутри (огонь, паутина, плиты…); по чему лезут; яйца черепахи */
+export const HAS = { fluid: 1, acts: 2, climb: 4, eggs: 8 };
+/** блоки, которые что-то делают с тем, кто в них зашёл (applyEffectsFromBlocks): новый такой блок — сюда же, иначе моб его не заметит */
+const ACTS = /^(fire|soul_fire|cobweb|powder_snow|lily_pad|bubble_column|cactus|tripwire|\w+_pressure_plate)$/;
+export const LADDER = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/;
+const MARKS = new Map<string, number>();
+const marks = (s: string) => { let n = MARKS.get(s); if (n === undefined) { const t = nm(s); if (MARKS.size > 100000) MARKS.clear(); MARKS.set(s, n = (fluidOf(s) ? HAS.fluid : 0) | (ACTS.test(t) ? HAS.acts : 0) | (LADDER.test(t) ? HAS.climb : 0) | (t === 'turtle_egg' ? HAS.eggs : 0)); } return n; };
+export type Around = { get: Get, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ver: number, sum: number, /** коробки столкновений — читать, не менять */ boxes: number[][], has: number, /** стоял на месте: где, с какой скоростью вниз и что из этого вышло (move) */ stood?: { x: number, y: number, z: number, m: number, bounce?: number, drag?: number, vy: number, support: [number, number, number] } };
+const AROUND = new WeakMap<Ent, Around>();
+/** клетки вокруг сущности (на клетку шире её коробки) — один обход на всё: столкновения, жидкость, что внутри. Пока она в тех же клетках и блоки те же —
+ *  прошлый ответ. null — запомнить нельзя: едет поршень или мир не говорит, менялся ли */
+export function aroundOf(e: Ent, get: Get, minY: number): Around | null {
+  const w = get.w; if (!w || !still()) return null; const [h, ht] = dims(e), x0 = Math.floor(e.x - h) - 1, y0 = Math.floor(e.y - .1) - 1, z0 = Math.floor(e.z - h) - 1, x1 = Math.floor(e.x + h) + 1, y1 = Math.floor(e.y + ht) + 1, z1 = Math.floor(e.z + h) + 1;
+  let a = AROUND.get(e); if (a && a.get === get && a.x0 === x0 && a.y0 === y0 && a.z0 === z0 && a.x1 === x1 && a.y1 === y1 && a.z1 === z1) { if (a.ver === w.ver) return a; const sum = w.revOf(x0, y0, z0, x1, y1, z1); a.ver = w.ver; if (a.sum === sum) return a; }
+  const boxes: number[][] = []; let has = 0;
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
+    if (y < minY) { boxes.push([x, y, z, x + 1, y + 1, z + 1, x, y, z]); if (y < minY - 1) continue; }
+    const s = get(x, y, z); if (!s) continue; has |= marks(s); if (y < minY) continue;
+    const c = info(s)?.collision; if (c) for (const b of c) boxes.push([x + .5 + b[0], y + .5 + b[1], z + .5 + b[2], x + .5 + b[3], y + .5 + b[4], z + .5 + b[5], x, y, z]);
+  }
+  AROUND.set(e, a = { get, x0, y0, z0, x1, y1, z1, ver: w.ver, sum: w.revOf(x0, y0, z0, x1, y1, z1), boxes, has }); return a;
+}
+/** boxesNear для сущности: всё нужное уже вокруг неё — готовый список (в нём может быть и лишнее: кто спрашивает, всё равно проверяет, задело ли). Не менять! */
+function boxesAt(e: Ent, get: Get, minY: number, a: number[], m: number[]) {
+  const n = aroundOf(e, get, minY); if (n && Math.floor(Math.min(a[0], a[0] + m[0])) - 1 >= n.x0 && Math.floor(Math.max(a[3], a[3] + m[0])) + 1 <= n.x1 && Math.floor(Math.min(a[1], a[1] + m[1])) - 1 >= n.y0 && Math.floor(Math.max(a[4], a[4] + m[1])) + 1 <= n.y1
+    && Math.floor(Math.min(a[2], a[2] + m[2])) - 1 >= n.z0 && Math.floor(Math.max(a[5], a[5] + m[2])) + 1 <= n.z1) return n.boxes;
+  return boxesNear(get, minY, a, m);
+}
+/** упрётся ли взгляд из a в b в блок. Только клетки вдоль луча: форма не выходит из своей клетки дальше чем на 1/4 (рука поршня), вверх — на 1/2 (забор) */
+export function blind(get: Get, minY: number, a: number[], b: number[]) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], p = [a[0] + d[0] * .001, a[1] + d[1] * .001, a[2] + d[2] * .001], wall = (c: number[]) => !!clipBox(c, a, b) || c[0] <= p[0] && p[0] < c[3] && c[1] <= p[1] && p[1] < c[4] && c[2] <= p[2] && p[2] < c[5]; // глаза внутри блока (вредина в стене) — ничего не видит
+  if (!still()) return boxesNear(get, minY, [...a, ...a], d).some(wall);
+  const E = .26, lo = (i: number, s: number, t: number) => Math.min(a[i] + d[i] * s, a[i] + d[i] * t), hi = (i: number, s: number, t: number) => Math.max(a[i] + d[i] * s, a[i] + d[i] * t);
+  /** часть луча (доли s…t) в полосе клетки c по оси i */
+  const cut = (i: number, c: number, s: number, t: number): [number, number] => { if (Math.abs(d[i]) < 1e-9) return [s, t]; const u = (c - E - a[i]) / d[i], v = (c + 1 + E - a[i]) / d[i]; return [Math.max(s, Math.min(u, v)), Math.min(t, Math.max(u, v))]; };
+  for (let x = Math.floor(lo(0, 0, 1) - E), X = Math.floor(hi(0, 0, 1) + E); x <= X; x++) { const [s, t] = cut(0, x, 0, 1); if (s > t) continue;
+    for (let z = Math.floor(lo(2, s, t) - E), Z = Math.floor(hi(2, s, t) + E); z <= Z; z++) { const [q, r] = cut(2, z, s, t); if (q > r) continue;
+      for (let y = Math.floor(lo(1, q, r) - .51), Y = Math.floor(hi(1, q, r) + E); y <= Y; y++) {
+        if (y < minY) { if (wall([x, y, z, x + 1, y + 1, z + 1])) return true; continue; }
+        const st = get(x, y, z), c = st ? info(st)?.collision : null; if (c) for (const o of c) if (wall([x + .5 + o[0], y + .5 + o[1], z + .5 + o[2], x + .5 + o[3], y + .5 + o[4], z + .5 + o[5]])) return true;
+      } } }
+  return false;
 }
 /** Shapes.collide по одной оси: коробки, что пересекаются по двум другим */
 function clip(boxes: number[][], a: number[], ax: number, d: number) {
@@ -153,8 +199,9 @@ export const SNOWY = /^(snowy_plains|ice_spikes|(deep_)?frozen_ocean|snowy_taiga
 export function move(e: Ent, get: Get, minY: number, gravity: number, push?: number[]) {
   let m = push ?? [e.vx, e.vy, e.vz];
   if (e.stuck) { if (!push) m = [m[0] * e.stuck[0], m[1] * e.stuck[1], m[2] * e.stuck[2]]; e.stuck = undefined; e.vx = e.vy = e.vz = 0; }
-  const a = box(e), boxes = boxesNear(get, minY, a, m), r = [0, 0, 0];
-  const hulls = MOVING.hulls?.(e) ?? []; if (MOVING.solids) boxes.push(...MOVING.solids); boxes.push(...hulls);
+  const hulls = MOVING.hulls?.(e) ?? [], fixed = e.kind === 'mob' && !push && !MOVING.solids && !hulls.length && m[0] === 0 && m[2] === 0, home = fixed ? aroundOf(e, get, minY) : null, was = home?.stood;
+  if (was && was.x === e.x && was.y === e.y && was.z === e.z && was.m === m[1] && was.bounce === e.bounce && was.drag === e.drag) { e.went = 0; e.hcol = false; e.onGround = true; e.support = was.support; e.ledge = false; e.vy = was.vy; return; } // стоит, и вокруг ничего не поменялось — всё как тик назад
+  const a = box(e), r = [0, 0, 0]; let boxes = boxesAt(e, get, minY, a, m); if (MOVING.solids || hulls.length) boxes = [...boxes, ...MOVING.solids ?? [], ...hulls];
   const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
   const s = [0, 1, 2].map(i => a[i] + Math.min(0, m[i])).concat([0, 1, 2].map(i => a[i + 3] + Math.max(0, m[i]))); // коробка, растянутая на сдвиг: в ней пусто — сдвиг как есть (collideBoundingBox), даже меньше 1e-7
   if (!boxes.some(b => b[0] < s[3] && b[3] > s[0] && b[1] < s[4] && b[4] > s[1] && b[2] < s[5] && b[5] > s[2])) { r[0] = m[0]; r[1] = m[1]; r[2] = m[2]; }
@@ -165,7 +212,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
   e.went = Math.sqrt(r[0] * r[0] + r[2] * r[2]); e.hcol = xc || zc; e.onGround = below; // setOnGroundWithMovement (на сервере — всегда, isLocalInstanceAuthoritative)
   if (below) { // checkSupportingBlock: сошёл с края — первый тик опорой ещё прежний блок
-    const find = (x: number, z: number) => { const q = box(e); q[0] -= x; q[3] -= x; q[2] -= z; q[5] -= z; return findSupport(boxesNear(get, minY, q, [0, -1e-6, 0]), q, e); };
+    const find = (x: number, z: number) => { const q = box(e); q[0] -= x; q[3] -= x; q[2] -= z; q[5] -= z; return findSupport(boxesAt(e, get, minY, q, [0, -1e-6, 0]), q, e); };
     e.support = find(0, 0) ?? (e.ledge ? null : find(r[0], r[2])); e.ledge = !e.support;
   } else { e.support = null; e.ledge = false; }
   const effPos = onPos(e, f32(.2), get), effState = get(effPos[0], effPos[1], effPos[2]);
@@ -181,6 +228,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   }
   const sf = speedFactor(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))), bp = onPos(e, f32(.999999), get); // getBlockSpeedFactor
   const f = sf === 1 ? speedFactor(get(bp[0], bp[1], bp[2])) : sf; if (f !== 1) { e.vx *= f; e.vz *= f; }
+  if (home) home.stood = e.onGround && e.support && !r[0] && !r[1] && !r[2] && dl >= 1e-7 ? { x: e.x, y: e.y, z: e.z, m: m[1], bounce: e.bounce, drag: e.drag, vy: e.vy, support: e.support } : undefined;
 }
 
 /** блоки, в которых побывала сущность за тик (applyEffectsFromBlocks: коробка на 1e-5 меньше, вдоль пути) */
