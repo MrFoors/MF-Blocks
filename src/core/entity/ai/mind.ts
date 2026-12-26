@@ -28,11 +28,13 @@ export type Memory = {
   /** нюхач: копает, куда идёт копать, отдыхает от раскопок, доволен, где уже копал */ digs: boolean, sniffAt: number[], sniffCd: boolean, happy: boolean, dug: number[][],
   /** тихоня: кто-то дал предмет; любимый нотный блок и сколько ещё о нём помнит; сколько не подбирать */ liked: boolean, noteAt: number[], noteCd: number, grabCd: number,
   /** медный голем: сундуки, где уже был и куда не дойти; отдых */ visited: number[][], cutOff: number[][], haulCd: number, /** наутилус: отдых от рывка; когда снова искать фугу */ chargeCd: number, foeCd: number,
+  /** услышал колокол — когда; где прячется */ heard: number, hide: number[],
   look: Spot, walk: Walk, path: Path, /** двери, которые открыл */ doors: Set<string>, /** с кем занят */ mate: Ent, /** с какого тика не дойти */ lost: number, slept: number, /** до какого тика помнит голема */ golem: number,
   /** животные: игрок с кормом, пара, ближний взрослый, испуган, в прыжке, куда таранит; отсчёты — корм, прыжок, таран */ tempt: Ent, breed: Ent, adult: Ent, panic: boolean, air: boolean, ram: number[], temptCd: number, jumpCd: number, ramCd: number,
 };
 export type Key = keyof Memory;
 export type Activity = 'emerge' | 'dig' | 'roar' | 'investigate' | 'sniff' // хранитель
+  | 'pre_raid' | 'raid' | 'hide' // жители в набеге и от колокола
   | 'core' | 'idle' | 'work' | 'play' | 'rest' | 'meet' | 'panic' | 'long_jump' | 'ram' | 'fight' | 'avoid' | 'admire_item' | 'celebrate' | 'play_dead' | 'sniff' | 'dig' | 'swim' | 'lay_spawn' | 'tongue';
 /** что остаётся после перезахода и смены профессии (canSerialize) */
 const KEEP = new Set<Key>(['home', 'job', 'maybe', 'meeting', 'woken', 'slept', 'panic', 'temptCd', 'jumpCd', 'ramCd', 'dug', 'pregnant', 'liked', 'noteAt', 'noteCd', 'grabCd', 'visited', 'haulCd', 'foeCd']);
@@ -54,7 +56,7 @@ export const mindOf = (b: Brain) => minds(b).mind!;
 export class Mind {
   private b: Brain; private mem = new Map<Key, unknown>(); private plan: Plan; private left: number[]; private order: [number, Activity, Act[]][] = [];
   /** сколько тиков ещё помнит (setMemoryWithExpiry) */ private ttl = new Map<Key, number>();
-  private active = new Set<Activity>(['core', 'idle']); private checked = -1e9;
+  private active = new Set<Activity>(['core', 'idle']); private checked = -1e9; /** чем занят, если больше нечем (setDefaultActivity) */ base: Activity = 'idle';
   /** случайное мира (level.random); перемешивание списков — своё у каждого списка */ lvl: GameRandom;
 
   constructor(b: Brain, make: () => Plan, lvl: GameRandom, time: number) {
@@ -85,7 +87,7 @@ export class Mind {
   /** чем занят, кроме основного */
   get doing() { return [...this.active].find(a => a !== 'core'); }
   /** setActiveActivityIfPossible: нельзя — просто гуляет */
-  begin(a: Activity) { const n = this.plan.needs[a], ok = this.plan.acts.some(p => p[0] === a) && (!n || this.has(n)); if (!ok) a = 'idle'; if (!this.busy(a)) this.active = new Set(['core', a]); }
+  begin(a: Activity) { const n = this.plan.needs[a], ok = this.plan.acts.some(p => p[0] === a) && (!n || this.has(n)); if (!ok) a = this.base; if (!this.busy(a)) this.active = new Set(['core', a]); }
   /** занятие — первое подходящее; ни одно — остаётся прежнее */
   choose() {
     const f = this.plan.first?.find(([, need]) => this.met(need)); if (!f || this.busy(f[0])) return;

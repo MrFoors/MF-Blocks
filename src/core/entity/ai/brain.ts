@@ -42,7 +42,7 @@ export class Brain {
   /** кто ранил последним (lastHurtByMob) и на каком своём тике */
   hurtBy: { id: number, at: number } | null = null;
   /** руки подняты (isAggressive), сколько раз ударил; упёрся в стену — лезет */
-  angry = false; swings = 0; climbing = false;
+  angry = false; /** празднует победу в набеге */ glad = false; swings = 0; climbing = false;
   /** прибавка к скорости, бежит ли (setSprinting: × 1.3 и прыжок дальше), штрафы клеток пути вместо обычных, прячется ли от солнца */
   bonus = 0; sprint = false; malus: Record<number, number> | undefined; shade = false;
 
