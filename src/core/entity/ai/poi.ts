@@ -21,13 +21,14 @@ const room = (t: string) => t === 'meeting' ? 32 : 1, K = (c: number[]) => c.joi
 export const reachOf = (t: string) => t === 'meeting' ? 6 : 1;
 const sq = (a: number[], b: number[]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 
+/** что занимает житель */ const OWN = ['home', 'job', 'maybe', 'meeting'];
 export class Places {
   private world: World; private list: Ent[]; private all = new Map<string, Place>(); /** искать заново */ stale = true;
   constructor(world: World, list: Ent[]) { this.world = world; this.list = list; }
   private find() {
     if (!this.stale) return this.all; this.stale = false; this.all.clear(); const w = this.world, want = w.pal.map((s, i) => w.cnt[i] > 0 && !!placeType(s));
     if (want.some(Boolean)) for (const c of w.chunks.values()) for (const [y, l] of c.layers) for (let i = 0; i < l.length; i++) if (want[l[i]]) this.put(c.x * CH + (i & 63), y, c.z * CH + (i >> 6), w.pal[l[i]]);
-    for (const e of this.list) { const m = (e as Mob).mem; if (m) for (const k of ['home', 'job', 'maybe', 'meeting']) { const p = m[k] && this.all.get(K(m[k])); if (p && p.free > 0) p.free--; } }
+    for (const e of this.list) { const m = (e as Mob).mem; if (m) for (const k of OWN) { const p = m[k] && this.all.get(K(m[k])); if (p && p.free > 0) p.free--; } }
     return this.all;
   }
   /** блок поменялся */
@@ -41,6 +42,7 @@ export class Places {
   release(c: number[]) { const p = this.find().get(K(c)); if (p && p.free < room(p.type)) p.free++; }
   /** сколько участков до деревни (sectionsToVillage): 0…6, 7 — далеко */
   far(c: number[]) {
+    if (this.stale && !this.list.some(e => { const m = (e as Mob).mem; return m && OWN.some(k => m[k]); })) return 7; // занимать некому — мир не перебираем
     let d = 7; for (const p of this.find().values()) if (p.free < room(p.type)) d = Math.min(d, Math.max(...c.map((v, i) => Math.abs((v >> 4) - (p.at[i] >> 4))))); return d;
   }
   village(c: number[]) { return this.far(c) <= 1; }

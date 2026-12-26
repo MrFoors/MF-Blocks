@@ -1,7 +1,8 @@
 // Прочность вещей и броня без браузера. Числа — из игры (gen/items.ts: GEAR, DAMAGE_TAGS), правила: ItemStack.hurtAndBreak, Item.getBarWidth / getBarColor,
-// Player.hurtArmor, CombatRules.getDamageAfterAbsorb. Износ — компонент minecraft:damage. ponytail: чар (Прочность, Защита) пока нет
+// Player.hurtArmor, CombatRules.getDamageAfterAbsorb. Износ — компонент minecraft:damage. Чары — charms.ts
 import { DAMAGE_TAGS, GEAR } from '../world/gen/items.ts';
 import { bare, type It } from './inventory.ts';
+import { lasting } from './charms.ts';
 
 const DMG = 'minecraft:damage', of = (it: It) => GEAR[bare(it.id)];
 export const maxDamage = (it: It) => of(it)?.d ?? 0;
@@ -11,7 +12,7 @@ export function withDamage(it: It, v: number): It {
   const { components: __, ...bareIt } = it; return Object.keys(c).length ? { ...bareIt, components: c } : bareIt;
 }
 /** износ на n: null — сломалась; у вещи без прочности ничего не меняется */
-export function hurt(it: It, n: number): It | null { const m = maxDamage(it); if (!m || n <= 0) return it; const d = damageOf(it) + n; return d >= m ? null : withDamage(it, d); }
+export function hurt(it: It, n: number, rnd = Math.random): It | null { const m = maxDamage(it); if (!m || n <= 0 || (n = lasting(it, n, rnd)) <= 0) return it; const d = damageOf(it) + n; return d >= m ? null : withDamage(it, d); }
 /** износ за сломанный блок (Tool.damagePerBlock): блок без твёрдости (трава, факел) не изнашивает; ножницы — любой, кроме огня */
 export const mineWear = (it: It, hardness: number, block: string) => bare(it.id) === 'shears' ? /^(soul_)?fire$/.test(block) ? 0 : of(it)?.t ?? 0 : hardness ? of(it)?.t ?? 0 : 0;
 /** полоска прочности: ширина 0…13 и цвет (зелёный → красный); целая — null */

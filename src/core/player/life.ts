@@ -45,7 +45,8 @@ export class Life {
   blocked() { if (this.cooldown <= 10) { this.lastHurt = 0; this.cooldown = 20; } }
   /** броня: сколько урона пройдёт (и её износ) — ставит walk.ts */
   guard: ((src: Src, dmg: number) => number) | null = null;
-  private apply(src: Src, dmg: number) { if (this.guard) dmg = this.guard(src, dmg); if (src !== 'starve') dmg = this.fx.soak(dmg); const g = Math.min(this.gold, dmg); this.gold = f(this.gold - g); dmg = f(dmg - g); if (!(dmg > 0)) return; this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }
+  /** чары брони: сколько урона пройдёт — после сопротивления (getDamageAfterMagicAbsorb) */ ward: ((src: Src, dmg: number) => number) | null = null;
+  private apply(src: Src, dmg: number) { if (this.guard) dmg = this.guard(src, dmg); if (src !== 'starve') dmg = this.fx.soak(dmg); if (this.ward && dmg > 0) dmg = this.ward(src, dmg); const g = Math.min(this.gold, dmg); this.gold = f(this.gold - g); dmg = f(dmg - g); if (!(dmg > 0)) return; this.addExh(EXH[src] ?? 0); this.hp = Math.max(0, Math.min(this.max, this.hp - dmg)); }
   heal(n: number) { if (this.hp > 0) this.hp = Math.min(this.max, this.hp + n); }
   addExh(a: number) { this.exh = Math.min(f(this.exh + f(a)), 40); }
   save(): Saved { return { hp: this.hp, food: this.food, sat: this.sat, exh: this.exh, lvl: this.lvl, xp: this.xp, score: this.score, ...(this.gold ? { gold: this.gold } : {}), eff: this.fx.save() }; }
