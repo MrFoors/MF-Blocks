@@ -789,6 +789,7 @@ public class ScenesDump {
 	}
 	/** маяк: «уровень|цвет:высота,…|первый|второй» */
 	private static String lamp(ServerLevel level, BlockPos p) {
+		if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.ConduitBlockEntity q) { int n = ((java.util.List<?>) field(q.getClass(), "effectBlocks", q)).size(); return !q.isActive() ? "" : "active|" + n + '|' + q.isHunting() + '|' + (field(q.getClass(), "destroyTarget", q) != null); } // морской источник: «active|блоков рамки|охотится|цель есть»
 		if (!(level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.BeaconBlockEntity b)) return ""; Class<?> c = net.minecraft.world.level.block.entity.BeaconBlockEntity.class; StringBuilder sb = new StringBuilder().append(field(c, "levels", b)).append('|'); boolean more = false;
 		for (Object o : (java.util.List<?>) field(c, "beamSections", b)) { var q = (net.minecraft.world.level.block.entity.BeaconBeamOwner.Section) o; if (more) sb.append(','); more = true; sb.append(q.getColor() & 0xffffff).append(':').append(q.getHeight()); }
 		for (String f : new String[] { "primaryPower", "secondaryPower" }) { sb.append('|'); var h = (net.minecraft.core.Holder<?>) field(c, f, b); if (h != null) sb.append(h.unwrapKey().get().identifier().getPath()); } return sb.toString().equals("0|||") ? "" : sb.toString(); }
