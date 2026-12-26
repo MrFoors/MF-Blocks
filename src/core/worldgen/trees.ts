@@ -9,19 +9,22 @@ import { needsSupport, settle } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
+import { carpetAt } from './plants.ts';
 import { holds, int, name, oneOf, pick, soft, test, type Pick, type Tags, type Test } from './blocks.ts';
 
-type V = [number, number, number]; type Dir = readonly [string, number, number, number];
+export type V = [number, number, number]; export type Dir = readonly [string, number, number, number];
 /** куда растёт крона: точка, прибавка к радиусу, ствол 2×2 */ type Tip = { p: V, wide: number, big: boolean };
 const f = Math.fround, bare = (s: string) => s.replace('minecraft:', ''), PI2 = f(Math.PI * 2);
-const N: Dir = ['north', 0, 0, -1], EA: Dir = ['east', 1, 0, 0], SO: Dir = ['south', 0, 0, 1], W: Dir = ['west', -1, 0, 0], FLAT = [N, EA, SO, W], ALL: Dir[] = [['down', 0, -1, 0], ['up', 0, 1, 0], N, SO, W, EA];
-const go = (p: V, d: Dir, n = 1): V => [p[0] + d[1] * n, p[1] + d[2] * n, p[2] + d[3] * n], up = (p: V, n = 1): V => [p[0], p[1] + n, p[2]], back = (d: Dir) => FLAT[(FLAT.indexOf(d) + 2) % 4], right = (d: Dir) => FLAT[(FLAT.indexOf(d) + 1) % 4], axis = (d: Dir) => d[1] ? 'x' : d[3] ? 'z' : 'y';
+const N: Dir = ['north', 0, 0, -1], EA: Dir = ['east', 1, 0, 0], SO: Dir = ['south', 0, 0, 1], W: Dir = ['west', -1, 0, 0];
+export const FLAT = [N, EA, SO, W], ALL: Dir[] = [['down', 0, -1, 0], ['up', 0, 1, 0], N, SO, W, EA], OPP: Record<string, string> = { up: 'down', down: 'up', north: 'south', south: 'north', west: 'east', east: 'west' };
+export const go = (p: V, d: Dir, n = 1): V => [p[0] + d[1] * n, p[1] + d[2] * n, p[2] + d[3] * n], up = (p: V, n = 1): V => [p[0], p[1] + n, p[2]], back = (d: Dir) => FLAT[(FLAT.indexOf(d) + 2) % 4], right = (d: Dir) => FLAT[(FLAT.indexOf(d) + 1) % 4];
+const axis = (d: Dir) => d[1] ? 'x' : d[3] ? 'z' : 'y';
 const turned = (s: string, a: string) => s.replace(/axis=\w/, 'axis=' + a), wet = (w: Region, p: V) => fluidOf(w.get(...p))?.t === 'water', dry = (s: string, yes: boolean) => s.replace(/waterlogged=\w+/, 'waterlogged=' + yes);
-/** Util.shuffle */ function shuffled<T>(l: T[], r: GameRandom) { l = [...l]; for (let i = l.length; i > 1; i--) { const j = r.int(i), t = l[i - 1]; l[i - 1] = l[j]; l[j] = t; } return l; }
+/** Util.shuffle */ export function shuffled<T>(l: T[], r: GameRandom) { l = [...l]; for (let i = l.length; i > 1; i--) { const j = r.int(i), t = l[i - 1]; l[i - 1] = l[j]; l[j] = t; } return l; }
 
 /** набор клеток с порядком HashSet игры: от него зависит, кому достанется следующий бросок и какое расстояние запишется в листву.
  *  Корзины по хешу, внутри — как добавляли; таблица растёт вдвое. ponytail: корзина из восьми и больше в игре становится деревом — на деревьях не встречается */
-class Cells {
+export class Cells {
   private keys = new Set<string>(); private table: V[][] = Array.from({ length: 16 }, () => []); private low = 0; get size() { return this.keys.size; }
   private at(p: V) { const h = Math.imul(p[1] + Math.imul(p[2], 31) | 0, 31) + p[0] | 0; return (h ^ h >>> 16) & this.table.length - 1; }
   has(p: V) { return this.keys.has(p.join()); }
@@ -159,7 +162,7 @@ type Ready = { w: Region, r: GameRandom, logs: V[], leaves: V[], roots: V[], set
 type Decor = (c: Ready) => void;
 const SIDES: [Dir, string][] = [[W, 'east'], [EA, 'west'], [N, 'south'], [SO, 'north']], vine = (d: string) => state('vine', { [d]: 'true' });
 /** низ дерева: корни или ствол */ const lowest = (c: Ready) => !c.roots.length ? c.logs : c.logs.length && c.roots[0][1] === c.logs[0][1] ? [...c.logs, ...c.roots] : c.roots;
-/** isSolidRender */ const full = (s: string | undefined) => { const g = s && info(s); return !!g && !!(g.flags & FLAG.occlude) && g.occlusion.some(b => b[0] <= -.4999 && b[1] <= -.4999 && b[2] <= -.4999 && b[3] >= .4999 && b[4] >= .4999 && b[5] >= .4999); };
+/** isSolidRender */ export const full = (s: string | undefined) => { const g = s && info(s); return !!g && !!(g.flags & FLAG.occlude) && g.occlusion.some(b => b[0] <= -.4999 && b[1] <= -.4999 && b[2] <= -.4999 && b[3] >= .4999 && b[4] >= .4999 && b[5] >= .4999); };
 const DECOR: Record<string, (j: any, tags: Tags) => Decor> = {
   trunk_vine: () => ({ w, r, logs, set }) => { for (const p of logs) for (const [d, s] of SIDES) if (r.int(3) > 0) { const q = go(p, d); if (!w.get(...q)) set(q, vine(s)); } },
   leave_vine: j => ({ w, r, leaves, set }) => { for (const p of leaves) for (const [d, s] of SIDES) if (r.float() < f(j.probability)) { let q = go(p, d); if (w.get(...q)) continue; set(q, vine(s)); q = up(q, -1); for (let n = 4; n > 0 && !w.get(...q); n--, q = up(q, -1)) set(q, vine(s)); } },
@@ -180,18 +183,27 @@ const DECOR: Record<string, (j: any, tags: Tags) => Decor> = {
     const ban = new Set<string>(), a = j.exclusion_radius_xz, b = j.exclusion_radius_y; for (const p of shuffled(leaves, r)) { const d = dirs[r.int(dirs.length)], q = go(p, d); if (ban.has(q.join()) || !(r.float() < f(j.probability))) continue; let ok = true; for (let i = 1; ok && i <= j.required_empty_blocks; i++) ok = !w.get(...go(p, d, i)); if (!ok) continue;
       for (let x = -a; x <= a; x++) for (let y = -b; y <= b; y++) for (let z = -a; z <= a; z++) ban.add([q[0] + x, q[1] + y, q[2] + z].join()); set(q, what(w, r, ...q)!); } }; },
   attached_to_logs: (j, tags) => { const what = pick(j.block_provider, tags), dirs = (j.directions as string[]).map(n => ALL.find(d => d[0] === n)!); return ({ w, r, logs, set }) => { for (const p of shuffled(logs, r)) { const q = go(p, dirs[r.int(dirs.length)]); if (r.float() <= f(j.probability) && !w.get(...q)) set(q, what(w, r, ...q)!); } }; },
+  /** бледный мох: пятно под деревом (patch — отдельное украшение) и свисающие пряди */
+  pale_moss: j => ({ w, r, logs, leaves, set }) => {
+    const l = shuffled(logs, r); if (!l.length) return; const low = l.reduce((a, p) => p[1] < a[1] ? p : a); if (r.float() < f(j.ground_probability)) (j.patch as Feature).place(w, r, ...up(low));
+    const hang = (p: V) => { while (!w.get(...up(p, -1)) && !(r.float() < .5)) { set(p, state('pale_hanging_moss', { tip: 'false' })); p = up(p, -1); } set(p, state('pale_hanging_moss', { tip: 'true' })); }, from = (l: V[], n: number) => { for (const p of l) if (r.float() < f(n) && !w.get(...up(p, -1))) hang(up(p, -1)); }; from(logs, j.trunk_probability); from(leaves, j.leaves_probability); },
+  /** сердце скрипуна — в стволе, со всех сторон закрытое брёвнами */
+  creaking_heart: j => ({ w, r, logs, k, set }) => { if (!logs.length || r.float() >= f(j.probability)) return; const p = shuffled(logs, r).find(p => ALL.every(d => k.logs.has(name(w, ...go(p, d))))); if (p) set(p, state('creaking_heart', { creaking_heart_state: 'dormant', natural: 'true' })); },
   shelf_mushroom: j => ({ w, r, logs, set }) => {
     if (r.float() >= f(j.probability) || !logs.length) return; const is = (p: V) => name(w, ...p) === 'shelf_mushroom', fits = (p: V) => soft(w.get(...p)) && ![p, ...FLAT.map(d => go(p, d))].some(q => name(w, ...q) === 'water'), grow = (p: V, d: Dir) => set(p, state('shelf_mushroom', { age: String(r.int(2)), facing: d[0] })), near = (p: V) => FLAT.some(d => is(go(p, d)));
     const a = logs[0], b = logs.at(-1)!; if (a[1] === b[1]) { for (const p of logs) for (const d of a[0] !== b[0] ? [N, SO] : [EA, W]) if (!(r.float() > .25)) { const q = go(p, d); if (fits(q) && !near(q) && !near(p)) grow(q, d); } return; }
     const first = FLAT[r.int(4)]; for (const p of logs) { const h = p[1] - a[1]; if (h >= 1 && h <= 4) for (const d of [first, right(first)]) if (!(r.float() > .25)) { const q = go(p, d); if (fits(q) && !is(up(q, -1))) { grow(q, d); break; } } }
   },
 };
-/** чего ещё нет: бледный мох и сердце скрипуна (бледный сад) */ export const knows = (o: any) => [...o.decorators ?? [], ...o.stump_decorators ?? [], ...o.log_decorators ?? []].every((d: any) => bare(d.type) in DECOR);
+/** деревья бледного сада — с версии генерации 7 */ export const pale = (o: any) => (o.decorators ?? []).some((d: any) => /pale_moss|creaking_heart/.test(d.type));
+/** чего ещё нет */ export const knows = (o: any) => [...o.decorators ?? [], ...o.stump_decorators ?? [], ...o.log_decorators ?? []].every((d: any) => bare(d.type) in DECOR);
 export const TREE_TAGS = ['replaceable_by_trees', 'leaves', 'logs', 'replaceable_by_mushrooms', 'beneath_bamboo_podzol_replaceable'];
 
 /** updateShape у соседей дерева: что держалось за прежний блок — отпадает. gone — направление, откуда пришла перемена */
 function react(w: Region, p: V, from: string) {
   const s = w.get(...p); if (!s || !needsSupport(s)) return; const n = name(w, ...p); if (/^(sugar_cane|cactus|bamboo|bamboo_sapling)$/.test(n) || n === 'vine' && from === 'down') return; // тростник, кактус, бамбук ломаются своим тиком
+  if (n === 'pale_hanging_moss') { w.set(...p, state(n, { tip: String(name(w, ...up(p, -1)) !== n) })); return; } // без опоры — упадёт своим тиком
+  if (n === 'pale_moss_carpet') { const base = s.includes('bottom=true'), low = w.get(...up(p, -1)); w.set(...p, (base ? low : low?.includes('bottom=true') && name(w, ...up(p, -1)) === n) ? carpetAt(w, ...p, base, s) : null); return; }
   const half = /half=(upper|lower)/.exec(s)?.[1]; if (half) { const q = up(p, half === 'lower' ? 1 : -1); if (name(w, ...q) !== n || !w.get(...q)!.includes('half=' + (half === 'lower' ? 'upper' : 'lower'))) { w.set(...p, null); return; } if (half === 'upper') return; }
   if (/^(vine|glow_lichen|sculk_vein|resin_clump)$/.test(n)) { const t = settle(s, (a, b, c) => w.get(p[0] + a, p[1] + b, p[2] + c), 1); if (t !== s) w.set(...p, t); } else if (!holds(w, s, ...p)) w.set(...p, null);
 }

@@ -3,7 +3,7 @@ import { GameRandom } from '../random.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { faceFull } from '../world/shapes.ts';
-import { survives } from '../world/support.ts';
+import { SPIKE, spikeHolds, survives } from '../world/support.ts';
 import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import { at, normalNoise } from './density.ts';
@@ -18,14 +18,18 @@ const NAMES = new Map<string, string>();
 /** список блоков или «#тег» */
 export const oneOf = (v: string | string[], tags: Tags): Set<string> => { const l = typeof v === 'string' ? [v] : v, out = new Set<string>(); for (const s of l) if (s[0] === '#') { const t = tags[bare(s.slice(1))]; if (!t) throw new Error('нет тега ' + s); for (const b of t) out.add(b); } else out.add(bare(s)); return out; };
 
+/** земля для большого и малого листа (supports_*_dripleaf); малый в воде — на любой почве */
+const EARTH = /^(grass_block|dirt|coarse_dirt|podzol|rooted_dirt|mycelium|moss_block|pale_moss_block|mud|muddy_mangrove_roots|farmland)$/, SMALL = /^(clay|moss_block)$/, BIG = /^(big_dripleaf(_stem)?|clay|moss_block|dirt|grass_block|podzol|coarse_dirt|mycelium|rooted_dirt|mud|muddy_mangrove_roots|farmland)$/;
 /** удержится ли блок в клетке. Пока мир создаётся, свет в игре всюду полный: гриб встаёт только там, где свет ему не важен */
 export function holds(w: Region, s: string, x: number, y: number, z: number) {
+  const drip = /^minecraft:(small|big)_dripleaf(_stem)?\b/.exec(s); if (drip) { const n = name(w, x, y - 1, z); return /half=upper/.test(s) ? n === 'small_dripleaf' : drip[1] === 'big' ? BIG.test(n) : SMALL.test(n) || EARTH.test(n) && w.get(x, y, z) === 'minecraft:water[level=0]'; }
   if (/^minecraft:(red|brown)_mushroom\b/.test(s)) return /^(mycelium|podzol|crimson_nylium|warped_nylium)$/.test(name(w, x, y - 1, z));
   const nb = (a: number, b: number, c: number) => w.get(x + a, y + b, z + c);
-  return survives(s, nb, 1 + y - w.chunk(w.cx * 16, w.cz * 16)!.min); // счёт от дна: нулевая высота у survives — пол редактора
+  const low = 1 + y - w.chunk(w.cx * 16, w.cz * 16)!.min, n = bare(s); if (SPIKE.test(n)) return spikeHolds(n, /direction=(\w+)/.exec(s)![1], nb, low);
+  return survives(s, nb, low); // счёт от дна: нулевая высота у survives — пол редактора
 }
 /** BlockState.canBeReplaced */ export const soft = (s: string | undefined) => !s || !!((info(s)?.flags ?? 0) & FLAG.replaceable);
-/** isSolid */ const solid = (s: string | undefined) => !!s && !!((info(s)?.flags ?? 0) & FLAG.solid);
+/** isSolid */ export const solid = (s: string | undefined) => !!s && !!((info(s)?.flags ?? 0) & FLAG.solid);
 
 export type Test = (w: Region, x: number, y: number, z: number) => boolean;
 export function test(p: any, tags: Tags): Test {
@@ -38,6 +42,7 @@ export function test(p: any, tags: Tags): Test {
     case 'matching_blocks': { const l = oneOf(p.blocks, tags); return here((w, x, y, z) => l.has(name(w, x, y, z))); }
     case 'matching_block_tag': { const l = oneOf('#' + bare(p.tag), tags); return here((w, x, y, z) => l.has(name(w, x, y, z))); }
     case 'matching_fluids': { const l = oneOf(p.fluids, tags); return here((w, x, y, z) => { const q = fluidOf(w.get(x, y, z)); return l.has(!q ? 'empty' : (q.a >= 8 ? '' : 'flowing_') + q.t); }); }
+    case 'inside_world_bounds': return here((w, x, y, z) => { const c = w.chunk(w.cx * 16, w.cz * 16)!; return y >= c.min && y < c.min + c.height; });
     case 'solid': return here((w, x, y, z) => solid(w.get(x, y, z)));
     case 'replaceable': return here((w, x, y, z) => soft(w.get(x, y, z)));
     case 'has_sturdy_face': return here((w, x, y, z) => faceFull(w.get(x, y, z), p.direction));
@@ -57,8 +62,17 @@ export function int(v: any, r: GameRandom): number {
     case 'constant': return v.value; case 'uniform': return between(r, a, b);
     case 'biased_to_bottom': return a + r.int(r.int(b - a + 1) + 1); case 'very_biased_to_bottom': return a + r.int(r.int(r.int(b - a + 1) + 1) + 1);
     case 'clamped': return Math.max(a, Math.min(b, int(v.source, r)));
+    case 'clamped_normal': return Math.trunc(Math.max(a, Math.min(b, f(f(v.mean) + f(f(r.gauss()) * f(v.deviation))))));
     case 'weighted_list': { let p = LISTS.get(v); if (!p) LISTS.set(v, p = weighted(v.distribution)); return int(p(r), r); }
     case 'trapezoid': { const flat = v.plateau ?? 0; if (!flat && b === -a) return r.int(b + 1) - r.int(b + 1); if (flat === b - a) return between(r, a, b); const s = Math.trunc((b - a - flat) / 2), n = between(r, 0, b - a - s); return a + n + between(r, 0, s); }
+  }
+  throw new Error('число ' + v.type);
+}
+/** FloatProvider */
+export function num(v: any, r: GameRandom): number {
+  if (typeof v === 'number') return f(v); switch (bare(v.type)) {
+    case 'uniform': return f(f(r.float() * f(f(v.max_exclusive) - f(v.min_inclusive))) + f(v.min_inclusive));
+    case 'clamped_normal': return Math.max(f(v.min), Math.min(f(v.max), f(f(v.mean) + f(f(r.gauss()) * f(v.deviation)))));
   }
   throw new Error('число ' + v.type);
 }
@@ -69,6 +83,7 @@ const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = 
 function flowers(seed: number, p: any) { const r = new GameRandom(BigInt(seed)), a = r.long(), b = r.long(); return normalNoise(p, null!, o => [new GameRandom(hash(o) ^ a), new GameRandom(hash(o) ^ b)]); }
 const from = (l: string[], v: number) => l[Math.trunc(f(Math.max(0, Math.min(f(.9999), f(f(1 + v) / 2))) * l.length))];
 
+const SIX = ['down', 'up', 'north', 'south', 'west', 'east'];
 /** состояние для клетки; null — не ставить ничего */
 export type Pick = (w: Region, r: GameRandom, x: number, y: number, z: number) => string | null;
 export function pick(o: any, tags: Tags): Pick {
@@ -76,8 +91,9 @@ export function pick(o: any, tags: Tags): Pick {
   switch (bare(o.type)) {
     case 'simple': { const s = block(o.state); return () => s; }
     case 'weighted': { const l = weighted((o.entries as any[]).map(e => ({ data: block(e.data), weight: e.weight }))); return (_w, r) => l(r); }
-    case 'rotated': { const q = pick(o.state, tags); return (w, r, x, y, z) => { const d = o.direction ?? ['down', 'up', 'north', 'south', 'west', 'east'][r.int(6)], a = /down|up/.test(d) ? 'y' : /north|south/.test(d) ? 'z' : 'x'; return q(w, r, x, y, z)?.replace(/axis=\w+/, 'axis=' + a) ?? null; }; } // стог сена
     case 'randomized_int': { const q = pick(o.source, tags); return (w, r, x, y, z) => { const s = q(w, r, x, y, z)!, re = RegExp(`([[,]${o.property}=)\\w+`); return re.test(s) ? s.replace(re, (_, k) => k + int(o.values, r)) : s; }; }
+    case 'random_block': { const l = [...oneOf(o.blocks, tags)].map(block); return (_w, r) => l[r.int(l.length)]; }
+    case 'rotated': { const q = pick(o.state, tags); return (w, r, x, y, z) => { const d = o.direction ?? SIX[r.int(6)], s = q(w, r, x, y, z); return s && s.replace(/facing=\w+/, m => /[ud]/.test(d[0]) ? m : 'facing=' + d).replace(/axis=\w/, 'axis=' + (/^[ud]/.test(d) ? 'y' : /^[ns]/.test(d) ? 'z' : 'x')); }; }
     case 'rule_based': { const l = (o.rules as any[]).map(q => [test(q.if_true, tags), pick(q.then, tags)] as const), rest = o.fallback === undefined ? null : pick(o.fallback, tags); return (w, r, x, y, z) => { for (const [ok, q] of l) if (ok(w, x, y, z)) { const s = q(w, r, x, y, z); if (s) return s; } return rest?.(w, r, x, y, z) ?? null; }; }
     case 'noise': { const n = flowers(o.seed, o.noise), l = (o.states as any[]).map(block), k = f(o.scale); return (_w, _r, x, y, z) => from(l, at(n, x * k, y * k, z * k)); }
     case 'dual_noise': { const n = flowers(o.seed, o.noise), slow = flowers(o.seed, o.slow_noise), l = (o.states as any[]).map(block), k = f(o.scale), K = f(o.slow_scale), [a, b] = Array.isArray(o.variety) ? o.variety : typeof o.variety === 'number' ? [o.variety, o.variety] : [o.variety.min_inclusive, o.variety.max_inclusive], v = (x: number, y: number, z: number) => at(slow, f(x * K), f(y * K), f(z * K));
