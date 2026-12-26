@@ -55,7 +55,7 @@ type View = { x: number, z: number, cells: number[], /** в кадре: 0 — н
 const views = new Map<number, View>(), fresh = new Set<number>(), later = new Map<number, Uint8Array>(), must = new Map<number, { on: Uint8Array, box: THREE.Box3 }>(), sight = new Sight();
 let a: number[] | null = null, b: number[] = [], key = '', hurry = false, lastLook = 0; // a, b — границы сетки клеток
 /** кусок собран: что видно — смотрим сразу, до этого его сетки не разложены (raw) */
-export function built1(k: number, x: number, z: number, cells: number[]) { views.set(k, { x, z, cells, raw: true, vis: 0, part: null, on: null, box: boxOf(x, z, cells, null), cut: null, bald: null }); thinKey = ''; fresh.add(k); later.delete(k); must.delete(k); hurry = true; }
+export function built1(k: number, x: number, z: number, cells: number[]) { views.set(k, { x, z, cells, raw: true, vis: 0, part: null, on: null, box: boxOf(x, z, cells, null), cut: null, bald: null }); thins.add(k); fresh.add(k); later.delete(k); must.delete(k); hurry = true; }
 /** правка нескольких клеток: новые сетки — с тем же видимым, что у куска; открылся проход — посмотреть сразу */
 export function patched1(k: number, list: THREE.Mesh[]) { const v = views.get(k); if (!v) return; for (const m of list) { if (m.userData.deco) m.userData.part.cut = v.cut; else if (m.userData.twig) m.userData.part.cut = v.bald; order(m, v.on); } fresh.add(k); hurry = true; }
 export function gone1(k: number) { views.delete(k); fresh.add(k); later.delete(k); must.delete(k); }
@@ -78,13 +78,20 @@ function fill() {
 }
 function apply(k: number, on: Uint8Array | null) { const v = views.get(k); if (!v) return; v.on = on; v.raw = false; v.box = boxOf(v.x, v.z, v.cells, on); for (const m of chunkMeshes.get(k) ?? []) order(m, on); cullStats.moved++; }
 // ─── РАСТЕНИЯ ВДАЛИ (thin.ts) ───
-let thinKey = ''; const thins = new Map<number, [Uint8Array, Uint8Array]>();
-/** сколько растений нужно в клетках: по расстоянию от клетки камеры с запасом 8 блоков — пока камера в ней, растаявшее не понадобится */
-function thin(cx: number, cy: number, cz: number, all: boolean, t0: number) {
-  const k = all ? 'all' : `${cx},${cy},${cz}`, gap = (d: number, s: number, m: number) => Math.max(0, (Math.abs(d) - 1) * s - m);
-  if (k !== thinKey) { thinKey = k; thins.clear();
-    for (const [c, v] of views) { if (!chunkMeshes.get(c)?.some(m => m.userData.deco || m.userData.twig)) continue; let diff = !v.cut; const bald = new Uint8Array(v.cells.length), cut = Uint8Array.from(v.cells, (q, i) => { const r = Math.hypot(gap(v.x * 4 + (q & 3) - cx, 16, 8), gap(Math.floor(q / 16) - cy, SLAB, 0), gap(v.z * 4 + (q >> 2 & 3) - cz, 16, 8)), d = all ? 0 : r; bald[i] = r >= (gfx.leaves === 'pack' ? TWIG : LUSH) ? 1 : 0; if (v.bald?.[i] !== bald[i]) diff = true; const t = d >= FAR ? 17 : Math.max(0, Math.floor((d - NEAR) / (FAR - NEAR) * 16)); if (v.cut && v.cut[i] !== t) diff = true; return t; }); if (diff) thins.set(c, [cut, bald]); } }
-  for (const [c, [cut, bald]] of thins) { thins.delete(c); const v = views.get(c); if (!v) continue; const moult = bald.some((s, i) => s !== (v.bald?.[i] ?? 0)); v.cut = cut; v.bald = bald; for (const m of chunkMeshes.get(c) ?? []) if (m.userData.deco) { m.userData.part.cut = cut; if (!m.userData.raw) order(m, v.on); } else if (moult && m.userData.twig) { m.userData.part.cut = bald; if (!m.userData.raw) order(m, v.on); } if (performance.now() - t0 > 3) break; }
+let thinKey = ''; /** куски, где ещё не пересчитали, и сетки, где ещё не переложили */ const thins = new Set<number>(), thinM = new Map<THREE.Mesh, number>();
+/** сколько растений нужно в клетках: по расстоянию от клетки камеры с запасом 8 блоков — пока камера в ней, растаявшее не понадобится. Поэтому не спешим: считаем по куску, перекладываем по сетке, пока есть время.
+ *  Раньше все куски считались в одном кадре, и на Redmi это бывало 14 мс (запись главного, 2026-12-26) */
+function thin(cx: number, cy: number, cz: number, all: boolean, whole: boolean) {
+  const k = all ? 'all' : `${cx},${cy},${cz}`, end = whole ? Infinity : performance.now() + 2, bush = gfx.leaves === 'pack' ? TWIG : LUSH;
+  if (k !== thinKey) { thinKey = k; for (const c of views.keys()) thins.add(c); }
+  const gap = (d: number, s: number) => Math.max(0, (Math.abs(d) - 1) * s - 8);
+  for (const c of thins) { thins.delete(c); const v = views.get(c), l = chunkMeshes.get(c); if (!v || !l?.some(m => m.userData.deco || m.userData.twig)) continue;
+    const n = v.cells.length, cut = new Uint8Array(n), bald = new Uint8Array(n); let deco = !v.cut, moult = !v.bald; const h = [0, 1, 2, 3].map(i => gap(v.x * 4 + i - cx, 16) ** 2), w = [0, 1, 2, 3].map(i => gap(v.z * 4 + i - cz, 16) ** 2);
+    for (let i = 0; i < n; i++) { const q = v.cells[i], up = Math.max(0, (Math.abs(Math.floor(q / 16) - cy) - 1) * SLAB), r = Math.sqrt(h[q & 3] + up * up + w[q >> 2 & 3]), d = all ? 0 : r;
+      bald[i] = r >= bush ? 1 : 0; cut[i] = d >= FAR ? 17 : Math.max(0, Math.floor((d - NEAR) / (FAR - NEAR) * 16)); if (v.bald && v.bald[i] !== bald[i]) moult = true; if (v.cut && v.cut[i] !== cut[i]) deco = true; }
+    if (deco) v.cut = cut; if (moult) v.bald = bald; if (deco || moult) for (const m of l) if (m.userData.deco ? deco : moult && m.userData.twig) thinM.set(m, c);
+    if (performance.now() > end) break; }
+  for (const [m, c] of thinM) { thinM.delete(m); const v = views.get(c); if (!v || !chunkMeshes.get(c)?.includes(m)) continue; /* кусок собран заново */ m.userData.part.cut = m.userData.deco ? v.cut : v.bald; if (!m.userData.raw) order(m, v.on); if (performance.now() > end) break; }
 }
 // ─── ЧТО РИСОВАТЬ В ЭТОМ КАДРЕ ───
 // Кусок 64×64 попадает в кадр и одним углом: в лесу треть граней — мимо экрана (замер на телефоне 2026-12-26). Рисуем полосами номеров вершин — по клеткам, со всех кусков участка одной командой (ground.ts)
@@ -137,7 +144,7 @@ export function cull(whole = false) {
   if (whole) for (const [c, v] of views) if (v.raw) apply(c, null); // снимок сразу после сборки
   cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   for (const [c, m] of must) if (sunOn() || fr.intersectsBox(m.box) || performance.now() - t0 < 3) { must.delete(c); apply(c, m.on); } // за краем экрана — в следующих кадрах: резкий перенос камеры без рывка
-  thinAll.value = shot || gfx.deco === 'all' ? 1 : 0; thin(cx, cy, cz, !!thinAll.value, shot ? Infinity : t0);
+  thinAll.value = shot || gfx.deco === 'all' ? 1 : 0; thin(cx, cy, cz, !!thinAll.value, shot);
   for (const [c, on] of later) { later.delete(c); apply(c, on); if (performance.now() - t0 > 3) break; }
   frame(whole); const shade = renderer.shadowMap.needsUpdate; // тень бросает и то, что за краем
   for (const [c, v] of views) for (const m of chunkMeshes.get(c) ?? []) if (whole) m.visible = m.userData.on ?? m.visible; else if (!v.vis && !shade && !m.userData.slot) m.visible = false; // копии моделей — сами по себе, общим сеткам хватит v.vis

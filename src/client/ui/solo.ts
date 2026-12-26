@@ -10,13 +10,14 @@ import { dataBox } from './projects.ts';
 import { world, sendWild } from '../../editor/edit.ts';
 import { ck } from '../../core/world/world.ts';
 import { GEN } from '../../core/worldgen/endless.ts';
+import { parseSeed } from '../../core/worldgen/seed.ts';
 import { spawnAt } from '../tiles.ts';
 
 const el = $('solo');
 function show() {
   el.innerHTML = `<div id="soloBox"><div class="ph"><b>${esc(t('solo'))}</b>${SOLO ? '' : '<button data-x aria-label="close">✕</button>'}</div>
     ${SOLO ? `<div id="soloGo"><button data-go>▶ ${esc(t('soloGo'))}</button><button data-set>${esc(t('set'))}</button><button data-ed>${esc(t('soloEd'))}</button></div>` : ''}
-    ${soloList().map(w => `<div class="pr${w.id === SOLO?.id ? ' on' : ''}" data-id="${esc(w.id)}"><div><b>${esc(w.name)}</b><small>${w.size ? `${w.size}×${w.size} · ` : ''}${w.id === SOLO?.id ? esc(t('soloHere')) : new Date(w.t).toLocaleString()}</small></div>${w.id === SOLO?.id ? '' : '<button class="del" aria-label="delete">🗑</button>'}</div>`).join('') || `<p>${esc(t('soloNone'))}</p>`}
+    ${soloList().map(w => `<div class="pr${w.id === SOLO?.id ? ' on' : ''}" data-id="${esc(w.id)}"><div><b>${esc(w.name)}</b><small>${w.size ? `${w.size}×${w.size} · ` : ''}${w.id === SOLO?.id ? esc(t('soloHere')) : new Date(w.t).toLocaleString()}</small><small class="seed">${esc(t('soloSeed'))} ${esc(w.seed)}</small></div>${w.id === SOLO?.id ? '' : '<button class="del" aria-label="delete">🗑</button>'}</div>`).join('') || `<p>${esc(t('soloNone'))}</p>`}
     <button data-new>＋ ${esc(t('soloNew'))}</button></div>`;
   el.hidden = false;
 }
@@ -32,8 +33,8 @@ el.onclick = async e => {
   if (!SOLO && (b === el || on('x'))) el.hidden = true;
   else if (on('go')) play(); else if (on('set')) $('setB').click(); else if (on('ed')) open(null);
   else if (on('new')) {
-    const l = soloList(), name = prompt(t('soloQ'), `${t('soloNew')} ${l.length + 1}`)?.trim(); if (!name) return;
-    const w: SoloWorld = { id: Date.now().toString(36), name, seed: String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: 0, t: Date.now(), gen: GEN }; // без краёв (решил пользователь 2026-12-25)
+    const l = soloList(), name = prompt(t('soloQ'), `${t('soloNew')} ${l.length + 1}`)?.trim(); if (!name) return; const typed = prompt(t('soloSeedQ'), ''); if (typed === null) return;
+    const w: SoloWorld = { id: Date.now().toString(36), name, seed: parseSeed(typed) ?? String(crypto.getRandomValues(new BigInt64Array(1))[0]), size: 0, t: Date.now(), gen: GEN }; // без краёв (решил пользователь 2026-12-25)
     soloSave([w, ...l]); open(w.id);
   } else if (row) {
     const w = soloList().find(x => x.id === row.dataset.id); if (!w) return;

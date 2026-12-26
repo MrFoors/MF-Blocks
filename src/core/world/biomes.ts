@@ -56,8 +56,13 @@ export function biomeColor(kind: Tint, b: string, x: number, z: number) {
 }
 /** BiomeColors.getAverage…: среднее по квадрату 5×5 вокруг блока (на той же высоте) */
 export function blendColor(kind: Tint, biomeAt: (x: number, y: number, z: number) => string, x: number, y: number, z: number, r = 2) {
-  let R = 0, G = 0, B = 0, n = 0;
-  for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) { const c = biomeColor(kind, biomeAt(x + dx, y, z + dz), x + dx, z + dz); R += c >> 16 & 255; G += c >> 8 & 255; B += c & 255; n++; }
+  // биом хранится клетками 4×4: в квадрате 5×5 их от одной до четырёх, а не 25. Спрашиваем каждую раз и считаем столько раз, сколько в ней блоков, — сумма та же до единицы. Только на болоте цвет свой у каждого блока.
+  // Клетка листвы 16×16×8, собранная на странице впервые, стоила до 14 мс, и почти всё — здесь (замер 2026-12-27)
+  let R = 0, G = 0, B = 0; const n = (2 * r + 1) ** 2;
+  for (let x0 = x - r; x0 <= x + r;) { const x1 = Math.min(x + r, x0 | 3); for (let z0 = z - r; z0 <= z + r;) { const z1 = Math.min(z + r, z0 | 3), b = biomeAt(x0, y, z0);
+      if (kind === 'grass' && BIOMES.get(b)?.mod === 'swamp') for (let X = x0; X <= x1; X++) for (let Z = z0; Z <= z1; Z++) { const c = biomeColor(kind, b, X, Z); R += c >> 16 & 255; G += c >> 8 & 255; B += c & 255; }
+      else { const c = biomeColor(kind, b, x0, z0), w = (x1 - x0 + 1) * (z1 - z0 + 1); R += (c >> 16 & 255) * w; G += (c >> 8 & 255) * w; B += (c & 255) * w; }
+      z0 = z1 + 1; } x0 = x1 + 1; }
   return Math.round(R / n) << 16 | Math.round(G / n) << 8 | Math.round(B / n);
 }
 /** клетка биома (4×4×4, как в игре) */
