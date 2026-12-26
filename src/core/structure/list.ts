@@ -21,19 +21,20 @@ import { readNBT } from '../../formats/nbt.ts';
 /** файлы игры для постройки: читает хозяин (сайт — по сети и с устройства, тест — скачивает) */
 export type Files = { templates: Record<string, Template>, loot: Record<string, any>, pools: Pools };
 export const NONE: Files = { templates: {}, loot: {}, pools: {} };
+/** шаблон из файла игры: сжатый или нет */
+export async function readTemplate(get: (path: string) => Promise<any>, name: string): Promise<Template> { const b = await get(`structure/${name}.nbt`); return template(readNBT(new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b)); }
 /** собрать файлы постройки; get — прочитать файл данных игры по пути (json — байтами или уже разобранный); loot — нужны ли таблицы добычи */
 export async function gather(kind: string, get: (path: string) => Promise<any>, loot_ = true, /** только главная часть пазла */ first = false): Promise<Files> {
   const k = KINDS[kind], json = async (p: string) => { const b = await get(p); return b instanceof ArrayBuffer || ArrayBuffer.isView(b) ? JSON.parse(new TextDecoder().decode(b)) : b; };
-  const nbt = async (p: string) => { const b = await get(p); return readNBT(new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b); };
   const all = <T>(l: string[] | undefined, f: (n: string) => Promise<T>) => Promise.all((l ?? []).map(async n => [n, await f(n)] as const)).then(e => Object.fromEntries(e) as Record<string, T>);
   if (k.crawl) { // деревня: больше сотни шаблонов, список — по замкам внутри них
     const out: Files = { templates: {}, loot: {}, pools: {} }, wait: Promise<void>[] = [], seen = new Set<string>(), bare = (s: string) => s.replace('minecraft:', ''), once = (key: string, f: () => Promise<void>) => { if (!seen.has(key)) { seen.add(key); wait.push(f()); } };
     const one = (e: any): void => { e.elements?.forEach(one); if (typeof e.processors === 'string') { const p = 'processor_list/' + bare(e.processors); once(p, async () => { out.pools[p] = await json(`worldgen/${p}.json`); }); }
-      if (e.location) { const n = bare(e.location); once(n, async () => { const t = out.templates[n] = template(await nbt(`structure/${n}.nbt`)); if (!first) for (const c of t.pals[0]) if (c.s?.startsWith('minecraft:jigsaw')) pool(bare(c.nbt.pool)); }); } };
+      if (e.location) { const n = bare(e.location); once(n, async () => { const t = out.templates[n] = await readTemplate(get, n); if (!first) for (const c of t.pals[0]) if (c.s?.startsWith('minecraft:jigsaw')) pool(bare(c.nbt.pool)); }); } };
     const pool = (n: string) => { const p = 'template_pool/' + n; if (n !== 'empty') once(p, async () => { const j = out.pools[p] = await json(`worldgen/${p}.json`); for (const e of j.elements) one(e.element); if (!first) pool(bare(j.fallback)); }); };
     pool(k.crawl); while (wait.length) await wait.pop(); return out;
   }
-  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => template(await nbt(`structure/${n}.nbt`))), all(loot_ ? k.loot : [], n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
+  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => await readTemplate(get, n)), all(loot_ ? k.loot : [], n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
   return { templates, loot, pools };
 }
 
