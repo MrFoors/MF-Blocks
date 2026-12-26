@@ -6,7 +6,7 @@ import { put, type Box, type Entry, type Part } from './box.ts';
 import type { BlockEntities } from '../../blockEntities.ts';
 
 /** что даёт ядро: число мира; живые в коробке — глаза и «закружилась голова»; свободен ли отрезок; подбросить всех в коробке, кто медленнее max */
-export type GeyserEnv = { seed: () => bigint, living: (box: number[]) => { eye: number[], sick: () => void }[], clear: (a: number[], b: number[]) => boolean, launch: (box: number[], max: number) => void };
+export type GeyserEnv = { seed: () => bigint, living: (box: number[]) => { /** вид */ who: string, eye: number[], sick: () => void }[], clear: (a: number[], b: number[]) => boolean, launch: (box: number[], max: number) => void };
 type Own = { wait: number, was: string };
 const own = (h: Entry) => h.own as Own, stateOf = (s: string) => /potent_sulfur_state=(\w+)/.exec(s)?.[1] ?? 'dry', SALT = -904011478n;
 
