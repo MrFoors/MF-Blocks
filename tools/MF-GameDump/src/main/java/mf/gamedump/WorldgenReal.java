@@ -45,6 +45,7 @@ import java.util.zip.CRC32;
 // Настоящая земля: чанк строит сама игра (NoiseBasedChunkGenerator), мы лишь останавливаемся после каждого шага (docs/worldgen.md, разделы 1 и 7).
 // Отличия от игры: биом везде равнина, у правила материала нет поверхности (травы, песка) и нет построек. Самих блоков в записи нет — только суммы.
 // "want": [[y, биом, …], …] — чанки ищет сама игра: ближний к началу мира, где на высоте y эти биомы; биомы и поверхность тогда настоящие (раздел 10).
+// {"map": …} — карта биомов (map ниже); "only": "all" — все украшения подряд, как в игре.
 // Сцена: {"real": [[x, z], …]} — запись; {"scan": r} — разведка: по строчке на чанк в журнал Actions, файла не остаётся.
 class WorldgenReal {
 	private final ServerLevel level; final NoiseBasedChunkGenerator gen; private final NoiseBasedChunkGenerator game; private final RandomState state; private final Holder<Biome> plains; private final BiomeManager biomes; private final int min, max;
@@ -122,6 +123,16 @@ class WorldgenReal {
 		o.addProperty("ties", tie); o.add("spots", spots); JsonArray spawn = new JsonArray(); var set = game.generatorSettings().value(); var noises = level.registryAccess().lookupOrThrow(Registries.NOISE);
 		for (long seed : new long[] { level.getSeed(), 0, 1, -1, 2, 42, 12345, -987654321L, 8675309, 1L << 40, Long.MIN_VALUE, 3141592653589793L }) { RandomState s = RandomState.create(noises, seed, set); BlockPos p = net.minecraft.world.level.levelgen.NoiseSpawnFinder.findSpawnPosition(set.spawnTarget(), s.samplersWithContext(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.builder().enableCaches().build())); JsonArray a = new JsonArray(); a.add(String.valueOf(seed)); a.add(p.getX()); a.add(p.getZ()); spawn.add(a); }
 		o.add("spawn", spawn); return o;
+	}
+
+	/** карта биомов: "seeds" — числа мира, "heights" — на каких высотах, "map" — шаг в блоках, "half" — сколько шагов в каждую сторону от начала. Строка карты — z подряд по x, повторы сжаты: «буква» или «буква + сколько» */
+	JsonObject map(JsonObject sc) {
+		int step = sc.get("map").getAsInt() >> 2, half = sc.get("half").getAsInt(); List<String> names = new ArrayList<>(); JsonArray maps = new JsonArray(); var set = game.generatorSettings().value(); var noises = level.registryAccess().lookupOrThrow(Registries.NOISE);
+		for (JsonElement e : sc.getAsJsonArray("seeds")) { BiomeResolver to = game.getBiomeSource().createUncachedResolver(RandomState.create(noises, Long.parseLong(e.getAsString()), set));
+			for (JsonElement h : sc.getAsJsonArray("heights")) { JsonObject o = new JsonObject(); JsonArray rows = new JsonArray(); o.add("seed", e); o.add("y", h);
+				for (int z = -half; z < half; z++) { StringBuilder t = new StringBuilder(); int last = -1, n = 0; for (int x = -half; x <= half; x++) { int b = -1; if (x < half) { String q = name(to.getNoiseBiome(x * step, h.getAsInt() >> 2, z * step)); b = names.indexOf(q); if (b < 0) { b = names.size(); names.add(q); } } if (b == last) { n++; continue; } if (last >= 0) { t.append((char) (last < 26 ? 'a' + last : last < 52 ? 'A' + last - 26 : 0x430 + last - 52)); if (n > 1) t.append(n); } last = b; n = 1; } rows.add(t.toString()); }
+				o.add("rows", rows); maps.add(o); } }
+		JsonObject r = new JsonObject(); JsonArray bn = new JsonArray(); names.forEach(bn::add); r.add("biomes", bn); r.add("map", sc.get("map")); r.add("half", sc.get("half")); r.add("maps", maps); return r;
 	}
 
 	/** суммы непустых слоёв: y → [сколько не воздуха, сумма «место,состояние;»] */
