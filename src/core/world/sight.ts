@@ -6,6 +6,8 @@ import { SLAB } from './world.ts';
 export const OPEN = 0x7fff; // все 15 пар граней соединены
 // грани: восток, запад, верх, низ, юг, север (как DIRV в render/chunks.ts); пара → бит
 const PAIR = Array.from({ length: 6 }, () => new Int32Array(6)); { let b = 0; for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++, b++) PAIR[i][j] = PAIR[j][i] = 1 << b; }
+/** ONTO[f·8 + d] — какие соединения выводят в сторону d, если вошли через любую из граней f */
+const ONTO = new Int32Array(64 * 8); for (let f = 0; f < 64; f++) for (let d = 0; d < 6; d++) for (let e = 0; e < 6; e++) if (f >> e & 1) ONTO[f * 8 + d] |= PAIR[e][d];
 const N = 16 * 16 * SLAB, seen = new Uint8Array(N), stack = new Int32Array(N);
 /** какие грани клетки видны друг из друга: deaf[y·256 + z·16 + x] = 1 — глухой блок; n — сколько глухих */
 export function links(deaf: Uint8Array, n: number): number {
@@ -44,9 +46,11 @@ export class Sight {
   look(x: number, y: number, z: number) {
     const { nx, ny, nz, m, from, q } = this, n = nx * ny * nz, cl = (v: number, l: number) => Math.max(0, Math.min(l - 1, v)), cx = cl(x - this.x0, nx), cy = cl(y - this.y0, ny), cz = cl(z - this.z0, nz), L = nx * nz;
     from.fill(0, 0, n); let h = 0, t = 0; const s = (cy * nz + cz) * nx + cx; q[t++] = s; from[s] = 128; // из своей клетки — во все стороны
-    while (h < t) { const i = q[h++], f = from[i], k = m[i], X = i % nx, Y = Math.floor(i / L), Z = Math.floor(i / nx) % nz;
-      const go = (d: number, j: number) => { if (f < 128) { let ok = false; for (let e = 0; e < 6; e++) if (f >> e & 1 && k & PAIR[e][d]) { ok = true; break; } if (!ok) return; } if (!from[j]) q[t++] = j; from[j] |= 1 << (d ^ 1); }; // вошли через d — у соседа это обратная грань
-      if (X >= cx && X < nx - 1) go(0, i + 1); if (X <= cx && X) go(1, i - 1); if (Y >= cy && Y < ny - 1) go(2, i + L); if (Y <= cy && Y) go(3, i - L); if (Z >= cz && Z < nz - 1) go(4, i + nx); if (Z <= cz && Z) go(5, i - nx); }
+    while (h < t) { const i = q[h++], f = from[i], k = m[i], Y = i / L | 0, r = i - Y * L, Z = r / nx | 0, X = r - Z * nx;
+      const all = f > 127, o = (f & 63) * 8; // вошли через d — у соседа это обратная грань. Без вызовов функций: обход — при каждом переходе камеры и каждом новом куске
+      if (X >= cx && X < nx - 1 && (all || k & ONTO[o])) { const j = i + 1; if (!from[j]) q[t++] = j; from[j] |= 2; } if (X <= cx && X && (all || k & ONTO[o + 1])) { const j = i - 1; if (!from[j]) q[t++] = j; from[j] |= 1; }
+      if (Y >= cy && Y < ny - 1 && (all || k & ONTO[o + 2])) { const j = i + L; if (!from[j]) q[t++] = j; from[j] |= 8; } if (Y <= cy && Y && (all || k & ONTO[o + 3])) { const j = i - L; if (!from[j]) q[t++] = j; from[j] |= 4; }
+      if (Z >= cz && Z < nz - 1 && (all || k & ONTO[o + 4])) { const j = i + nx; if (!from[j]) q[t++] = j; from[j] |= 32; } if (Z <= cz && Z && (all || k & ONTO[o + 5])) { const j = i - nx; if (!from[j]) q[t++] = j; from[j] |= 16; } }
     return t;
   }
 }

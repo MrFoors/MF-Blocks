@@ -71,7 +71,7 @@ export class World {
   /** бесконечный мир: что поменяли против созданного: кусок → клетка (mend.ts) → номер состояния */ edits: Map<number, Map<number, number>> | null = null;
   /** как блок выглядит: у листвы distance и persistent на картинку не влияют. Сломал один блок кроны — у соседей меняется distance, тик за тиком, и кусок зря пересобирался по 8 раз (замер 2026-12-26) */
   private faces: number[] = []; private face1 = new Map<string, number>();
-  private face(id: number) { let f = this.faces[id]; if (f === undefined) { const s = this.pal[id], k = /_leaves\[/.test(s) ? s.replace(/\b(distance|persistent)=\w+,?/g, '') : s; f = this.face1.get(k) ?? id; if (f === id) this.face1.set(k, id); this.faces[id] = f; } return f; }
+  private face(id: number) { let f = this.faces[id]; if (f === undefined) { const s = this.pal[id], k = /_leaves\[/.test(s) ? s.replace(/\b(distance|persistent)=\w+,?/g, '') : /^minecraft:fire\[/.test(s) ? s.replace(/\bage=\d+,?/, '') : s; f = this.face1.get(k) ?? id; if (f === id) this.face1.set(k, id); this.faces[id] = f; } return f; }
   private noted(k: number, y: number, i: number, v: number) { let m = this.edits!.get(k); if (!m) this.edits!.set(k, m = new Map()); m.set(spot(y, i), v); }
   id(s: string) { if (!s) return 0; let i = this.pid.get(s); if (i == null) { this.pid.set(s, i = this.pal.length); this.pal.push(s); this.cnt.push(0); } return i; }
   idAt(x: number, y: number, z: number) { let c = this.hot; if (!c || c.x !== x >> 6 || c.z !== z >> 6) { const n = this.chunks.get(ck(x >> 6, z >> 6)); if (!n) return 0; this.hot = c = n; } const l = c.layers.get(y); return l ? l[(z & 63) << 6 | (x & 63)] : 0; }
