@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Рассадник испытаний в записи сцены: случайное его тика — лентой "trial"; ум появившегося — от зерна 0, ядро делает так же
+// Рассадник испытаний в записи сцены (сцены trial-*): случайное его тика — лентой "trial"; ум появившегося — от зерна 0, ядро делает так же
 @Mixin(net.minecraft.world.level.block.entity.trialspawner.TrialSpawner.class)
 public abstract class TrialMixin {
 	@Inject(method = "tickServer", at = @At("HEAD")) private void mfStart(ServerLevel level, BlockPos pos, boolean ominous, CallbackInfo ci) { ScenesDump.trialStart(pos); if (ScenesDump.tapes != null) ((net.minecraft.world.level.block.entity.trialspawner.TrialSpawner) (Object) this).overridePeacefulAndMobSpawnRule(); } // правило «мобы появляются» в записи выключено
