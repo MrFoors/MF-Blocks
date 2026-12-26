@@ -126,7 +126,7 @@ export function rebuild() {
     if (!world.touched.size && !undone()) { if (world.unsaved.size) saveWorld(); return; } }
   // правка на краю: сломанный блок — в одном куске, открывшаяся стена — в соседнем. Собираем их первыми и в одном кадре, иначе на миг видно сквозь землю
   // (заметил пользователь 2026-12-25). ponytail: до 4 кусков (угол); взрыв и потоп шире — по-прежнему по частям, чтобы кадр не замирал
-  let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) && (!world.endless || [...world.touched].some(c => close(c, world.touchedY.get(c)!))) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями
+  let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) && (!world.endless || [...world.touched].reduce((n, c) => n + world.touchedY.get(c)!.size, 0) <= 8 && [...world.touched].some(c => close(c, world.touchedY.get(c)!))) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями. Один блок задевает до 8 клеток; больше — это не рука, а природа (опала листва, растаял снег): 13 клеток листвы за кадр — рывок (2026-12-27)
   for (const c of world.touched) addPending(c, world.touchedY.get(c)); if (whole) { const rest = [...pending].filter(c => !world.touched.has(c)); pending.clear(); for (const c of world.touched) pending.add(c); for (const c of rest) pending.add(c); whole = world.touched.size; } world.touched.clear(); world.touchedY.clear();
   tables(); const t0 = performance.now(); let cut = false;
   st.rebuilt = true;
