@@ -15,12 +15,14 @@ export type Kit = { worn?: (It | null)[], tool?: It, /** поднимает ве
 export type Gang = { baby?: boolean, camel?: boolean };
 const MAT = ['leather', 'copper', 'golden', 'chainmail', 'iron', 'diamond'], PLACE = ['boots', 'leggings', 'chestplate', 'helmet'], M = 'minecraft:', it = (id: string): It => ({ id: M + id, count: 1 }), clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-/** DifficultyInstance.getSpecialMultiplier: 0…1; diff — сложность 0…3, age — тиков мира, stay — тиков в этом чанке, moon — доля луны */
-export function harsh(diff: number, age: number, stay: number, moon: number) {
+/** DifficultyInstance.getEffectiveDifficulty: 0…6,75; diff — сложность 0…3, age — тиков мира, stay — тиков в этом чанке, moon — доля луны */
+export function effective(diff: number, age: number, stay: number, moon: number) {
   if (!diff) return 0; const world = f32(clamp(f32(f32(age - 72000) / 1440000), 0, 1) * .25);
   let local = f32(f32(clamp(f32(stay / 3600000), 0, 1) * (diff === 3 ? 1 : .75)) + clamp(f32(moon * .25), 0, world)); if (diff === 1) local = f32(local * .5);
-  const v = f32(diff * f32(f32(.75 + world) + local)); return v < 2 ? 0 : v > 4 ? 1 : f32(f32(v - 2) / 2);
+  return f32(diff * f32(f32(.75 + world) + local));
 }
+/** getSpecialMultiplier: 0…1 */
+export function harsh(diff: number, age: number, stay: number, moon: number) { const v = effective(diff, age, stay, moon); return v < 2 ? 0 : v > 4 ? 1 : f32(f32(v - 2) / 2); }
 /** populateDefaultEquipmentSlots: материал — чем реже, тем лучше; от шлема вниз, пока не прервётся */
 function armor(r: Rnd, k: number, hard: boolean) {
   if (!(r.float() < f32(f32(.15) * k))) return; let m = r.int(3); for (let i = 0; i < 3; i++) if (r.float() < f32(.1087)) m++;

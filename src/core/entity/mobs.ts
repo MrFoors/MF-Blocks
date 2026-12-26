@@ -41,7 +41,7 @@ const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_
 const BOW = { id: 'minecraft:bow', count: 1 }; /** в стае все одного окраса */ const KIND = /^(horse|llama|rabbit|wolf|fox|tropical_fish)$/, /** как часто в стае детёныш (обычно — один из двадцати) */ KIDS: Record<string, number> = { ocelot: 1, polar_bear: 1, rabbit: 1, donkey: .2, mule: .2, panda: .2, dolphin: .1, strider: .5 };
 setWidth(t => f32(MOBS[t]?.w ?? 0));
 /** чего у моба пока нет, но бывает почти у всех: так поля у всех мобов лежат одинаково, и браузер читает их в разы быстрее, чем у объектов каждый своей формы */
-export const BLANK: Partial<Mob> = { next: undefined, fire: undefined, fx: undefined, tool: undefined, worn: undefined, sure: undefined, picks: undefined, leash: undefined, tame: undefined, sit: undefined, bed: undefined, aboard: undefined, crew: undefined, rider: undefined, stuck: undefined, hull: undefined, mem: undefined, went: undefined, hcol: undefined, ledge: undefined, sec: undefined, secSeq: undefined, secN: undefined, col: undefined, fuse: undefined, life: undefined, size: undefined, full: undefined, speed: undefined, leap: undefined, drag: undefined, bounce: undefined, slip: undefined, keep: undefined, name: undefined, byPlayer: undefined, pose: undefined, jockey: undefined, shy: undefined, grip: undefined, sunk: undefined, carry: undefined };
+export const BLANK: Partial<Mob> = { next: undefined, fire: undefined, fx: undefined, tool: undefined, worn: undefined, sure: undefined, picks: undefined, leash: undefined, tame: undefined, sit: undefined, bed: undefined, aboard: undefined, crew: undefined, rider: undefined, stuck: undefined, hull: undefined, mem: undefined, went: undefined, hcol: undefined, ledge: undefined, sec: undefined, secSeq: undefined, secN: undefined, col: undefined, fuse: undefined, life: undefined, size: undefined, full: undefined, speed: undefined, leap: undefined, drag: undefined, bounce: undefined, slip: undefined, keep: undefined, name: undefined, byPlayer: undefined, pose: undefined, jockey: undefined, shy: undefined, grip: undefined, sunk: undefined, carry: undefined, patrol: undefined };
 export class Mobs extends MobBody {
   /** лодки: в них упираются все */ fleet = new Set<Mob>();
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
@@ -52,7 +52,7 @@ export class Mobs extends MobBody {
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
     this.ai = {
-      ...env, get minY() { return env.minY; }, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
+      ...env, get minY() { return env.minY; }, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), murmur: e => this.say(e, 'ambient'), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
       dusk: () => this.dusk(),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0 && !MOBS[o.type].thing), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && Math.max(a[0] - p.x, p.x - a[3], a[2] - p.z, p.z - a[5]) < r + .3 && p.y < a[4] + r && p.y + (p.tall ?? 1.8) > a[1] - r ? [...l, p] : l; },
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), heir: (a, b) => { const t = this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); return this.child(a, t); }, summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), convert: (e, type) => { turn(this, e, type); }, shells: this.shells, dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
@@ -181,7 +181,7 @@ export class Mobs extends MobBody {
   /** Mob.checkDespawn: дальше 128 блоков (мелкая рыба — 64) — сразу, дальше 32 и полминуты без дела — случайно; в мирной сложности монстров нет */
   private fade(e: Mob, b: Brain, p: Ent | null) {
     if (HOSTILE.test(e.type) && this.env.diff() === 0) { this.remove(e); return true; } if (!p || this.keeps(e) || MOBS[e.type].thing) return false;
-    const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2, r = reachOf(e.type), goes = () => /^(cat|ocelot)$/.test(e.type) ? e.tickCount > 2400 : e.type === 'zombie_villager' ? !e.vil?.xp : e.jockey || !stays(e.type);
+    const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2; if (e.patrol?.on && d <= 16384) return false; const r = reachOf(e.type), goes = () => /^(cat|ocelot)$/.test(e.type) ? e.tickCount > 2400 : e.type === 'zombie_villager' ? !e.vil?.xp : e.jockey || !stays(e.type);
     if (d > r * r && goes() || b.noAction > 600 && b.rnd.int(800) === 0 && d > 1024 && goes()) { this.remove(e); return true; } return false;
   }
   // ─── моб верхом на мобе ───

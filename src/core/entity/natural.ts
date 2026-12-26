@@ -37,7 +37,7 @@ function soil(type: string, s: string | null | undefined) {
 }
 const risky = (type: string, s: string) => IMMUNE[type] !== nm(s) && (!FIREPROOF.test(type) && burns(s) || sour(s));
 /** isValidEmptySpawnBlock */
-const empty = (type: string, s: string | null | undefined) => !s || !(flags(s) & (FLAG.collisionFull | FLAG.signal)) && !fluidOf(s) && !/^(\w+_)?rail$/.test(nm(s)) && !risky(type, s);
+export const empty = (type: string, s: string | null | undefined) => !s || !(flags(s) & (FLAG.collisionFull | FLAG.signal)) && !fluidOf(s) && !/^(\w+_)?rail$/.test(nm(s)) && !risky(type, s);
 /** SpawnPlacementTypes: в воде, в лаве, на опоре */
 export function placed(type: string, get: Get, x: number, y: number, z: number) {
   if (FREE.test(type)) return true; const s = get(x, y, z); if (WATER.test(type)) return wet(s) && !(flags(get(x, y + 1, z)) & FLAG.conductor); if (type === 'strider') return fluidOf(s ?? undefined)?.t === 'lava';
@@ -98,10 +98,11 @@ export function spread(group: string, w: Wild, [sx, y, sz]: number[], test?: (ty
 }
 
 /** неполные блоки, в которые можно встать (isPathfindable: ил, песок душ, плиты, заборы — нет) */ const LOW = /^minecraft:(snow\[layers=[1-4]\]|(powder_snow|turtle_egg|honey_block|big_dripleaf)\b)/;
-/** первый свободный сверху: листва не в счёт (MOTION_BLOCKING_NO_LEAVES; оцелоту и попугаю — в счёт) */
+/** верхний плотный блок или жидкость, листва не в счёт (MOTION_BLOCKING_NO_LEAVES) */
+export function leafless(w: Pick<Wild, 'get' | 'min' | 'top'>, x: number, z: number, leafy = false) { let y = w.top(x, z); for (; y >= w.min; y--) { const s = w.get(x, y, z); if (s && (leafy || !/_leaves\b/.test(s)) && (fluidOf(s) || flags(s) & FLAG.solid)) break; } return y; }
+/** первый свободный сверху: оцелоту и попугаю листва — в счёт */
 function ground(type: string, w: Wild, x: number, z: number) {
-  const leafy = type === 'ocelot' || type === 'parrot'; let y = w.top(x, z); for (; y >= w.min; y--) { const s = w.get(x, y, z); if (s && (leafy || !/_leaves\b/.test(s)) && (fluidOf(s) || flags(s) & FLAG.solid)) break; }
-  const s = w.get(x, y, z); return s && !WATER.test(type) && LOW.test(s) ? y : y + 1; // adjustSpawnPosition
+  const y = leafless(w, x, z, type === 'ocelot' || type === 'parrot'), s = w.get(x, y, z); return s && !WATER.test(type) && LOW.test(s) ? y : y + 1; // adjustSpawnPosition
 }
 /** spawnMobsForChunkGeneration: стада нового чанка; gen — случайное чанка */
 export function herd(w: Wild, cx: number, cz: number, high: number, gen: Dice) {

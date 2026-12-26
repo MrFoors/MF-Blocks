@@ -61,7 +61,8 @@ import type { Potion } from '../core/entity/projectile/splashPotion.ts';
 import { Effects } from '../core/player/effects.ts';
 import { GEAR, EFFECT_COLORS } from '../core/world/gen/items.ts';
 import { INSTANT } from '../core/world/potion.ts';
-import { allied } from '../core/entity/monster/illager.ts';
+import { allied, crown } from '../core/entity/monster/illager.ts';
+import { aim } from '../core/entity/ai/goal/patrol.ts';
 import { STICKS, spur } from '../core/entity/steering.ts';
 import { MOVING, blind, box, boxesNear, clipBox, entityOrder, f32, secTouch, sweptHits, type Ent as SimEnt, onPos } from '../core/entity/base.ts';
 import { moverBoxes, pushEntities, type Dir, type Mover } from '../core/entity/piston.ts';
@@ -74,8 +75,9 @@ import { Sleep } from '../core/player/sleep.ts';
 import { rise } from '../core/entity/ai/behavior/place.ts';
 import { newBolt, tickBolt, type Bolt, type BoltEnv } from '../core/entity/lightning.ts';
 import { charge as chargeRod } from '../core/world/block/lightningRod.ts';
-import { harsh } from '../core/entity/equip.ts';
+import { effective, harsh } from '../core/entity/equip.ts';
 import { herd, lodged, roam, type Wild } from '../core/entity/natural.ts';
+import { odd, strange, type Strange } from '../core/entity/special.ts';
 import { isAngry } from '../core/entity/ai/anger.ts';
 import { Growth, earthy, ticks as growTicks } from '../core/world/grow.ts';
 import { Weather } from '../core/world/weather.ts';
@@ -473,7 +475,7 @@ export class Core {
       case 'weather': choose(this.skies, a.sky, this.dice); this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area, a.mobs, a.zones); break;
       case 'drop': this.streamDrop(a.k); break;
-      case 'liveDump': this.send({ t: 'live', live: { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps() } : {}) } }); return;
+      case 'liveDump': this.send({ t: 'live', live: { day: { ...this.day }, hunt: { ...this.hunt }, ...(this.rules.turns ? { skies: { ...this.skies } } : {}), sim: [...[...this.sim.filter(e => !e.removed && e.kind !== 'hook'), ...this.birds.map(b => this.landed(b))].map(e => this.saveEnt(e)), ...this.waiting], red: this.red.save(), ticks: this.level.saveTicks(), leaves: true, ...(this.world.endless ? { naps: this.saveNaps(), rest: this.odd.rest } : {}) } }); return;
       case 'assets': return; // данные игры принимает хозяин ядра (worker.ts)
     }
     this.flush();
@@ -635,7 +637,7 @@ export class Core {
     this.world.load(a.world); this.mobs.places.stale = true; this.world.unsaved.clear(); for (const o of [this.fluids, this.red, this.grow, this.weather]) o.min = this.world.min;
     this.bes.clear(); for (const [k, v] of a.bes || []) this.bes.set(k, v);
     this.ents.clear(); for (const e of (a.ents || []) as Ent[]) this.ents.set(e.id, e);
-    this.day.t = a.live?.day?.t ?? MARKS.morning; this.hunt = { since: 0, level: 0, cool: 0, ...a.live?.hunt }; this.tellDay = true; Object.assign(this.skies, calm(), a.live?.skies); this.skyTold = null;
+    this.day.t = a.live?.day?.t ?? MARKS.morning; this.hunt = { since: 0, level: 0, cool: 0, ...a.live?.hunt }; this.odd = odd(a.live?.rest); this.tellDay = true; Object.assign(this.skies, calm(), a.live?.skies); this.skyTold = null;
     if (a.live) { this.level.loadTicks(a.live.ticks); this.red.restore(a.live.red); } else if (a.flow?.length) this.fluids.restore(a.flow); // течение, огонь, редстоун — с того же места (flow — сохранения до 22.12.2026)
     if (a.endless) for (const [k, n] of this.naps) if (!n.red && !n.ticks) { this.awake.add(k); this.lull(k); } // при записи эти куски жили: их дела — им, а не в пустой мир
     // лава в загруженной постройке — ей случайные тики (может поджечь горючее рядом)
@@ -1164,6 +1166,15 @@ export class Core {
       live: (cx, cz) => this.awake.has(ck(cx >> 2, cz >> 2)), far: (x, y, z) => { const p = this.hero(); return p ? (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 : null; }, room: (t, at) => !!MOBS[t] && !clash(this.mobRoom(t, at, ROOM[t] ?? 1)), fits: (t, at) => this.vacant(t, this.mobRoom(t, at, BORN[t])),
       make: (t, at, yaw, pack) => this.mobs.join(t, at, yaw, pack), dice: { int: n => Math.floor(R() * n), float: R, double: R } };
   }
+  /** особые появления (core/entity/special.ts) */
+  private odd = odd();
+  strangeEnv(w = this.wildEnv()): Strange {
+    const m = this.mobs, p3 = (c: number[]) => [c[0], c[1], c[2], c[0] + 1, c[1] + 1, c[2] + 1], diff = () => this.guard?.diff ?? 2;
+    return { ...w, hero: () => { const p = this.hero(); return p && [p.x, p.y, p.z].map(Math.floor); }, diff, hard: () => effective(diff(), this.day.t, 0, MOON[moonPhase(this.day.t)]), clock: () => this.day.t, dim: () => darken(this.day.t, this.sky()),
+      village: c => m.places.far(c), beds: c => m.places.near(c, 48, t => t === 'home', 'taken').length, cats: (c, side) => { const a = p3(c).map((v, i) => v + (i % 3 === 1 ? 8 : side) * (i < 3 ? -1 : 1)); return this.entitiesIn(a).filter(e => (e as Mob).type === 'cat').length; },
+      hut: ([x, y, z]) => [...this.world.zones.values()].some(q => q.id === 'swamp_hut' && q.boxes.some(b => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5])),
+      born: (type, at, yaw, o) => { const e = m.hatch(type, at, yaw, type !== 'pillager'); if (o?.keep) e.keep = true; if (type === 'pillager') { e.patrol = { on: true, ...(o?.chief ? { to: aim(m.brain(e)) } : {}) }; if (o?.chief) crown(e); } } };
+  }
   /** верх столбца — запомненный: сошёлся ли, видно по двум клеткам. ponytail: навес, построенный высоко над старым верхом, заметит через минуту */
   private tops = new Map<number, Int16Array>();
   private topOf(x: number, z: number) {
@@ -1175,7 +1186,7 @@ export class Core {
   private roamers() {
     const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const k of this.tops.keys()) { this.tops.delete(k); break; } /* самый старый — заново */ const w = this.wildEnv(), n = this.sim.length;
     const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k); for (let i = 0; i < 16; i++) herd(w, x * 4 + (i & 3), z * 4 + (i >> 2), this.world.max, w.dice); } // кусок 64×64 — шестнадцать чанков, по куску за тик
-    if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep && !this.afar(e.x, e.z)) as Mob[], this.range); if (this.sim.length !== n) this.wake();
+    if (this.guard?.dead) this.odd.rest = 0; else strange(this.strangeEnv(w), this.odd, !!this.nap.bed); if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep && !this.afar(e.x, e.z)) as Mob[], this.range); if (this.sim.length !== n) this.wake();
   }
   /** ушли из живого куска в спящий — тоже ждут */
   private strays() { if (this.world.endless) for (const e of [...this.sim]) if (!e.removed && !this.awake.has(chunkOf(e))) this.rest(e); }

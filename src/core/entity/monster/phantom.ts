@@ -60,7 +60,7 @@ function steer(b: Brain) {
   const v = [f32(s.v * mcos(a)) * Math.abs(x / l), f32(s.v * msin(p)) * Math.abs(y / l), f32(s.v * msin(a)) * Math.abs(z / l)];
   e.vx += (v[0] - e.vx) * .2; e.vy += (v[1] - e.vy) * .2; e.vz += (v[2] - e.vz) * .2;
 }
-/** ponytail: сам не прилетает к тем, кто три ночи не спал, — мобы сами пока не появляются */
+/** к тем, кто три ночи не спал, прилетает сам — special.ts */
 export const phantom: Kind = {
   ...monster, w: .9, h: .5, eye: f32(.175), hp: 20, speed: f32(.7), range: 64, hit: 6, swims: false, noFall: true, silent: true, drifts: true, glides: true, undead: true, loot: [drop('phantom_membrane', 0, 1, { player: true })],
   heads: () => 'still', turn: ({ e }) => { e.head = e.yaw; e.yaw = e.rot; }, steer, value: () => 0, hatch: (w, e) => { S(w.brain(e)).hub = [Math.floor(e.x), Math.floor(e.y) + 5, Math.floor(e.z)]; },
