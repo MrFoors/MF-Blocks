@@ -1,5 +1,5 @@
-// Своя пышная листва (просил пользователь 2026-12-26): не из ресурспака и не из игры. На каждом наружном блоке кроны — две наклонные плоскости с рваным краем,
-// внутри кроны — ничего. Картинку делаем из той листвы, что стоит сейчас, поэтому подходит к любому дереву, биому и ресурспаку.
+// Своя пышная листва (просил пользователь 2026-12-26): не из ресурспака и не из игры. На каждой наружной грани кроны — наклонная плоскость с рваным краем, шире блока:
+// листья лежат внахлёст, как черепица, и торчат за край. Раньше две плоскости шли сквозь блок — вблизи их было видно с ребра, полосками (заметил пользователь 2026-12-26). Внутри кроны — ничего. Картинку делаем из той листвы, что стоит сейчас, поэтому подходит к любому дереву, биому и ресурспаку.
 // Видны только вблизи и тают (thin.ts, TWIG). Наклон, поворот и сдвиг — от места блока: рядов нет, и после правки ничего не прыгает
 import * as THREE from 'three';
 
@@ -22,14 +22,16 @@ export function lushMat(m: any) {
   let q = mats.get(m); if (!q) { mats.set(m, q = m.clone() as THREE.MeshLambertMaterial); q.userData = { ...m.userData, lush: true }; q.map = bush(m.map); q.alphaTest = .5; q.transparent = false; q.side = THREE.DoubleSide; } return q;
 }
 const quad = { mat: null as any, p: new Array<number>(12), u: [0, 1, 0, 0, 1, 0, 1, 1], n: [0, 1, 0] };
-/** две плоскости куста на блоке x, y, z; put получает каждую (одна и та же запись — сразу разложить) */
-export function lush(mat: THREE.Material, x: number, y: number, z: number, put: (q: typeof quad) => void) {
-  const h = h32(x, y, z), b = (i: number) => (h >>> i * 4 & 15) / 15, yaw = b(0) * Math.PI / 2, r = SIDE / 2; quad.mat = mat;
-  for (let k = 0; k < 2; k++) {
-    // a — вдоль плоскости по горизонтали, c — вверх с наклоном: круче 45° или положе — у каждого блока своё
-    const w = yaw + k * Math.PI / 2, t = (.35 + .5 * b(1 + k)) * (h >>> 28 + k & 1 ? 1 : -1), ax = Math.cos(w), az = Math.sin(w), cx = -az * Math.sin(t), cy = Math.cos(t), cz = ax * Math.sin(t), ox = (b(3) - .5) * .3, oy = (b(4) - .5) * .3, oz = (b(5) - .5) * .3, f = h >>> 30 + k & 1 ? -r : r;
-    for (let v = 0; v < 4; v++) { const s = v < 2 ? -f : f, u = v === 0 || v === 3 ? r : -r; quad.p[v * 3] = ox + ax * s + cx * u; quad.p[v * 3 + 1] = oy + cy * u; quad.p[v * 3 + 2] = oz + az * s + cz * u; }
-    const nx = az * cy, nz = -ax * cy, l = Math.hypot(nx * .35, 1, nz * .35); quad.n = [nx * .35 / l, 1 / l, nz * .35 / l]; // свет — почти как у верха кроны: иначе половина плоскостей чёрная
+/** плоскости на открытых гранях блока x, y, z: open — какие открыты (1 << 0…5: +x −x +y −y +z −z); put получает каждую (одна и та же запись — сразу разложить) */
+export function lush(mat: THREE.Material, x: number, y: number, z: number, open: number, put: (q: typeof quad) => void) {
+  const r = SIDE / 2; quad.mat = mat;
+  for (let d = 0; d < 6; d++) { if (!(open >> d & 1)) continue;
+    const h = h32(x * 7 + d, y, z), b = (i: number) => (h >>> i * 4 & 15) / 15, k = d >> 1, s = d & 1 ? -1 : 1, i = (k + 1) % 3, j = (k + 2) % 3;
+    // e — вдоль плоскости, f — поперёк: повёрнуты вокруг грани и наклонены, один край уходит в блок, другой торчит наружу
+    const w = b(0) * Math.PI * 2, tu = (b(1) - .5) * .9, tv = (b(2) - .5) * .9, e = [0, 0, 0], f = [0, 0, 0], c = Math.cos(w), n = Math.sin(w), at = (.54 + .16 * b(3)) * s;
+    e[i] = c * Math.cos(tu); e[j] = n * Math.cos(tu); e[k] = Math.sin(tu); f[i] = -n * Math.cos(tv); f[j] = c * Math.cos(tv); f[k] = Math.sin(tv);
+    for (let v = 0; v < 4; v++) { const p = v < 2 ? -r : r, q = v === 0 || v === 3 ? r : -r; for (let a = 0; a < 3; a++) quad.p[v * 3 + a] = e[a] * p + f[a] * q + (a === k ? at : 0); }
+    quad.n = [0, 0, 0]; quad.n[k] = s; if (k !== 1) { quad.n[k] = s * .8; quad.n[1] = .6; } // бока светлее самого блока: видно, что листья — перед ним
     put(quad);
   }
 }
