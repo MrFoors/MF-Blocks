@@ -18,7 +18,7 @@ import { info as gInfo, FLAG } from '../core/world/game.ts';
 import { links } from '../core/world/sight.ts';
 import { built1, gone1, order, partOf, unseen } from './cull.ts';
 import { lush, lushMat } from './lush.ts';
-import { FAR, TWIG, WEED, hardy, thinMat } from './thin.ts';
+import { FAR, TWIG, WEED, hardy } from './thin.ts';
 
 export let queued = false, maxY = 0, shadowsOn = true, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
 export const setBudget = (ms: number) => { budget = ms; };
@@ -52,11 +52,11 @@ const addPending = (k: number, ys: Set<number> | null | undefined) => { if (!ys)
 // материал модели (текстура, тон, прозрачность) → материал массива, слой и тон для вершин
 const SRGB = Uint8Array.from({ length: 65536 }, (_, i) => { const v = i / 65535; return Math.round((v < .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055) * 255); }), srgb = (v: number) => SRGB[Math.round(Math.min(1, Math.max(0, v)) * 65535)]; // тон хранится байтом, как в игре
 type Info = { mat: THREE.Material, layer: number, r: number, g: number, b: number, kind: Tint | null };
-const infos = new WeakMap<THREE.Material, Info>(), leafInfos = new WeakMap<THREE.Material, Info>();
+const infos = new WeakMap<THREE.Material, Info>(), leafInfos = new WeakMap<THREE.Material, Info>(), decoInfos = new WeakMap<THREE.Material, Info>();
 /** leaf — сам блок листвы: прорези закрашены со всех сторон одинаково (одни грани были прозрачными, другие нет — заметил пользователь 2026-12-26), поэтому он рисуется вместе с землёй, без вырезов */
-function info(m: any, leaf = false): Info {
-  const own = leaf ? leafInfos : infos; let i = own.get(m); if (leaf && !(m.alphaTest > 0)) return info(m); // у пака листва бывает и без прорезей
-  if (!i) { const [a, layer] = leaf ? leafLayer(m.map) : layerOf(m.map); i = { mat: arrMat(a, leaf ? Object.assign(m.clone(), { alphaTest: 0 }) : m, m.userData.lush ? 'lush' : ''), layer, r: srgb(m.color.r), g: srgb(m.color.g), b: srgb(m.color.b), kind: m.userData.kind || null }; own.set(m, i); }
+function info(m: any, leaf = false, deco = false): Info {
+  const own = deco ? decoInfos : leaf ? leafInfos : infos; let i = own.get(m); if (leaf && !(m.alphaTest > 0)) return info(m); // у пака листва бывает и без прорезей
+  if (!i) { const [a, layer] = leaf ? leafLayer(m.map) : layerOf(m.map); i = { mat: arrMat(a, leaf ? Object.assign(m.clone(), { alphaTest: 0 }) : m, deco ? 'deco' : m.userData.lush ? 'lush' : ''), layer, r: srgb(m.color.r), g: srgb(m.color.g), b: srgb(m.color.b), kind: m.userData.kind || null }; own.set(m, i); }
   return i;
 }
 export const built = { ms: 0, worst: 0, n: 0 }; // сборка кусков: сколько всего, дольше всего за раз, сколько раз — для замера
@@ -77,6 +77,18 @@ export function dirtyAll() { st.allDirty = true; dirty(); } // всё занов
 const edged = (k: number) => { const [x, z] = ckXZ(k); for (let i = 0; i < 9; i++) if (!world.chunks.has(ck(x - 1 + i % 3, z - 1 + Math.floor(i / 3)))) return false; return true; };
 /** сколько кусков ещё собрать (ждущие соседей — не в счёт) */
 export const undone = () => world.endless ? [...pending].filter(c => !world.chunks.has(c) || edged(c)).length : pending.size;
+/** таблицы по номеру палитры. В бесконечном мире палитра растёт при каждом куске — дополняем, а не считаем заново: на телефоне это была заметная часть сборки (запись главного, 2026-12-25).
+ * Модель состояния сменилась (другой ресурспак, другой мир) — всё заново */
+const tab = { T: [] as any[], O: new Uint8Array(0), C: new Uint8Array(0), Lv: new Uint8Array(0), first: new Map<string, number>() };
+const more = (a: Uint8Array, n: number, from: number, f: (i: number) => unknown) => { const b = new Uint8Array(n); b.set(a.subarray(0, from)); for (let i = from; i < n; i++) b[i] = Number(f(i) || 0); return b; };
+function tables() {
+  const pal = world.pal, n = pal.length, T = pal.map(s => mc.READY.get(s)), old = tab.T; let from = old.length; if (from > n) from = 0; for (let i = 0; i < from; i++) if (T[i] !== old[i]) { from = 0; break; }
+  tab.T = T; if (from === n) return; if (!from) { tab.first.clear(); Nm = []; Pp = []; Lk = []; }
+  tab.O = more(tab.O, n, from, i => T[i]?.opaque); tab.C = more(tab.C, n, from, i => T[i]?.cube); tab.Lv = more(tab.Lv, n, from, i => /_leaves\b/.test(pal[i]));
+  Oc = more(Oc, n, from, i => { const g = pal[i] && gInfo(pal[i]); return g && g.flags & FLAG.occlude && g.occlusion.some((b: number[]) => b[0] <= -.5 && b[1] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[4] >= .5 && b[5] >= .5); });
+  for (let i = from; i < n; i++) { const s = pal[i], m = Nm[i] = s.split('[')[0]; Pp[i] = s ? mc.parse(s) : null; if (tab.Lv[i] && !tab.first.has(m)) tab.first.set(m, i); Lk[i] = tab.Lv[i] ? tab.first.get(m)! : i; }
+  fluidTables(from);
+}
 export function rebuild() {
   queued = false;
   { // новые модели ещё грузятся — оставляем старую картинку, перестроим, когда всё готово (без мигания)
@@ -94,8 +106,7 @@ export function rebuild() {
   // (заметил пользователь 2026-12-25). ponytail: до 4 кусков (угол); взрыв и потоп шире — по-прежнему по частям, чтобы кадр не замирал
   let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями
   for (const c of world.touched) addPending(c, world.touchedY.get(c)); if (whole) { const rest = [...pending].filter(c => !world.touched.has(c)); pending.clear(); for (const c of world.touched) pending.add(c); for (const c of rest) pending.add(c); whole = world.touched.size; } world.touched.clear(); world.touchedY.clear();
-  const T = world.pal.map(s => mc.READY.get(s)), O = Uint8Array.from(T, t => t?.opaque ? 1 : 0), Oc1 = Uint8Array.from(world.pal, (s: string) => { const g = s && gInfo(s); return g && g.flags & FLAG.occlude && g.occlusion.some((b: number[]) => b[0] <= -.5 && b[1] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[4] >= .5 && b[5] >= .5) ? 1 : 0; }), C = Uint8Array.from(T, t => t?.cube ? 1 : 0), Lv = Uint8Array.from(world.pal, s => /_leaves\b/.test(s) ? 1 : 0); Nm = world.pal.map(s => s.split('[')[0]); { const first = new Map<string, number>(); Lk = Nm.map((s, i) => { if (!Lv[i]) return i; if (!first.has(s)) first.set(s, i); return first.get(s)!; }); } Pp = world.pal.map(s => s ? mc.parse(s) : null); fluidTables(); const t0 = performance.now();
-  Oc = Oc1;
+  tables(); const { T, O, C, Lv } = tab; const t0 = performance.now();
   st.rebuilt = true;
   // try: один кривой кусок не должен ронять всю отрисовку каждый кадр
   for (const c of pending) { const first = whole-- > 0; if (world.endless && world.chunks.has(c) && !edged(c)) continue; pending.delete(c); const ys = pendingY.get(c); pendingY.delete(c); const t1 = performance.now(); try { const left = buildChunk(c, T, O, C, Lv, ys, first ? Infinity : t0 + budget); if (left) addPending(c, left); } catch (e) { mc.noteErr(e); } took('сборка', t1); { const d = performance.now() - t1; built.ms += d; built.n++; if (d > built.worst) built.worst = d; } if (whole > 0) continue; if (performance.now() - t0 > budget) break; }
@@ -120,11 +131,10 @@ const WARM = ['water', 'lava', 'bubble_column', 'fire', 'soul_fire', 'cobbleston
 export async function warmUp() {
   await Promise.all(WARM.map(n => mc.warm(n)));
   const arrM = new Set<THREE.Material>(), partM = new Map<THREE.Material, any>();
-  for (const [s, t] of mc.READY as Map<string, any>) { for (const q of t?.quads || []) if (q.mat?.map) { try { arrM.add(info(q.mat).mat); if (/_leaves/.test(s)) { arrM.add(info(q.mat, true).mat); arrM.add(info(lushMat(q.mat)).mat); } } catch {} } for (const p of t?.parts || []) if (p.mat && !partM.has(p.mat)) partM.set(p.mat, p.geo); }
+  for (const [s, t] of mc.READY as Map<string, any>) { for (const q of t?.quads || []) if (q.mat?.map) { try { arrM.add(info(q.mat).mat); if (!t.boxes?.length) arrM.add(info(q.mat, false, true).mat); if (/_leaves/.test(s)) { arrM.add(info(q.mat, true).mat); arrM.add(info(lushMat(q.mat)).mat); } } catch {} } for (const p of t?.parts || []) if (p.mat && !partM.has(p.mat)) partM.set(p.mat, p.geo); }
   const g = new THREE.Group(), tri = new THREE.BufferGeometry(); tri.boundingSphere = new THREE.Sphere();
   packed(tri, new Uint16Array(12), new Uint16Array(6), new Uint8Array(12), new Int8Array(12)); tri.setIndex([0, 1, 2]);
   for (const m of arrM) { const o = new THREE.Mesh(tri, m); o.customDepthMaterial = m.userData.depth; o.castShadow = !(m as any).transparent; o.frustumCulled = false; g.add(o); }
-  for (const [s, t] of mc.READY as Map<string, any>) if (!t?.boxes?.length) for (const p of t?.parts || []) if (p.mat) partM.set(thinMat(p.mat, WEED.test(s.split('[')[0])), p.geo);
   for (const [m, geo] of partM) { const o = new THREE.InstancedMesh(geo, m, 1); o.setMatrixAt(0, M4.identity()); o.castShadow = casts(o); o.frustumCulled = false; g.add(o); }
   scene.add(g);
   try { flushArr(renderer); renderer.compile(scene, cam);
@@ -148,9 +158,9 @@ function selfFaces(t: any): boolean[] {
     return true; });
 }
 let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0), Ov = new Uint8Array(0); // Ov — стекло, лёд, слизь, мёд, листва (HalfTransparentBlock, LeavesBlock)
-function fluidTables() {
-  const n = world.pal.length; Lq = new Uint8Array(n); Ft = new Uint8Array(n); Fa = new Uint8Array(n); Sd = new Uint8Array(n); Ov = Uint8Array.from(world.pal, s => /^minecraft:([a-z_]*glass|ice|frosted_ice|slime_block|honey_block|[a-z_]+_leaves)(\[|$)/.test(s || '') ? 1 : 0);
-  world.pal.forEach((s, i) => { const f = fluidOf(s); if (f) { Ft[i] = f.t === 'water' ? 1 : 2; Fa[i] = f.a; if (!f.box) Lq[i] = Ft[i]; } Sd[i] = fSolid(s) ? 1 : 0; });
+function fluidTables(from: number) {
+  const pal = world.pal, n = pal.length, f = pal.map((s, i) => i < from ? null : fluidOf(s)); Ft = more(Ft, n, from, i => f[i] && (f[i]!.t === 'water' ? 1 : 2)); Fa = more(Fa, n, from, i => f[i]?.a); Lq = more(Lq, n, from, i => f[i] && !f[i]!.box && Ft[i]); Sd = more(Sd, n, from, i => fSolid(pal[i]));
+  Ov = more(Ov, n, from, i => /^minecraft:([a-z_]*glass|ice|frosted_ice|slime_block|honey_block|[a-z_]+_leaves)(\[|$)/.test(pal[i] || ''));
 }
 /** листва: у природной кроны соседние блоки — разные состояния (distance 1…7), а картинка одна: Lk — первое из них, чтобы склеивать грани */
 let Lk: number[] = [], leaf = false;
@@ -162,16 +172,16 @@ const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * U1); re
 function packed(geo: THREE.BufferGeometry, p: Uint16Array, u: Uint16Array, c: Uint8Array, n: Int8Array) {
   geo.setAttribute('vp', new THREE.BufferAttribute(p, 4)); geo.setAttribute('vt', new THREE.BufferAttribute(u, 2)); geo.setAttribute('vc', new THREE.BufferAttribute(c, 4)); geo.setAttribute('vn', new THREE.BufferAttribute(n, 4));
 }
-type Slab = { groups: Map<THREE.Material, G>, twigs: Map<THREE.Material, G>[], inst: Map<number, number[]>, /** какие грани клетки видны друг из друга (sight.ts) */ see: number };
+type Slab = { groups: Map<THREE.Material, G>, twigs: Map<THREE.Material, G>[], /** трава, цветы, факелы, рельсы */ deco: Map<THREE.Material, G>, inst: Map<number, number[]>, /** какие грани клетки видны друг из друга (sight.ts) */ see: number };
 const LO = (U0 - .5) * U1, HI = [LO + 16 * U1, LO + SLAB * U1, LO + 16 * U1], sideOf = new Uint8Array(65536);
 /** грани клетки — подряд по сторонам, куда смотрят (cull.ts прячет повёрнутые от камеры); two — видны с обеих сторон. Сторона — по обходу вершин, как у видеокарты; грань вне клетки — «в любую» */
-function bySide(g: G, two: boolean) {
-  const n = g.v / 4, d = g.d = new Uint32Array(7), P = g.p, side = n > sideOf.length ? new Uint8Array(n) : sideOf;
+function bySide(g: G, two: boolean, deco = false) { // deco — вместо сторон по стойкости: самые стойкие — первыми
+  const n = g.v / 4, d = g.d = new Uint32Array(deco ? 16 : 7), P = g.p, side = n > sideOf.length ? new Uint8Array(n) : sideOf;
   for (let i = 0; i < n; i++) { let s = 6;
-    if (!two) { const a = i * 16, c = a + 12, b = a + 8, x1 = P[c] - P[a], y1 = P[c + 1] - P[a + 1], z1 = P[c + 2] - P[a + 2], x2 = P[b] - P[a], y2 = P[b + 1] - P[a + 1], z2 = P[b + 2] - P[a + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2;
+    if (deco) s = 15 - (g.c[i * 16 + 3] >> 4); else if (!two) { const a = i * 16, c = a + 12, b = a + 8, x1 = P[c] - P[a], y1 = P[c + 1] - P[a + 1], z1 = P[c + 2] - P[a + 2], x2 = P[b] - P[a], y2 = P[b + 1] - P[a + 1], z2 = P[b + 2] - P[a + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2;
       const k = x && !y && !z ? 0 : y && !x && !z ? 1 : z && !x && !y ? 2 : -1; if (k >= 0) { const plus = (k ? k === 1 ? y : z : x) > 0, at = P[a + k]; if (P[a + 4 + k] === at && (plus ? at >= LO : at <= HI[k])) s = k * 2 + (plus ? 0 : 1); } }
     side[i] = s; d[s]++; }
-  const at = new Uint32Array(7); for (let s = 1; s < 7; s++) at[s] = at[s - 1] + d[s - 1];
+  const at = new Uint32Array(d.length); for (let s = 1; s < d.length; s++) at[s] = at[s - 1] + d[s - 1];
   const p = new Uint16Array(n * 16), u = new Uint16Array(n * 8), c = new Uint8Array(n * 16), m = new Int8Array(n * 16);
   for (let i = 0; i < n; i++) { const o = at[side[i]]++; for (let j = 0; j < 16; j++) { p[o * 16 + j] = P[i * 16 + j]; c[o * 16 + j] = g.c[i * 16 + j]; m[o * 16 + j] = g.n[i * 16 + j]; } for (let j = 0; j < 8; j++) u[o * 8 + j] = g.u[i * 8 + j]; }
   g.p = p; g.u = u; g.c = c; g.n = m;
@@ -189,9 +199,10 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   const grow = (g: G) => { const n = g.v * 2 || 4096, p = new Uint16Array(n * 4), u = new Uint16Array(n * 2), c = new Uint8Array(n * 4), m = new Int8Array(n * 4); p.set(g.p); u.set(g.u); c.set(g.c); m.set(g.n); g.p = p; g.u = u; g.c = c; g.n = m; }, nb = [0, 0, 0, 0, 0, 0];
   let groups = new Map<THREE.Material, G>(), inst = new Map<number, number[]>(), twigs = [0, 1, 2, 3].map(() => new Map<THREE.Material, G>()), runs = new Map<number, any>();
   // веточки листвы — отдельными сетками по четвертям куска (32×32): «Пышная листва: рядом» показывает только ближние
+  let decos = new Map<THREE.Material, G>(), hq = 0; // hq — стойкость растения << 4
   let into = groups, off = 0, X0 = 0, Y0 = 0, Z0 = 0, cq0 = 0, cy = 0; const uv = new Float64Array(8); // X0… — угол клетки; // off — сдвиг веточки вдоль нормали: одинаковые плоскости соседних блоков не совпадают (не мерцают)
   const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => { // грань или прямоугольник ex×ez одинаковых граней (вдоль x и z)
-    const f = info(q.mat, leaf);
+    const f = info(q.mat, leaf, into === decos);
     let g = into.get(f.mat); if (!g) into.set(f.mat, g = { p: new Uint16Array(0), u: new Uint16Array(0), c: new Uint8Array(0), n: new Int8Array(0), v: 0 });
     if ((g.v + 4) * 4 > g.p.length) grow(g);
     const nx = Math.round(q.n[0] * 127), ny = Math.round(q.n[1] * 127), nz = Math.round(q.n[2] * 127);
@@ -200,7 +211,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       if (f.kind) { const bc = biomeRGB(f.kind, x + dx, y, z + dz); g.c[j] = bc[3]; g.c[j + 1] = bc[4]; g.c[j + 2] = bc[5]; } // по биому: полоса граней — цвет своего края
       else { g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; }
       const wx = px + x + dx + q.n[0] * off, wy = (lift && py > .3 ? .5 : py) + y + q.n[1] * off, wz = pz + z + dz + q.n[2] * off;
-      g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer; g.c[j + 3] = cq0; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
+      g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer; g.c[j + 3] = cq0 | hq; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
       if (q.big) { // CTM repeat одной картинкой: кусок — по месту в мире (как pick() в ctm.ts: верх картинки — север / сверху)
         const n = q.big, d = q.d;
         uv[w] = (d === 'north' ? .5 - wx : d === 'west' ? wz + .5 : d === 'east' ? .5 - wz : wx + .5) / n;
@@ -294,7 +305,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   const todo = [...have].filter(q => !cache!.has(q) || ys?.has(q)).sort((a, b) => a - b); // не задетые — из памяти
   for (let n = 0; n < todo.length; n++) { const cell = todo[n]; if (n && performance.now() > until) return new Set(todo.slice(n));
     const b = Math.floor(cell / 16), q = cell - b * 16, ids = CELL[q]; X0 = c.x * CH + (q & 3) * 16; Y0 = b * SLAB; Z0 = c.z * CH + (q >> 2) * 16; cq0 = q; cy = b;
-    groups = new Map(); inst = new Map(); twigs = [0, 1, 2, 3].map(() => new Map()); runs = new Map(); rects = new Map(); into = groups; deaf.fill(0); let dn0 = 0; // грани — в клетку; deaf — глухие блоки клетки
+    groups = new Map(); inst = new Map(); decos = new Map(); twigs = [0, 1, 2, 3].map(() => new Map()); runs = new Map(); rects = new Map(); into = groups; deaf.fill(0); let dn0 = 0; // грани — в клетку; deaf — глухие блоки клетки
   for (let y = b * SLAB; y < b * SLAB + SLAB; y++) {
     const l = c.layers.get(y); if (!l || y > st.cutY) continue;
     const up = y + 1 > st.cutY ? null : c.layers.get(y + 1), dn = c.layers.get(y - 1);
@@ -305,6 +316,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
         const x = c.x * CH + lx, z = c.z * CH + lz, W = mc.READY.get(WATER);
         if (W) { for (let d = 0; d < 6; d++) nb[d] = world.idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (y + 1 > st.cutY) nb[2] = 0; liquid(W, x, y, z, 1, true, selfFaces(T[id] || {})); }
       }
+      if (!odd && !C[id] && !T[id].boxes?.length) { const x = c.x * CH + lx, z = c.z * CH + lz; into = decos; hq = (WEED.test(Nm[id]) ? hardy(x, z) : 15) << 4; for (const q of T[id].quads) emit(q, x, y, z, false, 1, 1); into = groups; hq = 0; continue; } // трава, цветы, факелы — в общую сетку: по копии модели на вид выходили сотни команд видеокарте
       if (odd || !C[id]) { const as = odd ? bareId(odd) : id; let a = inst.get(as); if (!a) inst.set(as, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
       // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
       const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;
@@ -343,8 +355,8 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     for (const o of rects.values()) { leaf = o.leaf; emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl); }
     leaf = false;
     const trim = (gs: Map<THREE.Material, G>) => { for (const [m, g] of gs) bySide(g, m.side === THREE.DoubleSide); return gs; }; // в памяти — без запаса
-    for (const [id, a] of inst) if (id < BARE && !T[id].boxes?.length && a.length > 3) { const l: number[][] = []; for (let i = 0; i < a.length; i += 3) l.push([a[i], a[i + 1], a[i + 2], hardy(a[i], a[i + 2])]); l.sort((p, q) => q[3] - p[3]); l.forEach((p, i) => { a[i * 3] = p[0]; a[i * 3 + 1] = p[1]; a[i * 3 + 2] = p[2]; }); } // от самых стойких (thin.ts)
-    cache.set(cell, { groups: trim(groups), twigs: twigs.map(trim), inst, see: links(deaf, dn0) });
+    for (const g of decos.values()) bySide(g, true, true);
+    cache.set(cell, { groups: trim(groups), twigs: twigs.map(trim), deco: decos, inst, see: links(deaf, dn0) });
   }
   if (world.endless && !chunkMeshes.has(k)) appear(c.x, c.z); drop(k, false);
   // слои — в одну сетку на материал (как раньше: вызовов отрисовки не больше), копированием готовых массивов
@@ -352,20 +364,21 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, [number, G][]>(); slabs.forEach((s, i) => { for (const [m, g] of pick(s)) if (g.v) { let a = out.get(m); if (!a) out.set(m, a = []); a.push([i, g]); } }); return out; };
   inst = new Map(); const instAt = new Map<number, [number, number][]>(); slabs.forEach((s, i) => { for (const [id, ps] of s.inst) { let a = inst.get(id); if (!a) { inst.set(id, a = []); instAt.set(id, []); } instAt.get(id)!.push([i, ps.length / 3]); for (const v of ps) a.push(v); } });
   const list: THREE.Mesh[] = [];
-  for (let gi = 0; gi < 5; gi++) for (const [mat, gl] of join(s => gi ? s.twigs[gi - 1] : s.groups)) {
+  for (let gi = 0; gi < 6; gi++) for (const [mat, gl] of join(s => gi === 5 ? s.deco : gi ? s.twigs[gi - 1] : s.groups)) {
+    const deco = gi === 5, tw = gi && !deco;
     const n = gl.reduce((a, g) => a + g[1].v, 0), P = new Uint16Array(n * 4), U = new Uint16Array(n * 2), Cc = new Uint8Array(n * 4), N = new Int8Array(n * 4);
     let o = 0; for (const [, g] of gl) { P.set(g.p, o * 4); U.set(g.u, o * 2); Cc.set(g.c, o * 4); N.set(g.n, o * 4); o += g.v; }
     const geo = new THREE.BufferGeometry(); packed(geo, P, U, Cc, N); geo.setIndex(new THREE.BufferAttribute(n > 65536 ? new Uint32Array(n / 4 * 6) : new Uint16Array(n / 4 * 6), 1)); // порядок граней — order()
     const y0 = Math.floor(keys[gl[0][0]] / 16) * SLAB, y1 = (Math.floor(keys[gl[gl.length - 1][0]] / 16) + 1) * SLAB; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(CH / 2, (y0 + y1) / 2, CH / 2), Math.hypot(CH / 2 + 2, (y1 - y0) / 2 + 2, CH / 2 + 2));
-    const m = new THREE.Mesh(geo, gi ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number] => [i, k, d]).filter(e => e[1]))); order(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
-    if (gi) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = false; } // угол четверти; показ — в lod()
+    const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; order(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
+    if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = false; } // угол четверти; показ — в lod()
     // сначала непрозрачное, потом вырезанное (листва): стволы и земля заранее закрывают часть листвы — её не считают (на телефоне это главное)
     m.renderOrder = (mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     if ((mat as THREE.Material).transparent) prepSort(m, n, c.x * CH, c.z * CH); // вода, цветное стекло — грани по удалённости (sortTranslucent)
     m.castShadow = casts(m); m.updateMatrixWorld(); m.userData.still = true; scene.add(m); list.push(m);
   }
   for (const [id, ps] of inst) for (const part of (id < BARE ? T[id] : mc.READY.get(bareStates[id - BARE]))?.parts || []) {
-    const deco = id < BARE && !T[id].boxes?.length, weed = deco && WEED.test(Nm[id]), m = new THREE.InstancedMesh(part.geo, deco ? thinMat(part.mat, weed) : part.mat, ps.length / 3); m.userData.deco = deco; m.userData.weed = weed; // трава, цветы, факелы
+    const m = new THREE.InstancedMesh(part.geo, part.mat, ps.length / 3); m.name = id < BARE ? Nm[id] : 'сундуки'; // имя — для замеров: у кого сколько команд
     m.renderOrder = (part.mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
     const kd = (part.mat as any).userData?.kind as Tint | null, mcl = (part.mat as any).color as THREE.Color;
@@ -384,7 +397,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
 // пересортировка, когда камера перешла в другой блок: ближние куски — сразу, остальные — понемногу (1/8 за кадр, не меньше 4)
 function prepSort(m: THREE.Mesh, n: number, X: number, Z: number) {
   const A = (k: string) => m.geometry.getAttribute(k).array, p = A('vp'), t = A('vc'), h = A('vn'), q = n / 4, c = new Float32Array(q * 3), o = [0, 0, 0];
-  for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1; }
+  for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2 & 3) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1; }
   m.userData.tc = c;
 }
 function sortMesh(m: THREE.Mesh, P: THREE.Vector3) {

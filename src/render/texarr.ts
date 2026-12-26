@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { litPatch } from './lit.ts';
-import { thinTwig } from './thin.ts';
+import { thinDeco, thinTwig } from './thin.ts';
 
 // ─── МАССИВ ТЕКСТУР ──────────────────────────────────────────────────────
 // Куски мира рисуются не «по материалу на каждую текстуру» (сотни команд видеокарте на кусок), а из массивов текстур:
@@ -80,7 +80,7 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
     .replace('#include <uv_vertex>', 'vMapUv = vt / 2048.; vLayer = vp.w;')
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vn.xyz / 127.;')
     .replace('#include <color_vertex>', 'vec3 cs = vc.rgb / 255.; vColor = cs * (cs * (cs * .305306 + .682171) + .012523);')
-    .replace('#include <begin_vertex>', 'vec3 transformed = vp.xyz / 2048. - 8. + vec3(mod(vc.w, 4.) * 16., vn.w * 8., floor(vc.w / 4.) * 16.);'); // вершина куска сжата — см. chunks.ts, G
+    .replace('#include <begin_vertex>', 'vec3 transformed = vp.xyz / 2048. - 8. + vec3(mod(vc.w, 4.) * 16., vn.w * 8., mod(floor(vc.w / 4.), 4.) * 16.);'); // вершина куска сжата — см. chunks.ts, G
   s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr; varying float vLayer;')
     .replace('#include <map_fragment>', `vec4 tc = texture(mapArr, vec3(vMapUv, vLayer));
 #ifdef USE_ALPHATEST
@@ -90,14 +90,14 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   diffuseColor *= tc;`);
 };
 const mats = new Map<string, THREE.Material>();
-export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'lush' = '') { // twig — веточки, lush — своя пышная (lush.ts)
+export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'lush' | 'deco' = '') { // twig — веточки, lush — своя пышная (lush.ts), deco — трава, цветы, факелы
   const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two + '|' + kind;
   let m = mats.get(k) as THREE.MeshLambertMaterial;
   if (!m) {
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ litPatch(s, r, true); }; m.customProgramCacheKey = () => 'texarr' + kind;
+    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'deco') thinDeco(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ litPatch(s, r, kind !== 'deco'); }; m.customProgramCacheKey = () => 'texarr' + kind;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');
