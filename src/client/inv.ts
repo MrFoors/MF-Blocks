@@ -7,6 +7,8 @@ import { hurt, maxDamage } from '../core/player/gear.ts';
 import { sound } from './sound.ts';
 
 export const pinv = new Inv();
+/** выбранный слот — один на всех: раньше запоминался только при сохранении, и после смены слота клавишей карта и компас смотрели на прежний предмет */
+Object.defineProperty(pinv, 'selected', { get: () => st.slot });
 Menu.heard = w => { sound('item.bundle.' + w, w === 'insert_fail' ? 1 : .8, w === 'insert_fail' ? 1 : .8 + Math.random() * .4); };
 export const own = { /** сейчас прогулка в выживании */ survival: false, /** перерисовать хотбар (editor/tools.ts: ui) */ ui: () => { }, /** панель поменялась — модели для рук заранее (preload.ts) */ warm: () => { }, /** открыть верстак в клетке (ui/ownwin.ts) */ table: (_k: string) => { }, /** выбросить из рук: walk.ts знает, где игрок; random — в стороны (смерть) */ drop: (_: It, _random?: boolean) => { } };
 /** название палитры (с вариантом) ↔ предмет игры: id и компоненты варианта */
@@ -16,10 +18,10 @@ const save = () => { store.set('mfb-inv', JSON.stringify(pinv.items)); store.set
 /** хотбар поменяли по названиям (творческое окно, пипетка): другой предмет — один, как в игре */
 export function fromBar() {
   for (let i = 0; i < 9; i++) { const c = pinv.items[i], n = st.hotbar[i] || ''; if ((c ? nameOf(c) : '') !== n) pinv.items[i] = n ? fromName(n) : null; }
-  pinv.selected = st.slot; save();
+  save();
 }
 /** инвентарь поменялся — хотбар, предмет в руке, сохранить */
-export function toBar() { for (let i = 0; i < 9; i++) { const c = pinv.items[i]; st.hotbar[i] = c ? nameOf(c) : ''; } st.cur = st.hotbar[st.slot]; pinv.selected = st.slot; save(); own.ui(); }
+export function toBar() { for (let i = 0; i < 9; i++) { const c = pinv.items[i]; st.hotbar[i] = c ? nameOf(c) : ''; } st.cur = st.hotbar[st.slot]; save(); own.ui(); }
 export function loadInv() {
   try { const a = JSON.parse(store.get('mfb-inv') || '[]'); if (Array.isArray(a)) for (let i = 0; i < pinv.items.length; i++) { const it = a[i]; pinv.items[i] = it?.id && it.count > 0 ? it : null; } } catch { }
   fromBar();
