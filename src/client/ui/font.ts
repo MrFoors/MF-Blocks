@@ -16,3 +16,10 @@ export async function loadFont() {
   for (const p of d.providers) if (p.type === 'bitmap') { const r = await mc.cfetch(mc.texUrl(p.file.replace(/^minecraft:/, '').replace(/\.png$/, ''))); if (r.ok) sheetGlyphs(await decodePNG(await r.arrayBuffer()), p, have); }
   const f = new FontFace('MF Minecraft', buildTtf([...have.values()], 'MF Minecraft')); await f.load(); if (now) document.fonts.delete(now); document.fonts.add(now = f); glyphs = have; for (const g of fontReady) g();
 }
+/** буквы стола зачарования (font/alt.json): шрифт «MF Runes» и их ширина; собирается при первом окне стола */
+let runes: Promise<Map<number, Glyph>> | null = null;
+export const loadRunes = () => runes ??= (async () => {
+  const have = new Map<number, Glyph>([[32, { ch: 32, adv: 4, rects: [] }]]);
+  for (const p of (await mc.runesInfo()).providers) if (p.type === 'bitmap') { const r = await mc.cfetch(mc.texUrl(p.file.replace(/^minecraft:/, '').replace(/\.png$/, ''))); if (r.ok) sheetGlyphs(await decodePNG(await r.arrayBuffer()), p, have); }
+  document.fonts.add(await new FontFace('MF Runes', buildTtf([...have.values()], 'MF Runes')).load()); return have;
+})().catch(e => { runes = null; throw e; });
