@@ -56,8 +56,8 @@ export class ItemEntities {
     this.env.list.push(e); secTouch(e); this.changed.add(e); return e;
   }
   /** DefaultDispenseItemBehavior.spawnItem: из центра + 0.7 по направлению, чуть ниже; скорость 0.2…0.3 туда и 0.2 вверх с разбросом (точность 6) */
-  dispense(x: number, y: number, z: number, d: [number, number, number], item: Item) {
-    const R = this.env.random, tri = (a: number, b: number) => a + b * (R() - R()), acc = .0172275 * 6;
+  dispense(x: number, y: number, z: number, d: [number, number, number], item: Item, /** разброс */ wild = 6) {
+    const R = this.env.random, tri = (a: number, b: number) => a + b * (R() - R()), acc = .0172275 * wild;
     const px = x + .5 + .7 * d[0], py = y + .5 + .7 * d[1] - (d[1] !== 0 ? .125 : .15625), pz = z + .5 + .7 * d[2];
     const pow = R() * .1 + .2;
     return this.spawn(px, py, pz, item, [tri(d[0] * pow, acc), tri(.2, acc), tri(d[2] * pow, acc)]);

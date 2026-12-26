@@ -26,7 +26,7 @@ import { NETHER } from '../core/world/bed.ts';
 import { bite, burst, charmsOf, edge, numb, thorns, type Levels } from '../core/player/charms.ts';
 import { CHARMS } from '../core/world/gen/items.ts';
 import { isRail, placeRail } from '../core/world/rails.ts';
-import { blockDrops } from '../core/world/loot.ts';
+import { blockDrops, roll as rollLoot } from '../core/world/loot.ts';
 import { SOUND_OF, SOUND_TYPES } from '../core/world/gen/sounds.ts';
 import { FLAG, info } from '../core/world/game.ts';
 import { add as compost } from '../core/world/block/entity/composter.ts';
@@ -46,7 +46,7 @@ import { hurt as blunt } from '../core/player/gear.ts';
 import { arrowName, punched, sting, type Arrow } from '../core/entity/projectile/arrow.ts';
 import type { Hook } from '../core/entity/projectile/fishingHook.ts';
 import type { Thrown } from '../core/entity/projectile/throw.ts';
-import type { Owned } from '../core/entity/projectile/projectile.ts';
+import type { Owned, Shots } from '../core/entity/projectile/projectile.ts';
 import type { Orb } from '../core/entity/experienceOrb.ts';
 import { summoned } from '../core/entity/monster/wither.ts';
 import { fence, leads } from '../core/entity/leash.ts';
@@ -80,7 +80,7 @@ import { Sleep } from '../core/player/sleep.ts';
 import { rise } from '../core/entity/ai/behavior/place.ts';
 import { newBolt, tickBolt, type Bolt, type BoltEnv } from '../core/entity/lightning.ts';
 import { charge as chargeRod } from '../core/world/block/lightningRod.ts';
-import { effective, harsh } from '../core/entity/equip.ts';
+import { effective, harsh, placeOf } from '../core/entity/equip.ts';
 import { herd, lodged, roam, type Wild } from '../core/entity/natural.ts';
 import { odd, strange, type Strange } from '../core/entity/special.ts';
 import { MOST, Raids } from '../core/entity/raid.ts';
@@ -95,6 +95,10 @@ import type { Listens } from '../core/world/block/entity/sculk.ts';
 import { keepsData } from '../core/world/bes.ts';
 import { fair, isLamp, lampData, type Own } from '../core/world/block/entity/beacon.ts';
 import { isNest, setNest, type Nest } from '../core/world/block/entity/spawner.ts';
+import { bare as bareId, isTrial, setTrial, type Trial, type TrialEnv } from '../core/world/block/entity/trial.ts';
+import { TABLES } from '../core/world/gen/trials.ts';
+import { shape as outfitted } from '../core/structure/chest.ts';
+import { setSize } from '../core/entity/monster/cubemob.ts';
 import { BORN, HOSTILE, ROOM, SWIMS, allowed, likes } from '../core/entity/spawnRules.ts';
 import { brokenBanner, type Banner } from '../core/world/banner.ts';
 import { faceOf, isSign, press, write, type Sign } from '../core/world/sign.ts';
@@ -178,7 +182,7 @@ export class Core {
       changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
       random: env.random || Math.random, lootRnd: (x, y, z, what) => this.lootRnd(x, y, z, what), moving: (x, y, z) => !!this.red.movingAt(`${x},${y},${z}`), destroy: (x, y, z) => this.level.destroyBlock(x, y, z), neighbors: (x, y, z) => this.red.neighborsAt(x, y, z), schedule: (x, y, z, d) => this.red.scheduleAt(x, y, z, d), place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
       itemsIn: b => this.items.inBox(b), itemTaken: (e, it) => this.items.setItem(e as ItemEnt, it),
-      spawnItem: (x, y, z, d, it) => { this.items.dispense(x, y, z, d as [number, number, number], it); this.wake(); },
+      spawnItem: (x, y, z, d, it, acc) => { this.items.dispense(x, y, z, d as [number, number, number], it, acc); this.wake(); }, trial: this.trialEnv(),
       shot: (x, y, z, d) => this.fx.push(['shoot', x, y, z, ...d]), sound: (x, y, z, ev, pitch) => this.snd(x + .5, y + .5, z + .5, ev, 1, pitch),
       hive: { stays: () => this.mobs.dusk(), hum: (x, y, z, ev) => this.snd(x + .5, y + .5, z + .5, 'block.beehive.' + ev), dice: () => new GameRandom(this.mobs.replay ? 0n : BigInt(Math.floor((env.random || Math.random)() * 2 ** 48))),
         release: (at, { data: d, ticks }, hive, flower) => { const e = this.mobs.born('bee', at[0], at[1], at[2]), age = +d.Age || 0; if (!this.mobs.replay) e.head = 0; this.mobs.setAge(e, age < 0 ? Math.min(0, age + ticks) : Math.max(0, age - ticks)); // Occupant.createEntity
@@ -434,7 +438,7 @@ export class Core {
       case 'gear': { const e = this.sim.find(e => e.id === a.id && (e as Mob).type === 'armor_stand' && !e.removed) as Mob | undefined, hand = e && dress(this.mobs, e, a.it, a.y); if (hand !== undefined) { this.noise('entity_interact', [e!.x, e!.y, e!.z], this.hero()); this.send({ t: 'mobUsed', what: 'gear', id: a.id, hand }); this.wake(); } break; }
       case 'launch': { const e = launch(this.mobs, a.what, a.pos[0], a.pos[1], a.pos[2], a.yaw); if (e) { this.noise('entity_place', a.pos, this.hero()); this.send({ t: 'mobUsed', what: 'egg', id: e.id }); this.wake(); } break; }
       case 'cushion': { const e = lay(this.mobs, a.pos[0], a.pos[1], a.pos[2], a.yaw, a.color); if (e) { this.noise('entity_place', a.pos, this.hero()); this.send({ t: 'mobUsed', what: 'egg', id: e.id }); this.wake(); } break; }
-      case 'egg': { const p = P3(a.k); if (isNest(this.world.get(a.k))) { const was = this.bes.get(a.k) as Nest | undefined; this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, JSON.stringify(setNest(was, a.type))]]); this.hand = false; this.noise('block_change', p.map(v => v + .5), this.hero(), this.world.get(a.k)); this.wake(); break; } const e = this.mobs.egg(a.type, p[0], p[1], p[2], a.d); if (e) { if (a.skin) { if (a.type === 'sulfur_cube') e.grip = { id: a.skin, count: 1 }; else e.skin = a.skin; } if (a.age) { if (a.type === 'tadpole') e.mem = { age: a.age }; else this.mobs.setAge(e, a.age); } if (a.hp) { e.hp = a.hp; e.keep = true; } this.wake(); } break; }
+      case 'egg': { const p = P3(a.k); if (isTrial(this.world.get(a.k))) { const was = this.bes.get(a.k) as Trial | undefined, s = this.world.get(a.k)!; this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, JSON.stringify(setTrial(was, a.type))]]); this.hand = false; this.red.setBlockAndUpdate(p[0], p[1], p[2], s.replace(/trial_spawner_state=\w+/, 'trial_spawner_state=inactive')); this.wake(); break; } if (isNest(this.world.get(a.k))) { const was = this.bes.get(a.k) as Nest | undefined; this.hand = true; this.apply([['b:' + a.k, was ? JSON.stringify(was) : null, JSON.stringify(setNest(was, a.type))]]); this.hand = false; this.noise('block_change', p.map(v => v + .5), this.hero(), this.world.get(a.k)); this.wake(); break; } const e = this.mobs.egg(a.type, p[0], p[1], p[2], a.d); if (e) { if (a.skin) { if (a.type === 'sulfur_cube') e.grip = { id: a.skin, count: 1 }; else e.skin = a.skin; } if (a.age) { if (a.type === 'tadpole') e.mem = { age: a.age }; else this.mobs.setAge(e, a.age); } if (a.hp) { e.hp = a.hp; e.keep = true; } this.wake(); } break; }
       case 'noise': { const h = this.hero(); if (h && !this.guard!.dead) this.noise(a.ev, a.at ?? [h.x, h.y, h.z], h, a.state); break; }
       case 'pique': pique(this.mobs, a.seen); break;
       case 'mobUse': { const e = this.sim.find(e => e.id === a.id && e.kind === 'mob' && !e.removed) as Mob | undefined, what = e && this.mobs.use(e, a.item, a.it); if (what) { this.noise('entity_interact', [e.x, e.y, e.z], this.hero()); if (what === 'ride') e.rider = { fwd: 0, side: 0, yaw: e.rot, pitch: 0 }; this.send({ t: 'mobUsed', what, id: a.id, ...(what === 'fish' ? { fish: [e.type, e.type === 'sulfur_cube' ? e.grip?.id ?? '' : e.skin ?? '', e.mem?.age ?? e.age, e.hp] } : {}) }); this.wake(); } break; }
@@ -917,6 +921,30 @@ export class Core {
     this.afterSim(this.red.take()); this.wake();
   }
   private setBe(k: string, v: unknown) { if (v) this.bes.set(k, v as any); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); }
+  /** рассадник испытаний и хранилище (block/entity/trial.ts) */
+  private trialEnv(): TrialEnv {
+    const w = this.world, CLEAR = /(^|:|_)(glass|copper_grate)\b/; let eyes: Shots | undefined; // луч «на вид»: стекло и решётка насквозь (TransparentBlock.getVisualShape)
+    const clip = (a: number[], b: number[]) => (eyes ??= Object.create(this.xp, { env: { value: { ...this.xp.env, get: (x: number, y: number, z: number) => { const s = w.at(x, y, z); return s && CLEAR.test(s) ? undefined : s; } } } }) as Shots).clip(a, b);
+    const mob = (id: number) => this.sim.find(e => e.id === id && e.kind === 'mob' && !e.removed) as Mob | undefined, mid = (x: number, y: number, z: number) => [x + .5, y + .5, z + .5], fx = (...f: Fx) => { this.fx.push(f); this.wake(); };
+    const sees = (from: number[], to: number[]) => { const h = clip(from, to); return !h || [4, 5, 6].every((i, j) => h[i] === Math.floor(to[j])); };
+    const loot: TrialEnv['loot'] = (table, x, y, z, seed) => { const own = seed === undefined || this.mobs.replay ? this.lootRnd(x, y, z) : new GameRandom(BigInt.asIntN(64, seed)), n = bareId(table), t = TABLES[n]; return t ? rollLoot(t, { name: '', props: {}, rnd: own, at: () => undefined, more: outfitted(own) }) : []; };
+    return { clear: sees, loot, seed: () => this.wildSeed, calm: () => this.guard?.diff === 0,
+      dice: (x, y, z) => this.lootRnd(x, y, z, 'trial'),
+      here: (x, y, z, r, seen, any) => { const p = this.hero(), g = this.guard; if (!p || !g || g.dead || !any && g.inv) return false; const c = [p.x, p.y, p.z].map(Math.floor); return (c[0] - x) ** 2 + (c[1] - y) ** 2 + (c[2] - z) ** 2 < r * r && (!seen || sees([p.x, p.y + g.eye, p.z], mid(x, y, z))); },
+      omen: () => { const g = this.guard!, p = this.hero()!, bad = g.omen?.[0] ?? 0; if (!bad && !g.fx?.includes('trial_omen')) return false; if (bad && !g.fx?.includes('trial_omen')) { this.send({ t: 'effect', id: 'bad_omen', ticks: 0 }); this.send({ t: 'effect', id: 'trial_omen', ticks: 18000 * bad, amp: 0 }); g.omen = [0, g.omen![1], g.omen![2]]; (g.fx ??= []).push('trial_omen'); } fx('trial', 3020, Math.floor(p.x), Math.floor(p.y + g.eye), Math.floor(p.z), 0); return true; },
+      born: ({ entity: { id, Pos: _, ...tags }, equipment }, at, yaw) => {
+        const e = this.mobs.hatch(bareId(id), at, yaw, !Object.keys(tags).length), k = MOBS[e.type]; e.keep = true; if (tags.IsBaby) this.mobs.setAge(e, -1); if (tags.Size !== undefined && /^(slime|magma_cube)$/.test(e.type)) setSize(e, Number(tags.Size) + 1, k);
+        if (equipment) { const lent: number[] = []; for (const it of loot(equipment.loot_table, ...at.map(Math.floor) as [number, number, number])) { const s = placeOf(it.id); if (lent.includes(s)) continue; lent.push(s); if (s < 0) e.tool = it; else (e.worn ??= [null, null, null, null])[s] = it; } e.lent = lent; } // EquipmentUser.equip
+        this.noise('entity_place', at, e); this.wake(); return e.id; },
+      where: id => { const e = mob(id); return e ? e.hp > 0 ? [e.x, e.y, e.z] : null : this.waiting.some(q => q.id === id) ? [] : null; },
+      banish: id => { const e = mob(id); if (!e) return; for (const s of e.sure ?? []) { const it = s < 0 ? e.tool : e.worn?.[s]; if (it) this.items.drop(e.x, e.y, e.z, it); } this.mobs.remove(e); },
+      over: (at, r, ids, d) => { const g = this.guard, p = this.hero(), near = (e: { x: number, y: number, z: number }) => (e.x - at[0]) ** 2 + (e.y - at[1]) ** 2 + (e.z - at[2]) ** 2 <= r * r; if (!p || !g || g.inv || g.dead || !near(p)) return null; // без игрока рядом — ничего
+        if (d().int(2) !== 1) return { at: [p.x, p.y, p.z], h: p.tall ?? 1.8 }; const l = ids.map(mob).filter(e => e && e.hp > 0 && near(e)) as Mob[]; if (!l.length) return null; const e = l.length > 1 ? l[d().int(l.length)] : l[0]; return { at: [e.x, e.y, e.z], h: e.tall! }; },
+      up: (a, b) => { const h = clip(a, b); return h ? h.slice(4, 7) : b.map(Math.floor); },
+      fall: (it, at) => { const id = bareId(it.id); if (/^(arrow|tipped_arrow|spectral_arrow|fire_charge|wind_charge|lingering_potion|splash_potion|snowball|egg|experience_bottle)$/.test(id)) { this.xp.dispense(0, 0, 0, [0, -1, 0], id === 'fire_charge' ? 'small_fireball' : id, it.components, at); if (/_charge$/.test(id)) this.snd(at[0], at[1], at[2], id === 'fire_charge' ? 'entity.blaze.shoot' : 'entity.wind_charge.throw', id === 'fire_charge' ? 2 : .5, 1); } else this.items.drop(at[0], at[1], at[2], it); this.noise('entity_place', at, null); this.wake(); },
+      event: (e, x, y, z, n) => fx('trial', e, x, y, z, n), sound: (x, y, z, ev, vol, pitch) => this.snd(x, y, z, 'block.' + (ev.startsWith('vault.') ? ev : 'trial_spawner.' + ev), vol, pitch),
+      hang: (at, it, n) => fx('hang', at[0], at[1], at[2], it, n), wait: (x, y, z, n) => fx('nestWait', x, y, z, n), show: (x, y, z, it, on) => fx('vault', x, y, z, it, on) };
+  }
   /** нажал на компостер (слой — с шансом; готов — костная мука сверху) или собрал ягоды (ComposterBlock, SweetBerryBushBlock, CaveVines.use) */
   private touch(x: number, y: number, z: number, item: string, comps?: Record<string, unknown>) {
     const s = this.world.at(x, y, z), did = s && touch(s, item, comps, fluidOf(this.world.at(x, y + 1, z))?.t === 'water', this.bes.get(K(x, y, z))); if (!s || !did) return; const { name: n, props: p } = B.parse(s), R = this.env.random || Math.random;
@@ -924,6 +952,7 @@ export class Core {
       if (p.level === '8') this.unload(x, y, z);
       else if (p.level !== '7') { compost(this.hop, { x, y, z }, { id: 'minecraft:' + item, count: 1 }); this.filled(x, y, z, this.world.at(x, y, z) !== s); }
     } else if (n.endsWith('cauldron')) { if (did.sound) this.snd(x + .5, y + .5, z + .5, did.sound); if (did.to) this.red.setBlockAndUpdate(x, y, z, did.to); }
+    else if (n === 'vault') this.hop.key(x, y, z, { id: 'minecraft:' + item, count: 64, ...(comps ? { components: comps } : {}) }); // хватает ли — уже проверил клиент
     else if (/campfire$/.test(n)) this.hop.roast(x, y, z, { id: 'minecraft:' + item, count: 1, ...(comps ? { components: comps } : {}) });
     else if (n === 'sweet_berry_bush') {
       if (p.age === '3') this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 }); this.pop(x, y, z, { id: 'minecraft:sweet_berries', count: 1 + this.lootRnd(x, y, z).int(2) });

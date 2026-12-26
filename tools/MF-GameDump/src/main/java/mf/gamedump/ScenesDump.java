@@ -75,6 +75,11 @@ public class ScenesDump {
 		JsonArray q = new JsonArray(); q.add(String.valueOf(field(net.minecraft.world.entity.raid.Raid.class, "status", raid))); q.add((Integer) field(net.minecraft.world.entity.raid.Raid.class, "raidCooldownTicks", raid)); q.add(raid.getGroupsSpawned()); q.add(raid.getTotalRaidersAlive()); q.add(ev.getProgress()); q.add(ev.getName().getString()); q.add(raid.getTotalHealth()); raidLog.add(q); }
 	/** маяк (BeaconMixin): [тик, "snd", звук], [тик, "fx", эффект, тиков, усилитель], [тик, "set", получилось] */ public static JsonArray auras; public static int auraT;
 	public static void aura(Object... l) { if (auras == null) return; JsonArray a = new JsonArray(); a.add(auraT); for (Object o : l) { if (o instanceof Number n) a.add(n); else if (o instanceof Boolean b) a.add(b); else a.add(String.valueOf(o)); } auras.add(a); }
+	/** рассадник испытаний и хранилище: всё случайное одного их тика — одной лентой "trial" (пустая не пишется); trialAt — чья сейчас добыча без места (LootMixin) */
+	private static JsonArray keys = new JsonArray(); public static BlockPos trialAt; private static TapeRandom trialTape;
+	public static void trialStart(BlockPos pos) { trialAt = tapes == null ? null : pos.immutable(); trialTape = null; }
+	public static net.minecraft.util.RandomSource trialRandom(net.minecraft.util.RandomSource r) { if (trialAt == null) return r; if (trialTape == null) trialTape = new TapeRandom(r); return trialTape; }
+	public static void trialEnd() { if (trialAt != null && trialTape != null && !trialTape.tape.isEmpty()) tape("trial", trialAt, trialTape); trialAt = null; trialTape = null; }
 	public static void tape(String what, net.minecraft.core.BlockPos p, TapeRandom t) { JsonArray a = new JsonArray(); a.add(what); a.add(p.getX()); a.add(p.getY()); a.add(p.getZ()); a.add(t.tape); tapes.add(a); }
 	/** сущности, появившиеся от действия перед тиком (поджог TNT) — пойдут в spawns этого тика первыми */
 	static long eggSeed;
@@ -530,6 +535,15 @@ public class ScenesDump {
 					spawns = preSpawns != null ? preSpawns : new JsonArray();
 					stack.useOn(new net.minecraft.world.item.context.UseOnContext(pl, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(at, face, pos, false)));
 					pl.setShiftKeyDown(false); preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("omen")) { // [тик, "omen", сила] — у игрока (FakePlayer) дурной знак
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.removeAllEffects(); pl.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.BAD_OMEN, 120000, x.get(2).getAsInt())); continue; }
+				else if (kind.equals("key")) { // [тик, "key", x, y, z, предмет] — игрок (FakePlayer), не сходя с места, жмёт предметом по хранилищу; keys — что осталось в руке
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+					var stack = new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(x.get(5).getAsString()))); pl.setItemInHand(hand, stack);
+					spawns = preSpawns != null ? preSpawns : new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray();
+					level.getBlockState(pos).useItemOn(stack, level, pl, hand, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
+					JsonArray q = new JsonArray(); q.add(x.get(0)); q.add(pl.getMainHandItem().getCount()); keys.add(q); pl.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+					preSpawns = spawns; spawns = null; preTapes = tapes; tapes = null; continue; }
 				else if (kind.equals("useon")) { // [тик, "useon", x, y, z, грань, предмет] — игрок (FakePlayer) жмёт предметом по грани блока (ServerPlayerGameMode.useItemOn: блок, потом предмет)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt());
 					var face = net.minecraft.core.Direction.byName(x.get(5).getAsString());
@@ -737,6 +751,8 @@ public class ScenesDump {
 		if (charts != null) { r.add("chart", charts); charts = null; chart = null; }
 		if (!bags.isEmpty()) r.add("bags", bags);
 		if (!signs.isEmpty()) r.add("signs", signs);
+		if (!keys.isEmpty()) r.add("keys", keys); keys = new JsonArray();
+		{ var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var om = pl.getEffect(net.minecraft.world.effect.MobEffects.TRIAL_OMEN); if (om != null) { JsonArray q = new JsonArray(); q.add(om.getDuration()); q.add(om.getAmplifier()); q.add(pl.hasEffect(net.minecraft.world.effect.MobEffects.BAD_OMEN)); r.add("omen", q); } pl.removeAllEffects(); }
 		if (rests != null) r.add("rests", rests); rests = null; if (sc.has("world")) r.addProperty("world", String.valueOf(level.getSeed())); // число мира: от него отсчёт гейзера
 		if (outfits != null) { r.add("outfit", outfits); outfits = null; }
 		if (wilds != null) { r.add("wild", wilds); wilds = null; biomeAll(level, "plains"); } sea = null;

@@ -13,11 +13,12 @@ import { furnace, furnaceXp, type Furnace } from './block/entity/furnace.ts';
 import { cartSuck, touched } from './block/entity/hopper.ts';
 import { respond, shriek } from './block/entity/sculk.ts';
 import { feed, sculkCatalyst } from './block/entity/sculkCatalyst.ts';
+import { insertKey } from './block/entity/vault.ts';
 import { boxOf, cart } from './block/entity/list.ts';
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 
-const TICKING = /^minecraft:(beacon|hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest|spawner|campfire|soul_campfire|(calibrated_)?sculk_sensor|sculk_shrieker|sculk_catalyst)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:potent_sulfur\[.*state=(wet|dormant|erupting|continuous)|^minecraft:jukebox\[(.*,)?has_record=true/;
+const TICKING = /^minecraft:(beacon|hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest|spawner|trial_spawner|vault|campfire|soul_campfire|(calibrated_)?sculk_sensor|sculk_shrieker|sculk_catalyst)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:potent_sulfur\[.*state=(wet|dormant|erupting|continuous)|^minecraft:jukebox\[(.*,)?has_record=true/;
 /** у блока есть тикер (getTicker): воронка, печи, крафтер, стойка; проигрыватель — пока в нём пластинка */
 export const ticking = (s: string | null | undefined) => !!s && TICKING.test(s);
 const HOLDS = /^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/;
@@ -67,6 +68,8 @@ export class BlockEntities {
   evict(x: number, y: number, z: number, s = this.env.get(x, y, z), own?: any) { return isHive(s) ? empty(this, this.part(K(x, y, z), s!), s!, 'rush', own) : []; }
   /** положить еду на костёр */
   roast(x: number, y: number, z: number, it: Item) { const s = this.env.get(x, y, z); if (!isCampfire(s)) return false; const k = K(x, y, z); if (!this.list.has(k)) this.sync(k, s); this.poked = true; return roast(this, this.part(k, s!), it); }
+  /** нажали предметом на хранилище */
+  key(x: number, y: number, z: number, it: Item) { const s = this.env.get(x, y, z), k = K(x, y, z); if (!s || !this.list.has(k)) return; this.poked = true; insertKey(this, this.part(k, s), s, it); }
   /** крикун в клетке: закричать из-за who (наступил) или ответить, когда крик кончился */
   shriek(x: number, y: number, z: number, who?: Ent | null) { const k = K(x, y, z), s = this.env.get(x, y, z); if (!s || !this.list.has(k)) return; const p = this.part(k, s); if (who === undefined) respond(this, p); else shriek(this, p, who); }
   /** рядом (до 8 блоков) кто-то умер в точке at: ближайший катализатор забирает опыт — true; xp — сколько его */

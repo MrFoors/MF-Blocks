@@ -28,6 +28,7 @@ public abstract class LootMixin {
 		if (params.contextMap().get(LootContextParams.THIS_ENTITY) instanceof net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader v && ScenesDump.folk.contains(v)) return RandomSource.create(v.getId() * 31L + v.getOffers().size()); // три набора подряд
 		if (ScenesDump.tapes == null) return random;
 		Vec3 o = params.contextMap().get(LootContextParams.ORIGIN);
+		if (o == null && ScenesDump.trialAt != null) o = Vec3.atCenterOf(ScenesDump.trialAt); // награда рассадника испытаний
 		if (o == null) return random;
 		TapeRandom t = new TapeRandom(random); ScenesDump.tape("loot", BlockPos.containing(o), t);
 		return t;
