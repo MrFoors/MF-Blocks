@@ -269,7 +269,30 @@ public final class ItemsDump {
 		for (int i = 0; i < 10; i++) { List<ItemStack> l = new ArrayList<>(); for (int k = 0; k < 9; k++) l.add(k % 2 == 1 ? it.apply(sherd[R.nextInt(i < 8 ? 4 : 5)]) : ItemStack.EMPTY); run.accept(l, false); }
 		var pot = BuiltInRegistries.POTION.listElements().toList();
 		for (int i = 0; i < 6; i++) { List<ItemStack> l = new ArrayList<>(); for (int k = 0; k < 9; k++) l.add(k != 4 ? it.apply("arrow") : net.minecraft.world.item.alchemy.PotionContents.createItemStack(i == 5 ? net.minecraft.world.item.Items.POTION : net.minecraft.world.item.Items.LINGERING_POTION, pot.get(R.nextInt(pot.size())))); run.accept(l, false); }
-		root.add("craftCheck", out);
+		root.add("craftCheck", out); benches(server, level, root, it, js0(ops));
+	}
+	static java.util.function.Function<ItemStack, com.google.gson.JsonElement> js0(com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> ops) { return s -> s.isEmpty() ? com.google.gson.JsonNull.INSTANCE : ItemStack.CODEC.encodeStart(ops, s).getOrThrow(); }
+	// окна точила и ткацкого станка. loom: free — узоры без предмета, items — предмет → его узоры (по порядку); grindCheck: [вещь|null, вещь|null, результат|null, опыт до деления]; loomCheck: [флаг, краска, предмет узора|null, какой узор нажали, результат|null, какой выбран потом]
+	static void benches(MinecraftServer server, ServerLevel level, JsonObject root, java.util.function.Function<String, ItemStack> it, java.util.function.Function<ItemStack, com.google.gson.JsonElement> js) {
+		var reg = server.registryAccess(); var pats = reg.lookupOrThrow(net.minecraft.core.registries.Registries.BANNER_PATTERN); var ench = reg.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT); var R = new java.util.Random(27); var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level);
+		java.util.function.Function<Iterable<net.minecraft.core.Holder<net.minecraft.world.level.block.entity.BannerPattern>>, JsonArray> ids = l -> { JsonArray a = new JsonArray(); for (var h : l) a.add(h.unwrapKey().get().identifier().getPath()); return a; };
+		JsonObject loom = new JsonObject(), items = new JsonObject(); List<String> pi = new ArrayList<>(); loom.add("free", ids.apply(pats.getOrThrow(net.minecraft.tags.BannerPatternTags.NO_ITEM_REQUIRED)));
+		for (Item item : BuiltInRegistries.ITEM) { ItemStack s = new ItemStack(item); var h = s.get(DataComponents.PROVIDES_BANNER_PATTERNS); if (h == null || !s.is(ItemTags.LOOM_PATTERNS)) continue; String id = BuiltInRegistries.ITEM.getKey(item).getPath(); items.add(id, ids.apply(h)); pi.add(id); }
+		loom.add("items", items); root.add("loom", loom);
+		var access = net.minecraft.world.inventory.ContainerLevelAccess.NULL; var colors = net.minecraft.world.item.DyeColor.values(); JsonArray lc = new JsonArray(), gc = new JsonArray();
+		for (int i = 0; i < 60; i++) { var m = new net.minecraft.world.inventory.LoomMenu(0, pl.getInventory(), access); ItemStack b = it.apply(colors[R.nextInt(16)].getSerializedName() + "_banner"), d = it.apply(colors[R.nextInt(16)].getSerializedName() + "_dye"), p = i % 3 == 2 ? it.apply(pi.get(R.nextInt(pi.size()))) : ItemStack.EMPTY; b.setCount(1 + R.nextInt(3));
+			int n = i % 8; if (n > 0) { var all = pats.listElements().toList(); var bl = new net.minecraft.world.level.block.entity.BannerPatternLayers.Builder(); for (int k = 0; k < n; k++) bl.add(all.get(R.nextInt(all.size())), colors[R.nextInt(16)]); b.set(DataComponents.BANNER_PATTERNS, bl.build()); }
+			JsonArray r = new JsonArray(); r.add(js.apply(b)); r.add(js.apply(d)); r.add(js.apply(p)); int pick = R.nextInt(34); r.add(pick); m.getSlot(0).set(b.copy()); m.getSlot(1).set(d.copy()); m.clickMenuButton(pl, pick); if (!p.isEmpty()) m.getSlot(2).set(p.copy()); r.add(js.apply(m.getSlot(3).getItem())); r.add(m.getSelectedBannerPatternIndex()); lc.add(r); }
+		root.add("loomCheck", lc);
+		var all = ench.listElements().toList(); String[] what = { "iron_sword", "iron_pickaxe", "diamond_chestplate", "bow", "enchanted_book", "book", "stick", "elytra" };
+		for (int i = 0; i < 160; i++) { ItemStack[] two = new ItemStack[2]; String id = what[R.nextInt(what.length)]; for (int k = 0; k < 2; k++) { if (R.nextInt(5) == 0) { two[k] = ItemStack.EMPTY; continue; }
+				ItemStack s = two[k] = it.apply(k == 1 && R.nextInt(6) == 0 ? what[R.nextInt(what.length)] : id); if (s.isDamageableItem()) s.setDamageValue(R.nextInt(s.getMaxDamage())); int n = R.nextInt(4); if (s.is(net.minecraft.world.item.Items.STICK) && n == 0) s.set(DataComponents.REPAIR_COST, 3);
+				for (; n > 0; n--) { var h = R.nextInt(3) == 0 ? ench.getOrThrow(R.nextBoolean() ? net.minecraft.world.item.enchantment.Enchantments.VANISHING_CURSE : net.minecraft.world.item.enchantment.Enchantments.BINDING_CURSE) : all.get(R.nextInt(all.size())); s.enchant(h, 1 + R.nextInt(h.value().getMaxLevel())); }
+				if (R.nextInt(4) == 0) s.set(DataComponents.REPAIR_COST, 7); if (R.nextInt(6) == 0) s.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("MF")); }
+			if (i % 10 == 9 && !two[0].isEmpty()) two[1] = two[0].copy(); // одинаковые
+			var m = new net.minecraft.world.inventory.GrindstoneMenu(0, pl.getInventory(), access); m.getSlot(0).set(two[0].copy()); m.getSlot(1).set(two[1].copy()); int xp = 0; for (ItemStack s : two) for (var e : net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantmentsForCrafting(s).entrySet()) if (!e.getKey().is(net.minecraft.tags.EnchantmentTags.CURSE)) xp += e.getKey().value().getMinCost(e.getIntValue());
+			JsonArray r = new JsonArray(); r.add(js.apply(two[0])); r.add(js.apply(two[1])); r.add(js.apply(m.getSlot(2).getItem())); r.add(xp); gc.add(r); }
+		root.add("grindCheck", gc);
 	}
 	// вещи с прочностью и броня (5в, шаг 4). gear: предмет → { d — прочность, t — износ за сломанный блок, s — куда надевается, a — вид на игроке,
 	// ar, to — броня и твёрдость, h — изнашивается от ударов, w — надевается из руки, f — урон огнём не портит,
@@ -434,7 +457,7 @@ public final class ItemsDump {
 			JsonArray lo = new JsonArray(), hi = new JsonArray(), items = new JsonArray(), not = new JsonArray(); lo.add(e.getMinCost(1)); lo.add(e.getMinCost(2) - e.getMinCost(1)); hi.add(e.getMaxCost(1)); hi.add(e.getMaxCost(2) - e.getMaxCost(1)); o.add("lo", lo); o.add("hi", hi);
 			for (ItemStack s : stacks) if (able.has(BuiltInRegistries.ITEM.getKey(s.getItem()).getPath()) && e.isPrimaryItem(s)) items.add(BuiltInRegistries.ITEM.getKey(s.getItem()).getPath()); o.add("items", items);
 			for (var x : e.exclusiveSet()) not.add(x.unwrapKey().get().identifier().getPath()); o.add("not", not); enchants.add(h.key().identifier().getPath(), o); });
-		for (var t : List.of(net.minecraft.tags.EnchantmentTags.TRADEABLE, net.minecraft.tags.EnchantmentTags.ON_TRADED_EQUIPMENT, net.minecraft.tags.EnchantmentTags.DOUBLE_TRADE_PRICE, net.minecraft.tags.EnchantmentTags.ON_MOB_SPAWN_EQUIPMENT)) { JsonArray l = new JsonArray(); for (var h : ench.getOrThrow(t)) l.add(h.unwrapKey().get().identifier().getPath()); tags.add("enchantment/" + t.location().getPath(), l); }
+		for (var t : List.of(net.minecraft.tags.EnchantmentTags.TRADEABLE, net.minecraft.tags.EnchantmentTags.ON_TRADED_EQUIPMENT, net.minecraft.tags.EnchantmentTags.DOUBLE_TRADE_PRICE, net.minecraft.tags.EnchantmentTags.ON_MOB_SPAWN_EQUIPMENT, net.minecraft.tags.EnchantmentTags.CURSE)) { JsonArray l = new JsonArray(); for (var h : ench.getOrThrow(t)) l.add(h.unwrapKey().get().identifier().getPath()); tags.add("enchantment/" + t.location().getPath(), l); }
 		{ JsonArray l = new JsonArray(); for (var h : BuiltInRegistries.POTION.getOrThrow(net.minecraft.tags.PotionTags.TRADEABLE)) l.add(h.unwrapKey().get().identifier().getPath()); tags.add("potion/tradeable", l); }
 		out.add("sets", sets); out.add("list", list); out.add("enchants", enchants); out.add("enchantable", able); out.add("tags", tags); return out;
 	}
