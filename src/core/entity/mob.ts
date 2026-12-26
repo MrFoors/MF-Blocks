@@ -30,7 +30,7 @@ export type Mob = Ent & {
   /** возраст: < 0 — детёныш (тиков до взрослого), > 0 — отдых после детёныша; любовь (600 тиков); добавка к возрасту от еды и блёстки */
   age: number, love: number, extra: number, glint: number,
   /** последним бил игрок (тик мира); сколько тиков гореть */
-  byPlayer?: number, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
+  byPlayer?: number, /** опыт забрал катализатор скалка (skipDropExperience) */ eaten?: boolean, fire?: number, /** эффекты (core/player/effects.ts) */ fx?: Effects, /** зомби-житель лечится: сколько тиков осталось; лечит игрок */ cure?: number, /** рыба фугу: раздута 0…2; лиса: что в пасти, пиглин: что в левой руке */ puff?: number, mouth?: string, /** панда: сколько в стопке, что в лапах; лама: сила 1…5 */ stack?: number, might?: number,
   /** приручён (хозяин — игрок), велено сидеть, сидит; окрас и голос */
   /** в руке (зомби, скелеты); поднимает ли вещи; что поднял — упадёт всегда: −1 — рука, 0…3 — место в worn */ tool?: { id: string, count: number, components?: unknown }, picks?: boolean, sure?: number[],
   /** крипер: заряжен молнией — взрыв вдвое сильнее */ charged?: boolean,

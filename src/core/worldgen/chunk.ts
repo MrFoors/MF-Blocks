@@ -4,6 +4,7 @@ import { regionRandom, type XoroRandom } from '../structure/random.ts';
 import { info } from '../world/game.ts';
 import { CAVE, wet, type Data, type Mob } from '../structure/site.ts';
 import type { Zoom } from './zoom.ts';
+import { nameOf } from './blocks.ts';
 
 /** низ и высота обычного мира */
 export const MIN_Y = -64, HEIGHT = 384;
@@ -78,6 +79,7 @@ export class Region {
   /** чанк этой клетки; нет — она за окном */
   chunk(x: number, z: number): Chunk | undefined { const a = (x >> 4) - this.cx + 1, b = (z >> 4) - this.cz + 1; return a < 0 || a > 2 || b < 0 || b > 2 ? undefined : this.around[b * 3 + a]; }
   get(x: number, y: number, z: number) { return this.chunk(x, z)?.get(x, y, z); }
+  /** имя блока без свойств; пусто — air */ name(x: number, y: number, z: number) { const c = this.chunk(x, z), i = c ? c.index(x, y, z) : -1, v = i < 0 ? 0 : c!.ids[i]; return v ? nameOf(c!.pal.list[v]) : 'air'; }
   /** false — за окном, не поставлено (ensureCanWrite) */
   set(x: number, y: number, z: number, s: string | null) { const c = this.chunk(x, z); c?.set(x, y, z, s); return !!c; }
   top(k: HeightMap, x: number, z: number) { const c = this.chunk(x, z); if (!c) throw new Error(`высота за окном чанка ${this.cx}, ${this.cz}: ${x}, ${z}`); return c.top(k, x, z); }

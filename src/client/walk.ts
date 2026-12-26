@@ -320,7 +320,7 @@ deathEl.addEventListener('click', e => { if ((e as PointerEvent).pointerType ===
 function showDeath(src: Src | null) {
   if (!ownEl.hidden) closeOwn(); if (!cont.hidden) closeContainer();
   for (let i = 0; i < pinv.items.length; i++) { const it = pinv.items[i]; if (it) own.drop(it, true); pinv.items[i] = null; } toBar(); // Inventory.dropAll — всё рассыпается вокруг
-  { const w = walker!, L = w.life!, n = Math.min(L.lvl * 7, 100); if (n) sendXp([w.x + .5, w.y + .5, w.z + .5], n); L.lvl = 0; L.xp = 0; } // getBaseExperienceReward: уровень × 7, не больше 100; остальное пропало
+  { const w = walker!, L = w.life!, n = Math.min(L.lvl * 7, 100); sendXp([w.x + .5, w.y + .5, w.z + .5], n, true); L.lvl = 0; L.xp = 0; } // getBaseExperienceReward: уровень × 7, не больше 100; остальное пропало
   if (document.pointerLockElement) document.exitPointerLock();
   const by = killer && (src === 'mob' || src === 'arrow' || src === 'explosion') ? N('entity.minecraft.' + killer, killer) : '';
   const why = src ? N(killer === 'warden' && src === 'magic' ? 'death.attack.sonic_boom' : by && src === 'explosion' ? 'death.attack.explosion.player' : src === 'explosion' && performance.now() - nap.blast < 1000 ? 'death.attack.badRespawnPoint.message' : MSG[src], '').replace(/%2\$s/, by || (src === 'explosion' && performance.now() - nap.blast < 1000 ? '[' + N('death.attack.badRespawnPoint.link', '') + ']' : N(KILLER[src] ?? '', ''))).replace(/%(1\$)?s/, t('pName')) : '';

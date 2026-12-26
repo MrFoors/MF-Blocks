@@ -186,6 +186,8 @@ export class Core {
       sculk: { listen: e => this.vibes.listen(e), pass: e => this.vibes.tick(e), noise: (ev, at, who, s) => this.noise(ev, at, who as SimEnt | null, s), back: (x, y, z, d) => this.red.signal(x, y, z, d as Dir), player: who => this.byPlayer(who as SimEnt | null), harsh: () => this.guard?.diff !== 0,
         flies: (a, b, ticks) => { this.fx.push(['ripple', a[0], a[1], a[2], 0, ticks, b]); }, warn: at => this.warn(at), warden: (at, yaw) => this.callWarden(at, yaw), sound: (x, y, z, ev, vol, pitch) => this.snd(x + .5, y + .5, z + .5, ev, vol, pitch), shriek: (x, y, z) => { this.fx.push(['shriek', x, y, z]); this.wake(); },
         dark: at => { const p = this.hero(); if (p && !this.guard!.inv && !this.guard!.dead && (p.x - at[0]) ** 2 + (p.y - at[1]) ** 2 + (p.z - at[2]) ** 2 < 1600) this.mobs.env.bless('darkness', 260); }, dice: () => new GameRandom(this.mobs.replay ? 0n : BigInt(Math.floor((env.random || Math.random)() * 2 ** 48))) },
+      bloom: { dice: () => new GameRandom(this.mobs.replay ? BigInt.asIntN(64, BigInt(this.level.time) * -7046029254386353131n) : BigInt(Math.floor((env.random || Math.random)() * 2 ** 48))), sound: (x, y, z, ev, vol, pitch) => this.snd(x + .5, y + .5, z + .5, ev, vol, pitch), souls: (x, y, z) => { this.fx.push(['souls', x, y, z]); this.wake(); },
+        charge: (x, y, z, n, faces) => { this.fx.push(['charge', x, y, z, n, faces]); }, lift: (x, y, z, was) => { const h = Math.max(0, ...(info(was)?.collision ?? []).map(b => b[4] + .5)); if (h < 1) for (const e of this.entitiesIn([x, y, z, x + 1, y + 1, z + 1])) e.y = Math.max(e.y, y + 1); } },
       cube: (x, y, z, id) => id in CUBE_OF && this.entitiesIn([x, y, z, x + 1, y + 1, z + 1]).some(o => o.kind === 'mob' && (o as Mob).type === 'sulfur_cube' && this.mobs.use(o as Mob, id) === 'fed'),
       harvest: (x, y, z, item) => this.harvest(x, y, z, item, false),
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
@@ -447,7 +449,7 @@ export class Core {
       case 'rocket': if (a.mid) blast(this.xp, { ...this.xp.base(0, a.pos[0], a.pos[1], a.pos[2], a.mid), kind: 'bottle', mine: true } as Rocket, starsOf(a.item), a.mid); else this.xp.launch(a.pos, a.item); this.wake(); break;
       case 'throw': { const s = this.xp.shootFrom(a.what, a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch, a.move, a.onGround, a.held, a.item) as Arrow | null; if (s?.kind === 'arrow' && !s.trident && this.guard?.inv) s.free = true; } this.wake(); break;
       case 'stab': this.stab(a); break;
-      case 'xp': this.xp.award(a.pos[0], a.pos[1], a.pos[2], a.n); this.wake(); break;
+      case 'xp': if (a.dead && this.hop.size && this.hop.bloom(a.pos, () => a.n)) { this.wake(); break; } this.xp.award(a.pos[0], a.pos[1], a.pos[2], a.n); this.wake(); break;
       case 'rod': { const h = this.hook; if (h) { h.owner = a.pos; let wear = 0; if (a.off) this.xp.remove(h); else wear = this.xp.reel(h); this.hook = null; this.send({ t: 'hook', id: null, wear }); }
         else if (!a.off) { this.hook = this.xp.cast(a.pos[0], a.pos[1], a.pos[2], a.eye, a.yaw, a.pitch); this.send({ t: 'hook', id: this.hook.id }); } this.wake(); break; }
       case 'edit': if (a.quiet) this.place(a.cells, a.part); else if (a.use) { // «Нажать»: от того, что в ядре сейчас (как сервер игры), а не от копии мира у клиента — быстрые щелчки не теряются
@@ -488,6 +490,7 @@ export class Core {
   private put(k: string, s: string | null) { const near = this.sim.length > 0 || this.vibes.any, was = near ? this.world.get(k) : null; if (s) this.world.set(k, s); else this.world.delete(k); if (near) { const p = P3(k); this.reshaped(p[0], p[1], p[2], was, s); } /* путь заново — уже по новому миру */ this.out.set(k, s || null); if (this.hop.size || ticking(s)) this.hop.sync(k, s); }
   /** Level.gameEvent: шумнуло — услышат, кто слушает. Хранитель и шерсть не шумят */
   private noise(ev: Noise, at: number[], who: SimEnt | null = null, state?: string | null) {
+    if (ev === 'entity_die' && who?.kind === 'mob' && !(who as Mob).eaten && !BOAT.test((who as Mob).type) && this.hop.size && this.hop.bloom(at, () => this.mobs.worth(who as Mob))) { (who as Mob).eaten = true; this.wake(); }
     if (!this.vibes.any) return; const eye = this.guard?.eye ?? 1.62;
     const heard = this.vibes.post(ev, at, who, { state, owner: who && this.ownerOf(who), sneaks: who?.kind === 'player' && eye > 1 && eye < 1.5, soft: (who as Mob | null)?.type === 'warden' || who?.kind === 'item' && muffles((who as ItemEnt).item.id) }); if (heard) this.wake();
   }
