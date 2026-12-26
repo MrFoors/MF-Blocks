@@ -211,7 +211,9 @@ export const SOIL: Record<string, Record<string, boolean>> = ${JSON.stringify((d
 // h — изнашивается от ударов, w — надевается из руки, f — огонь не портит; виды урона: мимо брони, огненный
 export const GEAR: Record<string, { d?: number, t?: number, s?: string, a?: string, ar?: number, to?: number, h?: 1, w?: 1, f?: 1, dm?: number, sp?: number, wt?: number, nc?: 1 }> = ${JSON.stringify((d as any).gear ?? {})};
 // наковальня (MF-GameDump, ItemsDump.anvil): cost — цена чары за уровень, mend — вещь → чем чинится, on — чара → номер списка вещей, на которые ложится
-export const ANVIL: { cost: Record<string, number>, mend: Record<string, string[]>, sets: string[][], on: Record<string, number> } = ${JSON.stringify(anvil((d as any).anvil))};
+export const ANVIL: { cost: Record<string, number>, mend: Record<string, string[]>, sets: string[][], on: Record<string, number> } = ${JSON.stringify((({ cost = {}, mend = {}, on = {} }: any) => ({ cost, mend, ...sets(on) }))((d as any).anvil ?? {}))};
+// стол зачарования (MF-GameDump, ItemsDump.table): able — зачаровываемость, on — чара → номер списка вещей, list — чары стола по порядку, pass — через что полка достаёт
+export const TABLE: { able: Record<string, number>, sets: string[][], on: Record<string, number>, list: string[], pass: string[] } = ${JSON.stringify((({ able = {}, on = {}, list = [], pass = [] }: any) => ({ able, ...sets(on), list, pass }))((d as any).table ?? {}))};
 export const DYES: Record<string, [number, number]> = ${JSON.stringify((d as any).dyes ?? {})}; // краска → [цвет ткани и кожи, цвет фейерверка]
 export const DAMAGE_TAGS: { bypassesArmor: string[], isFire: string[] } = ${JSON.stringify((d as any).damageTags ?? { bypassesArmor: [], isFire: [] })};
 // варочная стойка: что кладётся вниз (зелья, бутылки) и сверху (ингредиенты), топливо — [варок, ускорение],
@@ -298,7 +300,4 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 }
 
 /** списки вещей у многих чар одинаковые — храним по одному */
-function anvil(a?: { cost: Record<string, number>, mend: Record<string, string[]>, on: Record<string, string[]> }) {
-  const sets: string[] = [], on: Record<string, number> = {}; for (const [e, l] of Object.entries(a?.on ?? {})) { const k = JSON.stringify(l); let i = sets.indexOf(k); if (i < 0) i = sets.push(k) - 1; on[e] = i; }
-  return { cost: a?.cost ?? {}, mend: a?.mend ?? {}, sets: sets.map(s => JSON.parse(s)), on };
-}
+function sets(l: Record<string, string[]>) { const all: string[] = [], on: Record<string, number> = {}; for (const [e, v] of Object.entries(l)) { const k = JSON.stringify(v); let i = all.indexOf(k); if (i < 0) i = all.push(k) - 1; on[e] = i; } return { sets: all.map(s => JSON.parse(s) as string[]), on }; }

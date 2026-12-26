@@ -787,7 +787,7 @@ export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, 
 /** цвет названия материала отделки (TrimMaterials) */
 const TRIM_INK: Record<string, number> = { quartz: 14931140, iron: 15527148, netherite: 6445145, redstone: 9901575, copper: 11823181, gold: 14594349, emerald: 1155126, diamond: 7269586, lapis: 4288151, amethyst: 10116294, resin: 16545810 };
 /** чары с единственным уровнем — без цифры */
-const ONE = new Set(['aqua_affinity', 'binding_curse', 'channeling', 'flame', 'infinity', 'mending', 'multishot', 'silk_touch', 'vanishing_curse']);
+export const ONE = new Set(['aqua_affinity', 'binding_curse', 'channeling', 'flame', 'infinity', 'mending', 'multishot', 'silk_touch', 'vanishing_curse']);
 /** %s, %1$s — по порядку */
 const fmt = (s: string, ...a: unknown[]) => { let i = 0; return s.replace(/%(?:(\d)\$)?s/g, (_, n) => String(a[n ? n - 1 : i++])); };
 const guiDump = () => GUI ??= fetch('gui.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
@@ -834,4 +834,5 @@ export async function iconSource(name, tint?: number, ctx: ItemCtx = 'gui', now?
 
 /** таблицы знаков шрифта игры */
 export const fontInfo = (): Promise<{ providers: { type: string, file: string, chars: string[], height?: number, ascent: number }[] }> => json(BASE + 'font/include/default.json');
+export const runesInfo = (): Promise<{ providers: { type: string, file: string, chars: string[], height?: number, ascent: number }[] }> => json(BASE + 'font/alt.json');
 export const texUrl = p => BASE + 'textures/' + p + '.png';

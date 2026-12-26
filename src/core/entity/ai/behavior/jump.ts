@@ -17,9 +17,9 @@ export function fly(b: Brain, every: readonly number[], pose: (on: boolean) => v
   });
 }
 export function leap(b: Brain, o: Jump): Act {
-  const { e, env } = b; let spots: [number[], number][] = [], tries = 0, at = [0, 0, 0], v: number[] | null = null, since = 0, wants = false, rest: number[][] = []; const later = () => mindOf(b).set('jumpCd', Math.trunc(between(b, o.every) / 2));
+  const { e, env } = b; let spots: [number[], number][] = [], sum = 0, tries = 0, at = [0, 0, 0], v: number[] | null = null, since = 0, wants = false, rest: number[][] = []; const later = () => mindOf(b).set('jumpCd', Math.trunc(between(b, o.every) / 2));
   /** по весу: чем дальше, тем чаще */
-  const draw = () => { let n = mindOf(b).lvl.int(spots.reduce((s, q) => s + q[1], 0)); const i = spots.findIndex(q => (n -= q[1]) < 0); return spots.splice(i, 1)[0][0]; };
+  const draw = () => { let n = mindOf(b).lvl.int(sum), i = 0; while ((n -= spots[i][1]) >= 0) i++; const p = spots[i]; spots.splice(i, 1); sum -= p[1]; return p[0]; };
   const next = () => { if (!wants) return draw(); while (spots.length) { const p = draw(); if (o.likes!(p)) return p; rest.push(p); } return rest.shift(); };
   const pick = (t: number) => {
     const c = b.cell();
@@ -36,8 +36,8 @@ export function leap(b: Brain, o: Jump): Act {
       if (!ok && !m.has('air')) { later(); m.forget('look'); } return ok;
     },
     start: () => {
-      v = null; tries = 20; at = [e.x, e.y, e.z]; spots = []; const [X, Y, Z] = b.cell(), { wide: w, high: h } = o;
-      for (let z = -w; z <= w; z++) for (let y = -h; y <= h; y++) for (let x = -w; x <= w; x++) if (x || y || z) spots.push([[X + x, Y + y, Z + z], x * x + y * y + z * z]);
+      v = null; tries = 20; at = [e.x, e.y, e.z]; spots = []; sum = 0; const [X, Y, Z] = b.cell(), { wide: w, high: h } = o;
+      for (let z = -w; z <= w; z++) for (let y = -h; y <= h; y++) for (let x = -w; x <= w; x++) if (x || y || z) { const d = x * x + y * y + z * z; spots.push([[X + x, Y + y, Z + z], d]); sum += d; }
       rest = []; wants = !!o.likes && b.rnd.float() < .5;
     },
     tick: t => { if (!v) { tries--; pick(t); } else if (t - since >= 40) { e.rot = e.yaw; b.slick = true; [e.vx, e.vy, e.vz] = v; mindOf(b).set('air', true); o.say(); } },

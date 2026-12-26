@@ -15,7 +15,7 @@ export type Template = { size: Pos, pals: Cell[][], mobs: { p: Pos, cell: Pos, n
 
 /** разобранный NBT → шаблон; порядок клеток — как у игры (целые блоки, остальные, с данными; внутри — y, x, z): по нему раздаются числа сундукам */
 export function template(root: any): Template {
-  const pals = (root.palettes ?? [root.palette]).map((l: any[]) => { const pal: string[] = l.map(stateOf);
+  const pals = (root.palettes ?? [root.palette]).map((l: any[]) => { const pal: string[] = l.map(e => { const s = stateOf(e), q = B.parse(s); return s.includes('[') ? B.str(q.name, q.props) : s; }); // свойства — в том же порядке, что у остального мира: иначе одна и та же плита станет двумя
     const cells: Cell[] = root.blocks.map((b: any) => ({ p: [...b.pos] as Pos, s: /^minecraft:air\b/.test(pal[b.state]) ? null : pal[b.state], ...(b.nbt ? { nbt: b.nbt } : {}) }));
     const rank = (c: Cell) => c.nbt ? 2 : c.s && info(c.s)?.collision.length === 1 && info(c.s)!.sturdy === 63 ? 0 : 1;
     cells.sort((a, b) => rank(a) - rank(b) || a.p[1] - b.p[1] || a.p[0] - b.p[0] || a.p[2] - b.p[2]); return cells; });
@@ -33,7 +33,7 @@ export function boxOf(t: Template, at: Pos, r: number, pivot: Pos, flip: Mirror 
   return [0, 1, 2].map(i => Math.min(a[i], b[i]) + at[i]).concat([0, 1, 2].map(i => Math.max(a[i], b[i]) + at[i])) as Box;
 }
 /** контейнеры со случайной добычей (RandomizableContainer): каждому игра тратит одно число, даже если таблицы нет */
-const RANDOM = /^minecraft:(chest|trapped_chest|barrel|dispenser|dropper|hopper|crafter|decorated_pot|[a-z_]*shulker_box)\b/;
+const RANDOM = /^minecraft:((\w*copper_)?chest|trapped_chest|barrel|dispenser|dropper|hopper|crafter|decorated_pot|[a-z_]*shulker_box)\b/;
 
 /** air: false — воздух шаблона не ставится (STRUCTURE_AND_AIR); mob — чем дополнить моба шаблона */
 export type Stamp = { air?: boolean, mob?: (id: string, nbt: any) => Partial<Mob>, /** форму не подстраивать: ставится как в шаблоне (known shape) */ still?: boolean,
