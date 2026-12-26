@@ -1,5 +1,6 @@
 // Где в мире постройки — против записи игры (places.json): три числа мира, круг в 120 чанков, каждая с коробкой и частями
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
 import { Site, place } from '../src/core/structure/list.ts';
@@ -64,5 +65,19 @@ test('деревни — как в игре: пять видов и две за�
     n = names(); const count: Record<string, number> = {}, bad: string[] = []; for (const [k, c] of lands) { const a = was.get(k)!, out: string[] = []; c.ids.forEach((v, i) => { if (n[v] !== n[a[i]]) { out.push(`${i},${n[v]};`); count[n[v]] = (count[n[v]] ?? 0) + 1; } }); const w = b.layers[k]?.all ?? [0, 0]; if (out.length !== w[0] || out.length && crc32(out.join('')) !== w[1]) bad.push(`${k}: ${out.length} вместо ${w[0]}`); }
     if (off.length) console.log('земля', off.join(' ')); if (bad.length) console.log('чанки', bad.length, bad.slice(0, 12).join('; ')); assert.deepEqual(count, b.count, 'сколько каких блоков'); assert.deepEqual([off, bad], [[], []], 'каждая клетка');
     assert.deepEqual(data.filter(d => d[2]).sort(), b.data.filter((d: any) => d[2]).sort(), 'сундуки'); assert.deepEqual(mobs.map(m => [m.type, m.x, m.y, m.z].join()).sort(), b.mobs.map((m: any) => [m[0].replace('minecraft:', ''), m[1], m[2], m[3]].join()).sort(), 'жители');
+  });
+});
+
+const forts = existsSync(new URL('strongholds.json', D)) ? read(new URL('strongholds.json', D)) : { builds: [] };
+test('крепости с порталом Края — как в игре: вместе с засыпанной землёй, пещерами и сундуками', async t => {
+  assert.ok(forts.builds.length, 'нет записи'); const seed = BigInt(g.seed); let l: Lands, p: Places; try { l = await Lands.load(seed, gameFile); p = await Places.load(seed, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  const full = (s: string) => s.replace(/\[(.*)\]/, (_, q) => '[' + q.split(',').sort().join(',') + ']');
+  for (const b of forts.builds) await t.test(`${b.kind} ${b.chunk}`, async () => {
+    const s = (await p.at(b.chunk[0], b.chunk[1])).find(s => s.kind === b.kind)!, [x0, , z0, x1, , z1] = s.box.map(v => v >> 4), lands = await around(async (x, z) => l.chunk(x, z, await p.beard(x, z)), x0 - 2, z0 - 2, x1 + 2, z1 + 2), n = l.pal.list.map((s, i) => i === 1 ? 'minecraft:cave_air' : full(s || 'minecraft:air')); assert.deepEqual(s.box, b.box);
+    const off = [...lands].filter(([k, c]) => crc32(Array.from(c.ids, v => n[v] + ';').join('')) !== b.ground[k][0]).map(([k]) => k), w = new Site(landOf(p, lands)); for (const _ of place(b.kind, seed, s.pieces, Object.assign(w, { settle() {} }))); // подгонки под соседей в записи нет
+    const count: Record<string, number> = {}, cells = new Map<string, [number, string][]>(); for (const [k, v] of w.cells) { const [x, y, z] = k.split(',').map(Number), q = (x >> 4) + ',' + (z >> 4), c = lands.get(q)!, i = c.index(x, y, z), now = v ? full(v) : w.cave.has(k) ? 'minecraft:cave_air' : 'minecraft:air'; if (n[c.ids[i]] === now) continue; count[now] = (count[now] ?? 0) + 1; const a = cells.get(q); if (a) a.push([i, now]); else cells.set(q, [[i, now]]); }
+    const bad = [...new Set([...cells.keys(), ...Object.keys(b.layers)])].filter(k => { const a = (cells.get(k) ?? []).sort((a, b) => a[0] - b[0]), q = b.layers[k]?.all ?? [0, 0]; return a.length !== q[0] || a.length && crc32(a.map(e => e.join() + ';').join('')) !== q[1]; });
+    console.log(`${b.chunk}: частей ${s.pieces.length}, чанков ${lands.size}, клеток ${w.cells.size}`); if (off.length || bad.length) console.log('земля', off.join(' '), 'чанки', bad.join(' ')); assert.deepEqual(count, b.count, 'сколько каких блоков'); assert.deepEqual([off, bad], [[], []], 'каждая клетка');
+    assert.deepEqual([...w.data].filter(([, d]) => d.LootTable).map(([k, d]) => [k, 'chest', 'minecraft:' + d.LootTable, d.LootTableSeed]).sort(), b.data.filter((d: any) => d[2]).sort(), 'сундуки');
   });
 });
