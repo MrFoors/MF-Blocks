@@ -66,7 +66,7 @@ class Recent<T> { private m = new Map<string, T>(); private n: number; construct
     if (this.m.size > this.n) this.m.delete(this.m.keys().next().value!); return v; } }
 
 /** держатся сбоку или сверху */ const SIDEWAYS = /^minecraft:(vine|cocoa|shelf_mushroom|mangrove_propagule)\b/;
-/** в пещерах и в море сбоку — ещё лишайник и кораллы, а сверху висят шипы, лозы, корни и мох */ const WALLS = /^minecraft:(glow_lichen|\w+_wall_fan)\b/, HANGING = /^minecraft:((pointed_dripstone|sulfur_spike)\b.*direction=down|cave_vines|pale_hanging_moss|hanging_roots)/, DRIP = /^minecraft:(big|small)_dripleaf/, WET = /waterlogged=true|seagrass|kelp/;
+/** в пещерах и в море сбоку — ещё лишайник и кораллы, а сверху висят шипы, лозы, корни и мох */ const WALLS = /^minecraft:(glow_lichen|sculk_vein|\w+_wall_fan)\b/, HANGING = /^minecraft:((pointed_dripstone|sulfur_spike)\b.*direction=down|cave_vines|pale_hanging_moss|hanging_roots)/, DRIP = /^minecraft:(big|small)_dripleaf/, WET = /waterlogged=true|seagrass|kelp/;
 export class Endless {
   private seed: bigint; private pal: Palette; private decor: Decorator; private land: LandSource['chunk']; private places: Places | null; private rock = new Map<number, boolean>();
   private lands = new Recent<Promise<Chunk>>(320); private decos = new Recent<Deco>(1024); private whole = new Recent<Promise<Map<string, Built>>>(64); private shafts = new Recent<Promise<Built | undefined>>(512); // чанк толщи — 196 КБ

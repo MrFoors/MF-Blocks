@@ -7,7 +7,7 @@ import { faceFull } from '../world/shapes.ts';
 import { CAVE, state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
-import { holds, int, name, num, oneOf, pick, solid, test, type Pick, type Tags, type Test } from './blocks.ts';
+import { holds, int, name, num, oneOf, pick, soft, solid, test, type Pick, type Tags, type Test } from './blocks.ts';
 import { ALL, Cells, FLAT, OPP, go, shuffled, up, type Dir, type V } from './trees.ts';
 
 const f = Math.fround, DOWN = ALL[0], UP = ALL[1], bare = (s: string) => s.replace('minecraft:', '').replace(/\[.*/, '');
@@ -116,7 +116,20 @@ export class Pillar implements Feature {
   }
 }
 
-/** MultifaceGrowthFeature: лишайник на стене или потолке, иногда переползает на соседнюю грань */
+/** есть ли у клетки жидкость и источник ли это воды */ export const spring = (s: string | undefined) => { const q = fluidOf(s); return !!q && q.t === 'water' && q.a >= 8; };
+/** MultifaceBlock.getStateForPlacement: приложить грань d к клетке; null — не держится или уже есть */
+function face(w: Region, block: string, p: V, d: Dir) { const was = w.get(...p), mine = name(w, ...p) === block, s = mine ? was! : state(block, { waterlogged: String(spring(was)) }); return mine && s.includes(d[0] + '=true') || !attaches(w.get(...go(p, d)), OPP[d[0]]) ? null : s.replace(d[0] + '=false', d[0] + '=true'); }
+/** MultifaceSpreader: из клетки p с гранью from — в сторону to: та же клетка, соседняя стена, за угол. Прожилка скалка растёт и от самого скалка, но не на него; ways — сколько способов пробовать */
+export function creep(w: Region, block: string, s: string | undefined, p: V, from: Dir, to: Dir, ways = 3): boolean {
+  if (to[0] === from[0] || to[0] === OPP[from[0]]) return false; const vein = block === 'sculk_vein', own = !!s && bare(s) === block; if ((own || !vein) && !(s!.includes(from[0] + '=true') && !s!.includes(to[0] + '=true'))) return false;
+  const side = go(p, to), back = ALL.find(k => k[0] === OPP[to[0]])!, l: [V, Dir][] = [[p, to], [side, from], [go(side, from), back]];
+  for (const [q, k] of l.slice(0, ways)) {
+    const n = w.get(...q), id = name(w, ...q); if (vein) { if (/^(sculk|sculk_catalyst|moving_piston)$/.test(name(w, ...go(q, k))) || k === back && q !== p && faceFull(w.get(...side), k[0]) || fluidOf(n) && !spring(n) || id !== block && !soft(n) || /^(soul_)?fire$/.test(id)) continue; } else if (n && id !== block && n !== WATER) continue;
+    const t = face(w, block, q, k); if (t) { w.set(...q, t); return true; }
+  }
+  return false;
+}
+/** MultifaceGrowthFeature: лишайник или прожилка скалка на стене, иногда переползает на соседнюю грань */
 export class Lichen implements Feature {
   private block: string; private on: Set<string>; private dirs: Dir[]; private chance: number;
   constructor(o: any, tags: Tags) { this.block = bare(o.block); this.on = oneOf(o.can_be_placed_on, tags); this.chance = f(o.chance_of_spreading ?? .5); this.dirs = [...o.can_place_on_ceiling ? [UP] : [], ...o.can_place_on_floor ? [DOWN] : [], ...o.can_place_on_wall ? FLAT : []]; }
@@ -124,12 +137,8 @@ export class Lichen implements Feature {
     if (!open(w, p)) return false; const l = shuffled(this.dirs, r); if (this.stick(w, r, p, l)) return true;
     for (const d of l) { const near = shuffled(this.dirs.filter(e => e[0] !== OPP[d[0]]), r), q = go(p, d); if ((open(w, q) || name(w, ...q) === this.block) && this.stick(w, r, q, near)) return true; } return false; // игра смотрит search_range раз, но всё в ту же клетку
   }
-  /** приложить грань d к клетке; null — не держится или уже есть */
-  private face(w: Region, p: V, d: Dir) { const was = w.get(...p), mine = name(w, ...p) === this.block, s = mine ? was! : state(this.block, { waterlogged: String(was === WATER) }); return mine && s.includes(d[0] + '=true') || !attaches(w.get(...go(p, d)), OPP[d[0]]) ? null : s.replace(d[0] + '=false', d[0] + '=true'); }
   private stick(w: Region, r: GameRandom, p: V, l: Dir[]) {
-    for (const d of l) { if (!this.on.has(name(w, ...go(p, d)))) continue; const s = this.face(w, p, d); if (!s) return false; w.set(...p, s);
-      if (r.float() < this.chance) for (const e of shuffled(ALL, r)) { if (e[0] === d[0] || e[0] === OPP[d[0]] || s.includes(e[0] + '=true')) continue; // та же клетка, соседняя стена, за угол
-        const to = ([[p, e], [go(p, e), d], [go(go(p, e), d), ALL.find(k => k[0] === OPP[e[0]])!]] as [V, Dir][]).map(([q, k]) => { const n = w.get(...q); return !n || name(w, ...q) === this.block || n === WATER ? [q, this.face(w, q, k)] as const : null; }).find(t => t?.[1]); if (to) { w.set(...to[0], to[1]); break; } } return true; }
+    for (const d of l) { if (!this.on.has(name(w, ...go(p, d)))) continue; const s = face(w, this.block, p, d); if (!s) return false; w.set(...p, s); if (r.float() < this.chance) shuffled(ALL, r).some(e => creep(w, this.block, s, p, d, e)); return true; }
     return false;
   }
 }
