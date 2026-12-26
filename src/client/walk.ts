@@ -454,6 +454,7 @@ function use(): unknown {
     if (cake(h.key, s)) return true;
     if (bedUse(h.key, s)) return true;
     if (signUse(h.key, h.normal) || potUse(h.key)) return; // горшки: посадить растение, положить предмет
+    if (/redstone_ore\[/.test(s)) sendRing(h.key); // светится, а блок из руки всё равно ставится
     if (mc.use(s, true)) return act(center(), 'use');
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
@@ -512,6 +513,7 @@ function mineStart() { // startDestroyBlock
   if (!walker!.life) { crumble(); dig(); mDelay = 5; mk = ''; return; } // творческий — сразу
   if (progress(s) >= 1) { walker!.life.addExh(.005); crumble(); /* Block.playerDestroy */ dig(); dugWith(s); mk = ''; crackOff(); return; } // ломается с одного касания (трава, факел…)
   if (/^minecraft:note_block\[/.test(s)) { const n = noteSound(s, world.get(`${kxyz[0]},${kxyz[1] + 1},${kxyz[2]}`) || undefined); play(n, kxyz); if (n) noteOver(s, ...kxyz); sendRing(h.key); } // NoteBlock.attack
+  if (/redstone_ore\[/.test(s)) sendRing(h.key); // RedStoneOreBlock.attack
   if (/^minecraft:dragon_egg\b/.test(s)) { sendLeap(h.key); return; } // DragonEggBlock.attack
   mk = h.key; mProg = 0; mTicks = 0; warmBlock(s); blockSound('hit', s, kxyz); if (h.normal) hitParticles(s, ...kxyz, h.normal); // начал ломать — крошка с грани (addBreakingBlockEffects)
 }

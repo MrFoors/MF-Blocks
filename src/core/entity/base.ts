@@ -77,12 +77,12 @@ export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {
   return out;
 }
 /** что есть в клетках вокруг: жидкость; то, что действует на того, кто внутри (огонь, паутина, плиты…); по чему лезут; яйца черепахи */
-export const HAS = { fluid: 1, acts: 2, climb: 4, eggs: 8 };
+export const HAS = { fluid: 1, acts: 2, climb: 4, eggs: 8, ore: 16 };
 /** блоки, которые что-то делают с тем, кто в них зашёл (applyEffectsFromBlocks): новый такой блок — сюда же, иначе моб его не заметит */
 const ACTS = /^(fire|soul_fire|cobweb|powder_snow|lily_pad|bubble_column|cactus|tripwire|\w+_pressure_plate)$/;
 export const LADDER = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/;
 const MARKS = new Map<string, number>();
-const marks = (s: string) => { let n = MARKS.get(s); if (n === undefined) { const t = nm(s); if (MARKS.size > 100000) MARKS.clear(); MARKS.set(s, n = (fluidOf(s) ? HAS.fluid : 0) | (ACTS.test(t) ? HAS.acts : 0) | (LADDER.test(t) ? HAS.climb : 0) | (t === 'turtle_egg' ? HAS.eggs : 0)); } return n; };
+const marks = (s: string) => { let n = MARKS.get(s); if (n === undefined) { const t = nm(s); if (MARKS.size > 100000) MARKS.clear(); MARKS.set(s, n = (fluidOf(s) ? HAS.fluid : 0) | (ACTS.test(t) ? HAS.acts : 0) | (LADDER.test(t) ? HAS.climb : 0) | (t === 'turtle_egg' ? HAS.eggs : 0) | (t.endsWith('redstone_ore') ? HAS.ore : 0)); } return n; };
 export type Around = { get: Get, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ver: number, sum: number, /** коробки столкновений — читать, не менять */ boxes: number[][], has: number, /** где стояла и какой была, когда смотрели */ px: number, py: number, pz: number, pw?: number, ph?: number, /** глаза в стене? — на какой они высоте и ответ */ eye?: number, wall?: boolean, /** стоял на месте: где, с какой скоростью вниз и что из этого вышло (move) */ stood?: { x: number, y: number, z: number, m: number, bounce?: number, drag?: number, vy: number, support: [number, number, number] } };
 const AROUND = Symbol('вокруг'); type Knows = Ent & { [AROUND]?: Around }; // символ: в сохранение и сообщения не попадает
 /** клетки вокруг сущности (на клетку шире её коробки) — один обход на всё: столкновения, жидкость, что внутри. Пока она в тех же клетках и блоки те же —

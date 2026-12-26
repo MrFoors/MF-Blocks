@@ -35,6 +35,8 @@ export class Redstone {
   /** форма блока со связями (стена, забор…) от соседей */ onConnect?: (k: string, s: string) => string;
   /** соседу сменили форму: ядро проверяет опору (растение, факел…); сломалось — true */ onShapeSupport?: (k: string, s: string) => boolean;
   /** шаг движущегося блока (moveCollidedEntities): ядро толкает сущности */ onPush?: (k: string, moved: string, dir: Dir, extending: boolean, source: boolean, p: number, np: number) => void;
+  /** небо над датчиком: свет с учётом ночи и погоды, угол солнца */ sun?: (x: number, y: number, z: number) => [number, number]; /** сколько раз открыт контейнер в клетке */ readonly open = new Map<string, number>(); /** пересчитать открывших */ recount?: (x: number, y: number, z: number) => void;
+  /** ночь ли для глазалии; её случайное; раскрылась или закрылась */ night?: (x: number, y: number, z: number) => boolean; bloomDice?: (x: number, y: number, z: number) => { int: (n: number) => number, double: () => number }; onBloom?: (x: number, y: number, z: number, what: 'open' | 'close', long: boolean) => void;
   /** коралл без воды: сколько ещё сверх 60 тиков (0…39) */ dries?: (x: number, y: number, z: number) => number; /** верхушка лозы срезана: возраст новой (0…24) */ sprouts?: (x: number, y: number, z: number) => number;
   /** поршень сломал блок (добыча, Block.dropResources) */ onBreak?: (x: number, y: number, z: number, s: string) => void;
   /** тик раздатчика, выбрасывателя и крафтера — предметы у Core (blockEntities.ts) */ onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
