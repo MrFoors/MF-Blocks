@@ -18,6 +18,7 @@ import { jigsaw, type Pools } from './jigsaw.ts';
 import { template, type Template } from './template.ts';
 import { readNBT } from '../../formats/nbt.ts';
 
+/** на него ссылается набор стен древнего города, а файла в игре нет: она берёт пустой */ const GONE = 'ancient_city/walls/intact_horizontal_wall_stairs_5', EMPTY: Template = { size: [0, 0, 0], pals: [[]], mobs: [] };
 /** файлы игры для постройки: читает хозяин (сайт — по сети и с устройства, тест — скачивает) */
 export type Files = { templates: Record<string, Template>, loot: Record<string, any>, pools: Pools };
 export const NONE: Files = { templates: {}, loot: {}, pools: {} };
@@ -30,7 +31,7 @@ export async function gather(kind: string, get: (path: string) => Promise<any>, 
   if (k.crawl) { // деревня: больше сотни шаблонов, список — по замкам внутри них
     const out: Files = { templates: {}, loot: {}, pools: {} }, wait: Promise<void>[] = [], seen = new Set<string>(), bare = (s: string) => s.replace('minecraft:', ''), once = (key: string, f: () => Promise<void>) => { if (!seen.has(key)) { seen.add(key); wait.push(f()); } };
     const one = (e: any): void => { e.elements?.forEach(one); if (typeof e.processors === 'string') { const p = 'processor_list/' + bare(e.processors); once(p, async () => { out.pools[p] = await json(`worldgen/${p}.json`); }); }
-      if (e.location) { const n = bare(e.location); once(n, async () => { const t = out.templates[n] = await readTemplate(get, n); if (!first) for (const c of t.pals[0]) if (c.s?.startsWith('minecraft:jigsaw')) pool(bare(c.nbt.pool)); }); } };
+      if (e.location) { const n = bare(e.location); once(n, async () => { const t = out.templates[n] = n === GONE ? EMPTY : await readTemplate(get, n); if (!first) for (const c of t.pals[0]) if (c.s?.startsWith('minecraft:jigsaw')) pool(bare(c.nbt.pool)); }); } };
     const pool = (n: string) => { const p = 'template_pool/' + n; if (n !== 'empty') once(p, async () => { const j = out.pools[p] = await json(`worldgen/${p}.json`); for (const e of j.elements) one(e.element); if (!first) pool(bare(j.fallback)); }); };
     pool(k.crawl); while (wait.length) await wait.pop(); if (loot_) out.loot = await all(k.loot, n => json(`loot_table/${n}.json`)); return out;
   }
@@ -77,12 +78,14 @@ export const KINDS: Record<string, Kind> = {
   mineshaft: { step: 3, index: 1, loot: ['chests/abandoned_mineshaft'], build: mineshaft(false), main: p => p[0], zone: 'full' },
   mineshaft_mesa: { step: 3, index: 2, loot: ['chests/abandoned_mineshaft'], build: mineshaft(true), main: p => p[0], zone: 'full' },
   stronghold: { step: 4, index: 37, loot: ['corridor', 'crossing', 'library'].map(n => 'chests/stronghold_' + n), build: stronghold, main: p => p[0] },
+  // земля вокруг на 12 блоков — тоже его: в нём никто не появляется
+  ancient_city: { step: 7, index: 0, crawl: 'ancient_city/city_center', loot: ['chests/ancient_city', 'chests/ancient_city_ice_box'], build: jigsaw({ start: 'ancient_city/city_center', depth: 7, reach: 116, anchor: { y: -27, name: 'minecraft:city_anchor' } }), main: p => p[0], zone: 'full', wide: 12 },
   trail_ruins: { step: 3, index: 3, crawl: 'trail_ruins/tower', loot: ['archaeology/trail_ruins_common', 'archaeology/trail_ruins_rare'], build: jigsaw({ start: 'trail_ruins/tower', depth: 7, reach: 80, drop: -15 }), main: p => p[0] },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
-/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни, лагеря, руины троп */
-export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village|abandoned_camp|trail_ruins)/.test(k)));
+/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни, лагеря, руины троп, древний город */
+export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village|abandoned_camp|trail_ruins|ancient_city)/.test(k)));
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */
