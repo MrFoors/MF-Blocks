@@ -87,7 +87,7 @@ import { newBolt, tickBolt, type Bolt, type BoltEnv } from '../core/entity/light
 import { measure, recount } from '../core/world/block/daylight.ts';
 import { charge as chargeRod } from '../core/world/block/lightningRod.ts';
 import { effective, harsh, placeOf } from '../core/entity/equip.ts';
-import { herd, lodged, roam, type Wild } from '../core/entity/natural.ts';
+import { herd, herdDice, lodged, roam, type Wild } from '../core/entity/natural.ts';
 import { odd, strange, type Strange } from '../core/entity/special.ts';
 import { MOST, Raids } from '../core/entity/raid.ts';
 import { Bells } from '../core/world/block/entity/bell.ts';
@@ -1344,7 +1344,7 @@ export class Core {
   private vacant(t: string, a: number[]) { return (SWIMS.test(t) || !this.wetIn(a)) && !this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) && !(this.hitsPlayer(a).length && !this.mobs.ghost); }
   private roamers() {
     const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const k of this.tops.keys()) { this.tops.delete(k); break; } /* самый старый — заново */ const w = this.wildEnv(), n = this.sim.length;
-    const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k); for (let i = 0; i < 16; i++) herd(w, x * 4 + (i & 3), z * 4 + (i >> 2), this.world.max, w.dice); } // кусок 64×64 — шестнадцать чанков, по куску за тик
+    const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k); for (let i = 0; i < 16; i++) { const cx = x * 4 + (i & 3), cz = z * 4 + (i >> 2); herd(w, cx, cz, this.world.max, herdDice(this.wildSeed, cx, cz)); } } // кусок 64×64 — шестнадцать чанков, по куску за тик
     if (this.guard?.dead) this.odd.rest = 0; else strange(this.strangeEnv(w), this.odd, !!this.nap.bed); if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep && !this.afar(e.x, e.z)) as Mob[], this.range); if (this.sim.length !== n) this.wake();
   }
   /** ушли из живого куска в спящий — тоже ждут */
