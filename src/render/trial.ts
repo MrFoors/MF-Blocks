@@ -16,7 +16,7 @@ type Show = { x: number, y: number, z: number, look: string, linked: boolean, sp
 const vaults = new Map<string, Show>(), hung: Show[] = [], D = Math.PI / 180, r = Math.random, gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 const kept = new Map<string, Promise<THREE.Group>>(), nameOf = (it: Item) => mc.fromComp(it.id.replace('minecraft:', ''), (it.components ?? null) as any), model = (n: string) => { let p = kept.get(n); if (!p) kept.set(n, p = dropObj(n)); return p; };
 const make = (x: number, y: number, z: number): Show => { const o = new THREE.Group(); o.position.set(x, y, z); return { x, y, z, look: '', linked: false, spin: 0, age: 0, life: 0, o }; };
-function dress(s: Show, it: Item | null) { const n = it ? nameOf(it) : ''; if (n === s.look) return; s.look = n; if (!n) { s.o.clear(); s.o.removeFromParent(); wake(); return; } model(n).then(m => { if (s.look !== n) return; s.o.clear(); s.o.add(m.clone()); if (!s.o.parent) scene.add(s.o); wake(); }).catch(mc.noteErr); }
+function dress(s: Show, it: Item | null) { const n = it ? nameOf(it) : ''; if (n === s.look) return; s.look = n; if (!n) { s.o.clear(); s.o.removeFromParent(); wake(); return; } model(n).then(m => { if (s.look !== n) return; s.o.clear(); const q = m.clone(); q.position.y -= m.userData.lift ?? 0; s.o.add(q); /* без подъёма над полом, как у брошенных */ if (!s.o.parent) scene.add(s.o); wake(); }).catch(mc.noteErr); }
 const near = (s: { x: number, y: number, z: number }, d: number) => (s.x - cam.position.x) ** 2 + (s.y - cam.position.y) ** 2 + (s.z - cam.position.z) ** 2 < d * d;
 /** нити от замочной скважины к игроку (emitConnectionParticlesForPlayer) */
 function link(s: Show) {
