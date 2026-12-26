@@ -51855,6 +51855,7364 @@
       ]
     ]
   ],
+  "loom": {
+    "free": [
+      "square_bottom_left",
+      "square_bottom_right",
+      "square_top_left",
+      "square_top_right",
+      "stripe_bottom",
+      "stripe_top",
+      "stripe_left",
+      "stripe_right",
+      "stripe_center",
+      "stripe_middle",
+      "stripe_downright",
+      "stripe_downleft",
+      "small_stripes",
+      "cross",
+      "straight_cross",
+      "triangle_bottom",
+      "triangle_top",
+      "triangles_bottom",
+      "triangles_top",
+      "diagonal_left",
+      "diagonal_up_right",
+      "diagonal_up_left",
+      "diagonal_right",
+      "circle",
+      "rhombus",
+      "half_vertical",
+      "half_horizontal",
+      "half_vertical_right",
+      "half_horizontal_bottom",
+      "border",
+      "gradient",
+      "gradient_up"
+    ],
+    "items": {
+      "flower_banner_pattern": [
+        "flower"
+      ],
+      "creeper_banner_pattern": [
+        "creeper"
+      ],
+      "skull_banner_pattern": [
+        "skull"
+      ],
+      "mojang_banner_pattern": [
+        "mojang"
+      ],
+      "globe_banner_pattern": [
+        "globe"
+      ],
+      "piglin_banner_pattern": [
+        "piglin"
+      ],
+      "flow_banner_pattern": [
+        "flow"
+      ],
+      "guster_banner_pattern": [
+        "guster"
+      ],
+      "field_masoned_banner_pattern": [
+        "bricks"
+      ],
+      "bordure_indented_banner_pattern": [
+        "curly_border"
+      ]
+    }
+  },
+  "loomCheck": [
+    [
+      {
+        "id": "minecraft:blue_banner",
+        "count": 3
+      },
+      {
+        "id": "minecraft:pink_dye",
+        "count": 1
+      },
+      null,
+      12,
+      {
+        "id": "minecraft:blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      12
+    ],
+    [
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:brown_dye",
+        "count": 1
+      },
+      null,
+      17,
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "brown"
+            }
+          ]
+        }
+      },
+      17
+    ],
+    [
+      {
+        "id": "minecraft:yellow_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:magenta_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:flower_banner_pattern",
+        "count": 1
+      },
+      33,
+      {
+        "id": "minecraft:yellow_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "magenta"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:pink_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "light_blue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:magenta_dye",
+        "count": 1
+      },
+      null,
+      31,
+      {
+        "id": "minecraft:pink_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "magenta"
+            }
+          ]
+        }
+      },
+      31
+    ],
+    [
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:cross",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:blue_dye",
+        "count": 1
+      },
+      null,
+      11,
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:cross",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:stripe_downleft",
+              "color": "blue"
+            }
+          ]
+        }
+      },
+      11
+    ],
+    [
+      {
+        "id": "minecraft:green_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:triangles_top",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "orange"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:creeper_banner_pattern",
+        "count": 1
+      },
+      2,
+      {
+        "id": "minecraft:green_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:triangles_top",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:creeper",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:magenta_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_bottom",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "magenta"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:green_dye",
+        "count": 1
+      },
+      null,
+      9,
+      {
+        "id": "minecraft:magenta_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_bottom",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      9
+    ],
+    [
+      {
+        "id": "minecraft:black_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:circle",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:skull",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:mojang",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:blue_dye",
+        "count": 1
+      },
+      null,
+      10,
+      {
+        "id": "minecraft:black_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:circle",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:skull",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:mojang",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "blue"
+            }
+          ]
+        }
+      },
+      10
+    ],
+    [
+      {
+        "id": "minecraft:purple_banner",
+        "count": 3
+      },
+      {
+        "id": "minecraft:brown_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:guster_banner_pattern",
+        "count": 1
+      },
+      24,
+      {
+        "id": "minecraft:purple_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:guster",
+              "color": "brown"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:flower",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:green_dye",
+        "count": 1
+      },
+      null,
+      23,
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:flower",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:circle",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      23
+    ],
+    [
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "blue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      null,
+      27,
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:half_vertical_right",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      27
+    ],
+    [
+      {
+        "id": "minecraft:gray_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:flow",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:light_gray_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:flower_banner_pattern",
+        "count": 1
+      },
+      20,
+      {
+        "id": "minecraft:gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:flow",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:brown_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_top",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "orange"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      null,
+      1,
+      {
+        "id": "minecraft:brown_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_top",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      1
+    ],
+    [
+      {
+        "id": "minecraft:cyan_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:half_vertical_right",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:light_gray_dye",
+        "count": 1
+      },
+      null,
+      18,
+      {
+        "id": "minecraft:cyan_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:half_vertical_right",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:triangles_top",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      18
+    ],
+    [
+      {
+        "id": "minecraft:yellow_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_top",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:creeper",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:light_gray_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:piglin_banner_pattern",
+        "count": 1
+      },
+      30,
+      null,
+      -1
+    ],
+    [
+      {
+        "id": "minecraft:red_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:border",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_left",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:half_vertical",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      null,
+      16,
+      {
+        "id": "minecraft:red_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:border",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_left",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:half_vertical",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      16
+    ],
+    [
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 2
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      null,
+      1,
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      1
+    ],
+    [
+      {
+        "id": "minecraft:lime_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:mojang",
+              "color": "red"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:brown_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:flower_banner_pattern",
+        "count": 1
+      },
+      15,
+      {
+        "id": "minecraft:lime_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:mojang",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "brown"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_top",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      null,
+      31,
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_top",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      31
+    ],
+    [
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "red"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:white_dye",
+        "count": 1
+      },
+      null,
+      7,
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:half_horizontal",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      7
+    ],
+    [
+      {
+        "id": "minecraft:cyan_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:cross",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:base",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "cyan"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:pink_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:globe_banner_pattern",
+        "count": 1
+      },
+      16,
+      {
+        "id": "minecraft:cyan_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:cross",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:base",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:white_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:half_vertical",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:stripe_bottom",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:gray_dye",
+        "count": 1
+      },
+      null,
+      13,
+      {
+        "id": "minecraft:white_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:half_vertical",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:stripe_bottom",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      13
+    ],
+    [
+      {
+        "id": "minecraft:brown_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_downleft",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      null,
+      24,
+      {
+        "id": "minecraft:brown_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_downleft",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      24
+    ],
+    [
+      {
+        "id": "minecraft:magenta_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:creeper",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:border",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:light_gray_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:field_masoned_banner_pattern",
+        "count": 1
+      },
+      29,
+      null,
+      -1
+    ],
+    [
+      {
+        "id": "minecraft:lime_banner",
+        "count": 2
+      },
+      {
+        "id": "minecraft:white_dye",
+        "count": 1
+      },
+      null,
+      24,
+      {
+        "id": "minecraft:lime_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      24
+    ],
+    [
+      {
+        "id": "minecraft:magenta_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:guster",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:green_dye",
+        "count": 1
+      },
+      null,
+      5,
+      {
+        "id": "minecraft:magenta_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:guster",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:stripe_top",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      5
+    ],
+    [
+      {
+        "id": "minecraft:blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "orange"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:lime_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:bordure_indented_banner_pattern",
+        "count": 1
+      },
+      7,
+      {
+        "id": "minecraft:blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "lime"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:bricks",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:white_dye",
+        "count": 1
+      },
+      null,
+      28,
+      {
+        "id": "minecraft:gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:bricks",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:half_horizontal_bottom",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      28
+    ],
+    [
+      {
+        "id": "minecraft:red_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:light_gray_dye",
+        "count": 1
+      },
+      null,
+      12,
+      {
+        "id": "minecraft:red_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      12
+    ],
+    [
+      {
+        "id": "minecraft:red_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:skull",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:bricks",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:stripe_bottom",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:black_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:skull_banner_pattern",
+        "count": 1
+      },
+      18,
+      {
+        "id": "minecraft:red_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:skull",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:bricks",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:stripe_bottom",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:skull",
+              "color": "black"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:cyan_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangles_top",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:straight_cross",
+              "color": "brown"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:lime_dye",
+        "count": 1
+      },
+      null,
+      28,
+      {
+        "id": "minecraft:cyan_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangles_top",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:straight_cross",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:half_horizontal_bottom",
+              "color": "lime"
+            }
+          ]
+        }
+      },
+      28
+    ],
+    [
+      {
+        "id": "minecraft:blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:half_horizontal_bottom",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:base",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:stripe_top",
+              "color": "blue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:black_dye",
+        "count": 1
+      },
+      null,
+      27,
+      {
+        "id": "minecraft:blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:half_horizontal_bottom",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:base",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:stripe_top",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:half_vertical_right",
+              "color": "black"
+            }
+          ]
+        }
+      },
+      27
+    ],
+    [
+      {
+        "id": "minecraft:purple_banner",
+        "count": 1
+      },
+      {
+        "id": "minecraft:green_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:globe_banner_pattern",
+        "count": 1
+      },
+      16,
+      {
+        "id": "minecraft:purple_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:globe",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:purple_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "lime"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:magenta_dye",
+        "count": 1
+      },
+      null,
+      16,
+      {
+        "id": "minecraft:purple_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "magenta"
+            }
+          ]
+        }
+      },
+      16
+    ],
+    [
+      {
+        "id": "minecraft:pink_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "blue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:white_dye",
+        "count": 1
+      },
+      null,
+      3,
+      {
+        "id": "minecraft:pink_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      3
+    ],
+    [
+      {
+        "id": "minecraft:black_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:red_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:piglin_banner_pattern",
+        "count": 1
+      },
+      22,
+      {
+        "id": "minecraft:black_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:diagonal_left",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "red"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:brown_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:magenta_dye",
+        "count": 1
+      },
+      null,
+      6,
+      {
+        "id": "minecraft:brown_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "magenta"
+            }
+          ]
+        }
+      },
+      6
+    ],
+    [
+      {
+        "id": "minecraft:gray_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:straight_cross",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "lime"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:gray_dye",
+        "count": 1
+      },
+      null,
+      2,
+      {
+        "id": "minecraft:gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:straight_cross",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      2
+    ],
+    [
+      {
+        "id": "minecraft:yellow_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "light_blue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:brown_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:flower_banner_pattern",
+        "count": 1
+      },
+      2,
+      null,
+      -1
+    ],
+    [
+      {
+        "id": "minecraft:magenta_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:mojang",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:blue_dye",
+        "count": 1
+      },
+      null,
+      7,
+      {
+        "id": "minecraft:magenta_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:mojang",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "blue"
+            }
+          ]
+        }
+      },
+      7
+    ],
+    [
+      {
+        "id": "minecraft:green_banner",
+        "count": 1
+      },
+      {
+        "id": "minecraft:green_dye",
+        "count": 1
+      },
+      null,
+      31,
+      {
+        "id": "minecraft:green_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      31
+    ],
+    [
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "lime"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:orange_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:globe_banner_pattern",
+        "count": 1
+      },
+      26,
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "orange"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "black"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:light_blue_dye",
+        "count": 1
+      },
+      null,
+      21,
+      {
+        "id": "minecraft:light_blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_left",
+              "color": "light_blue"
+            }
+          ]
+        }
+      },
+      21
+    ],
+    [
+      {
+        "id": "minecraft:orange_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:border",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:cyan_dye",
+        "count": 1
+      },
+      null,
+      22,
+      {
+        "id": "minecraft:orange_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:border",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:diagonal_right",
+              "color": "cyan"
+            }
+          ]
+        }
+      },
+      22
+    ],
+    [
+      {
+        "id": "minecraft:gray_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:base",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:mojang",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "black"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:lime_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:piglin_banner_pattern",
+        "count": 1
+      },
+      3,
+      {
+        "id": "minecraft:gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:base",
+              "color": "purple"
+            },
+            {
+              "pattern": "minecraft:mojang",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "lime"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:diagonal_up_left",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:diagonal_right",
+              "color": "black"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:light_gray_dye",
+        "count": 1
+      },
+      null,
+      3,
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:diagonal_up_left",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:stripe_middle",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:piglin",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:diagonal_right",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      3
+    ],
+    [
+      {
+        "id": "minecraft:orange_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:creeper",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:straight_cross",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:circle",
+              "color": "red"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:light_gray_dye",
+        "count": 1
+      },
+      null,
+      6,
+      {
+        "id": "minecraft:orange_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:creeper",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:straight_cross",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:circle",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:stripe_left",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      6
+    ],
+    [
+      {
+        "id": "minecraft:yellow_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:border",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:flow",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:stripe_center",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:mojang",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:orange_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:skull_banner_pattern",
+        "count": 1
+      },
+      13,
+      null,
+      -1
+    ],
+    [
+      {
+        "id": "minecraft:green_banner",
+        "count": 2
+      },
+      {
+        "id": "minecraft:cyan_dye",
+        "count": 1
+      },
+      null,
+      3,
+      {
+        "id": "minecraft:green_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:square_top_right",
+              "color": "cyan"
+            }
+          ]
+        }
+      },
+      3
+    ],
+    [
+      {
+        "id": "minecraft:gray_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "yellow"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:blue_dye",
+        "count": 1
+      },
+      null,
+      5,
+      {
+        "id": "minecraft:gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:gradient_up",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:stripe_top",
+              "color": "blue"
+            }
+          ]
+        }
+      },
+      5
+    ],
+    [
+      {
+        "id": "minecraft:pink_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:half_horizontal_bottom",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:creeper",
+              "color": "light_gray"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:flower_banner_pattern",
+        "count": 1
+      },
+      4,
+      {
+        "id": "minecraft:pink_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:half_horizontal_bottom",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:creeper",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:blue_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:red_dye",
+        "count": 1
+      },
+      null,
+      12,
+      {
+        "id": "minecraft:blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_downright",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "magenta"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "red"
+            }
+          ]
+        }
+      },
+      12
+    ],
+    [
+      {
+        "id": "minecraft:black_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "blue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:green_dye",
+        "count": 1
+      },
+      null,
+      15,
+      {
+        "id": "minecraft:black_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "black"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:globe",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:triangle_top",
+              "color": "blue"
+            },
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      15
+    ],
+    [
+      {
+        "id": "minecraft:black_banner",
+        "count": 2,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:diagonal_right",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:border",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:brown_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:field_masoned_banner_pattern",
+        "count": 1
+      },
+      2,
+      {
+        "id": "minecraft:black_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "light_gray"
+            },
+            {
+              "pattern": "minecraft:diagonal_right",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:border",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:flower",
+              "color": "brown"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:bricks",
+              "color": "brown"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:border",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "green"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:orange_dye",
+        "count": 1
+      },
+      null,
+      1,
+      {
+        "id": "minecraft:light_gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:stripe_right",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:gradient",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:guster",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:border",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:square_bottom_left",
+              "color": "green"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "orange"
+            }
+          ]
+        }
+      },
+      1
+    ],
+    [
+      {
+        "id": "minecraft:gray_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:guster",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:half_vertical_right",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:creeper",
+              "color": "light_blue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:purple_dye",
+        "count": 1
+      },
+      null,
+      2,
+      {
+        "id": "minecraft:gray_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:guster",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:small_stripes",
+              "color": "cyan"
+            },
+            {
+              "pattern": "minecraft:curly_border",
+              "color": "gray"
+            },
+            {
+              "pattern": "minecraft:square_bottom_right",
+              "color": "orange"
+            },
+            {
+              "pattern": "minecraft:half_vertical_right",
+              "color": "pink"
+            },
+            {
+              "pattern": "minecraft:creeper",
+              "color": "light_blue"
+            },
+            {
+              "pattern": "minecraft:square_top_left",
+              "color": "purple"
+            }
+          ]
+        }
+      },
+      2
+    ],
+    [
+      {
+        "id": "minecraft:white_banner",
+        "count": 1
+      },
+      {
+        "id": "minecraft:light_blue_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:guster_banner_pattern",
+        "count": 1
+      },
+      33,
+      {
+        "id": "minecraft:white_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:guster",
+              "color": "light_blue"
+            }
+          ]
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:cyan_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:gradient",
+              "color": "white"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:cyan_dye",
+        "count": 1
+      },
+      null,
+      24,
+      {
+        "id": "minecraft:cyan_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:gradient",
+              "color": "white"
+            },
+            {
+              "pattern": "minecraft:rhombus",
+              "color": "cyan"
+            }
+          ]
+        }
+      },
+      24
+    ],
+    [
+      {
+        "id": "minecraft:blue_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:bricks",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "lime"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:gray_dye",
+        "count": 1
+      },
+      null,
+      17,
+      {
+        "id": "minecraft:blue_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:bricks",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:diagonal_up_right",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:triangles_bottom",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      17
+    ],
+    [
+      {
+        "id": "minecraft:white_banner",
+        "count": 3,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:half_horizontal_bottom",
+              "color": "red"
+            }
+          ]
+        }
+      },
+      {
+        "id": "minecraft:pink_dye",
+        "count": 1
+      },
+      {
+        "id": "minecraft:field_masoned_banner_pattern",
+        "count": 1
+      },
+      17,
+      {
+        "id": "minecraft:white_banner",
+        "count": 1,
+        "components": {
+          "minecraft:banner_patterns": [
+            {
+              "pattern": "minecraft:triangle_bottom",
+              "color": "lime"
+            },
+            {
+              "pattern": "minecraft:cross",
+              "color": "yellow"
+            },
+            {
+              "pattern": "minecraft:half_horizontal_bottom",
+              "color": "red"
+            },
+            {
+              "pattern": "minecraft:bricks",
+              "color": "pink"
+            }
+          ]
+        }
+      },
+      0
+    ]
+  ],
+  "grindCheck": [
+    [
+      null,
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 3
+        }
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:power": 5,
+            "minecraft:quick_charge": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      null,
+      93
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 294,
+          "minecraft:enchantments": {
+            "minecraft:quick_charge": 3
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 294
+        }
+      },
+      52
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 43
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 104,
+          "minecraft:enchantments": {
+            "minecraft:depth_strider": 2,
+            "minecraft:piercing": 4
+          }
+        }
+      },
+      null,
+      51
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 168
+        }
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 205,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 246,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:density": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 189,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      13
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 332
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 71,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1,
+            "minecraft:sweeping_edge": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      14
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 334,
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 211,
+          "minecraft:enchantments": {
+            "minecraft:looting": 3,
+            "minecraft:smite": 5
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 142
+        }
+      },
+      70
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:looting": 1,
+            "minecraft:flame": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:looting": 1,
+            "minecraft:flame": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 2,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      70
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 8,
+          "minecraft:enchantments": {
+            "minecraft:swift_sneak": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 8
+        }
+      },
+      50
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 190,
+          "minecraft:enchantments": {
+            "minecraft:knockback": 2,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 30,
+          "minecraft:enchantments": {
+            "minecraft:thorns": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      35
+    ],
+    [
+      null,
+      null,
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 158,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:projectile_protection": 1,
+            "minecraft:frost_walker": 2
+          },
+          "minecraft:repair_cost": 7,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 143,
+          "minecraft:enchantments": {
+            "minecraft:depth_strider": 1,
+            "minecraft:sharpness": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 39,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      34
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:soul_speed": 2,
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      20
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 174,
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 157,
+          "minecraft:enchantments": {
+            "minecraft:channeling": 1,
+            "minecraft:frost_walker": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 69
+        }
+      },
+      35
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 90,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:piercing": 1,
+            "minecraft:luck_of_the_sea": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 90,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      34
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:punch": 2
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:custom_name": "MF",
+          "minecraft:repair_cost": 1
+        }
+      },
+      32
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:efficiency": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      1
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 514,
+          "minecraft:enchantments": {
+            "minecraft:channeling": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 514,
+          "minecraft:enchantments": {
+            "minecraft:channeling": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 474,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      50
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 39,
+          "minecraft:enchantments": {
+            "minecraft:fortune": 2,
+            "minecraft:binding_curse": 1,
+            "minecraft:punch": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 132,
+          "minecraft:enchantments": {
+            "minecraft:frost_walker": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      56
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 320,
+          "minecraft:enchantments": {
+            "minecraft:infinity": 1,
+            "minecraft:punch": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 309,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1,
+            "minecraft:bane_of_arthropods": 3,
+            "minecraft:sharpness": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 75,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      76
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 207,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 318,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 122,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:depth_strider": 1
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:book",
+        "count": 1
+      },
+      10
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 207
+        }
+      },
+      null,
+      null,
+      0
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 175,
+          "minecraft:enchantments": {
+            "minecraft:impaling": 4,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 175,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      25
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:impaling": 3
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:efficiency": 2,
+            "minecraft:multishot": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      48
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 67,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:bane_of_arthropods": 4,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 218,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 23,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      29
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 23
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 23
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1
+      },
+      0
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:respiration": 3,
+            "minecraft:quick_charge": 3
+          },
+          "minecraft:repair_cost": 7,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "MF"
+        }
+      },
+      82
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 34,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 76,
+          "minecraft:enchantments": {
+            "minecraft:wind_burst": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:custom_name": "MF",
+          "minecraft:repair_cost": 1
+        }
+      },
+      24
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:respiration": 2,
+            "minecraft:unbreaking": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:piercing": 3,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      null,
+      54
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 138
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 44,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 251,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 357
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 155,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:infinity": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:depth_strider": 2,
+            "minecraft:breach": 3
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      null,
+      73
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 35
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 139
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:loyalty": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      null,
+      12
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:luck_of_the_sea": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      33
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 130,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 130,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 137,
+          "minecraft:enchantments": {
+            "minecraft:feather_falling": 1
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 137
+        }
+      },
+      5
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:lunge": 3,
+            "minecraft:silk_touch": 1
+          }
+        }
+      },
+      null,
+      36
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 166,
+          "minecraft:enchantments": {
+            "minecraft:power": 2,
+            "minecraft:looting": 1,
+            "minecraft:bane_of_arthropods": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 363
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 126
+        }
+      },
+      39
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 67
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 189,
+          "minecraft:enchantments": {
+            "minecraft:aqua_affinity": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1
+      },
+      1
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 4,
+          "minecraft:enchantments": {
+            "minecraft:depth_strider": 1,
+            "minecraft:breach": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 489,
+          "minecraft:enchantments": {
+            "minecraft:lunge": 1,
+            "minecraft:wind_burst": 2,
+            "minecraft:bane_of_arthropods": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1
+      },
+      76
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 297,
+          "minecraft:enchantments": {
+            "minecraft:thorns": 2,
+            "minecraft:aqua_affinity": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 3,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "MF"
+        }
+      },
+      31
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:respiration": 2,
+            "minecraft:binding_curse": 1,
+            "minecraft:density": 4
+          }
+        }
+      },
+      null,
+      49
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 177,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 18,
+          "minecraft:enchantments": {
+            "minecraft:breach": 3
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      33
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:silk_touch": 1,
+            "minecraft:sharpness": 4
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      49
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:book",
+        "count": 2
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 71,
+          "minecraft:enchantments": {
+            "minecraft:aqua_affinity": 1,
+            "minecraft:luck_of_the_sea": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 135
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1
+      },
+      25
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:piercing": 3,
+            "minecraft:efficiency": 1
+          }
+        }
+      },
+      null,
+      22
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 88,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 88,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:blast_protection": 3
+          }
+        }
+      },
+      null,
+      21
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 8,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:efficiency": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 236,
+          "minecraft:enchantments": {
+            "minecraft:respiration": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      31
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:silk_touch": 1,
+            "minecraft:punch": 2
+          }
+        }
+      },
+      null,
+      47
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 203,
+          "minecraft:enchantments": {
+            "minecraft:density": 4
+          }
+        }
+      },
+      null,
+      29
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 256,
+          "minecraft:enchantments": {
+            "minecraft:fortune": 3,
+            "minecraft:riptide": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 325,
+          "minecraft:enchantments": {
+            "minecraft:piercing": 1,
+            "minecraft:silk_touch": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 27,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      80
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:looting": 3,
+            "minecraft:frost_walker": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:looting": 3,
+            "minecraft:frost_walker": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 2,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      86
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 260
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 147,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 32,
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 361
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1
+      },
+      0
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 244,
+          "minecraft:enchantments": {
+            "minecraft:fire_aspect": 1,
+            "minecraft:binding_curse": 1,
+            "minecraft:protection": 4
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 244,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      44
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 398,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:lunge": 3,
+            "minecraft:loyalty": 2,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      null,
+      40
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 145,
+          "minecraft:enchantments": {
+            "minecraft:fire_aspect": 1,
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 29,
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      10
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 9,
+          "minecraft:enchantments": {
+            "minecraft:knockback": 2,
+            "minecraft:efficiency": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 150,
+          "minecraft:enchantments": {
+            "minecraft:projectile_protection": 1,
+            "minecraft:frost_walker": 2,
+            "minecraft:bane_of_arthropods": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1
+      },
+      54
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:piercing": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:density": 2
+          }
+        }
+      },
+      null,
+      14
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:riptide": 2,
+            "minecraft:luck_of_the_sea": 3
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:feather_falling": 3
+          }
+        }
+      },
+      null,
+      74
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 253,
+          "minecraft:enchantments": {
+            "minecraft:blast_protection": 3,
+            "minecraft:bane_of_arthropods": 3,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 253
+        }
+      },
+      67
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 256,
+          "minecraft:enchantments": {
+            "minecraft:breach": 2,
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 256,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      24
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 344,
+          "minecraft:enchantments": {
+            "minecraft:blast_protection": 4
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 344,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      29
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 101
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 55,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1,
+            "minecraft:flame": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      20
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:knockback": 2,
+            "minecraft:efficiency": 5,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:silk_touch": 1
+          }
+        }
+      },
+      null,
+      81
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:frost_walker": 2,
+            "minecraft:flame": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      null,
+      40
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:multishot": 1
+          }
+        }
+      },
+      null,
+      20
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 85,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:looting": 3,
+            "minecraft:silk_touch": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 87
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      48
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:knockback": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      25
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 488,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 199,
+          "minecraft:enchantments": {
+            "minecraft:soul_speed": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 133,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      30
+    ],
+    [
+      null,
+      null,
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 1,
+          "minecraft:enchantments": {
+            "minecraft:fire_aspect": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 382
+        }
+      },
+      null,
+      10
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 81,
+          "minecraft:enchantments": {
+            "minecraft:looting": 2
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 112
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "MF"
+        }
+      },
+      24
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 404
+        }
+      },
+      null,
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 299,
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 285,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:impaling": 2,
+            "minecraft:lure": 2
+          },
+          "minecraft:repair_cost": 7,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 181,
+          "minecraft:repair_cost": 1,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      33
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 196,
+          "minecraft:enchantments": {
+            "minecraft:loyalty": 3,
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 196,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      26
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 38,
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 123,
+          "minecraft:enchantments": {
+            "minecraft:breach": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1
+      },
+      24
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 371,
+          "minecraft:enchantments": {
+            "minecraft:piercing": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 371
+        }
+      },
+      1
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 41,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 7,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 208,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 7,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:silk_touch": 1,
+            "minecraft:vanishing_curse": 1,
+            "minecraft:smite": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 90,
+          "minecraft:enchantments": {
+            "minecraft:channeling": 1
+          }
+        }
+      },
+      null,
+      45
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 257,
+          "minecraft:enchantments": {
+            "minecraft:riptide": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 257,
+          "minecraft:enchantments": {
+            "minecraft:riptide": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 111
+        }
+      },
+      62
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:piercing": 1,
+            "minecraft:impaling": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      null,
+      10
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 215,
+          "minecraft:enchantments": {
+            "minecraft:depth_strider": 2,
+            "minecraft:looting": 1,
+            "minecraft:luck_of_the_sea": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 215
+        }
+      },
+      59
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:thorns": 1,
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1
+      },
+      null,
+      10
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 3,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:breach": 1,
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      null,
+      15
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:power": 3,
+            "minecraft:loyalty": 3,
+            "minecraft:aqua_affinity": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:impaling": 4,
+            "minecraft:bane_of_arthropods": 2,
+            "minecraft:sweeping_edge": 3
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      109
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 12,
+          "minecraft:enchantments": {
+            "minecraft:loyalty": 3,
+            "minecraft:swift_sneak": 3,
+            "minecraft:density": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 226,
+          "minecraft:enchantments": {
+            "minecraft:soul_speed": 2,
+            "minecraft:wind_burst": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1
+      },
+      175
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 334,
+          "minecraft:enchantments": {
+            "minecraft:wind_burst": 2,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 210,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:blast_protection": 4,
+            "minecraft:luck_of_the_sea": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 91,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      77
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 227,
+          "minecraft:enchantments": {
+            "minecraft:soul_speed": 1,
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 16,
+          "minecraft:enchantments": {
+            "minecraft:fire_protection": 4,
+            "minecraft:lure": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      77
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 319,
+          "minecraft:enchantments": {
+            "minecraft:aqua_affinity": 1,
+            "minecraft:knockback": 2,
+            "minecraft:swift_sneak": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 11,
+          "minecraft:enchantments": {
+            "minecraft:knockback": 2,
+            "minecraft:vanishing_curse": 1,
+            "minecraft:luck_of_the_sea": 3
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      134
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:vanishing_curse": 1,
+            "minecraft:bane_of_arthropods": 4
+          }
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:vanishing_curse": 1,
+            "minecraft:bane_of_arthropods": 4
+          }
+        }
+      },
+      null,
+      58
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 24,
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 231,
+          "minecraft:enchantments": {
+            "minecraft:channeling": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 1,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      25
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 13
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 200
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 63,
+          "minecraft:enchantments": {
+            "minecraft:fortune": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 63
+        }
+      },
+      15
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 383,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:infinity": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 148
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 78,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      20
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 210,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:protection": 1
+          }
+        }
+      },
+      null,
+      1
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 219,
+          "minecraft:enchantments": {
+            "minecraft:breach": 1,
+            "minecraft:bane_of_arthropods": 5
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:fortune": 1,
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      67
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 158
+        }
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:thorns": 1,
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      10
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:swift_sneak": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "MF"
+        }
+      },
+      25
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:swift_sneak": 1,
+            "minecraft:vanishing_curse": 1,
+            "minecraft:density": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      30
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 103,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 201,
+          "minecraft:enchantments": {
+            "minecraft:looting": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 42,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      24
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 224,
+          "minecraft:enchantments": {
+            "minecraft:quick_charge": 2,
+            "minecraft:impaling": 3
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      null,
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 224,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      49
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:lunge": 2,
+            "minecraft:soul_speed": 2,
+            "minecraft:aqua_affinity": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:lure": 1,
+            "minecraft:protection": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      50
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 217,
+          "minecraft:enchantments": {
+            "minecraft:channeling": 1,
+            "minecraft:vanishing_curse": 1,
+            "minecraft:multishot": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 242,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 197,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      45
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 397
+        }
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 338,
+          "minecraft:enchantments": {
+            "minecraft:smite": 2
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 415,
+          "minecraft:enchantments": {
+            "minecraft:silk_touch": 1,
+            "minecraft:multishot": 1,
+            "minecraft:density": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 300,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      61
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:efficiency": 1
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      1
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 27,
+          "minecraft:enchantments": {
+            "minecraft:piercing": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 204,
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1
+      },
+      1
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 3
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 3
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 2
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 87,
+          "minecraft:enchantments": {
+            "minecraft:thorns": 1,
+            "minecraft:fortune": 3
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 175,
+          "minecraft:enchantments": {
+            "minecraft:soul_speed": 3
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "MF"
+        }
+      },
+      73
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 178,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:impaling": 5
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 119,
+          "minecraft:enchantments": {
+            "minecraft:luck_of_the_sea": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 35,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      66
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:projectile_protection": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:power": 2
+          }
+        }
+      },
+      null,
+      26
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:channeling": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:silk_touch": 1,
+            "minecraft:vanishing_curse": 1,
+            "minecraft:luck_of_the_sea": 2
+          }
+        }
+      },
+      null,
+      64
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 84,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1,
+            "minecraft:density": 2,
+            "minecraft:unbreaking": 3
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 84,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      34
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 199,
+          "minecraft:enchantments": {
+            "minecraft:luck_of_the_sea": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 199
+        }
+      },
+      24
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:lure": 1,
+            "minecraft:vanishing_curse": 1,
+            "minecraft:unbreaking": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      28
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:lunge": 3,
+            "minecraft:loyalty": 3
+          }
+        }
+      },
+      null,
+      47
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 197,
+          "minecraft:enchantments": {
+            "minecraft:wind_burst": 2,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 295
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 89,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      24
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:density": 4
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:density": 4
+          }
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 2
+      },
+      58
+    ],
+    [
+      null,
+      null,
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 125,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:knockback": 1,
+            "minecraft:lure": 2
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 125,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      29
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 171,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 171,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:quick_charge": 2
+          }
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:lunge": 3,
+            "minecraft:channeling": 1
+          }
+        }
+      },
+      null,
+      78
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 65,
+          "minecraft:enchantments": {
+            "minecraft:soul_speed": 1,
+            "minecraft:vanishing_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 65,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      10
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 150
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 132
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 20
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 143,
+          "minecraft:enchantments": {
+            "minecraft:quick_charge": 1,
+            "minecraft:vanishing_curse": 1,
+            "minecraft:flame": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:respiration": 1,
+            "minecraft:aqua_affinity": 1
+          }
+        }
+      },
+      null,
+      43
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 331,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 331,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:silk_touch": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      null,
+      15
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:looting": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:looting": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      30
+    ],
+    [
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 6,
+          "minecraft:enchantments": {
+            "minecraft:lunge": 1,
+            "minecraft:efficiency": 4
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:density": 1,
+            "minecraft:unbreaking": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_pickaxe",
+        "count": 1,
+        "components": {
+          "minecraft:custom_name": "MF"
+        }
+      },
+      46
+    ],
+    [
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 114,
+          "minecraft:enchantments": {
+            "minecraft:knockback": 2,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 114,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:custom_name": "MF",
+          "minecraft:repair_cost": 1
+        }
+      },
+      25
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 98,
+          "minecraft:enchantments": {
+            "minecraft:breach": 1,
+            "minecraft:binding_curse": 1,
+            "minecraft:punch": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 98,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      27
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 221,
+          "minecraft:enchantments": {
+            "minecraft:breach": 2,
+            "minecraft:frost_walker": 1,
+            "minecraft:feather_falling": 3
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 221
+        }
+      },
+      51
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 172
+        }
+      },
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 29
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 153,
+          "minecraft:enchantments": {
+            "minecraft:lunge": 3,
+            "minecraft:aqua_affinity": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1
+      },
+      22
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:bane_of_arthropods": 5
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      null,
+      37
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:fortune": 3,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      null,
+      {
+        "id": "minecraft:book",
+        "count": 1
+      },
+      58
+    ],
+    [
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:repair_cost": 3
+        }
+      },
+      null,
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 136,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1,
+            "minecraft:smite": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 136,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1,
+            "minecraft:smite": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 10,
+          "minecraft:enchantments": {
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 1
+        }
+      },
+      42
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 277,
+          "minecraft:enchantments": {
+            "minecraft:sweeping_edge": 2,
+            "minecraft:mending": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 277
+        }
+      },
+      39
+    ],
+    [
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 304
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 37,
+          "minecraft:repair_cost": 7,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 447,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 362,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1,
+            "minecraft:luck_of_the_sea": 3
+          }
+        }
+      },
+      {
+        "id": "minecraft:diamond_chestplate",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 255,
+          "minecraft:enchantments": {
+            "minecraft:binding_curse": 1,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:repair_cost": 3
+        }
+      },
+      33
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:silk_touch": 1
+          }
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:swift_sneak": 3
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      null,
+      90
+    ],
+    [
+      null,
+      null,
+      null,
+      0
+    ],
+    [
+      {
+        "id": "minecraft:book",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:fire_aspect": 2,
+            "minecraft:vanishing_curse": 1
+          },
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:bow",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 255,
+          "minecraft:enchantments": {
+            "minecraft:impaling": 1,
+            "minecraft:bane_of_arthropods": 1
+          }
+        }
+      },
+      null,
+      36
+    ],
+    [
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 32,
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 210,
+          "minecraft:repair_cost": 7,
+          "minecraft:custom_name": "MF"
+        }
+      },
+      {
+        "id": "minecraft:iron_sword",
+        "count": 1
+      },
+      0
+    ],
+    [
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:unbreaking": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:enchanted_book",
+        "count": 1,
+        "components": {
+          "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1
+          }
+        }
+      },
+      null,
+      13
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:stick",
+        "count": 1,
+        "components": {
+          "minecraft:enchantments": {
+            "minecraft:flame": 1
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:stick",
+        "count": 1
+      },
+      20
+    ],
+    [
+      null,
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 15,
+          "minecraft:enchantments": {
+            "minecraft:projectile_protection": 1,
+            "minecraft:lure": 1,
+            "minecraft:smite": 2
+          },
+          "minecraft:repair_cost": 7
+        }
+      },
+      {
+        "id": "minecraft:elytra",
+        "count": 1,
+        "components": {
+          "minecraft:damage": 15
+        }
+      },
+      31
+    ]
+  ],
   "brew": {
     "inputs": [
       "glass_bottle",
@@ -104578,6 +111936,10 @@
         "density",
         "breach",
         "lunge"
+      ],
+      "enchantment/curse": [
+        "binding_curse",
+        "vanishing_curse"
       ],
       "potion/tradeable": [
         "wind_charged",
