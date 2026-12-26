@@ -3,6 +3,6 @@
 	"required": true,
 	"package": "mf.gamedump.mixin",
 	"compatibilityLevel": "JAVA_21",
-	"mixins": ["BlockStateMixin", "ServerLevelMixin", "LevelTicksMixin", "ComparatorAccess", "FurnaceAccess", "BrewAccess", "ExplosionMixin", "EntitySpaceMixin", "BoneMealMixin","LootMixin", "DispenserSlotMixin", "OrbAccess", "OrbMergeMixin", "RideAccess", "VictimMixin", "PushMixin", "VillagerMixin", "IronGolemMixin", "GoatMixin", "HoglinMixin", "PetMixin", "WitherMixin", "LongJumpMixin", "SightMixin", "ShuffleMixin", "BeehiveMixin", "CreakingHeartMixin", "SteerMixin", "BoatMixin", "SpawnerMixin", "BeaconMixin", "BedMixin", "FakeSleepMixin", "NaturalMixin", "SeaMixin", "SculkMixin", "CatalystMixin"],
+	"mixins": ["BlockStateMixin", "ServerLevelMixin", "LevelTicksMixin", "ComparatorAccess", "FurnaceAccess", "BrewAccess", "ExplosionMixin", "EntitySpaceMixin", "BoneMealMixin","LootMixin", "DispenserSlotMixin", "OrbAccess", "OrbMergeMixin", "RideAccess", "VictimMixin", "PushMixin", "VillagerMixin", "IronGolemMixin", "GoatMixin", "HoglinMixin", "PetMixin", "WitherMixin", "LongJumpMixin", "SightMixin", "ShuffleMixin", "BeehiveMixin", "CreakingHeartMixin", "SteerMixin", "BoatMixin", "SpawnerMixin", "BeaconMixin", "BedMixin", "FakeSleepMixin", "NaturalMixin", "SeaMixin", "SculkMixin", "CatalystMixin", "GeyserMixin"],
 	"injectors": { "defaultRequire": 1 }
 }
