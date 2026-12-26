@@ -10,13 +10,13 @@ import { bare, configOf, weighted, type Pick, type Trial } from './trial.ts';
 
 /** висит над кем-то и через after тиков срывается (OminousItemSpawner) */
 type Drop = { it: Item, at: number[], age: number, after: number };
-type Own = { seen: boolean, mobs: number[], cool: number, next: number, total: number, pick: Pick | null, eject: string | null, goods?: { data: Item, weight: number }[], drops: Drop[], /** (asLong + время) % 20 – когда искать игрока */ phase: number };
+type Own = { seen: boolean, mobs: number[], cool: number, next: number, total: number, pick: Pick | null, eject: string | null, goods?: { data: Item, weight: number }[], drops: Drop[], /** (asLong + время) % 20 – когда искать игрока */ phase: number, /** столько тиков делать нечего */ nap: number, /** когда записан остаток отдыха */ saved: number };
 type State = 'inactive' | 'waiting_for_players' | 'active' | 'waiting_for_reward_ejection' | 'ejecting_reward' | 'cooldown';
 const REST = 36000, OMEN_GAP = 160, FAR = 47 * 47;
 /** BlockPos.asLong */
 export const asLong = (x: number, y: number, z: number) => BigInt.asIntN(64, (BigInt(x) & 0x3ffffffn) << 38n | (BigInt(z) & 0x3ffffffn) << 12n | BigInt(y) & 0xfffn);
 const load = (r: BlockEntities, p: Part): Own => { const d = r.env.data(p.k) as Trial | undefined, now = r.env.time();
-  return { seen: !!d?.registered, mobs: [...d?.current_mobs ?? []], cool: d?.cooldown ? now + d.cooldown : 0, next: 0, total: d?.total_mobs_spawned ?? 0, pick: d?.spawn_data ?? null, eject: d?.ejecting_loot_table ?? null, drops: [], phase: Number((asLong(p.x, p.y, p.z) % 20n + 20n) % 20n) }; };
+  return { seen: !!d?.registered, mobs: [...d?.current_mobs ?? []], cool: d?.cooldown ? now + d.cooldown : 0, next: 0, total: d?.total_mobs_spawned ?? 0, pick: d?.spawn_data ?? null, eject: d?.ejecting_loot_table ?? null, drops: [], nap: 0, saved: now, phase: Number((asLong(p.x, p.y, p.z) % 20n + 20n) % 20n) }; };
 /** что успело случиться – в данные клетки */
 function save(r: BlockEntities, p: Part, o: Own) {
   const { spawn_data: _, registered: _a, current_mobs: _b, total_mobs_spawned: _c, ejecting_loot_table: _d, cooldown: _e, ...d } = (r.env.data(p.k) ?? {}) as Trial, left = o.cool - r.env.time(), n: Trial = { ...d, ...(o.pick ? { spawn_data: o.pick } : {}), ...(o.seen ? { registered: 1 } : {}), ...(o.mobs.length ? { current_mobs: [...o.mobs] } : {}), ...(o.total ? { total_mobs_spawned: o.total } : {}), ...(o.eject ? { ejecting_loot_table: o.eject } : {}), ...(left > 0 ? { cooldown: left } : {}) };
@@ -25,7 +25,7 @@ function save(r: BlockEntities, p: Part, o: Own) {
 const has = (l: unknown[] | undefined) => !!l?.length;
 
 export const trialSpawner: Box = {
-  load, busy: () => true, data: (r, p) => { const h = r.entry(p.k); if (h) h.own = load(r, p); },
+  load, busy: () => true, idle: h => (h.own as Own).nap > 0 && !!(h.own as Own).nap--, data: (r, p) => { const h = r.entry(p.k); if (h) h.own = load(r, p); },
   tick: (r, p, s, h) => {
     const env = r.env.trial, o = h.own as Own; if (!env) return; const now = r.env.time(), d = (r.env.data(p.k) ?? {}) as Trial, sum = () => [o.seen, o.mobs.join('-'), o.total, o.eject].join(), was = sum(), had = o.pick;
     let omen = s.includes('ominous=true'), dice: Dice | undefined; const roll = () => dice ??= env.dice(p.x, p.y, p.z), conf = () => configOf(omen ? d.ominous_config : d.normal_config), { x, y, z } = p, range = d.required_player_range ?? 14, rest = d.target_cooldown_length ?? REST;
@@ -82,6 +82,7 @@ export const trialSpawner: Box = {
     if (to !== state) { const q = r.env.get(x, y, z); if (q) r.env.place(x, y, z, put(q, 'trial_spawner_state', to)); if (to === 'active') env.wait(x, y, z, Math.max(0, o.next - now)); }
     // вид один на всё испытание – он и так ясен из настроек, помнить его незачем: иначе весь кусок пришлось бы хранить как правленый
     const plain = state === 'waiting_for_players' && to === state && !d.spawn_data && (cfg.spawn_potentials?.length ?? 0) < 2;
-    if (r.has(K(x, y, z)) && !plain && (was !== sum() || had !== o.pick || to !== state || state === 'cooldown' && now % 1200 === 0)) save(r, p, o);
+    if (r.has(K(x, y, z)) && !plain && (was !== sum() || had !== o.pick || to !== state || state === 'cooldown' && now - o.saved >= 1200)) { save(r, p, o); o.saved = now; }
+    if (to === state && !o.drops.length && (state === 'waiting_for_players' || state === 'cooldown')) o.nap = Math.min(19 - (o.phase + now) % 20, state === 'cooldown' ? o.cool - now - 1 : 19); // до следующего поиска игрока – ничего
   },
 };
