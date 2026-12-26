@@ -13,7 +13,9 @@ export type Tags = Record<string, Set<string>>;
 /** состояние из файла: имя или {id, properties} — со всеми свойствами */
 export const block = (s: any): string => typeof s === 'string' ? state(bare(s)) : state(bare(s.id), s.properties);
 /** имя блока в клетке; пусто — air, «воздух пещеры» — cave_air */
-export const name = (w: Region, x: number, y: number, z: number) => { const c = w.chunk(x, z), i = c ? c.index(x, y, z) : -1, v = i < 0 ? 0 : c!.ids[i]; if (!v) return 'air'; let n = NAMES.get(c!.pal.list[v]); if (!n) NAMES.set(c!.pal.list[v], n = bare(c!.pal.list[v])); return n; };
+/** откуда читать и куда ставить: окно создания мира или живой мир (скалк растёт и там, и там) */ export type Spot = { get(x: number, y: number, z: number): string | undefined, set(x: number, y: number, z: number, s: string | null): unknown, name(x: number, y: number, z: number): string };
+export const name = (w: { name(x: number, y: number, z: number): string }, x: number, y: number, z: number) => w.name(x, y, z);
+/** имя без «minecraft:» и свойств */ export const nameOf = (s: string) => { let n = NAMES.get(s); if (!n) NAMES.set(s, n = bare(s)); return n; };
 const NAMES = new Map<string, string>();
 /** список блоков или «#тег» */
 export const oneOf = (v: string | string[], tags: Tags): Set<string> => { const l = typeof v === 'string' ? [v] : v, out = new Set<string>(); for (const s of l) if (s[0] === '#') { const t = tags[bare(s.slice(1))]; if (!t) throw new Error('нет тега ' + s); for (const b of t) out.add(b); } else out.add(bare(s)); return out; };
