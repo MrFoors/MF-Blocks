@@ -5,6 +5,7 @@ import { $ } from '../text.ts';
 import { closeInv, inv } from './inventory.ts';
 import { bookBack } from './book.ts';
 import { closeContainer, cont } from './container.ts';
+import { chatEl, closeChat } from './chat.ts';
 import { closeTools, menu, toolsEl } from '../../editor/tools.ts';
 import { closePick, editImg, imgEdit, pick } from '../../editor/images.ts';
 import { endHolo, holo, showSel } from '../../editor/selection.ts';
@@ -21,6 +22,7 @@ import { DESK } from '../../render/scene.ts';
 const shown = (id: string) => !$(id).hidden;
 function closeTop(): boolean {
   if (bookBack()) return true; // книга рецептов вместо окна
+  if (!chatEl.hidden) { closeChat(); return true; }
   if (!ownEl.hidden) { closeOwn(); return true; }
   if (!cont.hidden) { closeContainer(); return true; } // сундук, печь…
   if (!inv.hidden) { closeInv(); return true; }
