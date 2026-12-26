@@ -53,6 +53,8 @@ export type Kind = {
   /** зона: по коробкам частей или вся целиком (spawn_overrides) */
   zone?: 'piece' | 'full', /** на сколько зона шире постройки: у подогнанных к земле (terrain_adaptation) — 12 */ wide?: number,
 };
+/** заброшенные лагеря: в каждом биоме свой */
+const CAMPS = ['bamboo_jungle', 'birch_forest', 'cherry_grove', 'dappled_forest', 'flower_forest', 'forest', 'meadow', 'old_growth_birch_forest', 'old_growth_pine_taiga', 'old_growth_spruce_taiga', 'pale_garden', 'savanna', 'snowy_taiga', 'sparse_jungle', 'swamp', 'taiga', 'windswept_forest', 'wooded_badlands'];
 export const KINDS: Record<string, Kind> = {
   swamp_hut: { step: 4, index: 38, build: (r, x, z) => [new SwampHut(r, x, z)], main: p => p[0], ground: p => p[0].box[1] - 1, zone: 'piece' },
   // купол стоит на блок в земле; подвал — без зоны: в игре у иглу своих мобов нет
@@ -63,6 +65,7 @@ export const KINDS: Record<string, Kind> = {
     pools: [...['base_plates', 'feature_plates', 'towers', 'features'].map(n => 'template_pool/pillager_outpost/' + n), 'processor_list/outpost_rot'], loot: ['chests/pillager_outpost'],
     build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
   ...Object.fromEntries(['desert', 'plains', 'savanna', 'snowy', 'taiga'].map((n, i): [string, Kind] => [`village_${n}`, { step: 4, index: 39 + i, crawl: `village/${n}/town_centers`, build: jigsaw({ start: `village/${n}/town_centers`, depth: 6, reach: 80, hack: true }), main: p => p[0] }])),
+  ...Object.fromEntries(CAMPS.map((n, i): [string, Kind] => [`abandoned_camp_${n}`, { step: 4, index: i, crawl: `abandoned_camp/tent/${n}`, build: jigsaw({ start: `abandoned_camp/tent/${n}`, depth: 2, reach: 80, hack: true }), main: p => p[0] }])),
   ocean_ruin_cold: { step: 4, index: 25, templates: COLD_FILES, loot: RUIN_LOOT(false), build: oceanRuin(false), main: p => p[0] },
   ocean_ruin_warm: { step: 4, index: 26, templates: WARM_FILES, loot: RUIN_LOOT(true), build: oceanRuin(true), main: p => p[0] },
   ...Object.fromEntries(Object.keys(PORTALS).map((k, i): [string, Kind] => [k, { step: 4, index: 28 + i, templates: PORTAL_FILES, loot: ['chests/ruined_portal'], build: portal(k), main: p => p[0] }])),
@@ -76,8 +79,8 @@ export const KINDS: Record<string, Kind> = {
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
-/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни */
-export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village)/.test(k)));
+/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни, лагеря */
+export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village|abandoned_camp)/.test(k)));
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */
