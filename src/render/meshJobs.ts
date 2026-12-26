@@ -12,7 +12,7 @@ let lines: Line[] = [], ver = 1, n = 0, wait: ReturnType<typeof setInterval> | u
 /** в работе: кусок → номер просьбы и клетки, что ещё годятся (правка клетку вычёркивает) */ const flying = new Map<number, { id: number, left: Set<number>, line: Line, t: number }>();
 /** куски, что умеет собрать только страница */ const own = new Set<number>();
 /** замер: снимок и приём на странице, мс; сколько собрали потоки */ export const jobStats = { ms: 0, n: 0, lost: 0 };
-let done: (k: number, cells: Map<number, Slab> | null, left: Set<number>) => void = () => { }; export const onDone = (f: typeof done) => { done = f; };
+let done: (k: number, cells: Map<number, Slab> | null, left: Set<number>, /** изменились, пока поток считал */ stale: number[]) => void = () => { }; export const onDone = (f: typeof done) => { done = f; };
 
 // ─── ТАБЛИЦЫ: модели — числами, материалы — номерами (с 1), один раз на все потоки ───
 let T: any[] = [], stamps: any[] = [], infos: [number, Info][] = [], num = new Map<any, number>(), leafed = new Set<number>(), mats: any[] = [], arr = new Map<any, number>(), leavesNow = '';
@@ -65,9 +65,9 @@ let note: (e: any) => void = console.error; export const onFail = (f: typeof not
 function fail(l: Line, why: any) { note(why); l.dead = true; for (const k of [...flying.keys()]) if (flying.get(k)!.line === l) cancel(k, true); } // поток упал — его куски соберёт другой или страница
 function got(l: Line, m: Done & { error?: string }) {
   const k = l.jobs.get(m.id); l.jobs.delete(m.id); if (m.error) return fail(l, m.error); if (m.buf && spare.length < 4) spare.push(m.buf); if (k === undefined) return;
-  const f = flying.get(k); if (f?.id !== m.id) { jobStats.lost++; return done(-1, null, new Set()); } flying.delete(k); if (m.odd) { own.add(k); return done(k, null, f.left); }
-  const t0 = performance.now(); for (const p of m.parts!) p.mat = mats[p.mat]; const cells = unpack(m); for (const q of [...cells.keys()]) if (!f.left.has(q)) cells.delete(q); jobStats.n++; done(k, cells, f.left); jobStats.ms += performance.now() - t0;
+  const f = flying.get(k); if (f?.id !== m.id) { jobStats.lost++; return done(-1, null, new Set(), []); } flying.delete(k); if (m.odd) { own.add(k); return done(k, null, f.left, []); }
+  const t0 = performance.now(); for (const p of m.parts!) p.mat = mats[p.mat]; const cells = unpack(m); jobStats.n++; done(k, cells, f.left, [...cells.keys()].filter(q => !f.left.has(q))); jobStats.ms += performance.now() - t0;
 }
 /** кусок уже в работе */ export const inWork = (k: number) => flying.has(k); export const working = () => flying.size;
 /** клетки изменились (нет — весь кусок): то, что считает поток, для них устарело. back — собрать кусок заново */
-export function cancel(k: number, back = false, ys?: Iterable<number> | null) { const f = flying.get(k); if (!f) return; if (ys) { for (const q of ys) f.left.delete(q); return; } flying.delete(k); if (back) done(k, null, f.left); }
+export function cancel(k: number, back = false, ys?: Iterable<number> | null) { const f = flying.get(k); if (!f) return; if (ys) { for (const q of ys) f.left.delete(q); return; } flying.delete(k); if (back) done(k, null, f.left, []); }
