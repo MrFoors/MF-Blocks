@@ -1,13 +1,16 @@
 // Копьё (KineticWeapon): держишь наперевес — урон по скорости сближения, ударил — укол; кого задело, считает ядро
+import { charmsOf } from '../../core/player/charms.ts';
 import { SPEARS } from '../../core/player/weapons.ts';
 import { coreHooks, sendStab } from '../../editor/edit.ts';
+import { pinv } from '../inv.ts';
 import { sound } from '../sound.ts';
+import { st } from '../state.ts';
 import { aimed, held, me, moved, since, type Item } from './item.ts';
 
 let from = 0, name = '', hitAt = 0; // когда взял наперевес, какое, когда кого-то задело
 const say = (what: string) => sound(`item.spear${held() === 'wooden_spear' ? '_wood' : ''}.${what}`);
 /** ticks — с нажатия; укол — −1 с уроном */
-const stab = (ticks: number, dmg?: number) => { const w = me.w!; sendStab({ item: held(), ...aimed(w), move: moved(w), ticks, dmg, creative: !w.life }); };
+const stab = (ticks: number, dmg?: number) => { const w = me.w!; sendStab({ item: held(), ...aimed(w), move: moved(w), ticks, dmg, creative: !w.life, charms: charmsOf(pinv.items[st.slot]) }); };
 coreHooks.stabbed = () => { if (performance.now() - hitAt > 500) hitAt = performance.now(); say('hit'); }; // onKineticHit: отдача 10 тиков
 export const spear: Item = {
   aims: true, touch: true, use: () => { },

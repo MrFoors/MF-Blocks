@@ -50,7 +50,7 @@ export type Live = {
   /** часы мира (core/world/day.ts) */ day?: Clock, /** погода, если меняется сама */ skies?: Skies,
   /** предупреждения крикунов (WardenSpawnTracker) */ hunt?: { since: number, level: number, cool: number },
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
-  /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][],
+  /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][], /** сколько тиков игрок не спал (entity/special.ts) */ rest?: number,
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
@@ -123,7 +123,7 @@ export type Action =
   | { t: 'trade', id: number } & Bargain
   /** удар по мобу: урон, где бьющий и куда смотрит, какой удар (run — с разбега, толчок сильнее; sweep — размах, задевает соседей; charge — заряд 0…1); creative — убрать сразу (редактор) */
   | /** отбил шар гаста: куда смотрит */ { t: 'swat', id: number, v: [number, number, number] }
-  | { t: 'mobHit', id: number, /** часть дракона */ limb?: number, dmg: number, pos?: number[], yaw?: number, how?: Blow, run?: boolean, charge?: number, creative?: boolean }
+  | { t: 'mobHit', id: number, /** часть дракона */ limb?: number, dmg: number, pos?: number[], yaw?: number, how?: Blow, run?: boolean, charge?: number, creative?: boolean, /** чары оружия */ charms?: Record<string, number> }
   | { t: 'cartHit', id: number, dmg: number, creative: boolean, /** ударил с разбега — толчок по взгляду (Player.causeExtraKnockback) */ yaw?: number }
   | { t: 'cartUse', id: number, item: string, pos: number[] }
   /** открыли окно вагонетки с сундуком / воронкой — прислать её предметы (данные «b:cart:<номер>»; правка — тем же ключом через историю) */
@@ -144,12 +144,12 @@ export type Action =
   /** удочка (FishingRodItem.use): забросить; уже заброшена — подмотать; off — убрал из рук, поплавок пропал */
   | { t: 'rod', pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }
   /** копьё (KineticWeapon, PiercingWeapon): t — тиков с нажатия, −1 — укол с уроном dmg; move — движение игрока за тик */
-  | { t: 'stab', item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean }
+  | { t: 'stab', item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean, charms?: Record<string, number> }
   /** загрузить мир целиком (новая постройка, шаблон, открыли проект). Историю — с нуля */
   | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean, /** бесконечный мир: куски приходят и уходят, у края мир спит */ endless?: boolean }
   /** поставить / убрать блоки: ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору — одним шагом истории.
    *  raw — без пересчёта соединений (палочка отладки, «Подгонка») */
-  | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, /** большая постройка порциями: [её номер, какая порция (−1 — бросить и убрать поставленное), сколько всего] — все порции одним шагом истории */ part?: [number, number, number], id?: number, use?: boolean, /** игрок сломал в выживании этим предметом ('' — рукой): выпадает добыча (Block.playerDestroy); null — в творческом: выпадет только шалкер с вещами */ dig?: string | null, /** что лежит в поставленном блоке (шалкер из руки): клетка → предметы; флаг с узорами — его данные */ items?: [string, Stack[] | Banner] } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
+  | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, /** большая постройка порциями: [её номер, какая порция (−1 — бросить и убрать поставленное), сколько всего] — все порции одним шагом истории */ part?: [number, number, number], id?: number, use?: boolean, /** игрок сломал в выживании этим предметом ('' — рукой): выпадает добыча (Block.playerDestroy); null — в творческом: выпадет только шалкер с вещами */ dig?: string | null, /** чары этого предмета */ charms?: Record<string, number>, /** что лежит в поставленном блоке (шалкер из руки): клетка → предметы; флаг с узорами — его данные */ items?: [string, Stack[] | Banner] } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
   /** костная мука по блоку k (как BoneMealItem.growCrop): выросло — шаг истории */
   | { t: 'bonemeal', k: string }
   /** готовый шаг истории (сущности, данные блоков, вставка голограммы) — ядро добавит то, что отвалится без опоры */
@@ -175,7 +175,7 @@ export type Action =
 // ─── ядро → клиент ───────────────────────────────────────────────────────
 export type Blow = 'crit' | 'sweep' | 'strong' | 'weak';
 export type Fx = /** молния вспыхнула: место, вид, первая ли вспышка */ ['bolt', number, number, number, string, number] | /** луч маяка: клетка, уровень, дальше — цвет и высота каждого куска */ ['beam', ...number[]] | /** рассадник: родил (искры); сколько ждать следующих */ ['nest' | 'nestWait', ...number[]] | ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof' | /** подросло от пчелы: клетка */ 'bloom' | /** порыв ветра: где и какой радиус */ 'gust' | /** крышка сундука: клетка, 1 — открыли, 0 — закрыли */ 'lid', ...number[]]
-  | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
+  | ['hit', id: number, crit: number, hearts: number, /** искры чар */ magic: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
   | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number, /** летит к блоку, а не к мобу */ to?: number[]] | ['shriek', x: number, y: number, z: number] // хранитель: волна звука; вибрация летит к нему

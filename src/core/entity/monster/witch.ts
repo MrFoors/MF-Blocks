@@ -4,6 +4,7 @@ import { brewOf } from '../../world/potion.ts';
 import { f32 } from '../base.ts';
 import { drop, monster, type Kind } from '../mob.ts';
 import { state } from '../ai/brain.ts';
+import { march } from '../ai/goal/patrol.ts';
 import { ranged } from '../ai/goal/attack.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { float, stroll } from '../ai/goal/move.ts';
@@ -15,7 +16,7 @@ const JUNK = ['glowstone_dust', 'sugar', 'spider_eye', 'glass_bottle', 'gunpowde
 export const witch: Kind = {
   ...monster, w: .6, h: 1.95, eye: f32(1.62), hp: 26, speed: SPEED, swims: true, shines: true, ward: f32(.15), loot: [drop('redstone', 4, 8)],
   dies: (w, e) => { const R = w.env.random, n = (k: number) => Math.floor(R() * k); for (let i = 1 + n(3); i > 0; i--) { const id = JUNK[n(7)], k = n(3); if (k) w.env.drop(e, 0, id, k); } },
-  goals: b => { float(b); ranged(b, 2, 1, 60, 10); stroll(b, 2); watch(b, 3, 8); idle(b, 3); avenge(b, 1, false, undefined, RAIDER); b.hunt(2, { can: () => { b.rnd.int(2); return false; }, go: () => false }); player(b, 3); },
+  goals: b => { march(b); float(b); ranged(b, 2, 1, 60, 10); stroll(b, 2); watch(b, 3, 8); idle(b, 3); avenge(b, 1, false, undefined, RAIDER); b.hunt(2, { can: () => { b.rnd.int(2); return false; }, go: () => false }); player(b, 3); },
   wake: (w, e, b) => { // Witch.aiStep
     if (e.hp <= 0) return; const s = S(b), r = b.rnd, has = (id: string) => !!e.fx?.has(id);
     if (s.potion) { if (s.left-- <= 0) { for (const [id, t, a] of brewOf(s.potion).list) w.afflict(e, id, t, a); s.potion = ''; e.speed = undefined; } }
