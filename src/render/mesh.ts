@@ -57,10 +57,11 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
     for (const f of t.mats) { const k = f.p.length >> 2, bc = f.kind && env.rgb(f.kind, x, y, z), R = bc ? bc[3] : f.r, Gr = bc ? bc[4] : f.g, B = bc ? bc[5] : f.b;
       let g = decos.get(f.mat); if (!g) decos.set(f.mat, g = { p: new Uint16Array(0), u: new Uint16Array(0), c: new Uint8Array(0), n: new Int8Array(0), v: 0, two: f.two }); while ((g.v + k) * 4 > g.p.length) grow(g);
       g.u.set(f.u, g.v * 2); g.n.set(f.n, g.v * 4);
-      for (let i = 0, j = g.v * 4, e = k * 4; i < e; i += 4, j += 4) { g.p[j] = f.p[i] + dx; g.p[j + 1] = f.p[i + 1] + dy; g.p[j + 2] = f.p[i + 2] + dz; g.p[j + 3] = f.p[i + 3]; g.c[j] = R; g.c[j + 1] = Gr; g.c[j + 2] = B; g.c[j + 3] = cw; g.n[j + 3] = cy; }
+      for (let i = 0, j = g.v * 4, e = k * 4; i < e; i += 4, j += 4) { g.p[j] = f.p[i] + dx; g.p[j + 1] = f.p[i + 1] + dy; g.p[j + 2] = f.p[i + 2] + dz; g.p[j + 3] = f.p[i + 3] | tile; g.c[j] = R; g.c[j + 1] = Gr; g.c[j + 2] = B; g.c[j + 3] = cw; g.n[j + 3] = cy; }
       g.v += k; }
   };
   /** грань воды вплотную ко льду или стеклу — 32: её место среди полупрозрачного решает сторона, а не удалённость (chunks.ts, sortMesh) */ let under = 0;
+  /** номер куска в участке 4×4 — над номером слоя: общий буфер участка один, сдвиг добавит шейдер (ground.ts) */ let tile = 0;
   let into = groups, off = 0, X0 = 0, Y0 = 0, Z0 = 0, cq0 = 0, cy = 0; const uv = new Float64Array(8); // X0… — угол клетки; // off — сдвиг веточки вдоль нормали: одинаковые плоскости соседних блоков не совпадают (не мерцают)
   const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => { // грань или прямоугольник ex×ez одинаковых граней (вдоль x и z)
     const f = env.info(q.mat, leaf);
@@ -72,7 +73,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
       if (f.kind) { const bc = env.rgb(f.kind, x + dx, y, z + dz); g.c[j] = bc[3]; g.c[j + 1] = bc[4]; g.c[j + 2] = bc[5]; } // по биому: полоса граней — цвет своего края
       else { g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; }
       const wx = px + x + dx + q.n[0] * off, wy = (lift && py > .3 ? .5 : py) + y + q.n[1] * off, wz = pz + z + dz + q.n[2] * off;
-      g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer; g.c[j + 3] = cq0 | (f.one ? 16 : 0) | under; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
+      g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer | tile; g.c[j + 3] = cq0 | (f.one ? 16 : 0) | under; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
       if (q.big) { // CTM repeat одной картинкой: кусок — по месту в мире (как pick() в ctm.ts: верх картинки — север / сверху)
         const n = q.big, d = q.d;
         uv[w] = (d === 'north' ? .5 - wx : d === 'west' ? wz + .5 : d === 'east' ? .5 - wz : wx + .5) / n;
@@ -135,7 +136,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
     return true;
   };
   return (c, cell) => {
-    const b = Math.floor(cell / 16), q = cell - b * 16, ids = CELL[q]; X0 = c.x * CH + (q & 3) * 16; Y0 = b * SLAB; Z0 = c.z * CH + (q >> 2) * 16; cq0 = q; cy = b;
+    const b = Math.floor(cell / 16), q = cell - b * 16, ids = CELL[q]; X0 = c.x * CH + (q & 3) * 16; Y0 = b * SLAB; Z0 = c.z * CH + (q >> 2) * 16; cq0 = q; cy = b; tile = ((c.z & 3) << 2 | c.x & 3) << 12;
     groups = new Map(); inst = new Map(); decos = new Map(); twigs = [0, 1, 2, 3].map(() => new Map()); runs = new Map(); rects = new Map(); into = groups; deaf.fill(0); let dn0 = 0; // грани — в клетку; deaf — глухие блоки клетки
   for (let y = b * SLAB; y < b * SLAB + SLAB; y++) {
     const l = c.layers.get(y); if (!l || y > env.cutY) continue;

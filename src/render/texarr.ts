@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { noteErr } from '../core/assets/mc.ts';
 import { litCheap, litPatch } from './lit.ts';
 import { LUSH, thinDeco, thinTwig } from './thin.ts';
 
@@ -28,12 +29,13 @@ function arrOf(size: number) {
 }
 /** картинка крупнее в k раз, точка в точку */
 function enlarge(d: Uint8Array, w: number, k: number) { const W = w * k, s = new Uint32Array(d.buffer, d.byteOffset, w * w), o = new Uint32Array(W * W); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) o[y * W + x] = s[(y / k | 0) * w + (x / k | 0)]; return new Uint8Array(o.buffer); }
+const LAYERS = 4096; // в вершине под номер слоя 12 бит
 function put(a: Arr, t: THREE.Texture) { // новый слой с картинкой t
   if (a.n === a.cap) { // места нет — вдвое больше (раз за всю загрузку обычно 3–5 раз)
     const cap = a.cap * 2, data = new Uint8Array(a.size * a.size * 4 * cap); data.set(a.data);
     a.tex.dispose(); a.cap = cap; a.data = data; a.tex = make(a.size, cap, data); a.uni.value = a.tex;
   }
-  const l = a.n++, px = a.size * a.size * 4, d = a.data.subarray(l * px, (l + 1) * px); const im = (t as any).image; d.set(im.width === a.size ? im.data.subarray(0, px) : enlarge(im.data, im.width, a.size / im.width)); if (t.userData.anim) a.live.set(l, t); if (t.userData.alpha === 1) unbleach(d); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
+  if (a.n === LAYERS) { noteErr('texture layers'); return 0; } const l = a.n++, px = a.size * a.size * 4, d = a.data.subarray(l * px, (l + 1) * px); const im = (t as any).image; d.set(im.width === a.size ? im.data.subarray(0, px) : enlarge(im.data, im.width, a.size / im.width)); if (t.userData.anim) a.live.set(l, t); if (t.userData.alpha === 1) unbleach(d); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
   return l;
 }
 /** size — в массив крупнее самой картинки (в целое число раз): вода и стекло должны лежать в одной сетке, иначе их не рассортировать */
@@ -82,10 +84,10 @@ const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   s.uniforms.mapArr = uni;
   s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute vec4 vp, vc, vn; attribute vec2 vt; varying float vLayer;')
-    .replace('#include <uv_vertex>', 'vMapUv = vt / 2048.; vLayer = vp.w;')
+    .replace('#include <uv_vertex>', 'vMapUv = vt / 2048.; float tile = floor(vp.w / 4096.); vLayer = vp.w - tile * 4096.;')
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vn.xyz / 127.;')
     .replace('#include <color_vertex>', 'vec3 cs = vc.rgb / 255.; vColor = cs * (cs * (cs * .305306 + .682171) + .012523);')
-    .replace('#include <begin_vertex>', 'vec3 transformed = vp.xyz / 2048. - 8. + vec3(mod(vc.w, 4.) * 16., vn.w * 8., mod(floor(vc.w / 4.), 4.) * 16.);'); // вершина куска сжата — см. chunks.ts, G
+    .replace('#include <begin_vertex>', 'vec3 transformed = vp.xyz / 2048. - 8. + vec3(mod(vc.w, 4.) * 16., vn.w * 8., mod(floor(vc.w / 4.), 4.) * 16.) + vec3(mod(tile, 4.), 0., floor(tile / 4.)) * 64.;'); // вершина куска сжата — см. chunks.ts, G
   s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr; varying float vLayer;')
     .replace('#include <map_fragment>', `vec4 tc = texture(mapArr, vec3(vMapUv, vLayer));
 #ifdef USE_ALPHATEST
