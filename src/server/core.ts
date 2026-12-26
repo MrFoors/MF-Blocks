@@ -45,7 +45,7 @@ import type { Owned } from '../core/entity/projectile/projectile.ts';
 import type { Orb } from '../core/entity/experienceOrb.ts';
 import { summoned } from '../core/entity/monster/wither.ts';
 import { fence, leads } from '../core/entity/leash.ts';
-import { MOBS, Mobs, type Mob } from '../core/entity/mobs.ts';
+import { BLANK, MOBS, Mobs, type Mob } from '../core/entity/mobs.ts';
 import { EGGS, fewer, hatches } from '../core/world/turtleEgg.ts';
 import type { Chest } from '../core/entity/mob.ts';
 import { eyeH } from '../core/entity/kinds.ts';
@@ -619,11 +619,11 @@ export class Core {
   // ─── СУЩНОСТИ В СОХРАНЕНИИ (Entity.saveWithoutId / load): вагонетки, предметы, TNT, падающие блоки, стрелы, опыт. Поплавок в игре тоже не сохраняется (noSave)
   /** весь мир Minecraft: кусок сущности не загружен — ждёт его (в игре такие сущности не тикают) */
   private waiting: SimEnt[] = [];
-  private saveEnt(e: SimEnt) { const { sec, secSeq, rider, ...o } = e as any; if (o.fx) o.fx = o.fx.save(); return { ...o, path: [], ...(o.lastPath ? { lastPath: [] } : {}) } as SimEnt; }
+  private saveEnt(e: SimEnt) { const { sec, secSeq, secN, col, rider, ...o } = e as any; if (o.fx) o.fx = o.fx.save(); return { ...o, path: [], ...(o.lastPath ? { lastPath: [] } : {}) } as SimEnt; }
   /** вернуть в мир — с новым номером: старый мог достаться другой */
   private restoreEnts(l: SimEnt[]) {
     const ids = new Map(l.map(s => [s.id, this.entId++])); for (const s of l) if ((s as Mob).mem?.anger) (s as Mob).mem = { ...(s as Mob).mem, anger: (s as Mob).mem!.anger.flatMap(([id, n]: [number, number]) => id < 0 ? [[id, n]] : ids.has(id) ? [[ids.get(id), n]] : []) }; // хранитель помнит, на кого злился
-    for (const s of l) { if (s.kind === 'mob' && !MOBS[(s as Mob).type]) { this.waiting.push(s); continue; } /* мир из версии новее: такого моба ещё не знаем — не показываем, но и не теряем */ const e = { ...s, id: ids.get(s.id) } as SimEnt, { fx, poison, wither } = s as any; if (s.kind === 'mob' && (fx || poison || wither)) { delete (e as any).poison; delete (e as any).wither; ((e as Mob).fx = new Effects()).load({ ...fx, ...(poison ? { poison } : {}), ...(wither ? { wither } : {}) }); } /* до 25.12.2026 яд и иссушение лежали отдельно */ this.sim.push(e); secTouch(e);
+    for (const s of l) { if (s.kind === 'mob' && !MOBS[(s as Mob).type]) { this.waiting.push(s); continue; } /* мир из версии новее: такого моба ещё не знаем — не показываем, но и не теряем */ const e = { ...s.kind === 'mob' ? BLANK : null, ...s, id: ids.get(s.id) } as SimEnt, { fx, poison, wither } = s as any; if (s.kind === 'mob' && (fx || poison || wither)) { delete (e as any).poison; delete (e as any).wither; ((e as Mob).fx = new Effects()).load({ ...fx, ...(poison ? { poison } : {}), ...(wither ? { wither } : {}) }); } /* до 25.12.2026 яд и иссушение лежали отдельно */ this.sim.push(e); secTouch(e);
       if (e.kind === 'falling') this.falling.added.push([e.id, e.x, e.y, e.z, (e as Falling).state]); else (this.store(e).changed as Set<SimEnt>).add(e); }
   }
   private goneEnt(e: SimEnt) { e.removed = true; (e.kind === 'falling' ? this.falling : this.store(e)).gone.push(e.id); }
@@ -1092,9 +1092,9 @@ export class Core {
     for (const e of this.birds) { const h = this.hero(); if (h) { e.x = h.x; e.y = h.y + f32(.7); e.z = h.z; } if (Math.random() < 1 / 200) this.snd(e.x, e.y, e.z, 'entity.parrot.ambient', 1, 1 + (Math.random() - Math.random()) * .2); }
     const loud = this.vibes.any, all = [...this.sim], one = (e: SimEnt) => { e.tickCount++; const y = e.y; let late = false; if (loud && e.tickCount === 1) { const what = (e as Thrown).what; if (e.kind === 'hook' || what === 'llama_spit' || what === 'shulker_bullet') this.shot(e); else if (e.kind === 'tnt') this.noise('prime_fuse', [e.x, e.y, e.z]); else if (this.isShot(e)) late = true; }
       if (e.kind === 'falling') this.falling.tick(e as Falling); else if (e.kind === 'tnt') this.tnt.tick(e as Tnt); else if (e.kind === 'minecart') this.carts.tick(e as Cart); else if (e.kind === 'mob') this.mobs.tick(e as Mob); else if (e.kind === 'bottle' || e.kind === 'xp' || e.kind === 'arrow' || e.kind === 'hook') this.xp.tick(e); else this.items.tick(e as ItemEnt);
-      if (late) this.shot(e); if (loud && /^(falling|item|tnt|minecart|xp)$/.test(e.kind)) { this.thud(e, y); if (e.onGround && !e.removed) this.stepOn(e, onPos(e, f32(.2), this.mobs.env.get)); }
+      if (late) this.shot(e); if (loud && (e.kind === 'item' || e.kind === 'falling' || e.kind === 'tnt' || e.kind === 'minecart' || e.kind === 'xp')) { this.thud(e, y); if (e.onGround && !e.removed) this.stepOn(e, onPos(e, f32(.2), this.mobs.env.get)); }
       if (!e.removed) secTouch(e); if (!e.removed && (e as Mob).crew?.length && !MOBS[(e as Mob).type].boat) this.mobs.ride(e as Mob, one); };
-    for (const e of all) { if (e.removed) continue; { const p = e as Mob, v = p.aboard === undefined ? undefined : this.sim.find(o => o.id === p.aboard) as Mob | undefined; if (v?.crew?.includes(p.id)) continue; /* седока ведёт тот, на ком он сидит */ if (p.aboard !== undefined) { p.aboard = undefined; this.mobs.brain(p).steed = null; } if (/^(mob|minecart|item)$/.test(e.kind) && !(e as Mob).rider && this.afar(e.x, e.z)) { if (e.kind === 'mob' && (this.level.time + e.id) % 20 === 0) this.mobs.idle(p); continue; } } one(e); } // сдвинулась в другой участок — в его конец (EntitySectionStorage)
+    for (const e of all) { if (e.removed) continue; { const p = e as Mob, v = p.aboard === undefined ? undefined : this.sim.find(o => o.id === p.aboard) as Mob | undefined; if (v?.crew?.includes(p.id)) continue; /* седока ведёт тот, на ком он сидит */ if (p.aboard !== undefined) { p.aboard = undefined; this.mobs.brain(p).steed = null; } if ((e.kind === 'mob' || e.kind === 'item' || e.kind === 'minecart') && !(e as Mob).rider && this.afar(e.x, e.z)) { if (e.kind === 'mob' && (this.level.time + e.id) % 20 === 0) this.mobs.idle(p); continue; } } one(e); } // сдвинулась в другой участок — в его конец (EntitySectionStorage)
   }
   /** после изменений симуляции (сущности): соседи, опора, сигнал — как после тика редстоуна */
   private afterSim(rc: string[]) {

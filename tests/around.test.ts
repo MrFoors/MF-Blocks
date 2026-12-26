@@ -29,3 +29,14 @@ test('блок рядом сменился — моб это видит', () => 
 test('кусок мира ушёл — запомненное забыто', () => {
   const w = new World(); w.set('0,4,0', 'minecraft:stone'); const get = peek(w), e = mob(.5, 5, .5); assert.equal(aroundOf(e, get, 0)!.boxes.length, 1); w.dropChunk([...w.chunks.keys()][0]); assert.equal(w.at(0, 4, 0), undefined); assert.equal(aroundOf(e, get, 0)!.boxes.length, 0);
 });
+test('соседи по столбцам — те же, что при переборе всех, и в том же порядке', async () => {
+  const { Core } = await import('../src/server/core.ts'), { makeEnv } = await import('../src/server/env.ts'), { box, secTouch } = await import('../src/core/entity/base.ts');
+  const c = new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { }) as any, r = new GameRandom(11n), types = ['pig', 'zombie', 'chicken', 'ghast', 'ender_dragon', 'iron_golem', 'pig', 'pig'], l: any[] = []; c.handle({ t: 'load', world: new World().dump() }); c.stop();
+  for (let i = 0; i < 160; i++) l.push(c.mobs.spawn(types[r.int(types.length)], r.double() * 90 - 45, 60 + r.double() * 20, r.double() * 90 - 45));
+  for (let q = 0; q < 1500; q++) {
+    const e = l[r.int(l.length)], w = [1, 4, 6, 10, 16, 35][r.int(6)], h = [2, 4, 10][r.int(3)], type = r.int(2) ? undefined : r.int(2) ? /./ : /^(pig|ghast)$/, a = box(e);
+    const all = c.sim.filter((o: any) => { if (o.removed || (type ? !type.test(o.type) : o.type !== e.type)) return false; const b = box(o); return b[0] < a[3] + w && b[3] > a[0] - w && b[1] < a[4] + h && b[4] > a[1] - h && b[2] < a[5] + w && b[5] > a[2] - w; });
+    assert.deepEqual(c.mobs.ai.kin(e, w, h, type).map((o: any) => o.id), all.map((o: any) => o.id));
+    const m = l[r.int(l.length)]; m.x += r.double() * 24 - 12; m.z += r.double() * 24 - 12; secTouch(m); if (q % 100 === 0) l[r.int(l.length)].removed = true;
+  }
+});
