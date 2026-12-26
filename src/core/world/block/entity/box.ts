@@ -5,6 +5,7 @@ import type { Container } from '../../containers.ts';
 import type { LampEnv } from './beacon.ts';
 import type { HiveEnv } from './beehive.ts';
 import type { HeartEnv } from './creakingHeart.ts';
+import type { SculkEnv } from './sculk.ts';
 import type { NestEnv } from './spawner.ts';
 
 export type Item = { id: string, count: number, components?: unknown };
@@ -19,7 +20,7 @@ export type Entry = { box: Box, cool: number, ticked: number, own: any };
 type R = BlockEntities;
 export type Box = {
   // ─── тик ───
-  /** своё состояние при появлении */ load?: (r: R, p: Part) => unknown, /** каждый тик мира; true — есть работа и в следующем */ tick?: (r: R, p: Part, s: string, h: Entry) => boolean | void, /** блока не стало (preRemoveSideEffects) */ gone?: (r: R, p: Part, own: unknown) => void, /** ждать тика стоит */ busy?: (h: Entry) => boolean,
+  /** своё состояние при появлении */ load?: (r: R, p: Part) => unknown, /** каждый тик мира; true — есть работа и в следующем */ tick?: (r: R, p: Part, s: string, h: Entry) => boolean | void, /** блока не стало (preRemoveSideEffects) */ gone?: (r: R, p: Part, own: unknown) => void, /** ждать тика стоит */ busy?: (h: Entry) => boolean, /** в этом тике делать нечего (их бывают сотни) */ idle?: (h: Entry) => boolean, /** кусок проснулся */ again?: (r: R, h: Entry) => void,
   // ─── куда и что можно (стороны — как у воронки: face — с какой стороны контейнера) ───
   slots?: (r: R, c: Cont, face: string | null) => number[] | null, /** canPlaceItem */ canPlace?: (r: R, c: Cont, slot: number, it: Item) => boolean, /** canTakeItem */ canTake?: (r: R, c: Cont, slot: number, it: Item, face: string, into?: Cont) => boolean,
   // ─── слот ───
@@ -83,7 +84,7 @@ export type Env = {
   quiet: (x: number, y: number, z: number, s: string) => void,
   /** маяк */ lamp?: LampEnv,
   /** улей: пчёлы вылетают */ hive?: HiveEnv, /** сердце скрипуна */ heart?: HeartEnv, /** раздатчик кормит серный куб в клетке блоком: true — взял */ cube?: (x: number, y: number, z: number, id: string) => boolean, /** раздатчик ножницами или бутылкой по улью: true — был мёд */ harvest?: (x: number, y: number, z: number, item: string) => boolean,
-  /** рассадник */ nest?: NestEnv,
+  /** рассадник */ nest?: NestEnv, /** датчики и крикуны скалка */ sculk?: SculkEnv,
   /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */
   bonemeal: (x: number, y: number, z: number) => boolean,
 };

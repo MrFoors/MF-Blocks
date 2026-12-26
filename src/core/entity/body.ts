@@ -175,7 +175,7 @@ export abstract class MobBody {
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */
   protected effects(e: Mob) {
-    if (e.onGround) this.crush(e, 100); // stepOn
+    if (e.onGround) { this.crush(e, 100); if (this.env.vibes.any) this.env.stepOn(e, onPos(e, f32(.2), this.env.get)); } // stepOn
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
     const near = aroundOf(e, this.env.get, this.env.minY), h = e.wide!, inert = !!near && !(near.has & HAS.acts) && e.path.every(p => Math.floor(Math.min(p[0], p[3]) - h) >= near.x0 && Math.floor(Math.max(p[0], p[3]) + h) <= near.x1 && Math.floor(Math.min(p[1], p[4])) >= near.y0 && Math.floor(Math.max(p[1], p[4]) + e.tall!) <= near.y1 && Math.floor(Math.min(p[2], p[5]) - h) >= near.z0 && Math.floor(Math.max(p[2], p[5]) + h) <= near.z1);
     if (!inert) eachInside(e, e.path, (x, y, z, _it, precise, from, to) => { // вокруг пусто или простые блоки — обходить нечего

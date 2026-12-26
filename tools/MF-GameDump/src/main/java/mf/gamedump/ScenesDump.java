@@ -266,7 +266,7 @@ public class ScenesDump {
 		long t0 = level.getGameTime(); subBase = -1;
 		JsonArray trades = new JsonArray(); Map<Integer, String> deals = new HashMap<>(); JsonArray bags = new JsonArray(); Map<Integer, String> bagWas = new HashMap<>();
 		JsonArray signs = new JsonArray(); // нажатия на таблички (rec.signs)
-		auras = new JsonArray();
+		auras = new JsonArray(); net.fabricmc.fabric.api.entity.FakePlayer.get(level).getWardenSpawnTracker().reset();
 		if (sc.has("time")) { // свет считается в фоне — дождаться теней
 			var light = level.getChunkSource().getLightEngine();
 			for (int i = 0; i < 200 && (i < 5 || light.hasLightWork()); i++) { light.tryScheduleUpdate(); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); } }
@@ -635,6 +635,7 @@ public class ScenesDump {
 			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
 			auraT = t; hurtTick = logs.size();
+			for (var hp : level.players()) hp.getWardenSpawnTracker().tick(); // болванчик сам не тикает (ServerPlayer.tick) — а между предупреждениями крикуна должно пройти время
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			if (chart != null) charts.add(chart(level, t, area));
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика

@@ -1,5 +1,5 @@
-// Вибрации (GameEvent, VibrationSystem): что случилось в мире — слышно тем, кто слушает. Сейчас слушает хранитель (entity/monster/warden.ts), потом — скалковые датчики:
-// им хватит своего Ear — радиус, какие события, что делать с услышанным. Порядок игры: событие → слышно ли (радиус, присед, шерсть) → ближайшее за тик →
+// Вибрации (GameEvent, VibrationSystem): что случилось в мире — слышно тем, кто слушает. Слушают хранитель (entity/monster/warden.ts), тихоня, датчики и крикуны скалка
+// (block/entity/sculk.ts): у каждого свой Ear — радиус, какие события, что делать с услышанным. Порядок игры: событие → слышно ли (радиус, присед, шерсть) → ближайшее за тик →
 // летит по тику на блок → услышал.
 import type { Ent, Get } from '../entity/base.ts';
 
@@ -9,6 +9,9 @@ export const FREQ = {
   entity_dismount: 5, equip: 5, entity_interact: 6, shear: 6, entity_mount: 6, entity_damage: 7, drink: 8, eat: 8, container_close: 9, block_close: 9, block_deactivate: 9, block_detach: 9,
   container_open: 10, block_open: 10, block_activate: 10, block_attach: 10, prime_fuse: 10, note_block_play: 10, block_change: 11, block_destroy: 12, fluid_pickup: 12, block_place: 13, fluid_place: 13,
   entity_place: 14, lightning_strike: 14, teleport: 14, entity_die: 15, explode: 15,
+  // аметист повторил датчику вибрацию этой частоты; щёлкнул датчик, закричал крикун — это не вибрации (0): слышат только крикун и хранитель
+  resonate_1: 1, resonate_2: 2, resonate_3: 3, resonate_4: 4, resonate_5: 5, resonate_6: 6, resonate_7: 7, resonate_8: 8, resonate_9: 9, resonate_10: 10, resonate_11: 11, resonate_12: 12, resonate_13: 13, resonate_14: 14, resonate_15: 15,
+  sculk_sensor_tendrils_clicking: 0, shriek: 0,
 } as const;
 export type Noise = keyof typeof FREQ;
 /** крадучись этого не слышно (IGNORE_VIBRATIONS_SNEAKING) */
@@ -37,15 +40,22 @@ export class Vibrations {
   /** есть ли кому слушать — иначе и считать нечего */
   get any() { return this.ears.size > 0; }
 
-  /** Level.gameEvent: who — кто шумел, owner — чей это снаряд, state — блок, которого касалось; sneaks — игрок крадётся */
+  /** Level.gameEvent (true — кто-то услышал): who — кто шумел, owner — чей это снаряд, state — блок, которого касалось; sneaks — игрок крадётся */
   post(ev: Noise, at: number[], who: Ent | null = null, o: { state?: string | null, owner?: Ent | null, sneaks?: boolean, /** шумел мягкий: сам хранитель, предмет из шерсти */ soft?: boolean } = {}) {
-    if (!this.ears.size || !(ev in FREQ)) return; const c = cellOf(at);
+    let heard = false; if (!this.ears.size || !(ev in FREQ)) return heard; const c = cellOf(at);
     for (const e of [...this.ears]) {
       if (e.gone()) { this.ears.delete(e); continue; } if (e.wave || !(e.hears?.(ev) ?? true) || o.sneaks && QUIET.test(ev) || o.soft || muffles(o.state)) continue;
       const to = e.at(), d = cellOf(to); if ((c[0] - d[0]) ** 2 + (c[1] - d[1]) ** 2 + (c[2] - d[2]) ** 2 > e.range ** 2 || !e.can(ev, c, who) || this.blocked(at, to)) continue;
-      const far = Math.fround(Math.sqrt((at[0] - to[0]) ** 2 + (at[1] - to[1]) ** 2 + (at[2] - to[2]) ** 2)), t = this.time(), b = e.best;
-      if (!b || b.t === t && (far < b.w.far || far === b.w.far && FREQ[ev] > FREQ[b.w.ev])) e.best = { w: { ev, at: [...at], far, who, owner: o.owner ?? null }, t }; // VibrationSelector
+      this.keep(e, ev, at, to, who, o.owner ?? null); heard = true;
     }
+    return heard;
+  }
+  /** наступили прямо на датчик (forceScheduleVibration): слышно без проверок */
+  force(e: Ear, ev: Noise, at: number[], who: Ent | null) { this.keep(e, ev, at, e.at(), who, null); }
+  /** VibrationSelector: за тик остаётся ближайшая, при равном расстоянии — с большей частотой */
+  private keep(e: Ear, ev: Noise, at: number[], to: number[], who: Ent | null, owner: Ent | null) {
+    const far = Math.fround(Math.sqrt((at[0] - to[0]) ** 2 + (at[1] - to[1]) ** 2 + (at[2] - to[2]) ** 2)), t = this.time(), b = e.best;
+      if (!b || b.t === t && (far < b.w.far || far === b.w.far && FREQ[ev] > FREQ[b.w.ev])) e.best = { w: { ev, at: [...at], far, who, owner }, t };
   }
   /** VibrationSystem.Ticker: раз в тик у каждого, кто слушает */
   tick(e: Ear) {
