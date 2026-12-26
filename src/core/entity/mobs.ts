@@ -40,6 +40,8 @@ const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_
 /** с кого слезают под водой (DISMOUNTS_UNDERWATER) */ const SHAKES = /^(camel|chicken|donkey|happy_ghast|horse|llama|mule|pig|ravager|spider|strider|trader_llama|zombie_horse)$/;
 const BOW = { id: 'minecraft:bow', count: 1 }; /** в стае все одного окраса */ const KIND = /^(horse|llama|rabbit|wolf|fox|tropical_fish)$/, /** как часто в стае детёныш (обычно — один из двадцати) */ KIDS: Record<string, number> = { ocelot: 1, polar_bear: 1, rabbit: 1, donkey: .2, mule: .2, panda: .2, dolphin: .1, strider: .5 };
 setWidth(t => f32(MOBS[t]?.w ?? 0));
+/** чего у моба пока нет, но бывает почти у всех: так поля у всех мобов лежат одинаково, и браузер читает их в разы быстрее, чем у объектов каждый своей формы */
+export const BLANK: Partial<Mob> = { next: undefined, fire: undefined, fx: undefined, tool: undefined, worn: undefined, sure: undefined, picks: undefined, leash: undefined, tame: undefined, sit: undefined, bed: undefined, aboard: undefined, crew: undefined, rider: undefined, stuck: undefined, hull: undefined, mem: undefined, went: undefined, hcol: undefined, ledge: undefined, sec: undefined, secSeq: undefined, secN: undefined, col: undefined, fuse: undefined, life: undefined, size: undefined, full: undefined, speed: undefined, leap: undefined, drag: undefined, bounce: undefined, slip: undefined, keep: undefined, name: undefined, byPlayer: undefined, pose: undefined, jockey: undefined, shy: undefined, grip: undefined, sunk: undefined, carry: undefined };
 export class Mobs extends MobBody {
   /** лодки: в них упираются все */ fleet = new Set<Mob>();
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
@@ -59,8 +61,9 @@ export class Mobs extends MobBody {
         const b = this.brain(o); if (o !== e && (MOBS[o.type].heeds?.(o) ?? true) && !(grown && o.age < 0) && b.foe === null && !o.tame === !e.tame && !(o.tame && foe === -1)) b.foe = foe; } },
       feud: () => { if (this.struck && env.time() - this.struck.at > 100) this.struck = null; return { by: this.struck, hit: this.hit }; },
       kin: (e, w, h, type) => {
-        const a = box(e), X = e.x, Z = e.z, far = w + a[3] - a[0] + 9; /* шире 16 никого нет */
-        return list.filter(o => { if (Math.abs(o.x - X) > far || Math.abs(o.z - Z) > far || o.kind !== 'mob' || (type ? !type.test((o as Mob).type) : (o as Mob).type !== e.type) || o.removed) return false; const b = box(o); return b[0] < a[3] + w && b[3] > a[0] - w && b[1] < a[4] + h && b[4] > a[1] - h && b[2] < a[5] + w && b[5] > a[2] - w; }) as Mob[];
+        const a = box(e), x0 = a[0] - w, x1 = a[3] + w, y0 = a[1] - h, y1 = a[4] + h, z0 = a[2] - w, z1 = a[5] + w, near = this.close(e.x, e.z, w + (a[3] - a[0]) / 2 + 2.5 + (e.hull ? 2 : 0)), out: Mob[] = [];
+        for (const o of near) { if (o.removed || (type ? !type.test(o.type) : o.type !== e.type)) continue; if (o.hull) { const b = box(o); if (b[0] < x1 && b[3] > x0 && b[1] < y1 && b[4] > y0 && b[2] < z1 && b[5] > z0) out.push(o); continue; }
+          const q = o.wide!; if (o.x - q < x1 && o.x + q > x0 && o.y < y1 && o.y + o.tall! > y0 && o.z - q < z1 && o.z + q > z0) out.push(o); } return out;
       },
     };
   }
@@ -79,7 +82,7 @@ export class Mobs extends MobBody {
   // ─── появление ───
   spawn(type: string, x: number, y: number, z: number, yaw = 0) {
     const m = MOBS[type]; if (!m) return null;
-    const e: Mob = {
+    const e: Mob = { ...BLANK,
       id: this.replay?.shift()?.[0] ?? this.env.nextId(), kind: 'mob', type, hp: m.hp, step: m.step ?? .6, wide: f32(m.w) / 2, tall: f32(m.h), x, y, z, vx: 0, vy: 0, vz: 0, xo: x, yo: y, zo: z, yaw, rot: yaw, head: yaw, pitch: 0,
       tickCount: 0, removed: false, onGround: false, support: null, path: [], age: 0, love: 0, extra: 0, glint: 0, shorn: false, color: 'white', egg: this.replay ? 1e6 : 6000 + Math.floor(this.env.random() * 6000),
       air: m.lungs ?? 300, walk: 0, cd: 0, last: 0, hurt: 0, dead: 0, fall: 0, voice: 0, water: 0, lava: 0,
@@ -335,10 +338,16 @@ export class Mobs extends MobBody {
   pitch(e: Mob) { const r = this.brain(e).rnd, own = MOBS[e.type].tone; return own ? own(e, r) : tone(e, r); }
 
   // ─── для показа ───
+  /** что надето и в руках — строкой; спрашивают каждый тик, а меняется редко: те же вещи — та же строка */
+  private dressed = new WeakMap<Mob, { of: unknown[], text: string }>();
+  private dress(e: Mob) {
+    const w = e.worn, was = this.dressed.get(e), o = was?.of; if (o && o[0] === w?.[0] && o[1] === w?.[1] && o[2] === w?.[2] && o[3] === w?.[3] && o[4] === e.tool && o[5] === e.tool?.count) return was.text;
+    const text = JSON.stringify([...w ?? [null, null, null, null], e.tool ?? null]); this.dressed.set(e, { of: [w?.[0], w?.[1], w?.[2], w?.[3], e.tool, e.tool?.count], text }); return text;
+  }
   pack(e: Mob): MobView {
     const b = this.brains.get(e), m = MOBS[e.type], down = e.hp <= 0 && !(b && m.stands?.(b));
     return [e.id, e.x, e.y, e.z, e.yaw, e.head, m.nav === 'fly' ? wrap(e.pitch) : e.pitch, e.type, e.hurt > 0 || down ? 1 : 0, down ? e.dead + 1 : 0, e.onGround ? 1 : 0, b && m.eating?.(b) || 0, e.age < 0 ? 1 : 0, m.coat?.(e, b) ?? (e.shorn ? '-' : ''),
-      (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (e.aboard !== undefined ? 1 << 25 : 0) | (e.fx?.has('glowing') ? 1 << 26 : 0) | (e.fx?.has('invisibility') ? 1 << 24 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0, ...(e.worn && e.type !== 'armor_stand' || e.tool ? [e.name, JSON.stringify([...e.worn ?? [null, null, null, null], e.tool ?? null])] : e.name ? [e.name] : []) as [string?, string?]];
+      (b?.angry ? 1 : 0) | (e.fire! > 0 ? 2 : 0) | (e.pose ? 32 : 0) | (e.aboard !== undefined ? 1 << 25 : 0) | (e.fx?.has('glowing') ? 1 << 26 : 0) | (e.fx?.has('invisibility') ? 1 << 24 : 0) | (b && m.act?.(e, b) || 0), b?.swings ?? 0, ...(e.worn && e.type !== 'armor_stand' || e.tool ? [e.name, this.dress(e)] : e.name ? [e.name] : []) as [string?, string?]];
   }
   take() { const set = [...this.changed].map(e => { const p = this.pack(e); this.sent.set(e.id, p); return p; }), gone = this.gone; this.changed.clear(); this.gone = []; return { set, gone }; }
 }

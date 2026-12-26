@@ -43,7 +43,7 @@ const slot = (s: string) => { let h = 0; for (const c of s) h = Math.imul(h, 31)
 export type Act = { on: boolean, go: (t: number) => boolean, tick: (t: number) => void, stop: (t: number) => void, /** сработать разом, без «начато» (Trigger) */ fire?: (t: number) => boolean };
 /** условие: память есть; «!» — нет */
 export type Need = Key | `!${Key}`;
-/** условие без «!» */ const BARE = new Map<Need, Key>();
+/** условия, разобранные один раз: что и должно ли быть */ const NEEDS = new WeakMap<Need[], [Key, boolean][]>();
 export type Sensor = { rate: number, run: () => void };
 export type Plan = { sensors: Sensor[], acts: [Activity, [number, Act][]][], /** без какой памяти занятие невозможно */ needs: Partial<Record<Activity, Key>>, /** расписание: с какого времени суток что делать */ day: [number, Activity][], /** вместо расписания: первое, чьи условия выполнены (setActiveActivityToFirstValid) */ first?: [Activity, Need[]][] };
 
@@ -78,7 +78,7 @@ export class Mind {
   /** сколько тиков ещё помнит (getTimeUntilExpiry); бессрочно или нет такой памяти — Infinity */
   lasts(k: Key) { return this.ttl.get(k) ?? Infinity; }
   forget(...ks: Key[]) { for (const k of ks) this.set(k, null); }
-  met(need: Need[]) { for (const n of need) { let k = BARE.get(n); if (!k) BARE.set(n, k = n[0] === '!' ? n.slice(1) as Key : n as Key); if (this.mem.has(k) !== (k === n)) return false; } return true; }
+  met(need: Need[]) { let l = NEEDS.get(need); if (!l) NEEDS.set(need, l = need.map(n => n[0] === '!' ? [n.slice(1) as Key, false] : [n as Key, true])); for (const q of l) if (this.mem.has(q[0]) !== q[1]) return false; return true; }
 
   // ─── занятия ───
   busy(a: Activity) { return this.active.has(a); }
