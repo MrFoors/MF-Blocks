@@ -174,8 +174,11 @@ public class WorldgenDump implements ModInitializer {
 				random.setFeatureSeed(seed, i, step); placer.placeWithBiomeCheck(f, random, at.getWorldPosition().atY(min)); int n = 0; CRC32 crc = new CRC32();
 				for (ChunkPos q : ChunkPos.rangeClosed(at, 1).toList()) { BlockState[] a = was.get(q.pack()), b = blocks(chunks.get(q.pack()), min, max); for (int k = 0; k < a.length; k++) if (a[k] != b[k]) { n++; crc.update((q.x() + "," + q.z() + "," + k + "," + str(b[k]) + ";").getBytes(StandardCharsets.UTF_8)); } }
 				JsonArray e = new JsonArray(); e.add(String.valueOf(reg.getKey(f))); e.add(step); e.add(i); e.add(n); e.add(crc.getValue()); done.add(e); } }
+			if (sc.has("herds")) { // стада нового чанка: кто, где, куда смотрит; случайное — от числа мира и чанка
+				gen.spawnOriginalMobs(g); JsonArray h = new JsonArray(); for (CompoundTag t : center.getEntities()) { var at0 = t.getListOrEmpty("Pos"); JsonArray e = new JsonArray(); e.add(t.getStringOr("id", "")); for (int i = 0; i < 3; i++) e.add(at0.getDoubleOr(i, 0)); e.add(t.getListOrEmpty("Rotation").getFloatOr(0, 0)); h.add(e); }
+				JsonObject one = new JsonObject(); one.add("chunk", ca); one.add("herd", h); log.add(one); continue; }
 			o.add("placed", done); if (real) stages.get(at.pack()).entrySet().forEach(e -> o.add(e.getKey(), e.getValue())); log.add(o); }
-		r.add("chunks", log);
+		r.add("chunks", log); if (sc.has("herds")) { write(out.resolve(name + ".json"), r); return; }
 		JsonObject layers = new JsonObject(); TreeMap<String, Integer> count = new TreeMap<>();
 		for (ProtoChunk c : chunks.values()) { BlockState[] b = blocks(c, min, max), g = ground.get(c.getPos().pack()); JsonObject a = new JsonObject();
 			for (int y = 0; y <= max - min; y++) { CRC32 crc = new CRC32(); int n = 0; for (int k = y * 256; k < y * 256 + 256; k++) if (b[k] != g[k]) { n++; count.merge(str(b[k]), 1, Integer::sum); crc.update(((k & 255) + "," + str(b[k]) + ";").getBytes(StandardCharsets.UTF_8)); } if (n > 0) { JsonArray v = new JsonArray(); v.add(n); v.add(crc.getValue()); a.add(String.valueOf(min + y), v); } }
