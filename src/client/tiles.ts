@@ -20,7 +20,7 @@ import { WKEY, saveWorld } from './save.ts';
 import { walker } from './walk.ts';
 
 const MIN = -64, MAX = 319; type Rec = { p: string[], c: number[], b?: Record<string, any> };
-let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], full = false, waiting: (() => void) | null = null;
+let worker: Worker | null = null, ahead = 1, edits = new Set<number>(), late = new Map<number, string>(), busy = 0, reading = 0, home = [0, 0], full = false, /** после ошибки до этого времени новых кусков не просим */ rest = 0, waiting: (() => void) | null = null;
 const asked = new Set<number>(), tries = new Map<number, number>(), born = new Map<number, string>(), wrote = new Map<number, string>(); // born — содержимое сундуков, каким его создала генерация; wrote — каким оно на диске
 /** замер: сколько создано и за сколько */ export const made = { n: 0, /** прочитано с устройства */ read: 0, ms: 0, put: 0, worst: 0 };
 const file = (path: string) => mc.gameData(path, '26.3').then(r => path.endsWith('.json') ? r.json() : r.arrayBuffer()); // правила — всегда от этой версии: формула написана под неё
@@ -54,7 +54,7 @@ async function ask(k: number) {
 }
 /** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
 function pump() {
-  if (!worker) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
+  if (!worker || Date.now() < rest) return; const at = walker ? [cam.position.x, cam.position.z] : home, R = dist() + CH * 1.5, look = walker ? [-Math.sin(walker.yaw * Math.PI / 180), Math.cos(walker.yaw * Math.PI / 180)] : [0, 0];
   const gone = [...world.chunks.keys()].filter(k => near(k, at[0], at[1]) > R + 96 && !world.unsaved.has(k)), have = gone.length ? inside() : null;
   for (const k of gone) if (JSON.stringify(have!.get(k) ?? {}) === wrote.get(k)) leave(k); else { world.unsaved.add(k); saveWorld(); } // сундук тронули, а записать не успели (умер и возродился далеко) — сперва на диск
   while (busy < ahead && reading < 8) { let best = -1, cost = Infinity;
@@ -79,7 +79,7 @@ export async function openEndless(step: (done: number) => void) {
     if (giveFile(worker!, m, file)) return;
     if (m.spawn) { home = m.spawn; store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
     busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; const t = pack(m.t); await arrive(m.k, m.t); waiting?.(); keep(m.k, t); }
-    catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
+    catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); rest = n > 2 && waiting ? Infinity /* мир не открылся — дальше незачем, дверь одна: ↻ */ : Date.now() + 1000 * n; if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
   const mesh = openLines(n); worker.postMessage({ seed: SOLO!.seed, gen: SOLO!.gen, threads: n, blocks: BLOCKS, mesh }, mesh); let p: number[] | null = null; try { p = JSON.parse(store.get('mfb-pos') || 'null'); } catch { }
