@@ -34,7 +34,7 @@ import { FLAG, info } from '../core/world/game.ts';
 import { add as compost } from '../core/world/block/entity/composter.ts';
 import { touch } from '../core/world/touch.ts';
 import { Light } from '../core/world/light.ts';
-import { needsFloor, needsSupport, settle as settleSupport, survives as stands } from '../core/world/support.ts';
+import { needsSupport, settle as settleSupport, survives as stands } from '../core/world/support.ts';
 import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
@@ -739,7 +739,7 @@ export class Core {
   apply(ch: Change[]) {
     if (!ch.length) return;
     const es = ch.filter(([k]) => isX(k)); ch = ch.filter(([k]) => !isX(k)); // сущности и данные блоков — отдельно: физика блоков их не касается
-    ch = this.unhinge(ch); // дверь без опоры ломается (как в игре)
+    ch = this.unhinge(ch);
     ch = [...ch, ...es]; ch.push(...this.unhang(ch));
     for (const [k, , a] of ch) if (!isX(k) && this.bes.has(k) && !keepsData(a) && !ch.some(([q]) => q === 'b:' + k)) ch.push(['b:' + k, JSON.stringify(this.bes.get(k)), null]); // горшок сломали — содержимое пропало
     if (!ch.length) return;
@@ -835,11 +835,6 @@ export class Core {
   private unhinge(ch: Change[]) {
     const w = this.world, after = new Map<string, string | null>(ch.map(([k, , a]) => [k, a])), get = (k: string) => after.has(k) ? after.get(k) || undefined : w.get(k);
     const out = [...ch];
-    for (const [k] of ch) {
-      const [x, y, z] = P(k), up = K(x, y + 1, z), d = get(up);
-      if (!d || !needsFloor(B.parse(d).name) || B.parse(d).props.half !== 'lower' || sturdyTop(get(k)!)) continue;
-      for (const q of [up, K(x, y + 2, z)]) { const s = get(q); if (s && needsFloor(B.parse(s).name) && !(after.has(q) && !after.get(q))) { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], null]; else out.push([q, w.get(q) || null, null]); after.set(q, null); } }
-    }
     // без опоры ломается (фонарь, факел, кнопка, табличка, рельсы, растения…) и не ставится линией, кистью
     const ks = out.map(([k]) => k), inn = this.hint ?? this.quiet(out.map(([k, b]) => [k, b]), after);
     this.loose(inn.size ? ks.filter(k => !inn.has(k)) : ks, get, (q, ns) => { const i = out.findIndex(([kk]) => kk === q); if (i >= 0) out[i] = [q, out[i][1], ns]; else out.push([q, w.get(q) || null, ns]); after.set(q, ns); });

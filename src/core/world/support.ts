@@ -33,7 +33,7 @@ const NEEDS = /lantern$|torch$|_button$|^lever$|^ladder$|_sign$|(^|_)rail$|^(rep
 const NEEDS2 = /^(chorus_plant|chorus_flower|(small|medium|large)_amethyst_bud|amethyst_cluster|vine|glow_lichen|sculk_vein|resin_clump|hanging_roots|pale_hanging_moss|spore_blossom|(weeping|twisting|cave)_vines(_plant)?|kelp(_plant)?|bamboo|bamboo_sapling|red_mushroom|brown_mushroom|snow|mangrove_propagule|sea_pickle|seagrass|tall_seagrass|lily_pad)$|^(dead_)?(tube|brain|bubble|fire|horn)_coral(_fan|_wall_fan)?$/;
 const TICKED = /^((weeping|twisting|cave)_vines|kelp)(_plant)?$|^chorus_(plant|flower)$|^(scaffolding|big_dripleaf_stem)$/;
 /** торт, флаги, какао, колокол, подмостки, капельницы, трутовик, опавшая листва, крюк */
-const NEEDS3 = /_banner$|(^|_)cake$|^(cocoa|bell|scaffolding|(big|small)_dripleaf|big_dripleaf_stem|leaf_litter|shelf_mushroom|tripwire_hook|cactus_flower|frogspawn)$/, LEAF_ON = /^(clay|moss_block|dirt|grass_block|podzol|coarse_dirt|mycelium|rooted_dirt|mud|muddy_mangrove_roots|farmland|big_dripleaf(_stem)?)$/;
+const NEEDS3 = /_door$|_banner$|(^|_)cake$|^(cocoa|bell|scaffolding|(big|small)_dripleaf|big_dripleaf_stem|leaf_litter|shelf_mushroom|tripwire_hook|cactus_flower|frogspawn)$/, LEAF_ON = /^(clay|moss_block|dirt|grass_block|podzol|coarse_dirt|mycelium|rooted_dirt|mud|muddy_mangrove_roots|farmland|big_dripleaf(_stem)?)$/;
 /** isSolid по данным игры */
 const hard = (s: string | undefined) => !!s && !!((info(s)?.flags ?? 0) & FLAG.solid);
 /** подмостки: сколько до опоры (getDistance), 7 — не держатся */
@@ -144,6 +144,7 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (/_wall_torch$|^wall_torch$/.test(n)) return faceFull(at(OPPD[p.facing]), p.facing); // WallTorchBlock: целая грань стены
   if (/_button$|^lever$/.test(n)) { const d = p.face === 'floor' ? 'down' : p.face === 'ceiling' ? 'up' : OPPD[p.facing]; return d === 'down' && floor || faceFull(at(d), OPPD[d]); }
   if (/_wall_banner$/.test(n)) return hard(at(OPPD[p.facing])); if (/_banner$|(^|_)cake$/.test(n)) return floor || hard(below); // BannerBlock, CakeBlock, CandleCakeBlock
+  if (/_door$/.test(n)) return p.half === 'upper' ? !!below && bn === n && parse(below).props.half === 'lower' : top(); // DoorBlock
   if (n === 'cocoa') return /^minecraft:(stripped_)?jungle_(log|wood)\b/.test(at(p.facing) ?? '');
   if (n === 'bell') return p.attachment === 'double_wall' || (p.attachment === 'ceiling' ? centerSupport(at('up'), 'down') : p.attachment === 'floor' ? top() : faceFull(at(p.facing), OPPD[p.facing]));
   if (n === 'scaffolding') return floor || reach(nb) < 7;
