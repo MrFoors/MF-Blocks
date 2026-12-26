@@ -1,6 +1,6 @@
 // Своя пышная листва (просил пользователь 2026-12-26): не из ресурспака и не из игры. На каждой наружной грани кроны — наклонная плоскость с рваным краем, шире блока:
 // листья лежат внахлёст, как черепица, и торчат за край. Раньше две плоскости шли сквозь блок — вблизи их было видно с ребра, полосками (заметил пользователь 2026-12-26). Внутри кроны — ничего. Картинку делаем из той листвы, что стоит сейчас, поэтому подходит к любому дереву, биому и ресурспаку.
-// Видны только вблизи и тают (thin.ts, TWIG). Наклон, поворот и сдвиг — от места блока: рядов нет, и после правки ничего не прыгает
+// Видны только вблизи и тают (thin.ts, LUSH). Наклон, поворот и сдвиг — от места блока: рядов нет, и после правки ничего не прыгает
 import * as THREE from 'three';
 
 const SIDE = 2; // плоскость в блоках: точки картинки — того же размера, что у самой листвы
@@ -22,7 +22,7 @@ const mats = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>();
 export function lushMat(m: any) {
   let q = mats.get(m); if (!q) { mats.set(m, q = m.clone() as THREE.MeshLambertMaterial); q.userData = { ...m.userData, lush: true }; q.map = bush(m.map); q.alphaTest = .5; q.transparent = false; q.side = THREE.DoubleSide; } return q;
 }
-const quad = { mat: null as any, p: new Array<number>(12), u: [0, 1, 0, 0, 1, 0, 1, 1], n: [0, 1, 0] };
+const quad = { mat: null as any, p: new Array<number>(12), u: [0, 1, 0, 0, 1, 0, 1, 1], n: [0, 1, 0], d: 0 };
 /** плоскости на открытых гранях блока x, y, z: open — какие открыты (1 << 0…5: +x −x +y −y +z −z); put получает каждую (одна и та же запись — сразу разложить) */
 export function lush(mat: THREE.Material, x: number, y: number, z: number, open: number, put: (q: typeof quad) => void) {
   const r = SIDE / 2; quad.mat = mat;
@@ -32,7 +32,7 @@ export function lush(mat: THREE.Material, x: number, y: number, z: number, open:
     const w = b(0) * Math.PI * 2, tu = (b(1) - .5) * .9, tv = (b(2) - .5) * .9, e = [0, 0, 0], f = [0, 0, 0], c = Math.cos(w), n = Math.sin(w), at = (.54 + .16 * b(3)) * s;
     e[i] = c * Math.cos(tu); e[j] = n * Math.cos(tu); e[k] = Math.sin(tu); f[i] = -n * Math.cos(tv); f[j] = c * Math.cos(tv); f[k] = Math.sin(tv);
     for (let v = 0; v < 4; v++) { const p = v < 2 ? -r : r, q = v === 0 || v === 3 ? r : -r; for (let a = 0; a < 3; a++) quad.p[v * 3 + a] = e[a] * p + f[a] * q + (a === k ? at : 0); }
-    quad.n = [0, 0, 0]; quad.n[k] = s; // светлота — как у самой грани блока: иначе вблизи крона светлее, чем вдали (заметил пользователь 2026-12-26)
+    quad.d = d; quad.n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; /* нормаль — самой плоскости: по ней видно, что она ребром; свет берём по грани d (texarr.ts) */ // светлота — как у самой грани блока: иначе вблизи крона светлее, чем вдали (заметил пользователь 2026-12-26)
     put(quad);
   }
 }

@@ -18,7 +18,7 @@ export const canvas = $('c');
 // на плотном экране (телефоны 2.75–3×) сглаживание краёв не видно, а видеокарте оно стоит как ещё полкартинки
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2, stencil: true /* контур свечения */, powerPreference: 'high-performance' }); // две видеокарты — просим мощную (Chrome на Linux не слушает: там её выбирают при запуске)
 litFor(renderer);
-export const MAXR = Math.min(devicePixelRatio, 3), PRMIN = Math.min(MAXR, 1.5); export let pr = MAXR, prGood = 0, prBad = 0, prCap = MAXR, prCalm = 0;
+export const MAXR = Math.min(devicePixelRatio, 3), /** ниже «Авто» не опускает: на 53 % мир был размазан, и играть не хотелось (решено пользователем 2026-12-26) */ PRMIN = Math.max(Math.min(MAXR, 1.5), MAXR * .85); export let pr = MAXR, prGood = 0, prBad = 0, prCap = MAXR, prCalm = 0;
 export const bench = { on: false }; // идёт замер скорости (render/bench.ts): чёткость не подстраивается, сцена не засыпает
 renderer.setPixelRatio(pr); // полная чёткость экрана, без растягивания картинки
 // графика (Настройки): dist — дальность в блоках (0 — всё), res — доля чёткости (0 — авто по FPS)
@@ -121,7 +121,7 @@ export function resize() { const w = canvas.clientWidth || innerWidth, h = canva
 addEventListener('resize', resize); resize();
 new ResizeObserver(() => { if (canvas.clientHeight && Math.abs(cam.aspect - canvas.clientWidth / canvas.clientHeight) > 1e-4) resize(); }).observe(canvas); // вырез экрана приходит позже поворота
 export function applyGfx() {
-  if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < 1.5) pr = MAXR;
+  if (gfx.res) pr = MAXR * gfx.res; else if (pr > MAXR || pr < PRMIN) pr = MAXR;
   renderer.setPixelRatio(pr); resize();
   scene.fog = dist() ? new THREE.Fog(scene.background as THREE.Color, dist() * (view.cap ? .75 : .6), dist()) : null; // край дальности — в дымку, а не обрывом
   $('fps').hidden = !gfx.fps; applyShadows();
@@ -166,7 +166,7 @@ function frame(at: number) { if (!genEl.hidden) return; // под экраном
   fpsN++; fpsMax = Math.max(fpsMax, now - fpsLast); fpsLast = now; // самый долгий кадр за секунду — видно рывки
   if (now - fpsT >= 1000) { // кадров за последнюю секунду
     const fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now;
-    // чёткость под 60 кадров: 2 с подряд меньше 50 FPS — на ступень (0.25) ниже, но не ниже 1.5; 6 с подряд 58+ — на ступень выше, но не выше
+    // чёткость под 60 кадров: 2 с подряд меньше 50 FPS — на ступень (0.25) ниже, но не ниже PRMIN; 6 с подряд 58+ — на ступень выше, но не выше
     // «потолка»: чёткости, на которой уже не тянуло (иначе качели: поднял — упало — опустил). Потолок раз в 30 спокойных секунд — на ступень выше.
     // Раньше снижали только ниже 30 FPS — а телефон, которому чуть не хватает на 60, показывает ровно 30 (экран берёт каждый второй кадр) и так и оставался
     if (st.rebuilt && fps >= 25 || idleSec) prBad = 0; else prBad = fps < 50 ? prBad + 1 : 0; st.rebuilt = false;
