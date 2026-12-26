@@ -7,6 +7,7 @@ import { skyOf } from '../src/core/world/skies.ts';
 import { OMINOUS, RAIDER, Raid, crown } from '../src/core/entity/raid.ts';
 import { scrub } from '../src/core/entity/lightning.ts';
 import { GameRandom } from '../src/core/random.ts';
+import { isConduit, seaKey } from '../src/core/world/block/entity/conduit.ts';
 import { fair, isLamp, lampKey } from '../src/core/world/block/entity/beacon.ts';
 import { beOf } from '../src/formats/nbt.ts';
 import { beside, isAnchor, sideOf, standUp } from '../src/core/world/bed.ts';
@@ -90,7 +91,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   for (const k of w.keys()) if (/frosted_ice/.test(w.get(k)!)) core.red.schedule(k, 1000); // onPlace: тик уже назначен, второй раз не ставится
   let hero = false, hold = '', at: any[] = []; const stand = (a: any[]) => { at = a; const [x, y, z] = [+a[2], +a[3], +a[4]]; core.handle({ t: 'player', box: hero ? [x - .3, y, z - .3, x + .3, y + 1.8, z + .3] : null, guard: { inv: !(sc as any).time, diff: 2, eye: 1.62, hold: [hold], look: [+(a[5] ?? 0), +(a[6] ?? 0)] } }); };
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
-  const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k)) || /campfire\[/.test(core.world.get(k) ?? '')) m.set(k, itemsKey(core.bes.get(k) as Container)); else if (isLamp(core.world.get(k))) m.set(k, lampKey(core.hop.entry(k)?.own as any, core.bes.get(k) as any)); } return m; };
+  const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k)) || /campfire\[/.test(core.world.get(k) ?? '')) m.set(k, itemsKey(core.bes.get(k) as Container)); else if (isConduit(core.world.get(k))) m.set(k, seaKey(core.hop.entry(k)?.own as any)); else if (isLamp(core.world.get(k))) m.set(k, lampKey(core.hop.entry(k)?.own as any, core.bes.get(k) as any)); } return m; };
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
   { const env = core.mobs.env, toss = env.toss; env.toss = (id, ...a) => toss(/^(torchflower_seeds|pitcher_pod)$/.test(String(id)) ? String((core.items.replay as any)?.[0]?.[8] ?? id).split(':')[0] : id, ...a); } // что выкопал нюхач — из записи
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item' && s[8] !== 'air:0') as any;
