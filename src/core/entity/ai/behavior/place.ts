@@ -17,7 +17,7 @@ import { facing, standUp } from '../../../world/bed.ts';
 const isBed = (s?: string | null) => !!s && /_bed\[/.test(s) && !s.startsWith('minecraft:straw'), taken = (s?: string | null) => isBed(s) && /occupied=true/.test(s!);
 const SIDE: Record<string, number[]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
 /** дверь или кровать — обе половины (вторая повторяет первую: updateShape) */
-function setBoth(b: Brain, c: number[], prop: string, on: boolean) {
+export function setBoth(b: Brain, c: number[], prop: string, on: boolean) {
   const { get, set } = b.env, s = get(c[0], c[1], c[2])!, f = SIDE[/facing=(\w+)/.exec(s)![1]], d = /part=head/.test(s) ? [-f[0], 0, -f[1]] : /part=foot/.test(s) ? [f[0], 0, f[1]] : [0, /half=lower/.test(s) ? 1 : -1, 0], o = [c[0] + d[0], c[1] + d[1], c[2] + d[2]], t = get(o[0], o[1], o[2]);
   const flip = (q: string) => q.replace(RegExp(prop + '=\\w+'), prop + '=' + on); set(c[0], c[1], c[2], flip(s)); if (t && nm(t) === nm(s)) set(o[0], o[1], o[2], flip(t));
 }
@@ -25,7 +25,7 @@ const happy = (b: Brain) => b.env.hearts(b.e, 5, true);
 const data = (e: Mob) => e.vil!;
 
 // ─── двери (InteractWithDoor) ───
-const isDoor = (s?: string | null) => /_door$/.test(nm(s ?? undefined)) && nm(s!) !== 'iron_door', opened = (s: string) => /open=true/.test(s);
+export const isDoor = (s?: string | null) => /_door$/.test(nm(s ?? undefined)) && nm(s!) !== 'iron_door', opened = (s: string) => /open=true/.test(s);
 function setDoor(b: Brain, c: number[], open: boolean) {
   setBoth(b, c, 'open', open); mindOf(b).lvl.float(); // высота звука; сам звук — у клиента, по смене состояния (stateSound.ts)
 }

@@ -4,6 +4,7 @@
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
 import { skyOf } from '../src/core/world/skies.ts';
+import { RAIDER, Raid, crown } from '../src/core/entity/raid.ts';
 import { scrub } from '../src/core/entity/lightning.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { fair, isLamp, lampKey } from '../src/core/world/block/entity/beacon.ts';
@@ -162,6 +163,9 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'bolt') { (core as any).rules.fire = !!(sc as any).blaze; /* без игрока рядом игра огонь не разводит */ core.bolt(+a[2], +a[3], +a[4], BigInt(a[5])); }
       else if (a[1] === 'scrub') { const r = new GameRandom(BigInt(a[5])); scrub(+a[2], +a[3], +a[4], r, { get: (x, y, z) => core.world.at(x, y, z), set: (x, y, z, s) => { core.level.setBlock(x, y, z, core.level.id(s), 3); } }); }
       else if (a[1] === 'slay') { const e = core.sim.find(e => e.kind === 'mob' && 'minecraft:' + (e as any).type === a[2]) as any, env = core.mobs.env, R = env.random, rolls = [...(a[3] as any ?? [])]; env.random = () => rolls.shift() ?? R(); core.mobs.hurt(e, 1000); env.random = R; }
+      else if (a[1] === 'claim') for (const p of core.mobs.places.near(a.slice(2, 5).map(Number), 48, t => t !== 'hive')) while (p.free > 0) core.mobs.places.take(p.at); else if (a[1] === 'unclaim') for (const p of core.mobs.places.near(a.slice(2, 5).map(Number), 48, t => t !== 'hive', 'taken')) while (p.free < (p.type === 'meeting' ? 32 : 1)) core.mobs.places.release(p.at);
+      else if (a[1] === 'raid') { core.raids.list.length = 0; const r = new Raid(core.raids, (core.raids as any).env, 777, a.slice(2, 5).map(Number)); r.omen = +a[5]; r.rnd.seed(BigInt(a[7])); if (+a[8]) { r.started = true; r.wave = +a[8]; r.cool = 0; } core.raids.list.push(r); }
+      else if (a[1] === 'join') { const r = core.raids.list[0]; for (const e of core.sim as any[]) if (e.kind === 'mob' && RAIDER.test(e.type)) { r.join(e); if (e.patrol?.chief) { crown(e); r.leaders.set(r.wave, e); } } }
       else if (a[1] === 'jockey') { const of = (t: any) => core.sim.find(e => e.kind === 'mob' && 'minecraft:' + (e as any).type === t && (e as any).aboard === undefined && !(e as any).crew) as any, on = of(a[3]); if (on.type === 'chicken') on.jockey = true; core.mobs.mount(of(a[2]), on); }
       else if (a[1] === 'wear') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any, S = ['feet', 'legs', 'chest', 'head']; for (const [k, v] of Object.entries(a[5] as any as Record<string, string>)) { const [id, wear] = v.split('@'), it = { id, count: 1, ...(wear ? { components: { 'minecraft:damage': +wear } } : {}) }; if (k === 'mainhand') e.tool = it; else (e.worn ??= [null, null, null, null])[S.indexOf(k)] = it; } if (a[6]) e.picks = true; }
       else if (a[1] === 'brush') core.handle({ t: 'brush', k: `${a[2]},${a[3]},${a[4]}`, side: a[5] as any });
