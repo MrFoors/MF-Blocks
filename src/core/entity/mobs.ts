@@ -277,7 +277,7 @@ export class Mobs extends MobBody {
   private harm(e: Mob, dmg: number, by: Blow) {
     if (e.hp <= 0 || e.removed) return false; dmg = Math.max(0, dmg); const m = MOBS[e.type], b = this.brain(e); b.noAction = 0; let full = true, d = dmg;
     if (e.cd > 10) { if (dmg <= e.last) return false; d = dmg - e.last; full = false; } else { e.cd = 20; e.hurt = 10; }
-    e.last = dmg; const kit = e.worn ? armorOf([...Array(36).fill(null), ...e.worn]) : [0, 0], [ar, tough] = e.guard ?? [(m.armor ?? 0) + kit[0], kit[1]]; if (ar && !by.magic && (by.dir || by.player || by.bolt)) d *= 1 - Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25; // CombatRules.getDamageAfterAbsorb
+    e.last = dmg; const kit = e.worn ? armorOf([...Array(36).fill(null), ...e.worn]) : [0, 0], [ar, tough] = e.guard ?? [(m.armor ?? 0) + kit[0], kit[1]]; if (ar && !by.magic && (by.dir || by.player || by.bolt)) d *= 1 - Math.max(0, Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25 - (by.breach ?? 0)); // CombatRules.getDamageAfterAbsorb
     if (e.fx) d = e.fx.soak(d); if (e.worn) d = warded(e.worn, by.blast ? 'explosion' : by.shot || by.arrow ? 'arrow' : by.fire === 'on' ? 'onFire' : by.fire ? 'inFire' : by.fall ? 'fall' : 'mob', d); /* ponytail: упал и утонул — одно и то же */ if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();

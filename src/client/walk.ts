@@ -26,9 +26,10 @@ import { attackDamage, attackDelay, attackScale, SHIELD_DELAY } from '../core/pl
 import { armorOf, guard, mend, mineWear } from '../core/player/gear.ts';
 import { EFFECT_COLORS, GEAR, HARDNESS, STACK } from '../core/world/gen/items.ts';
 import { closeOwn, ownEl } from './ui/ownwin.ts';
+import { wornTick } from './item/worn.ts';
 import './ui/trade.ts';
 import './ui/stable.ts';
-import { asks, pique, sendNoise, sendXp, sendThorns, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendGear, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
+import { asks, pique, sendNoise, sendXp, sendThorns, sendSpin, world, sendDrop, noteOver, sendPlayer, sendCartHit, sendMobHit, sendSwat, sendMobUse, sendGear, sendKnot, sendRing, sendCartUse, cartAt, coreHooks, sendRide, sendRideInput, sendDismount, cartView, cartGone, ridden } from '../editor/edit.ts';
 import { closeTools, menu, toast } from '../editor/tools.ts';
 import { icon } from '../render/icons.ts';
 import { store } from './state.ts';
@@ -163,7 +164,8 @@ const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
 /** шаг игрока и его частицы: вошёл в воду — брызги, бежит — крошки из-под ног (Entity.baseTick) */
 let stepped: Walker | null = null;
 function stepFx() {
-  walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; w.tick(walkInput());
+  walker!.onSound ??= walkSound; const w = walker!, v = [w.vx, w.vy, w.vz], was = w.inWater, P = [w.x + .5, w.y + .5, w.z + .5], fell = w.fallDist; wornTick(w); w.tick(walkInput());
+  if (w.spin > 0 && (--w.spin === 0 || w.hcol)) { w.spin = 0; sendSpin(0); } // упёрся в стену — перестал крутиться
   if (anyMobs()) { if (fell > 0 && w.onGround) sendNoise('hit_ground', world.get([w.x + .5, w.y + .3, w.z + .5].map(Math.floor).join())); if (w.inWater && !was) sendNoise('splash'); }
   if (!w.life?.dead && !w.climbing) { const [px, pz] = mobShove([w.x - .3, w.y, w.z - .3, w.x + .3, w.y + w.height(), w.z + .3], w.x, w.z); w.vx += px; w.vz += pz; }
   const first = stepped !== w; stepped = w; if (first) { preload('splash', 'bubble', 'crit', 'damage', 'sweep', 'heart', 'angry', 'glint', 'wax'); return; } // первый шаг — брызг нет (firstTick)
@@ -383,14 +385,15 @@ const GUI = /(^|_)(chest|barrel|shulker_box|crafting_table|furnace|smoker|anvil|
 // жемчуг упал (ThrownEnderpearl.onHit): ноги — в место жемчуга в начале его последнего тика, скорость 0, падение сброшено, урон 5 (как от падения; в творческом — нет)
 let asking = false; me.ask = q => { wKeys.clear(); useOff(); asking = true; const r = prompt(q)?.trim(); setTimeout(() => { asking = false; }, 500); return r; };
 me.spawn = () => [spawn[0], spawn[2]];
-me.alight = () => { if (riding !== null) { riding = null; sendDismount(); } };
+me.riding = () => riding !== null; me.alight = () => { if (riding !== null) { riding = null; sendDismount(); } };
 coreHooks.teleport = (p, dmg, fruit) => { const w = walker; if (!w) return; if (riding !== null && mobSeat(riding)) riding = null; /* лошадь сбросила */ w.place(p[0] - .5, p[1] - .5, p[2] - .5); w.fallDist = 0; if (fruit) sound('item.chorus_fruit.teleport'); if (dmg) { sound('entity.player.teleport'); w.life?.hurt('fall', dmg); } }; // жемчуг (урон 5) или слез с вагонетки
 let lvlAt = 0; // Player.giveExperienceLevels: каждый 5-й уровень — звон, не чаще раза в 5 с
 coreHooks.xp = n => { const L = walker?.life; if (!L) return; const all = n; n = mend(pinv.items, [st.slot, OFFHAND, 36, 37, 38, 39], n); if (n !== all) toBar(); if (!n) return; // сначала «Починка»
   const was = L.lvl; L.giveXp(n); if (L.lvl > was && L.lvl % 5 === 0 && performance.now() - lvlAt > 5000) { lvlAt = performance.now(); sound('entity.player.levelup', Math.min(1, L.lvl / 30) * .75); } };
 /** ядру: чем игрок защищён */
-const guarded = () => { const w = walker!, L = w.life, u = using(); return { loot: charmsOf(pinv.items[st.slot]).looting, ...shoulders(w), veil: w.fx.has('invisibility') ? .7 * Math.max(.1, [36, 37, 38, 39].filter(i => pinv.items[i]).length / 4) : undefined, run: w.sprinting || riding !== null, inv: !L || L.dead, dead: L?.dead, hot: L && L.cooldown > 10 ? L.lastHurt : undefined, eye: w.eye, hp: L?.hp, fx: L ? L.fx.list.map(e => e[0]) : [], look: /^minecraft:carved_pumpkin$/.test(pinv.items[39]?.id ?? '') ? undefined : [w.yaw, w.pitch], diff: diff(), hold: [held(), offHeld() ?? ''], gold: [36, 37, 38, 39].some(i => /^minecraft:golden_/.test(pinv.items[i]?.id ?? '')), shield: u?.kind === 'shield' && u.t >= SHIELD_DELAY ? w.yaw : undefined }; };
+const guarded = () => { const w = walker!, L = w.life, u = using(); return { frost: w.onGround && riding === null ? charmsOf(pinv.items[36]).frost_walker : undefined, loot: charmsOf(pinv.items[st.slot]).looting, ...shoulders(w), veil: w.fx.has('invisibility') ? .7 * Math.max(.1, [36, 37, 38, 39].filter(i => pinv.items[i]).length / 4) : undefined, run: w.sprinting || riding !== null, inv: !L || L.dead, dead: L?.dead, hot: L && L.cooldown > 10 ? L.lastHurt : undefined, eye: w.eye, hp: L?.hp, fx: L ? L.fx.list.map(e => e[0]) : [], look: /^minecraft:carved_pumpkin$/.test(pinv.items[39]?.id ?? '') ? undefined : [w.yaw, w.pitch], diff: diff(), hold: [held(), offHeld() ?? ''], gold: [36, 37, 38, 39].some(i => /^minecraft:golden_/.test(pinv.items[i]?.id ?? '')), shield: u?.kind === 'shield' && u.t >= SHIELD_DELAY ? w.yaw : undefined }; };
 // по игроку ударило: стрела, трезубец, взрыв (LivingEntity.hurtServer, knockback)
+coreHooks.rained = on => { if (walker) walker.rained = on; }; coreHooks.spun = () => { const w = walker; if (w) { w.spin = 0; w.vx *= -.2; w.vy *= -.2; w.vz *= -.2; atk = 0; } };
 let killer = ''; // какой моб ударил последним
 coreHooks.hit = e => {
   const w = walker; if (!w) return; if (e.push && (e.src === 'wind' || e.src === 'explosion')) { const k = steady(suit()); e = { ...e, push: e.push.map(v => v * k) }; } if (e.src === 'wind') { if (riding === null && !(w.flying && !w.life)) { w.vx += e.push![0]; w.vy += e.push![1]; w.vz += e.push![2]; if (e.gust !== undefined) w.gust = e.gust - .5; } return; }
@@ -477,7 +480,7 @@ addEventListener('click', e => { if ((e as PointerEvent).pointerType === 'mouse'
 let mining = false, mDelay = 0, mk = '', mProg = 0, mTicks = 0;
 const crackOff = () => setCrack(0, 0, 0, undefined, -1);
 const eyeWet = () => { const w = walker!, s = world.get(`${Math.floor(w.x + .5)},${Math.floor(w.y + w.eye + .5)},${Math.floor(w.z + .5)}`) ?? ''; return /^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || /waterlogged=true/.test(s); };
-const progress = (s: string) => destroyProgress(held(), s, walker!.onGround, eyeWet(), walker!.fx.level('haste'), walker!.fx.level('mining_fatigue'), charmsOf(pinv.items[st.slot]).efficiency);
+const progress = (s: string) => destroyProgress(held(), s, walker!.onGround, eyeWet() && !charmsOf(pinv.items[39]).aqua_affinity /* 0,2 × 5 */, walker!.fx.level('haste'), walker!.fx.level('mining_fatigue'), charmsOf(pinv.items[st.slot]).efficiency);
 /** сломал блок — инструмент износился (Item.mineBlock) */
 const dugWith = (s: string) => { const it = pinv.items[st.slot], n = mc.parse(s).name.replace('minecraft:', ''); if (it) wear(mineWear(it, HARDNESS[n] ?? 0, n)); };
 function mineStart() { // startDestroyBlock
@@ -488,7 +491,9 @@ function mineStart() { // startDestroyBlock
   const mob = mobAim(); if (mob) { if (!hitDone) { // Player.attack
       hitDone = true; const w = walker!, k = attackScale(it, atk + .5, swift()), strong = k > .9, run = w.sprinting && strong, crit = strong && w.fallDist > 0 && !w.onGround && !w.inWater && !w.sprinting && !w.fx.has('blindness') && riding === null,
         how = crit ? 'crit' : strong && !run && w.onGround && /_sword$/.test(it) && Math.hypot(w.vx, w.vz) < .25 ? 'sweep' : strong ? 'strong' : 'weak'; // isSweepAttack: стоит или идёт, не бежит
-      sendMobHit(mob.id, attackDamage(it, k, w.fallDist, w.fx.might) * (crit ? 1.5 : 1), { pos: [w.x + .5, w.y + .5, w.z + .5], yaw: w.yaw, how, run, charge: k, limb: mob.limb, charms: charmsOf(pinv.items[st.slot]) });
+      const c = charmsOf(pinv.items[st.slot]), smash = it === 'mace' && w.fallDist > 1.5 && !w.gliding ? w.fallDist : 0;
+      sendMobHit(mob.id, attackDamage(it, k, w.gliding ? 0 : w.fallDist, w.fx.might, c.density) * (crit ? 1.5 : 1), { smash, pos: [w.x + .5, w.y + .5, w.z + .5], yaw: w.yaw, how, run, charge: k, limb: mob.limb, charms: c });
+      if (smash) { if (w.gust === null || w.gust > w.y) w.gust = w.y; w.vy = .01; w.fallDist = 0; } // MaceItem: падение гаснет, дальше считается только ниже этой высоты. ponytail: и по мобу, который ещё неуязвим, — ответа ядра не ждём, можно упасть раньше
       if (run) sound('entity.player.attack.knockback'); atk = 0; // остальное озвучит ядро: попал — crit, sweep…, мимо защиты — nodamage
        life?.addExh(.1); if (GEAR[it]?.dm) wear(/_(axe|pickaxe|shovel|hoe)$/.test(it) ? 2 : 1); if (run || charmsOf(pinv.items[st.slot]).knockback) { w.vx *= .6; w.vz *= .6; w.sprinting = false; } } return; }
   const c = cartAim(); if (c) { if (!hitDone) { hitDone = true; const w = walker!, k = attackScale(it, atk + .5, swift()), run = w.sprinting && k > .9, kb = charmsOf(pinv.items[st.slot]).knockback ?? 0; sendCartHit(c.id, attackDamage(it, k, w.fallDist, w.fx.might) + k * bite(charmsOf(pinv.items[st.slot]), ''), !life, run || kb ? w.yaw : undefined, kb / 2 + (run ? .5 : 0)); if (run) sound('entity.player.attack.knockback'); sound(k > .9 ? 'entity.player.attack.strong' : 'entity.player.attack.weak'); atk = 0; life?.addExh(.1);
@@ -549,7 +554,7 @@ function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
   const swimming = w.swimming || w.crawling;
   placePlayer({ hidden: w.fx.has('invisibility'), x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: inMain(), off: offHeld(), armor: pinv.items.slice(36, 40), use: using(), glide: w.gliding ? { t: w.glideT + a, v: [w.vx, w.vy, w.vz] } : null,
-    inWater: w.inWater, swimming, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
+    inWater: w.inWater, swimming, spin: w.spin > 0 ? 20 - w.spin + a : undefined, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
   if (!view) return;
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot
   eyeP.copy(cam.position); back.set(0, 0, 1).applyQuaternion(cam.quaternion);

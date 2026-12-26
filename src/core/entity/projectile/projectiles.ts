@@ -8,7 +8,7 @@ import { cast, reel, tickHook, type Hook } from './fishingHook.ts';
 import { spew } from './llamaSpit.ts';
 import { launch, tickRocket, type Rocket } from './fireworkRocket.ts';
 import { Shots } from './projectile.ts';
-import { dispense, mobThrow, shootFrom } from './shoot.ts';
+import { dispense, mobThrow, shootFrom, volley } from './shoot.ts';
 import { bullet, burst, tickBullet, type Bullet } from './shulkerBullet.ts';
 import { spit } from './smallFireball.ts';
 import { lob } from './splashPotion.ts';
@@ -21,6 +21,7 @@ export class Projectiles extends Shots {
   tick(e: Ent) { if ((e as Bullet).what === 'shulker_bullet') tickBullet(this, e as Bullet); else if ((e as Fangs).what === 'evoker_fangs') tickFangs(this, e as Fangs); else if ((e as Cloud).what === 'area_effect_cloud') tickCloud(this, e as Cloud); else if ((e as Rocket).what === 'firework_rocket') tickRocket(this, e as Rocket); else if (e.kind === 'bottle') tickThrown(this, e as Thrown); else if (e.kind === 'arrow') tickArrow(this, e as Arrow); else if (e.kind === 'hook') tickHook(this, e as Hook); else tickOrb(this, e as Orb); }
   hurt(e: Ent, d: number) { if (e.kind === 'xp') hurtOrb(this, e, d); } // снаряды не ранятся (Projectile.hurtServer — false)
   dispense: Rest<typeof dispense> = (...a) => dispense(this, ...a);
+  volley: Rest<typeof volley> = (...a) => volley(this, ...a);
   shootFrom: Rest<typeof shootFrom> = (...a) => shootFrom(this, ...a);
   mobShot: Rest<typeof mobShot> = (...a) => mobShot(this, ...a);
   mobThrow: Rest<typeof mobThrow> = (...a) => mobThrow(this, ...a);

@@ -13,6 +13,7 @@ import { frogspawn } from './frogspawn.ts';
 import { creakingHeart } from './creakingHeart.ts';
 import { snifferEgg } from './snifferEgg.ts';
 import { driedGhast } from './driedGhast.ts';
+import { frostedIce } from './frostedIce.ts';
 import { hopper } from './hopper.ts';
 import { copperBulb, lamp } from './lamp.ts';
 import { leaves } from './leaves.ts';
@@ -41,7 +42,7 @@ const ONE: Record<string, Block> = {
   carved_pumpkin: pumpkin, jack_o_lantern: pumpkin, wither_skeleton_skull: witherSkull, wither_skeleton_wall_skull: witherSkull, redstone_wire: wire, redstone_torch: torch, redstone_wall_torch: wallTorch, redstone_block: redstoneBlock, redstone_lamp: lamp, repeater, comparator, observer, lever, target, lightning_rod: lightningRod, ...Object.fromEntries(['exposed_', 'weathered_', 'oxidized_', 'waxed_', 'waxed_exposed_', 'waxed_weathered_', 'waxed_oxidized_'].map(p => [p + 'lightning_rod', lightningRod])), tripwire, tripwire_hook: tripwireHook,
   piston, sticky_piston: piston, piston_head: pistonHead, rail, powered_rail: poweredRail, activator_rail: poweredRail, detector_rail: detectorRail,
   chest: pairedChest, trapped_chest: pairedChest, barrel: container, furnace: container, blast_furnace: container, smoker: container, brewing_stand: container, hopper, dispenser, dropper: dispenser, crafter,
-  lectern, jukebox, chiseled_bookshelf: bookshelf, decorated_pot: silentBox, creaking_heart: creakingHeart, note_block: noteBlock, tnt, water: liquid, lava: liquid, big_dripleaf: dripleaf, frogspawn, sniffer_egg: snifferEgg, dried_ghast: driedGhast, farmland, composter, grass_block: snowy, podzol: snowy, mycelium: snowy,
+  lectern, jukebox, chiseled_bookshelf: bookshelf, decorated_pot: silentBox, creaking_heart: creakingHeart, note_block: noteBlock, tnt, water: liquid, lava: liquid, big_dripleaf: dripleaf, frogspawn, frosted_ice: frostedIce, sniffer_egg: snifferEgg, dried_ghast: driedGhast, farmland, composter, grass_block: snowy, podzol: snowy, mycelium: snowy,
   pointed_dripstone: spike, sulfur_spike: spike, cake, cauldron, water_cauldron: cauldron, powder_snow_cauldron: cauldron, lava_cauldron: lavaCauldron, respawn_anchor: respawnAnchor, end_portal_frame: portalFrame, beehive, bee_nest: beehive,
   command_block: silent, chain_command_block: silent, repeating_command_block: silent, sculk_sensor: sensor, calibrated_sculk_sensor: calibrated, sculk_shrieker: shrieker, sculk_catalyst: catalyst, potent_sulfur: potentSulfur, stone_button: stoneButton, polished_blackstone_button: stoneButton,
 };

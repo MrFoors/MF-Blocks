@@ -53,7 +53,7 @@ final class CharmsDump {
 
 		out = new JsonArray(); var wet = find(Entity.class, "wasTouchingWater");
 		for (int i = 0; i < 40; i++) { int lv = 1 + i % 3; float yaw = R.nextInt(360) - 180, pitch = R.nextInt(180) - 90; ItemStack s = make.apply("trident", one("riptide", lv)); pl.setItemInHand(hand, s); pl.setYRot(yaw); pl.setXRot(pitch); pl.setOnGround(false); pl.setDeltaMovement(Vec3.ZERO); wet.setBoolean(pl, true);
-			s.getItem().releaseUsing(s, level, pl, s.getUseDuration(pl) - 10); out.add(arr(lv, yaw, pitch, pl.getDeltaMovement().x, pl.getDeltaMovement().y, pl.getDeltaMovement().z)); wet.setBoolean(pl, false); find(LivingEntity.class, "autoSpinAttackTicks").setInt(pl, 0); }
+			s.getItem().releaseUsing(s, level, pl, s.getUseDuration(pl) - 10); out.add(arr(lv, yaw, pitch, pl.getDeltaMovement().x, pl.getDeltaMovement().y, pl.getDeltaMovement().z)); wet.setBoolean(pl, false); find(LivingEntity.class, "autoSpinAttackTicks").setInt(pl, 0); find(LivingEntity.class, "autoSpinAttackItemStack").set(pl, null); call(LivingEntity.class, "setLivingEntityFlag", pl, new Class<?>[] { int.class, boolean.class }, 4, false); /* больше не крутится: иначе бьёт трезубцем */ }
 		root.add("spinCheck", out); pl.setPos(8.5, 250, 8.5); pl.setDeltaMovement(Vec3.ZERO); pl.setXRot(0);
 
 		out = new JsonArray(); var dealt = find(ThrownTrident.class, "dealtDamage");
@@ -93,10 +93,10 @@ final class CharmsDump {
 
 		out = new JsonArray(); String[] odd = { "water[level=0]", "water[level=3]", "stone", "air", "seagrass" };
 		for (int i = 0; i < 16; i++) { int lv = 1 + i % 2; double x = 8 + R.nextInt(8) / 8.0, z = 8 + R.nextInt(8) / 8.0; JsonArray pool = new JsonArray(), ice = new JsonArray();
-			for (int a = 1; a <= 15; a++) for (int b = 1; b <= 15; b++) { int n = R.nextInt(5) == 0 ? R.nextInt(5) : 0; boolean lid = R.nextInt(12) == 0; var p = new BlockPos(a, 239, b); level.setBlock(p, switch (n) { case 1 -> Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 3); case 2 -> Blocks.STONE.defaultBlockState(); case 3 -> Blocks.AIR.defaultBlockState(); case 4 -> Blocks.SEAGRASS.defaultBlockState(); default -> Blocks.WATER.defaultBlockState(); }, 18); level.setBlock(p.above(), lid ? Blocks.TORCH.defaultBlockState() : Blocks.AIR.defaultBlockState(), 18); if (n > 0 || lid) pool.add(arr(a, b, odd[n], lid)); }
+			for (int a = 1; a <= 15; a++) for (int b = 1; b <= 15; b++) { int n = R.nextInt(5) == 0 ? R.nextInt(5) : 0; boolean lid = R.nextInt(12) == 0; var p = new BlockPos(a, 239, b); level.setBlock(p, switch (n) { case 1 -> Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 3); case 2 -> Blocks.STONE.defaultBlockState(); case 3 -> Blocks.AIR.defaultBlockState(); case 4 -> Blocks.SEAGRASS.defaultBlockState(); default -> Blocks.WATER.defaultBlockState(); }, 18); level.setBlock(p.below(), Blocks.STONE.defaultBlockState(), 18); level.setBlock(p.above(), lid ? Blocks.GLASS.defaultBlockState() : Blocks.AIR.defaultBlockState(), 18); if (n > 0 || lid) pool.add(arr(a, b, odd[n], lid)); }
 			ItemStack s = make.apply("iron_boots", one("frost_walker", lv)); pl.setPos(x, 240, z); pl.setOnGround(true); pl.setItemSlot(EquipmentSlot.FEET, s); EnchantmentHelper.runLocationChangedEffects(level, s, pl, EquipmentSlot.FEET); EnchantmentHelper.stopLocationBasedEffects(s, pl, EquipmentSlot.FEET);
 			for (int a = 1; a <= 15; a++) for (int b = 1; b <= 15; b++) if (level.getBlockState(new BlockPos(a, 239, b)).is(Blocks.FROSTED_ICE)) ice.add(arr(a, b)); out.add(arr(lv, x, z, pool, ice)); }
-		for (int a = 1; a <= 15; a++) for (int b = 1; b <= 15; b++) for (int y = 240; y >= 239; y--) level.setBlock(new BlockPos(a, y, b), Blocks.AIR.defaultBlockState(), 18);
+		for (int a = 1; a <= 15; a++) for (int b = 1; b <= 15; b++) for (int y = 240; y >= 238; y--) level.setBlock(new BlockPos(a, y, b), Blocks.AIR.defaultBlockState(), 18);
 		pl.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY); root.add("frostCheck", out); pl.getAbilities().instabuild = was;
 	}
 	private static net.minecraft.world.entity.animal.cow.Cow cow(ServerLevel level) { var c = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND); c.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100); c.setHealth(100); c.setPos(8.5, 250, 10.5); c.setOnGround(true); c.setDeltaMovement(Vec3.ZERO); return c; }
