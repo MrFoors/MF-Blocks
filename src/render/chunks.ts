@@ -58,7 +58,7 @@ const flowSize = () => mc.READY.get(WATER)?.quads.reduce((n: number, q: any) => 
 /** leaf — сам блок листвы: прорези закрашены со всех сторон одинаково (одни грани были прозрачными, другие нет — заметил пользователь 2026-12-26), поэтому он рисуется вместе с землёй, без вырезов */
 function info(m: any, leaf = false, deco = false): Info {
   const own = deco ? decoInfos : leaf ? leafInfos : infos; let i = own.get(m); if (leaf && !(m.alphaTest > 0)) return info(m); // у пака листва бывает и без прорезей
-  if (!i) { const [a, layer] = leaf ? leafLayer(m.map) : layerOf(m.map, m.transparent ? flowSize() : 0); const mat = arrMat(a, leaf ? Object.assign(m.clone(), { alphaTest: 0 }) : m, deco ? 'deco' : m.userData.lush ? 'lush' : ''); i = { mat, two: mat.side === THREE.DoubleSide, layer, r: srgb(m.color.r), g: srgb(m.color.g), b: srgb(m.color.b), kind: m.userData.kind || null }; own.set(m, i); }
+  if (!i) { const [a, layer] = leaf ? leafLayer(m.map) : layerOf(m.map, m.transparent ? flowSize() : 0); const mat = arrMat(a, leaf ? Object.assign(m.clone(), { alphaTest: 0 }) : m, deco ? 'deco' : m.userData.lush ? 'lush' : ''); i = { mat, two: mat.side === THREE.DoubleSide, one: m.transparent && m.side !== THREE.DoubleSide, layer, r: srgb(m.color.r), g: srgb(m.color.g), b: srgb(m.color.b), kind: m.userData.kind || null }; own.set(m, i); }
   return i;
 }
 export const built = { ms: 0, worst: 0, n: 0 }; // сборка кусков: сколько всего, дольше всего за раз, сколько раз — для замера
@@ -92,7 +92,7 @@ function toWorker(k: number, ys: Set<number> | null | undefined): boolean | 'bus
   if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
   const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (!need.length || need.length < 17 && close(k, need)) return false;
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
-  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, Lk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids) || 'busy';
+  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids) || 'busy';
 }
 /** таблицы по номеру палитры. В бесконечном мире палитра растёт при каждом куске — дополняем, а не считаем заново: на телефоне это была заметная часть сборки (запись главного, 2026-12-25).
  * Модель состояния сменилась (другой ресурспак, другой мир) — всё заново */
@@ -166,10 +166,11 @@ export async function warmUp() {
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
 // жидкости по номеру палитры: Lq — блок воды (1) / лавы (2); Ft — жидкость в клетке (и залитые водой блоки); Fa — количество (падающая — 8); Sd — твёрдое
 const WATER = 'minecraft:water[level=0]';
-let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0), Ov = new Uint8Array(0), Fall = new Uint8Array(0); // Ov — стекло, лёд, слизь, мёд, листва (HalfTransparentBlock, LeavesBlock)
+let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0), Ov = new Uint8Array(0), Fall = new Uint8Array(0), By = new Uint8Array(0); // By — занимает сторону листвы: ветки туда не растут; Ov — стекло, лёд, слизь, мёд, листва (HalfTransparentBlock, LeavesBlock)
 function fluidTables(from: number) {
   const pal = world.pal, n = pal.length, f = pal.map((s, i) => i < from ? null : fluidOf(s)); Ft = more(Ft, n, from, i => f[i] && (f[i]!.t === 'water' ? 1 : 2)); Fa = more(Fa, n, from, i => f[i]?.a); Lq = more(Lq, n, from, i => f[i] && !f[i]!.box && Ft[i]); Sd = more(Sd, n, from, i => fSolid(pal[i]));
   Fall = more(Fall, n, from, i => /level=(8|9|1\d)/.test(pal[i])); Ov = more(Ov, n, from, i => /^minecraft:([a-z_]*glass|ice|frosted_ice|slime_block|honey_block|[a-z_]+_leaves)(\[|$)/.test(pal[i] || ''));
+  By = more(By, n, from, i => pal[i] && !Lq[i] && !/^minecraft:(([a-z]+_)?air|[a-z_]*lantern|[a-z_]*chain|bubble_column)(\[|$)/.test(pal[i])); // лампы и цепи висят среди веток (просил пользователь 2026-12-26)
 }
 /** листва: у природной кроны соседние блоки — разные состояния (distance 1…7), а картинка одна: Lk — первое из них, чтобы склеивать грани */
 let Lk: number[] = [];
@@ -237,7 +238,7 @@ const ctm: Env['ctm'] = ({ emit, idAt, cid, off }) => { const { T, O } = tab;
   return { ctm: emitCtm, ov: emitOv };
 };
 /** то, что сборщику клеток (mesh.ts) нужно со страницы */
-const env = (): Env => ({ ...tab, Oc, Ft, Fa, Lq, Sd, Ov, Lk, idAt: (x, y, z) => world.idAt(x, y, z), min: world.min, cutY: st.cutY, leaves: gfx.leaves, rgb: biomeRGB, info, stamp: id => stampOf(tab.T[id], Nm[id]), water: mc.READY.get(WATER),
+const env = (): Env => ({ ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, idAt: (x, y, z) => world.idAt(x, y, z), min: world.min, cutY: st.cutY, leaves: gfx.leaves, rgb: biomeRGB, info, stamp: id => stampOf(tab.T[id], Nm[id]), water: mc.READY.get(WATER),
   lushOf: t => { const m = t.quads.find((q: any) => q.di >= 0 && q.mat?.map)?.mat; return m && lushMat(m); }, fall: id => !!Fall[id],
   bare: (x, y, z) => { const s = bare.size && bare.get(`${x},${y},${z}`); return s ? bareId(s) : 0; }, ctm });
 export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity): Set<number> | void { // ys — какие слои пересобрать (нет — все); не успел до until — вернёт, что осталось, прежняя картинка пока на месте
@@ -301,15 +302,18 @@ function mergeLater() { mergeT ??= setTimeout(() => { mergeT = undefined; const 
 // Как в игре (VertexSorting.byDistance, LevelRenderer.scheduleTranslucentSectionResort): грани куска — от дальних к ближним по центру грани;
 // пересортировка, когда камера перешла в другой блок: ближние куски — сразу, остальные — понемногу (1,5 мс за кадр, не меньше 4)
 function prepSort(m: THREE.Mesh, n: number, X: number, Z: number) {
-  const A = (k: string) => m.geometry.getAttribute(k).array, p = A('vp'), t = A('vc'), h = A('vn'), q = n / 4, c = new Float32Array(q * 3), o = [0, 0, 0];
-  for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2 & 3) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1; }
-  m.userData.tc = c;
+  const A = (k: string) => m.geometry.getAttribute(k).array, p = A('vp'), t = A('vc'), h = A('vn'), q = n / 4, c = new Float32Array(q * 3), o = [0, 0, 0], by = new Int8Array(q); let any = false;
+  for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2 & 3) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1;
+    if (s & 32) { const k = h[i * 16] ? 0 : h[i * 16 + 1] ? 1 : 2; by[i] = h[i * 16 + k] > 0 ? k + 1 : -k - 1; any = true; } }
+  m.userData.tc = c; m.userData.by = any ? by : null; // by — вода вплотную ко льду: куда смотрит грань (±1…3)
 }
-let ranks = new Float64Array(0); const FARQ = 2 ** 27, SLOTQ = 2 ** 20;
+let ranks = new Float64Array(0); const FARQ = 2 ** 27, SLOTQ = 2 ** 20, STEP = FARQ * SLOTQ;
 function sortMesh(m: THREE.Mesh, P: THREE.Vector3) {
-  const c = m.userData.tc as Float32Array, part = m.userData.part, all = c.length / 3; let q = 0; if (ranks.length < all) ranks = new Float64Array(all * 2);
+  const c = m.userData.tc as Float32Array, by = m.userData.by as Int8Array | null, at = [P.x, P.y, P.z], part = m.userData.part, all = c.length / 3; let q = 0; if (ranks.length < all) ranks = new Float64Array(all * 2);
+  // вода, что касается льда: смотрим со стороны льда — она под ним, раньше всех; со своей — поверх всех. Склеенные прямоугольники разной длины, и по серединам вода выходила ближе льда
+  const turn = (i: number) => { const d = by![i]; if (!d) return STEP; const k = Math.abs(d) - 1; return (at[k] - c[i * 3 + k]) * d > 0 ? 0 : STEP * 2; };
   // одно число на грань: дальность (1/256 блока², от дальних) и номер — и сортировка чисел без своей функции сравнения: в разы быстрее
-  for (let j = 0; j < part.s.length; j++) if (part.d[j] && (!part.on || part.on[part.s[j]] & part.d[j])) for (let i = part.q[j], e = part.q[j + 1]; i < e; i++) { const x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; ranks[q++] = (FARQ - Math.min(FARQ, Math.round((x * x + y * y + z * z) * 256))) * SLOTQ + i; }
+  for (let j = 0; j < part.s.length; j++) if (part.d[j] && (!part.on || part.on[part.s[j]] & part.d[j])) for (let i = part.q[j], e = part.q[j + 1]; i < e; i++) { const x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; ranks[q++] = (FARQ - Math.min(FARQ, Math.round((x * x + y * y + z * z) * 256))) * SLOTQ + i + (by ? turn(i) : 0); }
   m.geometry.drawRange.count = q * 6; const o = ranks.subarray(0, q).sort(), ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array; // невидимые клетки не рисуем и не сортируем
   for (let j = 0; j < q; j++) { const v = o[j] % SLOTQ * 4, t = j * 6; a[t] = v; a[t + 1] = v + 3; a[t + 2] = v + 2; a[t + 3] = v; a[t + 4] = v + 2; a[t + 5] = v + 1; }
   if (q) { ix.clearUpdateRanges(); ix.addUpdateRange(0, q * 6); ix.needsUpdate = true; } m.userData.stale = false; m.userData.sorted = true;
