@@ -123,7 +123,7 @@ body.walking #stList{display:none!important}
 .ph{display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 8px}
 .pr{display:flex;align-items:center;gap:10px;padding:6px;border-radius:10px;background:#ffffff0d;cursor:pointer}.pr.on{outline:2px solid var(--acc)}
 .pr img{width:96px;height:60px;border-radius:6px;object-fit:cover;flex:none;background:#000}.pr div{flex:1;min-width:0;display:grid}.pr b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pr small{color:var(--dim)}
-#projBox p,#soloBox p{color:var(--dim);text-align:center}
+#soloBox .seed{display:block;user-select:text;-webkit-user-select:text}#projBox p,#soloBox p{color:var(--dim);text-align:center}
 #q{position:absolute;left:82px;top:6px;width:89px;height:9px;font:inherit;color:#fff;background:transparent;border:0;padding:0;outline:none}
 #scroller{left:175px;width:12px;height:15px}
 /* подсказка с названием блока — как в игре: тёмная плашка с фиолетовой рамкой */
