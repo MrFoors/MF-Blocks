@@ -77,11 +77,12 @@ export const KINDS: Record<string, Kind> = {
   mineshaft: { step: 3, index: 1, loot: ['chests/abandoned_mineshaft'], build: mineshaft(false), main: p => p[0], zone: 'full' },
   mineshaft_mesa: { step: 3, index: 2, loot: ['chests/abandoned_mineshaft'], build: mineshaft(true), main: p => p[0], zone: 'full' },
   stronghold: { step: 4, index: 37, loot: ['corridor', 'crossing', 'library'].map(n => 'chests/stronghold_' + n), build: stronghold, main: p => p[0] },
+  trail_ruins: { step: 3, index: 3, crawl: 'trail_ruins/tower', loot: ['archaeology/trail_ruins_common', 'archaeology/trail_ruins_rare'], build: jigsaw({ start: 'trail_ruins/tower', depth: 7, reach: 80, drop: -15 }), main: p => p[0] },
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
-/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни, лагеря */
-export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village|abandoned_camp)/.test(k)));
+/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни, лагеря, руины троп */
+export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village|abandoned_camp|trail_ruins)/.test(k)));
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */

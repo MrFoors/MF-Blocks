@@ -203,7 +203,8 @@ export class Walker {
   }
   // горишь (Entity.remainingFireTicks): лава — 15 с, огонь — +1–2 тика и не меньше 8 с; вода гасит; каждый тик −1.
   // Не горишь — счётчик −20 (Player.getFireImmuneTicks): в огне сначала 20 тиков «разгорается», урон от самого огня идёт сразу
-  fire = -20;
+  fire = -20; /** во сколько раз короче горит (чары брони — атрибут BURNING_TIME) */ coolness: (() => number) | null = null;
+  /** igniteForTicks */ ignite(t: number) { this.fire = Math.max(this.fire, Math.ceil(t * (this.coolness?.() ?? 1))); }
   private eyeH() { return this.swimming || this.crawling || this.gliding ? .4 : this.sneaking && !this.flying ? EYE_SNEAK : EYE; }
   // Entity.baseTick / LivingEntity.baseTick — после расчёта жидкостей, до движения: горение (урон раз в секунду, в лаве — нет),
   // в лаве падение вдвое меньше, в воде — сброс; удушье в блоке, воздух под водой; Player.aiStep — восстановление здоровья
@@ -289,10 +290,10 @@ export class Walker {
     }
     if (fire) { // BaseFireBlock.fireIgnite, потом урон от огня
       if (this.fire < 0) this.fire++; else this.fire += 1 + Math.floor(Math.random() * 2);
-      if (this.fire >= 0) this.fire = Math.max(this.fire, 160);
+      if (this.fire >= 0) this.ignite(160);
       L?.hurt('inFire', fire);
     }
-    if (lava) { this.fire = Math.max(this.fire, 300); L?.hurt('lava', 4); } // Entity.lavaIgnite + lavaHurt
+    if (lava) { this.ignite(300); L?.hurt('lava', 4); } // Entity.lavaIgnite + lavaHurt
     if (water || this.wet >= 0) this.fire = Math.min(0, this.fire); // вода гасит (extinguishFire)
     if (!(this.fire > 0) && !(this.fire > was)) this.fire = -20;
     if (L) { // ServerPlayer.checkMovementStatistics: истощение (тратит насыщение — медленнее лечишься)

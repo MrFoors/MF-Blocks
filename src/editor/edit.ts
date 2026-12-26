@@ -128,7 +128,7 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
 export const sendEgg = (type: string, k: string, d: number[], skin?: string, age?: number, hp?: number) => send({ t: 'egg', type, k, d, skin, age, hp });
 export const sendSwat = (id: number, v: [number, number, number]) => send({ t: 'swat', id, v });
-export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
+export const sendMobHit = (id: number, dmg: number, by?: { pos: number[], yaw: number, how: Blow, run: boolean, charge: number, limb?: number, charms?: Record<string, number> }) => send({ t: 'mobHit', id, dmg, ...by, creative: !by });
 export const sendRocket = (pos: number[], item?: unknown, mid?: number[]) => send({ t: 'rocket', pos, item, mid });
 export const sendStand = (pos: number[], yaw: number) => send({ t: 'stand', pos, yaw }), sendGear = (id: number, it: Item | undefined, y: number) => send({ t: 'gear', id, it, y });
 /** спустить лодку */ export const sendLaunch = (pos: number[], yaw: number, what: string) => send({ t: 'launch', pos, yaw, what });
@@ -168,7 +168,7 @@ export const sendCart = (k: string, what: string) => send({ t: 'cart', k, what }
 export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, item?: any }) => send({ t: 'throw', ...a });
 export const sendXp = (pos: number[], n: number, dead?: boolean) => send({ t: 'xp', pos, n, dead });
 export const sendRod = (a: { pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }) => send({ t: 'rod', ...a });
-export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean }) => send({ t: 'stab', ...a });
+export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean, charms?: Record<string, number> }) => send({ t: 'stab', ...a });
 // правила мира — из настроек (вода, огонь, падение); поменялись — ядру
 let rulesKey = '';
 function syncRules(a?: Action) {
@@ -386,9 +386,9 @@ export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
 // номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
 let editSeq = 0; export let editAck = 0;
-export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[] | Banner], part?: [number, number, number]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
+export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[] | Banner], part?: [number, number, number], charms?: Record<string, number>): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
-  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use, dig, items, ...(part ? { part } : {}) });
+  const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use, dig, items, ...(charms ? { charms } : {}), ...(part ? { part } : {}) });
   return id;
 }
 if ((import.meta as any).env?.DEV) { const g = globalThis as any; g.mfbEdit = { world, edit, undo, apply, red: core?.red, core, flying }; g.mfbSt = st; g.mfbBes = bes; } // для проверки в браузере (только npm run dev)

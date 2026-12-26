@@ -5,13 +5,13 @@ import { cross, inside, type Piece } from './piece.ts';
 import { legacyAt } from './random.ts';
 import { state, type Box, type Land, type Mob, type Site } from './site.ts';
 import * as B from '../world/blocks.ts';
-import { boxOf, spin, stamp, type Cell, type Stamp, type Template } from './template.ts';
+import { boxOf, spin, stamp, type Cell, type Hide, type Stamp, type Template } from './template.ts';
 
 type Pos = [number, number, number];
 const ZERO: Pos = [0, 0, 0], bare = (s: string) => s.replace('minecraft:', '');
 /** наборы частей и списки обработчиков — как в файлах игры */
 export type Pools = Record<string, any>;
-export type Jigsaw = { start: string, /** сколько частей в глубину */ depth: number, /** не дальше от середины */ reach: number, /** use_expansion_hack */ hack?: boolean };
+export type Jigsaw = { start: string, /** сколько частей в глубину */ depth: number, /** не дальше от середины */ reach: number, /** use_expansion_hack */ hack?: boolean, /** насколько ниже поверхности первая часть (start_height) */ drop?: number };
 
 /** часть набора: один шаблон или несколько друг на друге */
 type One = { t: Template, legacy: boolean, rot: Rot };
@@ -27,13 +27,14 @@ const rule = (r: any) => {
 };
 /** теги, которые встречаются в правилах */
 const TAGS: Record<string, RegExp> = { doors: /_door$/ };
-type Rot = { keep?: Stamp['keep'], turn?: (w: Site, s: string | null, x: number, y: number, z: number) => string | null };
+type Rot = { keep?: Stamp['keep'], turn?: (w: Site, s: string | null, x: number, y: number, z: number) => string | null, /** находки в гравии: какой блок, таблица, сколько */ hide?: Omit<Hide, 'seed'>[] };
 /** обработчики блоков (StructureProcessor): порча и правила замены — мох, заросшие дороги, грядки */
 function processors(v: any, pools: Pools): Rot {
   const l = (typeof v === 'string' ? pools['processor_list/' + bare(v)] : v).processors as any[], is = (k: string) => l.filter(p => bare(p.processor_type) === k), rot = is('block_rot').map(p => Math.fround(p.integrity)), sets = is('rule').map(p => p.rules.map(rule) as ReturnType<typeof rule>[]);
-  if (rot.length + sets.length !== l.length || l.some(p => p.rottable_blocks)) throw new Error('обработчик ' + JSON.stringify(l).slice(0, 80));
+  const hide = is('capped').map(p => { const [r, more] = p.delegate.rules ?? [], loot = r?.block_entity_modifier; if (more || bare(loot?.type ?? '') !== 'append_loot' || r.input_predicate.tag !== 'minecraft:trail_ruins_replaceable') throw new Error('находки ' + JSON.stringify(p).slice(0, 80)); return { from: 'minecraft:gravel', to: r.output_state, table: bare(loot.loot_table), limit: p.limit }; }); // в теге — один гравий
+  if (rot.length + sets.length + hide.length !== l.length || l.some(p => p.rottable_blocks)) throw new Error('обработчик ' + JSON.stringify(l).slice(0, 80));
   return { ...rot.length && { keep: (x, y, z) => rot.every(i => legacyAt(0n, x, y, z).float() <= i) } as Rot, // BlockRotProcessor: блок уцелел
-    ...sets.length && { turn: (w, s, x, y, z) => { for (const set of sets) { if (!s) break; const g = legacyAt(0n, x, w.ry(y), z), r = set.find(q => q.ok(s!, w.get(x, y, z), g)); if (r) s = r.to; } return s; } } as Rot };
+    ...sets.length && { turn: (w, s, x, y, z) => { for (const set of sets) { if (!s) break; const g = legacyAt(0n, x, w.ry(y), z), r = set.find(q => q.ok(s!, w.get(x, y, z), g)); if (r) s = r.to; } return s; } } as Rot, ...hide.length && { hide } };
 }
 class Book {
   private pools: Pools; private t: Record<string, Template>; private seen = new Map<string, { list: Element[], next: string, tall: number }>();
@@ -73,7 +74,7 @@ export class Part implements Piece {
   constructor(e: Element, at: Pos, r: number, box: Box, floor = 1) { this.floor = floor; this.e = e; this.at = at; this.r = r; this.box = box; }
   place(w: Site, rnd: GameRandom, c: Box) {
     if (this.e.grow) { w.grow?.(this.e.grow, rnd, ...this.at); return; } w.anchor(this.box[1]);
-    for (const o of this.e.list) { const { keep, turn } = o.rot; stamp(w, o.t, this.at, this.r, ZERO, c, rnd, { air: !o.legacy, still: true, keep, sink: !this.e.rigid, mob: dweller, ...turn && { turn: (s, x, y, z) => { const v = turn(w, s, x, y, z); return v === null && o.legacy ? undefined : v; } } }); }
+    for (const o of this.e.list) { const { keep, turn, hide } = o.rot; stamp(w, o.t, this.at, this.r, ZERO, c, rnd, { air: !o.legacy, still: true, keep, sink: !this.e.rigid, mob: dweller, ...hide && { hide: hide.map(h => ({ ...h, seed: w.seed })) }, ...turn && { turn: (s, x, y, z) => { const v = turn(w, s, x, y, z); return v === null && o.legacy ? undefined : v; } } }); }
   }
 }
 
@@ -84,7 +85,7 @@ const fits = (f: Free, b: Box) => b[0] >= f.all[0] && b[1] >= f.all[1] && b[2] >
 export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, _seed: bigint, land: Land | undefined, pools: Pools, /** только главная часть: узнать место, не читая остальных файлов */ first = false): Piece[] => {
   const book = new Book(pools, t), top = (x: number, z: number) => land ? Math.max(land.top(x, z) + 1, land.empty) : 64; // первый свободный y (WORLD_SURFACE_WG)
   const r = rnd.int(4), heads = book.get(o.start).list, e = heads[rnd.int(heads.length)]; if (e === NOTHING) return [];
-  const flat = bounds(e, [x, 0, z], r), mx = Math.trunc((flat[3] + flat[0]) / 2), mz = Math.trunc((flat[5] + flat[2]) / 2), my = top(mx, mz), dy = my - 1 - flat[1]; // нижний слой — вровень с землёй
+  const flat = bounds(e, [x, 0, z], r), mx = Math.trunc((flat[3] + flat[0]) / 2), mz = Math.trunc((flat[5] + flat[2]) / 2), my = top(mx, mz) + (o.drop ?? 0), dy = my - 1 - flat[1]; // нижний слой — вровень с землёй
   const main = new Part(e, [x, dy, z], r, lift(flat, dy)), out = [main]; if (first) return out;
   const queue: { p: Part, free: Free, depth: number, place: number }[] = [{ p: main, depth: 0, place: 0, free: { all: [mx - o.reach, Math.max(my - o.reach, land?.empty ?? 0), mz - o.reach, mx + o.reach, my + o.reach, mz + o.reach], taken: [main.box] } }];
   while (queue.length) { // важные замки — вперёд, равные — по очереди (SequencedPriorityIterator)

@@ -1,6 +1,5 @@
 // Таблицы добычи блоков (Э7): что выпадает из сломанного блока — как LootTable.getRandomItems в игре. Таблицы — из игры
-// (gen/loot.ts, MF-GameDump). Ломают без инструмента (поршень, вода, потеря опоры, взрыв): «ножницы», «шёлковое касание» — нет,
-// удача — уровень 0. Случайные числа берутся в том же порядке, что у игры (в сверке со сценой — лентой из записи).
+// (gen/loot.ts, MF-GameDump). Ломают без инструмента (поршень, вода, потеря опоры, взрыв): ни ножниц, ни чар; игрок — своим предметом и его чарами. Случайные числа берутся в том же порядке, что у игры (в сверке со сценой — лентой из записи).
 // Порядок: пулы по очереди; условие пула → rolls раз: подходящие записи (у «вариантов» — первая подошедшая), если их больше одной —
 // nextInt(сумма весов); предмет проходит функции записи, потом пула, потом таблицы (LootItemFunction.decorate).
 import { LOOT } from './gen/loot.ts';
@@ -10,8 +9,8 @@ import type { Item } from '../entity/items.ts';
 export type LootRandom = { int: (n: number) => number, float: () => number };
 export type LootCtx = { name: string, props: Record<string, string>, rnd: LootRandom, explosion?: number,
   /** биом сундука (location_check); нет — не известен, ни один не подходит */ biome?: string,
-  /** чем ломал игрок (без minecraft:) — ножницы и т.п.; нет — без инструмента. ponytail: без чар («шёлковое касание», удача) */
-  tool?: string,
+  /** чем ломал игрок (без minecraft:) — ножницы и т.п.; нет — без инструмента */
+  tool?: string, /** чары предмета: silk_touch, fortune… */ charms?: Record<string, number>,
   /** функции, которые таблицам блоков не нужны (чары, варево…): сундуки структур */
   more?: (f: any, it: Item) => Item,
   /** блок рядом (location_check: высокая трава смотрит на вторую половину) */
@@ -63,10 +62,13 @@ function test(cond: any, c: LootCtx): boolean {
     switch (strip(k.type)) {
       case 'survives_explosion': if (c.explosion !== undefined && !(c.rnd.float() <= Math.fround(1 / c.explosion))) return false; break;
       case 'random_chance': if (!(c.rnd.float() < Math.fround(num(k.chance, c)))) return false; break;
-      case 'table_bonus': if (!(c.rnd.float() < Math.fround(k.chances[0]))) return false; break; // удача 0 — первый шанс
+      case 'table_bonus': if (!(c.rnd.float() < Math.fround(k.chances[Math.min(c.charms?.[strip(k.enchantment)] ?? 0, k.chances.length - 1)]))) return false; break;
       case 'match_block': if (!blockIs(k, c.name, c.props)) return false; break;
       case 'location_check': { if (k.predicate?.biomes) { if (!c.biome || !list(k.predicate.biomes).some((b: string) => strip(b) === c.biome)) return false; break; } const s = c.at(k.offsetX ?? 0, k.offsetY ?? 0, k.offsetZ ?? 0), b = k.predicate?.block; if (b && !(s && blockIs(b, ...nameProps(s)))) return false; break; }
-      case 'match_tool': if (!c.tool || !k.predicate?.items || !list(k.predicate.items).some((i: string) => i[0] === '#' ? i.endsWith('cluster_max_harvestables') && /_pickaxe$/.test(c.tool!) : strip(i) === c.tool)) return false; break;
+      case 'match_tool': { const p = k.predicate ?? {}, ench = p.predicates?.['minecraft:enchantments']; if (!c.tool || !p.items && !ench) return false;
+        if (p.items && !list(p.items).some((i: string) => i[0] === '#' ? i.endsWith('cluster_max_harvestables') && /_pickaxe$/.test(c.tool!) : strip(i) === c.tool)) return false;
+        if (ench && !ench.every((e: any) => list(e.enchantments).some((n: string) => { const v = c.charms?.[strip(n)] ?? 0; return v >= Math.max(1, e.levels?.min ?? 1) && v <= (e.levels?.max ?? 255); }))) return false; break; }
+      case 'entity_properties': if (c.tool === undefined || k.entity !== 'this' || Object.keys(k.predicate ?? {}).length) return false; break; // снег: ломал ли кто-нибудь
       case 'inverted': if (test(k.term, c)) return false; break;
       case 'all_of': if (!k.terms.every((t: any) => test(t, c))) return false; break;
       case 'any_of': if (!k.terms.some((t: any) => test(t, c))) return false; break;
@@ -110,11 +112,11 @@ function fn(f: any, it: Item, c: LootCtx): Item {
     case 'set_count': return { ...it, count: (f.add ? it.count : 0) + num(f.count, c) };
     case 'explosion_decay': { if (c.explosion === undefined) return it; let n = 0; for (let i = 0, p = Math.fround(1 / c.explosion); i < it.count; i++) if (c.rnd.float() <= p) n++; return { ...it, count: n }; }
     case 'limit_count': { const l = f.limit; let n = it.count; if (typeof l === 'number') n = Math.min(n, l); else { if (l.min !== undefined) n = Math.max(n, num(l.min, c)); if (l.max !== undefined) n = Math.min(n, num(l.max, c)); } return { ...it, count: n }; }
-    case 'apply_bonus': { // удача 0 (инструмента нет, TOOL — пустой предмет)
-      const fm = strip(f.formula), p = f.parameters || {};
-      if (fm === 'uniform_bonus_count') return { ...it, count: it.count + c.rnd.int(1) }; // nextInt(множитель × 0 + 1) — число всё равно берётся
-      if (fm === 'binomial_with_bonus_count') { let n = it.count; for (let i = 0; i < p.extra; i++) if (c.rnd.float() < Math.fround(p.probability)) n++; return { ...it, count: n }; }
-      return it; // ore_drops при удаче 0 — без изменений и без случайного
+    case 'apply_bonus': { // ApplyBonusCount: без инструмента уровень 0, а случайные числа берутся те же
+      const fm = strip(f.formula), p = f.parameters || {}, v = c.charms?.[strip(f.enchantment)] ?? 0;
+      if (fm === 'uniform_bonus_count') return { ...it, count: it.count + c.rnd.int(p.bonusMultiplier * v + 1) };
+      if (fm === 'binomial_with_bonus_count') { let n = it.count; for (let i = 0; i < p.extra + v; i++) if (c.rnd.float() < Math.fround(p.probability)) n++; return { ...it, count: n }; }
+      return v > 0 ? { ...it, count: it.count * (Math.max(0, c.rnd.int(v + 2) - 1) + 1) } : it; // ore_drops
     }
     default: return c.more ? c.more(f, it) : it; // copy_components, copy_state… — данные блок-сущности, позже
   }
