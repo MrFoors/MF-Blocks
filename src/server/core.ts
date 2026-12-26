@@ -85,6 +85,7 @@ import { keepsData } from '../core/world/bes.ts';
 import { fair, isLamp, lampData, type Own } from '../core/world/block/entity/beacon.ts';
 import { isNest, setNest, type Nest } from '../core/world/block/entity/spawner.ts';
 import { BORN, HOSTILE, ROOM, SWIMS, allowed, likes } from '../core/entity/spawnRules.ts';
+import { brokenBanner, type Banner } from '../core/world/banner.ts';
 import { faceOf, isSign, press, write, type Sign } from '../core/world/sign.ts';
 import { BlockEntities, ticking } from '../core/world/blockEntities.ts';
 import { CHESTS, containerSignal, maxStack, packItems, type Container, type Stack } from '../core/world/containers.ts';
@@ -675,7 +676,7 @@ export class Core {
     this.hist.push(ch); if (this.hist.length > 300) this.hist.shift(); this.fut = [];
   }
   /** list: [ключ, состояние | null] — плюс пересчёт соединений заборов, стен, панелей, пар сундуков у соседей */
-  edit(list: Cell[], raw?: boolean, items?: [string, Stack[]]) {
+  edit(list: Cell[], raw?: boolean, items?: [string, Stack[] | Banner]) {
     const w = this.world, over = new Map<string, string | null>(list), get = (k: string) => over.has(k) ? over.get(k) || undefined : w.get(k);
     const touched = new Set<string>(), inn = raw ? new Set<string>() : this.quiet(list.map(([k]) => [k, w.get(k)]), over);
     for (const [k] of list) { touched.add(k); if (inn.has(k)) continue; const p = P(k); for (const d of Object.values(SIDES)) touched.add(K(p[0] + d[0], p[1], p[2] + d[1]));
@@ -709,7 +710,7 @@ export class Core {
     }
     const ch: Change[] = [];
     for (const k of touched) { const b = w.get(k) || null, a = get(k) || null; if (a !== b) ch.push([k, b, a]); }
-    if (items && ch.some(([k]) => k === items[0])) { const b = this.bes.get(items[0]); ch.push(['b:' + items[0], b ? JSON.stringify(b) : null, JSON.stringify({ Items: items[1] })]); } // шалкер поставлен с содержимым — тем же шагом отмены
+    if (items && ch.some(([k]) => k === items[0])) { const b = this.bes.get(items[0]); ch.push(['b:' + items[0], b ? JSON.stringify(b) : null, JSON.stringify(Array.isArray(items[1]) ? { Items: items[1] } : items[1])]); } // шалкер поставлен с содержимым — тем же шагом отмены
     this.hint = inn.size ? inn : null; try { this.apply(ch); } finally { this.hint = null; }
   }
 
@@ -900,6 +901,7 @@ export class Core {
     const rnd = this.lootRnd(x, y, z), { name, props } = B.parse(s);
     const out = blockDrops({ name: name.replace(/^minecraft:/, ''), props, rnd, explosion, tool, at: (a, b, c) => get(K(x + a, y + b, z + c)) });
     if (/shulker_box$/.test(name)) { const c = packItems((this.bes.get(K(x, y, z)) as Container | undefined)?.Items); if (c && out[0]) out[0] = { ...out[0], components: c }; } // copy_components: container
+    if (/_banner$/.test(name)) { const c = brokenBanner(this.bes.get(K(x, y, z)) as Banner | undefined); if (c && out[0]) out[0] = { ...out[0], components: c }; }
     return out;
   }
   /** тик сущностей по порядку (ServerLevel.tickNonPassenger: tickCount++, tick) */

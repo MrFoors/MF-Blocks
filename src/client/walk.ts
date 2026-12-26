@@ -523,7 +523,7 @@ $('viewB').onclick = () => setView((view + 1) % 3);
 // (атрибут camera_distance), но не дальше блоков: Camera.getMaxZoom — 8 лучей из точек ±0.1 вокруг глаз, ближайшее попадание.
 // Прицел остаётся из глаз (aimHook), перекрестие в игре в этом виде не рисуется. Модель игрока — render/player.ts
 let view = 0;
-/** что видно в правой руке: у карты важен номер */ const inMain = () => chartOf(st.cur) !== null ? st.cur : held() || null;
+/** что видно в правой руке: у карты важен номер */ const inMain = () => chartOf(st.cur) !== null || st.cur?.includes('#*') /* узоры на флаге и щите */ ? st.cur : held() || null;
 const animTick = () => { const w = walker!; weaponTick(); swingBy(w.fx.level('haste') ? -w.fx.level('haste') : w.fx.level('mining_fatigue') * 2); playerTick({ swap: attackScale(held(), swapT + 1, swift()), x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, item: inMain(), off: offHeld(), swimming: w.swimming || w.crawling, passenger: riding !== null, glide: w.gliding ? [w.vx, w.vy, w.vz] : null, crouch: w.sneaking && !w.flying }); }; // анимации тела (render/player.ts)
 export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'slim', d3: gfx.skin3d !== false, own: gfx.skin === 'own' || gfx.skin === 'nick' ? store.get('mfb-skin-own') || undefined : undefined }); // nick — скачанный по нику, хранится так же
 function setView(n: number) {
@@ -544,7 +544,7 @@ function visualAt(x: number, y: number, z: number): number[][] {
 function thirdPerson(v: { x: number, y: number, z: number }) {
   const w = walker!, a = walkAcc / TICK, R = Math.PI / 180;
   const swimming = w.swimming || w.crawling;
-  placePlayer({ hidden: w.fx.has('invisibility'), x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: held() || null, off: offHeld(), armor: pinv.items.slice(36, 40), use: using(), glide: w.gliding ? { t: w.glideT + a, v: [w.vx, w.vy, w.vz] } : null,
+  placePlayer({ hidden: w.fx.has('invisibility'), x: v.x, y: v.y - (w.oEye + (w.eye - w.oEye) * a), z: v.z, yaw: w.yaw, pitch: w.pitch, a, crouch: w.sneaking && !w.flying && !swimming, item: inMain(), off: offHeld(), armor: pinv.items.slice(36, 40), use: using(), glide: w.gliding ? { t: w.glideT + a, v: [w.vx, w.vy, w.vz] } : null,
     inWater: w.inWater, swimming, passenger: riding !== null, steed: riding === null ? undefined : steedYaw(riding), red: !!w.life && (w.life.hurtTime > 0 || w.life.deathTime > 0) });
   if (!view) return;
   if (view === 2) cam.rotation.set(w.pitch * R, -w.yaw * R, cam.rotation.z); // isMirrored: yRot + 180, −xRot

@@ -10,6 +10,7 @@ import { P, world } from '../../editor/edit.ts';
 import { dumpEnts, ents, vmap } from '../../render/ents.ts';
 import { bes, isPot, type BlockData } from '../../core/world/bes.ts';
 import { cells, tag, toNBT } from '../../core/world/entities.ts';
+import { bannerNBT } from '../../core/world/banner.ts';
 import { signNBT } from '../../core/world/sign.ts';
 import { exportAs, EXT, FORMATS, GZ, type B, type Fmt } from '../../formats/export.ts';
 import { BE_NUMS } from '../../formats/nbt.ts';
@@ -51,6 +52,7 @@ const beNBT = (d?: BlockData) => { if (!d) return undefined;
     for (const f of ['primary_effect', 'secondary_effect']) if (r[f]) o[f] = [8, r[f]]; // маяк
     Object.assign(o, nestNBT(r, tag)); // рассадник
     Object.assign(o, signNBT(r, tag)); // табличка
+    Object.assign(o, bannerNBT(r, tag)); // флаг
     for (const f of BE_NUMS) if (typeof r[f] === 'number') o[f] = f === 'speed_multiplier' ? [5, r[f]] : f === 'ticks_since_song_started' ? [4, BigInt(r[f])] : [3, r[f]];
     return Object.keys(o).length ? o : undefined; }
   const c = mc.compOf(d.item); return { item: [10, { id: [8, 'minecraft:' + mc.baseOf(d.item)], count: [3, d.count], ...(c ? { components: tag(c) } : {}) }] }; };

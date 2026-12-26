@@ -48,7 +48,7 @@ const MANY: [(n: string) => boolean, Item][] = [
 ];
 const NONE: Item = {}, known = new Map<string, Item>();
 export function itemOf(n: string | null): Item { if (!n) return NONE; let i = known.get(n); if (!i) known.set(n, i = ONE[n] ?? MANY.find(([is]) => is(n))?.[1] ?? NONE); return i; }
-export const inHand = () => itemOf(held()), inOff = () => itemOf(offHeld());
+export const inHand = () => itemOf(held()), inOff = () => itemOf(offHeld()?.replace(/#\*.*/, '') ?? null); // щит с узором — тоже щит
 
 // у каждого своё состояние (натянут, заброшен, закрыт) — спрашиваем всех, кто что-то помнит; порядок — кто важнее
 const BUSY = [shield, spyglass, goatHorn, bundle, brush, food, trident, spear, fishingRod, bow, crossbow], ALL = [...BUSY, armor, elytra, compass, map];

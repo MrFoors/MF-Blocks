@@ -1,5 +1,6 @@
 // Ресурсы Minecraft (misode/mcmeta через raw.githubusercontent) → геометрия three.js.
 // Сами текстуры не лежат в репозитории — грузятся в браузере при запуске.
+import { keyLayers, layersKey, type Layer } from '../world/banner.ts';
 import { collisionOf } from '../world/collision.ts';
 import * as THREE from 'three';
 import { ENT_ITEMS } from '../world/entities.ts';
@@ -155,7 +156,7 @@ export const soundIndex = (): Promise<Record<string, { sounds: (string | { name:
 export const soundFile = async (n: string) => { const r = await cfetch(BASE + 'sounds/' + n + '.ogg'); return r.ok ? r.arrayBuffer() : null; };
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
 export const nameOf = n => { if (VNAME[n]) return VNAME[n]; if (n?.startsWith('compass#@')) return NAMES['item.minecraft.lodestone_compass'] || 'Lodestone Compass'; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
-  if (v == null || HUE.test(v) || v[0] === '@') return s;
+  if (v == null || HUE.test(v) || v[0] === '@' || v[0] === '*') return s;
   const L = (k: string, d = k) => NAMES[k] || d, lvl = (x: number) => L('enchantment.level.' + x, String(x)); // уровень — римскими, как в игре
   const what = n === 'painting' ? L('painting.minecraft.' + v + '.title', v) : n === 'light' ? v : n === 'test_block' ? L('test_block.mode.' + v, v)
     : n === 'enchanted_book' ? v.split('.').reduce((a: string[], x, i, A) => i % 2 ? a : [...a, L('enchantment.minecraft.' + x, x) + ' ' + lvl(+A[i + 1])], []).join(', ')
@@ -185,9 +186,15 @@ const HUE = /^c([0-9a-f]{6})(?:t\w+)?$/, /** отделка брони: в ко�
 /** цвет звезды — среднее её цветов (client/color/item/Firework) */
 const starHue = (e: any): number | null => { const l: number[] = e?.colors ?? []; return l.length ? [16, 8, 0].reduce((r, b) => r << 8 | Math.floor(l.reduce((s, c) => s + (c >> b & 255), 0) / l.length), 0) : null; };
 const STONE = 'minecraft:lodestone_tracker'; // компас, привязанный к магнетиту: «compass#@x,y,z», цели уже нет — «compass#@»
+/** флаг с узорами «red_banner#*rhombus.cyan.border.gray»; щит — сначала цвет основы: «shield#*red.rhombus.cyan» */
+const FLAG = 'minecraft:banner_patterns', SHIELD = 'minecraft:base_color', flagComps = (n: string) => { const v = n.split('#*')[1], own = n.startsWith('shield'), i = v.indexOf('.'), l = keyLayers(!own ? v : i < 0 ? '' : v.slice(i + 1)); return { ...(l.length ? { [FLAG]: l } : {}), ...(own ? { [SHIELD]: i < 0 ? v : v.slice(0, i) } : {}) }; };
+/** картинка полотна или щита с узорами — для texture() */
+export const flagTexOf = (base: string, l: Layer[]) => 'flag:' + [base, layersKey(l)].filter(Boolean).join('.');
+export const flagTex = (n: string): string | null => { const [b, v] = n.split('#*'); return v === undefined ? null : b === 'shield' ? 'shield:' + v : 'flag:' + b.replace(/_banner$/, '') + '.' + v; };
 const CHART = 'minecraft:map_id'; // карта с номером: «filled_map#@7»
-export const compOf = (n: string): any => /map#@/.test(n) ? { [CHART]: +n.split('#@')[1] } : n.startsWith('compass#@') ? { [STONE]: { ...n.length > 9 ? { target: { pos: n.slice(9).split(',').map(Number), dimension: 'minecraft:overworld' } } : {}, tracked: true } } : hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
+export const compOf = (n: string): any => n.includes('#*') ? flagComps(n) : /map#@/.test(n) ? { [CHART]: +n.split('#@')[1] } : n.startsWith('compass#@') ? { [STONE]: { ...n.length > 9 ? { target: { pos: n.slice(9).split(',').map(Number), dimension: 'minecraft:overworld' } } : {}, tracked: true } } : hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
 export const fromComp = (id: string, c: any): string => { if (id === 'compass' && c?.[STONE]) return 'compass#@' + (c[STONE].target?.pos?.join() ?? ''); if (c?.[CHART] !== undefined) return id + '#@' + c[CHART]; const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
+  if (c?.[FLAG]?.length || id === 'shield' && c?.[SHIELD]) return id + '#*' + [...id === 'shield' ? [c[SHIELD] ?? 'white'] : [], layersKey(c[FLAG] ?? [])].filter(Boolean).join('.');
   const dc = c?.['minecraft:dyed_color'], h = id === 'firework_star' ? starHue(c?.['minecraft:firework_explosion']) : typeof dc === 'number' ? dc : dc?.rgb, tm = c?.['minecraft:trim']?.material, end = typeof tm === 'string' ? 't' + tm.replace(/^minecraft:/, '') : ''; if (h != null) return id + '#c' + (h & 0xffffff).toString(16).padStart(6, '0') + end; if (end) return id + '#' + end;
   const bs = c?.['minecraft:block_state'], p = VAR_PROP[id]; return bs && p && bs[p] != null ? id + '#' + bs[p] : id; };
 // вкладка как в игре: свет — 16 уровней, тестовый блок — 4 режима, картины — каждая отдельно (в «Инструментах оператора» — те,
@@ -289,6 +296,7 @@ export function texture(path) {
         anim.at = 0; anim.sub = 0; t.userData.anim = anim; ANIMS.push(t); } // кадр показывает render/anim.ts
       ok(t);
     };
+    if (/^(flag|shield):/.test(path)) return void woven(path).then(cv => done(cv)).catch(e => { noteErr(e); done(missing()); });
     cfetch(BASE + (path.startsWith('optifine/') || path[0] === '@' ? '' : 'textures/') + path + '.png').then(r => r.ok ? r.arrayBuffer() : null).then(async buf => {
       if (!buf) return done(missing());
       // пиксели разбираем сами (png.ts) — с холста их не читаем; холст (для плоских иконок) собираем из них же
@@ -671,6 +679,14 @@ export const paletted = (tex: string, pal: string): Promise<HTMLCanvasElement> =
   const d = src.data; for (let i = 0; i < d.length; i += 4) { const j = d[i + 3] ? map.get(rgb(d, i)) : undefined; if (j === undefined) continue; const a = to.data; d[i] = a[j]; d[i + 1] = a[j + 1]; d[i + 2] = a[j + 2]; d[i + 3] = Math.floor(d[i + 3] * a[j + 3] / 255); }
   const out = document.createElement('canvas'); out.width = src.width; out.height = src.height; out.getContext('2d')!.putImageData(src, 0, 0); return out;
 });
+/** картинка, умноженная на цвет */
+const dyed = (cv: HTMLCanvasElement, c: number, w = cv.width, h = cv.height) => { const t = document.createElement('canvas'); t.width = w; t.height = h; const g = t.getContext('2d')!; g.drawImage(cv, 0, 0, w, h, 0, 0, w, h); const im = g.getImageData(0, 0, w, h); for (let k = 0; k < im.data.length; k += 4) for (let i = 0; i < 3; i++) im.data[k + i] = im.data[k + i] * (c >> 16 - i * 8 & 255) / 255; g.putImageData(im, 0, 0); return t; };
+/** полотно флага или щит: основа и узоры своими цветами друг на друга (submitPatterns) */
+async function woven(path: string): Promise<HTMLCanvasElement> {
+  const [kind, v] = path.split(':'), [base, ...r] = v.split('.'), dir = kind === 'flag' ? 'banner' : 'shield', l = [['base', base], ...Array.from({ length: r.length >> 1 }, (_, i) => [r[i * 2], r[i * 2 + 1]])], of = async (p: string) => (await texture(`entity/${dir}/${p}`)).userData.canvas as HTMLCanvasElement;
+  const all = await Promise.all(l.map(([p]) => of(p))), w = all[0].width, h = all[0].height, out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!; g.imageSmoothingEnabled = false; if (kind === 'shield') g.drawImage(await of('shield_base'), 0, 0, w, h);
+  all.forEach((cv, i) => g.drawImage(dyed(cv, DYE[l[i][1]] ?? 0xffffff), 0, 0, w, h)); return out;
+}
 async function flatLayers(m: any, tints: any[], over?: number) {
   const base: HTMLCanvasElement = (await texture(resolve(m.textures, '#layer0'))).userData.canvas, w = base.width, h = Math.min(base.height, base.width); // анимация — первый кадр
   const out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d')!;
@@ -678,9 +694,7 @@ async function flatLayers(m: any, tints: any[], over?: number) {
     const p = resolve(m.textures, '#layer' + i); if (!p) break;
     const tr = /trims\/items\/(\w+_trim)_(\w+)$/.exec(p), cv: HTMLCanvasElement = tr ? await paletted('trims/items/' + tr[1], 'trim/' + tr[2]) : (await texture(p)).userData.canvas, c = tintRGB(tints[i], /^minecraft:(potion|dye|firework)$/.test(tints[i]?.type) ? over : undefined);
     if (!c) { g.drawImage(cv, 0, 0, w, h, 0, 0, w, h); continue; }
-    const t = document.createElement('canvas'); t.width = w; t.height = h; const tg = t.getContext('2d')!; tg.drawImage(cv, 0, 0, w, h, 0, 0, w, h);
-    const im = tg.getImageData(0, 0, w, h); for (let k = 0; k < im.data.length; k += 4) { im.data[k] = im.data[k] * c[0] / 255; im.data[k + 1] = im.data[k + 1] * c[1] / 255; im.data[k + 2] = im.data[k + 2] * c[2] / 255; }
-    tg.putImageData(im, 0, 0); g.drawImage(t, 0, 0);
+    g.drawImage(dyed(cv, c[0] << 16 | c[1] << 8 | c[2], w, h), 0, 0);
   }
   return out;
 }
@@ -778,15 +792,15 @@ const ONE = new Set(['aqua_affinity', 'binding_curse', 'channeling', 'flame', 'i
 const fmt = (s: string, ...a: unknown[]) => { let i = 0; return s.replace(/%(?:(\d)\$)?s/g, (_, n) => String(a[n ? n - 1 : i++])); };
 const guiDump = () => GUI ??= fetch('gui.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
 async function guiLayer(name: string): Promise<IconLayer | null> {
-  const ds = (await guiDump())[name]; if (!ds?.length) return null;
+  const own = flagTex(name), ds = (await guiDump())[own ? name.split('#')[0] : name]; if (!ds?.length) return null;
   const parts: any[] = [];
   for (const d of ds) {
     if (!d.v?.length || !d.tex) continue;
     const tex = String(d.tex).replace(/^minecraft:/, '').replace(/^textures\//, '').replace(/\.png$/, '');
-    const t = await texture(tex), pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const mine = own && /banner\/base$|shield_base/.test(tex), t = await texture(mine ? own : tex), pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i + 20 <= d.v.length; i += 20) { const b = pos.length / 3; for (let k = 0; k < 4; k++) { pos.push(d.v[i + k * 5], d.v[i + k * 5 + 1], d.v[i + k * 5 + 2]); uv.push(d.v[i + k * 5 + 3], 1 - d.v[i + k * 5 + 4]); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-    const c = d.tint && d.tint !== -1 ? d.tint & 0xffffff : 0xffffff; // 0 и -1 — без окраски; флаг — цвет красителя
+    const c = !mine && d.tint && d.tint !== -1 ? d.tint & 0xffffff : 0xffffff; // 0 и -1 — без окраски; флаг — цвет красителя
     parts.push({ geo, mat: new THREE.MeshLambertMaterial({ map: t, color: c, alphaTest: .1, transparent: t.userData.alpha === 2, side: THREE.DoubleSide }) });
   }
   return parts.length ? { tpl: { parts }, gui: new THREE.Matrix4(), local: new THREE.Matrix4(), slot: true } : null;

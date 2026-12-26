@@ -328,7 +328,7 @@ export function placeHand(p: { /** невидим: пустой руки не в
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)
   const name = S.shown, u = name === 'bow' || name === 'crossbow' || name === 'trident' || spear(name) || p.use?.kind === 'cast' && name === 'fishing_rod' || p.use?.kind === 'horn' || p.use?.kind === 'brush' && name === 'brush' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
   const shield = p.use?.kind === 'shield' ? p.use : null;
-  hold(main1p, name, 'firstperson_righthand', shield && !shield.off && name === 'shield' ? 'shield_blocking' : useModel(u)); hold(off1p, S.off, 'firstperson_lefthand', shield?.off && S.off === 'shield' ? 'shield_blocking' : undefined);
+  hold(main1p, name, 'firstperson_righthand', shield && !shield.off && /^shield\b/.test(name ?? '') ? 'shield_blocking' : useModel(u)); hold(off1p, S.off, 'firstperson_lefthand', shield?.off && /^shield\b/.test(S.off ?? '') ? 'shield_blocking' : undefined);
   offRoot.visible = !!S.off && !poseOf(u)?.both; offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * (spear(S.off) ? 1.95 : 1) * .6, -.72)); // вторая рука: пустая не видна; с натянутым луком и заряженным арбалетом — тоже (evaluateWhichHandsToRender)
   mat.visible = !p.hidden; armRoot.visible = !name; itemRoot.visible = !!name; const eat = p.use?.kind === 'eat' ? p.use : null;
   if (eat?.off) offRoot.matrix.premultiply(bite(eat, -1));

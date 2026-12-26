@@ -86,6 +86,7 @@ beListeners.add(k => { if (plates.has(k) || bes.get(k) && ('front_text' in bes.g
 let room = 0, mesh: THREE.InstancedMesh | null = null, layer: THREE.InstancedBufferAttribute, glow: THREE.InstancedBufferAttribute, crop: THREE.InstancedBufferAttribute; const quad = new THREE.Matrix4();
 // смешивание есть, но рисуется вместе с непрозрачным (после доски, до воды и стекла): transparent = false + CustomBlending
 const mat = new THREE.MeshLambertMaterial({ blending: THREE.CustomBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, map: (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })() });
+mat.customProgramCacheKey = () => 'sign'; // свой ключ: у обычных материалов он общий (lit.ts) — вместо текста был белый прямоугольник
 mat.onBeforeCompile = (s, r) => { litPatch(s, r);
   s.uniforms.mapArr = uni; s.vertexShader = s.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute float layer, glow; attribute vec4 crop; varying float vLayer, vGlow;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvLayer = layer; vGlow = glow; vMapUv = (crop.xy + uv * crop.zw) / vec2(96., 48.);');
   s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray mapArr; varying float vLayer, vGlow;').replace('#include <map_fragment>', 'vec4 tc = texture(mapArr, vec3(vMapUv, vLayer)); if (tc.a < .02) discard; diffuseColor *= tc;')
