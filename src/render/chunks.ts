@@ -260,7 +260,9 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
   // правят обычно одно место — клетки ложатся в ту же заплатку (до 16 клеток); не влезли — в новую, а после четвёртой кусок склеивается целиком: сеток немного, сколько бы ни копали и ни текла вода
   const patch = fit && was!.over.find(o => new Set([...o.cells, ...fit]).size <= 16), hot = fit && (patch || was!.over.length < 4) ? new Set([...patch?.cells ?? [], ...fit]) : null;
   if (world.endless && !had) appear(c.x, c.z); if (!hot) drop(k, false);
-  const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, [number, G][]>(); slabs.forEach((s, i) => { if (!hot || hot.has(i)) for (const [m, g] of pick(s)) if (g.v) { let a = out.get(m); if (!a) out.set(m, a = []); a.push([i, g]); } }); return out; };
+  // полупрозрачное заплаткой не кладём: порядок граней верен только внутри одной сетки, а вода рядом с правкой оказывалась в другой. Задето — склеиваем его заново по всему куску (его немного)
+  const clear = (m: THREE.Material) => m.transparent, sea = !!hot && ([...hot].some(i => [...slabs[i].groups.keys()].some(clear)) || had!.some(m => m.userData.tc && (m.userData.part.s as Uint16Array).some((q, j) => m.userData.part.d[j] && fit!.has(q))));
+  const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, [number, G][]>(); slabs.forEach((s, i) => { if (!hot || sea || hot.has(i)) for (const [m, g] of pick(s)) if (g.v && (!hot || (clear(m) ? sea : hot.has(i)))) { let a = out.get(m); if (!a) out.set(m, a = []); a.push([i, g]); } }); return out; };
   const inst = new Map<number, number[]>(), instAt = new Map<number, [number, number][]>(); slabs.forEach((s, i) => { if (!hot || hot.has(i)) for (const [id, ps] of s.inst) { let a = inst.get(id); if (!a) { inst.set(id, a = [] as number[]); instAt.set(id, []); } instAt.get(id)!.push([i, ps.length / 3]); for (const v of ps) a.push(v); } });
   const list: THREE.Mesh[] = [];
   for (let gi = 0; gi < 6; gi++) for (const [mat, gl] of join(s => gi === 5 ? s.deco : gi ? s.twigs[gi - 1] : s.groups)) {
@@ -288,7 +290,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
     m.userData.still = true; scene.add(m); list.push(m);
   }
   if (hot) { const old = new Set(patch?.list), free = (m: THREE.Mesh) => { scene.remove(m); if ((m as any).isInstancedMesh) (m as unknown as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); };
-    const rest = had!.filter(m => { const keep = !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); chunkMeshes.set(k, rest.concat(list)); was!.over = [...was!.over.filter(o => o !== patch), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
+    const rest = had!.filter(m => { const keep = m.userData.tc ? !sea : !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); chunkMeshes.set(k, rest.concat(list)); was!.over = [...was!.over.filter(o => o !== patch), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
   chunkMeshes.set(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys);
 }
 /** из каких клеток склеен кусок; заплатки поверх: какие клетки в каждой и её сетки; когда правили */
