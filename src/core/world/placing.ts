@@ -1,4 +1,5 @@
 // Постановка по соседям (getStateForPlacement): петля двери, листва, лианы, лишайник, капельник. То, что видно по одному взгляду, — в blocks.ts (place)
+import { brew } from './geyser.ts';
 import { DIR, OPP, dirOf, parse, str } from './blocks.ts';
 import { FLAG, info } from './game.ts';
 import { distance } from './leaves.ts';
@@ -27,6 +28,7 @@ function hinge(facing: string, c: Tap, nb: Near) {
 export function fit(list: Cells, c: Tap, nb: Near, y: number): Cells | null {
   const { name, props } = parse(list[0][3]), one = (p: Record<string, string>): Cells => [[...list[0].slice(0, 3), str(name, p)] as Cells[0]], own = nb(0, 0, 0), was = own && parse(own).name === name ? parse(own).props : null;
   if (/_door$/.test(name)) { const h = hinge(props.facing, c, nb); return list.map(([a, b, d, s]) => [a, b, d, s.replace(/hinge=\w+/, 'hinge=' + h)]); }
+  if (name === 'potent_sulfur') return one(parse(brew(str(name, props), at(nb, 'up'), at(nb, 'down'))).props);
   if (/_leaves$/.test(name)) return one({ ...props, distance: distance(nb) });
   if (name === 'vine') { // VineBlock: держится и за такую же лиану сверху
     const over = at(nb, 'up'), up = over && parse(over).name === name ? parse(over).props : null, d = nearest(c).find(d => d !== 'down' && was?.[d] !== 'true' && (attaches(at(nb, d), (OPP as any)[d]) || d !== 'up' && up?.[d] === 'true'));

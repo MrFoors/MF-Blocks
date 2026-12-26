@@ -22,6 +22,7 @@ import { observer } from './observer.ts';
 import { piston, pistonHead } from './piston.ts';
 import { plate } from './plate.ts';
 import { detectorRail, poweredRail, rail } from './rail.ts';
+import { potentSulfur } from './potentSulfur.ts';
 import { pumpkin } from './pumpkin.ts';
 import { repeater } from './repeater.ts';
 import { calibrated, catalyst, sensor, shrieker } from './sculk.ts';
@@ -42,7 +43,7 @@ const ONE: Record<string, Block> = {
   chest: pairedChest, trapped_chest: pairedChest, barrel: container, furnace: container, blast_furnace: container, smoker: container, brewing_stand: container, hopper, dispenser, dropper: dispenser, crafter,
   lectern, jukebox, chiseled_bookshelf: bookshelf, decorated_pot: silentBox, creaking_heart: creakingHeart, note_block: noteBlock, tnt, water: liquid, lava: liquid, big_dripleaf: dripleaf, frogspawn, sniffer_egg: snifferEgg, dried_ghast: driedGhast, farmland, composter, grass_block: snowy, podzol: snowy, mycelium: snowy,
   pointed_dripstone: spike, sulfur_spike: spike, cake, cauldron, water_cauldron: cauldron, powder_snow_cauldron: cauldron, lava_cauldron: lavaCauldron, respawn_anchor: respawnAnchor, end_portal_frame: portalFrame, beehive, bee_nest: beehive,
-  command_block: silent, chain_command_block: silent, repeating_command_block: silent, sculk_sensor: sensor, calibrated_sculk_sensor: calibrated, sculk_shrieker: shrieker, sculk_catalyst: catalyst, stone_button: stoneButton, polished_blackstone_button: stoneButton,
+  command_block: silent, chain_command_block: silent, repeating_command_block: silent, sculk_sensor: sensor, calibrated_sculk_sensor: calibrated, sculk_shrieker: shrieker, sculk_catalyst: catalyst, potent_sulfur: potentSulfur, stone_button: stoneButton, polished_blackstone_button: stoneButton,
 };
 const MANY: [RegExp, Block][] = [
   [/_button$/, woodButton], [/_pressure_plate$/, plate], [/_trapdoor$|_fence_gate$/, hatch], [/_door$/, door], [/(^|_)copper_bulb$/, copperBulb], [/^[a-z_]+_shelf$/, shelf], [CHESTS, chest], [/(^|_)shulker_box$/, container],

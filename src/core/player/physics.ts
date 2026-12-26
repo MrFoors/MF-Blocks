@@ -6,6 +6,7 @@
 // Полёт как в творческом: двойной прыжок — вкл/выкл, прыжок — вверх, «вниз» (Shift) — вниз, коснулся земли — полёт выключается.
 // Блок с центром (x,y,z) занимает [x-.5, x+.5]; пол (сетка) — на y = -.5.
 
+import { GEYSER, jet, thrown } from '../world/geyser.ts';
 import { fluidOf, flowVec, solid } from '../world/fluid.ts';
 import { Effects } from './effects.ts';
 import { fallDamage } from '../world/landing.ts';
@@ -190,7 +191,7 @@ export class Walker {
     const L = this.life;
     if (!L) this.free.tick();
     if (L) { L.tickStart(); if (L.dead) i = { fwd: 0, side: 0, jump: false, sprint: false }; } // умер — не управляешь
-    this.step(i); this.boosted(); this.bubbles(); this.effects(i); L?.foodTick();
+    this.step(i); this.boosted(); this.bubbles(); this.effects(i); this.geysers(); L?.foodTick();
   }
   /** тик верхом (Entity.rideTick): ног нет — везут, а голод, эффекты, воздух, огонь и лава идут как обычно */
   /** угол обзора за тик — на полпути к нужному (getFieldOfViewModifier, tickFov); подзорная труба — 0.1 от обычного */
@@ -309,6 +310,14 @@ export class Walker {
       const s = this.blockAt(x, y, z); if (!s || !/^minecraft:bubble_column\b/.test(s)) continue;
       const down = /drag=true/.test(s), up = this.blockAt(x, y + 1, z), open = !fluidOf(up ?? undefined) && !this.boxesAt(x, y + 1, z)?.length;
       this.vy = open ? (down ? Math.max(-.9, this.vy - .03) : Math.min(1.8, this.vy + .1)) : (down ? Math.max(-.3, this.vy - .03) : Math.min(.7, this.vy + .06));
+    }
+  }
+  /** гейзер под ногами подбрасывает (PotentSulfurBlockEntity.LAUNCH_ENTITY_TICKER, после тика игрока): струя — до 24 блоков вверх */
+  private geysers() {
+    if (this.flying) return; const a = this.aabb(), get = (x: number, y: number, z: number) => this.blockAt(x, y, z);
+    for (let x = Math.round(a[0] + 1e-5); x <= Math.round(a[3] - 1e-5); x++) for (let z = Math.round(a[2] + 1e-5); z <= Math.round(a[5] - 1e-5); z++) for (let y = Math.round(a[1]), n = 0; n < 26; n++, y--) {
+      const s = this.blockAt(x, y, z); if (!s || !GEYSER.test(s) || !/=(erupting|continuous)/.test(s)) continue; const j = jet(get, x, y, z); if (!j || a[1] + .5 >= j.box[4] || a[4] + .5 <= j.box[1]) continue;
+      const v = thrown(this.vy, j.max); if (v !== this.vy) { if (this.vy > -.5 && this.fallDist > 1) this.fallDist = 1; this.vy = v; }
     }
   }
   private step(i: Input) {
