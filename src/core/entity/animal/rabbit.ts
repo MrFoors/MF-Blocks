@@ -36,7 +36,7 @@ function raid(b: Brain, prio: number) {
 const fur = (w: Mobs, x: number, y: number, z: number) => { const n = Math.floor(w.env.random() * 100), at = w.env.biome(x, y, z); return SNOWY.test(at) ? n < 80 ? 'white' : 'white_splotched' : at === 'desert' ? 'gold' : n < 50 ? 'brown' : n < 90 ? 'salt' : 'black'; };
 
 export const rabbit: Kind = {
-  ...animal, w: .49, h: .6, eye: .59, baby: [.24, .4, .39], hp: 3, speed: f32(.3), food: /^((golden_)?carrot|dandelion|golden_dandelion)$/, loot: [drop('rabbit_hide', 0, 1), drop('rabbit', 0, 1), drop('rabbit_foot', 1, 1, { player: true, chance: .1 })],
+  ...animal, w: .49, h: .6, eye: .59, baby: [.24, .4, .39], hp: 3, speed: f32(.3), food: /^((golden_)?carrot|dandelion|golden_dandelion)$/, loot: [drop('rabbit_hide', 0, 1), drop('rabbit', 1, 1), drop('rabbit_foot', 1, 1, { player: true, chance: .1 })],
   goals: b => {
     b.op = 'move'; float(b); panic(b, FLEE, () => pace(b, FLEE)); breed(b, 2, .8); tempt(b, 3, 1);
     avoid(b, 4, 8, FLEE, FLEE, player(b, 8)); avoid(b, 4, 10, FLEE, FLEE, nearest(b, /^wolf$/, 10)); avoid(b, 4, 4, FLEE, FLEE, nearest(b, MONSTER, 4)); raid(b, 5); stroll(b, 6, .6); watch(b, 11, 10);

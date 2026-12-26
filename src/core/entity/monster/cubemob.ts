@@ -59,7 +59,7 @@ export const cube: Kind = {
   scale: sizeOf, hatch: (w, e) => { setSize(e, 1 << Math.floor(w.env.random() * 3), w.kind(e)); S(w.brain(e)).dir = w.env.random() * 360; }, maxHp: e => sizeOf(e) ** 2, coat: e => String(sizeOf(e)),
   sound: (e, _b, what) => voice(e, what), loud: e => f32(f32(.4) * sizeOf(e)), tone: (e, r) => f32(shaky(r) * f32(tiny(e) ? 1.4 : .8)),
 };
-const spill = (w: Mobs, e: Mob, id: string, lo: number, hi: number) => { const n = lo + Math.floor(w.env.random() * (hi - lo + 1)); if (n > 0) w.env.drop(e, 0, id, n); };
+const spill = (w: Mobs, e: Mob, id: string, lo: number, hi: number) => { const n = w.more(e, id, lo + Math.floor(w.env.random() * (hi - lo + 1))); if (n > 0) w.env.drop(e, 0, id, n); };
 /** добила лягушка (killedByFrog): её окрас */
 const frogged = (w: Mobs, e: Mob) => { const id = w.brain(e).hurtBy?.id ?? -1, o = id < 0 ? null : w.env.list.find(q => q.id === id) as Mob | undefined; return o?.type === 'frog' ? o.skin ?? 'temperate' : ''; }, LIGHT: Record<string, string> = { warm: 'pearlescent', cold: 'verdant', temperate: 'ochre' };
 /** местная сложность для размера из яйца — как в новом мире: без добавки */

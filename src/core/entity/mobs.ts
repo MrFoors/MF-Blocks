@@ -3,7 +3,7 @@
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
 import { customOf } from '../world/pages.ts';
 import { reachOf, setWidth, stays, type Pack } from './natural.ts';
-import { KIN } from '../world/gen/items.ts';
+import { KIN, MOB_LOOT } from '../world/gen/items.ts';
 import { lone } from './animal/fish.ts';
 import { HOSTILE } from './spawnRules.ts';
 import { beats, Effects } from '../player/effects.ts';
@@ -282,7 +282,7 @@ export class Mobs extends MobBody {
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
     e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
-    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
+    if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e, by); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     if (e.fx?.has('infested')) this.crawl(e); this.changed.add(e); return true;
   }
   /** canBeAffected: нежить не берут яд и регенерация, пауков и наутилусов — яд, иссушителя и скелета-иссушителя — иссушение, иссохшего — слабость */
@@ -314,15 +314,21 @@ export class Mobs extends MobBody {
     if (e.fx!.list.length) this.env.swirl(e, e.fx!.list); else e.fx = undefined;
   }
   /** dropAllDeathLoot: добыча и опыт (детёныш — ничего); «убил игрок» — бил не позже 5 секунд назад */
-  private loot(e: Mob) {
+  /** «Добыча» убийцы — на время смерти */ looting = 0;
+  /** сколько вещей id выйдет из n с «Добычей» (enchanted_count_increase) */
+  more(e: Mob, id: string, n: number) { const g = this.looting ? MOB_LOOT[e.type]?.[id.split('#')[0]] : undefined; if (!g?.add) return n; n = Math.max(0, n) + Math.floor(this.looting * f32(g.add[0] + this.env.random() * (g.add[1] - g.add[0])) + .5); return g.lim ? Math.min(n, g.lim) : n; }
+  /** шанс чего-то с «Добычей» (random_chance_with_enchanted_bonus) */
+  odds(e: Mob, id: string, plain: number) { const g = this.looting ? MOB_LOOT[e.type]?.[id]?.chance : undefined; return g ? g[0] + g[1] * (this.looting - 1) : plain; }
+  private loot(e: Mob, by: Blow = {}) {
+    this.looting = by.loot ?? 0; if (by.smelt) e.fire ||= 1; // «Заговор огня»: мясо сразу жареное (тег smelts_loot)
     const m = MOBS[e.type], R = this.env.random, mine = this.env.time() - (e.byPlayer ?? -1e9) < 100; if (e.age < 0 && !m.monster) { if (m.pupXp && mine) this.env.xp(e, (m.xp as (e: Mob, b: Brain) => number)(e, this.brain(e))); return; }
     for (const d of m.loot) {
-      if (d.player && !mine || d.chance && R() >= d.chance) continue; const n = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'), id = ids[Math.floor(R() * ids.length)];
+      if (d.player && !mine || d.chance && R() >= (d.gear ? d.chance + .01 * this.looting : this.odds(e, d.id.split('|')[0], d.chance))) continue; const n0 = d.min + Math.floor(R() * (d.max - d.min + 1)), ids = d.id.split('|'), id = ids[Math.floor(R() * ids.length)], n = this.more(e, id, n0);
       if (n > 0) this.env.drop(e, 0, e.fire! > 0 && COOKED[id] || id, n);
     }
     const bony = BONES.test(e.type), rnd = this.brain(e).rnd; let more = 0;
     if (e.type !== 'armor_stand' && (e.tool || bony || e.worn)) { // своё, что не выпало, — прибавка к опыту (getBaseExperienceReward)
-      const sure = e.sure ?? [], bow = bony && !e.tool, off = spoils(rnd, e.worn, bow ? BOW : e.tool, sure, mine); for (const [q, s] of off) { this.env.toss(q, [e.x, e.y, e.z], 10); if (s < 0) e.tool = undefined; else e.worn![s] = null; }
+      const sure = e.sure ?? [], bow = bony && !e.tool, off = spoils(rnd, e.worn, bow ? BOW : e.tool, sure, mine, this.looting); for (const [q, s] of off) { this.env.toss(q, [e.x, e.y, e.z], 10); if (s < 0) e.tool = undefined; else e.worn![s] = null; }
       if (mine) [bow && !off.some(q => q[1] < 0) ? BOW : e.tool, ...e.worn ?? []].forEach((q, n) => { if (q && !sure.includes(n - 1)) more += 1 + rnd.int(3); });
     }
     m.dies?.(this, e); if (mine) this.env.xp(e, more + (e.jockey ? 10 : m.xp === 'animal' ? 1 + this.brain(e).rnd.int(3) : typeof m.xp === 'function' ? m.xp(e, this.brain(e)) : m.xp));
