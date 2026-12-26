@@ -10,7 +10,7 @@ export function lush(mat: any, x: number, y: number, z: number, open: number, pu
     const h = h32(x * 7 + d, y, z), b = (i: number) => (h >>> i * 4 & 15) / 15, k = d >> 1, s = d & 1 ? -1 : 1, i = (k + 1) % 3, j = (k + 2) % 3;
     // e — вдоль плоскости, f — поперёк: повёрнуты вокруг грани и наклонены, один край уходит в блок, другой торчит наружу
     const w = b(0) * Math.PI * 2, tu = (b(1) - .5) * .9, tv = (b(2) - .5) * .9, e = [0, 0, 0], f = [0, 0, 0], c = Math.cos(w), n = Math.sin(w), at = (.54 + .16 * b(3)) * s;
-    e[i] = c * Math.cos(tu); e[j] = n * Math.cos(tu); e[k] = Math.sin(tu); f[i] = -n * Math.cos(tv); f[j] = c * Math.cos(tv); f[k] = Math.sin(tv);
+    e[i] = c * Math.cos(tu); e[j] = n * Math.cos(tu); e[k] = Math.sin(tu); f[i] = -n * Math.cos(tv); f[j] = c * Math.cos(tv); f[k] = Math.sin(tv); if (s > 0) for (let a = 0; a < 3; a++) f[a] = -f[a]; // лицом — наружу: изнанку видеокарта не рисует (lush.ts)
     for (let v = 0; v < 4; v++) { const p = v < 2 ? -r : r, q = v === 0 || v === 3 ? r : -r; for (let a = 0; a < 3; a++) quad.p[v * 3 + a] = e[a] * p + f[a] * q + (a === k ? at : 0); }
     quad.d = d; quad.n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; /* нормаль — самой плоскости: по ней видно, что она ребром; свет берём по грани d (texarr.ts) */ // светлота — как у самой грани блока: иначе вблизи крона светлее, чем вдали (заметил пользователь 2026-12-26)
     put(quad);

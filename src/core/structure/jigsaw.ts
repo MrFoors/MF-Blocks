@@ -1,6 +1,6 @@
 // Пазл (JigsawPlacement): постройка из частей, которые стыкуются гранями-замками. Наборы частей — файлы игры (template_pool), замки —
 // блоки jigsaw внутри шаблонов. Части бывают жёсткие (rigid) и по земле (terrain_matching: каждый столбик опускается на землю).
-import type { GameRandom } from '../random.ts';
+import { GameRandom } from '../random.ts';
 import { cross, inside, type Piece } from './piece.ts';
 import { legacyAt } from './random.ts';
 import { state, type Box, type Land, type Mob, type Site } from './site.ts';
@@ -11,10 +11,10 @@ type Pos = [number, number, number];
 const ZERO: Pos = [0, 0, 0], bare = (s: string) => s.replace('minecraft:', '');
 /** наборы частей и списки обработчиков — как в файлах игры */
 export type Pools = Record<string, any>;
-export type Jigsaw = { start: string, /** сколько частей в глубину */ depth: number, /** не дальше от середины */ reach: number, /** use_expansion_hack */ hack?: boolean, /** насколько ниже поверхности первая часть (start_height) */ drop?: number, /** не от поверхности, а ровно на этой высоте: там встаёт замок с этим именем */ anchor?: { y: number, name: string } };
+export type Jigsaw = { start: string, /** сколько частей в глубину */ depth: number, /** не дальше от середины */ reach: number, /** use_expansion_hack */ hack?: boolean, /** насколько ниже поверхности первая часть (start_height) */ drop?: number, /** не от поверхности, а ровно на этой высоте: там встаёт замок с этим именем */ anchor?: { y: number, name: string }, /** или на случайной высоте: от и до */ deep?: [number, number], /** не ближе к дну мира (dimension_padding) */ pad?: number, /** в воде блоки воду не набирают (ignore_waterlogging) */ dry?: boolean, /** постройка, в чьём файле наборы-псевдонимы: какой за ними стоит, решается один раз на постройку (pool_aliases) */ alias?: string };
 
 /** часть набора: один шаблон или несколько друг на друге */
-type One = { t: Template, legacy: boolean, rot: Rot };
+type One = { t: Template, legacy: boolean, rot: Rot, dry?: boolean };
 type Element = { list: One[], rigid: boolean, /** не шаблон, а украшение: дерево, стог */ grow?: string };
 const NOTHING: Element = { list: [], rigid: true };
 
@@ -40,11 +40,11 @@ function processors(v: any, pools: Pools): Rot {
 }
 class Book {
   private pools: Pools; private t: Record<string, Template>; private seen = new Map<string, { list: Element[], next: string, tall: number }>();
-  constructor(pools: Pools, t: Record<string, Template>) { this.pools = pools; this.t = t; }
+  private dry?: boolean; constructor(pools: Pools, t: Record<string, Template>, dry?: boolean) { this.pools = pools; this.t = t; this.dry = dry; }
   get(name: string) {
     const n = bare(name); let v = this.seen.get(n); if (v) return v; if (n === 'empty') return { list: [], next: 'empty', tall: 0 };
     const j = this.pools['template_pool/' + n]; if (!j) throw new Error('набор ' + n);
-    const one = (e: any): One => ({ t: this.t[bare(e.location)], legacy: bare(e.element_type) === 'legacy_single_pool_element', rot: processors(e.processors, this.pools) });
+    const one = (e: any): One => ({ t: this.t[bare(e.location)], legacy: bare(e.element_type) === 'legacy_single_pool_element', rot: processors(e.processors, this.pools), dry: this.dry });
     const make = (e: any): Element => { const type = bare(e.element_type); if (type === 'empty_pool_element') return NOTHING; if (type === 'feature_pool_element') return { list: [], rigid: e.projection === 'rigid', grow: bare(e.feature) }; if (!/single_pool|list_pool/.test(type)) throw new Error('часть ' + type);
       return { rigid: e.projection === 'rigid', list: type === 'list_pool_element' ? e.elements.map(one) : [one(e)] }; };
     const list = j.elements.flatMap((e: any) => Array<Element>(e.weight).fill(make(e.element)));
@@ -57,10 +57,11 @@ const SIDE = ['north', 'east', 'south', 'west'], STEP: Record<string, Pos> = { n
 const OPP: Record<string, string> = { north: 'south', south: 'north', west: 'east', east: 'west', up: 'down', down: 'up' };
 const turned = (d: string, r: number) => SIDE.includes(d) ? SIDE[(SIDE.indexOf(d) + r) % 4] : d;
 type Lock = { p: Pos, front: string, top: string, roll: boolean, /** нет — подходит к любому */ name: string | null, target: string, pool: string, place: number, pick: number };
+/** замки шаблона: в нём тысячи клеток, а спрашивают их при каждой примерке */ const HOOKS = new WeakMap<Template, Cell[]>();
 /** замки части в случайном порядке, важные вперёд (getShuffledJigsawBlocks) */
 function locks(e: Element, at: Pos, r: number, rnd: GameRandom): Lock[] {
   if (e.grow) return [{ p: at, front: 'down', top: 'south', roll: true, name: null, target: 'minecraft:empty', pool: 'minecraft:empty', place: 0, pick: 0 }];
-  const all = e.list[0]?.t.pals[0].filter(c => c.s?.startsWith('minecraft:jigsaw')) ?? [];
+  const t = e.list[0]?.t; let all = t ? HOOKS.get(t) : []; if (!all) HOOKS.set(t, all = t.pals[0].filter(c => c.s?.startsWith('minecraft:jigsaw')));
   return shuffle(all.map(({ p, s, nbt }: Cell): Lock => { const [front, top] = /orientation=(\w+)/.exec(s!)![1].split('_'), q = spin(p, r, ZERO);
     return { p: [q[0] + at[0], q[1] + at[1], q[2] + at[2]], front: turned(front, r), top: turned(top, r), roll: nbt.joint ? nbt.joint === 'rollable' : !SIDE.includes(front), name: nbt.name ?? 'minecraft:empty', target: nbt.target ?? 'minecraft:empty', pool: nbt.pool ?? 'minecraft:empty', place: Number(nbt.placement_priority ?? 0), pick: Number(nbt.selection_priority ?? 0) }; }), rnd).sort((a, b) => b.pick - a.pick);
 }
@@ -77,7 +78,7 @@ export class Part implements Piece {
   constructor(e: Element, at: Pos, r: number, box: Box, floor = 1) { this.floor = floor; this.e = e; this.at = at; this.r = r; this.box = box; }
   place(w: Site, rnd: GameRandom, c: Box) {
     if (this.e.grow) { w.grow?.(this.e.grow, rnd, ...this.at); return; } w.anchor(this.box[1]);
-    for (const o of this.e.list) { const { keep, turn, hide } = o.rot; stamp(w, o.t, this.at, this.r, ZERO, c, rnd, { air: !o.legacy, still: true, keep, sink: !this.e.rigid, mob: dweller, ...hide && { hide: hide.map(h => ({ ...h, seed: w.seed })) }, ...turn && { turn: (s, x, y, z) => { const v = turn(w, s, x, y, z); return v === null && o.legacy ? undefined : v; } } }); }
+    for (const o of this.e.list) { const { keep, turn, hide } = o.rot; stamp(w, o.t, this.at, this.r, ZERO, c, rnd, { air: !o.legacy, still: true, dry: o.dry, keep, sink: !this.e.rigid, mob: dweller, ...hide && { hide: hide.map(h => ({ ...h, seed: w.seed })) }, ...turn && { turn: (s, x, y, z) => { const v = turn(w, s, x, y, z); return v === null && o.legacy ? undefined : v; } } }); }
   }
 }
 
@@ -85,17 +86,24 @@ export class Part implements Piece {
 type Free = { all: Box, taken: Box[] };
 const fits = (f: Free, b: Box) => b[0] >= f.all[0] && b[1] >= f.all[1] && b[2] >= f.all[2] && b[3] <= f.all[3] && b[4] <= f.all[4] && b[5] <= f.all[5] && !f.taken.some(t => cross(t, b));
 
-export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, _seed: bigint, land: Land | undefined, pools: Pools, /** только главная часть: узнать место, не читая остальных файлов */ first = false): Piece[] => {
-  const book = new Book(pools, t), top = (x: number, z: number) => land ? Math.max(land.top(x, z) + 1, land.empty) : 64; // первый свободный y (WORLD_SURFACE_WG)
+/** наборы-псевдонимы: имя → настоящий набор (PoolAliasLookup) */
+function aliases(l: any[], g: GameRandom, out = new Map<string, string>()) {
+  const pick = <T extends { weight: number }>(l: T[]) => { let n = g.int(l.reduce((a, o) => a + o.weight, 0)); return l.find(o => (n -= o.weight) < 0)!; };
+  for (const b of l) switch (bare(b.type)) { case 'direct': out.set(bare(b.alias), b.target); break; case 'random': out.set(bare(b.alias), pick<any>(b.targets).data); break; case 'random_group': aliases(pick<any>(b.groups).data, g, out); break; default: throw new Error('псевдоним ' + b.type); }
+  return out;
+}
+
+export const jigsaw = (o: Jigsaw) => (rnd: GameRandom, x: number, z: number, t: Record<string, Template>, seed: bigint, land: Land | undefined, pools: Pools, /** только главная часть: узнать место, не читая остальных файлов */ first = false): Piece[] => {
+  const low = o.deep && o.deep[0] + rnd.int(o.deep[1] - o.deep[0] + 1), via = o.alias && !first ? aliases(pools[o.alias].pool_aliases, legacyAt(new GameRandom(seed).long(), x, low ?? 0, z)) : null, book = new Book(pools, t, o.dry), top = (x: number, z: number) => land ? Math.max(land.top(x, z) + 1, land.empty) : 64; // первый свободный y (WORLD_SURFACE_WG)
   const r = rnd.int(4), heads = book.get(o.start).list, e = heads[rnd.int(heads.length)]; if (e === NOTHING) return [];
   const a = o.anchor, hook = a && locks(e, ZERO, r, rnd).find(l => l.name === a.name); if (a && !hook) return []; if (hook) { x -= hook.p[0]; z -= hook.p[2]; }
-  const flat = bounds(e, [x, 0, z], r), mx = Math.trunc((flat[3] + flat[0]) / 2), mz = Math.trunc((flat[5] + flat[2]) / 2), my = a ? a.y : top(mx, mz) + (o.drop ?? 0), dy = my - (hook?.p[1] ?? 0) - 1 - flat[1]; // нижний слой — вровень с землёй
+  const flat = bounds(e, [x, 0, z], r), mx = Math.trunc((flat[3] + flat[0]) / 2), mz = Math.trunc((flat[5] + flat[2]) / 2), my = a?.y ?? low ?? top(mx, mz) + (o.drop ?? 0), dy = my - (hook?.p[1] ?? 0) - 1 - flat[1]; // нижний слой — вровень с землёй
   const main = new Part(e, [x, dy, z], r, lift(flat, dy)), out = [main]; main.heart = my; if (first) return out;
-  const queue: { p: Part, free: Free, depth: number, place: number }[] = [{ p: main, depth: 0, place: 0, free: { all: [mx - o.reach, Math.max(my - o.reach, land?.empty ?? 0), mz - o.reach, mx + o.reach, my + o.reach, mz + o.reach], taken: [main.box] } }];
+  const queue: { p: Part, free: Free, depth: number, place: number }[] = [{ p: main, depth: 0, place: 0, free: { all: [mx - o.reach, Math.max(my - o.reach, (land?.empty ?? 0) + (o.pad ?? 0)), mz - o.reach, mx + o.reach, my + o.reach, mz + o.reach], taken: [main.box] } }];
   while (queue.length) { // важные замки — вперёд, равные — по очереди (SequencedPriorityIterator)
     let k = 0; queue.forEach((q, i) => { if (q.place > queue[k].place) k = i; }); const { p, free, depth } = queue.splice(k, 1)[0]; let own: Free | null = null;
     for (const s of locks(p.e, p.at, p.r, rnd)) {
-      const d = STEP[s.front], to: Pos = [s.p[0] + d[0], s.p[1] + d[1], s.p[2] + d[2]], pool = book.get(s.pool), next = book.get(pool.next);
+      const d = STEP[s.front], to: Pos = [s.p[0] + d[0], s.p[1] + d[1], s.p[2] + d[2]], pool = book.get(via?.get(bare(s.pool)) ?? s.pool), next = book.get(pool.next);
       const room = inside(p.box, ...to) ? own ??= { all: p.box, taken: [] } : free;
       const list = [...depth !== o.depth ? shuffle(pool.list, rnd) : [], ...shuffle(next.list, rnd)];
       const attach = () => { for (const e of list) { if (e === NOTHING) return;

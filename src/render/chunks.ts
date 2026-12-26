@@ -15,7 +15,7 @@ import { ui } from '../editor/tools.ts';
 import { g, list } from '../client/ui/inventory.ts';
 import { fluidOf, solid as fSolid } from '../core/world/fluid.ts';
 import { info as gInfo, FLAG } from '../core/world/game.ts';
-import { built1, fade, patched1, gone1, order, partOf, unseen } from './cull.ts';
+import { built1, fade, patched1, gone1, partOf, raw, reorder, unseen } from './cull.ts';
 import { lushMat } from './lush.ts';
 import * as jobs from './meshJobs.ts';
 import { U0, U1, fix, mesher, type Env, type G, type Info, type Slab, type Stamp } from './mesh.ts';
@@ -30,7 +30,7 @@ export function applyShadows() {
   if (world.endless && (tris >= 600000 || !DESK.matches)) heavy = true;
   const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && !heavy && tris < 600000);
   sun.castShadow = on; shadowFloor.visible = on; // без тени у солнца шейдеры вообще не считают тень
-  renderer.shadowMap.needsUpdate = on || shadowsOn; /* без теней — нечего: зря рисовались куски за спиной (cull.ts) */ shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
+  renderer.shadowMap.needsUpdate = on || shadowsOn; /* без теней — нечего: зря рисовались куски за спиной (cull.ts) */ const lit = on && !shadowsOn; shadowsOn = on; if (lit) reorder(); /* в сетках не было спрятанных клеток — тень бросают и они */ for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
 }
 // трава и цветы тень не бросают: от них только рябь, а это тысячи вырезанных картинок в карте тени
 // веточки пышной листвы тоже: тень и так бросает сам блок листвы
@@ -77,15 +77,17 @@ const edged = (k: number) => { const [x, z] = ckXZ(k); for (let i = 0; i < 9; i+
 /** сколько кусков ещё собрать (ждущие соседей — не в счёт) */
 export const undone = () => world.endless ? todo() + jobs.working() : pending.size;
 const todo = () => { let n = 0; for (const c of pending) if (!world.chunks.has(c) || edged(c)) n++; return n; };
+/** клетки, что собрал поток, а в кадре их ещё нет: лягут заплаткой */ const made = new Map<number, Set<number>>(); const NEAR_EDIT = 16;
+const close = (k: number, ys: Iterable<number>) => { for (const q of ys) if (cellDist(k, q) < NEAR_EDIT) return true; return false; };
 // поток собрал клетки: в память и показать в ближайшем кадре; без клеток — собрать заново (на странице или другим потоком)
-jobs.onDone((k, cells, left) => { if (k >= 0) { if (cells) { let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); for (const [q, s] of cells) c.set(q, s); joined.delete(k); /* прежние сетки — от старых клеток: склеить целиком, а не заплаткой */ if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
+jobs.onDone((k, cells, left) => { if (k >= 0) { if (cells) { let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); for (const [q, s] of cells) c.set(q, s); if (cells.size > 16 || !joined.has(k)) { joined.delete(k); made.delete(k); } /* прежние сетки — от старых клеток: склеить целиком, а не заплаткой */ else { const o = made.get(k); if (o) for (const q of cells.keys()) o.add(q); else made.set(k, new Set(cells.keys())); } if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
 /** клетки куска: 16×16 по горизонтали × SLAB по высоте */
 const cellsOf = (c: { layers: Map<number, Uint16Array> }) => { const have = new Set<number>(); for (const y of c.layers.keys()) if (y <= st.cutY) for (let q = 0; q < 16; q++) have.add(cellId(Math.floor(y / SLAB), q & 3, q >> 2)); return have; };
-/** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk). true — отдан, 'busy' — потоки заняты, false — собрать здесь */
+/** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk) или дальше 16 блоков: течёт вода, горит лес, опадает листва — на кадр позже не заметно, а страница свободна. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
 function toWorker(k: number, ys: Set<number> | null | undefined): boolean | 'busy' {
   const c = world.chunks.get(k); if (!world.endless || !c || far(k, 48) || !jobs.canSend(k)) return false; const cache = slabCache.get(k), all = [...cellsOf(c)];
-  if (jobs.inWork(k)) { if (!ys || all.every(q => cache?.has(q))) return false; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
-  const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (need.length < 17) return false;
+  if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
+  const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (!need.length || need.length < 17 && close(k, need)) return false;
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
   return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, Lk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids) || 'busy';
 }
@@ -116,12 +118,12 @@ export function rebuild() {
     if (!world.touched.size && !undone()) { if (world.unsaved.size) saveWorld(); return; } }
   // правка на краю: сломанный блок — в одном куске, открывшаяся стена — в соседнем. Собираем их первыми и в одном кадре, иначе на миг видно сквозь землю
   // (заметил пользователь 2026-12-25). ponytail: до 4 кусков (угол); взрыв и потоп шире — по-прежнему по частям, чтобы кадр не замирал
-  let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями
+  let whole = world.touched.size <= 4 && [...world.touched].every(c => world.touchedY.get(c)) && (!world.endless || [...world.touched].some(c => close(c, world.touchedY.get(c)!))) ? world.touched.size : 0; // кусок целиком (пришёл в бесконечном мире) — порциями
   for (const c of world.touched) addPending(c, world.touchedY.get(c)); if (whole) { const rest = [...pending].filter(c => !world.touched.has(c)); pending.clear(); for (const c of world.touched) pending.add(c); for (const c of rest) pending.add(c); whole = world.touched.size; } world.touched.clear(); world.touchedY.clear();
   tables(); const t0 = performance.now(); let cut = false;
   st.rebuilt = true;
   // try: один кривой кусок не должен ронять всю отрисовку каждый кадр
-  for (const c of pending) { const first = whole-- > 0; if (world.endless && world.chunks.has(c) && !edged(c)) continue; const ys = pendingY.get(c), t1 = performance.now(), gone = !first && toWorker(c, ys); if (gone === 'busy') continue; pending.delete(c); pendingY.delete(c); if (gone) { took('сборка', t1); if (performance.now() - t0 > budget) { cut = true; break; } continue; } try { const left = buildChunk(c, ys, first ? Infinity : t0 + budget); if (left) { addPending(c, left); cut = true; } } catch (e) { mc.noteErr(e); } took('сборка', t1); { const d = performance.now() - t1; built.ms += d; built.n++; if (d > built.worst) built.worst = d; } if (whole > 0) continue; if (performance.now() - t0 > budget) { cut = true; break; } }
+  for (const c of pending) { const first = whole-- > 0; if (world.endless && world.chunks.has(c) && !edged(c)) continue; if (made.has(c) && chunkMeshes.has(c) && pendingY.get(c)?.size) try { buildChunk(c, new Set()); } catch (e) { mc.noteErr(e); } /* готовое — сразу: вода течёт без остановки, и очередь правок может не кончаться */ const ys = pendingY.get(c), t1 = performance.now(), gone = !first && toWorker(c, ys); if (gone === 'busy') continue; pending.delete(c); pendingY.delete(c); if (gone) { took('сборка', t1); if (performance.now() - t0 > budget) { cut = true; break; } continue; } try { const left = buildChunk(c, ys, first ? Infinity : t0 + budget); if (left) { addPending(c, left); cut = true; } } catch (e) { mc.noteErr(e); } took('сборка', t1); { const d = performance.now() - t1; built.ms += d; built.n++; if (d > built.worst) built.worst = d; } if (whole > 0) continue; if (performance.now() - t0 > budget) { cut = true; break; } }
   if (world.endless && world.unsaved.size) saveWorld(); // не ждём, пока достроится картинка: в пути она достраивается всегда
   if (undone()) { if (cut || !jobs.working()) dirty(); return; } // остальное считают потоки: ответят — позовут
   const t2 = performance.now(); tris = 0; for (const l of chunkMeshes.values()) for (const m of l) tris += (m.geometry.index?.count ?? 0) / 3 * ((m as any).isInstancedMesh ? m.userData.part.n : 1);
@@ -242,15 +244,15 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
   const have = cellsOf(c);
   for (const b of [...cache.keys()]) if (!have.has(b)) cache.delete(b); // клетка опустела
   const todo = [...have].filter(q => !cache!.has(q) || ys?.has(q)).sort((a, b) => a - b); // не задетые — из памяти
-  const make = mesher(env());
-  for (let n = 0; n < todo.length; n++) { const cell = todo[n]; if (n && performance.now() > until) return new Set(todo.slice(n));
+  const done = made.get(k); made.delete(k); const make = todo.length ? mesher(env()) : null!, fresh = done?.size ? [...new Set([...done, ...todo])].filter(q => have.has(q)) : todo;
+  for (let n = 0; n < todo.length; n++) { const cell = todo[n]; if (n && performance.now() > until) { if (done) made.set(k, new Set([...done, ...todo.slice(0, n)])); return new Set(todo.slice(n)); }
     cache.set(cell, make(c, cell)!);
   }
   // слои — в одну сетку на материал (как раньше: вызовов отрисовки не больше), копированием готовых массивов
   const keys = [...cache.keys()].sort((a, b) => a - b), slabs = keys.map(b => cache!.get(b)!);
   // ПРАВКА НЕСКОЛЬКИХ КЛЕТОК: кусок целиком не склеиваем (это 64×64 на всю высоту — на телефоне 50 мс на каждый сломанный блок, замер 2026-12-26). В прежних сетках клетки гасим, новые
   // кладём рядом маленькими сетками; накопилось — склеит mergeLater или эта же правка
-  const had = chunkMeshes.get(k), was = joined.get(k), fit = had && was && ys?.size && todo.length && todo.length < 17 && was.keys.length === keys.length && was.keys.every((q, i) => q === keys[i]) ? new Set(todo.map(q => keys.indexOf(q))) : null;
+  const had = chunkMeshes.get(k), was = joined.get(k), fit = had && was && (ys?.size || done?.size) && fresh.length && fresh.length < 17 && was.keys.length === keys.length && was.keys.every((q, i) => q === keys[i]) ? new Set(fresh.map(q => keys.indexOf(q))) : null;
   // правят обычно одно место — клетки ложатся в ту же заплатку (до 16 клеток); не влезли — в новую, а после четвёртой кусок склеивается целиком: сеток немного, сколько бы ни копали и ни текла вода
   const patch = fit && was!.over.find(o => new Set([...o.cells, ...fit]).size <= 16), hot = fit && (patch || was!.over.length < 4) ? new Set([...patch?.cells ?? [], ...fit]) : null;
   if (world.endless && !had) appear(c.x, c.z); if (!hot) drop(k, false);
@@ -264,7 +266,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
     let o = 0; if (!whole) for (const [, g] of gl) { P.set(g.p, o * 4); U.set(g.u, o * 2); Cc.set(g.c, o * 4); N.set(g.n, o * 4); o += g.v; }
     const geo = new THREE.BufferGeometry(); packed(geo, P, U, Cc, N); geo.setIndex(new THREE.BufferAttribute(n > 65536 ? new Uint32Array(n / 4 * 6) : new Uint16Array(n / 4 * 6), 1)); // порядок граней — order()
     const y0 = Math.floor(keys[gl[0][0]] / 16) * SLAB, y1 = (Math.floor(keys[gl[gl.length - 1][0]] / 16) + 1) * SLAB; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(CH / 2, (y0 + y1) / 2, CH / 2), Math.hypot(CH / 2 + 2, (y1 - y0) / 2 + 2, CH / 2 + 2));
-    const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; order(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
+    const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; raw(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
     if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = m.userData.on = boxDist(m.userData.twig[0], m.userData.twig[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH); } // угол четверти. Видна сразу: сломал блок — rebuild() идёт посреди кадра (input.ts), после lod(), и крона на кадр пропадала (заметил пользователь 2026-12-26)
     // сначала непрозрачное, потом вырезанное (листва): стволы и земля заранее закрывают часть листвы — её не считают (на телефоне это главное)
     m.renderOrder = (mat as THREE.Material).alphaTest > 0 ? 1 : 0;
@@ -277,13 +279,13 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
     for (let j = 0; j < ps.length; j += 3) m.setMatrixAt(j / 3, M4.makeTranslation(ps[j], ps[j + 1], ps[j + 2]));
     const kd = (part.mat as any).userData?.kind as Tint | null, mcl = (part.mat as any).color as THREE.Color;
     if (kd) for (let j = 0; j < ps.length; j += 3) { const bc = biomeRGB(kd, ps[j], ps[j + 1], ps[j + 2]); m.setColorAt(j / 3, tcol.setRGB(bc[0] / (mcl.r || 1), bc[1] / (mcl.g || 1), bc[2] / (mcl.b || 1))); } // трава и папоротник — множитель к цвету материала
-    m.userData.part = partOf(instAt.get(id)!); m.userData.ps = ps; order(m);
-    m.computeBoundingSphere(); m.castShadow = casts(m); m.receiveShadow = true;
+    m.userData.part = partOf(instAt.get(id)!); m.userData.ps = ps;
+    m.computeBoundingSphere(); raw(m); m.castShadow = casts(m); m.receiveShadow = true;
     m.userData.still = true; scene.add(m); list.push(m);
   }
   if (hot) { const old = new Set(patch?.list), free = (m: THREE.Mesh) => { scene.remove(m); if ((m as any).isInstancedMesh) (m as unknown as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); };
     const rest = had!.filter(m => { const keep = !old.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); chunkMeshes.set(k, rest.concat(list)); was!.over = [...was!.over.filter(o => o !== patch), { cells: hot, list }]; for (const o of was!.over) if (o.list !== list) for (const i of fit!) o.cells.delete(i); was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
-  chunkMeshes.set(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys, !!ys);
+  chunkMeshes.set(k, list); joined.set(k, { keys, over: [], at: 0 }); built1(k, c.x, c.z, keys);
 }
 /** из каких клеток склеен кусок; заплатки поверх: какие клетки в каждой и её сетки; когда правили */
 const joined = new Map<number, { keys: number[], over: { cells: Set<number>, list: THREE.Mesh[] }[], at: number }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
@@ -300,14 +302,14 @@ function prepSort(m: THREE.Mesh, n: number, X: number, Z: number) {
   for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2 & 3) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1; }
   m.userData.tc = c;
 }
+let ranks = new Float64Array(0); const FARQ = 2 ** 27, SLOTQ = 2 ** 20;
 function sortMesh(m: THREE.Mesh, P: THREE.Vector3) {
-  const c = m.userData.tc as Float32Array, all = c.length / 3, part = m.userData.part, d = new Float32Array(all); let o = new Uint32Array(all), q = 0;
-  for (let j = 0; j < part.s.length; j++) if (part.d[j] && (!part.on || part.on[part.s[j]] & part.d[j])) for (let i = part.q[j]; i < part.q[j + 1]; i++) o[q++] = i; o = o.subarray(0, q); m.geometry.drawRange.count = q * 6; // невидимые клетки не рисуем и не сортируем
-  for (let j = 0; j < q; j++) { const i = o[j], x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; d[i] = x * x + y * y + z * z; }
-  o.sort((a, b) => d[b] - d[a] || a - b);
-  const ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array;
-  for (let j = 0; j < q; j++) { const v = o[j] * 4, t = j * 6; a[t] = v; a[t + 1] = v + 3; a[t + 2] = v + 2; a[t + 3] = v; a[t + 4] = v + 2; a[t + 5] = v + 1; }
-  ix.needsUpdate = true; m.userData.stale = false; m.userData.sorted = true;
+  const c = m.userData.tc as Float32Array, part = m.userData.part, all = c.length / 3; let q = 0; if (ranks.length < all) ranks = new Float64Array(all * 2);
+  // одно число на грань: дальность (1/256 блока², от дальних) и номер — и сортировка чисел без своей функции сравнения: в разы быстрее
+  for (let j = 0; j < part.s.length; j++) if (part.d[j] && (!part.on || part.on[part.s[j]] & part.d[j])) for (let i = part.q[j], e = part.q[j + 1]; i < e; i++) { const x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; ranks[q++] = (FARQ - Math.min(FARQ, Math.round((x * x + y * y + z * z) * 256))) * SLOTQ + i; }
+  m.geometry.drawRange.count = q * 6; const o = ranks.subarray(0, q).sort(), ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array; // невидимые клетки не рисуем и не сортируем
+  for (let j = 0; j < q; j++) { const v = o[j] % SLOTQ * 4, t = j * 6; a[t] = v; a[t + 1] = v + 3; a[t + 2] = v + 2; a[t + 3] = v; a[t + 4] = v + 2; a[t + 5] = v + 1; }
+  if (q) { ix.clearUpdateRanges(); ix.addUpdateRange(0, q * 6); ix.needsUpdate = true; } m.userData.stale = false; m.userData.sorted = true;
 }
 let sortBlock = '';
 export function sortTranslucent() {
@@ -318,7 +320,7 @@ export function sortTranslucent() {
   for (const [k, l] of chunkMeshes) { let d = 1; for (const m of l) if ((m.material as THREE.Material).transparent) { if (d > 0) d = -1e-6 * (1 + chunkFlat(k)); m.renderOrder = d; } }
   let budget = Math.max(4, Math.ceil(n / 8));
   for (const [k, l] of chunkMeshes) for (const m of l) {
-    if (!m.userData.tc || m.userData.sorted && !m.userData.stale) continue;
+    if (!m.userData.tc || m.userData.raw || m.userData.sorted && !m.userData.stale) continue;
     if (!m.userData.sorted || chunkDist(k) < 16 || budget-- > 0) sortMesh(m, P);
   }
 }

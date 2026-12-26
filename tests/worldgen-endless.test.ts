@@ -12,7 +12,7 @@ test('порядок не важен: куски вперемешку и поо�
   const spots = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0]], row = new Map<string, unknown>(); for (const [x, z] of spots) row.set(x + ',' + z, await a.tile(x, z));
   const b = await Endless.load(SEED, gameFile), back = await Promise.all([[1, 1], [-1, 0], [0, 0]].map(async ([x, z]) => [x + ',' + z, await b.tile(x, z)] as const)); for (const [k, v] of back) assert.deepEqual(v, row.get(k), k); // разом и с другого края
   const c = await Endless.load(SEED, gameFile); assert.deepEqual(await c.tile(0, 1), row.get('0,1')); assert.deepEqual(await a.tile(0, 1), row.get('0,1'), 'второй раз');
-  const w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); let ores = 0, chests = 0; for (const v of row.values()) { const { pal, data, bes } = v as Awaited<ReturnType<Endless['tile']>>; w.putChunk(pal, data); chests += bes.length; for (const [k] of bes) assert.match(w.get(k)!, /chest|spawner/); }
+  const w = new World(); w.load({ pal: [], c: [], h: [-64, 319] }); let ores = 0, chests = 0; for (const v of row.values()) { const { pal, data, bes } = v as Awaited<ReturnType<Endless['tile']>>; w.putChunk(pal, data); chests += bes.length; for (const [k] of bes) assert.match(w.get(k)!, /chest|spawner|barrel|dispenser|hopper|decorated_pot|vault/); }
   for (let x = 0; x < 128; x++) for (let z = 0; z < 128; z++) { assert.equal(w.at(x, -64, z), 'minecraft:bedrock'); for (let y = -60; y < 60; y += 5) if (/_ore\b/.test(w.at(x, y, z) ?? '')) ores++; } assert.ok(ores > 100); console.log(`# руды ${ores}, сундуков и рассадников ${chests}`);
 });
 test('украшение не портит толщу: чанк после журнала — как новый', async t => {
