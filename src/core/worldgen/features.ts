@@ -10,6 +10,7 @@ import { WorldRandom, decorationSeed } from './random.ts';
 import { int, oneOf, test, weighted, type Tags, type Test } from './blocks.ts';
 import { Bamboo, Fallen, Mushroom, TREE_TAGS, Trees, knows, pale } from './trees.ts';
 import { Cluster, Lake, Lichen, Patch, Pillar, Roots, Spike } from './caves.ts';
+import { Sculk } from './sculk.ts';
 import { BlueIce, Blob, Branches, Claw, Iceberg, IceSpike, Magma } from './sea.ts';
 import { Chance, Choice, Column, Disk, Freeze, One, Pile, Several, Spring, Vines, type Warm } from './plants.ts';
 import { patch } from '../world/cold.ts';
@@ -35,7 +36,7 @@ const KINDS: Record<string, (o: Json, k: Kit) => Feature> = {
   simple_random_selector: (o, k) => new Choice(o.features.map((f: Json) => k.nested(f)), r => r.int(o.features.length)), weighted_random_selector: (o, k) => new Choice(o.features.map((f: Json) => k.nested(f.data)), weighted(o.features.map((f: Json, i: number) => ({ data: i, weight: f.weight })))),
   vegetation_patch: (o, k) => new Patch(o, k.tags, k.nested(o.vegetation_feature), false), waterlogged_vegetation_patch: (o, k) => new Patch(o, k.tags, k.nested(o.vegetation_feature), true), root_system: (o, k) => new Roots(o, k.tags, k.nested(o.feature)), lake: (o, k) => new Lake(o, k.tags),
   speleothem: (o, k) => new Spike(o, k.tags), speleothem_cluster: (o, k) => new Cluster(o, k.tags), large_dripstone: (o, k) => new Pillar(o, k.tags), multiface_growth: (o, k) => new Lichen(o, k.tags), overlay: (o, k) => new Several(o.features.map(k.nested), false), sequence: (o, k) => new Several(o.features.map(k.nested), true), no_op: () => ({ place: () => true }),
-  coral_claw: (o, k) => new Claw(k.nested(o.feature)), coral_tree: (o, k) => new Branches(k.nested(o.feature)), block_blob: (o, k) => new Blob(o, k.tags), spike: (o, k) => new IceSpike(o, k.tags), blue_ice: () => new BlueIce(), underwater_magma: o => new Magma(o), iceberg: o => new Iceberg(o),
+  coral_claw: (o, k) => new Claw(k.nested(o.feature)), coral_tree: (o, k) => new Branches(k.nested(o.feature)), block_blob: (o, k) => new Blob(o, k.tags), spike: (o, k) => new IceSpike(o, k.tags), blue_ice: () => new BlueIce(), underwater_magma: o => new Magma(o), iceberg: o => new Iceberg(o), sculk_patch: (o, k) => new Sculk(o, k.tags),
 };
 /** что растёт и лежит между домами деревень (feature_pool_element) */ export const YARD = ['oak', 'flower_plain', 'pile_hay', 'patch_cactus', 'acacia', 'pile_melon', 'spruce', 'pile_snow', 'pile_ice', 'pine', 'pile_pumpkin', 'patch_taiga_grass', 'patch_berry_bush'];
 /** подземная часть — всё, что было в мирах до версии генерации 3 */ export const UNDER = ['ore', 'geode', 'monster_room'];
@@ -58,7 +59,7 @@ export class Decorator {
     /** у дерева выбор блока спрятан глубже: ствол, листва, корни, украшения */ const parts = async (o: Json): Promise<Json> => Array.isArray(o) ? Promise.all(o.map(parts)) : o && typeof o === 'object' ? Object.fromEntries(await Promise.all(Object.entries(o).map(async ([k, v]) => [k, /provider$/.test(k) ? await block(v) : await parts(v)]))) : o;
     const placed = async (o: Json): Promise<Json> => { if (typeof o === 'string') o = await get(`worldgen/placed_feature/${bare(o)}.json`); return { placement: o.placement, feature: await feature(o.feature) }; };
     const feature = async (o: Json): Promise<Json> => {
-      if (typeof o === 'string') o = await get(`worldgen/feature/${bare(o)}.json`); const kind = bare(o.type); if (!KINDS[kind] || !kinds.includes(kind) || !knows(o) || pale(o) && !kinds.includes('vegetation_patch') || o.block && bare(o.block) === 'sculk_vein') bad(kind); o = { ...o }; // скалка ещё нет
+      if (typeof o === 'string') o = await get(`worldgen/feature/${bare(o)}.json`); const kind = bare(o.type); if (!KINDS[kind] || !kinds.includes(kind) || !knows(o) || pale(o) && !kinds.includes('vegetation_patch')) bad(kind); o = { ...o }; if (kind === 'sculk_patch') o.need = Sculk.need;
       if (kind === 'block_pile') o.state_provider = await block(o.state_provider); if (kind === 'simple_block') o.to_place = await block(o.to_place); if (kind === 'disk') o.state_provider = await block(o.state_provider); if (kind === 'block_column') o.layers = await Promise.all(o.layers.map(async (l: Json) => ({ ...l, provider: await block(l.provider) })));
       if (kind === 'random_selector') { o.features = await Promise.all(o.features.map(async (f: Json) => ({ ...f, feature: await placed(f.feature) }))); o.default = await placed(o.default); } if (kind === 'random_boolean_selector') { o.feature_true = await placed(o.feature_true); o.feature_false = await placed(o.feature_false); }
       if (/^(tree|fallen_tree|huge_\w+)$/.test(kind)) o = await parts(o);
