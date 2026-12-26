@@ -2,11 +2,12 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bite, gasps, loadTime, surge, type Levels } from '../src/core/player/charms.ts';
+import { bite, gasps, loadTime, lunge, surge, type Levels } from '../src/core/player/charms.ts';
 import { attackDamage } from '../src/core/player/weapons.ts';
 import { destroyProgress } from '../src/core/player/mining.ts';
 import { Walker } from '../src/core/player/physics.ts';
 import { arrowHit, tickArrow, type Arrow } from '../src/core/entity/projectile/arrow.ts';
+import { fishing, fishLoot } from '../src/core/entity/projectile/fishingHook.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { Core } from '../src/server/core.ts';
 import { makeEnv } from '../src/server/env.ts';
@@ -43,3 +44,10 @@ test('Громовержец: только в грозу и под открыт�
   assert.deepEqual(hit('storm', { channeling: 1 }), [1, 8]); assert.deepEqual(hit(true, { channeling: 1 }), [0, 8]); assert.deepEqual(hit('storm', {}), [0, 8]); c.handle({ t: 'edit', cells: [['8,110,10', 'minecraft:stone']] }); assert.deepEqual(hit('storm', { channeling: 1 }), [0, 8], 'под крышей');
   c.sky = () => false; c.sim.length = 0; const e = cow(c); stand(c, 8.5, 100, 6); c.handle({ t: 'spin', ticks: 20, charge: 1, charms: {} }); stand(c, 8.5, 100, 7); assert.equal(e.hp, 100); stand(c, 8.5, 100, 10); assert.equal(e.hp, 92); assert.ok(out.some(m => m.t === 'spun' || m.list?.some?.((q: any) => q.t === 'spun'))); });
 test('дождь: ядро говорит клиенту, мокнет ли игрок', t => { const out: any[] = [], c = core(t, out), last = () => JSON.stringify(out).match(/"rained","on":(true|false)/g)?.at(-1)?.slice(-5); stand(c, 8.5, 100, 8.5); assert.equal(last(), undefined); c.sky = () => true; c.rainsAt = () => true; stand(c, 8.5, 100, 8.5); assert.equal(last(), ':true'); c.rainsAt = () => false; stand(c, 8.5, 100, 8.5); assert.equal(last(), 'false'); });
+test(`Выпад: ${d.lungeCheck.length} раз`, () => { let none = 0; for (const [l, yaw, pitch, food, swim, vx, vy, vz, exh, wear] of d.lungeCheck) { const go = !swim && food > 6, [x, z] = go ? lunge(l, yaw, pitch) : [0, 0]; near(x, vx, 'vx', 1e-5); near(0, vy, 'vy'); near(z, vz, 'vz', 1e-5); assert.equal(go ? 4 * l : 0, exh); assert.equal(+go, wear); if (!go) none++; } assert.ok(none > 5); });
+test(`Приманка: ${d.lureCheck.length} забросов`, t => { const c = core(t); c.xp.env.sky = () => true; c.xp.env.rain = () => false;
+  for (const [l, seed, want, nibble] of d.lureCheck) { const h = c.xp.cast(8.5, 250, 8.5, 1.62, 0, 0, { lure: l }); h.rnd = new GameRandom(BigInt(seed)); h.x = 8.5; h.y = 250; h.z = 8.5; let n = 0; while (n < 3000 && h.nibble <= 0) { fishing(c.xp, h, 8, 250, 8); n++; } assert.deepEqual([n, h.nibble], [want, nibble], `${l} №${seed}`); } });
+test('Морская удача: улов и чары сокровищ — как у игры', () => { const bad: string[] = [], N = 30000;
+  for (const [l, open, got, ench] of d.luckCheck) { const sum: Record<string, number> = {}, on: Record<string, number> = {}; for (let i = 0; i < N; i++) { const it = fishLoot(open, Math.random, l), id = it.id.replace('minecraft:', ''); sum[id] = (sum[id] ?? 0) + 1; for (const [e, n] of Object.entries({ ...it.components?.['minecraft:enchantments'], ...it.components?.['minecraft:stored_enchantments'] })) { const k = `${id} ${e.replace('minecraft:', '')} ${n}`; on[k] = (on[k] ?? 0) + 1; } }
+    for (const [ours, theirs] of [[sum, got], [on, ench]]) for (const k of new Set([...Object.keys(ours), ...Object.keys(theirs)])) { const a = (ours[k] ?? 0) / N, b = (theirs[k] ?? 0) / 3000; if (Math.abs(a - b) > 5 * Math.sqrt(Math.max(a, b, 1 / N) / 3000) + 1e-3) bad.push(`${l} ${open} ${k}: у нас ${a.toFixed(4)}, в игре ${b.toFixed(4)}`); } }
+  assert.deepEqual(bad, []); });
