@@ -255,7 +255,7 @@ function game(sc: Scene, r: Rec) {
 const turns = (l: number[]) => l.map(v => (Math.round(v * 1e3) / 1e3 || 0).toFixed(3)).join(' ');
 /** сущность для сравнения: место с точностью 1e-6 и что это */
 function ent(x: number, y: number, z: number, what: string) { const f = (v: number) => (Math.round(v * 1e6) / 1e6).toFixed(6); return `${f(x)} ${f(y)} ${f(z)} ${what}`; }
-const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json' && f !== 'turf.json' && f !== 'glide.json').map(f => f.replace(/\.json$/, '')).sort();
+const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json' && f !== 'turf.json' && f !== 'glide.json' && f !== 'map-draw.json').map(f => f.replace(/\.json$/, '')).sort();
 const basePath = dir + 'baseline.json', base: Record<string, number> = existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {};
 /** запись игры случайна и меняется при каждой перезаписи в Actions (опыт, мох) — число расхождений не проверяем, только вставку */
 const NOISY = new Set(['moss-farm-4core-off', 'tnt-duper-user-floor']);

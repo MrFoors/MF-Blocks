@@ -408,6 +408,13 @@ public class ScenesDump {
 					if (kind.equals("bash")) { spawns = preSpawns != null ? preSpawns : new JsonArray(); bt.hurtServer(level, level.damageSources().playerAttack(pl), x.get(5).getAsFloat()); preSpawns = spawns; spawns = null; continue; }
 					pl.stopRiding(); pl.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY); pl.snapTo(bt.getX(), bt.getY(), bt.getZ(), bt.getYRot(), 0); pl.setPose(net.minecraft.world.entity.Pose.STANDING);
 					((mf.gamedump.mixin.RideAccess) pl).mfSetVehicle(bt); ((mf.gamedump.mixin.RideAccess) bt).mfAddPassenger(pl); continue; }
+				else if (kind.equals("chart")) { // [тик, "chart", x, y, z, поворот, масштаб] — игрок (FakePlayer) здесь, в руке новая карта; без масштаба — перешёл с той же. Дальше карта «тикает» в руке каждый тик: rec.chart
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), x.get(5).getAsFloat(), 0);
+					if (x.size() > 6) { chart = net.minecraft.world.item.MapItem.create(level, pl.getBlockX(), pl.getBlockZ(), x.get(6).getAsByte(), true, false); pl.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, chart); chartWas = new byte[16384]; chartMarks = ""; if (charts == null) charts = new JsonArray(); }
+					continue; }
+				else if (kind.equals("flag")) { // [тик, "flag", x, y, z] — картой по флагу (MapItem.useOn)
+					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var pos = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt());
+					chart.useOn(new net.minecraft.world.item.context.UseOnContext(pl, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false))); continue; }
 				else if (kind.equals("rack")) { // [тик, "rack", x, y, z, поворот, [ботинки, поножи, нагрудник, шлем]] — стойка для брони («» — пусто)
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); var st = new net.minecraft.world.entity.decoration.ArmorStand(level, x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble()); st.snapTo(st.getX(), st.getY(), st.getZ(), x.get(5).getAsFloat(), 0);
 					var at = new net.minecraft.world.entity.EquipmentSlot[] { net.minecraft.world.entity.EquipmentSlot.FEET, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.HEAD };
@@ -629,6 +636,7 @@ public class ScenesDump {
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
 			auraT = t; hurtTick = logs.size();
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
+			if (chart != null) charts.add(chart(level, t, area));
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
 			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(far), e -> e instanceof net.minecraft.world.entity.projectile.FireworkRocketEntity || e instanceof net.minecraft.world.entity.vehicle.boat.AbstractBoat || e instanceof net.minecraft.world.entity.decoration.Cushion || e instanceof net.minecraft.world.entity.decoration.ArmorStand || e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal || e instanceof net.minecraft.world.entity.AreaEffectCloud || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.DragonFireball || e instanceof net.minecraft.world.entity.Mob && e != victim && !e.entityTags().contains("mfmob") || e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion || e instanceof net.minecraft.world.entity.projectile.EvokerFangs || e instanceof net.minecraft.world.entity.projectile.ShulkerBullet || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.AbstractWindCharge || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.Fireball || e instanceof net.minecraft.world.entity.projectile.LlamaSpit || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow || e instanceof net.minecraft.world.entity.projectile.arrow.SpectralArrow || e instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident || e instanceof net.minecraft.world.entity.projectile.FishingHook)) es.add(ent(e));
 			entTicks.add(es);
@@ -674,6 +682,7 @@ public class ScenesDump {
 		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
 		if (!auras.isEmpty()) r.add("auras", auras); auras = null;
+		if (charts != null) { r.add("chart", charts); charts = null; chart = null; }
 		if (!bags.isEmpty()) r.add("bags", bags);
 		if (!signs.isEmpty()) r.add("signs", signs);
 		if (rests != null) r.add("rests", rests); rests = null;
@@ -686,6 +695,15 @@ public class ScenesDump {
 		r.addProperty("pending", level.getBlockTicks().count() + level.getFluidTicks().count());
 		return r;
 	}
+	static net.minecraft.world.item.ItemStack chart; static JsonArray charts; static byte[] chartWas; static String chartMarks;
+	/** карта в руке за тик (MapItem.inventoryTick): [тик, середина x, z, точки, что поменялись: x, y, цвет…, метки, если поменялись: [вид, x, y, поворот, имя]] — точки только над рамкой сцены */
+	private static JsonArray chart(ServerLevel level, int t, int[] area) {
+		var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); chart.getItem().inventoryTick(chart, level, pl, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+		var d = net.minecraft.world.item.MapItem.getSavedData(chart, level); JsonArray r = new JsonArray(), px = new JsonArray(), marks = new JsonArray(); int k = 1 << d.scale;
+		for (int i = 0; i < 16384; i++) { byte c = d.colors[i]; if (c == chartWas[i]) continue; chartWas[i] = c; int x = d.centerX + ((i & 127) - 64) * k, z = d.centerZ + ((i >> 7) - 64) * k; // верхний ряд рамки зависит от того, что за рамкой
+			if (x < area[0] || x + k - 1 > area[3] || z - k < area[2] || z + k - 1 > area[5]) continue; px.add(i & 127); px.add(i >> 7); px.add(c & 255); }
+		for (var m : d.getDecorations()) { JsonArray q = new JsonArray(); q.add(m.type().unwrapKey().get().identifier().getPath()); q.add(m.x()); q.add(m.y()); q.add(m.rot()); q.add(m.name().map(n -> n.getString()).orElse("")); marks.add(q); }
+		r.add(t); r.add(d.centerX); r.add(d.centerZ); r.add(px); if (!marks.toString().equals(chartMarks)) { chartMarks = marks.toString(); r.add(marks); } return r; }
 	/** «нажать» как правая кнопка игрока: рычаг — LeverBlock.pull, кнопка — ButtonBlock.press, компаратор — сменить режим, нотный блок — следующая нота (остальное — позже) */
 	private static void use(ServerLevel level, BlockPos pos) {
 		BlockState st = level.getBlockState(pos);
