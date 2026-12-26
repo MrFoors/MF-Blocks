@@ -55264,8 +55264,8 @@
         "components": {
           "minecraft:damage": 104,
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 2,
-            "minecraft:piercing": 4
+            "minecraft:piercing": 4,
+            "minecraft:depth_strider": 2
           }
         }
       },
@@ -55301,8 +55301,8 @@
         "components": {
           "minecraft:damage": 246,
           "minecraft:enchantments": {
-            "minecraft:density": 2,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:density": 2
           }
         }
       },
@@ -55312,8 +55312,8 @@
         "components": {
           "minecraft:damage": 189,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -55366,8 +55366,8 @@
         "components": {
           "minecraft:damage": 211,
           "minecraft:enchantments": {
-            "minecraft:smite": 5,
-            "minecraft:looting": 3
+            "minecraft:looting": 3,
+            "minecraft:smite": 5
           },
           "minecraft:repair_cost": 7
         }
@@ -55387,8 +55387,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
             "minecraft:flame": 1,
+            "minecraft:binding_curse": 1,
             "minecraft:looting": 1
           }
         }
@@ -55398,8 +55398,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
             "minecraft:flame": 1,
+            "minecraft:binding_curse": 1,
             "minecraft:looting": 1
           }
         }
@@ -55456,8 +55456,8 @@
         "components": {
           "minecraft:damage": 30,
           "minecraft:enchantments": {
-            "minecraft:thorns": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:thorns": 1
           }
         }
       },
@@ -55486,9 +55486,9 @@
         "components": {
           "minecraft:damage": 158,
           "minecraft:enchantments": {
+            "minecraft:frost_walker": 2,
             "minecraft:binding_curse": 1,
-            "minecraft:projectile_protection": 1,
-            "minecraft:frost_walker": 2
+            "minecraft:projectile_protection": 1
           },
           "minecraft:repair_cost": 7,
           "minecraft:custom_name": "MF"
@@ -55583,8 +55583,8 @@
           "minecraft:damage": 90,
           "minecraft:enchantments": {
             "minecraft:piercing": 1,
-            "minecraft:luck_of_the_sea": 3,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:luck_of_the_sea": 3
           }
         }
       },
@@ -55608,8 +55608,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:punch": 2,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:punch": 2
           },
           "minecraft:custom_name": "MF"
         }
@@ -55692,9 +55692,9 @@
         "components": {
           "minecraft:damage": 39,
           "minecraft:enchantments": {
-            "minecraft:punch": 1,
+            "minecraft:fortune": 2,
             "minecraft:binding_curse": 1,
-            "minecraft:fortune": 2
+            "minecraft:punch": 1
           }
         }
       },
@@ -55727,8 +55727,8 @@
         "components": {
           "minecraft:damage": 320,
           "minecraft:enchantments": {
-            "minecraft:punch": 1,
-            "minecraft:infinity": 1
+            "minecraft:infinity": 1,
+            "minecraft:punch": 1
           }
         }
       },
@@ -55785,8 +55785,8 @@
         "components": {
           "minecraft:damage": 122,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -55897,9 +55897,9 @@
         "components": {
           "minecraft:damage": 67,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
             "minecraft:vanishing_curse": 1,
-            "minecraft:bane_of_arthropods": 4
+            "minecraft:bane_of_arthropods": 4,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -55917,8 +55917,8 @@
         "components": {
           "minecraft:damage": 23,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -55953,8 +55953,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:quick_charge": 3
+            "minecraft:quick_charge": 3,
+            "minecraft:respiration": 3
           },
           "minecraft:repair_cost": 7,
           "minecraft:custom_name": "MF"
@@ -56021,8 +56021,8 @@
         "components": {
           "minecraft:enchantments": {
             "minecraft:piercing": 3,
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -56066,8 +56066,8 @@
         "components": {
           "minecraft:damage": 251,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -56084,8 +56084,8 @@
         "components": {
           "minecraft:damage": 155,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -56098,8 +56098,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:infinity": 1
+            "minecraft:infinity": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -56169,8 +56169,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 3,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:luck_of_the_sea": 3
           }
         }
       },
@@ -56336,9 +56336,9 @@
         "components": {
           "minecraft:damage": 489,
           "minecraft:enchantments": {
-            "minecraft:wind_burst": 2,
+            "minecraft:lunge": 1,
             "minecraft:bane_of_arthropods": 2,
-            "minecraft:lunge": 1
+            "minecraft:wind_burst": 2
           },
           "minecraft:repair_cost": 7
         }
@@ -56389,9 +56389,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:binding_curse": 1,
             "minecraft:respiration": 2,
-            "minecraft:density": 4,
-            "minecraft:binding_curse": 1
+            "minecraft:density": 4
           }
         }
       },
@@ -56439,8 +56439,8 @@
         "components": {
           "minecraft:enchantments": {
             "minecraft:sharpness": 4,
-            "minecraft:binding_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -56479,8 +56479,8 @@
         "components": {
           "minecraft:damage": 71,
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 2,
-            "minecraft:aqua_affinity": 1
+            "minecraft:aqua_affinity": 1,
+            "minecraft:luck_of_the_sea": 2
           },
           "minecraft:repair_cost": 7
         }
@@ -56569,8 +56569,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -56595,8 +56595,8 @@
         "components": {
           "minecraft:damage": 236,
           "minecraft:enchantments": {
-            "minecraft:respiration": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:respiration": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -56606,8 +56606,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -56630,8 +56630,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:punch": 2,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:punch": 2
           }
         }
       },
@@ -56668,8 +56668,8 @@
         "components": {
           "minecraft:damage": 256,
           "minecraft:enchantments": {
-            "minecraft:riptide": 3,
-            "minecraft:fortune": 3
+            "minecraft:fortune": 3,
+            "minecraft:riptide": 3
           }
         }
       },
@@ -56679,9 +56679,9 @@
         "components": {
           "minecraft:damage": 325,
           "minecraft:enchantments": {
+            "minecraft:silk_touch": 1,
             "minecraft:piercing": 1,
-            "minecraft:vanishing_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -56705,9 +56705,9 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
             "minecraft:frost_walker": 1,
-            "minecraft:looting": 3
+            "minecraft:looting": 3,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -56716,9 +56716,9 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
             "minecraft:frost_walker": 1,
-            "minecraft:looting": 3
+            "minecraft:looting": 3,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -56785,9 +56785,9 @@
         "components": {
           "minecraft:damage": 244,
           "minecraft:enchantments": {
-            "minecraft:protection": 4,
+            "minecraft:fire_aspect": 1,
             "minecraft:binding_curse": 1,
-            "minecraft:fire_aspect": 1
+            "minecraft:protection": 4
           }
         }
       },
@@ -56821,9 +56821,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:lunge": 3,
             "minecraft:vanishing_curse": 1,
-            "minecraft:loyalty": 2,
-            "minecraft:lunge": 3
+            "minecraft:loyalty": 2
           },
           "minecraft:custom_name": "MF"
         }
@@ -56838,8 +56838,8 @@
         "components": {
           "minecraft:damage": 145,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:fire_aspect": 1
+            "minecraft:fire_aspect": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -56861,8 +56861,8 @@
         "components": {
           "minecraft:damage": 9,
           "minecraft:enchantments": {
-            "minecraft:knockback": 2,
-            "minecraft:efficiency": 1
+            "minecraft:efficiency": 1,
+            "minecraft:knockback": 2
           }
         }
       },
@@ -56872,9 +56872,9 @@
         "components": {
           "minecraft:damage": 150,
           "minecraft:enchantments": {
-            "minecraft:projectile_protection": 1,
             "minecraft:frost_walker": 2,
-            "minecraft:bane_of_arthropods": 1
+            "minecraft:bane_of_arthropods": 1,
+            "minecraft:projectile_protection": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -56914,8 +56914,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 3,
-            "minecraft:riptide": 2
+            "minecraft:riptide": 2,
+            "minecraft:luck_of_the_sea": 3
           },
           "minecraft:repair_cost": 7
         }
@@ -56940,8 +56940,8 @@
         "components": {
           "minecraft:damage": 253,
           "minecraft:enchantments": {
-            "minecraft:mending": 1,
             "minecraft:blast_protection": 3,
+            "minecraft:mending": 1,
             "minecraft:bane_of_arthropods": 3
           }
         }
@@ -57018,8 +57018,8 @@
         "components": {
           "minecraft:damage": 55,
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:flame": 1
+            "minecraft:flame": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -57043,8 +57043,8 @@
         "components": {
           "minecraft:enchantments": {
             "minecraft:vanishing_curse": 1,
-            "minecraft:knockback": 2,
-            "minecraft:efficiency": 5
+            "minecraft:efficiency": 5,
+            "minecraft:knockback": 2
           }
         }
       },
@@ -57053,8 +57053,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -57114,8 +57114,8 @@
         "components": {
           "minecraft:damage": 85,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
             "minecraft:silk_touch": 1,
+            "minecraft:binding_curse": 1,
             "minecraft:looting": 3
           }
         }
@@ -57290,8 +57290,8 @@
           "minecraft:damage": 285,
           "minecraft:enchantments": {
             "minecraft:binding_curse": 1,
-            "minecraft:impaling": 2,
-            "minecraft:lure": 2
+            "minecraft:lure": 2,
+            "minecraft:impaling": 2
           },
           "minecraft:repair_cost": 7,
           "minecraft:custom_name": "MF"
@@ -57318,8 +57318,8 @@
         "components": {
           "minecraft:damage": 196,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
             "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1,
             "minecraft:loyalty": 3
           }
         }
@@ -57330,8 +57330,8 @@
         "components": {
           "minecraft:damage": 196,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -57414,8 +57414,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3,
           "minecraft:custom_name": "MF"
@@ -57429,9 +57429,9 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:smite": 1,
+            "minecraft:silk_touch": 1,
             "minecraft:vanishing_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:smite": 1
           }
         }
       },
@@ -57510,9 +57510,9 @@
         "components": {
           "minecraft:damage": 215,
           "minecraft:enchantments": {
+            "minecraft:looting": 1,
             "minecraft:depth_strider": 2,
-            "minecraft:luck_of_the_sea": 2,
-            "minecraft:looting": 1
+            "minecraft:luck_of_the_sea": 2
           }
         }
       },
@@ -57531,9 +57531,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:vanishing_curse": 1,
             "minecraft:binding_curse": 1,
-            "minecraft:thorns": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:thorns": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -57584,8 +57584,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:impaling": 4,
             "minecraft:bane_of_arthropods": 2,
+            "minecraft:impaling": 4,
             "minecraft:sweeping_edge": 3
           },
           "minecraft:repair_cost": 7
@@ -57601,9 +57601,9 @@
         "components": {
           "minecraft:damage": 12,
           "minecraft:enchantments": {
-            "minecraft:density": 3,
             "minecraft:swift_sneak": 3,
-            "minecraft:loyalty": 3
+            "minecraft:loyalty": 3,
+            "minecraft:density": 3
           }
         }
       },
@@ -57642,9 +57642,9 @@
         "components": {
           "minecraft:damage": 210,
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 2,
+            "minecraft:blast_protection": 4,
             "minecraft:binding_curse": 1,
-            "minecraft:blast_protection": 4
+            "minecraft:luck_of_the_sea": 2
           }
         }
       },
@@ -57654,8 +57654,8 @@
         "components": {
           "minecraft:damage": 91,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -57704,9 +57704,9 @@
         "components": {
           "minecraft:damage": 319,
           "minecraft:enchantments": {
-            "minecraft:aqua_affinity": 1,
+            "minecraft:swift_sneak": 2,
             "minecraft:knockback": 2,
-            "minecraft:swift_sneak": 2
+            "minecraft:aqua_affinity": 1
           }
         }
       },
@@ -57716,9 +57716,9 @@
         "components": {
           "minecraft:damage": 11,
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 3,
             "minecraft:vanishing_curse": 1,
-            "minecraft:knockback": 2
+            "minecraft:knockback": 2,
+            "minecraft:luck_of_the_sea": 3
           },
           "minecraft:repair_cost": 7
         }
@@ -57853,8 +57853,8 @@
         "components": {
           "minecraft:damage": 383,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:infinity": 1
+            "minecraft:infinity": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -57894,8 +57894,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:protection": 1,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:protection": 1
           }
         }
       },
@@ -57919,8 +57919,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:fortune": 1
+            "minecraft:fortune": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -57990,9 +57990,9 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:density": 1,
             "minecraft:vanishing_curse": 1,
-            "minecraft:swift_sneak": 1
+            "minecraft:swift_sneak": 1,
+            "minecraft:density": 1
           }
         }
       },
@@ -58015,8 +58015,8 @@
         "components": {
           "minecraft:damage": 103,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -58037,8 +58037,8 @@
         "components": {
           "minecraft:damage": 42,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -58075,9 +58075,9 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
+            "minecraft:lunge": 2,
             "minecraft:soul_speed": 2,
-            "minecraft:aqua_affinity": 1,
-            "minecraft:lunge": 2
+            "minecraft:aqua_affinity": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -58103,9 +58103,9 @@
         "components": {
           "minecraft:damage": 217,
           "minecraft:enchantments": {
+            "minecraft:multishot": 1,
             "minecraft:vanishing_curse": 1,
-            "minecraft:channeling": 1,
-            "minecraft:multishot": 1
+            "minecraft:channeling": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -58116,8 +58116,8 @@
         "components": {
           "minecraft:damage": 242,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -58127,8 +58127,8 @@
         "components": {
           "minecraft:damage": 197,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -58165,9 +58165,9 @@
         "components": {
           "minecraft:damage": 415,
           "minecraft:enchantments": {
-            "minecraft:density": 2,
             "minecraft:silk_touch": 1,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:density": 2
           }
         }
       },
@@ -58258,8 +58258,8 @@
         "components": {
           "minecraft:damage": 87,
           "minecraft:enchantments": {
-            "minecraft:thorns": 1,
-            "minecraft:fortune": 3
+            "minecraft:fortune": 3,
+            "minecraft:thorns": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -58356,9 +58356,9 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 2,
+            "minecraft:silk_touch": 1,
             "minecraft:vanishing_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:luck_of_the_sea": 2
           }
         }
       },
@@ -58372,9 +58372,9 @@
         "components": {
           "minecraft:damage": 84,
           "minecraft:enchantments": {
-            "minecraft:density": 2,
             "minecraft:vanishing_curse": 1,
-            "minecraft:unbreaking": 3
+            "minecraft:unbreaking": 3,
+            "minecraft:density": 2
           }
         }
       },
@@ -58421,8 +58421,8 @@
         "components": {
           "minecraft:enchantments": {
             "minecraft:vanishing_curse": 1,
-            "minecraft:unbreaking": 2,
-            "minecraft:lure": 1
+            "minecraft:lure": 1,
+            "minecraft:unbreaking": 2
           },
           "minecraft:repair_cost": 7
         }
@@ -58452,8 +58452,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:loyalty": 3,
-            "minecraft:lunge": 3
+            "minecraft:lunge": 3,
+            "minecraft:loyalty": 3
           }
         }
       },
@@ -58531,8 +58531,8 @@
           "minecraft:damage": 125,
           "minecraft:enchantments": {
             "minecraft:binding_curse": 1,
-            "minecraft:knockback": 1,
-            "minecraft:lure": 2
+            "minecraft:lure": 2,
+            "minecraft:knockback": 1
           }
         }
       },
@@ -58581,8 +58581,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:quick_charge": 2
+            "minecraft:quick_charge": 2,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -58591,8 +58591,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:channeling": 1,
-            "minecraft:lunge": 3
+            "minecraft:lunge": 3,
+            "minecraft:channeling": 1
           }
         }
       },
@@ -58607,8 +58607,8 @@
         "components": {
           "minecraft:damage": 65,
           "minecraft:enchantments": {
-            "minecraft:soul_speed": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:soul_speed": 1
           }
         }
       },
@@ -58656,9 +58656,9 @@
         "components": {
           "minecraft:damage": 143,
           "minecraft:enchantments": {
+            "minecraft:flame": 1,
             "minecraft:quick_charge": 1,
-            "minecraft:vanishing_curse": 1,
-            "minecraft:flame": 1
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -58711,8 +58711,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -58764,8 +58764,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:density": 1,
-            "minecraft:unbreaking": 1
+            "minecraft:unbreaking": 1,
+            "minecraft:density": 1
           }
         }
       },
@@ -58814,8 +58814,8 @@
           "minecraft:damage": 98,
           "minecraft:enchantments": {
             "minecraft:breach": 1,
-            "minecraft:punch": 1,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:punch": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -58843,8 +58843,8 @@
           "minecraft:damage": 221,
           "minecraft:enchantments": {
             "minecraft:breach": 2,
-            "minecraft:feather_falling": 3,
-            "minecraft:frost_walker": 1
+            "minecraft:frost_walker": 1,
+            "minecraft:feather_falling": 3
           },
           "minecraft:repair_cost": 7
         }
@@ -58884,8 +58884,8 @@
         "components": {
           "minecraft:damage": 153,
           "minecraft:enchantments": {
-            "minecraft:aqua_affinity": 1,
-            "minecraft:lunge": 3
+            "minecraft:lunge": 3,
+            "minecraft:aqua_affinity": 1
           }
         }
       },
@@ -58911,8 +58911,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:bane_of_arthropods": 5
+            "minecraft:bane_of_arthropods": 5,
+            "minecraft:binding_curse": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -58957,8 +58957,8 @@
         "components": {
           "minecraft:damage": 136,
           "minecraft:enchantments": {
-            "minecraft:smite": 3,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:smite": 3
           }
         }
       },
@@ -58968,8 +58968,8 @@
         "components": {
           "minecraft:damage": 136,
           "minecraft:enchantments": {
-            "minecraft:smite": 3,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:smite": 3
           }
         }
       },
@@ -59048,9 +59048,9 @@
         "components": {
           "minecraft:damage": 362,
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 3,
+            "minecraft:vanishing_curse": 1,
             "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:luck_of_the_sea": 3
           }
         }
       },
@@ -59060,8 +59060,8 @@
         "components": {
           "minecraft:damage": 255,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -59103,8 +59103,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:fire_aspect": 2
+            "minecraft:fire_aspect": 2,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -59115,8 +59115,8 @@
         "components": {
           "minecraft:damage": 255,
           "minecraft:enchantments": {
-            "minecraft:impaling": 1,
-            "minecraft:bane_of_arthropods": 1
+            "minecraft:bane_of_arthropods": 1,
+            "minecraft:impaling": 1
           }
         }
       },
@@ -60510,8 +60510,8 @@
         "count": 3,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:density": 5,
-            "minecraft:fire_protection": 4
+            "minecraft:fire_protection": 4,
+            "minecraft:density": 5
           }
         }
       },
@@ -60520,9 +60520,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:power": 4,
-            "minecraft:aqua_affinity": 1,
-            "minecraft:infinity": 1
+            "minecraft:aqua_affinity": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -60538,9 +60538,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:power": 4,
-            "minecraft:aqua_affinity": 1,
-            "minecraft:infinity": 1
+            "minecraft:aqua_affinity": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -60793,8 +60793,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:feather_falling": 3,
-            "minecraft:fortune": 1
+            "minecraft:fortune": 1,
+            "minecraft:feather_falling": 3
           }
         }
       },
@@ -60809,8 +60809,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:feather_falling": 3,
-            "minecraft:fortune": 1
+            "minecraft:fortune": 1,
+            "minecraft:feather_falling": 3
           }
         }
       },
@@ -60976,8 +60976,8 @@
         "count": 3,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:respiration": 3
           }
         }
       },
@@ -61022,8 +61022,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 4,
             "minecraft:frost_walker": 2,
+            "minecraft:protection": 4,
             "minecraft:loyalty": 3
           }
         }
@@ -61039,8 +61039,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 4,
             "minecraft:frost_walker": 2,
+            "minecraft:protection": 4,
             "minecraft:loyalty": 3
           }
         }
@@ -61091,8 +61091,8 @@
         "components": {
           "minecraft:damage": 231,
           "minecraft:enchantments": {
-            "minecraft:smite": 5,
-            "minecraft:looting": 1
+            "minecraft:looting": 1,
+            "minecraft:smite": 5
           }
         }
       },
@@ -61101,8 +61101,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:smite": 2,
-            "minecraft:mending": 1
+            "minecraft:mending": 1,
+            "minecraft:smite": 2
           },
           "minecraft:repair_cost": 1
         }
@@ -61116,8 +61116,8 @@
         "components": {
           "minecraft:damage": 231,
           "minecraft:enchantments": {
-            "minecraft:smite": 5,
             "minecraft:mending": 1,
+            "minecraft:smite": 5,
             "minecraft:looting": 1
           },
           "minecraft:repair_cost": 3
@@ -61142,9 +61142,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 2,
             "minecraft:impaling": 4,
-            "minecraft:unbreaking": 3
+            "minecraft:unbreaking": 3,
+            "minecraft:density": 2
           }
         }
       },
@@ -61157,12 +61157,12 @@
         "components": {
           "minecraft:repair_cost": 7,
           "minecraft:enchantments": {
-            "minecraft:density": 2,
+            "minecraft:impaling": 4,
             "minecraft:unbreaking": 3
           }
         }
       },
-      44,
+      45,
       true,
       null,
       35
@@ -61185,8 +61185,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 4,
-            "minecraft:frost_walker": 1
+            "minecraft:frost_walker": 1,
+            "minecraft:density": 4
           }
         }
       },
@@ -61199,9 +61199,9 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:breach": 3,
+            "minecraft:frost_walker": 1,
             "minecraft:projectile_protection": 1,
-            "minecraft:knockback": 2,
-            "minecraft:frost_walker": 1
+            "minecraft:knockback": 2
           },
           "minecraft:custom_name": "Пик",
           "minecraft:repair_cost": 1
@@ -61214,8 +61214,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 4,
-            "minecraft:frost_walker": 1
+            "minecraft:frost_walker": 1,
+            "minecraft:density": 4
           }
         }
       },
@@ -61296,8 +61296,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 4,
-            "minecraft:projectile_protection": 3
+            "minecraft:projectile_protection": 3,
+            "minecraft:protection": 4
           }
         }
       },
@@ -61312,14 +61312,14 @@
           "minecraft:custom_name": "cMF",
           "minecraft:repair_cost": 1,
           "minecraft:enchantments": {
-            "minecraft:protection": 4
+            "minecraft:projectile_protection": 3
           }
         }
       },
-      6,
+      5,
       true,
       null,
-      7
+      8
     ],
     [
       {
@@ -61427,8 +61427,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -61443,8 +61443,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -61728,8 +61728,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 1,
-            "minecraft:riptide": 3
+            "minecraft:riptide": 3,
+            "minecraft:depth_strider": 1
           }
         }
       },
@@ -61738,8 +61738,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:piercing": 4,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:piercing": 4
           },
           "minecraft:repair_cost": 15,
           "minecraft:custom_name": "MF"
@@ -61756,8 +61756,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:piercing": 4,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:piercing": 4
           },
           "minecraft:repair_cost": 15,
           "minecraft:custom_name": "MF"
@@ -61862,8 +61862,8 @@
         "components": {
           "minecraft:damage": 52,
           "minecraft:enchantments": {
-            "minecraft:fire_aspect": 1,
-            "minecraft:fortune": 3
+            "minecraft:fortune": 3,
+            "minecraft:fire_aspect": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -61880,8 +61880,8 @@
         "components": {
           "minecraft:damage": 52,
           "minecraft:enchantments": {
-            "minecraft:fire_aspect": 1,
-            "minecraft:fortune": 3
+            "minecraft:fortune": 3,
+            "minecraft:fire_aspect": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -61985,8 +61985,8 @@
         "components": {
           "minecraft:damage": 119,
           "minecraft:enchantments": {
-            "minecraft:sharpness": 3,
             "minecraft:mending": 1,
+            "minecraft:sharpness": 3,
             "minecraft:looting": 2
           },
           "minecraft:custom_name": "Stick",
@@ -62094,9 +62094,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:luck_of_the_sea": 2,
+            "minecraft:frost_walker": 2,
             "minecraft:binding_curse": 1,
-            "minecraft:frost_walker": 2
+            "minecraft:luck_of_the_sea": 2
           },
           "minecraft:custom_name": "MF"
         }
@@ -62109,10 +62109,10 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:luck_of_the_sea": 2,
+            "minecraft:frost_walker": 2,
             "minecraft:binding_curse": 1,
             "minecraft:riptide": 2,
-            "minecraft:frost_walker": 2
+            "minecraft:luck_of_the_sea": 2
           },
           "minecraft:custom_name": "Stick",
           "minecraft:repair_cost": 1
@@ -62138,8 +62138,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:respiration": 3
           }
         }
       },
@@ -62154,8 +62154,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:respiration": 3
           }
         }
       },
@@ -62205,8 +62205,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:power": 1,
-            "minecraft:mending": 1
+            "minecraft:mending": 1,
+            "minecraft:power": 1
           }
         }
       },
@@ -62219,9 +62219,9 @@
         "components": {
           "minecraft:damage": 277,
           "minecraft:enchantments": {
-            "minecraft:power": 1,
             "minecraft:mending": 1,
-            "minecraft:flame": 1
+            "minecraft:flame": 1,
+            "minecraft:power": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -62306,8 +62306,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -62320,8 +62320,8 @@
         "components": {
           "minecraft:repair_cost": 1,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -62412,9 +62412,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:looting": 2,
             "minecraft:depth_strider": 3,
-            "minecraft:wind_burst": 1,
-            "minecraft:looting": 2
+            "minecraft:wind_burst": 1
           }
         }
       },
@@ -62426,11 +62426,11 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 3,
             "minecraft:piercing": 4,
-            "minecraft:aqua_affinity": 1,
+            "minecraft:looting": 2,
+            "minecraft:depth_strider": 3,
             "minecraft:wind_burst": 1,
-            "minecraft:looting": 2
+            "minecraft:aqua_affinity": 1
           },
           "minecraft:repair_cost": 1
         }
@@ -62589,8 +62589,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:depth_strider": 3,
-            "minecraft:looting": 2
+            "minecraft:looting": 2,
+            "minecraft:depth_strider": 3
           }
         }
       },
@@ -62651,8 +62651,8 @@
         "components": {
           "minecraft:damage": 90,
           "minecraft:enchantments": {
-            "minecraft:smite": 4,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:smite": 4
           }
         }
       },
@@ -62661,9 +62661,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:knockback": 1,
+            "minecraft:lunge": 2,
             "minecraft:bane_of_arthropods": 1,
-            "minecraft:lunge": 2
+            "minecraft:knockback": 1
           }
         }
       },
@@ -62676,9 +62676,9 @@
         "components": {
           "minecraft:damage": 90,
           "minecraft:enchantments": {
+            "minecraft:multishot": 1,
             "minecraft:smite": 4,
-            "minecraft:knockback": 1,
-            "minecraft:multishot": 1
+            "minecraft:knockback": 1
           },
           "minecraft:repair_cost": 1
         }
@@ -63001,8 +63001,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:blast_protection": 2,
-            "minecraft:channeling": 1,
-            "minecraft:lunge": 2
+            "minecraft:lunge": 2,
+            "minecraft:channeling": 1
           }
         }
       },
@@ -63018,8 +63018,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:blast_protection": 2,
-            "minecraft:channeling": 1,
-            "minecraft:lunge": 2
+            "minecraft:lunge": 2,
+            "minecraft:channeling": 1
           }
         }
       },
@@ -63039,8 +63039,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:breach": 3
+            "minecraft:breach": 3,
+            "minecraft:respiration": 3
           },
           "minecraft:repair_cost": 31
         }
@@ -63066,8 +63066,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:breach": 3
+            "minecraft:breach": 3,
+            "minecraft:respiration": 3
           },
           "minecraft:repair_cost": 31
         }
@@ -63160,8 +63160,8 @@
           "minecraft:damage": 5,
           "minecraft:enchantments": {
             "minecraft:mending": 1,
-            "minecraft:vanishing_curse": 1,
             "minecraft:frost_walker": 2,
+            "minecraft:vanishing_curse": 1,
             "minecraft:wind_burst": 1
           },
           "minecraft:custom_name": "Stick",
@@ -63261,8 +63261,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:respiration": 2,
-            "minecraft:fortune": 3
+            "minecraft:fortune": 3,
+            "minecraft:respiration": 2
           }
         }
       },
@@ -63315,8 +63315,8 @@
         "components": {
           "minecraft:enchantments": {
             "minecraft:mending": 1,
-            "minecraft:riptide": 2,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:riptide": 2
           },
           "minecraft:custom_name": "MF",
           "minecraft:repair_cost": 7
@@ -63333,8 +63333,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 1,
-            "minecraft:efficiency": 3
+            "minecraft:efficiency": 3,
+            "minecraft:unbreaking": 1
           }
         }
       },
@@ -63418,9 +63418,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 2,
+            "minecraft:multishot": 1,
             "minecraft:impaling": 3,
-            "minecraft:multishot": 1
+            "minecraft:density": 2
           }
         }
       },
@@ -63435,9 +63435,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 2,
+            "minecraft:multishot": 1,
             "minecraft:impaling": 3,
-            "minecraft:multishot": 1
+            "minecraft:density": 2
           }
         }
       },
@@ -63670,8 +63670,8 @@
         "components": {
           "minecraft:damage": 169,
           "minecraft:enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:respiration": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -63694,9 +63694,9 @@
         "components": {
           "minecraft:damage": 169,
           "minecraft:enchantments": {
-            "minecraft:respiration": 3,
+            "minecraft:lunge": 3,
             "minecraft:binding_curse": 1,
-            "minecraft:lunge": 3
+            "minecraft:respiration": 3
           },
           "minecraft:custom_name": "MF",
           "minecraft:repair_cost": 1
@@ -64099,9 +64099,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 2,
             "minecraft:quick_charge": 2,
-            "minecraft:fire_aspect": 2
+            "minecraft:fire_aspect": 2,
+            "minecraft:density": 2
           },
           "minecraft:repair_cost": 1
         }
@@ -64125,11 +64125,11 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 1,
-            "minecraft:density": 2,
-            "minecraft:depth_strider": 1,
             "minecraft:quick_charge": 2,
-            "minecraft:fire_aspect": 2
+            "minecraft:fire_aspect": 2,
+            "minecraft:protection": 1,
+            "minecraft:depth_strider": 1,
+            "minecraft:density": 2
           },
           "minecraft:repair_cost": 15,
           "minecraft:custom_name": "cMF"
@@ -64245,8 +64245,8 @@
         "components": {
           "minecraft:damage": 1111,
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:vanishing_curse": 1
           }
         }
       },
@@ -64255,9 +64255,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:feather_falling": 2,
             "minecraft:fortune": 2,
-            "minecraft:efficiency": 2
+            "minecraft:efficiency": 2,
+            "minecraft:feather_falling": 2
           }
         }
       },
@@ -64270,8 +64270,8 @@
         "components": {
           "minecraft:damage": 1111,
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
             "minecraft:silk_touch": 1,
+            "minecraft:vanishing_curse": 1,
             "minecraft:efficiency": 2
           },
           "minecraft:repair_cost": 1
@@ -64290,8 +64290,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:smite": 1,
-            "minecraft:feather_falling": 3,
-            "minecraft:lure": 3
+            "minecraft:lure": 3,
+            "minecraft:feather_falling": 3
           }
         }
       },
@@ -64307,8 +64307,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:smite": 1,
-            "minecraft:feather_falling": 3,
-            "minecraft:lure": 3
+            "minecraft:lure": 3,
+            "minecraft:feather_falling": 3
           }
         }
       },
@@ -64434,8 +64434,8 @@
         "components": {
           "minecraft:damage": 342,
           "minecraft:enchantments": {
-            "minecraft:riptide": 3,
-            "minecraft:fire_aspect": 1
+            "minecraft:fire_aspect": 1,
+            "minecraft:riptide": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -64452,8 +64452,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:riptide": 3,
-            "minecraft:fire_aspect": 1
+            "minecraft:fire_aspect": 1,
+            "minecraft:riptide": 3
           },
           "minecraft:custom_name": "Stick",
           "minecraft:repair_cost": 1
@@ -64504,9 +64504,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:thorns": 2,
             "minecraft:blast_protection": 4,
-            "minecraft:frost_walker": 1
+            "minecraft:frost_walker": 1,
+            "minecraft:thorns": 2
           }
         }
       },
@@ -64521,9 +64521,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:thorns": 2,
             "minecraft:blast_protection": 4,
-            "minecraft:frost_walker": 1
+            "minecraft:frost_walker": 1,
+            "minecraft:thorns": 2
           }
         }
       },
@@ -64668,8 +64668,8 @@
         "count": 2,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:piercing": 2,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:piercing": 2
           }
         }
       },
@@ -64754,8 +64754,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 1,
             "minecraft:mending": 1,
+            "minecraft:protection": 1,
             "minecraft:unbreaking": 2
           },
           "minecraft:repair_cost": 15
@@ -64772,8 +64772,8 @@
           "minecraft:repair_cost": 31,
           "minecraft:custom_name": "cMF",
           "minecraft:enchantments": {
-            "minecraft:protection": 1,
             "minecraft:mending": 1,
+            "minecraft:protection": 1,
             "minecraft:unbreaking": 2
           }
         }
@@ -64897,8 +64897,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:flame": 1
+            "minecraft:flame": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 1
         }
@@ -64908,9 +64908,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:mending": 1,
-            "minecraft:luck_of_the_sea": 3,
-            "minecraft:infinity": 1
+            "minecraft:luck_of_the_sea": 3
           },
           "minecraft:repair_cost": 15
         }
@@ -64923,23 +64923,23 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:mending": 1,
-            "minecraft:vanishing_curse": 1,
-            "minecraft:flame": 1
+            "minecraft:infinity": 1,
+            "minecraft:flame": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 31
         }
       },
-      19,
+      21,
       false,
       {
         "id": "minecraft:enchanted_book",
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:mending": 1,
-            "minecraft:luck_of_the_sea": 3,
-            "minecraft:infinity": 1
+            "minecraft:luck_of_the_sea": 3
           },
           "minecraft:repair_cost": 15
         }
@@ -65156,8 +65156,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:power": 4,
-            "minecraft:punch": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:punch": 1
           }
         }
       },
@@ -65171,8 +65171,8 @@
           "minecraft:damage": 49,
           "minecraft:enchantments": {
             "minecraft:power": 4,
-            "minecraft:punch": 2,
             "minecraft:vanishing_curse": 1,
+            "minecraft:punch": 2,
             "minecraft:efficiency": 4
           },
           "minecraft:repair_cost": 1
@@ -65186,8 +65186,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:power": 4,
-            "minecraft:punch": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:punch": 1
           }
         }
       },
@@ -65237,8 +65237,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:piercing": 4,
-            "minecraft:riptide": 3,
-            "minecraft:projectile_protection": 1
+            "minecraft:projectile_protection": 1,
+            "minecraft:riptide": 3
           },
           "minecraft:repair_cost": 63
         }
@@ -65316,8 +65316,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:depth_strider": 2,
             "minecraft:piercing": 4,
+            "minecraft:depth_strider": 2,
             "minecraft:loyalty": 3
           },
           "minecraft:repair_cost": 31
@@ -65332,8 +65332,8 @@
         "components": {
           "minecraft:repair_cost": 63,
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 2,
             "minecraft:piercing": 4,
+            "minecraft:depth_strider": 2,
             "minecraft:loyalty": 3
           }
         }
@@ -65400,8 +65400,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 3,
             "minecraft:bane_of_arthropods": 2,
+            "minecraft:protection": 3,
             "minecraft:sweeping_edge": 3
           },
           "minecraft:repair_cost": 63
@@ -65418,8 +65418,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 3,
             "minecraft:bane_of_arthropods": 2,
+            "minecraft:protection": 3,
             "minecraft:sweeping_edge": 3
           },
           "minecraft:repair_cost": 63
@@ -65476,8 +65476,8 @@
         "count": 4,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:swift_sneak": 1,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:swift_sneak": 1
           }
         }
       },
@@ -65490,8 +65490,8 @@
         "count": 4,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:swift_sneak": 1,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:swift_sneak": 1
           },
           "minecraft:custom_name": "cMF"
         }
@@ -65579,8 +65579,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:mending": 1,
-            "minecraft:wind_burst": 2,
-            "minecraft:bane_of_arthropods": 4
+            "minecraft:bane_of_arthropods": 4,
+            "minecraft:wind_burst": 2
           }
         }
       },
@@ -65595,8 +65595,8 @@
           "minecraft:repair_cost": 1,
           "minecraft:enchantments": {
             "minecraft:mending": 1,
-            "minecraft:wind_burst": 2,
-            "minecraft:bane_of_arthropods": 4
+            "minecraft:bane_of_arthropods": 4,
+            "minecraft:wind_burst": 2
           }
         }
       },
@@ -65699,8 +65699,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:power": 4,
-            "minecraft:thorns": 1,
-            "minecraft:projectile_protection": 1
+            "minecraft:projectile_protection": 1,
+            "minecraft:thorns": 1
           }
         }
       },
@@ -65712,9 +65712,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:blast_protection": 4,
             "minecraft:power": 4,
-            "minecraft:thorns": 1,
-            "minecraft:blast_protection": 4
+            "minecraft:thorns": 1
           },
           "minecraft:repair_cost": 1
         }
@@ -65774,9 +65774,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:sweeping_edge": 1,
+            "minecraft:fortune": 3,
             "minecraft:multishot": 1,
-            "minecraft:fortune": 3
+            "minecraft:sweeping_edge": 1
           },
           "minecraft:repair_cost": 15
         }
@@ -65789,10 +65789,10 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:wind_burst": 1,
-            "minecraft:sweeping_edge": 1,
             "minecraft:multishot": 1,
-            "minecraft:fortune": 3
+            "minecraft:fortune": 3,
+            "minecraft:wind_burst": 1,
+            "minecraft:sweeping_edge": 1
           },
           "minecraft:repair_cost": 31
         }
@@ -65804,9 +65804,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:sweeping_edge": 1,
+            "minecraft:fortune": 3,
             "minecraft:multishot": 1,
-            "minecraft:fortune": 3
+            "minecraft:sweeping_edge": 1
           },
           "minecraft:repair_cost": 15
         }
@@ -65888,8 +65888,8 @@
         "components": {
           "minecraft:damage": 57,
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 2,
-            "minecraft:projectile_protection": 4
+            "minecraft:projectile_protection": 4,
+            "minecraft:depth_strider": 2
           },
           "minecraft:repair_cost": 1
         }
@@ -65907,8 +65907,8 @@
         "components": {
           "minecraft:damage": 25,
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 2,
-            "minecraft:projectile_protection": 4
+            "minecraft:projectile_protection": 4,
+            "minecraft:depth_strider": 2
           },
           "minecraft:repair_cost": 3
         }
@@ -65932,9 +65932,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:power": 3,
-            "minecraft:punch": 1,
-            "minecraft:infinity": 1
+            "minecraft:punch": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -65949,9 +65949,9 @@
           "minecraft:damage": 186,
           "minecraft:repair_cost": 15,
           "minecraft:enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:power": 3,
-            "minecraft:punch": 1,
-            "minecraft:infinity": 1
+            "minecraft:punch": 1
           }
         }
       },
@@ -66012,8 +66012,8 @@
         "components": {
           "minecraft:damage": 228,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -66035,8 +66035,8 @@
         "components": {
           "minecraft:damage": 120,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 63,
           "minecraft:custom_name": "Пик"
@@ -66153,8 +66153,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:loyalty": 3,
-            "minecraft:efficiency": 2
+            "minecraft:efficiency": 2,
+            "minecraft:loyalty": 3
           }
         }
       },
@@ -66513,8 +66513,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 15
         }
@@ -66530,8 +66530,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 15
         }
@@ -66603,8 +66603,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:knockback": 1,
             "minecraft:swift_sneak": 2,
+            "minecraft:knockback": 1,
             "minecraft:loyalty": 3
           }
         }
@@ -66627,10 +66627,10 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:knockback": 1,
+            "minecraft:lunge": 3,
             "minecraft:swift_sneak": 2,
-            "minecraft:loyalty": 3,
-            "minecraft:lunge": 3
+            "minecraft:knockback": 1,
+            "minecraft:loyalty": 3
           },
           "minecraft:custom_name": "Пик",
           "minecraft:repair_cost": 15
@@ -66823,8 +66823,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:soul_speed": 3,
-            "minecraft:flame": 1
+            "minecraft:flame": 1,
+            "minecraft:soul_speed": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -67068,8 +67068,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:frost_walker": 2
+            "minecraft:frost_walker": 2,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -67081,9 +67081,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 2,
+            "minecraft:frost_walker": 2,
             "minecraft:binding_curse": 1,
-            "minecraft:frost_walker": 2
+            "minecraft:density": 2
           },
           "minecraft:repair_cost": 3,
           "minecraft:custom_name": "Пик"
@@ -67180,8 +67180,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 1,
-            "minecraft:blast_protection": 2
+            "minecraft:blast_protection": 2,
+            "minecraft:protection": 1
           }
         }
       },
@@ -67196,14 +67196,14 @@
           "minecraft:custom_name": "Stick",
           "minecraft:repair_cost": 1,
           "minecraft:enchantments": {
-            "minecraft:protection": 1
+            "minecraft:blast_protection": 2
           }
         }
       },
-      3,
+      6,
       true,
       null,
-      32
+      29
     ],
     [
       {
@@ -67211,8 +67211,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:quick_charge": 2,
-            "minecraft:lunge": 3
+            "minecraft:lunge": 3,
+            "minecraft:quick_charge": 2
           }
         }
       },
@@ -67249,8 +67249,8 @@
         "components": {
           "minecraft:damage": 498,
           "minecraft:enchantments": {
-            "minecraft:projectile_protection": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:projectile_protection": 1
           }
         }
       },
@@ -67259,9 +67259,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:thorns": 3,
             "minecraft:projectile_protection": 1,
-            "minecraft:fire_protection": 2
+            "minecraft:fire_protection": 2,
+            "minecraft:thorns": 3
           }
         }
       },
@@ -67274,9 +67274,9 @@
         "components": {
           "minecraft:damage": 498,
           "minecraft:enchantments": {
-            "minecraft:thorns": 3,
+            "minecraft:vanishing_curse": 1,
             "minecraft:projectile_protection": 2,
-            "minecraft:vanishing_curse": 1
+            "minecraft:thorns": 3
           },
           "minecraft:repair_cost": 1
         }
@@ -67299,9 +67299,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:soul_speed": 1,
+            "minecraft:lunge": 2,
             "minecraft:bane_of_arthropods": 5,
-            "minecraft:lunge": 2
+            "minecraft:soul_speed": 1
           },
           "minecraft:repair_cost": 1
         }
@@ -67315,9 +67315,9 @@
         "components": {
           "minecraft:repair_cost": 3,
           "minecraft:enchantments": {
-            "minecraft:soul_speed": 1,
+            "minecraft:lunge": 2,
             "minecraft:bane_of_arthropods": 5,
-            "minecraft:lunge": 2
+            "minecraft:soul_speed": 1
           }
         }
       },
@@ -67490,8 +67490,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
             "minecraft:flame": 1,
+            "minecraft:vanishing_curse": 1,
             "minecraft:bane_of_arthropods": 4
           },
           "minecraft:repair_cost": 1
@@ -67543,9 +67543,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 1,
+            "minecraft:bane_of_arthropods": 5,
             "minecraft:wind_burst": 3,
-            "minecraft:bane_of_arthropods": 5
+            "minecraft:density": 1
           },
           "minecraft:repair_cost": 1
         }
@@ -67560,15 +67560,15 @@
           "minecraft:damage": 372,
           "minecraft:repair_cost": 3,
           "minecraft:enchantments": {
-            "minecraft:density": 1,
+            "minecraft:bane_of_arthropods": 5,
             "minecraft:wind_burst": 3
           }
         }
       },
-      9,
+      13,
       true,
       null,
-      11
+      7
     ],
     [
       {
@@ -67641,8 +67641,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:power": 5,
             "minecraft:flame": 1,
+            "minecraft:power": 5,
             "minecraft:looting": 2
           }
         }
@@ -67656,9 +67656,9 @@
         "components": {
           "minecraft:damage": 84,
           "minecraft:enchantments": {
-            "minecraft:power": 5,
             "minecraft:mending": 1,
             "minecraft:flame": 1,
+            "minecraft:power": 5,
             "minecraft:looting": 2
           },
           "minecraft:repair_cost": 1
@@ -67675,8 +67675,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -67756,8 +67756,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:sweeping_edge": 1,
-            "minecraft:channeling": 1
+            "minecraft:channeling": 1,
+            "minecraft:sweeping_edge": 1
           }
         }
       },
@@ -67772,8 +67772,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:sweeping_edge": 1,
-            "minecraft:channeling": 1
+            "minecraft:channeling": 1,
+            "minecraft:sweeping_edge": 1
           }
         }
       },
@@ -67796,8 +67796,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 2,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:protection": 2
           }
         }
       },
@@ -67810,10 +67810,10 @@
         "components": {
           "minecraft:damage": 457,
           "minecraft:enchantments": {
-            "minecraft:protection": 2,
             "minecraft:mending": 1,
+            "minecraft:vanishing_curse": 1,
             "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:protection": 2
           },
           "minecraft:repair_cost": 1
         }
@@ -67836,9 +67836,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:mending": 1,
-            "minecraft:punch": 1,
-            "minecraft:infinity": 1
+            "minecraft:punch": 1
           }
         }
       },
@@ -67852,12 +67852,12 @@
           "minecraft:damage": 262,
           "minecraft:repair_cost": 1,
           "minecraft:enchantments": {
-            "minecraft:mending": 1,
+            "minecraft:infinity": 1,
             "minecraft:punch": 1
           }
         }
       },
-      5,
+      7,
       true,
       null,
       10
@@ -67868,8 +67868,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 3,
-            "minecraft:soul_speed": 3
+            "minecraft:soul_speed": 3,
+            "minecraft:depth_strider": 3
           }
         }
       },
@@ -67879,8 +67879,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:sharpness": 3,
-            "minecraft:knockback": 2,
-            "minecraft:swift_sneak": 2
+            "minecraft:swift_sneak": 2,
+            "minecraft:knockback": 2
           }
         }
       },
@@ -67896,8 +67896,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:sharpness": 3,
-            "minecraft:knockback": 2,
-            "minecraft:swift_sneak": 2
+            "minecraft:swift_sneak": 2,
+            "minecraft:knockback": 2
           }
         }
       },
@@ -68023,8 +68023,8 @@
         "components": {
           "minecraft:damage": 112,
           "minecraft:enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:respiration": 3
           }
         }
       },
@@ -68047,8 +68047,8 @@
         "components": {
           "minecraft:damage": 29,
           "minecraft:enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:respiration": 3
           },
           "minecraft:repair_cost": 1
         }
@@ -68128,10 +68128,10 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:protection": 2,
-            "minecraft:density": 5,
             "minecraft:fire_aspect": 1,
-            "minecraft:wind_burst": 2
+            "minecraft:protection": 2,
+            "minecraft:wind_burst": 2,
+            "minecraft:density": 5
           },
           "minecraft:repair_cost": 1
         }
@@ -68222,8 +68222,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:respiration": 3
           }
         }
       },
@@ -68236,8 +68236,8 @@
         "components": {
           "minecraft:repair_cost": 1,
           "minecraft:enchantments": {
-            "minecraft:respiration": 3,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:respiration": 3
           }
         }
       },
@@ -68262,8 +68262,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:mending": 1,
-            "minecraft:soul_speed": 2,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:soul_speed": 2
           },
           "minecraft:repair_cost": 63
         }
@@ -68280,8 +68280,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:mending": 1,
-            "minecraft:soul_speed": 2,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:soul_speed": 2
           },
           "minecraft:repair_cost": 63
         }
@@ -68356,8 +68356,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:power": 5,
             "minecraft:flame": 1,
+            "minecraft:power": 5,
             "minecraft:unbreaking": 2
           },
           "minecraft:repair_cost": 63
@@ -68426,8 +68426,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:piercing": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:piercing": 1
           }
         }
       },
@@ -68498,9 +68498,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 3,
+            "minecraft:swift_sneak": 1,
             "minecraft:soul_speed": 1,
-            "minecraft:swift_sneak": 1
+            "minecraft:protection": 3
           }
         }
       },
@@ -68590,8 +68590,8 @@
         "components": {
           "minecraft:damage": 18,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           }
         }
       },
@@ -68635,8 +68635,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:smite": 3,
-            "minecraft:mending": 1
+            "minecraft:mending": 1,
+            "minecraft:smite": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -68652,8 +68652,8 @@
           "minecraft:repair_cost": 31,
           "minecraft:custom_name": "Пик",
           "minecraft:enchantments": {
-            "minecraft:smite": 3,
-            "minecraft:mending": 1
+            "minecraft:mending": 1,
+            "minecraft:smite": 3
           }
         }
       },
@@ -68664,8 +68664,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:smite": 3,
-            "minecraft:mending": 1
+            "minecraft:mending": 1,
+            "minecraft:smite": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -68858,9 +68858,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:blast_protection": 4,
             "minecraft:sharpness": 5,
-            "minecraft:piercing": 2,
-            "minecraft:blast_protection": 4
+            "minecraft:piercing": 2
           },
           "minecraft:repair_cost": 63
         }
@@ -68876,9 +68876,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:blast_protection": 4,
             "minecraft:sharpness": 5,
-            "minecraft:piercing": 2,
-            "minecraft:blast_protection": 4
+            "minecraft:piercing": 2
           },
           "minecraft:repair_cost": 63
         }
@@ -69021,9 +69021,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:thorns": 2,
             "minecraft:silk_touch": 1,
-            "minecraft:fire_aspect": 2
+            "minecraft:fire_aspect": 2,
+            "minecraft:thorns": 2
           }
         }
       },
@@ -69038,9 +69038,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:thorns": 2,
             "minecraft:silk_touch": 1,
-            "minecraft:fire_aspect": 2
+            "minecraft:fire_aspect": 2,
+            "minecraft:thorns": 2
           }
         }
       },
@@ -69241,8 +69241,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:fire_aspect": 2
+            "minecraft:fire_aspect": 2,
+            "minecraft:vanishing_curse": 1
           }
         }
       },
@@ -69300,8 +69300,8 @@
         "components": {
           "minecraft:damage": 65,
           "minecraft:enchantments": {
-            "minecraft:respiration": 1,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:respiration": 1
           }
         }
       },
@@ -69323,9 +69323,9 @@
         "components": {
           "minecraft:damage": 65,
           "minecraft:enchantments": {
-            "minecraft:respiration": 1,
             "minecraft:binding_curse": 1,
-            "minecraft:fire_protection": 2
+            "minecraft:fire_protection": 2,
+            "minecraft:respiration": 1
           },
           "minecraft:custom_name": "cMF",
           "minecraft:repair_cost": 1
@@ -69417,8 +69417,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:fire_aspect": 1,
-            "minecraft:lunge": 2
+            "minecraft:lunge": 2,
+            "minecraft:fire_aspect": 1
           }
         }
       },
@@ -69521,8 +69521,8 @@
         "components": {
           "minecraft:damage": 72,
           "minecraft:enchantments": {
-            "minecraft:binding_curse": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:binding_curse": 1
           },
           "minecraft:repair_cost": 31
         }
@@ -69587,8 +69587,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:protection": 4,
-            "minecraft:mending": 1
+            "minecraft:mending": 1,
+            "minecraft:protection": 4
           }
         }
       },
@@ -69625,8 +69625,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:vanishing_curse": 1,
             "minecraft:infinity": 1,
+            "minecraft:vanishing_curse": 1,
             "minecraft:unbreaking": 2
           }
         }
@@ -69640,9 +69640,9 @@
         "components": {
           "minecraft:damage": 7,
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
             "minecraft:infinity": 1,
             "minecraft:frost_walker": 2,
+            "minecraft:vanishing_curse": 1,
             "minecraft:unbreaking": 2
           },
           "minecraft:repair_cost": 1
@@ -69685,8 +69685,8 @@
         "components": {
           "minecraft:damage": 10,
           "minecraft:enchantments": {
-            "minecraft:power": 4,
             "minecraft:mending": 1,
+            "minecraft:power": 4,
             "minecraft:punch": 1
           },
           "minecraft:repair_cost": 15
@@ -69756,9 +69756,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 5,
             "minecraft:infinity": 1,
-            "minecraft:unbreaking": 3
+            "minecraft:unbreaking": 3,
+            "minecraft:density": 5
           },
           "minecraft:custom_name": "MF"
         }
@@ -69785,9 +69785,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 5,
             "minecraft:infinity": 1,
-            "minecraft:unbreaking": 3
+            "minecraft:unbreaking": 3,
+            "minecraft:density": 5
           },
           "minecraft:custom_name": "MF"
         }
@@ -69800,8 +69800,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:riptide": 3,
-            "minecraft:channeling": 1
+            "minecraft:channeling": 1,
+            "minecraft:riptide": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -69824,9 +69824,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:riptide": 3,
-            "minecraft:projectile_protection": 4,
             "minecraft:channeling": 1,
+            "minecraft:projectile_protection": 4,
+            "minecraft:riptide": 3,
             "minecraft:unbreaking": 2
           },
           "minecraft:custom_name": "MF",
@@ -69848,9 +69848,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:luck_of_the_sea": 3,
             "minecraft:quick_charge": 1,
-            "minecraft:wind_burst": 2
+            "minecraft:wind_burst": 2,
+            "minecraft:luck_of_the_sea": 3
           },
           "minecraft:repair_cost": 15
         }
@@ -69864,9 +69864,9 @@
         "components": {
           "minecraft:repair_cost": 31,
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 3,
             "minecraft:quick_charge": 1,
-            "minecraft:wind_burst": 2
+            "minecraft:wind_burst": 2,
+            "minecraft:luck_of_the_sea": 3
           }
         }
       },
@@ -70038,8 +70038,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:impaling": 5,
-            "minecraft:frost_walker": 2
+            "minecraft:frost_walker": 2,
+            "minecraft:impaling": 5
           }
         }
       },
@@ -70053,8 +70053,8 @@
           "minecraft:enchantments": {
             "minecraft:blast_protection": 4,
             "minecraft:frost_walker": 2,
-            "minecraft:impaling": 5,
-            "minecraft:fire_protection": 4
+            "minecraft:fire_protection": 4,
+            "minecraft:impaling": 5
           },
           "minecraft:repair_cost": 127
         }
@@ -70131,8 +70131,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:punch": 1,
-            "minecraft:wind_burst": 2,
-            "minecraft:fire_protection": 4
+            "minecraft:fire_protection": 4,
+            "minecraft:wind_burst": 2
           }
         }
       },
@@ -70148,8 +70148,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:punch": 1,
-            "minecraft:wind_burst": 2,
-            "minecraft:fire_protection": 4
+            "minecraft:fire_protection": 4,
+            "minecraft:wind_burst": 2
           }
         }
       },
@@ -70236,8 +70236,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:mending": 1,
             "minecraft:blast_protection": 3,
+            "minecraft:mending": 1,
             "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 7
@@ -70252,8 +70252,8 @@
         "components": {
           "minecraft:damage": 393,
           "minecraft:enchantments": {
-            "minecraft:mending": 1,
             "minecraft:blast_protection": 3,
+            "minecraft:mending": 1,
             "minecraft:vanishing_curse": 1,
             "minecraft:unbreaking": 3
           },
@@ -70453,9 +70453,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:power": 1,
-            "minecraft:riptide": 2,
-            "minecraft:infinity": 1
+            "minecraft:riptide": 2
           }
         }
       },
@@ -70470,9 +70470,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:infinity": 1,
             "minecraft:power": 1,
-            "minecraft:riptide": 2,
-            "minecraft:infinity": 1
+            "minecraft:riptide": 2
           }
         }
       },
@@ -70505,8 +70505,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:thorns": 3,
-            "minecraft:fire_protection": 1
+            "minecraft:fire_protection": 1,
+            "minecraft:thorns": 3
           },
           "minecraft:repair_cost": 1
         }
@@ -70593,8 +70593,8 @@
         "components": {
           "minecraft:damage": 9,
           "minecraft:enchantments": {
-            "minecraft:aqua_affinity": 1,
-            "minecraft:projectile_protection": 2
+            "minecraft:projectile_protection": 2,
+            "minecraft:aqua_affinity": 1
           }
         }
       },
@@ -70614,8 +70614,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:projectile_protection": 1,
-            "minecraft:swift_sneak": 1
+            "minecraft:swift_sneak": 1,
+            "minecraft:projectile_protection": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -70796,9 +70796,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:thorns": 1,
+            "minecraft:infinity": 1,
             "minecraft:projectile_protection": 1,
-            "minecraft:infinity": 1
+            "minecraft:thorns": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -70812,8 +70812,8 @@
         "components": {
           "minecraft:damage": 210,
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:infinity": 1
+            "minecraft:infinity": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -70836,8 +70836,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 2,
-            "minecraft:frost_walker": 2
+            "minecraft:frost_walker": 2,
+            "minecraft:protection": 2
           }
         }
       },
@@ -70851,8 +70851,8 @@
           "minecraft:damage": 62,
           "minecraft:repair_cost": 1,
           "minecraft:enchantments": {
-            "minecraft:protection": 2,
-            "minecraft:frost_walker": 2
+            "minecraft:frost_walker": 2,
+            "minecraft:protection": 2
           }
         }
       },
@@ -70874,9 +70874,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:luck_of_the_sea": 2,
             "minecraft:vanishing_curse": 1,
-            "minecraft:unbreaking": 3
+            "minecraft:unbreaking": 3,
+            "minecraft:luck_of_the_sea": 2
           },
           "minecraft:custom_name": "MF"
         }
@@ -71022,8 +71022,8 @@
           "minecraft:damage": 362,
           "minecraft:enchantments": {
             "minecraft:blast_protection": 1,
-            "minecraft:vanishing_curse": 1,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 63
         }
@@ -71070,8 +71070,8 @@
         "components": {
           "minecraft:damage": 379,
           "minecraft:enchantments": {
-            "minecraft:protection": 3,
-            "minecraft:lunge": 3
+            "minecraft:lunge": 3,
+            "minecraft:protection": 3
           }
         }
       },
@@ -71087,8 +71087,8 @@
         "components": {
           "minecraft:damage": 379,
           "minecraft:enchantments": {
-            "minecraft:protection": 3,
-            "minecraft:lunge": 3
+            "minecraft:lunge": 3,
+            "minecraft:protection": 3
           }
         }
       },
@@ -71101,8 +71101,8 @@
         "components": {
           "minecraft:damage": 157,
           "minecraft:enchantments": {
-            "minecraft:knockback": 2,
-            "minecraft:swift_sneak": 2
+            "minecraft:swift_sneak": 2,
+            "minecraft:knockback": 2
           },
           "minecraft:repair_cost": 15
         }
@@ -71126,9 +71126,9 @@
         "components": {
           "minecraft:damage": 122,
           "minecraft:enchantments": {
-            "minecraft:knockback": 2,
             "minecraft:swift_sneak": 2,
-            "minecraft:looting": 1
+            "minecraft:looting": 1,
+            "minecraft:knockback": 2
           },
           "minecraft:repair_cost": 31,
           "minecraft:custom_name": "cMF"
@@ -71348,8 +71348,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:punch": 2,
-            "minecraft:flame": 1
+            "minecraft:flame": 1,
+            "minecraft:punch": 2
           },
           "minecraft:custom_name": "MF"
         }
@@ -71365,8 +71365,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:punch": 2,
-            "minecraft:flame": 1
+            "minecraft:flame": 1,
+            "minecraft:punch": 2
           },
           "minecraft:custom_name": "MF"
         }
@@ -71496,8 +71496,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:soul_speed": 1,
-            "minecraft:frost_walker": 1
+            "minecraft:frost_walker": 1,
+            "minecraft:soul_speed": 1
           },
           "minecraft:repair_cost": 31
         }
@@ -71510,8 +71510,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 1,
-            "minecraft:soul_speed": 1
+            "minecraft:soul_speed": 1,
+            "minecraft:depth_strider": 1
           },
           "minecraft:repair_cost": 63
         }
@@ -71523,8 +71523,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:soul_speed": 1,
-            "minecraft:frost_walker": 1
+            "minecraft:frost_walker": 1,
+            "minecraft:soul_speed": 1
           },
           "minecraft:repair_cost": 31
         }
@@ -71561,8 +71561,8 @@
         "components": {
           "minecraft:damage": 38,
           "minecraft:enchantments": {
-            "minecraft:soul_speed": 3,
             "minecraft:projectile_protection": 2,
+            "minecraft:soul_speed": 3,
             "minecraft:unbreaking": 1
           },
           "minecraft:custom_name": "MF",
@@ -71735,8 +71735,8 @@
         "components": {
           "minecraft:damage": 193,
           "minecraft:enchantments": {
-            "minecraft:sharpness": 2,
-            "minecraft:mending": 1
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 2
           }
         }
       },
@@ -71753,8 +71753,8 @@
         "components": {
           "minecraft:damage": 125,
           "minecraft:enchantments": {
-            "minecraft:sharpness": 2,
-            "minecraft:mending": 1
+            "minecraft:mending": 1,
+            "minecraft:sharpness": 2
           },
           "minecraft:custom_name": "MF",
           "minecraft:repair_cost": 1
@@ -71771,8 +71771,8 @@
         "count": 5,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 3,
-            "minecraft:binding_curse": 1
+            "minecraft:binding_curse": 1,
+            "minecraft:depth_strider": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -71820,9 +71820,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:sweeping_edge": 3,
             "minecraft:fortune": 2,
-            "minecraft:lure": 1
+            "minecraft:lure": 1,
+            "minecraft:sweeping_edge": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -71838,9 +71838,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:sweeping_edge": 3,
             "minecraft:fortune": 2,
-            "minecraft:lure": 1
+            "minecraft:lure": 1,
+            "minecraft:sweeping_edge": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -71854,8 +71854,8 @@
         "components": {
           "minecraft:damage": 643,
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 3,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:depth_strider": 3
           },
           "minecraft:custom_name": "MF"
         }
@@ -72019,9 +72019,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:feather_falling": 3,
+            "minecraft:fortune": 1,
             "minecraft:fire_aspect": 2,
-            "minecraft:fortune": 1
+            "minecraft:feather_falling": 3
           },
           "minecraft:repair_cost": 1
         }
@@ -72037,9 +72037,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:feather_falling": 3,
+            "minecraft:fortune": 1,
             "minecraft:fire_aspect": 2,
-            "minecraft:fortune": 1
+            "minecraft:feather_falling": 3
           },
           "minecraft:repair_cost": 1
         }
@@ -72068,8 +72068,8 @@
         "components": {
           "minecraft:damage": 62,
           "minecraft:enchantments": {
-            "minecraft:projectile_protection": 4,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:projectile_protection": 4
           }
         }
       },
@@ -72223,8 +72223,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:bane_of_arthropods": 3,
-            "minecraft:multishot": 1
+            "minecraft:multishot": 1,
+            "minecraft:bane_of_arthropods": 3
           }
         }
       },
@@ -72246,9 +72246,9 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
+            "minecraft:multishot": 1,
             "minecraft:bane_of_arthropods": 3,
-            "minecraft:loyalty": 2,
-            "minecraft:multishot": 1
+            "minecraft:loyalty": 2
           },
           "minecraft:repair_cost": 15
         }
@@ -72348,8 +72348,8 @@
         "components": {
           "minecraft:damage": 169,
           "minecraft:enchantments": {
-            "minecraft:density": 3,
-            "minecraft:unbreaking": 2
+            "minecraft:unbreaking": 2,
+            "minecraft:density": 3
           },
           "minecraft:repair_cost": 1
         }
@@ -72486,8 +72486,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:impaling": 5,
-            "minecraft:fortune": 3
+            "minecraft:fortune": 3,
+            "minecraft:impaling": 5
           },
           "minecraft:custom_name": "MF"
         }
@@ -72503,8 +72503,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:impaling": 5,
-            "minecraft:fortune": 3
+            "minecraft:fortune": 3,
+            "minecraft:impaling": 5
           },
           "minecraft:custom_name": "MF"
         }
@@ -72526,9 +72526,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:fortune": 2,
             "minecraft:fire_aspect": 2,
-            "minecraft:wind_burst": 2,
-            "minecraft:fortune": 2
+            "minecraft:wind_burst": 2
           }
         }
       },
@@ -72543,9 +72543,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:fortune": 2,
             "minecraft:fire_aspect": 2,
-            "minecraft:wind_burst": 2,
-            "minecraft:fortune": 2
+            "minecraft:wind_burst": 2
           }
         }
       },
@@ -72701,8 +72701,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:punch": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:punch": 1
           }
         }
       },
@@ -72716,8 +72716,8 @@
           "minecraft:damage": 357,
           "minecraft:enchantments": {
             "minecraft:mending": 1,
-            "minecraft:punch": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:punch": 1
           },
           "minecraft:repair_cost": 63
         }
@@ -72729,8 +72729,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:punch": 1,
-            "minecraft:vanishing_curse": 1
+            "minecraft:vanishing_curse": 1,
+            "minecraft:punch": 1
           }
         }
       },
@@ -72776,8 +72776,8 @@
         "components": {
           "minecraft:damage": 385,
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 2,
-            "minecraft:flame": 1
+            "minecraft:flame": 1,
+            "minecraft:depth_strider": 2
           }
         }
       },
@@ -72800,9 +72800,9 @@
         "components": {
           "minecraft:enchantments": {
             "minecraft:mending": 1,
-            "minecraft:depth_strider": 2,
             "minecraft:flame": 1,
-            "minecraft:efficiency": 1
+            "minecraft:efficiency": 1,
+            "minecraft:depth_strider": 2
           },
           "minecraft:repair_cost": 1
         }
@@ -72970,8 +72970,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:infinity": 1
+            "minecraft:infinity": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 3
         }
@@ -73016,8 +73016,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:mending": 1,
-            "minecraft:vanishing_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 31
         }
@@ -73034,8 +73034,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:mending": 1,
-            "minecraft:vanishing_curse": 1,
-            "minecraft:silk_touch": 1
+            "minecraft:silk_touch": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 31
         }
@@ -73077,8 +73077,8 @@
         "components": {
           "minecraft:damage": 162,
           "minecraft:enchantments": {
-            "minecraft:sweeping_edge": 3,
-            "minecraft:looting": 3
+            "minecraft:looting": 3,
+            "minecraft:sweeping_edge": 3
           }
         }
       },
@@ -73092,8 +73092,8 @@
         "components": {
           "minecraft:damage": 162,
           "minecraft:enchantments": {
-            "minecraft:sweeping_edge": 3,
-            "minecraft:looting": 3
+            "minecraft:looting": 3,
+            "minecraft:sweeping_edge": 3
           },
           "minecraft:custom_name": "Пик"
         }
@@ -73110,8 +73110,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:luck_of_the_sea": 2,
-            "minecraft:riptide": 1
+            "minecraft:riptide": 1,
+            "minecraft:luck_of_the_sea": 2
           },
           "minecraft:repair_cost": 1
         }
@@ -73127,8 +73127,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:luck_of_the_sea": 2,
-            "minecraft:riptide": 1
+            "minecraft:riptide": 1,
+            "minecraft:luck_of_the_sea": 2
           },
           "minecraft:repair_cost": 1
         }
@@ -73141,8 +73141,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:piercing": 4,
-            "minecraft:blast_protection": 1
+            "minecraft:blast_protection": 1,
+            "minecraft:piercing": 4
           }
         }
       },
@@ -73283,9 +73283,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 1,
+            "minecraft:blast_protection": 3,
             "minecraft:mending": 1,
-            "minecraft:blast_protection": 3
+            "minecraft:protection": 1
           }
         }
       },
@@ -73297,17 +73297,17 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:protection": 1,
+            "minecraft:blast_protection": 3,
             "minecraft:mending": 1,
             "minecraft:impaling": 2
           },
           "minecraft:repair_cost": 1
         }
       },
-      4,
+      9,
       true,
       null,
-      8
+      3
     ],
     [
       {
@@ -73383,8 +73383,8 @@
         "components": {
           "minecraft:damage": 114,
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:fire_aspect": 1
+            "minecraft:fire_aspect": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -73468,8 +73468,8 @@
         "components": {
           "minecraft:damage": 40,
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
-            "minecraft:fire_aspect": 1
+            "minecraft:fire_aspect": 1,
+            "minecraft:vanishing_curse": 1
           }
         }
       },
@@ -73493,8 +73493,8 @@
         "components": {
           "minecraft:damage": 40,
           "minecraft:enchantments": {
-            "minecraft:vanishing_curse": 1,
             "minecraft:fire_aspect": 2,
+            "minecraft:vanishing_curse": 1,
             "minecraft:looting": 3
           },
           "minecraft:repair_cost": 1
@@ -73616,8 +73616,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:thorns": 2,
-            "minecraft:projectile_protection": 3
+            "minecraft:projectile_protection": 3,
+            "minecraft:thorns": 2
           }
         }
       },
@@ -73631,8 +73631,8 @@
           "minecraft:damage": 292,
           "minecraft:repair_cost": 1,
           "minecraft:enchantments": {
-            "minecraft:thorns": 2,
-            "minecraft:projectile_protection": 3
+            "minecraft:projectile_protection": 3,
+            "minecraft:thorns": 2
           }
         }
       },
@@ -73648,8 +73648,8 @@
         "components": {
           "minecraft:damage": 265,
           "minecraft:enchantments": {
-            "minecraft:density": 3,
-            "minecraft:riptide": 1
+            "minecraft:riptide": 1,
+            "minecraft:density": 3
           }
         }
       },
@@ -73669,8 +73669,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:density": 3,
-            "minecraft:riptide": 1
+            "minecraft:riptide": 1,
+            "minecraft:density": 3
           },
           "minecraft:repair_cost": 7
         }
@@ -73775,9 +73775,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:silk_touch": 1,
             "minecraft:smite": 4,
-            "minecraft:feather_falling": 3,
-            "minecraft:silk_touch": 1
+            "minecraft:feather_falling": 3
           },
           "minecraft:repair_cost": 7
         }
@@ -73818,8 +73818,8 @@
         "components": {
           "minecraft:damage": 192,
           "minecraft:enchantments": {
-            "minecraft:smite": 1,
-            "minecraft:looting": 2
+            "minecraft:looting": 2,
+            "minecraft:smite": 1
           },
           "minecraft:repair_cost": 7
         }
@@ -73890,8 +73890,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:depth_strider": 3,
             "minecraft:soul_speed": 3,
+            "minecraft:depth_strider": 3,
             "minecraft:sweeping_edge": 2
           }
         }
@@ -73907,8 +73907,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:depth_strider": 3,
             "minecraft:soul_speed": 3,
+            "minecraft:depth_strider": 3,
             "minecraft:sweeping_edge": 2
           }
         }
@@ -73986,8 +73986,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:soul_speed": 1,
-            "minecraft:fire_aspect": 2
+            "minecraft:fire_aspect": 2,
+            "minecraft:soul_speed": 1
           }
         }
       },
@@ -74163,8 +74163,8 @@
           "minecraft:damage": 661,
           "minecraft:enchantments": {
             "minecraft:mending": 1,
-            "minecraft:vanishing_curse": 1,
-            "minecraft:fortune": 1
+            "minecraft:fortune": 1,
+            "minecraft:vanishing_curse": 1
           },
           "minecraft:custom_name": "Пик",
           "minecraft:repair_cost": 1
@@ -74359,8 +74359,8 @@
         "count": 3,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:breach": 1,
             "minecraft:flame": 1,
+            "minecraft:breach": 1,
             "minecraft:fire_protection": 3
           },
           "minecraft:repair_cost": 1
@@ -74401,8 +74401,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:protection": 2,
-            "minecraft:swift_sneak": 2
+            "minecraft:swift_sneak": 2,
+            "minecraft:protection": 2
           }
         }
       },
@@ -74415,8 +74415,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:protection": 2,
-            "minecraft:swift_sneak": 2
+            "minecraft:swift_sneak": 2,
+            "minecraft:protection": 2
           },
           "minecraft:custom_name": "Iron Sword"
         }
@@ -74536,8 +74536,8 @@
         "count": 3,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:mending": 1,
-            "minecraft:infinity": 1
+            "minecraft:infinity": 1,
+            "minecraft:mending": 1
           },
           "minecraft:custom_name": "MF"
         }
@@ -74548,8 +74548,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:power": 1,
-            "minecraft:impaling": 5,
-            "minecraft:swift_sneak": 3
+            "minecraft:swift_sneak": 3,
+            "minecraft:impaling": 5
           }
         }
       },
@@ -74565,8 +74565,8 @@
         "components": {
           "minecraft:stored_enchantments": {
             "minecraft:power": 1,
-            "minecraft:impaling": 5,
-            "minecraft:swift_sneak": 3
+            "minecraft:swift_sneak": 3,
+            "minecraft:impaling": 5
           }
         }
       },
@@ -74599,9 +74599,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:riptide": 1,
+            "minecraft:lunge": 1,
             "minecraft:vanishing_curse": 1,
-            "minecraft:lunge": 1
+            "minecraft:riptide": 1
           },
           "minecraft:repair_cost": 15,
           "minecraft:custom_name": "MF"
@@ -74612,9 +74612,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 5,
+            "minecraft:feather_falling": 1,
             "minecraft:aqua_affinity": 1,
-            "minecraft:feather_falling": 1
+            "minecraft:density": 5
           }
         }
       },
@@ -74626,12 +74626,12 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 5,
-            "minecraft:riptide": 1,
-            "minecraft:aqua_affinity": 1,
+            "minecraft:lunge": 1,
             "minecraft:vanishing_curse": 1,
+            "minecraft:riptide": 1,
             "minecraft:feather_falling": 1,
-            "minecraft:lunge": 1
+            "minecraft:aqua_affinity": 1,
+            "minecraft:density": 5
           },
           "minecraft:repair_cost": 31,
           "minecraft:custom_name": "cMF"
@@ -74644,9 +74644,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:density": 5,
+            "minecraft:feather_falling": 1,
             "minecraft:aqua_affinity": 1,
-            "minecraft:feather_falling": 1
+            "minecraft:density": 5
           }
         }
       },
@@ -74658,8 +74658,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:luck_of_the_sea": 1,
-            "minecraft:efficiency": 3
+            "minecraft:efficiency": 3,
+            "minecraft:luck_of_the_sea": 1
           },
           "minecraft:repair_cost": 1
         }
@@ -79039,8 +79039,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:aqua_affinity": 1,
             "minecraft:fire_protection": 1,
+            "minecraft:aqua_affinity": 1,
             "minecraft:unbreaking": 2
           }
         }
@@ -79656,8 +79656,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:protection": 3,
-            "minecraft:piercing": 3
+            "minecraft:piercing": 3,
+            "minecraft:protection": 3
           }
         }
       },
@@ -81050,8 +81050,8 @@
         "components": {
           "minecraft:enchantments": {
             "minecraft:smite": 2,
-            "minecraft:unbreaking": 2,
-            "minecraft:looting": 1
+            "minecraft:looting": 1,
+            "minecraft:unbreaking": 2
           }
         }
       },
@@ -85003,8 +85003,8 @@
         "components": {
           "minecraft:damage": 3,
           "minecraft:enchantments": {
-            "minecraft:knockback": 2,
-            "minecraft:looting": 3
+            "minecraft:looting": 3,
+            "minecraft:knockback": 2
           }
         }
       },
@@ -89065,8 +89065,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 1,
-            "minecraft:efficiency": 1
+            "minecraft:efficiency": 1,
+            "minecraft:unbreaking": 1
           }
         }
       },
@@ -90602,8 +90602,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 2,
-            "minecraft:efficiency": 2
+            "minecraft:efficiency": 2,
+            "minecraft:unbreaking": 2
           }
         }
       },
@@ -91571,8 +91571,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 2,
-            "minecraft:efficiency": 2
+            "minecraft:efficiency": 2,
+            "minecraft:unbreaking": 2
           }
         }
       },
@@ -95936,8 +95936,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:depth_strider": 1,
-            "minecraft:projectile_protection": 2
+            "minecraft:projectile_protection": 2,
+            "minecraft:depth_strider": 1
           }
         }
       },
@@ -96242,8 +96242,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:smite": 4,
             "minecraft:fire_aspect": 2,
+            "minecraft:smite": 4,
             "minecraft:sweeping_edge": 3
           }
         }
@@ -99473,8 +99473,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 2,
-            "minecraft:efficiency": 2
+            "minecraft:efficiency": 2,
+            "minecraft:unbreaking": 2
           }
         }
       },
@@ -100765,8 +100765,8 @@
           "minecraft:damage": 3,
           "minecraft:enchantments": {
             "minecraft:silk_touch": 1,
-            "minecraft:unbreaking": 3,
-            "minecraft:efficiency": 3
+            "minecraft:efficiency": 3,
+            "minecraft:unbreaking": 3
           }
         }
       },
@@ -102116,8 +102116,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:respiration": 3,
             "minecraft:fire_protection": 4,
+            "minecraft:respiration": 3,
             "minecraft:unbreaking": 3
           }
         }
@@ -107175,8 +107175,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:knockback": 2,
-            "minecraft:looting": 3
+            "minecraft:looting": 3,
+            "minecraft:knockback": 2
           }
         }
       },
@@ -111095,8 +111095,8 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
-            "minecraft:lure": 2,
-            "minecraft:efficiency": 4
+            "minecraft:efficiency": 4,
+            "minecraft:lure": 2
           }
         }
       },
@@ -111641,8 +111641,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 1,
-            "minecraft:efficiency": 2
+            "minecraft:efficiency": 2,
+            "minecraft:unbreaking": 1
           }
         }
       },
@@ -112318,8 +112318,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:thorns": 2,
-            "minecraft:fire_protection": 3
+            "minecraft:fire_protection": 3,
+            "minecraft:thorns": 2
           }
         }
       },
@@ -115626,9 +115626,9 @@
         "count": 1,
         "components": {
           "minecraft:stored_enchantments": {
+            "minecraft:efficiency": 4,
             "minecraft:respiration": 3,
-            "minecraft:loyalty": 3,
-            "minecraft:efficiency": 4
+            "minecraft:loyalty": 3
           }
         }
       },
@@ -117358,8 +117358,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 1,
-            "minecraft:efficiency": 2
+            "minecraft:efficiency": 2,
+            "minecraft:unbreaking": 1
           }
         }
       },
@@ -118960,8 +118960,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 2,
-            "minecraft:efficiency": 2
+            "minecraft:efficiency": 2,
+            "minecraft:unbreaking": 2
           }
         }
       },
@@ -121963,8 +121963,8 @@
         "components": {
           "minecraft:enchantments": {
             "minecraft:sharpness": 4,
-            "minecraft:knockback": 2,
             "minecraft:lunge": 3,
+            "minecraft:knockback": 2,
             "minecraft:unbreaking": 3
           }
         }
@@ -125918,8 +125918,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 2,
-            "minecraft:fortune": 1
+            "minecraft:fortune": 1,
+            "minecraft:unbreaking": 2
           }
         }
       },
@@ -128024,8 +128024,8 @@
         "count": 1,
         "components": {
           "minecraft:enchantments": {
-            "minecraft:unbreaking": 3,
-            "minecraft:efficiency": 4
+            "minecraft:efficiency": 4,
+            "minecraft:unbreaking": 3
           }
         }
       },
