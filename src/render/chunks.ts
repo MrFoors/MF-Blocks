@@ -52,10 +52,13 @@ const addPending = (k: number, ys: Set<number> | null | undefined) => { jobs.can
 // материал модели (текстура, тон, прозрачность) → материал массива, слой и тон для вершин
 const SRGB = Uint8Array.from({ length: 65536 }, (_, i) => { const v = i / 65535; return Math.round((v < .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055) * 255); }), srgb = (v: number) => SRGB[Math.round(Math.min(1, Math.max(0, v)) * 65535)]; // тон хранится байтом, как в игре
 const infos = new WeakMap<THREE.Material, Info>(), leafInfos = new WeakMap<THREE.Material, Info>(), decoInfos = new WeakMap<THREE.Material, Info>();
+/** размер картинки течения: бока воды крупнее верха, а стекло — как верх. Всё полупрозрачное — в одном массиве, значит, в одной сетке, как в игре: грани сортируются вместе. Раньше верх и бока воды лежали
+ *  в двух сетках, и что сверху — решал порядок их создания: после правки рядом вода становилась то светлее, то темнее */
+const flowSize = () => mc.READY.get(WATER)?.quads.reduce((n: number, q: any) => Math.max(n, q.mat?.map?.image.width ?? 0), 0) ?? 0;
 /** leaf — сам блок листвы: прорези закрашены со всех сторон одинаково (одни грани были прозрачными, другие нет — заметил пользователь 2026-12-26), поэтому он рисуется вместе с землёй, без вырезов */
 function info(m: any, leaf = false, deco = false): Info {
   const own = deco ? decoInfos : leaf ? leafInfos : infos; let i = own.get(m); if (leaf && !(m.alphaTest > 0)) return info(m); // у пака листва бывает и без прорезей
-  if (!i) { const [a, layer] = leaf ? leafLayer(m.map) : layerOf(m.map); const mat = arrMat(a, leaf ? Object.assign(m.clone(), { alphaTest: 0 }) : m, deco ? 'deco' : m.userData.lush ? 'lush' : ''); i = { mat, two: mat.side === THREE.DoubleSide, layer, r: srgb(m.color.r), g: srgb(m.color.g), b: srgb(m.color.b), kind: m.userData.kind || null }; own.set(m, i); }
+  if (!i) { const [a, layer] = leaf ? leafLayer(m.map) : layerOf(m.map, m.transparent ? flowSize() : 0); const mat = arrMat(a, leaf ? Object.assign(m.clone(), { alphaTest: 0 }) : m, deco ? 'deco' : m.userData.lush ? 'lush' : ''); i = { mat, two: mat.side === THREE.DoubleSide, layer, r: srgb(m.color.r), g: srgb(m.color.g), b: srgb(m.color.b), kind: m.userData.kind || null }; own.set(m, i); }
   return i;
 }
 export const built = { ms: 0, worst: 0, n: 0 }; // сборка кусков: сколько всего, дольше всего за раз, сколько раз — для замера
@@ -266,7 +269,7 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
     let o = 0; if (!whole) for (const [, g] of gl) { P.set(g.p, o * 4); U.set(g.u, o * 2); Cc.set(g.c, o * 4); N.set(g.n, o * 4); o += g.v; }
     const geo = new THREE.BufferGeometry(); packed(geo, P, U, Cc, N); geo.setIndex(new THREE.BufferAttribute(n > 65536 ? new Uint32Array(n / 4 * 6) : new Uint16Array(n / 4 * 6), 1)); // порядок граней — order()
     const y0 = Math.floor(keys[gl[0][0]] / 16) * SLAB, y1 = (Math.floor(keys[gl[gl.length - 1][0]] / 16) + 1) * SLAB; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(CH / 2, (y0 + y1) / 2, CH / 2), Math.hypot(CH / 2 + 2, (y1 - y0) / 2 + 2, CH / 2 + 2));
-    const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; raw(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
+    const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; const live = mat.userData.live as Map<number, THREE.Texture>; if (live?.size) for (const [i, g] of gl) { let was = -1; for (let q = 3; q < g.v * 4; q += 16) { const l = g.p[q]; if (l === was) continue; was = l; const t = live.get(l); if (t) { const a: Map<number, Set<THREE.Texture>> = m.userData.part.a ??= new Map(); let s = a.get(i); if (!s) a.set(i, s = new Set()); s.add(t); } } } raw(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
     if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = m.userData.on = boxDist(m.userData.twig[0], m.userData.twig[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH); } // угол четверти. Видна сразу: сломал блок — rebuild() идёт посреди кадра (input.ts), после lod(), и крона на кадр пропадала (заметил пользователь 2026-12-26)
     // сначала непрозрачное, потом вырезанное (листва): стволы и земля заранее закрывают часть листвы — её не считают (на телефоне это главное)
     m.renderOrder = (mat as THREE.Material).alphaTest > 0 ? 1 : 0;
@@ -296,7 +299,7 @@ function mergeLater() { mergeT ??= setTimeout(() => { mergeT = undefined; const 
 // Вода и цветное стекло рисуются без записи глубины: грань, нарисованная позже, ложится поверх. Без сортировки дальняя грань
 // (растёкшаяся вода внизу) могла лечь поверх ближней (стенки столба) — сквозь воду чётко видно, как она растекается.
 // Как в игре (VertexSorting.byDistance, LevelRenderer.scheduleTranslucentSectionResort): грани куска — от дальних к ближним по центру грани;
-// пересортировка, когда камера перешла в другой блок: ближние куски — сразу, остальные — понемногу (1/8 за кадр, не меньше 4)
+// пересортировка, когда камера перешла в другой блок: ближние куски — сразу, остальные — понемногу (1,5 мс за кадр, не меньше 4)
 function prepSort(m: THREE.Mesh, n: number, X: number, Z: number) {
   const A = (k: string) => m.geometry.getAttribute(k).array, p = A('vp'), t = A('vc'), h = A('vn'), q = n / 4, c = new Float32Array(q * 3), o = [0, 0, 0];
   for (let i = 0; i < q; i++) { const s = t[i * 16 + 3]; o[0] = X + (s & 3) * 16 - U0; o[1] = h[i * 16 + 3] * SLAB - U0; o[2] = Z + (s >> 2 & 3) * 16 - U0; for (let k = 0; k < 3; k++) c[i * 3 + k] = o[k] + (p[i * 16 + k] + p[i * 16 + 4 + k] + p[i * 16 + 8 + k] + p[i * 16 + 12 + k]) / 4 / U1; }
@@ -314,15 +317,17 @@ function sortMesh(m: THREE.Mesh, P: THREE.Vector3) {
 let sortBlock = '';
 export function sortTranslucent() {
   const P = cam.position, b = Math.floor(P.x) + ',' + Math.floor(P.y) + ',' + Math.floor(P.z), moved = b !== sortBlock; sortBlock = b;
-  let n = 0; for (const l of chunkMeshes.values()) for (const m of l) if (m.userData.tc) { n++; if (moved) m.userData.stale = true; }
+  if (moved) for (const l of chunkMeshes.values()) for (const m of l) if (m.userData.tc) m.userData.stale = true;
   // и сами куски — от дальних к ближним: у всех сеток место одно (начало мира), и three.js рисовал их по времени создания — пересобранный ложился
   // поверх ближних. Чуть меньше нуля: вода — раньше частиц, как в игре
   for (const [k, l] of chunkMeshes) { let d = 1; for (const m of l) if ((m.material as THREE.Material).transparent) { if (d > 0) d = -1e-6 * (1 + chunkFlat(k)); m.renderOrder = d; } }
-  let budget = Math.max(4, Math.ceil(n / 8));
+  // ближние и новые — сразу; остальные — кто дольше ждал, пока есть время. Раньше шли по порядку кусков, и в полёте очередь до последних не доходила: вода у них так и лежала не по порядку
+  const t0 = performance.now(), wait: [THREE.Mesh, number][] = [];
   for (const [k, l] of chunkMeshes) for (const m of l) {
     if (!m.userData.tc || m.userData.raw || m.userData.sorted && !m.userData.stale) continue;
-    if (!m.userData.sorted || chunkDist(k) < 16 || budget-- > 0) sortMesh(m, P);
+    if (!m.userData.sorted || chunkDist(k) < 16) { sortMesh(m, P); m.userData.sortT = t0; } else wait.push([m, m.userData.sortT ?? 0]);
   }
+  if (wait.length) { wait.sort((a, b) => a[1] - b[1]); for (let i = 0; i < wait.length && (i < 4 || performance.now() - t0 < 1.5); i++) { sortMesh(wait[i][0], P); wait[i][0].userData.sortT = t0; } }
 }
 /** убрать картинку куска; gone — насовсем (не замена на новую) */
 export function drop(k: number, gone = true) { if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); joined.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
