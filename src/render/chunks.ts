@@ -175,8 +175,21 @@ function packed(geo: THREE.BufferGeometry, p: Uint16Array, u: Uint16Array, c: Ui
 /** заготовка растения (модель без объёма): грани в числах вершин, место — от угла клетки; по материалам */
 type Stamp = { weed: boolean, mats: (Info & { p: Uint16Array, u: Uint16Array, n: Int8Array })[] };
 const stamps = new WeakMap<object, Stamp>();
+/** Пустые края картинки растения не рисуем: прозрачная точка стоит видеокарте почти как видимая (замер на телефоне 2026-12-26). Грань — до видимых точек; две полосы, верхняя и нижняя,
+ *  если так заметно меньше (трава вверху редкая). Анимированные — целиком: кадры разные */
+export function trimQuad(q: any): any[] {
+  const im = q.mat.map?.image, d = im?.data as Uint8Array | undefined, U = q.u as number[]; if (!d || q.mat.map.userData.anim || Math.min(...U) < -1e-6 || Math.max(...U) > 1 + 1e-6) return [q];
+  const w = im.width, h = im.height, us = [U[0], U[2], U[4], U[6]], vs = [U[1], U[3], U[5], U[7]], u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs), eq = (x: number, y: number) => Math.abs(x - y) < 1e-6;
+  const at = (u: number, v: number) => us.findIndex((x, i) => eq(x, u) && eq(vs[i], v)), o = at(u0, v0), a = at(u1, v0), b = at(u0, v1); if (o < 0 || a < 0 || b < 0 || at(u1, v1) < 0 || eq(u0, u1) || eq(v0, v1)) return [q];
+  const box = (y0: number, y1: number) => { let x2 = w, x3 = -1, y2 = h, y3 = -1; for (let y = y0; y < y1; y++) for (let x = Math.floor(u0 * w + 1e-4); x < Math.ceil(u1 * w - 1e-4); x++) if (d[(y * w + x) * 4 + 3] > 25) { x2 = Math.min(x2, x); x3 = Math.max(x3, x + 1); y2 = Math.min(y2, y); y3 = Math.max(y3, y + 1); } return x3 < 0 ? null : [x2, y2, x3, y3]; };
+  const lo = Math.floor(v0 * h + 1e-4), hi = Math.ceil(v1 * h - 1e-4), size = (r: number[] | null) => r ? (r[2] - r[0]) * (r[3] - r[1]) : 0, all = box(lo, hi); if (!all) return [q];
+  let best: (number[] | null)[] = [all], area = size(all) * .8; for (let y = all[1] + 1; y < all[3]; y++) { const two = [box(lo, y), box(y, hi)], n = size(two[0]) + size(two[1]); if (n < area) { area = n; best = two; } }
+  return best.filter(r => r).map(r => { const lim = [Math.max(u0, r![0] / w), Math.max(v0, r![1] / h), Math.min(u1, r![2] / w), Math.min(v1, r![3] / h)], u: number[] = [], p: number[] = [];
+    for (let i = 0; i < 4; i++) { const x = eq(us[i], u0) ? lim[0] : lim[2], y = eq(vs[i], v0) ? lim[1] : lim[3], f = (x - u0) / (u1 - u0), g = (y - v0) / (v1 - v0); u.push(x, y); for (let k = 0; k < 3; k++) p.push(q.p[o * 3 + k] + (q.p[a * 3 + k] - q.p[o * 3 + k]) * f + (q.p[b * 3 + k] - q.p[o * 3 + k]) * g); }
+    return { ...q, u, p }; });
+}
 function stampOf(t: any, name: string): Stamp {
-  let s = stamps.get(t); if (s) return s; const by = new Map<string, any[]>(); for (const q of t.quads) { const f = info(q.mat, false, true), k = `${f.mat.uuid}|${f.r},${f.g},${f.b}|${f.kind}`, l = by.get(k); if (l) l.push([f, q]); else by.set(k, [[f, q]]); }
+  let s = stamps.get(t); if (s) return s; const by = new Map<string, any[]>(); for (const q of t.quads.flatMap(trimQuad)) { const f = info(q.mat, false, true), k = `${f.mat.uuid}|${f.r},${f.g},${f.b}|${f.kind}`, l = by.get(k); if (l) l.push([f, q]); else by.set(k, [[f, q]]); }
   s = { weed: WEED.test(name), mats: [...by.values()].map(l => { const p = new Uint16Array(l.length * 16), u = new Uint16Array(l.length * 8), n = new Int8Array(l.length * 16);
     l.forEach(([f, q], i) => { const u0 = Math.floor(Math.min(q.u[0], q.u[2], q.u[4], q.u[6]) + 1e-6), v0 = Math.floor(Math.min(q.u[1], q.u[3], q.u[5], q.u[7]) + 1e-6);
       for (let v = 0, j = i * 16; v < 4; v++, j += 4) { for (let k = 0; k < 3; k++) { p[j + k] = fix(q.p[v * 3 + k] + U0); n[j + k] = Math.round(q.n[k] * 127); } p[j + 3] = f.layer; u[i * 8 + v * 2] = fix(q.u[v * 2] - u0); u[i * 8 + v * 2 + 1] = fix(q.u[v * 2 + 1] - v0); } });
