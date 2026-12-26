@@ -29,7 +29,7 @@ function armor(r: Rnd, k: number, hard: boolean) {
   const worn: (It | null)[] = [null, null, null, null], stop = hard ? f32(.1) : .25; for (let s = 3; s >= 0; s--) { if (s < 3 && r.float() < stop) break; worn[s] = it(MAT[m] + '_' + PLACE[s]); } return worn;
 }
 /** enchantSpawnedEquipment */
-function charm(r: Rnd, k: number, q: It, chance: number): It {
+export function charm(r: Rnd, k: number, q: It, chance: number): It {
   if (!(r.float() < f32(chance * k))) return q; const l = enchant(r, bare(q.id), 5 + r.int(Math.trunc(f32(k * 17)) + 1), TRADES.tags['enchantment/on_mob_spawn_equipment']);
   return l.length ? { ...q, components: { [M + 'enchantments']: Object.fromEntries(l.map(([e, n]) => [M + e, n])) } } : q;
 }
