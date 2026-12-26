@@ -20,7 +20,7 @@ class Ruin implements Piece {
     this.at = [this.at[0], this.floor(w, w.height(this.at[0], this.at[2], 'floor')), this.at[2]]; this.box = boxOf(this.t, this.at, this.r, ZERO); w.anchor(this.at[1]);
     const from = this.warm ? 'sand' : 'gravel';
     const marks = stamp(w, this.t, this.at, this.r, ZERO, c, rnd, { air: false, keep: (x, y, z) => legacyAt(0n, x, y, z).float() <= this.whole,
-      hide: { from: 'minecraft:' + from, to: 'minecraft:suspicious_' + from, id: 'minecraft:brushable_block', table: RUIN_LOOT(this.warm)[2], limit: 5, seed: this.seed } });
+      hide: [{ from: 'minecraft:' + from, to: 'minecraft:suspicious_' + from, table: RUIN_LOOT(this.warm)[2], limit: 5, seed: this.seed }] });
     for (const { p, what } of marks) {
       if (what === 'chest') { w.set(...p, state('chest', { waterlogged: String(fluid(w.get(...p)) !== null && !w.get(...p)!.startsWith('minecraft:lava')) })); w.data.set(p.join(), { id: 'minecraft:chest', LootTable: RUIN_LOOT(this.warm)[this.big ? 0 : 1], LootTableSeed: String(rnd.long()) }); }
       if (what === 'drowned') { const dry = w.land.sea !== undefined ? p[1] > w.land.sea : fluid(w.get(...p)) !== 'water'; // в редакторе уровня моря нет: сухо там, где воды и не было
