@@ -172,6 +172,16 @@ const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * U1); re
 function packed(geo: THREE.BufferGeometry, p: Uint16Array, u: Uint16Array, c: Uint8Array, n: Int8Array) {
   geo.setAttribute('vp', new THREE.BufferAttribute(p, 4)); geo.setAttribute('vt', new THREE.BufferAttribute(u, 2)); geo.setAttribute('vc', new THREE.BufferAttribute(c, 4)); geo.setAttribute('vn', new THREE.BufferAttribute(n, 4));
 }
+/** заготовка растения (модель без объёма): грани в числах вершин, место — от угла клетки; по материалам */
+type Stamp = { weed: boolean, mats: (Info & { p: Uint16Array, u: Uint16Array, n: Int8Array })[] };
+const stamps = new WeakMap<object, Stamp>();
+function stampOf(t: any, name: string): Stamp {
+  let s = stamps.get(t); if (s) return s; const by = new Map<string, any[]>(); for (const q of t.quads) { const f = info(q.mat, false, true), k = `${f.mat.uuid}|${f.r},${f.g},${f.b}|${f.kind}`, l = by.get(k); if (l) l.push([f, q]); else by.set(k, [[f, q]]); }
+  s = { weed: WEED.test(name), mats: [...by.values()].map(l => { const p = new Uint16Array(l.length * 16), u = new Uint16Array(l.length * 8), n = new Int8Array(l.length * 16);
+    l.forEach(([f, q], i) => { const u0 = Math.floor(Math.min(q.u[0], q.u[2], q.u[4], q.u[6]) + 1e-6), v0 = Math.floor(Math.min(q.u[1], q.u[3], q.u[5], q.u[7]) + 1e-6);
+      for (let v = 0, j = i * 16; v < 4; v++, j += 4) { for (let k = 0; k < 3; k++) { p[j + k] = fix(q.p[v * 3 + k] + U0); n[j + k] = Math.round(q.n[k] * 127); } p[j + 3] = f.layer; u[i * 8 + v * 2] = fix(q.u[v * 2] - u0); u[i * 8 + v * 2 + 1] = fix(q.u[v * 2 + 1] - v0); } });
+    return { ...l[0][0], p, u, n }; }) }; stamps.set(t, s); return s;
+}
 type Slab = { groups: Map<THREE.Material, G>, twigs: Map<THREE.Material, G>[], /** трава, цветы, факелы, рельсы */ deco: Map<THREE.Material, G>, inst: Map<number, number[]>, /** какие грани клетки видны друг из друга (sight.ts) */ see: number };
 const LO = (U0 - .5) * U1, HI = [LO + 16 * U1, LO + SLAB * U1, LO + 16 * U1], sideOf = new Uint8Array(65536);
 /** грани клетки — подряд по сторонам, куда смотрят (cull.ts прячет повёрнутые от камеры); two — видны с обеих сторон. Сторона — по обходу вершин, как у видеокарты; грань вне клетки — «в любую» */
@@ -199,10 +209,18 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
   const grow = (g: G) => { const n = g.v * 2 || 4096, p = new Uint16Array(n * 4), u = new Uint16Array(n * 2), c = new Uint8Array(n * 4), m = new Int8Array(n * 4); p.set(g.p); u.set(g.u); c.set(g.c); m.set(g.n); g.p = p; g.u = u; g.c = c; g.n = m; }, nb = [0, 0, 0, 0, 0, 0];
   let groups = new Map<THREE.Material, G>(), inst = new Map<number, number[]>(), twigs = [0, 1, 2, 3].map(() => new Map<THREE.Material, G>()), runs = new Map<number, any>();
   // веточки листвы — отдельными сетками по четвертям куска (32×32): «Пышная листва: рядом» показывает только ближние
-  let decos = new Map<THREE.Material, G>(), hq = 0; // hq — стойкость растения << 4
+  let decos = new Map<THREE.Material, G>();
+  const plant = (t: Stamp, x: number, y: number, z: number) => { // растение из заготовки: только прибавить место
+    const dx = (x - X0) * U1, dy = (y - Y0) * U1, dz = (z - Z0) * U1, cw = cq0 | (t.weed ? hardy(x, z) : 15) << 4;
+    for (const f of t.mats) { const k = f.p.length >> 2, bc = f.kind && biomeRGB(f.kind, x, y, z), R = bc ? bc[3] : f.r, Gr = bc ? bc[4] : f.g, B = bc ? bc[5] : f.b;
+      let g = decos.get(f.mat); if (!g) decos.set(f.mat, g = { p: new Uint16Array(0), u: new Uint16Array(0), c: new Uint8Array(0), n: new Int8Array(0), v: 0 }); while ((g.v + k) * 4 > g.p.length) grow(g);
+      g.u.set(f.u, g.v * 2); g.n.set(f.n, g.v * 4);
+      for (let i = 0, j = g.v * 4, e = k * 4; i < e; i += 4, j += 4) { g.p[j] = f.p[i] + dx; g.p[j + 1] = f.p[i + 1] + dy; g.p[j + 2] = f.p[i + 2] + dz; g.p[j + 3] = f.p[i + 3]; g.c[j] = R; g.c[j + 1] = Gr; g.c[j + 2] = B; g.c[j + 3] = cw; g.n[j + 3] = cy; }
+      g.v += k; }
+  };
   let into = groups, off = 0, X0 = 0, Y0 = 0, Z0 = 0, cq0 = 0, cy = 0; const uv = new Float64Array(8); // X0… — угол клетки; // off — сдвиг веточки вдоль нормали: одинаковые плоскости соседних блоков не совпадают (не мерцают)
   const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => { // грань или прямоугольник ex×ez одинаковых граней (вдоль x и z)
-    const f = info(q.mat, leaf, into === decos);
+    const f = info(q.mat, leaf);
     let g = into.get(f.mat); if (!g) into.set(f.mat, g = { p: new Uint16Array(0), u: new Uint16Array(0), c: new Uint8Array(0), n: new Int8Array(0), v: 0 });
     if ((g.v + 4) * 4 > g.p.length) grow(g);
     const nx = Math.round(q.n[0] * 127), ny = Math.round(q.n[1] * 127), nz = Math.round(q.n[2] * 127);
@@ -211,7 +229,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       if (f.kind) { const bc = biomeRGB(f.kind, x + dx, y, z + dz); g.c[j] = bc[3]; g.c[j + 1] = bc[4]; g.c[j + 2] = bc[5]; } // по биому: полоса граней — цвет своего края
       else { g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; }
       const wx = px + x + dx + q.n[0] * off, wy = (lift && py > .3 ? .5 : py) + y + q.n[1] * off, wz = pz + z + dz + q.n[2] * off;
-      g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer; g.c[j + 3] = cq0 | hq; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
+      g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer; g.c[j + 3] = cq0; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
       if (q.big) { // CTM repeat одной картинкой: кусок — по месту в мире (как pick() в ctm.ts: верх картинки — север / сверху)
         const n = q.big, d = q.d;
         uv[w] = (d === 'north' ? .5 - wx : d === 'west' ? wz + .5 : d === 'east' ? .5 - wz : wx + .5) / n;
@@ -316,7 +334,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
         const x = c.x * CH + lx, z = c.z * CH + lz, W = mc.READY.get(WATER);
         if (W) { for (let d = 0; d < 6; d++) nb[d] = world.idAt(x + DIRV[d][0], y + DIRV[d][1], z + DIRV[d][2]); if (y + 1 > st.cutY) nb[2] = 0; liquid(W, x, y, z, 1, true, selfFaces(T[id] || {})); }
       }
-      if (!odd && !C[id] && !T[id].boxes?.length) { const x = c.x * CH + lx, z = c.z * CH + lz; into = decos; hq = (WEED.test(Nm[id]) ? hardy(x, z) : 15) << 4; for (const q of T[id].quads) emit(q, x, y, z, false, 1, 1); into = groups; hq = 0; continue; } // трава, цветы, факелы — в общую сетку: по копии модели на вид выходили сотни команд видеокарте
+      if (!odd && !C[id] && !T[id].boxes?.length) { const x = c.x * CH + lx, z = c.z * CH + lz; plant(stampOf(T[id], Nm[id]), x, y, z); continue; } // трава, цветы, факелы — в общую сетку: по копии модели на вид выходили сотни команд видеокарте
       if (odd || !C[id]) { const as = odd ? bareId(odd) : id; let a = inst.get(as); if (!a) inst.set(as, a = []); a.push(c.x * CH + lx, y, c.z * CH + lz); continue; }
       // соседи; -1 — за краем куска (смотрим в соседний). Внутри земли ничего не видно — таких большинство, отсекаем сразу
       const a0 = lx < 63 ? l[i + 1] : -1, a1 = lx ? l[i - 1] : -1, a2 = up ? up[i] : 0, a3 = dn ? dn[i] : 0, a4 = lz < 63 ? l[i + 64] : -1, a5 = lz ? l[i - 64] : -1;
