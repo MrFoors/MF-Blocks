@@ -7,6 +7,7 @@ import { skyOf } from '../src/core/world/skies.ts';
 import { OMINOUS, RAIDER, Raid, crown } from '../src/core/entity/raid.ts';
 import { scrub } from '../src/core/entity/lightning.ts';
 import { GameRandom } from '../src/core/random.ts';
+import { isConduit, seaKey } from '../src/core/world/block/entity/conduit.ts';
 import { fair, isLamp, lampKey } from '../src/core/world/block/entity/beacon.ts';
 import { beOf } from '../src/formats/nbt.ts';
 import { beside, isAnchor, sideOf, standUp } from '../src/core/world/bed.ts';
@@ -90,7 +91,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   for (const k of w.keys()) if (/frosted_ice/.test(w.get(k)!)) core.red.schedule(k, 1000); // onPlace: тик уже назначен, второй раз не ставится
   let hero = false, hold = '', at: any[] = []; const stand = (a: any[]) => { at = a; const [x, y, z] = [+a[2], +a[3], +a[4]]; core.handle({ t: 'player', box: hero ? [x - .3, y, z - .3, x + .3, y + 1.8, z + .3] : null, guard: { inv: !(sc as any).time, diff: 2, eye: 1.62, hold: [hold], look: [+(a[5] ?? 0), +(a[6] ?? 0)] } }); };
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
-  const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k)) || /campfire\[/.test(core.world.get(k) ?? '')) m.set(k, itemsKey(core.bes.get(k) as Container)); else if (isLamp(core.world.get(k))) m.set(k, lampKey(core.hop.entry(k)?.own as any, core.bes.get(k) as any)); } return m; };
+  const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k)) || /campfire\[/.test(core.world.get(k) ?? '')) m.set(k, itemsKey(core.bes.get(k) as Container)); else if (isConduit(core.world.get(k))) m.set(k, seaKey(core.hop.entry(k)?.own as any)); else if (isLamp(core.world.get(k))) m.set(k, lampKey(core.hop.entry(k)?.own as any, core.bes.get(k) as any)); } return m; };
   // предметы на земле: скорость при появлении в игре случайная — ядро берёт её (и номер) из записи по порядку
   { const env = core.mobs.env, toss = env.toss; env.toss = (id, ...a) => toss(/^(torchflower_seeds|pitcher_pod)$/.test(String(id)) ? String((core.items.replay as any)?.[0]?.[8] ?? id).split(':')[0] : id, ...a); } // что выкопал нюхач — из записи
   if (rec?.spawns) core.items.replay = rec.spawns.flat().filter(s => s[1] === 'item' && s[8] !== 'air:0') as any;
@@ -185,8 +186,9 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'weather') { (core as any).rules.turns = true; Object.assign(core.skies, { clearT: +a[2], rainT: +a[3], stormT: +a[3], rain: !!a[4], storm: !!a[5] }); watch = true; }
       else if (a[1] === 'flame' && core.world.at(+a[2], +a[3], +a[4])?.startsWith('minecraft:frosted_ice')) { const r = core.red as any, was = r.roll, R = new GameRandom(BigInt(a[5])); r.roll = (n: number) => R.int(n); r.tickAt(a.slice(2, 5).join()); r.roll = was; core.tick(0); }
       else if (a[1] === 'flame') { const f = core.fluids as any, was = [f.rint, f.rnd], R = new GameRandom(BigInt(a[5])); f.rint = (n: number) => R.int(n); f.rnd = () => R.float(); f.fireTick(+a[2], +a[3], +a[4]); [f.rint, f.rnd] = was; core.tick(0); }
+      else if (a[1] === 'open') core.openBy(a[5] ? `${a[2]},${a[3]},${a[4]}` : null);
       else if (a[1] === 'age') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], g = core.grow as any; g.dice = new GameRandom(BigInt(a[8])); // случайные тики всей коробки по кругу
-        for (let go = +a[9]; go > 0; go--) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const s = core.world.at(x, y, z); if (s && growTicks(s)) { g.randomTick(x, y, z, s); core.tickGrow(0); } } g.dice = null; }
+        for (let go = +a[9]; go > 0; go--) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const s = core.world.at(x, y, z); if (s && (growTicks(s) || /_nylium/.test(s))) { g.randomTick(x, y, z, s); core.tickGrow(0); } } g.dice = null; }
       else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) { (core.grow as any).randomTick(x, y, z, s); core.tickGrow(1); } }
       else if (a[1] === 'drip') { core.grow.drip(+a[2], +a[3], +a[4], 0); core.tickGrow(1); }
       else if (a[1] === 'stalk') { core.grow.stalk(+a[2], +a[3], +a[4], !!a[5]); core.tickGrow(1); }
@@ -213,7 +215,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
         if (isAnchor(core.world.get(`${a[2]},${a[3]},${a[4]}`))) { core.handle({ t: 'player', box: [+a[2] + .2, +a[3] + 40, +a[4] + .2, +a[2] + .8, +a[3] + 41.8, +a[4] + .8], guard: { inv: false, dead: true, eye: 1.62 } }); core.handle({ t: 'sleep', do: 'anchor', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), home }); }
         core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), comps: a[7] as any }); // компостер, ягоды, котёл
-        if (a[6] === 'minecraft:bone_meal' && /pitcher_crop|_vines|kelp/.test(core.world.get(`${a[2]},${a[3]},${a[4]}`) ?? '')) core.handle({ t: 'bonemeal', k: `${a[2]},${a[3]},${a[4]}` });
+        if (a[6] === 'minecraft:bone_meal' && /pitcher_crop|_vines|kelp|:(firefly_)?bush\b|dry_grass/.test(core.world.get(`${a[2]},${a[3]},${a[4]}`) ?? '')) core.handle({ t: 'bonemeal', k: `${a[2]},${a[3]},${a[4]}` });
         if (/_spawn_egg$/.test(String(a[6]))) core.handle({ t: 'egg', type: String(a[6]).replace(/^minecraft:|_spawn_egg$/g, ''), k: `${a[2]},${a[3]},${a[4]}`, d: D[a[5] as string] });
         if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true });
         if (a[6] === 'minecraft:shears') { const k = `${a[2]},${a[3]},${a[4]}`, f = D[a[5] as string], to = toolUse('shears', core.world.get(k), undefined, String(a[5])); core.handle({ t: 'carve', k, face: f[1] ? [0, 0, -1] : f }); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); } // болванчик смотрит на юг

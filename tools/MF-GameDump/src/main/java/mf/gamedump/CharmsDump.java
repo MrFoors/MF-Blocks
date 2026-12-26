@@ -32,7 +32,9 @@ import net.minecraft.world.phys.Vec3;
  * impaleCheck: [моб, уровень, урон, с чарами]; spinCheck: [уровень Тягуна, поворот, наклон, vx, vy, vz]; loyalCheck: [уровень Верности, место, скорость, [x, y, z] по тикам] — хозяин ногами в 8.5, 250, 8.5;
  * chargeCheck: [уровень Быстрой перезарядки, тиков]; multiCheck: [поворот, наклон, [скорости трёх стрел]]; pierceCheck: [уровень Пронзающей стрелы, скольких из восьми ранила];
  * smashCheck: [чары, падал, бежит, урон корове, vy игрока потом, падал потом]; breachCheck: [уровень Пробития, надето ×4, урон, сколько прошло];
- * attrCheck: [чара, уровень, атрибут, значение]; airCheck: [уровень Подводного дыхания, зерно, воздух через 200 тиков]; frostCheck: [уровень, x, z, [клетки льда]] — вода на y 239, ноги на 240 */
+ * attrCheck: [чара, уровень, атрибут, значение]; airCheck: [уровень Подводного дыхания, зерно, воздух через 200 тиков]; frostCheck: [уровень, x, z, [клетки льда]] — вода на y 239, ноги на 240;
+ * lungeCheck: [уровень Выпада, поворот, наклон, сытость, в воде ли, vx, vy, vz, истощение, износ]; lureCheck: [уровень Приманки, зерно, на каком тике клюнуло, сколько тиков держится];
+ * luckCheck: [уровень Морской удачи, открытая ли вода, {вещь: сколько из 3000}, {чара+уровень на луке, удочке и книге: сколько}] */
 final class CharmsDump {
 	private static java.lang.reflect.Field find(Class<?> c, String n) { for (; c != null; c = c.getSuperclass()) try { var f = c.getDeclaredField(n); f.setAccessible(true); return f; } catch (NoSuchFieldException e) { } throw new IllegalStateException(n); }
 	private static Object call(Class<?> c, String n, Object on, Class<?>[] t, Object... a) throws ReflectiveOperationException { var m = c.getDeclaredMethod(n, t); m.setAccessible(true); return m.invoke(on, a); }
@@ -97,7 +99,22 @@ final class CharmsDump {
 			ItemStack s = make.apply("iron_boots", one("frost_walker", lv)); pl.setPos(x, 240, z); pl.setOnGround(true); pl.setItemSlot(EquipmentSlot.FEET, s); EnchantmentHelper.runLocationChangedEffects(level, s, pl, EquipmentSlot.FEET); EnchantmentHelper.stopLocationBasedEffects(s, pl, EquipmentSlot.FEET);
 			for (int a = 1; a <= 15; a++) for (int b = 1; b <= 15; b++) if (level.getBlockState(new BlockPos(a, 239, b)).is(Blocks.FROSTED_ICE)) ice.add(arr(a, b)); out.add(arr(lv, x, z, pool, ice)); }
 		for (int a = 1; a <= 15; a++) for (int b = 1; b <= 15; b++) for (int y = 240; y >= 238; y--) level.setBlock(new BlockPos(a, y, b), Blocks.AIR.defaultBlockState(), 18);
-		pl.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY); root.add("frostCheck", out); pl.getAbilities().instabuild = was;
+		pl.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY); root.add("frostCheck", out);
+		out = new JsonArray(); pl.setPos(8.5, 250, 8.5); var weary = find(net.minecraft.world.food.FoodData.class, "exhaustionLevel");
+		for (int i = 0; i < 48; i++) { int lv = 1 + i % 3, food = i % 8 == 7 ? 6 : 7 + R.nextInt(14); boolean swim = i % 12 == 5; float yaw = R.nextInt(360) - 180, pitch = R.nextInt(181) - 90; ItemStack s = make.apply("iron_spear", one("lunge", lv)); pl.setItemInHand(hand, s); pl.setYRot(yaw); pl.setXRot(pitch); pl.setDeltaMovement(Vec3.ZERO); pl.getFoodData().setFoodLevel(food); weary.setFloat(pl.getFoodData(), 0); wet.setBoolean(pl, swim);
+			EnchantmentHelper.doPostPiercingAttackEffects(level, pl); var v = pl.getDeltaMovement(); out.add(arr(lv, yaw, pitch, food, swim, v.x, v.y, v.z, weary.getFloat(pl.getFoodData()), s.getDamageValue())); }
+		wet.setBoolean(pl, false); weary.setFloat(pl.getFoodData(), 0); pl.getFoodData().setFoodLevel(20); pl.setDeltaMovement(Vec3.ZERO); pl.setItemInHand(hand, ItemStack.EMPTY); root.add("lungeCheck", out);
+		out = new JsonArray(); var hooks = net.minecraft.world.entity.projectile.FishingHook.class; var nib = find(hooks, "nibble"); var rnd = find(Entity.class, "random");
+		for (int i = 0; i < 32; i++) { int lv = i % 4, seed = R.nextInt(1000000), t = 0; ItemStack rod = make.apply("fishing_rod", one("lure", lv)); var h = new net.minecraft.world.entity.projectile.FishingHook(pl, level, 0, (int) (EnchantmentHelper.getFishingTimeReduction(level, rod, pl) * 20)); h.setPos(8.5, 250, 8.5); ((net.minecraft.util.RandomSource) rnd.get(h)).setSeed(seed);
+			while (t < 3000 && nib.getInt(h) <= 0) { call(hooks, "catchingFish", h, new Class<?>[] { BlockPos.class }, h.blockPosition()); t++; } out.add(arr(lv, seed, t, nib.getInt(h))); h.discard(); }
+		root.add("lureCheck", out);
+		out = new JsonArray(); var open = find(hooks, "openWater"); var table = level.getServer().reloadableRegistries().getLootTable(net.minecraft.world.level.storage.loot.BuiltInLootTables.FISHING);
+		for (int i = 0; i < 8; i++) { int lv = i % 4; ItemStack rod = make.apply("fishing_rod", one("luck_of_the_sea", lv)); int luck = EnchantmentHelper.getFishingLuckBonus(level, rod, pl); var h = new net.minecraft.world.entity.projectile.FishingHook(pl, level, luck, 0); h.setPos(8.5, 250, 8.5); open.setBoolean(h, i > 3); JsonObject got = new JsonObject(), ench = new JsonObject();
+			var ps = new net.minecraft.world.level.storage.loot.LootParams.Builder(level).withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, h.position()).withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.TOOL, rod).withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.THIS_ENTITY, h).withLuck(luck).create(net.minecraft.world.level.storage.loot.parameters.LootContextParamSets.FISHING);
+			for (int k = 0; k < 3000; k++) for (ItemStack s : table.getRandomItems(ps, 1000L * i + k + 1)) { String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath(); got.addProperty(id, (got.has(id) ? got.get(id).getAsInt() : 0) + 1);
+				for (var e : EnchantmentHelper.getEnchantmentsForCrafting(s).entrySet()) { String q = id + ' ' + e.getKey().unwrapKey().get().identifier().getPath() + ' ' + e.getIntValue(); ench.addProperty(q, (ench.has(q) ? ench.get(q).getAsInt() : 0) + 1); } }
+			out.add(arr(lv, i > 3, got, ench)); h.discard(); }
+		root.add("luckCheck", out); pl.getAbilities().instabuild = was;
 	}
 	private static net.minecraft.world.entity.animal.cow.Cow cow(ServerLevel level) { var c = EntityTypes.COW.create(level, EntitySpawnReason.COMMAND); c.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100); c.setHealth(100); c.setPos(8.5, 250, 10.5); c.setOnGround(true); c.setDeltaMovement(Vec3.ZERO); return c; }
 }

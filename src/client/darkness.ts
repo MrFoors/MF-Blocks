@@ -20,12 +20,15 @@ scene.onBeforeRender = (_r, _s, c) => {
   if (!swung || c !== cam) return; const [a, s] = twist; cam.updateProjectionMatrix();
   cam.projectionMatrix.multiply(M.makeRotationAxis(AXIS, a)).multiply(M.makeScale(1 / s, 1, 1)).multiply(M.makeRotationAxis(AXIS, -a)); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
 };
+let wet = 0; /* сколько тиков глаза под водой */
 let k = 0, d = 0, last = performance.now(), age = 0, fog: THREE.Fog | null = null, was: THREE.Scene['fog'] = null, on = false;
 const shut = () => { if (fog && scene.fog === fog) scene.fog = was; fog = null; };
 frameHooks.push(Object.assign(now => {
   const w = me.w, dt = Math.min(250, now - last) / 50, left = w?.life && !w.life.dead ? w.fx.left('darkness') : 0, b = w ? mood() : { dark: false, fog: false }; last = now; age += dt; const swings = dizzy(dt), blind = w && !w.life?.dead ? Math.min(1, w.fx.left('blindness') / 20) : 0;
   if (!w) k = d = 0; else { k = Math.max(0, Math.min(1, k + (left > FADE ? dt : -dt) / FADE)); d = Math.max(0, Math.min(1, d + (b.dark ? .05 : -.0125) * dt)); }
-  const nv = w && !w.life?.dead ? w.fx.left('night_vision') : 0, see = Math.max(10 / 255, .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : 0)); glow.dim = see;
+  const nv = w && !w.life?.dead ? w.fx.left('night_vision') : 0, under = !!w?.eyeInWater(); wet = Math.max(0, Math.min(600, wet + (under ? dt : -10 * dt)));
+  const see = Math.max(10 / 255, .6 * (nv > 200 ? 1 : nv > 0 ? .7 + Math.sin(nv * Math.PI * .2) * .3 : under && !w!.life?.dead && w!.fx.has('conduit_power') ? Math.min(1, wet / 100) * .6 + Math.max(0, (wet - 100) / 500) * .4 : 0)); // под водой с силой источника видно всё лучше (getWaterVision)
+  glow.dim = see;
   glow.dark = Math.max(0, Math.cos(age * Math.PI * .025)) * .45 * k; glow.boss = d; glow.bright = Math.max(0, .5 - k); // со светом темнеет сам свет, а не лампы сцены
   const bg = scene.background as THREE.Color, misty = k > 0 || b.fog || blind > 0;
   if (!misty && !d) { if (!on) return swings; on = false; shut(); tone.k = 1; tone.end = Infinity; bg.copy(sky); lights.forEach((l, i) => { l.intensity = base[i]; l.color.copy(tint[i]); }); return true; }

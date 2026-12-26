@@ -13,7 +13,8 @@ import { MOBS, eyeH } from './kinds.ts';
 import type { Mob } from './mob.ts';
 import { breaks } from './monster/wither.ts';
 import type { Thrown } from './projectile/throw.ts';
-import { box, DRAG, eachInside, secTouch, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
+import { slide } from '../world/honey.ts';
+import { box, dims, DRAG, eachInside, secTouch, f32, fluidPush, move, nm, type Ent, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { FLAG, info } from '../world/game.ts';
 import { BLAST } from '../world/gen/items.ts';
@@ -86,6 +87,7 @@ export class TntEntities {
     eachInside(e, e.path, (x, y, z, _it, precise, from, to) => {
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s); if (AIR.has(n)) return false;
       if (n === 'cobweb') e.stuck = [.25, .05, .25]; else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      else if (n === 'honey_block') slide(e, dims(e)[0], x, y, z);
       else if (n === 'bubble_column') { if (precise) bubble(e, s, this.env.get, x, y, z); }
       else return this.env.inside(x, y, z, s, e, from, to);
       return true;

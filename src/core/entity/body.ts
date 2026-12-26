@@ -9,7 +9,8 @@ import { fluidOf } from '../world/fluid.ts';
 import { msin, mcos } from '../mth.ts';
 import { EGGS } from '../world/turtleEgg.ts';
 import { fallDamage } from '../world/landing.ts';
-import { HAS, LADDER, MOVING, aroundOf, box, boxesNear, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, colMoves, onPos, secTouch, type Ent } from './base.ts';
+import { slide } from '../world/honey.ts';
+import { HAS, LADDER, MOVING, aroundOf, box, boxesNear, eachInside, f32, fluidHeight, fluidPush, friction, move, moveRelative, nm, colMoves, onPos, secTouch, snowproof, type Ent } from './base.ts';
 
 const GRAVITY = .08, D = f32(Math.PI / 180);
 
@@ -87,7 +88,7 @@ export abstract class MobBody {
     { const sp = water && (M.breach || M.paces) ? b.speed : swum ? f32(M.stroke ?? .01) : water && M.stroke ? f32(M.stroke!) : water || lava ? f32(.02) : !e.onGround ? b.air : fr > f32(.6) ? f32(b.speed * f32(f32(.21600002) / f32(f32(fr * fr) * fr))) : b.speed; moveRelative(e, b.xxa, b.yya, b.zza, sp); }
     const ladder = () => !M.noClimb && (b.climbing || !this.none(e, HAS.climb) && LADDER.test(nm(get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))))), air = !water && !lava, L = f32(.15);
     if (air && ladder()) { e.fall = 0; e.vx = Math.max(-L, Math.min(L, e.vx)); e.vz = Math.max(-L, Math.min(L, e.vz)); e.vy = Math.max(e.vy, -L); } // handleOnClimbable
-    e.path = []; if (M.ghostly) { e.path.push([e.x, e.y, e.z, e.x += e.vx, e.y += e.vy, e.z += e.vz, e.vx, e.vy, e.vz]); e.hcol = false; secTouch(e); } else move(e, M.wades ? overLava(e, get) : get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && ladder()) e.vy = .2;
+    e.path = []; if (M.ghostly) { e.path.push([e.x, e.y, e.z, e.x += e.vx, e.y += e.vy, e.z += e.vz, e.vx, e.vy, e.vz]); e.hcol = false; secTouch(e); } else move(e, M.wades ? overLava(e, get) : get, this.env.minY, GRAVITY); if (air && (e.hcol || b.jumping) && (ladder() || e.wasSnowed && snowproof(e))) e.vy = .2;
     if (M.wades && e.lava > 0) e.fall = 0; else if (!(e.water > 0) && !M.aloof) this.fluid(e, b); // checkFallDamage; страйдер в лаве — не падает и её не пересчитывает
     if (!(e.water > 0) && e.y < y0) e.fall += y0 - e.y; if (e.onGround) this.land(e);
     this.steps(e, b, f32((M.ghostly ? Math.hypot(e.x - x0, e.z - z0) : e.went!) * f32(.6)));
@@ -171,9 +172,9 @@ export abstract class MobBody {
   protected pushOthers(e: Mob) {
     const m = MOBS[e.type]; if (m.airy || m.ghostly || m.thing) return; // вредину толкают, а сама она — нет
     const { x: ex, z: ez } = e, p = this.ghost ? null : this.env.player(), some: Ent[] = this.close(ex, ez, e.hull || e.wide! > 2.5 ? 20 : e.wide! + 2.5), n = some.length;
-    const a = box(e), near = a[3] - a[0] + 9, /* шире 16 никого нет */ hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; };
+    const a = box(e), aw = e.wide ?? .3, top = e.y + (e.tall ?? 1.8) + .01, near = a[3] - a[0] + 9, /* шире 16 никого нет */ hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; };
     for (let i = 0; i < n + (p ? 1 : 0); i++) { const o = i < n ? some[i] : p!;
-      if (Math.abs(o.x - ex) > near || Math.abs(o.z - ez) > near) continue; // мобов в мире сотни
+      { const g = e.hull || o.hull ? near : aw + (o.wide ?? .3) + .01; if (Math.abs(o.x - ex) > g || Math.abs(o.z - ez) > g || !e.hull && !o.hull && (o.y > top || o.y + (o.tall ?? 1.8) + .01 < e.y)) continue; } // мобов в мире сотни, а касаются единицы: заведомо далёких — без коробок
       if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider && !NUDGE.test((o as Mob).type) || e.rider && o === p || !hit(o) || o.kind === 'mob' && MOBS[(o as Mob).type].rooted?.(this.brain(o as Mob))) continue;
       if (o.kind === 'mob' && (e.aboard !== undefined && (e.aboard === o.id || e.aboard === (o as Mob).aboard) || (o as Mob).aboard === e.id || MOBS[(o as Mob).type].boat && e.y > o.y)) continue; // isPassengerOfSameVehicle; AbstractBoat.push
       MOBS[e.type].rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
@@ -182,13 +183,29 @@ export abstract class MobBody {
     }
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */
+  /** PowderSnowBlock.entityInside: вязнет, если ноги в снегу; горящего тушит, а снег тает; мёрзнет */
+  private snowIn(e: Mob, x: number, y: number, z: number, fresh: boolean) {
+    if (MOBS[e.type].thing || nm(this.env.get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z))) === 'powder_snow') { e.stuck = [f32(.9), 1.5, f32(.9)]; e.fall = 0; }
+    if ((e.fire ?? 0) > 0) this.env.destroy(x, y, z); e.snowed = true; if (fresh && this.freezes(e)) e.frost = Math.min(140, (e.frost ?? 0) + 1); e.fire = 0;
+  }
+  /** canFreeze: не северный, не скелет и без кожаной одежды */
+  private freezes(e: Mob) { return !/^(stray|polar_bear|snow_golem|wither|skeleton)$/.test(e.type) && !MOBS[e.type].thing && !e.worn?.some(i => i && /:leather_/.test(i.id)); }
+  /** LivingEntity.aiStep, «freezing»: оттаивает вдвое быстрее, замёрзший идёт медленнее и раз в две секунды теряет здоровье */
+  protected freeze(e: Mob) {
+    if (!e.frost && !e.snowed) { if (e.chill) e.chill = 0; e.wasSnowed = false; return; } if (!e.snowed || !this.freezes(e)) e.frost = Math.max(0, (e.frost ?? 0) - 2);
+    const on = this.env.get(...onPos(e, f32(.2), this.env.get)); e.chill = e.frost! > 0 && on && !/^minecraft:(cave_)?air\b/.test(on) ? f32(f32(.05) * f32(e.frost! / 140)) : 0;
+    if (e.tickCount % 40 === 0 && e.frost! >= 140 && this.freezes(e)) this.hurt(e, /^(strider|blaze|magma_cube)$/.test(e.type) ? 5 : 1); e.wasSnowed = e.snowed; e.snowed = false;
+  }
   protected effects(e: Mob) {
-    if (e.onGround) { this.crush(e, 100); if (this.env.vibes.any) this.env.stepOn(e, onPos(e, f32(.2), this.env.get)); } // stepOn
+    if (e.onGround) { this.crush(e, 100); if (this.env.vibes.any || !this.none(e, HAS.ore)) this.env.stepOn(e, onPos(e, f32(.2), this.env.get)); } // stepOn
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
     const near = aroundOf(e, this.env.get, this.env.minY), h = e.wide!, inert = !!near && !(near.has & HAS.acts) && e.path.every(p => Math.floor(Math.min(p[0], p[3]) - h) >= near.x0 && Math.floor(Math.max(p[0], p[3]) + h) <= near.x1 && Math.floor(Math.min(p[1], p[4])) >= near.y0 && Math.floor(Math.max(p[1], p[4]) + e.tall!) <= near.y1 && Math.floor(Math.min(p[2], p[5]) - h) >= near.z0 && Math.floor(Math.max(p[2], p[5]) + h) <= near.z1);
-    if (!inert) eachInside(e, e.path, (x, y, z, _it, precise, from, to) => { // вокруг пусто или простые блоки — обходить нечего
+    let cold = -1; if (!inert) eachInside(e, e.path, (x, y, z, it, precise, from, to) => { // вокруг пусто или простые блоки — обходить нечего
       const s = this.env.get(x, y, z); if (!s) return false; const n = nm(s);
-      if (n === 'fire' || n === 'soul_fire') { if (e.water > 0 || MOBS[e.type].fireproof) return true; e.fire = Math.max(e.fire ?? 0, 160); if (!e.fx?.has('fire_resistance')) this.hurt(e, n === 'fire' ? 1 : 2, { fire: 'in' }); } else if (n === 'cobweb' || n === 'powder_snow' && MOBS[e.type].unstuck) { if (MOBS[e.type].climbs || MOBS[e.type].unstuck) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      if (n === 'fire' || n === 'soul_fire') { if (e.water > 0 || MOBS[e.type].fireproof) return true; e.fire = Math.max(e.fire ?? 0, 160); if (!e.fx?.has('fire_resistance')) this.hurt(e, n === 'fire' ? 1 : 2, { fire: 'in' }); } else if (n === 'cobweb' || n === 'powder_snow' && MOBS[e.type].unstuck) { if (MOBS[e.type].climbs || MOBS[e.type].unstuck) return true; e.stuck = [.25, .05, .25]; e.fall = 0; } else if (n === 'powder_snow') { this.snowIn(e, x, y, z, it !== cold); cold = it; } // InsideBlockEffectApplier: за один шаг пути — раз, сколько бы клеток снега ни задел
+      else if (n === 'honey_block') { if (slide(e, e.wide! / 2, x, y, z) && this.env.random() < .2) this.env.sound(e, 'block.honey_block.slide', 1, 1); }
+      else if (n === 'sweet_berry_bush') { if (/^(fox|bee)$/.test(e.type) || MOBS[e.type].thing) return true; e.stuck = [f32(.8), .75, f32(.8)]; e.fall = 0; if (!/age=0/.test(s) && (Math.abs(e.xo - e.x) >= f32(.003) || Math.abs(e.zo - e.z) >= f32(.003))) this.hurt(e, 1, { calm: true }); }
+      else if (n === 'wither_rose') { if (!MOBS[e.type].thing && this.env.diff() > 0) (this as unknown as { afflict: (e: Mob, id: string, ticks: number) => void }).afflict(e, 'wither', 40); }
       else if (n === 'lily_pad' && MOBS[e.type].boat) this.env.destroy(x, y, z);
       else if (n === 'bubble_column') { const top = this.env.get(x, y + 1, z); if (!precise) return true; if (MOBS[e.type].over && !(top && info(top)?.collision?.length) && !fluidOf(top ?? undefined)) MOBS[e.type].over!(e, this.brain(e), /drag=true/.test(s)); else bubble(e, s, this.env.get, x, y, z); } else if (n === 'cactus') this.hurt(e, 1);
       else return this.env.inside(x, y, z, s, e, from, to);

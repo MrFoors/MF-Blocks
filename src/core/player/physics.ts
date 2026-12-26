@@ -9,6 +9,7 @@
 import { GEYSER, jet, thrown } from '../world/geyser.ts';
 import { fluidOf, flowVec, solid } from '../world/fluid.ts';
 import { Effects } from './effects.ts';
+import { slide } from '../world/honey.ts';
 import { fallDamage } from '../world/landing.ts';
 import { Life, type Src } from './life.ts';
 
@@ -42,7 +43,9 @@ export class Walker {
   speedAttr = WALK; // скорость игрока (атрибут movement_speed, без эффектов)
   sneakAttr = SNEAK; // скорость крадучись (атрибут sneaking_speed: 0.3, проворство +0.15 за уровень)
   floor = true; /** низ мира: ниже — пол */ min = 0; // бесконечный пол редактора
-  stuck = false; lastMove = [0, 0, 0]; hcol = false; minor = false; // столкновение вбок на прошлом шаге и «вскользь» ли оно (< 8°)
+  /** вязнет (паутина, куст, рыхлый снег): во сколько раз меньше следующий шаг */ stuck: number[] | null = null; /** кожаные ботинки — по рыхлому снегу пешком; хоть что-то кожаное — не мёрзнешь */ snowshoes = false; furred = false;
+  /** замёрз: 0…140 тиков; в рыхлом снегу сейчас, тик назад */ frost = 0; private snowed = false; private wasSnowed = false; /** сполз по мёду; снег растаял от горящего */ onSlide: (() => void) | null = null; onMelt: ((x: number, y: number, z: number) => void) | null = null;
+  lastMove = [0, 0, 0]; hcol = false; minor = false; // столкновение вбок на прошлом шаге и «вскользь» ли оно (< 8°)
   onGround = false; sprinting = false; noJumpDelay = 0; sneaking = false; eye = EYE; oEye = EYE; inWater = false; inLava = false; climbing = false;
   /** на чём стоит */ get ground() { return this.below(); }
   /** под дождём (говорит ядро) */ rained = false; /** летит за трезубцем с «Тягуном» — сколько тиков ещё (autoSpinAttackTicks) */ spin = 0;
@@ -98,7 +101,7 @@ export class Walker {
     const find = (ox: number, oz: number) => {
       const a = this.aabb(), b: Box = [a[0] - ox, a[1] - 1e-6, a[2] - oz, a[3] - ox, a[1], a[5] - oz]; let best: [number, number] | null = null, bd = Infinity;
       for (let x = Math.round(b[0]) ; x <= Math.round(b[3]); x++) for (let y = Math.round(b[1]) - 1; y <= Math.round(b[4]); y++) for (let z = Math.round(b[2]); z <= Math.round(b[5]); z++) {
-        const bs = this.boxesAt(x, y, z); if (!bs?.some(c => c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1] && c[2] < b[5] && c[5] > b[2])) continue;
+        const bs = this.shape(x, y, z); if (!bs?.some(c => c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1] && c[2] < b[5] && c[5] > b[2])) continue;
         const d = (x - this.x) ** 2 + (y - this.y) ** 2 + (z - this.z) ** 2; if (d < bd) { bd = d; best = [x, z]; }
       }
       return best;
@@ -115,14 +118,20 @@ export class Walker {
   place(x: number, y: number, z: number) { this.x = this.px = x; this.y = this.py = y; this.z = this.pz = z; this.vx = this.vy = this.vz = 0; }
 
   /** твёрдые мобы рядом (шалкеры) */ solids: (() => number[][]) | null = null;
+  /** ноги в рыхлом снегу (getInBlockState) */ private inSnow() { return this.nameAt(Math.round(this.x), Math.round(this.y + 1e-6), Math.round(this.z)) === 'powder_snow'; }
+  /** форма блока; рыхлый снег (PowderSnowBlock.getCollisionShape): летел больше 2,5 блока — пласт 0,9; в кожаных ботинках сверху и не крадучись — целый; иначе проваливаешься */
+  private shape(x: number, y: number, z: number, n = this.nameAt(x, y, z)): Box[] | null {
+    if (n !== 'powder_snow') return this.boxesAt(x, y, z);
+    const h = this.fallDist > 2.5 ? Math.fround(.9) : this.snowshoes && !this.sneaking && this.y > y + .5 - Math.fround(1e-5) ? 1 : 0; return h ? [[x - .5, y - .5, z - .5, x + .5, y - .5 + h, z + .5]] : null;
+  }
   private gather(a: Box): Box[] {
     const out: Box[] = this.floor ? [[a[0] - 2, this.min + FLOOR - 100, a[2] - 2, a[3] + 2, this.min + FLOOR, a[5] + 2]] : []; // бесконечный пол (в сверке с записью игры — без него)
     for (let x = Math.round(a[0]) - 1; x <= Math.round(a[3]) + 1; x++)
       for (let y = Math.round(a[1]) - 1; y <= Math.round(a[4]) + 1; y++)
         for (let z = Math.round(a[2]) - 1; z <= Math.round(a[5]) + 1; z++) {
-          if (this.nameAt(x, y, z) === 'scaffolding') { // леса как в игре: сквозь них проходишь; встать можно только сверху (не крадучись — тогда спускаешься)
+          const n = this.nameAt(x, y, z); if (n === 'scaffolding') { // леса как в игре: сквозь них проходишь; встать можно только сверху (не крадучись — тогда спускаешься)
             if (!this.sneaking && this.y >= y + .5 - 1e-5) out.push([x - .5, y + .375, z - .5, x + .5, y + .5, z + .5]); continue; }
-          const bs = this.boxesAt(x, y, z); if (bs) for (const b of bs) out.push(b);
+          const bs = this.shape(x, y, z, n); if (bs) for (const b of bs) out.push(b);
         }
     for (const b of this.solids?.() ?? []) out.push(b as Box); return out;
   }
@@ -158,7 +167,7 @@ export class Walker {
 
   private move(m: number[]) {
     if (this.sneaking && this.onGround && !this.flying && m[1] <= 0) m = this.backOff(m);
-    if (this.stuck) { m = [m[0] * .25, m[1] * .05, m[2] * .25]; this.vx = this.vy = this.vz = 0; this.stuck = false; } // паутина (задета прошлым шагом): вязнешь, скорость гаснет
+    if (this.stuck) { m = m.map((v, i) => v * this.stuck![i]); this.vx = this.vy = this.vz = 0; this.stuck = null; } // паутина, куст, снег (задеты прошлым шагом): вязнешь, скорость гаснет
     const a = this.aabb(), boxes = this.gather([a[0] + Math.min(0, m[0]), a[1] + Math.min(0, m[1]) - STEP, a[2] + Math.min(0, m[2]), a[3] + Math.max(0, m[0]), a[4] + Math.max(0, m[1]) + STEP, a[5] + Math.max(0, m[2])]);
     let r = Walker.collide(boxes, a, m);
     const hitX = r[0] !== m[0], hitZ = r[2] !== m[2], hitY = r[1] !== m[1];
@@ -182,8 +191,8 @@ export class Walker {
     if (r[1] !== m[1]) this.vy = bounce ? -m[1] : 0;
     // слизь под ногами (не крадучись): шаг вязнет — SlimeBlock.stepOn
     if (this.onGround && !this.sneaking && this.below() === 'slime_block' && Math.abs(this.vy) < .1) { const d = .4 + Math.abs(this.vy) * .2; this.vx *= d; this.vz *= d; }
-    this.stuck = this.touches(n => n === 'cobweb'); // как в игре: паутина действует со следующего шага
-    if (this.stuck && !this.flying) this.fallDist = 0; // makeStuckInBlock
+    this.stuck = null; if (!this.flying) this.touches(n => { if (n === 'cobweb') this.stuck = [.25, .05, .25]; else if (n === 'sweet_berry_bush') this.stuck = [Math.fround(.8), .75, Math.fround(.8)]; else if (n === 'powder_snow' && this.inSnow()) this.stuck = [Math.fround(.9), 1.5, Math.fround(.9)]; return false; }); // действует со следующего шага
+    if (this.stuck) this.fallDist = 0; // makeStuckInBlock
     // песок душ, мёд — скорость гаснет уже после шага (Entity.move → getBlockSpeedFactor); в полёте — нет; скорость души — без замедления
     if (!this.flying) { const fe = this.nameAt(Math.round(this.x), Math.round(this.y + .01), Math.round(this.z)), soul = this.ench.soulSpeed > 0 && /^soul_(sand|soil)$/.test(this.below());
       const f = soul ? 1 : fe === 'water' || fe === 'bubble_column' ? 1 : SPEED[fe] ?? SPEED[this.below()] ?? 1; this.vx *= f; this.vz *= f; }
@@ -277,7 +286,15 @@ export class Walker {
   }
   // Entity.applyEffectsFromBlocks — после движения: магма под ногами (не крадучись), клетки, которые задевает хитбокс (сжатый на 1e-5):
   // кактус 1, костёр 1 (душ — 2), ягодный куст 1 (если двигался), огонь — поджигает и 1 (душ — 2), лава — 15 с горения и 4, вода — гасит
-  private effects(i: Input) {
+  private chill = 0;
+  /** LivingEntity.aiStep, «freezing»: вне снега оттаиваешь вдвое быстрее; замёрз — идёшь медленнее (не в воздухе), совсем — раз в две секунды урон 1 */
+  private freeze() {
+    const L = this.life; if (!this.snowed || this.furred || !L) this.frost = Math.max(0, this.frost - 2);
+    this.chill = this.frost > 0 && this.nameAt(...this.onPos()) ? .05 * this.frost / 140 : 0;
+    if (L && L.ticks % 40 === 0 && this.frost >= 140 && !this.furred) L.hurt('freeze', 1); this.wasSnowed = this.snowed;
+  }
+  private effects(i: Input) { this.snowed = false; this.touch(i); this.freeze(); }
+  private touch(i: Input) {
     const L = this.life, was = this.fire;
     if (L && this.onGround) { const [x, y, z] = this.onPos(); if (this.nameAt(x, y, z) === 'magma_block' && !i.sneak) L.hurt('hotFloor', 1); }
     const a = this.aabb(), E = 1e-5; let fire = 0, lava = false, water = false;
@@ -285,12 +302,14 @@ export class Walker {
       const s = this.blockAt(x, y, z); if (!s) continue;
       const n = s.replace(/^minecraft:/, '').replace(/\[.*$/, ''), f = fluidOf(s);
       if (f?.t === 'water') water = true; else if (f?.t === 'lava') lava = true;
+      if (n === 'honey_block') { const e = { x: this.x, y: this.y, z: this.z, vx: this.vx, vy: this.vy, vz: this.vz, onGround: this.onGround, fall: this.fallDist }; if (slide(e, HW, x - .5, y - .5, z - .5)) { this.vx = e.vx; this.vy = e.vy; this.vz = e.vz; this.fallDist = 0; this.onSlide?.(); } continue; }
       if (n === 'fire' || n === 'soul_fire') fire = Math.max(fire, n === 'soul_fire' ? 2 : 1);
       else if (!L) continue;
       else if (n === 'cactus') L.hurt('cactus', 1);
       else if ((n === 'campfire' || n === 'soul_campfire') && /lit=true/.test(s)) L.hurt('campfire', n === 'soul_campfire' ? 2 : 1);
       else if (n === 'sweet_berry_bush') { if (!this.flying) this.fallDist = 0; const m = this.lastMove; if (!/age=0/.test(s) && (Math.abs(m[0]) >= .003 || Math.abs(m[2]) >= .003)) L.hurt('sweetBerryBush', 1); }
-      else if (n === 'powder_snow' && x === Math.round(this.x) && y === Math.round(this.y + 1e-6) && z === Math.round(this.z) && !this.flying) this.fallDist = 0;
+      else if (n === 'wither_rose') { if (L.diff) L.affect('wither', 40); }
+      else if (n === 'powder_snow') { this.snowed = true; if (this.fire > 0) this.onMelt?.(x, y, z); this.fire = Math.min(0, this.fire); if (!this.furred) this.frost = Math.min(140, this.frost + 1); }
     }
     if (fire) { // BaseFireBlock.fireIgnite, потом урон от огня
       if (this.fire < 0) this.fire++; else this.fire += 1 + Math.floor(Math.random() * 2);
@@ -374,7 +393,7 @@ export class Walker {
     // travel: ускорение по земле зависит от скольжения блока, в воздухе — фиксированное
     const bf = FRICTION[this.below()] ?? BLOCK_FRICTION, fr = this.onGround ? bf * .91 : .91;
     const soul = this.ench.soulSpeed > 0 && /^soul_(sand|soil)$/.test(this.below()); // скорость души: по песку и почве душ быстрее и без замедления
-    const ms = (this.speedAttr + (soul ? .03 * (1 + this.ench.soulSpeed * .35) : 0)) * this.fx.pace;
+    const ms = (this.speedAttr - this.chill + (soul ? .03 * (1 + this.ench.soulSpeed * .35) : 0)) * this.fx.pace;
     const speed = this.onGround ? ms * (this.sprinting ? SPRINT : 1) * (.21600002 / bf ** 3) : (this.sprinting ? .025999999 : .02);
     let ix = side, iz = fwd; const l2 = ix * ix + iz * iz;
     if (l2 > 1e-7) {
@@ -392,7 +411,7 @@ export class Walker {
       const s = msin(this.yaw), c = mcos(this.yaw), d0 = side * c - fwd * s, d1 = fwd * c + side * s, d2 = d0 * d0 + d1 * d1, mv = this.lastMove, d3 = mv[0] * mv[0] + mv[2] * mv[2];
       this.minor = this.hcol && d2 >= 1e-5 && d3 >= 1e-5 && Math.acos(Math.max(-1, Math.min(1, (d0 * mv[0] + d1 * mv[2]) / Math.sqrt(d2 * d3)))) < .13962634; }
     if (wall && !this.minor) this.sprinting = false; // упёрся в стену — бег прекращается
-    if ((wall || i.jump) && onClimb()) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх; как в игре, лестница проверяется уже после шага (вылез наверх — не толкает)
+    if ((wall || i.jump) && (onClimb() || this.wasSnowed && this.snowshoes)) this.vy = .2; // упёрся в лестницу (или прыжок) — лезешь вверх; как в игре, лестница проверяется уже после шага (вылез наверх — не толкает)
     const up = this.fx.level('levitation'); this.vy = (up ? this.vy + (.05 * up - this.vy) * .2 : this.vy - this.gravity) * AIR_DRAG;
     this.vx *= fr; this.vz *= fr;
     // покачивание камеры и поле зрения при беге — как в игре
