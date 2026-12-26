@@ -13,27 +13,36 @@ import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
-type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array };
-export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, h: Uint8Array.from(l, e => e[3] ?? 0) }; }
+type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array, /** с какого места в списке номеров вершин начинается (order) */ at: Uint32Array };
+export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, at: new Uint32Array(l.length), h: Uint8Array.from(l, e => e[3] ?? 0) }; }
 
 /** видимые клетки — в начало сетки. Прозрачное переставляет сортировка (chunks.ts, sortMesh) */
 export function order(m: THREE.Mesh, on: Uint8Array | null = null) {
   const p = m.userData.part as Part; p.on = on; if (m.userData.tc) { m.userData.sorted = false; return; }
   if ((m as any).isInstancedMesh) return orderInst(m as THREE.InstancedMesh, p, on);
   const ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array, cut = m.userData.twig || m.userData.deco ? p.cut : null; let k = 0, seen = 0;
-  for (const want of [1, 0]) { for (let j = 0; j < p.s.length; j++) { if ((on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j] ? 0 : 1) !== want) continue;
+  for (const want of [1, 0]) { for (let j = 0; j < p.s.length; j++) { if (!p.d[j]) continue; /* погашена (fade) */ if ((on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j] ? 0 : 1) !== want) continue; p.at[j] = k;
       for (let v = p.q[j] * 4, e = p.q[j + 1] * 4; v < e; v += 4, k += 6) { a[k] = v; a[k + 1] = v + 3; a[k + 2] = v + 2; a[k + 3] = v; a[k + 4] = v + 2; a[k + 5] = v + 1; } }
     if (want) seen = k; }
-  ix.needsUpdate = true; m.geometry.drawRange.count = seen; m.onBeforeShadow = () => { m.geometry.drawRange.count = Infinity; }; m.onAfterShadow = () => { m.geometry.drawRange.count = seen; };
+  ix.clearUpdateRanges(); ix.needsUpdate = true; m.userData.full = true; m.onAfterRender = sent; m.geometry.drawRange.count = seen; m.onBeforeShadow = () => { m.geometry.drawRange.count = k; }; m.onAfterShadow = () => { m.geometry.drawRange.count = seen; };
+}
+function sent(this: any) { this.userData.full = false; } // номера вершин уже в видеокарте
+/** клетки (номера в куске) перестроены отдельно — погасить их здесь. Переписываем только их номера вершин, а не всю сетку; false — гасить больше нечего, сетка пуста */
+export function fade(m: THREE.Mesh, gone: Set<number>): boolean {
+  const p = m.userData.part as Part; let hit = false, left = false; for (let j = 0; j < p.s.length; j++) if (p.d[j]) if (gone.has(p.s[j])) hit = true; else left = true;
+  if (!hit || !left) return left; const on = p.on;
+  if ((m as any).isInstancedMesh || m.userData.tc) { for (let j = 0; j < p.s.length; j++) if (gone.has(p.s[j])) p.d[j] = 0; order(m, on); return true; }
+  const ix = m.geometry.index!, a = ix.array; for (let j = 0; j < p.s.length; j++) if (p.d[j] && gone.has(p.s[j])) { const n = (p.q[j + 1] - p.q[j]) * 6; a.fill(0, p.at[j], p.at[j] + n); if (!m.userData.full) ix.addUpdateRange(p.at[j], n); p.d[j] = 0; }
+  ix.needsUpdate = true; return true;
 }
 /** копии модели: место — три последних числа матрицы, остальное у всех одно */
 function orderInst(m: THREE.InstancedMesh, p: Part, on: Uint8Array | null) {
   const ps = m.userData.ps as number[], M = m.instanceMatrix.array, ic = m.instanceColor?.array, col = ic && (m.userData.col ||= ic.slice()); let k = 0, seen = 0;
-  for (const want of on ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (on && (on[p.s[j]] ? 1 : 0) !== want) continue;
+  for (const want of on ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (!p.d[j]) continue; if (on && (on[p.s[j]] ? 1 : 0) !== want) continue;
       for (let i = p.q[j] * 3, e = p.q[j + 1] * 3; i < e; i += 3, k++) { const o = k * 16 + 12, q = k * 3; M[o] = ps[i]; M[o + 1] = ps[i + 1]; M[o + 2] = ps[i + 2]; if (col) { ic[q] = col[i]; ic[q + 1] = col[i + 1]; ic[q + 2] = col[i + 2]; } } }
     if (want) seen = k; }
   m.count = seen; m.instanceMatrix.needsUpdate = true; if (ic) m.instanceColor!.needsUpdate = true;
-  m.onBeforeShadow = () => { m.count = p.n; }; m.onAfterShadow = () => { m.count = seen; };
+  m.onBeforeShadow = () => { m.count = k; }; m.onAfterShadow = () => { m.count = seen; };
 }
 
 type View = { x: number, z: number, cells: number[], on: Uint8Array | null, box: THREE.Box3, cut: Uint8Array | null, /** клетки, где веточки листвы уже растаяли */ bald: Uint8Array | null };
@@ -41,6 +50,8 @@ const views = new Map<number, View>(), fresh = new Set<number>(), later = new Ma
 let a: number[] | null = null, b: number[] = [], key = '', hurry = false, lastLook = 0; // a, b — границы сетки клеток
 /** кусок собран; edit — правкой (мог открыться проход: смотрим сразу), а не пришёл из мира */
 export function built1(k: number, x: number, z: number, cells: number[], edit: boolean) { views.set(k, { x, z, cells, on: null, box: boxOf(x, z, cells, null), cut: null, bald: null }); thinKey = ''; fresh.add(k); later.delete(k); must.delete(k); if (edit) hurry = true; }
+/** правка нескольких клеток: новые сетки — с тем же видимым, что у куска; открылся проход — посмотреть сразу */
+export function patched1(k: number, list: THREE.Mesh[]) { const v = views.get(k); if (!v) return; for (const m of list) { if (m.userData.deco) m.userData.part.cut = v.cut; else if (m.userData.twig) m.userData.part.cut = v.bald; order(m, v.on); } fresh.add(k); hurry = true; }
 export function gone1(k: number) { views.delete(k); fresh.add(k); later.delete(k); must.delete(k); }
 function boxOf(x: number, z: number, cells: number[], on: Uint8Array | null) { // с запасом: модели бывают больше блока
   const o = new THREE.Box3(); cells.forEach((c, i) => { if (on && !on[i]) return; const q = c & 15, X = x * 64 + (q & 3) * 16, Y = Math.floor(c / 16) * SLAB, Z = z * 64 + (q >> 2) * 16; o.min.min(V.set(X - 2, Y - 2, Z - 2)); o.max.max(V.set(X + 17, Y + SLAB + 1, Z + 17)); }); return o;

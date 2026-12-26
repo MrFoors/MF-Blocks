@@ -15,7 +15,7 @@ import { ui } from '../editor/tools.ts';
 import { g, list } from '../client/ui/inventory.ts';
 import { fluidOf, solid as fSolid } from '../core/world/fluid.ts';
 import { info as gInfo, FLAG } from '../core/world/game.ts';
-import { built1, gone1, order, partOf, unseen } from './cull.ts';
+import { built1, fade, patched1, gone1, order, partOf, unseen } from './cull.ts';
 import { lushMat } from './lush.ts';
 import * as jobs from './meshJobs.ts';
 import { U0, U1, fix, mesher, type Env, type G, type Info, type Slab, type Stamp } from './mesh.ts';
@@ -30,8 +30,7 @@ export function applyShadows() {
   if (world.endless && (tris >= 600000 || !DESK.matches)) heavy = true;
   const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && !heavy && tris < 600000);
   sun.castShadow = on; shadowFloor.visible = on; // без тени у солнца шейдеры вообще не считают тень
-  shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.needsUpdate = on || shadowsOn; /* без теней — нечего: зря рисовались куски за спиной (cull.ts) */ shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
 }
 // трава и цветы тень не бросают: от них только рябь, а это тысячи вырезанных картинок в карте тени
 // веточки пышной листвы тоже: тень и так бросает сам блок листвы
@@ -79,14 +78,14 @@ const edged = (k: number) => { const [x, z] = ckXZ(k); for (let i = 0; i < 9; i+
 export const undone = () => world.endless ? todo() + jobs.working() : pending.size;
 const todo = () => { let n = 0; for (const c of pending) if (!world.chunks.has(c) || edged(c)) n++; return n; };
 // поток собрал клетки: в память и показать в ближайшем кадре; без клеток — собрать заново (на странице или другим потоком)
-jobs.onDone((k, cells, left) => { if (k >= 0) { if (cells) { let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); for (const [q, s] of cells) c.set(q, s); if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
+jobs.onDone((k, cells, left) => { if (k >= 0) { if (cells) { let c = slabCache.get(k); if (!c) slabCache.set(k, c = new Map()); for (const [q, s] of cells) c.set(q, s); joined.delete(k); /* прежние сетки — от старых клеток: склеить целиком, а не заплаткой */ if (!pending.has(k)) addPending(k, new Set()); } else addPending(k, chunkMeshes.has(k) ? left : null); } dirty(); }); jobs.onFail(e => mc.noteErr(e));
 /** клетки куска: 16×16 по горизонтали × SLAB по высоте */
 const cellsOf = (c: { layers: Map<number, Uint16Array> }) => { const have = new Set<number>(); for (const y of c.layers.keys()) if (y <= st.cutY) for (let q = 0; q < 16; q++) have.add(cellId(Math.floor(y / SLAB), q & 3, q >> 2)); return have; };
-/** бесконечный мир: кусок собирает поток, если работы больше, чем на пару клеток. true — отдан, 'busy' — потоки заняты, false — собрать здесь */
+/** бесконечный мир: кусок собирает поток, если правка больше заплатки (16 клеток, buildChunk). true — отдан, 'busy' — потоки заняты, false — собрать здесь */
 function toWorker(k: number, ys: Set<number> | null | undefined): boolean | 'busy' {
   const c = world.chunks.get(k); if (!world.endless || !c || far(k, 48) || !jobs.canSend(k)) return false; const cache = slabCache.get(k), all = [...cellsOf(c)];
   if (jobs.inWork(k)) { if (!ys || all.every(q => cache?.has(q))) return false; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
-  const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (need.length <= 4) return false;
+  const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (need.length < 17) return false;
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
   return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, Lk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids) || 'busy';
 }
@@ -247,11 +246,14 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
   for (let n = 0; n < todo.length; n++) { const cell = todo[n]; if (n && performance.now() > until) return new Set(todo.slice(n));
     cache.set(cell, make(c, cell)!);
   }
-  if (world.endless && !chunkMeshes.has(k)) appear(c.x, c.z); drop(k, false);
   // слои — в одну сетку на материал (как раньше: вызовов отрисовки не больше), копированием готовых массивов
   const keys = [...cache.keys()].sort((a, b) => a - b), slabs = keys.map(b => cache!.get(b)!);
-  const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, [number, G][]>(); slabs.forEach((s, i) => { for (const [m, g] of pick(s)) if (g.v) { let a = out.get(m); if (!a) out.set(m, a = []); a.push([i, g]); } }); return out; };
-  const inst = new Map<number, number[]>(), instAt = new Map<number, [number, number][]>(); slabs.forEach((s, i) => { for (const [id, ps] of s.inst) { let a = inst.get(id); if (!a) { inst.set(id, a = [] as number[]); instAt.set(id, []); } instAt.get(id)!.push([i, ps.length / 3]); for (const v of ps) a.push(v); } });
+  // ПРАВКА НЕСКОЛЬКИХ КЛЕТОК: кусок целиком не склеиваем (это 64×64 на всю высоту — на телефоне 50 мс на каждый сломанный блок, замер 2026-12-26). В прежних сетках клетки гасим, новые
+  // кладём рядом маленькими сетками; накопилось — склеит mergeLater или эта же правка
+  const had = chunkMeshes.get(k), was = joined.get(k), hot = had && was && ys?.size && todo.length && todo.length < 17 && had.length - was.n < 48 && was.keys.length === keys.length && was.keys.every((q, i) => q === keys[i]) ? new Set(todo.map(q => keys.indexOf(q))) : null;
+  if (world.endless && !had) appear(c.x, c.z); if (!hot) drop(k, false);
+  const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, [number, G][]>(); slabs.forEach((s, i) => { if (!hot || hot.has(i)) for (const [m, g] of pick(s)) if (g.v) { let a = out.get(m); if (!a) out.set(m, a = []); a.push([i, g]); } }); return out; };
+  const inst = new Map<number, number[]>(), instAt = new Map<number, [number, number][]>(); slabs.forEach((s, i) => { if (!hot || hot.has(i)) for (const [id, ps] of s.inst) { let a = inst.get(id); if (!a) { inst.set(id, a = [] as number[]); instAt.set(id, []); } instAt.get(id)!.push([i, ps.length / 3]); for (const v of ps) a.push(v); } });
   const list: THREE.Mesh[] = [];
   for (let gi = 0; gi < 6; gi++) for (const [mat, gl] of join(s => gi === 5 ? s.deco : gi ? s.twigs[gi - 1] : s.groups)) {
     const deco = gi === 5, tw = gi && !deco;
@@ -277,8 +279,13 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
     m.computeBoundingSphere(); m.castShadow = casts(m); m.receiveShadow = true;
     m.userData.still = true; scene.add(m); list.push(m);
   }
-  chunkMeshes.set(k, list); built1(k, c.x, c.z, keys, !!ys);
+  if (hot) { const rest = had!.filter(m => { const n = fade(m, hot); if (!n) { scene.remove(m); if ((m as any).isInstancedMesh) (m as unknown as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } return n; }); chunkMeshes.set(k, rest.concat(list)); patched1(k, list); mergeLater(); return; }
+  chunkMeshes.set(k, list); joined.set(k, { keys, n: list.length }); built1(k, c.x, c.z, keys, !!ys);
 }
+/** из каких клеток склеен кусок и сколько в нём было сеток */
+const joined = new Map<number, { keys: number[], n: number }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
+/** правки утихли — куски с лишними сетками склеить: каждая сетка — команда видеокарте */
+function mergeLater() { clearTimeout(mergeT); mergeT = setTimeout(() => { let any = false; for (const [k, j] of joined) if ((chunkMeshes.get(k)?.length ?? 0) - j.n > 12) { addPending(k, new Set()); any = true; } if (any) dirty(); }, 3000); }
 // мелочь (трава, цветы, факелы) в дальних кусках не рисуется: издалека её не видно, а это тысячи вырезанных картинок
 // ─── ПОЛУПРОЗРАЧНОЕ ПО УДАЛЁННОСТИ (как в игре) ──────────────────────────
 // Вода и цветное стекло рисуются без записи глубины: грань, нарисованная позже, ложится поверх. Без сортировки дальняя грань
@@ -292,7 +299,7 @@ function prepSort(m: THREE.Mesh, n: number, X: number, Z: number) {
 }
 function sortMesh(m: THREE.Mesh, P: THREE.Vector3) {
   const c = m.userData.tc as Float32Array, all = c.length / 3, part = m.userData.part, d = new Float32Array(all); let o = new Uint32Array(all), q = 0;
-  for (let j = 0; j < part.s.length; j++) if (!part.on || part.on[part.s[j]] & part.d[j]) for (let i = part.q[j]; i < part.q[j + 1]; i++) o[q++] = i; o = o.subarray(0, q); m.geometry.drawRange.count = q * 6; // невидимые клетки не рисуем и не сортируем
+  for (let j = 0; j < part.s.length; j++) if (part.d[j] && (!part.on || part.on[part.s[j]] & part.d[j])) for (let i = part.q[j]; i < part.q[j + 1]; i++) o[q++] = i; o = o.subarray(0, q); m.geometry.drawRange.count = q * 6; // невидимые клетки не рисуем и не сортируем
   for (let j = 0; j < q; j++) { const i = o[j], x = c[i * 3] - P.x, y = c[i * 3 + 1] - P.y, z = c[i * 3 + 2] - P.z; d[i] = x * x + y * y + z * z; }
   o.sort((a, b) => d[b] - d[a] || a - b);
   const ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array;
@@ -313,7 +320,7 @@ export function sortTranslucent() {
   }
 }
 /** убрать картинку куска; gone — насовсем (не замена на новую) */
-export function drop(k: number, gone = true) { if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
+export function drop(k: number, gone = true) { if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) { scene.remove(m); if ((m as any).isInstancedMesh) (m as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } chunkMeshes.delete(k); joined.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
 // от камеры до коробки куска (по высоте — от дна до верха мира)
 export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
 function boxDist(x0: number, z0: number, s: number) { const p = cam.position;
