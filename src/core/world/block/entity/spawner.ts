@@ -31,7 +31,7 @@ export const setNest = (d: Nest | null | undefined, type: string): Nest => ({ ..
 /** что даёт ядро: игрок ближе r от середины; случайное (в сверке — лентой); есть ли место от блоков; можно ли там (свет, опора) и нравится ли мобу; сколько таких рядом; свободно ли от сущностей и жидкости; родить; родился хоть один */
 export type NestEnv = {
   near: (x: number, y: number, z: number, r: number) => boolean, dice: (x: number, y: number, z: number) => Dice, known: (type: string) => boolean, room: (type: string, at: number[]) => boolean, allowed: (type: string, at: number[], r: Dice, rules?: any) => boolean,
-  crowd: (type: string, b: number[]) => number, fits: (type: string, at: number[], custom: boolean) => boolean, bring: (type: string, at: number[], yaw: number, tags: any, x: number, y: number, z: number) => void, sync: (x: number, y: number, z: number, wait: number) => void };
+  crowd: (type: string, b: number[]) => number, fits: (type: string, at: number[], custom: boolean, /** во сколько раз крупнее обычного (слизень, детёныш) */ size?: number) => boolean, bring: (type: string, at: number[], yaw: number, tags: any, x: number, y: number, z: number) => void, sync: (x: number, y: number, z: number, wait: number) => void };
 type Own = { wait: number };
 export const spawner: Box = {
   load: (r, p): Own => ({ wait: numOf(r.env.data(p.k) as Nest | undefined, 'Delay') }), busy: () => true,

@@ -64,7 +64,7 @@ export function yields(cur: string | null | undefined, block: string) {
   return !!((info(cur)?.flags ?? 0) & (FLAG.air | FLAG.replaceable)) && (block !== name || /^(water|lava|bubble_column)$/.test(name));
 }
 
-const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };
+export const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };
 // сундук рядом с одиночным сундуком так же повёрнутым — соединяются; без пары — снова одиночный
 export function chestPair(state, nb) { // nb: dir -> состояние соседа
   const { name, props } = parse(state);
@@ -218,6 +218,7 @@ export function use(state, real = false) {
   else if (name === 'comparator') p.mode = p.mode === 'compare' ? 'subtract' : 'compare';
   else if (name === 'daylight_detector') flip('inverted');
   else if (name === 'note_block') p.note = String((+p.note + 1) % 25);
+  else if ('copper_golem_pose' in p) { const l = ['standing', 'sitting', 'running', 'star']; p.copper_golem_pose = l[(l.indexOf(p.copper_golem_pose) + 1) % 4]; } // CopperGolemStatueBlock.updatePose
   else if ('lit' in p && !real) flip('lit');
   else if ('open' in p && !real) flip('open'); // железные двери/люки — в игре от редстоуна, в редакторе можно и рукой
   else return null;

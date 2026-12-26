@@ -125,6 +125,7 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** часы вперёд до этого времени */ export const sendTime = (mark: Mark) => send({ t: 'time', mark });
 /** выбрать погоду, когда она меняется сама */ export const sendSky = (sky: Sky) => send({ t: 'weather', sky });
 /** погода меняется сама: только в одиночном мире, если не выключили */ export const turning = () => world.endless && gfx.turns !== false;
+/** кафедра: перелистнули */ export const sendPage = (k: string, page: number) => send({ t: 'page', k, page });
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
 /** одиночный мир: мобы появляются сами */ export const sendWild = (seed: string, home: number[] | null, range?: number) => send({ t: 'wild', seed, home, range });
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
