@@ -4,7 +4,9 @@ import { coreHooks, sendRod } from '../../editor/edit.ts';
 import { fishLine } from '../../render/ents.ts';
 import { swingAt } from '../../render/player.ts';
 import { cam } from '../../render/scene.ts';
-import { wear } from '../inv.ts';
+import { charmsOf } from '../../core/player/charms.ts';
+import { pinv, wear } from '../inv.ts';
+import { st } from '../state.ts';
 import { sound } from '../sound.ts';
 import { aimed, held, me, type Item } from './item.ts';
 
@@ -12,7 +14,7 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 let hook: number | null = null, sent = false; // поплавок; ждём ответ ядра
 function rod(off = false) {
   const w = me.w; if (sent && !off || !w) return; sent = true;
-  if (!off) sound('entity.fishing_bobber.' + (hook !== null ? 'retrieve' : 'throw'), hook !== null ? 1 : .5, .4 / (Math.random() * .4 + .8)); sendRod({ ...aimed(w), off });
+  if (!off) sound('entity.fishing_bobber.' + (hook !== null ? 'retrieve' : 'throw'), hook !== null ? 1 : .5, .4 / (Math.random() * .4 + .8)); sendRod({ ...aimed(w), off, charms: charmsOf(pinv.items[st.slot]) });
 }
 const putAway = () => { if (hook !== null) rod(true); hook = null; };
 coreHooks.hook = (id, n) => { hook = id; sent = false; if (n && held() === 'fishing_rod') wear(n); };
