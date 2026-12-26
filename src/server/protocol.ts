@@ -50,7 +50,7 @@ export type Live = {
   /** часы мира (core/world/day.ts) */ day?: Clock, /** погода, если меняется сама */ skies?: Skies,
   /** предупреждения крикунов (WardenSpawnTracker) */ hunt?: { since: number, level: number, cool: number },
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
-  /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][], /** сколько тиков игрок не спал (entity/special.ts) */ rest?: number,
+  /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][], /** сколько тиков игрок не спал (entity/special.ts) */ rest?: number, /** набеги (entity/raid.ts) */ raids?: RaidSave[],
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────
@@ -59,10 +59,11 @@ import type { Item } from '../core/entity/items.ts';
 import type { Stack } from '../core/world/containers.ts';
 import type { Bargain, Gear, MobView, Stable } from '../core/entity/mob.ts';
 import type { BarView } from '../core/entity/bossBar.ts';
+import type { RaidSave } from '../core/entity/raid.ts';
 import type { Noise } from '../core/world/vibrations.ts';
 import type { Deal } from '../core/entity/npc/trade.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
-export type Guard = { /** «Ледоход» на ботинках (стоит на земле, не едет) */ frost?: number, /** «Добыча» на предмете в руке */ loot?: number, /** невидим: насколько ближе надо подойти, чтобы заметить */ veil?: number, /** бежит или едет: броненосец пугается */ run?: boolean, /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** в золотой броне: пиглины не трогают */ gold?: boolean, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
+export type Guard = { /** «Ледоход» на ботинках (стоит на земле, не едет) */ frost?: number, /** «Добыча» на предмете в руке */ loot?: number, /** невидим: насколько ближе надо подойти, чтобы заметить */ veil?: number, /** бежит или едет: броненосец пугается */ run?: boolean, /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** уровни дурного знака и знака набега (0 — нет), сколько тиков второму осталось */ omen?: number[], /** в золотой броне: пиглины не трогают */ gold?: boolean, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }

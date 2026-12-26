@@ -2,6 +2,7 @@
 // жизнь (тик, урон, добыча) — mobs.ts, движение тела — body.ts, ум — ai/brain.ts
 import type { Effects, Fx } from '../player/effects.ts';
 import type { Barred } from './bossBar.ts';
+import type { Enlisted, Raids } from './raid.ts';
 import { f32, type Ent, type Get } from './base.ts';
 export type { Ent };
 import { PT } from './ai/path.ts';
@@ -42,7 +43,7 @@ export type Mob = Ent & {
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрали пиглин и житель */ pack?: Stack[],
   /** на поводке: у кого */ leash?: Leash,
-  /** разбойники в патруле: главарь ли, идёт ли, куда (PatrollingMonster) */ patrol?: { chief?: boolean, on?: boolean, to?: number[] },
+  /** разбойники в патруле: главарь ли, идёт ли, куда (PatrollingMonster) */ patrol?: { chief?: boolean, on?: boolean, to?: number[] }, /** в набеге */ raid?: Enlisted, /** к набегам не присоединяется: ведьма появилась сама (canJoinRaid) */ loner?: boolean,
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },
@@ -59,7 +60,7 @@ export type Mob = Ent & {
 /** эффект и на сколько тиков — по сложности (0…3) */
 export type Bane = { id: string, ticks: number[] };
 /** что падает: предмет («a|b» — один из), от, до; player — только если убил игрок, chance — с какой вероятностью */
-export type Drop = { id: string, min: number, max: number, player?: boolean, chance?: number, /** вещь моба, а не таблица: шанс от «Добычи» +1 % за уровень */ gear?: boolean };
+export type Drop = { id: string, min: number, max: number, player?: boolean, chance?: number, /** вещь моба, а не таблица (в руке теперь другая — не выпадет): шанс от «Добычи» +1 % за уровень */ gear?: boolean };
 export const drop = (id: string, min: number, max: number, o: Partial<Drop> = {}): Drop => ({ id, min, max, ...o }); // числа — из таблиц игры loot_table/entities/<вид>. ponytail: руками; выгрузить MF-GameDump, когда мобов станет много
 /** удар: dir — откуда (сущность → бьющий), нет — без толчка */
 export type Blow = {
@@ -80,6 +81,7 @@ export type Bargain = { buy?: number, n?: number, say?: boolean, close?: boolean
 export type Kind = {
   /** лодка: сама себя двигает (вместо ума и ходьбы); открытый верх столба пузырьков под ней */ boat?: boolean, drives?: (w: Mobs, e: Mob, b: Brain) => void, over?: (e: Mob, b: Brain, down: boolean) => void,
   /** не живой, хоть и среди мобов (кристалл Края): его не замечают */ thing?: boolean, /** смертельный удар: может и не умереть (дракон) */ spared?: (e: Mob, b: Brain) => void,
+  /** участвует в набегах (Raider) */ raids?: boolean,
   /** босс: полоска вверху экрана; null — сейчас не показывать (бой ещё не начался) */ bar?: (e: Mob) => Barred | null,
   // тело
   w: number, h: number, eye: number, /** детёныш: ширина, высота, глаза */ baby?: number[], /** размер в этой позе (верблюд лёг) */ posed?: (e: Mob) => [number, number, number] | undefined, /** сколько детёнышу расти (getBabyStartAge, обычно −24000) */ youth?: number, /** не растёт, а маленький — в полтора раза быстрее (Zombie.setBaby) */ ageless?: boolean | 'slow', /** …или своя прибавка: маленький пиглин — в 1.2 раза */ hasty?: number, /** на какую высоту поднимается без прыжка */ step?: number,
@@ -171,7 +173,7 @@ export type MobEnv = {
   /** сел игроку на плечо */ perch: (e: Mob) => boolean,
   /** предметы рядом, которые можно поднять (насколько шире и выше своей коробки); any — и только что брошенные; моб взял один (all — всю стопку, one или число — столько, а остальные лежат, где лежали), остальное — на землю */ loose: (e: Mob, w: number, h: number, any?: boolean) => Ent[], grab: (e: Mob, i: Ent, all?: boolean | 'one' | number) => string, /** обмен с пиглином: что даст за слиток */ barter: () => Item[], /** выпадают ли вещи из блоков (BLOCK_DROPS) */ spills: () => boolean, /** выбросил предмет (откуда, сколько тиков не поднять) */ toss: (id: string | Item, at: number[], wait?: number, v?: [number, number, number]) => void, /** игрок плывёт (isSwimming); дать ему эффект */ swims: () => boolean, bless: (id: string, ticks: number, amp?: number) => void,
   /** выпало, как из блока (Block.popResource) */ pop: (x: number, y: number, z: number, it: { id: string, count: number, components?: unknown }) => void,
-  /** насколько местность опасна: 0…1 (getSpecialMultiplier) */ harsh: () => number,
+  raids: Raids, /** насколько местность опасна: 0…1 (getSpecialMultiplier) */ harsh: () => number,
   /** предмет выпал из моба; опыт (one — одним шариком) */ drop: (e: Mob, dy: number, id: string, count: number) => Ent, xp: (e: Mob, n: number, one?: boolean) => void,
   // звук и искры: сердечки (или блёстки роста), дымок — не приручился, облачка вокруг (исчез), одно облачко, брызги, шаг, след переноса
   sound: (e: Mob, ev: string, vol: number, pitch: number) => void, hearts: (e: Mob, n: number, glint?: boolean | 'angry') => void, smoke: (e: Mob) => void, poof: (e: Mob) => void, puff: (x: number, y: number, z: number) => void, splash: (e: Mob, v: number[]) => void, step: (e: Mob, s: string) => void, trail: (e: Mob, from: number[]) => void,
