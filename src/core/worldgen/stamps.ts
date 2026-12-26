@@ -4,6 +4,7 @@ import type { GameRandom } from '../random.ts';
 import type { Box } from '../structure/site.ts';
 import { boxOf, stamp, type Template } from '../structure/template.ts';
 import { legacyAt } from '../structure/random.ts';
+import { settle } from '../world/support.ts';
 import { oneOf, weighted, type Tags } from './blocks.ts';
 import { Ground } from './built.ts';
 import type { Region } from './chunk.ts';
@@ -29,7 +30,10 @@ function put(w: Region, t: Template, at: V, r: number, rnd: GameRandom, { all, l
   rnd.int(t.pals.length); const g = new Ground(w, new Map()), c: Box = [(w.cx - 1) * 16, -Infinity, (w.cz - 1) * 16, w.cx * 16 + 31, Infinity, w.cz * 16 + 31]; // ponytail: палитра у этих шаблонов одна, выбирать нечего
   stamp(g, t, at, r, ZERO, c, rnd, { still: true, turn: (s, x, y, z) => { for (const f of all) { const v = f(s, w, rnd, [x, y, z]); if (v === undefined) return undefined; s = v; } return s; } });
   for (const [k, d] of g.data) { const p = k.split(',').map(Number) as V, q = loot && name(w.get(...p)) === loot.block ? { ...d, LootTable: loot.table, LootTableSeed: String(legacyAt(0n, ...p).long()) } : d; w.chunk(p[0], p[2])!.data.set(k, q); }
-  if (!t.pals[0].some(q => q.s?.startsWith('minecraft:water'))) return; const [x0, y0, z0, x1, y1, z1] = boxOf(t, at, r, ZERO); // родник прорезала пещера — вода потечёт
+  if (!t.pals[0].some(q => q.s?.startsWith('minecraft:water'))) return; const [x0, y0, z0, x1, y1, z1] = boxOf(t, at, r, ZERO);
+  // в шаблоне все серные шипы — кончики: под кончиком становится толще. Больше ничего в этих шаблонах на соседей не смотрит
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const s = w.get(x, y, z); if (!s?.startsWith('minecraft:sulfur_spike')) continue; const n = settle(s, (a, b, c) => w.get(x + a, y + b, z + c), y - w.chunk(x, z)!.min); if (n && n !== s) w.set(x, y, z, n); }
+  // родник прорезала пещера — вода потечёт
   for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (w.get(x, y, z) === WATER && (!w.get(x, y - 1, z) || !w.get(x - 1, y, z) || !w.get(x + 1, y, z) || !w.get(x, y, z - 1) || !w.get(x, y, z + 1))) w.chunk(x, z)?.marks.push([x, y, z]);
 }
 /** TemplateFeature: один из шаблонов по весу, повёрнут как попало, серединой в точке */
