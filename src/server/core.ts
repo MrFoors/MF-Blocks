@@ -2,6 +2,7 @@
 // считает правила игры: соединения заборов и стен, пары сундуков, опору, падение, воду и лаву, огонь, редстоун.
 // С клиентом говорит только сообщениями (protocol.ts): получает действия, отдаёт изменения. Без three.js и браузера —
 // поэтому одно и то же ядро работает в фоновом потоке браузера и в облаке. Перенесено из editor/edit.ts без изменения правил.
+import { draw, flagAt, inkOf, toggle, type Chart, type Flag, type Land } from '../core/world/charts.ts';
 import { PHASE, limbs, setPhase, shattered, whole } from '../core/entity/monster/enderDragon.ts';
 import { BossBars, type Barred } from '../core/entity/bossBar.ts';
 import { pique } from '../core/entity/monster/piglin.ts';
@@ -396,6 +397,8 @@ export class Core {
       case 'carve': { const [x, y, z] = P3(a.k), f = a.face, R = this.env.random || Math.random; if (this.world.at(x, y, z) !== 'minecraft:pumpkin') break; // PumpkinBlock.useItemOn: семена вылетают с лица, потом тыква вырезана
         this.items.spawn(x + .5 + f[0] * .65, y + .1, z + .5 + f[2] * .65, { id: 'minecraft:pumpkin_seeds', count: 4 }, [.05 * f[0] + R() * .02, .05, .05 * f[2] + R() * .02], 0); this.snd(x + .5, y + .5, z + .5, 'block.pumpkin.carve');
         this.edit([[a.k, `minecraft:carved_pumpkin[facing=${B.dirOf(f)}]`]]); this.noise('shear', [x + .5, y + .5, z + .5], this.hero()); this.wake(); break; }
+      case 'chart': if (a.m) this.charts.set(a.id, { m: a.m, step: 0 }); else this.charts.delete(a.id); this.wake(); break;
+      case 'chartFlag': { const c = this.charts.get(a.id), f = c && flagAt(a.k, this.world.get(a.k), this.bes.get(a.k)); if (f && toggle(c.m, f)) this.send({ t: 'chart', id: a.id, at: [], v: [], flags: c.m.flags }); break; }
       case 'chorus': { const h = this.hero(), m = this.mobs.env; if (!h) break; const to = chorus([h.x, h.y, h.z], this.env.random || Math.random, m.minY + 383, m.minY, (x, y, z) => this.mobs.warpSpot(x, y, z, .3, h.tall!, true)); if (!to) break; // ponytail: высота мира — 384, как в обычном мире игры
         this.fx.push(['warp', h.x, h.y, h.z, ...to]); this.noise('teleport', [h.x, h.y, h.z], h); this.send({ t: 'teleport', pos: to, fruit: true }); break; }
       case 'crystal': { const [x, y, z] = P3(a.k), c = [x, y + 1, z, x + 1, y + 3, z + 1]; if (!/^minecraft:(obsidian|bedrock)\b/.test(this.world.at(x, y, z) ?? '') || this.world.at(x, y + 1, z) || this.entitiesIn(c).length || this.hitsPlayer(c).length) break; const e = this.mobs.spawn('end_crystal', x + .5, y + 1, z + .5)!; e.mem = { bare: true }; this.ends.of(e)?.call(); this.send({ t: 'mobUsed', what: 'egg', id: e.id }); this.wake(); break; } // EndCrystalItem.useOn
@@ -1179,7 +1182,16 @@ export class Core {
   /** замер (render/deep.ts): тики с прошлого вопроса и из чего они */
   private perf = { n: 0, ms: 0, max: 0, by: {} as Record<string, number> };
   private gauge() { { const l = this.light, f = l.settle.bind(l); l.settle = () => { const t = performance.now(), r = f(); this.perf.by['в том числе свет'] = (this.perf.by['в том числе свет'] ?? 0) + performance.now() - t; return r; }; } for (const [k, name] of [['onBlockTicks', 'редстоун'], ['onFluidTicks', 'вода'], ['onChunks', 'рост и появление мобов'], ['onEntities', 'мобы'], ['onBlockEntities', 'печи и сундуки']] as const) { const f = this.level[k]; if (f) this.level[k] = () => { const t = performance.now(); f(); this.perf.by[name] = (this.perf.by[name] ?? 0) + performance.now() - t; }; } }
-  tick(n = 1) { for (let i = 0; i < n; i++) { if (this.nap.bed) this.nap.dawn(this.yawOf()); if (this.day.run && ++this.day.t % 200 === 0) this.tellDay = true; this.level.tick(); if (this.nap.bed) { this.nap.tick(this.yawOf()); this.afterSim(this.red.take()); } } }
+  tick(n = 1) { for (let i = 0; i < n; i++) { if (this.nap.bed) this.nap.dawn(this.yawOf()); if (this.day.run && ++this.day.t % 200 === 0) this.tellDay = true; this.level.tick(); if (this.nap.bed) { this.nap.tick(this.yawOf()); this.afterSim(this.red.take()); } if (this.charts.size) this.survey(); } }
+  /** карты в руках (client/charts.ts) */ private charts = new Map<number, { m: Chart, step: number }>(); private inks: number[] = [];
+  private survey() {
+    const h = this.hero(), w = this.world; if (!h) return; if (this.level.time % 40 === 0 && !this.awake.size) for (const k of this.tops.keys()) { this.tops.delete(k); break; } // верх столбцов — по памяти; самое старое — заново
+    const land: Land = { min: w.min, top: (x, z) => w.endless && !w.chunks.has(ck(x >> 6, z >> 6)) ? null : this.topOf(x, z), id: (x, y, z) => w.idAt(x, y, z), ink: i => this.inks[i] ??= inkOf(w.pal[i]) };
+    for (const [id, c] of this.charts) {
+      const { m } = c; if (m.lock) continue; const gone = new Set<Flag>(), at = draw(m, land, h.x, h.z, ++c.step, m.flags.length ? (x, z) => { for (const f of m.flags) { const p = P3(f.k); if (p[0] !== x || p[2] !== z) continue; const g = flagAt(f.k, w.get(f.k), this.bes.get(f.k)); if (g?.color !== f.color || g?.name !== f.name) gone.add(f); } } : undefined, 24 /* ponytail: новую карту игра рисует за один тик, у нас — за полсекунды: на телефоне это рывок */);
+      if (gone.size) m.flags = m.flags.filter(f => !gone.has(f)); if (at.length || gone.size) this.send({ t: 'chart', id, at, v: at.map(i => m.c[i]), ...(gone.size ? { flags: m.flags } : {}) });
+    }
+  }
   /** часы мира (ServerClockManager): идут, пока идёт мир; стоял без дела — простой засчитан в catchUp */ readonly day: Clock = { t: MARKS.morning, run: true }; private tellDay = false;
   /** n тиков воды, лавы и огня (тесты зовут напрямую) */
   /** n тиков мира, пока течёт вода (тесты и замер) — вода идёт тиками мира, вместе с остальным */

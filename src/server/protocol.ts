@@ -10,6 +10,7 @@
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
 import type { Dir } from '../core/world/block/block.ts';
+import type { Chart, Flag } from '../core/world/charts.ts';
 import type { Tell } from '../core/player/sleep.ts';
 import type { Sent } from '../core/world/light.ts';
 import type { Leash } from '../core/entity/leash.ts';
@@ -103,6 +104,10 @@ export type Action =
   /** ножницами по тыкве: куда смотрит вырезанное лицо (сторона по горизонтали) */
   | { t: 'carve', k: string, face: number[] }
   /** съел плод хоруса: переносит */
+  /** карта в руке: m — взял (вся картинка), без m — убрал. Дальше ядро рисует её по столбцам каждый тик (core/world/charts.ts) */
+  | { t: 'chart', id: number, m?: Chart }
+  /** картой по флагу */
+  | { t: 'chartFlag', id: number, k: string }
   | { t: 'chorus' }
   | { t: 'ring', /** ударил по нотному блоку */ k: string }
   /** игрок шумнул — вибрация: шаг, приземлился, ест, открыл сундук (at — где, если не у ног) */
@@ -234,6 +239,8 @@ export type Event =
   | ({ t: 'light' } & Sent)
   /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
   | { t: 'perf', n: number, ms: number, max: number, by: Record<string, number> }
+  /** карта: поменялись точки at (новые номера — v) и флаги */
+  | { t: 'chart', id: number, at: number[], v: number[], flags?: Flag[] }
   | { t: 'live', live: Live };
 
 /** сообщение можно передать в поток и по сети: только простые данные */

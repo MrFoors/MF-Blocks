@@ -8,7 +8,7 @@ export const VERSION = '26.3';
 export type Game = {
   version: string,
   blocks: { /** громкость, высота, события: сломали, шаг, поставили, бьют, упал */ sound: [number, number, string, string, string, string, string], name: string, class: string[], hooks: Record<string, string>, tags: string[], props: Record<string, string[]>, default: number }[],
-  states: { path: number[], block: number[], props: string[], flags: number[], light: number[], collision: number[], support: number[], occlusion: number[], shape: number[], sturdy: number[], fluid: number[], hardness: number[], push: number[], center: number[], rigid: number[], offset: number[] },
+  states: { path: number[], /** цвет на карте (MapColor.id) */ color: number[], block: number[], props: string[], flags: number[], light: number[], collision: number[], support: number[], occlusion: number[], shape: number[], sturdy: number[], fluid: number[], hardness: number[], push: number[], center: number[], rigid: number[], offset: number[] },
   shapes: number[][][], strings: string[],
 };
 export const F = { air: 1, randomTick: 2, signal: 4, analog: 8, replaceable: 16, skylight: 32, occlude: 64, collisionFull: 128, conductor: 256, blockEntity: 512, tool: 1024, lava: 2048, solid: 4096, lightShape: 8192 };
@@ -89,7 +89,7 @@ export function states(g: Game) {
   g.blocks.forEach((b, bi) => {
     const ids = byBlock.get(bi)!, tup: number[][] = [], key = new Map<string, number>(); let idx = '';
     for (const id of ids) {
-      const t = [sh(s.collision[id]), sh(s.support[id]), s.sturdy[id], s.center[id], s.rigid[id], s.flags[id], s.light[id], sh(s.occlusion[id]), sh(s.shape[id]), s.path[id]], k = t.join();
+      const t = [sh(s.collision[id]), sh(s.support[id]), s.sturdy[id], s.center[id], s.rigid[id], s.flags[id], s.light[id], sh(s.occlusion[id]), sh(s.shape[id]), s.path[id], s.color[id]], k = t.join();
       let i = key.get(k); if (i === undefined) { key.set(k, i = tup.length); tup.push(t); } idx += String.fromCharCode(48 + i);
     }
     blocks[b.name.replace(/^minecraft:/, '')] = [Object.entries(b.props).map(([k, v]) => [k, ...v]), tup, tup.length > 1 ? idx : '', b.default - ids[0]];
@@ -100,7 +100,7 @@ export function renderStates(g: Game) {
   const { blocks, shapes } = states(g);
   return `// СГЕНЕРИРОВАНО tools/gamedata.ts из данных игры ${g.version} (data/game/${VERSION}/states.json.gz) — не править руками.
 // Формы и опора каждого состояния блока (читает core/world/game.ts). Блок → [свойства по порядку номеров состояний (последнее
-// меняется быстрее): [имя, значения…], кортежи [столкновение, опорная форма, грани FULL, CENTER, RIGID, флаги, свет, затенение, контур, вид для пути мобов],
+// меняется быстрее): [имя, значения…], кортежи [столкновение, опорная форма, грани FULL, CENTER, RIGID, флаги, свет, затенение, контур, вид для пути мобов, цвет на карте],
 // номер кортежа у каждого состояния — символ (код − 48), пусто — у всех один; номер состояния по умолчанию]. Формы — коробки подряд по 6 чисел в пикселях (0…16)
 export const SHAPES: number[][] = ${JSON.stringify(shapes)};
 export const BLOCKS: Record<string, [string[][], number[][], string, number]> = ${JSON.stringify(blocks)};
