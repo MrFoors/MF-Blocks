@@ -15,6 +15,7 @@ import { signNBT } from '../../core/world/sign.ts';
 import { exportAs, EXT, FORMATS, GZ, type B, type Fmt } from '../../formats/export.ts';
 import { BE_NUMS } from '../../formats/nbt.ts';
 import { nestNBT } from '../../core/world/block/entity/spawner.ts';
+import { trialNBT } from '../../core/world/block/entity/trial.ts';
 import { esc, setTool, toast } from '../../editor/tools.ts';
 import { hooks, selKeys, selRange, setClip, startHolo } from '../../editor/selection.ts';
 import { readSchem } from './projects.ts';
@@ -51,6 +52,7 @@ const beNBT = (d?: BlockData) => { if (!d) return undefined;
     if (r.bees) o.bees = [9, [10, r.bees.map(typed)]]; if (r.flower_pos) o.flower_pos = [11, r.flower_pos]; // улей с пчёлами
     for (const f of ['primary_effect', 'secondary_effect']) if (r[f]) o[f] = [8, r[f]]; // маяк
     Object.assign(o, nestNBT(r, tag)); // рассадник
+    Object.assign(o, trialNBT(r, tag)); // рассадник испытаний, хранилище
     Object.assign(o, signNBT(r, tag)); // табличка
     Object.assign(o, bannerNBT(r, tag)); // флаг
     for (const f of BE_NUMS) if (typeof r[f] === 'number') o[f] = f === 'speed_multiplier' ? [5, r[f]] : f === 'ticks_since_song_started' ? [4, BigInt(r[f])] : [3, r[f]];

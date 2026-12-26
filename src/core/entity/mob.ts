@@ -43,7 +43,7 @@ export type Mob = Ent & {
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрали пиглин и житель */ pack?: Stack[],
   /** на поводке: у кого */ leash?: Leash,
-  /** разбойники в патруле: главарь ли, идёт ли, куда (PatrollingMonster) */ patrol?: { chief?: boolean, on?: boolean, to?: number[] }, /** в набеге */ raid?: Enlisted, /** к набегам не присоединяется: ведьма появилась сама (canJoinRaid) */ loner?: boolean,
+  /** разбойники в патруле: главарь ли, идёт ли, куда (PatrollingMonster) */ patrol?: { chief?: boolean, on?: boolean, to?: number[] }, /** в набеге */ raid?: Enlisted, /** вещи испытания: с этих мест не выпадут (−1 — рука, 0…3 — в worn) */ lent?: number[], /** к набегам не присоединяется: ведьма появилась сама (canJoinRaid) */ loner?: boolean,
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },

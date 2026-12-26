@@ -9,17 +9,19 @@ import { THROWN } from './throwable.ts';
 import { brewIn } from '../../world/potion.ts';
 import { fuse } from './fireworkRocket.ts';
 import { small } from './windCharge.ts';
+import { BALL } from './fireball.ts';
 
 /** зелье помнит, что внутри */
 const filled = (what: string, components: unknown): Partial<Thrown> => { if (!what.endsWith('_potion')) return {}; const long = (components as Record<string, unknown> | undefined)?.['minecraft:potion_duration_scale']; return { brew: brewIn(components), ...(typeof long === 'number' ? { long } : {}) }; };
 /** ProjectileDispenseBehavior: из центра + 0.7 по направлению и 0.1 вверх; Projectile.shoot — направление (вверх не прибавляется)
  *  + разброс triangle(0, 0.0172275 × разброс) по осям, × сила. Снежок и яйцо: разброс 6, сила 1.1; пузырёк: 3 и 1.1 × 1.25 */
-export function dispense(w: Shots, x: number, y: number, z: number, d: number[], what = 'experience_bottle', components?: unknown) {
+export function dispense(w: Shots, x: number, y: number, z: number, d: number[], what = 'experience_bottle', components?: unknown, /** точно отсюда, а не из блока */ at?: number[]) {
   const R = w.env.random, { spread, jet: pow, reach } = THROWN[what] ?? plain, far = reach ?? .7, tri = () => .0172275 * f32(spread) * (R() - R());
   let p = [x + .5 + far * d[0], y + .5 + far * d[1] + (reach ? 0 : .1), z + .5 + far * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
+  if (at) p = at; const ball = what === 'small_fireball'; if (ball) { v = [d[0] + tri() * 1.1111, d[1] + tri() * 1.1111, d[2] + tri() * 1.1111]; const l = Math.hypot(...v); v = v.map(q => q / l * .1); } // FireChargeItem.asProjectile
   const s = w.taped(what === 'tipped_arrow' ? 'arrow' : what); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
   if (/(^|_)arrow$/.test(what)) return w.add<Arrow>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...loaded({ id: what, count: 1, components }) });
-  return w.add<Thrown>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0, ...(what === 'wind_charge' ? small : {}), ...filled(what, components), ...(what === 'firework_rocket' ? { ...fuse(w, components, s), angle: true } : {}) });
+  return w.add<Thrown>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what, fire: 0, ...(what === 'wind_charge' ? small : {}), ...filled(what, components), ...(ball ? { wide: BALL.small_fireball / 2, tall: BALL.small_fireball } : {}), ...(what === 'firework_rocket' ? { ...fuse(w, components, s), angle: true } : {}) });
 }
 /** Тройной выстрел: ещё две стрелы на 10° в стороны от взгляда — вокруг оси «вверх» самого взгляда (CrossbowItem.shootProjectile); боковые не подобрать */
 export function volley(w: Shots, ...a: Tail<Parameters<typeof shootFrom>>) { const out = [shootFrom(w, ...a)]; if (a[0] === 'crossbow' && a[11]?.multishot) for (const s of [-10, 10]) { a[12] = s; const e = shootFrom(w, ...a) as Arrow; e.free = true; out.push(e); } return out; }

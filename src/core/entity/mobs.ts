@@ -85,7 +85,7 @@ export class Mobs extends MobBody {
   // ─── появление ───
   spawn(type: string, x: number, y: number, z: number, yaw = 0) {
     const m = MOBS[type]; if (!m) return null;
-    const e: Mob = { ...BLANK, patrol: undefined, raid: undefined,
+    const e: Mob = { ...BLANK, patrol: undefined, raid: undefined, lent: undefined,
       id: this.replay?.shift()?.[0] ?? this.env.nextId(), kind: 'mob', type, hp: m.hp, step: m.step ?? .6, wide: f32(m.w) / 2, tall: f32(m.h), x, y, z, vx: 0, vy: 0, vz: 0, xo: x, yo: y, zo: z, yaw, rot: yaw, head: yaw, pitch: 0,
       tickCount: 0, removed: false, onGround: false, support: null, path: [], age: 0, love: 0, extra: 0, glint: 0, shorn: false, color: 'white', egg: this.replay ? 1e6 : 6000 + Math.floor(this.env.random() * 6000),
       air: m.lungs ?? 300, walk: 0, cd: 0, last: 0, hurt: 0, dead: 0, fall: 0, voice: 0, water: 0, lava: 0,
@@ -330,7 +330,7 @@ export class Mobs extends MobBody {
     }
     const bony = BONES.test(e.type), rnd = this.brain(e).rnd; let more = 0;
     if (e.type !== 'armor_stand' && (e.tool || bony || e.worn)) { // своё, что не выпало, — прибавка к опыту (getBaseExperienceReward)
-      const sure = e.sure ?? [], bow = bony && !e.tool, off = spoils(rnd, e.worn, bow ? BOW : e.tool, sure, mine, this.looting); for (const [q, s] of off) { this.env.toss(q, [e.x, e.y, e.z], 10); if (s < 0) e.tool = undefined; else e.worn![s] = null; }
+      const sure = e.sure ?? [], bow = bony && !e.tool, off = spoils(rnd, e.lent ? e.worn?.map((q, i) => e.lent!.includes(i) ? null : q) : e.worn, e.lent?.includes(-1) ? undefined : bow ? BOW : e.tool, sure, mine, this.looting); for (const [q, s] of off) { this.env.toss(q, [e.x, e.y, e.z], 10); if (s < 0) e.tool = undefined; else e.worn![s] = null; }
       if (gain) [bow && !off.some(q => q[1] < 0) ? BOW : e.tool, ...e.worn ?? []].forEach((q, n) => { if (q && !sure.includes(n - 1)) more += 1 + rnd.int(3); });
     }
     m.dies?.(this, e); if (gain) this.env.xp(e, more + this.base(e));

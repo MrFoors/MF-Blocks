@@ -28,13 +28,15 @@ const tileOf = (key: string) => { const i = key.indexOf(','); return ck(+key.sli
 const near = (k: number, x: number, z: number) => { const [cx, cz] = ckXZ(k), a = cx * CH, b = cz * CH; return Math.hypot(Math.max(a - x, 0, x - a - CH), Math.max(b - z, 0, z - b - CH)); };
 const inside = () => { const m = new Map<number, Record<string, any>>(); for (const [key, v] of bes) { if (key.startsWith('cart:')) continue; const k = tileOf(key); let o = m.get(k); if (!o) m.set(k, o = {}); o[key] = v; } return m; };
 
+/** настройки испытаний из созданного: в кусках, что правились до того, как рассадники ожили, их на диске нет */
+const trialsOf = (own: Record<string, any>) => Object.fromEntries(Object.entries(own).filter(([, v]) => v.normal_config || v.config));
 async function arrive(k: number, t: Tile) {
   t.pal = t.pal.map(s => { if (!s) return s; const q = parse(s); return str(q.name, q.props); }); // куски, созданные до версии 7, лежат на устройстве с неполными свойствами
   const raw = edits.has(k) ? late.get(k) ?? await dGet(WKEY + '/d/' + k) : null; if (edits.has(k) && !raw) throw Error('world chunk'); // правки были, а записи нет — кусок без них не показываем: сохранение стёрло бы постройку
   const rec: Rec | null = raw ? JSON.parse(raw) : null, own: Record<string, any> = {};
   for (const [key, d] of t.bes) { const b = contents(d, d.LootTable && await lootTable(file, d.LootTable), d.treasure, d.slots); if (b) own[key] = b; }
   const mobs = await Promise.all((t.mobs ?? []).map(async ({ loot, ...m }) => ({ ...m, ...loot && { items: chest(await lootTable(file, loot.table), BigInt(loot.seed)) } })));
-  const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ?? own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
+  const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ? { ...trialsOf(own), ...rec.b } : own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
   for (const [key, v] of b) bes.set(key, v); world.putChunk(pal, data, t.area); if (rec) { const m = new Map<number, number>(), ids = rec.p.map(s => world.id(s)); for (let i = 0; i < rec.c.length; i += 2) m.set(rec.c[i], ids[rec.c[i + 1]]); world.edits!.set(k, m); }
   chunkCore(pal, data, b, t.flow, t.area, mobs, t.zones); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
 }

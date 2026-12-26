@@ -192,6 +192,7 @@ export type Fx = /** морской источник: клетка, работа
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
   | import('../core/entity/projectile/projectile.ts').Fx
+  | /** события рассадника испытаний и хранилища (LevelEvent 3011…3021): какое, клетка, число */ ['trial', number, number, number, number, number] | /** предмет висит над кем-то и скоро сорвётся */ ['hang', number, number, number, Item, number] | /** что показывает хранилище, тянется ли к игроку */ ['vault', number, number, number, Item | null, boolean]
   | ['swept', x: number, y: number, z: number, state: string] | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
 export type Event =
   /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */
