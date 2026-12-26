@@ -28,7 +28,7 @@ function learn(s: Src) {
     const face = s.C[i] || s.Lq[i], plant = !face && !t.boxes?.length, crown = s.Lv[i] && s.leaves === 'own' && t.quads.find((a: any) => a.di >= 0 && a.mat?.map)?.mat;
     T.push({ quads: face ? t.quads.map(q) : [], boxes: t.boxes, overlay: t.overlay && matNo(t.overlay, s), lush: crown ? matNo(s.lush(crown), s) : 0 }); const st = plant && s.stamp(i); stamps.push(st ? { weed: st.weed, mats: st.mats.map(flat) } : null); }
 }
-const TABS = ['O', 'C', 'Lv', 'Oc', 'Ft', 'Fa', 'Lq', 'Sd', 'Ov', 'fall'] as const;
+const TABS = ['O', 'C', 'Lv', 'Oc', 'Ft', 'Fa', 'Lq', 'Sd', 'Ov', 'By', 'fall'] as const;
 function more(l: Line, s: Src): More | undefined {
   const from = l.ver === ver ? l.sent : 0; if (l.ver === ver && from === T.length) return; if (!from) l.infos = 0;
   const m: More = { from, tabs: Object.fromEntries(TABS.map(k => [k, s[k].slice(from, T.length)])) as More['tabs'], T: T.slice(from), stamps: stamps.slice(from), Lk: Int32Array.from({ length: T.length - from }, (_, i) => s.Lk[from + i]), infos: infos.slice(l.infos), leaves: s.leaves, water: T[s.water], ...!from && { colors: colors() } };

@@ -15,7 +15,7 @@ export const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * 
 export type Stamp = { weed: boolean, mats: (Info & { p: Uint16Array, u: Uint16Array, n: Int8Array })[] };
 /** соединённые текстуры (CTM) — только на странице: правила — функции */
 type Hook = { ctm(q: any, x: number, y: number, z: number, lift: boolean): void, ov(q: any, x: number, y: number, z: number, lift: boolean): void };
-export type Tables = { /** модели по номеру палитры */ T: any[], /** сплошной */ O: Uint8Array, /** собирается гранями */ C: Uint8Array, /** листва */ Lv: Uint8Array, /** закрывает соседей в игре */ Oc: Uint8Array, /** жидкость в клетке */ Ft: Uint8Array, /** её количество */ Fa: Uint8Array, /** блок жидкости */ Lq: Uint8Array, /** твёрдый */ Sd: Uint8Array, /** стекло, листва: бок воды другой */ Ov: Uint8Array, /** первая листва с той же картинкой */ Lk: ArrayLike<number> };
+export type Tables = { /** модели по номеру палитры */ T: any[], /** сплошной */ O: Uint8Array, /** собирается гранями */ C: Uint8Array, /** листва */ Lv: Uint8Array, /** занимает сторону листвы: веток там нет */ By: Uint8Array, /** закрывает соседей в игре */ Oc: Uint8Array, /** жидкость в клетке */ Ft: Uint8Array, /** её количество */ Fa: Uint8Array, /** блок жидкости */ Lq: Uint8Array, /** твёрдый */ Sd: Uint8Array, /** стекло, листва: бок воды другой */ Ov: Uint8Array, /** первая листва с той же картинкой */ Lk: ArrayLike<number> };
 export type Env = Tables & { idAt(x: number, y: number, z: number): number, min: number, /** срез по высоте */ cutY: number, leaves: string, /** цвет по биому: байты — в 3…5 */ rgb(kind: Tint, x: number, y: number, z: number): ArrayLike<number>, info(mat: any, leaf: boolean): Info, stamp(id: number): Stamp, lushOf(t: any): any, water: any, /** течение вниз (level 8…15) */ fall(id: number): boolean, /** рисуется иначе, чем стоит */ bare(x: number, y: number, z: number): number,
   ctm?: (o: { emit: (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => void, idAt: Env['idAt'], nb: number[], cid: () => number, off: (v: number) => void }) => Hook };
 export type Layers = { x: number, z: number, layers: Map<number, Uint16Array> };
@@ -46,7 +46,7 @@ export function selfFaces(t: any): boolean[] {
 const deaf = new Uint8Array(256 * SLAB);
 /** сборщик клеток; null — в клетке есть то, что умеет только страница */
 export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
-  const { idAt, T, O, C, Lv, Oc, Ft, Fa, Lq, Sd, Ov, Lk } = env; let leaf = false, cid = 0;
+  const { idAt, T, O, C, Lv, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk } = env; let leaf = false, cid = 0;
   // группа — материал массива текстур (класс прозрачности); у вершины — слой текстуры и тон
   const grow = (g: G) => { const n = g.v * 2 || 4096, p = new Uint16Array(n * 4), u = new Uint16Array(n * 2), c = new Uint8Array(n * 4), m = new Int8Array(n * 4); p.set(g.p); u.set(g.u); c.set(g.c); m.set(g.n); g.p = p; g.u = u; g.c = c; g.n = m; }, nb = [0, 0, 0, 0, 0, 0];
   let groups = new Map<any, G>(), inst = new Map<number, number[]>(), twigs = [0, 1, 2, 3].map(() => new Map<any, G>()), runs = new Map<number, any>();
@@ -163,7 +163,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
       const crown = leaf; // листва к листве — внутри кроны граней нет
       let open = 0; for (let d = 0; d < 6; d++) if (!(O[nb[d]] || nb[d] === id || crown && Lv![nb[d]])) open |= 1 << d; const inner = !open;
       const noDeco = inner || crown && env.leaves !== 'pack', tw = Lv?.[id] ? twigs[(lx >> 5) + (lz >> 5) * 2] : groups;
-      if (crown && !inner && env.leaves === 'own') { const m = env.lushOf(t); if (m) { into = tw; leaf = false; const cq = cq0; lush(m, x, y, z, open, q => { cq0 = cq | q.d << 4; emit(q, x, y, z, false, 1, 1); }); cq0 = cq; into = groups; leaf = true; } }
+      if (crown && !inner && env.leaves === 'own') { const m = env.lushOf(t); if (m) { into = tw; leaf = false; const cq = cq0; let free = open; for (let d = 0; d < 6; d++) if (By[nb[d]]) free &= ~(1 << d); lush(m, x, y, z, free, (d, e) => { const o = idAt(x + DIRV[d][0] + DIRV[e][0], y + DIRV[d][1] + DIRV[e][1], z + DIRV[d][2] + DIRV[e][2]); return open >> e & 1 && By[nb[e]] || By[o] && !O[o] && !Lv![o]; }, q => { cq0 = cq | q.d << 4; emit(q, x, y, z, false, 1, 1); }); cq0 = cq; into = groups; leaf = true; } }
       for (let qi = 0; qi < t.quads.length; qi++) {
         let q = t.quads[qi]; if (!hook && (q.ctm || q.ov)) return null; // соединённые текстуры — на странице
         // вода на полу сцены — без низа, как на земле в игре

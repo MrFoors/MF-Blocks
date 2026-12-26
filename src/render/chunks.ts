@@ -89,7 +89,7 @@ function toWorker(k: number, ys: Set<number> | null | undefined): boolean | 'bus
   if (jobs.inWork(k)) { if (!ys) return false; if (all.every(q => cache?.has(q))) return close(k, ys) ? false : 'busy'; for (const q of ys) cache?.delete(q); return true; } // ещё не показан, а клетки изменились: из ответа они вычеркнуты, соберутся после него
   const need = all.filter(q => !ys || !cache?.has(q) || ys.has(q)).sort((a, b) => a - b); if (!need.length || need.length < 17 && close(k, need)) return false;
   const lids: [number, number, number, number][] = []; for (const [key, s] of bare) { const [x, y, z] = key.split(',').map(Number); if (ck(x >> 6, z >> 6) === k) lids.push([x, y, z, bareId(s)]); }
-  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, Lk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids) || 'busy';
+  return jobs.send(world, k, need, { ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, fall: Fall, water: world.id(WATER), leaves: gfx.leaves, info, stamp: id => stampOf(tab.T[id], Nm[id]), lush: lushMat }, st.cutY, lids) || 'busy';
 }
 /** таблицы по номеру палитры. В бесконечном мире палитра растёт при каждом куске — дополняем, а не считаем заново: на телефоне это была заметная часть сборки (запись главного, 2026-12-25).
  * Модель состояния сменилась (другой ресурспак, другой мир) — всё заново */
@@ -163,10 +163,11 @@ export async function warmUp() {
 // по номеру палитры: O — сплошной непрозрачный (за ним грань не видна), C — собирается гранями; между одинаковыми (стекло, вода, листва) грань тоже не нужна
 // жидкости по номеру палитры: Lq — блок воды (1) / лавы (2); Ft — жидкость в клетке (и залитые водой блоки); Fa — количество (падающая — 8); Sd — твёрдое
 const WATER = 'minecraft:water[level=0]';
-let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0), Ov = new Uint8Array(0), Fall = new Uint8Array(0); // Ov — стекло, лёд, слизь, мёд, листва (HalfTransparentBlock, LeavesBlock)
+let Lq = new Uint8Array(0), Ft = new Uint8Array(0), Fa = new Uint8Array(0), Sd = new Uint8Array(0), Ov = new Uint8Array(0), Fall = new Uint8Array(0), By = new Uint8Array(0); // By — занимает сторону листвы: ветки туда не растут; Ov — стекло, лёд, слизь, мёд, листва (HalfTransparentBlock, LeavesBlock)
 function fluidTables(from: number) {
   const pal = world.pal, n = pal.length, f = pal.map((s, i) => i < from ? null : fluidOf(s)); Ft = more(Ft, n, from, i => f[i] && (f[i]!.t === 'water' ? 1 : 2)); Fa = more(Fa, n, from, i => f[i]?.a); Lq = more(Lq, n, from, i => f[i] && !f[i]!.box && Ft[i]); Sd = more(Sd, n, from, i => fSolid(pal[i]));
   Fall = more(Fall, n, from, i => /level=(8|9|1\d)/.test(pal[i])); Ov = more(Ov, n, from, i => /^minecraft:([a-z_]*glass|ice|frosted_ice|slime_block|honey_block|[a-z_]+_leaves)(\[|$)/.test(pal[i] || ''));
+  By = more(By, n, from, i => pal[i] && !Lq[i] && !/^minecraft:(([a-z]+_)?air|[a-z_]*lantern|[a-z_]*chain|bubble_column)(\[|$)/.test(pal[i])); // лампы и цепи висят среди веток (просил пользователь 2026-12-26)
 }
 /** листва: у природной кроны соседние блоки — разные состояния (distance 1…7), а картинка одна: Lk — первое из них, чтобы склеивать грани */
 let Lk: number[] = [];
@@ -234,7 +235,7 @@ const ctm: Env['ctm'] = ({ emit, idAt, cid, off }) => { const { T, O } = tab;
   return { ctm: emitCtm, ov: emitOv };
 };
 /** то, что сборщику клеток (mesh.ts) нужно со страницы */
-const env = (): Env => ({ ...tab, Oc, Ft, Fa, Lq, Sd, Ov, Lk, idAt: (x, y, z) => world.idAt(x, y, z), min: world.min, cutY: st.cutY, leaves: gfx.leaves, rgb: biomeRGB, info, stamp: id => stampOf(tab.T[id], Nm[id]), water: mc.READY.get(WATER),
+const env = (): Env => ({ ...tab, Oc, Ft, Fa, Lq, Sd, Ov, By, Lk, idAt: (x, y, z) => world.idAt(x, y, z), min: world.min, cutY: st.cutY, leaves: gfx.leaves, rgb: biomeRGB, info, stamp: id => stampOf(tab.T[id], Nm[id]), water: mc.READY.get(WATER),
   lushOf: t => { const m = t.quads.find((q: any) => q.di >= 0 && q.mat?.map)?.mat; return m && lushMat(m); }, fall: id => !!Fall[id],
   bare: (x, y, z) => { const s = bare.size && bare.get(`${x},${y},${z}`); return s ? bareId(s) : 0; }, ctm });
 export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity): Set<number> | void { // ys — какие слои пересобрать (нет — все); не успел до until — вернёт, что осталось, прежняя картинка пока на месте

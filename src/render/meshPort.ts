@@ -30,7 +30,7 @@ export function unpack(m: Done): Map<number, Slab> {
 const KIND: Record<Tint, number> = { grass: 0, foliage: 1, dry: 2, water: 3 };
 /** сторона потока: таблицы и просьбы → ответ и что передать без копии */
 export function meshServer() {
-  const tab = { T: [] as any[], O: new Uint8Array(0), C: new Uint8Array(0), Lv: new Uint8Array(0), Oc: new Uint8Array(0), Ft: new Uint8Array(0), Fa: new Uint8Array(0), Lq: new Uint8Array(0), Sd: new Uint8Array(0), Ov: new Uint8Array(0), fall: new Uint8Array(0), Lk: new Int32Array(0) } as Tables & { fall: Uint8Array, Lk: Int32Array };
+  const tab = { T: [] as any[], O: new Uint8Array(0), C: new Uint8Array(0), Lv: new Uint8Array(0), Oc: new Uint8Array(0), By: new Uint8Array(0), Ft: new Uint8Array(0), Fa: new Uint8Array(0), Lq: new Uint8Array(0), Sd: new Uint8Array(0), Ov: new Uint8Array(0), fall: new Uint8Array(0), Lk: new Int32Array(0) } as Tables & { fall: Uint8Array, Lk: Int32Array };
   let stamps: any[] = [], infos: Info[] = [], leaves = 'off', water: any = null;
   const learn = (m: More) => { const n = m.from + m.T.length; if (!m.from) { tab.T = []; stamps = []; infos = []; }
     for (const k of Object.keys(m.tabs) as (keyof More['tabs'])[]) { const a = new Uint8Array(n); a.set(tab[k].subarray(0, m.from)); a.set(m.tabs[k], m.from); tab[k] = a; } { const a = new Int32Array(n); a.set(tab.Lk.subarray(0, m.from)); a.set(m.Lk, m.from); tab.Lk = a; }
