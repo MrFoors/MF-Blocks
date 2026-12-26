@@ -454,6 +454,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
         const f = e.faces[dir], tp = resolve(m.textures, f.texture in m.textures ? '#' + f.texture : f.texture); // имя без «#» игра тоже понимает (heavy_core)
         if (!tp) continue;
         n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
+        { const ax = /east|west/.test(dir) ? 0 : /up|down/.test(dir) ? 1 : 2; if ((b[(ax + 1) % 3 + 3] - b[(ax + 1) % 3]) * (b[(ax + 2) % 3 + 3] - b[(ax + 2) % 3]) < 0) n.negate(); } // коробка вывернута внутрь (хранилище, рассадники): видна изнанка, и смотрит она внутрь (FaceBakery.calculateFacing)
         const tc = f.tintindex != null ? tint(name, props) : 0xffffff; if (f.tintindex != null && tp === particle) ptint = tc; // листва — крошки той же окраски
         const two = liquid || (!!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99) && !e.faces[OPP[dir]]; // two: вода — видна и снизу; у плоскости с гранями с обеих сторон каждая рисуется одной стороной — иначе вдвое больше работы (веточки листвы)
         const fd = dirOf([n.x, n.y, n.z]), ctm = PACK && await ctmFor(rid(tp), name, props, fd, tc, two); // CTM: в куске — своя плитка по месту блока
