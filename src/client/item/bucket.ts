@@ -1,4 +1,5 @@
 // Ведро (BucketItem): набрать источник воды или лавы, рыхлый снег, воду из залитого блока; ведро воды — залить сам блок (плиту, ступеньку…)
+import { PARTS } from '../../core/entity/dispensed.ts';
 import { dip } from '../../core/player/dip.ts';
 import { FLAG, info } from '../../core/world/game.ts';
 import { K, P, edit, sendBucket, sendEgg, world } from '../../editor/edit.ts';
@@ -26,7 +27,6 @@ export const bucket: Item = {
 export const waterBucket: Item = { use: (h, s) => { if (!h?.key || !s || !/waterlogged=false/.test(s)) return false; sendBucket(h.key, true); sound('item.bucket.empty'); spend('bucket'); } };
 
 // ─── рыба в ведре (MobBucketItem, Bucketable): размер лосося и окрас тропической — в компонентах предмета, как в игре ───
-const PARTS: Record<string, string[]> = { salmon: ['minecraft:salmon/size'], tropical_fish: ['minecraft:tropical_fish/pattern', 'minecraft:tropical_fish/base_color', 'minecraft:tropical_fish/pattern_color'], axolotl: ['minecraft:axolotl/variant'] };
 /** поймал рыбу ведром воды */
 export const caught = (type: string, skin: string, age = 0, hp?: number) => {
   const v = skin.split(':'), p = PARTS[type], c: Record<string, unknown> = p && v.length === p.length && v[0] ? Object.fromEntries(p.map((k, i) => [k, v[i]])) : {};

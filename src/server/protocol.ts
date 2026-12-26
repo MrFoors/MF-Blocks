@@ -63,7 +63,7 @@ import type { RaidSave } from '../core/entity/raid.ts';
 import type { Noise } from '../core/world/vibrations.ts';
 import type { Deal } from '../core/entity/npc/trade.ts';
 /** игрок под ударом: inv — неуязвим (творческий, умер); hot — ещё неуязвим после удара силой hot (пройдёт только сильнее); shield — закрыт щитом, смотрит на yaw; eye — высота глаз; dead — умер */
-export type Guard = { /** «Ледоход» на ботинках (стоит на земле, не едет) */ frost?: number, /** «Добыча» на предмете в руке */ loot?: number, /** невидим: насколько ближе надо подойти, чтобы заметить */ veil?: number, /** бежит или едет: броненосец пугается */ run?: boolean, /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** уровни дурного знака и знака набега (0 — нет), сколько тиков второму осталось */ omen?: number[], /** уровень «Героя деревни»: торгует дешевле, жители дарят */ hero?: number, /** в золотой броне: пиглины не трогают */ gold?: boolean, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
+export type Guard = { /** пустые места брони и второй руки (бит 0 — ботинки… 4 — рука): раздатчик оденет */ bare?: number, /** «Ледоход» на ботинках (стоит на земле, не едет) */ frost?: number, /** «Добыча» на предмете в руке */ loot?: number, /** невидим: насколько ближе надо подойти, чтобы заметить */ veil?: number, /** бежит или едет: броненосец пугается */ run?: boolean, /** попугай может сесть на плечо; пора слететь */ perch?: boolean, shed?: boolean, inv: boolean, dead?: boolean, hot?: number, shield?: number, eye: number, /** здоровье и эффекты — ведьма выбирает зелье */ hp?: number, fx?: string[], /** уровни дурного знака и знака набега (0 — нет), сколько тиков второму осталось */ omen?: number[], /** уровень «Героя деревни»: торгует дешевле, жители дарят */ hero?: number, /** в золотой броне: пиглины не трогают */ gold?: boolean, /** что в руках (без minecraft:) — мобы идут за едой */ hold?: string[], /** сложность 0…3 */ diff?: number, /** куда смотрит: поворот и наклон; в тыкве — нет (эндермены не злятся) */ look?: number[] };
 export type Action =
   /** игрок «Прогулки»: коробка столкновения (x0,y0,z0,x1,y1,z1) каждый тик; null — вышел. Нить и плиты его чувствуют, как любую живую сущность */
   | { t: 'player', box: number[] | null, /** у игрока есть инвентарь: предмет с земли — через «pick» / «taken» (иначе просто исчезает) */ pick?: boolean, /** чем защищён */ guard?: Guard }
@@ -71,6 +71,7 @@ export type Action =
   | { t: 'taken', id: number, left: number }
   /** табличка: нажал предметом (краска, чернила, соты) или, если есть lines, дописал в окне; from — ноги игрока, координаты игры */
   | ({ t: 'sleep' } & ({ /** лечь; home — нынешняя точка возрождения */ do: 'bed', k: string, yaw: number, home?: string } | { do: 'anchor', k: string, item: string, home?: string } | { do: 'up', yaw: number } | { /** где возродиться: кровать или якорь k */ do: 'respawn', k: string, yaw: number }))
+  | /** игрок приземлился: клетка под ногами и сколько падал — грядку может вытоптать */ { t: 'land', at: number[], fall: number }
   | { t: 'sign', k: string, item: string, from: [number, number], lines?: string[] }
   /** игрок выбросил предмет (LivingEntity.createItemStackToDrop): откуда, скорость; подобрать — через 40 тиков */
   | { t: 'dropItem', pos: number[], /** нет — выпал из блока: в сторону наугад, подобрать — через 10 тиков */ v?: number[], item: { id: string, count: number, components?: unknown } }
@@ -236,6 +237,7 @@ export type Event =
   /** полоски боссов, что видит игрок: новые и сменившиеся, пропавшие */
   | { t: 'boss', set: BarView[], gone: number[] }
   /** предмет подействовал на моба: накормил, постриг, подоил, покрасил, детёныш из яйца — клиент тратит предмет */
+  | /** раздатчик надел на игрока */ { t: 'wear', slot: number, it: Item }
   | { t: 'mobUsed', what: 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'sit' | 'ride' | 'fish' | 'named' | /** кисть очистила блок */ 'swept' | 'gear', id: number, /** что теперь в руке */ hand?: Item | null, /** рыба в ведре: вид, окрас, возраст, здоровье */ fish?: [string, string, number, number] }
   /** окно лошади: что на ней (ответ на open); без gear — закрыть */
   | { t: 'gear', id: number, gear?: Gear }

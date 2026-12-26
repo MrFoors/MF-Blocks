@@ -1,13 +1,26 @@
 // Раздатчик и выбрасыватель (DispenserBlock, DropperBlock, DispenseItemBehavior): что делают с предметом, когда сработали
-import { parse } from '../../blocks.ts';
 import { hurt } from '../../../player/gear.ts';
-import { maxStack } from '../../containers.ts';
+import { maxStack, unpackItems } from '../../containers.ts';
 import { brewIn } from '../../potion.ts';
 import { solid } from '../../fluid.ts';
+import { bothHalves, parse, toolUse } from '../../blocks.ts';
+import { FLAG, info } from '../../game.ts';
+import { golemReady, witherReady } from '../pattern.ts';
+import { equipSlot } from '../../../player/inventory.ts';
 import type { BlockEntities } from '../../blockEntities.ts';
 import { D, OPP, base, same, type Item, type Part } from './box.ts';
 
-const SHOT = /^(wind_charge|firework_rocket|experience_bottle|((spectral|tipped)_)?arrow|snowball|egg|blue_egg|brown_egg|splash_potion|lingering_potion)$/; // ProjectileDispenseBehavior
+const SHOT = /^(wind_charge|fire_charge|firework_rocket|experience_bottle|((spectral|tipped)_)?arrow|snowball|egg|blue_egg|brown_egg|splash_potion|lingering_potion)$/; // ProjectileDispenseBehavior
+const FISH = /^(cod|salmon|tropical_fish|pufferfish|axolotl|tadpole)_bucket$/, WORN = /^saddle$|_(horse_armor|nautilus_armor|carpet|harness)$|^wolf_armor$/, AIR = /^(cave_|void_)?air$/;
+/** что раздатчик делает с мобами и огнём — даёт ядро; x, y, z — клетка перед ним; ответ — вышло ли */
+export type Hands = {
+  /** огниво: серный куб с TNT, огонь, костёр, свеча, TNT */ light: (x: number, y: number, z: number) => boolean,
+  /** надеть на моба, стойку или игрока */ wear: (x: number, y: number, z: number, it: Item) => boolean,
+  /** яйцо призыва; up — раздатчик смотрит вверх */ hatch: (x: number, y: number, z: number, type: string, it: Item, up: boolean) => boolean,
+  /** моб из ведра */ pour: (x: number, y: number, z: number, type: string, it: Item) => void,
+  stand: (x: number, y: number, z: number, yaw: number, it: Item) => void, chest: (x: number, y: number, z: number) => boolean, shear: (x: number, y: number, z: number) => boolean, brush: (x: number, y: number, z: number) => boolean,
+  /** никто не мешает поставить блок (isUnobstructed) */ clear: (x: number, y: number, z: number) => boolean, /** тыква или череп: поставить — и собрать голема */ head: (x: number, y: number, z: number, s: string) => void, /** мирная сложность */ calm: () => boolean, sound: (x: number, y: number, z: number, ev: string) => void,
+};
 /** getRandomSlot: случайный непустой слот (каждый следующий непустой — с шансом 1/n); в сверке — лента ['slot'] из записи игры */
 function pick(r: BlockEntities, p: Part) { const rnd = r.env.lootRnd?.(p.x, p.y, p.z, 'slot'); let slot = -1, odds = 1; for (let i = 0; i < 9; i++) if (r.read(p, i) && (rnd ? rnd.int(odds++) : Math.floor(r.env.random() * odds++)) === 0) slot = i; return slot; }
 /** insertItem: в пустой или такой же слот; не влезло — остаток выпадет */
@@ -33,21 +46,40 @@ function behave(r: BlockEntities, me: Part, st: Item, less: Item, x: number, y: 
   const swap = (to: string, components?: unknown): Item => { const it: Item = { id: 'minecraft:' + to, count: 1, ...(components ? { components } : {}) }; if (less.count <= 0) return it; const left = insert(r, me, it); if (left) env.spawnItem(me.x, me.y, me.z, d, left); return less; }; // consumeWithRemainder
   if (/(^|_)(minecart|boat|raft)$/.test(id) && env.spawnCart?.(me.x, me.y, me.z, d, id)) return less;
   if (SHOT.test(id) && env.spawnXp) { env.spawnXp(me.x, me.y, me.z, d, id, st.components); return less; }
-  if (env.cube?.(x, y, z, id)) return less; // SulfurCubeBlockDispenseItemBehavior: блок – серному кубу в клетке
-  if (id === 'tnt') { env.spawnTnt?.(x, y, z); return less; } // подожжённый TNT в клетке перед раздатчиком
-  if (id === 'water_bucket' || id === 'lava_bucket') { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
-    const fluid = id === 'water_bucket' ? 'water' : 'lava', src = `minecraft:${fluid}[level=0]`;
+  if (id === 'tnt') { if (env.cube?.(x, y, z, id)) return less; env.spawnTnt?.(x, y, z); return less; } // подожжённый TNT в клетке перед раздатчиком
+  const H = env.hands, at = (a: number, b: number, c: number) => env.get(a, b, c), empty = !front || AIR.test(fn!), school = FISH.test(id);
+  if (id === 'water_bucket' || id === 'lava_bucket' || school) { // BucketItem.emptyContents: в воздух, в текучую жидкость; вода — в блок, что берёт воду
+    const fluid = id === 'lava_bucket' ? 'lava' : 'water', src = `minecraft:${fluid}[level=0]`;
     if (!front || fluidHere && !full) env.place(x, y, z, src); else if (fn === fluid) { /* там уже такой источник — вылилось «в него» */ }
     else if (fluid === 'water' && f!.props.waterlogged === 'false') env.place(x, y, z, front.replace('waterlogged=false', 'waterlogged=true'));
     else if (!solid(front) && !fluidHere) { env.destroy?.(x, y, z); env.place(x, y, z, src); } // canBeReplaced(жидкость): трава, цветы… — destroyBlock(pos, true): ломается с добычей, потом жидкость
-    else return drop(); return swap('bucket');
+    else return drop(); if (school) H?.pour(x, y, z, id.slice(0, -7), st); return swap('bucket');
   }
   if (id === 'bucket') { // BucketPickup: источник жидкости — в воздух; блок с водой — без воды
-    if (fluidHere && full) { env.place(x, y, z, null); return swap(fn + '_bucket'); } if (f?.props.waterlogged === 'true') { env.place(x, y, z, front!.replace('waterlogged=true', 'waterlogged=false')); return swap('water_bucket'); } return drop();
+    if (fluidHere && full) { env.place(x, y, z, null); return swap(fn + '_bucket'); } if (f?.props.waterlogged === 'true') { env.place(x, y, z, front!.replace('waterlogged=true', 'waterlogged=false')); return swap('water_bucket'); }
+    if (fn === 'powder_snow') { env.place(x, y, z, null); return swap('powder_snow_bucket'); } return drop();
   }
-  if (id === 'shears') return env.harvest?.(x, y, z, id) ? hurt(st, 1) : st; // ShearsDispenseItemBehavior: соты; не вышло — ножницы остаются. ponytail: овец раздатчик пока не стрижёт
+  if (id === 'powder_snow_bucket') { if (!empty) return drop(); env.place(x, y, z, 'minecraft:powder_snow'); H?.sound(x, y, z, 'item.bucket.empty_powder_snow'); return swap('bucket'); }
+  if (id === 'sulfur_cube_bucket' && H) { H.pour(x, y, z, 'sulfur_cube', st); return swap('bucket'); } // без воды — выливается всегда
+  if (id === 'shears') return env.harvest?.(x, y, z, id) || H?.shear(x, y, z) ? hurt(st, 1) : st; // ShearsDispenseItemBehavior: соты, поводок, шерсть; не вышло — ножницы остаются
   if (id === 'glass_bottle') { if (env.harvest?.(x, y, z, id)) return swap('honey_bottle'); if (fn === 'water' || f?.props.waterlogged === 'true') return swap('potion', { 'minecraft:potion_contents': { potion: 'minecraft:water' } }); return drop(); }
   if (id === 'potion') { if (brewIn(st.components).id !== 'water' || !/^(dirt|coarse_dirt|rooted_dirt)$/.test(fn ?? '')) return drop(); env.place(x, y, z, 'minecraft:mud'); return swap('glass_bottle'); } // вода на землю — грязь
   if (id === 'bone_meal') return env.bonemeal(x, y, z) ? less : st; // не выросло — мука остаётся
-  return drop();
+  if (!H) return drop();
+  if (id === 'flint_and_steel') return H.light(x, y, z) ? hurt(st, 1) : st; // изнашивается и впустую — как в игре
+  if (id === 'brush') return H.brush(x, y, z) ? hurt(st, 16) : st;
+  if (id === 'armor_stand') { H.stand(x, y, z, d[2] > 0 ? 0 : d[0] < 0 ? 90 : d[2] < 0 ? 180 : -90, st); return less; }
+  if (id === 'chest') return H.chest(x, y, z) ? less : drop();
+  if (id.endsWith('_spawn_egg')) return H.hatch(x, y, z, id.slice(0, -10), st, d[1] > 0) ? less : st;
+  if (id === 'honeycomb') { const to = toolUse(id, front ?? undefined, undefined, 'up'); if (!to) return drop(); for (const [k, s] of bothHalves(at, x, y, z, to)) { const [a, b, c] = k.split(',').map(Number); if (at(a, b, c) !== s) env.place(a, b, c, s); } H.sound(x, y, z, 'item.honeycomb.wax_on'); return less; }
+  if (id === 'glowstone') { if (fn !== 'respawn_anchor') return drop(); const n = +f!.props.charges; if (n === 4) return st; env.place(x, y, z, front!.replace(/charges=\d/, 'charges=' + (n + 1))); H.sound(x, y, z, 'block.respawn_anchor.charge'); return less; }
+  if (/(^|_)shulker_box$/.test(id)) { // ShulkerBoxDispenseBehavior: ставит; под клеткой пусто — крышкой от раздатчика, иначе вверх; не встал — остаётся
+    if (front && !((info(front)?.flags ?? 0) & FLAG.replaceable) || !H.clear(x, y, z)) return st; const under = at(x, y - 1, z), face = !under || AIR.test(base(parse(under).name)) ? Object.keys(D).find(k => D[k].every((v, i) => v === d[i]))! : 'up';
+    env.place(x, y, z, `minecraft:${id}[facing=${face}]`); const Items = unpackItems(st.components); if (Items?.length) env.setData(`${x},${y},${z}`, { Items } as never); return less;
+  }
+  const head = id === 'wither_skeleton_skull', golem = id === 'carved_pumpkin'; // череп и тыква: блоком, если фигура ждёт голову, иначе — на голову
+  if (head && empty && !H.calm() && y >= (env.min?.() ?? 0) + 2 && witherReady(at, x, y, z)) { H.head(x, y, z, `minecraft:${id}[powered=false,rotation=${d[1] || d[2] > 0 ? 0 : d[0] < 0 ? 4 : d[2] < 0 ? 8 : 12}]`); return less; }
+  if (golem && empty && golemReady(at, x, y, z)) { H.head(x, y, z, `minecraft:${id}[facing=north]`); return less; }
+  if (equipSlot(st.id) >= 36 || WORN.test(id)) return H.wear(x, y, z, st) ? less : head || golem ? st : drop(); // EquipmentDispenseItemBehavior
+  return env.cube?.(x, y, z, id) ? less : drop(); // SulfurCubeBlockDispenseItemBehavior: блок — серному кубу в клетке
 }

@@ -13,5 +13,5 @@ const front = (r: Redstone, x: number, y: number, z: number, i: Info) => r.front
 /** signal — выход вперёд; сменился — узнают клетка спереди и её соседи (updateNeighborsInFront) */
 export const diode = (out: (r: Redstone, i: Info, k: string) => number): Block => {
   const signal: Block['signal'] = (r, i, k, dir) => i.p.powered === 'true' && i.p.facing === dir ? out(r, i, k) : 0;
-  return { diode: true, side: true, signal, direct: signal, notify: front, placed: front, removed: front, clicked: front };
+  return { numb: true, diode: true, side: true, signal, direct: signal, notify: front, placed: front, removed: front, clicked: front };
 };

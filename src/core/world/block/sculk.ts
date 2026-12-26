@@ -11,7 +11,7 @@ export const sensor: Block = {
     if (i.p.sculk_sensor_phase === 'cooldown') { r.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, sculk_sensor_phase: 'inactive' })); return; }
     if (i.p.sculk_sensor_phase !== 'active') return; r.setBlockAndUpdate(x, y, z, str(i.n, { ...i.p, sculk_sensor_phase: 'cooldown', power: '0' })); r.schedule(k, 10); both(r, x, y, z, i.n);
   },
-  placed: (r, x, y, z, i, k) => { if (power(i) && !r.sched.has(k)) r.setQuiet(k, str(i.n, { ...i.p, power: '0' })); },
+  placed: (r, x, y, z, i, k) => { if (power(i) && !r.waits(k, i.n)) r.setQuiet(k, str(i.n, { ...i.p, power: '0' })); },
   removed: (r, x, y, z, i) => { if (i.p.sculk_sensor_phase === 'active') both(r, x, y, z, i.n); },
 };
 /** сигнал — со всех сторон, кроме той, куда смотрит; сзади у него вход */

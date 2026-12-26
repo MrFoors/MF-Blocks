@@ -7,7 +7,7 @@ import { alternate, diode, first, input } from './diode.ts';
 const on = (i: Info) => i.p.powered === 'true', delay = (i: Info) => (+i.p.delay || 1) * 2;
 const locked = (r: Redstone, x: number, y: number, z: number, i: Info) => alternate(r, x, y, z, i) > 0;
 export const repeater: Block = {
-  ...diode(() => 15),
+  ...diode(() => 15), seated: (r, x, y, z, i, k) => { if (input(r, x, y, z, i) > 0) r.schedule(k, 1); },
   changed: (r, x, y, z, i, k) => { // checkTickOnNeighbor: запертость — по миру сейчас, свойство locked меняет форма
     if (locked(r, x, y, z, i)) return; if (on(i) !== input(r, x, y, z, i) > 0 && !r.thisTick.has(k)) r.schedule(k, delay(i), first(r, x, y, z, i) ? -3 : on(i) ? -2 : -1);
   },
