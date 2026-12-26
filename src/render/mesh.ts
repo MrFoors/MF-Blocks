@@ -8,7 +8,7 @@ import { lush } from './lushShape.ts';
 import { hardy } from './thin.ts';
 
 /** материал массива текстур (на странице — сам материал, в потоке — его номер), слой, тон */
-export type Info = { mat: any, layer: number, r: number, g: number, b: number, kind: Tint | null, two: boolean };
+export type Info = { mat: any, layer: number, r: number, g: number, b: number, kind: Tint | null, two: boolean, /** полупрозрачное с одной стороны (лёд, цветное стекло): лежит в одной сетке с водой, изнанку прячет шейдер (texarr.ts) */ one?: boolean };
 export type G = { p: Uint16Array, u: Uint16Array, c: Uint8Array, n: Int8Array, v: number, /** видны с двух сторон */ two: boolean, /** граней по сторонам (DIRV, последняя — в любую), после trim */ d?: Uint32Array }; // v — вершин записано; массивы растут вдвое
 export const U1 = 2048, U0 = 8, fix = (v: number) => { const n = Math.round(v * U1); return n < 0 ? 0 : n > 65535 ? 65535 : n; };
 /** заготовка растения (модель без объёма): грани в числах вершин, место — от угла клетки; по материалам */
@@ -60,6 +60,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
       for (let i = 0, j = g.v * 4, e = k * 4; i < e; i += 4, j += 4) { g.p[j] = f.p[i] + dx; g.p[j + 1] = f.p[i + 1] + dy; g.p[j + 2] = f.p[i + 2] + dz; g.p[j + 3] = f.p[i + 3]; g.c[j] = R; g.c[j + 1] = Gr; g.c[j + 2] = B; g.c[j + 3] = cw; g.n[j + 3] = cy; }
       g.v += k; }
   };
+  /** грань воды вплотную ко льду или стеклу — 32: её место среди полупрозрачного решает сторона, а не удалённость (chunks.ts, sortMesh) */ let under = 0;
   let into = groups, off = 0, X0 = 0, Y0 = 0, Z0 = 0, cq0 = 0, cy = 0; const uv = new Float64Array(8); // X0… — угол клетки; // off — сдвиг веточки вдоль нормали: одинаковые плоскости соседних блоков не совпадают (не мерцают)
   const emit = (q: any, x: number, y: number, z: number, lift: boolean, ex: number, ez: number) => { // грань или прямоугольник ex×ez одинаковых граней (вдоль x и z)
     const f = env.info(q.mat, leaf);
@@ -71,7 +72,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
       if (f.kind) { const bc = env.rgb(f.kind, x + dx, y, z + dz); g.c[j] = bc[3]; g.c[j + 1] = bc[4]; g.c[j + 2] = bc[5]; } // по биому: полоса граней — цвет своего края
       else { g.c[j] = f.r; g.c[j + 1] = f.g; g.c[j + 2] = f.b; }
       const wx = px + x + dx + q.n[0] * off, wy = (lift && py > .3 ? .5 : py) + y + q.n[1] * off, wz = pz + z + dz + q.n[2] * off;
-      g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer; g.c[j + 3] = cq0; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
+      g.p[j] = fix(wx - X0 + U0); g.p[j + 1] = fix(wy - Y0 + U0); g.p[j + 2] = fix(wz - Z0 + U0); g.p[j + 3] = f.layer; g.c[j + 3] = cq0 | (f.one ? 16 : 0) | under; g.n[j] = nx; g.n[j + 1] = ny; g.n[j + 2] = nz; g.n[j + 3] = cy;
       if (q.big) { // CTM repeat одной картинкой: кусок — по месту в мире (как pick() в ctm.ts: верх картинки — север / сверху)
         const n = q.big, d = q.d;
         uv[w] = (d === 'north' ? .5 - wx : d === 'west' ? wz + .5 : d === 'east' ? .5 - wz : wx + .5) / n;
@@ -83,6 +84,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
     g.v += 4;
   };
   const hook = env.ctm?.({ emit, idAt, nb, cid: () => cid, off: v => { off = v; } });
+  /** лёд, цветное стекло — кубы с полупрозрачной картинкой */ const pane = (o: number) => { const t = T[o]; return !!t && (t.pane ??= !!t.quads?.[0]?.mat && !!env.info(t.quads[0].mat, false).one); };
   // полоса вдоль x, у которой текстура повторяется и по z (верх/низ блоков), склеивается с такой же в следующем ряду z —
   // прямоугольник вместо десятков полос: на ровной земле треугольников в разы меньше
   let rects = new Map<string, any>();
@@ -90,7 +92,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
     if (r.az || !r.q.gz) return emit(r.q, r.x, r.y, r.z, r.lift, r.az ? 1 : r.len, r.az ? r.len : 1);
     const k = r.key + '|' + r.x + '|' + r.len + '|' + r.y, o = rects.get(k);
     if (o && o.z + o.zl === r.z) { o.zl++; return; }
-    if (o) emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl);
+    if (o) emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl); // тот же ключ — и under тот же
     rects.set(k, { ...r, zl: 1 });
   };
   // жидкость с неровной поверхностью — как LiquidBlockRenderer: углы по соседям, верх — «текущая» текстура по направлению течения,
@@ -101,12 +103,12 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
     const ov = t.overlay && [0, 1, 4, 5].some(d => Ov[nb[d]]); // у стекла и листвы бок воды — другой текстурой
     const cs = corners(h, x, y, z); if (!force && !ov && cs.every(v => Math.abs(v - 8 / 9) < 1e-4)) return false;
     const m = t.fq ||= { up: t.quads.find((q: any) => q.d === 'up')?.mat, side: t.quads.find((q: any) => q.d === 'north')?.mat, down: t.quads.find((q: any) => q.d === 'down')?.mat };
-    const quad = (mat: any, n: number[], p: number[], u: number[]) => { if (!mat) return; fq.mat = mat; fq.n = n;
+    const quad = (mat: any, n: number[], p: number[], u: number[], /** 16 — видна только с лица */ one = 0) => { if (!mat) return; fq.mat = mat; fq.n = n;
       // треугольники (0,3,2) и (0,2,1) должны смотреть по нормали (у непрозрачной лавы грань односторонняя) — иначе вершины 1 и 3 местами
       const ax = p[9] - p[0], ay = p[10] - p[1], az = p[11] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
       const flip = (ay * bz - az * by) * n[0] + (az * bx - ax * bz) * n[1] + (ax * by - ay * bx) * n[2] < 0, o = [0, flip ? 3 : 1, 2, flip ? 1 : 3];
       for (let v = 0; v < 4; v++) { for (let i = 0; i < 3; i++) fq.p[v * 3 + i] = p[o[v] * 3 + i]; fq.u[v * 2] = u[o[v] * 2]; fq.u[v * 2 + 1] = u[o[v] * 2 + 1]; }
-      emit(fq, x, y, z, false, 1, 1); };
+      under = lq === 1 && pane(nb[DIRV.findIndex(v => v[0] === n[0] && v[1] === n[1] && v[2] === n[2])]) ? 32 | one : one; emit(fq, x, y, z, false, 1, 1); under = 0; };
     const [nw, ne, sw, se] = cs.map(v => v - .5);
     // как FluidRenderer: бока — на 0.001 внутрь клетки, низ (если рисуется) — на 0.001 выше: иначе грань воды лежит в одной плоскости
     // с гранью соседа (дверь, люк, забор, стекло) и они мерцают, споря за глубину
@@ -127,7 +129,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
     const a = .5 - E, sides: [number, number[], number[], number, number][] = [[5, [0, 0, -1], [-.5, -a, .5, -a], nw, ne], [4, [0, 0, 1], [.5, a, -.5, a], se, sw], [1, [-1, 0, 0], [-a, .5, -a, -.5], sw, nw], [0, [1, 0, 0], [a, -.5, a, .5], ne, se]];
     for (const [d, n, c, h1, h2] of sides) {
       const o = nb[d]; if (self?.[d] || o && (O[o] || Oc[o] || Ft[o] === lq)) continue;
-      quad(ov && Ov[o] ? t.overlay : m.side, n, [c[0], h1, c[1], c[2], h2, c[3], c[2], bo, c[3], c[0], bo, c[1]], [0, 1 - (.5 - h1) * .5, .5, 1 - (.5 - h2) * .5, .5, .5, 0, .5]);
+      quad(ov && Ov[o] ? t.overlay : m.side, n, [c[0], h1, c[1], c[2], h2, c[3], c[2], bo, c[3], c[0], bo, c[1]], [0, 1 - (.5 - h1) * .5, .5, 1 - (.5 - h2) * .5, .5, .5, 0, .5], ov && Ov[o] ? 16 : 0); // ко льду, стеклу, листве — видна только с их стороны (FluidRenderer: isOverlay — без обратной грани)
     }
     if (dn) quad(m.down, [0, -1, 0], [-.5, bo, .5, .5, bo, .5, .5, bo, -.5, -.5, bo, -.5], [0, 1, 1, 1, 1, 0, 0, 0]);
     return true;
@@ -173,16 +175,16 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
         else if (q.ctm) { hook.ctm(q, x, y, z, lift); continue; } // random: у каждого блока своя плитка — полосой не склеить
         // одинаковые грани подряд — одной полосой (текстура повторяется): по x, а боковые east/west — по z. Детали те же, треугольников в разы меньше
         const az = !q.gx && q.gz; if (!q.gx && !az) { emit(q, x, y, z, lift, 1, 1); continue; }
-        const key = (((Lk[id] * 64 + qi) * 2 + (lift ? 1 : 0)) * 65) + (az ? lx + 1 : 0), r = runs.get(key), at = az ? lz : lx; // по z — своя полоса на каждый столбец x
-        if (r && r.nx === at && r.y === y && (az ? r.x === x : r.z === z)) { r.len++; r.nx++; continue; }
-        if (r) { const was = leaf; leaf = r.leaf; flush(r); leaf = was; }
-        runs.set(key, { q, x, y, z, lift, len: 1, nx: at + 1, az, key, leaf });
+        under = lq === 1 && q.di >= 0 && pane(nb[q.di]) ? 32 : 0; const key = (((Lk[id] * 64 + qi) * 4 + (under ? 2 : 0) + (lift ? 1 : 0)) * 65) + (az ? lx + 1 : 0), r = runs.get(key), at = az ? lz : lx; // по z — своя полоса на каждый столбец x
+        if (r && r.nx === at && r.y === y && (az ? r.x === x : r.z === z)) { r.len++; r.nx++; under = 0; continue; }
+        if (r) { const was = leaf, now = under; leaf = r.leaf; under = r.under; flush(r); leaf = was; under = now; }
+        runs.set(key, { q, x, y, z, lift, len: 1, nx: at + 1, az, key, leaf, under }); under = 0;
       }
     }
   }
-    for (const r of runs.values()) { leaf = r.leaf; flush(r); }
-    for (const o of rects.values()) { leaf = o.leaf; emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl); }
-    leaf = false;
+    for (const r of runs.values()) { leaf = r.leaf; under = r.under; flush(r); }
+    for (const o of rects.values()) { leaf = o.leaf; under = o.under; emit(o.q, o.x, o.y, o.z, o.lift, o.len, o.zl); }
+    leaf = false; under = 0;
     const trim = (gs: Map<any, G>) => { for (const g of gs.values()) bySide(g, g.two); return gs; }; // в памяти — без запаса
     for (const g of decos.values()) bySide(g, true, true);
     return { groups: trim(groups), twigs: twigs.map(trim), deco: decos, inst, see: links(deaf, dn0) };

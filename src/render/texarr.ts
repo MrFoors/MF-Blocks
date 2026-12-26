@@ -96,15 +96,18 @@ function thinLush(s: any) {
   s.fragmentShader = 'varying float vThin;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', `if (vThin < 1. && fract(52.9829189 * fract(dot(floor(fract(vMapUv) * vec2(textureSize(mapArr, 0).xy)), vec2(.06711056, .00583715)))) >= vThin) discard;
 #include <alphatest_fragment>`).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); // свет с обеих сторон одинаковый
 }
+/** лёд и цветное стекло видны только с лица (как в игре): изнанка уходит за экран целой гранью. Знак один у всех четырёх вершин — грань плоская */
+const ONE = `#include <project_vertex>
+if (mod(floor(vc.w / 16.), 2.) > .5 && dot(objectNormal, cameraPosition - (modelMatrix * vec4(transformed, 1.)).xyz) < 0.) gl_Position = vec4(2., 2., 2., 1.);`;
 const mats = new Map<string, THREE.Material>();
 export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'lush' | 'deco' = '') { // twig — веточки, lush — своя пышная (lush.ts), deco — трава, цветы, факелы
-  const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two + '|' + kind;
+  const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.transparent || src.side === THREE.DoubleSide /* вода и лёд — одной сеткой: порядок полупрозрачного верен только внутри сетки, а между двумя его решала середина, и вода ложилась поверх льда (заметил пользователь 2026-12-26) */, k = a.size + '|' + alpha + '|' + two + '|' + kind;
   let m = mats.get(k) as THREE.MeshLambertMaterial;
   if (!m) {
-    m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
+    m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: two ? THREE.DoubleSide : src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') thinDeco(s); litPatch(s, r, kind !== 'deco'); if (!src.transparent) litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush'); }; m.customProgramCacheKey = () => 'texarr' + kind;
+    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') thinDeco(s); litPatch(s, r, kind !== 'deco'); if (!src.transparent) litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush'); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');
