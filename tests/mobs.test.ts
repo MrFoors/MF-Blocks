@@ -37,8 +37,8 @@ const a = c.mobs.spawn('creeper', 12.5, 1, 2.5)!, b = c.mobs.spawn('creeper', 12
 // размах меча: соседу 1 урона, дальнему — ничего; крит — искры, урон больше 2 — сердечки; удар в перезарядку — без урона
 const s1 = c.mobs.spawn('pig', 3.5, 1, 7.5)!, s2 = c.mobs.spawn('pig', 4.6, 1, 7.5)!, s3 = c.mobs.spawn('pig', 8.5, 1, 7.5)!; ticks(2); sent.length = 0;
 const fx = () => { const l = sent.filter(m => m.t === 'fx').flatMap(m => m.list); sent.length = 0; return l; };
-hit(s1, 6, undefined, 'sweep'); near(s1.hp, 4, 'цель'); near(s2.hp, 9, 'сосед'); near(s3.hp, 10, 'дальний'); let l = fx(); assert.ok(l.some(f => f[0] === 'sweep')); assert.deepEqual(l.find(f => f[0] === 'hit'), ['hit', s1.id, 0, 3]);
-hit(s1, 1); assert.ok(fx().some(f => f[4] === 'entity.player.attack.nodamage')); hit(s3, 9, undefined, 'crit'); assert.deepEqual(fx().find(f => f[0] === 'hit'), ['hit', s3.id, 1, 4]);
+hit(s1, 6, undefined, 'sweep'); near(s1.hp, 4, 'цель'); near(s2.hp, 9, 'сосед'); near(s3.hp, 10, 'дальний'); let l = fx(); assert.ok(l.some(f => f[0] === 'sweep')); assert.deepEqual(l.find(f => f[0] === 'hit'), ['hit', s1.id, 0, 3, 0]);
+hit(s1, 1); assert.ok(fx().some(f => f[4] === 'entity.player.attack.nodamage')); hit(s3, 9, undefined, 'crit'); assert.deepEqual(fx().find(f => f[0] === 'hit'), ['hit', s3.id, 1, 4, 0]);
 // добыча: игрок убил — кожа и мясо; детёныш — ничего и без опыта. random = .5
 const items = () => c.sim.filter(e => e.kind === 'item') as any[], use = (e: any, item: string) => { sent.length = 0; c.handle({ t: 'mobUse', id: e.id, item }); c.stop(); return sent.find(m => m.t === 'mobUsed')?.what; };
 const c1 = c.mobs.spawn('cow', 6.5, 1, 1.5)!, i0 = items().length; hit(c1, 100); assert.ok(items().slice(i0).some(e => /beef/.test(JSON.stringify(e))), 'говядина');

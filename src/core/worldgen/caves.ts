@@ -7,7 +7,7 @@ import { faceFull } from '../world/shapes.ts';
 import { CAVE, state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
-import { holds, int, name, num, oneOf, pick, soft, solid, test, type Pick, type Tags, type Test } from './blocks.ts';
+import { holds, int, name, num, oneOf, pick, soft, solid, test, type Pick, type Spot, type Tags, type Test } from './blocks.ts';
 import { ALL, Cells, FLAT, OPP, go, shuffled, up, type Dir, type V } from './trees.ts';
 
 const f = Math.fround, DOWN = ALL[0], UP = ALL[1], bare = (s: string) => s.replace('minecraft:', '').replace(/\[.*/, '');
@@ -118,10 +118,10 @@ export class Pillar implements Feature {
 
 /** есть ли у клетки жидкость и источник ли это воды */ export const spring = (s: string | undefined) => { const q = fluidOf(s); return !!q && q.t === 'water' && q.a >= 8; };
 /** MultifaceBlock.getStateForPlacement: приложить грань d к клетке; null — не держится или уже есть */
-function face(w: Region, block: string, p: V, d: Dir) { const was = w.get(...p), mine = !!was && name(w, ...p) === block; if (mine && was.includes(ON[d[0]]) || !attaches(w.get(...go(p, d)), OPP[d[0]])) return null; let s = was; if (!mine) { const key = block + spring(was); s = CLEAN.get(key); if (!s) CLEAN.set(key, s = state(block, { waterlogged: String(spring(was)) })); } return s!.replace(d[0] + '=false', ON[d[0]]); }
+function face(w: Spot, block: string, p: V, d: Dir) { const was = w.get(...p), mine = !!was && name(w, ...p) === block; if (mine && was.includes(ON[d[0]]) || !attaches(w.get(...go(p, d)), OPP[d[0]])) return null; let s = was; if (!mine) { const key = block + spring(was); s = CLEAN.get(key); if (!s) CLEAN.set(key, s = state(block, { waterlogged: String(spring(was)) })); } return s!.replace(d[0] + '=false', ON[d[0]]); }
 /** пустая прожилка или лишайник, сухие и в воде */ const CLEAN = new Map<string, string>(); /** грань есть */ export const ON: Record<string, string> = Object.fromEntries(ALL.map(d => [d[0], d[0] + '=true'])); const BACK: Record<string, Dir> = Object.fromEntries(ALL.map(d => [d[0], ALL.find(k => k[0] === OPP[d[0]])!]));
 /** MultifaceSpreader: из клетки p с гранью from — в сторону to: та же клетка, соседняя стена, за угол. Прожилка скалка растёт и от самого скалка, но не на него; ways — сколько способов пробовать */
-export function creep(w: Region, block: string, s: string | undefined, p: V, from: Dir, to: Dir, ways = 3): boolean {
+export function creep(w: Spot, block: string, s: string | undefined, p: V, from: Dir, to: Dir, ways = 3): boolean {
   if (to[0] === from[0] || to[0] === OPP[from[0]]) return false; const vein = block === 'sculk_vein', own = !!s && s.startsWith(block, 10); if ((own || !vein) && !(s!.includes(ON[from[0]]) && !s!.includes(ON[to[0]]))) return false;
   let q = p, k = to; for (let i = 0; i < ways; i++) {
     if (i === 1) { q = go(p, to); k = from; } else if (i === 2) { q = go(q, from); k = BACK[to[0]]; } const n = w.get(...q);

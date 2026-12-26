@@ -17,7 +17,7 @@ export const ILLAGER = /^(vindicator|pillager|evoker)$/;
 /** свои для вызывателя (considersEntityAsAlly): разбойники и их вредины */
 export const allied = (t: Mob, find: (id: number) => Mob | null) => ILLAGER.test(t.type) || t.type === 'vex' && t.mem?.own !== undefined && ILLAGER.test(find(t.mem.own)?.type ?? '');
 /** оружие выпадает, только если убил игрок (8,5 %). ponytail: целое, в игре — потрёпанное */
-const arms = (id: string) => drop(id, 1, 1, { player: true, chance: .085, own: true });
+const arms = (id: string) => drop(id, 1, 1, { player: true, chance: .085, gear: true });
 /** появился сам, яйцом, из рассадника — каждый семнадцатый с флагом (PatrollingMonster.finalizeSpawn; разоритель и ведьма — нет) */
 export const illager: Omit<Kind, 'goals' | 'loot'> = {
   ...monster, raids: true, perch: .6, w: .6, h: 1.95, eye: f32(f32(1.95) * f32(.85)), hp: 24, speed: f32(.35), swims: true, /* скучает и в темноте (Raider.updateNoActionTime) */ shines: true, spares: (_e, _id, o) => o?.type === 'villager' && o.age < 0, hatch: (w, e) => { if (w.env.random() < f32(.06)) crown(e); },
@@ -48,7 +48,7 @@ function crossbow(b: Brain, prio: number) {
   });
 }
 export const pillager: Kind = {
-  ...illager, range: 32, hit: 5, loot: [drop('arrow', 0, 2), arms('crossbow')], value: () => 0,
+  ...illager, range: 32, hit: 5, loot: [arms('crossbow')], value: () => 0,
   goals: b => { march(b); raid(b); float(b); hold(b, 2); crossbow(b, 3); ramble(b, 8, .6); watch(b, 9, 15, undefined, 1); watchMob(b, 10, 15, /./, f32(.02)); avenge(b, 1, true, undefined, RAIDER); player(b, 2); prey(b, 3, /^(villager|wandering_trader)$/, false); prey(b, 3, /^iron_golem$/); },
   dies: (w, e) => { if (!e.patrol?.chief || w.env.raids.near([e.x, e.y, e.z].map(Math.floor))) return; const n = Math.floor(w.env.random() * 5); w.env.toss({ id: 'minecraft:ominous_bottle', count: 1, ...(n ? { components: { 'minecraft:ominous_bottle_amplifier': n } } : {}) }, [e.x, e.y, e.z], 10); },
   wake: (_w, _e, b) => { const s = S(b); if (s.pull >= 0) s.pull++; }, act: (_e, b) => (S(b).pull >= 0 ? 4 : 0) | (S(b).loaded ? 512 : 0),

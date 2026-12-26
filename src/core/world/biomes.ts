@@ -29,6 +29,10 @@ export function setBiomeData(json: Record<string, any>) {
 // карты цветов 256×256 (RGBA): трава, листва, сухая листва
 const MAPS: Record<'grass' | 'foliage' | 'dry', Uint8ClampedArray | null> = { grass: null, foliage: null, dry: null };
 export function setColormap(k: 'grass' | 'foliage' | 'dry', px: Uint8ClampedArray) { MAPS[k] = px; }
+/** цвета биомов и карты — для потока, где данных игры нет (render/meshPort.ts) */
+export type Colors = { biomes: [string, BiomeInfo][], maps: typeof MAPS };
+export const colors = (): Colors => ({ biomes: [...BIOMES].map(([k, { mobs, ...b }]) => [k, b]), maps: MAPS });
+export function setColors(c: Colors) { BIOMES.clear(); for (const [k, b] of c.biomes) BIOMES.set(k, b); Object.assign(MAPS, c.maps); }
 const DEF = { grass: 0x48b518, foliage: 0x48b518, dry: 0x8f6a46 }; // ColorMapColorUtil: вне карты — запасной цвет (как в игре)
 /** ColorMapColorUtil.get: температура и осадки (0…1) → точка на карте */
 function fromMap(k: 'grass' | 'foliage' | 'dry', temp: number, rain: number) {

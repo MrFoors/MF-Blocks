@@ -42,6 +42,7 @@ export function stateSound(was: string, now: string, above?: string): Played | n
     case 'big_dripleaf': { const t = ch('tilt'); return t === undefined || t === 'unstable' ? null : [`block.big_dripleaf.tilt_${t === 'none' ? 'up' : 'down'}`, 1, .8 + Math.random() * .4]; }
     case 'composter': { const l = ch('level'); return l === undefined ? null : [`block.composter.${l === '0' ? 'empty' : l === '8' ? 'ready' : 'fill_success'}`, 1, 1]; }
     case 'sculk_sensor': case 'calibrated_sculk_sensor': { const f = ch('sculk_sensor_phase'); return f === undefined || prop(now, 'waterlogged') === 'true' || f === 'cooldown' ? null : [`block.sculk_sensor.clicking${f === 'active' ? '' : '_stop'}`, 1, Math.random() * .2 + .8]; }
+    case 'potent_sulfur': { const v = ch('potent_sulfur_state'); return v === 'erupting' || v === 'continuous' ? [`block.potent_sulfur.geyser_${v === 'erupting' ? '' : 'continuous_'}eruption`, 1, 1] : null; }
     case 'sculk_shrieker': return on('shrieking') && prop(now, 'waterlogged') !== 'true' ? ['block.sculk_shrieker.shriek', 2, .6 + Math.random() * .4] : null;
     case 'sniffer_egg': return +(ch('hatch') ?? 0) > +(prop(was, 'hatch') ?? 0) ? ['block.sniffer_egg.crack', .7, .9 + Math.random() * .2] : null;
     case 'turtle_egg': return +(ch('hatch') ?? 0) > +(prop(was, 'hatch') ?? 0) ? ['entity.turtle.egg_crack', .7, .9 + Math.random() * .2] : null;

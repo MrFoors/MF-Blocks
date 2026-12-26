@@ -85,6 +85,7 @@ export function blockNoise(was: string, s: string): Noise | null {
   if (/_(door|trapdoor|fence_gate)$/.test(n)) { const v = turned('open'); return v && prop(s, 'half') !== 'upper' ? v === 'true' ? 'block_open' : 'block_close' : null; }
   if (n === 'lever' || /_(button|pressure_plate)$/.test(n)) { const v = turned('powered') ?? turned('power'); return v === undefined ? null : v === 'false' || v === '0' ? 'block_deactivate' : prop(was, 'power') === undefined || prop(was, 'power') === '0' ? 'block_activate' : null; }
   if (n === 'tripwire_hook') { const p = turned('powered'), a = turned('attached'); return p ? p === 'true' ? 'block_activate' : 'block_deactivate' : a ? a === 'true' ? 'block_attach' : 'block_detach' : null; }
+  if (n === 'potent_sulfur') { const v = turned('potent_sulfur_state'); return v === 'erupting' || v === 'continuous' ? 'block_activate' : v === 'dormant' && prop(was, 'potent_sulfur_state') === 'erupting' ? 'block_deactivate' : null; }
   if (/^(sticky_)?piston$/.test(n)) { const v = turned('extended'); return v ? v === 'true' ? 'block_activate' : 'block_deactivate' : null; }
   if (/candle(_cake)?$|campfire$/.test(n)) return turned('lit') ? 'block_change' : null;
   if (/^(composter|\w*cauldron|cake|sweet_berry_bush|respawn_anchor)$/.test(n)) return turned('level') || turned('bites') || turned('charges') || n === 'sweet_berry_bush' && turned('age') === '1' ? 'block_change' : null;
