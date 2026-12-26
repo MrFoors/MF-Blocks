@@ -76,7 +76,7 @@ export class Growth {
   /** клетка с землёй или дёрном: есть ли ей чему меняться */
   earth(x: number, y: number, z: number) { const s = this.get(x, y, z); if (!earthy(s) || (s === DIRT) !== this.open(x, y, z, s!)) return; const k = K(x, y, z); if (!this.inSoil.has(k)) { this.inSoil.add(k); this.soil.push(k); } }
   /** canStayAlive; земле ещё и не под водой (canPropagate) */
-  private open(x: number, y: number, z: number, s: string) { const over = this.get(x, y + 1, z); return airy(over) && (s !== DIRT || !wet(over)); }
+  private open(x: number, y: number, z: number, s: string) { const over = this.get(x, y + 1, z); if (NYLIUM.test(s)) return /^minecraft:water\b/.test(over ?? '') || !/^minecraft:snow\b/.test(over ?? '') && airy(over); /* NyliumBlock.canBeNylium: под водой жив, под снегом — нет */ return airy(over) && (s !== DIRT || !wet(over)); }
   /** появился живой дёрн — открытая земля, до которой он достаёт */
   private around(x: number, y: number, z: number) { const s = this.get(x, y, z); if (!s || !TURF.test(s) || !this.open(x, y, z, s)) return; for (let a = -1; a <= 1; a++) for (let b = -3; b <= 1; b++) for (let c = -1; c <= 1; c++) if (this.get(x + a, y + b, z + c) === DIRT) this.earth(x + a, y + b, z + c); }
   /** случайные тики дёрна: сам дёрн — speed / 4096 за тик; земле — вчетверо чаще (у дёрна 4 попытки по 45 клеткам вокруг): берём одну из 45, где мог стоять дёрн */
