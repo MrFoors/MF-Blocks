@@ -84,7 +84,7 @@ export type Env = {
   schedule: (x: number, y: number, z: number, delay: number) => void,
   /** поставить блок флагом 2: соседи не узнают, формы — да (наблюдатель видит) */
   quiet: (x: number, y: number, z: number, s: string) => void,
-  /** катализатор скалка */ bloom?: BloomEnv, /** гейзер и газ */ geyser?: GeyserEnv, /** маяк */ lamp?: LampEnv,
+  /** датчик дневного света: измерить */ measure?: (x: number, y: number, z: number) => void, /** катализатор скалка */ bloom?: BloomEnv, /** гейзер и газ */ geyser?: GeyserEnv, /** маяк */ lamp?: LampEnv,
   /** улей: пчёлы вылетают */ hive?: HiveEnv, /** сердце скрипуна */ heart?: HeartEnv, /** раздатчик кормит серный куб в клетке блоком: true — взял */ cube?: (x: number, y: number, z: number, id: string) => boolean, /** раздатчик ножницами или бутылкой по улью: true — был мёд */ harvest?: (x: number, y: number, z: number, item: string) => boolean,
   /** рассадник */ nest?: NestEnv, /** датчики и крикуны скалка */ sculk?: SculkEnv,
   /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */

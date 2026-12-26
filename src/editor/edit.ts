@@ -147,6 +147,7 @@ export const sendKnot = (k: string) => send({ t: 'knot', k });
 export const sendTrade = (id: number, what: Bargain) => send({ t: 'trade', id, ...what });
 export const sendCartHit = (id: number, dmg: number, creative: boolean, yaw?: number, push?: number) => send({ t: 'cartHit', id, dmg, creative, yaw, push });
 /** окно печи: следить за огнём и готовкой (null — закрыли) */
+export const sendOpen = (k: string | null) => send({ t: 'open', k });
 export const sendWatch = (k: string | null) => send({ t: 'watch', k });
 export const furnaceHooks = { set: (_k: string, _st: number[]) => { } };
 export const sendCartOpen = (id: number) => send({ t: 'cartOpen', id });

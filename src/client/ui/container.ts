@@ -16,7 +16,7 @@ import { fromName, give, nameOf, own, pinv, spend, toBar } from '../inv.ts';
 import { boxMenu, type Menu, type Route, type Slot as MSlot } from '../../core/player/inventory.ts';
 import { ui } from '../../editor/tools.ts';
 import { mobView } from '../../render/mobs.ts';
-import { beEdit, pique, sendNoise, sendDrop, world, hasCart, sendCartOpen, cartGone, sendWatch, furnaceHooks } from '../../editor/edit.ts';
+import { beEdit, pique, sendNoise, sendDrop, world, hasCart, sendCartOpen, cartGone, sendWatch, sendOpen, furnaceHooks } from '../../editor/edit.ts';
 import { getBe, beListeners, cellListeners, setBe, type BlockData } from '../../core/world/bes.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from '../../core/world/containers.ts';
 import { BOOKS, BREW, COOK, FUEL, SONGS } from '../../core/world/gen/items.ts';
@@ -81,7 +81,7 @@ export function openContainer(k: string) {
   const s = world.get(k); if (!s) return false;
   const n = mc.parse(s).name, parts = partsOf(k), size = parts.reduce((a, p) => a + p.size, 0), kind = kindOf(n, size); if (!kind) return false;
   if (!mc.PALETTE.length) return false; if (n === 'ender_chest' && stuck(k)) return true; // сверху блок — нажатие съедено, но не открывается
-  open = { k, parts, kind, title: title(n, parts.length > 1) }; creak(k, 'container_open');
+  open = { k, parts, kind, title: title(n, parts.length > 1) }; creak(k, 'container_open'); sendOpen(k);
   document.exitPointerLock?.(); mc.loadTips();
   cont.hidden = false; build(); lid(true); pique(s, true); return true;
 }
@@ -152,7 +152,7 @@ export function handUse(h: { key: string, pos: { x: number, y: number, z: number
 }
 /** другое окно в том же слое (торговля — trade.ts) */
 export const guest = { close: () => { }, /** читать книгу с кафедры (ui/pages.ts) */ read: (_it: any, _page: number) => { } };
-export function closeContainer() { if (!open) return guest.close(); creak(open.k, 'container_close'); lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
+export function closeContainer() { if (!open) return guest.close(); creak(open.k, 'container_close'); if (!open.k.startsWith('cart:')) sendOpen(null); lid(false); closeBook(); hideTip(); if (menu) { menu.close(); menu = null; toBar(); drawSlots(cbox, null, S); } if (open.kind.furnace) sendWatch(null); open = null; cont.hidden = true; ui(); }
 
 // ─── содержимое ───────────────────────────────────────────────────────
 const items = (p: Part) => p.k === ENDER ? ender : ((getBe(p.k) as Container | undefined)?.Items || []) as Stack[];

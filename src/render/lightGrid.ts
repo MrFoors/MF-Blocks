@@ -91,6 +91,8 @@ export function shineAt(x: number, y: number, z: number, own = 0) {
   const v = copy.at(Math.round(x), Math.round(y), Math.round(z)); let b = (v & 15) + own;
   for (let i = 0; i < lit.litN.value; i++) { const s = lit.litSrc.value[i]; b = Math.max(b, s.w * 15 - Math.hypot(s.x - x, s.y - y, s.z - z)); } return litColor(v >> 4, b, OUT);
 }
+/** свет в клетке: небо и блоки, 0…15; свет в мире выключен — под открытым небом */
+export const lightNear = (x: number, y: number, z: number) => { const v = lit.litOn.value ? copy.at(x, y, z) : 0xf0; return [v >> 4, v & 15]; };
 /** для замера: включить свет и без прогулки; сколько коробок ждёт, сколько времени ушло */
 export const grid = { force: false, ms: 0, boxes: 0, left: () => got ? left : -1, mb: () => W * W * H * 2 / 1048576, /** переписать всё в r клетках от точки */ near(p: number[], r: number) { for (let x = p[0] - r >> 4; x <= p[0] + r >> 4; x++) for (let y = p[1] - r >> 4; y <= p[1] + r >> 4; y++) for (let z = p[2] - r >> 4; z <= p[2] + r >> 4; z++) want(x * B, y * B, z * B); } };
 frameHooks.push(Object.assign(now => {
