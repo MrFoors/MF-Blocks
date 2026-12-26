@@ -110,6 +110,7 @@ export function place(name, c) {
   if (V.type?.includes('double')) p.type = upper ? 'top' : 'bottom';
   if (V.rotation) p.rotation = String(Math.round((Math.atan2(c.look[0], -c.look[2]) / D + 360) * 16 / 360) % 16);
   if (V.hanging) p.hanging = String(n === 'down');
+  if (VINE_TIP.test(name)) p.age = String(Math.floor(Math.random() * 25)); // GrowingPlantHeadBlock.getStateForPlacement: докуда дорастёт — случайно
   if (/(^|_)rail$/.test(name)) p.shape = look === 'east' || look === 'west' ? 'east_west' : 'north_south'; // BaseRailBlock.getStateForPlacement: вдоль взгляда
   if (name === 'tripwire') { const ew = look === 'east' || look === 'west'; p.east = p.west = String(ew); p.north = p.south = String(!ew); } // нить — вдоль взгляда (у соседей — соединится с ними)
   for (const k in p) if (!V[k].includes(p[k])) p[k] = b.def[k];

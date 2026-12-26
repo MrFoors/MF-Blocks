@@ -23,7 +23,7 @@ const RUST = /^(exposed|weathered|oxidized)_/, bare = (n: string) => n === 'copp
 /** медь на ступень чище (WeatheringCopper.getPrevious); null — чище некуда или не та медь */
 export const cleaner = (s: string) => { const { name, props } = parse(s), m = RUST.exec(name); return m && str(bare(LESS[m[1]] + name.slice(m[0].length)), props); };
 /** бывает ли зелёной (не вощёная) */
-const COPPER = /^(exposed_|weathered_|oxidized_)?(copper_(block|door|trapdoor|grate|bulb|chest|bars|chain|lantern|golem_statue)|chiseled_copper|cut_copper(_stairs|_slab)?|lightning_rod)$|^(exposed|weathered|oxidized)_copper$/;
+export const COPPER = /^(exposed_|weathered_|oxidized_)?(copper_(block|door|trapdoor|grate|bulb|chest|bars|chain|lantern|golem_statue)|chiseled_copper|cut_copper(_stairs|_slab)?|lightning_rod)$|^(exposed|weathered|oxidized)_copper$/;
 /** clearCopperOnLightningStrike: блок под молнией — до новой меди, вокруг — 3–5 случайных дорожек, каждый шаг на ступень */
 export function scrub(x: number, y: number, z: number, r: { int: (n: number) => number }, env: Pick<BoltEnv, 'get' | 'set'>) {
   const s = env.get(x, y, z); if (!s) return; const n = parse(s).name, own = COPPER.test(n); if (!own && !/^waxed_/.test(n)) return;

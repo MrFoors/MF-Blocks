@@ -7,10 +7,11 @@
 // BambooStalkBlock, BambooSaplingBlock: бамбук до 16 блоков, листья и толщина — как в игре.
 // Саженцы → деревья (SaplingBlock: 1 из 7 при свете ≥ 9 — стадия, потом дерево; trees.ts).
 // Дёрн и мицелий (SpreadingSnowyBlock): накрыли — через время земля; светло и рядом открытая земля — зарастает.
-// Пока нет: грибы, лозы, хорус, кувшинка (pitcher) — в TODO.
+// Медь, аметист, лоза, грибы, хорус, кувшинница — aging.ts.
 import { parse, str } from './blocks.ts';
 import { airy, bright } from './support.ts';
 import { growTree, SAPLINGS } from './trees.ts';
+import { age as grows, ages, pitcher, type Ager, type Dice } from './aging.ts';
 
 const K = (x: number, y: number, z: number) => x + ',' + y + ',' + z, P = (k: string) => k.split(',').map(Number);
 type Get = (x: number, y: number, z: number) => string | undefined;
@@ -41,6 +42,7 @@ export function ticks(s: string | undefined) {
   if (n === 'turtle_egg') return true;
   if (n === 'pointed_dripstone') return p.vertical_direction === 'down';
   if (p.persistent) return decays(s);
+  if (ages(n, p)) return true;
   return n === 'farmland' || n === 'sugar_cane' || n === 'cactus' || n === 'pumpkin_stem' || n === 'melon_stem';
 }
 
@@ -138,6 +140,10 @@ export class Growth {
   /** растёт сама или сталагмит под ней */
   stalk(x: number, y: number, z: number, down: boolean) { for (const c of grown(this.get, [x, y, z], down, this.min)) this.set(...c); }
   /** капля полетела в котёл: долетит через delay тиков */ onDrip: ((x: number, y: number, z: number, delay: number) => void) | null = null;
+  /** сверка со сценой: случайное — от зерна, как в игре */ dice: Dice | null = null;
+  /** сундук открыт (медный не зеленеет) */ ajar: (x: number, y: number, z: number) => boolean = () => false; /** хорус вырос, засох */ onSound: ((x: number, y: number, z: number, ev: string) => void) | null = null;
+  private own_: Dice = { int: n => this.int(n), float: () => Math.fround(this.rnd()), double: () => this.rnd(), bool: () => this.rnd() < .5 };
+  private get ager(): Ager { return { get: this.get, set: (x, y, z, s) => { this.set(x, y, z, s); if (s?.startsWith('minecraft:chorus_flower')) this.onSound?.(x, y, z, s.includes('age=5') ? 'death' : 'grow'); }, dice: this.dice ?? this.own_, light: (x, y, z, need) => this.light(x, y, z, need), pace: (x, y, z, n) => this.speedOf(x, y, z, n), open: this.ajar }; }
   private randomTick(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = parse(s), age = +p.age || 0;
     if (n === 'turtle_egg') { // TurtleEggBlock.randomTick
@@ -146,6 +152,7 @@ export class Growth {
       return;
     }
     if (n === 'pointed_dripstone') { this.drip(x, y, z, this.rF()); if (this.rF() < GROW) this.stalk(x, y, z, this.rnd() < .5); return; }
+    if (ages(n, p)) { grows(this.ager, x, y, z, s); return; }
     if (p.persistent) { if (decays(s)) { this.onDecay?.(x, y, z, s); this.set(x, y, z, p.waterlogged === 'true' ? 'minecraft:water[level=0]' : null); } return; } // LeavesBlock.randomTick
     if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
       if (this.light(x, y, z, n === 'ice' ? 11 : 12, false)) this.set(x, y, z, n === 'ice' ? 'minecraft:water[level=0]' : null);
@@ -210,10 +217,10 @@ export class Growth {
     if (n === 'sweet_berry_bush') { if (this.int(5) === 0 && this.light(x, y + 1, z, 9)) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
     if (n === 'cocoa') { if (this.int(5) === 0) this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return; }
     if (n in HEADS) { // голова растёт на клетку дальше (возраст +1), старая голова становится стеблем
-      const [dy, chance] = HEADS[n]; if (this.rnd() >= chance) return;
+      const [dy, chance] = HEADS[n], r = this.dice ?? this.own_; if (r.double() >= chance) return;
       const to = this.get(x, y + dy, z);
       if (n === 'kelp' ? !to || parse(to).name !== 'water' : !!to) return;
-      const head: Record<string, string> = { ...p, age: String(age + 1) }; if (n === 'cave_vines') head.berries = String(this.rnd() < .11);
+      const head: Record<string, string> = { ...p, age: String(age + 1) }; if (n === 'cave_vines') head.berries = String(r.float() < Math.fround(.11));
       this.set(x, y + dy, z, str(n, head));
       this.set(x, y, z, n === 'cave_vines' ? str('cave_vines_plant', { berries: p.berries || 'false' }) : 'minecraft:' + n + '_plant');
     }
@@ -260,6 +267,7 @@ export class Growth {
       if (this.rnd() < .45) { const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256); if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); } }
       return true; }
     if (n === 'moss_block') { if (this.get(x, y + 1, z) && !AIRS.test(this.get(x, y + 1, z)!)) return false; this.mossPatch(x, y + 1, z); this.quiet = true; return true; } // BonemealableFeaturePlacerBlock: сверху воздух
+    if (n === 'pitcher_crop') return pitcher(this.ager, x, y, z, s);
     if (n === 'sweet_berry_bush') { if (age >= 3) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
     if (n === 'cocoa') { if (age >= 2) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
     if (n === 'bamboo_sapling') { if (this.get(x, y + 1, z)) return false; this.set(x, y + 1, z, 'minecraft:bamboo[age=0,leaves=small,stage=0]'); this.set(x, y, z, 'minecraft:bamboo[age=0,leaves=none,stage=0]'); return true; }
@@ -278,7 +286,7 @@ export class Growth {
         const can = (q: string | undefined) => head === 'kelp' ? !!q && parse(q).name === 'water' : !q;
         if (!can(this.get(x, hy + dy, z))) return false;
         const hp = parse(this.get(x, hy, z)!).props; let na = Math.min((+hp.age || 0) + 1, 25), fy = hy + dy;
-        let cnt = 1; if (head === 'weeping_vines' || head === 'twisting_vines') { cnt = 0; for (let pr = 1; this.rnd() < pr; cnt++) pr *= .826; }
+        let cnt = 1; if (head === 'weeping_vines' || head === 'twisting_vines') { cnt = 0; for (let pr = 1; this.rF() < pr; cnt++) pr *= .826; }
         for (let i = 0; i < cnt && can(this.get(x, fy, z)); i++) { this.set(x, fy - dy, z, 'minecraft:' + head + '_plant'); this.set(x, fy, z, str(head, { ...hp, age: String(na) })); fy += dy; na = Math.min(na + 1, 25); }
         return true;
       } }

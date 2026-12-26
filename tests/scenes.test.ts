@@ -4,6 +4,7 @@
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
 import { skyOf } from '../src/core/world/skies.ts';
+import { OMINOUS, RAIDER, Raid, crown } from '../src/core/entity/raid.ts';
 import { scrub } from '../src/core/entity/lightning.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { fair, isLamp, lampKey } from '../src/core/world/block/entity/beacon.ts';
@@ -25,6 +26,7 @@ import { box } from '../src/core/entity/base.ts';
 import { setSize } from '../src/core/entity/monster/cubemob.ts';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
+import { ticks as growTicks } from '../src/core/world/grow.ts';
 import { mcos, msin } from '../src/core/mth.ts';
 import { surface } from '../src/core/entity/vehicle/boat.ts';
 import { chorus } from '../src/core/player/chorus.ts';
@@ -85,6 +87,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   core.handle({ t: 'rules', rules: { ...core.rules, grow: sc.randomTickSpeed ?? 0, drops: !!sc.drops } }); core.stop();
   { const ord = [...new Set((sc.setup || []).filter(t => t.length === 4 || t.length === 5).map(t => `${t[0]},${t[1]},${t[2]}`))].filter(k => core.hop.has(k)); // блок-сущности тикают в порядке постановки (у игры — как добавлены в мир)
     if (ord.length) core.hop.load(ord.map(k => [k, core.world.get(k)!])); }
+  for (const k of w.keys()) if (/frosted_ice/.test(w.get(k)!)) core.red.schedule(k, 1000); // onPlace: тик уже назначен, второй раз не ставится
   let hero = false, hold = '', at: any[] = []; const stand = (a: any[]) => { at = a; const [x, y, z] = [+a[2], +a[3], +a[4]]; core.handle({ t: 'player', box: hero ? [x - .3, y, z - .3, x + .3, y + 1.8, z + .3] : null, guard: { inv: !(sc as any).time, diff: 2, eye: 1.62, hold: [hold], look: [+(a[5] ?? 0), +(a[6] ?? 0)] } }); };
   const [ax, ay, az, bx, by, bz] = sc.area, snap = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; m.set(k, norm(core.red.viewAt(k) ?? core.world.get(k))); } return m; }; // едущий от поршня блок — как его видит логика (moving_piston), картинка уже показывает его на месте
   const items = () => { const m = new Map<string, string>(); for (let x = ax; x <= bx; x++) for (let y = ay; y <= by; y++) for (let z = az; z <= bz; z++) { const k = `${x},${y},${z}`; if (slotsOf(core.world.get(k)) || /campfire\[/.test(core.world.get(k) ?? '')) m.set(k, itemsKey(core.bes.get(k) as Container)); else if (isLamp(core.world.get(k))) m.set(k, lampKey(core.hop.entry(k)?.own as any, core.bes.get(k) as any)); } return m; };
@@ -164,6 +167,10 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'bolt') { (core as any).rules.fire = !!(sc as any).blaze; /* без игрока рядом игра огонь не разводит */ core.bolt(+a[2], +a[3], +a[4], BigInt(a[5])); }
       else if (a[1] === 'scrub') { const r = new GameRandom(BigInt(a[5])); scrub(+a[2], +a[3], +a[4], r, { get: (x, y, z) => core.world.at(x, y, z), set: (x, y, z, s) => { core.level.setBlock(x, y, z, core.level.id(s), 3); } }); }
       else if (a[1] === 'slay') { const e = core.sim.find(e => e.kind === 'mob' && 'minecraft:' + (e as any).type === a[2]) as any, env = core.mobs.env, R = env.random, rolls = [...(a[3] as any ?? [])]; env.random = () => rolls.shift() ?? R(); core.mobs.hurt(e, 1000); env.random = R; }
+      else if (a[1] === 'claim') for (const p of core.mobs.places.near(a.slice(2, 5).map(Number), 48, t => t !== 'hive')) while (p.free > 0) core.mobs.places.take(p.at); else if (a[1] === 'unclaim') for (const p of core.mobs.places.near(a.slice(2, 5).map(Number), 48, t => t !== 'hive', 'taken')) while (p.free < (p.type === 'meeting' ? 32 : 1)) core.mobs.places.release(p.at);
+      else if (a[1] === 'ring') core.bells.ring(a.slice(2, 5).map(Number));
+      else if (a[1] === 'raid') { core.raids.list.length = 0; const r = new Raid(core.raids, (core.raids as any).env, 777, a.slice(2, 5).map(Number)); r.omen = +a[5]; r.rnd.seed(BigInt(a[7])); if (+a[8]) { r.started = true; r.wave = +a[8]; r.cool = 0; } core.raids.list.push(r); }
+      else if (a[1] === 'join') { const r = core.raids.list[0]; for (const e of core.sim as any[]) if (e.kind === 'mob' && RAIDER.test(e.type)) { r.join(e); if (e.patrol?.chief) { crown(e); r.leaders.set(r.wave, e); } } }
       else if (a[1] === 'jockey') { const of = (t: any) => core.sim.find(e => e.kind === 'mob' && 'minecraft:' + (e as any).type === t && (e as any).aboard === undefined && !(e as any).crew) as any, on = of(a[3]); if (on.type === 'chicken') on.jockey = true; core.mobs.mount(of(a[2]), on); }
       else if (a[1] === 'wear') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any, S = ['feet', 'legs', 'chest', 'head']; for (const [k, v] of Object.entries(a[5] as any as Record<string, string>)) { const [id, wear] = v.split('@'), it = { id, count: 1, ...(wear ? { components: { 'minecraft:damage': +wear } } : {}) }; if (k === 'mainhand') e.tool = it; else (e.worn ??= [null, null, null, null])[S.indexOf(k)] = it; } if (a[6]) e.picks = true; }
       else if (a[1] === 'brush') core.handle({ t: 'brush', k: `${a[2]},${a[3]},${a[4]}`, side: a[5] as any });
@@ -176,13 +183,18 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'smack') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => (e as any).type === 'armor_stand').sort((p, q) => d(p) - d(q))[0] as any, c = core as any, was = c.guard; c.guard = { inv: false, eye: 1.62 }; if (e) core.mobs.hurt(e, 1, { player: true }); c.guard = was; }
       else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], typeof a[5] === 'object' ? { count: 1, ...a[5] as any } : { id: String(a[5]), count: +a[6] }, [0, 0, 0], +(a[7] ?? 0));
       else if (a[1] === 'weather') { (core as any).rules.turns = true; Object.assign(core.skies, { clearT: +a[2], rainT: +a[3], stormT: +a[3], rain: !!a[4], storm: !!a[5] }); watch = true; }
+      else if (a[1] === 'flame' && core.world.at(+a[2], +a[3], +a[4])?.startsWith('minecraft:frosted_ice')) { const r = core.red as any, was = r.roll, R = new GameRandom(BigInt(a[5])); r.roll = (n: number) => R.int(n); r.tickAt(a.slice(2, 5).join()); r.roll = was; core.tick(0); }
       else if (a[1] === 'flame') { const f = core.fluids as any, was = [f.rint, f.rnd], R = new GameRandom(BigInt(a[5])); f.rint = (n: number) => R.int(n); f.rnd = () => R.float(); f.fireTick(+a[2], +a[3], +a[4]); [f.rint, f.rnd] = was; core.tick(0); }
+      else if (a[1] === 'age') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], g = core.grow as any; g.dice = new GameRandom(BigInt(a[8])); // случайные тики всей коробки по кругу
+        for (let go = +a[9]; go > 0; go--) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const s = core.world.at(x, y, z); if (s && growTicks(s)) { g.randomTick(x, y, z, s); core.tickGrow(0); } } g.dice = null; }
       else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) { (core.grow as any).randomTick(x, y, z, s); core.tickGrow(1); } }
       else if (a[1] === 'drip') { core.grow.drip(+a[2], +a[3], +a[4], 0); core.tickGrow(1); }
       else if (a[1] === 'stalk') { core.grow.stalk(+a[2], +a[3], +a[4], !!a[5]); core.tickGrow(1); }
       else if (a[1] === 'hold') { hold = String(a[2]).replace('minecraft:', ''); if (hero) stand(at); }
       else if (a[1] === 'feed') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; if (e) core.mobs.use(e, String(a[5]).replace('minecraft:', '')); }
       else if (a[1] === 'chop') core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, null]], ...(a[5] ? {} : { dig: null }) }); // игрок в творческом сломал блок; 1 — пропал сам
+      else if (a[1] === 'smash') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any, c = a[6] as any; if (e) core.handle({ t: 'mobHit', id: e.id, dmg: attackDamage('mace', 1, +a[5], 0, c.density) * 1.5, pos: [+a[2], +a[3], +a[4]], yaw: 0, how: 'crit', charge: 1, charms: c, smash: +a[5] }); }
+      else if (a[1] === 'wound') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2; (core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any).hp = +a[5]; }
       else if (a[1] === 'beat') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; const env = core.mobs.env, R = env.random, rolls = [...(a[6] as any as number[] ?? [])]; if (rolls.length) env.random = () => rolls.shift() ?? R(); /* что выпало из таблицы добычи — как в записи */ if (e) core.mobs.hurt(e, +a[5], { dir: [+a[2] - e.x, +a[4] - e.z], player: true, from: [+a[2], +a[3], +a[4], 1.62, 0, 0] }); env.random = R; }
       else if (a[1] === 'tie') { const near = (i: number) => { const d = (e: any) => (e.x - +a[i]) ** 2 + (e.y - +a[i + 1]) ** 2 + (e.z - +a[i + 2]) ** 2; return core.sim.filter(e => e.kind === 'mob').sort((p, q) => d(p) - d(q))[0] as any; }; near(2).leash = { to: near(5).id, spin: 0 }; }
       else if (a[1] === 'knot') core.handle({ t: 'knot', k: `${a[2]},${a[3]},${a[4]}` });
@@ -201,6 +213,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
         if (isAnchor(core.world.get(`${a[2]},${a[3]},${a[4]}`))) { core.handle({ t: 'player', box: [+a[2] + .2, +a[3] + 40, +a[4] + .2, +a[2] + .8, +a[3] + 41.8, +a[4] + .8], guard: { inv: false, dead: true, eye: 1.62 } }); core.handle({ t: 'sleep', do: 'anchor', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), home }); }
         core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), comps: a[7] as any }); // компостер, ягоды, котёл
+        if (a[6] === 'minecraft:bone_meal' && /pitcher_crop|_vines|kelp/.test(core.world.get(`${a[2]},${a[3]},${a[4]}`) ?? '')) core.handle({ t: 'bonemeal', k: `${a[2]},${a[3]},${a[4]}` });
         if (/_spawn_egg$/.test(String(a[6]))) core.handle({ t: 'egg', type: String(a[6]).replace(/^minecraft:|_spawn_egg$/g, ''), k: `${a[2]},${a[3]},${a[4]}`, d: D[a[5] as string] });
         if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true });
         if (a[6] === 'minecraft:shears') { const k = `${a[2]},${a[3]},${a[4]}`, f = D[a[5] as string], to = toolUse('shears', core.world.get(k), undefined, String(a[5])); core.handle({ t: 'carve', k, face: f[1] ? [0, 0, -1] : f }); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); } // болванчик смотрит на юг
@@ -231,6 +244,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       core.stop();
     }
     now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
+    if (core.raids.busy) for (const e of core.sim as any[]) if (e.kind === 'item' && /white_banner$/.test(e.item.id)) e.item.components ??= OMINOUS.components; // в записи у предмета — только название
     if (core.ends.fights.size) leave(core); core.tick(1); core.stop(); if (watch) { const s = skyOf(core.skies), { wet, gloom } = core.skies; skies.push([t, !!s, s === 'storm', wet, Math.fround(gloom * wet)]); } tradeLog(core, t, dealt, trades); bagLog(core, t, bagged, bags); out.push(snap()); its.push(items()); es.push(ents());
   }
   if (tr >= 0 && !paste) { const g = ((rec as any)?.log || []).slice(0, tr + 1).flatMap((l: any[][], t: number) => l.map(e => [t, ...e.slice(0, 6)].join(' '))), m = mine.map(e => e.slice(0, 7).join(' '));
@@ -261,7 +275,7 @@ function game(sc: Scene, r: Rec) {
 const turns = (l: number[]) => l.map(v => (Math.round(v * 1e3) / 1e3 || 0).toFixed(3)).join(' ');
 /** сущность для сравнения: место с точностью 1e-6 и что это */
 function ent(x: number, y: number, z: number, what: string) { const f = (v: number) => (Math.round(v * 1e6) / 1e6).toFixed(6); return `${f(x)} ${f(y)} ${f(z)} ${what}`; }
-const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json' && f !== 'turf.json' && f !== 'glide.json' && f !== 'map-draw.json').map(f => f.replace(/\.json$/, '')).sort();
+const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json' && f !== 'turf.json' && f !== 'glide.json' && f !== 'map-draw.json' && !/^raid-/.test(f)).map(f => f.replace(/\.json$/, '')).sort();
 const basePath = dir + 'baseline.json', base: Record<string, number> = existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {};
 /** запись игры случайна и меняется при каждой перезаписи в Actions (опыт, мох) — число расхождений не проверяем, только вставку */
 const NOISY = new Set(['moss-farm-4core-off', 'tnt-duper-user-floor']);

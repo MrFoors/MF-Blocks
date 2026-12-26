@@ -25,4 +25,4 @@ export const SHIELD_DELAY = 5, shieldWear = (dmg: number) => dmg < 3 ? 0 : Math.
 /** добавка булавы за падение (MaceItem.getAttackDamageBonus) */
 export const maceBonus = (fall: number) => fall <= 1.5 ? 0 : fall <= 3 ? 4 * fall : fall <= 8 ? 12 + 2 * (fall - 3) : 14 + fall;
 /** урон удара: k — готовность удара (Player.attack → baseDamageScaleFactor), потом булава */
-export const attackDamage = (item: string, k: number, fall = 0, /** сила и слабость (Effects.might) */ might = 0) => Math.max(0, 1 + (GEAR[item]?.dm ?? 0) + might) * (.2 + k * k * .8) + (item === 'mace' ? maceBonus(fall) : 0);
+export const attackDamage = (item: string, k: number, fall = 0, /** сила и слабость (Effects.might) */ might = 0, /** Плотность булавы: + половина урона за уровень и блок падения */ dense = 0) => Math.max(0, 1 + (GEAR[item]?.dm ?? 0) + might) * (.2 + k * k * .8) + (item === 'mace' && fall > 1.5 ? maceBonus(fall) + .5 * dense * fall : 0);

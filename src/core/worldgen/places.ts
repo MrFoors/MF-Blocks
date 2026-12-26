@@ -27,9 +27,10 @@ export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /**
 /** какая земля вокруг частей, если не насыпь */ const HOW: Record<string, 'cave' | 'wrap'> = { ancient_city: 'cave', trial_chambers: 'wrap' };
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
 /** какие наборы ставим: новый набор — новая версия генерации */
-const SETS = (gen: number) => [...gen < 14 ? [] : ['trial_chambers'], ...gen < 13 ? [] : ['ancient_cities'], ...gen < 12 ? [] : ['trail_ruins'], ...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+const SETS = (gen: number) => [...gen < 15 ? [] : ['ocean_monuments'], ...gen < 14 ? [] : ['trial_chambers'], ...gen < 13 ? [] : ['ancient_cities'], ...gen < 12 ? [] : ['trail_ruins'], ...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
-const FLOOR = /^(buried_treasure|ocean_ruin_|shipwreck$)/;
+const FLOOR = /^(buried_treasure|monument$|ocean_ruin_|shipwreck$)/;
+/** моря и реки (required_ocean_monument_surrounding) */ const WATERY = /(^|_)(ocean|river)$/;
 /** не строить, если хоть один угол ниже моря: ширина и глубина */
 const DRY: Record<string, [number, number]> = { desert_pyramid: [21, 21], jungle_pyramid: [12, 15] };
 
@@ -99,9 +100,13 @@ export class Places {
   private woods(x: number, z: number) {
     const out = new Set<string>(); for (const w of [5, 7]) for (const [a, b] of [[w, 7], [-7, w], [-w, -7], [7, -w]]) { const mx = Math.trunc((2 * x + a) / 2), mz = Math.trunc((2 * z + b) / 2); out.add(this.biome(mx, this.height(mx, mz), mz)); } return out;
   }
+  /** подводная крепость: вокруг на 29 блоков, и вверх и вниз от моря, — только океан и река (getBiomesWithin) */
+  private deep(x: number, z: number) {
+    const q = [x, SEA, z].map(v => [v - 29 >> 2, (v + 29 >> 2) - (v - 29 >> 2) + 1]), l = this.climate.volume(this.t.density, q[0][1], q[1][1], q[2][1], q[0][0], q[1][0], q[2][0], true); this.t.density.reset(); return l.every(b => WATERY.test(this.climate.biomes[b]));
+  }
   private async start(kind: string, cx: number, cz: number): Promise<Start | null> {
     const X = cx * 16, Z = cz * 16, ok = (x: number, y: number, z: number) => this.allowed.get(kind)!.has(this.biome(x, y, z)), own = BEHIND.has(kind);
-    if (!own) { const d = DRY[kind]; if (!ok(X + 8, this.height(X + 8, Z + 8, FLOOR.test(kind)) - 1, Z + 8) || d && [[0, 0], [0, d[1]], [d[0], 0], d].some(([a, b]) => this.height(X + a, Z + b) - 1 < SEA)) return null; }
+    if (!own) { const d = DRY[kind]; if (!ok(X + 8, this.height(X + 8, Z + 8, FLOOR.test(kind)) - 1, Z + 8) || d && [[0, 0], [0, d[1]], [d[0], 0], d].some(([a, b]) => this.height(X + a, Z + b) - 1 < SEA)) return null; if (kind === 'monument' && !this.deep(X + 9, Z + 9)) return null; }
     const load = (first: boolean) => { const k = kind + (first ? ':' : ''); let p = this.parts.get(k); if (!p) { this.parts.set(k, p = gather(kind, this.get, false, first)); p.catch(() => this.parts.delete(k)); } return p; }; // шаблоны — только когда понадобились
     const middle = ({ box: b, heart }: Part) => ok(Math.trunc((b[0] + b[3]) / 2), heart!, Math.trunc((b[2] + b[5]) / 2));
     if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await load(true), this.land, true); if (!head.length || !middle(head[0] as Part)) return null; } // не тот биом — сотню шаблонов не читаем

@@ -19,18 +19,20 @@ function stand({ P, a, spd, sit }: Pose, crossed: boolean) {
   const c = cos(a) * spd; P.right_arm.rotation.set(-c, 0, 0); P.left_arm.rotation.set(c, 0, 0); P.right_leg.rotation.set(c * .7, 0, 0); P.left_leg.rotation.set(-c * .7, 0, 0); if (sit) riding(P);
   P.hat.visible = false; P.arms.visible = crossed; P.right_arm.visible = P.left_arm.visible = !crossed;
 }
+/** деревня пала — празднует: руки вверх */
+const GLAD = 4096, cheer = ({ P, age }: Pose) => { const { right_arm: r, left_arm: l } = P, x = cos(age * .6662) * .05; r.position.set(-5, r.position.y, 0); l.position.set(5, l.position.y, 0); r.rotation.set(x, 0, 2.670354); l.rotation.set(x, 0, -PI * .75); };
 export const vindicator: MobLook = {
-  layers: () => [{ m: 'vindicator', t: 'illager/vindicator' }], built: v => { take(v); put(v, 'iron_axe'); }, moves: v => !!(v.act & 1),
+  layers: () => [{ m: 'vindicator', t: 'illager/vindicator' }], built: v => { take(v); put(v, 'iron_axe'); }, moves: v => !!(v.act & (1 | GLAD)),
   pose: (v, p) => {
-    stand(p, !(v.act & 1)); if (v.act & 1) { chop(p); bobArms(p); }
+    const on = !!(v.act & 1), glad = !on && !!(v.act & GLAD), h = S(v).hand; if (h) h.visible = on; stand(p, !on && !glad); if (on) { chop(p); bobArms(p); } else if (glad) cheer(p);
   },
 };
 /** вызыватель колдует — руки вверх, из них цветные искры (SpellcasterIllager.tick) */
 const SPELLS: Record<number, number[]> = { 512: [.7, .7, .8], 1024: [.4, .3, .35], 2048: [.7, .5, .2] }, spellOf = (v: View) => SPELLS[v.act & 3584];
 export const evoker: MobLook = {
-  layers: () => [{ m: 'evoker', t: 'illager/evoker' }], moves: v => !!spellOf(v),
+  layers: () => [{ m: 'evoker', t: 'illager/evoker' }], moves: v => !!spellOf(v) || !!(v.act & GLAD),
   tick: v => { const c = spellOf(v); if (!c || v.dead) return; const a = v.yaw * PI / 180 + cos(v.age * .6662) * .25, { x, y, z } = v.to; for (const s of [.6, -.6]) sparks.magic?.(x + .5 + cos(a) * s, y + .5 + 1.8, z + .5 + sin(a) * s, c); },
-  pose: (v, p) => { const c = !!spellOf(v); stand(p, !c); if (!c) return; const { right_arm: r, left_arm: l } = p.P, x = cos(p.age * .6662) * .25; r.position.set(-5, r.position.y, 0); l.position.set(5, l.position.y, 0); r.rotation.set(x, 0, PI * .75); l.rotation.set(x, 0, -PI * .75); },
+  pose: (v, p) => { const c = !!spellOf(v), glad = !c && !!(v.act & GLAD); stand(p, !c && !glad); if (glad) cheer(p); if (!c) return; const { right_arm: r, left_arm: l } = p.P, x = cos(p.age * .6662) * .25; r.position.set(-5, r.position.y, 0); l.position.set(5, l.position.y, 0); r.rotation.set(x, 0, PI * .75); l.rotation.set(x, 0, -PI * .75); },
 };
 export const pillager: MobLook = {
   layers: () => [{ m: 'pillager', t: 'illager/pillager' }], built: v => { take(v); bow(v); }, moves: v => !!(v.act & PULLS), changed: (v, was) => { if (!(was.act & PULLS)) S(v).pull = 0; bow(v); }, tick: v => { if (v.act & PULLS) { S(v).pull++; bow(v); } },

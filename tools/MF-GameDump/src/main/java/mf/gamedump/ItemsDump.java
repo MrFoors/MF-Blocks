@@ -375,7 +375,7 @@ public final class ItemsDump {
 				var params = new net.minecraft.world.level.storage.loot.LootParams.Builder(level).withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, net.minecraft.world.phys.Vec3.atCenterOf(where)).withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_STATE, st).withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.TOOL, s).withOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.THIS_ENTITY, pl).create(net.minecraft.world.level.storage.loot.parameters.LootContextParamSets.BLOCK);
 				JsonArray got = new JsonArray(); for (ItemStack g : table.getRandomItems(params, seed)) { JsonArray n = new JsonArray(); n.add(BuiltInRegistries.ITEM.getKey(g.getItem()).getPath()); n.add(g.getCount()); got.add(n); }
 				JsonArray a = new JsonArray(); a.add(net.minecraft.commands.arguments.blocks.BlockStateParser.serialize(st)); a.add(id); a.add(o); a.add(seed); a.add(got); dc.add(a); } }
-		root.add("digCheck", dc); weapons(level, root, it, put); level.getRandom().setSeed(System.nanoTime());
+		root.add("digCheck", dc); weapons(level, root, it, put); CharmsDump.run(level, root, it, put); level.getRandom().setSeed(System.nanoTime());
 	}
 	private static Object call(Class<?> c, String name, Object on, Class<?>[] types, Object... args) { try { var m = c.getDeclaredMethod(name, types); m.setAccessible(true); return m.invoke(on, args); } catch (ReflectiveOperationException e) { throw new RuntimeException(e); } }
 	// чары оружия. entityLoot: моб → таблица добычи, если в ней есть «Добыча»; mobLoot: [моб, уровень Добычи, {вещь: [всего за 400 раз, больше всего за раз, сколько раз была]}];

@@ -4,6 +4,7 @@
 // восполняются сами: ServerPlayer.tickRegeneration), Player.giveExperiencePoints — опыт и уровни. Воздух: 300 тиков, под водой −1 за тик,
 // на −20 — урон 2 и снова 0; над водой +4 за тик.
 
+import { gasps } from './charms.ts';
 import { TOTEM } from '../world/gen/items.ts';
 import { beats, Effects } from './effects.ts';
 
@@ -32,7 +33,7 @@ export class Life {
   /** ранило (не в неуязвимости) или умер — звук */ onHurt: ((src: Src) => void) | null = null;
   /** вместо смерти: есть ли в руке тотем (ставит walk.ts; он его и тратит) */ relic: (() => boolean) | null = null;
   hurt(src: Src, dmg: number) {
-    if (this.dead || !(dmg > 0) || HOT.has(src) && this.fx.has('fire_resistance')) return false; // Player.hurtServer: урон 0 — не ранит
+    if (this.dead || !(dmg > 0) || HOT.has(src) && this.fx.has('fire_resistance') || this.cold && (src === 'hotFloor' || src === 'campfire')) return false; // Player.hurtServer: урон 0 — не ранит
     if (this.cooldown > 10) { // ещё неуязвим: проходит только сильнее прошлого, и только разница
       if (dmg <= this.lastHurt) return false;
       this.apply(src, dmg - this.lastHurt); this.lastHurt = dmg;
@@ -41,6 +42,7 @@ export class Life {
     if (this.dead) this.onHurt?.(src);
     this.last = src; return true;
   }
+  /** Подводное дыхание (шлем) */ lungs = 0; /** Ледоход: о горячий пол и костёр не обжечься */ cold = false;
   /** щит принял удар: урона нет, но неуязвимость началась */
   blocked() { if (this.cooldown <= 10) { this.lastHurt = 0; this.cooldown = 20; } }
   /** броня: сколько урона пройдёт (и её износ) — ставит walk.ts */
@@ -67,7 +69,7 @@ export class Life {
     if (this.dead) this.deathTime++; }
   /** LivingEntity.baseTick: воздух (глаза в воде, не в пузырьковом столбе; в столбе — восполняется) */
   breathe(eyeInWater: boolean, bubbles: boolean) {
-    if (eyeInWater && !bubbles) { if (this.fx.has('water_breathing') || this.fx.has('conduit_power')) { this.air = Math.min(this.air + 4, MAX_AIR); return; } if (this.fx.has('breath_of_the_nautilus')) return; /* верхом на наутилусе воздух не тратится (и не копится) */ this.air--; if (this.air <= -20) { this.air = 0; this.hurt('drown', 2); } }
+    if (eyeInWater && !bubbles) { if (this.fx.has('water_breathing') || this.fx.has('conduit_power')) { this.air = Math.min(this.air + 4, MAX_AIR); return; } if (this.fx.has('breath_of_the_nautilus')) return; /* верхом на наутилусе воздух не тратится (и не копится) */ if (gasps(this.lungs)) this.air--; if (this.air <= -20) { this.air = 0; this.hurt('drown', 2); } }
     else if (this.air < MAX_AIR) this.air = Math.min(this.air + 4, MAX_AIR);
   }
   /** ServerPlayer.tickRegeneration (мирная) — в Player.aiStep, до движения */

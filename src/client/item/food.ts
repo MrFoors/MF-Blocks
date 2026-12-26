@@ -11,6 +11,7 @@ import { held, me, offHeld, since, type Item } from './item.ts';
 
 FOOD.milk_bucket ??= [0, 0, 1, 32, 1, 'bucket']; // молоко — не еда (в данных игры его тут нет): пьётся всегда, снимает эффекты
 FOOD.potion ??= [0, 0, 1, 32, 1, 'glass_bottle'];
+FOOD.ominous_bottle ??= [0, 0, 1, 32, 1]; // зловещая бутылка: дурной знак на 100 минут (OminousBottleAmplifier)
 let chorusAt = -1e9; // use_cooldown: 1 секунда
 let from = 0, left = false, what = '', done = 0; // done — сколько тиков уже отработано
 const can = (n: string | null) => { const f = n && FOOD[n], L = me.w?.life; return !!f && !(n === 'chorus_fruit' && since(chorusAt) < 20) && (!L || !!f[2] || L.food < 20); };
@@ -26,7 +27,8 @@ function finish() {
   for (const [p, ...l] of EATS[what] ?? []) if (Math.random() < p) dose(l); // ApplyStatusEffectsConsumeEffect
   if (what === 'potion') for (const [id, t, a] of brewIn(pinv.items[slot]?.components).list) if (id === 'instant_health') L?.heal(4 << a); else if (id === 'instant_damage') L?.hurt('magic', 6 << a); else me.w!.affect(id, t, a);
   if (what === 'suspicious_stew') dose(((pinv.items[slot]?.components?.['minecraft:suspicious_stew_effects'] ?? []) as { id: string, duration?: number }[]).map(e => [e.id.replace('minecraft:', ''), e.duration ?? 160, 0]));
-  if (what === 'chorus_fruit') { me.alight(); sendChorus(); chorusAt = performance.now(); } if (!/^(milk_bucket|potion)$/.test(what)) sound('entity.player.burp', .5, Math.random() * .1 + .9);
+  if (what === 'ominous_bottle') { me.w!.affect('bad_omen', 120000, Number(pinv.items[slot]?.components?.['minecraft:ominous_bottle_amplifier'] ?? 0)); sound('event.mob_effect.bad_omen'); sound('item.ominous_bottle.dispose'); }
+  if (what === 'chorus_fruit') { me.alight(); sendChorus(); chorusAt = performance.now(); } if (!/^(milk_bucket|potion|ominous_bottle)$/.test(what)) sound('entity.player.burp', .5, Math.random() * .1 + .9);
   if (own.survival) { const it = pinv.items[slot]; pinv.shrink(slot, 1); if (f[5]) { const rest = { id: 'minecraft:' + f[5], count: 1 }; if ((it?.count ?? 0) <= 1) pinv.items[slot] = rest; else give(rest); } toBar(); } // UseRemainder: миска, бутылочка
   if (!start(left)) from = 0; // держит дальше — ест следующее
 }

@@ -1,4 +1,5 @@
 // Опора блоков (canSurvive / updateShape в коде игры): что держится, что отпадает. Без браузера и three.js.
+import { chorusHolds } from './block/chorus.ts';
 import { parse, str } from './blocks.ts';
 import { FV, centerSupport, faceFull, shapeOf } from './shapes.ts';
 import { FLAG, info } from './game.ts';
@@ -29,7 +30,8 @@ const PLANT = /^(short_grass|grass|fern|tall_grass|large_fern|dandelion|golden_d
 const CROP = /^(wheat|carrots|potatoes|beetroots|torchflower_crop|pitcher_crop|melon_stem|pumpkin_stem|attached_melon_stem|attached_pumpkin_stem)$/;
 const NEEDS = /lantern$|torch$|_button$|^lever$|^ladder$|_sign$|(^|_)rail$|^(repeater|comparator|redstone_wire|nether_wart|sugar_cane|cactus|dead_bush|short_dry_grass|tall_dry_grass|nether_sprouts)$|_pressure_plate$|_carpet$|^(crimson|warped)_(fungus|roots)$/;
 // лианы, лишайник, корни, мох, кораллы, бамбук, грибы, снег слоем, ламинария, морская трава… (код 26.3 — ниже, в survives / settle)
-const NEEDS2 = /^(vine|glow_lichen|sculk_vein|resin_clump|hanging_roots|pale_hanging_moss|spore_blossom|(weeping|twisting|cave)_vines(_plant)?|kelp(_plant)?|bamboo|bamboo_sapling|red_mushroom|brown_mushroom|snow|mangrove_propagule|sea_pickle|seagrass|tall_seagrass|lily_pad)$|^(dead_)?(tube|brain|bubble|fire|horn)_coral(_fan|_wall_fan)?$/;
+const NEEDS2 = /^(chorus_plant|chorus_flower|(small|medium|large)_amethyst_bud|amethyst_cluster|vine|glow_lichen|sculk_vein|resin_clump|hanging_roots|pale_hanging_moss|spore_blossom|(weeping|twisting|cave)_vines(_plant)?|kelp(_plant)?|bamboo|bamboo_sapling|red_mushroom|brown_mushroom|snow|mangrove_propagule|sea_pickle|seagrass|tall_seagrass|lily_pad)$|^(dead_)?(tube|brain|bubble|fire|horn)_coral(_fan|_wall_fan)?$/;
+const TICKED = /^((weeping|twisting|cave)_vines|kelp)(_plant)?$|^chorus_(plant|flower)$/;
 const SUBSTRATE = /^(dirt|coarse_dirt|rooted_dirt|mud|muddy_mangrove_roots|moss_block|pale_moss_block|grass_block|podzol|mycelium)$/; // тег substrate_overworld
 const BAMBOO_ON = /^(sand|red_sand|suspicious_sand|gravel|suspicious_gravel|bamboo|bamboo_sapling)$/; // supports_bamboo (+ substrate)
 export const MULTIFACE = /^(glow_lichen|sculk_vein|resin_clump)$/;
@@ -64,7 +66,7 @@ const CLEAR = /glass|leaves|^ice$|slime_block|honey_block|barrier|spawner|copper
 // свет — по данным игры (LightEngine): гасит getLightDampening (15 — не пропускает), небо идёт вниз без потерь через
 // propagatesSkylightDown, иначе −max(1, гасит); грани (плита, ступенька) закрывают свет формой затенения (shapeOccludes)
 export const damp = (state: string | undefined) => { if (!state) return 0; const g = info(state); return g ? g.light >> 4 : opaqueOld(state) ? 15 : dimsOld(state) ? 1 : 0; };
-const opaque = (state: string | undefined) => damp(state) >= 15;
+export const opaque = (state: string | undefined) => damp(state) >= 15;
 const skyDown = (state: string | undefined) => { if (!state) return true; const g = info(state); return g ? !!(g.flags & FLAG.skylight) : !opaqueOld(state) && !dimsOld(state); };
 const OPP: Record<string, string> = { up: 'down', down: 'up', north: 'south', south: 'north', west: 'east', east: 'west' };
 /** грань dir формы затенения — только у блоков, что затеняют формой (LightEngine.isEmptyShape: canOcclude и useShapeForLightOcclusion — плиты, ступеньки…) */
@@ -116,6 +118,8 @@ export function settle(state: string, nb: (dx: number, dy: number, dz: number) =
     return any ? str(n, q) : null;
   }
   // толщина — по соседям сверху и снизу; без опоры ломается и падает своим тиком (block/spike.ts)
+  // лозы, ламинария и хорус ломаются своим тиком, по блоку (block/vines.ts, block/chorus.ts)
+  if (TICKED.test(n)) return state;
   if (SPIKE.test(n)) return spikeHolds(n, p.vertical_direction, nb, y) ? str(n, { ...p, thickness: spike(n, p.vertical_direction, nb, p.thickness === 'tip_merge') }) : state;
   return survives(state, nb, y, top) ? state : null;
 }
@@ -140,6 +144,8 @@ export function survives(state: string, nb: (dx: number, dy: number, dz: number)
   if (/_carpet$/.test(n)) return floor || !!below; // ковёр — на чём угодно
   if (n === 'vine') return settle(state, nb, y, topY) !== null; // VineBlock.canSurvive: хоть одна грань держится
   if (MULTIFACE.test(n)) return ['north', 'south', 'west', 'east', 'up', 'down'].filter(d => p[d] === 'true').every(d => d === 'down' && floor || attaches(at(d), OPPD[d])) && ['north', 'south', 'west', 'east', 'up', 'down'].some(d => p[d] === 'true');
+  if (/amethyst_(bud|cluster)$/.test(n)) return p.facing === 'up' && floor || faceFull(at(OPPD[p.facing]), p.facing); // AmethystClusterBlock
+  if (n === 'chorus_plant' || n === 'chorus_flower') return chorusHolds(n, nb);
   if (n === 'hanging_roots') return faceFull(at('up'), 'down');
   if (n === 'pale_hanging_moss') { const a = at('up'); return faceFull(a, 'down') || !!a && parse(a).name === n; }
   if (n === 'spore_blossom') return centerSupport(at('up'), 'down');
