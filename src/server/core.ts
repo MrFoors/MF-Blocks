@@ -463,7 +463,7 @@ export class Core {
       case 'sign': { const [x, y, z] = P3(a.k); this.sign(x, y, z, a.item, a.from, a.lines); break; }
       case 'light': this.light.watch = a.on; if (a.on) { this.light.again(); this.flushNow(); } break;
       case 'time': this.day.t = moveTo(this.day.t, MARKS[a.mark]); this.tellDay = true; this.wake(); break;
-      case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.wake(); break;
+      case 'rules': if (this.day.run !== (a.rules.cycle !== false)) { this.day.run = !this.day.run; this.tellDay = true; } this.rules = { ...a.rules }; this.weather.snow = !!this.sky(); this.fluids.enabled = a.rules.flow; this.fluids.fireOn = a.rules.fire; this.grow.speed = a.rules.grow ?? 3; this.wake(); break;
       case 'weather': choose(this.skies, a.sky, this.dice); this.wake(); break;
       case 'chunk': this.streamChunk(a.pal, a.data, a.bes || [], a.flow, a.area, a.mobs, a.zones); break;
       case 'drop': this.streamDrop(a.k); break;

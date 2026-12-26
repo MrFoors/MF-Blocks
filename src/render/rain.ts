@@ -68,7 +68,7 @@ function fill(cx: number, cy: number, cz: number, R: number) {
     if (c.kind === 'snow') { put(x, z, c.y, 1, ...c.f, 0); continue; } put(x, z, c.y, 0, ...c.f, 0); if (!c.hot) for (let i = 0; i < 2; i++) put(x, z, c.y, 2, (c.f[2] * -1.7 + i * .5) % 1, x * 31 + z * 17 + i * 101, 0, 0, c.dy); }
   geo.instanceCount = n; buf.clearUpdateRanges(); buf.addUpdateRange(0, n * SIZE); buf.needsUpdate = true;
 }
-const revs = (x: number, z: number, R: number) => world.revOf(x - R, world.min, z - R, x + R, world.min + 383, z + R);
+const revs = (x: number, z: number, R: number) => world.revOf(x - R, world.min, z - R, x + R, world.min + 383, z + R) + world.bioVer * 1e9;
 let since = 0, acc = 0, last = 0; const tone = [1, 1, 1];
 /** тик: шум дождя — чаще рядом, под крышей глухо; на лаве и костре капли шипят дымом */
 function tick(wet: number, R: number) {
@@ -82,8 +82,8 @@ frameHooks.push(Object.assign(now => {
   const R = me.w ? rainFar() : 0, [wet] = levels(now); if (!R || !wet) { if (mesh.visible) { mesh.visible = false; cols.clear(); key = ''; } last = now; return false; }
   load(); const p = cam.position, x = p.x + .5, y = p.y + .5, z = p.z + .5, cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
   const k = cx + ',' + cz + ',' + R, moved = k !== key; let stale = false;
-  if (key && ver !== world.ver && (moved || now - checked > 500)) { checked = now; ver = world.ver; if (revs(home[0], home[2], R) !== sum) { cols.clear(); stale = true; } } // рядом что-то построили или сломали
-  if (moved || stale || Math.abs(cy - home[1]) > 8) { key = k; fill(cx, cy, cz, R); sum = revs(cx, cz, R); ver = world.ver; }
+  if (key && ver !== world.ver + world.bioVer * 1e9 && (moved || now - checked > 500)) { checked = now; ver = world.ver + world.bioVer * 1e9; if (revs(home[0], home[2], R) !== sum) { cols.clear(); stale = true; } } // рядом что-то построили или сломали
+  if (moved || stale || Math.abs(cy - home[1]) > 8) { key = k; fill(cx, cy, cz, R); sum = revs(cx, cz, R); ver = world.ver + world.bioVer * 1e9; }
   U.eye.value.set(x - home[0], y - home[1], z - home[2]); U.t.value = now / 50 % 65536; U.r.value = R; U.wet.value = wet; litColor(15, 0, tone); U.tone.value.set(tone[0] ** .4545, tone[1] ** .4545, tone[2] ** .4545); mesh.visible = !!U.map.value;
   acc = Math.min(acc + now - last, 250); last = now; while (acc >= 50) { acc -= 50; tick(wet, R); } return true;
 }, { tag: 'осадки' }));
