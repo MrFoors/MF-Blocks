@@ -30,6 +30,7 @@ export type Block = {
   /** поставили или нажали — раньше всех оповещений: запланировать своё */ arrive?: At,
   /** нажали: тот же блок в другом состоянии; true — дальше обычные оповещения не нужны */ clicked?: At<boolean | void>, /** нажали, а оповещать никого не надо — всё сам */ switched?: At,
   /** щёлкнули — сменились связи (updatesOnShapeChange); was — какие были */ relinked?: (r: Redstone, x: number, y: number, z: number, i: Info, was: Info) => void,
+  /** поставили — сам на сигнал не смотрит, пока рядом что-нибудь не сменится */ numb?: boolean, /** поставил игрок (setPlacedBy) */ seated?: At,
   // ─── поршень ───
   /** клетку занял движущийся блок (setBlock «сдвинут поршнем») */ pushed?: At, /** приехал на место; true — встал сам */ landed?: At<boolean | void>,
   // ─── прочее ───

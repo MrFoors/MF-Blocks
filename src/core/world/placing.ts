@@ -3,7 +3,7 @@ import { brew } from './geyser.ts';
 import { DIR, OPP, dirOf, parse, str } from './blocks.ts';
 import { FLAG, info } from './game.ts';
 import { distance } from './leaves.ts';
-import { MULTIFACE, SPIKE, attaches, spike, spikeHolds } from './support.ts';
+import { MULTIFACE, SPIKE, attaches, reach, spike, spikeHolds, survives } from './support.ts';
 
 export type Cells = [number, number, number, string][];
 type Near = (dx: number, dy: number, dz: number) => string | undefined;
@@ -34,6 +34,13 @@ export function fit(list: Cells, c: Tap, nb: Near, y: number): Cells | null {
     const over = at(nb, 'up'), up = over && parse(over).name === name ? parse(over).props : null, d = nearest(c).find(d => d !== 'down' && was?.[d] !== 'true' && (attaches(at(nb, d), (OPP as any)[d]) || d !== 'up' && up?.[d] === 'true'));
     return d ? one({ ...(was ?? props), [d]: 'true' }) : null;
   }
+  if (name === 'bell') { // BellBlock: на пол, под потолок, к стене (между двух стен — за обе); к стене не вышло — на пол или потолок
+    const n = dirOf(c.normal), ok = (p: Record<string, string>) => survives(str(name, p), nb, y) ? one(p) : null; if (n === 'up' || n === 'down') return ok({ ...props, attachment: n === 'down' ? 'ceiling' : 'floor', facing: (OPP as any)[props.facing] });
+    const f = (OPP as any)[n] as string, both = attaches(at(nb, f), n) && attaches(at(nb, n), f); return ok({ ...props, facing: f, attachment: both ? 'double_wall' : 'single_wall' }) ?? ok({ ...props, facing: f, attachment: y === 0 || attaches(at(nb, 'down'), 'up') ? 'floor' : 'ceiling' });
+  }
+  if (name === 'cocoa' || name === 'shelf_mushroom') { for (const d of nearest(c)) if (d !== 'up' && d !== 'down') { const p = { ...props, facing: name === 'cocoa' ? d : (OPP as any)[d] }; if (survives(str(name, p), nb, y)) return one(p); } return null; }
+  if (name === 'scaffolding') { const n = y === 0 ? 0 : reach(nb); return n > 6 ? null : one({ ...props, distance: String(n), bottom: String(n > 0 && !/^minecraft:scaffolding/.test(at(nb, 'down') ?? '')) }); }
+  if (/^(dirt_path|farmland)$/.test(name)) { const s = at(nb, 'up'); if (s && (info(s)?.flags ?? 0) & FLAG.solid && !/_fence_gate\[/.test(s)) return [[list[0][0], list[0][1], list[0][2], 'minecraft:dirt']]; } // под блоком — сразу земля
   if (MULTIFACE.test(name)) { const d = nearest(c).find(d => was?.[d] !== 'true' && (d === 'down' && y === 0 || attaches(at(nb, d), (OPP as any)[d]))); return d ? one({ ...(was ?? props), [d]: 'true' }) : null; }
   if (SPIKE.test(name)) { // SpeleothemBlock.calculateTipDirection: смотришь вниз — остриём вверх; не держится — наоборот
     const first = c.look[1] > 0 ? 'down' : 'up', tip = [first, (OPP as any)[first]].find(d => spikeHolds(name, d, nb, y)); if (!tip) return null;

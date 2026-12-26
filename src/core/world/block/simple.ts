@@ -6,7 +6,7 @@ import { container } from './container.ts';
 
 export const redstoneBlock: Block = { side: true, signal: () => 15 };
 /** NoteBlock.neighborChanged: сигнал пришёл или ушёл — powered, соседи узнают; наблюдатель видит */
-export const noteBlock: Block = { changed: (r, x, y, z, i) => { const sg = r.hasNeighborSignal(x, y, z); if (sg !== (i.p.powered === 'true')) { if (sg) r.onNote?.(x, y, z); r.setState(x, y, z, i, { powered: String(sg) }); } } };
+export const noteBlock: Block = { numb: true, changed: (r, x, y, z, i) => { const sg = r.hasNeighborSignal(x, y, z); if (sg !== (i.p.powered === 'true')) { if (sg) r.onNote?.(x, y, z); r.setState(x, y, z, i, { powered: String(sg) }); } } };
 /** TntBlock.neighborChanged, onPlace: сигнал — поджечь (сущность), блок — в воздух */
 export const tnt: Block = { changed: (r, x, y, z) => { if (r.hasNeighborSignal(x, y, z)) r.onPrime?.(x, y, z); } };
 /** LiquidBlock.neighborChanged — сразу, по порядку оповещений (../fluid.ts) */
@@ -15,7 +15,10 @@ export const liquid: Block = { changed: (r, x, y, z) => { r.onLiquid?.(x, y, z);
 export const falling: Block = { shaped: (r, _x, _y, _z, _i, k) => r.schedule(k, 2), tick: (r, x, y, z) => { r.onFall?.(x, y, z, r.get(x, y, z)!); } };
 /** FarmBlock.canSurvive: сверху не твёрдое, или калитка, или движущийся блок; иначе через тик — земля (ponytail: без подброса сущностей сверху — добавить со сценой) */
 const farmOk = (s: string | undefined) => !s || !((info(s)?.flags ?? 0) & FLAG.solid) || /^minecraft:(\w+_fence_gate|moving_piston)\[/.test(s);
-export const farmland: Block = { shaped: (r, x, y, z, _i, k, d) => { if (d === 'up' && !farmOk(r.get(x, y + 1, z))) r.schedule(k, 1); }, tick: (r, x, y, z) => { if (!farmOk(r.get(x, y + 1, z))) r.setBlockAndUpdate(x, y, z, 'minecraft:dirt'); } };
+export const farmland: Block = { shaped: (r, x, y, z, _i, k, d) => { if (d === 'up' && !farmOk(r.get(x, y + 1, z))) r.schedule(k, 1); }, tick: (r, x, y, z) => { if (!farmOk(r.get(x, y + 1, z))) r.onTrod?.(x, y, z); } };
+/** PathBlock: то же, но движущийся блок — не исключение */
+const pathOk = (s: string | undefined) => !s || !((info(s)?.flags ?? 0) & FLAG.solid) || /_fence_gate\[/.test(s);
+export const path: Block = { shaped: (r, x, y, z, _i, k, d) => { if (d === 'up' && !pathOk(r.get(x, y + 1, z))) r.schedule(k, 1); }, tick: (r, x, y, z) => r.onTrod?.(x, y, z) };
 /** SnowyBlock: сверху снег — бок дёрна, подзола, мицелия белый */
 export const snowy: Block = { shaped: (r, x, y, z, i, k, d) => { const on = String(/^minecraft:(snow|snow_block|powder_snow)\b/.test(r.get(x, y + 1, z) ?? '')); if (d === 'up' && i.p.snowy !== on) r.setQuiet(k, str(i.n, { ...i.p, snowy: on })); } };
 /** ComposterBlock: на 7 — через 20 тиков костная мука (8) */

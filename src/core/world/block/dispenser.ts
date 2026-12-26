@@ -11,7 +11,7 @@ const machine = (above: boolean, off: Record<string, string>): Block => ({
     if (sg) { r.schedule(k, 4); r.setQuiet(k, str(i.n, { ...i.p, triggered: 'true' })); } else r.setQuiet(k, str(i.n, { ...i.p, triggered: 'false', ...off }));
   },
 });
-export const dispenser = machine(true, {}); // сигнал рядом или (квази-связь) над ним
+export const dispenser: Block = { ...machine(true, {}), numb: true }; // сигнал рядом или (квази-связь) над ним
 /** CrafterBlockEntity.getRedstoneSignal: занятые и отключённые слоты */
 export const crafter: Block = {
   ...machine(false, { crafting: 'false' }),
