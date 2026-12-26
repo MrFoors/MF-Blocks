@@ -128,7 +128,8 @@ export function playerTick(p: { x: number, z: number, yaw: number, pitch: number
 }
 /** взмах рукой (LivingEntity.swing → SwingState.startIfAble): удар, ломание каждый тик, постановка; новый — не раньше середины старого */
 /** взмах короче от спешки, длиннее от усталости (getModifiedSwingDuration) */ let swingPlus = 0; export const swingBy = (n: number) => { swingPlus = n; };
-export function swingArm() { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = Math.max(1, (SPEARS[S.shown ?? '']?.hit ?? 6) + swingPlus); S.swT = 0; }
+export function swingArm(off = false) { if (S.sw && S.swT <= S.sw / 2 && S.swT > 0) return; if (!S.sw) S.swA = S.swAO = 0; S.sw = Math.max(1, (off ? 6 : SPEARS[S.shown ?? '']?.hit ?? 6) + swingPlus); S.swT = 0; swOff = off; }
+/** машет левой рукой */ let swOff = false;
 /** взмах сейчас, 0…1 (getSwingAnimation); at — доля тика */
 export const swingAt = (at: number) => S.swA >= S.swAO ? lerp(at, S.swAO, S.swA) : lerp(at, S.swAO, S.swA + 1);
 /** предмет в руку: пока новый грузится, виден прежний (лук не мигает между стадиями); готовые держим — натягивают часто */
@@ -200,12 +201,12 @@ export function placePlayer(p: { /** невидим: видно только б�
   hands3p[0].obj.matrix.identity();
   if (two || u?.kind === 'spear') pose!.third!(u, arms);
   if (sw > 0) { // setupAttackAnimation, WHACK; у копья — STAB
-    bd.rotation.y = Math.sin(Math.sqrt(sw) * Math.PI * 2) * .2; const by = bd.rotation.y;
+    bd.rotation.y = Math.sin(Math.sqrt(sw) * Math.PI * 2) * (swOff ? -.2 : .2); const by = bd.rotation.y;
     ra.position.z = Math.sin(by) * 5; ra.position.x = -Math.cos(by) * 5; la.position.z = -Math.sin(by) * 5; la.position.x = Math.cos(by) * 5;
     ra.rotation.y += by; la.rotation.y += by; la.rotation.x += by;
-    if (stab) thrust3(ra.rotation, la.rotation, hands3p[0].obj.matrix, by, sw);
+    if (stab && !swOff) thrust3(ra.rotation, la.rotation, hands3p[0].obj.matrix, by, sw);
     else { const aa = Math.sin((1 - (1 - sw) ** 4) * Math.PI), bb = Math.sin(sw * Math.PI) * -(head.rotation.x - .7) * .75;
-    ra.rotation.x -= aa * 1.2 + bb; ra.rotation.y += by * 2; ra.rotation.z += Math.sin(sw * Math.PI) * -.4; }
+    const arm = swOff ? la : ra; arm.rotation.x -= aa * 1.2 + bb; arm.rotation.y += by * 2; arm.rotation.z += Math.sin(sw * Math.PI) * -.4; }
   }
   if (p.crouch) { bd.rotation.x = .5; ra.rotation.x += .4; la.rotation.x += .4; rl.position.z += 4; ll.position.z += 4; head.position.y += 4.2; bd.position.y += 3.2; la.position.y += 3.2; ra.position.y += 3.2; }
   for (const [arm, k] of [[ra, 1], [la, -1]] as const) { arm.rotation.z += k * (Math.cos(age * .09) * .05 + .05); arm.rotation.x += k * Math.sin(age * .067) * .05; } // bobModelPart — руки чуть «дышат»
@@ -315,6 +316,9 @@ function twoHanded(name: string, pitch: number, h: number, sw: number) {
   for (const k of [1, -1]) { const root = k > 0 ? armRoot : armLRoot; root.visible = true; root.matrix.copy(at).multiply(RY(182)).multiply(RX(45)).multiply(RZ(k * -41)).multiply(T(k * .3, -1.1, .45)); poseArm(k > 0 ? armPx : armLx, k); }
   chart1p(0, name, at.multiply(RX(Math.sin(sq * Math.PI) * 20)).multiply(new THREE.Matrix4().makeScale(2, 2, 2)));
 }
+/** swingArm, applyItemArmAttackTransform: взмах с предметом; k — 1 правая, −1 левая */
+const whack = (sw: number, k: number, sq = Math.sqrt(sw)) => T(k * -.4 * Math.sin(sq * Math.PI), .2 * Math.sin(sq * Math.PI * 2), -.2 * Math.sin(sw * Math.PI))
+  .multiply(RY(k * (45 + Math.sin(sw * sw * Math.PI) * -20))).multiply(RZ(k * Math.sin(sq * Math.PI) * -20)).multiply(RX(Math.sin(sq * Math.PI) * -80)).multiply(RY(k * -45));
 const main1p = { obj: itemObj, name: null as string | null, load: 0 }, off1p = { obj: offObj, name: null as string | null, load: 0 };
 // тотем вылетает перед глазами (ScreenEffectRenderer.renderItemActivationAnimation): 40 тиков крутится и подлетает. ponytail: только от первого лица
 const popRoot = new THREE.Group(), pop1p = { obj: new THREE.Group(), name: null as string | null, load: 0 }; let popAt = 0, popX = 0, popY = 0; popRoot.matrixAutoUpdate = false; popRoot.visible = false; popRoot.add(pop1p.obj); hand.scene.add(popRoot);
@@ -327,16 +331,17 @@ function popFrame() {
 /** каждый кадр прогулки; null — руки не видно (вид от третьего лица, смерть, прогулка выключена) */
 export function placeHand(p: { /** невидим: пустой руки не видно */ hidden?: boolean, a: number, pitch: number, yaw: number, bob: { x: number, y: number, pitch: number, roll: number }, use: Use } | null) {
   hand.on = !!p; if (!p) return; popFrame();
-  const a = p.a, h = 1 - lerp(a, S.hhO, S.hh), sw = swingAt(a), sq = Math.sqrt(sw);
+  const a = p.a, h = 1 - lerp(a, S.hhO, S.hh), both = swingAt(a), sw = swOff ? 0 : both, sq = Math.sqrt(sw);
   hand.cam.position.set(0, 0, 0); hand.cam.rotation.set(-p.bob.pitch * D, 0, p.bob.roll * D, 'YXZ'); hand.cam.translateX(p.bob.x); hand.cam.translateY(p.bob.y); // bobView, bobHurt
   sway.rotation.set((p.pitch - lerp(a, S.xBobO, S.xBob)) * .1 * D, (p.yaw - lerp(a, S.yBobO, S.yBob)) * .1 * D, 0, 'XYZ'); // смотришь вниз — рука чуть выше (отстаёт)
   const name = S.shown, u = name === 'bow' || name === 'crossbow' || name === 'trident' || spear(name) || p.use?.kind === 'cast' && name === 'fishing_rod' || p.use?.kind === 'horn' || p.use?.kind === 'brush' && name === 'brush' ? p.use : null, hk = h * (spear(name) ? 1.95 : 1); // swap_animation_scale
   const shield = p.use?.kind === 'shield' ? p.use : null;
   hold(main1p, name, 'firstperson_righthand', shield && !shield.off && /^shield\b/.test(name ?? '') ? 'shield_blocking' : useModel(u)); hold(off1p, S.off, 'firstperson_lefthand', shield?.off && /^shield\b/.test(S.off ?? '') ? 'shield_blocking' : undefined);
   offRoot.visible = !!S.off && !poseOf(u)?.both; offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * (spear(S.off) ? 1.95 : 1) * .6, -.72)); // вторая рука: пустая не видна; с натянутым луком и заряженным арбалетом — тоже (evaluateWhichHandsToRender)
+  if (swOff && both > 0) offRoot.matrix.multiply(whack(both, -1));
   mat.visible = !p.hidden; armRoot.visible = !name; itemRoot.visible = !!name; const eat = p.use?.kind === 'eat' ? p.use : null;
   if (eat?.off) offRoot.matrix.premultiply(bite(eat, -1));
-  armLRoot.visible = false; if (chartOf(name) === null) chart1p(0, null); if (chartOf(S.off) === null) chart1p(1, null); else oneHanded(-1, S.off!, 1 - lerp(a, S.ohO, S.oh), 0); // карты
+  armLRoot.visible = false; if (chartOf(name) === null) chart1p(0, null); if (chartOf(S.off) === null) chart1p(1, null); else oneHanded(-1, S.off!, 1 - lerp(a, S.ohO, S.oh), swOff ? both : 0); // карты
   if (!name) { // renderPlayerArm, правая рука
     armRoot.matrix.copy(armAt(1, h, sw)); poseArm(armPx, 1);
   } else if (chartOf(name) !== null) { if (S.off) oneHanded(1, name, h, sw); else twoHanded(name, p.pitch, h, sw);
@@ -344,8 +349,7 @@ export function placeHand(p: { /** невидим: пустой руки не в
     const m = itemRoot.matrix.copy(T(.56, -.52 - hk * .6, -.72)); if (eat && !eat.off) m.premultiply(bite(eat, 1));
     const first = u && poseOf(u)!.first; if (first && u.kind !== 'loaded') first(m, u, name);
     else if (spear(name)) { if (sw > 0) thrust1(m, sw); }
-    else if (sw > 0) itemRoot.matrix.multiply(T(-.4 * Math.sin(sq * Math.PI), .2 * Math.sin(sq * Math.PI * 2), -.2 * Math.sin(sw * Math.PI)))
-      .multiply(RY(45 + Math.sin(sw * sw * Math.PI) * -20)).multiply(RZ(Math.sin(sq * Math.PI) * -20)).multiply(RX(Math.sin(sq * Math.PI) * -80)).multiply(RY(-45));
+    else if (sw > 0) itemRoot.matrix.multiply(whack(sw, 1));
     else if (first) first(m, u, name); // заряженный арбалет — пока не бьют
   }
 }

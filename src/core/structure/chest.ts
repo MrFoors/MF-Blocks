@@ -26,7 +26,7 @@ export async function lootTable(get: (path: string) => Promise<any>, name: strin
   const t = await get(`loot_table/${bare(name)}.json`); await Promise.all((t.pools ?? []).flatMap((p: any) => p.entries).map(async (e: any) => { if (bare(e.type) === 'loot_table' && typeof e.value === 'string') e.value = await lootTable(get, e.value); })); return t;
 }
 /** функции предмета в сундуках. Чары — из сделок жителей: список «случайной добычи» в игре тот же, что «продаваемых». ponytail: проверено на коже, золоте, удочке и книгах */
-const shape = (r: GameRandom, treasure?: Treasure) => (f: any, it: Item): Item => {
+export const shape = (r: Pick<GameRandom, 'int' | 'float'>, treasure?: Treasure) => (f: any, it: Item): Item => {
   const put = (k: string, v: unknown): Item => ({ ...it, components: { ...it.components as object, [M + k]: v } });
   switch (bare(f.type)) {
     case 'set_stew_effect': { const e = f.effects[r.int(f.effects.length)], t = num(e.duration, { rnd: r }), ticks = bare(e.type) === 'saturation' ? t : t * 20; return put('suspicious_stew_effects', [{ id: e.type, ...(ticks === 160 ? {} : { duration: ticks }) }]); } // 160 тиков игра не пишет
@@ -37,6 +37,8 @@ const shape = (r: GameRandom, treasure?: Treasure) => (f: any, it: Item): Item =
     case 'set_instrument': { const l = HORNS; return put('instrument', M + l[r.int(l.length)]); }
     case 'set_damage': { const m = maxDamage(it); return m ? withDamage(it, Math.floor(Math.fround(Math.fround(1 - Math.min(1, Math.max(0, num(f.damage, { rnd: r })))) * m))) : it; } // доля целого
     case 'set_ominous_bottle_amplifier': return put('ominous_bottle_amplifier', Math.min(4, Math.max(0, num(f.amplifier, { rnd: r }))));
+    case 'set_enchantments': { const book = bare(it.id) === 'book', v = Object.fromEntries(Object.entries(f.enchantments).map(([k, n]) => [M + bare(k), num(n, { rnd: r })])); return book ? { ...put('stored_enchantments', v), id: M + 'enchanted_book' } : put('enchantments', v); }
+    case 'set_components': return { ...it, components: { ...it.components as object, ...f.components } };
     case 'set_potion': return put('potion_contents', { potion: f.id });
     case 'set_name': return put(f.target ?? 'custom_name', f.name);
     case 'exploration_map': return treasure ? { ...it, components: { ...it.components as object, [M + 'map_id']: treasure.map, [M + 'map_decorations']: { '+': { type: f.decoration, x: treasure.x, z: treasure.z, rotation: 180 } } } } : it;

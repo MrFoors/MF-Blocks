@@ -2,7 +2,7 @@
 // Инвентарь один на все режимы, как в игре: в творческом и в редакторе не кончается, в выживании предметы тратятся.
 import * as mc from '../core/assets/mc.ts';
 import { st, store } from './state.ts';
-import { Inv, Menu, bare, type It } from '../core/player/inventory.ts';
+import { Inv, Menu, OFFHAND, bare, type It } from '../core/player/inventory.ts';
 import { hurt, maxDamage } from '../core/player/gear.ts';
 import { sound } from './sound.ts';
 
@@ -32,6 +32,11 @@ export function spend(rest?: string, k = 1, components?: Record<string, unknown>
   if (!own.survival) return; pinv.shrink(st.slot, k);
   if (rest) { const it = { id: 'minecraft:' + rest, count: 1, ...(components ? { components } : {}) } as NonNullable<(typeof pinv.items)[0]>; if (!pinv.items[st.slot]) pinv.items[st.slot] = it; else give(it); }
   toBar();
+}
+/** сделать то же левой рукой: на время руки меняются местами, поэтому любой предмет работает, тратится и изнашивается сам */
+export function lefty<T>(f: () => T): T {
+  const swap = () => { [pinv.items[st.slot], pinv.items[OFFHAND]] = [pinv.items[OFFHAND], pinv.items[st.slot]]; const c = pinv.items[st.slot]; st.hotbar[st.slot] = st.cur = c ? nameOf(c) : ''; };
+  swap(); try { return f(); } finally { swap(); toBar(); }
 }
 /** вещь сломалась (LivingEntity.breakItem) */
 export const broken = () => sound('entity.item.break', .8, .8 + Math.random() * .4);
