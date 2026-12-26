@@ -7,7 +7,7 @@ import { LUSH, thinDeco, thinTwig } from './thin.ts';
 // все текстуры одного размера — слои одной DataArrayTexture, слой — у каждой вершины. Повтор текстуры на склеенной полосе
 // работает сам (у каждого слоя свой wrap), мип-карты — свои у слоя, без кровотечения соседей, как в атласе.
 // Тон (трава, листва, вода, флаги) — цветом вершин. Итог: на кусок — по команде на класс прозрачности, а не на текстуру.
-type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, leaves: Map<THREE.Texture, number>, todo: number[], anim: Map<number, { data: Uint8Array }[]> };
+type Arr = { size: number, n: number, cap: number, data: Uint8Array, tex: THREE.DataArrayTexture, uni: { value: THREE.DataArrayTexture }, layers: Map<THREE.Texture, number>, leaves: Map<THREE.Texture, number>, /** слои с анимацией */ live: Map<number, THREE.Texture>, todo: number[], anim: Map<number, { data: Uint8Array }[]> };
 const arrs = new Map<number, Arr>();
 function make(size: number, cap: number, data: Uint8Array) {
   const t = new THREE.DataArrayTexture(data as any, size, size, cap);
@@ -23,19 +23,22 @@ function unbleach(d: Uint8Array) {
 }
 function arrOf(size: number) {
   let a = arrs.get(size);
-  if (!a) { const cap = Math.max(8, Math.min(1024, (4 << 20) / (size * size * 4) | 0)), data = new Uint8Array(size * size * 4 * cap); a = { size, n: 0, cap, data, tex: make(size, cap, data), uni: null as any, layers: new Map(), leaves: new Map(), todo: [], anim: new Map() }; a.uni = { value: a.tex }; arrs.set(size, a); } // с запасом: расширение — полная перезаливка
+  if (!a) { const cap = Math.max(8, Math.min(1024, (4 << 20) / (size * size * 4) | 0)), data = new Uint8Array(size * size * 4 * cap); a = { size, n: 0, cap, data, tex: make(size, cap, data), uni: null as any, layers: new Map(), leaves: new Map(), live: new Map(), todo: [], anim: new Map() }; a.uni = { value: a.tex }; arrs.set(size, a); } // с запасом: расширение — полная перезаливка
   return a;
 }
+/** картинка крупнее в k раз, точка в точку */
+function enlarge(d: Uint8Array, w: number, k: number) { const W = w * k, s = new Uint32Array(d.buffer, d.byteOffset, w * w), o = new Uint32Array(W * W); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) o[y * W + x] = s[(y / k | 0) * w + (x / k | 0)]; return new Uint8Array(o.buffer); }
 function put(a: Arr, t: THREE.Texture) { // новый слой с картинкой t
   if (a.n === a.cap) { // места нет — вдвое больше (раз за всю загрузку обычно 3–5 раз)
     const cap = a.cap * 2, data = new Uint8Array(a.size * a.size * 4 * cap); data.set(a.data);
     a.tex.dispose(); a.cap = cap; a.data = data; a.tex = make(a.size, cap, data); a.uni.value = a.tex;
   }
-  const l = a.n++, px = a.size * a.size * 4, d = a.data.subarray(l * px, (l + 1) * px); d.set((t as any).image.data.subarray(0, px)); if (t.userData.alpha === 1) unbleach(d); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
+  const l = a.n++, px = a.size * a.size * 4, d = a.data.subarray(l * px, (l + 1) * px); const im = (t as any).image; d.set(im.width === a.size ? im.data.subarray(0, px) : enlarge(im.data, im.width, a.size / im.width)); if (t.userData.anim) a.live.set(l, t); if (t.userData.alpha === 1) unbleach(d); a.todo.push(l); // в видеокарту — в flushArr, только новые слои
   return l;
 }
-export function layerOf(t: THREE.Texture): [Arr, number] {
-  const a = arrOf((t as any).image.width); let l = a.layers.get(t); if (l === undefined) a.layers.set(t, l = put(a, t)); return [a, l];
+/** size — в массив крупнее самой картинки (в целое число раз): вода и стекло должны лежать в одной сетке, иначе их не рассортировать */
+export function layerOf(t: THREE.Texture, size = 0): [Arr, number] {
+  const w = (t as any).image.width, a = arrOf(size > w && Number.isInteger(Math.log2(size / w)) ? size : w); let l = a.layers.get(t); if (l === undefined) a.layers.set(t, l = put(a, t)); return [a, l];
 }
 /** листва сплошная: прорези закрашены тёмным оттенком самой листвы — глубина кроны */
 export function leafLayer(t: THREE.Texture): [Arr, number] {
@@ -48,11 +51,13 @@ export function leafLayer(t: THREE.Texture): [Arr, number] {
 
 // анимированная текстура сменила кадр (render/anim.ts): её слой со всеми мип-картами — в видеокарту перед кадром
 export function animLayer(t: THREE.Texture, levels: { data: Uint8Array }[]) {
-  const a = arrs.get((t as any).image.width); const l = a?.layers.get(t); if (!a || l === undefined) return;
-  const px = a.size * a.size * 4; a.data.set(levels[0].data.subarray(0, px), l * px); a.anim.set(l, levels);
+  const w = (t as any).image.width; for (const a of arrs.values()) { const l = a.layers.get(t); if (l === undefined) continue; let lv = levels;
+    for (let k = 2; w * k <= a.size; k *= 2) lv = [{ data: enlarge(levels[0].data, w, k) }, ...lv];
+    const px = a.size * a.size * 4; a.data.set(lv[0].data.subarray(0, px), l * px); a.anim.set(l, lv); }
 }
 // перед кадром: новые слои — только их (texSubImage3D), а не весь массив заново (раньше каждый новый блок в кадре
 // перезаливал все текстуры и пересчитывал мип-карты — на телефоне это рывок). Массив ещё не в видеокарте — целиком
+/** анимированные картинки, что сейчас на экране в кусках мира (cull.ts): остальные не пишем */ export const live = new Set<THREE.Texture>();
 export function flushArr(r: THREE.WebGLRenderer) {
   const gl = r.getContext() as WebGL2RenderingContext;
   for (const a of arrs.values()) {
@@ -110,7 +115,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig'
     m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (src.transparent) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', ONE); if (kind === 'twig') thinTwig(s); if (kind === 'lush') thinLush(s); if (kind === 'deco') thinDeco(s); litPatch(s, r, kind !== 'deco'); if (!src.transparent) litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush'); }; m.customProgramCacheKey = () => 'texarr' + kind + alpha;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
-    mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');
+    mats.set(k, m); m.userData.live = a.live; m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');
   }
   return m;
 }
