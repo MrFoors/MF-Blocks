@@ -17,6 +17,7 @@ export function noteSound(s: string, above: string | undefined): Played | null {
 /** above — блок над клеткой (нотному блоку) */
 export function stateSound(was: string, now: string, above?: string): Played | null {
   const cut = (s: string) => s.replace(/^minecraft:/, '').replace(/\[.*$/, ''), n = cut(now); if (cut(was) !== n) return null;
+  if (n.endsWith('copper_golem_statue')) return prop(was, 'copper_golem_pose') !== prop(now, 'copper_golem_pose') ? ['entity.copper_golem_become_statue', 1, 1] : null;
   const ch = (k: string) => { const a = prop(was, k), b = prop(now, k); return a !== b ? b : undefined; };
   const on = (k: string) => { const v = ch(k); return v === undefined ? undefined : v === 'true'; };
   if (/_door$/.test(n)) { const o = on('open'); return o === undefined || prop(now, 'half') === 'upper' ? null : [`block.${set(n)}door.${o ? 'open' : 'close'}`, 1, near()]; } // обе половины — один звук

@@ -34,6 +34,7 @@ import { touch } from '../core/world/touch.ts';
 import { menu, setTool, toast, ui } from '../editor/tools.ts';
 import { closeInv, inv, openInv } from './ui/inventory.ts';
 import { openContainer } from './ui/container.ts';
+import { deskUse } from './ui/pages.ts';
 import { rulerLine, showRuler } from '../editor/ruler.ts';
 import { holo, hooks as selHooks, showSel } from '../editor/selection.ts';
 import { editImg, imgEdit, imgMeshes } from '../editor/images.ts';
@@ -256,6 +257,7 @@ function pat(k: string, s: string) {
 export function potUse(k: string) {
   const s = world.get(k); if (!s) return false;
   if (mc.parse(s).name === 'beacon') { openBeacon(k); return true; }
+  if (mc.parse(s).name === 'lectern') return deskUse(k);
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }
