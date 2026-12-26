@@ -26,7 +26,7 @@ export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /**
 
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
 /** какие наборы ставим: новый набор — новая версия генерации */
-const SETS = (gen: number) => [...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+const SETS = (gen: number) => [...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
 const FLOOR = /^(buried_treasure|ocean_ruin_|shipwreck$)/;
 /** не строить, если хоть один угол ниже моря: ширина и глубина */
@@ -94,6 +94,10 @@ export class Places {
   private land: Land = { min: MIN_Y + 1, empty: MIN_Y, sea: SEA, top: (x, z) => this.height(x, z) - 1, at: (x, y, z) => { const v = y < MIN_Y || y >= MIN_Y + HEIGHT ? AIR : this.column(x, z)[y - MIN_Y]; return v === AIR ? undefined : v === STONE ? 'minecraft:stone' : v === LAVA ? 'minecraft:lava[level=0]' : 'minecraft:water[level=0]'; },
     cold: (x, y, z) => this.cold(this.biome(x, y, z), x, y, z) };
 
+  /** лагерь: какие биомы могут оказаться под серединой шатра — он 6×8 или 8×8, поворот любой. По ним сразу видно, какие из 18 лагерей не подойдут: их шаблоны не читаем */
+  private woods(x: number, z: number) {
+    const out = new Set<string>(); for (const w of [5, 7]) for (const [a, b] of [[w, 7], [-7, w], [-w, -7], [7, -w]]) { const mx = Math.trunc((2 * x + a) / 2), mz = Math.trunc((2 * z + b) / 2); out.add(this.biome(mx, this.height(mx, mz), mz)); } return out;
+  }
   private async start(kind: string, cx: number, cz: number): Promise<Start | null> {
     const X = cx * 16, Z = cz * 16, ok = (x: number, y: number, z: number) => this.allowed.get(kind)!.has(this.biome(x, y, z)), own = BEHIND.has(kind);
     if (!own) { const d = DRY[kind]; if (!ok(X + 8, this.height(X + 8, Z + 8, FLOOR.test(kind)) - 1, Z + 8) || d && [[0, 0], [0, d[1]], [d[0], 0], d].some(([a, b]) => this.height(X + a, Z + b) - 1 < SEA)) return null; }
@@ -108,8 +112,8 @@ export class Places {
   /** постройки, которые начинаются в этом чанке */
   at(cx: number, cz: number): Promise<Start[]> {
     const k = cx + ',' + cz; let p = this.known.get(k); if (p) return p; const hit = this.groups.filter(g => this.here(g.at, cx, cz));
-    p = !hit.length ? NOTHING : (async () => { const out: Start[] = []; for (const g of hit) { const list = [...g.list], r = startRandom(this.seed, cx, cz);
-      while (list.length) { let i = 0; if (g.list.length > 1) { let c = r.int(list.reduce((a, o) => a + o.weight, 0)); for (; ; i++) { c -= list[i].weight; if (c < 0) break; } } const s = await this.start(list[i].kind, cx, cz); if (s) { out.push(s); break; } list.splice(i, 1); } } return out; })();
+    p = !hit.length ? NOTHING : (async () => { const out: Start[] = []; for (const g of hit) { const list = [...g.list], r = startRandom(this.seed, cx, cz), can = list[0].kind.startsWith('abandoned_camp') ? this.woods(cx * 16, cz * 16) : null;
+      while (list.length) { let i = 0; if (g.list.length > 1) { let c = r.int(list.reduce((a, o) => a + o.weight, 0)); for (; ; i++) { c -= list[i].weight; if (c < 0) break; } } const s = can && ![...can].some(b => this.allowed.get(list[i].kind)!.has(b)) ? null : await this.start(list[i].kind, cx, cz); if (s) { out.push(s); break; } list.splice(i, 1); } } return out; })();
     p.catch(() => this.known.delete(k)); if (this.known.size > 20000) this.known.clear(); this.known.set(k, p); return p;
   }
   /** постройки, что задевают чанки от x0, z0 до x1, z1: начало — не дальше 8 чанков, как в игре */

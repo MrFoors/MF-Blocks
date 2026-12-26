@@ -21,19 +21,20 @@ import { readNBT } from '../../formats/nbt.ts';
 /** файлы игры для постройки: читает хозяин (сайт — по сети и с устройства, тест — скачивает) */
 export type Files = { templates: Record<string, Template>, loot: Record<string, any>, pools: Pools };
 export const NONE: Files = { templates: {}, loot: {}, pools: {} };
+/** шаблон из файла игры: сжатый или нет */
+export async function readTemplate(get: (path: string) => Promise<any>, name: string): Promise<Template> { const b = await get(`structure/${name}.nbt`); return template(readNBT(new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b)); }
 /** собрать файлы постройки; get — прочитать файл данных игры по пути (json — байтами или уже разобранный); loot — нужны ли таблицы добычи */
 export async function gather(kind: string, get: (path: string) => Promise<any>, loot_ = true, /** только главная часть пазла */ first = false): Promise<Files> {
   const k = KINDS[kind], json = async (p: string) => { const b = await get(p); return b instanceof ArrayBuffer || ArrayBuffer.isView(b) ? JSON.parse(new TextDecoder().decode(b)) : b; };
-  const nbt = async (p: string) => { const b = await get(p); return readNBT(new Uint8Array(b)[0] === 0x1f ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b); };
   const all = <T>(l: string[] | undefined, f: (n: string) => Promise<T>) => Promise.all((l ?? []).map(async n => [n, await f(n)] as const)).then(e => Object.fromEntries(e) as Record<string, T>);
   if (k.crawl) { // деревня: больше сотни шаблонов, список — по замкам внутри них
     const out: Files = { templates: {}, loot: {}, pools: {} }, wait: Promise<void>[] = [], seen = new Set<string>(), bare = (s: string) => s.replace('minecraft:', ''), once = (key: string, f: () => Promise<void>) => { if (!seen.has(key)) { seen.add(key); wait.push(f()); } };
     const one = (e: any): void => { e.elements?.forEach(one); if (typeof e.processors === 'string') { const p = 'processor_list/' + bare(e.processors); once(p, async () => { out.pools[p] = await json(`worldgen/${p}.json`); }); }
-      if (e.location) { const n = bare(e.location); once(n, async () => { const t = out.templates[n] = template(await nbt(`structure/${n}.nbt`)); if (!first) for (const c of t.pals[0]) if (c.s?.startsWith('minecraft:jigsaw')) pool(bare(c.nbt.pool)); }); } };
+      if (e.location) { const n = bare(e.location); once(n, async () => { const t = out.templates[n] = await readTemplate(get, n); if (!first) for (const c of t.pals[0]) if (c.s?.startsWith('minecraft:jigsaw')) pool(bare(c.nbt.pool)); }); } };
     const pool = (n: string) => { const p = 'template_pool/' + n; if (n !== 'empty') once(p, async () => { const j = out.pools[p] = await json(`worldgen/${p}.json`); for (const e of j.elements) one(e.element); if (!first) pool(bare(j.fallback)); }); };
-    pool(k.crawl); while (wait.length) await wait.pop(); return out;
+    pool(k.crawl); while (wait.length) await wait.pop(); if (loot_) out.loot = await all(k.loot, n => json(`loot_table/${n}.json`)); return out;
   }
-  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => template(await nbt(`structure/${n}.nbt`))), all(loot_ ? k.loot : [], n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
+  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => await readTemplate(get, n)), all(loot_ ? k.loot : [], n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
   return { templates, loot, pools };
 }
 
@@ -53,6 +54,8 @@ export type Kind = {
   /** зона: по коробкам частей или вся целиком (spawn_overrides) */
   zone?: 'piece' | 'full', /** на сколько зона шире постройки: у подогнанных к земле (terrain_adaptation) — 12 */ wide?: number,
 };
+/** заброшенные лагеря: в каждом биоме свой */
+const CAMPS = ['bamboo_jungle', 'birch_forest', 'cherry_grove', 'dappled_forest', 'flower_forest', 'forest', 'meadow', 'old_growth_birch_forest', 'old_growth_pine_taiga', 'old_growth_spruce_taiga', 'pale_garden', 'savanna', 'snowy_taiga', 'sparse_jungle', 'swamp', 'taiga', 'windswept_forest', 'wooded_badlands'];
 export const KINDS: Record<string, Kind> = {
   swamp_hut: { step: 4, index: 38, build: (r, x, z) => [new SwampHut(r, x, z)], main: p => p[0], ground: p => p[0].box[1] - 1, zone: 'piece' },
   // купол стоит на блок в земле; подвал — без зоны: в игре у иглу своих мобов нет
@@ -63,6 +66,7 @@ export const KINDS: Record<string, Kind> = {
     pools: [...['base_plates', 'feature_plates', 'towers', 'features'].map(n => 'template_pool/pillager_outpost/' + n), 'processor_list/outpost_rot'], loot: ['chests/pillager_outpost'],
     build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
   ...Object.fromEntries(['desert', 'plains', 'savanna', 'snowy', 'taiga'].map((n, i): [string, Kind] => [`village_${n}`, { step: 4, index: 39 + i, crawl: `village/${n}/town_centers`, build: jigsaw({ start: `village/${n}/town_centers`, depth: 6, reach: 80, hack: true }), main: p => p[0] }])),
+  ...Object.fromEntries(CAMPS.map((n, i): [string, Kind] => [`abandoned_camp_${n}`, { step: 4, index: i, crawl: `abandoned_camp/tent/${n}`, loot: ['chests/abandoned_camp_common_chest', 'chests/abandoned_camp_secret_chest', 'barrels/abandoned_camp_barrel'], build: jigsaw({ start: `abandoned_camp/tent/${n}`, depth: 2, reach: 80, hack: true }), main: p => p[0] }])),
   ocean_ruin_cold: { step: 4, index: 25, templates: COLD_FILES, loot: RUIN_LOOT(false), build: oceanRuin(false), main: p => p[0] },
   ocean_ruin_warm: { step: 4, index: 26, templates: WARM_FILES, loot: RUIN_LOOT(true), build: oceanRuin(true), main: p => p[0] },
   ...Object.fromEntries(Object.keys(PORTALS).map((k, i): [string, Kind] => [k, { step: 4, index: 28 + i, templates: PORTAL_FILES, loot: ['chests/ruined_portal'], build: portal(k), main: p => p[0] }])),
@@ -76,8 +80,8 @@ export const KINDS: Record<string, Kind> = {
   nether_fossil: { step: 7, index: 2, templates: FOSSILS, build: fossil, main: p => p[0], ground: p => p[0].box[1] },
 };
 
-/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни */
-export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village)/.test(k)));
+/** место проверяют по собранной постройке, а не по середине чанка: шахта, порталы, аванпост, деревни, лагеря */
+export const BEHIND = new Set(Object.keys(KINDS).filter(k => /^(mineshaft|ruined_portal|pillager_outpost|village|abandoned_camp)/.test(k)));
 export const hull = (p: Piece[]): Box => p.reduce<Box>((a, { box: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])], [1 / 0, 1 / 0, 1 / 0, -1 / 0, -1 / 0, -1 / 0]);
 
 /** Structure.generate: части для чанка (cx, cz) при числе мира seed */

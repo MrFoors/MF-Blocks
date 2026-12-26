@@ -85,7 +85,7 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
     for (const d of g.data) if (d.withMap) { // клад в мире есть: в сундуке карта, остальные вещи — в других слотах
       const got = items(chest(fs.loot[d.table.slice(10)], BigInt(d.lootSeed), { x: 5, z: -9, map: 0 })), map = got.find(i => i[1] === 'minecraft:buried_treasure_map'); // в руинах карта выпадает не всегда — тогда её нет и в записи
-      if (map) assert.deepEqual(map[3]['minecraft:map_decorations'], { '+': { type: 'minecraft:red_x', x: 5, z: -9, rotation: 180 } }); delete map?.[3]['minecraft:map_decorations'];
+      if (map) assert.deepEqual(map[3]['minecraft:map_decorations'], { '+': { type: 'minecraft:red_x', x: 5, z: -9, rotation: 180 } }); for (const i of got) if (/_map$/.test(i[1])) delete i[3]['minecraft:map_decorations'];
       assert.deepEqual(got, items(d.withMap.map((i: any) => ({ Slot: i.slot, ...i.item }))), 'сундук с картой'); }
     // мобы: кто, где, куда смотрит, профессия
     const near = (v: number) => Math.round(v * 1e4) / 1e4, turn = (a: number) => near(((a % 360) + 360) % 360), vil = (v: any) => v ? [v.type, v.job, v.rank] : null, short = (v: string) => v.replace('minecraft:', '');

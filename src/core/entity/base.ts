@@ -33,18 +33,20 @@ export type Ent = {
   /** путь за тик (для блоков, через которые прошла) */
   path: number[][],
   /** участок 16³, в котором сущность числится, и когда она в него попала (порядок внутри участка) */
-  sec?: string, secSeq?: number, /** своя коробка относительно места (открытый шалкер) */ hull?: number[],
+  sec?: string, secSeq?: number, /** участок числом; столбец 8×8 — чтобы не складывать строку каждый тик */ secN?: number, col?: number, /** своя коробка относительно места (открытый шалкер) */ hull?: number[],
   /** сдвиг поршнями за тик pdT по осям (limitPistonMovement) */
   /** noPhysics: застрял в блоке (ItemEntity) — толчки поршня без столкновений */
   noPhys?: boolean
   pd?: number[], pdT?: number,
 };
 let SEQ = 0;
-/** сколько раз сущности меняли участок (и появлялись) */ export const secMoves = () => SEQ;
+/** столбец 8×8: по нему ищут соседей */ export const colOf = (X: number, Z: number) => (X >> 3 & 32767) << 15 | Z >> 3 & 32767;
+let COLS = 0; /** сколько раз сущности меняли столбец (и появлялись) */ export const colMoves = () => COLS;
 /** EntitySectionStorage: сущность числится в участке своей клетки; перешла в другой — встаёт в его конец */
 export function secTouch(e: Ent) {
-  const k = (Math.floor(e.x) >> 4) + ',' + (Math.floor(e.y) >> 4) + ',' + (Math.floor(e.z) >> 4);
-  if (e.sec !== k) { e.sec = k; e.secSeq = SEQ++; }
+  const X = Math.floor(e.x), Y = Math.floor(e.y), Z = Math.floor(e.z), c = colOf(X, Z); if (e.col !== c) { e.col = c; COLS++; }
+  const n = (((X >> 4) + 2097152) * 4194304 + (Z >> 4) + 2097152) * 1024 + ((Y >> 4) & 1023); if (e.secN === n && e.sec !== undefined) return; e.secN = n;
+  const k = (X >> 4) + ',' + (Y >> 4) + ',' + (Z >> 4); if (e.sec !== k) { e.sec = k; e.secSeq = SEQ++; }
 }
 /** Level.getEntities: порядок игры — участки по x; при одном x — по упакованному номеру участка (SectionPos.asLong: сначала z,
  *  потом y, оба как числа без знака — отрицательные после положительных); внутри участка — кто раньше в него попал */
@@ -81,20 +83,22 @@ const ACTS = /^(fire|soul_fire|cobweb|powder_snow|lily_pad|bubble_column|cactus|
 export const LADDER = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/;
 const MARKS = new Map<string, number>();
 const marks = (s: string) => { let n = MARKS.get(s); if (n === undefined) { const t = nm(s); if (MARKS.size > 100000) MARKS.clear(); MARKS.set(s, n = (fluidOf(s) ? HAS.fluid : 0) | (ACTS.test(t) ? HAS.acts : 0) | (LADDER.test(t) ? HAS.climb : 0) | (t === 'turtle_egg' ? HAS.eggs : 0)); } return n; };
-export type Around = { get: Get, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ver: number, sum: number, /** коробки столкновений — читать, не менять */ boxes: number[][], has: number, /** стоял на месте: где, с какой скоростью вниз и что из этого вышло (move) */ stood?: { x: number, y: number, z: number, m: number, bounce?: number, drag?: number, vy: number, support: [number, number, number] } };
-const AROUND = new WeakMap<Ent, Around>();
+export type Around = { get: Get, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ver: number, sum: number, /** коробки столкновений — читать, не менять */ boxes: number[][], has: number, /** где стояла и какой была, когда смотрели */ px: number, py: number, pz: number, pw?: number, ph?: number, /** глаза в стене? — на какой они высоте и ответ */ eye?: number, wall?: boolean, /** стоял на месте: где, с какой скоростью вниз и что из этого вышло (move) */ stood?: { x: number, y: number, z: number, m: number, bounce?: number, drag?: number, vy: number, support: [number, number, number] } };
+const AROUND = Symbol('вокруг'); type Knows = Ent & { [AROUND]?: Around }; // символ: в сохранение и сообщения не попадает
 /** клетки вокруг сущности (на клетку шире её коробки) — один обход на всё: столкновения, жидкость, что внутри. Пока она в тех же клетках и блоки те же —
  *  прошлый ответ. null — запомнить нельзя: едет поршень или мир не говорит, менялся ли */
 export function aroundOf(e: Ent, get: Get, minY: number): Around | null {
-  const w = get.w; if (!w || !still()) return null; const [h, ht] = dims(e), x0 = Math.floor(e.x - h) - 1, y0 = Math.floor(e.y - .1) - 1, z0 = Math.floor(e.z - h) - 1, x1 = Math.floor(e.x + h) + 1, y1 = Math.floor(e.y + ht) + 1, z1 = Math.floor(e.z + h) + 1;
-  let a = AROUND.get(e); if (a && a.get === get && a.x0 === x0 && a.y0 === y0 && a.z0 === z0 && a.x1 === x1 && a.y1 === y1 && a.z1 === z1) { if (a.ver === w.ver) return a; const sum = w.revOf(x0, y0, z0, x1, y1, z1); a.ver = w.ver; if (a.sum === sum) return a; }
+  const w = get.w; if (!w || !still()) return null; let a = (e as Knows)[AROUND]; if (a && a.get === get && a.ver === w.ver && a.px === e.x && a.py === e.y && a.pz === e.z && a.pw === e.wide && a.ph === e.tall) return a; // спрашивают по восемь раз за тик
+  const [h, ht] = dims(e), x0 = Math.floor(e.x - h) - 1, y0 = Math.floor(e.y - .1) - 1, z0 = Math.floor(e.z - h) - 1, x1 = Math.floor(e.x + h) + 1, y1 = Math.floor(e.y + ht) + 1, z1 = Math.floor(e.z + h) + 1;
+  if (a) { a.px = e.x; a.py = e.y; a.pz = e.z; a.pw = e.wide; a.ph = e.tall; a.eye = undefined; }
+  if (a && a.get === get && a.x0 === x0 && a.y0 === y0 && a.z0 === z0 && a.x1 === x1 && a.y1 === y1 && a.z1 === z1) { if (a.ver === w.ver) return a; const sum = w.revOf(x0, y0, z0, x1, y1, z1); a.ver = w.ver; if (a.sum === sum) return a; }
   const boxes: number[][] = []; let has = 0;
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
     if (y < minY) { boxes.push([x, y, z, x + 1, y + 1, z + 1, x, y, z]); if (y < minY - 1) continue; }
     const s = get(x, y, z); if (!s) continue; has |= marks(s); if (y < minY) continue;
     const c = info(s)?.collision; if (c) for (const b of c) boxes.push([x + .5 + b[0], y + .5 + b[1], z + .5 + b[2], x + .5 + b[3], y + .5 + b[4], z + .5 + b[5], x, y, z]);
   }
-  AROUND.set(e, a = { get, x0, y0, z0, x1, y1, z1, ver: w.ver, sum: w.revOf(x0, y0, z0, x1, y1, z1), boxes, has }); return a;
+  return (e as Knows)[AROUND] = { get, x0, y0, z0, x1, y1, z1, ver: w.ver, sum: w.revOf(x0, y0, z0, x1, y1, z1), boxes, has, px: e.x, py: e.y, pz: e.z, pw: e.wide, ph: e.tall };
 }
 /** boxesNear для сущности: всё нужное уже вокруг неё — готовый список (в нём может быть и лишнее: кто спрашивает, всё равно проверяет, задело ли). Не менять! */
 function boxesAt(e: Ent, get: Get, minY: number, a: number[], m: number[]) {
