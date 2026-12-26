@@ -132,6 +132,11 @@ function stickHome() {
   s.hidden = !touch; s.classList.add('home'); $('knob').style.transform = '';
   s.style.left = 'calc(var(--sx) + env(safe-area-inset-left))'; s.style.top = 'calc(100% - var(--sy) - env(safe-area-inset-bottom))';
 }
+/** где касание — джойстик: прямоугольник вокруг его места, как отметил пользователь 2026-12-26 (в размерах круга, чтобы подходило к любому экрану). Остальной экран — камера и блоки */
+function stickZone() {
+  const s = $('stick'), was = s.hidden; s.hidden = false; const q = s.getBoundingClientRect(); s.hidden = was; const d = q.width, x = q.left + d / 2, y = q.top + d / 2;
+  return { x0: Math.max(0, x - d * 1.125), x1: Math.min(x + d * 1.575, innerWidth * .6), y0: y - d * .775, y1: Math.min(innerHeight, y + d * .67), r: d / 2 };
+}
 /** прогулка закончилась (одиночный мир показывает своё окно — ui/solo.ts) */
 export const walkEnd = { f: (_was: Walker) => { } };
 export function exitWalk() {
@@ -612,11 +617,10 @@ wui.addEventListener('pointerdown', e => { if (gmSel) return;
     if (mb.dataset.id) return; mb.dataset.id = String(e.pointerId); mb.classList.add('on'); navigator.vibrate?.(10); looks.set(e.pointerId, [e.clientX, e.clientY]); wui.setPointerCapture(e.pointerId); if (mb.id === 'lmbB') breakOn(); else useOn(); return; }
   if (tg.closest('#jumpB')) { $('jumpB').classList.add('on'); wPress.add('jumpB'); jumpQ++; $('jumpB').dataset.id = String(e.pointerId); return; } // прыжок (дважды — полёт)
   if (e.pointerType === 'mouse') { if (!document.pointerLockElement) lockMouse(); else if (e.button === 0) breakOn(); else if (e.button === 2) useOn(); else if (e.button === 1) { const h = reach(); if (h?.key) act(center(), 'pick'); } return; }
-  const foot = innerHeight - document.querySelector('footer')!.getBoundingClientRect().top; // высота хотбара
-  if (stick.id < 0 && e.clientX < innerWidth * .6 && e.clientY > innerHeight - foot - 170) { // полоса над хотбаром слева — джойстик там, где коснулся
-    const hb = document.querySelector('footer')!.getBoundingClientRect(), r = $('stick').offsetWidth / 2 + 4, y = e.clientX + r < hb.left ? Math.min(e.clientY, innerHeight - r) : Math.min(e.clientY, innerHeight - foot - r); // круг не залезает на хотбар (левее него — можно ниже)
-    Object.assign(stick, { id: e.pointerId, x: e.clientX, y, dx: 0, dy: 0 });
-    const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = y + 'px'; s.hidden = false; s.classList.remove('home'); $('knob').style.transform = '';
+  const z = stick.id < 0 && stickZone(); if (z && e.clientX >= z.x0 && e.clientX <= z.x1 && e.clientY >= z.y0 && e.clientY <= z.y1) {
+    const s = $('stick'), hb = document.querySelector('footer')!.getBoundingClientRect(), r = z.r, fit = (v: number, a: number, b: number) => Math.min(Math.max(v, a + r), b - r), x = fit(e.clientX, z.x0, z.x1), y = fit(e.clientY, z.y0, x + r < hb.left ? z.y1 : Math.min(z.y1, hb.top)); // круг целиком внутри зоны и не залезает на хотбар
+    Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); // ведём от места касания, а не от середины круга: у края зоны персонаж не срывается с места сам
+    s.style.left = x + 'px'; s.style.top = y + 'px'; s.hidden = false; s.classList.remove('home'); $('knob').style.transform = '';
   } else { looks.set(e.pointerId, [e.clientX, e.clientY]);              // остальное — смотреть; тап — нажать/поставить, зажал — сломать
     const id = e.pointerId, it = inHand(); // лук, трезубец…: подержал палец на месте 0.25 с — натягивается (дальше можно целиться), сразу повёл — просто поворот; короткий тап — нажать блок, заряженный арбалет — выстрел
     if (it.touch) taps.set(id, { x: e.clientX, y: e.clientY, it, t: it.ready?.() ? 0 : setTimeout(() => { const tp = taps.get(id); if (tp) { tp.charging = true; it.hold!(false); navigator.vibrate?.(10); } }, 250) });
