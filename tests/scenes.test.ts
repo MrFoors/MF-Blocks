@@ -26,6 +26,7 @@ import { box } from '../src/core/entity/base.ts';
 import { setSize } from '../src/core/entity/monster/cubemob.ts';
 import { Core } from '../src/server/core.ts';
 import { World } from '../src/core/world/world.ts';
+import { ticks as growTicks } from '../src/core/world/grow.ts';
 import { mcos, msin } from '../src/core/mth.ts';
 import { surface } from '../src/core/entity/vehicle/boat.ts';
 import { chorus } from '../src/core/player/chorus.ts';
@@ -184,6 +185,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'weather') { (core as any).rules.turns = true; Object.assign(core.skies, { clearT: +a[2], rainT: +a[3], stormT: +a[3], rain: !!a[4], storm: !!a[5] }); watch = true; }
       else if (a[1] === 'flame' && core.world.at(+a[2], +a[3], +a[4])?.startsWith('minecraft:frosted_ice')) { const r = core.red as any, was = r.roll, R = new GameRandom(BigInt(a[5])); r.roll = (n: number) => R.int(n); r.tickAt(a.slice(2, 5).join()); r.roll = was; core.tick(0); }
       else if (a[1] === 'flame') { const f = core.fluids as any, was = [f.rint, f.rnd], R = new GameRandom(BigInt(a[5])); f.rint = (n: number) => R.int(n); f.rnd = () => R.float(); f.fireTick(+a[2], +a[3], +a[4]); [f.rint, f.rnd] = was; core.tick(0); }
+      else if (a[1] === 'age') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], g = core.grow as any; g.dice = new GameRandom(BigInt(a[8])); // случайные тики всей коробки по кругу
+        for (let go = +a[9]; go > 0; go--) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const s = core.world.at(x, y, z); if (s && growTicks(s)) { g.randomTick(x, y, z, s); core.tickGrow(0); } } g.dice = null; }
       else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) { (core.grow as any).randomTick(x, y, z, s); core.tickGrow(1); } }
       else if (a[1] === 'drip') { core.grow.drip(+a[2], +a[3], +a[4], 0); core.tickGrow(1); }
       else if (a[1] === 'stalk') { core.grow.stalk(+a[2], +a[3], +a[4], !!a[5]); core.tickGrow(1); }
@@ -210,6 +213,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
         if (/shears|glass_bottle/.test(String(a[6]))) { if (hero) stand([0, 0, +a[2] + .5, +a[3] + 2, +a[4] + .5, 0, 90]); core.handle({ t: 'honey', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', '') }); } // улей; болванчик встал на него
         if (isAnchor(core.world.get(`${a[2]},${a[3]},${a[4]}`))) { core.handle({ t: 'player', box: [+a[2] + .2, +a[3] + 40, +a[4] + .2, +a[2] + .8, +a[3] + 41.8, +a[4] + .8], guard: { inv: false, dead: true, eye: 1.62 } }); core.handle({ t: 'sleep', do: 'anchor', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), home }); }
         core.handle({ t: 'touch', k: `${a[2]},${a[3]},${a[4]}`, item: String(a[6]).replace('minecraft:', ''), comps: a[7] as any }); // компостер, ягоды, котёл
+        if (a[6] === 'minecraft:bone_meal' && /pitcher_crop|_vines|kelp/.test(core.world.get(`${a[2]},${a[3]},${a[4]}`) ?? '')) core.handle({ t: 'bonemeal', k: `${a[2]},${a[3]},${a[4]}` });
         if (/_spawn_egg$/.test(String(a[6]))) core.handle({ t: 'egg', type: String(a[6]).replace(/^minecraft:|_spawn_egg$/g, ''), k: `${a[2]},${a[3]},${a[4]}`, d: D[a[5] as string] });
         if (/flint_and_steel|fire_charge/.test(String(a[6]))) core.handle({ t: 'ignite', k: `${a[2]},${a[3]},${a[4]}`, face: D[a[5] as string], tnt: true });
         if (a[6] === 'minecraft:shears') { const k = `${a[2]},${a[3]},${a[4]}`, f = D[a[5] as string], to = toolUse('shears', core.world.get(k), undefined, String(a[5])); core.handle({ t: 'carve', k, face: f[1] ? [0, 0, -1] : f }); if (to) core.handle({ t: 'edit', cells: [[k, to]] }); } // болванчик смотрит на юг

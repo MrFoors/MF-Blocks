@@ -368,6 +368,11 @@ public class ScenesDump {
 				else if (kind.equals("flame")) { // [тик, "flame", x, y, z, зерно] — тик огня (FireBlock.tick) со случайным мира от зерна
 					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					level.getRandom().setSeed(x.get(5).getAsLong()); level.getBlockState(q).tick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
+				else if (kind.equals("age")) { // [тик, "age", x0, y0, z0, x1, y1, z1, зерно, кругов] — случайные тики всей коробки по кругу (y, z, x), случайное мира — от зерна
+					log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray(); level.getRandom().setSeed(x.get(8).getAsLong());
+					for (int go = x.get(9).getAsInt(); go > 0; go--) for (int by = x.get(3).getAsInt(); by <= x.get(6).getAsInt(); by++) for (int bz = x.get(4).getAsInt(); bz <= x.get(7).getAsInt(); bz++) for (int bx = x.get(2).getAsInt(); bx <= x.get(5).getAsInt(); bx++) {
+						BlockPos q = new BlockPos(bx, by, bz); var st = level.getBlockState(q); if (st.isRandomlyTicking()) st.randomTick(level, q, level.getRandom()); }
+					preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else if (kind.equals("rtick")) { // [тик, "rtick", x, y, z] — случайный тик блока (BlockState.randomTick)
 					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					level.getBlockState(q).randomTick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }

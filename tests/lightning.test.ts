@@ -15,10 +15,10 @@ const step = (c: Core, n: number) => { for (let i = 0; i < n; i++) { c.tick(1); 
 test('в грозу бьёт в громоотвод, под открытым небом — в моба; в пустыне и на морозе — никуда', () => {
   setBiomeData({ plains: { temperature: .8, downfall: .4 }, desert: { temperature: 2, downfall: 0 }, snowy_plains: { temperature: 0, downfall: .5 } });
   const c = make('10,1,10'); for (let i = 0; i < 5; i++) always(c, () => (c as any).thunder()); assert.ok(bolts(c).length > 0); assert.ok(bolts(c).every(b => b.x === 10.5 && b.y === 2 && b.z === 10.5));
-  const d = make(); d.world.bioDef = 'desert'; for (let i = 0; i < 20; i++) always(d, () => (d as any).thunder()); assert.equal(bolts(d).length, 0); d.world.bioDef = 'snowy_plains'; for (let i = 0; i < 20; i++) always(d, () => (d as any).thunder()); assert.equal(bolts(d).length, 0);
+  const d = make(); d.world.bioDef = 'desert'; for (let i = 0; i < 20; i++) always(d, () => (d as any).thunder()); assert.equal(bolts(d).length, 0); d.world.bioDef = 'snowy_plains'; for (let i = 0; i < 20; i++) always(d, () => (d as any).thunder()); assert.equal(bolts(d).length, 0); c.stop(); d.stop();
 });
 test('громоотвод: 8 тиков сигнала, лампа рядом горит', () => {
-  const c = make('0,1,0'); c.handle({ t: 'rules', rules: { flow: true, fire: true, gravity: true, redstone: true, grow: 0 } } as any); c.stop(); c.bolt(.5, 2, .5, 1n); step(c, 1); assert.match(c.world.at(0, 1, 0)!, /powered=true/); step(c, 9); assert.match(c.world.at(0, 1, 0)!, /powered=false/);
+  const c = make('0,1,0'); c.handle({ t: 'rules', rules: { flow: true, fire: true, gravity: true, redstone: true, grow: 0 } } as any); c.stop(); c.bolt(.5, 2, .5, 1n); step(c, 1); assert.match(c.world.at(0, 1, 0)!, /powered=true/); step(c, 9); assert.match(c.world.at(0, 1, 0)!, /powered=false/); c.stop(); // громоотвод медный — зеленеет, ядро само не замолчит
 });
 test('заряженный крипер: сияет и взрывается вдвое сильнее', () => {
   const c = make(), e = c.mobs.spawn('creeper', .5, 1, .5, 0) as any; c.mobs.thunder(e, true); assert.ok(e.charged && Math.abs(e.hp - 15) < 1e-6, String(e.hp)); assert.ok(c.mobs.pack(e)[14] & 512); let r = 0; c.mobs.env.explode = (_e: any, n: number) => { r = n; }; e.fuse = 32; step(c, 1); assert.equal(r, 6);

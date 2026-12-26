@@ -162,7 +162,10 @@ export function walkInput() {
   const u = using(); wIn.using = !!u && u.kind !== 'loaded' && u.kind !== 'cast' && u.kind !== 'spear'; wIn.scope = scoping(); wIn.zoom = u?.kind === 'bow' ? 1 - Math.min(u.t / 20, 1) ** 2 * .15 : 1; // UseEffects: натягивает, заряжает, замахнулся — шаг ×0.2 и не бежит; копью наперевес бежать не мешает
   return wIn;
 }
+/** шаг по аметисту звенит, раз в секунду и всё громче (Entity.playAmethystStepSound) */ let chimeAt = -1e9, chime = 0;
+const chimes = (s: string | null | undefined) => { const t = performance.now() / 50; if (!s || !/^minecraft:(amethyst_block|budding_amethyst)\b/.test(s) || t < chimeAt + 20) return; chime = Math.min(1, chime * .997 ** (t - chimeAt) + .07); chimeAt = t; sound('block.amethyst_block.chime', .1 + chime * 1.2, .5 + chime * Math.random() * 1.2); };
 const walkSound: NonNullable<Walker['onSound']> = (what, s, at, n) => {
+  if (what === 'step') chimes(s);
   if (anyMobs() && (what === 'step' || what === 'swim')) sendNoise(what, s || undefined);
   if (what === 'swim') sound('entity.player.swim', n, 1 + tri() * .4); else if (what === 'hurtFall') sound(n > 4 ? 'entity.player.big_fall' : 'entity.player.small_fall'); else blockSound(what, s, at);
 };
