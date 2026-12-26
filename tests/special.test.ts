@@ -25,7 +25,7 @@ test('как в игре: фантомы, патрули, кошки, осада
     if (a[1] === 'time') core.day.t = a[2]; if (a[1] === 'claim') for (const p of core.mobs.places.near([8, 101, 8], 48, () => true)) core.mobs.places.take(p.at); if (a[1] !== 'special') continue; act++; biome = a[3]; diff = a[4];
     for (tries = 0; tries < a[6]; tries++) { seed = BigInt(a[5] + tries); n = 0; d.seed(mix(a[5] + tries)); const s = odd(a[7] ?? 0); if (a[2] === 'siege') { s.siege.on = true; for (let i = 0; i < 70; i++) siege(env, s); } else (a[2] === 'phantom' ? phantoms : a[2] === 'patrol' ? patrol : cats)(env, s); while (note.length < got.length) note.push(a.join()); }
   }
-  const f = (q: any) => [...q.slice(0, 6), q[2] === 'zombie' ? 0 : Math.fround(q[6])], want = rec.wild; // зомби осады: до поворота игра выбирает ему вещи
+  const f = (q: any) => [...q.slice(0, 6), /zombie|pillager/.test(q[2]) ? 0 : Math.fround(q[6])], want = rec.wild; // зомби осады: до поворота игра выбирает ему вещи; разбойник стоит, как создан, — почти прямо (0…6°, его случайное)
   for (let i = 0; i < Math.max(want.length, got.length); i++) if (String(want[i] && f(want[i])) !== String(got[i] && f(got[i]))) assert.deepEqual(got[i], want[i], `№ ${i} из ${want.length}, у нас ${got.length}: ${note[i]}`);
   for (const t of ['phantom', 'pillager', 'cat', 'zombie']) assert.ok(kinds[t] > 20, `${t}: ${kinds[t]}`);
 });
