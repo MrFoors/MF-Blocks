@@ -1,6 +1,7 @@
 // Блок-сущности с предметами — как в игре, каждый тик мира (после сущностей, ServerLevel.tickBlockEntities) по очереди постановки. Здесь — общее: очередь тиков и правила
 // контейнеров (взять, положить, вернуть, кого оповестить). Чем отличается воронка, печь, стойка… — в их файлах, block/entity/ (список — list.ts).
 // Каждая смена содержимого — «setChanged» в тех же местах, что в игре: компараторы рядом узнают. Полка (ShelfBlockEntity) — три слота, как сундук.
+import type { Ent } from '../entity/base.ts';
 import { CART_SLOTS } from '../entity/minecart.ts';
 import { K, base, same, type Box, type Cont, type Entry, type Env, type Ground, type Item, type Part } from './block/entity/box.ts';
 import { drain, empty, hiveAt, isHive, type Why } from './block/entity/beehive.ts';
@@ -10,11 +11,12 @@ import { fire } from './block/entity/crafter.ts';
 import { dispense } from './block/entity/dispenser.ts';
 import { furnace, furnaceXp, type Furnace } from './block/entity/furnace.ts';
 import { cartSuck, touched } from './block/entity/hopper.ts';
+import { respond, shriek } from './block/entity/sculk.ts';
 import { boxOf, cart } from './block/entity/list.ts';
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 
-const TICKING = /^minecraft:(beacon|hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest|spawner|campfire|soul_campfire)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:jukebox\[(.*,)?has_record=true/;
+const TICKING = /^minecraft:(beacon|hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest|spawner|campfire|soul_campfire|(calibrated_)?sculk_sensor|sculk_shrieker)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:jukebox\[(.*,)?has_record=true/;
 /** у блока есть тикер (getTicker): воронка, печи, крафтер, стойка; проигрыватель — пока в нём пластинка */
 export const ticking = (s: string | null | undefined) => !!s && TICKING.test(s);
 const HOLDS = /^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/;
@@ -38,7 +40,7 @@ export class BlockEntities {
   }
   /** кусок засыпает: забрать его тикающие блоки как есть (печь горит, воронка перезаряжается) и вернуть потом */
   cut(mine: (k: string) => boolean) { const out = [...this.list].filter(([k]) => mine(k)); for (const [k] of out) this.list.delete(k); return out; }
-  paste(l: ReturnType<BlockEntities['cut']>) { for (const [k, e] of l) this.list.set(k, e); if (l.length) this.poked = true; }
+  paste(l: ReturnType<BlockEntities['cut']>) { for (const [k, e] of l) { this.list.set(k, e); e.box.again?.(this, e); } if (l.length) this.poked = true; }
   /** данные клетки поменялись снаружи (вставка, история); hand — из окна */
   dataSet(k: string, hand?: { was?: Container }) { this.poked = true; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (!s) return; const p = this.part(k, s); p.box.data?.(this, p, s, parse(s).props, hand); }
   /** загрузка мира: тикают в порядке cells (в игре — как блок-сущности добавлены в мир; в сцене — порядок постановки) */
@@ -46,7 +48,7 @@ export class BlockEntities {
   /** Level.tickBlockEntities */
   tick() {
     this.poked = false; this.active = false;
-    for (const [k, h] of [...this.list]) { if (this.list.get(k) !== h) continue; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (ticking(s) && h.box.tick?.(this, this.part(k, s!), s!, h)) this.active = true; }
+    for (const [k, h] of [...this.list]) { if (this.list.get(k) !== h || h.box.idle?.(h)) continue; const [x, y, z] = k.split(',').map(Number), s = this.env.get(x, y, z); if (ticking(s) && h.box.tick?.(this, this.part(k, s!), s!, h)) this.active = true; }
   }
 
   // ─── что спрашивает ядро ───
@@ -64,6 +66,8 @@ export class BlockEntities {
   evict(x: number, y: number, z: number, s = this.env.get(x, y, z), own?: any) { return isHive(s) ? empty(this, this.part(K(x, y, z), s!), s!, 'rush', own) : []; }
   /** положить еду на костёр */
   roast(x: number, y: number, z: number, it: Item) { const s = this.env.get(x, y, z); if (!isCampfire(s)) return false; const k = K(x, y, z); if (!this.list.has(k)) this.sync(k, s); this.poked = true; return roast(this, this.part(k, s!), it); }
+  /** крикун в клетке: закричать из-за who (наступил) или ответить, когда крик кончился */
+  shriek(x: number, y: number, z: number, who?: Ent | null) { const k = K(x, y, z), s = this.env.get(x, y, z); if (!s || !this.list.has(k)) return; const p = this.part(k, s); if (who === undefined) respond(this, p); else shriek(this, p, who); }
   crafterFire(x: number, y: number, z: number, s: string) { fire(this, this.part(K(x, y, z), s), s); }
   dispense(x: number, y: number, z: number, s: string) { dispense(this, this.part(K(x, y, z), s), s); }
   private furnace(k: string) { const h = this.list.get(k); return h?.box === furnace ? h.own as Furnace : undefined; }

@@ -94,7 +94,7 @@ export class Mobs extends MobBody {
     c.head = f32(head >= 0 ? head : Math.random() * Math.PI * 2); if (this.replay) this.brain(c).rnd.seed(0n); return c;
   }
   /** SpawnUtil.trySpawnMob: появился повёрнутым */
-  appear(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
+  appear(type: string, x: number, y: number, z: number, yaw: number, mem?: Mob['mem']) { const c = this.spawn(type, x, y, z, yaw)!; if (mem) c.mem = mem; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
   /** из рассадника: тело и голова прямо, смотрит на yaw; plain — без своих тегов, вид — случайный (finalizeSpawn) */
   hatch(type: string, at: number[], yaw: number, plain: boolean, pack?: Pack) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) { MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); if (DRESSED.test(type)) this.equip(e, pack); this.saddle(e, type); } return e; }
   /** появился с седоком (finalizeSpawn, причина JOCKEY): скелет на пауке, зомбифицированный пиглин или детёныш на страйдере. ponytail: кадавр на верблюде и утопленник на наутилусе — нет */

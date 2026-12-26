@@ -48,6 +48,7 @@ export type Live = {
   /** живые сущности: вагонетки, предметы на земле, TNT, падающие блоки, стрелы, опыт */ sim: unknown[],
   /** редстоун: запланированные тики, поршни в пути… (Redstone.save) */ red: ReturnType<Redstone['save']>,
   /** часы мира (core/world/day.ts) */ day?: Clock, /** погода, если меняется сама */ skies?: Skies,
+  /** предупреждения крикунов (WardenSpawnTracker) */ hunt?: { since: number, level: number, cool: number },
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
   /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][],
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
@@ -177,7 +178,7 @@ export type Fx = /** молния вспыхнула: место, вид, пер
   | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
-  | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number] // хранитель: волна звука; вибрация летит к нему
+  | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number, /** летит к блоку, а не к мобу */ to?: number[]] | ['shriek', x: number, y: number, z: number] // хранитель: волна звука; вибрация летит к нему
   | ['breath', x: number, y: number, z: number, r: number, /** −1 — дракон */ color: number] | ['swirl', id: number, color: number] | ['spew', x: number, y: number, z: number] | ['burst', x: number, y: number, z: number] // облако дыхания дракона, брызги его шара; искра взрыва
   | ['witch', id: number] | ['shatter', x: number, y: number, z: number, color: number, instant: number] // искры ведьмы; осколки зелья
   | ['ink', x: number, y: number, z: number, dx: number, dy: number, dz: number, glow: number, far: number] // чернила спрута

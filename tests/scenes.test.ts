@@ -100,6 +100,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   for (const a of (sc.actions ?? []) as any[]) if (a[1] === 'beast' && a[9] && /:(cow|pig|chicken)$/.test(a[2])) a.look = a.splice(9); // вид скота и через сколько яйцо — не размер, как у слизня
   if (rec) core.xp.luck = BigInt((sc as any).egg ?? 0); // цыплёнок из яйца
   if ((sc as any).clock) core.level.time = (rec as any)?.clock ?? 0; // время мира — как в игре: сплетни и голем считают от него
+  { const q = core.hop.env.sculk!, snd = q.sound; q.sound = (x, y, z, ev, ...a) => { const n = ['nearby_close', 'nearby_closer', 'nearby_closest', 'listening_angry'].indexOf(ev.replace('entity.warden.', '')); if (n >= 0) auras.push([tickNo, 'reply', n + 1]); snd(x, y, z, ev, ...a); }; q.dark = () => { auras.push([tickNo, 'dark']); }; } // крикун
   { const lamp = core.hop.env.lamp!, snd = lamp.sound; lamp.sound = (x, y, z, ev) => { auras.push([tickNo, 'snd', 'block.beacon.' + ev]); snd(x, y, z, ev); }; }
   core.day.t = 10; core.mobs.ghost = true; core.mobs.watched = !!(sc as any).watch; if ((sc as any).time) { core.day.t = (sc as any).time; core.day.run = false; core.rules.dragon = true; (core as any).hitsPlayer = () => []; } if ((rec as any)?.tapes) core.mobs.counts = (rec as any).tapes.flat().filter((t: any[]) => t[0] === 'loot' && t[4].length).map((t: any[]) => t[4][0][1]); // стрижка: сколько шерсти
   if (rec?.spawns) core.mobs.replay = rec.spawns.flat().filter(s => String(s[8]).split(':').length === 5) as any; // мобы: номер — из записи, случайное — от зерна сцены
@@ -125,7 +126,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   for (let t = 1; t <= sc.ticks; t++) { tickNo = t;
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
-      if (a[1] === 'setblock') { const s = norm(a[5] as string); core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, s || null]] }); }
+      if (a[1] === 'setblock') { const s = norm((a[5] as string).replace(/ destroy$/, '')); /* destroy — сломать, как рукой: /setblock без него крикуну не сообщает */ core.handle({ t: 'edit', cells: [[`${a[2]},${a[3]},${a[4]}`, s || null]] }); }
       else if (a[1] === 'fill') { const [x0, y0, z0, x1, y1, z1] = a.slice(2, 8) as number[], s = norm(a[8] as string), cells: [string, string | null][] = [];
         for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) cells.push([`${x},${y},${z}`, s || null]);
         core.handle({ t: 'edit', cells }); }

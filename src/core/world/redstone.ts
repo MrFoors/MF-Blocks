@@ -42,6 +42,7 @@ export class Redstone {
   /** нотный блок зазвенел от сигнала */ onNote: ((x: number, y: number, z: number) => void) | null = null;
   /** сердце скрипуна: сила сигнала, ночь ли */ onHeart: ((x: number, y: number, z: number) => { signal: number, awake: boolean }) | null = null;
   /** икра созрела (block/frogspawn.ts), яйцо нюхача лопнуло (snifferEgg.ts), высушенный гаст ожил (driedGhast.ts) */ onSpawn: ((x: number, y: number, z: number) => void) | null = null;
+  /** крик крикуна кончился (block/sculk.ts) */ onShriek?: (x: number, y: number, z: number) => void;
   /** TNT под сигналом: поджечь (ядро делает сущность и убирает блок) */ onPrime: ((x: number, y: number, z: number) => void) | null = null;
   /** капля с сосульки наполнила котёл */ onDrip?: (x: number, y: number, z: number, fluid: string) => void;
   /** подозрительный песок осыпался обратно: сторона забыта */ onSettled?: (x: number, y: number, z: number) => void;
