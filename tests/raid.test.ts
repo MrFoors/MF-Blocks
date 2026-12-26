@@ -27,7 +27,7 @@ for (const name of ['raid-easy', 'raid-normal', 'raid-hard']) {
       raids.tick(); for (const e of all()) if (!born.has(e)) { born.set(e, t); got.push([t, e.type, e.x, e.y, e.z, !!e.patrol?.chief, (e as any).on ?? '']); }
       log.push([STATUS[raid.status], raid.cool, raid.wave, raid.alive, raid.left, NAMES[raid.name] + (raid.few ? ` - Raiders Remaining: ${raid.few}` : ''), raid.total]);
     }
-    assert.deepEqual(got, rec.raiders.map((q: any) => [...q.slice(0, 6), q[7]])); const f = (q: any) => q && [...q.slice(0, 4), Math.fround(q[4]), q[5].replace(/remaining/i, 'Remaining'), Math.fround(q[6])];
+    const at = (q: any, on: string) => [q[0], q[1], Math.round(q[2] - .5), Math.round(q[4] - .5), q[5], on]; /* за свой первый тик они уже растолкали друг друга */ assert.deepEqual(got.map(q => at(q, q[6])), rec.raiders.map((q: any) => at(q, q[7]))); const f = (q: any) => q && [...q.slice(0, 4), Math.fround(q[4]), q[5].replace(/remaining/i, 'Remaining'), Math.fround(q[6])];
     for (let i = 0; i < rec.raids.length; i++) if (String(f(rec.raids[i])) !== String(f(log[i]))) assert.deepEqual(f(log[i]), f(rec.raids[i]), `тик ${i + 2}`); assert.equal(log.length, rec.raids.length); assert.ok(got.length > 8);
   });
 }

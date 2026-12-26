@@ -20,7 +20,7 @@ export const allied = (t: Mob, find: (id: number) => Mob | null) => ILLAGER.test
 const arms = (id: string) => drop(id, 1, 1, { player: true, chance: .085, own: true });
 /** появился сам, яйцом, из рассадника — каждый семнадцатый с флагом (PatrollingMonster.finalizeSpawn; разоритель и ведьма — нет) */
 export const illager: Omit<Kind, 'goals' | 'loot'> = {
-  ...monster, raids: true, w: .6, h: 1.95, eye: f32(f32(1.95) * f32(.85)), hp: 24, speed: f32(.35), swims: true, /* скучает и в темноте (Raider.updateNoActionTime) */ shines: true, spares: (_e, _id, o) => o?.type === 'villager' && o.age < 0, hatch: (w, e) => { if (w.env.random() < f32(.06)) crown(e); },
+  ...monster, raids: true, perch: .6, w: .6, h: 1.95, eye: f32(f32(1.95) * f32(.85)), hp: 24, speed: f32(.35), swims: true, /* скучает и в темноте (Raider.updateNoActionTime) */ shines: true, spares: (_e, _id, o) => o?.type === 'villager' && o.age < 0, hatch: (w, e) => { if (w.env.random() < f32(.06)) crown(e); },
 };
 export const vindicator: Kind = {
   ...illager, range: 12, hit: 13 /* 5 и железный топор */, loot: [drop('emerald', 0, 1, { player: true }), arms('iron_axe')],

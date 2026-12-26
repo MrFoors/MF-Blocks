@@ -189,10 +189,10 @@ export class Mobs extends MobBody {
   }
   // ─── моб верхом на мобе ───
   /** startRiding: первый седок правит (getControllingPassenger) */
-  mount(e: Mob, v: Mob) { e.aboard = v.id; (v.crew ??= []).push(e.id); this.seat(e, v); this.changed.add(e); }
+  mount(e: Mob, v: Mob) { e.aboard = v.id; (v.crew ??= []).push(e.id); this.brain(v).driven = true; this.seat(e, v); this.changed.add(e); }
   /** positionRider: место седла повёрнуто вместе с тем, кто везёт */
   private seat(e: Mob, v: Mob) {
-    const m = MOBS[v.type], [up, back] = v.type === 'chicken' ? [f32(.7), f32(-.1)] : [f32(m.carries ?? m.seat ?? v.tall!), 0], a = f32(f32(-v.rot) * f32(Math.PI / 180)); const z = back * mcos(a), x = back * msin(a);
+    const m = MOBS[v.type], [up, back] = v.type === 'chicken' ? [f32(.7), f32(-.1)] : [f32(m.carries ?? m.seat ?? v.tall!), v.type === 'ravager' ? -.0625 : 0], a = f32(f32(-v.rot) * f32(Math.PI / 180)); const z = back * mcos(a), x = back * msin(a);
     e.x = v.x + x; e.y = v.y + up - (e.age < 0 ? .1875 : f32(MOBS[e.type].perch ?? .7)); e.z = v.z + z; secTouch(e);
     if (v.type === 'chicken' || BONES.test(e.type)) e.yaw = v.yaw;
   }

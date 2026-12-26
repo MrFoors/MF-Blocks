@@ -21,7 +21,7 @@ function roar(b: Brain) {
   for (let i = 0; i < 2; i++) env.poof(e);
 }
 export const ravager: Kind = {
-  ...monster, raids: true, w: f32(1.95), h: f32(2.2), eye: f32(f32(2.2) * f32(.85)), hp: 100, xp: 20, speed: .3, range: 32, hit: 12, swing: 'ravager.attack', shove: 1.5, heavy: .75, step: 1, reach: -.05, neck: 45, swims: true, shines: true, malus: { [PT.LEAVES]: 0 }, loot: [drop('saddle', 1, 1)],
+  ...monster, raids: true, carries: 2.2625, w: f32(1.95), h: f32(2.2), eye: f32(f32(2.2) * f32(.85)), hp: 100, xp: 20, speed: .3, range: 32, hit: 12, swing: 'ravager.attack', shove: 1.5, heavy: .75, step: 1, reach: -.05, neck: 45, swims: true, shines: true, malus: { [PT.LEAVES]: 0 }, loot: [drop('saddle', 1, 1)],
   goals: b => {
     march(b); raid(b); float(b); melee(b, 4, { always: true, lunge: (t, wait) => { if (wait > 0 || !b.near(t) || !b.see(t)) return wait; b.swings++; S(b).bite = 10; b.env.strike(b.e, t); return 20; } });
     stroll(b, 5, .4); watch(b, 6, 6); watchMob(b, 10, 8, /./, f32(.02)); avenge(b, 2, true, undefined, RAIDER); player(b, 3); prey(b, 4, /^(villager|wandering_trader)$/, true, 5, undefined, o => !(o.age < 0)); prey(b, 4, /^iron_golem$/);

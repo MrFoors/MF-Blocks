@@ -438,6 +438,8 @@ public class ScenesDump {
 					spawns = preSpawns != null ? preSpawns : new JsonArray(); double sx = x.get(2).getAsDouble(), sy = x.get(3).getAsDouble(), sz = x.get(4).getAsDouble();
 					var st = level.getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, new AABB(sx - 4, sy - 4, sz - 4, sx + 4, sy + 4, sz + 4)).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(sx, sy, sz))).orElse(null);
 					if (st != null) st.hurtServer(level, level.damageSources().playerAttack(net.fabricmc.fabric.api.entity.FakePlayer.get(level)), 1); preSpawns = spawns; spawns = null; continue; }
+				else if (kind.equals("wound")) { // [тик, "wound", x, y, z, здоровье] — у ближайшего моба теперь столько здоровья (без удара и врага)
+					var wa = new net.minecraft.world.phys.Vec3(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble()); level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new net.minecraft.world.phys.AABB(wa, wa).inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(wa))).orElseThrow().setHealth(x.get(5).getAsFloat()); continue; }
 				else if (kind.equals("beat")) { // [тик, "beat", x, y, z, урон] — игрок (FakePlayer) из этой точки бьёт ближайшего моба (hurtServer)
 					var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); var was = pl.position(); float wy = pl.getYRot(), wp = pl.getXRot(); pl.snapTo(x.get(2).getAsDouble(), x.get(3).getAsDouble(), x.get(4).getAsDouble(), 0, 0);
 					var m = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, pl.getBoundingBox().inflate(16), e -> e != victim).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(pl))).orElse(null);
