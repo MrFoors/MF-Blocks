@@ -4,6 +4,7 @@ import type { Chunk } from './chunk.ts';
 import { cold, warmth } from '../world/cold.ts';
 import { volume, type Density, type Files } from './density.ts';
 import { full } from './ore.ts';
+import { Spot } from './random.ts';
 
 const M = 'minecraft:', bare = (s: string) => s.replace(M, ''), f = Math.fround, DRY = -Infinity;
 /** шумы, которые система берёт сама, без правил */
@@ -22,12 +23,12 @@ export async function loadRules(files: Files, root = 'overworld'): Promise<Rules
 }
 
 export class Surface {
-  private d: Density; private rules: Rules; private sea: number; private level: any; private bands: string[]; private warm: Record<string, Warm>; private root: any;
+  private d: Density; private spot: Spot; private rules: Rules; private sea: number; private level: any; private bands: string[]; private warm: Record<string, Warm>; private root: any;
   // где сейчас идём
   private c!: Chunk; private x = 0; private y = 0; private z = 0; private above = 0; private below = 0; private wet = DRY; private depth = 0; private gx = 0; private gz = 0; private column = 0; private cell = 0;
   private who: string | null = null; private set = new Set<string>(); private floors: Float32Array | null = null;
   /** settings — noise_settings мира; warm — температура биомов */
-  constructor(d: Density, rules: Rules, settings: any, warm: Record<string, Warm>, root: any = 'overworld') { this.d = d; this.rules = rules; this.sea = settings.sea_level; this.level = settings.noise_router.chunk_surface_level; this.warm = warm; this.root = root; this.bands = this.stripes(); }
+  constructor(d: Density, rules: Rules, settings: any, warm: Record<string, Warm>, root: any = 'overworld') { this.d = d; this.spot = new Spot(d.random); this.rules = rules; this.sea = settings.sea_level; this.level = settings.noise_router.chunk_surface_level; this.warm = warm; this.root = root; this.bands = this.stripes(); }
 
   /** полосы глины бедленда: 192 слоя, повторяются по высоте */
   private stripes() {
@@ -55,8 +56,8 @@ export class Surface {
   }
   /** рудная жила: медь в граните, железо в туфе (OreVeinRule) */
   private vein(o: any): Rule {
-    const { c } = this, H = 56 - c.min, part = (p: string) => this.d.sample(p, volume(16, H, 16, c.cx * 16, c.min, c.cz * 16)), d = part(o.density); if (!d.some(q => q > 0)) return SILENT; // ponytail: выше 56 жил не бывает — число руками, сверка покажет
-    const rich = part(o.richness), gap = part(o.filler_gap), rnd = this.d.named('ore').positional(), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
+    const { c } = this, H = 56 - c.min, part = (p: string) => this.d.sample(p, volume(16, H, 16, c.cx * 16, c.min, c.cz * 16)), d = part(o.density); let any = false; for (let i = 0; i < d.length && !any; i++) any = d[i] > 0; if (!any) return SILENT; // ponytail: выше 56 жил не бывает — число руками, сверка покажет
+    const rich = part(o.richness), gap = part(o.filler_gap), rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
     return () => { if (this.y >= 56) return -1; const i = ((this.z & 15) * 16 + (this.x & 15)) * H + this.y - c.min; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap[i] < 0 ? r.float() < chance ? raw : ore : fill; };
   }
   private test(o: any): Test {
@@ -72,13 +73,13 @@ export class Surface {
       case 'water': return () => this.wet === DRY || this.y + (add ? this.above : 0) >= this.wet + off + this.depth * k;
       case 'y_above': { const y = at(o.anchor); return () => this.y + (add ? this.above : 0) >= y + this.depth * k; }
       case 'noise_threshold': { const n = bare(o.noise), lo = o.min_threshold, hi = o.max_threshold, v = o.is_3d ? this.lazy3(() => this.d.point(n, this.x, this.y, this.z)) : this.lazy2(() => this.noise(n)); return () => { const q = v(); return q >= lo && q <= hi; }; }
-      case 'vertical_gradient': { const lo = at(o.true_at_and_below), hi = at(o.false_at_and_above), r = this.d.named(o.random_name).positional(); return this.lazy3(() => this.y <= lo || this.y < hi && r.at(this.x, this.y, this.z).float() < 1 - (this.y - lo) / (hi - lo)); }
+      case 'vertical_gradient': { const lo = at(o.true_at_and_below), hi = at(o.false_at_and_above), r = new Spot(this.d.named(o.random_name).positional()); return this.lazy3(() => this.y <= lo || this.y < hi && r.at(this.x, this.y, this.z).float() < 1 - (this.y - lo) / (hi - lo)); }
     }
     throw new Error('условие материала ' + o.type);
   }
   /** посчитать раз на столбик */ private lazy2<T>(g: () => T) { let at = -1, v: T; return () => { if (at !== this.column) { at = this.column; v = g(); } return v; }; }
   /** посчитать раз на клетку */ private lazy3<T>(g: () => T) { let at = -1, v: T; return () => { if (at !== this.cell) { at = this.cell; v = g(); } return v; }; }
-  private go(x: number, z: number) { this.x = x; this.z = z; this.column++; this.cell++; this.depth = Math.trunc(this.noise('surface') * 2.75 + 3 + this.d.random.at(x, 0, z).double() * .25); }
+  private go(x: number, z: number) { this.x = x; this.z = z; this.column++; this.cell++; this.depth = Math.trunc(this.noise('surface') * 2.75 + 3 + this.spot.at(x, 0, z).double() * .25); }
   private at(y: number, above: number, below: number, wet: number) { this.y = y; this.above = above; this.below = below; this.wet = wet; this.cell++; this.who = null; }
   private slope(x: number, z: number) { const { c } = this, h = (a: number, b: number) => c.top('WORLD_SURFACE_WG', a, b); x &= 15; z &= 15; this.gx = h(Math.min(x + 1, 15), z) - h(Math.max(x - 1, 0), z); this.gz = h(x, Math.min(z + 1, 15)) - h(x, Math.max(z - 1, 0)); }
   private start(c: Chunk) { this.c = c; this.set = c.around; this.floors = null; this.who = null; return this.rule(this.root); }
@@ -108,7 +109,7 @@ export class Surface {
   private iceberg(x: number, z: number, height: number, low: number, biome: string, water: number) {
     const { c, sea } = this, k = Math.min(Math.abs(this.noise('iceberg_surface') * 8.25), f(this.noise('iceberg_pillar', 1.28) * 15)); if (k <= 1.8) return;
     const roof = Math.abs(this.noise('iceberg_pillar_roof', 1.17) * 1.5); let top = Math.min(k * k * 1.2, Math.ceil(roof * 40) + 14); const w = this.warm[biome]; if (warmth(w.t, w.patches, x, sea, z, sea) > f(.1)) top -= 2; if (top <= 2) return;
-    const bottom = sea - top - 7; top += sea; const r = this.d.random.at(x, 0, z), deep = 2 + r.int(4), from = sea + 18 + r.int(10), snow = c.pal.id(M + 'snow_block'), ice = c.pal.id(M + 'packed_ice'); let n = 0;
+    const bottom = sea - top - 7; top += sea; const r = this.spot.at(x, 0, z), deep = 2 + r.int(4), from = sea + 18 + r.int(10), snow = c.pal.id(M + 'snow_block'), ice = c.pal.id(M + 'packed_ice'); let n = 0;
     for (let y = Math.max(height, Math.trunc(top) + 1); y >= low; y--) { const v = c.idAt(x, y, z);
       if (v < 2 && y < Math.trunc(top) && r.double() > .01 || v === water && y > Math.trunc(bottom) && y < sea && r.double() > .15) { const s = n <= deep && y > from; if (s) n++; const i = c.index(x, y, z); if (i >= 0) c.paint(i, s ? snow : ice, x, y, z); } }
   }

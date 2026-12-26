@@ -24,6 +24,20 @@ export class Arena {
   }
   reset() { for (const a of this.used) { let l = this.free.get(a.length); if (!l) this.free.set(a.length, l = []); l.push(a); } this.used = []; this.done.clear(); }
 }
+/** посчитанное у последних чанков: у соседей общие края, второй раз их не считаем. Числа от этого не меняются — они зависят только от места */
+export class Rims<T extends Float32Array | Uint8Array = Float32Array> {
+  private m = new Map<string, T>();
+  /** чанк — side×side столбиков по ny чисел (z, x, y), с соседом общие lap рядов; part считает столбики nx×nz от (x, z) */
+  fill(cx: number, cz: number, by: string, side: number, lap: number, ny: number, make: () => T, part: (x: number, z: number, nx: number, nz: number) => T): T {
+    const { m } = this, key = by + cx + ',' + cz; let out = m.get(key); if (out) return out;
+    if (m.size >= 64) { const old = m.keys().next().value!; out = m.get(old)!; m.delete(old); if (out.length !== side * side * ny) out = undefined; } out ??= make(); // буфер самого старого — до поиска соседей: он мог быть соседом
+    const near = (dx: number, dz: number) => m.get(by + (cx + dx) + ',' + (cz + dz)), w = near(-1, 0), e = near(1, 0), n = near(0, -1), s = near(0, 1), far = side - lap;
+    const row = (from: ArrayLike<number> & T, fx: number, fz: number, sx: number, x: number, z: number, k: number) => { const a = (fz * sx + fx) * ny; out!.set(from.subarray(a, a + k * ny), (z * side + x) * ny); };
+    for (let z = 0; z < side; z++) { if (w) row(w, far, z, side, 0, z, lap); if (e) row(e, 0, z, side, far, z, lap); } for (let z = 0; z < lap; z++) { if (n) row(n, 0, far + z, side, 0, z, side); if (s) row(s, 0, z, side, 0, far + z, side); }
+    const x = w ? lap : 0, z = n ? lap : 0, nx = (e ? far : side) - x, nz = (s ? far : side) - z, p = part(x, z, nx, nz); for (let c = 0; c < nz; c++) row(p, 0, c, nx, x, z + c, nx);
+    m.set(key, out); return out;
+  }
+}
 type Fill = (v: Volume, a: Arena, out: Float32Array) => void;
 /** узел: const — постоянная; tall — зависит от высоты; uses — сколько раз на него ссылаются */
 class Node { fill: Fill; tall: boolean; k: number | undefined; uses = 0; constructor(fill: Fill, tall: boolean, k?: number) { this.fill = fill; this.tall = tall; this.k = k; } }
@@ -158,7 +172,7 @@ export class Density {
           for (let i = 0; i < n; i++) { const q = f(k[i] + .5); k[i] = q < 0 ? 0 : q > 1 ? 1 : q; if (k[i] < 1) low = true; if (k[i] > 0) high = true; } if (low) { a.fill(0); for (const o of lo) add(o, a, v, xz, yy); } if (high) { b.fill(0); for (const o of hi) add(o, b, v, xz, yy); } mix(k, a, b, out); }, true); }
       case 'spline': { const by: Node[] = [], keys = new Map<string, number>(), read = (s: Json): Curve => { if (typeof s === 'number') return f(s); const k = JSON.stringify(s.coordinate); let i = keys.get(k); if (i === undefined) { keys.set(k, i = by.length); by.push(this.node(s.coordinate)); } return { by: i, points: s.points.map((p: Json) => ({ at: f(p.location), value: read(p.value), slope: f(p.derivative) })) }; }, c = read(j.spline);
         return new Node((v, m, out) => { const l = by.map(n => get(n, v, m)); for (let i = 0; i < out.length; i++) out[i] = curve(c, l, i); }, by.some(n => n.tall)); }
-      case 'interpolated': { const a = this.node(j.input), w = j.cell_size_xz, h = j.cell_size_y; return new Node((v, m, out) => blend(a, w, h, v, m, out), a.tall); }
+      case 'interpolated': { const a = this.node(j.input), w = j.cell_size_xz, h = j.cell_size_y, rims = new Rims(); return new Node((v, m, out) => blend(a, w, h, v, m, rims, out), a.tall); }
       case 'find_top_surface': { const d = this.node(j.density), top = this.node(j.upper_bound), h = j.cell_height, lo = j.lower_bound; return new Node((v, m, out) => surface(d, get(top, v, m), h, lo, v, m, out), false); }
     }
     throw new Error('узел формулы ' + j.type);
@@ -181,13 +195,18 @@ function surface(d: Node, top: Float32Array, h: number, lo: number, v: Volume, m
   let hi = lo; for (const t of top) hi = Math.max(hi, Math.floor(f(t / h)) * h); if (v.ny !== 1) throw new Error('find_top_surface: ny'); const first = lo + mod(hi - lo, h), ny = (hi - first) / h + 1, p = get(d, { ...v, ny, y: first, sy: h }, m);
   for (let i = 0; i < out.length; i++) { const t = Math.floor(f(top[i] / h)) * h; let y = t; if (t > lo) for (; y >= lo; y -= h) if (p[i * ny + (y - first) / h] > 0) break; out[i] = t <= lo || y < lo ? lo : y; }
 }
+/** узлы сетки чанка (5×5 столбиков); крайние ряды — общие с соседями, их берём готовыми */
+function nodes(n: Node, v: Volume, m: Arena, rims: Rims): Float32Array {
+  if (v.nx !== 5 || v.nz !== 5 || v.sx !== 4) return get(n, v, m); const { ny } = v, by = `${v.y},${ny}:`, cx = v.x / 16, cz = v.z / 16;
+  return rims.fill(cx, cz, by, 5, 1, ny, () => new Float32Array(25 * ny), (x, z, nx, nz) => get(n, { ...v, nx, nz, x: v.x + x * 4, z: v.z + z * 4 }, m));
+}
 /** interpolated: числа — в узлах сетки w×h×w, между ними плавно */
-function blend(n: Node, w: number, h: number, v: Volume, m: Arena, out: Float32Array) {
+function blend(n: Node, w: number, h: number, v: Volume, m: Arena, rims: Rims, out: Float32Array) {
   if ((v.sx === w || v.nx === 1) && (v.sy === h || v.ny === 1) && (v.sz === w || v.nz === 1) && !mod(v.x, w) && !mod(v.y, h) && !mod(v.z, w)) { out.set(get(n, v, m)); return; }
   if (v.sx !== 1 || v.sy !== 1 || v.sz !== 1) { // шаг крупнее клетки: посчитать подряд и взять нужное
-    const b = volume(v.nx * v.sx, v.ny * v.sy, v.nz * v.sz, v.x, v.y, v.z), t = m.take(size(b)); blend(n, w, h, b, m, t); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++) out[i++] = t[y * v.sy + (x * v.sx + z * v.sz * b.nx) * b.ny]; return; }
+    const b = volume(v.nx * v.sx, v.ny * v.sy, v.nz * v.sz, v.x, v.y, v.z), t = m.take(size(b)); blend(n, w, h, b, m, rims, t); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++) out[i++] = t[y * v.sy + (x * v.sx + z * v.sz * b.nx) * b.ny]; return; }
   const span = (a: number, c: number, s: number) => { const e = a + c - 1, lo = Math.floor(a / s), cells = Math.floor(e / s) - lo + 1; return [lo, cells, mod(e, s) ? cells + 1 : cells]; }, [cx, , nx] = span(v.x, v.nx, w), [cy, Y, ny] = span(v.y, v.ny, h), [cz, , nz] = span(v.z, v.nz, w);
-  const p = get(n, volume(nx, ny, nz, cx * w, cy * h, cz * w, w, h, w), m), kw = f(1 / w), kh = f(1 / h), L = m.take(ny * nx);
+  const p = nodes(n, volume(nx, ny, nz, cx * w, cy * h, cz * w, w, h, w), m, rims), kw = f(1 / w), kh = f(1 / h), L = m.take(ny * nx);
   for (let z = 0; z < v.nz; z++) { const wz = v.z + z, qz = Math.floor(wz / w) - cz, kz = f((wz - (qz + cz) * w) * kw), r0 = Math.min(qz, nz - 1) * nx * ny, r1 = Math.min(qz + 1, nz - 1) * nx * ny;
     for (let i = 0; i < L.length; i++) { const a = p[r0 + i], b = p[r1 + i]; L[i] = a + f(kz * f(b - a)); } // стенка узлов на этом z — одна на все x
     for (let x = 0; x < v.nx; x++) { const wx = v.x + x, qx = Math.floor(wx / w) - cx, kx = f((wx - (qx + cx) * w) * kw), c0 = Math.min(qx, nx - 1) * ny, c1 = Math.min(qx + 1, nx - 1) * ny, base = (x + z * v.nx) * v.ny; let g = L[c0], a = f(g + f(kx * f(L[c1] - g)));

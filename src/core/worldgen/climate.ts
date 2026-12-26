@@ -2,7 +2,7 @@
 // до которой они ближе всего. Таблица — из игры (docs/worldgen.md, раздел 10). Строк тысячи, поэтому они собраны в дерево коробок: далёкие ветки не смотрим.
 // Дерево — той же формы, что в игре: при равном расстоянии решает порядок обхода
 import type { Density } from './density.ts';
-import { volume } from './density.ts';
+import { Rims, volume } from './density.ts';
 
 /** строка: [от, до] шести чисел, смещение, номер биома; числа — ×10000, целые */
 export type ClimateTable = { biomes: string[], rows: number[][] };
@@ -39,6 +39,9 @@ export class Climate {
     const v = volume(nx, ny, nz, qx * 4, qy * 4, qz * 4, 4, 4, 4), p = PARTS.map(k => f.sample(k, v)), out = new Uint8Array(nx * ny * nz), n = [NaN, 0, 0, 0, 0, 0]; let biome = 0;
     for (let i = 0; i < out.length; i++) { let same = true; for (let d = 0; d < 6; d++) { const v = whole(p[d][i]); if (v !== n[d]) { n[d] = v; same = false; } } if (!same) biome = this.find(n[0], n[1], n[2], n[3], n[4], n[5]); out[i] = biome; } return out;
   }
+  private rims = new Rims<Uint8Array>();
+  /** биомы чанка с каймой в клетку: 6×6 столбиков, по два ряда — общие с соседями. Своя копия */
+  chunk(f: Density, cx: number, cz: number, lo: number, ny: number) { return this.rims.fill(cx, cz, lo + ':', 6, 2, ny, () => new Uint8Array(36 * ny), (x, z, nx, nz) => this.volume(f, nx, ny, nz, cx * 4 - 1 + x, lo, cz * 4 - 1 + z)).slice(); }
   /** точка появления (NoiseSpawnFinder): кругами от начала мира ищет место, чей климат ближе всего к нужному; далеко от начала — хуже. targets — spawn_target из настроек */
   static spawn(den: Density, targets: Record<string, [number, number] | number>[]): [number, number] {
     const want = targets.map(t => Object.entries(t).map(([k, v]) => [k, ...(typeof v === 'number' ? [v, v] : v).map(q => whole(f(q)))] as [string, number, number]));

@@ -50,7 +50,7 @@ export class Lands implements LandSource {
     for (let r = 0; r < 64; r++) for (let a = -r; a <= r; a++) for (const [x, z] of [[a, -r], [a, r], [-r, a], [r, a]]) if (this.t.surface(x * 16 + 8, z * 16 + 8) >= 64) return [x * 16 + 8, z * 16 + 8]; return [8, 8];
   }
   chunk(cx: number, cz: number, beard?: Beard, step?: (name: string, c: Chunk) => void) {
-    const c = new Chunk(cx, cz, this.pal), { t, climate: k } = this; if (k) c.zones = { ids: k.volume(t.density, 6, c.height >> 2, 6, cx * 4 - 1, c.min >> 2, cz * 4 - 1), names: k.biomes, zoom: this.zoom }; step?.('biomes', c);
+    const c = new Chunk(cx, cz, this.pal), { t, climate: k } = this; if (k) c.zones = { ids: k.chunk(t.density, cx, cz, c.min >> 2, c.height >> 2), names: k.biomes, zoom: this.zoom }; step?.('biomes', c);
     const water = t.fill(c, beard); step?.('fill', c); const top = this.s.build(c, t.stone); step?.('surface', c); t.carve(c, this.k.mask(this.seed, cx, cz, () => PLAIN), water, k ? top : undefined); step?.('carve', c); c.freeze(); return c; // ponytail: туннели во всех биомах обычного мира одни и те же
   }
 }

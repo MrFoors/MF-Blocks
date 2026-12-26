@@ -28,6 +28,26 @@ export class WorldRandom extends GameRandom {
   override double() { const a = this.next(26); return (a * 134217728 + this.next(27)) * DB; }
   override int(n: number) { return below(n, () => this.next(31)); }
 }
+/** старшие 32 бита произведения двух беззнаковых */
+const high = (a: number, b: number) => { const a0 = a & 65535, a1 = a >>> 16, b0 = b & 65535, b1 = b >>> 16, t = a1 * b0 + (a0 * b0 >>> 16), q = a0 * b1 + (t & 65535); return a1 * b1 + (t >>> 16) + (q >>> 16) | 0; };
+/** своё случайное клетки (positional().at) — те же числа, но без BigInt и без объекта на клетку: на чанк их тысячи (бедрок, сланец, жилы). Годится до следующего at() */
+export class Spot {
+  private sl: number; private sh: number; private al = 0; private ah = 0; private bl = 0; private bh = 0; private kl: number; private kh: number; private low = 0;
+  constructor(p: { lo: bigint, hi: bigint }) { const w = (v: bigint) => Number(BigInt.asIntN(32, v)); this.sl = w(p.lo); this.sh = w(p.lo >> 32n); this.kl = w(p.hi); this.kh = w(p.hi >> 32n); }
+  at(x: number, y: number, z: number) { // posSeed: s = x·k ^ z·k ^ y; (s·s·42317861 + s·11) >> 16
+    const X = Math.imul(x, 3129871), l = X ^ Math.imul(z, 116129781) ^ y, h = X >> 31 ^ (high(z, 116129781) + Math.imul(z >> 31, 116129781)) ^ y >> 31;
+    const m = Math.imul(l, 42317861), n = high(l, 42317861) + Math.imul(h, 42317861) | 0, q = m + 11 | 0, r = n + ((m >>> 0) + 11 > 0xffffffff ? 1 : 0) | 0, lo = Math.imul(l, q), hi = high(l, q) + Math.imul(l, r) + Math.imul(h, q) | 0;
+    this.al = (lo >>> 16 | hi << 16) ^ this.sl; this.ah = hi >> 16 ^ this.sh; this.bl = this.kl; this.bh = this.kh; return this;
+  }
+  /** следующее число: старшая половина, младшая — в low */
+  private next() {
+    const { al, ah, bl, bh } = this, t = (al >>> 0) + (bl >>> 0), sh = ah + bh + (t > 0xffffffff ? 1 : 0) | 0, s = t | 0, rl = s << 17 | sh >>> 15, rh = sh << 17 | s >>> 15, o = (rl >>> 0) + (al >>> 0), xl = al ^ bl, xh = ah ^ bh;
+    this.al = (al >>> 15 | ah << 17) ^ xl ^ xl << 21; this.ah = (ah >>> 15 | al << 17) ^ xh ^ (xh << 21 | xl >>> 11); this.bl = xl << 28 | xh >>> 4; this.bh = xh << 28 | xl >>> 4; this.low = o >>> 0; return rh + ah + (o > 0xffffffff ? 1 : 0) >>> 0;
+  }
+  float() { return Math.fround((this.next() >>> 8) * F); }
+  double() { const h = this.next(); return (h * 2097152 + (this.low >>> 11)) * DB; }
+  int(n: number) { for (;;) { this.next(); const v = this.low * n, rest = v % 4294967296; if (rest >= n || rest >= (4294967296 - n) % n) return Math.floor(v / 4294967296); } }
+}
 /** nextInt из 31 бита: 0…n−1 */
 function below(n: number, bits: () => number) { if ((n & n - 1) === 0) return Math.floor(n * bits() / 2147483648); for (;;) { const v = bits(), m = v % n; if (v - m + n - 1 < 2147483648) return m; } }
 
