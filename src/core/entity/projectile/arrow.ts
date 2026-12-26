@@ -4,11 +4,12 @@ import { dims, boxesNear, f32, fluidPush, type Ent } from '../base.ts';
 import type { Owned, Shots } from './projectile.ts';
 import { stab } from './trident.ts';
 import { INSTANT, brewIn } from '../../world/potion.ts';
+import { charmsOf, draw, type Levels } from '../../player/charms.ts';
 import type { Dose } from '../../world/gen/items.ts';
 
 /** стрела (AbstractArrow): летит (тяжесть 0.05 после шага), втыкается в блок и лежит до 1200 тиков; блок под ней пропал — падает */
 export type Arrow = Ent & { kind: 'arrow', inGround: boolean, life: number, last: string | null, wet: boolean, fire: number, /** куда смотрит (по скорости в полёте) — для картинки */ dir: number[],
-  /** чем была: спектральная, с эффектом (нет — обычная); выстрелил творческий игрок — подберёт только он */ ammo?: Ammo, free?: boolean, crit?: boolean,
+  /** чем была: спектральная, с эффектом (нет — обычная); выстрелил творческий игрок — подберёт только он */ ammo?: Ammo, free?: boolean, crit?: boolean, /** «Откидывание» лука */ punch?: number,
   /** трезубец (ThrownTrident): каким предметом был, сколько тиков в блоке, уже ранил или полежал — больше никого не заденет */ trident?: { id: string, count: number, components?: any }, ground?: number, dealt?: boolean } & Owned;
 
 type Ammo = { id: string, count: number, components?: any };
@@ -19,8 +20,12 @@ export function sting(e: Arrow): Dose[] {
   if (!e.ammo) return []; if (e.ammo.id === 'minecraft:spectral_arrow') return [['glowing', 200, 0]];
   const k = f32(e.ammo.components?.['minecraft:potion_duration_scale'] ?? .125); return brewIn(e.ammo.components).list.map(([id, t, a]) => [id, INSTANT.test(id) ? 1 : Math.max(1, Math.trunc(f32(t * k))), a]);
 }
-/** как показать: предмет и цвет эффекта */
-export const arrowName = (e: Arrow) => !e.ammo ? 'minecraft:arrow' : e.ammo.id + (e.ammo.id.endsWith('tipped_arrow') ? '#c' + brewIn(e.ammo.components).color.toString(16).padStart(6, '0') : '');
+/** чары лука (onProjectileSpawned, modifyDamage): Сила — урон, Горящая стрела — огонь на 100 секунд, Откидывание, Бесконечность — подберёт только творческий */
+export const charmed = (c: Levels, base = 2): Partial<Arrow> => ({ ...(c.power ? { base: f32(base + draw(c)) } : {}), ...(c.flame ? { fire: 2000 } : {}), ...(c.punch ? { punch: c.punch } : {}) });
+/** Откидывание (AbstractArrow.doKnockback): толчок по полёту; soft — какую долю отдачи цель не гасит */
+export function punched(e: Arrow, soft = 1): [number, number, number] | undefined { const l = Math.hypot(e.vx, e.vz), k = (e.punch ?? 0) * .6 * soft; return k > 0 && l > 1e-5 ? [e.vx / l * k, .1, e.vz / l * k] : undefined; }
+/** как показать: предмет, цвет эффекта, горит ли */
+export const arrowName = (e: Arrow) => (!e.ammo ? 'minecraft:arrow' : e.ammo.id + (e.ammo.id.endsWith('tipped_arrow') ? '#c' + brewIn(e.ammo.components).color.toString(16).padStart(6, '0') : '')) + (e.fire > 0 ? '#fire' : '');
 
 export function thud(w: Shots, e: Arrow) { w.env.sound?.(e, e.trident ? 'item.trident.hit_ground' : 'entity.arrow.hit', 1, 1.2 / (Math.random() * .2 + .9)); }
 /** AbstractArrow.tick */
@@ -57,7 +62,7 @@ export function tickArrow(w: Shots, e: Arrow) {
 }
 /** AbstractArrow.onHitEntity: урон — ⌈скорость × 2⌉; ранил — стрела исчезает; нет (TNT, падающий блок) — отскок назад (×−0.1),
  *  почти остановилась — падает предметом. Крит (полный лук, арбалет игрока) — до половины урона сверху, случайно; в сверке с записью — без него */
-function arrowHit(w: Shots, e: Arrow, t: Ent) {
+export function arrowHit(w: Shots, e: Arrow, t: Ent) {
   if (repelled(w, e, t)) return; if (e.trident) return stab(w, e, t);
   const pow = f32(Math.hypot(e.vx, e.vy, e.vz)), hit = Math.ceil(Math.max(0, pow * (e.base ?? 2))), dmg = hit + (e.crit && !w.replay ? Math.floor(w.env.random() * (Math.trunc(hit / 2) + 2)) : 0);
   const hurt = w.env.hitEntity?.(e, t, dmg); w.env.struck?.(e); if (hurt) { thud(w, e); w.remove(e); return; }
@@ -69,5 +74,5 @@ export function mobShot(w: Shots, e: Ent, eye: number, t: Ent, diff: number, wha
   const R = w.env.random, tri = () => .0172275 * f32(14 - diff * 4) * (R() - R()), y = e.y + eye - f32(.1); const trident = what === 'trident'; let base = what === 'bolt' ? 2 : 2 + diff * .11 + .57425 * (R() - R()); /* арбалет — без прибавки */ const xd = t.x - e.x, zd = t.z - e.z, yd = t.y + dims(t)[1] * .3333333333333333 - y + Math.sqrt(xd * xd + zd * zd) * f32(.2), l = Math.hypot(xd, yd, zd) || 1;
   let p = [e.x, y, e.z], v = [xd, yd, zd].map(q => (q / l + tri()) * f32(1.6)), id = 0;
   const s = w.taped(trident ? 'trident' : 'arrow'); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; base = +(s[8] || 2); }
-  return w.add<Arrow>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', own: e.id, base, from: (e as { type?: string }).type, inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: { id: 'minecraft:trident', count: 1 } } : {}) });
+  return w.add<Arrow>({ ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', own: e.id, base, from: (e as { type?: string }).type, inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: { id: 'minecraft:trident', count: 1 } } : charmed(charmsOf((e as { tool?: { id: string } }).tool), base)) });
 }

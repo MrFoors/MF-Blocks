@@ -1,6 +1,7 @@
 // Инвентарь игрока и окна со слотами — как Inventory, AbstractContainerMenu, InventoryMenu, CraftingMenu, ResultSlot в игре. Без браузера.
 // Слоты инвентаря: 0…8 — хотбар, 9…35 — остальные 27, 36…39 — броня (ботинки, поножи, нагрудник, шлем), 40 — вторая рука.
 // Стопка не меняется на месте: любая правка — новая (или null — пусто)
+import { charmsOf } from './charms.ts';
 import { maxStack } from '../world/containers.ts';
 import { craft } from '../world/crafting.ts';
 import { chosen, isBundle, stow, unstow } from '../world/bundle.ts';
@@ -23,7 +24,7 @@ export function equipSlot(id: string) {
 }
 
 export class Inv {
-  items: M[] = Array(SIZE).fill(null); selected = 0;
+  items: M[] = Array(SIZE).fill(null); selected = 0; /** выживание: броню с «Проклятием несъёмности» не снять (ArmorSlot.mayPickup) */ strict = false;
   /** Inventory.add: в выбранный слот, вторую руку, остальные такие же стопки, потом в первый пустой; вернёт, что не влезло */
   add(it: It): M {
     let left = it.count;
@@ -46,7 +47,7 @@ export class Inv {
 /** слот окна (Slot): place — можно ли положить, max — сколько влезет, take — забрали; result — слот результата: берётся целиком, положить нельзя */
 export type Slot = { get(): M, set(v: M): void, place?(it: It): boolean, max?(it: It): number, take?(it: It): void, result?: boolean, /** взять нельзя (Slot.mayPickup: не хватает уровней) */ locked?(): boolean, /** слот «выбросить» творческого окна: Shift — очистить весь инвентарь */ clear?(): void };
 export const invSlot = (inv: Inv, i: number): Slot => ({ get: () => inv.items[i], set: v => { inv.items[i] = v; },
-  ...(i >= 36 && i < 40 ? { place: (it: It) => equipSlot(it.id) === i, max: () => 1 } : {}) }); // ArmorSlot: только своя броня, одна
+  ...(i >= 36 && i < 40 ? { place: (it: It) => equipSlot(it.id) === i, max: () => 1, locked: () => inv.strict && !!charmsOf(inv.items[i]).binding_curse } : {}) }); // ArmorSlot: только своя броня, одна
 /** куда уходит стопка по Shift: отрезки слотов [от, до, с конца], по очереди, пока что-то не сдвинулось */
 export type Route = [number, number, boolean?][];
 

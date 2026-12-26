@@ -176,7 +176,7 @@ export const who = (b: Brain, by: { by?: number, player?: boolean }) => by.playe
 
 export const pigman = { ...monster, w: .6, h: 1.95, eye: 1.79, swims: false, doors: true, nudges: true, speed: f32(.35), malus: { [PT.NEAR_FIRE]: 16, [PT.FIRE]: -1 }, loot: [], goals: () => {} } satisfies Partial<Kind>;
 /** оружие выпадает, если убил игрок (8,5 %) */
-export const arms = (w: Mobs, e: Mob) => { if (e.carry && (LOVED.test(e.carry) && e.age < 0 || w.env.time() - (e.byPlayer ?? -1e9) < 100 && w.env.random() < .085)) w.env.drop(e, 0, e.carry, 1); };
+export const arms = (w: Mobs, e: Mob) => { if (e.carry && (LOVED.test(e.carry) && e.age < 0 || w.env.time() - (e.byPlayer ?? -1e9) < 100 && w.env.random() < .085 + .01 * w.looting)) w.env.drop(e, 0, e.carry, 1); };
 export const piglin: Kind = {
   ...pigman, baby: [.49, .98, .78], ageless: 'slow', hasty: 1 + f32(.2), hp: 16, hit: 8 /* 5 и золотой меч */,
   begin: (w, e, b) => { const fresh = !mindOf(b); born(plan)!(w, e, b); if (fresh && !b.env.taped()) rest(b); }, // initMemories: первая охота — через 30–120 секунд
