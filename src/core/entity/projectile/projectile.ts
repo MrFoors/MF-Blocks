@@ -23,7 +23,7 @@ export type ShotEnv = { /** звук у сущности; случайная в�
   /** ранило взрывом ракеты */ scorch?: (e: Ent & Owned, t: Ent, dmg: number) => void,
   /** взорвался (и поджёг) */ boom?: (e: Ent, r: number, fire?: boolean) => void, /** огонь в пустую клетку, если там держится */ ignite?: (x: number, y: number, z: number) => void,
   /** стрела остановилась после отскока — уронить её предметом (spawnAtLocation, +0.1 по высоте) */
-  dropArrow?: (x: number, y: number, z: number) => void,
+  dropArrow?: (x: number, y: number, z: number, it?: { id: string, count: number, components?: unknown }) => void,
   /** из яйца вылупился цыплёнок; нет места — false */ chick?: (egg: string, x: number, y: number, z: number, yaw: number) => boolean,
   /** жемчуг упал — перенести игрока (ноги) */
   teleport?: (x: number, y: number, z: number) => void, /** стрела в клетке (applyEffectsFromBlocks) */ inside?: (e: Ent, x: number, y: number, z: number, from: number[], to: number[]) => boolean, get: Get, minY: number, random: () => number, list: Ent[], nextId: () => number,

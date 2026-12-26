@@ -7,7 +7,7 @@ import { solid } from '../../fluid.ts';
 import type { BlockEntities } from '../../blockEntities.ts';
 import { D, OPP, base, same, type Item, type Part } from './box.ts';
 
-const SHOT = /^(wind_charge|firework_rocket|experience_bottle|arrow|snowball|egg|blue_egg|brown_egg|splash_potion|lingering_potion)$/; // ProjectileDispenseBehavior
+const SHOT = /^(wind_charge|firework_rocket|experience_bottle|((spectral|tipped)_)?arrow|snowball|egg|blue_egg|brown_egg|splash_potion|lingering_potion)$/; // ProjectileDispenseBehavior
 /** getRandomSlot: случайный непустой слот (каждый следующий непустой — с шансом 1/n); в сверке — лента ['slot'] из записи игры */
 function pick(r: BlockEntities, p: Part) { const rnd = r.env.lootRnd?.(p.x, p.y, p.z, 'slot'); let slot = -1, odds = 1; for (let i = 0; i < 9; i++) if (r.read(p, i) && (rnd ? rnd.int(odds++) : Math.floor(r.env.random() * odds++)) === 0) slot = i; return slot; }
 /** insertItem: в пустой или такой же слот; не влезло — остаток выпадет */
