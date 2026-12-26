@@ -342,7 +342,7 @@ export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 3
 function boxDist(x0: number, z0: number, s: number) { const p = cam.position;
   return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - s), Math.max(world.min - p.y, 0, p.y - maxY), Math.max(z0 - p.z, 0, p.z - z0 - s));
 }
-const chunkFlat = (k: number) => { const p = cam.position, x = (Math.floor(k / 65536) - 32768) * CH, z = (k % 65536 - 32768) * CH; return Math.hypot(Math.max(x - p.x, 0, p.x - x - CH), Math.max(z - p.z, 0, p.z - z - CH)); }; // без высоты: куски стоят столбами
+/* полблока: блок стоит серединой на целом числе, и кусок начинается на −0,5. Без этого у самого стыка ближним считался чужой кусок, и сквозь лёд шла тёмная полоса */ const chunkFlat = (k: number) => { const p = cam.position, x = (Math.floor(k / 65536) - 32768) * CH - .5, z = (k % 65536 - 32768) * CH - .5; return Math.hypot(Math.max(x - p.x, 0, p.x - x - CH), Math.max(z - p.z, 0, p.z - z - CH)); }; // без высоты: куски стоят столбами
 export const far = (k: number, pad: number) => dist() > 0 && chunkDist(k) > dist() + pad;
 // дальность: подлетел — кусок собирается, улетел — убирается из памяти (с запасом, чтобы не мигал на границе)
 export let noDecoTest = false; export const setNoDecoTest = (v: boolean) => { noDecoTest = v; }; // замер скорости: без травы и цветов
