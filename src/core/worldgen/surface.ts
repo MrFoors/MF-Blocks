@@ -58,7 +58,9 @@ export class Surface {
   }
   /** рудная жила: медь в граните, железо в туфе (OreVeinRule) */
   private vein(o: any): Rule {
-    const { c } = this, H = 56 - c.min, part = (p: string) => this.d.sample(p, volume(16, H, 16, c.cx * 16, c.min, c.cz * 16)), d = part(o.density); let lo = H, hi = 0; for (let i = 0; i < d.length; i++) if (d[i] > 0) { const h = i % H; if (h < lo) lo = h; if (h >= hi) hi = h + 1; } if (!hi) return SILENT; // ponytail: выше 56 жил не бывает — число руками, сверка покажет
+    // жила бывает, только где общий для обеих шум дальше 0,4 от нуля: медь — выше, железо — ниже. В трёх чанках из четырёх это видно уже по узлам сетки, и три шума на каждую клетку не нужны
+    const { c } = this, sign = o.density.includes('copper') ? 1 : -1; if (this.d.sample('overworld/ore_vein/toggle', volume(5, 17, 5, c.cx * 16, c.min, c.cz * 16, 4, 8, 4)).every(v => v * sign < .39)) return SILENT;
+    const H = 56 - c.min, part = (p: string) => this.d.sample(p, volume(16, H, 16, c.cx * 16, c.min, c.cz * 16)), d = part(o.density); let lo = H, hi = 0; for (let i = 0; i < d.length; i++) if (d[i] > 0) { const h = i % H; if (h < lo) lo = h; if (h >= hi) hi = h + 1; } if (!hi) return SILENT; // ponytail: выше 56 жил не бывает — число руками, сверка покажет
     const rich = part(o.richness), gaps: Float32Array[] = [], gap = (i: number) => (gaps[i / H | 0] ??= this.d.sample(o.filler_gap, volume(1, H, 1, this.x, c.min, this.z)))[i % H], rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
     const q: Rule = () => { if (this.y >= 56) return -1; const i = ((this.z & 15) * 16 + (this.x & 15)) * H + this.y - c.min; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap(i) < 0 ? r.float() < chance ? raw : ore : fill; }; q.lo = lo + c.min; q.hi = hi + c.min; return q;
   }

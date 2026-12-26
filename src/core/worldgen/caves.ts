@@ -7,7 +7,7 @@ import { faceFull } from '../world/shapes.ts';
 import { CAVE, state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
-import { holds, int, name, num, oneOf, pick, soft, solid, test, type Pick, type Spot, type Tags, type Test } from './blocks.ts';
+import { nameOf, holds, int, name, num, oneOf, pick, soft, solid, test, type Pick, type Spot, type Tags, type Test } from './blocks.ts';
 import { ALL, Cells, FLAT, OPP, go, shuffled, up, type Dir, type V } from './trees.ts';
 
 const f = Math.fround, DOWN = ALL[0], UP = ALL[1], bare = (s: string) => s.replace('minecraft:', '').replace(/\[.*/, '');
@@ -125,7 +125,7 @@ export function creep(w: Spot, block: string, s: string | undefined, p: V, from:
   if (to[0] === from[0] || to[0] === OPP[from[0]]) return false; const vein = block === 'sculk_vein', own = !!s && s.startsWith(block, 10); if ((own || !vein) && !(s!.includes(ON[from[0]]) && !s!.includes(ON[to[0]]))) return false;
   let q = p, k = to; for (let i = 0; i < ways; i++) {
     if (i === 1) { q = go(p, to); k = from; } else if (i === 2) { q = go(q, from); k = BACK[to[0]]; } const n = w.get(...q);
-    if (n) { const id = name(w, ...q); if (id !== block && (vein ? !soft(n) || fluidOf(n) && !spring(n) || id === 'fire' || id === 'soul_fire' : n !== WATER)) continue; }
+    if (n) { const id = nameOf(n); if (id !== block && (vein ? !soft(n) || fluidOf(n) && !spring(n) || id === 'fire' || id === 'soul_fire' : n !== WATER)) continue; }
     if (vein) { const on = name(w, ...go(q, k)); if (on === 'sculk' || on === 'sculk_catalyst' || on === 'moving_piston' || i === 2 && faceFull(w.get(...go(p, to)), k[0])) continue; }
     const t = face(w, block, q, k); if (t) { w.set(...q, t); return true; }
   }
