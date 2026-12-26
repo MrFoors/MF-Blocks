@@ -8,8 +8,11 @@ import { Geode } from './geode.ts';
 import { Ore } from './ore.ts';
 import { WorldRandom, decorationSeed } from './random.ts';
 import { int, oneOf, test, weighted, type Tags, type Test } from './blocks.ts';
-import { Bamboo, Fallen, Mushroom, TREE_TAGS, Trees, knows } from './trees.ts';
-import { Chance, Choice, Column, Disk, Freeze, One, Pile, Spring, Vines, type Warm } from './plants.ts';
+import { Bamboo, Fallen, Mushroom, TREE_TAGS, Trees, knows, pale } from './trees.ts';
+import { Cluster, Lake, Lichen, Patch, Pillar, Roots, Spike } from './caves.ts';
+import { Sculk } from './sculk.ts';
+import { BlueIce, Blob, Branches, Claw, Iceberg, IceSpike, Magma } from './sea.ts';
+import { Chance, Choice, Column, Disk, Freeze, One, Pile, Several, Spring, Vines, type Warm } from './plants.ts';
 import { patch } from '../world/cold.ts';
 import type { HeightMap } from './chunk.ts';
 
@@ -28,13 +31,17 @@ const KINDS: Record<string, (o: Json, k: Kit) => Feature> = {
   ore: (o, k) => new Ore(o, k.tags), geode: (o, k) => new Geode(o, k.tags), monster_room: (_, k) => new Dungeon(k.tags),
   simple_block: (o, k) => new One(o, k.tags), disk: (o, k) => new Disk(o, k.tags), block_column: (o, k) => new Column(o, k.tags), vines: () => new Vines(), spring_feature: (o, k) => new Spring(oneOf(o.valid_blocks, k.tags), o), freeze_top_layer: (_, k) => new Freeze(k.warm),
   block_pile: (o, k) => new Pile(o, k.tags),
-  tree: (o, k) => new Trees(o, k.tags), fallen_tree: (o, k) => new Fallen(o, k.tags), huge_red_mushroom: (o, k) => new Mushroom(o, k.tags, true), huge_brown_mushroom: (o, k) => new Mushroom(o, k.tags, false), bamboo: (o, k) => new Bamboo(o, k.tags),
+  tree: (o, k) => new Trees({ ...o, decorators: o.decorators.map((d: Json) => d.patch ? { ...d, patch: k.nested({ feature: d.patch, placement: [] }) } : d) }, k.tags), fallen_tree: (o, k) => new Fallen(o, k.tags), huge_red_mushroom: (o, k) => new Mushroom(o, k.tags, true), huge_brown_mushroom: (o, k) => new Mushroom(o, k.tags, false), bamboo: (o, k) => new Bamboo(o, k.tags),
   random_selector: (o, k) => new Chance(o.features.map((f: Json) => ({ data: k.nested(f.feature), chance: f.chance })), k.nested(o.default)), random_boolean_selector: (o, k) => new Choice([k.nested(o.feature_false), k.nested(o.feature_true)], r => +r.bool()),
   simple_random_selector: (o, k) => new Choice(o.features.map((f: Json) => k.nested(f)), r => r.int(o.features.length)), weighted_random_selector: (o, k) => new Choice(o.features.map((f: Json) => k.nested(f.data)), weighted(o.features.map((f: Json, i: number) => ({ data: i, weight: f.weight })))),
+  vegetation_patch: (o, k) => new Patch(o, k.tags, k.nested(o.vegetation_feature), false), waterlogged_vegetation_patch: (o, k) => new Patch(o, k.tags, k.nested(o.vegetation_feature), true), root_system: (o, k) => new Roots(o, k.tags, k.nested(o.feature)), lake: (o, k) => new Lake(o, k.tags),
+  speleothem: (o, k) => new Spike(o, k.tags), speleothem_cluster: (o, k) => new Cluster(o, k.tags), large_dripstone: (o, k) => new Pillar(o, k.tags), multiface_growth: (o, k) => new Lichen(o, k.tags), overlay: (o, k) => new Several(o.features.map(k.nested), false), sequence: (o, k) => new Several(o.features.map(k.nested), true), no_op: () => ({ place: () => true }),
+  coral_claw: (o, k) => new Claw(k.nested(o.feature)), coral_tree: (o, k) => new Branches(k.nested(o.feature)), block_blob: (o, k) => new Blob(o, k.tags), spike: (o, k) => new IceSpike(o, k.tags), blue_ice: () => new BlueIce(), underwater_magma: o => new Magma(o), iceberg: o => new Iceberg(o), sculk_patch: (o, k) => new Sculk(o, k.tags),
 };
 /** что растёт и лежит между домами деревень (feature_pool_element) */ export const YARD = ['oak', 'flower_plain', 'pile_hay', 'patch_cactus', 'acacia', 'pile_melon', 'spruce', 'pile_snow', 'pile_ice', 'pine', 'pile_pumpkin', 'patch_taiga_grass', 'patch_berry_bush'];
 /** подземная часть — всё, что было в мирах до версии генерации 3 */ export const UNDER = ['ore', 'geode', 'monster_room'];
 /** поверхность без деревьев — версии 3 и 4 */ export const PLANTS = ['simple_block', 'disk', 'block_column', 'vines', 'spring_feature', 'freeze_top_layer', 'simple_random_selector', 'weighted_random_selector'];
+/** и деревья — версии 5, 6 и 7 (с деревнями) */ export const WOODS = [...UNDER, ...PLANTS, 'block_pile', 'tree', 'fallen_tree', 'huge_red_mushroom', 'huge_brown_mushroom', 'bamboo', 'random_selector', 'random_boolean_selector'];
 const TAGS = ['stone_ore_replaceables', 'deepslate_ore_replaceables', 'base_stone_overworld', 'height_specific_ore_replaceables', 'features_cannot_replace', 'geode_invalid_blocks', ...TREE_TAGS];
 
 export class Decorator {
@@ -48,14 +55,16 @@ export class Decorator {
     const warm = Object.fromEntries(await Promise.all(biomes.map(async b => { const o = await get(`worldgen/biome/${b}.json`); return [b, { t: o.temperature, patches: o.temperature_modifier === 'frozen', wet: o.has_precipitation }] as [string, Warm]; })));
     // файлы ссылаются друг на друга: украшение → вложенные украшения → выбор блока. Собираем всё в одно дерево, теги — по пути
     const need = new Set(TAGS), bad = (kind: string) => { throw new Skip(kind); };
-    const block = async (o: Json): Promise<Json> => { if (typeof o === 'string') o = await get(`worldgen/block_state_provider/${bare(o)}.json`); return o.source ? { ...o, source: await block(o.source) } : o.rules ? { ...o, rules: await Promise.all(o.rules.map(async (r: Json) => ({ ...r, then: await block(r.then) }))), ...o.fallback && { fallback: await block(o.fallback) } } : o; };
+    const block = async (o: Json): Promise<Json> => { if (typeof o === 'string') o = await get(`worldgen/block_state_provider/${bare(o)}.json`); return bare(o.type ?? '') === 'rotated' ? { ...o, state: await block(o.state) } : o.source ? { ...o, source: await block(o.source) } : o.rules ? { ...o, rules: await Promise.all(o.rules.map(async (r: Json) => ({ ...r, then: await block(r.then) }))), ...o.fallback && { fallback: await block(o.fallback) } } : o; };
     /** у дерева выбор блока спрятан глубже: ствол, листва, корни, украшения */ const parts = async (o: Json): Promise<Json> => Array.isArray(o) ? Promise.all(o.map(parts)) : o && typeof o === 'object' ? Object.fromEntries(await Promise.all(Object.entries(o).map(async ([k, v]) => [k, /provider$/.test(k) ? await block(v) : await parts(v)]))) : o;
     const placed = async (o: Json): Promise<Json> => { if (typeof o === 'string') o = await get(`worldgen/placed_feature/${bare(o)}.json`); return { placement: o.placement, feature: await feature(o.feature) }; };
     const feature = async (o: Json): Promise<Json> => {
-      if (typeof o === 'string') o = await get(`worldgen/feature/${bare(o)}.json`); const kind = bare(o.type); if (!KINDS[kind] || !kinds.includes(kind) || !knows(o)) bad(kind); o = { ...o };
+      if (typeof o === 'string') o = await get(`worldgen/feature/${bare(o)}.json`); const kind = bare(o.type); if (!KINDS[kind] || !kinds.includes(kind) || !knows(o) || pale(o) && !kinds.includes('vegetation_patch')) bad(kind); o = { ...o }; if (kind === 'sculk_patch') o.need = Sculk.need;
       if (kind === 'block_pile') o.state_provider = await block(o.state_provider); if (kind === 'simple_block') o.to_place = await block(o.to_place); if (kind === 'disk') o.state_provider = await block(o.state_provider); if (kind === 'block_column') o.layers = await Promise.all(o.layers.map(async (l: Json) => ({ ...l, provider: await block(l.provider) })));
       if (kind === 'random_selector') { o.features = await Promise.all(o.features.map(async (f: Json) => ({ ...f, feature: await placed(f.feature) }))); o.default = await placed(o.default); } if (kind === 'random_boolean_selector') { o.feature_true = await placed(o.feature_true); o.feature_false = await placed(o.feature_false); }
       if (/^(tree|fallen_tree|huge_\w+)$/.test(kind)) o = await parts(o);
+      if (kind === 'tree') o.decorators = await Promise.all(o.decorators.map(async (d: Json) => bare(d.type) === 'pale_moss' ? { ...d, patch: await feature('pale_moss_patch') } : d)); if (kind === 'root_system') o = await parts(o); if (/vegetation_patch$/.test(kind)) { o.ground_state = await block(o.ground_state); o.vegetation_feature = await placed(o.vegetation_feature); }
+      if (/^(root_system|coral_\w+)$/.test(kind)) o.feature = await placed(o.feature); if (kind === 'overlay' || kind === 'sequence') o.features = await Promise.all(o.features.map(placed)); if (kind === 'lake') { o.fluid = await block(o.fluid); o.barrier = await block(o.barrier); }
       if (kind === 'simple_random_selector') o.features = await Promise.all(o.features.map(placed)); if (kind === 'weighted_random_selector') o.features = await Promise.all(o.features.map(async (f: Json) => ({ ...f, data: await placed(f.data) }))); return o;
     };
     const look = (o: Json): void => { if (typeof o === 'string') { if (o[0] === '#') need.add(bare(o.slice(1))); } else if (Array.isArray(o)) o.forEach(look); else if (o && typeof o === 'object') { if (bare(o.type ?? '') === 'matching_block_tag') need.add(bare(o.tag)); Object.values(o).forEach(look); } };

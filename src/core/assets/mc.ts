@@ -155,7 +155,7 @@ export const soundIndex = (): Promise<Record<string, { sounds: (string | { name:
 export const soundFile = async (n: string) => { const r = await cfetch(BASE + 'sounds/' + n + '.ogg'); return r.ok ? r.arrayBuffer() : null; };
 export async function loadNames(lang) { NAMES = await json(BASE + `lang/${LANGF[lang]}.json`); }
 export const nameOf = n => { if (VNAME[n]) return VNAME[n]; if (n?.startsWith('compass#@')) return NAMES['item.minecraft.lodestone_compass'] || 'Lodestone Compass'; const v = varOf(n); n = baseOf(n); const s = NAMES['block.minecraft.' + n] || NAMES['item.minecraft.' + n] || n.replace(/_/g, ' ');
-  if (v == null || HUE.test(v)) return s;
+  if (v == null || HUE.test(v) || v[0] === '@') return s;
   const L = (k: string, d = k) => NAMES[k] || d, lvl = (x: number) => L('enchantment.level.' + x, String(x)); // уровень — римскими, как в игре
   const what = n === 'painting' ? L('painting.minecraft.' + v + '.title', v) : n === 'light' ? v : n === 'test_block' ? L('test_block.mode.' + v, v)
     : n === 'enchanted_book' ? v.split('.').reduce((a: string[], x, i, A) => i % 2 ? a : [...a, L('enchantment.minecraft.' + x, x) + ' ' + lvl(+A[i + 1])], []).join(', ')
@@ -185,8 +185,9 @@ const HUE = /^c([0-9a-f]{6})(?:t\w+)?$/, /** отделка брони: в ко�
 /** цвет звезды — среднее её цветов (client/color/item/Firework) */
 const starHue = (e: any): number | null => { const l: number[] = e?.colors ?? []; return l.length ? [16, 8, 0].reduce((r, b) => r << 8 | Math.floor(l.reduce((s, c) => s + (c >> b & 255), 0) / l.length), 0) : null; };
 const STONE = 'minecraft:lodestone_tracker'; // компас, привязанный к магнетиту: «compass#@x,y,z», цели уже нет — «compass#@»
-export const compOf = (n: string): any => n.startsWith('compass#@') ? { [STONE]: { ...n.length > 9 ? { target: { pos: n.slice(9).split(',').map(Number), dimension: 'minecraft:overworld' } } : {}, tracked: true } } : hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
-export const fromComp = (id: string, c: any): string => { if (id === 'compass' && c?.[STONE]) return 'compass#@' + (c[STONE].target?.pos?.join() ?? ''); const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
+const CHART = 'minecraft:map_id'; // карта с номером: «filled_map#@7»
+export const compOf = (n: string): any => /map#@/.test(n) ? { [CHART]: +n.split('#@')[1] } : n.startsWith('compass#@') ? { [STONE]: { ...n.length > 9 ? { target: { pos: n.slice(9).split(',').map(Number), dimension: 'minecraft:overworld' } } : {}, tracked: true } } : hue(n) != null ? baseOf(n) === 'firework_star' ? { 'minecraft:firework_explosion': { shape: 'small_ball', colors: [hue(n)] } } : { 'minecraft:dyed_color': hue(n) } : VCOMP[n] || (varProps(n) ? { 'minecraft:block_state': varProps(n) } : null);
+export const fromComp = (id: string, c: any): string => { if (id === 'compass' && c?.[STONE]) return 'compass#@' + (c[STONE].target?.pos?.join() ?? ''); if (c?.[CHART] !== undefined) return id + '#@' + c[CHART]; const j = JSON.stringify(c); for (const k in VCOMP) if (baseOf(k) === id && JSON.stringify(VCOMP[k]) === j) return k;
   const dc = c?.['minecraft:dyed_color'], h = id === 'firework_star' ? starHue(c?.['minecraft:firework_explosion']) : typeof dc === 'number' ? dc : dc?.rgb, tm = c?.['minecraft:trim']?.material, end = typeof tm === 'string' ? 't' + tm.replace(/^minecraft:/, '') : ''; if (h != null) return id + '#c' + (h & 0xffffff).toString(16).padStart(6, '0') + end; if (end) return id + '#' + end;
   const bs = c?.['minecraft:block_state'], p = VAR_PROP[id]; return bs && p && bs[p] != null ? id + '#' + bs[p] : id; };
 // вкладка как в игре: свет — 16 уровней, тестовый блок — 4 режима, картины — каждая отдельно (в «Инструментах оператора» — те,
@@ -479,6 +480,8 @@ async function build(applies, name, props: Record<string, string> = {}) {
     geo.setIndex(g.i); geo.computeBoundingSphere();
     return { geo, mat };
   });
+  // куб из шести отдельных граней (большие грибы): в модели нет ни одного целого куба, но снаружи он сплошной — собираем как обычный блок, а не копиями модели (команда видеокарте на каждую грань)
+  if (!full && !liquid && quads.length >= 6 && quads.every(q => q.di >= 0) && [0, 1, 2, 3, 4, 5].every(d => quads.some(q => { if (q.di !== d) return false; const lo = [9, 9, 9], hi = [-9, -9, -9]; q.p.forEach((c: number, i: number) => { lo[i % 3] = Math.min(lo[i % 3], c); hi[i % 3] = Math.max(hi[i % 3], c); }); return hi.filter((h, i) => h - lo[i] > .99).length === 2; }))) { full = true; if (solid && !boxes.length) boxes.push([-.5, -.5, -.5, .5, .5, .5]); }
   const cube = full || liquid; // такие собираются в общую сетку куска с отсечением граней
   return { particle, ptint, parts, full, boxes, quads, cube, liquid, opaque: full && quads.every(q => !q.mat.transparent && !q.mat.alphaTest) };
 }
@@ -742,6 +745,7 @@ export type IconLayer = { tpl: any, gui: THREE.Matrix4, local: THREE.Matrix4, sl
 let GUI: Promise<Record<string, any[]>> | null = null;
 // подсказки предметов, как в игре (выгрузка MF-GameDump → public/tips.json): строки из кусков {t, c — цвет, i — курсив}
 export let TIPS: Record<string, { t: string, c?: number, i?: boolean }[][]> = {};
+export const chartInfo: { of: (id: number) => { k: number, lock?: boolean } | null | undefined } = { of: () => null };
 let tipsLoad: Promise<void> | null = null;
 export const loadTips = () => tipsLoad ??= fetch('tips.json').then(r => r.ok ? r.json() : Promise.reject()).then(j => { TIPS = j; }).catch(() => { tipsLoad = null; });
 export type Tip = { t: string, c?: number, i?: boolean }[];
@@ -761,6 +765,7 @@ export function itemTip(rec: Tip[], it: { components?: unknown }, left: number, 
   for (const en of [c['minecraft:stored_enchantments'], c['minecraft:enchantments']]) if (en) for (const [id, l] of Object.entries(en.levels ?? en)) { const k = 'enchantment.minecraft.' + key(id); out.push([{ t: (N[k] || key(id)) + (l === 1 && ONE.has(key(id)) ? '' : ' ' + (N['enchantment.level.' + l] || l)), c: /_curse$/.test(id) ? 0xff5555 : 0xaaaaaa }]); }
   const tm = c['minecraft:trim']; if (typeof tm?.material === 'string' && typeof tm.pattern === 'string') { const tint = TRIM_INK[key(tm.material)]; gray(N['item.minecraft.smithing_template.upgrade']); for (const s of [N['trim_pattern.minecraft.' + key(tm.pattern)], N['trim_material.minecraft.' + key(tm.material)]]) out.push([{ t: ' ' + (s ?? ''), c: tint }]); } // ArmorTrim.addToTooltip
   if (c['minecraft:dyed_color'] != null) gray(N['item.dyed'], true);
+  if (c[CHART] !== undefined) { const m = chartInfo.of(c[CHART]); if (!m) gray(N['filled_map.unknown']); else { gray(fmt(N['filled_map.id'], c[CHART])); if (m.lock) gray(N['filled_map.locked']); gray(fmt(N['filled_map.scale'], 1 << m.k)); gray(fmt(N['filled_map.level'], m.k, 4)); } } // масштаб в игре — с F3+H
   out.push(...rec.slice(1)); while (!out.at(-1)!.length) out.pop(); // пустой хвост (у еды)
   if (max && left < max) out.push([{ t: fmt(N['item.durability'] || 'Durability: %s / %s', left, max) }]); // в игре — только с F3+H, на телефоне такой кнопки нет
   return out;

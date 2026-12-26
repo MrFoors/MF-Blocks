@@ -14,8 +14,9 @@ import type { AiEnv, Kind, Mob } from '../mob.ts';
 /** чем занята цель: две цели с общим флагом сразу не работают */
 export const MOVE = 1, LOOK = 2, JUMP = 4, TARGET = 8;
 /** цель (Goal): можно ли начать, продолжать ли; every — тикать каждый тик, а не через один */
-export type Goal = { prio: number, flags: number, on: boolean, every?: boolean, /** более важная цель её не перебьёт (isInterruptable) */ firm?: boolean, can: () => boolean, go: () => boolean, start?: () => void, stop?: () => void, tick?: () => void };
-export type GoalDef = Omit<Goal, 'prio' | 'flags' | 'on'>;
+export type Goal = { prio: number, flags: number, /** номера флагов (замков) */ keys: number[], on: boolean, every?: boolean, /** более важная цель её не перебьёт (isInterruptable) */ firm?: boolean, can: () => boolean, go: () => boolean, start?: () => void, stop?: () => void, tick?: () => void };
+export type GoalDef = Omit<Goal, 'prio' | 'flags' | 'keys' | 'on'>;
+const keysOf = (flags: number) => [0, 1, 2, 3].filter(i => flags & 1 << i);
 /** приманка на удочке, которой правят в седле */
 export const STICKS: Record<string, string> = { strider: 'warped_fungus_on_a_stick', pig: 'carrot_on_a_stick' };
 /** Mob.DEFAULT_ATTACK_REACH: насколько дальше своей коробки достаёт */
@@ -59,10 +60,10 @@ export class Brain {
     this.e = e; this.env = env; this.m = m; this.malus = m.malus; this.doors = !!m.doors; this.rnd = new GameRandom(BigInt(Math.floor(seed)));
     m.goals(this);
   }
-  goal(prio: number, flags: number, g: GoalDef) { this.goals.push({ prio, flags, on: false, ...g }); }
+  goal(prio: number, flags: number, g: GoalDef) { this.goals.push({ prio, flags, keys: keysOf(flags), on: false, ...g }); }
   /** removeAllGoals: всё бросил и больше ничего не хочет */
   wipe() { for (const g of this.goals) this.halt(g); this.goals = []; }
-  hunt(prio: number, g: GoalDef, flags = TARGET) { this.hunts.push({ prio, flags, on: false, ...g }); }
+  hunt(prio: number, g: GoalDef, flags = TARGET) { this.hunts.push({ prio, flags, keys: keysOf(flags), on: false, ...g }); }
 
   // ─── что вокруг ───
   get eye() { return this.env.eyeOf(this.e); }
@@ -105,12 +106,14 @@ export class Brain {
   // ─── цели (GoalSelector) ───
   private halt(g: Goal) { if (g.on) { g.on = false; g.stop?.(); } }
   private run(all: boolean, list = this.goals) { for (const g of list) if (g.on && (all || g.every)) g.tick?.(); }
+  /** нет ли среди замков цели важнее */
+  private open(g: Goal) { for (const i of g.keys) { const l = this.lock[i]; if (l && (l.firm || g.prio >= l.prio)) return false; } return true; }
   private select(list = this.goals) {
     for (const g of list) if (g.on && (this.off & g.flags || !g.go())) this.halt(g);
     for (let i = 0; i < 4; i++) if (this.lock[i] && !this.lock[i]!.on) this.lock[i] = null;
-    for (const g of list) { if (g.on || this.off & g.flags) continue; const mine = [0, 1, 2, 3].filter(i => g.flags & 1 << i);
-      if (!mine.every(i => !this.lock[i] || !this.lock[i]!.firm && g.prio < this.lock[i]!.prio) || !g.can()) continue;
-      for (const i of mine) { if (this.lock[i]) this.halt(this.lock[i]!); this.lock[i] = g; } if (!g.on) { g.on = true; g.start?.(); } }
+    for (const g of list) { if (g.on || this.off & g.flags) continue;
+      if (!this.open(g) || !g.can()) continue;
+      for (const i of g.keys) { if (this.lock[i]) this.halt(this.lock[i]!); this.lock[i] = g; } if (!g.on) { g.on = true; g.start?.(); } }
     this.run(true, list);
   }
   /** Mob.serverAiStep */

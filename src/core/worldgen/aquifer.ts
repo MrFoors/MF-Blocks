@@ -1,6 +1,6 @@
 // Вода и лава под землёй (Aquifer): мир поделён на ячейки 16×12×16, у каждой случайный центр и свой уровень жидкости — море, свой водоём, лава или сухо.
 // Клетку решают три ближайших центра: на границе разных уровней встаёт каменная перегородка. Решение — и для пустот формулы, и для туннелей (плотность 0)
-import type { XoroRandom } from '../structure/random.ts';
+import { Spot } from './random.ts';
 import { volume, type Density } from './density.ts';
 
 /** что в клетке: камень остаётся, пусто, вода, лава */
@@ -16,15 +16,15 @@ const AROUND = [[0, 0], [-2, -1], [-1, -1], [0, -1], [1, -1], [-3, 0], [-2, 0], 
 export type AquiferRules = { barrier: any, exclusion: any, fluid_level_floodedness: any, fluid_level_spread: any, lava: any, surface_level: any };
 /** общее для всех чанков мира: примерная высота земли считается плитками 16×16 и помнится */
 export class AquiferWorld {
-  readonly d: Density; readonly rules: AquiferRules; readonly random: ReturnType<XoroRandom['positional']>; readonly sea: number; private tiles = new Map<string, Int16Array>();
-  constructor(d: Density, rules: AquiferRules, sea: number) { this.d = d; this.rules = rules; this.sea = sea; this.random = d.named('aquifer').positional(); }
+  readonly d: Density; readonly rules: AquiferRules; readonly random: Spot; readonly sea: number; private tiles = new Map<number, Int16Array>(); private last = NaN; private tile: Int16Array | undefined; private flood: Fluid; private lava: Fluid = { level: DEEP_LAVA, type: LAVA };
+  constructor(d: Density, rules: AquiferRules, sea: number) { this.d = d; this.rules = rules; this.sea = sea; this.random = new Spot(d.named('aquifer').positional()); this.flood = { level: sea, type: WATER }; }
   surface(x: number, z: number) {
-    const cx = x >> 4, cz = z >> 4, k = cx + ',' + cz; let t = this.tiles.get(k);
-    if (!t) { if (this.tiles.size > 4096) this.tiles.clear(); this.tiles.set(k, t = Int16Array.from(this.d.sample(this.rules.surface_level, volume(4, 1, 4, cx * 16, 0, cz * 16, 4, 1, 4)), Math.floor)); }
+    const cx = x >> 4, cz = z >> 4, k = cx * 4194304 + cz; let t = k === this.last ? this.tile : this.tiles.get(k);
+    if (!t) { if (this.tiles.size > 4096) this.tiles.clear(); this.tiles.set(k, t = Int16Array.from(this.d.sample(this.rules.surface_level, volume(4, 1, 4, cx * 16, 0, cz * 16, 4, 1, 4)), Math.floor)); } this.last = k; this.tile = t;
     return t[(z >> 2 & 3) << 2 | x >> 2 & 3];
   }
   /** жидкость «вообще»: внизу лава, выше — море */
-  global(y: number): Fluid { return y < DEEP_LAVA ? { level: DEEP_LAVA, type: LAVA } : { level: this.sea, type: WATER }; }
+  global(y: number): Fluid { return y < DEEP_LAVA ? this.lava : this.flood; }
 }
 
 /** расчёт для одного чанка */

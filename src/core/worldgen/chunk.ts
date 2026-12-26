@@ -1,5 +1,6 @@
 // Заготовка чанка для генерации мира (ProtoChunk) и окно 3×3 для украшений (WorldGenRegion) — docs/worldgen.md, раздел 1.
 // Это ещё не мир: в World чанк попадает готовым. Координаты всюду — мира; низ — min, а не ноль. Воздух — undefined.
+import { regionRandom, type XoroRandom } from '../structure/random.ts';
 import { info } from '../world/game.ts';
 import { CAVE, wet, type Data, type Mob } from '../structure/site.ts';
 import type { Zoom } from './zoom.ts';
@@ -73,6 +74,7 @@ export class Chunk {
 export class Region {
   readonly cx: number; readonly cz: number; /** число мира */ readonly seed: bigint; private around: Chunk[];
   constructor(seed: bigint, cx: number, cz: number, chunk: (cx: number, cz: number) => Chunk) { this.seed = seed; this.cx = cx; this.cz = cz; this.around = Array.from({ length: 9 }, (_, i) => chunk(cx - 1 + i % 3, cz - 1 + Math.floor(i / 3))); }
+  /** случайное самого окна (WorldGenRegion.getRandom) — одно на все украшения чанка */ private own: XoroRandom | null = null; get random() { return this.own ??= regionRandom(this.seed, this.cx, this.cz); }
   /** чанк этой клетки; нет — она за окном */
   chunk(x: number, z: number): Chunk | undefined { const a = (x >> 4) - this.cx + 1, b = (z >> 4) - this.cz + 1; return a < 0 || a > 2 || b < 0 || b > 2 ? undefined : this.around[b * 3 + a]; }
   get(x: number, y: number, z: number) { return this.chunk(x, z)?.get(x, y, z); }

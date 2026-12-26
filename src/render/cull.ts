@@ -9,31 +9,31 @@ import { OPEN, Sight } from '../core/world/sight.ts';
 import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
 import { chunkMeshes, slabCache, wakeCells } from './chunks.ts';
-import { FAR, NEAR, TWIG, hardy, thinAll } from './thin.ts';
+import { FAR, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, dist, gfx, renderer, sun } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
-type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие ещё видны в клетке, шестнадцатыми (17 — никакие) */ cut?: Uint8Array | null };
-export function partOf(l: [cell: number, n: number, dir?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null }; }
+type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array };
+export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, h: Uint8Array.from(l, e => e[3] ?? 0) }; }
 
 /** видимые клетки — в начало сетки. Прозрачное переставляет сортировка (chunks.ts, sortMesh) */
 export function order(m: THREE.Mesh, on: Uint8Array | null = null) {
   const p = m.userData.part as Part; p.on = on; if (m.userData.tc) { m.userData.sorted = false; return; }
   if ((m as any).isInstancedMesh) return orderInst(m as THREE.InstancedMesh, p, on);
-  const ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array, cut = m.userData.twig ? p.cut : null; let k = 0, seen = 0;
-  for (const want of [1, 0]) { for (let j = 0; j < p.s.length; j++) { if ((on && !(on[p.s[j]] & p.d[j]) || cut?.[p.s[j]] ? 0 : 1) !== want) continue;
+  const ix = m.geometry.index!, a = ix.array as Uint16Array | Uint32Array, cut = m.userData.twig || m.userData.deco ? p.cut : null; let k = 0, seen = 0;
+  for (const want of [1, 0]) { for (let j = 0; j < p.s.length; j++) { if ((on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j] ? 0 : 1) !== want) continue;
       for (let v = p.q[j] * 4, e = p.q[j + 1] * 4; v < e; v += 4, k += 6) { a[k] = v; a[k + 1] = v + 3; a[k + 2] = v + 2; a[k + 3] = v; a[k + 4] = v + 2; a[k + 5] = v + 1; } }
     if (want) seen = k; }
   ix.needsUpdate = true; m.geometry.drawRange.count = seen; m.onBeforeShadow = () => { m.geometry.drawRange.count = Infinity; }; m.onAfterShadow = () => { m.geometry.drawRange.count = seen; };
 }
-/** копии модели: место — три последних числа матрицы, остальное у всех одно. Растения (thin.ts) — без тех, что уже растаяли */
+/** копии модели: место — три последних числа матрицы, остальное у всех одно */
 function orderInst(m: THREE.InstancedMesh, p: Part, on: Uint8Array | null) {
-  const ps = m.userData.ps as number[], M = m.instanceMatrix.array, ic = m.instanceColor?.array, col = ic && (m.userData.col ||= ic.slice()), deco = m.userData.deco, cut = deco ? p.cut : null; let k = 0, seen = 0;
-  for (const want of on && !deco ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (on && (on[p.s[j]] ? 1 : 0) !== want) continue; let min = cut ? cut[p.s[j]] / 16 : 0; if (min > 1) continue; if (!m.userData.weed) min = 0;
-      for (let i = p.q[j] * 3, e = p.q[j + 1] * 3; i < e; i += 3, k++) { if (min && hardy(ps[i], ps[i + 2]) < min) break; const o = k * 16 + 12, q = k * 3; M[o] = ps[i]; M[o + 1] = ps[i + 1]; M[o + 2] = ps[i + 2]; if (col) { ic[q] = col[i]; ic[q + 1] = col[i + 1]; ic[q + 2] = col[i + 2]; } } }
+  const ps = m.userData.ps as number[], M = m.instanceMatrix.array, ic = m.instanceColor?.array, col = ic && (m.userData.col ||= ic.slice()); let k = 0, seen = 0;
+  for (const want of on ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (on && (on[p.s[j]] ? 1 : 0) !== want) continue;
+      for (let i = p.q[j] * 3, e = p.q[j + 1] * 3; i < e; i += 3, k++) { const o = k * 16 + 12, q = k * 3; M[o] = ps[i]; M[o + 1] = ps[i + 1]; M[o + 2] = ps[i + 2]; if (col) { ic[q] = col[i]; ic[q + 1] = col[i + 1]; ic[q + 2] = col[i + 2]; } } }
     if (want) seen = k; }
   m.count = seen; m.instanceMatrix.needsUpdate = true; if (ic) m.instanceColor!.needsUpdate = true;
-  m.onBeforeShadow = () => { m.count = p.n; }; m.onAfterShadow = () => { m.count = seen; }; // растения тени не бросают (chunks.ts, casts)
+  m.onBeforeShadow = () => { m.count = p.n; }; m.onAfterShadow = () => { m.count = seen; };
 }
 
 type View = { x: number, z: number, cells: number[], on: Uint8Array | null, box: THREE.Box3, cut: Uint8Array | null, /** клетки, где веточки листвы уже растаяли */ bald: Uint8Array | null };

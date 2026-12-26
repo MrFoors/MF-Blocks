@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { WorldRandom, decorationSeed } from '../src/core/worldgen/random.ts';
-import { chunkRandom } from '../src/core/structure/random.ts';
+import { Spot, WorldRandom, decorationSeed } from '../src/core/worldgen/random.ts';
+import { XoroRandom, chunkRandom } from '../src/core/structure/random.ts';
 import { render } from '../tools/worldgen.ts';
 import { compare } from './worldgenData.ts';
 
@@ -14,3 +14,6 @@ test('случайное генерации: быстрое — то же, чт�
 });
 
 compare('ores', ['ore']);
+test('быстрое случайное клетки (Spot) — те же числа, что у positional().at', () => {
+  for (const seed of [0n, 20261225n, -8817263541234567n]) { const p = new XoroRandom(seed).positional(), s = new Spot(p); for (let i = 0; i < 3000; i++) { const x = Math.imul(i, 7919) >> i % 20, y = i % 384 - 64, z = -Math.imul(i, 104729) >> i % 17, a = p.at(x, y, z), b = s.at(x, y, z); assert.deepEqual([b.float(), b.double(), b.int(10), b.int(9)], [a.float(), a.double(), a.int(10), a.int(9)]); } }
+});

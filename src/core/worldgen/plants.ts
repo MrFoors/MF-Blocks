@@ -12,11 +12,22 @@ import { holds, int, name, oneOf, pick, soft, test, type Pick, type Tags, type T
 const TALL = /^minecraft:(sunflower|lilac|rose_bush|peony|tall_grass|large_fern|pitcher_plant|small_dripleaf|tall_seagrass)\b/;
 const half = (w: Region, s: string, h: string, x: number, y: number, z: number) => { s = s.replace(/half=\w+/, 'half=' + h); return s.includes('waterlogged=') ? s.replace(/waterlogged=\w+/, 'waterlogged=' + (fluidOf(w.get(x, y, z))?.t === 'water')) : s; };
 
+/** MossyCarpetBlock: бледный ковёр залезает на стены вокруг — в своей клетке и клеткой выше. Стороны заново: у нижнего и у нового — где есть опора, у верхнего — только прежние */
+const SIDE4 = ['north', 'east', 'south', 'west'], CARPET = 'minecraft:pale_moss_carpet', part = (s: string | undefined, d: string) => s?.startsWith(CARPET) ? RegExp(d + '=(\\w+)').exec(s)![1] : '';
+export function carpetAt(w: Region, x: number, y: number, z: number, base: boolean, was?: string): string | null {
+  const over = w.get(x, y + 1, z), under = w.get(x, y - 1, z), o: Record<string, string> = { bottom: String(base) };
+  for (const d of SIDE4) { const [a, b, c] = WAY[d]; let s = attaches(w.get(x + a, y + b, z + c), OPP[d]) ? was && !base ? part(was, d) : 'low' : 'none'; if (s === 'low') { if (over?.includes('bottom=false') && !/^(|none)$/.test(part(over, d))) s = 'tall'; if (!base && part(under, d) === 'none') s = 'none'; } o[d] = s; }
+  return base || SIDE4.some(d => o[d] !== 'none') ? state('pale_moss_carpet', o) : null;
+}
+function carpet(w: Region, x: number, y: number, z: number) {
+  const r = w.random; w.set(x, y, z, carpetAt(w, x, y, z, true)); const over = w.get(x, y + 1, z); if (over?.startsWith(CARPET) ? over.includes('bottom=true') : !soft(over)) return; let top = carpetAt(w, x, y + 1, z, false); if (!top) return;
+  for (const d of SIDE4) if (part(top, d) !== 'none' && !r.bool()) top = top.replace(RegExp(d + '=\\w+'), d + '=none'); if (SIDE4.some(d => part(top!, d) !== 'none') && top !== over) { w.set(x, y + 1, z, top); w.set(x, y, z, carpetAt(w, x, y, z, true)); }
+}
 /** SimpleBlockFeature: блок, если он здесь удержится; высокому растению нужна и клетка сверху */
 export class One implements Feature {
   private what: Pick; constructor(o: any, tags: Tags) { this.what = pick(o.to_place, tags); }
   place(w: Region, r: GameRandom, x: number, y: number, z: number) {
-    const s = this.what(w, r, x, y, z); if (!s || !holds(w, s, x, y, z)) return false; if (!TALL.test(s)) { w.set(x, y, z, s); return true; }
+    const s = this.what(w, r, x, y, z); if (!s || !holds(w, s, x, y, z)) return false; if (s.startsWith('minecraft:pale_moss_carpet')) { carpet(w, x, y, z); return true; } if (!TALL.test(s)) { w.set(x, y, z, s); return true; }
     const up = w.get(x, y + 1, z), a = fluidOf(up), b = fluidOf(s); if (up && (a?.t !== b?.t || a?.a !== b?.a || !soft(up))) return false;
     w.set(x, y, z, half(w, s, 'lower', x, y, z)); w.set(x, y + 1, z, half(w, s, 'upper', x, y + 1, z)); return true;
   }
@@ -74,6 +85,11 @@ export class Spring implements Feature {
 export class Choice implements Feature {
   private l: Feature[]; private one: (r: GameRandom) => number; constructor(l: Feature[], one: (r: GameRandom) => number) { this.l = l; this.one = one; }
   place(w: Region, r: GameRandom, x: number, y: number, z: number) { return this.l[this.one(r)].place(w, r, x, y, z); }
+}
+/** OverlayFeature — ставит всё; SequenceFeature — пока ставится */
+export class Several implements Feature {
+  private l: Feature[]; private all: boolean; constructor(l: Feature[], all: boolean) { this.l = l; this.all = all; }
+  place(w: Region, r: GameRandom, x: number, y: number, z: number) { if (this.all) return this.l.every(q => q.place(w, r, x, y, z)); let any = false; for (const q of this.l) any = q.place(w, r, x, y, z) || any; return any; }
 }
 /** RandomSelectorFeature: по очереди — выпал ли шанс; никто — обычное */
 export class Chance implements Feature {

@@ -32,7 +32,7 @@ export class XoroRandom {
   double() { return Number(this.g.long() >> 11n) * DB; }
   gauss() { if (this.spare !== null) { const v = this.spare; this.spare = null; return v; } let x, y, q; do { x = 2 * this.double() - 1; y = 2 * this.double() - 1; q = x * x + y * y; } while (q >= 1 || q === 0); const m = Math.sqrt(-2 * Math.log(q) / q); this.spare = y * m; return x * m; }
   /** forkPositional: своё случайное у каждой клетки */
-  positional() { const lo = this.g.long(), hi = this.g.long(); return { at: (x: number, y: number, z: number) => new XoroRandom(new Xoro(BigInt.asUintN(64, posSeed(x, y, z)) ^ lo, hi)),
+  positional() { const lo = this.g.long(), hi = this.g.long(); return { /** зерно — для Spot (worldgen/random.ts) */ lo, hi, at: (x: number, y: number, z: number) => new XoroRandom(new Xoro(BigInt.asUintN(64, posSeed(x, y, z)) ^ lo, hi)),
     /** fromHashOf: половинки MD5 имени */ named: (a: bigint, b: bigint) => new XoroRandom(new Xoro(a ^ lo, b ^ hi)) }; }
 }
 

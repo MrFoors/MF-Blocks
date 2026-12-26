@@ -1,9 +1,11 @@
 // Особые рецепты верстака — у каждого своё правило (DyeRecipe, TransmuteRecipe, FireworkRocketRecipe, FireworkStarRecipe, FireworkStarFadeRecipe,
 // BookCloningRecipe, BannerDuplicateRecipe, ShieldDecorationRecipe, DecoratedPotRecipe, ImbueRecipe). Ингредиенты и результаты — из игры (gen/items.ts: CRAFT, DYES);
-// починка — player/gear.ts. ponytail: увеличения карты (map_extending) нет — нет самих карт
+// починка — player/gear.ts
 import { DYES } from './gen/items.ts';
 import type { Slot } from './crafting.ts';
 
+/** масштаб карты по номеру (client/charts.ts); null — такой карты нет */
+export const atlas: { scale: (id: number) => number | null } = { scale: () => null };
 type It = NonNullable<Slot>; type Comp = Record<string, any>;
 /** обрезанная сетка: ширина, высота, клетки, сколько предметов; is — подходит ли предмет под ингредиент №i */
 type Grid = { w: number, h: number, cells: Slot[], n: number };
@@ -47,6 +49,8 @@ export function special(kind: string, f: Record<string, any>, g: Grid, is: (ing:
       const l = layers(o.b[0]), { [M + 'banner_patterns']: _, ...c } = comps(o.s[0]); return { result: make(id, count, { ...c, ...(l.length ? { [M + 'banner_patterns']: l } : {}), [M + 'base_color']: bare(o.b[0].id).replace(/_banner$/, '') }) }; }
     case 'crafting_decorated_pot': { if (g.w !== 3 || g.h !== 3 || g.n !== 4) return null; const at: [string, number][] = [['back', 1], ['left', 3], ['right', 5], ['front', 7]];
       if (!at.every(([k, i]) => g.cells[i] && is(f[k + 'Pattern'], g.cells[i]!))) return null; return { result: make(id, count, { [M + 'pot_decorations']: Object.fromEntries(at.map(([k, i]) => { const { count: __, ...s } = g.cells[i]!; return [k, s]; })) }) }; }
+    case 'crafting_special_mapextending': { const c = g.cells[4]; if (g.n !== 9 || !g.cells.every((s, i) => is(i === 4 ? f.map : f.material, s!)) || (atlas.scale(comps(c!)[M + 'map_id']) ?? 4) > 3) return null;
+      return { result: make(bare(c!.id), 1, { ...comps(c!), [M + 'map_post_processing']: 'scale' }) }; } // новую картинку даёт client/charts.ts, когда забрали
     case 'crafting_imbue': { if (g.n !== 9 || !g.cells.every((s, i) => is(i === 4 ? f.source : f.material, s!))) return null; const p = comps(g.cells[4]!)[M + 'potion_contents']; return { result: make(id, count, p ? { [M + 'potion_contents']: p } : {}) }; }
   }
   return null;
