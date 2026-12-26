@@ -50,7 +50,7 @@ export type Live = {
   /** часы мира (core/world/day.ts) */ day?: Clock, /** погода, если меняется сама */ skies?: Skies,
   /** предупреждения крикунов (WardenSpawnTracker) */ hunt?: { since: number, level: number, cool: number },
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
-  /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][],
+  /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][], /** сколько тиков игрок не спал (entity/special.ts) */ rest?: number,
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
 
 // ─── клиент → ядро ───────────────────────────────────────────────────────

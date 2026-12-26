@@ -53,7 +53,7 @@ export class Mobs extends MobBody {
   constructor(env: MobEnv) {
     super(); this.env = env; const { list } = env; this.places = new Places(env.world, list);
     this.ai = {
-      ...env, get minY() { return env.minY; }, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
+      ...env, get minY() { return env.minY; }, places: this.places, luck: this.luck, mind: e => this.brain(e), say: (e, ev) => env.sound(e, ev, 1, this.pitch(e)), murmur: e => this.say(e, 'ambient'), taped: () => !!this.replay, clock: () => this.clock ?? env.day(),
       dusk: () => this.dusk(),
       living: (e, r) => { const l: Ent[] = this.ai.kin(e, r, r, /./).filter(o => o !== e && o.hp > 0 && !MOBS[o.type].thing), p = this.ghost && !this.watched ? null : env.player(), a = box(e); return p && Math.max(a[0] - p.x, p.x - a[3], a[2] - p.z, p.z - a[5]) < r + .3 && p.y < a[4] + r && p.y + (p.tall ?? 1.8) > a[1] - r ? [...l, p] : l; },
       shift: e => this.shift(e, this.brain(e)), throwAt: (e, t) => MOBS[e.type].throws?.(this, e, t, this.brain(e)), eyeOf: eyeH, panics: e => this.brain(e).panicking, birth: (a, b) => this.birth(a, b), heir: (a, b) => { const t = this.traits(a, b); this.setAge(a, 6000); this.setAge(b, 6000); return this.child(a, t); }, summon: (type, x, y, z, yaw) => this.summon(type, x, y, z, yaw), born: (type, x, y, z) => this.born(type, x, y, z), convert: (e, type) => { turn(this, e, type); }, shells: this.shells, dye: (e, color) => { e.color = color; this.changed.add(e); }, ageUp: (e, sec) => this.ageUp(e, sec, false), warp: (e, x, y, z) => this.warp(e, x, y, z), remove: e => this.remove(e), buck: e => { this.unride(e); mad(this, e, this.brain(e)); },
@@ -83,7 +83,7 @@ export class Mobs extends MobBody {
   // ─── появление ───
   spawn(type: string, x: number, y: number, z: number, yaw = 0) {
     const m = MOBS[type]; if (!m) return null;
-    const e: Mob = { ...BLANK,
+    const e: Mob = { ...BLANK, patrol: undefined,
       id: this.replay?.shift()?.[0] ?? this.env.nextId(), kind: 'mob', type, hp: m.hp, step: m.step ?? .6, wide: f32(m.w) / 2, tall: f32(m.h), x, y, z, vx: 0, vy: 0, vz: 0, xo: x, yo: y, zo: z, yaw, rot: yaw, head: yaw, pitch: 0,
       tickCount: 0, removed: false, onGround: false, support: null, path: [], age: 0, love: 0, extra: 0, glint: 0, shorn: false, color: 'white', egg: this.replay ? 1e6 : 6000 + Math.floor(this.env.random() * 6000),
       air: m.lungs ?? 300, walk: 0, cd: 0, last: 0, hurt: 0, dead: 0, fall: 0, voice: 0, water: 0, lava: 0,
@@ -182,7 +182,7 @@ export class Mobs extends MobBody {
   /** Mob.checkDespawn: дальше 128 блоков (мелкая рыба — 64) — сразу, дальше 32 и полминуты без дела — случайно; в мирной сложности монстров нет */
   private fade(e: Mob, b: Brain, p: Ent | null) {
     if (HOSTILE.test(e.type) && this.env.diff() === 0) { this.remove(e); return true; } if (!p || this.keeps(e) || MOBS[e.type].thing) return false;
-    const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2, r = reachOf(e.type), goes = () => /^(cat|ocelot)$/.test(e.type) ? e.tickCount > 2400 : e.type === 'zombie_villager' ? !e.vil?.xp : e.jockey || !stays(e.type);
+    const d = (p.x - e.x) ** 2 + (p.y - e.y) ** 2 + (p.z - e.z) ** 2; if (e.patrol?.on && d <= 16384) return false; const r = reachOf(e.type), goes = () => /^(cat|ocelot)$/.test(e.type) ? e.tickCount > 2400 : e.type === 'zombie_villager' ? !e.vil?.xp : e.jockey || !stays(e.type);
     if (d > r * r && goes() || b.noAction > 600 && b.rnd.int(800) === 0 && d > 1024 && goes()) { this.remove(e); return true; } return false;
   }
   // ─── моб верхом на мобе ───
