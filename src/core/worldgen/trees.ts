@@ -25,15 +25,15 @@ const turned = (s: string, a: string) => s.replace(/axis=\w/, 'axis=' + a), wet 
 /** набор клеток с порядком HashSet игры: от него зависит, кому достанется следующий бросок и какое расстояние запишется в листву.
  *  Корзины по хешу, внутри — как добавляли; таблица растёт вдвое. ponytail: корзина из восьми и больше в игре становится деревом — на деревьях не встречается */
 export class Cells {
-  private keys = new Set<string>(); private table: V[][] = Array.from({ length: 16 }, () => []); private low = 0; get size() { return this.keys.size; }
+  /** номер клетки: дерево меньше 1024 блоков — младших битов хватает; строка была вдвое медленнее */ private key(p: V) { return p[1] + 64 << 20 | (p[2] & 1023) << 10 | p[0] & 1023; } private keys = new Set<number>(); private table: V[][] = Array.from({ length: 16 }, () => []); private low = 0; get size() { return this.keys.size; }
   private at(p: V) { const h = Math.imul(p[1] + Math.imul(p[2], 31) | 0, 31) + p[0] | 0; return (h ^ h >>> 16) & this.table.length - 1; }
-  has(p: V) { return this.keys.has(p.join()); }
+  has(p: V) { return this.keys.has(this.key(p)); }
   add(p: V) {
-    const k = p.join(); if (this.keys.has(k)) return; this.keys.add(k); const b = this.at(p); this.table[b].push([...p]); this.low = Math.min(this.low, b);
+    const k = this.key(p); if (this.keys.has(k)) return; this.keys.add(k); const b = this.at(p); this.table[b].push([...p]); this.low = Math.min(this.low, b);
     if (this.keys.size > this.table.length * .75) { const old = this.table; this.low = 0; this.table = Array.from({ length: old.length * 2 }, () => []); for (const l of old) for (const q of l) this.table[this.at(q)].push(q); }
   }
   *values() { for (const l of this.table) yield* l; }
-  /** достать первую */ take() { while (!this.table[this.low].length) this.low++; const p = this.table[this.low].shift()!; this.keys.delete(p.join()); return p; }
+  /** достать первую */ take() { while (!this.table[this.low].length) this.low++; const p = this.table[this.low].shift()!; this.keys.delete(this.key(p)); return p; }
   /** как в TreeDecorator.Context: устойчиво по высоте */ sorted() { return [...this.values()].sort((a, b) => a[1] - b[1]); }
 }
 

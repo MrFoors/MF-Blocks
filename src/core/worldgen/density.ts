@@ -56,8 +56,9 @@ function get(n: Node, v: Volume, a: Arena): Float32Array {
 // ─── шум ───
 type Layer = Octave & { /** ступеньками (SmearedPerlinNoise) */ smear: boolean, /** та же октава с частотой 1 — для точки */ unit?: Layer };
 /** слои по высоте для add(): клетка шума, доля в ней и плавность — у всех столбиков одни */ let FY = new Int32Array(512), KY = new Float32Array(512), UY = new Float32Array(512);
-/** addToVolume: прибавить шум во всех клетках объёма. По высоте углы клетки шума меняются редко — считаются заново только тогда */
-function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number) {
+/** addToVolume: прибавить шум во всех клетках объёма. По высоте углы клетки шума меняются редко — считаются заново только тогда.
+ *  need — где число понадобится (не 0); в остальных клетках остаётся что было: у шума земли из двух наборов по 16 октав почти везде нужен один */
+function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number, need?: Uint8Array) {
   const { p, amp, fudge, smear } = o, { nx, ny, nz, x: vx, z: vz, sx, sz } = v; xz *= o.freq; yy *= o.freq; let i = 0;
   if (ny > FY.length) { FY = new Int32Array(ny); KY = new Float32Array(ny); UY = new Float32Array(ny); } const fys = FY, kys = KY, us = UY;
   for (let h = 0; h < ny; h++) { const Y = (v.y + h * v.sy) * yy, y = wrap(Y) + o.y, fy = Math.floor(y), dy = y - fy; fys[h] = fy; kys[h] = smooth(f(dy)); us[h] = smear ? dy - Math.floor((Y >= 0 && Y < dy ? Y : dy) / fudge + 1.0000000116860974e-7) * fudge : dy; }
@@ -66,6 +67,7 @@ function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number) {
     for (let b = 0; b < nx; b++) {
       const x = wrap((vx + b * sx) * xz) + o.x, fx = Math.floor(x), rx = f(x - fx), rx1 = f(rx - 1), kx = smooth(rx), x0 = p[fx & 255], x1 = p[fx + 1 & 255];
       for (let h = 0; h < ny;) {
+        if (need && !need[i]) { h++; i++; continue; }
         const fy = fys[h], q0 = p[x0 + fy & 255] + fz, q1 = p[x0 + fy + 1 & 255] + fz, q2 = p[x1 + fy & 255] + fz, q3 = p[x1 + fy + 1 & 255] + fz;
         let g = p[q0 & 255] & 15; const a0 = f(f(GX[g] * rx) + f(GZ[g] * rz)), g0 = GY[g]; g = p[q2 & 255] & 15; const a1 = f(f(GX[g] * rx1) + f(GZ[g] * rz)), g1 = GY[g];
         g = p[q1 & 255] & 15; const a2 = f(f(GX[g] * rx) + f(GZ[g] * rz)), g2 = GY[g]; g = p[q3 & 255] & 15; const a3 = f(f(GX[g] * rx1) + f(GZ[g] * rz)), g3 = GY[g];
@@ -76,7 +78,7 @@ function add(o: Layer, out: Float32Array, v: Volume, xz: number, yy: number) {
           const b0 = f(a0 + f(g0 * u)), b2 = f(a2 + f(g2 * w)), b4 = f(a4 + f(g4 * u)), b6 = f(a6 + f(g6 * w));
           const c0 = f(b0 + f(kx * f(f(a1 + f(g1 * u)) - b0))), c1 = f(b2 + f(kx * f(f(a3 + f(g3 * w)) - b2))), c2 = f(b4 + f(kx * f(f(a5 + f(g5 * u)) - b4))), c3 = f(b6 + f(kx * f(f(a7 + f(g7 * w)) - b6))), d0 = f(c0 + f(ky * f(c1 - c0))), d1 = f(c2 + f(ky * f(c3 - c2)));
           out[i] = f(out[i] + f(amp * f(d0 + f(kz * f(d1 - d0))))); i++; h++;
-        } while (h < ny && fys[h] === fy);
+        } while (h < ny && fys[h] === fy && (!need || need[i]));
       }
     }
   }
@@ -167,9 +169,9 @@ export class Density {
         const a = this.node(X ?? 0), b = this.node(Z ?? 0); return new Node((v, m, out) => { const p = get(a, v, m), q = get(b, v, m); let i = 0; for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) for (let y = 0; y < v.ny; y++, i++) out[i] = at(l, (v.x + x * v.sx) * xz + p[i], (v.y + y * v.sy) * yy, (v.z + z * v.sz) * xz + q[i]); }, yy !== 0 || a.tall || b.tall); }
       case 'shift_a': { const l = this.noise(j.noise); return new Node((v, _m, out) => { out.fill(0); for (const o of l) add(o, out, v, .25, 0); for (let i = 0; i < out.length; i++) out[i] = f(out[i] * 4); }, false); }
       case 'shift_b': { const l = this.noise(j.noise).map(o => ({ ...o, amp: f(4 * o.amp) })); return new Node((v, m, out) => { const t = m.take(v.nz * v.nx); t.fill(0); const q = volume(v.nz, v.nx, 1, v.z, v.x, 0, v.sz, v.sx, 1); for (const o of l) add(o, t, q, .25, .25); for (let z = 0; z < v.nz; z++) for (let x = 0; x < v.nx; x++) out.fill(t[x + z * v.nx], (x + z * v.nx) * v.ny, (x + z * v.nx + 1) * v.ny); }, false); }
-      case 'old_blended_noise': { const r = this.named('terrain'), xz = 684.412 * j.xz_scale, yy = 684.412 * j.y_scale, s = yy * j.smear_scale_multiplier, lay = (l: Octave[]): Layer[] => l.map(o => ({ ...o, smear: true })), lo = lay(fbm(r, -15, s, f(.99998474))), hi = lay(fbm(r, -15, s, f(.99998474))), main = lay(fbm(r, -7, s / j.y_factor, 12.75));
-        return new Node((v, m, out) => { const n = out.length, k = m.take(n), a = m.take(n), b = m.take(n); k.fill(0); for (const o of main) add(o, k, v, xz / j.xz_factor, yy / j.y_factor); let low = false, high = false;
-          for (let i = 0; i < n; i++) { const q = f(k[i] + .5); k[i] = q < 0 ? 0 : q > 1 ? 1 : q; if (k[i] < 1) low = true; if (k[i] > 0) high = true; } if (low) { a.fill(0); for (const o of lo) add(o, a, v, xz, yy); } if (high) { b.fill(0); for (const o of hi) add(o, b, v, xz, yy); } mix(k, a, b, out); }, true); }
+      case 'old_blended_noise': { const r = this.named('terrain'), xz = 684.412 * j.xz_scale, yy = 684.412 * j.y_scale, s = yy * j.smear_scale_multiplier, lay = (l: Octave[]): Layer[] => l.map(o => ({ ...o, smear: true })), lo = lay(fbm(r, -15, s, f(.99998474))), hi = lay(fbm(r, -15, s, f(.99998474))), main = lay(fbm(r, -7, s / j.y_factor, 12.75)); let needLo = new Uint8Array(0), needHi = needLo;
+        return new Node((v, m, out) => { const n = out.length, k = m.take(n), a = m.take(n), b = m.take(n); k.fill(0); for (const o of main) add(o, k, v, xz / j.xz_factor, yy / j.y_factor); if (needLo.length < n) { needLo = new Uint8Array(n); needHi = new Uint8Array(n); } let low = false, high = false;
+          for (let i = 0; i < n; i++) { const q = f(k[i] + .5); k[i] = q < 0 ? 0 : q > 1 ? 1 : q; if (needLo[i] = +(k[i] < 1)) low = true; if (needHi[i] = +(k[i] > 0)) high = true; } if (low) { a.fill(0); for (const o of lo) add(o, a, v, xz, yy, needLo); } if (high) { b.fill(0); for (const o of hi) add(o, b, v, xz, yy, needHi); } mix(k, a, b, out); }, true); }
       case 'spline': { const by: Node[] = [], keys = new Map<string, number>(), read = (s: Json): Curve => { if (typeof s === 'number') return f(s); const k = JSON.stringify(s.coordinate); let i = keys.get(k); if (i === undefined) { keys.set(k, i = by.length); by.push(this.node(s.coordinate)); } return { by: i, points: s.points.map((p: Json) => ({ at: f(p.location), value: read(p.value), slope: f(p.derivative) })) }; }, c = read(j.spline);
         return new Node((v, m, out) => { const l = by.map(n => get(n, v, m)); for (let i = 0; i < out.length; i++) out[i] = curve(c, l, i); }, by.some(n => n.tall)); }
       case 'interpolated': { const a = this.node(j.input), w = j.cell_size_xz, h = j.cell_size_y, rims = new Rims(); return new Node((v, m, out) => blend(a, w, h, v, m, rims, out), a.tall); }

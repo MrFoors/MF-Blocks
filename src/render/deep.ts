@@ -8,12 +8,13 @@ import { corePerf, world } from '../editor/edit.ts';
 import { landLeft, made } from '../client/tiles.ts';
 import { bench, cam, dist, gfx, grid, hand, pr, renderer, resize, scene, shadowFloor, sun } from './scene.ts';
 import { built, chunkMeshes, matOf } from './chunks.ts';
+import { compose } from './cull.ts';
 import { lit } from './lit.ts';
 import { mobs } from './mobs.ts';
 import { prof, sums } from './prof.ts';
 
 const frame = () => new Promise<number>(r => requestAnimationFrame(r)), ms = (v: number) => (v < 10 ? v.toFixed(1) : String(Math.round(v))) + ' мс', gl = renderer.getContext(), px = new Uint8Array(4);
-const count = { calls: 0, tris: 0 }, draw = () => { renderer.render(scene, cam); count.calls = renderer.info.render.calls; count.tris = renderer.info.render.triangles; if (hand.on) { renderer.autoClear = false; renderer.clearDepth(); lit.litAt.value.w = 1; renderer.render(hand.scene, hand.cam); lit.litAt.value.w = 0; renderer.autoClear = true; } };
+const count = { calls: 0, tris: 0 }, draw = () => { compose(); /* что прячет проверка — в общих сетках */ renderer.render(scene, cam); count.calls = renderer.info.render.calls; count.tris = renderer.info.render.triangles; if (hand.on) { renderer.autoClear = false; renderer.clearDepth(); lit.litAt.value.w = 1; renderer.render(hand.scene, hand.cam); lit.litAt.value.w = 0; renderer.autoClear = true; } };
 const mid = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1];
 /** время кадра: всего и из него — работа процессора; before — перед каждым кадром */
 function time(before?: () => void) {

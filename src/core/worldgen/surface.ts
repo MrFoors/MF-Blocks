@@ -10,7 +10,7 @@ const M = 'minecraft:', bare = (s: string) => s.replace(M, ''), f = Math.fround,
 /** шумы, которые система берёт сама, без правил */
 const OWN = ['surface', 'surface_secondary', 'clay_bands_offset', 'badlands_pillar', 'badlands_pillar_roof', 'badlands_surface', 'iceberg_pillar', 'iceberg_pillar_roof', 'iceberg_surface'];
 /** температура биома: холод решает снег */ export type Warm = { t: number, patches: boolean };
-type Test = () => boolean; type Rule = () => number; // номер состояния; −1 — правило молчит
+type Test = () => boolean; type Rule = (() => number) & { /** работает только от lo до hi (hi — уже нет) */ lo?: number, hi?: number }; // номер состояния; −1 — правило молчит
 /** правила, прочитанные из файлов: всё, на что они ссылаются, уже здесь */
 export type Rules = { json: Map<string, any>, noises: string[], parts: string[] };
 
@@ -46,8 +46,10 @@ export class Surface {
   private rule(o: any): Rule {
     if (typeof o === 'string') o = this.rules.json.get('material_rule/' + bare(o));
     switch (bare(o.type)) {
-      case 'sequence': { const l = (o.sequence as any[]).map(q => this.rule(q)); return () => { for (const r of l) { const v = r(); if (v >= 0) return v; } return -1; }; }
-      case 'condition': { const t = this.test(o.if_true); if (t === NEVER) return SILENT; const r = this.rule(o.then_run); return t === ALWAYS ? r : () => t() ? r() : -1; }
+      case 'sequence': { const l = (o.sequence as any[]).map(q => this.rule(q)); if (!l.some(r => r.hi !== undefined)) return () => { for (const r of l) { const v = r(); if (v >= 0) return v; } return -1; };
+        // бедрок, сланец и жилы работают не на всякой высоте: у каждой — свой список, чтобы не спрашивать лишнее в каждой клетке толщи
+        const { min, height } = this.c, at: Rule[][] = Array.from({ length: height + 1 }, (_, h) => l.filter(r => h + min >= (r.lo ?? -Infinity) && h + min < (r.hi ?? Infinity))); return () => { for (const r of at[this.y - min]) { const v = r(); if (v >= 0) return v; } return -1; }; }
+      case 'condition': { const t = this.test(o.if_true); if (t === NEVER) return SILENT; const r = this.rule(o.then_run); if (t === ALWAYS) return r; const q: Rule = () => t() ? r() : -1; const a = o.if_true.false_at_and_above; if (a) q.hi = a.absolute ?? (a.above_bottom !== undefined ? this.c.min + a.above_bottom : undefined); return q; }
       case 'block': { const id = this.c.pal.id(full(o.result_state)); return () => id; }
       case 'bandlands': { const id = this.bands.map(b => this.c.pal.id(b)), off = this.lazy2(() => Math.round(f(this.noise('clay_bands_offset') * 4))); return () => id[(this.y + off() + 192) % 192]; }
       case 'ore_vein': return this.vein(o);
@@ -56,9 +58,11 @@ export class Surface {
   }
   /** рудная жила: медь в граните, железо в туфе (OreVeinRule) */
   private vein(o: any): Rule {
-    const { c } = this, H = 56 - c.min, part = (p: string) => this.d.sample(p, volume(16, H, 16, c.cx * 16, c.min, c.cz * 16)), d = part(o.density); let any = false; for (let i = 0; i < d.length && !any; i++) any = d[i] > 0; if (!any) return SILENT; // ponytail: выше 56 жил не бывает — число руками, сверка покажет
-    const rich = part(o.richness), gap = part(o.filler_gap), rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
-    return () => { if (this.y >= 56) return -1; const i = ((this.z & 15) * 16 + (this.x & 15)) * H + this.y - c.min; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap[i] < 0 ? r.float() < chance ? raw : ore : fill; };
+    // жила бывает, только где общий для обеих шум дальше 0,4 от нуля: медь — выше, железо — ниже. В трёх чанках из четырёх это видно уже по узлам сетки, и три шума на каждую клетку не нужны
+    const { c } = this, sign = o.density.includes('copper') ? 1 : -1; if (this.d.sample('overworld/ore_vein/toggle', volume(5, 17, 5, c.cx * 16, c.min, c.cz * 16, 4, 8, 4)).every(v => v * sign < .39)) return SILENT;
+    const H = 56 - c.min, part = (p: string) => this.d.sample(p, volume(16, H, 16, c.cx * 16, c.min, c.cz * 16)), d = part(o.density); let lo = H, hi = 0; for (let i = 0; i < d.length; i++) if (d[i] > 0) { const h = i % H; if (h < lo) lo = h; if (h >= hi) hi = h + 1; } if (!hi) return SILENT; // ponytail: выше 56 жил не бывает — число руками, сверка покажет
+    const rich = part(o.richness), gaps: Float32Array[] = [], gap = (i: number) => (gaps[i / H | 0] ??= this.d.sample(o.filler_gap, volume(1, H, 1, this.x, c.min, this.z)))[i % H], rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
+    const q: Rule = () => { if (this.y >= 56) return -1; const i = ((this.z & 15) * 16 + (this.x & 15)) * H + this.y - c.min; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap(i) < 0 ? r.float() < chance ? raw : ore : fill; }; q.lo = lo + c.min; q.hi = hi + c.min; return q;
   }
   private test(o: any): Test {
     if (typeof o === 'string') o = this.rules.json.get('material_condition/' + bare(o)); const k = o.surface_depth_multiplier ?? 0, add = !!o.add_stone_depth, off = o.offset ?? 0, { c } = this, at = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.height - 1 - a.below_top);

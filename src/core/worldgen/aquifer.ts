@@ -30,7 +30,7 @@ export class AquiferWorld {
 /** расчёт для одного чанка */
 export class Aquifer {
   /** после cell(): жидкость здесь должна потечь, когда чанк готов */ flows = false;
-  private w: AquiferWorld; private x0: number; private y0: number; private z0: number; private at3: Int32Array; private status: (Fluid | undefined)[]; private known: Uint8Array; private high: number;
+  private w: AquiferWorld; private x0: number; private y0: number; private z0: number; private at3: Int32Array; private status: (Fluid | undefined)[]; private known: Uint8Array; /** выше — только «вообще»: воздух или море */ readonly high: number;
   constructor(w: AquiferWorld, cx: number, cz: number, min: number, height: number) {
     this.w = w; this.x0 = cx * 16 - RIGHT >> 4; this.z0 = cz * 16 - RIGHT >> 4; this.y0 = Math.floor((min + 1) / 12) - 1; const n = 9 * (Math.floor((min + height) / 12) + 1 - this.y0 + 1); // по x и z — по три ячейки
     this.at3 = new Int32Array(n * 3); this.known = new Uint8Array(n); this.status = Array(n);
@@ -38,11 +38,11 @@ export class Aquifer {
   }
   cell(x: number, y: number, z: number, density: number): number {
     this.flows = false; if (density > 0) return STONE; const w = this.w, all = w.global(y); if (y > this.high) return at(all, y); if (at(all, y) === LAVA) return LAVA;
-    const gx = (x - RIGHT >> 4) - this.x0, gy = Math.floor((y + 1) / 12) - this.y0, gz = (z - RIGHT >> 4) - this.z0, P = this.at3; let d1 = FAR, d2 = FAR, d3 = FAR, d4 = FAR, i1 = 0, i2 = 0, i3 = 0, i4 = 0;
-    for (let a = 0; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = 0; c <= 1; c++) {
-      const i = ((gy + b) * 3 + gz + c) * 3 + gx + a, o = i * 3; if (!this.known[i]) this.place(i, gx + a + this.x0, gy + b + this.y0, gz + c + this.z0);
-      const dx = P[o] - x, dy = P[o + 1] - y, dz = P[o + 2] - z, q = dx * dx + dy * dy + dz * dz;
-      if (d1 >= q) { i4 = i3; i3 = i2; i2 = i1; i1 = i; d4 = d3; d3 = d2; d2 = d1; d1 = q; } else if (d2 >= q) { i4 = i3; i3 = i2; i2 = i; d4 = d3; d3 = d2; d2 = q; } else if (d3 >= q) { i4 = i3; i3 = i; d4 = d3; d3 = q; } else if (d4 >= q) { i4 = i; d4 = q; }
+    const gx = (x - RIGHT >> 4) - this.x0, gy = Math.floor((y + 1) / 12) - this.y0, gz = (z - RIGHT >> 4) - this.z0, P = this.at3, L = this.twelve, g = (gy * 3 + gz) * 3 + gx; let d1 = FAR, d2 = FAR, d3 = FAR, d4 = FAR, i1 = 0, i2 = 0, i3 = 0, i4 = 0;
+    if (g !== this.group) { this.group = g; let n = 0; for (let a = 0; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = 0; c <= 1; c++) { const i = ((gy + b) * 3 + gz + c) * 3 + gx + a; if (!this.known[i]) this.place(i, gx + a + this.x0, gy + b + this.y0, gz + c + this.z0); L[n++] = i; } } // двенадцать ячеек вокруг: у клеток столбика подряд — одни и те же
+    for (let n = 0; n < 12; n++) {
+      const i = L[n], o = i * 3, dx = P[o] - x, dy = P[o + 1] - y, dz = P[o + 2] - z, q = dx * dx + dy * dy + dz * dz; if (q > d4) continue;
+      if (d1 >= q) { i4 = i3; i3 = i2; i2 = i1; i1 = i; d4 = d3; d3 = d2; d2 = d1; d1 = q; } else if (d2 >= q) { i4 = i3; i3 = i2; i2 = i; d4 = d3; d3 = d2; d2 = q; } else if (d3 >= q) { i4 = i3; i3 = i; d4 = d3; d3 = q; } else { i4 = i; d4 = q; }
     }
     const s1 = this.fluid(i1), n12 = near(d1, d2), here = at(s1, y);
     if (n12 <= 0) { this.flows = n12 >= FLOW && !same(s1, this.fluid(i2)); return here; }
@@ -51,7 +51,7 @@ export class Aquifer {
     const s3 = this.fluid(i3), n13 = near(d1, d3), n23 = near(d2, d3); if (n13 > 0 && density + n12 * n13 * this.pressure(x, y, z, s1, s3) > 0) return STONE; if (n23 > 0 && density + n12 * n23 * this.pressure(x, y, z, s2, s3) > 0) return STONE;
     this.flows = !same(s1, s2) || n23 >= FLOW && !same(s2, s3) || n13 >= FLOW && !same(s1, s3) || n13 >= FLOW && near(d1, d4) >= FLOW && !same(s1, this.fluid(i4)); return here;
   }
-  private wall = NaN;
+  private wall = NaN; private group = -1; private twelve = new Int32Array(12);
   private place(i: number, gx: number, gy: number, gz: number) { const r = this.w.random.at(gx, gy, gz); this.known[i] = 1; this.at3[i * 3] = gx * 16 + r.int(10); this.at3[i * 3 + 1] = gy * 12 + r.int(9); this.at3[i * 3 + 2] = gz * 16 + r.int(10); }
   /** сколько камня между двумя водоёмами: больше всего — посередине между уровнями */
   private pressure(x: number, y: number, z: number, a: Fluid, b: Fluid) {
