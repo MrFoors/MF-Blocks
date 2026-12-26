@@ -1,7 +1,7 @@
 // Бесконечный одиночный мир: куски 64×64 создаются, приходят и уходят вокруг игрока. На диске — только изменённое: клетки, что стали другими,
 // содержимое сундуков и дела спящих кусков (ядро, Nap); остальное при том же числе мира создастся заново
 import * as mc from '../core/assets/mc.ts';
-import { chest, contents } from '../core/structure/chest.ts';
+import { chest, contents, lootTable } from '../core/structure/chest.ts';
 import { CH, ck, ckXZ } from '../core/world/world.ts';
 import { mend, runs } from '../core/world/mend.ts';
 import { BLOCKS, parse, str } from '../core/world/blocks.ts';
@@ -32,8 +32,8 @@ async function arrive(k: number, t: Tile) {
   t.pal = t.pal.map(s => { if (!s) return s; const q = parse(s); return str(q.name, q.props); }); // куски, созданные до версии 7, лежат на устройстве с неполными свойствами
   const raw = edits.has(k) ? late.get(k) ?? await dGet(WKEY + '/d/' + k) : null; if (edits.has(k) && !raw) throw Error('world chunk'); // правки были, а записи нет — кусок без них не показываем: сохранение стёрло бы постройку
   const rec: Rec | null = raw ? JSON.parse(raw) : null, own: Record<string, any> = {};
-  for (const [key, d] of t.bes) { const b = contents(d, d.LootTable && await file(`loot_table/${d.LootTable}.json`), d.treasure, d.slots); if (b) own[key] = b; }
-  const mobs = await Promise.all((t.mobs ?? []).map(async ({ loot, ...m }) => ({ ...m, ...loot && { items: chest(await file(`loot_table/${loot.table}.json`), BigInt(loot.seed)) } })));
+  for (const [key, d] of t.bes) { const b = contents(d, d.LootTable && await lootTable(file, d.LootTable), d.treasure, d.slots); if (b) own[key] = b; }
+  const mobs = await Promise.all((t.mobs ?? []).map(async ({ loot, ...m }) => ({ ...m, ...loot && { items: chest(await lootTable(file, loot.table), BigInt(loot.seed)) } })));
   const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ?? own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
   for (const [key, v] of b) bes.set(key, v); world.putChunk(pal, data, t.area); if (rec) { const m = new Map<number, number>(), ids = rec.p.map(s => world.id(s)); for (let i = 0; i < rec.c.length; i += 2) m.set(rec.c[i], ids[rec.c[i + 1]]); world.edits!.set(k, m); }
   chunkCore(pal, data, b, t.flow, t.area, mobs, t.zones); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);

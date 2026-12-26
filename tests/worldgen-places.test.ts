@@ -13,7 +13,7 @@ import { Places } from '../src/core/worldgen/places.ts';
 import { World } from '../src/core/world/world.ts';
 import { D, gameFile, read } from './worldgenData.ts';
 
-const g = read(new URL('places.json', D)), posts = read(new URL('outposts.json', D)), ours = /^(abandoned_camp|ancient_city|buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|pillager_outpost|ruined_portal|shipwreck|stronghold|swamp_hut|trail_ruins|village_)/;
+const g = read(new URL('places.json', D)), posts = read(new URL('outposts.json', D)), ours = /^(abandoned_camp|ancient_city|buried_treasure|desert_pyramid|igloo|jungle_pyramid|mineshaft|ocean_ruin|pillager_outpost|ruined_portal|shipwreck|stronghold|swamp_hut|trail_ruins|trial_chambers|village_)/;
 for (const [seed, list] of Object.entries(g.seeds) as [string, any[]][]) test('места построек — как в игре, число мира ' + seed, async t => {
   let p: Places; try { p = await Places.load(BigInt(seed), gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const want = list.filter(l => ours.test(l[0])).map(l => JSON.stringify(l)).sort(), got: string[] = [], R = 120, t0 = performance.now();
@@ -28,7 +28,7 @@ test('блоки построек на настоящей земле — как 
   const lands = new Map<string, Chunk>(), get = async (x: number, z: number) => { const k = x + ',' + z; let c = lands.get(k); if (!c) lands.set(k, c = l.chunk(x, z, await p.beard(x, z))); return c; }, full = (s: string) => s.replace(/\[(.*)\]/, (_, q) => '[' + q.split(',').sort().join(',') + ']');
   for (const b of [...g.builds, ...posts.builds]) await t.test(b.kind + ' ' + b.chunk, async () => {
     const s = (await p.at(b.chunk[0], b.chunk[1])).find(s => s.kind === b.kind)!, [x0, , z0, x1, , z1] = s.box.map(v => v >> 4), ground = await around(get, x0 - 1, z0 - 1, x1 + 1, z1 + 1), w = new Site(landOf(p, ground)), parts = s.again();
-    let fitted = 0; for (const [k, want] of Object.entries(b.ground ?? {}) as [string, number[]][]) { const [x, z] = k.split(',').map(Number), c = await get(x, z), names = c.pal.list.map(s => full(s || 'minecraft:air')); if (!await p.beard(x, z)) continue; fitted++; // за краем подгонки — обычная земля, её сверяет worldgen-biomes
+    let fitted = 0; for (const [k, want] of Object.entries(b.ground ?? {}) as [string, number[]][]) { const [x, z] = k.split(',').map(Number), c = await get(x, z), names = c.pal.list.map(s => full(s || 'minecraft:air')); if (!await p.beard(x, z) || (await p.over(x, z, x, z)).some(o => (o.fit || o.bury) && o !== s)) continue; fitted++; // рядом другая (камеры под аванпостом) — в записи её нет; // за краем подгонки — обычная земля, её сверяет worldgen-biomes
       for (let h = 0; h < 24; h++) assert.equal(crc32(Array.from(c.ids.subarray(h * 4096, (h + 1) * 4096), v => names[v] + ';').join('')), want[h], `земля чанка ${k}, слои от ${h * 16 - 64}`); } if (b.ground) assert.ok(fitted > 8, `подогнано чанков ${fitted}`);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) for (const _ of place(b.kind, seed, parts, w, [x, z])); // без подгонки под соседей: в записи её нет
     const cells = new Map<string, [number, string][]>(), count: Record<string, number> = {}, data: any[] = [], mobs: any[] = [];
@@ -54,8 +54,8 @@ test('в готовых кусках постройки целые: блоки, 
 });
 
 /** земля не сверяется: клетки, где до двух биомов поровну, — игра берёт прошлый ответ */ const EVEN = new Set(['-102,-59', '-109,-55', '21,119', '904,480']);
-const towns = read(new URL('villages.json', D)), camps = read(new URL('camps.json', D)), ruins = read(new URL('ruins.json', D)), cities = read(new URL('cities.json', D));
-for (const [title, { builds }, more] of [['деревни — как в игре: пять видов и две заброшенные, вместе с землёй, деревьями и жителями', towns, YARD], ['заброшенные лагеря — как в игре: все 18 видов, вместе с землёй, деревьями, сундуками и подушками', camps, GROVE], ['руины троп — как в игре: вместе с засыпанной землёй и находками в гравии', ruins, []], ['древний город — как в игре: вместе с пещерой, порчей, сундуками и скалком', cities, DARK]] as [string, any, string[]][]) test(title, async t => {
+const towns = read(new URL('villages.json', D)), camps = read(new URL('camps.json', D)), ruins = read(new URL('ruins.json', D)), cities = read(new URL('cities.json', D)), chambers = read(new URL('chambers.json', D));
+for (const [title, { builds }, more] of [['деревни — как в игре: пять видов и две заброшенные, вместе с землёй, деревьями и жителями', towns, YARD], ['заброшенные лагеря — как в игре: все 18 видов, вместе с землёй, деревьями, сундуками и подушками', camps, GROVE], ['руины троп — как в игре: вместе с засыпанной землёй и находками в гравии', ruins, []], ['древний город — как в игре: вместе с пещерой, порчей, сундуками и скалком', cities, DARK], ['камеры испытаний — как в игре: завёрнуты в камень, вода внутри блоков не остаётся', chambers, []]] as [string, any, string[]][]) test(title, async t => {
   const seed = BigInt(g.seed); let l: Lands, p: Places, d: Decorator; try { l = await Lands.load(seed, gameFile); p = await Places.load(seed, gameFile); d = await Decorator.load(climateTable().biomes, gameFile, undefined, more); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const full = (s: string) => s.replace(/\[(.*)\]/, (_, q) => '[' + q.split(',').sort().join(',') + ']'), names = () => l.pal.list.map((s, i) => i === 1 ? 'minecraft:cave_air' : full(s || 'minecraft:air'));
   for (const b of builds) await t.test(`${b.kind} ${b.chunk}`, async () => {
