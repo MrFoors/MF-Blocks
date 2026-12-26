@@ -1,6 +1,8 @@
 // Место постройки: мир под ней (только читаем) и то, что постройка поставила поверх. Координаты — «игры»: у сборки свои, у мира свои,
 // сдвиг знает тот, кто читает (Read). Мир меняется потом одной правкой — отсюда одна отмена.
 import * as B from '../world/blocks.ts';
+import { CW as CLOCK, CCW as COUNTER } from '../world/blocks.ts';
+const CW: Record<string, string> = CLOCK, CCW: Record<string, string> = COUNTER;
 import { FLAG, info } from '../world/game.ts';
 import { survives } from '../world/support.ts';
 import type { GameRandom } from '../random.ts';
@@ -64,11 +66,20 @@ export class Site {
     return this.land.empty;
   }
   /** Block.updateFromNeighbourShapes для отмеченных: заборы, решётки, стены, ступени; половина двери повторяет другую половину */
+  /** ChestBlock.updateShape: одиночный примыкает только к половинке, которая ждёт пару; половинка без соседа — одиночный */
+  private chest(s: string, x: number, y: number, z: number) {
+    const { name, props: p } = B.parse(s), mate = (q: Record<string, string>) => q.type === 'left' ? CW[q.facing] : q.type === 'right' ? CCW[q.facing] : ''; let type = p.type;
+    for (const [d, back, a, b] of [['west', 'east', -1, 0], ['east', 'west', 1, 0], ['north', 'south', 0, -1], ['south', 'north', 0, 1]] as const) { const o = this.get(x + a, y, z + b), q = o ? B.parse(o) : null;
+      if (q?.name !== name) { if (mate({ ...p, type }) === d) type = 'single'; } else if (type === 'single' && q.props.facing === p.facing && mate(q.props) === back) type = q.props.type === 'left' ? 'right' : 'left'; }
+    return type === p.type ? s : B.str(name, { ...p, type });
+  }
   settle() {
     for (const [x, y, z] of this.marks) { const s = this.get(x, y, z); if (!s) continue;
       if (/_door\[/.test(s)) { const low = s.includes('half=lower'), o = this.get(x, low ? y + 1 : y - 1, z), n = o?.replace(low ? 'half=upper' : 'half=lower', low ? 'half=lower' : 'half=upper'); if (n && n !== o && n !== s && /_door\[/.test(n)) this.cells.set(x + ',' + y + ',' + z, n); continue; }
       if (s.includes('snowy=')) { const n = s.replace(/snowy=\w+/, 'snowy=' + /^minecraft:(snow|snow_block|powder_snow)\b/.test(this.get(x, y + 1, z) ?? '')); if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); continue; }
       if (/^minecraft:(ladder|(wall_)?torch)\b/.test(s)) { if (!survives(s, (a, b, c) => this.get(x + a, y + b, z + c), y - this.land.min + 1)) this.cells.set(x + ',' + y + ',' + z, null); continue; } // стены нет — в пещере
+      if (/^minecraft:(red|brown)_mushroom\b/.test(s)) { if (!/^minecraft:(mycelium|podzol|\w+_nylium)\b/.test(this.get(x, y - 1, z) ?? '')) this.cells.set(x + ',' + y + ',' + z, null); continue; } // пока света в чанке нет, игра считает его полным: гриб остаётся только на своей земле
+      if (/^minecraft:\w*chest\[.*type=/.test(s)) { const n = this.chest(s, x, y, z); if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); continue; }
       const n = B.connect(s, { north: this.get(x, y, z - 1), south: this.get(x, y, z + 1), west: this.get(x - 1, y, z), east: this.get(x + 1, y, z), up: this.get(x, y + 1, z) });
       if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); }
     this.marks.length = 0;
