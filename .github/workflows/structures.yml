@@ -34,4 +34,5 @@ jobs:
           git add data/game
           if git diff --cached --quiet; then echo "данные не изменились"; exit 0; fi
           git -c user.name=MF-GameDump -c user.email=noreply@github.com commit -m "Данные игры: структуры (MF-GameDump)"
+          git -c user.name=MF-GameDump -c user.email=noreply@github.com pull -q --rebase origin ${{ github.ref_name }} # пока писали, в ветку могли добавить
           git push origin HEAD:${{ github.ref_name }}

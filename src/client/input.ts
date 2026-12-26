@@ -19,8 +19,11 @@ import { stampBlocks } from './ui/settings.ts';
 import { openBeacon } from './ui/beacon.ts';
 import { openCutter } from './ui/cutter.ts';
 import { openSmithing } from './ui/smith.ts';
+import { openGrindstone } from './ui/grindstone.ts';
+import { openLoom } from './ui/loom.ts';
 import { openCartography } from './ui/cartography.ts';
 import { openSign, signUse } from './ui/sign.ts';
+import { isBanner, placedBanner, brokenBanner, type Banner } from '../core/world/banner.ts';
 import { isSign } from '../core/world/sign.ts';
 import { touch } from '../core/world/touch.ts';
 import { menu, setTool, toast, ui } from '../editor/tools.ts';
@@ -112,7 +115,7 @@ export function partner(k) { // вторая половина двери / кр�
 }
 export function pickBlock(k) { // как средняя кнопка мыши: блок с постройки — в текущий слот
   let n = mc.itemOf(mc.parse(world.get(k)).name); if (!mc.PALETTE.includes(n)) n = n.replace('wall_', ''); // провод → пыль редстоуна
-  choose(n);
+  const own = isBanner(world.get(k)) && brokenBanner(bes.get(k) as Banner | undefined); if (own) n = mc.fromComp(n, own); choose(n);
 }
 export function imgAt(e) { // картинка-образец под пальцем, если она ближе блока
   aim(e); const hi = ray.intersectObjects(imgMeshes(), false)[0], hb = cast(e); aim(e);
@@ -192,7 +195,7 @@ export function act(e, tl) {
         if (!ok()) return;
       }
     }
-    const inHand = /shulker_box$/.test(cb) ? unpackItems(pinv.items[st.slot]?.components) : null; // шалкер ставится с содержимым (BlockItem: applyComponentsFromItemStack)
+    const inHand = /shulker_box$/.test(cb) ? unpackItems(pinv.items[st.slot]?.components) : isBanner(list[0][1]) ? placedBanner(pinv.items[st.slot]?.components ?? mc.compOf(st.cur ?? '')) : null; // шалкер ставится с содержимым (BlockItem: applyComponentsFromItemStack)
     edit(list, undefined, undefined, undefined, undefined, inHand ? [list[0][0], inHand] : undefined); placed(list[0][0], list[0][1]); if (walking() && isSign(list[0][1])) openSign(list[0][0], list[0][1], 'front_text'); return; // SignBlock.setPlacedBy
   }
   if (tl === 'line' || tl === 'box') {
@@ -251,6 +254,8 @@ export function potUse(k: string) {
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }
   if (mc.parse(s).name === 'cartography_table') { openCartography(k); return true; }
+  if (mc.parse(s).name === 'grindstone') { openGrindstone(k); return true; }
+  if (mc.parse(s).name === 'loom') { openLoom(k); return true; }
   if (mc.parse(s).name === 'smithing_table') { openSmithing(k); return true; }
   if (pat(k, s)) return true; // компостер, ягоды, котёл
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами

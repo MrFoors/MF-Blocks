@@ -74,6 +74,11 @@ export abstract class Scattered extends Built {
 }
 
 export const STEP: Record<Dir, [number, number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
+/** коробка от точки входа в сторону d: вбок от a до b, вниз и вверх, вглубь на len */
+export const ahead = (x: number, y: number, z: number, d: Dir, a: number, b: number, low: number, high: number, len: number): Box => {
+  const [dx, dz] = STEP[d], far = (v: number) => v * (len - 1);
+  return dz ? [x + a, y + low, z + Math.min(0, far(dz)), x + b, y + high, z + Math.max(0, far(dz))] : [x + Math.min(0, far(dx)), y + low, z + a, x + Math.max(0, far(dx)), y + high, z + b];
+};
 /** куда смотрит сундук (StructurePiece.reorient): near — соседи по сторонам HORIZONTAL; ответ — номер стороны */
 export function chestSide(near: (d: number) => string | undefined): number {
   const is = (s: string | undefined) => !!s && /^minecraft:chest\b/.test(s);

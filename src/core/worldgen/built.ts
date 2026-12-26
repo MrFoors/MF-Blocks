@@ -1,5 +1,5 @@
 // Постройка → клетки каждого чанка. Ставится на чистую толщу: без руд и озёр соседей, поэтому выходит одинаковой, с какой стороны ни подойди.
-// Небольшая — вся разом: высоту ей даёт первый чанк, остальные её помнят. Шахта — по чанкам: чанки у неё независимы, и вся она сразу не нужна.
+// Небольшая — вся разом: высоту ей даёт первый чанк, остальные её помнят. Шахта и крепость — по чанкам: чанки у них независимы, и сразу всё не нужно.
 // Собранное пазлом (аванпост, деревня) ставится прямо в украшаемый чанк (Ground): там же растут его деревья и стога
 import { KINDS, Site, place, type Land } from '../structure/list.ts';
 import type { Box, Data, Mob } from '../structure/site.ts';
@@ -18,9 +18,9 @@ export function landOf(p: Places, chunks: Map<string, Chunk>, others?: Map<strin
 }
 export async function around(get: Get, x0: number, z0: number, x1: number, z1: number) { const l: Promise<Chunk>[] = []; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) l.push(get(x, z)); return new Map((await Promise.all(l)).map(c => [c.cx + ',' + c.cz, c])); }
 
-const big = (s: Start) => s.kind.startsWith('mineshaft');
+const big = (s: Start) => s.kind === 'stronghold' || s.kind.startsWith('mineshaft');
 /** чанк большой постройки до подгонки под соседей. ponytail: коридор с пауками на стыке чанков изредка получит два рассадника — в игре он запомнил бы первый */
-async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const w = new Site(landOf(p, await around(get, cx, cz, cx, cz), others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }
+async function shaft(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, others?: Map<string, Site>) { const r = s.bury ? 1 : 0, w0 = await around(get, cx - r, cz - r, cx + r, cz + r); const w = new Site(landOf(p, w0, others)); for (const _ of place(s.kind, seed, s.again(), w, [cx, cz])); return w; }
 
 /** постройка s в чанке cx, cz; small — где помнить целую */
 export async function built(p: Places, s: Start, cx: number, cz: number, get: Get, seed: bigint, whole: (make: () => Promise<Map<string, Built>>) => Promise<Map<string, Built>>): Promise<Built | undefined> {

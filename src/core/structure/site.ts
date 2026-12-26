@@ -2,6 +2,7 @@
 // сдвиг знает тот, кто читает (Read). Мир меняется потом одной правкой — отсюда одна отмена.
 import * as B from '../world/blocks.ts';
 import { FLAG, info } from '../world/game.ts';
+import { survives } from '../world/support.ts';
 import type { GameRandom } from '../random.ts';
 import type { XoroRandom } from './random.ts';
 import type { Stack } from '../world/containers.ts';
@@ -67,6 +68,7 @@ export class Site {
     for (const [x, y, z] of this.marks) { const s = this.get(x, y, z); if (!s) continue;
       if (/_door\[/.test(s)) { const low = s.includes('half=lower'), o = this.get(x, low ? y + 1 : y - 1, z), n = o?.replace(low ? 'half=upper' : 'half=lower', low ? 'half=lower' : 'half=upper'); if (n && n !== o && n !== s && /_door\[/.test(n)) this.cells.set(x + ',' + y + ',' + z, n); continue; }
       if (s.includes('snowy=')) { const n = s.replace(/snowy=\w+/, 'snowy=' + /^minecraft:(snow|snow_block|powder_snow)\b/.test(this.get(x, y + 1, z) ?? '')); if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); continue; }
+      if (/^minecraft:(ladder|(wall_)?torch)\b/.test(s)) { if (!survives(s, (a, b, c) => this.get(x + a, y + b, z + c), y - this.land.min + 1)) this.cells.set(x + ',' + y + ',' + z, null); continue; } // стены нет — в пещере
       const n = B.connect(s, { north: this.get(x, y, z - 1), south: this.get(x, y, z + 1), west: this.get(x - 1, y, z), east: this.get(x + 1, y, z), up: this.get(x, y + 1, z) });
       if (n !== s) this.cells.set(x + ',' + y + ',' + z, n); }
     this.marks.length = 0;

@@ -7,7 +7,7 @@ import { st } from '../state.ts';
 import { held, offHeld, since, type Item } from './item.ts';
 
 let from = 0, left = false, broken = 0;
-const up = () => !!from && (left ? offHeld() : held()) === 'shield';
+const up = () => !!from && /^shield\b/.test((left ? offHeld() : held()) ?? '');
 export const shield: Item = {
   aims: true, off: true, hold: off => { if (performance.now() < broken) return false; from = performance.now(); left = off; return true; }, release: () => { from = 0; },
   using: () => up() ? { kind: 'shield', t: since(from), off: left } : null,

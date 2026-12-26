@@ -18,19 +18,30 @@ import { Terrain } from './terrain.ts';
 
 /** файл игры: json — разобранный, .nbt — байты */
 export type AnyFile = (path: string) => Promise<any>;
-type Spread = { salt: number, spacing: number, separation: number, triangle: boolean, frequency: number, how: string, /** не ближе стольких чанков к местам другого набора */ away?: { at: Spread, chunks: number } };
+type Spread = { salt: number, spacing: number, separation: number, triangle: boolean, frequency: number, how: string, /** не ближе стольких чанков к местам другого набора */ away?: { at: Spread, chunks: number }, /** не сеткой, а кольцами вокруг начала мира */ rings?: Ring[] };
+/** место на кольце: чанк до поиска биома, число для поиска, к каким биомам тянется; spot — чанк, когда найден */
+type Ring = { x: number, z: number, seed: bigint, near: Set<string>, spot?: [number, number] };
 type Group = { at: Spread, list: { kind: string, weight: number }[] };
-export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box, /** собрана пазлом: часть чанка ставится, когда он украшается */ fit: boolean, /** какие чанки задевает: x, z — от и до */ area: [number, number, number, number] };
+export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /** собрать такие же части заново: постановка их меняет */ again: () => Piece[], box: Box, /** земля засыпает её со всех сторон (крепость) */ bury: boolean, /** собрана пазлом: часть чанка ставится, когда он украшается */ fit: boolean, /** какие чанки задевает: x, z — от и до */ area: [number, number, number, number] };
 
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
 /** какие наборы ставим: новый набор — новая версия генерации */
-const SETS = (gen: number) => [...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+const SETS = (gen: number) => [...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
 const FLOOR = /^(buried_treasure|ocean_ruin_|shipwreck$)/;
 /** не строить, если хоть один угол ниже моря: ширина и глубина */
 const DRY: Record<string, [number, number]> = { desert_pyramid: [21, 21], jungle_pyramid: [12, 15] };
 
 const salted = (seed: bigint, a: number, b: number, salt: number) => new GameRandom(BigInt.asIntN(64, BigInt(a) * 341873128712n + BigInt(b) * 132897987541n + seed + BigInt(salt)));
+/** места кольцами (ConcentricRingsStructurePlacement): в каждом следующем кольце больше, угол и расстояние — случайные */
+function rings(p: any, seed: bigint, near: Set<string>): Ring[] {
+  const r = new GameRandom(seed), out: Ring[] = []; let { spread } = p, angle = r.double() * Math.PI * 2, circle = 0, n = 0;
+  for (let i = 0; i < p.count; i++) {
+    const far = 4 * p.distance + p.distance * circle * 6 + (r.double() - .5) * (p.distance * 2.5); out.push({ x: Math.round(Math.cos(angle) * far), z: Math.round(Math.sin(angle) * far), seed: r.long(), near });
+    angle += Math.PI * 2 / spread; if (++n === spread) { circle++; n = 0; spread = Math.min(spread + Math.trunc(2 * spread / (circle + 1)), p.count - i); angle += r.double() * Math.PI * 2; }
+  }
+  return out;
+}
 /** редкие постройки: какие чанки сетки пропустить (FrequencyReductionMethod) */
 function lucky(p: Spread, seed: bigint, x: number, z: number) {
   if (p.frequency >= 1) return true; const f = Math.fround(p.frequency);
@@ -48,7 +59,7 @@ export class Places {
   private constructor(seed: bigint, groups: Group[], allowed: Map<string, Set<string>>, t: Terrain, warm: Record<string, Warm>, get: AnyFile) { this.seed = seed; this.groups = groups; this.allowed = allowed; this.t = t; this.warm = warm; this.get = get; }
   static async load(seed: bigint, get: AnyFile, gen = Infinity) {
     const tags = new Map<string, Promise<string[]>>(), tag = (n: string): Promise<string[]> => { let p = tags.get(n); if (!p) tags.set(n, p = get(`tags/worldgen/biome/${n}.json`).then(async j => (await Promise.all((j.values as string[]).map(v => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); return p; };
-    const allowed = new Map<string, Set<string>>(), spread = async (p: any): Promise<Spread> => ({ salt: p.salt, spacing: p.spacing, separation: p.separation, triangle: bare(p.spread_type ?? '') === 'triangular', frequency: p.frequency ?? 1, how: p.frequency_reduction_method ?? 'default', ...p.exclusion_zone && { away: { chunks: p.exclusion_zone.chunk_count, at: await spread((await get(`worldgen/structure_set/${bare(p.exclusion_zone.other_set)}.json`)).placement) } } });
+    const allowed = new Map<string, Set<string>>(), spread = async (p: any): Promise<Spread> => ({ salt: p.salt, spacing: p.spacing, separation: p.separation, triangle: bare(p.spread_type ?? '') === 'triangular', frequency: p.frequency ?? 1, how: p.frequency_reduction_method ?? 'default', ...p.count && { rings: rings(p, seed, new Set(await tag(bare(p.preferred_biomes.slice(1))))) }, ...p.exclusion_zone && { away: { chunks: p.exclusion_zone.chunk_count, at: await spread((await get(`worldgen/structure_set/${bare(p.exclusion_zone.other_set)}.json`)).placement) } } });
     const groups = await Promise.all(SETS(gen).map(async (n): Promise<Group> => { const { placement: p, structures: l } = await get(`worldgen/structure_set/${n}.json`), list = (l as any[]).map(s => ({ kind: bare(s.structure), weight: s.weight as number }));
       await Promise.all(list.map(async ({ kind }) => { const b = (await get(`worldgen/structure/${kind}.json`)).biomes; allowed.set(kind, new Set((await Promise.all([b].flat().map(async (v: string) => v[0] === '#' ? tag(bare(v.slice(1))) : [bare(v)]))).flat())); }));
       return { list, at: await spread(p) }; }));
@@ -61,7 +72,13 @@ export class Places {
     if (p.spacing === 1) return [x, z]; const a = Math.floor(x / p.spacing), b = Math.floor(z / p.spacing), r = salted(this.seed, a, b, p.salt), n = p.spacing - p.separation, one = () => p.triangle ? Math.trunc((r.int(n) + r.int(n)) / 2) : r.int(n), dx = one();
     return [a * p.spacing + dx, b * p.spacing + one()];
   }
+  /** чанк места на кольце: случайная клетка подходящего биома не дальше 112 блоков (findBiomeHorizontal) */
+  private ring(r: Ring): [number, number] {
+    if (r.spot) return r.spot; const x = r.x * 4 + 2 - 28, z = r.z * 4 + 2 - 28, l = this.climate.volume(this.t.density, 57, 1, 57, x, 0, z, true), rnd = new GameRandom(r.seed); let at = [r.x * 4, r.z * 4], n = 0; this.t.density.reset();
+    l.forEach((b, i) => { if (r.near.has(this.climate.biomes[b]) && (!n++ || rnd.int(n) === 0)) at = [x + i % 57, z + Math.floor(i / 57)]; }); return r.spot = [at[0] >> 2, at[1] >> 2];
+  }
   private here(p: Spread, x: number, z: number): boolean {
+    if (p.rings) return p.rings.some(r => Math.abs(r.x - x) <= 8 && Math.abs(r.z - z) <= 8 && this.ring(r).join() === x + ',' + z);
     const [a, b] = this.spot(p, x, z), q = p.away; if (a !== x || b !== z || !lucky(p, this.seed, x, z)) return false;
     if (q) for (let i = x - q.chunks; i <= x + q.chunks; i++) for (let j = z - q.chunks; j <= z + q.chunks; j++) if (this.here(q.at, i, j)) return false; return true;
   }
@@ -83,10 +100,10 @@ export class Places {
     const load = (first: boolean) => { const k = kind + (first ? ':' : ''); let p = this.parts.get(k); if (!p) { this.parts.set(k, p = gather(kind, this.get, false, first)); p.catch(() => this.parts.delete(k)); } return p; }; // шаблоны — только когда понадобились
     const middle = (b: Box) => ok(Math.trunc((b[0] + b[3]) / 2), b[1] + 1, Math.trunc((b[2] + b[5]) / 2));
     if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await load(true), this.land, true); if (!head.length || !middle(head[0].box)) return null; } // не тот биом — сотню шаблонов не читаем
-    const f = await load(false), again = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = again(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part; // собрана пазлом: землю подгоняет под себя
+    const f = await load(false), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = fresh(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bury = kind === 'stronghold', again = bury ? () => pieces : fresh; /* крепость постановкой не меняется, а собирать её долго */ // собрана пазлом: землю подгоняет под себя
     if (own && !(fit ? middle(b) : ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
-    const h = hull(pieces), box: Box = fit ? [h[0] - REACH, h[1] - REACH, h[2] - REACH, h[3] + REACH, h[4] + REACH, h[5] + REACH] : h, more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
-    return { kind, cx, cz, pieces, again, box, fit, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
+    const h = hull(pieces), box: Box = fit || bury ? [h[0] - REACH, h[1] - REACH, h[2] - REACH, h[3] + REACH, h[4] + REACH, h[5] + REACH] : h, more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
+    return { kind, cx, cz, pieces, again, box, fit, bury, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
   }
   /** постройки, которые начинаются в этом чанке */
   at(cx: number, cz: number): Promise<Start[]> {
@@ -103,8 +120,8 @@ export class Places {
   /** под что подстроить землю чанка (Beardifier.forStructuresInChunk) */
   async beard(cx: number, cz: number): Promise<Beard | undefined> {
     const X = cx * 16, Z = cz * 16, out: Beard = { boxes: [], joints: [] }, far = (x: number, z: number) => x <= X - REACH || z <= Z - REACH || x >= X + 15 + REACH || z >= Z + 15 + REACH;
-    for (const s of await this.over(cx, cz, cx, cz)) for (const p of s.pieces) { const b = p.box; if (!(p instanceof Part) || b[3] < X - REACH || b[0] > X + 15 + REACH || b[5] < Z - REACH || b[2] > Z + 15 + REACH) continue;
-      if (p.e.rigid) out.boxes.push([b, p.floor]); for (const j of p.joints) if (!far(j[0], j[2])) out.joints.push(j); }
+    for (const s of await this.over(cx, cz, cx, cz)) for (const p of s.pieces) { const b = p.box; if (!(s.bury || p instanceof Part) || b[3] < X - REACH || b[0] > X + 15 + REACH || b[5] < Z - REACH || b[2] > Z + 15 + REACH) continue;
+      if (!(p instanceof Part)) { out.boxes.push([b, 0, true]); continue; } if (p.e.rigid) out.boxes.push([b, p.floor]); for (const j of p.joints) if (!far(j[0], j[2])) out.joints.push(j); }
     return out.boxes.length || out.joints.length ? out : undefined;
   }
   /** клад, на который покажет карта: ближний по кольцам чанков, до 50 (findNearestMapStructure) */

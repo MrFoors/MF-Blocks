@@ -33,7 +33,7 @@ import java.util.stream.Stream;
 // Сцена: ticks — сколько тиков; area — записываемая коробка [x0,y0,z0,x1,y1,z1]; setup — мир до начала, как есть, без обновлений
 // ([x,y,z,состояние] или [x0,y0,z0,x1,y1,z1,состояние]); actions — [тик, "setblock", x,y,z, состояние] или
 // [тик, "fill", x0,y0,z0,x1,y1,z1, состояние] — как команды /setblock и /fill перед тиком мира номер «тик»; [тик, "use", x,y,z] — нажать
-// (рычаг, кнопка — как правая кнопка игрока); randomTickSpeed — 0 по умолчанию; drops — выпадение предметов из блоков (по умолчанию нет).
+// (рычаг, кнопка — как правая кнопка игрока); после состояния можно « destroy» — блок сломан; randomTickSpeed — 0 по умолчанию; drops — выпадение предметов из блоков (по умолчанию нет).
 // Запись: start — непустые клетки после setup (тик 0); ticks[i] — что поменялось за тик i+1 ([x,y,z,состояние], "" — воздух);
 // log[i] — что игра сделала за тик i+1 по порядку: ["tick" (тик блока) | "sched" (поставлен тик, номер внутри тика) | "ftick"/"fsched" (то же для жидкостей) | "queue" (событие
 // блока поставлено) | "event" (выполнено), x,y,z, блок, тип события или номер].
@@ -220,6 +220,7 @@ public class ScenesDump {
 	private static String str(BlockState s) { return s.isAir() ? "" : BlockStateParser.serialize(s); }
 	private static int[] ints(JsonArray a, int from, int n) { int[] r = new int[n]; for (int i = 0; i < n; i++) r[i] = a.get(from + i).getAsInt(); return r; }
 
+	/** погода сцены (weather): после каждого тика — идёт ли дождь, гроза, их сила */ static JsonArray skies = null;
 	private static JsonObject run(MinecraftServer server, ServerLevel level, JsonObject sc) throws Exception {
 		int[] area = ints(sc.getAsJsonArray("area"), 0, 6);
 		// "far": сколько блоков вокруг рамки ещё следить за сущностями (дракон летает далеко): участки там тоже включить
@@ -266,7 +267,7 @@ public class ScenesDump {
 		long t0 = level.getGameTime(); subBase = -1;
 		JsonArray trades = new JsonArray(); Map<Integer, String> deals = new HashMap<>(); JsonArray bags = new JsonArray(); Map<Integer, String> bagWas = new HashMap<>();
 		JsonArray signs = new JsonArray(); // нажатия на таблички (rec.signs)
-		auras = new JsonArray();
+		auras = new JsonArray(); net.fabricmc.fabric.api.entity.FakePlayer.get(level).getWardenSpawnTracker().reset();
 		if (sc.has("time")) { // свет считается в фоне — дождаться теней
 			var light = level.getChunkSource().getLightEngine();
 			for (int i = 0; i < 200 && (i < 5 || light.hasLightWork()); i++) { light.tryScheduleUpdate(); while (level.getChunkSource().pollTask()) { } long until = System.nanoTime() + 10_000_000L; server.managedBlock(() -> System.nanoTime() > until); } }
@@ -354,6 +355,11 @@ public class ScenesDump {
 					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					if (level.getBlockEntity(q) instanceof net.minecraft.world.level.block.entity.BrushableBlockEntity bb) bb.brush(level.getGameTime(), level, net.fabricmc.fabric.api.entity.FakePlayer.get(level), net.minecraft.core.Direction.byName(x.get(5).getAsString()), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BRUSH));
 					preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
+				else if (kind.equals("weather")) { // [тик, "weather", ясно, до перемены, дождь?, гроза?] — setWeatherParameters; дальше погода меняется сама
+					level.getGameRules().set(GameRules.ADVANCE_WEATHER, true, server); server.setWeatherParameters(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsBoolean(), x.get(5).getAsBoolean()); if (skies == null) skies = new JsonArray(); continue; }
+				else if (kind.equals("flame")) { // [тик, "flame", x, y, z, зерно] — тик огня (FireBlock.tick) со случайным мира от зерна
+					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
+					level.getRandom().setSeed(x.get(5).getAsLong()); level.getBlockState(q).tick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
 				else if (kind.equals("rtick")) { // [тик, "rtick", x, y, z] — случайный тик блока (BlockState.randomTick)
 					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					level.getBlockState(q).randomTick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
@@ -635,11 +641,12 @@ public class ScenesDump {
 			level.resetEmptyTime(); // без игроков мир через 300 тиков перестаёт тикать сущности (падающий песок) и блок-сущности (поршни)
 			log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); preSpawns = null; booms = new JsonArray(); rands = new JsonArray(); tapes = preTapes != null ? preTapes : new JsonArray(); preTapes = null;
 			auraT = t; hurtTick = logs.size();
+			for (var hp : level.players()) hp.getWardenSpawnTracker().tick(); // болванчик сам не тикает (ServerPlayer.tick) — а между предупреждениями крикуна должно пройти время
 			try { level.tick(() -> true); } finally { logs.add(log); log = null; spawnTicks.add(spawns); spawns = null; boomTicks.add(booms); booms = null; randTicks.add(rands); rands = null; tapeTicks.add(tapes); tapes = null; }
 			if (chart != null) charts.add(chart(level, t, area));
 			JsonArray es = new JsonArray(); // предметы и падающие блоки рядом со сценой — после тика
 			for (Entity e : level.getEntities((Entity) null, AABB.of(wide).inflate(far), e -> e instanceof net.minecraft.world.entity.projectile.FireworkRocketEntity || e instanceof net.minecraft.world.entity.vehicle.boat.AbstractBoat || e instanceof net.minecraft.world.entity.decoration.Cushion || e instanceof net.minecraft.world.entity.decoration.ArmorStand || e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal || e instanceof net.minecraft.world.entity.AreaEffectCloud || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.DragonFireball || e instanceof net.minecraft.world.entity.Mob && e != victim && !e.entityTags().contains("mfmob") || e instanceof net.minecraft.world.entity.item.ItemEntity || e instanceof net.minecraft.world.entity.item.FallingBlockEntity || e instanceof net.minecraft.world.entity.item.PrimedTnt || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart || e instanceof net.minecraft.world.entity.ExperienceOrb || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion || e instanceof net.minecraft.world.entity.projectile.EvokerFangs || e instanceof net.minecraft.world.entity.projectile.ShulkerBullet || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.AbstractWindCharge || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.Fireball || e instanceof net.minecraft.world.entity.projectile.LlamaSpit || e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg || e instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl || e instanceof net.minecraft.world.entity.projectile.arrow.Arrow || e instanceof net.minecraft.world.entity.projectile.arrow.SpectralArrow || e instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident || e instanceof net.minecraft.world.entity.projectile.FishingHook)) es.add(ent(e));
-			entTicks.add(es);
+			entTicks.add(es); if (skies != null) { JsonArray q = new JsonArray(); q.add(t); q.add(level.isRaining()); q.add(level.isThundering()); q.add(level.getRainLevel(1)); q.add(level.getThunderLevel(1)); skies.add(q); }
 			for (Entity f : folk) if (f instanceof net.minecraft.world.entity.npc.villager.Villager v && !v.isRemoved() && v.level() == level) { // мешок жителя: что поменялось — [тик, номер, [8 мест: «предмет:сколько» или «»]]
 				JsonArray q = new JsonArray(); for (var s : v.getInventory().getItems()) q.add(s.isEmpty() ? "" : stack(s)); String key = q.toString(), was = bagWas.put(v.getId(), key); if (key.equals(was) || was == null && v.getInventory().isEmpty()) continue; JsonArray full = new JsonArray(); full.add(t); full.add(v.getId()); full.add(q); bags.add(full); }
 			for (Entity f : folk) if (f instanceof net.minecraft.world.entity.npc.villager.AbstractVillager v && !v.isRemoved() && v.level() == level) { // торговля: что поменялось — [тик, номер, профессия, уровень, опыт, пополнений, торгует ли, что в руке, сделки: [цена A, сейчас, цена B, товар, сколько раз, из скольких, опыт, множитель, спрос]]
@@ -681,6 +688,7 @@ public class ScenesDump {
 		r.add("items", itemTicks); // items[i] — что поменялось в контейнерах за тик i+1: [x,y,z, "слот:предмет:число;…"], "" — пусто
 		r.add("log", logs); // журнал каждого тика: тики блоков, события поставлены и выполнены — по порядку
 		r.add("ticks", ticks);
+		if (skies != null) { r.add("skies", skies); skies = null; level.getGameRules().set(GameRules.ADVANCE_WEATHER, false, server); server.setWeatherParameters(0, 0, false, false); level.setRainLevel(0); level.setThunderLevel(0); }
 		if (!auras.isEmpty()) r.add("auras", auras); auras = null;
 		if (charts != null) { r.add("chart", charts); charts = null; chart = null; }
 		if (!bags.isEmpty()) r.add("bags", bags);

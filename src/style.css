@@ -75,6 +75,10 @@ body.walking #stList{display:none!important}
 /* камнерез (ui/cutter.ts) */
 #cutList{position:absolute;left:52px;top:15px;width:64px;height:54px;overflow:hidden auto;touch-action:pan-y;scrollbar-width:none;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(4,16px);grid-auto-rows:18px;align-content:start}#cutList::-webkit-scrollbar{display:none}
 #cutList button{position:relative;width:16px;height:18px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:var(--cr) 0 0/16px 18px no-repeat;image-rendering:pixelated;touch-action:pan-y}#cutList .ic{position:absolute;left:0;top:1px;width:16px;height:16px}#cutList button.on{background-image:var(--cs)}@media(hover:hover){#cutList button:not(.on):hover{background-image:var(--ch)}}
+/* ткацкий станок (ui/loom.ts) */
+#lmList{position:absolute;left:60px;top:13px;width:56px;height:56px;overflow:hidden auto;touch-action:pan-y;scrollbar-width:none;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(4,14px);grid-auto-rows:14px;align-content:start}#lmList::-webkit-scrollbar{display:none}
+#lmList button{position:relative;width:14px;height:14px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:var(--cr) 0 0/14px 14px no-repeat;image-rendering:pixelated;touch-action:pan-y}#lmList canvas{position:absolute;left:4px;top:2px;width:5px;height:10px;image-rendering:auto}#lmList button.on{background-image:var(--cs)}@media(hover:hover){#lmList button:not(.on):hover{background-image:var(--ch)}}
+#lmPic{position:absolute;left:141px;top:8px;width:20px;height:40px;image-rendering:pixelated}
 /* торговля с жителем (ui/trade.ts) */
 .vs{position:absolute;background:0 0 no-repeat;image-rendering:pixelated;pointer-events:none}.vt{transform:translateX(-50%)}
 #vList{position:absolute;left:5px;top:18px;width:88px;height:140px;overflow:hidden auto;touch-action:pan-y;scrollbar-width:none;overscroll-behavior:contain}#vList::-webkit-scrollbar{display:none}

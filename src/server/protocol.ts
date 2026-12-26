@@ -10,6 +10,7 @@
 //
 // Порядок: ядро отвечает на действия в том порядке, в каком они пришли; тики (вода, редстоун) идут между действиями, 20 в секунду.
 import type { Dir } from '../core/world/block/block.ts';
+import type { Banner } from '../core/world/banner.ts';
 import type { Chart, Flag } from '../core/world/charts.ts';
 import type { Tell } from '../core/player/sleep.ts';
 import type { Sent } from '../core/world/light.ts';
@@ -18,7 +19,8 @@ import type { Level } from '../core/world/level.ts';
 import type { Redstone } from '../core/world/redstone.ts';
 import type { Area, Dump, Zone } from '../core/world/world.ts';
 import type { Mob } from '../core/structure/site.ts';
-import type { Clock, Mark } from '../core/world/day.ts';
+import type { Clock, Mark, Sky } from '../core/world/day.ts';
+import type { Skies } from '../core/world/skies.ts';
 import type { Variant } from '../core/world/entities.ts';
 
 /** клетка «x,y,z» → состояние блока «minecraft:oak_stairs[facing=east,…]» или null (пусто) */
@@ -33,7 +35,7 @@ export type Rules = {
   gravity: boolean,  // песок, гравий, бетонный порошок, наковальни падают
   redstone: boolean, // редстоун работает
   dragon?: boolean,  // дракон ломает блоки (правило игры mobGriefing — только для него; по умолчанию выкл)
-  weather?: boolean, /** гроза: молнии, темнее */ storm?: boolean,
+  weather?: boolean, /** гроза: молнии, темнее */ storm?: boolean, /** погода меняется сама; weather и storm тогда не нужны */ turns?: boolean,
   cycle?: boolean,   // время суток идёт (правило игры advance_time; по умолчанию да)
   drops?: boolean,   // сломанные блоки роняют добычу (правило игры doTileDrops; в редакторе по умолчанию выкл — кисть не засыпает мир предметами) // осадки: в холодных биомах копится снег (лёд намерзает и без них)
   grow?: number,     // рост растений: случайных тиков на кусок 16³ за тик (правило игры randomTickSpeed, обычно 3); 0 — не растут
@@ -45,7 +47,8 @@ export type Nap = { red?: ReturnType<Redstone['save']>, ticks?: ReturnType<Level
 export type Live = {
   /** живые сущности: вагонетки, предметы на земле, TNT, падающие блоки, стрелы, опыт */ sim: unknown[],
   /** редстоун: запланированные тики, поршни в пути… (Redstone.save) */ red: ReturnType<Redstone['save']>,
-  /** часы мира (core/world/day.ts) */ day?: Clock,
+  /** часы мира (core/world/day.ts) */ day?: Clock, /** погода, если меняется сама */ skies?: Skies,
+  /** предупреждения крикунов (WardenSpawnTracker) */ hunt?: { since: number, level: number, cool: number },
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
   /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][],
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
@@ -146,7 +149,7 @@ export type Action =
   | { t: 'load', world: Dump, bes?: [string, unknown][], ents?: unknown[], flow?: [string, number][], /** всё, что ещё шло, — как отдал ответ live */ live?: Live, /** весь мир Minecraft: сущность ждёт, пока придёт её кусок */ stream?: boolean, /** бесконечный мир: куски приходят и уходят, у края мир спит */ endless?: boolean }
   /** поставить / убрать блоки: ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору — одним шагом истории.
    *  raw — без пересчёта соединений (палочка отладки, «Подгонка») */
-  | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, /** большая постройка порциями: [её номер, какая порция (−1 — бросить и убрать поставленное), сколько всего] — все порции одним шагом истории */ part?: [number, number, number], id?: number, use?: boolean, /** игрок сломал в выживании этим предметом ('' — рукой): выпадает добыча (Block.playerDestroy); null — в творческом: выпадет только шалкер с вещами */ dig?: string | null, /** что лежит в поставленном блоке (шалкер из руки): клетка → предметы */ items?: [string, Stack[]] } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
+  | { t: 'edit', cells: Cell[], raw?: boolean, quiet?: boolean, /** большая постройка порциями: [её номер, какая порция (−1 — бросить и убрать поставленное), сколько всего] — все порции одним шагом истории */ part?: [number, number, number], id?: number, use?: boolean, /** игрок сломал в выживании этим предметом ('' — рукой): выпадает добыча (Block.playerDestroy); null — в творческом: выпадет только шалкер с вещами */ dig?: string | null, /** что лежит в поставленном блоке (шалкер из руки): клетка → предметы; флаг с узорами — его данные */ items?: [string, Stack[] | Banner] } // id — ядро ответит ack, когда посчитало (кисть держит голограмму до него); quiet — вставка постройки без обновлений
   /** костная мука по блоку k (как BoneMealItem.growCrop): выросло — шаг истории */
   | { t: 'bonemeal', k: string }
   /** готовый шаг истории (сущности, данные блоков, вставка голограммы) — ядро добавит то, что отвалится без опоры */
@@ -154,6 +157,8 @@ export type Action =
   | { t: 'undo' } | { t: 'redo' }
   /** переставить часы вперёд, до этого времени (/time set) */
   | { t: 'time', mark: Mark }
+  /** погоду выбрали, а меняется она сама (/weather) */
+  | { t: 'weather', sky: Sky }
   | { /** присылать ли свет (light.ts): сразу весь, потом — что изменилось */ t: 'light', on: boolean }
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
@@ -173,7 +178,7 @@ export type Fx = /** молния вспыхнула: место, вид, пер
   | ['hit', id: number, crit: number, hearts: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
-  | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number] // хранитель: волна звука; вибрация летит к нему
+  | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number, /** летит к блоку, а не к мобу */ to?: number[]] | ['shriek', x: number, y: number, z: number] // хранитель: волна звука; вибрация летит к нему
   | ['breath', x: number, y: number, z: number, r: number, /** −1 — дракон */ color: number] | ['swirl', id: number, color: number] | ['spew', x: number, y: number, z: number] | ['burst', x: number, y: number, z: number] // облако дыхания дракона, брызги его шара; искра взрыва
   | ['witch', id: number] | ['shatter', x: number, y: number, z: number, color: number, instant: number] // искры ведьмы; осколки зелья
   | ['ink', x: number, y: number, z: number, dx: number, dy: number, dz: number, glow: number, far: number] // чернила спрута
@@ -236,6 +241,8 @@ export type Event =
   | { t: 'island', p: number, done?: number[] }
   /** часы мира: переставили, остановили или пора свериться — между сообщениями клиент считает сам, 20 тиков в секунду */
   | { t: 'time', day: Clock }
+  /** погода: что идёт или начинается; now — сразу в полную силу (мир открыли) */
+  | { t: 'sky', sky: Sky, now?: boolean }
   | ({ t: 'light' } & Sent)
   /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
   | { t: 'perf', n: number, ms: number, max: number, by: Record<string, number> }

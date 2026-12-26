@@ -3,7 +3,7 @@
 // GrowingPlantHeadBlock: ламинария, плачущие и вьющиеся лианы, пещерные лианы).
 // Случайный тик: каждый тик в каждом куске 16×16×16 выбирается speed случайных клеток (по умолчанию 3) — значит, у каждого блока
 // шанс speed/4096 за тик. Здесь храним только блоки, которым тики нужны, и бросаем жребий для каждого — шансы те же.
-// Свет (растениям нужен ≥ 9) — как в support.ts: небо или источник рядом; погоды нет — дождь пашню не мочит.
+// Свет (растениям нужен ≥ 9) — как в support.ts: небо или источник рядом; дождь мочит пашню (rain).
 // BambooStalkBlock, BambooSaplingBlock: бамбук до 16 блоков, листья и толщина — как в игре.
 // Саженцы → деревья (SaplingBlock: 1 из 7 при свете ≥ 9 — стадия, потом дерево; trees.ts).
 // Дёрн и мицелий (SpreadingSnowyBlock): накрыли — через время земля; светло и рядом открытая земля — зарастает.
@@ -59,6 +59,7 @@ export function javaHashOrder<T extends [number, number, number]>(list: T[]): T[
   return list.map((p, i) => [p, idx(p), i] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([p]) => p);
 }
 export class Growth {
+  /** идёт ли дождь в клетке (Level.isRainingAt) */ rain?: (x: number, y: number, z: number) => boolean;
   speed = 3; // правило игры randomTickSpeed; 0 — растения не растут
   /** накрытый дёрн и открытая земля: где есть чему меняться. Полей бывает на десятки тысяч клеток, поэтому не бросаем жребий каждой, а берём столько случайных, сколько в среднем выпало бы */
   private soil: string[] = []; private inSoil = new Set<string>();
@@ -171,7 +172,7 @@ export class Growth {
     if (n === 'farmland') { // FarmlandBlock: вода в 4 клетках (на этом уровне и выше на 1) — мокрая; нет — сохнет, пустая сухая — в землю
       let near = false;
       for (let a = -4; a <= 4 && !near; a++) for (let b = 0; b <= 1 && !near; b++) for (let c = -4; c <= 4 && !near; c++) near = wet(this.get(x + a, y + b, z + c));
-      const m = +p.moisture || 0;
+      near ||= !!this.rain?.(x, y + 1, z); const m = +p.moisture || 0;
       if (near) { if (m < 7) this.set(x, y, z, str(n, { ...p, moisture: '7' })); }
       else if (m > 0) this.set(x, y, z, str(n, { ...p, moisture: String(m - 1) }));
       else { const up = this.get(x, y + 1, z); if (!up || !MAINTAINS.test(parse(up).name)) this.set(x, y, z, 'minecraft:dirt'); }

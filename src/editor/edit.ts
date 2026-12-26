@@ -22,10 +22,11 @@ import { bes, cellListeners, getBe, setBe, type BlockData } from '../core/world/
 import type { Ent } from '../core/world/entities.ts';
 import { Core, SIDES } from '../server/core.ts';
 import { isL, patch } from '../server/end.ts';
-import { MARKS, type Clock, type Mark } from '../core/world/day.ts';
+import { MARKS, type Clock, type Mark, type Sky } from '../core/world/day.ts';
 import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
+import type { Banner } from '../core/world/banner.ts';
 import type { Chart } from '../core/world/charts.ts';
 import type { Action, Blow, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
 import type { Bargain, Gear, Stable } from '../core/entity/mob.ts';
@@ -85,6 +86,7 @@ export const coreHooks: { // по одному в строке — чаты до
   /** мир или кусок загружен */ loaded?: () => void,
   /** кровать и якорь возрождения (client/bed.ts) */ sleep?: (e: Extract<Event, { t: 'sleep' }>) => void,
   /** часы мира */ time?: (d: Clock) => void,
+  /** погода */ sky?: (sky: Sky, now: boolean) => void,
   /** свет: весь или сменившееся */ light?: (e: Sent) => void,
   /** остров Края встаёт */ island?: (p: number, at?: number[]) => void,
   /** полоски боссов */ boss?: (set: BarView[], gone: number[]) => void,
@@ -119,6 +121,8 @@ export const sendHoney = (k: string, item: string) => send({ t: 'honey', k, item
 /** кристалл Края на блок */ export const sendCrystal = (k: string) => send({ t: 'crystal', k });
 /** присылать ли свет (render/lightGrid.ts) */ export const sendLight = (on: boolean) => send({ t: 'light', on });
 /** часы вперёд до этого времени */ export const sendTime = (mark: Mark) => send({ t: 'time', mark });
+/** выбрать погоду, когда она меняется сама */ export const sendSky = (sky: Sky) => send({ t: 'weather', sky });
+/** погода меняется сама: только в одиночном мире, если не выключили */ export const turning = () => world.endless && gfx.turns !== false;
 /** яйцо дракона тронули */ export const sendLeap = (k: string) => send({ t: 'leap', k });
 /** одиночный мир: мобы появляются сами */ export const sendWild = (seed: string, home: number[] | null, range?: number) => send({ t: 'wild', seed, home, range });
 /** остров Края: поставить или отменить */ export const sendIsland = (x: number, z: number, seed: string, stop?: boolean) => send({ t: 'island', x, z, seed, stop });
@@ -169,7 +173,7 @@ export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: num
 let rulesKey = '';
 function syncRules(a?: Action) {
   if (a?.t === 'rules') return;
-  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, storm: gfx.weather === 'storm', cycle: gfx.cycle !== false, dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
+  const rules = { flow: gfx.flow !== false, fire: gfx.fire !== false, gravity: gfx.grav !== false, redstone: true, grow: gfx.grow ?? 3, weather: !!gfx.weather, storm: gfx.weather === 'storm', cycle: gfx.cycle !== false, turns: turning(), dragon: !!gfx.dragon, drops: !!gfx.drops || own.survival }, k = JSON.stringify(rules);
   if (k !== rulesKey) { rulesKey = k; post({ t: 'rules', rules }); }
 }
 setInterval(syncRules, 500); // выключил течение в настройках — ядро узнает и без правки
@@ -234,6 +238,7 @@ function onEvent(e: Event) {
     case 'island': coreHooks.island?.(e.p, e.done); break;
     case 'chart': coreHooks.chart?.(e); break;
     case 'time': coreHooks.time?.(e.day); break;
+    case 'sky': coreHooks.sky?.(e.sky, !!e.now); break;
     case 'light': coreHooks.light?.(e); break;
     case 'perf': perfWait.splice(0).forEach(f => f(e)); break;
     case 'live': liveWait.splice(0).forEach(f => f(e.live)); break;
@@ -381,7 +386,7 @@ export { SIDES };
 // list: [[key, state|null]] — ядро само соединит заборы и стены, сундуки в пару, уронит песок, проверит опору
 // номер правки: ядро отвечает ack с ним, когда посчитало (0 — правки не было)
 let editSeq = 0; export let editAck = 0;
-export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[]], part?: [number, number, number]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
+export function edit(list: any[], raw?: boolean, quiet?: boolean, use?: boolean, dig?: string | null, items?: [string, Stack[] | Banner], part?: [number, number, number]): number { // raw — без пересчёта соединений (палочка отладки); quiet — вставка постройки без обновлений (как Litematica)
   const busy = flyBusy(); if (busy.size) { list = list.filter(([k, v]) => !v || !busy.has(k)); if (!list.length) return 0; } // как в игре: в падающий блок не поставить
   const id = ++editSeq; send({ t: 'edit', cells: list, raw, quiet, id, use, dig, items, ...(part ? { part } : {}) });
   return id;

@@ -94,7 +94,7 @@ export class Mobs extends MobBody {
     c.head = f32(head >= 0 ? head : Math.random() * Math.PI * 2); if (this.replay) this.brain(c).rnd.seed(0n); return c;
   }
   /** SpawnUtil.trySpawnMob: появился повёрнутым */
-  appear(type: string, x: number, y: number, z: number, yaw: number) { const c = this.spawn(type, x, y, z, yaw)!; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
+  appear(type: string, x: number, y: number, z: number, yaw: number, mem?: Mob['mem']) { const c = this.spawn(type, x, y, z, yaw)!; if (mem) c.mem = mem; if (this.replay) this.brain(c).rnd.seed(0n); return c; }
   /** из рассадника: тело и голова прямо, смотрит на yaw; plain — без своих тегов, вид — случайный (finalizeSpawn) */
   hatch(type: string, at: number[], yaw: number, plain: boolean, pack?: Pack) { const e = this.spawn(type, at[0], at[1], at[2], 0)!; e.rot = yaw; if (this.replay) this.brain(e).rnd.seed(0n); if (plain) { MOBS[type].hatch?.(this, e, Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2])); if (DRESSED.test(type)) this.equip(e, pack); this.saddle(e, type); } return e; }
   /** появился с седоком (finalizeSpawn, причина JOCKEY): скелет на пауке, зомбифицированный пиглин или детёныш на страйдере. ponytail: кадавр на верблюде и утопленник на наутилусе — нет */
@@ -251,7 +251,7 @@ export class Mobs extends MobBody {
     }
   }
   /** isInWaterOrRain */
-  rained(e: Mob) { return e.water > 0 || this.env.rain() && this.sunlit(e); }
+  rained(e: Mob) { return e.water > 0 || this.rainOn(e); }
   /** задыхается в стене; тонет: воздуха на 15 секунд, потом 2 урона в секунду */
   private breathe(e: Mob) {
     if (this.inWall(e)) this.hurt(e, 1, { fall: true }); if (e.aboard !== undefined && this.dunked(e)) { const v = this.env.list.find(o => o.id === e.aboard) as Mob | undefined; if (v && SHAKES.test(v.type)) this.getDown(e, v); } // dismountsUnderwater
@@ -260,7 +260,7 @@ export class Mobs extends MobBody {
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {
     if (unburnt(this.ai.clock())) return; const br = b.magic();
-    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e) && !e.barding /* броня зомби-лошади (sunProtectionSlot) */) { const hat = e.worn?.[3]; if (hat) { e.worn![3] = wear(hat, b.rnd.int(2)); this.changed.add(e); } else e.fire = Math.max(e.fire ?? 0, 160); } // шлем бережёт, пока не сломается
+    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !this.rained(e) && this.sunlit(e) && !e.barding /* броня зомби-лошади (sunProtectionSlot) */) { const hat = e.worn?.[3]; if (hat) { e.worn![3] = wear(hat, b.rnd.int(2)); this.changed.add(e); } else e.fire = Math.max(e.fire ?? 0, 160); } // шлем бережёт, пока не сломается
   }
 
   // ─── урон ───

@@ -24,18 +24,20 @@ function guard(r: BlockEntities, p: Part, o: Own): Creak | null {
 const far = (c: Creak, p: Part) => Math.sqrt((c.x - p.x - .5) ** 2 + (c.y - p.y) ** 2 + (c.z - p.z - .5) ** 2);
 /** emitParticles: сами искры не рисуем, но случайное тратят */
 const sparks = (c: Creak | null, r: GameRandom, n: number) => { if (c) for (let i = 0; i < n; i++) { for (let k = 0; k < 6; k++) r.double(); r.int(40); } };
-/** SpawnUtil.trySpawnMob: пять попыток найти место на полу в 16 блоках (не на листве) */
-function hatch(r: BlockEntities, p: Part, dice: GameRandom) {
+/** SpawnUtil.trySpawnMob: tries попыток найти место на полу в side блоках вбок и up вверх-вниз (leafy — можно и на листве); put — поставить: null или false — не встал */
+export function seek<T>(r: BlockEntities, p: Part, dice: GameRandom, tries: number, side: number, up: number, leafy: boolean, put: (at: number[], yaw: number) => T | null | false): T | null {
   const { get } = r.env, shape = (x: number, y: number, z: number) => { const s = get(x, y, z); return s ? info(s)?.collision ?? [] : []; };
-  for (let i = 0; i < 5; i++) {
-    const x = p.x + dice.int(33) - 16, z = p.z + dice.int(33) - 16;
-    for (let y = p.y + 7, n = 0; n <= 16 && y >= (r.env.min?.() ?? 0); y--, n++) {
-      if (shape(x, y + 1, z).length || /_leaves\b/.test(get(x, y, z) ?? '') || !shape(x, y, z).some(b => b[0] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[5] >= .5 && b[4] >= .5)) continue;
-      const yaw = Math.fround(Math.fround(dice.float() * 360) % 360), c = r.env.heart!.spawn([x + .5, y + 1, z + .5], yaw >= 180 ? Math.fround(yaw - 360) : yaw, [p.x, p.y, p.z]); if (c) { dice.double(); dice.double(); dice.float(); return c; } break;
+  for (let i = 0; i < tries; i++) {
+    const x = p.x + dice.int(side * 2 + 1) - side, z = p.z + dice.int(side * 2 + 1) - side;
+    for (let y = p.y + up - 1, n = 0; n <= up * 2 && y >= (r.env.min?.() ?? 0); y--, n++) {
+      if (shape(x, y + 1, z).length || !leafy && /_leaves\b/.test(get(x, y, z) ?? '') || !shape(x, y, z).some(b => b[0] <= -.5 && b[2] <= -.5 && b[3] >= .5 && b[5] >= .5 && b[4] >= .5)) continue;
+      const yaw = Math.fround(Math.fround(dice.float() * 360) % 360), c = put([x + .5, y + 1, z + .5], yaw >= 180 ? Math.fround(yaw - 360) : yaw); if (c) return c; break;
     }
   }
   return null;
 }
+/** скрипун: пять попыток в 16 блоках */
+const hatch = (r: BlockEntities, p: Part, dice: GameRandom) => { const c = seek(r, p, dice, 5, 16, 8, false, (at, yaw) => r.env.heart!.spawn(at, yaw, [p.x, p.y, p.z])); if (c) { dice.double(); dice.double(); dice.float(); } return c; };
 const mixed = (r: GameRandom) => { const l = [...SIDES]; for (let i = l.length; i > 1; i--) { const j = r.int(i), t = l[i - 1]; l[i - 1] = l[j]; l[j] = t; } return l; }; // Util.shuffledCopy
 /** spreadResin: по брёвнам не дальше двух шагов — к первой свободной грани */
 function resin(r: BlockEntities, p: Part, dice: GameRandom) {

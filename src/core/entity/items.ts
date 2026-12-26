@@ -19,7 +19,7 @@ import { BLAST_PROOF, FIRE_PROOF, STACK } from '../world/gen/items.ts';
 export type Item = { id: string, count: number, components?: unknown };
 export type ItemEnt = Ent & { kind: 'item', item: Item, age: number, pickupDelay: number, lastPath: number[][],
   /** здоровье (5), сколько ещё гореть (remainingFireTicks), первый тик, в воде (wasTouchingWater), глубина в жидкостях */
-  health: number, fire: number, first: boolean, wet: boolean, fl: FluidHit };
+  health: number, fire: number, first: boolean, /** бросил игрок (thrower) */ mine?: boolean, wet: boolean, fl: FluidHit };
 /** запись игры: [номер, тип, x, y, z, vx, vy, vz, что] — подменяет случайную скорость (и номер) при появлении */
 export type Spawn = [number, string, number, number, number, number, number, number, number, string];
 

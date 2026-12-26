@@ -201,6 +201,8 @@ export const CRAFT: { ing: string[][], list: unknown[], /** книга реце�
 // камнерез: предмет → [что выйдет, сколько] по порядку списка (MF-GameDump, ItemsDump.cut)
 export const CUT: Record<string, [string, number][]> = ${JSON.stringify((d as any).cut ?? {})};
 // кузнечный стол (MF-GameDump, ItemsDump.smith): незерит — [шаблоны, что → во что, чем]; отделка — шаблон → узор, какая броня, чем → материал
+/** узоры ткацкого станка (LoomMenu): free — без предмета, items — предмет → его узоры */
+export const LOOM: { free: string[], items: Record<string, string[]> } = ${JSON.stringify((d as any).loom ?? { free: [], items: {} })};
 export const SMITH: { up: [string[], Record<string, string>, string[]][], pattern: Record<string, string>, wear: string[], material: Record<string, string> } = ${JSON.stringify((d as any).smith ?? { up: [], pattern: {}, wear: [], material: {} })};
 // появление мобов (MF-GameDump, ItemsDump.kin, soil): группа вида; где можно встать не по общему правилу «верх сплошной, светит меньше 14» — обычным, лесным (оцелот, попугай), белому медведю, огнестойким
 export const KIN: Record<string, string> = ${JSON.stringify((d as any).kin ?? {})};

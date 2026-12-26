@@ -1,5 +1,6 @@
 // NBT + схемы Minecraft: Sponge .schem (v2 запись, v2/v3 чтение), Litematica .litematic, структуры .nbt, старые MCEdit .schematic. Без зависимостей.
 import { readNest } from '../core/world/block/entity/spawner.ts';
+import { readBanner } from '../core/world/banner.ts';
 import { readSign } from '../core/world/sign.ts';
 
 export function writeNBT(name, obj) {
@@ -165,6 +166,7 @@ export function beOf(raw: any): any | null {
   if (/beacon$/i.test(String(raw.id ?? raw.Id))) for (const f of ['primary_effect', 'secondary_effect']) if (typeof raw[f] === 'string') o[f] = rid(raw[f]); // маяк (до 1.20.2 — номера: старые построят заново)
   Object.assign(o, readNest(raw, plain)); // рассадник
   Object.assign(o, readSign(raw)); // табличка
+  Object.assign(o, plain(readBanner(raw))); // флаг
   if (Object.keys(o).length) return o;
   const it = itemOf(raw.item); if (it) return { pot: it };
   return null;

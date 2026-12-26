@@ -63,6 +63,8 @@ export abstract class MobBody {
     } else b.noJump = 0;
     this.travel(e, b, e.water > 0, e.lava > 0 && !(MOBS[e.type].wades && fluidOf(this.env.get(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)) ?? undefined)?.t === 'lava'));
   }
+  /** Entity.isInRain: дождь на ногах или на макушке */
+  rainOn(e: Mob) { const { rain, rainAt } = this.env, x = Math.floor(e.x), z = Math.floor(e.z); return rain() && (rainAt ? rainAt(x, Math.floor(e.y), z) || rainAt(x, Math.floor(e.y + e.tall!), z) : this.sunlit(e)); }
   sunlit(e: Mob) { return this.env.sky(Math.floor(e.x), Math.floor(e.y + eyeH(e)), Math.floor(e.z)); }
   /** LivingEntity.travel: ввод (zza — вперёд) → скорость; в воздухе — трение блока × 0.91, вниз 0.08, × 0.98; в воде — × 0.8, вниз 0.08 / 16; в лаве — × 0.5, вниз 0.08 / 4 */
   protected travel(e: Mob, b: Brain, water: boolean, lava: boolean) {
@@ -175,7 +177,7 @@ export abstract class MobBody {
   }
   /** applyEffectsFromBlocks: паутина, рыхлый снег, пузырьки, кактус, плиты и нить */
   protected effects(e: Mob) {
-    if (e.onGround) this.crush(e, 100); // stepOn
+    if (e.onGround) { this.crush(e, 100); if (this.env.vibes.any) this.env.stepOn(e, onPos(e, f32(.2), this.env.get)); } // stepOn
     if (!e.path.length) e.path = [[e.xo, e.yo, e.zo, e.x, e.y, e.z]];
     const near = aroundOf(e, this.env.get, this.env.minY), h = e.wide!, inert = !!near && !(near.has & HAS.acts) && e.path.every(p => Math.floor(Math.min(p[0], p[3]) - h) >= near.x0 && Math.floor(Math.max(p[0], p[3]) + h) <= near.x1 && Math.floor(Math.min(p[1], p[4])) >= near.y0 && Math.floor(Math.max(p[1], p[4]) + e.tall!) <= near.y1 && Math.floor(Math.min(p[2], p[5]) - h) >= near.z0 && Math.floor(Math.max(p[2], p[5]) + h) <= near.z1);
     if (!inert) eachInside(e, e.path, (x, y, z, _it, precise, from, to) => { // вокруг пусто или простые блоки — обходить нечего
@@ -186,7 +188,7 @@ export abstract class MobBody {
       else return this.env.inside(x, y, z, s, e, from, to);
       return true;
     });
-    e.path = []; if (e.fire! > 0 && (e.water > 0 || this.env.rain() && this.sunlit(e))) { const r = this.brain(e).rnd; e.fire = 0; this.env.sound(e, 'entity.generic.extinguish_fire', .7, 1.6 + (r.float() - r.float()) * .4); }
+    e.path = []; if (e.fire! > 0 && (e.water > 0 || this.rainOn(e))) { const r = this.brain(e).rnd; e.fire = 0; this.env.sound(e, 'entity.generic.extinguish_fire', .7, 1.6 + (r.float() - r.float()) * .4); }
   }
 }
 /** упали на яйца — не бьют их (TurtleEggBlock.fallOn): зомби и родня */
