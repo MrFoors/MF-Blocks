@@ -245,12 +245,15 @@ export class Fluids {
       const ns = this.fireState(X, Y, Z, +(/age=(\d+)/.exec(n) || [0, 0])[1]); if (ns !== n) this.set(X, Y, Z, ns);
     }
   }
+  /** идёт ли дождь в клетке (Level.isRainingAt) */ rain?: (x: number, y: number, z: number) => boolean;
+  private nearRain(x: number, y: number, z: number) { const r = this.rain; return !!r && (r(x, y, z) || r(x - 1, y, z) || r(x + 1, y, z) || r(x, y, z - 1) || r(x, y, z + 1)); }
   private fireTick(x: number, y: number, z: number) {
     const s = this.get(x, y, z); if (!s || nm(s) !== 'fire') return;
     this.schedule('f|' + K(x, y, z), 30 + this.rint(10)); if (!this.fireOn) return;
     if (!this.fireSurvives(x, y, z)) { this.set(x, y, z, null); return; }
     const infini = /^minecraft:(netherrack|magma_block)$/.test(this.g(x, y - 1, z) || '') || this.g(x, y - 1, z) === 'minecraft:bedrock' && !!this.inEnd?.(x, y, z); // горит вечно
-    const age = +(/age=(\d+)/.exec(s) || [0, 0])[1], na = Math.min(15, age + (this.rint(3) >> 1));
+    const age = +(/age=(\d+)/.exec(s) || [0, 0])[1]; if (!infini && this.nearRain(x, y, z) && this.rnd() < .2 + age * .03) { this.set(x, y, z, null); return; } // дождь гасит
+    const na = Math.min(15, age + (this.rint(3) >> 1));
     if (na !== age) { this.put(x, y, z, s.replace(/age=\d+/, 'age=' + na)); this.changed.add(K(x, y, z)); } // без обновления соседей (флаг 260)
     if (!infini) {
       if (!this.validFire(x, y, z)) { if (!this.sturdyUp(x, y - 1, z) || age > 3) this.set(x, y, z, null); return; } // гореть нечему — гаснет
@@ -262,13 +265,13 @@ export class Fluids {
       const X = x + dx, Y = y + dy, Z = z + dz, rate = 100 + (dy > 1 ? (dy - 1) * 100 : 0), io = this.igniteAt(X, Y, Z);
       if (io <= 0) continue;
       const odds = Math.floor((io + 40 + 2 * 7) / (age + 30)); // сложность «нормальная»
-      if (odds > 0 && this.rint(rate) <= odds) this.set(X, Y, Z, this.fireState(X, Y, Z, Math.min(15, age + (this.rint(5) >> 2))));
+      if (odds > 0 && this.rint(rate) <= odds && !this.nearRain(X, Y, Z)) this.set(X, Y, Z, this.fireState(X, Y, Z, Math.min(15, age + (this.rint(5) >> 2))));
     }
   }
   private igniteAt(x: number, y: number, z: number) { if (y < this.min || this.get(x, y, z)) return 0; let o = 0; for (const v of Object.values(V)) o = Math.max(o, flammable(this.get(x + v[0], y + v[1], z + v[2]))[0]); return o; }
   private burnOut(x: number, y: number, z: number, chance: number, age: number) { // сосед выгорает: иногда сам становится огнём, чаще — пропадает
     if (y < this.min) return; const odds = flammable(this.get(x, y, z))[1];
-    if (this.rint(chance) < odds) this.set(x, y, z, this.rint(age + 10) < 5 ? this.fireState(x, y, z, Math.min(age + (this.rint(5) >> 2), 15)) : null);
+    if (this.rint(chance) < odds) this.set(x, y, z, this.rint(age + 10) < 5 && !this.rain?.(x, y, z) ? this.fireState(x, y, z, Math.min(age + (this.rint(5) >> 2), 15)) : null);
   }
   // случайные тики: в игре — 3 на секцию 16³ за тик, то есть каждой клетке лавы шанс 3/4096 за тик
   /** кусок засыпает: его лаву больше не трогать */

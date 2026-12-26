@@ -3,6 +3,7 @@
 // Пока ядро не переехало на Level целиком, сцены расходятся — сколько тиков расходится, записано в tests/scenes/baseline.json:
 // больше — провал (стало хуже), меньше — тест просит обновить baseline (стало лучше). MF_SCENES=подробно — первые расхождения.
 // Обновить baseline: MF_SCENES_BASELINE=1 npm test.
+import { skyOf } from '../src/core/world/skies.ts';
 import { scrub } from '../src/core/entity/lightning.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { fair, isLamp, lampKey } from '../src/core/world/block/entity/beacon.ts';
@@ -64,7 +65,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   let seed = 1; const env = makeEnv(() => undefined, () => [], () => new Map()); // своё случайное (чего нет в записи игры) — одно и то же в каждом прогоне: загрузка и вставка сравнимы
   env.random = () => { let t = seed = seed + 0x6d2b79f5 | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; // mulberry32
   // «жертва» вместо игрока: удары по ней (сообщения hit) сверяются с тем, что игра прислала жителю (hurtServer, knockback, pushFromExplosion); неуязвимость считается как у игрока (life.ts)
-  const auras: any[] = []; /* маяк */ let vic: { box: number[], yaw: number, shield: number } | null = null, cd = 0, last = 0, now = 0; const hits: string[] = [], n6 = (v: number) => (Math.round(v * 1e6) / 1e6 || 0).toFixed(6);
+  const skies: any[][] = []; let watch = false; const auras: any[] = []; /* маяк */ let vic: { box: number[], yaw: number, shield: number } | null = null, cd = 0, last = 0, now = 0; const hits: string[] = [], n6 = (v: number) => (Math.round(v * 1e6) / 1e6 || 0).toFixed(6);
   const rests: any[] = []; let home: string | undefined; // сон
   const core = new Core(env, m => { if (m.t === 'sleep') { if (m.what === 'say') rests.push([tickNo, m.key]); else if (m.what === 'home') { home = m.k; rests.push([tickNo, 'block.minecraft.set_spawn']); } else if (m.what === 'lie') rests.push([tickNo, 'lie', ...m.pos]); else if (m.what === 'up' && m.pos) rests.push([tickNo, 'up', ...m.pos, m.yaw]); } if (m.t === 'effect' && m.soft) auras.push([tickNo, 'fx', m.id, m.ticks, m.amp ?? 0]); if (m.t !== 'hit' || !vic) return; const full = cd <= 10, ok = !m.blocked && (full || m.dmg > last);
     if (ok && full && m.dir) hits.push(`${now} knock ${n6(-m.dir[0])} ${n6(-m.dir[1])}`);
@@ -171,6 +172,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       else if (a[1] === 'rack') { const e = core.mobs.spawn('armor_stand', +a[2], +a[3], +a[4], +a[5])!; e.worn = (a[6] as any as string[]).map(id => id ? { id, count: 1 } : null); }
       else if (a[1] === 'smack') { const d = (e: any) => (e.x - +a[2]) ** 2 + (e.y - +a[3]) ** 2 + (e.z - +a[4]) ** 2, e = core.sim.filter(e => (e as any).type === 'armor_stand').sort((p, q) => d(p) - d(q))[0] as any, c = core as any, was = c.guard; c.guard = { inv: false, eye: 1.62 }; if (e) core.mobs.hurt(e, 1, { player: true }); c.guard = was; }
       else if (a[1] === 'item') core.items.spawn(+a[2], +a[3], +a[4], typeof a[5] === 'object' ? { count: 1, ...a[5] as any } : { id: String(a[5]), count: +a[6] }, [0, 0, 0], +(a[7] ?? 0));
+      else if (a[1] === 'weather') { (core as any).rules.turns = true; Object.assign(core.skies, { clearT: +a[2], rainT: +a[3], stormT: +a[3], rain: !!a[4], storm: !!a[5] }); watch = true; }
+      else if (a[1] === 'flame') { const f = core.fluids as any, was = [f.rint, f.rnd], R = new GameRandom(BigInt(a[5])); f.rint = (n: number) => R.int(n); f.rnd = () => R.float(); f.fireTick(+a[2], +a[3], +a[4]); [f.rint, f.rnd] = was; core.tick(0); }
       else if (a[1] === 'rtick') { const [x, y, z] = [+a[2], +a[3], +a[4]], s = core.world.at(x, y, z); if (s) { (core.grow as any).randomTick(x, y, z, s); core.tickGrow(1); } }
       else if (a[1] === 'drip') { core.grow.drip(+a[2], +a[3], +a[4], 0); core.tickGrow(1); }
       else if (a[1] === 'stalk') { core.grow.stalk(+a[2], +a[3], +a[4], !!a[5]); core.tickGrow(1); }
@@ -225,14 +228,14 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
       core.stop();
     }
     now = t - 1; if (vic) { if (cd > 0) cd--; core.handle({ t: 'player', box: vic.box, pick: true, guard: { inv: false, hot: cd > 10 ? last : undefined, eye: 1.62, shield: t - vic.shield >= 5 ? vic.yaw : undefined } }); core.stop(); }
-    if (core.ends.fights.size) leave(core); core.tick(1); core.stop(); tradeLog(core, t, dealt, trades); bagLog(core, t, bagged, bags); out.push(snap()); its.push(items()); es.push(ents());
+    if (core.ends.fights.size) leave(core); core.tick(1); core.stop(); if (watch) { const s = skyOf(core.skies), { wet, gloom } = core.skies; skies.push([t, !!s, s === 'storm', wet, Math.fround(gloom * wet)]); } tradeLog(core, t, dealt, trades); bagLog(core, t, bagged, bags); out.push(snap()); its.push(items()); es.push(ents());
   }
   if (tr >= 0 && !paste) { const g = ((rec as any)?.log || []).slice(0, tr + 1).flatMap((l: any[][], t: number) => l.map(e => [t, ...e.slice(0, 6)].join(' '))), m = mine.map(e => e.slice(0, 7).join(' '));
     writeFileSync('/tmp/trace-game.txt', g.join('\n')); writeFileSync('/tmp/trace-core.txt', m.join('\n')); }
   const want = ((rec as any)?.hurts ?? []).map((h: any[]) => h[1] === 'knock' ? `${h[0]} knock ${n6(h[3])} ${n6(h[4])}` : h[1] === 'push' ? `${h[0]} push ${h.slice(2).map(n6).join(' ')}` : `${h[0]} ${h[1]} ${n6(h[2])} ${h[3]}`);
   const looks = core.sim.filter(e => e.kind === 'mob' && /^(cow|pig|chicken)$/.test((e as any).type)).map(e => [e.id, (e as any).skin ?? 'temperate']);
   for (const [t, k, v] of boards) for (let i = t; i < its.length; i++) its[i].set(k, v); // текст меняют только нажатия
-  return { out, its, es, hits, want, trades, looks, signs, bags, auras, rests };
+  return { out, its, es, hits, want, trades, looks, signs, bags, auras, rests, skies };
 }
 function game(sc: Scene, r: Rec) {
   const [ax, ay, az, bx, by, bz] = sc.area, m = new Map<string, string>();
@@ -265,7 +268,7 @@ for (const name of names) {
   test(`сцена ${name}: ядро как в игре`, { skip: !has && 'нет записи из игры — выгрузит MF-GameDump в Actions' }, () => {
     const sc: Scene = JSON.parse(readFileSync(dir + name + '.json', 'utf8')), r: Rec = JSON.parse(readFileSync(rec + name + '.json', 'utf8'));
     assert.ok(r.ticking, 'в игре участок сцены тикал');
-    const { out: a, its: ai, es: ae, hits, want, trades, looks, signs, bags, auras, rests } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
+    const { out: a, its: ai, es: ae, hits, want, trades, looks, signs, bags, auras, rests, skies } = runCore(sc, false, r), { out: b, its: bi, es: be } = game(sc, r); let bad = 0; const notes: string[] = [];
     for (let t = 0; t < b.length; t++) {
       const diff: string[] = []; for (const [k, v] of b[t]) if (a[t].get(k) !== v) diff.push(`${k}: игра ${v.replace('minecraft:', '') || 'воздух'}, ядро ${a[t].get(k)?.replace('minecraft:', '') || 'воздух'}`);
       if (r.items) for (const k of new Set([...ai[t].keys(), ...bi[t].keys()])) if ((ai[t].get(k) || '') !== (bi[t].get(k) || '')) diff.push(`${k} предметы: игра «${bi[t].get(k) || ''}», ядро «${ai[t].get(k) || ''}»`);
@@ -274,6 +277,7 @@ for (const name of names) {
     }
     if (!process.env.MF_SCENES_BASELINE) assert.deepEqual(hits, want, 'удары по игроку — как в игре');
     if ((r as any).trades) assert.deepEqual(trades, tradeWant(r), 'сделки жителя — как в игре');
+    if ((r as any).skies) assert.deepEqual(skies.map(q => q.map(v => typeof v === 'number' ? +v.toFixed(5) : v)), (r as any).skies.map((q: any[]) => q.map(v => typeof v === 'number' ? +v.toFixed(5) : v)), 'погода: дождь, гроза и их сила — как в игре');
     if ((r as any).auras) assert.deepEqual(auras, (r as any).auras, 'маяк: звуки, эффекты, выбор — как в игре');
     if ((r as any).bags) { const sort = (l: any[]) => [...l].sort((p, q) => p[0] - q[0] || p[1] - q[1]); assert.deepEqual(sort(bags), sort((r as any).bags), 'мешки жителей — как в игре'); } // порядок жителей в тике у записи — любой
     const yaws = (l: any[]) => l.map(q => q[1] === 'up' ? [...q.slice(0, 5), Math.round(q[5] * 1e4) / 1e4 + 0] : q);

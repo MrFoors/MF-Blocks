@@ -18,7 +18,8 @@ import type { Level } from '../core/world/level.ts';
 import type { Redstone } from '../core/world/redstone.ts';
 import type { Area, Dump, Zone } from '../core/world/world.ts';
 import type { Mob } from '../core/structure/site.ts';
-import type { Clock, Mark } from '../core/world/day.ts';
+import type { Clock, Mark, Sky } from '../core/world/day.ts';
+import type { Skies } from '../core/world/skies.ts';
 import type { Variant } from '../core/world/entities.ts';
 
 /** клетка «x,y,z» → состояние блока «minecraft:oak_stairs[facing=east,…]» или null (пусто) */
@@ -33,7 +34,7 @@ export type Rules = {
   gravity: boolean,  // песок, гравий, бетонный порошок, наковальни падают
   redstone: boolean, // редстоун работает
   dragon?: boolean,  // дракон ломает блоки (правило игры mobGriefing — только для него; по умолчанию выкл)
-  weather?: boolean, /** гроза: молнии, темнее */ storm?: boolean,
+  weather?: boolean, /** гроза: молнии, темнее */ storm?: boolean, /** погода меняется сама; weather и storm тогда не нужны */ turns?: boolean,
   cycle?: boolean,   // время суток идёт (правило игры advance_time; по умолчанию да)
   drops?: boolean,   // сломанные блоки роняют добычу (правило игры doTileDrops; в редакторе по умолчанию выкл — кисть не засыпает мир предметами) // осадки: в холодных биомах копится снег (лёд намерзает и без них)
   grow?: number,     // рост растений: случайных тиков на кусок 16³ за тик (правило игры randomTickSpeed, обычно 3); 0 — не растут
@@ -45,7 +46,7 @@ export type Nap = { red?: ReturnType<Redstone['save']>, ticks?: ReturnType<Level
 export type Live = {
   /** живые сущности: вагонетки, предметы на земле, TNT, падающие блоки, стрелы, опыт */ sim: unknown[],
   /** редстоун: запланированные тики, поршни в пути… (Redstone.save) */ red: ReturnType<Redstone['save']>,
-  /** часы мира (core/world/day.ts) */ day?: Clock,
+  /** часы мира (core/world/day.ts) */ day?: Clock, /** погода, если меняется сама */ skies?: Skies,
   /** тики блоков и жидкостей: вода, лава, огонь (Level.saveTicks) */ ticks: ReturnType<Level['saveTicks']>,
   /** бесконечный мир: что было запланировано в спящих кусках; кусок есть в списке — игрок в нём уже бывал */ naps?: [number, Nap][],
   /** листва в этом мире уже считалась (world/leaves.ts, keepLeaves) */ leaves?: boolean };
@@ -154,6 +155,8 @@ export type Action =
   | { t: 'undo' } | { t: 'redo' }
   /** переставить часы вперёд, до этого времени (/time set) */
   | { t: 'time', mark: Mark }
+  /** погоду выбрали, а меняется она сама (/weather) */
+  | { t: 'weather', sky: Sky }
   | { /** присылать ли свет (light.ts): сразу весь, потом — что изменилось */ t: 'light', on: boolean }
   /** правила мира поменялись (настройки) */
   | { t: 'rules', rules: Rules }
@@ -236,6 +239,8 @@ export type Event =
   | { t: 'island', p: number, done?: number[] }
   /** часы мира: переставили, остановили или пора свериться — между сообщениями клиент считает сам, 20 тиков в секунду */
   | { t: 'time', day: Clock }
+  /** погода: что идёт или начинается; now — сразу в полную силу (мир открыли) */
+  | { t: 'sky', sky: Sky, now?: boolean }
   | ({ t: 'light' } & Sent)
   /** что ещё идёт (на liveDump). Все «cells» до этого тика клиент уже получил — его копия мира и live от одного и того же момента */
   | { t: 'perf', n: number, ms: number, max: number, by: Record<string, number> }
