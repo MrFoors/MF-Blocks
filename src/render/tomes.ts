@@ -56,7 +56,7 @@ function tick(t: Tome) {
 }
 cellListeners.add(() => { for (const [k, t] of tomes) if (world.get(k) !== TABLE) drop(k, t); });
 frameHooks.push(Object.assign((now: number) => {
-  find(); if (!tomes.size) return false; acc = Math.min(acc + now - last, 250); last = now; if (!walker) acc = 0; /* в редакторе книга лежит: кадры зря не гоняем */ while (acc >= 50) { acc -= 50; for (const t of tomes.values()) tick(t); } const a = acc / 50; let any = false;
+  find(); if (!tomes.size) return false; acc = Math.min(acc + now - last, 250); last = now; if (!walker) { acc = 0; for (const t of tomes.values()) t.open = t.openO = 0; } /* в редакторе книга лежит закрытой: кадры зря не гоняем */ while (acc >= 50) { acc -= 50; for (const t of tomes.values()) tick(t); } const a = acc / 50; let any = false;
   for (const t of tomes.values()) { const m = t.mesh; if (!m) continue; if (!(m.visible = t.y <= st.cutY && Math.hypot(t.x - cam.position.x, t.y - cam.position.y, t.z - cam.position.z) < FAR)) continue; any = true;
     const time = t.time + a, open = mix(t.openO, t.open, a); if (open > 0 || !t.shut) { poseBook(m.geometry, t.parts!, time, mix(t.flipO, t.flip, a), open); t.shut = open === 0; }
     m.position.set(t.x, t.y + .35 + Math.sin(time * .1) * .01, t.z); m.rotation.y = -(t.rotO + wrap(t.rot - t.rotO) * a); }
