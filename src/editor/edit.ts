@@ -94,6 +94,7 @@ export const coreHooks: { // по одному в строке — чаты до
   teleport?: (pos: number[], dmg?: number, fruit?: boolean) => void,
   xp?: (n: number) => void,
   stabbed?: () => void, spun?: () => void, rained?: (on: boolean) => void,
+  /** раздатчик надел броню */ wear?: (slot: number, it: Item) => void,
   mobUsed?: (what: string, id: number, fish?: [string, string, number, number], hand?: Item | null) => void,
   /** что на лошади; нет — окно закрыть */ gear?: (id: number, g?: Gear) => void,
   /** сделки жителя; нет — окно закрыть */ shop?: (id: number, shop?: Extract<Event, { t: 'shop' }>['shop']) => void,
@@ -219,6 +220,7 @@ function onEvent(e: Event) {
     case 'stabbed': coreHooks.stabbed?.(); break;
     case 'spun': coreHooks.spun?.(); break;
     case 'rained': coreHooks.rained?.(e.on); break;
+    case 'wear': coreHooks.wear?.(e.slot, e.it); break;
     case 'mobUsed': coreHooks.mobUsed?.(e.what, e.id, e.fish, e.hand); break;
     case 'gear': coreHooks.gear?.(e.id, e.gear); break;
     case 'shop': coreHooks.shop?.(e.id, e.shop); break;

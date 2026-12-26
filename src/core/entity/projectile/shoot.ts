@@ -9,12 +9,16 @@ import { THROWN } from './throwable.ts';
 import { brewIn } from '../../world/potion.ts';
 import { fuse } from './fireworkRocket.ts';
 import { small } from './windCharge.ts';
+import { spit } from './smallFireball.ts';
 
 /** зелье помнит, что внутри */
 const filled = (what: string, components: unknown): Partial<Thrown> => { if (!what.endsWith('_potion')) return {}; const long = (components as Record<string, unknown> | undefined)?.['minecraft:potion_duration_scale']; return { brew: brewIn(components), ...(typeof long === 'number' ? { long } : {}) }; };
 /** ProjectileDispenseBehavior: из центра + 0.7 по направлению и 0.1 вверх; Projectile.shoot — направление (вверх не прибавляется)
  *  + разброс triangle(0, 0.0172275 × разброс) по осям, × сила. Снежок и яйцо: разброс 6, сила 1.1; пузырёк: 3 и 1.1 × 1.25 */
 export function dispense(w: Shots, x: number, y: number, z: number, d: number[], what = 'experience_bottle', components?: unknown) {
+  if (what === 'fire_charge') { // FireChargeItem.asProjectile: огненный шарик из центра + 1, разлёт — в самом направлении; ничей
+    const R = w.env.random, s = w.taped('small_fireball'), v = d.map(q => q + .11485000000000001 * (R() - R())), l = Math.hypot(...v), e = spit(w, { id: 0 } as Ent, s ? [s[2], s[3], s[4]] : [x + .5 + d[0], y + .5 + d[1], z + .5 + d[2]], s ? [s[5], s[6], s[7]] : v.map(q => q / l)); e.own = undefined; return e;
+  }
   const R = w.env.random, { spread, jet: pow, reach } = THROWN[what] ?? plain, far = reach ?? .7, tri = () => .0172275 * f32(spread) * (R() - R());
   let p = [x + .5 + far * d[0], y + .5 + far * d[1] + (reach ? 0 : .1), z + .5 + far * d[2]], v = [(d[0] + tri()) * pow, (d[1] + tri()) * pow, (d[2] + tri()) * pow], id = 0;
   const s = w.taped(what === 'tipped_arrow' ? 'arrow' : what); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }

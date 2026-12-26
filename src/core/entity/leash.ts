@@ -57,11 +57,13 @@ function pull(e: Mob, l: Leash, h: Holder, free: number) {
   e.vx += f[0] * .8 + (h.v[0] - v[0]) * .11; e.vy += f[1] * .2 + (h.v[1] - v[1]) * .11; e.vz += f[2] * .8 + (h.v[2] - v[2]) * .11; return true;
 }
 
+/** Entity.shearOffAllLeashConnections: срезать все поводки у моба — на нём и к нему */
+export function snip(w: Mobs, e: Mob) { const l = held(w, center(of(e, [])), to => to === e.id); if (e.leash) l.push(e); if (!l.length) return false; for (const o of l) untie(w, o, true); w.env.noiseAt(e.x, e.y, e.z, 'item.shears.snip'); return true; }
 /** Entity.interact: поводок в руке, отвязать, ножницы, присев — привязать своих к этому мобу. undefined — поводок ни при чём */
 export function hitch(w: Mobs, e: Mob, item: string): 'fed' | 'sit' | 'shear' | undefined {
   const { env } = w, eye = env.eye(), p = env.player(); w.brain(e);
   if (eye < 1.5 && eye > 1 && e.age >= 0 && may(w, e)) { const h = of(e, []); let any = false; for (const o of held(w, center(h), to => to === 'me')) if (o !== e && reaches(w, o, h)) { tie(w, o, e.id); any = true; } if (any) { say(w, e, 'tied'); return 'sit'; } }
-  if (item === 'shears') { const l = held(w, center(of(e, [])), to => to === e.id); if (e.leash) l.push(e); if (l.length) { for (const o of l) untie(w, o, true); env.noiseAt(e.x, e.y, e.z, 'item.shears.snip'); return 'shear'; } return; }
+  if (item === 'shears') return snip(w, e) ? 'shear' : undefined;
   if (e.leash?.to === 'me') { untie(w, e, !env.rich()); say(w, e, 'untied'); return 'sit'; }
   if (item === 'lead' && p && reaches(w, e, of(p, []))) { untie(w, e, true); tie(w, e, 'me'); say(w, e, 'tied'); return 'fed'; }
 }

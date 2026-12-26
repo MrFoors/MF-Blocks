@@ -38,6 +38,9 @@ import { sturdyTop } from '../core/world/shapes.ts';
 import { free } from '../core/world/gravity.ts';
 import { FallingBlocks, fallDelay, falls, hardened, type Falling } from '../core/entity/falling.ts';
 import { ItemEntities, type ItemEnt, type Item } from '../core/entity/items.ts';
+import { chested, dressed, poured, sheared } from '../core/entity/dispensed.ts';
+import { equipSlot } from '../core/player/inventory.ts';
+import { customOf } from '../core/world/pages.ts';
 import { TntEntities, type Tnt } from '../core/entity/tnt.ts';
 import { CART_SLOTS, Minecarts, type Cart } from '../core/entity/minecart.ts';
 import { BOAT, CHEST_BOAT, dispenseBoat, hulls, launch } from '../core/entity/vehicle/boat.ts';
@@ -128,6 +131,8 @@ const P = P3;
 // не делаем там, где ничего не случится: клетка правки «тихая» (было и стало тихое, все 6 соседей тихие).
 // Тихие состояния — из данных игры (gen/inert.ts, tools/gamedata.ts): целая коробка, без жидкости и сигналов, без реакций на соседей
 const isE = (k: string) => k.startsWith('e:'), isB = (k: string) => k.startsWith('b:'), isV = (k: string) => k.startsWith('v:'), isX = (k: string) => isE(k) || isB(k) || isV(k); // v: — биом клетки 4×4×4 («v:x,y,z»), «v:*» — биом мира
+/** можно зажечь (canLight): костёр, свеча — не в воде, торт со свечой */
+const unlit = (s: string) => /lit=false/.test(s) && !/waterlogged=true/.test(s) && /^minecraft:((soul_)?campfire|(\w+_)?candle|(\w+_)?candle_cake)\[/.test(s);
 export const SIDES: Record<string, number[]> = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
 const TICK = 50; // мс — 20 тиков в секунду, как в игре
 const LATE = 5; // на сколько тиков ядро может отстать и ещё догонять; больше шести шагов разом клиент и не покажет плавно (render/mobs.ts)
@@ -176,7 +181,8 @@ export class Core {
     this.red = new Redstone((x, y, z) => w.at(x, y, z), (x, y, z, s) => this.put(K(x, y, z), s), env.full);
     this.red.data = (x, y, z) => this.bes.get(K(x, y, z)); this.red.onHeart = (x, y, z) => ({ signal: (this.hop.entry(K(x, y, z))?.own as { signal?: number } | undefined)?.signal ?? 0, awake: creaks(this.day.t) });
     this.hop = new BlockEntities({ min: () => w.min, get: (x, y, z) => w.at(x, y, z), data: k => k.startsWith('cart:') ? this.cartOf(k)?.cont : this.bes.get(k) as Container | undefined, time: () => this.level.time, tune: (x, y, z, on) => this.mobs.tune(x, y, z, on),
-      spill: (x, y, z, it) => { const R = env.random || Math.random, tri = (m: number) => m + .11485000171139836 * (R() - R()); this.items.spawn(x + R() * .75 + .125, y + R() * .75, z + R() * .75 + .125, it, [tri(0), tri(.2), tri(0)], 0); this.wake(); },
+      spill: (x, y, z, it) => { const R = env.random || Math.random, tri = (m: number) => m + .11485000171139836 * (R() - R()), at = [x + R() * .75 + .125, y + R() * .75, z + R() * .75 + .125]; // большая стопка — кучками по 10–30
+        for (let left = it.count; left > 0;) { const n = left > 10 ? Math.min(left, 10 + Math.floor(R() * 21)) : left; left -= n; this.items.spawn(at[0], at[1], at[2], { ...it, count: n }, [tri(0), tri(.2), tri(0)], 0); } this.wake(); },
       setData: (k, v) => { if (k.startsWith('cart:')) { const c = this.cartOf(k); if (c) { c.cont = v ?? undefined; this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); } return; } if (v) this.bes.set(k, v); else this.bes.delete(k); this.dataOut.set('b:' + k, v ? JSON.stringify(v) : null); },
       changed: (x, y, z) => { if (this.rules.redstone) this.red.dataChanged(x, y, z); },
       random: env.random || Math.random, lootRnd: (x, y, z, what) => this.lootRnd(x, y, z, what), moving: (x, y, z) => !!this.red.movingAt(`${x},${y},${z}`), destroy: (x, y, z) => this.level.destroyBlock(x, y, z), neighbors: (x, y, z) => this.red.neighborsAt(x, y, z), schedule: (x, y, z, d) => this.red.scheduleAt(x, y, z, d), place: (x, y, z, s) => this.red.setBlockAndUpdate(x, y, z, s), quiet: (x, y, z, s) => this.red.setQuietAt(x, y, z, s),
@@ -210,6 +216,17 @@ export class Core {
         living: b => { const l = this.entitiesIn(b).filter(e => e.kind === 'mob' && (e as Mob).hp > 0).map(e => ({ who: (e as Mob).type, eye: [e.x, e.y + eyeH(e as Mob), e.z], sick: () => this.mobs.afflict(e as Mob, 'nausea', 80) })), p = this.hero(), q = this.player; if (p && q && !this.guard!.dead && q[0] < b[3] && q[3] > b[0] && q[1] < b[4] && q[4] > b[1] && q[2] < b[5] && q[5] > b[2]) l.push({ who: 'player', eye: [p.x, q[1] + (this.guard!.eye ?? 1.62), p.z], sick: () => { this.send({ t: 'effect', id: 'nausea', ticks: 80, amp: 0 }); } }); return l; } },
       bloom: { dice: () => new GameRandom(this.mobs.replay ? BigInt.asIntN(64, BigInt(this.level.time) * -7046029254386353131n) : BigInt(Math.floor((env.random || Math.random)() * 2 ** 48))), sound: (x, y, z, ev, vol, pitch) => this.snd(x + .5, y + .5, z + .5, ev, vol, pitch), souls: (x, y, z) => { this.fx.push(['souls', x, y, z]); this.wake(); },
         charge: (x, y, z, n, faces) => { this.fx.push(['charge', x, y, z, n, faces]); }, lift: (x, y, z, was) => { const h = Math.max(0, ...(info(was)?.collision ?? []).map(b => b[4] + .5)); if (h < 1) for (const e of this.entitiesIn([x, y, z, x + 1, y + 1, z + 1])) e.y = Math.max(e.y, y + 1); } },
+      hands: { head: (x, y, z, s) => { this.red.setBlockAndUpdate(x, y, z, s); this.red.emit(x, y, z, s, true); this.wake(); }, calm: () => this.guard?.diff === 0, sound: (x, y, z, ev) => this.snd(x + .5, y + .5, z + .5, ev),
+        light: (x, y, z) => { const k = K(x, y, z), s = w.at(x, y, z); if (this.mobsIn(x, y, z).some(e => e.type === 'sulfur_cube' && this.mobs.use(e, 'flint_and_steel') === 'lit')) return true;
+          if (/^minecraft:tnt\b/.test(s ?? '')) this.prime(k); else if (s && unlit(s)) this.red.setBlockAndUpdate(x, y, z, s.replace('lit=false', 'lit=true')); else if (!s) { const f = this.fluids.placeFire(x, y, z); if (f) this.red.setBlockAndUpdate(x, y, z, f); } this.wake(); return true; },
+        wear: (x, y, z, it) => { if (dressed(this.mobs, this.mobsIn(x, y, z), it)) { this.wake(); return true; }
+          const n = equipSlot(it.id) - 36, g = this.guard; if (n < 0 || !g || g.dead || !((g.bare ?? 0) >> n & 1) || !this.hitsPlayer([x, y, z, x + 1, y + 1, z + 1]).length) return false; g.bare! &= ~(1 << n); this.send({ t: 'wear', slot: 36 + n, it: { ...it, count: 1 } }); return true; },
+        hatch: (x, y, z, type, it, up) => { const e = this.mobs.egg(type, x, y, z, [0, 0, 0], up ? 'up' : 'down'); if (!e) return false; const n = customOf(it); if (n) e.name = n; this.noise('entity_place', [x + .5, y + .5, z + .5]); this.wake(); return true; },
+        pour: (x, y, z, type, it) => { const e = this.mobs.egg(type, x, y, z, [0, 0, 0], 'down'); if (e) poured(this.mobs, e, it); this.snd(x + .5, y + .5, z + .5, 'item.bucket.empty_' + (/^(axolotl|tadpole|sulfur_cube)$/.test(type) ? type : 'fish')); this.wake(); },
+        stand: (x, y, z, yaw, it) => { const e = this.mobs.spawn('armor_stand', x + .5, y, z + .5, yaw)!, n = customOf(it); if (n) e.name = n; this.wake(); },
+        chest: (x, y, z) => chested(this.mobs, this.mobsIn(x, y, z)), shear: (x, y, z) => { const ok = sheared(this.mobs, this.mobsIn(x, y, z)); if (ok) this.wake(); return ok; },
+        brush: (x, y, z) => { const ok = this.mobsIn(x, y, z).some(e => e.type === 'armadillo' && this.mobs.use(e, 'brush') === 'shear'); if (ok) this.wake(); return ok; },
+        clear: (x, y, z) => { const b = [x, y, z, x + 1, y + 1, z + 1]; return !this.entitiesIn(b).some(e => /^(mob|minecart|tnt|falling)$/.test(e.kind)) && !this.hitsPlayer(b).length; } },
       cube: (x, y, z, id) => id in CUBE_OF && this.entitiesIn([x, y, z, x + 1, y + 1, z + 1]).some(o => o.kind === 'mob' && (o as Mob).type === 'sulfur_cube' && this.mobs.use(o as Mob, id) === 'fed'),
       harvest: (x, y, z, item) => this.harvest(x, y, z, item, false),
       spawnTnt: (x, y, z) => { this.tnt.prime(x, y, z); this.wake(); },
@@ -251,7 +268,7 @@ export class Core {
     const kindle = (x: number, y: number, z: number) => { const f = this.fluids.placeFire(x, y, z); if (f) { this.level.setBlock(x, y, z, this.level.id(f), 11); this.wake(); } };
     this.tnt = new TntEntities({ noise: (ev, at, who) => this.noise(ev, at, who), fire: kindle, get: (x, y, z) => w.at(x, y, z), get minY() { return w.min; }, random: env.random || Math.random, list: this.sim, nextId,
       poke: (x, y, z, s) => this.poke(x, y, z, s),
-      destroy: (x, y, z) => { const k = K(x, y, z), hive = !!this.hop.evict(x, y, z).length; this.hop.heart(x, y, z)?.smash(); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); if (hive) this.enrage(x, y, z); },
+      destroy: (x, y, z) => { const k = K(x, y, z), hive = !!this.hop.evict(x, y, z).length; this.hop.heart(x, y, z)?.smash(); this.empty(x, y, z, w.get(k) ?? ''); if (this.bes.has(k)) { this.bes.delete(k); this.dataOut.set('b:' + k, null); } this.red.setBlockAndUpdate(x, y, z, null); if (hive) this.enrage(x, y, z); },
       drops: (x, y, z, s) => { if (this.rules.drops) this.infest(x, y, z, s); return this.loot(x, y, z, s); }, pop: (x, y, z, it) => this.pop(x, y, z, it), // TNT: правило tntExplosionDropDecay выкл (по умолчанию) — добыча без потерь
       hurt: (t, d) => { const [e, limb] = whole(t); if (e.kind === 'item') this.items.hurt(e as ItemEnt, d, false, true); else if (e.kind === 'minecart') this.carts.hurt(e as Cart, d, true); else if (e.kind === 'mob') this.mobs.hurt(e as Mob, d, { blast: true, limb }); else this.xp.hurt(e, d); }, // взрыв — поджигает TNT-вагонетку; шары опыта — здоровье 5
       inside: (x, y, z, s, e, from, to) => { if (!/^minecraft:(tripwire\[|[a-z_]+_pressure_plate)/.test(s)) return true; if (!this.touches(e, x, y, z, s, from, to)) return false;
@@ -855,7 +872,25 @@ export class Core {
    *  Случайное добычи — лентой из записи игры (сверка со сценой), иначе своё */
   private dropLoot(x: number, y: number, z: number, s: string, get = (k: string) => this.world.get(k)) {
     for (const it of this.loot(x, y, z, s, get)) this.pop(x, y, z, it);
-    if (this.rules.drops) this.infest(x, y, z, s);
+    if (this.rules.drops) this.infest(x, y, z, s); this.empty(x, y, z, s);
+  }
+  /** мобы, что задевают клетку, — в порядке игры */
+  private mobsIn(x: number, y: number, z: number) { return this.entitiesIn([x, y, z, x + 1, y + 1, z + 1]).filter(e => e.kind === 'mob' && !e.removed) as Mob[]; }
+  /** что лежит в блоке и высыпается, когда его не стало (предмет подозрительного песка — нет) */
+  private held(k: string, s: string): Item[] {
+    const d = this.bes.get(k) as Record<string, unknown> | undefined; if (!d || /shulker_box\b/.test(s)) return []; // шалкер уносит содержимое с собой (loot)
+    return ([...(d.Items as Item[] ?? []), d.RecordItem as Item, d.Book as Item, /^minecraft:decorated_pot\b/.test(s) ? d.item as Item : null] as (Item | null)[]).flatMap(it => it?.id && (it.count ?? 1) > 0 ? [{ id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) } as Item] : []);
+  }
+  /** BlockEntity.preRemoveSideEffects: сломал взрыв, поршень, вода — содержимое высыпается, печь отдаёт опыт; данные клетки стираются */
+  private empty(x: number, y: number, z: number, s: string) {
+    if (!this.rules.drops) return; const k = K(x, y, z), n = nmOf(s), R = this.env.random || Math.random;
+    for (const it of this.held(k, s)) {
+      if (n === 'lectern') { const [a, b] = SIDES[/facing=(\w+)/.exec(s)![1]]; this.items.spawn(x + .5 + .25 * a, y + 1, z + .5 + .25 * b, it, undefined, 10); this.wake(); }
+      else if (n === 'jukebox') { this.items.spawn(x + .5 + (R() - .5) * .7, y + 1.01, z + .5 + (R() - .5) * .7, it, undefined, 10); this.wake(); }
+      else this.hop.env.spill!(x, y, z, it);
+    }
+    if (/^(furnace|smoker|blast_furnace)$/.test(n)) for (const v of this.hop.furnaceXp(k, n, R)) if (v > 0) { this.xp.award(x + .5, y + .5, z + .5, v); this.wake(); }
+    const d = this.bes.get(k) as object | undefined; if (d && ('Items' in d || 'RecordItem' in d || 'Book' in d || n === 'decorated_pot')) this.setBe(k, null);
   }
   /** InfestedBlock.spawnAfterBreak: из сломанного заражённого блока вылезает чешуйница */
   private infest(x: number, y: number, z: number, s: string) { if (/^minecraft:infested_/.test(s)) { this.mobs.born('silverfish', x + .5, y, z + .5); this.wake(); } }
@@ -881,7 +916,7 @@ export class Core {
     const out: [number, number, number, Item][] = [], bugs: [number, number, number, string][] = [], R = this.env.random || Math.random; let xp: [string, number][] = [];
     for (const [k, to] of cells) { const b0 = nmOf(this.world.get(k)); if (!to && !silk && correctTool(tool, this.world.get(k) ?? '')) xp.push([k, oreXp(b0, R)]); if (!to && b0 === 'creaking_heart' && /natural=true/.test(this.world.get(k)!)) xp.push([k, 20 + Math.floor(R() * 5)]); if (!to && /^(furnace|smoker|blast_furnace)$/.test(b0)) for (const n of this.hop.furnaceXp(k, b0, R)) xp.push([k, n]);
       const s = this.world.get(k); if (to || !s) continue; const [x, y, z] = P3(k); if (!silk) bugs.push([x, y, z, s]); if (correctTool(tool, s)) for (const it of this.loot(x, y, z, s, undefined, undefined, tool, charms)) out.push([x, y, z, it]);
-      const d = this.bes.get(k) as Record<string, unknown> | undefined; if (!/shulker_box\b/.test(s)) for (const it of [...(d?.Items as Item[] ?? []), d?.RecordItem as Item, d?.Book as Item]) if (it?.id && (it.count ?? 1) > 0) out.push([x, y, z, { id: it.id, count: it.count ?? 1, ...(it.components !== undefined ? { components: it.components } : {}) }]); }
+      for (const it of this.held(k, s)) out.push([x, y, z, it]); }
     const hives = cells.flatMap(([k, to]) => { const s = this.world.get(k), own = this.hop.entry(k)?.own; return !to && !silk && /^minecraft:(beehive|bee_nest)\[/.test(s ?? '') && own ? [[P3(k), s, own] as const] : []; });
     cells = cells.map(([k, to]) => { const s = this.world.get(k); return !to && EGGS.test(s ?? '') ? [k, fewer(s!)] : !to && !silk && nmOf(s) === 'ice' && this.thaws(k) ? [k, 'minecraft:water[level=0]'] : [k, to]; }); // яйца черепахи ломаются по одному (playerDestroy); лёд становится водой
     this.edit(cells); for (const [[x, y, z], s, own] of hives) { this.roused(this.hop.evict(x, y, z, s, own), smoky((a, b, c) => this.world.at(a, b, c), x, y, z)); this.enrage(x, y, z); } for (const b of bugs) this.infest(...b); for (const [x, y, z, it] of out) this.pop(x, y, z, it); for (const [k, n] of xp) if (n > 0) { const [x, y, z] = P3(k); this.xp.award(x + .5, y + .5, z + .5, n); } // Block.popExperience

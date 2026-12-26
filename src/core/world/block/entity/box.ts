@@ -7,6 +7,7 @@ import type { SeaEnv } from './conduit.ts';
 import type { BloomEnv } from './sculkCatalyst.ts';
 import type { GeyserEnv } from './potentSulfur.ts';
 import type { HiveEnv } from './beehive.ts';
+import type { Hands } from './dispenser.ts';
 import type { HeartEnv } from './creakingHeart.ts';
 import type { SculkEnv } from './sculk.ts';
 import type { NestEnv } from './spawner.ts';
@@ -88,6 +89,7 @@ export type Env = {
   /** датчик дневного света: измерить */ measure?: (x: number, y: number, z: number) => void, /** катализатор скалка */ bloom?: BloomEnv, /** гейзер и газ */ geyser?: GeyserEnv, /** маяк */ lamp?: LampEnv, /** морской источник */ sea?: SeaEnv,
   /** улей: пчёлы вылетают */ hive?: HiveEnv, /** сердце скрипуна */ heart?: HeartEnv, /** раздатчик кормит серный куб в клетке блоком: true — взял */ cube?: (x: number, y: number, z: number, id: string) => boolean, /** раздатчик ножницами или бутылкой по улью: true — был мёд */ harvest?: (x: number, y: number, z: number, item: string) => boolean,
   /** рассадник */ nest?: NestEnv, /** датчики и крикуны скалка */ sculk?: SculkEnv,
+  /** раздатчик: мобы, огонь, броня */ hands?: Hands,
   /** костная мука по клетке (BoneMealItem.growCrop): получилось ли */
   bonemeal: (x: number, y: number, z: number) => boolean,
 };

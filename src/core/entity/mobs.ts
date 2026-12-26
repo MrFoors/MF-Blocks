@@ -123,8 +123,10 @@ export class Mobs extends MobBody {
   poof(e: Mob) { this.env.poof(e); }
   private summon(type: string, x: number, y: number, z: number, yaw: number) { this.appear(type, x, y, z, yaw); }
   /** SpawnEggItem.useOn: блок без формы — в его клетку, иначе — в соседнюю со стороны нажатия; на верх блока — встать на него (getYOffset) */
-  egg(type: string, x: number, y: number, z: number, d: number[]) {
+  egg(type: string, x: number, y: number, z: number, d: number[], /** раздатчик: в эту клетку, на то, что в ней лежит (EntityType.getYOffset); 'up' — ровно в клетку */ cell?: 'down' | 'up') {
     const { get, minY } = this.env, m = MOBS[type]; if (!m) return null;
+    if (cell) { const w = m.w / 2; let top = y; if (cell === 'down') for (const b of boxesNear(get, minY, [x, y, z, x + 1, y + 1, z + 1], [0, 0, 0])) if (b[0] < x + .5 + w && b[3] > x + .5 - w && b[2] < z + .5 + w && b[5] > z + .5 - w && b[1] < y + 1 && b[4] > top) top = Math.min(b[4], y + 1);
+      const rec = +String(this.replay?.[0]?.[8]).split(':')[1], e = this.spawn(type, x + .5, top, z + .5, rec >= -360 ? rec : f32(this.env.random() * 360))!; if (this.replay) this.brain(e).rnd.seed(0n); m.hatch?.(this, e, x, y, z); return e; }
     const own = boxesNear(get, minY, [x, y, z, x + 1, y + 1, z + 1], [0, 0, 0]).some(b => b[6] === x && b[7] === y && b[8] === z); if (own) { x += d[0]; y += d[1]; z += d[2]; }
     let top = y; if (own && d[1] > 0) { const w = m.w / 2, a = [x + .5 - w, y - 1, z + .5 - w, x + .5 + w, y + 1, z + .5 + w]; top = y - 1; // вниз не больше 2 — с высоты y + 1
       for (const b of boxesNear(get, minY, a, [0, 0, 0])) if (b[0] < a[3] && b[3] > a[0] && b[2] < a[5] && b[5] > a[2] && b[4] <= y + 1 + 1e-7 && b[4] > top) top = b[4]; }
