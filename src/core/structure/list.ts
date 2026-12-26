@@ -31,7 +31,7 @@ export async function gather(kind: string, get: (path: string) => Promise<any>, 
     const one = (e: any): void => { e.elements?.forEach(one); if (typeof e.processors === 'string') { const p = 'processor_list/' + bare(e.processors); once(p, async () => { out.pools[p] = await json(`worldgen/${p}.json`); }); }
       if (e.location) { const n = bare(e.location); once(n, async () => { const t = out.templates[n] = template(await nbt(`structure/${n}.nbt`)); if (!first) for (const c of t.pals[0]) if (c.s?.startsWith('minecraft:jigsaw')) pool(bare(c.nbt.pool)); }); } };
     const pool = (n: string) => { const p = 'template_pool/' + n; if (n !== 'empty') once(p, async () => { const j = out.pools[p] = await json(`worldgen/${p}.json`); for (const e of j.elements) one(e.element); if (!first) pool(bare(j.fallback)); }); };
-    pool(k.crawl); while (wait.length) await wait.pop(); return out;
+    pool(k.crawl); while (wait.length) await wait.pop(); if (loot_) out.loot = await all(k.loot, n => json(`loot_table/${n}.json`)); return out;
   }
   const [templates, loot, pools] = await Promise.all([all(k.templates, async n => template(await nbt(`structure/${n}.nbt`))), all(loot_ ? k.loot : [], n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
   return { templates, loot, pools };
@@ -65,7 +65,7 @@ export const KINDS: Record<string, Kind> = {
     pools: [...['base_plates', 'feature_plates', 'towers', 'features'].map(n => 'template_pool/pillager_outpost/' + n), 'processor_list/outpost_rot'], loot: ['chests/pillager_outpost'],
     build: jigsaw({ start: 'pillager_outpost/base_plates', depth: 7, reach: 80, hack: true }), main: p => p[0], ground: p => p[0].box[1], zone: 'full', wide: 12 },
   ...Object.fromEntries(['desert', 'plains', 'savanna', 'snowy', 'taiga'].map((n, i): [string, Kind] => [`village_${n}`, { step: 4, index: 39 + i, crawl: `village/${n}/town_centers`, build: jigsaw({ start: `village/${n}/town_centers`, depth: 6, reach: 80, hack: true }), main: p => p[0] }])),
-  ...Object.fromEntries(CAMPS.map((n, i): [string, Kind] => [`abandoned_camp_${n}`, { step: 4, index: i, crawl: `abandoned_camp/tent/${n}`, build: jigsaw({ start: `abandoned_camp/tent/${n}`, depth: 2, reach: 80, hack: true }), main: p => p[0] }])),
+  ...Object.fromEntries(CAMPS.map((n, i): [string, Kind] => [`abandoned_camp_${n}`, { step: 4, index: i, crawl: `abandoned_camp/tent/${n}`, loot: ['chests/abandoned_camp_common_chest', 'chests/abandoned_camp_secret_chest', 'barrels/abandoned_camp_barrel'], build: jigsaw({ start: `abandoned_camp/tent/${n}`, depth: 2, reach: 80, hack: true }), main: p => p[0] }])),
   ocean_ruin_cold: { step: 4, index: 25, templates: COLD_FILES, loot: RUIN_LOOT(false), build: oceanRuin(false), main: p => p[0] },
   ocean_ruin_warm: { step: 4, index: 26, templates: WARM_FILES, loot: RUIN_LOOT(true), build: oceanRuin(true), main: p => p[0] },
   ...Object.fromEntries(Object.keys(PORTALS).map((k, i): [string, Kind] => [k, { step: 4, index: 28 + i, templates: PORTAL_FILES, loot: ['chests/ruined_portal'], build: portal(k), main: p => p[0] }])),

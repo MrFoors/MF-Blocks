@@ -30,7 +30,8 @@ const shape = (r: GameRandom, treasure?: Treasure) => (f: any, it: Item): Item =
       return book ? { ...put('stored_enchantments', v), id: M + 'enchanted_book' } : put('enchantments', v); }
     case 'set_instrument': { const l = HORNS; return put('instrument', M + l[r.int(l.length)]); }
     case 'set_potion': return put('potion_contents', { potion: f.id });
-    case 'exploration_map': return treasure ? { ...it, components: { [M + 'map_id']: treasure.map, [M + 'map_decorations']: { '+': { type: f.decoration, x: treasure.x, z: treasure.z, rotation: 180 } } } } : it;
+    case 'set_name': return put(f.target ?? 'custom_name', f.name);
+    case 'exploration_map': return treasure ? { ...it, components: { ...it.components as object, [M + 'map_id']: treasure.map, [M + 'map_decorations']: { '+': { type: f.decoration, x: treasure.x, z: treasure.z, rotation: 180 } } } } : it;
     case 'filtered': return Object.keys(f.item_filter.predicates).every(k => k in (it.components as object ?? {})) ? it : { ...it, count: 0 }; // клада в мире нет — в игре карты тоже нет
   }
   return it;
