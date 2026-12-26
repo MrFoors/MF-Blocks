@@ -210,6 +210,8 @@ export const SOIL: Record<string, Record<string, boolean>> = ${JSON.stringify((d
 // вещи с прочностью и броня (MF-GameDump, ItemsDump.gear): d — прочность, t — износ за блок, s — куда надевается, a — вид на игроке, ar, to — броня и твёрдость,
 // h — изнашивается от ударов, w — надевается из руки, f — огонь не портит; виды урона: мимо брони, огненный
 export const GEAR: Record<string, { d?: number, t?: number, s?: string, a?: string, ar?: number, to?: number, h?: 1, w?: 1, f?: 1, dm?: number, sp?: number, wt?: number, nc?: 1 }> = ${JSON.stringify((d as any).gear ?? {})};
+// наковальня (MF-GameDump, ItemsDump.anvil): cost — цена чары за уровень, mend — вещь → чем чинится, on — чара → номер списка вещей, на которые ложится
+export const ANVIL: { cost: Record<string, number>, mend: Record<string, string[]>, sets: string[][], on: Record<string, number> } = ${JSON.stringify(anvil((d as any).anvil))};
 export const DYES: Record<string, [number, number]> = ${JSON.stringify((d as any).dyes ?? {})}; // краска → [цвет ткани и кожи, цвет фейерверка]
 export const DAMAGE_TAGS: { bypassesArmor: string[], isFire: string[] } = ${JSON.stringify((d as any).damageTags ?? { bypassesArmor: [], isFire: [] })};
 // варочная стойка: что кладётся вниз (зелья, бутылки) и сверху (ингредиенты), топливо — [варок, ускорение],
@@ -293,4 +295,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeFileSync(`${root}src/core/world/gen/trades.ts`, renderTrades(root));
   writeFileSync(`${root}src/core/world/gen/cubes.ts`, renderCubes(root));
   console.log('inert.ts:', Object.keys(inert(g)).length, 'блоков');
+}
+
+/** списки вещей у многих чар одинаковые — храним по одному */
+function anvil(a?: { cost: Record<string, number>, mend: Record<string, string[]>, on: Record<string, string[]> }) {
+  const sets: string[] = [], on: Record<string, number> = {}; for (const [e, l] of Object.entries(a?.on ?? {})) { const k = JSON.stringify(l); let i = sets.indexOf(k); if (i < 0) i = sets.push(k) - 1; on[e] = i; }
+  return { cost: a?.cost ?? {}, mend: a?.mend ?? {}, sets: sets.map(s => JSON.parse(s)), on };
 }

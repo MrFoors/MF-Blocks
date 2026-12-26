@@ -1,6 +1,7 @@
 // Мобы (5е): LivingEntity — живёт, получает урон и толчок, умирает (20 тиков лежит), растёт, размножается. Что умеет вид — в его файле (animal/, monster/).
 // Порядок тика — как в игре: baseTick (течение, перезарядка урона, смерть, голос) → aiStep (малая скорость — в ноль, ум, прыжок, travel) → блоки,
 // через которые прошёл → толкает соседей (pushEntities). Размеры, здоровье, звуки — EntityTypes и классы мобов.
+import { customOf } from '../world/pages.ts';
 import { reachOf, setWidth, stays, type Pack } from './natural.ts';
 import { KIN } from '../world/gen/items.ts';
 import { lone } from './animal/fish.ts';
@@ -35,9 +36,6 @@ export * from './mob.ts';
 export { MOBS, bodyOf };
 /** furnace_smelt: умер горящим — мясо жареное */
 const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_porkchop', mutton: 'cooked_mutton', chicken: 'cooked_chicken', rabbit: 'cooked_rabbit', cod: 'cooked_cod', salmon: 'cooked_salmon', potato: 'baked_potato' };
-
-/** custom_name предмета: строкой или { text } */
-const nameIn = (it?: Item) => { const c = (it?.components as Record<string, any> | undefined)?.['minecraft:custom_name'], s = typeof c === 'string' ? c : c?.text; return typeof s === 'string' ? s.slice(0, 50) : ''; };
 
 /** с кого слезают под водой (DISMOUNTS_UNDERWATER) */ const SHAKES = /^(camel|chicken|donkey|happy_ghast|horse|llama|mule|pig|ravager|spider|strider|trader_llama|zombie_horse)$/;
 const BOW = { id: 'minecraft:bow', count: 1 }; /** в стае все одного окраса */ const KIND = /^(horse|llama|rabbit|wolf|fox|tropical_fish)$/, /** как часто в стае детёныш (обычно — один из двадцати) */ KIDS: Record<string, number> = { ocelot: 1, polar_bear: 1, rabbit: 1, donkey: .2, mule: .2, panda: .2, dolphin: .1, strider: .5 };
@@ -162,7 +160,7 @@ export class Mobs extends MobBody {
   use(e: Mob, item: string, it?: Item): Used | null {
     if (e.hp <= 0 || e.removed) return null; const m = MOBS[e.type], baby = e.age < 0; this.changed.add(e); if (m.thing) return m.use?.(this, e, item, this.brain(e), it) ?? null;
     if (item === e.type + '_spawn_egg') { if (!m.baby) return null; this.child(e, this.traits(e, e)); return 'egg'; }
-    const tied = hitch(this, e, item); if (tied) return tied; if (item === 'name_tag') { const n = nameIn(it); if (!n) return null; e.name = n; return 'named'; } // NameTagItem.interactLivingEntity
+    const tied = hitch(this, e, item); if (tied) return tied; if (item === 'name_tag') { const n = customOf(it); if (!n) return null; e.name = n; return 'named'; } // NameTagItem.interactLivingEntity
     const own = m.use?.(this, e, item, this.brain(e), it); if (own === 'fish' && e.leash) untie(this, e, true); if (own !== undefined) return own;
     if (!m.food?.test(item) || item === 'carrot_on_a_stick') return null; // Animal.mobInteract: корм
     if (e.age === 0 && e.love <= 0) { e.love = 600; this.env.hearts(e, 7); } else if (baby) this.ageUp(e, Math.trunc(f32(Math.trunc(-e.age / 20) * f32(.1))), true); else return null;

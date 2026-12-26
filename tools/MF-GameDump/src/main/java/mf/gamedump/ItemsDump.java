@@ -292,7 +292,26 @@ public final class ItemsDump {
 			if (i % 10 == 9 && !two[0].isEmpty()) two[1] = two[0].copy(); // одинаковые
 			var m = new net.minecraft.world.inventory.GrindstoneMenu(0, pl.getInventory(), access); m.getSlot(0).set(two[0].copy()); m.getSlot(1).set(two[1].copy()); int xp = 0; for (ItemStack s : two) for (var e : net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantmentsForCrafting(s).entrySet()) if (!e.getKey().is(net.minecraft.tags.EnchantmentTags.CURSE)) xp += e.getKey().value().getMinCost(e.getIntValue());
 			JsonArray r = new JsonArray(); r.add(js.apply(two[0])); r.add(js.apply(two[1])); r.add(js.apply(m.getSlot(2).getItem())); r.add(xp); gc.add(r); }
-		root.add("grindCheck", gc);
+		root.add("grindCheck", gc); anvil(level, root, it, js);
+	}
+	// окно наковальни. anvil: cost — чара → цена за уровень (getAnvilCost), on — чара → на что ложится (supportedItems), mend — вещь → чем чинится (REPAIRABLE);
+	// anvilCheck: [вещь|null, добавка|null, имя|null, творческий, уровней у игрока, результат|null, цена, можно ли взять, что осталось от добавки, уровней потом]
+	static void anvil(ServerLevel level, JsonObject root, java.util.function.Function<String, ItemStack> it, java.util.function.Function<ItemStack, com.google.gson.JsonElement> js) {
+		var ench = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT); JsonObject out = new JsonObject(), cost = new JsonObject(), on = new JsonObject(), mend = new JsonObject(); java.util.function.Function<Item, String> id = i -> BuiltInRegistries.ITEM.getKey(i).getPath();
+		ench.listElements().forEach(h -> { String k = h.key().identifier().getPath(); cost.addProperty(k, h.value().getAnvilCost()); JsonArray l = new JsonArray(); for (Item i : BuiltInRegistries.ITEM) if (h.value().canEnchant(new ItemStack(i))) l.add(id.apply(i)); on.add(k, l); });
+		for (Item i : BuiltInRegistries.ITEM) { var r = new ItemStack(i).get(DataComponents.REPAIRABLE); if (r == null) continue; JsonArray l = new JsonArray(); for (var h : r.items()) l.add(id.apply(h.value())); mend.add(id.apply(i), l); }
+		out.add("cost", cost); out.add("on", on); out.add("mend", mend); root.add("anvil", out);
+		var R = new java.util.Random(28); var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); boolean was = pl.getAbilities().instabuild; int lvl = pl.experienceLevel; var all = ench.listElements().toList(); JsonArray ac = new JsonArray();
+		String[] what = { "iron_sword", "diamond_pickaxe", "leather_boots", "netherite_chestplate", "bow", "enchanted_book", "stick", "elytra", "trident", "shield", "mace", "stone", "turtle_helmet", "book" }, names = { "MF", "", "  ", "Iron Sword", "Stick", "\u00a7cMF", "Пик" };
+		for (int i = 0; i < 400; i++) { ItemStack[] two = new ItemStack[2]; String a = what[R.nextInt(what.length)]; for (int k = 0; k < 2; k++) { if (R.nextInt(k == 0 ? 25 : 6) == 0) { two[k] = ItemStack.EMPTY; continue; }
+				ItemStack s = it.apply(a); if (k == 1) { var r = two[0].get(DataComponents.REPAIRABLE); int w = R.nextInt(10); if (w < 3 && r != null && r.items().size() > 0) s = new ItemStack(r.items().get(R.nextInt(r.items().size())), 1 + R.nextInt(6)); else if (w < 7) s = it.apply("enchanted_book"); else if (w == 7) s = it.apply(what[R.nextInt(what.length)]); }
+				two[k] = s; if (s.isDamageableItem()) s.setDamageValue(R.nextInt(4) == 0 ? 0 : R.nextInt(s.getMaxDamage())); if (s.getMaxStackSize() > 1 && s.getCount() == 1 && R.nextInt(3) == 0) s.setCount(1 + R.nextInt(5)); boolean book = s.is(net.minecraft.world.item.Items.ENCHANTED_BOOK); final ItemStack t = two[0];
+				for (int n = book ? 1 + R.nextInt(3) : R.nextInt(3); n > 0 && (book || k == 0 || s.isDamageableItem()); n--) { var fit = all.stream().filter(h -> t.isEmpty() || h.value().canEnchant(t)).toList(); var h = fit.isEmpty() || R.nextInt(4) == 0 ? all.get(R.nextInt(all.size())) : fit.get(R.nextInt(fit.size())); s.enchant(h, 1 + R.nextInt(h.value().getMaxLevel())); }
+				if (R.nextInt(3) == 0) s.set(DataComponents.REPAIR_COST, (1 << R.nextInt(7)) - 1); if (R.nextInt(6) == 0) s.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("MF")); }
+			String name = R.nextInt(2) == 0 ? null : names[R.nextInt(names.length)]; boolean free = i % 5 == 0; pl.getAbilities().instabuild = free; pl.experienceLevel = R.nextInt(45);
+			var m = new net.minecraft.world.inventory.AnvilMenu(0, pl.getInventory(), net.minecraft.world.inventory.ContainerLevelAccess.NULL); JsonArray r = new JsonArray(); r.add(js.apply(two[0])); r.add(js.apply(two[1])); if (name == null) r.add(com.google.gson.JsonNull.INSTANCE); else r.add(name); r.add(free); r.add(pl.experienceLevel);
+			m.getSlot(0).set(two[0].copy()); m.getSlot(1).set(two[1].copy()); if (name != null) m.setItemName(name); ItemStack res = m.getSlot(2).getItem().copy(); boolean may = !res.isEmpty() && m.getSlot(2).mayPickup(pl); r.add(js.apply(res)); r.add(m.getCost()); r.add(may); if (may) m.getSlot(2).onTake(pl, res); r.add(js.apply(m.getSlot(1).getItem())); r.add(pl.experienceLevel); ac.add(r); }
+		pl.getAbilities().instabuild = was; pl.experienceLevel = lvl; root.add("anvilCheck", ac);
 	}
 	// вещи с прочностью и броня (5в, шаг 4). gear: предмет → { d — прочность, t — износ за сломанный блок, s — куда надевается, a — вид на игроке,
 	// ar, to — броня и твёрдость, h — изнашивается от ударов, w — надевается из руки, f — урон огнём не портит,
