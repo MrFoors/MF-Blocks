@@ -8,6 +8,9 @@ import { Raid, Raids, crown, type RaidEnv } from '../src/core/entity/raid.ts';
 import { MOBS } from '../src/core/entity/mobs.ts';
 import { Core } from '../src/server/core.ts';
 import { makeEnv } from '../src/server/env.ts';
+import { mindOf } from '../src/core/entity/ai/mind.ts';
+import { giftOf } from '../src/core/entity/ai/behavior/raid.ts';
+import { reprice } from '../src/core/entity/npc/gossip.ts';
 
 const root = new URL('..', import.meta.url).pathname, file = (p: string) => JSON.parse(readFileSync(root + p, 'utf8')), make = () => new Core(makeEnv(() => undefined, () => [], () => new Map()), () => { });
 const player = (core: Core, p: number[], more: object = {}) => { core.handle({ t: 'player', box: [p[0] - .3, p[1], p[2] - .3, p[0] + .3, p[1] + 1.8, p[2] + .3], guard: { inv: true, diff: 2, eye: 1.62, look: [0, 0], ...more } } as any); core.stop(); };
@@ -53,4 +56,13 @@ test('набег и его разбойники сохраняются; мирн
 test('чары волны: чем сильнее знак и позже волна; топор с Остротой бьёт как обычный и чуть сильнее', () => {
   const { core } = village(), env = (core.raids as any).env as RaidEnv, count = (type: string, wave: number, odds: number) => { let n = 0; for (let i = 0; i < 200; i++) { const e = core.mobs.spawn(type, 0, 80, 0, 0)!; env.arm(e, wave, odds); if (e.tool) n++; core.mobs.remove(e); } return n; };
   assert.equal(count('vindicator', 7, 0), 0); const n = count('vindicator', 1, .75); assert.ok(n > 110 && n < 190, `${n}`); assert.equal(count('pillager', 3, .75), 0); assert.ok(count('pillager', 4, .75) > 110); assert.equal(MOBS.vindicator.power!({ tool: { id: 'x', count: 1 } } as any, null as any), 5);
+});
+test('колокол: разбойники рядом — гудит, через две секунды светятся; жители слышат', () => {
+  const { core } = village(), snd: string[] = [], real = (core as any).snd; (core as any).snd = (...a: any[]) => { snd.push(a[3]); real.apply(core, a); }; core.raids.list.length = 0; core.world.set('3,71,0', 'minecraft:bell[attachment=floor,facing=north,powered=false]'); const e = core.mobs.spawn('pillager', 20, 71, 20, 0)!, far = core.mobs.spawn('pillager', 70, 71, 70, 0)!, v = core.mobs.spawn('villager', 5, 71, 0, 0)!;
+  step(core, 2); core.handle({ t: 'ring', k: '3,71,0' } as any); core.stop(); step(core, 1); assert.ok(mindOf(core.mobs.brain(v)).busy('hide')); assert.ok(!snd.includes('block.bell.use'), 'звук уже сыграл клиент'); step(core, 10); assert.ok(snd.includes('block.bell.resonate')); assert.ok(!e.fx?.has('glowing')); step(core, 40); assert.ok(e.fx?.has('glowing')); assert.ok(!far.fx?.has('glowing')); step(core, 70); assert.ok(!core.bells.busy);
+});
+test('герою — подарки и скидка', () => {
+  const { core } = village(), v = core.mobs.spawn('villager', 3.5, 71, .5, 0)!, items = () => (core.sim as any[]).filter(e => e.kind === 'item'); core.day.t = 3000; for (let i = 0; i < 4000 && !items().length; i++) { player(core, [v.x + 2, 71, v.z], { hero: 1 }); step(core, 1); } assert.ok(items().some(i => i.item.id === 'minecraft:wheat_seeds'), 'безработный — семена');
+  const d = { a: { id: 'minecraft:emerald', count: 10 }, out: { id: 'minecraft:bread', count: 1 }, uses: 0, max: 9, xp: 1, k: .05, demand: 0 } as any; v.vil!.deals = [d]; reprice(core.mobs.brain(v)); assert.equal(d.cut, -3); player(core, [.5, 71, .5], { hero: 5 }); reprice(core.mobs.brain(v)); assert.equal(d.cut, -5); player(core, [.5, 71, .5]); reprice(core.mobs.brain(v)); assert.equal(d.cut, 0);
+  const got = new Set<string>(); let none = 0; for (let i = 0; i < 2000; i++) { const g = giftOf('fletcher', false, n => Math.floor(Math.random() * n)); if (g) got.add(g.id); else none++; } assert.deepEqual([...got].sort(), ['minecraft:arrow', 'minecraft:tipped_arrow']); assert.ok(none > 200 && none < 480, `${none}`); assert.equal(giftOf('mason', true, () => 0)!.id, 'minecraft:poppy');
 });

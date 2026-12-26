@@ -34,7 +34,7 @@ function hear(b: Brain, o: Mob) {
   for (const { who, k, n } of got) { const v = n - KINDS[k][3]; if (v >= 2) { const g = book(b.e)[who] ??= {}; g[k] = Math.max(g[k] ?? 0, v); } }
 }
 /** updateSpecialPrices: скидка или наценка — когда открыл торговлю и пока торгует; закрыл — остаётся */
-export function reprice(b: Brain) { const n = opinion(b.e); for (const d of folk(b.e).deals ?? []) d.cut = n ? -Math.floor(f32(n * d.k)) : 0; }
+export function reprice(b: Brain) { const n = opinion(b.e), h = b.env.heroic(), k = h ? f32(.3) + .0625 * (h - 1) : 0; for (const d of folk(b.e).deals ?? []) d.cut = (n ? -Math.floor(f32(n * d.k)) : 0) - (k ? Math.max(Math.floor(k * d.a.count), 1) : 0); } // герою деревни — скидка от 30 %
 /** Villager.gossip: не чаще раза в минуту у обоих */
 export function tell(b: Brain, o: Mob, t: number) {
   const a = S(b), c = S(b.env.mind(o)), busy = (s: { told: number | null }) => s.told !== null && t >= s.told && t < s.told + 1200; if (busy(a) || busy(c)) return;

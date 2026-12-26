@@ -543,6 +543,8 @@ public class ScenesDump {
 					for (int i = 0; i < x.get(8).getAsInt(); i++) { wildTry = i; wildSeed = x.get(7).getAsLong() + i; level.getRandom().setSeed(wildSeed * 0x9E3779B97F4A7C15L); net.minecraft.world.level.NaturalSpawner.spawnCategoryForPosition(cat, level, at); wildGone(level); } continue; }
 				else if (kind.equals("claim")) { // [тик, "claim", x, y, z] — все места деревни в 48 блоках заняты (как жителями)
 					var pm = level.getPoiManager(); var at = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); while (pm.take(pt -> pt.is(net.minecraft.tags.PoiTypeTags.VILLAGE), (pt, pc) -> true, at, 48).isPresent()) { } continue; }
+				else if (kind.equals("ring")) { // [тик, "ring", x, y, z] — позвонить в колокол
+					var bp = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); ((net.minecraft.world.level.block.BellBlock) level.getBlockState(bp).getBlock()).attemptToRing(level, bp, null); continue; }
 				else if (kind.equals("unclaim")) { // [тик, "unclaim", x, y, z] — все места снова свободны: деревни нет
 					var pm = level.getPoiManager(); for (var cc : pm.findAll(q0 -> q0.is(net.minecraft.tags.PoiTypeTags.VILLAGE), c0 -> true, new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()), 48, net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.IS_OCCUPIED).toList()) pm.release(cc); continue; }
 				else if (kind.equals("raid")) { // [тик, "raid", x, y, z, знак, сложность, зерно, волн уже было, через сколько тиков убивать волну] — набег; были волны — новые разбойники сами не придут, пока живы вступившие
