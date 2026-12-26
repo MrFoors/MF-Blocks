@@ -10,7 +10,7 @@ export function mirror(s: string, m: Mirror): string {
   if (f) p.facing = flip(f);
   if (/_stairs$/.test(name)) { if (turned && p.shape in SWAP) p.shape = m === 'fb' && p.shape.startsWith('inner') ? p.shape : SWAP[p.shape]; } // StairBlock.mirror: у FRONT_BACK внутренние углы игра не меняет
   else if (/_door$/.test(name)) p.hinge = SWAP[p.hinge];
-  else if (/chest$/.test(name) && p.type in SWAP) p.type = SWAP[p.type];
+  // половинки сундука игра местами не меняет (ChestBlock.mirror): пара распадётся на одиночные
   if (p.rotation !== undefined) p.rotation = String(m === 'lr' ? (24 - +p.rotation) % 16 : (16 - +p.rotation) % 16);
   if (a in p && b in p) [p[a], p[b]] = [p[b], p[a]];
   return B.str(name, p); // ponytail: рельсы на поворотах и пазлы не отражаются — ни одной постройке пока не нужно

@@ -64,7 +64,7 @@ export function yields(cur: string | null | undefined, block: string) {
   return !!((info(cur)?.flags ?? 0) & (FLAG.air | FLAG.replaceable)) && (block !== name || /^(water|lava|bubble_column)$/.test(name));
 }
 
-const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };
+export const CW = { north: 'east', east: 'south', south: 'west', west: 'north' }, CCW = { east: 'north', south: 'east', west: 'south', north: 'west' };
 // сундук рядом с одиночным сундуком так же повёрнутым — соединяются; без пары — снова одиночный
 export function chestPair(state, nb) { // nb: dir -> состояние соседа
   const { name, props } = parse(state);
