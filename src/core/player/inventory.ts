@@ -44,7 +44,7 @@ export class Inv {
 }
 
 /** слот окна (Slot): place — можно ли положить, max — сколько влезет, take — забрали; result — слот результата: берётся целиком, положить нельзя */
-export type Slot = { get(): M, set(v: M): void, place?(it: It): boolean, max?(it: It): number, take?(it: It): void, result?: boolean, /** слот «выбросить» творческого окна: Shift — очистить весь инвентарь */ clear?(): void };
+export type Slot = { get(): M, set(v: M): void, place?(it: It): boolean, max?(it: It): number, take?(it: It): void, result?: boolean, /** взять нельзя (Slot.mayPickup: не хватает уровней) */ locked?(): boolean, /** слот «выбросить» творческого окна: Shift — очистить весь инвентарь */ clear?(): void };
 export const invSlot = (inv: Inv, i: number): Slot => ({ get: () => inv.items[i], set: v => { inv.items[i] = v; },
   ...(i >= 36 && i < 40 ? { place: (it: It) => equipSlot(it.id) === i, max: () => 1 } : {}) }); // ArmorSlot: только своя броня, одна
 /** куда уходит стопка по Shift: отрезки слотов [от, до, с конца], по очереди, пока что-то не сдвинулось */
@@ -63,7 +63,7 @@ export class Menu {
   }
   /** Slot.tryRemove + onTake: взять до k; из результата — только всё сразу */
   private take(s: Slot, k: number, room = 99): M {
-    const c = s.get(); if (!c) return null; if (s.result) { if (room < c.count) return null; k = c.count; }
+    const c = s.get(); if (!c || s.locked?.()) return null; if (s.result) { if (room < c.count) return null; k = c.count; }
     const q = Math.min(k, room, c.count); if (q <= 0) return null; const got = { ...c, count: q };
     if (!s.result) s.set(n(c, c.count - q)); s.take?.(got); return got;
   }
@@ -71,7 +71,7 @@ export class Menu {
   private bag(i: number, right: boolean) {
     const s = this.slots[i], c = s.get(), h = this.carried, pick = chosen.i; chosen.i = -1;
     if (isBundle(h) && !right && c) { // мешком по предмету: влезло — забрал из слота
-      const [b, k] = s.result && stow(h!, c)[1] < c.count ? [h!, 0] : stow(h!, c); if (k) { this.take(s, k); this.carried = b; } Menu.heard(k ? 'insert' : 'insert_fail'); return true; }
+      const [b, k] = s.locked?.() || s.result && stow(h!, c)[1] < c.count ? [h!, 0] : stow(h!, c); if (k) { this.take(s, k); this.carried = b; } Menu.heard(k ? 'insert' : 'insert_fail'); return true; }
     if (isBundle(h) && right && !c) { const [b, got] = unstow(h!); if (!got) return true; const l = this.insert(s, got, got.count); // не легло — обратно в мешок
       if (l) this.carried = stow(b, l)[0]; else { this.carried = b; Menu.heard('remove_one'); } return true; }
     if (!isBundle(c) || !!h === right) return false; const mine = this.may(s, c!); // слот результата и чужие — не трогаем (allowModification)
@@ -101,7 +101,7 @@ export class Menu {
   }
   /** QUICK_MOVE (Shift + щелчок): повторяет, пока в слоте тот же предмет и он уходит (результат крафта — сколько хватит) */
   quick(i: number) {
-    const s = this.slots[i], first = s.get(); if (!first) return;
+    const s = this.slots[i], first = s.get(); if (!first || s.locked?.()) return;
     for (let g = 0; g < 1000; g++) {
       const c = s.get(); if (!c || c.id !== first.id) return; let left: M = c;
       for (const r of this.route(i, c)) { left = this.move(c, r); if (left?.count !== c.count) break; }
@@ -111,7 +111,7 @@ export class Menu {
   }
   /** SWAP: цифра 1…9 (или вторая рука — 40) над слотом */
   swap(i: number, h: number) {
-    const s = this.slots[i], a = this.inv.items[h], c = s.get(); if (!a && !c) return;
+    const s = this.slots[i], a = this.inv.items[h], c = s.get(); if (!a && !c || s.locked?.()) return;
     if (!a) { this.inv.items[h] = c; if (!s.result) s.set(null); s.take?.(c!); return; }
     if (!this.may(s, a)) return; const m = this.cap(s, a);
     if (!c) { s.set({ ...a, count: Math.min(a.count, m) }); this.inv.items[h] = n(a, a.count - m); return; }

@@ -50,7 +50,7 @@ export type FallEnv = {
 /** cancel — не встаёт блоком (подозрительный песок и гравий: disableDrop — долетел и рассыпался, без предмета) */
 export type Falling = Ent & { kind: 'falling', time: number, state: string, cancel: boolean, fall: number, /** урон тем, на кого упал: за блок высоты (setHurtsEntities; не больше 40) */ hurts?: number };
 /** наковальня бьётся при падении (AnvilBlock.damage): целая → со сколом → повреждённая → разбилась */
-const CHIP: Record<string, string | null> = { anvil: 'chipped_anvil', chipped_anvil: 'damaged_anvil', damaged_anvil: null };
+export const CHIP: Record<string, string | null> = { anvil: 'chipped_anvil', chipped_anvil: 'damaged_anvil', damaged_anvil: null };
 /** предмет из блока (что выпадает, когда падающий блок сломался): наковальня — наковальня, порошок — порошок… */
 const itemOf = (s: string): Item => ({ id: 'minecraft:' + nm(s), count: 1 });
 

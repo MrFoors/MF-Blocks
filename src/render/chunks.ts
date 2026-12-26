@@ -18,7 +18,7 @@ import { info as gInfo, FLAG } from '../core/world/game.ts';
 import { links } from '../core/world/sight.ts';
 import { built1, gone1, order, partOf, unseen } from './cull.ts';
 import { lush, lushMat } from './lush.ts';
-import { FAR, TWIG, WEED, hardy } from './thin.ts';
+import { FAR, LUSH, TWIG, WEED, hardy } from './thin.ts';
 
 export let queued = false, maxY = 0, shadowsOn = true, tris = 0, budget = 8; // budget — мс на сборку кусков за кадр (на экране загрузки — больше)
 export const setBudget = (ms: number) => { budget = ms; };
@@ -350,7 +350,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
       const crown = leaf; // листва к листве — внутри кроны граней нет
       let open = 0; for (let d = 0; d < 6; d++) if (!(O[nb[d]] || nb[d] === id || crown && Lv![nb[d]])) open |= 1 << d; const inner = !open;
       const noDeco = inner || crown && gfx.leaves !== 'pack', tw = Lv?.[id] ? twigs[(lx >> 5) + (lz >> 5) * 2] : groups;
-      if (crown && !inner && gfx.leaves === 'own') { const m = t.quads.find((q: any) => q.di >= 0 && q.mat?.map)?.mat; if (m) { into = tw; leaf = false; lush(lushMat(m), x, y, z, open, q => emit(q, x, y, z, false, 1, 1)); into = groups; leaf = true; } }
+      if (crown && !inner && gfx.leaves === 'own') { const m = t.quads.find((q: any) => q.di >= 0 && q.mat?.map)?.mat; if (m) { into = tw; leaf = false; const cq = cq0; lush(lushMat(m), x, y, z, open, q => { cq0 = cq | q.d << 4; emit(q, x, y, z, false, 1, 1); }); cq0 = cq; into = groups; leaf = true; } }
       for (let qi = 0; qi < t.quads.length; qi++) {
         let q = t.quads[qi];
         // вода на полу сцены — без низа, как на земле в игре
@@ -389,7 +389,7 @@ export function buildChunk(k: number, T: any[], O: Uint8Array, C: Uint8Array, Lv
     const geo = new THREE.BufferGeometry(); packed(geo, P, U, Cc, N); geo.setIndex(new THREE.BufferAttribute(n > 65536 ? new Uint32Array(n / 4 * 6) : new Uint16Array(n / 4 * 6), 1)); // порядок граней — order()
     const y0 = Math.floor(keys[gl[0][0]] / 16) * SLAB, y1 = (Math.floor(keys[gl[gl.length - 1][0]] / 16) + 1) * SLAB; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(CH / 2, (y0 + y1) / 2, CH / 2), Math.hypot(CH / 2 + 2, (y1 - y0) / 2 + 2, CH / 2 + 2));
     const m = new THREE.Mesh(geo, tw ? mat.userData.twig() : mat); m.position.set(c.x * CH, 0, c.z * CH); m.userData.part = partOf(gl.flatMap(([i, g]) => [...g.d!].map((k, d): [number, number, number, number] => deco ? [i, k, 6, 15 - d] : [i, k, d, 0]).filter(e => e[1]))); m.userData.deco = deco; order(m); m.customDepthMaterial = mat.userData.depth; m.receiveShadow = true;
-    if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = m.userData.on = boxDist(m.userData.twig[0], m.userData.twig[1], 32) < TWIG; } // угол четверти. Видна сразу: сломал блок — rebuild() идёт посреди кадра (input.ts), после lod(), и крона на кадр пропадала (заметил пользователь 2026-12-26)
+    if (tw) { m.userData.twig = [c.x * CH + (gi - 1 & 1) * 32, c.z * CH + (gi - 1 >> 1) * 32]; m.visible = m.userData.on = boxDist(m.userData.twig[0], m.userData.twig[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH); } // угол четверти. Видна сразу: сломал блок — rebuild() идёт посреди кадра (input.ts), после lod(), и крона на кадр пропадала (заметил пользователь 2026-12-26)
     // сначала непрозрачное, потом вырезанное (листва): стволы и земля заранее закрывают часть листвы — её не считают (на телефоне это главное)
     m.renderOrder = (mat as THREE.Material).alphaTest > 0 ? 1 : 0;
     if ((mat as THREE.Material).transparent) prepSort(m, n, c.x * CH, c.z * CH); // вода, цветное стекло — грани по удалённости (sortTranslucent)
@@ -457,7 +457,7 @@ export function lod() {
     if (far(k, 64)) { drop(k); continue; }
     const d = chunkDist(k), on = d < (dist() || Infinity), deco = on && !noDecoTest && (gfx.deco === 'all' || d < FAR);
     for (const m of l) { const tw = m.userData.twig;
-      // веточки «рядом»: четверть куска ближе TWIG; к этому расстоянию они уже растаяли (thin.ts), поэтому не мигают
-      m.visible = m.userData.on = m.userData.deco ? deco : tw ? on && boxDist(tw[0], tw[1], 32) < TWIG : on; }
+      // веточки «рядом»: четверть куска ближе TWIG (своя листва — LUSH); к этому расстоянию они уже растаяли (thin.ts), поэтому не мигают
+      m.visible = m.userData.on = m.userData.deco ? deco : tw ? on && boxDist(tw[0], tw[1], 32) < (gfx.leaves === 'pack' ? TWIG : LUSH) : on; }
   }
 }
