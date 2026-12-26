@@ -9,7 +9,7 @@ import { info } from '../core/world/game.ts';
 import { $, t } from './text.ts';
 import { LAND, DESK, canvas, cam, controls, ghost, gfx } from '../render/scene.ts';
 import { Life, MAX_AIR, type Difficulty, type Src } from '../core/player/life.ts';
-import { broken, own, pinv, spend, toBar, wear } from './inv.ts';
+import { broken, lefty, own, pinv, spend, toBar, wear } from './inv.ts';
 import { MOBS } from '../core/entity/kinds.ts';
 import { caught } from './item/bucket.ts';
 import { drawLine } from './item/fishingRod.ts';
@@ -425,14 +425,21 @@ function weaponTick() {
 /** крадёшься: Shift или кнопка «красться» на телефоне — тогда ПКМ/тап по сундуку, верстаку, рычагу ставит блок, а не открывает (как в игре) */
 const crouched = () => !!(wIn as any).sneak;
 /** нажать ПКМ: сначала блок, потом предмет в руке; сработало — взмах (InteractionResult.Success) */
-export function wUse() { if (nap.side) return false; const n = asks, r = riding; const did = use() === true || asks !== n || riding !== r || anyWin(); if (did) swingArm(); return did; }
+export function wUse() {
+  if (nap.side) return false; const n = asks, r = riding, it = pinv.items[st.slot], c = it?.count, worked = (v: unknown) => v === true || asks !== n || riding !== r || anyWin(); left = false;
+  if (worked(use()) || pinv.items[st.slot] !== it) { swingArm(); return true; }
+  const off = inOff(), h = reach(); if (!pinv.items[OFFHAND] || off.hold || c && h && mc.blockOf(st.cur) && !inHand().use || h?.key && /^minecraft:decorated_pot\b/.test(world.get(h.key) ?? '')) return false; // то, что держат (щит, еда), — в useOn; блок в правой не встал — левая не пробует (InteractionResult.Fail). ponytail: лук, трезубец, рог, кисть, мешок и расписной горшок — только правой
+  left = true; const did = lefty(() => worked(use())); if (did) swingArm(true); return did;
+}
+/** последнее нажатие — левой рукой: ответ ядра о мобе тратит вещь из неё */ let left = false;
 /** на что моб откликается (Mob.interact); подошло ли — решит ядро */
 const MOB_USE = /^(wheat|carrot|potato|beetroot|(wheat|melon|pumpkin|beetroot|torchflower)_seeds|pitcher_pod|shears|brush|bucket|flint_and_steel|fire_charge|bowl|iron_ingot|\w+_dye|\w+_spawn_egg)$/, WOLF_USE = /^(bone|(cooked_)?(beef|chicken|mutton|porkchop|rabbit|cod|salmon)|rotten_flesh|tropical_fish|pufferfish|rabbit_stew)$/;
 { const plain = invHook.own; invHook.own = () => { if (riding === null || !mobSeat(riding) || mobView(riding)?.type === 'cushion') return !!plain?.(); if (MOBS[mobView(riding)!.type].boat) return /_chest_/.test(mobView(riding)!.type) ? openCart(riding, mobView(riding)!.type) || true : !!plain?.(); stableUse(riding); return true; }; } // верхом инвентарь — окно лошади (HasCustomInventoryScreen); не приручена — ничего, как в игре
 coreHooks.effect = (id, ticks, amp, soft) => { const w = walker; if (!w) return; if (id === 'bad_omen' && !ticks) { w.fx.clear(id); return; } if (id === 'raid_omen') sound('event.mob_effect.raid_omen'); if (id === 'mining_fatigue') { if (w.fx.left(id) >= 1200 && w.fx.level(id) > (amp ?? 0)) return; sound('entity.elder_guardian.curse'); } if (id === 'darkness' && w.fx.left(id) >= 200) return; if (id === 'douse') { w.fire = Math.min(0, w.fire); return; } if (id === 'instant_health') { w.life?.heal(ticks); return; } if (id === 'axolotl') { id = 'regeneration'; ticks = Math.min(2400, ticks + w.fx.left(id)); w.fx.clear('mining_fatigue'); } /* applySupportingEffects: за каждую добычу аксолотля — ещё 5 секунд */ w.affect(id, ticks, amp, soft); }; // addEffectToPlayersAround: заново — когда осталось меньше минуты
 /** скорость удара от спешки и усталости */ const swift = () => walker?.fx.swift ?? 1;
 coreHooks.rideFell = n => { walker?.life?.hurt('fall', n); };
-coreHooks.mobUsed = (what, id, fish, hand) => { if (what === 'gear') { pinv.items[st.slot] = hand ?? null; return toBar(); } if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'swept') return wear(); if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined); };
+const mobUsed: typeof coreHooks.mobUsed = (what, id, fish, hand) => { if (what === 'gear') { pinv.items[st.slot] = hand ?? null; return toBar(); } if (fish) return caught(...fish); if (what === 'ride' && walker) { riding = id; mounted(id, walker); rideSeat(); } if (what === 'sit' || what === 'ride') return; if (what === 'swept') return wear(); if (what === 'shear' || what === 'lit' && held() === 'flint_and_steel') wear(held() === 'brush' ? 16 : 1); else spend(what === 'milk' ? 'milk_bucket' : what === 'stew' ? 'mushroom_stew' : /^(tropical_fish|cod|salmon|pufferfish)_bucket$/.test(held()) ? 'water_bucket' : undefined); };
+coreHooks.mobUsed = (...a) => left ? lefty(() => mobUsed(...a)) : mobUsed(...a);
 let gearAt = 0;
 function use(): unknown {
   const mob = mobAim(); if (mob && MOBS[mob.type].boat) { const full = !!(mobView(mob.id)!.act & 16); if (/_chest_/.test(mob.type) && (crouched() || full)) return openCart(mob.id, mob.type) || true; if (!crouched() && !full && riding === null) { sendMobUse(mob.id, ''); return true; } }
@@ -464,7 +471,7 @@ function use(): unknown {
 let useT: ReturnType<typeof setInterval> | null = null; // зажал ПКМ — ставит каждые 4 тика, как в игре
 const useOn = () => {
   useOff(); const it = inHand(), off = inOff(); if (it.aims) { if (!reachUses()) it.hold!(false); return; }
-  if (!wUse() && (it.hold?.(false) || off.off && off.hold!(true))) return; if (anyWin() || itemOf(held()).once) return; useT = setInterval(() => { if (anyWin()) useOff(); else wUse(); }, 200);
+  if (!wUse() && (it.hold?.(false) || off.off && off.hold!(true))) return; if (anyWin() || (left ? inOff() : itemOf(held())).once) return; useT = setInterval(() => { if (anyWin()) useOff(); else wUse(); }, 200);
 }, useOff = () => { if (useT) clearInterval(useT); useT = null; releaseAll(); };
 /** под взглядом блок, который нажимается рукой (тогда лук не натягивается) */
 const reachUses = () => { const h = reach(), s = h?.key ? world.get(h.key) : null; if (!s || crouched()) return false; if (mc.use(s, true) || GUI.test(mc.parse(s).name) || /respawn_anchor\[charges=[1-4]/.test(s)) { wUse(); return true; } return false; };
