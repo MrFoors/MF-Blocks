@@ -57,13 +57,14 @@ const SIDE = ['north', 'east', 'south', 'west'], STEP: Record<string, Pos> = { n
 const OPP: Record<string, string> = { north: 'south', south: 'north', west: 'east', east: 'west', up: 'down', down: 'up' };
 const turned = (d: string, r: number) => SIDE.includes(d) ? SIDE[(SIDE.indexOf(d) + r) % 4] : d;
 type Lock = { p: Pos, front: string, top: string, roll: boolean, /** нет — подходит к любому */ name: string | null, target: string, pool: string, place: number, pick: number };
-/** замки шаблона: в нём тысячи клеток, а спрашивают их при каждой примерке */ const HOOKS = new WeakMap<Template, Cell[]>();
+/** замки шаблона, повёрнутого на r, от его угла: в нём тысячи клеток, а спрашивают их при каждой примерке */ const HOOKS = new WeakMap<Template, Lock[][]>();
 /** замки части в случайном порядке, важные вперёд (getShuffledJigsawBlocks) */
 function locks(e: Element, at: Pos, r: number, rnd: GameRandom): Lock[] {
   if (e.grow) return [{ p: at, front: 'down', top: 'south', roll: true, name: null, target: 'minecraft:empty', pool: 'minecraft:empty', place: 0, pick: 0 }];
-  const t = e.list[0]?.t; let all = t ? HOOKS.get(t) : []; if (!all) HOOKS.set(t, all = t.pals[0].filter(c => c.s?.startsWith('minecraft:jigsaw')));
-  return shuffle(all.map(({ p, s, nbt }: Cell): Lock => { const [front, top] = /orientation=(\w+)/.exec(s!)![1].split('_'), q = spin(p, r, ZERO);
-    return { p: [q[0] + at[0], q[1] + at[1], q[2] + at[2]], front: turned(front, r), top: turned(top, r), roll: nbt.joint ? nbt.joint === 'rollable' : !SIDE.includes(front), name: nbt.name ?? 'minecraft:empty', target: nbt.target ?? 'minecraft:empty', pool: nbt.pool ?? 'minecraft:empty', place: Number(nbt.placement_priority ?? 0), pick: Number(nbt.selection_priority ?? 0) }; }), rnd).sort((a, b) => b.pick - a.pick);
+  const t = e.list[0]?.t; if (!t) return []; let turns = HOOKS.get(t); if (!turns) HOOKS.set(t, turns = []);
+  const all = turns[r] ??= t.pals[0].filter(c => c.s?.startsWith('minecraft:jigsaw')).map(({ p, s, nbt }: Cell): Lock => { const [front, top] = /orientation=(\w+)/.exec(s!)![1].split('_');
+    return { p: spin(p, r, ZERO), front: turned(front, r), top: turned(top, r), roll: nbt.joint ? nbt.joint === 'rollable' : !SIDE.includes(front), name: nbt.name ?? 'minecraft:empty', target: nbt.target ?? 'minecraft:empty', pool: nbt.pool ?? 'minecraft:empty', place: Number(nbt.placement_priority ?? 0), pick: Number(nbt.selection_priority ?? 0) }; });
+  return shuffle(all, rnd).sort((a, b) => b.pick - a.pick).map(l => ({ ...l, p: [l.p[0] + at[0], l.p[1] + at[1], l.p[2] + at[2]] }));
 }
 const bounds = (e: Element, at: Pos, r: number): Box => e.grow ? [...at, ...at] : e.list.map(o => boxOf(o.t, at, r, ZERO)).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]);
 const lift = (b: Box, d: number): Box => [b[0], b[1] + d, b[2], b[3], b[4] + d, b[5]];
