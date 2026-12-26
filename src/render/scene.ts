@@ -150,9 +150,9 @@ controls.addEventListener('change', wake);
 export const frameTime = (t: number) => { const n = performance.now(); return Math.abs(n - t) < 200 ? t : n; };
 let frameErr = '';
 // ОЧЕРЕДЬ КАДРОВ: видеокарта не успевает — браузер копил по пять готовых кадров, и движение пальца доходило до экрана через 170 мс (замер на телефоне пользователя 2026-12-26).
-// После кадра ставим метку; пока ждут двое, новый не начинаем: 50 мс, кадров столько же, и идут ровнее. Метка застряла — через четверть секунды не ждём
+// После кадра ставим метку; пока ждут трое, новый не начинаем: 76 мс при полном FPS (двое — 60 мс, но 31 → 25 FPS). Метка застряла — через четверть секунды не ждём
 const gl2 = renderer.getContext() as WebGL2RenderingContext, waiting: { s: WebGLSync, t: number }[] = [];
-function jammed() { const now = performance.now(); while (waiting.length && (now - waiting[0].t > 250 || gl2.isContextLost() || gl2.getSyncParameter(waiting[0].s, gl2.SYNC_STATUS) === gl2.SIGNALED)) gl2.deleteSync(waiting.shift()!.s); return waiting.length > 1; }
+function jammed() { const now = performance.now(); while (waiting.length && (now - waiting[0].t > 250 || gl2.isContextLost() || gl2.getSyncParameter(waiting[0].s, gl2.SYNC_STATUS) === gl2.SIGNALED)) gl2.deleteSync(waiting.shift()!.s); return waiting.length > 2; }
 function queued() { const s = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { waiting.push({ s, t: performance.now() }); gl2.flush(); } }
 renderer.setAnimationLoop(t => { try { if (!jammed()) frame(frameTime(t)); } catch (e: any) {
   console.error(e); const m = String(e?.message || e);
