@@ -9,7 +9,7 @@ import { OPEN, Sight } from '../core/world/sight.ts';
 import { world } from '../editor/edit.ts';
 import * as mc from '../core/assets/mc.ts';
 import { chunkMeshes, slabCache, wakeCells } from './chunks.ts';
-import { FAR, NEAR, TWIG, thinAll } from './thin.ts';
+import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
@@ -65,7 +65,7 @@ let thinKey = ''; const thins = new Map<number, [Uint8Array, Uint8Array]>();
 function thin(cx: number, cy: number, cz: number, all: boolean, t0: number) {
   const k = all ? 'all' : `${cx},${cy},${cz}`, gap = (d: number, s: number, m: number) => Math.max(0, (Math.abs(d) - 1) * s - m);
   if (k !== thinKey) { thinKey = k; thins.clear();
-    for (const [c, v] of views) { if (!chunkMeshes.get(c)?.some(m => m.userData.deco || m.userData.twig)) continue; let diff = !v.cut; const bald = new Uint8Array(v.cells.length), cut = Uint8Array.from(v.cells, (q, i) => { const r = Math.hypot(gap(v.x * 4 + (q & 3) - cx, 16, 8), gap(Math.floor(q / 16) - cy, SLAB, 0), gap(v.z * 4 + (q >> 2 & 3) - cz, 16, 8)), d = all ? 0 : r; bald[i] = r >= TWIG ? 1 : 0; if (v.bald?.[i] !== bald[i]) diff = true; const t = d >= FAR ? 17 : Math.max(0, Math.floor((d - NEAR) / (FAR - NEAR) * 16)); if (v.cut && v.cut[i] !== t) diff = true; return t; }); if (diff) thins.set(c, [cut, bald]); } }
+    for (const [c, v] of views) { if (!chunkMeshes.get(c)?.some(m => m.userData.deco || m.userData.twig)) continue; let diff = !v.cut; const bald = new Uint8Array(v.cells.length), cut = Uint8Array.from(v.cells, (q, i) => { const r = Math.hypot(gap(v.x * 4 + (q & 3) - cx, 16, 8), gap(Math.floor(q / 16) - cy, SLAB, 0), gap(v.z * 4 + (q >> 2 & 3) - cz, 16, 8)), d = all ? 0 : r; bald[i] = r >= (gfx.leaves === 'pack' ? TWIG : LUSH) ? 1 : 0; if (v.bald?.[i] !== bald[i]) diff = true; const t = d >= FAR ? 17 : Math.max(0, Math.floor((d - NEAR) / (FAR - NEAR) * 16)); if (v.cut && v.cut[i] !== t) diff = true; return t; }); if (diff) thins.set(c, [cut, bald]); } }
   for (const [c, [cut, bald]] of thins) { thins.delete(c); const v = views.get(c); if (!v) continue; const moult = bald.some((s, i) => s !== (v.bald?.[i] ?? 0)); v.cut = cut; v.bald = bald; for (const m of chunkMeshes.get(c) ?? []) if (m.userData.deco) { m.userData.part.cut = cut; order(m, v.on); } else if (moult && m.userData.twig) { m.userData.part.cut = bald; order(m, v.on); } if (performance.now() - t0 > 3) break; }
 }
 export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
