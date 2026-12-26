@@ -3,7 +3,7 @@
 import * as mc from '../core/assets/mc.ts';
 import { chest, contents, lootTable } from '../core/structure/chest.ts';
 import { CH, ck, ckXZ } from '../core/world/world.ts';
-import { mend, runs } from '../core/world/mend.ts';
+import { mend } from '../core/world/mend.ts';
 import { BLOCKS, parse, str } from '../core/world/blocks.ts';
 import { bes } from '../core/world/bes.ts';
 import { threads } from '../core/worldgen/pool.ts';
@@ -43,15 +43,14 @@ async function arrive(k: number, t: Tile) {
 function leave(k: number) { asked.delete(k); born.delete(k); wrote.delete(k); world.edits!.delete(k); world.dropChunk(k); for (const key of [...bes.keys()]) if (!key.startsWith('cart:') && tileOf(key) === k) bes.delete(key); dropCore(k); dirty(); }
 // ─── СОЗДАННОЕ — на устройстве: зашёл снова — земля сразу на месте, а не создаётся заново (просил пользователь 2026-12-25). Правки игрока — отдельно, как и были ───
 const KEEP = DESK.matches ? 200 : 100, gkey = (k: number) => WKEY + '/g' + SOLO!.gen + '/' + k; let kept: number[] = [], keepT: ReturnType<typeof setTimeout> | undefined;
-const pack = (t: Tile) => JSON.stringify({ ...t, data: [t.data[0], t.data[1], (t.data[2] as unknown as [number, ArrayLike<number>][]).map(([y, l]) => [y, Array.from(l)])], ...t.area && { area: { names: t.area.names, ids: Array.from(runs(Uint16Array.from(t.area.ids))) } } });
-const unpack = (s: string): Tile => { const t = JSON.parse(s); if (t.area) { const r: number[] = t.area.ids; let n = 0; for (let j = 0; j < r.length; j += 2) n += r[j]; const ids = new Uint8Array(n); for (let i = 0, j = 0; j < r.length; j += 2) { ids.fill(r[j + 1], i, i + r[j]); i += r[j]; } t.area.ids = ids; } return t; }; // биомы — тоже подряд идущими
 async function keep(k: number, t: string) {
   if (!await dPut(gkey(k), t)) return; kept = kept.filter(q => q !== k); kept.push(k); const box = await dataBox; for (const q of kept.splice(0, Math.max(0, kept.length - KEEP))) box?.delete(gkey(q)); // давнее — вон: создастся заново
   clearTimeout(keepT); keepT = setTimeout(() => store.set('mfb-gen', JSON.stringify(kept)), 500);
 }
 /** кусок: с устройства, а нет — создать */
+/** поток разбирает сохранённый текст куска */ const opened = new Map<number, [(t: Tile) => void, (e: Error) => void]>();
 async function ask(k: number) {
-  if (kept.includes(k)) { reading++; try { const s = await dGet(gkey(k)); if (s) { await arrive(k, unpack(s)); made.read++; reading--; waiting?.(); pump(); return; } } catch (e) { mc.noteErr(e); world.dropChunk(k); } reading--; }
+  if (kept.includes(k)) { reading++; try { const s = await dGet(gkey(k)); if (s) { await arrive(k, await new Promise<Tile>((ok, no) => { opened.set(k, [ok, no]); worker!.postMessage({ k, s }); })); made.read++; reading--; waiting?.(); pump(); return; } } catch (e) { mc.noteErr(e); world.dropChunk(k); } reading--; }
   busy++; const [x, z] = ckXZ(k); worker!.postMessage({ k, x, z });
 }
 /** ближайший недостающий кусок; те, куда смотрит игрок, — раньше */
@@ -80,7 +79,8 @@ export async function openEndless(step: (done: number) => void) {
   worker.onmessage = async ({ data: m }) => {
     if (giveFile(worker!, m, file)) return;
     if (m.spawn) { home = m.spawn; store.set('mfb-spawn', JSON.stringify(m.spawn)); pump(); return; }
-    busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; const t = pack(m.t); await arrive(m.k, m.t); waiting?.(); keep(m.k, t); }
+    const was = opened.get(m.k); if (was) { opened.delete(m.k); if (m.error) was[1](Error(m.error)); else was[0](m.t); return; }
+    busy--; try { if (m.error) throw Error(m.error); made.n++; made.ms += m.ms; await arrive(m.k, m.t); waiting?.(); keep(m.k, m.s); }
     catch (e) { const n = (tries.get(m.k) ?? 0) + 1; tries.set(m.k, n); mc.noteErr(e); rest = n > 2 && waiting ? Infinity /* мир не открылся — дальше незачем, дверь одна: ↻ */ : Date.now() + 1000 * n; if (n > 2) fail(e as Error); else setTimeout(() => asked.delete(m.k), 1000 * n); }
     pump();
   };
