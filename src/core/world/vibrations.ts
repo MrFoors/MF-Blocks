@@ -35,7 +35,7 @@ const cellOf = (p: number[]) => p.map(Math.floor);
 export class Vibrations {
   private ears = new Set<Ear>(); private get: Get; private time: () => number;
   constructor(get: Get, time: () => number) { this.get = get; this.time = time; }
-  listen(e: Ear) { this.ears.add(e); }
+  listen(e: Ear) { this.ears.add(e); if (++this.news > 256) { this.news = 0; for (const q of this.ears) if (q !== e && q.gone()) this.ears.delete(q); } } private news = 0; // датчики ушедших кусков — забыть
   clear() { this.ears.clear(); }
   /** есть ли кому слушать — иначе и считать нечего */
   get any() { return this.ears.size > 0; }
@@ -43,9 +43,10 @@ export class Vibrations {
   /** Level.gameEvent (true — кто-то услышал): who — кто шумел, owner — чей это снаряд, state — блок, которого касалось; sneaks — игрок крадётся */
   post(ev: Noise, at: number[], who: Ent | null = null, o: { state?: string | null, owner?: Ent | null, sneaks?: boolean, /** шумел мягкий: сам хранитель, предмет из шерсти */ soft?: boolean } = {}) {
     let heard = false; if (!this.ears.size || !(ev in FREQ)) return heard; const c = cellOf(at);
-    for (const e of [...this.ears]) {
+    for (const e of this.ears) {
+      const to = e.at(), d0 = to[0] - at[0], d1 = to[1] - at[1], d2 = to[2] - at[2], far = e.range + 2; if (d0 * d0 + d1 * d1 + d2 * d2 > far * far) continue; // заведомо далеко — сотни датчиков в глубокой тьме
       if (e.gone()) { this.ears.delete(e); continue; } if (e.wave || !(e.hears?.(ev) ?? true) || o.sneaks && QUIET.test(ev) || o.soft || muffles(o.state)) continue;
-      const to = e.at(), d = cellOf(to); if ((c[0] - d[0]) ** 2 + (c[1] - d[1]) ** 2 + (c[2] - d[2]) ** 2 > e.range ** 2 || !e.can(ev, c, who) || this.blocked(at, to)) continue;
+      const d = cellOf(to); if ((c[0] - d[0]) ** 2 + (c[1] - d[1]) ** 2 + (c[2] - d[2]) ** 2 > e.range ** 2 || !e.can(ev, c, who) || this.blocked(at, to)) continue;
       this.keep(e, ev, at, to, who, o.owner ?? null); heard = true;
     }
     return heard;
