@@ -1,5 +1,6 @@
 // Проверка: npm test
 import { Walker } from '../src/core/player/physics.ts';
+import { Life } from '../src/core/player/life.ts';
 
 const assert = (c: boolean, m: string) => { if (!c) { console.error('FAIL', m); process.exit(1); } };
 const solid = new Set(['0,0,3', '0,1,3', '2,0,0']); // стена из двух блоков впереди и один блок сбоку
@@ -102,4 +103,18 @@ console.log(`ok: ходьба ${ws.toFixed(3)} б/с, бег ${rs.toFixed(3)} б
   const dn = new Walker(() => null, col(true)); dn.floor = true; dn.place(0, 4, 0); for (let i = 0; i < 40; i++) dn.tick({ fwd: 0, side: 0, jump: true, sprint: false });
   assert(dn.y < 1, 'столб вниз, даже с прыжком: y = ' + dn.y.toFixed(2));
   console.log('# ok: пузырьковый столб');
+}
+// мёд, рыхлый снег, ягодный куст — правила HoneyBlock, PowderSnowBlock, SweetBerryBushBlock
+{
+  const on = (map: (x: number, y: number, z: number) => string | null, solidN = /honey_block|stone/) => new Walker((x, y, z) => { const s = map(x, y, z); return s && solidN.test(s) ? [s.includes('honey') ? [x - .4375, y - .5, z - .4375, x + .4375, y + .4375, z + .4375] : [x - .5, y - .5, z - .5, x + .5, y + .5, z + .5]] : null; }, map);
+  const idle = { fwd: 0, side: 0, jump: false, sprint: false };
+  const h = on((x, y, z) => x === 1 && z === 0 && y < 40 ? 'minecraft:honey_block' : null); h.floor = false; h.place(.26, 30, 0); for (let i = 0; i < 40; i++) h.tick(idle);
+  const y0 = h.y; h.tick(idle); assert(Math.abs(y0 - h.y - .13 * .98) < 2e-3, 'по мёду сползает: ' + (y0 - h.y)); assert(h.fallDist < .2, 'падение не в счёт');
+  const snow = (x: number, y: number) => y < 0 ? 'minecraft:stone' : y < 2 ? 'minecraft:powder_snow' : null;
+  const s = on(snow); s.life = new Life(); s.place(0, 1.6, 0); for (let i = 0; i < 100; i++) s.tick(idle); assert(s.y < .5 && s.frost > 40, `провалился и мёрзнет: y=${s.y} ${s.frost}`);
+  const hp = s.life.hp; for (let i = 0; i < 160; i++) s.tick(idle); assert(s.frost === 140 && s.life.hp < hp, 'замёрз — урон');
+  const b = on(snow); b.snowshoes = b.furred = true; b.life = new Life(); b.place(0, 1.6, 0); for (let i = 0; i < 60; i++) b.tick(idle); assert(Math.abs(b.y - 1.5) < 1e-6 && b.frost === 0 && b.onGround, 'в кожаных ботинках — сверху: y=' + b.y);
+  b.tick({ ...idle, sneak: true } as any); for (let i = 0; i < 60; i++) b.tick({ ...idle, sneak: true } as any); assert(b.y < 1, 'крадёшься — проваливаешься');
+  const p = on((_x, y) => y < 0 ? 'minecraft:stone' : y === 0 ? 'minecraft:sweet_berry_bush[age=3]' : null); p.life = new Life(); p.place(0, -.5, 0); p.tick(idle); for (let i = 0; i < 20; i++) p.tick({ ...idle, fwd: 1 }); assert(p.life.hp < 20 && Math.abs(p.z) < 2.2, 'куст колет и держит: ' + p.z);
+  const r = on((_x, y) => y < 0 ? 'minecraft:stone' : y === 0 ? 'minecraft:wither_rose' : null); r.life = new Life(); r.place(0, -.5, 0); for (let i = 0; i < 45; i++) r.tick(idle); assert(r.life.fx.has('wither') && r.life.hp < 20, 'роза травит');
 }

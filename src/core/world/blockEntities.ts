@@ -17,7 +17,7 @@ import { boxOf, cart } from './block/entity/list.ts';
 import { parse } from './blocks.ts';
 import { CHESTS, chestPartner, maxStack, slotsOf, type Container, type Stack } from './containers.ts';
 
-const TICKING = /^minecraft:(beacon|hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest|spawner|campfire|soul_campfire|(calibrated_)?sculk_sensor|sculk_shrieker|sculk_catalyst)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:potent_sulfur\[.*state=(wet|dormant|erupting|continuous)|^minecraft:jukebox\[(.*,)?has_record=true/;
+const TICKING = /^minecraft:(beacon|daylight_detector|hopper|furnace|blast_furnace|smoker|crafter|brewing_stand|beehive|bee_nest|spawner|campfire|soul_campfire|(calibrated_)?sculk_sensor|sculk_shrieker|sculk_catalyst)\b|^minecraft:creaking_heart\[.*state=(awake|dormant)|^minecraft:potent_sulfur\[.*state=(wet|dormant|erupting|continuous)|^minecraft:jukebox\[(.*,)?has_record=true/;
 /** у блока есть тикер (getTicker): воронка, печи, крафтер, стойка; проигрыватель — пока в нём пластинка */
 export const ticking = (s: string | null | undefined) => !!s && TICKING.test(s);
 const HOLDS = /^(barrel|hopper|dispenser|dropper|furnace|blast_furnace|smoker|crafter|brewing_stand|chiseled_bookshelf|jukebox|composter)$|(^|_)shulker_box$|_shelf$/;

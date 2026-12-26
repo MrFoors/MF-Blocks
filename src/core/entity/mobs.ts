@@ -44,7 +44,7 @@ const COOKED: Record<string, string> = { beef: 'cooked_beef', porkchop: 'cooked_
 const BOW = { id: 'minecraft:bow', count: 1 }; /** в стае все одного окраса */ const KIND = /^(horse|llama|rabbit|wolf|fox|tropical_fish)$/, /** как часто в стае детёныш (обычно — один из двадцати) */ KIDS: Record<string, number> = { ocelot: 1, polar_bear: 1, rabbit: 1, donkey: .2, mule: .2, panda: .2, dolphin: .1, strider: .5 };
 setWidth(t => f32(MOBS[t]?.w ?? 0));
 /** чего у моба пока нет, но бывает почти у всех: так поля у всех мобов лежат одинаково, и браузер читает их в разы быстрее, чем у объектов каждый своей формы */
-export const BLANK: Partial<Mob> = { eaten: undefined, next: undefined, fire: undefined, fx: undefined, tool: undefined, worn: undefined, sure: undefined, picks: undefined, leash: undefined, tame: undefined, sit: undefined, bed: undefined, aboard: undefined, crew: undefined, rider: undefined, stuck: undefined, hull: undefined, mem: undefined, went: undefined, hcol: undefined, ledge: undefined, sec: undefined, secSeq: undefined, secN: undefined, col: undefined, fuse: undefined, life: undefined, size: undefined, full: undefined, speed: undefined, leap: undefined, drag: undefined, bounce: undefined, slip: undefined, keep: undefined, name: undefined, byPlayer: undefined, pose: undefined, jockey: undefined, shy: undefined, grip: undefined, sunk: undefined, carry: undefined };
+export const BLANK: Partial<Mob> = { eaten: undefined, next: undefined, fire: undefined, fx: undefined, tool: undefined, worn: undefined, sure: undefined, picks: undefined, leash: undefined, tame: undefined, sit: undefined, bed: undefined, aboard: undefined, crew: undefined, rider: undefined, stuck: undefined, hull: undefined, mem: undefined, went: undefined, hcol: undefined, ledge: undefined, sec: undefined, secSeq: undefined, secN: undefined, col: undefined, fuse: undefined, life: undefined, size: undefined, full: undefined, speed: undefined, leap: undefined, drag: undefined, bounce: undefined, slip: undefined, keep: undefined, name: undefined, byPlayer: undefined, pose: undefined, jockey: undefined, shy: undefined, grip: undefined, sunk: undefined, carry: undefined, frost: undefined, chill: undefined, snowed: undefined, wasSnowed: undefined };
 export class Mobs extends MobBody {
   /** лодки: в них упираются все */ fleet = new Set<Mob>();
   gone: number[] = []; /** сцена из игры: номера мобов и их зёрна; сколько лишней шерсти выпало */ replay?: any[][]; counts?: number[];
@@ -232,7 +232,7 @@ export class Mobs extends MobBody {
     if (Math.abs(e.vx) < .003) e.vx = 0; if (Math.abs(e.vy) < .003) e.vy = 0; if (Math.abs(e.vz) < .003) e.vz = 0;
     b.xxa = f32(b.xxa * f32(.98)); b.zza = f32(b.zza * f32(.98)); // applyInput
     if (m.still ? m.still(e, b) : e.hp <= 0) { b.jumping = false; b.xxa = b.zza = 0; } else b.step(); m.ridden?.(this, e, b);
-    this.walk(e, b); this.effects(e); if (e.removed) { if (m.nudges) this.pushOthers(e); return; }
+    this.walk(e, b); this.effects(e); if (e.removed) { if (m.nudges) this.pushOthers(e); return; } this.freeze(e);
     this.pushOthers(e); // умирающий тоже толкает (его самого — нет)
     if (m.baby && !m.ageless || m.adults) this.grow(e, r); if (m.undead && e.hp > 0) this.sunburn(e, b);
     if (e.picks && e.hp > 0) this.pick(e, b); m.live?.(this, e, b); if (m.turn) m.turn(b); else b.turnBody(); m.tick?.(this, e, b); if (e.removed) return;
@@ -282,7 +282,7 @@ export class Mobs extends MobBody {
     e.last = dmg; const kit = e.worn ? armorOf([...Array(36).fill(null), ...e.worn]) : [0, 0], [ar, tough] = e.guard ?? [(m.armor ?? 0) + kit[0], kit[1]]; if (ar && !by.magic && (by.dir || by.player || by.bolt)) d *= 1 - Math.max(0, Math.min(20, Math.max(ar * .2, ar - d / (2 + tough / 4))) / 25 - (by.breach ?? 0)); // CombatRules.getDamageAfterAbsorb
     if (e.fx) d = e.fx.soak(d); if (e.worn) d = warded(e.worn, by.blast ? 'explosion' : by.shot || by.arrow ? 'arrow' : by.fire === 'on' ? 'onFire' : by.fire ? 'inFire' : by.fall ? 'fall' : 'mob', d); /* ponytail: упал и утонул — одно и то же */ if (by.magic && m.ward !== undefined) d = by.by === e.id ? 0 : f32(d * m.ward);
     e.hp = f32(e.hp - d); if (d) this.env.noise('entity_damage', [e.x, e.y, e.z], e); if (by.player) e.byPlayer = this.env.time(); const who = by.by ?? (by.player ? -1 : null); if (who !== null && !by.mild) b.hurtBy = { id: who, at: e.tickCount };
-    e.love = 0; if (!by.mild && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
+    e.love = 0; if (!by.mild && !by.calm && (m.fears ? m.fears(by, e) : !by.fall)) b.scared = this.env.time();
     if (full && by.dir) this.knock(e, f32(.4), by.dir[0], by.dir[1]);
     if (e.hp <= 0) { if (full) this.say(e, 'death'); e.dead = 0; if (e.raid) this.env.raids.died(e, !!by.player); this.env.noise('entity_die', [e.x, e.y, e.z], e); this.loot(e, by); m.spared?.(e, b); if (e.hp <= 0) this.rose(e, b); } else if (full) { e.voice = -m.quiet; this.say(e, 'hurt'); }
     if (e.fx?.has('infested')) this.crawl(e); this.changed.add(e); return true;

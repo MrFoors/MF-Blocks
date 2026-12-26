@@ -368,6 +368,9 @@ public class ScenesDump {
 				else if (kind.equals("flame")) { // [тик, "flame", x, y, z, зерно] — тик огня (FireBlock.tick) со случайным мира от зерна
 					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray();
 					level.getRandom().setSeed(x.get(5).getAsLong()); level.getBlockState(q).tick(level, q, level.getRandom()); preSpawns = spawns; log = null; spawns = null; booms = null; continue; }
+				else if (kind.equals("open")) { // [тик, "open", x, y, z, 1/0] — игрок открыл сундук, закрыл
+					BlockPos q = new BlockPos(x.get(2).getAsInt(), x.get(3).getAsInt(), x.get(4).getAsInt()); var st = level.getBlockState(q); var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); pl.snapTo(q.getX() + .5, q.getY() + 1, q.getZ() + 2.5, 0, 0);
+					var box = net.minecraft.world.level.block.ChestBlock.getContainer((net.minecraft.world.level.block.ChestBlock) st.getBlock(), st, level, q, true); if (x.get(5).getAsInt() != 0) box.startOpen(pl); else box.stopOpen(pl); continue; }
 				else if (kind.equals("age")) { // [тик, "age", x0, y0, z0, x1, y1, z1, зерно, кругов] — случайные тики всей коробки по кругу (y, z, x), случайное мира — от зерна
 					log = new JsonArray(); spawns = preSpawns != null ? preSpawns : new JsonArray(); booms = new JsonArray(); level.getRandom().setSeed(x.get(8).getAsLong());
 					for (int go = x.get(9).getAsInt(); go > 0; go--) for (int by = x.get(3).getAsInt(); by <= x.get(6).getAsInt(); by++) for (int bz = x.get(4).getAsInt(); bz <= x.get(7).getAsInt(); bz++) for (int bx = x.get(2).getAsInt(); bx <= x.get(5).getAsInt(); bx++) {
@@ -767,6 +770,9 @@ public class ScenesDump {
 		else if (st.getBlock() instanceof net.minecraft.world.level.block.NoteBlock) level.setBlockAndUpdate(pos, st.cycle(net.minecraft.world.level.block.NoteBlock.NOTE)); // NoteBlock.useWithoutItem (без звука)
 		else if (st.getBlock() == Blocks.REDSTONE_WIRE) st.useWithoutItem(level, net.fabricmc.fabric.api.entity.FakePlayer.get(level), // RedstoneWireBlock.useWithoutItem: крест ↔ точка
 			new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
+		else if (st.getBlock() == Blocks.DAYLIGHT_DETECTOR || st.getBlock() instanceof net.minecraft.world.level.block.RedStoneOreBlock) { var pl = net.fabricmc.fabric.api.entity.FakePlayer.get(level); // датчик света, руда
+			var at = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false);
+			if (st.getBlock() == Blocks.DAYLIGHT_DETECTOR) st.useWithoutItem(level, pl, at); else st.useItemOn(net.minecraft.world.item.ItemStack.EMPTY, level, pl, net.minecraft.world.InteractionHand.MAIN_HAND, at); }
 		else throw new IllegalArgumentException("нажать: " + st);
 	}
 	/** «предмет:число», пусто — "" */

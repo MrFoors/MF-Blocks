@@ -4,6 +4,7 @@
 import { bothHalves, parse, str } from './blocks.ts';
 import { COPPER } from '../entity/lightning.ts';
 import { attaches, opaque } from './support.ts';
+import { turn } from './block/eyeblossom.ts';
 import { chorusLinks } from './block/chorus.ts';
 import { D, DIRS, HORIZ, OPP, type Dir } from './block/block.ts';
 
@@ -11,6 +12,7 @@ import { D, DIRS, HORIZ, OPP, type Dir } from './block/block.ts';
 export type Dice = { int: (n: number) => number, float: () => number, double: () => number, bool: () => boolean };
 export type Ager = { get: (x: number, y: number, z: number) => string | undefined, set: (x: number, y: number, z: number, s: string | null) => void, dice: Dice,
   /** свет не меньше need */ light: (x: number, y: number, z: number, need: number) => boolean, /** как быстро растут посевы (CropBlock.getGrowthSpeed) */ pace: (x: number, y: number, z: number, n: string) => number,
+  /** ночь ли для глазалии */ night: (x: number, y: number, z: number) => boolean, /** блоку — тик через delay */ wait: (x: number, y: number, z: number, delay: number) => void, /** глазалия раскрылась, закрылась */ bloomed: (x: number, y: number, z: number, what: 'open' | 'close') => void,
   /** сундук сейчас открыт */ open: (x: number, y: number, z: number) => boolean };
 type Props = Record<string, string>;
 
@@ -18,9 +20,11 @@ const MUSHROOM = /^(red|brown)_mushroom$/, NEXT: Props = { '': 'exposed_', expos
 const RUST = /^(exposed_|weathered_|oxidized_)?/, stage = (n: string) => STAGES.indexOf(RUST.exec(n)![1] ?? '');
 /** медь на ступень зеленее (WeatheringCopper.getNext) */
 export const greener = (n: string) => { const m = RUST.exec(n)![1] ?? '', rest = n.slice(m.length); return NEXT[m] + (rest === 'copper_block' ? 'copper' : rest); };
+const EYES = /^(potted_)?(open|closed)_eyeblossom$/;
 /** нужен ли блоку случайный тик (isRandomlyTicking) */
 export function ages(n: string, p: Props) {
   if (n === 'vine' || n === 'budding_amethyst' || MUSHROOM.test(n)) return true;
+  if (EYES.test(n) || n.endsWith('redstone_ore') && p.lit === 'true') return true;
   if (n === 'chorus_flower') return +p.age < 5;
   if (n === 'pitcher_crop') return p.half !== 'upper' && (+p.age || 0) < 4;
   return n.includes('copper') || n.endsWith('lightning_rod') ? COPPER.test(n) && !n.startsWith('oxidized_') && !(p.half === 'upper' && n.endsWith('_door')) && p.type !== 'right' : false;
@@ -31,6 +35,7 @@ export function age(g: Ager, x: number, y: number, z: number, s: string): boolea
   const { name: n, props: p } = parse(s);
   if (n === 'vine') vine(g, x, y, z, s); else if (n === 'budding_amethyst') amethyst(g, x, y, z); else if (MUSHROOM.test(n)) mushroom(g, x, y, z, n, s);
   else if (n === 'chorus_flower') chorus(g, x, y, z, +p.age || 0); else if (n === 'pitcher_crop') { if (g.dice.int(Math.floor(25 / g.pace(x, y, z, n)) + 1) === 0) pitcher(g, x, y, z, s); }
+  else if (EYES.test(n)) { const t = turn({ ...g, dice: () => g.dice }, x, y, z, g.night(x, y, z)); if (t) g.bloomed(x, y, z, t); } else if (n.endsWith('redstone_ore')) { if (p.lit === 'true') g.set(x, y, z, str(n, { ...p, lit: 'false' })); }
   else if (ages(n, p)) copper(g, x, y, z, s, n, p); else return false;
   return true;
 }

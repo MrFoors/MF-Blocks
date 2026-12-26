@@ -9,7 +9,7 @@
 // Дёрн и мицелий (SpreadingSnowyBlock): накрыли — через время земля; светло и рядом открытая земля — зарастает.
 // Медь, аметист, лоза, грибы, хорус, кувшинница — aging.ts.
 import { parse, str } from './blocks.ts';
-import { airy, bright } from './support.ts';
+import { airy, bright, survives } from './support.ts';
 import { growTree, SAPLINGS } from './trees.ts';
 import { age as grows, ages, pitcher, type Ager, type Dice } from './aging.ts';
 
@@ -47,7 +47,7 @@ export function ticks(s: string | undefined) {
 }
 
 const TURF = /^minecraft:(grass_block|mycelium)\b/, DIRT = 'minecraft:dirt', SNOW = /^minecraft:(snow|snow_block|powder_snow)\b/;
-/** дёрн, мицелий, земля — за ними следит Growth.soil */ export const earthy = (s: string | undefined) => !!s && (s === DIRT || TURF.test(s));
+/** дёрн, мицелий, земля — за ними следит Growth.soil */ export const earthy = (s: string | undefined) => !!s && (s === DIRT || TURF.test(s) || NYLIUM.test(s)); const NYLIUM = /^minecraft:(crimson|warped)_nylium\b/;
 const AIRS = /^minecraft:(air|cave_air|void_air)$/;
 const MOSS_REP = new Set(MOSS_REPLACEABLE);
 /** опора растений: supports_vegetation (трава) и supports_azalea (азалия) — земля, мох, глина… */
@@ -76,7 +76,7 @@ export class Growth {
   /** клетка с землёй или дёрном: есть ли ей чему меняться */
   earth(x: number, y: number, z: number) { const s = this.get(x, y, z); if (!earthy(s) || (s === DIRT) !== this.open(x, y, z, s!)) return; const k = K(x, y, z); if (!this.inSoil.has(k)) { this.inSoil.add(k); this.soil.push(k); } }
   /** canStayAlive; земле ещё и не под водой (canPropagate) */
-  private open(x: number, y: number, z: number, s: string) { const over = this.get(x, y + 1, z); return airy(over) && (s !== DIRT || !wet(over)); }
+  private open(x: number, y: number, z: number, s: string) { const over = this.get(x, y + 1, z); if (NYLIUM.test(s)) return /^minecraft:water\b/.test(over ?? '') || !/^minecraft:snow\b/.test(over ?? '') && airy(over); /* NyliumBlock.canBeNylium: под водой жив, под снегом — нет */ return airy(over) && (s !== DIRT || !wet(over)); }
   /** появился живой дёрн — открытая земля, до которой он достаёт */
   private around(x: number, y: number, z: number) { const s = this.get(x, y, z); if (!s || !TURF.test(s) || !this.open(x, y, z, s)) return; for (let a = -1; a <= 1; a++) for (let b = -3; b <= 1; b++) for (let c = -1; c <= 1; c++) if (this.get(x + a, y + b, z + c) === DIRT) this.earth(x + a, y + b, z + c); }
   /** случайные тики дёрна: сам дёрн — speed / 4096 за тик; земле — вчетверо чаще (у дёрна 4 попытки по 45 клеткам вокруг): берём одну из 45, где мог стоять дёрн */
@@ -84,7 +84,7 @@ export class Growth {
     const m = this.soil.length * 4 * this.speed / 4096; for (let n = Math.floor(m) + (this.rnd() < m % 1 ? 1 : 0); n > 0 && this.soil.length; n--) {
       const i = this.int(this.soil.length), k = this.soil[i], [x, y, z] = P(k), s = this.get(x, y, z), out = () => { this.inSoil.delete(k); const l = this.soil.pop()!; if (i < this.soil.length) this.soil[i] = l; };
       if (!earthy(s) || (s === DIRT) !== this.open(x, y, z, s!)) { out(); continue; }
-      if (s !== DIRT) { if (this.int(4) === 0) { out(); this.set(x, y, z, DIRT); } continue; }
+      if (s !== DIRT) { if (this.int(4) === 0) { out(); this.set(x, y, z, NYLIUM.test(s!) ? 'minecraft:netherrack' : DIRT); } continue; } // нилий под блоком — незерак (NyliumBlock)
       const from = (a: number, b: number, c: number) => { const q = this.get(x - a, y - b, z - c); return q && TURF.test(q) && this.open(x - a, y - b, z - c, q) ? q : null; }, a = this.int(3) - 1, b = this.int(5) - 3, c = this.int(3) - 1, q = from(a, b, c);
       if (q && this.light(x - a, y - b + 1, z - c, 9)) { out(); this.set(x, y, z, `${q.split('[')[0]}[snowy=${SNOW.test(this.get(x, y + 1, z) ?? '')}]`); this.around(x, y, z); continue; } // ponytail: ночью в игре не растёт — часов в мире нет
       let any = false; for (let a = -1; a <= 1 && !any; a++) for (let b = -3; b <= 1 && !any; b++) for (let c = -1; c <= 1 && !any; c++) any = !!from(a, b, c); if (!any) out(); // дёрна рядом нет — ждать нечего (появится — around)
@@ -142,8 +142,9 @@ export class Growth {
   /** капля полетела в котёл: долетит через delay тиков */ onDrip: ((x: number, y: number, z: number, delay: number) => void) | null = null;
   /** сверка со сценой: случайное — от зерна, как в игре */ dice: Dice | null = null;
   /** сундук открыт (медный не зеленеет) */ ajar: (x: number, y: number, z: number) => boolean = () => false; /** хорус вырос, засох */ onSound: ((x: number, y: number, z: number, ev: string) => void) | null = null;
+  /** глазалия: ночь ли, тик соседке, раскрылась */ night: Ager['night'] = () => false; later: Ager['wait'] = () => { }; bloomed: Ager['bloomed'] = () => { };
   private own_: Dice = { int: n => this.int(n), float: () => Math.fround(this.rnd()), double: () => this.rnd(), bool: () => this.rnd() < .5 };
-  private get ager(): Ager { return { get: this.get, set: (x, y, z, s) => { this.set(x, y, z, s); if (s?.startsWith('minecraft:chorus_flower')) this.onSound?.(x, y, z, s.includes('age=5') ? 'death' : 'grow'); }, dice: this.dice ?? this.own_, light: (x, y, z, need) => this.light(x, y, z, need), pace: (x, y, z, n) => this.speedOf(x, y, z, n), open: this.ajar }; }
+  private get ager(): Ager { return { get: this.get, set: (x, y, z, s) => { this.set(x, y, z, s); if (s?.startsWith('minecraft:chorus_flower')) this.onSound?.(x, y, z, s.includes('age=5') ? 'death' : 'grow'); }, dice: this.dice ?? this.own_, light: (x, y, z, need) => this.light(x, y, z, need), pace: (x, y, z, n) => this.speedOf(x, y, z, n), open: this.ajar, night: this.night, wait: this.later, bloomed: this.bloomed }; }
   private randomTick(x: number, y: number, z: number, s: string) {
     const { name: n, props: p } = parse(s), age = +p.age || 0;
     if (n === 'turtle_egg') { // TurtleEggBlock.randomTick
@@ -152,6 +153,7 @@ export class Growth {
       return;
     }
     if (n === 'pointed_dripstone') { this.drip(x, y, z, this.rF()); if (this.rF() < GROW) this.stalk(x, y, z, this.rnd() < .5); return; }
+    if (NYLIUM.test(s)) { if (!this.open(x, y, z, s)) this.set(x, y, z, 'minecraft:netherrack'); return; }
     if (ages(n, p)) { grows(this.ager, x, y, z, s); return; }
     if (p.persistent) { if (decays(s)) { this.onDecay?.(x, y, z, s); this.set(x, y, z, p.waterlogged === 'true' ? 'minecraft:water[level=0]' : null); } return; } // LeavesBlock.randomTick
     if (n === 'ice' || n === 'snow') { // свет блоков > 11 − затенение: лёд (затеняет 1) тает в воду, снег — пропадает
@@ -267,6 +269,10 @@ export class Growth {
       if (this.rnd() < .45) { const t = growTree((a, b, c) => this.get(a, b, c), this.rnd, x, y, z, this.top() + 256); if (t) for (const [k, v] of t) { const [a, b, c] = P(k); this.set(a, b, c, v || null); } }
       return true; }
     if (n === 'moss_block') { if (this.get(x, y + 1, z) && !AIRS.test(this.get(x, y + 1, z)!)) return false; this.mossPatch(x, y + 1, z); this.quiet = true; return true; } // BonemealableFeaturePlacerBlock: сверху воздух
+    if (n === 'short_dry_grass') { this.set(x, y, z, 'minecraft:tall_dry_grass'); return true; }
+    if (/^(bush|firefly_bush|tall_dry_grass)$/.test(n)) { // BonemealableBlock.findSpreadableNeighbourPos: такой же — в случайную соседнюю клетку
+      const to = n === 'tall_dry_grass' ? 'short_dry_grass' : n, fits = ([a, c]: number[]) => !this.get(x + a, y, z + c) && survives('minecraft:' + to, (i, j, k) => this.get(x + a + i, y + j, z + c + k), y - this.min), l = [[0, -1], [1, 0], [0, 1], [-1, 0]]; if (!l.some(fits)) return false;
+      for (let i = 4; i > 1; i--) { const j = this.rI(i); [l[i - 1], l[j]] = [l[j], l[i - 1]]; } const q = l.find(fits)!; this.set(x + q[0], y, z + q[1], 'minecraft:' + to); return true; }
     if (n === 'pitcher_crop') return pitcher(this.ager, x, y, z, s);
     if (n === 'sweet_berry_bush') { if (age >= 3) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
     if (n === 'cocoa') { if (age >= 2) return false; this.set(x, y, z, str(n, { ...p, age: String(age + 1) })); return true; }
