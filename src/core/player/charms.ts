@@ -30,3 +30,7 @@ export const numb = (c: Levels | undefined, type: string, rnd: () => number = Ma
 const sum = (worn: (Thing | null | undefined)[], id: string) => worn.reduce((n, it) => n + (it ? charmsOf(it)[id] ?? 0 : 0), 0);
 /** Огнеупорность: горит короче на 15 % за уровень */ export const scorch = (worn: (Thing | null | undefined)[]) => Math.max(0, 1 - .15 * sum(worn, 'fire_protection'));
 /** Взрывоустойчивость: взрыв отбрасывает слабее на 15 % за уровень */ export const steady = (worn: (Thing | null | undefined)[]) => Math.max(0, 1 - .15 * sum(worn, 'blast_protection'));
+/** Разящий клинок: доля урона удара, что достаётся соседям */ export const edge = (c: Levels | undefined) => c?.sweeping_edge ? f(c.sweeping_edge / (c.sweeping_edge + 1)) : 0;
+/** Сила: добавка к урону стрелы до умножения на скорость */ export const draw = (c: Levels) => c.power ? 1 + .5 * (c.power - 1) : 0;
+/** Шипы: у каждой вещи свой шанс — 15 % за уровень; ответ — урон ударившему и какие вещи износились (на 2) */
+export function thorns(worn: (Thing | null | undefined)[], rnd: () => number = Math.random, hit: () => number = Math.random) { const out: { dmg: number, i: number }[] = []; worn.forEach((it, i) => { const l = it && charmsOf(it).thorns; if (l && rnd() < f(.15 * l)) out.push({ dmg: f(hit() * 4 + 1), i }); }); return out; }

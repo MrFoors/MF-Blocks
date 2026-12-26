@@ -9,7 +9,7 @@ permissions: { contents: write }
 jobs:
   dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,10 +23,16 @@ jobs:
           echo "eula=true" > run/eula.txt
           # обычный мир: уровень моря 63 и случайное чанков — как у настоящего; число мира одно на все сцены
           printf 'level-seed=20261225\ngenerate-structures=false\nonline-mode=false\nview-distance=2\nsimulation-distance=2\nmax-tick-time=-1\n' > run/server.properties
-          V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V/worldgen"; mkdir -p "$D"; rm -f "$D"/*.json # старые записи убрать: не собралось — запуск должен упасть, а не взять прежние
-          MF_GAMEDUMP_WORLDGEN="$GITHUB_WORKSPACE/tests/worldgen" MF_GAMEDUMP_WORLDGEN_OUT="$D" timeout 900 gradle runServer --no-daemon --args="nogui" || true
+          V=$(sed -n 's/^minecraft_version=//p' gradle.properties); D="$GITHUB_WORKSPACE/data/game/$V/worldgen"; mkdir -p "$D"
+          # пишем только сцены, которых нет в main или которые там другие (все сразу — больше 15 минут); все — если менялся сам записыватель или запуск в main
+          cd "$GITHUB_WORKSPACE"; git fetch -q --depth=1 origin main; S="$RUNNER_TEMP/scenes"; mkdir -p "$S"
+          git diff --name-only --diff-filter=AMR origin/main HEAD -- tests/worldgen | xargs -r cp -t "$S"
+          if [ -z "$(ls "$S")" ] || ! git diff --quiet origin/main HEAD -- tools/MF-GameDump; then cp tests/worldgen/*.json "$S"; fi
+          for f in "$S"/*.json; do rm -f "$D/$(basename "$f")"; done # старые записи убрать: не собралось — запуск должен упасть, а не взять прежние
+          rm -f "$D"/_*.json; cd -; ls "$S"
+          MF_GAMEDUMP_WORLDGEN="$S" MF_GAMEDUMP_WORLDGEN_OUT="$D" timeout 2400 gradle runServer --no-daemon --args="nogui" || true
           test -s "$D/_features.json"
-          for f in "$GITHUB_WORKSPACE"/tests/worldgen/*.json; do case "$f" in */scan*) continue;; esac; test -s "$D/$(basename "$f")" || { echo "нет записи $f"; exit 1; }; done
+          for f in "$S"/*.json; do case "$f" in */scan*) continue;; esac; test -s "$D/$(basename "$f")" || { echo "нет записи $f"; exit 1; }; done
       - name: В ветку (кроме main)
         if: github.ref_name != 'main'
         run: |

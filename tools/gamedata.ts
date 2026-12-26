@@ -216,6 +216,8 @@ export const ANVIL: { cost: Record<string, number>, mend: Record<string, string[
 export const TABLE: { able: Record<string, number>, sets: string[][], on: Record<string, number>, list: string[], pass: string[] } = ${JSON.stringify((({ able = {}, on = {}, list = [], pass = [] }: any) => ({ able, ...sets(on), list, pass }))((d as any).table ?? {}))};
 // чары в деле (MF-GameDump, ItemsDump.charms): smite, bane — кого сильнее бьют, dry — над чем сломанный лёд водой не станет, damage — вид урона → теги, важные чарам брони
 export const CHARMS: { smite: string[], bane: string[], dry: string[], damage: Record<string, string[]> } = ${JSON.stringify((({ smite = [], bane = [], iceMelts = [], damage = {} }: any) => ({ smite, bane, dry: load(root).blocks.map((b: any) => b.name.slice(10)).filter((n: string) => !iceMelts.includes(n)), damage }))((d as any).charms ?? {}))};
+// «Добыча» (MF-GameDump, ItemsDump.weapons: entityLoot): моб → предмет → прибавка за уровень [от, до] и шанс [на первом уровне, ещё за уровень]; #… — вложенная таблица
+export const MOB_LOOT: Record<string, Record<string, { add?: [number, number], /** больше не станет */ lim?: number, chance?: [number, number] }>> = ${JSON.stringify(looting((d as any).entityLoot ?? {}))};
 export const DYES: Record<string, [number, number]> = ${JSON.stringify((d as any).dyes ?? {})}; // краска → [цвет ткани и кожи, цвет фейерверка]
 export const DAMAGE_TAGS: { bypassesArmor: string[], isFire: string[] } = ${JSON.stringify((d as any).damageTags ?? { bypassesArmor: [], isFire: [] })};
 // варочная стойка: что кладётся вниз (зелья, бутылки) и сверху (ингредиенты), топливо — [варок, ускорение],
@@ -302,4 +304,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 }
 
 /** списки вещей у многих чар одинаковые — храним по одному */
+/** «Добыча» из таблиц добычи: прибавка (enchanted_count_increase; lim — больше стольких не станет) и шанс (random_chance_with_enchanted_bonus, linear); условие кучи — всем её записям */
+type Loot = { add?: [number, number], lim?: number, chance?: [number, number] };
+function looting(all: Record<string, any>) {
+  const out: Record<string, Record<string, Loot>> = {}, find = (o: any, t: string): any => !o || typeof o !== 'object' ? undefined : String(o.type ?? '').endsWith(t) ? o : Object.values(o).reduce((a: any, v) => a ?? find(v, t), undefined);
+  for (const [mob, t] of Object.entries(all)) for (const p of t.pools ?? []) for (const e of (p.entries ?? []).flatMap((e: any) => e.children ?? [e])) {
+    const r: Loot = {}, f = find([p.modifier, e.modifier], 'enchanted_count_increase'), q = find([p.condition, e.condition], 'random_chance_with_enchanted_bonus')?.enchanted_chance;
+    if (f) { r.add = typeof f.count === 'number' ? [f.count, f.count] : [f.count.min, f.count.max]; if (f.limit) r.lim = f.limit; } if (q) r.chance = [q.base, q.per_level_above_first];
+    if (r.add || r.chance) for (const id of e.type.endsWith('loot_table') ? ['#fish'] : e.type.endsWith(':tag') ? [] : [e.name.replace('minecraft:', '')]) (out[mob] ??= {})[id] = { ...out[mob]?.[id], ...r };
+  }
+  return out;
+}
 function sets(l: Record<string, string[]>) { const all: string[] = [], on: Record<string, number> = {}; for (const [e, v] of Object.entries(l)) { const k = JSON.stringify(v); let i = all.indexOf(k); if (i < 0) i = all.push(k) - 1; on[e] = i; } return { sets: all.map(s => JSON.parse(s) as string[]), on }; }
