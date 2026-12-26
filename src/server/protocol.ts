@@ -135,7 +135,7 @@ export type Action =
   | { t: 'rideInput', fwd: number, side: number, yaw: number, /** верхом: наклон взгляда; отпустил прыжок — заряд 0…100; бежит (верблюд); зажат прыжок — вверх (счастливый гаст) */ pitch?: number, jump?: number, run?: boolean }
   | { t: 'dismount' }
   /** опыт рассыпался (игрок умер): место и сколько */
-  | { t: 'xp', pos: number[], n: number }
+  | { t: 'xp', pos: number[], n: number, /** игрок умер: опыт может забрать катализатор скалка */ dead?: boolean }
   /** игрок поставил вагонетку на рельс (MinecartItem.useOn): клетка рельса и вид вагонетки */
   | { t: 'cart', k: string, what: string }
   /** игрок бросает (снежок, яйцо, пузырёк) или стреляет из лука (what = 'bow', held — тиков натяжения): ноги, высота глаз, поворот, движение за тик */
@@ -179,7 +179,7 @@ export type Fx = /** молния вспыхнула: место, вид, пер
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
   | ['sonic', x: number, y: number, z: number] | ['ripple', x: number, y: number, z: number, id: number, ticks: number, /** летит к блоку, а не к мобу */ to?: number[]] | ['shriek', x: number, y: number, z: number] // хранитель: волна звука; вибрация летит к нему
-  | ['breath', x: number, y: number, z: number, r: number, /** −1 — дракон */ color: number] | ['swirl', id: number, color: number] | ['spew', x: number, y: number, z: number] | ['burst', x: number, y: number, z: number] // облако дыхания дракона, брызги его шара; искра взрыва
+  | /** заряд скалка: сколько и на каких гранях; 0 — кончился */ ['charge', x: number, y: number, z: number, n: number, faces: string[]] | /** вспышка катализатора */ ['souls', x: number, y: number, z: number] | ['breath', x: number, y: number, z: number, r: number, /** −1 — дракон */ color: number] | ['swirl', id: number, color: number] | ['spew', x: number, y: number, z: number] | ['burst', x: number, y: number, z: number] // облако дыхания дракона, брызги его шара; искра взрыва
   | ['witch', id: number] | ['shatter', x: number, y: number, z: number, color: number, instant: number] // искры ведьмы; осколки зелья
   | ['ink', x: number, y: number, z: number, dx: number, dy: number, dz: number, glow: number, far: number] // чернила спрута
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
