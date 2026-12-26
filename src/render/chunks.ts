@@ -250,7 +250,8 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
   const keys = [...cache.keys()].sort((a, b) => a - b), slabs = keys.map(b => cache!.get(b)!);
   // ПРАВКА НЕСКОЛЬКИХ КЛЕТОК: кусок целиком не склеиваем (это 64×64 на всю высоту — на телефоне 50 мс на каждый сломанный блок, замер 2026-12-26). В прежних сетках клетки гасим, новые
   // кладём рядом маленькими сетками; накопилось — склеит mergeLater или эта же правка
-  const had = chunkMeshes.get(k), was = joined.get(k), hot = had && was && ys?.size && todo.length && todo.length < 17 && had.length - was.n < 48 && was.keys.length === keys.length && was.keys.every((q, i) => q === keys[i]) ? new Set(todo.map(q => keys.indexOf(q))) : null;
+  const had = chunkMeshes.get(k), was = joined.get(k), fit = had && was && ys?.size && todo.length && todo.length < 17 && was.keys.length === keys.length && was.keys.every((q, i) => q === keys[i]) ? new Set(todo.map(q => keys.indexOf(q))) : null;
+  const hot = fit && new Set([...was!.cells, ...fit]).size <= 48 ? new Set([...was!.cells, ...fit]) : null; // все поправленные клетки — одной заплаткой: сеток остаётся мало, сколько бы ни копали и ни текла вода
   if (world.endless && !had) appear(c.x, c.z); if (!hot) drop(k, false);
   const join = (pick: (s: Slab) => Map<THREE.Material, G>) => { const out = new Map<THREE.Material, [number, G][]>(); slabs.forEach((s, i) => { if (!hot || hot.has(i)) for (const [m, g] of pick(s)) if (g.v) { let a = out.get(m); if (!a) out.set(m, a = []); a.push([i, g]); } }); return out; };
   const inst = new Map<number, number[]>(), instAt = new Map<number, [number, number][]>(); slabs.forEach((s, i) => { if (!hot || hot.has(i)) for (const [id, ps] of s.inst) { let a = inst.get(id); if (!a) { inst.set(id, a = [] as number[]); instAt.set(id, []); } instAt.get(id)!.push([i, ps.length / 3]); for (const v of ps) a.push(v); } });
@@ -279,13 +280,14 @@ export function buildChunk(k: number, ys?: Set<number> | null, until = Infinity)
     m.computeBoundingSphere(); m.castShadow = casts(m); m.receiveShadow = true;
     m.userData.still = true; scene.add(m); list.push(m);
   }
-  if (hot) { const rest = had!.filter(m => { const n = fade(m, hot); if (!n) { scene.remove(m); if ((m as any).isInstancedMesh) (m as unknown as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); } return n; }); chunkMeshes.set(k, rest.concat(list)); patched1(k, list); mergeLater(); return; }
-  chunkMeshes.set(k, list); joined.set(k, { keys, n: list.length }); built1(k, c.x, c.z, keys, !!ys);
+  if (hot) { const over = new Set(was!.over), free = (m: THREE.Mesh) => { scene.remove(m); if ((m as any).isInstancedMesh) (m as unknown as THREE.InstancedMesh).dispose(); else m.geometry.dispose(); };
+    const rest = had!.filter(m => { const keep = !over.has(m) && fade(m, fit!); if (!keep) free(m); return keep; }); chunkMeshes.set(k, rest.concat(list)); was!.cells = hot; was!.over = list; was!.at = performance.now(); patched1(k, list); mergeLater(); return; }
+  chunkMeshes.set(k, list); joined.set(k, { keys, cells: new Set(), over: [], at: 0 }); built1(k, c.x, c.z, keys, !!ys);
 }
-/** из каких клеток склеен кусок и сколько в нём было сеток */
-const joined = new Map<number, { keys: number[], n: number }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
-/** правки утихли — куски с лишними сетками склеить: каждая сетка — команда видеокарте */
-function mergeLater() { clearTimeout(mergeT); mergeT = setTimeout(() => { let any = false; for (const [k, j] of joined) if ((chunkMeshes.get(k)?.length ?? 0) - j.n > 12) { addPending(k, new Set()); any = true; } if (any) dirty(); }, 3000); }
+/** из каких клеток склеен кусок; какие с тех пор правили, их сетки поверх и когда правили */
+const joined = new Map<number, { keys: number[], cells: Set<number>, over: THREE.Mesh[], at: number }>(); let mergeT: ReturnType<typeof setTimeout> | undefined;
+/** правки в куске утихли — заплатку вклеить: каждая сетка — команда видеокарте. По одному куску за раз */
+function mergeLater() { mergeT ??= setTimeout(() => { mergeT = undefined; const now = performance.now(); let wait = false; for (const [k, j] of joined) if (j.over.length > 4) { wait = true; if (now - j.at > 3000 && !pending.has(k)) { addPending(k, new Set()); dirty(); break; } } if (wait) mergeLater(); }, 2000); }
 // мелочь (трава, цветы, факелы) в дальних кусках не рисуется: издалека её не видно, а это тысячи вырезанных картинок
 // ─── ПОЛУПРОЗРАЧНОЕ ПО УДАЛЁННОСТИ (как в игре) ──────────────────────────
 // Вода и цветное стекло рисуются без записи глубины: грань, нарисованная позже, ложится поверх. Без сортировки дальняя грань
