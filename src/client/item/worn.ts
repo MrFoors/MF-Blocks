@@ -1,6 +1,7 @@
 // Чары надетого, которые меняют шаг, плавание и дыхание: Подводная ходьба, Скорость души, Проворство, Подводное дыхание, Ледоход
 import { charmsOf } from '../../core/player/charms.ts';
 import type { Walker } from '../../core/player/physics.ts';
+import { me } from './item.ts';
 import { pinv, wear } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { edit } from '../../editor/edit.ts';
@@ -9,9 +10,11 @@ import { dustParticles, particle, preload } from '../../render/particles.ts';
 
 const SOUL = /^soul_(sand|soil)$/, FEET = 36, LEGS = 37, HEAD = 39; let t = 0, cell = '', warm = false;
 /** иней по краям экрана (Gui, powder_snow_outline) — тем плотнее, чем сильнее замёрз; по мёду сползаешь — слышно и крошки; горящий топит снег */
-let frost: HTMLElement | null = null;
+let frost: HTMLElement | null = null, haze: HTMLElement | null = null;
 function chill(w: Walker) {
   w.onSlide ??= () => { if (Math.random() < .2) sound('block.honey_block.slide'); if (Math.random() < .2) dustParticles('minecraft:honey_block', [w.x + .5, w.y + .5, w.z + .5], [0, 0]); }; w.onMelt ??= (x, y, z) => edit([[`${x},${y},${z}`, null]]);
+  const deep = !me.view && !!w.blockAt(Math.round(w.x), Math.round(w.y + w.eye), Math.round(w.z))?.startsWith('minecraft:powder_snow'); // глаза в снегу — белая мгла (PowderedSnowFogEnvironment: видно на 2 блока). ponytail: пеленой поверх экрана, а не туманом
+  if (deep && !haze) { haze = document.createElement('div'); haze.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:#9fbbc8;opacity:.88'; document.getElementById('walkUI')!.prepend(haze); } if (haze && haze.hidden === deep) haze.hidden = !deep;
   const k = w.frost / 140; if (!frost) { if (!k) return; frost = document.createElement('div'); frost.id = 'frost'; frost.style.cssText = `position:absolute;inset:0;pointer-events:none;background:url(${mc.texUrl('misc/powder_snow_outline')}) 0 0/100% 100%;image-rendering:pixelated`; document.getElementById('walkUI')!.prepend(frost); }
   const o = k.toFixed(2); if (frost.style.opacity !== o) frost.style.opacity = o;
 }

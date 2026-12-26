@@ -8,7 +8,10 @@ import { reeks, vent } from '../core/world/geyser.ts';
 import { strike } from './lightning.ts';
 import { setBeam } from './beams.ts';
 import { nestFx } from './nest.ts';
-import { shineAt } from './lightGrid.ts';
+import { lightNear, shineAt } from './lightGrid.ts';
+import { at as hour, creaks, darken } from '../core/world/day.ts';
+import { dayTime } from '../client/day.ts';
+import { skyNow } from '../client/weather.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { FLAG, info, sturdy } from '../core/world/game.ts';
@@ -27,7 +30,7 @@ import type { Star } from '../core/entity/projectile/fireworkRocket.ts';
 import { blockSound, loopSound, sound, stopLoop, tri } from '../client/sound.ts';
 
 type Kind = 'terrain' | /** гейзер: струя, пар у воды, клуб; газ и пузырьки активной серы */ 'plume' | 'steam' | 'puff' | 'gas' | 'fizz' | /** скалк растёт: заряд, кончился, душа над катализатором */ 'charge' | 'charge_pop' | 'soul' | /** крик крикуна */ 'shriek' | 'breath' | 'flame' | 'soul_fire_flame' | 'copper_fire_flame' | 'small_flame' | 'smoke' | 'large_smoke' | 'lava' | 'dust'
-  | /** ракета: искра, вспышка */ 'spark' | 'flash' | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | /** буква от книжной полки */ 'rune' | 'wake' | 'crit' | /** искры чар при ударе */ 'magic' | 'damage' | 'sweep' | 'gust' | 'heart' | 'angry' | 'glint' | 'ink' | 'glow_ink' | 'glow' | 'wax' | 'spore' | 'note' | 'drip_honey' | 'fall_honey' | 'fall_nectar' | 'totem' | 'effect' | 'instant' | 'rod' | 'sonic' | 'ripple';
+  | /** светлячок */ 'firefly' | /** ракета: искра, вспышка */ 'spark' | 'flash' | 'splash' | 'bubble' | 'bubble_up' | 'current_down' | 'underwater' | 'drip_water' | 'drip_lava' | 'fall_water' | 'fall_lava' | 'land_lava' | 'campfire' | 'signal' | 'explosion' | 'poof' | 'portal' | /** буква от книжной полки */ 'rune' | 'wake' | 'crit' | /** искры чар при ударе */ 'magic' | 'damage' | 'sweep' | 'gust' | 'heart' | 'angry' | 'glint' | 'ink' | 'glow_ink' | 'glow' | 'wax' | 'spore' | 'note' | 'drip_honey' | 'fall_honey' | 'fall_nectar' | 'totem' | 'effect' | 'instant' | 'rod' | 'sonic' | 'ripple';
 /** s — свой спрайт (крошки); остальные рисуются пачкой: по картинке tex, цвету c, прозрачности op (дым костра) */
 type P = { /** цвет за жизнь меняется: с какого на какой */ turn?: [number[], number[]], /** искра ракеты: оставляет след, мерцает, цвет к концу */ sp?: { trail: boolean, twinkle: boolean, fade?: number[] }, k: Kind, s: THREE.Sprite | null, tex: THREE.Texture | null, c: number[], op?: number, o?: number[], frames: THREE.Texture[] | null, x: number, y: number, z: number, xo: number, yo: number, zo: number, xd: number, yd: number, zd: number,
   age: number, life: number, q: number, grav: number, fric: number, phys: boolean, speedUp: boolean, stopped: boolean, onGround: boolean };
@@ -38,7 +41,7 @@ const GENERIC = [7, 6, 5, 4, 3, 2, 1, 0].map(i => 'particle/generic_' + i); // s
 const seq = (n: string, a: number) => Array.from({ length: a }, (_, i) => `particle/${n}_${i}`);
 const gush = (n: string, pre = 'geyser_') => Array.from({ length: 8 }, (_, i) => `particle/${pre}${n}_0${i + 1}`);
 const PICK = new Set<Kind>(['splash', 'wake', 'campfire', 'signal', 'portal', 'rune']); // одна случайная картинка из списка (SpriteSet.get), а не по возрасту
-const SPRITES: Partial<Record<Kind, string[]>> = { spark: seq('spark', 8).reverse(), flash: ['particle/flash'], splash: seq('splash', 4), wake: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
+const SPRITES: Partial<Record<Kind, string[]>> = { firefly: ['particle/firefly'], spark: seq('spark', 8).reverse(), flash: ['particle/flash'], splash: seq('splash', 4), wake: seq('splash', 4), bubble: ['particle/bubble'], bubble_up: ['particle/bubble'], current_down: ['particle/bubble'], underwater: ['particle/generic_0'],
   drip_water: ['particle/drip_hang'], drip_lava: ['particle/drip_hang'], fall_water: ['particle/drip_fall'], fall_lava: ['particle/drip_fall'], land_lava: ['particle/drip_land'], drip_honey: ['particle/drip_hang'], fall_honey: ['particle/drip_fall'], fall_nectar: ['particle/drip_fall'],
   campfire: seq('big_smoke', 12), signal: seq('big_smoke', 12), explosion: seq('explosion', 16), poof: GENERIC, portal: seq('generic', 8), rune: [...'abcdefghijklmnopqrstuvwxyz'].map(c => 'particle/sga_' + c),
   heart: ['particle/heart'], angry: ['particle/angry'], glint: ['particle/glint'], crit: ['particle/critical_hit'], magic: ['particle/enchanted_hit'], damage: ['particle/damage'], sweep: seq('sweep', 8), gust: seq('gust', 12), ink: GENERIC, glow_ink: GENERIC, glow: ['particle/glow'], wax: ['particle/glow'], spore: ['particle/generic_0'], note: ['particle/note'], effect: seq('effect', 8).reverse(), rod: seq('glitter', 8).reverse(), totem: seq('glitter', 8).reverse(), instant: seq('spell', 8).reverse(),
@@ -81,7 +84,8 @@ function pack(t: THREE.Texture, fade: boolean) { // картинки прозр�
 }
 const BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3(), BM = new THREE.Matrix4();
 // сколько частица светит сама (getLightCoords): эти — всегда в полную силу; огонь и искры — всё ярче с возрастом, портал — под конец; остальные темнеют вместе с местом
-const FULL = new Set<Kind>(['spark', 'flash', 'lava', 'explosion', 'sweep', 'gust', 'sonic', 'rod', 'ink', 'glow_ink', 'ripple', 'shriek', 'charge', 'charge_pop', 'soul']), own = (p: P, a: number) => { if (FULL.has(p.k)) return 15; const s = (p.age + a) / p.life; return p.k.endsWith('flame') || p.k === 'glow' || p.k === 'wax' ? s * 15 : p.k === 'portal' || p.k === 'rune' ? s ** 4 * 15 : 0; };
+/** FireflyParticle.getFadeAmount: разгорается и гаснет */ const fade = (t: number, up: number, down: number) => t >= 1 - up ? (1 - t) / up : t <= down ? t / down : 1;
+const FULL = new Set<Kind>(['spark', 'flash', 'lava', 'explosion', 'sweep', 'gust', 'sonic', 'rod', 'ink', 'glow_ink', 'ripple', 'shriek', 'charge', 'charge_pop', 'soul']), own = (p: P, a: number) => { if (FULL.has(p.k)) return 15; const s = (p.age + a) / p.life; if (p.k === 'firefly') return 15 * fade(Math.min(1, s), .1, .3); return p.k.endsWith('flame') || p.k === 'glow' || p.k === 'wax' ? s * 15 : p.k === 'portal' || p.k === 'rune' ? s ** 4 * 15 : 0; };
 function drawPacks(a: number) {
   for (const m of packs.values()) m.count = 0;
   BM.makeRotationFromQuaternion(cam.quaternion).extractBasis(BX, BY, BZ); // лицом к камере
@@ -130,6 +134,7 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   } else if (k === 'crit' || k === 'damage' || k === 'magic') { // CritParticle: разлетаются, быстро тормозят, желтеют
     [xd, yd, zd] = baseVel(0, 0, 0).map((v, i) => v * .1 + [xa, ya + (k === 'damage' ? 1 : 0), za][i] * .4); const g = r() * .3 + .6; c = k === 'magic' ? [g * .3, g * .8, g] : [g, g, g]; q *= .75; life = k === 'damage' ? 20 : Math.max(1, Math.floor(6 / (r() * .8 + .6))); grav = .5; fric = .7; phys = false;
   } else if (k === 'ink' || k === 'glow_ink') { xd = xa; yd = ya; zd = za; q = .5; fric = .92; phys = false; life = Math.floor(6 / (r() * .8 + .2)); c = k === 'ink' ? [0, 0, 0] : [.2, .8, .6]; // SquidInkParticle
+  } else if (k === 'firefly') { [xd, yd, zd] = baseVel(.5 - r(), r() < .5 ? ya : -ya, .5 - r()).map(v => v * .8); q *= .75 * 1.5; fric = .96; speedUp = true; life = 200 + Math.floor(r() * 101); // FireflyParticle
   } else if (k === 'glow') { [xd, yd, zd] = baseVel(.5 - r(), 0, .5 - r()); xd *= .1; yd *= .2; zd *= .1; q *= .75; fric = .96; phys = false; speedUp = true; life = Math.floor(8 / (r() * .8 + .2)); c = r() < .5 ? [.6, 1, .8] : [.08, .4, .4]; // GlowParticle
   } else if (k === 'wax') { [xd, yd, zd] = [xa * .005, ya * .01, za * .005]; q *= .75; fric = .96; phys = false; speedUp = true; life = 10 + Math.floor(r() * 30); c = [.91, .55, .08]; // GlowParticle.WaxOnProvider
   } else if (k === 'effect' || k === 'instant') { // SpellParticle: цвет и сила — от зелья
@@ -153,7 +158,7 @@ export function particle(k: Exclude<Kind, 'terrain'>, x: number, y: number, z: n
   } else if (k === 'flash') { xd = yd = zd = 0; life = 4; phys = false; if (color) c = color; // OverlayParticle
   } else if (k === 'sweep') { xd = yd = zd = 0; q = 1; life = 4; fric = 1; phys = false; const g = r() * .6 + .4; c = [g, g, g]; } // AttackSweepParticle
   const fr = PICK.has(k) ? [f[Math.floor(r() * f.length)]] : f;
-  add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : k === 'spark' ? .99 : k === 'flash' ? .6 : k === 'shriek' || k === 'gas' ? 1 : undefined, o: k === 'plume' ? gushed(y, xa, q) : k === 'fizz' ? [y, q] : k === 'portal' || k === 'rune' ? [x, y, z] : k === 'ripple' ? color ?? [ya] : undefined, frames: fr, ...(k === 'rune' ? { x: x + xd, y: y + yd, z: z + zd } : { x, y, z }), xd, yd, zd, life, q, grav, fric, phys, speedUp });
+  add({ k, tex: fr[0], c, op: k === 'campfire' ? .9 : k === 'signal' ? .95 : k === 'spark' ? .99 : k === 'firefly' ? 0 : k === 'flash' ? .6 : k === 'shriek' || k === 'gas' ? 1 : undefined, o: k === 'plume' ? gushed(y, xa, q) : k === 'fizz' ? [y, q] : k === 'portal' || k === 'rune' ? [x, y, z] : k === 'ripple' ? color ?? [ya] : undefined, frames: fr, ...(k === 'rune' ? { x: x + xd, y: y + yd, z: z + zd } : { x, y, z }), xd, yd, zd, life, q, grav, fric, phys, speedUp });
 }
 // ─── ВЗРЫВ, ШИПЕНИЕ, ДЫМОК (события ядра) ────────────────────────────────
 /** координаты игры → сцены */
@@ -340,7 +345,7 @@ function campfires(cx: number, cz: number) {
 const wireColor = (p: number) => { const f = p / 15; return [f * .6 + (f > 0 ? .4 : .3), Math.max(0, f * f * .7 - .5), Math.max(0, f * f * .6 - .7)]; };
 const same = (x: number, y: number, z: number, n: string) => at(x, y, z).startsWith('minecraft:' + n);
 /** умеет ли блок что-то выпускать или звучать — по одному разу на состояние: смотрим 1334 клетки за тик, почти всегда это земля и камень (запись с телефона 2026-12-26) */
-const lively = new Map<string, boolean>(), LIVELY = /potent_sulfur|enchanting_table|sculk_sensor|bubble_column|respawn_anchor|creaking_heart|dried_ghast|pointed_dripstone|ender_chest|_portal|beehive|bee_nest|redstone_wire|repeater|lever|fire|torch|candle|furnace|smoker/;
+const lively = new Map<string, boolean>(), LIVELY = /redstone_ore|eyeblossom|wither_rose|potent_sulfur|enchanting_table|sculk_sensor|bubble_column|respawn_anchor|creaking_heart|dried_ghast|pointed_dripstone|ender_chest|_portal|beehive|bee_nest|redstone_wire|repeater|lever|fire|torch|candle|furnace|smoker/;
 function animate(x: number, y: number, z: number) {
   const s = at(x, y, z); if (!s) return; let on = lively.get(s); if (on === undefined) lively.set(s, on = LIVELY.test(s) || !!fluidOf(s)); if (!on) return; const n = s.replace(/^minecraft:/, '').split('[')[0];
   fluidFx(x, y, z, s);
@@ -362,6 +367,12 @@ function animate(x: number, y: number, z: number) {
     for (let i = 0; i < 4; i++) { const fl = r() < .5 ? -1 : 1, p = [x + r(), y + r(), z + r()], v = [0, 0, 0].map(() => (r() - .5) * .5), a = ax ? 0 : 2; p[a] = (ax ? x : z) + .5 + .25 * fl; v[a] = r() * 2 * fl; particle('portal', p[0], p[1], p[2], v[0], v[1], v[2]); } return;
   }
   if (/^(beehive|bee_nest)$/.test(n)) { if (prop(s, 'honey_level') === '5' && r() >= .3 && topOf(at(x, y - 1, z)) < 1 && !fluidOf(at(x, y - 1, z))) particle('drip_honey', x + r(), y - .05, z + r()); return; } // BeehiveBlock.animateTick: полный — капает мёд
+  if (n === 'firefly_bush') { // FireflyBushBlock: в темноте — светлячки вокруг, ночью под открытым небом стрекочет
+    const [sky, blk] = lightNear(x, y, z), t = dayTime(); if (r() < 1 / 30 && creaks(hour(t)) && sky >= 15) sound('block.firefly_bush.idle', 1, 1, at3);
+    if (Math.max(sky - darken(t, skyNow()), blk) <= 13 && r() <= .7) particle('firefly', x + r() * 10 - 5, y + r() * 5, z + r() * 10 - 5); return; }
+  if (n === 'open_eyeblossom') { if (r() < 1 / 700 && at(x, y - 1, z).startsWith('minecraft:pale_moss_block')) sound('block.eyeblossom.idle', 1, 1, at3); return; }
+  if (n === 'wither_rose') { for (let i = 0; i < 3; i++) if (r() < .5) particle('smoke', x + .5 + r() / 5, y + .5 - r(), z + .5 + r() / 5); return; }
+  if (n.endsWith('redstone_ore')) { if (prop(s, 'lit') === 'true') for (let a = 0; a < 3; a++) for (const d of [-1, 1]) { const q = [x, y, z]; q[a] += d; if ((info(at(q[0], q[1], q[2]))?.flags ?? 0) & FLAG.occlude) continue; const p = [r(), r(), r()]; p[a] = .5 + .5625 * d; particle('dust', x + p[0], y + p[1], z + p[2]); } return; }
   if (n === 'end_portal') { particle('smoke', x + r(), y + .8, z + r()); return; }
   if (n === 'redstone_wire') { const pw = +(prop(s, 'power') || 0); if (!pw) return; const c = wireColor(pw); // RedstoneWireBlock: искры вдоль полосок, вверх по стене — тоже
     const line = (sd: number[], al: number[], a: number, b: number) => { if (r() >= .2 * (b - a)) return; const t = a + (b - a) * r(); particle('dust', x + .5 + .4375 * sd[0] + t * al[0], y + .5 + .4375 * sd[1] + t * al[1], z + .5 + .4375 * sd[2] + t * al[2], 0, 0, 0, c); };
@@ -425,6 +436,7 @@ function tick() {
     if (p.k === 'current_down') { const a = (p.age - 1) * .08; p.xd = (p.xd + .6 * Math.cos(a)) * .07; p.zd = (p.zd + .6 * Math.sin(a)) * .07; }
     else if (p.k === 'campfire' || p.k === 'signal') { p.xd += r() / 5000 * (r() < .5 ? 1 : -1); p.zd += r() / 5000 * (r() < .5 ? 1 : -1); if (p.age >= p.life - 60 && p.op! > .01) { p.op! -= .015; if (p.op! <= 0) { kill(i); continue; } } }
     else if (p.k === 'drip_lava') p.c = [1, 16 / (p.age + 16), 4 / (p.age + 8)]; // CoolingDripHangParticle: остывает
+    else if (p.k === 'firefly') { if (at(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z))) { kill(i); continue; } p.op = fade(p.age / p.life, .3, .5); if (r() > .95 || p.age === 1) [p.xd, p.yd, p.zd] = [0, 0, 0].map(() => -.05 + .1 * r()); }
     else if (p.k === 'rod' && p.age > p.life / 2) p.c = p.c.map((v, i) => v + ([.95, .87, .79][i] - v) * .2);
     else if (p.k === 'gas') { if (p.age > p.life / 2) p.op = Math.max(0, (p.life - (p.age - p.life / 2)) / p.life); }
     else if (p.k === 'shriek') p.op = 1 - p.age / p.life;

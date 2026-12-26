@@ -241,7 +241,7 @@ function lifeHud() {
   lastHp = hp;
   const blink = blinkT > tc && Math.floor((blinkT - tc) / 3) % 2 === 1, eye = walker!.eyeInWater(), air = Math.max(0, Math.min(L.air, MAX_AIR));
   const gold = Math.ceil(L.gold), full = Math.ceil(L.max / 2), rows = Math.ceil((L.max + gold) / 20), rowH = Math.max(12 - rows, 3), wave = L.fx.has('regeneration') ? tc % Math.ceil(L.max + 5) : -1; // золотые сердца — после своих, рядами вверх; при регенерации сердца подпрыгивают волной
-  const key = [hp, shownHp, blink, hp + gold <= 4 || wave >= 0 ? tc : 0, gold, L.max, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.fx.has('poison') ? 1 : L.fx.has('wither') ? 2 : 0, L.fx.has('hunger') ? 1 : 0].join(), sick = L.fx.has('poison') ? 'poisoned_' : L.fx.has('wither') ? 'withered_' : '', hun = L.fx.has('hunger') ? '_hunger' : '';
+  const key = [hp, shownHp, blink, hp + gold <= 4 || wave >= 0 ? tc : 0, gold, L.max, L.food, L.sat <= 0 && tc % (L.food * 3 + 1) === 0 ? tc : 0, L.lvl, Math.floor(L.xp * 183), air, eye, armorOf(pinv.items)[0], L.fx.has('poison') ? 1 : L.fx.has('wither') ? 2 : walker!.frost >= 140 ? 3 : 0, L.fx.has('hunger') ? 1 : 0].join(), sick = L.fx.has('poison') ? 'poisoned_' : L.fx.has('wither') ? 'withered_' : walker!.frost >= 140 ? 'frozen_' : '', hun = L.fx.has('hunger') ? '_hunger' : '';
   if (key === lifeKey) return; lifeKey = key;
   const r = rnd(tc * 312871), img = (src: string, x: number, y: number) => `<img class="px" src="${src}" style="left:${x}px;top:${y}px" alt="">`;
   let h = ''; const ar = Math.floor(armorOf(pinv.items)[0]);
