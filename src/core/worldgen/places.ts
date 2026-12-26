@@ -7,6 +7,7 @@ import { startRandom } from '../structure/random.ts';
 import type { Box, Land } from '../structure/site.ts';
 import { cold } from '../world/cold.ts';
 import { AIR, LAVA, STONE } from './aquifer.ts';
+import { mansionFloor } from '../structure/mansion.ts';
 import { Climate } from './climate.ts';
 import { climateTable } from './climateTable.ts';
 import { MIN_Y, HEIGHT } from './chunk.ts';
@@ -27,7 +28,7 @@ export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /**
 /** какая земля вокруг частей, если не насыпь */ const HOW: Record<string, 'cave' | 'wrap'> = { ancient_city: 'cave', trial_chambers: 'wrap' };
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
 /** какие наборы ставим: новый набор — новая версия генерации */
-const SETS = (gen: number) => [...gen < 15 ? [] : ['ocean_monuments'], ...gen < 14 ? [] : ['trial_chambers'], ...gen < 13 ? [] : ['ancient_cities'], ...gen < 12 ? [] : ['trail_ruins'], ...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+const SETS = (gen: number) => [...gen < 16 ? [] : ['woodland_mansions'], ...gen < 15 ? [] : ['ocean_monuments'], ...gen < 14 ? [] : ['trial_chambers'], ...gen < 13 ? [] : ['ancient_cities'], ...gen < 12 ? [] : ['trail_ruins'], ...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
 const FLOOR = /^(buried_treasure|monument$|ocean_ruin_|shipwreck$)/;
 /** моря и реки (required_ocean_monument_surrounding) */ const WATERY = /(^|_)(ocean|river)$/;
@@ -107,11 +108,12 @@ export class Places {
   private async start(kind: string, cx: number, cz: number): Promise<Start | null> {
     const X = cx * 16, Z = cz * 16, ok = (x: number, y: number, z: number) => this.allowed.get(kind)!.has(this.biome(x, y, z)), own = BEHIND.has(kind);
     if (!own) { const d = DRY[kind]; if (!ok(X + 8, this.height(X + 8, Z + 8, FLOOR.test(kind)) - 1, Z + 8) || d && [[0, 0], [0, d[1]], [d[0], 0], d].some(([a, b]) => this.height(X + a, Z + b) - 1 < SEA)) return null; if (kind === 'monument' && !this.deep(X + 9, Z + 9)) return null; }
+    if (kind === 'mansion') { const y = mansionFloor(startRandom(this.seed, cx, cz).int(4), X, Z, this.land); if (y < 60 || !ok(X + 7, y, Z + 7)) return null; } // место ясно до сборки: 72 шаблона не читаем
     const load = (first: boolean) => { const k = kind + (first ? ':' : ''); let p = this.parts.get(k); if (!p) { this.parts.set(k, p = gather(kind, this.get, false, first)); p.catch(() => this.parts.delete(k)); } return p; }; // шаблоны — только когда понадобились
     const middle = ({ box: b, heart }: Part) => ok(Math.trunc((b[0] + b[3]) / 2), heart!, Math.trunc((b[2] + b[5]) / 2));
     if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await load(true), this.land, true); if (!head.length || !middle(head[0] as Part)) return null; } // не тот биом — сотню шаблонов не читаем
     const f = await load(false), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = fresh(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bury = kind === 'stronghold' || kind === 'trail_ruins', again = fit || bury ? () => pieces : fresh; /* пазл и крепость постановкой не меняются, а собирать их долго */ // собрана пазлом: землю подгоняет под себя
-    if (own && !(fit ? middle(pieces[0] as Part) : ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
+    if (own && kind !== 'mansion' && !(fit ? middle(pieces[0] as Part) : ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
     const h = hull(pieces), box: Box = fit || bury ? [h[0] - REACH, h[1] - REACH, h[2] - REACH, h[3] + REACH, h[4] + REACH, h[5] + REACH] : h, more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
     return { kind, cx, cz, pieces, again, box, fit, bury, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
   }

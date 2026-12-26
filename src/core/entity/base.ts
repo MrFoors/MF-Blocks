@@ -27,7 +27,7 @@ export type Ent = {
   /** опорный блок (mainSupportingBlockPos), null — нет */
   support: [number, number, number] | null, /** на земле, а опоры не нашлось (onGroundNoBlocks) */ ledge?: boolean,
   /** застрял (паутина, рыхлый снег): следующий шаг умножается на это (Entity.makeStuckInBlock) */
-  stuck?: number[],
+  stuck?: number[], /** замёрз: сколько тиков, до 140; насколько от этого медленнее (LivingEntity.tryAddFrost); был в рыхлом снегу в этот тик, в прошлый */ frost?: number, chill?: number, snowed?: boolean, wasSnowed?: boolean,
   /** серный куб с блоком внутри: отскок (BOUNCINESS), во сколько раз сильнее трение о землю (FRICTION_MODIFIER), трение воздуха (getAirDrag) */
   bounce?: number, slip?: number, drag?: number, /** не поддаётся взрыву, 0…1 (EXPLOSION_KNOCKBACK_RESISTANCE) */ firm?: number,
   /** путь за тик (для блоков, через которые прошла) */
@@ -77,12 +77,12 @@ export function boxesNear(get: Get, minY: number, a: number[], m: number[]) {
   return out;
 }
 /** что есть в клетках вокруг: жидкость; то, что действует на того, кто внутри (огонь, паутина, плиты…); по чему лезут; яйца черепахи */
-export const HAS = { fluid: 1, acts: 2, climb: 4, eggs: 8 };
+export const HAS = { fluid: 1, acts: 2, climb: 4, eggs: 8, ore: 16, snow: 32 };
 /** блоки, которые что-то делают с тем, кто в них зашёл (applyEffectsFromBlocks): новый такой блок — сюда же, иначе моб его не заметит */
-const ACTS = /^(fire|soul_fire|cobweb|powder_snow|lily_pad|bubble_column|cactus|tripwire|\w+_pressure_plate)$/;
+const ACTS = /^(fire|soul_fire|cobweb|powder_snow|lily_pad|bubble_column|cactus|tripwire|sweet_berry_bush|wither_rose|honey_block|\w+_pressure_plate)$/;
 export const LADDER = /^(ladder|vine|scaffolding|weeping_vines(_plant)?|twisting_vines(_plant)?|cave_vines(_plant)?)$/;
 const MARKS = new Map<string, number>();
-const marks = (s: string) => { let n = MARKS.get(s); if (n === undefined) { const t = nm(s); if (MARKS.size > 100000) MARKS.clear(); MARKS.set(s, n = (fluidOf(s) ? HAS.fluid : 0) | (ACTS.test(t) ? HAS.acts : 0) | (LADDER.test(t) ? HAS.climb : 0) | (t === 'turtle_egg' ? HAS.eggs : 0)); } return n; };
+const marks = (s: string) => { let n = MARKS.get(s); if (n === undefined) { const t = nm(s); if (MARKS.size > 100000) MARKS.clear(); MARKS.set(s, n = (fluidOf(s) ? HAS.fluid : 0) | (ACTS.test(t) ? HAS.acts : 0) | (LADDER.test(t) ? HAS.climb : 0) | (t === 'turtle_egg' ? HAS.eggs : 0) | (t.endsWith('redstone_ore') ? HAS.ore : 0) | (t === 'powder_snow' ? HAS.snow : 0)); } return n; };
 export type Around = { get: Get, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ver: number, sum: number, /** коробки столкновений — читать, не менять */ boxes: number[][], has: number, /** где стояла и какой была, когда смотрели */ px: number, py: number, pz: number, pw?: number, ph?: number, /** глаза в стене? — на какой они высоте и ответ */ eye?: number, wall?: boolean, /** стоял на месте: где, с какой скоростью вниз и что из этого вышло (move) */ stood?: { x: number, y: number, z: number, m: number, bounce?: number, drag?: number, vy: number, support: [number, number, number] } };
 const AROUND = Symbol('вокруг'); type Knows = Ent & { [AROUND]?: Around }; // символ: в сохранение и сообщения не попадает
 /** клетки вокруг сущности (на клетку шире её коробки) — один обход на всё: столкновения, жидкость, что внутри. Пока она в тех же клетках и блоки те же —
@@ -192,6 +192,14 @@ function stepUp(e: Ent, get: Get, minY: number, m: number[], r: number[], hulls:
     if (o[0] * o[0] + o[2] * o[2] > r[0] * r[0] + r[2] * r[2]) return [o[0], o[1] - (a[1] - g[1]), o[2]]; }
   return null;
 }
+/** кто ходит по рыхлому снегу: зверьки (тег powder_snow_walkable_mobs) и те, на ком кожаные ботинки */
+export const snowproof = (e: Ent) => e.kind === 'mob' && (/^(rabbit|endermite|silverfish|fox)$/.test((e as Ent & { type: string }).type) || (e as Ent & { worn?: ({ id: string } | null)[] }).worn?.[0]?.id === 'minecraft:leather_boots');
+/** PowderSnowBlock.getCollisionShape: летел с высоты больше 2,5 — пласт в 0,9 блока; падающему блоку и тому, кто умеет, если он сверху, — целый; остальные проваливаются */
+function snowBoxes(e: Ent, get: Get, n: { x0: number, y0: number, z0: number, x1: number, y1: number, z1: number }) {
+  const deep = ((e as { fall?: number }).fall ?? 0) > 2.5, walks = e.kind === 'falling' || snowproof(e), out: number[][] = []; if (!deep && !walks) return out;
+  for (let x = n.x0; x <= n.x1; x++) for (let y = n.y0; y <= n.y1; y++) for (let z = n.z0; z <= n.z1; z++) if (nm(get(x, y, z)) === 'powder_snow' && (deep || e.kind === 'falling' || e.y > y + 1 - f32(1e-5))) out.push([x, y, z, x + 1, y + (deep ? f32(.9) : 1), z + 1, x, y, z]);
+  return out;
+}
 /** Entity.move (MoverType.SELF; push — сдвиг поршнем): застревание, столкновения, на земле ли, отскок (restituteMovementAfterCollisions), замедление блока */
 /** Entity.moveRelative: ввод (вбок, вверх, вперёд; длиннее 1 — до 1) × сила, повёрнутый по ходу, — к скорости */
 export function moveRelative(e: Ent, x: number, y: number, z: number, sp: number) {
@@ -206,6 +214,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   const hulls = MOVING.hulls?.(e) ?? [], fixed = e.kind === 'mob' && !push && !MOVING.solids && !hulls.length && m[0] === 0 && m[2] === 0, home = fixed ? aroundOf(e, get, minY) : null, was = home?.stood;
   if (was && was.x === e.x && was.y === e.y && was.z === e.z && was.m === m[1] && was.bounce === e.bounce && was.drag === e.drag) { e.went = 0; e.hcol = false; e.onGround = true; e.support = was.support; e.ledge = false; e.vy = was.vy; return; } // стоит, и вокруг ничего не поменялось — всё как тик назад
   const a = box(e), r = [0, 0, 0]; let boxes = boxesAt(e, get, minY, a, m); if (MOVING.solids || hulls.length) boxes = [...boxes, ...MOVING.solids ?? [], ...hulls];
+  const near = aroundOf(e, get, minY), snow = near && near.has & HAS.snow ? snowBoxes(e, get, near) : []; if (snow.length) boxes = [...boxes, ...snow];
   const go = (ax: number) => { r[ax] = clip(boxes, a, ax, m[ax]); a[ax] += r[ax]; a[ax + 3] += r[ax]; };
   const s = [0, 1, 2].map(i => a[i] + Math.min(0, m[i])).concat([0, 1, 2].map(i => a[i + 3] + Math.max(0, m[i]))); // коробка, растянутая на сдвиг: в ней пусто — сдвиг как есть (collideBoundingBox), даже меньше 1e-7
   if (!boxes.some(b => b[0] < s[3] && b[3] > s[0] && b[1] < s[4] && b[4] > s[1] && b[2] < s[5] && b[5] > s[2])) { r[0] = m[0]; r[1] = m[1]; r[2] = m[2]; }
@@ -216,7 +225,7 @@ export function move(e: Ent, get: Get, minY: number, gravity: number, push?: num
   const xc = Math.abs(r[0] - m[0]) >= f32(1e-5), zc = Math.abs(r[2] - m[2]) >= f32(1e-5), vert = m[1] !== r[1], below = vert && m[1] < 0;
   e.went = Math.sqrt(r[0] * r[0] + r[2] * r[2]); e.hcol = xc || zc; e.onGround = below; // setOnGroundWithMovement (на сервере — всегда, isLocalInstanceAuthoritative)
   if (below) { // checkSupportingBlock: сошёл с края — первый тик опорой ещё прежний блок
-    const find = (x: number, z: number) => { const q = box(e); q[0] -= x; q[3] -= x; q[2] -= z; q[5] -= z; return findSupport(boxesAt(e, get, minY, q, [0, -1e-6, 0]), q, e); };
+    const find = (x: number, z: number) => { const q = box(e); q[0] -= x; q[3] -= x; q[2] -= z; q[5] -= z; return findSupport(snow.length ? [...boxesAt(e, get, minY, q, [0, -1e-6, 0]), ...snow] : boxesAt(e, get, minY, q, [0, -1e-6, 0]), q, e); };
     e.support = find(0, 0) ?? (e.ledge ? null : find(r[0], r[2])); e.ledge = !e.support;
   } else { e.support = null; e.ledge = false; }
   const effPos = onPos(e, f32(.2), get), effState = get(effPos[0], effPos[1], effPos[2]);

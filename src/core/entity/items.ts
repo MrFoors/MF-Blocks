@@ -8,7 +8,8 @@
 // сторонам, лава ×0.95); пузырьковая колонна поднимает (песок душ) или тянет вниз (магма). Горят: лава (4 урона, поджигает на 15 с),
 // огонь (1, огонь душ — 2, поджигает на 8 с), горящий — 1 урон раз в 20 тиков; вода гасит. Кактус — 1 урон за тик. У предмета 5 здоровья;
 // незерит и другие из данных игры (fireProof) не горят.
-import { MOVING, box, boxesNear, entityOrder, secTouch, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
+import { slide } from '../world/honey.ts';
+import { MOVING, box, boxesNear, dims, entityOrder, secTouch, DRAG, f32, fluidHeight, fluidPush, friction, eachInside, move, nm, onPos, sweptHits, type Ent, type FluidHit, type Get } from './base.ts';
 import { fluidOf } from '../world/fluid.ts';
 import { bubble } from './tnt.ts';
 import { inBundle } from '../world/bundle.ts';
@@ -56,8 +57,8 @@ export class ItemEntities {
     this.env.list.push(e); secTouch(e); this.changed.add(e); return e;
   }
   /** DefaultDispenseItemBehavior.spawnItem: из центра + 0.7 по направлению, чуть ниже; скорость 0.2…0.3 туда и 0.2 вверх с разбросом (точность 6) */
-  dispense(x: number, y: number, z: number, d: [number, number, number], item: Item) {
-    const R = this.env.random, tri = (a: number, b: number) => a + b * (R() - R()), acc = .0172275 * 6;
+  dispense(x: number, y: number, z: number, d: [number, number, number], item: Item, /** разброс */ wild = 6) {
+    const R = this.env.random, tri = (a: number, b: number) => a + b * (R() - R()), acc = .0172275 * wild;
     const px = x + .5 + .7 * d[0], py = y + .5 + .7 * d[1] - (d[1] !== 0 ? .125 : .15625), pz = z + .5 + .7 * d[2];
     const pow = R() * .1 + .2;
     return this.spawn(px, py, pz, item, [tri(d[0] * pow, acc), tri(.2, acc), tri(d[2] * pow, acc)]);
@@ -164,6 +165,7 @@ export class ItemEntities {
       if (n === 'air' || n === 'cave_air' || n === 'void_air') return false;
       advance(it); // блок: всё, кроме особых форм, — «внутри» (getEntityInsideCollisionShape — целый блок)
       if (n === 'cobweb') e.stuck = [.25, .05, .25]; else if (n === 'powder_snow') e.stuck = [f32(.9), 1.5, f32(.9)];
+      else if (n === 'honey_block') slide(e, dims(e)[0], x, y, z);
       else if (n === 'cactus') this.hurt(e, 1);
       else if (n === 'fire' || n === 'soul_fire') { inStep.add('fire'); const d = n === 'fire' ? 1 : 2; after.fire.push(() => this.hurt(e, d, true)); }
       else if (n === 'bubble_column') { if (precise) bubble(e, s, get, x, y, z); }

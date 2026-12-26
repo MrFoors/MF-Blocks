@@ -1,8 +1,8 @@
 // Копьё (KineticWeapon): держишь наперевес — урон по скорости сближения, ударил — укол; кого задело, считает ядро
-import { charmsOf } from '../../core/player/charms.ts';
+import { charmsOf, lunge } from '../../core/player/charms.ts';
 import { SPEARS } from '../../core/player/weapons.ts';
 import { coreHooks, sendStab } from '../../editor/edit.ts';
-import { pinv } from '../inv.ts';
+import { pinv, wear } from '../inv.ts';
 import { sound } from '../sound.ts';
 import { st } from '../state.ts';
 import { aimed, held, me, moved, since, type Item } from './item.ts';
@@ -17,5 +17,8 @@ export const spear: Item = {
   hold: () => { from = performance.now(); name = held(); hitAt = 0; say('use'); return true; }, release: () => { from = 0; }, cancel: () => { from = 0; },
   using: () => from && name === held() ? { kind: 'spear', t: since(from), hit: since(hitAt) } : null,
   tick: u => { if (u?.kind !== 'spear') return; const s = SPEARS[held()]; if (u.t >= s.delay && u.t <= s.delay + s.hurt[0]) stab(Math.floor(u.t)); },
-  thrust: dmg => { say('attack'); stab(-1, dmg); },
+  thrust: dmg => {
+    say('attack'); stab(-1, dmg); const w = me.w!, l = charmsOf(pinv.items[st.slot]).lunge; if (!l || me.riding() || w.gliding || w.inWater || w.life && w.life.food <= 6) return; // Выпад: не верхом, не в воде, не голодным
+    const [x, z] = lunge(l, w.yaw, w.pitch); w.vx += x; w.vz += z; w.life?.addExh(4 * l); wear(); sound('item.spear.lunge_' + Math.min(3, l));
+  },
 };

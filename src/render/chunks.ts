@@ -338,7 +338,7 @@ export function sortTranslucent() {
 export function drop(k: number, gone = true) { if (gone) jobs.cancel(k); for (const m of chunkMeshes.get(k) || []) if ((m as any).isInstancedMesh) { scene.remove(m); (m as THREE.InstancedMesh).dispose(); } else lift(m); chunkMeshes.delete(k); joined.delete(k); gone1(k); const z = gone && asleep.get(k); if (z) { for (const q of z) slabCache.get(k)?.delete(q); asleep.delete(k); } /* вернёмся — эти клетки собрать заново */ } // модель блока общая — её не трогаем
 // от камеры до коробки куска (по высоте — от дна до верха мира)
 export function chunkDist(k: number) { return boxDist((Math.floor(k / 65536) - 32768) * CH, (k % 65536 - 32768) * CH, CH); }
-function boxDist(x0: number, z0: number, s: number) { const p = cam.position;
+function boxDist(x0: number, z0: number, s: number) { const p = cam.position; x0 -= .5; z0 -= .5; // блок стоит серединой на целом числе
   return Math.hypot(Math.max(x0 - p.x, 0, p.x - x0 - s), Math.max(world.min - p.y, 0, p.y - maxY), Math.max(z0 - p.z, 0, p.z - z0 - s));
 }
 export const far = (k: number, pad: number) => dist() > 0 && chunkDist(k) > dist() + pad;

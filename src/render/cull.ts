@@ -102,13 +102,13 @@ let near: [number, number][] = [];
 /** полосы участков — после сортировки воды, перед самым кадром. Куски — от ближних к дальним: ближняя земля закрывает дальнюю, и её точки видеокарта не считает; полупрозрачное — наоборот */
 export function compose() {
   const p = cam.position, shade = renderer.shadowMap.needsUpdate && sunOn(); for (const r of regions.values()) { r.draw.n = r.draw.total = r.shade.n = r.shade.total = 0; }
-  near = []; for (const [k, v] of views) if (v.vis || shade) { const x = v.x * 64, z = v.z * 64; near.push([Math.hypot(Math.max(x - p.x, 0, p.x - x - 64), Math.max(z - p.z, 0, p.z - z - 64)), k]); } near.sort((a, b) => a[0] - b[0]);
+  near = []; for (const [k, v] of views) if (v.vis || shade) { const x = v.x * 64 - .5, z = v.z * 64 - .5; /* полблока: блок стоит серединой на целом числе. Без этого у стыка ближним считался чужой кусок, и сквозь лёд шла тёмная полоса */ near.push([Math.hypot(Math.max(x - p.x, 0, p.x - x - 64), Math.max(z - p.z, 0, p.z - z - 64)), k]); } near.sort((a, b) => a[0] - b[0]);
   const run = (k: number, clear: boolean) => { const v = views.get(k)!; for (const m of chunkMeshes.get(k) ?? []) { const s = m.userData.slot as Slot | null; if (!s || (m.material as THREE.Material).transparent !== clear || m.userData.raw) continue; const q = m.userData.part as Part, base = s.q * 6, n = m.geometry.drawRange.count;
       if (shade && m.castShadow) strip(s.r.shade, q.all, base); if (!m.visible || !v.vis || !n) continue; if (v.vis === 1 || clear) { strip(s.r.draw, n, base); continue; }
       const { run } = q, vis = v.part!; for (let j = 0; j < run.length; j += 3) if (vis[run[j]]) strip(s.r.draw, run[j + 2], base + run[j + 1]); } };
   for (let i = 0; i < near.length; i++) run(near[i][1], false); for (let i = near.length - 1; i >= 0; i--) run(near[i][1], true);
   for (const r of regions.values()) { const m = r.mesh; m.visible = r.draw.n + r.shade.n > 0; m.castShadow = r.shade.n > 0; m.geometry.drawRange.count = Math.max(r.draw.total, r.shade.total);
-    if ((m.material as THREE.Material).transparent) m.renderOrder = -1e-6 * (1 + Math.hypot(Math.max(r.x - p.x, 0, p.x - r.x - 256), Math.max(r.z - p.z, 0, p.z - r.z - 256))); } // чуть меньше нуля: вода — раньше частиц, как в игре
+    if ((m.material as THREE.Material).transparent) m.renderOrder = -1e-6 * (1 + Math.hypot(Math.max(r.x - .5 - p.x, 0, p.x - r.x - 255.5), Math.max(r.z - .5 - p.z, 0, p.z - r.z - 255.5))); } // чуть меньше нуля: вода — раньше частиц, как в игре
 }
 export const cullStats = { cells: 0, seen: 0, moved: 0, ms: 0 };
 /** для замера: рисовать всё */ export const cullOff = { on: false };

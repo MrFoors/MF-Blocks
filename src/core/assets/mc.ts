@@ -414,6 +414,7 @@ const POT = (() => { const b2 = (from, to, u, v, w, h, d) => ebox(from, to, u * 
       { from: [1, 16, 1], to: [15, 16, 15], faces: { up: sq } }, { from: [1, 0, 1], to: [15, 0, 15], faces: { down: sq } },
       side([1, 0, 1], [15, 16, 1], 'north'), side([1, 0, 15], [15, 16, 15], 'south'), side([1, 0, 1], [1, 16, 15], 'west'), side([15, 0, 1], [15, 16, 15], 'east')] }; })();
 // шалкер — сущность (ShulkerModel, 64×64): крышка 16×12×16 над основанием 16×8×16
+const CONDUIT = { textures: { all: 'entity/conduit/base' }, elements: [(b => ({ ...b, faces: Object.fromEntries(Object.entries(b.faces).map(([f, q]: any) => [f, { ...q, uv: [q.uv[0] * 2, q.uv[1] * 4, q.uv[2] * 2, q.uv[3] * 4] }])) }))(ebox([5, 5, 5], [11, 11, 11], 0, 0, 6, 6, 6, false))] }; // картинка 32×16; работает — render/conduit.ts
 const SHULKER = (n: string) => { const c = n.replace(/_?shulker_box$/, ''); return { textures: { all: 'entity/shulker/shulker' + (c ? '_' + c : '') },
   elements: [ebox([0, 0, 0], [16, 8, 16], 0, 28, 16, 8, 16, false), ebox([0, 4, 0], [16, 16, 16], 0, 0, 16, 12, 16, false)] }; };
 /** крышку открывают (render/lids.ts): off — блок без неё, only — она одна */
@@ -453,6 +454,7 @@ async function build(applies, name, props: Record<string, string> = {}) {
         const f = e.faces[dir], tp = resolve(m.textures, f.texture in m.textures ? '#' + f.texture : f.texture); // имя без «#» игра тоже понимает (heavy_core)
         if (!tp) continue;
         n.set(dir === 'east' ? 1 : dir === 'west' ? -1 : 0, dir === 'up' ? 1 : dir === 'down' ? -1 : 0, dir === 'south' ? 1 : dir === 'north' ? -1 : 0).applyMatrix3(N).normalize();
+        { const ax = /east|west/.test(dir) ? 0 : /up|down/.test(dir) ? 1 : 2; if ((b[(ax + 1) % 3 + 3] - b[(ax + 1) % 3]) * (b[(ax + 2) % 3 + 3] - b[(ax + 2) % 3]) < 0) n.negate(); } // коробка вывернута внутрь (хранилище, рассадники): видна изнанка, и смотрит она внутрь (FaceBakery.calculateFacing)
         const tc = f.tintindex != null ? tint(name, props) : 0xffffff; if (f.tintindex != null && tp === particle) ptint = tc; // листва — крошки той же окраски
         const two = liquid || (!!e.rotation?.angle || Math.min(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < .99) && !e.faces[OPP[dir]]; // two: вода — видна и снизу; у плоскости с гранями с обеих сторон каждая рисуется одной стороной — иначе вдвое больше работы (веточки листвы)
         const fd = dirOf([n.x, n.y, n.z]), ctm = PACK && await ctmFor(rid(tp), name, props, fd, tc, two); // CTM: в куске — своя плитка по месту блока
@@ -619,9 +621,9 @@ export function template(state) {
         if (key !== undefined) { const a = pickVar(bs.variants[key]); if (a) applies.push(a); }
       }
       for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) { const a = pickVar(p.apply); if (a) applies.push(a); }
-      if (name === 'bell') applies.push({ fake: BELL });
+      if (name === 'bell') applies.push({ fake: BELL }); if (name === 'conduit') applies = [{ fake: CONDUIT }];
     }
-    if (name === 'bubble_column') { const t = { parts: [], quads: [], boxes: [], full: false, cube: false }; ready(state, t); return t; } // сам столб не виден — видна вода в нём (рисует кусок) и пузырьки
+    if (name === 'bubble_column' || name === 'conduit' && props.lid) { const t = { parts: [], quads: [], boxes: [], full: false, cube: false }; ready(state, t); return t; } // сам столб не виден — видна вода в нём (рисует кусок) и пузырьки
     let t = await build(applies, name, props);
     if (!t.parts.length) t = await build([{ fake: fake('missing', [0, 0, 0], [16, 16, 16]) }], name);
     if (name === 'water') (t as any).overlay = await texture('block/water_overlay').then(x => material(x, tint(name), true, 'water')).catch(() => null); // бок воды у стекла и листвы (как в игре)

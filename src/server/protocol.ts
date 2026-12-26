@@ -105,6 +105,7 @@ export type Action =
   | { t: 'mobUse', id: number, item: string, /** сам предмет, если важны его свойства */ it?: Item }
   /** яйцо дракона тронули: прыгает */
   | { t: 'leap', k: string }
+  | { /** кафедра: открыть страницу */ t: 'page', k: string, page: number }
   /** ножницами по тыкве: куда смотрит вырезанное лицо (сторона по горизонтали) */
   | { t: 'carve', k: string, face: number[] }
   /** съел плод хоруса: переносит */
@@ -131,6 +132,8 @@ export type Action =
   | { t: 'cartOpen', id: number }
   /** открыто окно печи (null — закрыто): ядро шлёт «furnace», когда меняется огонь или готовка */
   | { t: 'watch', k: string | null }
+  /** открыт контейнер в клетке (null — закрыт): сундук-ловушка даёт сигнал, медный сундук не зеленеет */
+  | { t: 'open', k: string | null }
   /** игрок садится в вагонетку (Minecart.interact), жмёт кнопки (вперёд/назад, влево +1/вправо −1, поворот в градусах), слезает (присел) — место слезания придёт «teleport» */
   | { t: 'ride', id: number, yaw: number }
   | { t: 'rideInput', fwd: number, side: number, yaw: number, /** верхом: наклон взгляда; отпустил прыжок — заряд 0…100; бежит (верблюд); зажат прыжок — вверх (счастливый гаст) */ pitch?: number, jump?: number, run?: boolean }
@@ -147,7 +150,7 @@ export type Action =
   | /** пустить ракету: с земли; mid — кончилась у летящего на элитрах, взрыв на месте */ { t: 'rocket', pos: number[], item?: unknown, mid?: number[] }
   | { t: 'throw', what: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held?: number, /** трезубец — сам предмет; лук и арбалет — какая стрела */ item?: { id: string, count: number, components?: any }, /** чары лука */ charms?: Record<string, number>, /** «Бесконечность»: не подобрать */ free?: boolean }
   /** удочка (FishingRodItem.use): забросить; уже заброшена — подмотать; off — убрал из рук, поплавок пропал */
-  | { t: 'rod', pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }
+  | { t: 'rod', pos: number[], eye: number, yaw: number, pitch: number, off?: boolean, /** чары удочки */ charms?: Record<string, number> }
   /** копьё (KineticWeapon, PiercingWeapon): t — тиков с нажатия, −1 — укол с уроном dmg; move — движение игрока за тик */
   | { t: 'stab', item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean, charms?: Record<string, number> }
   /** загрузить мир целиком (новая постройка, шаблон, открыли проект). Историю — с нуля */
@@ -179,7 +182,7 @@ export type Action =
 
 // ─── ядро → клиент ───────────────────────────────────────────────────────
 export type Blow = 'crit' | 'sweep' | 'strong' | 'weak';
-export type Fx = /** булава ударила о землю: где */ ['slam', number, number, number] | /** молния вспыхнула: место, вид, первая ли вспышка */ ['bolt', number, number, number, string, number] | /** луч маяка: клетка, уровень, дальше — цвет и высота каждого куска */ ['beam', ...number[]] | /** рассадник: родил (искры); сколько ждать следующих */ ['nest' | 'nestWait', ...number[]] | ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof' | /** подросло от пчелы: клетка */ 'bloom' | /** порыв ветра: где и какой радиус */ 'gust' | /** крышка сундука: клетка, 1 — открыли, 0 — закрыли */ 'lid', ...number[]]
+export type Fx = /** морской источник: клетка, работает ли, охотится ли, цель (−1 — нет) */ ['conduit', number, number, number, number, number, number] | /** булава ударила о землю: где */ ['slam', number, number, number] | /** молния вспыхнула: место, вид, первая ли вспышка */ ['bolt', number, number, number, string, number] | /** луч маяка: клетка, уровень, дальше — цвет и высота каждого куска */ ['beam', ...number[]] | /** рассадник: родил (искры); сколько ждать следующих */ ['nest' | 'nestWait', ...number[]] | ['warp', ...number[]] | ['wake' | 'splash' | 'bubble' | 'boom' | 'fizz' | 'burnout' | 'shoot' | 'fuse' | 'poof' | /** подросло от пчелы: клетка */ 'bloom' | /** порыв ветра: где и какой радиус */ 'gust' | /** крышка сундука: клетка, 1 — открыли, 0 — закрыли */ 'lid', ...number[]]
   | ['hit', id: number, crit: number, hearts: number, /** искры чар */ magic: number] // удар игрока по мобу: искры крита и сердечки урона
   | ['hearts', id: number, n: number, glint: number] // сердечки вокруг моба (1 — блёстки, 2 — дым, 3 — злые тучки)
   | ['blink' | 'sparkle', ...number[]] // шалкер переместился: клетка откуда, куда; пуля разбита
@@ -190,6 +193,7 @@ export type Fx = /** булава ударила о землю: где */ ['slam
   | ['sweep', x: number, y: number, z: number] | ['shake', id: number, damage: number] // размах меча; вагонетка трясётся
   | ['sound', x: number, y: number, z: number, event: string, volume: number, pitch: number] // звук, который знает только ядро (координаты игры)
   | import('../core/entity/projectile/projectile.ts').Fx
+  | /** события рассадника испытаний и хранилища (LevelEvent 3011…3021): какое, клетка, число */ ['trial', number, number, number, number, number] | /** предмет висит над кем-то и скоро сорвётся */ ['hang', number, number, number, Item, number] | /** что показывает хранилище, тянется ли к игроку */ ['vault', number, number, number, Item | null, boolean]
   | ['swept', x: number, y: number, z: number, state: string] | ['broke', x: number, y: number, z: number, state: string]; // блок сломался сам: без опоры, поршнем (LevelEvent 2001 — крошки и звук)
 export type Event =
   /** ошибка в ядре (фоновый поток): показать текст, чтобы прислать разработчику */

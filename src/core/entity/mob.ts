@@ -43,7 +43,7 @@ export type Mob = Ent & {
   /** лошади: окрас отметин, нрав 0…100, здоровья всего, скорость, сила прыжка; седло, конская броня и её [очки, прочность]; кто верхом: кнопки, взгляд, заряд прыжка 0…100 */
   marks?: string, temper?: number, full?: number, speed?: number, leap?: number, saddle?: boolean, barding?: string, guard?: [number, number], rider?: { fwd: number, side: number, yaw: number, pitch: number, jump?: number, run?: boolean }, /** сундук осла и мула: что в нём (нет — сундука нет); что подобрали пиглин и житель */ pack?: Stack[],
   /** на поводке: у кого */ leash?: Leash,
-  /** разбойники в патруле: главарь ли, идёт ли, куда (PatrollingMonster) */ patrol?: { chief?: boolean, on?: boolean, to?: number[] }, /** в набеге */ raid?: Enlisted, /** к набегам не присоединяется: ведьма появилась сама (canJoinRaid) */ loner?: boolean,
+  /** разбойники в патруле: главарь ли, идёт ли, куда (PatrollingMonster) */ patrol?: { chief?: boolean, on?: boolean, to?: number[] }, /** в набеге */ raid?: Enlisted, /** вещи испытания: с этих мест не выпадут (−1 — рука, 0…3 — в worn) */ lent?: number[], /** к набегам не присоединяется: ведьма появилась сама (canJoinRaid) */ loner?: boolean,
   /** пострижен; цвет (шерсть, ошейник, муумка) */
   shorn: boolean, color: string,
   /** шалкер: грань, к которой прицепился (0…5: вниз, вверх, север, юг, запад, восток), насколько хочет открыться (0…100), насколько открыт (0…1) */ shell?: { face: number, open: number, peek: number },
@@ -65,7 +65,7 @@ export const drop = (id: string, min: number, max: number, o: Partial<Drop> = {}
 /** удар: dir — откуда (сущность → бьющий), нет — без толчка */
 export type Blow = {
   /** молния: броня считается */ bolt?: boolean,
-  /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** огонь: в нём стоит или горит сам */ fire?: 'in' | 'on', /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** «Добыча» у того, кто бьёт */ loot?: number, /** «Пробитие»: какая доля брони не в счёт */ breach?: number, /** удар «Заговором огня»: мясо жарится сразу */ smelt?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
+  /** часть дракона, в которую попали */ limb?: number,  dir?: number[], player?: boolean, /** упал, утонул — не пугается (PANIC_CAUSES) */ fall?: boolean, /** не злит и не пугает (MOB_ATTACK_NO_AGGRO: таран) */ mild?: boolean, /** не пугает: ягодный куст (нет в PANIC_CAUSES) */ calm?: boolean, /** снаряд */ shot?: boolean, /** взрыв */ blast?: boolean, /** огонь: в нём стоит или горит сам */ fire?: 'in' | 'on', /** стрела; пуля шалкера */ arrow?: boolean, bullet?: boolean, /** магия: броня не спасает */ magic?: boolean, /** «Добыча» у того, кто бьёт */ loot?: number, /** «Пробитие»: какая доля брони не в счёт */ breach?: number, /** удар «Заговором огня»: мясо жарится сразу */ smelt?: boolean, /** кто: номер моба, −1 — игрок */ by?: number, /** откуда и куда смотрел: ноги, высота глаз, поворот, наклон */ from?: number[],
 };
 /** чем ответил моб, когда на него нажали: клиент тратит предмет */
 export type Used = 'sit' | 'fed' | 'shear' | 'milk' | 'dye' | 'egg' | 'lit' | 'stew' | 'ride' | 'fish' | 'named' | 'gear';
