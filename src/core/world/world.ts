@@ -167,13 +167,13 @@ export class World {
     for (const c of d.c) { this.decode(m, c); this.unsaved.add(ck(c[0], c[1])); }
     this.bio = new Map(d.v || []); this.bioDef = d.vd || 'plains'; this.bioVer++; this.zones = new Map(d.z || []);
   }
-  private decode(m: number[], [cx, cz, ls]: Dump['c'][number]) {
+  private decode(m: number[], [cx, cz, ls]: Dump['c'][number]) { const cnt = this.cnt;
     for (const [y, r] of ls) {
       const l = new Uint16Array(CH * CH); let i = 0, n = 0;
       for (let j = 0; j < r.length; j += 2) {
-        const v = m[r[j + 1]];
-        if (v) { l.fill(v, i, i + r[j]); n += r[j]; this.cnt[v] += r[j]; if (this.rtCols && this.rt(v)) for (let q = i; q < i + r[j]; q++) this.rtAdd(cx * CH + (q & 63), y, cz * CH + (q >> 6), 1); }
-        i += r[j];
+        const v = m[r[j + 1]], len = r[j];
+        if (v) { if (len < 32) for (let q = i, e = i + len; q < e; q++) l[q] = v; else l.fill(v, i, i + len); /* отрезки короткие, в куске их десятки тысяч: вызов fill дороже самой записи */ n += len; cnt[v] += len; if (this.rtCols && this.rt(v)) for (let q = i; q < i + len; q++) this.rtAdd(cx * CH + (q & 63), y, cz * CH + (q >> 6), 1); }
+        i += len;
       }
       if (!n) continue;
       const k = ck(cx, cz); let c = this.chunks.get(k); if (!c) this.chunks.set(k, c = { x: cx, z: cz, layers: new Map(), ln: new Map() });

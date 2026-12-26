@@ -168,7 +168,7 @@ export function mesher(env: Env): (c: Layers, cell: number) => Slab | null {
         let q = t.quads[qi]; if (!hook && (q.ctm || q.ov)) return null; // соединённые текстуры — на странице
         // вода на полу сцены — без низа, как на земле в игре
         if (q.di >= 0) { const o = nb[q.di]; if (o && (O[o] || o === id || crown && Lv![o] || lq && (Ft[o] === lq || Oc[o])) || lq && q.di === 3 && y === env.min) continue; }
-        else if (noDeco) continue; else { into = tw; leaf = false; off = ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % 7 * .003; q.ctm ? hook.ctm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; off = 0; leaf = crown; continue; } // внутренняя часть модели — всегда по одной
+        else if (noDeco) continue; else { into = tw; leaf = false; off = q.n[1] > .999 ? 0 : /* верх тропинки — ровно */ ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) % 7 * .003; q.ctm ? hook.ctm(q, x, y, z, lift) : emit(q, x, y, z, lift, 1, 1); into = groups; off = 0; leaf = crown; continue; } // внутренняя часть модели — всегда по одной
         if (q.ov) hook.ov(q, x, y, z, lift);
         if (lq && q.n[1] <= 0) q = q.wq ||= { ...q, p: q.p.map((v: number, i: number) => v - q.n[i % 3] * .001) }; // ровная вода: бока и низ — на 0.001 внутрь (как FluidRenderer), не мерцают с соседом
         if (q.ctm?.big) q = q.bigQ ||= { ...q, mat: q.ctm.big, big: q.ctm.n, ctm: null }; // repeat — тоже полосами: картинка привязана к миру
