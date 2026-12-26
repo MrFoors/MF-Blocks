@@ -1,7 +1,8 @@
 // Кто и как запускает снаряды: раздатчик (ProjectileDispenseBehavior), игрок (shootFromRotation). Скелет — в arrow.ts (mobShot), удочка — в fishingHook.ts
+import type { Levels } from '../../player/charms.ts';
 import { mcos, msin } from '../../mth.ts';
 import { f32, type Ent } from '../base.ts';
-import { loaded, type Arrow } from './arrow.ts';
+import { loaded, charmed, type Arrow } from './arrow.ts';
 import type { Shots } from './projectile.ts';
 import { plain, type Thrown } from './throw.ts';
 import { THROWN } from './throwable.ts';
@@ -23,7 +24,7 @@ export function dispense(w: Shots, x: number, y: number, z: number, d: number[],
 /** игрок бросает или стреляет (Projectile.spawnProjectileFromRotation → shootFromRotation): из глаз −0.1 (ThrowableItemProjectile, AbstractArrow), направление по
  *  повороту (Mth.sin/cos — таблица), разброс (getMovementToShoot: triangle 0.0172275 · неточность), плюс движение игрока (по вертикали — только в воздухе).
  *  Снежок и яйцо — сила 1.5, пузырёк — 0.7 и на 20° выше, лук — 3 · натяжение (BowItem.getPowerForTime) */
-export function shootFrom(w: Shots, what: string, x: number, y: number, z: number, eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held = 20, item?: Arrow['trident']) { // what: снаряд, 'bow' или 'crossbow' (заряженный)
+export function shootFrom(w: Shots, what: string, x: number, y: number, z: number, eye: number, yaw: number, pitch: number, move: number[], onGround: boolean, held = 20, item?: Arrow['trident'], /** чары лука */ charms: Levels = {}) { // what: снаряд, 'bow' или 'crossbow' (заряженный)
   const R = w.env.random, rad = f32(Math.PI / 180), xbow = what === 'crossbow', bow = what === 'bow' || xbow, trident = what === 'trident', m = THROWN[what] ?? plain;
   let pow = m.power, crit = xbow;
   if (trident) pow = 2.5; // TridentItem: PROJECTILE_SHOOT_POWER
@@ -36,7 +37,7 @@ export function shootFrom(w: Shots, what: string, x: number, y: number, z: numbe
   let v = [(n[0] + tri()) * pow + move[0], (n[1] + tri()) * pow + (onGround ? 0 : move[1]), (n[2] + tri()) * pow + move[2]], p = [x, y + f32(eye) - (m.brow ? 0 : f32(.1)), z], id = 0;
   const kind = bow ? item?.id === 'minecraft:spectral_arrow' ? 'spectral_arrow' : 'arrow' : what;
   const s = w.taped(kind); if (s) { id = s[0]; p = [s[2], s[3], s[4]]; v = [s[5], s[6], s[7]]; }
-  if (bow || trident) return w.add<Arrow>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : { ...loaded(item), crit }) });
+  if (bow || trident) return w.add<Arrow>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'arrow', inGround: false, life: 0, last: null, wet: false, fire: 0, dir: [...v], ...(trident ? { trident: item ?? { id: 'minecraft:trident', count: 1 } } : { ...loaded(item), crit, ...charmed(charms) }) });
   return w.add<Thrown>({ mine: true, ...w.base(id, p[0], p[1], p[2], v), kind: 'bottle', wet: false, what: kind, fire: 0, ...(kind === 'wind_charge' ? small : {}), ...filled(kind, item?.components) });
 }
 /** снежный голем бросает (SnowGolem.performRangedAttack): от глаз − 0.1 туда, где глаза цели − 1.1, чем дальше — тем выше; сила 1.6, разброс 12 */

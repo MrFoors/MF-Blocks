@@ -9,6 +9,7 @@ import { sound } from './sound.ts';
 export const pinv = new Inv();
 /** выбранный слот — один на всех: раньше запоминался только при сохранении, и после смены слота клавишей карта и компас смотрели на прежний предмет */
 Object.defineProperty(pinv, 'selected', { get: () => st.slot });
+Object.defineProperty(pinv, 'strict', { get: () => own.survival });
 Menu.heard = w => { sound('item.bundle.' + w, w === 'insert_fail' ? 1 : .8, w === 'insert_fail' ? 1 : .8 + Math.random() * .4); };
 export const own = { /** сейчас прогулка в выживании */ survival: false, /** перерисовать хотбар (editor/tools.ts: ui) */ ui: () => { }, /** панель поменялась — модели для рук заранее (preload.ts) */ warm: () => { }, /** открыть верстак в клетке (ui/ownwin.ts) */ table: (_k: string) => { }, /** выбросить из рук: walk.ts знает, где игрок; random — в стороны (смерть) */ drop: (_: It, _random?: boolean) => { } };
 /** название палитры (с вариантом) ↔ предмет игры: id и компоненты варианта */

@@ -8,7 +8,7 @@ import { TOTEM } from '../world/gen/items.ts';
 import { beats, Effects } from './effects.ts';
 
 /** вид урона (damage_type в игре); EXH — истощение от него (поле exhaustion в data/minecraft/damage_type/*.json) */
-export type Src = 'lightningBolt' | 'fall' | 'flyIntoWall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite';
+export type Src = 'lightningBolt' | 'thorns' | 'fall' | 'flyIntoWall' | 'inFire' | 'onFire' | 'lava' | 'hotFloor' | 'cactus' | 'drown' | 'inWall' | 'campfire' | 'sweetBerryBush' | 'stalagmite' | 'arrow' | 'trident' | 'explosion' | 'starve' | 'mob' | 'magic' | 'fallingAnvil' | 'fallingStalactite';
 /** сложность: 0 мирная, 1 лёгкая, 2 нормальная, 3 сложная */
 export type Difficulty = 0 | 1 | 2 | 3;
 /** что помнится между прогулками */

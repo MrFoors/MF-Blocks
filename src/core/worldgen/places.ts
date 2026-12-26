@@ -26,7 +26,7 @@ export type Start = { kind: string, cx: number, cz: number, pieces: Piece[], /**
 
 const bare = (s: string) => s.replace('minecraft:', ''), SEA = 63;
 /** какие наборы ставим: новый набор — новая версия генерации */
-const SETS = (gen: number) => [...gen < 12 ? [] : ['trail_ruins'], ...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
+const SETS = (gen: number) => [...gen < 13 ? [] : ['ancient_cities'], ...gen < 12 ? [] : ['trail_ruins'], ...gen < 11 ? [] : ['abandoned_camp'], ...gen < 9 ? [] : ['strongholds'], ...gen < 6 ? [] : ['pillager_outposts'], ...gen < 7 ? [] : ['villages'], 'buried_treasures', 'desert_pyramids', 'igloos', 'jungle_temples', 'mineshafts', 'ocean_ruins', 'ruined_portals', 'shipwrecks', 'swamp_huts'];
 /** на чём проверяют биом посередине чанка: дно моря; остальные — верх земли или воды */
 const FLOOR = /^(buried_treasure|ocean_ruin_|shipwreck$)/;
 /** не строить, если хоть один угол ниже моря: ширина и глубина */
@@ -102,10 +102,10 @@ export class Places {
     const X = cx * 16, Z = cz * 16, ok = (x: number, y: number, z: number) => this.allowed.get(kind)!.has(this.biome(x, y, z)), own = BEHIND.has(kind);
     if (!own) { const d = DRY[kind]; if (!ok(X + 8, this.height(X + 8, Z + 8, FLOOR.test(kind)) - 1, Z + 8) || d && [[0, 0], [0, d[1]], [d[0], 0], d].some(([a, b]) => this.height(X + a, Z + b) - 1 < SEA)) return null; }
     const load = (first: boolean) => { const k = kind + (first ? ':' : ''); let p = this.parts.get(k); if (!p) { this.parts.set(k, p = gather(kind, this.get, false, first)); p.catch(() => this.parts.delete(k)); } return p; }; // шаблоны — только когда понадобились
-    const middle = (b: Box) => ok(Math.trunc((b[0] + b[3]) / 2), b[1] + 1, Math.trunc((b[2] + b[5]) / 2));
-    if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await load(true), this.land, true); if (!head.length || !middle(head[0].box)) return null; } // не тот биом — сотню шаблонов не читаем
+    const middle = ({ box: b, heart }: Part) => ok(Math.trunc((b[0] + b[3]) / 2), heart!, Math.trunc((b[2] + b[5]) / 2));
+    if (KINDS[kind].crawl) { const head = assemble(kind, this.seed, cx, cz, await load(true), this.land, true); if (!head.length || !middle(head[0] as Part)) return null; } // не тот биом — сотню шаблонов не читаем
     const f = await load(false), fresh = () => assemble(kind, this.seed, cx, cz, f, this.land), pieces = fresh(); if (!pieces.length) return null; const b = pieces[0].box, fit = pieces[0] instanceof Part, bury = kind === 'stronghold' || kind === 'trail_ruins', again = bury ? () => pieces : fresh; /* крепость постановкой не меняется, а собирать её долго */ // собрана пазлом: землю подгоняет под себя
-    if (own && !(fit ? middle(b) : ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
+    if (own && !(fit ? middle(pieces[0] as Part) : ok(...(kind.startsWith('mineshaft') ? [X + 8, b[1], Z] : [X, b[1], Z]) as [number, number, number]))) return null; // высоту знает только собранная: шахта, портал, пазл
     const h = hull(pieces), box: Box = fit || bury ? [h[0] - REACH, h[1] - REACH, h[2] - REACH, h[3] + REACH, h[4] + REACH, h[5] + REACH] : h, more = kind.startsWith('ruined_portal') ? 1 : 0; // адский камень вокруг портала — и за его коробкой
     return { kind, cx, cz, pieces, again, box, fit, bury, area: [(box[0] >> 4) - more, (box[2] >> 4) - more, (box[3] >> 4) + more, (box[5] >> 4) + more] };
   }
@@ -125,7 +125,7 @@ export class Places {
   async beard(cx: number, cz: number): Promise<Beard | undefined> {
     const X = cx * 16, Z = cz * 16, out: Beard = { boxes: [], joints: [] }, far = (x: number, z: number) => x <= X - REACH || z <= Z - REACH || x >= X + 15 + REACH || z >= Z + 15 + REACH;
     for (const s of await this.over(cx, cz, cx, cz)) for (const p of s.pieces) { const b = p.box; if (!(s.bury || p instanceof Part) || b[3] < X - REACH || b[0] > X + 15 + REACH || b[5] < Z - REACH || b[2] > Z + 15 + REACH) continue;
-      if (!(p instanceof Part)) { out.boxes.push([b, 0, true]); continue; } if (p.e.rigid) out.boxes.push([b, p.floor, s.bury]); for (const j of p.joints) if (!far(j[0], j[2])) out.joints.push(j); }
+      if (!(p instanceof Part)) { out.boxes.push([b, 0, 'bury']); continue; } if (p.e.rigid) out.boxes.push([b, p.floor, s.bury ? 'bury' : s.kind === 'ancient_city' ? 'cave' : undefined]); for (const j of p.joints) if (!far(j[0], j[2])) out.joints.push(j); }
     return out.boxes.length || out.joints.length ? out : undefined;
   }
   /** клад, на который покажет карта: ближний по кольцам чанков, до 50 (findNearestMapStructure) */

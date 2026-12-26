@@ -20,7 +20,7 @@ function heal(b: Brain) {
 }
 export const witch: Kind = {
   ...monster, raids: true, w: .6, h: 1.95, eye: f32(1.62), hp: 26, speed: SPEED, swims: true, shines: true, ward: f32(.15), loot: [drop('redstone', 4, 8)],
-  dies: (w, e) => { const R = w.env.random, n = (k: number) => Math.floor(R() * k); for (let i = 1 + n(3); i > 0; i--) { const id = JUNK[n(7)], k = n(3); if (k) w.env.drop(e, 0, id, k); } },
+  dies: (w, e) => { const R = w.env.random, n = (k: number) => Math.floor(R() * k); for (let i = 1 + n(3); i > 0; i--) { const id = JUNK[n(7)], k = w.more(e, id, n(3)); if (k) w.env.drop(e, 0, id, k); } },
   goals: b => { march(b); raid(b); float(b); ranged(b, 2, 1, 60, 10); stroll(b, 2); watch(b, 3, 8); idle(b, 3); avenge(b, 1, false, undefined, RAIDER); heal(b); player(b, 3, () => S(b).rest > 0); },
   wake: (w, e, b) => { // Witch.aiStep
     if (e.hp <= 0) return; const s = S(b), r = b.rnd; s.rest--; const has = (id: string) => !!e.fx?.has(id);

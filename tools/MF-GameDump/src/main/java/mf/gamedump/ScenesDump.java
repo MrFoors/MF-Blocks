@@ -724,7 +724,7 @@ public class ScenesDump {
 		if (charts != null) { r.add("chart", charts); charts = null; chart = null; }
 		if (!bags.isEmpty()) r.add("bags", bags);
 		if (!signs.isEmpty()) r.add("signs", signs);
-		if (rests != null) r.add("rests", rests); rests = null;
+		if (rests != null) r.add("rests", rests); rests = null; if (sc.has("world")) r.addProperty("world", String.valueOf(level.getSeed())); // число мира: от него отсчёт гейзера
 		if (outfits != null) { r.add("outfit", outfits); outfits = null; }
 		if (wilds != null) { r.add("wild", wilds); wilds = null; biomeAll(level, "plains"); } sea = null;
 		if (!trades.isEmpty()) r.add("trades", trades); if (!trades.isEmpty() || sc.has("clock")) r.addProperty("clock", t0); // clock — время мира до первого тика (от него — новый день у торговца)

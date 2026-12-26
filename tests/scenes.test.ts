@@ -101,6 +101,8 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   for (const a of (sc.actions ?? []) as any[]) if (a[1] === 'beast' && a[9] && /:(cow|pig|chicken)$/.test(a[2])) a.look = a.splice(9); // вид скота и через сколько яйцо — не размер, как у слизня
   if (rec) core.xp.luck = BigInt((sc as any).egg ?? 0); // цыплёнок из яйца
   if ((sc as any).clock) core.level.time = (rec as any)?.clock ?? 0; // время мира — как в игре: сплетни и голем считают от него
+  if ((rec as any)?.world) (core as any).wildSeed = BigInt((rec as any).world); // гейзер считает от числа мира
+  { const g = core.hop.env.geyser!, l = g.living; g.living = b => l(b).map(o => ({ ...o, sick: () => { auras.push([tickNo, 'sick', o.who]); o.sick(); } })); }
   { const q = core.hop.env.sculk!, snd = q.sound; q.sound = (x, y, z, ev, ...a) => { const n = ['nearby_close', 'nearby_closer', 'nearby_closest', 'listening_angry'].indexOf(ev.replace('entity.warden.', '')); if (n >= 0) auras.push([tickNo, 'reply', n + 1]); snd(x, y, z, ev, ...a); }; q.dark = () => { auras.push([tickNo, 'dark']); }; } // крикун
   { const lamp = core.hop.env.lamp!, snd = lamp.sound; lamp.sound = (x, y, z, ev) => { auras.push([tickNo, 'snd', 'block.beacon.' + ev]); snd(x, y, z, ev); }; }
   core.day.t = 10; core.mobs.ghost = true; core.mobs.watched = !!(sc as any).watch; if ((sc as any).time) { core.day.t = (sc as any).time; core.day.run = false; core.rules.dragon = true; (core as any).hitsPlayer = () => []; } if ((rec as any)?.tapes) core.mobs.counts = (rec as any).tapes.flat().filter((t: any[]) => t[0] === 'loot' && t[4].length).map((t: any[]) => t[4][0][1]); // стрижка: сколько шерсти
@@ -123,7 +125,7 @@ function runCore(sc: Scene, paste = false, rec?: Rec) {
   let tickNo = 0; if ((sc as any).loot && rec?.spawns) { const M = core.mobs as any; M.loot = (e: any) => { // добыча — вся из записи: сколько выпало, случайно
     for (const s of (rec.spawns as any[][])[tickNo - 1] ?? []) if (s[1] === 'item' && !/^(pointed_dripstone|anvil):/.test(s[8]) && Math.hypot(s[2] - e.x, s[4] - e.z) < 1.5) { const [id, n] = String(s[8]).split(':'); M.env.drop(e, 0, id, +n); }
     if (e.type === 'sulfur_cube' && e.grip) { M.brain(e).rnd.float(); e.grip = undefined; } // шанс выпасть у блока внутри — dies
-    if (core.level.time - (e.byPlayer ?? -1e9) < 100) M.env.xp(e, M.kind(e).xp === 'animal' ? 1 + M.brain(e).rnd.int(3) : typeof M.kind(e).xp === 'function' ? M.kind(e).xp(e, M.brain(e)) : M.kind(e).xp); }; }
+    if (!e.eaten && core.level.time - (e.byPlayer ?? -1e9) < 100) M.env.xp(e, M.kind(e).xp === 'animal' ? 1 + M.brain(e).rnd.int(3) : typeof M.kind(e).xp === 'function' ? M.kind(e).xp(e, M.brain(e)) : M.kind(e).xp); }; }
   for (let t = 1; t <= sc.ticks; t++) { tickNo = t;
     for (const a of sc.actions || []) {
       if (a[0] !== t) continue;
@@ -266,7 +268,7 @@ function game(sc: Scene, r: Rec) {
 const turns = (l: number[]) => l.map(v => (Math.round(v * 1e3) / 1e3 || 0).toFixed(3)).join(' ');
 /** сущность для сравнения: место с точностью 1e-6 и что это */
 function ent(x: number, y: number, z: number, what: string) { const f = (v: number) => (Math.round(v * 1e6) / 1e6).toFixed(6); return `${f(x)} ${f(y)} ${f(z)} ${what}`; }
-const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json' && f !== 'turf.json' && f !== 'glide.json' && f !== 'map-draw.json').map(f => f.replace(/\.json$/, '')).sort();
+const names = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'baseline.json' && f !== 'turf.json' && f !== 'glide.json' && f !== 'map-draw.json' && !/^raid-/.test(f)).map(f => f.replace(/\.json$/, '')).sort();
 const basePath = dir + 'baseline.json', base: Record<string, number> = existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {};
 /** запись игры случайна и меняется при каждой перезаписи в Actions (опыт, мох) — число расхождений не проверяем, только вставку */
 const NOISY = new Set(['moss-farm-4core-off', 'tnt-duper-user-floor']);

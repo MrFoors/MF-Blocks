@@ -55,7 +55,7 @@ function steer(b: Brain) {
 }
 const fish = (R: () => number) => { const n = R() * 100; return n < 60 ? 'cod' : n < 85 ? 'salmon' : n < 87 ? 'tropical_fish' : 'pufferfish'; };
 /** второй бросок добычи: рыба, кристалл или ничего — с весами; редкая рыба — если убил игрок */
-const more = (cod: number, all: number) => (w: Parameters<NonNullable<Kind['dies']>>[0], e: Mob) => { const R = w.env.random, n = R() * all; if (n < cod) w.env.drop(e, 0, e.fire! > 0 ? 'cooked_cod' : 'cod', 1); else if (n < cod + 2) w.env.drop(e, 0, 'prismarine_crystals', 1); if (w.env.time() - (e.byPlayer ?? -1e9) < 100 && R() < .025) w.env.drop(e, 0, fish(R), 1); };
+const more = (cod: number, all: number) => (w: Parameters<NonNullable<Kind['dies']>>[0], e: Mob) => { const R = w.env.random, n = R() * all; if (n < cod) w.env.drop(e, 0, e.fire! > 0 ? 'cooked_cod' : 'cod', w.more(e, 'cod', 1)); else if (n < cod + 2) w.env.drop(e, 0, 'prismarine_crystals', w.more(e, 'prismarine_crystals', 1)); if (w.env.time() - (e.byPlayer ?? -1e9) < 100 && R() < w.odds(e, '#fish', .025)) w.env.drop(e, 0, fish(R), 1); };
 export const guardian: Kind = {
   ...monster, quiet: 160, xp: 10, w: f32(.85), h: f32(.85), eye: f32(.425), hp: 30, speed: .5, hit: 6, swims: false, gills: true, silent: true, nav: 'swim', stroke: f32(.1), malus: { [PT.WATER]: 0 }, nod: 180, loot: [drop('prismarine_shard', 0, 2)],
   steer, sinks: b => !S(b).goes, value: (b, x, y, z) => fluidOf(b.env.get(x, y, z) ?? undefined)?.t === 'water' ? f32(10 + f32(b.shine(x, y, z) - .5)) : undefined,

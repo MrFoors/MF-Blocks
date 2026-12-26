@@ -1,6 +1,6 @@
 // Мобы на экране (5е): модели — из игры (MF-GameDump → public/models/mob/<вид>.json), картинки — из файлов игры. Где моб и что с ним — решает ядро
 // (core/entity/mobs.ts), здесь — движение между шагами ядра и кадры; как выглядит вид — в его файле (mob/animal/, mob/monster/).
-// ponytail: у каждого моба свои 6–12 деталей (вызовов отрисовки) — на ферме в сотни мобов собрать в InstancedMesh.
+// Детали всех мобов рисуются общими сетками — mob/flock.ts.
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { MOBS, bodyOf } from '../core/entity/kinds.ts';
@@ -21,6 +21,7 @@ import { dragonBoxes } from './mob/monster/enderDragon.ts';
 import { takeTo } from './ents.ts';
 import { dressUp } from './mob/gear.ts';
 import { GLOW, halo } from './mob/glow.ts';
+import { flock } from './mob/flock.ts';
 
 export const mobs = new Map<number, View>(); let raf = 0, ticked = 0;
 /** доля тика в показанном кадре */ export let part = 0;
@@ -141,7 +142,8 @@ sparks.middle = id => { if (id < 0) return takeTo.f?.() ?? null; const v = mobs.
 /** где моб (координаты игры, низ) и его размер — для искр */
 export const mobSpot = (id: number) => { const v = mobs.get(id); if (!v) return null; const p = v.obj.position, m = bodyOf(v.type, v.baby, LOOKS[v.type].size?.(v)); return { x: p.x + .5, y: p.y + .5, z: p.z + .5, w: m.w, h: m.h }; };
 // за стеной не рисуем, в одиночном мире — и дальше, чем в игре (LevelExtractor.isEntityVisible, Entity.shouldRenderAtSqrDistance: 64 блока на блок размера)
-crowd.push((k, shown) => { const p = cam.position; for (const [id, v] of mobs) { const q = mobSpot(id)!, far = (q.w * 2 + q.h) / 3 * k; v.obj.visible = !(k && (q.x - .5 - p.x) ** 2 + (q.y - .5 - p.y) ** 2 + (q.z - .5 - p.z) ** 2 > far * far) && (!!(v.act & GLOW) || shown(q.x, q.y, q.z, q.w / 2 + .5, q.h)); } });
+crowd.push((k, shown) => { const p = cam.position; for (const [id, v] of mobs) { const q = mobSpot(id)!, far = (q.w * 2 + q.h) / 3 * k; v.obj.visible = !(k && (q.x - .5 - p.x) ** 2 + (q.y - .5 - p.y) ** 2 + (q.z - .5 - p.z) ** 2 > far * far) && (!!(v.act & GLOW) || shown(q.x, q.y, q.z, q.w / 2 + .5, q.h)); }
+  const t0 = performance.now(); flock(p, mobs.values()); took('мобы: сетки', t0); });
 /** моб в окошке (InventoryScreen.extractEntityInInventoryFollowsMouse, 17 пикселей на блок): смотрит на курсор; ax, ay — углы от курсора. На один снимок переезжает из мира в окно */
 export function mobDoll(id: number, ir: THREE.WebGLRenderer, cv: HTMLCanvasElement, w: number, h: number, gh: number, ax: number, ay: number) {
   const v = mobs.get(id); if (!v?.parts.root) return; const o = v.obj, at = o.position.clone(), turn = o.rotation.clone(), was = [v.yaw, v.yawO, v.head, v.headO, v.pitch, v.pitchO] as const;
