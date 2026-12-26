@@ -17,7 +17,7 @@ export type Template = { size: Pos, pals: Cell[][], mobs: { p: Pos, cell: Pos, n
 export function template(root: any): Template {
   const pals = (root.palettes ?? [root.palette]).map((l: any[]) => { const pal: string[] = l.map(e => { const s = stateOf(e), q = B.parse(s); return s.includes('[') ? B.str(q.name, q.props) : s; }); // свойства — в том же порядке, что у остального мира: иначе одна и та же плита станет двумя
     const cells: Cell[] = root.blocks.map((b: any) => ({ p: [...b.pos] as Pos, s: /^minecraft:air\b/.test(pal[b.state]) ? null : pal[b.state], ...(b.nbt ? { nbt: b.nbt } : {}) }));
-    const rank = (c: Cell) => c.nbt ? 2 : c.s && info(c.s)?.collision.length === 1 && info(c.s)!.sturdy === 63 ? 0 : 1;
+    const rank = (c: Cell) => c.nbt ? 2 : c.s && (info(c.s)?.flags ?? 0) & FLAG.collisionFull ? 0 : 1;
     cells.sort((a, b) => rank(a) - rank(b) || a.p[1] - b.p[1] || a.p[0] - b.p[0] || a.p[2] - b.p[2]); return cells; });
   return { size: [...root.size] as Pos, pals, mobs: (root.entities ?? []).map((e: any) => ({ p: [...e.pos], cell: [...e.blockPos], nbt: e.nbt })) };
 }
