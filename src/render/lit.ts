@@ -13,6 +13,7 @@ export const lit = {
   litT: { value: none as THREE.Data3DTexture }, litSize: { value: new THREE.Vector3(1, 1, 1) }, litMid: { value: new THREE.Vector3() }, litHalf: { value: new THREE.Vector3() },
   /** 0 — как в редакторе, 1 — свет игры */ litOn: { value: 0 },
   /** за окном: столбцы мира 512×512 по кругу — где кончается глухое (r + 256·g от дна) и сколько воды или листвы над ним (b); litMin — дно мира */ litCol: { value: null as unknown as THREE.DataTexture }, litMin: { value: 0 }, litFade: { value: null as unknown as THREE.DataTexture },
+  /** купол неба: цвет вверху и где он кончается (sky.ts) — вдали мир тает в то небо, что за ним, а не в белёсую дымку на синем */ litSky: { value: new THREE.Vector3() }, litEnd: { value: 256 },
   /** рука: вся берёт свет в одной точке (w = 1) */ litAt: { value: new THREE.Vector4() },
   /** подвижные источники: место и сила 0…1; сколько их */ litSrc: { value: Array.from({ length: SOURCES }, () => new THREE.Vector4()) }, litN: { value: 0 },
   /** таблица цветов: по горизонтали свет блоков, по вертикали — неба */ litMap: { value: null as unknown as THREE.DataTexture },
@@ -40,7 +41,7 @@ export function litPatch(s: any, r: unknown, corners = false) {
   lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;
 #endif
   ln = normalize(mat3(modelMatrix) * ln); vLitH = litAt.w; vLitN = ln * (1. - litAt.w); vec3 n2 = ln * ln; vLit = vec4(mix((modelMatrix * lp).xyz + ln * .5, litAt.xyz, litAt.w), pow(n2.x * .6 + n2.y * (3. + ln.y) * .25 + n2.z * .8, 2.2)); }`);
-  s.fragmentShader = `varying highp vec4 vLit; varying float vLitH; varying vec3 vLitN; uniform highp vec4 litSrc[${SOURCES}]; uniform int litN;` + 'uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform highp sampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
+  s.fragmentShader = `varying highp vec4 vLit; varying float vLitH; varying vec3 vLitN; uniform highp vec4 litSrc[${SOURCES}]; uniform int litN;` + 'uniform highp sampler3D litT; uniform highp vec3 litSize, litMid, litHalf; uniform sampler2D litMap; uniform highp sampler2D litCol; uniform float litOn, litMin; uniform sampler2D litFade; uniform vec3 litSky; uniform float litEnd;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `if (litOn > 0.) {
   vec4 lt = texture(litT, (vLit.xyz + .5) / litSize); highp vec3 lo = abs(vLit.xyz - litMid) - litHalf; float lf = max(lo.x, max(lo.y, lo.z));
   if (lf > -12.) { ivec3 lq = ivec3(floor(vLit.xyz + .5)); vec4 lh = texelFetch(litCol, lq.xz & 511, 0) * 255.; float lt0 = lh.r + lh.g * 256. + litMin, ld = float(lq.y) < lt0 ? lt0 - float(lq.y) : max(0., lt0 + lh.b - float(lq.y));
     lt = mix(lt, vec4(clamp(1. - ld / 15., 0., 1.), 0., 1., 0.), smoothstep(-12., 0., lf)); } // дальше окна — по высоте столбца: в глубине воды и под землёй темнеет так же, а не «открытое небо»
@@ -48,7 +49,12 @@ export function litPatch(s: any, r: unknown, corners = false) {
   for (int i = 0; i < litN; i++) { highp vec3 ld = litSrc[i].xyz - vLit.xyz; lv.x = max(lv.x, litSrc[i].w - (length(ld) + 2. * max(0., -dot(ld, vLitN))) / 15.); } // каждый блок пути — на 1 слабее, как свет блоков; за угол свет идёт в обход — втрое слабее
   vec4 lc = texture2D(litMap, lv * .9375 + .03125); vec3 lk = lc.rgb${corners ? ' * (.2 + .8 * lt.b)' : ''}; lk *= lk * (.8 + .2 * lk); // цвет таблицы — для экрана, а считает three.js в линейном
   vec3 le = totalEmissiveRadiance; outgoingLight = mix(outgoingLight, mix(diffuseColor.rgb * vLit.w, outgoingLight - le, lc.a) * lk + le, litOn); }
-#include <opaque_fragment>`).replace('#include <fog_fragment>', `#include <fog_fragment>
+#include <opaque_fragment>`).replace('#include <fog_fragment>', `#ifdef USE_FOG
+  vec3 fogSky = fogColor;
+  if (litOn > 0. && vLitH < .5) { highp vec3 fd = vLit.xyz - cameraPosition; float fr = 16. / max(fd.y / length(fd.xz), 1e-4); if (fr <= 512.) fogSky = mix(litSky, fogColor, min((16. + fr * .969) / litEnd, 1.)); }
+#define fogColor fogSky
+#endif
+#include <fog_fragment>
 #ifdef USE_FOG
   if (litOn > 0. && vLitH < .5) { highp vec2 fp = floor(vLit.xz + .5); float ft = texelFetch(litFade, (ivec2(fp) >> 6) & 7, 0).r;
     if (ft < 1.) { float far = distance(floor(fp / 16.) * 16. + 8., cameraPosition.xz) - distance(floor(fp / 64.) * 64. + 32., cameraPosition.xz); // −34…34: ближний участок — первым

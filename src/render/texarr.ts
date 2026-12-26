@@ -89,6 +89,10 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
 #endif
   diffuseColor *= tc;`);
 };
+// плоскость ребром к глазу вытягивает листья в полоски: чем острее угол, тем больше листиков пропадает — целыми точками картинки
+const EDGE = `{ float fe = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))); vec2 fp = floor(fract(vMapUv) * vec2(textureSize(mapArr, 0).xy));
+  if (smoothstep(.15, .45, fe) <= fract(52.9829189 * fract(dot(fp, vec2(.06711056, .00583715))))) discard; }
+#include <alphatest_fragment>`;
 const mats = new Map<string, THREE.Material>();
 export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'lush' | 'deco' = '') { // twig — веточки, lush — своя пышная (lush.ts), deco — трава, цветы, факелы
   const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two + '|' + kind;
@@ -97,7 +101,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig'
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'deco') thinDeco(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ litPatch(s, r, kind !== 'deco'); }; m.customProgramCacheKey = () => 'texarr' + kind;
+    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'deco') thinDeco(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', EDGE).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ litPatch(s, r, kind !== 'deco'); }; m.customProgramCacheKey = () => 'texarr' + kind;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');

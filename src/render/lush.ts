@@ -9,10 +9,11 @@ const h32 = (x: number, y: number, z: number) => { let h = Math.imul(x, 73856093
 /** картинка куста: листва, уложенная на 2 блока, с рваным круглым краем */
 function bush(t: THREE.Texture) {
   const im = (t as any).image as { data: Uint8Array, width: number }, S = im.width, N = Math.round(S * SIDE), out = new Uint8Array(N * N * 4), step = Math.max(1, S / 16), W = 11, wave = (i: number) => (h32(i % W, 7, 3) & 255) / 255;
+  let seen = 0; for (let i = 3; i < S * S * 4; i += 4) if (im.data[i] > 127) seen++; const dim = 1 - .48 * (1 - seen / (S * S)); // у самого блока прорези тёмные (texarr.ts, leafLayer) — куст закрывает их и вблизи делал крону светлее, чем вдали
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const X = (Math.floor(x / step) + .5) * step / N * 2 - 1, Y = (Math.floor(y / step) + .5) * step / N * 2 - 1, r = Math.hypot(X, Y), a = (Math.atan2(Y, X) / Math.PI + 1) / 2 * W, i = Math.floor(a), f = a - i;
     const edge = .62 + .32 * (wave(i) * (1 - f) + wave(i + 1) * f) + ((h32(Math.floor(x / step), 1, Math.floor(y / step)) & 255) / 255 - .5) * .22; // крупные выступы и отдельные листики
-    const p = (y % S * S + x % S) * 4, q = (y * N + x) * 4; for (let k = 0; k < 3; k++) out[q + k] = im.data[p + k]; out[q + 3] = r < edge && im.data[p + 3] > 127 ? 255 : 0;
+    const p = (y % S * S + x % S) * 4, q = (y * N + x) * 4; for (let k = 0; k < 3; k++) out[q + k] = im.data[p + k] * dim; out[q + 3] = r < edge && im.data[p + 3] > 127 ? 255 : 0;
   }
   const n = new THREE.DataTexture(out, N, N); n.userData = { alpha: t.userData.alpha === 1 ? 1 : 0 }; return n;
 }
@@ -31,7 +32,7 @@ export function lush(mat: THREE.Material, x: number, y: number, z: number, open:
     const w = b(0) * Math.PI * 2, tu = (b(1) - .5) * .9, tv = (b(2) - .5) * .9, e = [0, 0, 0], f = [0, 0, 0], c = Math.cos(w), n = Math.sin(w), at = (.54 + .16 * b(3)) * s;
     e[i] = c * Math.cos(tu); e[j] = n * Math.cos(tu); e[k] = Math.sin(tu); f[i] = -n * Math.cos(tv); f[j] = c * Math.cos(tv); f[k] = Math.sin(tv);
     for (let v = 0; v < 4; v++) { const p = v < 2 ? -r : r, q = v === 0 || v === 3 ? r : -r; for (let a = 0; a < 3; a++) quad.p[v * 3 + a] = e[a] * p + f[a] * q + (a === k ? at : 0); }
-    quad.n = [0, 0, 0]; quad.n[k] = s; if (k !== 1) { quad.n[k] = s * .8; quad.n[1] = .6; } // бока светлее самого блока: видно, что листья — перед ним
+    quad.n = [0, 0, 0]; quad.n[k] = s; // светлота — как у самой грани блока: иначе вблизи крона светлее, чем вдали (заметил пользователь 2026-12-26)
     put(quad);
   }
 }

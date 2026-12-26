@@ -22,7 +22,7 @@ function put(g: THREE.BufferGeometry, m: THREE.Material, order: number, to: THRE
 const verts = (l: number[], size = 3) => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(l, size));
 
 // купол: диск неба на высоте 16 радиусом 512 уходит в дымку на расстоянии end; ниже горизонта — только дымка
-const dome = { sky: { value: new THREE.Vector3() }, fog: { value: new THREE.Vector3() }, end: { value: 256 } };
+const dome = { sky: lit.litSky, fog: { value: new THREE.Vector3() }, end: lit.litEnd };
 put(verts([-1, -1, 0, 3, -1, 0, -1, 3, 0]), mat({ uniforms: dome,
   vertexShader: 'varying vec3 d; void main(){ d = transpose(mat3(viewMatrix)) * vec3(position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], -1.); gl_Position = vec4(position.xy, 1., 1.); }',
   fragmentShader: 'varying vec3 d; uniform vec3 sky, fog; uniform float end; void main(){ float h = d.y / length(d.xz); float r = 16. / max(h, 1e-4); gl_FragColor = vec4(r > 512. ? fog : mix(sky, fog, min((16. + r * .969) / end, 1.)), 1.); }' }), 1e3);
