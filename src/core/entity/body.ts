@@ -171,9 +171,9 @@ export abstract class MobBody {
   protected pushOthers(e: Mob) {
     const m = MOBS[e.type]; if (m.airy || m.ghostly || m.thing) return; // вредину толкают, а сама она — нет
     const { x: ex, z: ez } = e, p = this.ghost ? null : this.env.player(), some: Ent[] = this.close(ex, ez, e.hull || e.wide! > 2.5 ? 20 : e.wide! + 2.5), n = some.length;
-    const a = box(e), near = a[3] - a[0] + 9, /* шире 16 никого нет */ hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; };
+    const a = box(e), aw = e.wide ?? .3, top = e.y + (e.tall ?? 1.8) + .01, near = a[3] - a[0] + 9, /* шире 16 никого нет */ hit = (o: Ent) => { const b = box(o); return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]; };
     for (let i = 0; i < n + (p ? 1 : 0); i++) { const o = i < n ? some[i] : p!;
-      if (Math.abs(o.x - ex) > near || Math.abs(o.z - ez) > near) continue; // мобов в мире сотни
+      { const g = e.hull || o.hull ? near : aw + (o.wide ?? .3) + .01; if (Math.abs(o.x - ex) > g || Math.abs(o.z - ez) > g || !e.hull && !o.hull && (o.y > top || o.y + (o.tall ?? 1.8) + .01 < e.y)) continue; } // мобов в мире сотни, а касаются единицы: заведомо далёких — без коробок
       if (o === e || o.removed || o.kind !== 'mob' && o.kind !== 'player' || o.kind === 'mob' && ((o as Mob).hp <= 0 || (o as Mob).bed || (o as Mob).sunk || MOBS[(o as Mob).type].airy) || (o as Mob).rider && !NUDGE.test((o as Mob).type) || e.rider && o === p || !hit(o) || o.kind === 'mob' && MOBS[(o as Mob).type].rooted?.(this.brain(o as Mob))) continue;
       if (o.kind === 'mob' && (e.aboard !== undefined && (e.aboard === o.id || e.aboard === (o as Mob).aboard) || (o as Mob).aboard === e.id || MOBS[(o as Mob).type].boat && e.y > o.y)) continue; // isPassengerOfSameVehicle; AbstractBoat.push
       MOBS[e.type].rubs?.(this.brain(e), o); if (o.kind === 'mob') this.bump(e, o as Mob); if (MOBS[(o as Mob).type]?.solid) continue; let xa = o.x - e.x, za = o.z - e.z, dd = Math.max(Math.abs(xa), Math.abs(za)); if (dd < f32(.01)) continue;
