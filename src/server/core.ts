@@ -1305,6 +1305,8 @@ export class Core {
       live: (cx, cz) => this.awake.has(ck(cx >> 2, cz >> 2)), far: (x, y, z) => { const p = this.hero(); return p ? (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2 : null; }, room: (t, at) => !!MOBS[t] && !clash(this.mobRoom(t, at, ROOM[t] ?? 1)), fits: (t, at) => this.vacant(t, this.mobRoom(t, at, BORN[t])),
       make: (t, at, yaw, pack) => this.mobs.join(t, at, yaw, pack), dice: { int: n => Math.floor(R() * n), float: R, double: R } };
   }
+  /** для стад нового чанка: пока мир создаётся, другие мобы не мешают (WorldGenRegion.getEntities — пусто) */
+  herdEnv(): Wild { return { ...this.wildEnv(), fits: (t, at) => SWIMS.test(t) || !this.wetIn(this.mobRoom(t, at, BORN[t])) }; }
   /** набеги (core/entity/raid.ts) */
   readonly raids = new Raids({
     get: (x, y, z) => this.world.at(x, y, z), min: () => this.world.min, top: (x, z) => this.world.endless ? this.topOf(x, z) : this.world.top(x, z), live: (cx, cz) => { const k = ck(cx >> 2, cz >> 2); return this.world.endless ? this.awake.has(k) : this.world.chunks.has(k); }, diff: () => this.guard?.diff ?? 2,
@@ -1344,7 +1346,7 @@ export class Core {
   private vacant(t: string, a: number[]) { return (SWIMS.test(t) || !this.wetIn(a)) && !this.entitiesIn(a).some(e => /^(mob|minecart|tnt)$/.test(e.kind)) && !(this.hitsPlayer(a).length && !this.mobs.ghost); }
   private roamers() {
     const h = this.hero(); if (!h || !this.awake.size) return; if (this.level.time % 40 === 0) for (const k of this.tops.keys()) { this.tops.delete(k); break; } /* самый старый — заново */ const w = this.wildEnv(), n = this.sim.length;
-    const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k); for (let i = 0; i < 16; i++) { const cx = x * 4 + (i & 3), cz = z * 4 + (i >> 2); herd(w, cx, cz, this.world.max, herdDice(this.wildSeed, cx, cz)); } } // кусок 64×64 — шестнадцать чанков, по куску за тик
+    const k = this.herds.shift(); if (k !== undefined && this.awake.has(k)) { const [x, z] = ckXZ(k), born = this.herdEnv(); for (let i = 0; i < 16; i++) { const cx = x * 4 + (i & 3), cz = z * 4 + (i >> 2); herd(born, cx, cz, this.world.max, herdDice(this.wildSeed, cx, cz)); } } // кусок 64×64 — шестнадцать чанков, по куску за тик
     if (this.guard?.dead) this.odd.rest = 0; else strange(this.strangeEnv(w), this.odd, !!this.nap.bed); if (!this.guard?.dead) roam(w, h, this.level.time, this.guard?.diff === 0, this.sim.filter(e => e.kind === 'mob' && !e.removed && !(e as Mob).keep && !this.afar(e.x, e.z)) as Mob[], this.range); if (this.sim.length !== n) this.wake();
   }
   /** ушли из живого куска в спящий — тоже ждут */

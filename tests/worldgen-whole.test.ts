@@ -7,9 +7,10 @@ import { Lands } from '../src/core/worldgen/endless.ts';
 import { Decorator } from '../src/core/worldgen/features.ts';
 import { D, gameFile, placedOf, read, sums } from './worldgenData.ts';
 
-const g = read(new URL('real-all.json', D)), plain = (o: any) => JSON.parse(JSON.stringify(o));
+const plain = (o: any) => JSON.parse(JSON.stringify(o));
 /** столбик на границе грибного острова и холодного океана: до обоих одинаково близко, игра берёт прошлый ответ (как в worldgen-biomes.test.ts) — морской травы у неё меньше */ const TIE = '57,-135 minecraft:seagrass_deep_cold';
-test('чанки целиком — как в игре', async t => {
+// real-spot — чанк, где источник воды стоит у воздуха и не течёт: в игре он тоже не тронут
+for (const file of ['real-all.json', 'real-spot.json']) test('чанки целиком — как в игре: ' + file, async t => { const g = read(new URL(file, D));
   let l: Lands, dec: Decorator; try { l = await Lands.load(BigInt(g.seed), gameFile); dec = await Decorator.load(climateTable().biomes, gameFile); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
   const diff: string[] = [], all = new Map<string, Chunk>(), chunk = (x: number, z: number) => { const k = x + ',' + z; let c = all.get(k); if (!c) all.set(k, c = l.chunk(x, z)); return c; };
   for (const rec of g.chunks) { const [x, z] = rec.chunk; l.chunk(x, z, undefined, (s, c) => { if (s === 'biomes') return; const o = plain(sums(c)); try { assert.deepEqual(o, rec[s]); } catch { diff.push(`${x},${z} ${s}: слои ${Object.keys({ ...o.layers, ...rec[s].layers }).filter(y => String(o.layers[y]) !== String(rec[s].layers[y])).slice(0, 6)}`); } }); }
