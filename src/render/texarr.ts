@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { litPatch } from './lit.ts';
+import { litCheap, litPatch } from './lit.ts';
 import { thinDeco, thinTwig } from './thin.ts';
 
 // ─── МАССИВ ТЕКСТУР ──────────────────────────────────────────────────────
@@ -101,7 +101,7 @@ export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig'
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'deco') thinDeco(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', EDGE).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ litPatch(s, r, kind !== 'deco'); }; m.customProgramCacheKey = () => 'texarr' + kind;
+    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'deco') thinDeco(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', EDGE).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ litPatch(s, r, kind !== 'deco'); if (!src.transparent) litCheap(s, r, kind === 'deco' || kind === 'lush', kind !== 'deco', two && kind !== 'lush'); }; m.customProgramCacheKey = () => 'texarr' + kind;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
     mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');
