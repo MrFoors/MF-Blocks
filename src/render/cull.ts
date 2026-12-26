@@ -15,8 +15,8 @@ import { FAR, LUSH, NEAR, TWIG, thinAll } from './thin.ts';
 import { cam, crowd, dist, gfx, renderer, sun } from './scene.ts';
 
 /** из чего сложена сетка: s — номер клетки в куске, d — в какую сторону смотрят грани (1 << 0…5, как DIRV; 64 — в любую), q — с какой грани (копии модели) начинается; on — какие стороны каких клеток рисуются (нет — все) */
-type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array, /** анимированные картинки по клеткам */ a?: Map<number, Set<THREE.Texture>>, /** с какого места в списке номеров вершин начинается (order) */ at: Uint32Array, /** сколько номеров всего, со спрятанными: их рисует карта тени */ all: number };
-export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, all: 0, at: new Uint32Array(l.length), h: Uint8Array.from(l, e => e[3] ?? 0) }; }
+type Part = { s: Uint16Array, d: Uint8Array, q: Uint32Array, n: number, on: Uint8Array | null, /** веточки листвы: 1 — уже растаяли; растения: насколько стойкие (h) ещё видны в клетке, 17 — никакие */ cut?: Uint8Array | null, /** растения: стойкость (thin.ts) */ h: Uint8Array, /** анимированные картинки по клеткам */ a?: Map<number, Set<THREE.Texture>>, /** с какого места в списке номеров вершин начинается (order) */ at: Uint32Array, /** сколько номеров всего, со спрятанными: их рисует карта тени */ all: number, /** видимое по клеткам, тройками: клетка, с какого номера, сколько */ run: number[] };
+export function partOf(l: [cell: number, n: number, dir?: number, h?: number][]): Part { const s = Uint16Array.from(l, e => e[0]), d = Uint8Array.from(l, e => 1 << (e[2] ?? 6)), q = new Uint32Array(l.length + 1); l.forEach((e, i) => { q[i + 1] = q[i] + e[1]; }); return { s, d, q, n: q[l.length], on: null, all: 0, run: [], at: new Uint32Array(l.length), h: Uint8Array.from(l, e => e[3] ?? 0) }; }
 
 let scratch = new Uint32Array(6 * 4096); /** место для номеров вершин — одно на всех: в видеокарту они уходят сразу */ export const room = (n: number) => scratch.length < n ? scratch = new Uint32Array(n * 2) : scratch;
 const OUT = 0xffffffff; // клетки в списке номеров вершин нет: не видна, а теней нет
@@ -26,8 +26,8 @@ export function raw(m: THREE.Mesh) { m.userData.raw = true; if ((m as any).isIns
 export function order(m: THREE.Mesh, on: Uint8Array | null = null) {
   const p = m.userData.part as Part; p.on = on; m.userData.raw = false; m.userData.anims = null; if (p.a) { const s = m.userData.anims = new Set<THREE.Texture>(); for (const [c, l] of p.a) if (!on || on[c]) for (const t of l) s.add(t); } if (m.userData.tc) { m.userData.sorted = false; return; }
   if ((m as any).isInstancedMesh) return orderInst(m as THREE.InstancedMesh, p, on);
-  const slot = m.userData.slot as Slot, base = slot.q * 4, a = room(p.n * 6), cut = m.userData.twig || m.userData.deco ? p.cut : null; let k = 0, seen = 0;
-  for (const want of sunOn() ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (!p.d[j]) continue; /* погашена (fade) */ if ((on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j] ? 0 : 1) !== want) { if (want) p.at[j] = OUT; continue; } p.at[j] = k;
+  const slot = m.userData.slot as Slot, base = slot.q * 4, a = room(p.n * 6), cut = m.userData.twig || m.userData.deco ? p.cut : null; let k = 0, seen = 0; const run: number[] = p.run = [];
+  for (const want of sunOn() ? [1, 0] : [1]) { for (let j = 0; j < p.s.length; j++) { if (!p.d[j]) continue; /* погашена (fade) */ if ((on && !(on[p.s[j]] & p.d[j]) || cut && cut[p.s[j]] > p.h[j] ? 0 : 1) !== want) { if (want) p.at[j] = OUT; continue; } p.at[j] = k; if (want) { const n = (p.q[j + 1] - p.q[j]) * 6, w = run.length - 3; if (w >= 0 && run[w] === p.s[j]) run[w + 2] += n; else run.push(p.s[j], k, n); }
       for (let v = p.q[j] * 4 + base, e = p.q[j + 1] * 4 + base; v < e; v += 4, k += 6) { a[k] = v; a[k + 1] = v + 3; a[k + 2] = v + 2; a[k + 3] = v; a[k + 4] = v + 2; a[k + 5] = v + 1; } }
     if (want) seen = k; }
   slot.r.index(slot.q, 0, a.subarray(0, k)); m.geometry.drawRange.count = seen; p.all = k;
@@ -105,7 +105,7 @@ export function compose() {
   near = []; for (const [k, v] of views) if (v.vis || shade) { const x = v.x * 64, z = v.z * 64; near.push([Math.hypot(Math.max(x - p.x, 0, p.x - x - 64), Math.max(z - p.z, 0, p.z - z - 64)), k]); } near.sort((a, b) => a[0] - b[0]);
   const run = (k: number, clear: boolean) => { const v = views.get(k)!; for (const m of chunkMeshes.get(k) ?? []) { const s = m.userData.slot as Slot | null; if (!s || (m.material as THREE.Material).transparent !== clear || m.userData.raw) continue; const q = m.userData.part as Part, base = s.q * 6, n = m.geometry.drawRange.count;
       if (shade && m.castShadow) strip(s.r.shade, q.all, base); if (!m.visible || !v.vis || !n) continue; if (v.vis === 1 || clear) { strip(s.r.draw, n, base); continue; }
-      const { at, d, s: cell, q: first } = q, vis = v.part!; for (let j = 0; j < cell.length; j++) if (d[j] && at[j] < n && vis[cell[j]]) strip(s.r.draw, (first[j + 1] - first[j]) * 6, base + at[j]); } };
+      const { run } = q, vis = v.part!; for (let j = 0; j < run.length; j += 3) if (vis[run[j]]) strip(s.r.draw, run[j + 2], base + run[j + 1]); } };
   for (let i = 0; i < near.length; i++) run(near[i][1], false); for (let i = near.length - 1; i >= 0; i--) run(near[i][1], true);
   for (const r of regions.values()) { const m = r.mesh; m.visible = r.draw.n + r.shade.n > 0; m.castShadow = r.shade.n > 0; m.geometry.drawRange.count = Math.max(r.draw.total, r.shade.total);
     if ((m.material as THREE.Material).transparent) m.renderOrder = -1e-6 * (1 + Math.hypot(Math.max(r.x - p.x, 0, p.x - r.x - 256), Math.max(r.z - p.z, 0, p.z - r.z - 256))); } // чуть меньше нуля: вода — раньше частиц, как в игре
