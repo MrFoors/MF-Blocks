@@ -1,6 +1,7 @@
 // Скелет (AbstractSkeleton) и родня: зимогор (Stray), болотник (Bogged), иссушённый (Parched), скелет-иссушитель (WitherSkeleton) — с каменным мечом
 import { drop, monster, type Kind } from '../mob.ts';
 import { LOOK, MOVE, foot, state, type Brain } from '../ai/brain.ts';
+import { turn } from './zombie.ts';
 import { idle, watch } from '../ai/goal/look.ts';
 import { avoid, hide, nearest, stroll } from '../ai/goal/move.ts';
 import { melee } from '../ai/goal/attack.ts';
@@ -46,7 +47,10 @@ const bones = [drop('arrow', 0, 2), drop('bone', 0, 2)], tipped = (potion: strin
 
 export const skeleton: Kind = {
   ...monster, w: .6, h: 1.99, eye: 1.74, hp: 20, swims: false, gills: true, undead: true, speed: .25, loot: bones, goals: archer([20, 40]),
-  wake: (_w, _e, b) => { const s = S(b); if (s.pull >= 0) s.pull++; }, act: (_e, b) => S(b).pull >= 0 ? 4 : 0,
+  wake: (_w, _e, b) => { const s = S(b); if (s.pull >= 0) s.pull++; }, act: (e, b) => (S(b).pull >= 0 ? 4 : 0) | ((e.life ?? 0) >= 140 ? 64 : 0),
+  begin: (w, e) => { // Skeleton.freezingTracker: 7 секунд в рыхлом снегу, потом 15 трясётся — и зимогор
+    if (e.type !== 'skeleton' || e.hp <= 0) return; if (!e.wasSnowed) { e.life = -1; return; } e.life = (e.life ?? 0) + 1; if (e.life > 440) { w.env.sound(turn(w, e, 'stray'), 'entity.skeleton.converted_to_stray', 2, 1 + (w.env.random() - w.env.random()) * .2); return true; }
+  },
 };
 export const stray: Kind = { ...skeleton, bane: { id: 'slowness', ticks: [600, 600, 600, 600] }, loot: tipped('slowness') };
 export const bogged: Kind = {
