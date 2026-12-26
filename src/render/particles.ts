@@ -414,15 +414,18 @@ function animate(x: number, y: number, z: number) {
   }
 }
 // ─── ДВИЖЕНИЕ (Particle.tick, move) ──────────────────────────────────────
-// пол под частицей (координаты игры): верх коробки столкновения в клетке под точкой; пол сцены — y 0
-function floorBelow(x: number, y0: number, y1: number, z: number) {
-  for (let cy = Math.floor(y0); cy >= Math.floor(y1); cy--) {
-    if (cy < world.min) return world.min; // дно мира: у одиночного — −64
-    const s = at(Math.floor(x), cy, Math.floor(z)); if (!s) continue;
-    let top = -Infinity; for (const b of collisionOf(s) || []) if (x - Math.floor(x) - .5 >= b[0] && x - Math.floor(x) - .5 <= b[3] && z - Math.floor(z) - .5 >= b[2] && z - Math.floor(z) - .5 <= b[5]) top = Math.max(top, cy + .5 + b[4]);
-    if (top > -Infinity && top <= y0 + 1e-6) return top;
-  }
-  return -Infinity;
+const NEAR: number[] = [], STEP = [0, 0, 0]; // коробки рядом — по шесть чисел; общий список, чтобы не мусорить на каждую частицу
+/** Entity.collideBoundingBox: сначала вниз-вверх, потом по большей из сторон; x, y, z — середина низа частицы (координаты игры), w — ширина и высота. Ответ — в STEP */
+function collide(x: number, y: number, z: number, xa: number, ya: number, za: number, w: number) {
+  const h = w / 2, lo = [x - h, y, z - h], hi = [x + h, y + w, z + h]; STEP[0] = xa; STEP[1] = ya; STEP[2] = za; NEAR.length = 0;
+  const x1 = Math.floor(hi[0] + Math.max(0, xa)), y1 = Math.floor(hi[1] + Math.max(0, ya)), z1 = Math.floor(hi[2] + Math.max(0, za)), y0 = Math.floor(lo[1] + Math.min(0, ya) - 1e-7) - 1; // на клетку ниже: забор выше блока
+  for (let cx = Math.floor(lo[0] + Math.min(0, xa)); cx <= x1; cx++) for (let cz = Math.floor(lo[2] + Math.min(0, za)); cz <= z1; cz++) for (let cy = Math.max(world.min, y0); cy <= y1; cy++) {
+    const s = at(cx, cy, cz); if (s) for (const b of collisionOf(s) || []) NEAR.push(cx + .5 + b[0], cy + .5 + b[1], cz + .5 + b[2], cx + .5 + b[3], cy + .5 + b[4], cz + .5 + b[5]); }
+  for (const a of Math.abs(xa) < Math.abs(za) ? [1, 2, 0] : [1, 0, 2]) { const b = (a + 1) % 3, c = (a + 2) % 3; let d = STEP[a]; if (!d) continue;
+    for (let i = 0; i < NEAR.length; i += 6) { if (hi[b] - 1e-7 <= NEAR[i + b] || lo[b] + 1e-7 >= NEAR[i + 3 + b] || hi[c] - 1e-7 <= NEAR[i + c] || lo[c] + 1e-7 >= NEAR[i + 3 + c]) continue;
+      if (d > 0) { const q = NEAR[i + a] - hi[a]; if (q >= -1e-7) d = Math.min(d, q); } else { const q = NEAR[i + 3 + a] - lo[a]; if (q <= 1e-7) d = Math.max(d, q); } }
+    if (a === 1 && d < 0) d = Math.max(d, Math.min(0, world.min - lo[1])); // дно мира: у одиночного — −64
+    if (Math.abs(d) < 1e-7) d = 0; STEP[a] = d; lo[a] += d; hi[a] += d; }
 }
 /** высота воды в точке: 0 — воды нет; глубина под поверхностью не нужна точнее */
 const wetAt = (x: number, y: number, z: number, t = 'water') => { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = fluidOf(at(X, Y, Z)); if (f?.t !== t) return 0; return fluidOf(at(X, Y + 1, Z))?.t === t ? 1 : f.a / 9; };
@@ -448,10 +451,10 @@ function tick() {
       if (p.sp?.trail && p.age < h && (p.age + p.life) % 2 === 0) { const n = list.length; particle('spark', p.x, p.y, p.z, 0, 0, 0, p.c); if (list.length > n) { const q = list[n]; q.age = Math.floor(q.life / 2); q.sp = { ...p.sp, trail: false }; } } }
     else if (p.k === 'crit' || p.k === 'damage') { p.c[1] *= .96; p.c[2] *= .9; }
     p.yd -= .04 * p.grav;
-    if (!p.stopped) { // ponytail: столкновение только сверху вниз (с полом и блоками под частицей), по бокам — сквозь
-      let ya = p.yd; if (p.phys && ya < 0) { const fl = floorBelow(p.x, p.y, p.y + ya, p.z); if (fl > p.y + ya) ya = fl - p.y; }
-      p.onGround = ya !== p.yd && p.yd < 0; if (p.phys && Math.abs(p.yd) >= 1e-5 && Math.abs(ya) < 1e-5) p.stopped = true;
-      p.x += p.xd; p.y += ya; p.z += p.zd;
+    if (!p.stopped) { // Particle.move: упёрлась вбок — вбок больше не летит; раньше влетала в стенку, а там темно
+      if (p.phys) collide(p.x, p.y, p.z, p.xd, p.yd, p.zd, p.k === 'splash' || drip || p.k.startsWith('fall_') ? .01 : .2); else { STEP[0] = p.xd; STEP[1] = p.yd; STEP[2] = p.zd; }
+      const [xa, ya, za] = STEP; p.onGround = ya !== p.yd && p.yd < 0; if (p.phys && Math.abs(p.yd) >= 1e-5 && Math.abs(ya) < 1e-5) p.stopped = true;
+      if (xa !== p.xd) p.xd = 0; if (za !== p.zd) p.zd = 0; p.x += xa; p.y += ya; p.z += za;
     }
     if (p.speedUp && p.y === p.yo) { p.xd *= 1.1; p.zd *= 1.1; }
     p.xd *= p.fric; p.yd *= p.fric; p.zd *= p.fric; if (p.onGround) { p.xd *= .7; p.zd *= .7; }

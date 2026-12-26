@@ -80,7 +80,7 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     assert.deepEqual(sums, g.layers, 'каждая клетка');
     // данные блоков: сундук — таблица, число и вещи по слотам; остальные — что лежит внутри
     const items = (l: any[]) => (l ?? []).map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
-    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!), undefined, slotsOf(w.cells.get(k)) || 27)) } : { items: items(d.item ? [{ Slot: 0, ...d.item }] : d.Items ?? []) }), ...(d.spawn ? { spawn: 'minecraft:' + d.spawn } : {}) }));
+    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!), undefined, slotsOf(w.cells.get(k)) || 27)) } : { items: items(d.item ? [{ Slot: 0, ...d.item }] : d.Items ?? []) }), ...(d.spawn || d.SpawnData ? { spawn: d.SpawnData?.entity?.id ?? 'minecraft:' + d.spawn } : {}) }));
     const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), ...(d.spawn ? { spawn: d.spawn } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
     const by3 = (a: any, b: any) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0] || a.pos[2] - b.pos[2];
     assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
@@ -90,8 +90,9 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
       assert.deepEqual(got, items(d.withMap.map((i: any) => ({ Slot: i.slot, ...i.item }))), 'сундук с картой'); }
     // мобы: кто, где, куда смотрит, профессия
     const near = (v: number) => Math.round(v * 1e4) / 1e4, turn = (a: number) => near(((a % 360) + 360) % 360), vil = (v: any) => v ? [v.type, v.job, v.rank] : null, short = (v: string) => v.replace('minecraft:', '');
-    assert.deepEqual(w.mobs.map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil), ...(m.loot ? ['minecraft:' + m.loot.table, m.loot.seed, items(chest(fs.loot[m.loot.table], BigInt(m.loot.seed)))] : [])]),
-      g.mobs.map((m: any) => [m.id === 'minecraft:zombie_nautilus' ? 'drowned' : m.id.slice(10), /* утопленник с трезубцем бывает верхом: снаряжение в игре случайное, у нас он сам по себе */ ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null, ...(m.table ? [m.table, m.lootSeed, items(m.items.map((i: any) => ({ Slot: i.slot, ...i.item })))] : [])]), 'мобы');
+    const once = (id: (m: any) => string) => (m: any, i: number, l: any[]) => !/allay/.test(id(m)) || l.findIndex(q => id(q) === id(m)) === i; // сколько тихонь в клетке, игра решает случайным мира — сверяем, где они
+    assert.deepEqual(w.mobs.filter(once(m => m.type + m.x + ',' + m.y + ',' + m.z)).map(m => [m.type, near(m.x), near(m.y), near(m.z), turn(m.yaw), vil(m.vil), ...(m.loot ? ['minecraft:' + m.loot.table, m.loot.seed, items(chest(fs.loot[m.loot.table], BigInt(m.loot.seed)))] : [])]),
+      g.mobs.filter(once((m: any) => m.id + m.Pos.join())).map((m: any) => [m.id === 'minecraft:zombie_nautilus' ? 'drowned' : m.id.slice(10), /* утопленник с трезубцем бывает верхом: снаряжение в игре случайное, у нас он сам по себе */ ...m.Pos.map(near), turn(m.Rotation[0]), m.VillagerData ? [short(m.VillagerData.type), short(m.VillagerData.profession), m.VillagerData.level ?? 1] : null, ...(m.table ? [m.table, m.lootSeed, items(m.items.map((i: any) => ({ Slot: i.slot, ...i.item })))] : [])]), 'мобы');
   });
 }
 
