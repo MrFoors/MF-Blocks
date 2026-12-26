@@ -35,6 +35,7 @@ export class Redstone {
   /** форма блока со связями (стена, забор…) от соседей */ onConnect?: (k: string, s: string) => string;
   /** соседу сменили форму: ядро проверяет опору (растение, факел…); сломалось — true */ onShapeSupport?: (k: string, s: string) => boolean;
   /** шаг движущегося блока (moveCollidedEntities): ядро толкает сущности */ onPush?: (k: string, moved: string, dir: Dir, extending: boolean, source: boolean, p: number, np: number) => void;
+  /** коралл без воды: сколько ещё сверх 60 тиков (0…39) */ dries?: (x: number, y: number, z: number) => number; /** верхушка лозы срезана: возраст новой (0…24) */ sprouts?: (x: number, y: number, z: number) => number;
   /** поршень сломал блок (добыча, Block.dropResources) */ onBreak?: (x: number, y: number, z: number, s: string) => void;
   /** тик раздатчика, выбрасывателя и крафтера — предметы у Core (blockEntities.ts) */ onDispense: ((x: number, y: number, z: number, s: string) => void) | null = null;
   /** жидкость узнала о соседе */ onLiquid?: (x: number, y: number, z: number) => void;

@@ -336,6 +336,8 @@ export class Core {
     this.level.onDrop = (x, y, z, s) => { this.broke(x, y, z, s); this.dropLoot(x, y, z, s); };
     this.red.onNote = (x, y, z) => this.ring(x, y, z);
     this.grow.hatch = () => hatches(this.mobs.clock ?? hour(this.day.t));
+    this.grow.ajar = (x, y, z) => !!this.watch && !!this.hop.containerAt(x, y, z)?.parts.some(p => K(p.x, p.y, p.z) === this.watch); this.grow.onSound = (x, y, z, ev) => this.snd(x + .5, y + .5, z + .5, 'block.chorus_flower.' + ev);
+    this.red.dries = (x, y, z) => this.lootRnd(x, y, z, 'coral').int(40); this.red.sprouts = (x, y, z) => this.lootRnd(x, y, z, 'sprout').int(25);
     this.grow.onDrip = (x, y, z, delay) => { this.red.scheduleAt(x, y, z, delay); this.wake(); };
     this.red.onSettled = (x, y, z) => { const k = K(x, y, z), d = this.bes.get(k) as Find | undefined; if (!d) return; const { hit_direction: _, ...rest } = d; this.setBe(k, Object.keys(rest).length ? rest : null); };
     this.red.onDrip = (x, y, z, f) => this.snd(x + .5, y + .5, z + .5, `block.pointed_dripstone.drip_${f}_into_cauldron`, 2, Math.random() * .1 + .9);
@@ -576,6 +578,7 @@ export class Core {
     if (n === 'tnt') { if (fire) this.red.onPrime?.(x, y, z); return; } // TntBlock: горящий — поджечь, блок убрать
     if (/^(soul_)?campfire$/.test(n)) { if (fire && p.lit === 'false' && p.waterlogged !== 'true') lit('true'); return; } // CampfireBlock: зажечь (не под водой)
     if (/(^|_)candle$/.test(n) && p.waterlogged !== 'true' || /candle_cake$/.test(n)) { if (fire && p.lit === 'false') lit('true'); return; } // AbstractCandleBlock.setLit
+    if (/^(amethyst_block|budding_amethyst|amethyst_cluster|[a-z]+_amethyst_bud)$/.test(n)) { this.snd(x + .5, y + .5, z + .5, 'block.amethyst_block.chime', 1, .5 + (this.env.random || Math.random)() * 1.2); return; } // AmethystBlock
     if (n === 'chorus_flower') { if (impact) this.level.destroyBlock(x, y, z, true); return; } // ChorusFlowerBlock: ломается с добычей
     if (n === 'decorated_pot') { // DecoratedPotBlock: треснул (флаг 260 — без побочных действий), потом сломать — добыча треснувшего (черепки)
       if (impact) { this.level.setBlock(x, y, z, this.level.id(s.replace(/cracked=false/, 'cracked=true')), 260); this.level.destroyBlock(x, y, z, true); } return; }
@@ -764,7 +767,7 @@ export class Core {
           const [qx, qy, qz] = P(q); if (top < 0) top = this.world.maxY() + 1 - this.world.min; // грибам — до какой высоты смотреть небо
           const ns = settleSupport(s, (dx, dy, dz) => get(K(qx + dx, qy + dy, qz + dz)), qy - this.world.min, top); if (ns === s) continue;
           if (!ns) { this.broke(qx, qy, qz, s); this.dropLoot(qx, qy, qz, s, get); } // Block.updateOrDestroy → destroyBlock: без опоры — роняет добычу
-          put(q, ns); next.push(q);
+          put(q, !ns && s.includes('waterlogged=true') ? 'minecraft:water[level=0]' : ns); next.push(q); // была вода — остаётся
         } }
       front = next;
     }
