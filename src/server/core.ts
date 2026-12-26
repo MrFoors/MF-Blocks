@@ -527,6 +527,7 @@ export class Core {
   private drops = new WeakMap<SimEnt, number>();
   /** не живое приземлилось (Entity.checkFallDamage): предмет, TNT, падающий блок, вагонетка, шар опыта */
   private thud(e: SimEnt, y: number) {
+    if ((e as ItemEnt).noPhys) return; // застрял в блоке — выталкивает без столкновений и без шума
     const fell = /^minecraft:(water|bubble_column)\b/.test(this.world.at(Math.floor(e.x), Math.floor(e.y), Math.floor(e.z)) ?? '') ? 0 : (this.drops.get(e) ?? 0) + Math.max(0, y - e.y);
     if (e.onGround && fell > 0) this.noise('hit_ground', [e.x, e.y, e.z], e, e.support && this.world.at(...e.support)); this.drops.set(e, e.onGround ? 0 : fell);
   }
