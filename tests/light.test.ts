@@ -98,3 +98,9 @@ test('свет: таблица цветов — полдень, полночь, 
 test('свет: за краем бесконечного мира темно, у редактора — небо', () => {
   for (const endless of [false, true]) { const w = new World(); w.endless = endless; const d = new World(); for (let x = 0; x < 64; x++) for (let z = 0; z < 64; z++) { d.set(`${x},0,${z}`, 'minecraft:stone'); d.set(`${x},4,${z}`, 'minecraft:stone'); } const q = d.dump(); w.putChunk(q.pal, q.c[0]); const l = new Light(w); assert.equal(l.at(0, 2, 30) >> 4, endless ? 0 : 14); assert.equal(l.at(30, 5, 30) >> 4, 15); }
 });
+test('свет: глухой блок сломан — догадка до ответа ядра', async () => {
+  const { LightCopy } = await import('../src/core/world/light.ts'); const c = new LightCopy(), all = (v: number) => String.fromCharCode(...new Uint8Array(4096).fill(v));
+  c.apply({ all: true, min: 0, list: [[0, 0, 4, -1, all(0)], [0, 0, 5, -1, all(0)], [0, 0, 6, -1, all(0x5a)]] });
+  c.open(8, 5, 8); assert.equal(c.at(8, 5, 8), 0x49); // сверху небо 5 и факел 10 — на 1 слабее
+  c.apply({ all: false, min: 0, list: [[0, 0, 6, -1, all(0xf0)]] }); c.open(9, 5, 9); assert.equal(c.at(9, 5, 9) >> 4, 15); // открытое небо сверху — без потери
+});
