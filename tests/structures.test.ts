@@ -16,7 +16,8 @@ import { makeEnv } from '../src/server/env.ts';
 import { raise, type Raised } from '../src/core/structure/raise.ts';
 import { rotate } from '../src/core/structure/turn.ts';
 import { slotsOf } from '../src/core/world/containers.ts';
-import { chest } from '../src/core/structure/chest.ts';
+import { gameFile } from './worldgenData.ts';
+import { chest, lootTable } from '../src/core/structure/chest.ts';
 import { GameRandom } from '../src/core/random.ts';
 import { XoroRandom, chunkRandom, legacyAt, regionRandom, startRandom } from '../src/core/structure/random.ts';
 
@@ -79,7 +80,7 @@ for (const f of readdirSync(new URL('./structures/', import.meta.url)).sort()) {
     assert.deepEqual(sums, g.layers, 'каждая клетка');
     // данные блоков: сундук — таблица, число и вещи по слотам; остальные — что лежит внутри
     const items = (l: any[]) => (l ?? []).map(i => [Number(i.Slot), i.id, Number(i.count ?? 1), i.components ?? {}]).sort((a, b) => a[0] - b[0]);
-    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!), undefined, slotsOf(w.cells.get(k)) || 27)) } : { items: items(d.Items ?? []) }), ...(d.spawn ? { spawn: 'minecraft:' + d.spawn } : {}) }));
+    const mine = [...w.data].map(([k, d]) => ({ pos: k.split(',').map(Number), id: d.id, ...(d.LootTable ? { table: 'minecraft:' + d.LootTable, seed: d.LootTableSeed, items: items(chest(fs.loot[d.LootTable], BigInt(d.LootTableSeed!), undefined, slotsOf(w.cells.get(k)) || 27)) } : { items: items(d.item ? [{ Slot: 0, ...d.item }] : d.Items ?? []) }), ...(d.spawn ? { spawn: 'minecraft:' + d.spawn } : {}) }));
     const game = g.data.map((d: any) => ({ pos: d.pos, id: d.id, ...(d.table ? { table: d.table, seed: d.lootSeed } : {}), ...(d.spawn ? { spawn: d.spawn } : {}), items: items((d.items ?? []).map((i: any) => ({ Slot: i.slot, ...i.item }))) }));
     const by3 = (a: any, b: any) => a.pos[1] - b.pos[1] || a.pos[0] - b.pos[0] || a.pos[2] - b.pos[2];
     assert.deepEqual(mine.sort(by3), game.sort(by3), 'сундуки и данные');
@@ -203,4 +204,8 @@ test('порциями — то же, что одной правкой: мир, 
   // поставил свой блок, пока идёт стройка: постройка всё равно одним шагом
   const mix = fresh(); put(mix, 0); mix.handle({ t: 'edit', cells: [['-39,9,-39', 'minecraft:stone']] }); for (let i = 1; i < list.length; i++) put(mix, i); assert.equal(mix.hist.length, 2);
   mix.handle({ t: 'undo' }); mix.handle({ t: 'undo' }); mix.stop(); assert.equal(see(mix), empty);
+});
+test('сундук древнего города: чара — из списка таблицы, а не любая', async () => {
+  const t = await lootTable(gameFile, 'chests/ancient_city'); let sneak = 0;
+  for (let i = 1n; i < 300n; i++) for (const q of chest(t, i * 7919n)) if (JSON.stringify(q.components ?? {}).includes('swift_sneak')) { sneak++; assert.match(q.id, /enchanted_book$/); } assert.ok(sneak > 20, String(sneak));
 });

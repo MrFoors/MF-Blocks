@@ -15,6 +15,7 @@ import { FOSSILS, fossil } from './netherFossil.ts';
 import { COLD_FILES, RUIN_LOOT, WARM_FILES, oceanRuin } from './oceanRuin.ts';
 import { PORTALS, PORTAL_FILES, portal } from './ruinedPortal.ts';
 import { jigsaw, type Pools } from './jigsaw.ts';
+import { lootTable } from './chest.ts';
 import { template, type Template } from './template.ts';
 import { readNBT } from '../../formats/nbt.ts';
 
@@ -35,9 +36,9 @@ export async function gather(kind: string, get: (path: string) => Promise<any>, 
     const via: Record<string, string[]> = {}, pool = (n: string) => { const p = 'template_pool/' + n; if (via[n]) via[n].forEach(pool); else if (n !== 'empty') once(p, async () => { const j = out.pools[p] = await json(`worldgen/${p}.json`); for (const e of j.elements) one(e.element); if (!first) pool(bare(j.fallback)); }); };
     if (k.alias && !first) { const real = (l: any[]): void => l.forEach(b => b.groups ? b.groups.forEach((g: any) => real(g.data)) : (via[bare(b.alias)] ??= []).push(...(b.targets?.map((t: any) => t.data) ?? [b.target]).map(bare)));
       real((out.pools[k.alias] = await json(`worldgen/${k.alias}.json`)).pool_aliases); }
-    pool(k.crawl); while (wait.length) await wait.pop(); if (loot_) out.loot = await all(k.loot, n => json(`loot_table/${n}.json`)); return out;
+    pool(k.crawl); while (wait.length) await wait.pop(); if (loot_) out.loot = await all(k.loot, n => lootTable(json, n)); return out;
   }
-  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => await readTemplate(get, n)), all(loot_ ? k.loot : [], n => json(`loot_table/${n}.json`)), all(k.pools, n => json(`worldgen/${n}.json`))]);
+  const [templates, loot, pools] = await Promise.all([all(k.templates, async n => await readTemplate(get, n)), all(loot_ ? k.loot : [], n => lootTable(json, n)), all(k.pools, n => json(`worldgen/${n}.json`))]);
   return { templates, loot, pools };
 }
 
