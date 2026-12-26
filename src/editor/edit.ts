@@ -147,6 +147,7 @@ export const sendKnot = (k: string) => send({ t: 'knot', k });
 export const sendTrade = (id: number, what: Bargain) => send({ t: 'trade', id, ...what });
 export const sendCartHit = (id: number, dmg: number, creative: boolean, yaw?: number, push?: number) => send({ t: 'cartHit', id, dmg, creative, yaw, push });
 /** окно печи: следить за огнём и готовкой (null — закрыли) */
+export const sendOpen = (k: string | null) => send({ t: 'open', k });
 export const sendWatch = (k: string | null) => send({ t: 'watch', k });
 export const furnaceHooks = { set: (_k: string, _st: number[]) => { } };
 export const sendCartOpen = (id: number) => send({ t: 'cartOpen', id });
@@ -169,7 +170,7 @@ export const sendThrow = (a: { what: string, pos: number[], eye: number, yaw: nu
 export const sendThorns = (dmg: number[]) => send({ t: 'thorns', dmg });
 export const sendSpin = (ticks: number, charge?: number, charms?: Record<string, number>) => send({ t: 'spin', ticks, charge, charms });
 export const sendXp = (pos: number[], n: number, dead?: boolean) => send({ t: 'xp', pos, n, dead });
-export const sendRod = (a: { pos: number[], eye: number, yaw: number, pitch: number, off?: boolean }) => send({ t: 'rod', ...a });
+export const sendRod = (a: { pos: number[], eye: number, yaw: number, pitch: number, off?: boolean, charms?: Record<string, number> }) => send({ t: 'rod', ...a });
 export const sendStab = (a: { item: string, pos: number[], eye: number, yaw: number, pitch: number, move: number[], ticks: number, dmg?: number, creative: boolean, charms?: Record<string, number> }) => send({ t: 'stab', ...a });
 // правила мира — из настроек (вода, огонь, падение); поменялись — ядру
 let rulesKey = '';

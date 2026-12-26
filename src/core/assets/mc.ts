@@ -414,6 +414,7 @@ const POT = (() => { const b2 = (from, to, u, v, w, h, d) => ebox(from, to, u * 
       { from: [1, 16, 1], to: [15, 16, 15], faces: { up: sq } }, { from: [1, 0, 1], to: [15, 0, 15], faces: { down: sq } },
       side([1, 0, 1], [15, 16, 1], 'north'), side([1, 0, 15], [15, 16, 15], 'south'), side([1, 0, 1], [1, 16, 15], 'west'), side([15, 0, 1], [15, 16, 15], 'east')] }; })();
 // шалкер — сущность (ShulkerModel, 64×64): крышка 16×12×16 над основанием 16×8×16
+const CONDUIT = { textures: { all: 'entity/conduit/base' }, elements: [(b => ({ ...b, faces: Object.fromEntries(Object.entries(b.faces).map(([f, q]: any) => [f, { ...q, uv: [q.uv[0] * 2, q.uv[1] * 4, q.uv[2] * 2, q.uv[3] * 4] }])) }))(ebox([5, 5, 5], [11, 11, 11], 0, 0, 6, 6, 6, false))] }; // картинка 32×16; работает — render/conduit.ts
 const SHULKER = (n: string) => { const c = n.replace(/_?shulker_box$/, ''); return { textures: { all: 'entity/shulker/shulker' + (c ? '_' + c : '') },
   elements: [ebox([0, 0, 0], [16, 8, 16], 0, 28, 16, 8, 16, false), ebox([0, 4, 0], [16, 16, 16], 0, 0, 16, 12, 16, false)] }; };
 /** крышку открывают (render/lids.ts): off — блок без неё, only — она одна */
@@ -619,9 +620,9 @@ export function template(state) {
         if (key !== undefined) { const a = pickVar(bs.variants[key]); if (a) applies.push(a); }
       }
       for (const p of bs?.multipart || []) if (!p.when || test(p.when, props)) { const a = pickVar(p.apply); if (a) applies.push(a); }
-      if (name === 'bell') applies.push({ fake: BELL });
+      if (name === 'bell') applies.push({ fake: BELL }); if (name === 'conduit') applies = [{ fake: CONDUIT }];
     }
-    if (name === 'bubble_column') { const t = { parts: [], quads: [], boxes: [], full: false, cube: false }; ready(state, t); return t; } // сам столб не виден — видна вода в нём (рисует кусок) и пузырьки
+    if (name === 'bubble_column' || name === 'conduit' && props.lid) { const t = { parts: [], quads: [], boxes: [], full: false, cube: false }; ready(state, t); return t; } // сам столб не виден — видна вода в нём (рисует кусок) и пузырьки
     let t = await build(applies, name, props);
     if (!t.parts.length) t = await build([{ fake: fake('missing', [0, 0, 0], [16, 16, 16]) }], name);
     if (name === 'water') (t as any).overlay = await texture('block/water_overlay').then(x => material(x, tint(name), true, 'water')).catch(() => null); // бок воды у стекла и листвы (как в игре)

@@ -38,3 +38,4 @@ export function thorns(worn: (Thing | null | undefined)[], rnd: () => number = M
 /** Быстрая перезарядка: за сколько тиков заряжается арбалет (CrossbowItem.getChargeDuration) */ export const loadTime = (l = 0) => Math.floor(f(1.25 - .25 * l) * 20);
 /** Порыв ветра: во сколько раз сильнее толкает ветер от удара булавой */ export const burst = (l = 0) => f([0, 1.2, 1.75, 2.2][l] ?? 1.5 + .35 * (l - 1));
 /** Подводное дыхание: тратится ли в этот тик воздух (decreaseAirSupply) */ export const gasps = (l: number, rnd: () => number = Math.random) => !(l > 0 && rnd() >= 1 / (l + 1));
+/** Выпад: толчок по взгляду, только вбок (ApplyEntityImpulse) */ export const lunge = (l: number, yaw: number, pitch: number) => { const k = f(.458 * l), a = yaw * Math.PI / 180, c = Math.cos(pitch * Math.PI / 180); return [-Math.sin(a) * c * k, Math.cos(a) * c * k]; };
