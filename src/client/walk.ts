@@ -15,6 +15,7 @@ import { caught } from './item/bucket.ts';
 import { drawLine } from './item/fishingRod.ts';
 import { cake } from './item/food.ts';
 import { held, me, offHeld } from './item/item.ts';
+import { chartOf } from '../render/item/chart.ts';
 import { cancelAll, inHand, inOff, itemOf, leaveAll, releaseAll, tickAll, using } from './item/items.ts';
 import { nameMob } from './item/nameTag.ts';
 import { blocked, disarm } from './item/shield.ts';
@@ -522,7 +523,8 @@ $('viewB').onclick = () => setView((view + 1) % 3);
 // (атрибут camera_distance), но не дальше блоков: Camera.getMaxZoom — 8 лучей из точек ±0.1 вокруг глаз, ближайшее попадание.
 // Прицел остаётся из глаз (aimHook), перекрестие в игре в этом виде не рисуется. Модель игрока — render/player.ts
 let view = 0;
-const animTick = () => { const w = walker!; weaponTick(); swingBy(w.fx.level('haste') ? -w.fx.level('haste') : w.fx.level('mining_fatigue') * 2); playerTick({ swap: attackScale(held(), swapT + 1, swift()), x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, item: held() || null, off: offHeld(), swimming: w.swimming || w.crawling, passenger: riding !== null, glide: w.gliding ? [w.vx, w.vy, w.vz] : null, crouch: w.sneaking && !w.flying }); }; // анимации тела (render/player.ts)
+/** что видно в правой руке: у карты важен номер */ const inMain = () => chartOf(st.cur) !== null ? st.cur : held() || null;
+const animTick = () => { const w = walker!; weaponTick(); swingBy(w.fx.level('haste') ? -w.fx.level('haste') : w.fx.level('mining_fatigue') * 2); playerTick({ swap: attackScale(held(), swapT + 1, swift()), x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, item: inMain(), off: offHeld(), swimming: w.swimming || w.crawling, passenger: riding !== null, glide: w.gliding ? [w.vx, w.vy, w.vz] : null, crouch: w.sneaking && !w.flying }); }; // анимации тела (render/player.ts)
 export const mySkin = () => ({ name: gfx.skin || 'steve', slim: gfx.arms === 'slim', d3: gfx.skin3d !== false, own: gfx.skin === 'own' || gfx.skin === 'nick' ? store.get('mfb-skin-own') || undefined : undefined }); // nick — скачанный по нику, хранится так же
 function setView(n: number) {
   me.view = view = n; $('cross').hidden = !!n; $('viewB').classList.toggle('on', !!n);

@@ -10,6 +10,7 @@ import { bulletObj } from './shulkerBullet.ts';
 import { fangsObj } from './fangs.ts';
 import { SHINY } from '../core/player/inventory.ts';
 import { flame, flicker } from './mob/flame.ts';
+import { chartOf, framedChart } from './item/chart.ts';
 import { ROT, DIR, type Ent, type Variant } from '../core/world/entities.ts';
 
 // ─── СУЩНОСТИ В СЦЕНЕ ────────────────────────────────────────────────────
@@ -53,8 +54,9 @@ async function draw(id: number) {
       await mc.loadPaintings(); const v = vmap().get(e.variant!) || { w: 1, h: 1, asset: 'kebab' };
       o.add(meshes(await mc.paintTpl(v.asset, v.w, v.h, r)));
     } else {
-      o.add(meshes(await mc.modelTpl('block/' + e.type, r)));
-      if (e.item) o.add(await itemObj(e.item, e.rot || 0, r));
+      const map = chartOf(e.item); o.add(meshes(await mc.modelTpl('block/' + e.type + (map === null ? '' : '_map'), r)));
+      if (map !== null) { const at = new THREE.Group(); at.add(framedChart(map, e.rot || 0)); at.matrixAutoUpdate = false; at.matrix.copy(turn(r)); o.add(at); }
+      else if (e.item) o.add(await itemObj(e.item, e.rot || 0, r));
     }
   } catch (err) { mc.noteErr(err); }
   if (gen !== g0 || objs.get(id) !== o) entGroup.remove(o); // пока грузилось — сущность уже поменяли

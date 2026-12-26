@@ -26,6 +26,7 @@ import { MARKS, type Clock, type Mark } from '../core/world/day.ts';
 import { makeEnv } from '../server/env.ts';
 import { fromBar, nameOf, own, pinv, toBar } from '../client/inv.ts';
 import type { It } from '../core/player/inventory.ts';
+import type { Chart } from '../core/world/charts.ts';
 import type { Action, Blow, Cell, Change, Event, Fx, Guard, Live } from '../server/protocol.ts';
 import type { Bargain, Gear, Stable } from '../core/entity/mob.ts';
 import { hush, loopSound, play, playDisc, sound, stopDisc, stopLoop, tri } from '../client/sound.ts';
@@ -80,6 +81,7 @@ const send = (a: Action) => { if (!/^(player|stab|rideInput|noise)$/.test(a.t)) 
 /** игрок «Прогулки» → ядро (коробка столкновения; null — вышел) */
 /** события ядра для «Прогулки» (её модуль подключает обработчик) */
 export const coreHooks: { // по одному в строке — чаты дописывают сюда одновременно
+  chart?: (e: Extract<Event, { t: 'chart' }>) => void,
   /** мир или кусок загружен */ loaded?: () => void,
   /** кровать и якорь возрождения (client/bed.ts) */ sleep?: (e: Extract<Event, { t: 'sleep' }>) => void,
   /** часы мира */ time?: (d: Clock) => void,
@@ -107,6 +109,7 @@ export const sendBucket = (k: string, fill: boolean) => send({ t: 'bucket', k, f
 /** игрок бьёт вагонетку / жмёт по ней предметом */
 /** яйцо призыва по блоку k со стороны d; удар по мобу (без урона и места — убрать: редактор) */
 /** нажал на компостер, ягоды (core/world/touch.ts) */
+export const sendChart = (id: number, m?: Chart) => send({ t: 'chart', id, m }), sendChartFlag = (id: number, k: string) => send({ t: 'chartFlag', id, k });
 export const sendBrush = (k: string, side: Dir) => send({ t: 'brush', k, side });
 export const sendTouch = (k: string, item: string, comps?: Record<string, unknown>) => send({ t: 'touch', k, item, comps });
 export const sendBreath = (pos: number[]) => send({ t: 'breath', pos });
@@ -229,6 +232,7 @@ function onEvent(e: Event) {
     case 'error': console.error('ядро:', e.msg); toast('⚠ ' + e.msg); break;
     case 'ack': editAck = e.id; break;
     case 'island': coreHooks.island?.(e.p, e.done); break;
+    case 'chart': coreHooks.chart?.(e); break;
     case 'time': coreHooks.time?.(e.day); break;
     case 'light': coreHooks.light?.(e); break;
     case 'perf': perfWait.splice(0).forEach(f => f(e)); break;

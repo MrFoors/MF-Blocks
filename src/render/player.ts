@@ -1,6 +1,7 @@
 // Модель игрока (5а): геометрия из игры (MF-GameDump → public/models/player.json, player_slim.json — PlayerModel: голова, тело, руки, ноги
 // и второй слой скина), скин — 64×64, как в игре. Видна только в виде от третьего лица (в игре своё тело от первого лица не рисуется).
 // Положение — как LivingEntityRenderer: поворот по Y на 180° − поворот тела, scale(-1, -1, 1), × 0.9375 (AvatarRenderer.scale), сдвиг −1.501
+import { ChartMesh, chartOf } from './item/chart.ts';
 import * as THREE from 'three';
 import { needles } from './item/needle.ts';
 import * as mc from '../core/assets/mc.ts';
@@ -96,7 +97,7 @@ async function load(s: Skin, k: string) {
   if (k !== key) return;
   alphaAt = s.d3 !== false ? alphaOf(t) : null;
   for (const n in parts) delete parts[n];
-  inner.clear(); inner.add(part(d)); slimArm = s.slim; parts.right_arm?.add(held3p); parts.left_arm?.add(off3p); armPx.clear(); armPx.add(part(d.children.find((c: any) => c.name === 'right_arm'), false)); t.needsUpdate = true; mat.map = t; mat.needsUpdate = true;
+  inner.clear(); inner.add(part(d)); slimArm = s.slim; parts.right_arm?.add(held3p); parts.left_arm?.add(off3p); armPx.clear(); armPx.add(part(d.children.find((c: any) => c.name === 'right_arm'), false)); armLx.clear(); armLx.add(part(d.children.find((c: any) => c.name === 'left_arm'), false)); t.needsUpdate = true; mat.map = t; mat.needsUpdate = true;
 }
 // ─── АНИМАЦИИ (HumanoidModel.setupAnim) ─────────────────────────────────
 // Состояние за тик, как у LivingEntity: поворот тела догоняет голову (tickHeadTurn: ×0.3, не дальше 50°, при ходьбе — по направлению шага),
@@ -137,7 +138,7 @@ export function held(name: string, ctx: mc.ItemCtx, now?: string) {
   objs.set(k, o); o.catch(() => objs.delete(k)); if (objs.size > 240) objs.delete(objs.keys().next().value!); return { k, o };
 }
 function hold(h: { obj: THREE.Group, name: string | null, load: number }, name: string | null, ctx: mc.ItemCtx, now?: string) {
-  const c = name ? held(name.replace(/^compass#.*/, 'compass'), ctx, now ?? needles.now(name)) : null; if ((c?.k ?? null) === h.name) return; h.name = c?.k ?? null; const n = ++h.load; if (!c) { h.obj.clear(); return; }
+  const c = name && !(chartOf(name) !== null && ctx.startsWith('first')) /* карту от первого лица рисует chart1p */ ? held(name.replace(/^(compass|\w*map)#.*/, '$1'), ctx, now ?? needles.now(name)) : null; if ((c?.k ?? null) === h.name) return; h.name = c?.k ?? null; const n = ++h.load; if (!c) { h.obj.clear(); return; }
   c.o.then(o => { if (n === h.load) { h.obj.clear(); h.obj.add(o); } }).catch(() => {});
 }
 /** предметы — заранее: от первого лица и со стороны, в обе руки (main — только в правую); у лука и арбалета — все стадии */
@@ -287,6 +288,29 @@ export async function skinByNick(nick: string): Promise<{ data: string, slim: bo
 const armRoot = new THREE.Group(), armPx = new THREE.Group(), itemRoot = new THREE.Group(), itemObj = new THREE.Group(), offRoot = new THREE.Group(), offObj = new THREE.Group(), sway = new THREE.Group();
 armRoot.matrixAutoUpdate = itemRoot.matrixAutoUpdate = offRoot.matrixAutoUpdate = false; offRoot.add(offObj); armPx.scale.setScalar(1 / 16); armRoot.add(armPx); itemRoot.add(itemObj);
 sway.add(armRoot, itemRoot, offRoot); hand.scene.add(sway);
+/** левая рука и карты: в правой (или в обеих) и в левой */
+const armLRoot = new THREE.Group(), armLx = new THREE.Group(), charts = [null, null] as (ChartMesh | null)[]; armLRoot.matrixAutoUpdate = false; armLRoot.visible = false; armLx.scale.setScalar(1 / 16); armLRoot.add(armLx); sway.add(armLRoot);
+/** картинка карты в руке (renderMap): точки карты → рука */ const SHEET = RY(180).multiply(RZ(180)).multiply(new THREE.Matrix4().makeScale(.38, .38, .38)).multiply(T(-.5, -.5, 0)).multiply(new THREE.Matrix4().makeScale(1 / 128, 1 / 128, 1 / 128));
+function chart1p(i: 0 | 1, name: string | null, m?: THREE.Matrix4) {
+  const id = m ? chartOf(name) : null; let c = charts[i]; if (c && c.chart !== id) { sway.remove(c); c.geometry.dispose(); c = charts[i] = null; } if (id === null) return;
+  if (!c) { c = charts[i] = new ChartMesh(id); c.matrixAutoUpdate = false; sway.add(c); } c.matrix.copy(m!).multiply(SHEET); c.refresh();
+}
+/** renderPlayerArm: рука без предмета; k — 1 правая, −1 левая, h — насколько опущена */
+const armAt = (k: number, h: number, sw: number, sq = Math.sqrt(sw)) => T(k * (.64000005 - .3 * Math.sin(sq * Math.PI)), .4 * Math.sin(sq * Math.PI * 2) - .6 - h * .6, -.4 * Math.sin(sw * Math.PI) - .71999997)
+  .multiply(RY(k * 45)).multiply(RY(k * Math.sin(sq * Math.PI) * 70)).multiply(RZ(k * Math.sin(sw * sw * Math.PI) * -20)).multiply(T(-k, 3.6, 3.5)).multiply(RZ(k * 120)).multiply(RX(200)).multiply(RY(k * -135)).multiply(T(k * 5.6, 0, 0));
+/** renderHand: resetPose, zRot = ±0.1 */
+const poseArm = (g: THREE.Group, k: number) => { const arm = g.children[0]; if (arm) { const b = arm.userData.base; arm.position.set(b[0], b[1], b[2]); arm.rotation.set(b[3], b[4], .1 * k, 'ZYX'); } };
+/** карта одной рукой (renderOneHandedMap) */
+function oneHanded(k: 1 | -1, name: string, h: number, sw: number) {
+  const at = T(k * .125, -.125, 0), sq = Math.sqrt(sw), x = Math.sin(sq * Math.PI), root = k > 0 ? armRoot : armLRoot; root.visible = true; root.matrix.copy(at).multiply(RZ(k * 10)).multiply(armAt(k, h, sw)); poseArm(k > 0 ? armPx : armLx, k);
+  chart1p(k > 0 ? 0 : 1, name, at.multiply(T(k * .51, -.08 - h * 1.2, -.75)).multiply(T(k * -.5 * x, .4 * Math.sin(sq * Math.PI * 2) - .3 * x, -.3 * Math.sin(sw * Math.PI))).multiply(RX(x * -45)).multiply(RY(k * x * -30)));
+}
+/** карта в обеих руках (renderTwoHandedMap): смотришь вниз — поднимается к глазам */
+function twoHanded(name: string, pitch: number, h: number, sw: number) {
+  const sq = Math.sqrt(sw), tilt = -Math.cos(Math.min(1, Math.max(0, 1.1 - pitch / 45)) * Math.PI) * .5 + .5, at = T(0, .1 * Math.sin(sw * Math.PI), -.4 * Math.sin(sq * Math.PI)).multiply(T(0, .04 - h * 1.2 - tilt * .5, -.72)).multiply(RX(tilt * -85));
+  for (const k of [1, -1]) { const root = k > 0 ? armRoot : armLRoot; root.visible = true; root.matrix.copy(at).multiply(RY(182)).multiply(RX(45)).multiply(RZ(k * -41)).multiply(T(k * .3, -1.1, .45)); poseArm(k > 0 ? armPx : armLx, k); }
+  chart1p(0, name, at.multiply(RX(Math.sin(sq * Math.PI) * 20)).multiply(new THREE.Matrix4().makeScale(2, 2, 2)));
+}
 const main1p = { obj: itemObj, name: null as string | null, load: 0 }, off1p = { obj: offObj, name: null as string | null, load: 0 };
 // тотем вылетает перед глазами (ScreenEffectRenderer.renderItemActivationAnimation): 40 тиков крутится и подлетает. ponytail: только от первого лица
 const popRoot = new THREE.Group(), pop1p = { obj: new THREE.Group(), name: null as string | null, load: 0 }; let popAt = 0, popX = 0, popY = 0; popRoot.matrixAutoUpdate = false; popRoot.visible = false; popRoot.add(pop1p.obj); hand.scene.add(popRoot);
@@ -308,11 +332,10 @@ export function placeHand(p: { /** невидим: пустой руки не в
   offRoot.visible = !!S.off && !poseOf(u)?.both; offRoot.matrix.copy(T(-.56, -.52 - (1 - lerp(a, S.ohO, S.oh)) * (spear(S.off) ? 1.95 : 1) * .6, -.72)); // вторая рука: пустая не видна; с натянутым луком и заряженным арбалетом — тоже (evaluateWhichHandsToRender)
   mat.visible = !p.hidden; armRoot.visible = !name; itemRoot.visible = !!name; const eat = p.use?.kind === 'eat' ? p.use : null;
   if (eat?.off) offRoot.matrix.premultiply(bite(eat, -1));
+  armLRoot.visible = false; if (chartOf(name) === null) chart1p(0, null); if (chartOf(S.off) === null) chart1p(1, null); else oneHanded(-1, S.off!, 1 - lerp(a, S.ohO, S.oh), 0); // карты
   if (!name) { // renderPlayerArm, правая рука
-    armRoot.matrix.copy(T(.64000005 - .3 * Math.sin(sq * Math.PI), .4 * Math.sin(sq * Math.PI * 2) - .6 - h * .6, -.4 * Math.sin(sw * Math.PI) - .71999997))
-      .multiply(RY(45)).multiply(RY(Math.sin(sq * Math.PI) * 70)).multiply(RZ(Math.sin(sw * sw * Math.PI) * -20))
-      .multiply(T(-1, 3.6, 3.5)).multiply(RZ(120)).multiply(RX(200)).multiply(RY(-135)).multiply(T(5.6, 0, 0));
-    const arm = armPx.children[0]; if (arm) { const b = arm.userData.base; arm.position.set(b[0], b[1], b[2]); arm.rotation.set(b[3], b[4], .1, 'ZYX'); } // renderHand: resetPose, zRot = 0.1
+    armRoot.matrix.copy(armAt(1, h, sw)); poseArm(armPx, 1);
+  } else if (chartOf(name) !== null) { if (S.off) oneHanded(1, name, h, sw); else twoHanded(name, p.pitch, h, sw);
   } else { // applyItemArmTransform + swingArm (WHACK)
     const m = itemRoot.matrix.copy(T(.56, -.52 - hk * .6, -.72)); if (eat && !eat.off) m.premultiply(bite(eat, 1));
     const first = u && poseOf(u)!.first; if (first && u.kind !== 'loaded') first(m, u, name);

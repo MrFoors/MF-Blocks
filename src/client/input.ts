@@ -19,6 +19,7 @@ import { stampBlocks } from './ui/settings.ts';
 import { openBeacon } from './ui/beacon.ts';
 import { openCutter } from './ui/cutter.ts';
 import { openSmithing } from './ui/smith.ts';
+import { openCartography } from './ui/cartography.ts';
 import { openSign, signUse } from './ui/sign.ts';
 import { isSign } from '../core/world/sign.ts';
 import { touch } from '../core/world/touch.ts';
@@ -249,6 +250,7 @@ export function potUse(k: string) {
   if (mc.parse(s).name === 'dragon_egg') { sendLeap(k); return true; } // DragonEggBlock.useWithoutItem
   if (mc.parse(s).name === 'crafting_table') { own.table(k); return true; } // верстак (CraftingMenu)
   if (mc.parse(s).name === 'stonecutter') { openCutter(k); return true; }
+  if (mc.parse(s).name === 'cartography_table') { openCartography(k); return true; }
   if (mc.parse(s).name === 'smithing_table') { openSmithing(k); return true; }
   if (pat(k, s)) return true; // компостер, ягоды, котёл
   if (openContainer(k)) return true; // сундук, бочка, шалкер, воронка, раздатчик, выбрасыватель — окно с предметами
