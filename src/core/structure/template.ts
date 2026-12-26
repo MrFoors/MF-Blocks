@@ -36,7 +36,7 @@ export function boxOf(t: Template, at: Pos, r: number, pivot: Pos, flip: Mirror 
 const RANDOM = /^minecraft:((\w*copper_)?chest|trapped_chest|barrel|dispenser|dropper|hopper|crafter|decorated_pot|[a-z_]*shulker_box)\b/;
 
 /** air: false — воздух шаблона не ставится (STRUCTURE_AND_AIR); mob — чем дополнить моба шаблона */
-export type Stamp = { air?: boolean, mob?: (id: string, nbt: any) => Partial<Mob>, /** форму не подстраивать: ставится как в шаблоне (known shape) */ still?: boolean,
+export type Stamp = { air?: boolean, /** в воде воду не набирать */ dry?: boolean, mob?: (id: string, nbt: any) => Partial<Mob>, /** форму не подстраивать: ставится как в шаблоне (known shape) */ still?: boolean,
   /** уцелел ли блок: обработчики шаблона; y — для случайного */ keep?: (x: number, y: number, z: number, s: string | null) => boolean, /** каждый столбик опускается на землю (GravityProcessor) */ sink?: boolean,
   /** спрятать находки (CappedProcessor), по очереди: среди всех блоков шаблона случайные limit блоков from становятся to с таблицей раскопок */ hide?: Hide[],
   /** зеркало */ flip?: Mirror, /** порча блоков (правила обработчиков): во что превратился; undefined — не ставить. Состояние — ещё не повёрнутое, x, y, z — мира */ turn?: (s: string | null, x: number, y: number, z: number) => string | null | undefined };
@@ -59,7 +59,7 @@ export function stamp(w: Site, t: Template, at: Pos, r: number, pivot: Pos, c: B
     const h = found.get(cell); if (h) { s = state(h.to); nbt = { id: 'minecraft:brushable_block', LootTable: h.table, LootTableSeed: String(legacyAt(0n, q[0], w.ry(q[1]), q[2]).long()) }; }
     if (o.turn) { const v = o.turn(s, q[0], raw, q[2]); if (v === undefined) continue; s = v; if (nbt && !(s && info(s)!.flags & FLAG.blockEntity)) nbt = undefined; } // сундук утонул в лаве — данных нет
     const was = fluid(w.get(...q)), wets = fluid(s ?? undefined); w.set(...q, s && face(s)); put.push(q);
-    if (wets === 'water' || wets === 'lava') own.add(q.join()); else if (s && SOAK.test(s)) { if (was === 'water') w.set(...q, face(soak(s))); else if (was !== 'lava') dry.push(q); }
+    if (wets === 'water' || wets === 'lava') own.add(q.join()); else if (s && !o.dry && SOAK.test(s)) { if (was === 'water') w.set(...q, face(soak(s))); else if (was !== 'lava') dry.push(q); }
     if (nbt) w.data.set(q.join(), nbt); if (nbt && s && RANDOM.test(s)) { const n = String(rnd.long()); if (nbt.LootTable) w.data.set(q.join(), { ...nbt, LootTable: nbt.LootTable.replace('minecraft:', ''), LootTableSeed: n }); } }
   // сухие клетки набирают воду от источника рядом (кроме воды самого шаблона), и так по цепочке
   for (let more = true; more && dry.length;) { more = false; dry = dry.filter(q => { for (const d of UP_FIRST) { const n: Pos = [q[0] + d[0], q[1] + d[1], q[2] + d[2]], f = fluid(w.get(...n)); if (f !== 'water' && f !== 'lava' || own.has(n.join())) continue;

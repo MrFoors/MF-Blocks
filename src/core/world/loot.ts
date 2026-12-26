@@ -35,6 +35,7 @@ export function roll(table: any, c: LootCtx): Item[] {
       const w = valid.reduce((s, e) => s + (e.weight ?? 1), 0); if (!valid.length || !w) continue;
       let pick = valid[0];
       if (valid.length > 1) { let k = c.rnd.int(w); for (const e of valid) { k -= e.weight ?? 1; if (k < 0) { pick = e; break; } } }
+      if (pick.type === 'loot_table') { out.push(...roll(pick.value, c)); continue; } // своя таблица на месте записи. ponytail: функции записи, набора и внешней таблицы к её вещам не применяются — в таблицах построек их там нет
       if (pick.type !== 'item') continue; // dynamic (содержимое горшка, шалкера) — позже, с блок-сущностями
       let it: Item = { id: 'minecraft:' + strip(pick.name), count: 1 };
       for (const f of [...list(pick.modifier), ...list(pool.modifier), ...list(table.modifier)]) it = fn(f, it, c);
