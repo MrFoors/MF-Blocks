@@ -118,13 +118,15 @@ export class Pillar implements Feature {
 
 /** есть ли у клетки жидкость и источник ли это воды */ export const spring = (s: string | undefined) => { const q = fluidOf(s); return !!q && q.t === 'water' && q.a >= 8; };
 /** MultifaceBlock.getStateForPlacement: приложить грань d к клетке; null — не держится или уже есть */
-function face(w: Region, block: string, p: V, d: Dir) { const was = w.get(...p), mine = name(w, ...p) === block, s = mine ? was! : state(block, { waterlogged: String(spring(was)) }); return mine && s.includes(d[0] + '=true') || !attaches(w.get(...go(p, d)), OPP[d[0]]) ? null : s.replace(d[0] + '=false', d[0] + '=true'); }
+function face(w: Region, block: string, p: V, d: Dir) { const was = w.get(...p), mine = !!was && name(w, ...p) === block; if (mine && was.includes(ON[d[0]]) || !attaches(w.get(...go(p, d)), OPP[d[0]])) return null; let s = was; if (!mine) { const key = block + spring(was); s = CLEAN.get(key); if (!s) CLEAN.set(key, s = state(block, { waterlogged: String(spring(was)) })); } return s!.replace(d[0] + '=false', ON[d[0]]); }
+/** пустая прожилка или лишайник, сухие и в воде */ const CLEAN = new Map<string, string>(); /** грань есть */ export const ON: Record<string, string> = Object.fromEntries(ALL.map(d => [d[0], d[0] + '=true'])); const BACK: Record<string, Dir> = Object.fromEntries(ALL.map(d => [d[0], ALL.find(k => k[0] === OPP[d[0]])!]));
 /** MultifaceSpreader: из клетки p с гранью from — в сторону to: та же клетка, соседняя стена, за угол. Прожилка скалка растёт и от самого скалка, но не на него; ways — сколько способов пробовать */
 export function creep(w: Region, block: string, s: string | undefined, p: V, from: Dir, to: Dir, ways = 3): boolean {
-  if (to[0] === from[0] || to[0] === OPP[from[0]]) return false; const vein = block === 'sculk_vein', own = !!s && bare(s) === block; if ((own || !vein) && !(s!.includes(from[0] + '=true') && !s!.includes(to[0] + '=true'))) return false;
-  const side = go(p, to), back = ALL.find(k => k[0] === OPP[to[0]])!, l: [V, Dir][] = [[p, to], [side, from], [go(side, from), back]];
-  for (const [q, k] of l.slice(0, ways)) {
-    const n = w.get(...q), id = name(w, ...q); if (vein) { if (/^(sculk|sculk_catalyst|moving_piston)$/.test(name(w, ...go(q, k))) || k === back && q !== p && faceFull(w.get(...side), k[0]) || fluidOf(n) && !spring(n) || id !== block && !soft(n) || /^(soul_)?fire$/.test(id)) continue; } else if (n && id !== block && n !== WATER) continue;
+  if (to[0] === from[0] || to[0] === OPP[from[0]]) return false; const vein = block === 'sculk_vein', own = !!s && s.startsWith(block, 10); if ((own || !vein) && !(s!.includes(ON[from[0]]) && !s!.includes(ON[to[0]]))) return false;
+  let q = p, k = to; for (let i = 0; i < ways; i++) {
+    if (i === 1) { q = go(p, to); k = from; } else if (i === 2) { q = go(q, from); k = BACK[to[0]]; } const n = w.get(...q);
+    if (n) { const id = name(w, ...q); if (id !== block && (vein ? !soft(n) || fluidOf(n) && !spring(n) || id === 'fire' || id === 'soul_fire' : n !== WATER)) continue; }
+    if (vein) { const on = name(w, ...go(q, k)); if (on === 'sculk' || on === 'sculk_catalyst' || on === 'moving_piston' || i === 2 && faceFull(w.get(...go(p, to)), k[0])) continue; }
     const t = face(w, block, q, k); if (t) { w.set(...q, t); return true; }
   }
   return false;

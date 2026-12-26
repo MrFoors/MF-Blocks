@@ -9,13 +9,13 @@ import { state } from '../structure/site.ts';
 import type { Region } from './chunk.ts';
 import type { Feature } from './features.ts';
 import { name, oneOf, type Tags } from './blocks.ts';
-import { creep, spring } from './caves.ts';
+import { ON, creep, spring } from './caves.ts';
 import { ALL, OPP, go, shuffled, up, type Dir, type V } from './trees.ts';
 
-const VEIN = 'sculk_vein', SCULK = 'minecraft:sculk', WATER = 'minecraft:water[level=0]', f = Math.fround, id = (s: string | undefined) => s ? s.replace('minecraft:', '').replace(/\[.*/, '') : 'air';
+const VEIN = 'sculk_vein', SCULK = 'minecraft:sculk', WATER = 'minecraft:water[level=0]', f = Math.fround, IDS = new Map<string, string>(), id = (s: string | undefined) => { if (!s) return 'air'; let n = IDS.get(s); if (!n) IDS.set(s, n = s.replace('minecraft:', '').replace(/\[.*/, '')); return n; };
 /** createWorldGenSpreader */ const COST = 50, QUIET = 1, DECAY = 5, MORE = 10, FAR = 144;
 /** соседи без углов куба */ const NEAR: V[] = []; for (let z = -1; z <= 1; z++) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if ((!x || !y || !z) && (x || y || z)) NEAR.push([x, y, z]);
-const faces = (s: string | undefined) => ALL.filter(d => s!.includes(d[0] + '=true'));
+const faces = (s: string | undefined) => ALL.filter(d => s!.includes(ON[d[0]]));
 /** заряд: где, сколько осталось, пауза, сколько ещё протянет вне скалка, грани последней прожилки (null — ещё не был) */ type Charge = { p: V, n: number, wait: number, life: number, faces: Dir[] | null };
 
 export class Sculk implements Feature {
@@ -41,7 +41,7 @@ export class Sculk implements Feature {
   }
   /** attemptSpreadVein: новые прожилки вокруг; true — что-то выросло */
   private veins(w: Region, c: Charge, s: string | undefined, n: string) {
-    const all = (ways = 3) => { let any = false; for (const d of ALL) if (n !== VEIN || s!.includes(d[0] + '=true')) for (const e of ALL) any = creep(w, VEIN, s, c.p, d, e, ways) || any; return any; };
+    const all = (ways = 3) => { let any = false; for (const d of ALL) if (n !== VEIN || s!.includes(ON[d[0]])) for (const e of ALL) any = creep(w, VEIN, s, c.p, d, e, ways) || any; return any; };
     if (n === 'sculk' || n === VEIN || c.faces && !c.faces.length) return all(); if (!c.faces) return all(1); if (s && !spring(s)) return false; // regrow: та же прожилка заново
     const l = c.faces.filter(d => attaches(w.get(...go(c.p, d)), OPP[d[0]])); if (!l.length) return false; w.set(...c.p, state(VEIN, { waterlogged: String(!!fluidOf(s)), ...Object.fromEntries(l.map(d => [d[0], 'true'])) })); return true;
   }
@@ -54,12 +54,12 @@ export class Sculk implements Feature {
   private free(w: Region, [x, y, z]: V) { const s = w.get(x, y + 1, z); if (s && s !== WATER) return false; let n = 0; for (let b = 0; b <= 2; b++) for (let c = -4; c <= 4; c++) for (let a = -4; a <= 4; a++) if (this.quiet.has(name(w, x + a, y + b, z + c)) && ++n > 2) return false; return true; }
   /** attemptPlaceSculk: камень под прожилкой становится скалком, вокруг него — новые прожилки */
   private eat(w: Region, r: GameRandom, p: V) {
-    const s = w.get(...p); for (const d of shuffled(ALL, r)) { if (!s!.includes(d[0] + '=true')) continue; const q = go(p, d); if (!this.eats.has(name(w, ...q))) continue; w.set(...q, SCULK);
+    const s = w.get(...p); for (const d of shuffled(ALL, r)) { if (!s!.includes(ON[d[0]])) continue; const q = go(p, d); if (!this.eats.has(name(w, ...q))) continue; w.set(...q, SCULK);
       for (const a of ALL) for (const b of ALL) creep(w, VEIN, SCULK, q, a, b); for (const e of ALL) if (e[0] !== OPP[d[0]]) { const v = go(q, e), t = w.get(...v); if (id(t) === VEIN) this.trim(w, t!, v); } return true; }
     return false;
   }
   /** onDischarged: грань, что смотрит на скалк, прожилке не нужна */
-  private trim(w: Region, s: string, p: V) { for (const d of ALL) if (s.includes(d[0] + '=true') && name(w, ...go(p, d)) === 'sculk') s = s.replace(d[0] + '=true', d[0] + '=false'); w.set(...p, faces(s).length ? s : fluidOf(w.get(...p)) ? WATER : null); }
+  private trim(w: Region, s: string, p: V) { for (const d of ALL) if (s.includes(ON[d[0]]) && name(w, ...go(p, d)) === 'sculk') s = s.replace(d[0] + '=true', d[0] + '=false'); w.set(...p, faces(s).length ? s : fluidOf(w.get(...p)) ? WATER : null); }
   /** getValidMovementPos: к соседнему скалку, лучше — к прожилке, под которой есть что превратить */
   private next(w: Region, r: GameRandom, p: V, o: V): V | null {
     let to: V | null = null; for (const [a, b, c] of shuffled(NEAR, r)) { const q: V = [p[0] + a, p[1] + b, p[2] + c]; if ((o[0] - q[0]) ** 2 + (o[2] - q[2]) ** 2 > FAR) continue; const s = w.get(...q), n = id(s); if (n !== 'sculk' && n !== VEIN || !this.clear(w, p, a, b, c)) continue;

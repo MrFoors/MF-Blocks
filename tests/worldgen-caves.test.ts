@@ -7,15 +7,18 @@ import { Lands } from '../src/core/worldgen/endless.ts';
 import { Decorator, WOODS } from '../src/core/worldgen/features.ts';
 import { D, gameFile, placedOf, read, recorded } from './worldgenData.ts';
 
-// серный родник — постройка из шаблона, их ещё нет; в этих чанках он и в игре не встал
-test('пещеры, озёра, кораллы, льды, бледный сад — как в игре', async t => {
-  const g = read(new URL('real-caves.json', D)); let l: Lands, dec: Decorator; try { l = await Lands.load(BigInt(g.seed), gameFile); dec = await Decorator.load(climateTable().biomes, gameFile); recorded(dec, g); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+/** запись настоящих чанков против нашей; возвращает, какие украшения в ней встали */
+async function check(file: string, t: { skip: (m: string) => void }, skip = '') {
+  const g = read(new URL(file, D)); let l: Lands, dec: Decorator; try { l = await Lands.load(BigInt(g.seed), gameFile); dec = await Decorator.load(climateTable().biomes, gameFile); recorded(dec, g); } catch (e) { console.error(String(e)); t.skip('нет сети'); return null; }
   const all = new Map<string, Chunk>(), chunk = (x: number, z: number) => { const k = x + ',' + z; let c = all.get(k); if (!c) all.set(k, c = l.chunk(x, z)); return c; }, diff: string[] = [], seen = new Set<string>();
   for (const { chunk: [cx, cz], placed } of g.chunks) { const r = new Region(BigInt(g.seed), cx, cz, chunk), got = placedOf(dec, r, [...r.near], l.pal, chunk);
-    placed.filter((q: any) => q[0] !== 'minecraft:rooted_sulfur_spring').forEach((q: any, i: number) => { if (q[3]) seen.add(q[0]); if (JSON.stringify(got[i]) !== JSON.stringify(q)) diff.push(`${cx},${cz} ${JSON.stringify(got[i])} — в игре ${JSON.stringify(q)}`); }); }
-  assert.deepEqual(diff, []); assert.ok(seen.size >= 20, 'видов украшений в записи: ' + seen.size);
-});
+    placed.filter((q: any) => q[0] !== skip).forEach((q: any, i: number) => { if (q[3]) seen.add(q[0]); if (JSON.stringify(got[i]) !== JSON.stringify(q)) diff.push(`${cx},${cz} ${JSON.stringify(got[i])} — в игре ${JSON.stringify(q)}`); }); }
+  assert.deepEqual(diff, []); return seen;
+}
+// серный родник — постройка из шаблона, их ещё нет; в этих чанках он и в игре не встал
+test('пещеры, озёра, кораллы, льды, бледный сад — как в игре', async t => { const seen = await check('real-caves.json', t, 'minecraft:rooted_sulfur_spring'); if (seen) assert.ok(seen.size >= 20, 'видов украшений в записи: ' + seen.size); });
+test('скалк глубокой тьмы — как в игре', async t => { const seen = await check('real-deep.json', t); if (seen) assert.equal(seen.size, 2); });
 test('в мирах до восьмой версии новых украшений нет', async t => {
-  let old: Decorator; try { old = await Decorator.load(['lush_caves', 'dripstone_caves', 'pale_garden', 'plains'], gameFile, WOODS); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
-  const names = (old as unknown as { list: { name: string }[] }).list.map(p => p.name); assert.ok(names.includes('trees_plains')); for (const n of ['lake_lava_surface', 'pointed_dripstone', 'glow_lichen', 'pale_garden_vegetation', 'lush_caves_clay']) assert.ok(!names.includes(n), n);
+  let old: Decorator; try { old = await Decorator.load(['lush_caves', 'dripstone_caves', 'pale_garden', 'deep_dark', 'plains'], gameFile, WOODS); } catch (e) { console.error(String(e)); return t.skip('нет сети'); }
+  const names = (old as unknown as { list: { name: string }[] }).list.map(p => p.name); assert.ok(names.includes('trees_plains')); for (const n of ['lake_lava_surface', 'pointed_dripstone', 'glow_lichen', 'pale_garden_vegetation', 'lush_caves_clay', 'sculk_patch_deep_dark']) assert.ok(!names.includes(n), n);
 });
