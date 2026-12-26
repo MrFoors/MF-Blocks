@@ -19,5 +19,5 @@ function bush(t: THREE.Texture) {
 const mats = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>();
 /** материал куста для материала листвы (тон и окраска по биому — его же) */
 export function lushMat(m: any) {
-  let q = mats.get(m); if (!q) { mats.set(m, q = m.clone() as THREE.MeshLambertMaterial); q.userData = { ...m.userData, lush: true }; q.map = bush(m.map); q.alphaTest = .5; q.transparent = false; q.side = THREE.DoubleSide; } return q;
+  let q = mats.get(m); if (!q) { mats.set(m, q = m.clone() as THREE.MeshLambertMaterial); q.userData = { ...m.userData, lush: true }; q.map = bush(m.map); q.alphaTest = .5; q.transparent = false; q.side = THREE.FrontSide; /* изнанку закрывает крона, а стоила она десятую часть кадра (замер на телефоне 2026-12-26); ребром листики и так тают (texarr.ts), поэтому не выскакивают */ } return q;
 }

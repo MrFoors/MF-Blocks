@@ -1,9 +1,9 @@
 // Земля под постройкой (Beardifier): к плотности добавляется насыпь под каждой жёсткой частью и выемка над её полом, у стыков частей — вдвое слабее.
-// Крепость и руины троп засыпаны: у её частей плотность только растёт (bury). Древний город — в пещере по размеру частей (cave, в игре beard_box). ponytail: encapsulate — с испытаниями
+// Крепость и руины троп засыпаны: у её частей плотность только растёт (bury). Древний город — в пещере по размеру частей (cave, в игре beard_box). Камеры испытаний завёрнуты в камень со всех сторон (wrap, в игре encapsulate)
 import type { Box } from '../structure/site.ts';
 
 /** жёсткие части: коробка и насколько пол выше её низа; стыки: x, y пола, z. Простые данные — уходят в потоки */
-export type Beard = { boxes: [box: Box, floor: number, how?: 'bury' | 'cave'][], joints: [number, number, number][] };
+export type Beard = { boxes: [box: Box, floor: number, how?: 'bury' | 'cave' | 'wrap'][], joints: [number, number, number][] };
 export const REACH = 12; const f = Math.fround, SIZE = REACH * 2, K8 = f(.8), K4 = f(.4);
 const KERNEL = Float32Array.from({ length: SIZE ** 3 }, (_, i) => { const y = i % SIZE - REACH + .5, x = Math.floor(i / SIZE) % SIZE - REACH, z = Math.floor(i / SIZE / SIZE) - REACH; return Math.E ** (-(x * x + y * y + z * z) / 16); });
 /** Mth.fastInvSqrt: приближение через биты числа */
@@ -23,6 +23,8 @@ export function beardify(p: Float32Array, b: Beard, X: number, min: number, Z: n
     for (let y = Math.max(0, floor - 11 - min); y <= Math.min(height - 1, floor + 11 - min); y++) { const dy = (min + y - floor) / 2, far = f(dx * dx + dy * dy + dz * dz); if (far < 36) sum[col + y] += f(1 - f(f(Math.sqrt(far)) / 6)); } } };
   const cave = (q: Box, floor: number) => { for (let z = Math.max(0, q[2] - REACH + 1 - Z); z <= Math.min(15, q[5] + REACH - 1 - Z); z++) for (let x = Math.max(0, q[0] - REACH + 1 - X); x <= Math.min(15, q[3] + REACH - 1 - X); x++) { const dx = Math.max(0, q[0] - X - x, X + x - q[3]), dz = Math.max(0, q[2] - Z - z, Z + z - q[5]), col = (z * 16 + x) * height;
     for (let y = Math.max(0, floor - REACH + 1 - min); y <= Math.min(height - 1, q[4] + REACH - 1 - min); y++) { const h = min + y; sum[col + y] += f(push(dx, Math.max(0, floor - h, h - q[4]), dz, h - floor) * K8); } } };
-  for (const [q, floor, how] of b.boxes) if (how) (how === 'bury' ? bury : cave)(q, q[1] + floor); else each(q[0], q[2], q[3], q[5], q[1] + floor, K8, true); for (const [x, y, z] of b.joints) each(x, z, x, z, y, K4, false);
+  const wrap = (q: Box) => { for (let z = Math.max(0, q[2] - REACH + 1 - Z); z <= Math.min(15, q[5] + REACH - 1 - Z); z++) for (let x = Math.max(0, q[0] - REACH + 1 - X); x <= Math.min(15, q[3] + REACH - 1 - X); x++) { const dx = Math.max(0, q[0] - X - x, X + x - q[3]) / 2, dz = Math.max(0, q[2] - Z - z, Z + z - q[5]) / 2, col = (z * 16 + x) * height;
+    for (let y = Math.max(0, q[1] - REACH + 1 - min); y <= Math.min(height - 1, q[4] + REACH - 1 - min); y++) { const dy = Math.max(0, q[1] - min - y, min + y - q[4]) / 2, far = f(dx * dx + dy * dy + dz * dz); if (far < 36) sum[col + y] += f(f(1 - f(f(Math.sqrt(far)) / 6)) * K8); } } };
+  for (const [q, floor, how] of b.boxes) if (how) ({ bury, cave, wrap })[how](q, q[1] + floor); else each(q[0], q[2], q[3], q[5], q[1] + floor, K8, true); for (const [x, y, z] of b.joints) each(x, z, x, z, y, K4, false);
   for (let i = 0; i < p.length; i++) if (sum[i]) p[i] += sum[i];
 }
