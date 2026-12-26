@@ -455,7 +455,7 @@ function use(): unknown {
     if (bedUse(h.key, s)) return true;
     if (signUse(h.key, h.normal) || potUse(h.key)) return; // горшки: посадить растение, положить предмет
     if (/redstone_ore\[/.test(s)) sendRing(h.key); // светится, а блок из руки всё равно ставится
-    if (mc.use(s, true)) return act(center(), 'use');
+    if (mc.use(s, true) && !(/copper_golem_statue/.test(s) && /_axe$/.test(held()))) return act(center(), 'use'); // статую топором — чистить
     if (GUI.test(mc.parse(s).name) || /iron_(door|trapdoor)/.test(s)) return; // окно игры / железная дверь — блок не ставится
   }
   const it = inHand(); if (it.use) { const r = it.use(h, s); if (r !== false) return r; } // предмет в руке
