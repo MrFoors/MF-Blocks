@@ -21,3 +21,7 @@ console.log('world ok');
   if (w.size !== 8 || w.get('65,1,5') !== 'dirt' || w.unsaved.size || !w.touched.has(ck(0, 0))) { console.error('FAIL putChunk', w.size); process.exit(1); }
   w.dropChunk(ck(1, 0)); if (+w.size !== 1 || w.states().join() !== 'glass' || w.has('64,0,5')) { console.error('FAIL dropChunk', w.size); process.exit(1); }
   console.log('stream chunks ok'); }
+// листва: distance на картинку не влияет — кусок не пересобираем, но записываем
+{ const { World } = await import('../src/core/world/world.ts'); const w = new World(), L = (d: number) => `minecraft:oak_leaves[distance=${d},persistent=false,waterlogged=false]`;
+  w.set('5,5,5', L(1)); w.touched.clear(); w.touchedY.clear(); w.unsaved.clear(); w.set('5,5,5', L(2)); if (w.touched.size || !w.unsaved.size) { console.error('FAIL листва'); process.exit(1); }
+  w.set('5,5,5', L(2).replace('waterlogged=false', 'waterlogged=true')); if (!w.touched.size) { console.error('FAIL листва в воде'); process.exit(1); } console.log('leaves ok'); }

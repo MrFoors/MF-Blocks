@@ -7,7 +7,7 @@ import { ck, ckXZ } from '../core/world/world.ts';
 import { coreHooks, sendLight, world } from '../editor/edit.ts';
 import { me } from '../client/item/item.ts';
 import { SOLO } from '../client/state.ts';
-import { lit, litColor } from './lit.ts';
+import { early, lit, litColor } from './lit.ts';
 import { bench, cam, controls, dist, frameHooks, gfx, hand, renderer } from './scene.ts';
 
 const B = 16, H = 128, copy = new LightCopy(), todo = new Set<string>(), buf = new Uint16Array(B * B * B);
@@ -44,16 +44,25 @@ function columns(k: number) {
   for (let i = 0; i < 4096; i++) { const o = (((cz & 7) * 64 + (i >> 6)) * CW + (cx & 7) * 64 + (i & 63)) * 4, f = Math.max(0, floor[i]); cols[o] = f & 255; cols[o + 1] = f >> 8; cols[o + 2] = Math.min(255, Math.max(0, roof[i] - f)); }
   colNew = true;
 }
+/** поменялся блок — пересчитать один столбец, а не 4096 */
+const colOne = new Map<number, Set<number>>(), hot = new Set<string>();
+function column(k: number, i: number) {
+  const [cx, cz] = ckXZ(k), c = world.chunks.get(k); if (!c || owner.get(slot(cx, cz)) !== k) return; let floor = 0, roof = -1;
+  for (let y = world.maxY(); y >= world.min; y--) { const id = c.layers.get(y)?.[i]; if (!id) continue; if (solid(id)) { floor = y - world.min + 1; break; } if (roof < 0 && dims(id)) roof = y - world.min + 1; }
+  const o = (((cz & 7) * 64 + (i >> 6)) * CW + (cx & 7) * 64 + (i & 63)) * 4; cols[o] = floor & 255; cols[o + 1] = floor >> 8; cols[o + 2] = Math.min(255, Math.max(0, roof - floor)); colNew = true;
+}
+early.push(() => { if (hot.size && hot.size < 9 && tex && got) for (const k of hot) if (todo.delete(k)) put(k); hot.clear(); }); // сломал — свет в том же кадре; много сразу — как обычно, понемногу
 const dim: boolean[] = [], dims = (id: number) => dim[id] ??= damp(world.pal[id]) > 0 || /^minecraft:(water|bubble_column|kelp|seagrass|tall_seagrass)\b/.test(world.pal[id]);
 function colStep(now: number) { // кусок-два за кадр; картинка 1 МБ — не чаще 5 раз в секунду
   const cx = Math.floor(cam.position.x / 64), cz = Math.floor(cam.position.z / 64), at = cx + ',' + cz + ',' + world.min; lit.litMin.value = world.min;
   if (at !== colAt) { colAt = at; for (let x = cx - 4; x < cx + 4; x++) for (let z = cz - 4; z < cz + 4; z++) { const k = ck(x, z); if (owner.get(slot(x, z)) !== k && world.chunks.has(k)) colTodo.add(k); } }
+  for (const [k, s] of colOne) { if (s.size > 64) colTodo.add(k); else if (!colTodo.has(k)) for (const i of s) column(k, i); } colOne.clear();
   let n = 0; for (const k of colTodo) { colTodo.delete(k); const [x, z] = ckXZ(k); if (x < cx - 4 || x >= cx + 4 || z < cz - 4 || z >= cz + 4) continue; columns(k); if (++n > 1) break; }
   if (colNew && now - colT > 200) { colNew = false; colT = now; colTex.needsUpdate = true; }
 }
 function chunk(k: number) { if (!mid) return; const [x, z] = ckXZ(k), h = H / 2 / B; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let y = mid[1] - h; y < mid[1] + h; y++) want(x * 64 + i * B, y * B, z * 64 + j * B); }
 
-world.lit = { mark(x, y, z, a, b) { if (!on) return; if (solid(a) !== solid(b)) want(x, y, z); if (solid(a) !== solid(b) || dims(a) !== dims(b)) colTodo.add(ck(x >> 6, z >> 6)); }, reset(k) { if (on) if (k !== undefined) colTodo.add(k); else { owner.clear(); colAt = ''; cols.fill(0); colNew = true; } if (!on || !mid) return; if (k !== undefined) chunk(k); else window(mid, null); } };
+world.lit = { mark(x, y, z, a, b) { if (!on) return; if (solid(a) !== solid(b)) { if (!solid(b)) copy.open(x, y, z); want(x, y, z); hot.add(`${x >> 4},${y >> 4},${z >> 4}`); } if (solid(a) !== solid(b) || dims(a) !== dims(b)) { const k = ck(x >> 6, z >> 6); let s = colOne.get(k); if (!s) colOne.set(k, s = new Set()); s.add((z & 63) << 6 | (x & 63)); } }, reset(k) { if (on) if (k !== undefined) colTodo.add(k); else { owner.clear(); colAt = ''; cols.fill(0); colNew = true; } if (!on || !mid) return; if (k !== undefined) chunk(k); else window(mid, null); } };
 coreHooks.light = (e: Sent) => {
   if (!on) return; copy.apply(e); got = true; if (e.all) { if (mid) window(mid, null); return; }
   for (const [cx, cz, y, q] of e.list) if (q >= 0) want(cx * 64 + (q & 3) * B, y, cz * 64 + (q >> 2) * B); else if (q === -2) chunk(ck(cx, cz)); else for (let i = 0; i < 16; i++) want(cx * 64 + (i & 3) * B, y, cz * 64 + (i >> 2) * B);
