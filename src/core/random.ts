@@ -8,6 +8,7 @@ export class GameRandom {
   float() { return Math.fround(this.next(24) * F); }
   bool() { return this.next(1) !== 0; }
   double() { const a = this.next(26); return (a * 2 ** 27 + this.next(27)) * DB; }
+  /** nextInt без границы: 32 бита */ int32() { return this.next(32) | 0; }
   /** nextLong: 64 бита со знаком */
   long() { return BigInt.asIntN(64, (BigInt(this.next(32)) << 32n) + BigInt(this.next(32) | 0)); }
   /** 0…n−1 */
