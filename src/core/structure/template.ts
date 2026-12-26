@@ -33,7 +33,7 @@ export function boxOf(t: Template, at: Pos, r: number, pivot: Pos, flip: Mirror 
   return [0, 1, 2].map(i => Math.min(a[i], b[i]) + at[i]).concat([0, 1, 2].map(i => Math.max(a[i], b[i]) + at[i])) as Box;
 }
 /** контейнеры со случайной добычей (RandomizableContainer): каждому игра тратит одно число, даже если таблицы нет */
-const RANDOM = /^minecraft:(chest|trapped_chest|barrel|dispenser|dropper|hopper|crafter|decorated_pot|[a-z_]*shulker_box)\b/;
+const RANDOM = /^minecraft:((\w*copper_)?chest|trapped_chest|barrel|dispenser|dropper|hopper|crafter|decorated_pot|[a-z_]*shulker_box)\b/;
 
 /** air: false — воздух шаблона не ставится (STRUCTURE_AND_AIR); mob — чем дополнить моба шаблона */
 export type Stamp = { air?: boolean, mob?: (id: string, nbt: any) => Partial<Mob>, /** форму не подстраивать: ставится как в шаблоне (known shape) */ still?: boolean,

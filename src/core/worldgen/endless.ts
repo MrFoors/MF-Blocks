@@ -14,7 +14,7 @@ import { Places, type Start } from './places.ts';
 import { Carvers } from './carver.ts';
 import { Chunk, HEIGHT, MIN_Y, Palette, Region } from './chunk.ts';
 import type { Files } from './density.ts';
-import { CAVES, Decorator, PLANTS, UNDER, WOODS, YARD } from './features.ts';
+import { CAVES, Decorator, GROVE, PLANTS, UNDER, WOODS, YARD } from './features.ts';
 import { Terrain } from './terrain.ts';
 import { Climate } from './climate.ts';
 import { climateTable } from './climateTable.ts';
@@ -23,8 +23,8 @@ import { Zoom } from './zoom.ts';
 import { holds, soft as replaceable } from './blocks.ts';
 import { needsSupport, survives } from '../world/support.ts';
 
-/** версия генерации: пишется в мир. Меняешь то, от чего зависят блоки, — новый номер, а прежний мир создаётся по-прежнему. 1 — всюду равнина, голый камень; 2 — биомы и поверхность; 3 — растения без деревьев, лёд и снег; 4 — постройки; 5 — деревья, большие грибы и бамбук; 6 — аванпост и земля под ним; 7 — деревни; 8 — пещеры с мхом и капельником, озёра, кораллы, льды, бледный сад, скалк; 9 — крепость с порталом Края, руда не попадает в постройки; 10 — окаменелости, пустынный колодец, серный родник */
-export const GEN = 10;
+/** версия генерации: пишется в мир. Меняешь то, от чего зависят блоки, — новый номер, а прежний мир создаётся по-прежнему. 1 — всюду равнина, голый камень; 2 — биомы и поверхность; 3 — растения без деревьев, лёд и снег; 4 — постройки; 5 — деревья, большие грибы и бамбук; 6 — аванпост и земля под ним; 7 — деревни; 8 — пещеры с мхом и капельником, озёра, кораллы, льды, бледный сад, скалк; 9 — крепость с порталом Края, руда не попадает в постройки; 10 — окаменелости, пустынный колодец, серный родник; 11 — заброшенные лагеря */
+export const GEN = 11;
 const SEA_WATER = 'minecraft:water[level=0]';
 /** правило материала первой версии: без поверхности */
 export const BARE = { type: 'sequence', sequence: ['bedrock_floor', 'overworld/copper_ore_vein', 'overworld/iron_ore_vein', 'overworld/underground'] };
@@ -73,7 +73,7 @@ export class Endless {
   private constructor(seed: bigint, pal: Palette, decor: Decorator, land: Endless['land'], spawn: Endless['spawn'], places: Places | null, woods: boolean, caves: boolean, halls: boolean) { this.halls = halls; this.woods = woods; this.caves = caves; this.places = places; this.spawn = spawn; this.seed = seed; this.pal = pal; this.decor = decor; this.land = land; }
   /** land — кто считает толщу (палитра общая); нет — сами, в этом же потоке. get — любой файл игры: json — разобранный, шаблон — байтами */
   /** где появиться: x, z */ readonly spawn: LandSource['spawn'];
-  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource) { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen); const l = land, table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : gen < 8 ? WOODS : gen < 10 ? CAVES : undefined, gen < 7 ? [] : YARD), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5, gen >= 8, gen >= 9); }
+  static async load(seed: bigint, get: Files, gen = GEN, land?: LandSource) { if (!Object.keys(BLOCKS).length) throw new Error('нет таблицы блоков'); land ??= await Lands.load(seed, get, gen); const l = land, table = gen < 2 ? null : climateTable(); return new Endless(seed, l.pal, await Decorator.load(table?.biomes ?? [PLAIN], get, gen < 3 ? UNDER : gen < 5 ? [...UNDER, ...PLANTS] : gen < 8 ? WOODS : gen < 10 ? CAVES : undefined, gen < 7 ? [] : gen < 11 ? YARD : [...YARD, ...GROVE]), (x, z, b) => l.chunk(x, z, b), () => l.spawn(), gen < 4 ? null : await Places.load(seed, get, gen), gen >= 5, gen >= 8, gen >= 9); }
 
   /** толща чанка, уже подогнанная под постройки рядом */
   private ground = (cx: number, cz: number) => this.lands.get(key(cx, cz), async () => this.land(cx, cz, await this.places?.beard(cx, cz)));
@@ -113,7 +113,7 @@ export class Endless {
         loose.sort((a, b) => a - b); const side = (s: string) => SIDEWAYS.test(s) || this.caves && WALLS.test(s), hang = this.woods ? loose.filter(q => { const s = this.pal.list[ids[q]]; return side(s) || this.caves && HANGING.test(s); }).reverse() : []; // лианы висят друг на друге — их сверху вниз
         for (const q of hang.length ? [...loose, ...hang] : loose) { const s = this.pal.list[ids[q]], x = cx * 16 + (q & 15), y = (q >> 8) + c.min, z = cz * 16 + (q >> 4 & 15); if (this.woods && side(s) && ((q & 15) % 15 === 0 || (q >> 4 & 15) % 15 === 0)) { rim.push([x & CH - 1, y, z & CH - 1]); continue; } /* держится, может быть, за дерево в соседнем чанке — проверим, когда готов весь кусок */ if (ids[q] && !holds(r, s, x, y, z)) ids[q] = WET.test(s) ? this.pal.id(SEA_WATER) : 0; } }
       const own = new Map<string, Data>(); for (const d of all) for (const [k, v, id] of d.data) { const [a, b, e] = k.split(',').map(Number); if (ids[c.index(a, b, e)] === id) own.set(k, v); } // блок на месте — его данные тоже
-      for (const [k, v] of own) { const [a, b, e] = k.split(',').map(Number), n = slotsOf(this.pal.list[ids[c.index(a, b, e)]]), map = v.LootTable && MAPS.test(v.LootTable) && p ? await p.treasure(a, e) : null; bes.push([k, { ...v, ...v.LootTable && n && n !== 27 && { slots: n }, ...map && { treasure: { ...map, map: (map.x >> 4 & 32767) * 65536 + (map.z >> 4 & 65535) } } }]); }
+      for (const [k, v] of own) { const [a, b, e] = k.split(',').map(Number), n = slotsOf(this.pal.list[ids[c.index(a, b, e)]]), map = v.LootTable && MAPS.test(v.LootTable) && p ? await p.treasure(a, e) : null; bes.push([k, { ...v, ...v.LootTable && n && n !== 27 && { slots: n }, ...v.LootTable?.includes('abandoned_camp') && { biome: c.biome(a, b, e) }, ...map && { treasure: { ...map, map: (map.x >> 4 & 32767) * 65536 + (map.z >> 4 & 65535) } } }]); }
       for (const b of put.get(key(cx, cz)) ?? []) mobs.push(...b.mobs); mobs.push(...deco(cx, cz).mobs!);
       const wet = new Set<string>(); for (const m of [...c.marks, ...all.flatMap(d => d.marks)]) if (/^minecraft:(water|lava)\b/.test(this.pal.list[ids[c.index(...m)]])) wet.add(m.join()); flow.push(...wet);
       if (c.zones) { area ??= { ids: new Uint8Array((HEIGHT >> 2) * 256), names: c.zones.names }; const n = HEIGHT >> 2, a = (cx - x * TILE) * 4, b = (cz - z * TILE) * 4; for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) for (let h = 0; h < n; h++) area.ids[h << 8 | b + p << 4 | a + q] = c.zones.ids[((p + 1) * 6 + q + 1) * n + h]; }

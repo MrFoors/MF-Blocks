@@ -65,7 +65,7 @@ const bounds = (e: Element, at: Pos, r: number): Box => e.grow ? [...at, ...at] 
 const lift = (b: Box, d: number): Box => [b[0], b[1] + d, b[2], b[3], b[4] + d, b[5]];
 
 /** жилец из шаблона: у жителя — одежда, профессия, возраст; скоту вид и окрас выбирает игра */
-const dweller = (id: string, n: any): Partial<Mob> => { const d = n.VillagerData; return { ...d ? { vil: { type: bare(d.type), job: bare(d.profession), rank: Number(d.level ?? 1), xp: 0 } } : id === 'armor_stand' ? {} : { wild: true }, ...Number(n.Age ?? 0) && { age: Number(n.Age) }, ...n.equipment?.head && { worn: [null, null, null, { id: n.equipment.head.id, count: 1 }] } }; };
+const dweller = (id: string, n: any): Partial<Mob> => { const d = n.VillagerData; return { ...d ? { vil: { type: bare(d.type), job: bare(d.profession), rank: Number(d.level ?? 1), xp: 0 } } : id === 'armor_stand' ? {} : id === 'cushion' ? { skin: n.color } : { wild: true }, ...Number(n.Age ?? 0) && { age: Number(n.Age) }, ...n.equipment?.head && { worn: [null, null, null, { id: n.equipment.head.id, count: 1 }] } }; };
 
 export class Part implements Piece {
   box: Box; readonly e: Element; readonly at: Pos; readonly r: number;
