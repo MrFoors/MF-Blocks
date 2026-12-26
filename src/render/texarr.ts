@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { litPatch } from './lit.ts';
-import { solidLeaf, thinLeaf, thinTwig } from './thin.ts';
+import { thinTwig } from './thin.ts';
 
 // ─── МАССИВ ТЕКСТУР ──────────────────────────────────────────────────────
 // Куски мира рисуются не «по материалу на каждую текстуру» (сотни команд видеокарте на кусок), а из массивов текстур:
@@ -37,10 +37,10 @@ function put(a: Arr, t: THREE.Texture) { // новый слой с картин�
 export function layerOf(t: THREE.Texture): [Arr, number] {
   const a = arrOf((t as any).image.width); let l = a.layers.get(t); if (l === undefined) a.layers.set(t, l = put(a, t)); return [a, l];
 }
-/** листва: два слоя подряд — как есть и сплошной (прорези закрашены тёмным оттенком самой листвы) */
+/** листва сплошная: прорези закрашены тёмным оттенком самой листвы — глубина кроны */
 export function leafLayer(t: THREE.Texture): [Arr, number] {
   const a = arrOf((t as any).image.width); let l = a.leaves.get(t); if (l !== undefined) return [a, l];
-  a.leaves.set(t, l = put(a, t)); const f = put(a, t), px = a.size * a.size * 4, d = a.data.subarray(f * px, (f + 1) * px), c = [0, 0, 0]; let n = 0;
+  a.leaves.set(t, l = put(a, t)); const px = a.size * a.size * 4, d = a.data.subarray(l * px, (l + 1) * px), c = [0, 0, 0]; let n = 0;
   for (let i = 0; i < px; i += 4) if (d[i + 3] > 127) { n++; for (let k = 0; k < 3; k++) c[k] += d[i + k]; }
   for (let i = 0; i < px; i += 4) { if (d[i + 3] <= 127) for (let k = 0; k < 3; k++) d[i + k] = n ? c[k] / n * .52 : 0; d[i + 3] = 255; }
   return [a, l];
@@ -90,17 +90,17 @@ const patch = (uni: { value: THREE.DataArrayTexture }) => (s: any) => {
   diffuseColor *= tc;`);
 };
 const mats = new Map<string, THREE.Material>();
-export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'leaf' | 'solid' | 'lush' = '') { // twig — веточки, leaf — листва, solid — она же вдали, lush — своя пышная (lush.ts)
+export function arrMat(a: Arr, src: THREE.MeshLambertMaterial, kind: '' | 'twig' | 'lush' = '') { // twig — веточки, lush — своя пышная (lush.ts)
   const alpha = src.transparent ? 2 : src.alphaTest > 0 ? 1 : 0, two = src.side === THREE.DoubleSide, k = a.size + '|' + alpha + '|' + two + '|' + kind;
   let m = mats.get(k) as THREE.MeshLambertMaterial;
   if (!m) {
     m = new THREE.MeshLambertMaterial({ map: WHITE, vertexColors: true, side: src.side, transparent: src.transparent, depthWrite: src.depthWrite, alphaTest: src.alphaTest,
       polygonOffset: src.polygonOffset, polygonOffsetFactor: src.polygonOffsetFactor, polygonOffsetUnits: src.polygonOffsetUnits });
     m.forceSinglePass = !!src.transparent; // полупрозрачное двустороннее — одним проходом: грани в общем порядке по удалённости (chunks.ts, sortTranslucent), как в игре
-    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ if (kind === 'leaf') thinLeaf(s); if (kind === 'solid') solidLeaf(s); litPatch(s, r, true); }; m.customProgramCacheKey = () => 'texarr' + kind;
+    m.onBeforeCompile = (s, r) => { patch(a.uni)(s); if (kind === 'twig' || kind === 'lush') thinTwig(s); if (kind === 'lush') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;'); /* свет с обеих сторон одинаковый */ litPatch(s, r, true); }; m.customProgramCacheKey = () => 'texarr' + kind;
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: WHITE, alphaTest: src.alphaTest || 0 }); // тень вырезанных (листва) — по их пикселям
     m.userData.depth.onBeforeCompile = patch(a.uni); m.userData.depth.customProgramCacheKey = () => 'texarr-depth';
-    mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig'); if (kind === 'leaf') { m.userData.solid = arrMat(a, src, 'solid'); m.userData.solid.userData.leaf = m; }
+    mats.set(k, m); m.userData.twig = kind === 'lush' ? () => m : () => arrMat(a, src, 'twig');
   }
   return m;
 }
