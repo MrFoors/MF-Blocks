@@ -251,7 +251,7 @@ export class Mobs extends MobBody {
     }
   }
   /** isInWaterOrRain */
-  rained(e: Mob) { return e.water > 0 || this.env.rain() && this.sunlit(e); }
+  rained(e: Mob) { return e.water > 0 || this.rainOn(e); }
   /** задыхается в стене; тонет: воздуха на 15 секунд, потом 2 урона в секунду */
   private breathe(e: Mob) {
     if (this.inWall(e)) this.hurt(e, 1, { fall: true }); if (e.aboard !== undefined && this.dunked(e)) { const v = this.env.list.find(o => o.id === e.aboard) as Mob | undefined; if (v && SHAKES.test(v.type)) this.getDown(e, v); } // dismountsUnderwater
@@ -260,7 +260,7 @@ export class Mobs extends MobBody {
   /** burnUndead: на солнце загорается на 8 секунд */
   private sunburn(e: Mob, b: Brain) {
     if (unburnt(this.ai.clock())) return; const br = b.magic();
-    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !(e.water > 0) && !this.env.rain() && this.sunlit(e) && !e.barding /* броня зомби-лошади (sunProtectionSlot) */) { const hat = e.worn?.[3]; if (hat) { e.worn![3] = wear(hat, b.rnd.int(2)); this.changed.add(e); } else e.fire = Math.max(e.fire ?? 0, 160); } // шлем бережёт, пока не сломается
+    if (br > .5 && f32(b.rnd.float() * 30) < f32(f32(br - f32(.4)) * 2) && !this.rained(e) && this.sunlit(e) && !e.barding /* броня зомби-лошади (sunProtectionSlot) */) { const hat = e.worn?.[3]; if (hat) { e.worn![3] = wear(hat, b.rnd.int(2)); this.changed.add(e); } else e.fire = Math.max(e.fire ?? 0, 160); } // шлем бережёт, пока не сломается
   }
 
   // ─── урон ───

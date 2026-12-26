@@ -3,7 +3,7 @@
 // Каждый тик на каждый участок 16×16 — speed бросков с шансом 1/48: случайный столбец. Верх столбца (как карта высот MOTION_BLOCKING):
 //  · вода-источник под ним в холодном биоме (< 0,15), свет блоков < 10, не со всех четырёх сторон вода — становится льдом (и без осадков);
 //  · при осадках в холодном биоме — снег слоем (до «наибольшей высоты снега», по умолчанию 1 слой).
-// Пока нет: дождь гасит огонь. Котёл наполняется дождём и снегом (handlePrecipitation).
+// Дождь гасит огонь — fluid.ts, мочит пашню — grow.ts. Когда идёт и когда кончается — skies.ts. Котёл наполняется дождём и снегом (handlePrecipitation).
 import { parse, str } from './blocks.ts';
 import { BIOMES } from './biomes.ts';
 import { cold } from './cold.ts';
@@ -14,6 +14,11 @@ type Get = (x: number, y: number, z: number) => string | undefined;
 const nameOf = (s?: string) => s ? parse(s).name : '';
 const isWater = (s?: string) => !!s && (/^minecraft:(water|bubble_column|kelp|kelp_plant|seagrass|tall_seagrass)\b/.test(s) || s.includes('waterlogged=true'));
 
+/** осадки биома: дождь, снег или ничего (пустыня, Край). Биом неизвестен — дождь */
+export function fallsIn(biome: string, min: number, x: number, y: number, z: number): 'rain' | 'snow' | null {
+  const id = biome.replace('minecraft:', ''), b = BIOMES.get(id) ?? BIOMES.get('minecraft:' + id); if (!((b?.d ?? 1) > 0) || /^(the_void|the_end|(small_)?end_\w+)$/.test(id)) return null;
+  return b && (min < 0 ? cold(b.t, !!b.patches, x, y, z) : b.t < .15) ? 'snow' : 'rain'; // с высотой холодает только в мире, где море на 63
+}
 export class Weather {
   /** низ мира */ min = 0;
   speed = 3; snow = false; maxSnow = 1; // правила: randomTickSpeed, идут ли осадки, MAX_SNOW_ACCUMULATION_HEIGHT
@@ -29,6 +34,10 @@ export class Weather {
   private set(x: number, y: number, z: number, s: string | null) { this.put(x, y, z, s); this.changed.add(x + ',' + y + ',' + z); }
   /** холодно для снега и льда (Biome.coldEnoughToSnow: температура < 0,15) */
   cold(x: number, y: number, z: number) { const b = BIOMES.get(this.biomeAt(x, y, z)); return !!b && (this.min < 0 ? cold(b.t, !!b.patches, x, y, z) : b.t < .15); } // с высотой холодает только в мире, где море на 63
+  /** что падает с неба в этой клетке, если идут осадки (Biome.getPrecipitationAt) */
+  falls(x: number, y: number, z: number) { return fallsIn(this.biomeAt(x, y, z), this.min, x, y, z); }
+  /** над этим блоком кончается столбец осадков (MOTION_BLOCKING) */
+  stops(s: string) { return this.moves(s) || isWater(s) || /^minecraft:lava\b/.test(s); }
   private lit?: (x: number, y: number, z: number) => number;
   private blockLight(x: number, y: number, z: number, need: number) { return this.lit ? this.lit(x, y, z) >= need : bright((a, b, c) => this.get(x + a, y + b, z + c), y - this.min, this.maxY() + 1 - this.min, need, false); }
   /** один тик игры: броски по участкам 16×16 */
@@ -40,13 +49,12 @@ export class Weather {
   }
   /** верх столбца (MOTION_BLOCKING): первый сверху блок, который мешает движению или с жидкостью; topY — клетка над ним */
   private surface(x: number, z: number) {
-    for (let y = this.top(x, z); y >= this.min; y--) { const s = this.get(x, y, z); if (s && (this.moves(s) || isWater(s) || /^minecraft:lava\b/.test(s))) return y + 1; }
+    for (let y = this.top(x, z); y >= this.min; y--) { const s = this.get(x, y, z); if (s && this.stops(s)) return y + 1; }
     return this.min;
   }
   /** осадки в котёл: дождь — шанс 5 %, снег — 10 % */
   private fill(x: number, y: number, z: number) {
-    const s = this.get(x, y, z); if (!s || !/cauldron\b/.test(s)) return; const id = this.biomeAt(x, y, z).replace('minecraft:', ''), b = BIOMES.get(id) ?? BIOMES.get('minecraft:' + id), cold = this.cold(x, y, z);
-    if (!((b?.d ?? 1) > 0) || /^(the_void|the_end|(small_)?end_\w+)$/.test(id)) return; const to = this.rnd() < (cold ? .1 : .05) ? rained(s, cold) : null; if (to) this.set(x, y, z, to);
+    const s = this.get(x, y, z); if (!s || !/cauldron\b/.test(s)) return; const f = this.falls(x, y, z), cold = f === 'snow'; if (!f) return; const to = this.rnd() < (cold ? .1 : .05) ? rained(s, cold) : null; if (to) this.set(x, y, z, to);
   }
   column(x: number, z: number) {
     const top = this.surface(x, z), below = top - 1;
