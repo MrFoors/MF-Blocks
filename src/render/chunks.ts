@@ -65,13 +65,15 @@ function info(m: any, leaf = false, deco = false): Info {
 export const built = { ms: 0, worst: 0, n: 0 }; // сборка кусков: сколько всего, дольше всего за раз, сколько раз — для замера
 export const M4 = new THREE.Matrix4();
 // цвет по биому (трава, листва, сухая листва, вода) в блоке: среднее 5×5, как в игре; кэш — пока биомы не меняли
-const bcol = new Map<number, Map<number, number[]>>(), flats = new Map<Tint, number[]>(), tcol = new THREE.Color(), TINT: Record<Tint, number> = { grass: 0, foliage: 1, dry: 2, water: 3 }; let bcolVer = -1;
+const bcol = new Map<number, Map<number, number[] | null>>(), flats = new Map<Tint, number[]>(), tcol = new THREE.Color(), TINT: Record<Tint, number> = { grass: 0, foliage: 1, dry: 2, water: 3 }; let bcolVer = -1;
 function biomeRGB(kind: Tint, x: number, y: number, z: number) {
   if (bcolVer !== world.bioVer) { if (!world.endless) bcol.clear(); flats.clear(); bcolVer = world.bioVer; } // бесконечный мир: биомы не меняют, а новый кусок на готовые цвета не влияет — свои соседи уже были (edged). Раньше память стиралась с каждым куском, и вода у правки красилась заново
   const make = (hex: number) => { tcol.setHex(hex); return [tcol.r, tcol.g, tcol.b, srgb(tcol.r), srgb(tcol.g), srgb(tcol.b)]; };
   if (!world.bio.size && !world.areas.size && !BIOMES.get(world.bioDef)?.mod) { let c = flats.get(kind); if (!c) flats.set(kind, c = make(biomeColor(kind, world.bioDef, x, z))); return c; } // весь мир — один биом без пятен: один цвет
-  const k = ck(x >> 6, z >> 6), q = (((y >> 2) + 512) * 4 + TINT[kind]) * 4096 + (z & 63) * 64 + (x & 63); let m = bcol.get(k); if (!m) { if (bcol.size > 100) bcol.clear(); bcol.set(k, m = new Map()); }
-  let c = m.get(q); if (!c) { if (m.size > 60000) m.clear(); m.set(q, c = make(blendColor(kind, (a, b, d) => world.biomeAt(a, b, d), x, y, z))); } return c;
+  const k = ck(x >> 6, z >> 6); let q = (((y >> 2) + 512) * 4 + TINT[kind]) * 4096 + (z & 63) * 64 + (x & 63);
+  let m = bcol.get(k); if (!m) { if (bcol.size > 100) bcol.clear(); bcol.set(k, m = new Map()); }
+  let c = m.get(q); if (c === null || c === undefined && world.soft.near(x, y, z)) { m.set(q, null); q = -1 - (((y + 2048) * 4 + TINT[kind]) * 4096 + (z & 63) * 64 + (x & 63)); c = m.get(q); } // у границы биомов цвет свой на каждой высоте, а не один на четыре слоя
+  if (!c) { if (m.size > 60000) m.clear(); m.set(q, c = make(blendColor(kind, (a, b, d) => world.biomeAt(a, b, d), x, y, z, world.soft.mixed))); } return c;
 }
 export function dirty() { wake(); if (!queued) { queued = true; requestAnimationFrame(rebuild); } }
 export function dirtyAll() { st.allDirty = true; dirty(); } // всё заново: слой

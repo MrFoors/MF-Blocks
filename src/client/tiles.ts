@@ -36,7 +36,7 @@ async function arrive(k: number, t: Tile) {
   const rec: Rec | null = raw ? JSON.parse(raw) : null, own: Record<string, any> = {};
   for (const [key, d] of t.bes) { const b = contents(d, d.LootTable && await lootTable(file, d.LootTable), d.treasure, d.slots); if (b) own[key] = b; }
   const mobs = await Promise.all((t.mobs ?? []).map(async ({ loot, ...m }) => ({ ...m, ...loot && { items: chest(await lootTable(file, loot.table), BigInt(loot.seed)) } })));
-  const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ? { ...trialsOf(own), ...rec.b } : own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
+  if (t.area) t.area.seed = SOLO!.seed; const t0 = performance.now(), { pal, data } = rec ? mend(t.pal, t.data, rec.p, rec.c) : t, b = Object.entries(rec?.b ? { ...trialsOf(own), ...rec.b } : own); born.set(k, JSON.stringify(own)); wrote.set(k, JSON.stringify(rec?.b ?? own));
   for (const [key, v] of b) bes.set(key, v); world.putChunk(pal, data, t.area); if (rec) { const m = new Map<number, number>(), ids = rec.p.map(s => world.id(s)); for (let i = 0; i < rec.c.length; i += 2) m.set(rec.c[i], ids[rec.c[i + 1]]); world.edits!.set(k, m); }
   chunkCore(pal, data, b, t.flow, t.area, mobs, t.zones); dirty(); const ms = performance.now() - t0; made.put += ms; made.worst = Math.max(made.worst, ms);
 }

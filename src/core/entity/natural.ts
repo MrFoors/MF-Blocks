@@ -104,7 +104,9 @@ export function leafless(w: Pick<Wild, 'get' | 'min' | 'top'>, x: number, z: num
 function ground(type: string, w: Wild, x: number, z: number) {
   const y = leafless(w, x, z, type === 'ocelot' || type === 'parrot'), s = w.get(x, y, z); return s && !WATER.test(type) && LOW.test(s) ? y : y + 1; // adjustSpawnPosition
 }
-/** spawnMobsForChunkGeneration: стада нового чанка; gen — случайное чанка */
+/** случайное стад чанка (setDecorationSeed): от числа мира и места — в одном и том же мире стада всегда одни и те же */
+export function herdDice(seed: bigint, cx: number, cz: number): Dice { const r = new GameRandom(seed), a = r.long() | 1n, b = r.long() | 1n; return new GameRandom(BigInt.asIntN(64, BigInt(cx * 16) * a + BigInt(cz * 16) * b ^ seed)); }
+/** spawnMobsForChunkGeneration: стада нового чанка; gen — случайное чанка (herdDice) */
 export function herd(w: Wild, cx: number, cz: number, high: number, gen: Dice) {
   const x0 = cx * 16, z0 = cz * 16, f = w.folk(x0, high, z0), l = f?.by.creature; if (!l?.length) return;
   while (gen.float() < f32(f!.chance ?? .1)) {

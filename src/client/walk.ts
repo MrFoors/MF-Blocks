@@ -91,12 +91,17 @@ function lockMouse() {
   if (r?.catch) r.catch((e: any) => { if (e?.name === 'NotSupportedError') rawMouse = false; if (walker && !document.pointerLockElement) plain(); });
   else if (!r && !document.pointerLockElement) { rawMouse = false; plain(); }
 }
-/** окно развернулось на весь экран — захват заново: на Linux (Wayland) прежний держал старые границы окна, и курсор упирался в край */
+/** захват заново: на Linux (Wayland) мышь держит система, и прежний захват помнит старое окно — курсор упирался в край, камера не поворачивалась на 360° */
 let relocking = false;
 function relock() {
   if (!walker) return; if (!document.pointerLockElement) return lockMouse(); relocking = true;
   document.addEventListener('pointerlockchange', () => { relocking = false; if (walker && !anyWin()) lockMouse(); }, { once: true }); document.exitPointerLock();
 }
+/** Когда: окно замерло. Раньше — сразу по ответу requestFullscreen, но окно в этот миг ещё растёт (журнал на GNOME 2026-12-27: перезахват на 5-й мс, полный размер — на 30-й), и новый захват тоже запоминал старое окно.
+ *  Поэтому ждём, пока размер не меняется 0,4 с. То же — вернулись в окно. Заметил пользователь трижды */
+let calm: ReturnType<typeof setTimeout>;
+const settle = () => { clearTimeout(calm); if (walker && DESK.matches) calm = setTimeout(() => { if (walker && !anyWin() && !nap.side && !walker.life?.dead) relock(); }, 400); };
+addEventListener('resize', settle); addEventListener('focus', settle); document.addEventListener('fullscreenchange', settle);
 export function enterWalk(/** место появления; нет — куда смотрела камера */ home?: number[]) {
   if (imgEdit) editImg(null); closeTools(); menu.hidden = true; ghost.visible = false;
   walkSaved = { pos: cam.position.clone(), target: controls.target.clone(), fov: cam.fov };
@@ -116,7 +121,7 @@ export function enterWalk(/** место появления; нет — куда
   document.body.classList.add('walking'); $('walkUI').hidden = false; stickHome(); ui(); // вторая рука — у хотбара
   if (DESK.matches) { // ПК — как игра: во весь экран, тогда сайт перехватывает и Ctrl+W, Ctrl+T… (выйти из полного экрана — зажать Esc)
     lockMouse(); // сначала мышь: полный экран забирает «нажатие пользователя», после него захват мыши браузер не даёт
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; relock(); return lockKeys(); }).catch(() => {});
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { ourFull = true; settle(); return lockKeys(); }).catch(() => {});
     else lockKeys();
   }
 }
@@ -605,6 +610,7 @@ addEventListener('keydown', e => { // в прогулке клавиши ред�
   if (e.code === 'KeyE') { openInv(); if (anyWin()) document.exitPointerLock?.(); return; } // окно лошади откроется позже (ждёт ядро) и отпустит мышь само: отпустить раньше — прогулка решит, что вышли
   if (/^Digit[1-9]$/.test(e.code)) return slot(+e.code[5] - 1);
   if (e.code === 'KeyW' && !e.repeat) { const n = performance.now(); wLatch = n - lastW < 300; lastW = n; } // двойное W — бег
+  if (!e.repeat && DESK.matches && !document.pointerLockElement) lockMouse(); // захвата нет (браузер отказал сразу после Esc) — клавиша ходьбы вернёт, не только щелчок
   if (!e.repeat) { wPress.add(e.code); if (e.code === 'Space') jumpQ++; } wKeys.add(e.code); if (/Space|Arrow/.test(e.code)) e.preventDefault();
 }, { capture: true });
 addEventListener('keyup', e => { if (!walker) return; wKeys.delete(e.code); if (e.code === 'KeyW') wLatch = false; if (e.code === 'F3' && gmSel) gmClose(true); }, { capture: true });

@@ -201,6 +201,7 @@ body.walking #act,body.walking #hint,body.walking #selBar,body.walking #curName,
 #cross::before,#cross::after{content:'';position:absolute;background:#fff}#cross::before{left:8px;top:0;width:2px;height:18px}#cross::after{top:8px;left:0;height:2px;width:18px}
 /* кнопки вверху посередине: вид, чат, меню — квадратами, как в Bedrock на телефоне (просил пользователь 2026-12-26); рисунки свои. Полоска босса — под ними (bossBar.ts) */
 #topB{position:absolute;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;gap:3px;z-index:4}
+@media (min-width:900px) and (pointer:fine){#topB{display:none}} /* на ПК не нужны: Esc, T, F5 (просил пользователь 2026-12-27) */
 #walkUI #topB button{width:44px;height:44px;min-width:0;min-height:0;padding:4px;border:0;border-radius:0;display:grid;place-items:start center;color:#0b0d12;
   background:linear-gradient(#0b0d12,#0b0d12) 0 0/100% 2px no-repeat,linear-gradient(#0b0d12,#0b0d12) 0 100%/100% 2px no-repeat,linear-gradient(90deg,#0b0d12 2px,#0000 2px calc(100% - 2px),#0b0d12 calc(100% - 2px)),linear-gradient(#7d8190 0 4px,#62656fe0 4px 36px,#33363fee 36px);
   clip-path:polygon(2px 0,calc(100% - 2px) 0,calc(100% - 2px) 2px,100% 2px,100% calc(100% - 2px),calc(100% - 2px) calc(100% - 2px),calc(100% - 2px) 100%,2px 100%,2px calc(100% - 2px),0 calc(100% - 2px),0 2px,2px 2px)}
