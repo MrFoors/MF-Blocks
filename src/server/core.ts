@@ -128,6 +128,7 @@ const P = P3;
 const isE = (k: string) => k.startsWith('e:'), isB = (k: string) => k.startsWith('b:'), isV = (k: string) => k.startsWith('v:'), isX = (k: string) => isE(k) || isB(k) || isV(k); // v: — биом клетки 4×4×4 («v:x,y,z»), «v:*» — биом мира
 export const SIDES: Record<string, number[]> = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
 const TICK = 50; // мс — 20 тиков в секунду, как в игре
+const LATE = 5; // на сколько тиков ядро может отстать и ещё догонять; больше шести шагов разом клиент и не покажет плавно (render/mobs.ts)
 
 const nmOf = (s: string | null | undefined) => (s ?? '').replace(/^minecraft:/, '').replace(/\[.*/, '');
 /** опыт за блок (spawnAfterBreak): руда — по таблице игры, редстоун — 1…5, рассадник, скалк */
@@ -1274,13 +1275,23 @@ export class Core {
     this.world.dropChunk(k);
   }
   private busyAny() { return this.red.busy || this.fluids.busy || this.growBusy() || this.hop.busy || this.sim.length > 0 || this.bolts.length > 0 || this.raids.busy || this.bells.busy || this.sky() === 'storm' || !!this.rules.turns || !!this.world.endless && !!this.player; }
+  /** темп: сколько мс на деле проходит между тиками (50 — успеваем). Клиент ведёт мобов и предметы в этом же темпе, иначе они доходят до места и ждут следующего шага — рывками */
+  private gait = TICK; private paceTold = TICK; private paceAt = 0;
+  private keepPace(t: number) {
+    if (this.paceAt) this.gait += (Math.min(400, t - this.paceAt) - this.gait) / 12; this.paceAt = t; const ms = this.gait < TICK * 1.15 ? TICK : Math.min(200, Math.round(this.gait / 5) * 5);
+    if (Math.abs(ms - this.paceTold) >= 10 || ms === TICK && this.paceTold !== TICK) { this.paceTold = ms; this.send({ t: 'pace', ms }); }
+  }
   private wake() {
     if (this.clock || !this.busyAny()) return;
     this.clockLast = Date.now();
-    const run = () => { // следующий тик — ровно к своему времени; отстали — каждый тик отдельным сообщением, иначе на экране рывок (склеенные шаги)
-      const me = this.clock, now = Date.now(), n = Math.min(20, Math.floor((now - this.clockLast + 1) / TICK)); // +1: часы целые, таймер мог сработать на долю мс раньше
-      if (n) { const t0 = performance.now(); this.clockLast = n === 20 ? now : this.clockLast + n * TICK; if (n > 3) this.tick(n); else for (let i = 0; i < n; i++) { if (i) this.flush(false); this.tick(1); } const mid = performance.now();
-        if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false); const p = this.perf, d = performance.now(); p.n += n; p.ms += d - t0; p.max = Math.max(p.max, (d - t0) / n); p.by['отправка'] = (p.by['отправка'] ?? 0) + d - mid; }
+    this.paceAt = 0;
+    // следующий тик — ровно к своему времени. Отстали — догоняем по одному: между тиками ядро успевает принять нажатия, а на экран уходит каждый шаг. Раньше догоняло пачкой до 20 тиков: пока считало
+    // пачку, отставало ещё сильнее — на слабом процессоре по полторы секунды не слышало игрока, а мобы прыгали (пользователь, 2026-12-26). Безнадёжное отставание прощаем, как сервер игры
+    // («Can't keep up», MinecraftServer.runServer), только раньше: у него порог — две секунды
+    const run = () => {
+      const me = this.clock, now = Date.now(); if (now - this.clockLast + 1 >= TICK) { // +1: часы целые, таймер мог сработать на долю мс раньше
+        const t0 = performance.now(); this.clockLast = Math.max(this.clockLast + TICK, now - LATE * TICK); this.tick(1); const mid = performance.now();
+        if (!this.busyAny()) { this.stop(); this.idleSince = Date.now(); } this.flush(false); const p = this.perf, d = performance.now(); p.n++; p.ms += d - t0; p.max = Math.max(p.max, d - t0); p.by['отправка'] = (p.by['отправка'] ?? 0) + d - mid; this.keepPace(t0); }
       if (this.clock === me) this.clock = setTimeout(run, Math.max(0, this.clockLast + TICK - Date.now()));
     };
     this.clock = setTimeout(run, TICK);

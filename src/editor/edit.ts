@@ -1,4 +1,4 @@
-import { took } from '../render/prof.ts';
+import { took, beat } from '../render/prof.ts';
 import type { Dir } from '../core/world/block/block.ts';
 import type { Sent } from '../core/world/light.ts';
 import '../render/scene.ts'; // сначала выполняется предыдущий раздел — порядок как в одном файле
@@ -239,6 +239,7 @@ function onEvent(e: Event) {
     case 'busy': if (e.busy) wake(); break;
     case 'error': console.error('ядро:', e.msg); toast('⚠ ' + e.msg); break;
     case 'ack': editAck = e.id; break;
+    case 'pace': beat.ms = e.ms; break;
     case 'island': coreHooks.island?.(e.p, e.done); break;
     case 'chart': coreHooks.chart?.(e); break;
     case 'time': coreHooks.time?.(e.day); break;

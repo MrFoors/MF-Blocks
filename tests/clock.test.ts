@@ -63,6 +63,18 @@ test('часы: простой засчитывается до нажатия �
   (c as any).idleSince = Date.now() - 3000; // часы стояли 3 секунды
   press(); settle(); assert.deepEqual(doorway(), Array(4).fill('air'), 'открылась после паузы');
 });
+test('часы на слабом процессоре: тик дороже 50 мс — нажатие ждёт не больше тика, шаги уходят по одному, клиент знает темп', async () => {
+  const { c, ev } = mk(); let run = 0, most = 0; const real = c.level.tick.bind(c.level); (c as any).busyAny = () => true;
+  c.level.tick = () => { run++; most = Math.max(most, run); const t = performance.now(); while (performance.now() - t < 80); real(); };
+  c.handle({ t: 'edit', cells: [['0,1,0', 'minecraft:stone']] }); let worst = 0; const t0 = performance.now();
+  while (performance.now() - t0 < 2500) { const t = performance.now(); await new Promise(r => setTimeout(r, 5)); run = 0; worst = Math.max(worst, performance.now() - t); }
+  c.stop(); assert.ok(most <= 2, `подряд без перерыва: ${most}`); assert.ok(worst < 250, `нажатие ждало ${Math.round(worst)} мс`);
+  const pace = ev.filter(e => e.t === 'pace').at(-1) as any; assert.ok(pace?.ms >= 70 && pace.ms <= 130, `темп ${pace?.ms}`);
+});
+test('часы: подвисло на полсекунды — догоняет не больше 5 тиков, по одному', async () => {
+  const { c } = mk(); (c as any).busyAny = () => true; c.handle({ t: 'edit', cells: [['0,1,0', 'minecraft:stone']] }); await new Promise(r => setTimeout(r, 120));
+  const t = performance.now(); while (performance.now() - t < 1000); const a = c.level.time; await new Promise(r => setTimeout(r, 140)); c.stop(); const n = c.level.time - a; assert.ok(n >= 5 && n <= 9, `догнал ${n}`);
+});
 function makeEnvLike() { return { boxes: (s: string) => collisionOf(s) ?? null, full: (s: string) => !/torch|wire|lever|button|door|repeater|comparator|piston_head|moving_piston/.test(s), variants: () => new Map() }; }
 test('компостер на 7 в загруженном мире: через 20 тиков — костная мука (тик «созреть» сохранён в игре вместе с миром)', () => {
   const ev: Event[] = [], w = new World(); w.set('0,0,0', 'minecraft:composter[level=7]');

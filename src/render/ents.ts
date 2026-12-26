@@ -2,6 +2,7 @@ import { litPatch } from './lit.ts';
 import * as THREE from 'three';
 import * as mc from '../core/assets/mc.ts';
 import { scene, frameHooks, cam, crowd } from './scene.ts';
+import { beat } from './prof.ts';
 import { sparks } from './mob/view.ts';
 import { geo as mobGeo, load as mobSkin } from './mob/skins.ts';
 import { windObj } from './windCharge.ts';
@@ -198,7 +199,7 @@ export function animDrops(now: number) {
   let hot = false, any = taken.size > 0;
   for (const d of drops.values()) { if (!d.o.visible) continue; any = true;
     const f = d.o.children[1]; if (f) { hot = true; f.visible = d.n >= 2; /* только вылетел — у самых глаз, огонь закрыл бы весь экран */ f.rotation.y = Math.atan2(cam.position.x - d.o.position.x, cam.position.z - d.o.position.z); } // огненный шар горит
-    const k = Math.min(1, (now - d.t) / 50); d.o.position.lerpVectors(d.from, d.to, k);
+    const k = Math.min(1, (now - d.t) / beat.ms); d.o.position.lerpVectors(d.from, d.to, k);
     const b = d.o.children[0]; if (!b) continue;
     const play = b.children[0]?.userData.play; if (play) { play((now - d.t) / 50); hot = true; continue; }
     if (d.dir === 'thrown') { // брошенный предмет (ThrownItemRenderer): к камере, не качается; первые 2 тика у самых глаз (ближе 3.5) не виден (ThrowableProjectile; поплавок и опыт — не он)
