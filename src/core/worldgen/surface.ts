@@ -57,8 +57,8 @@ export class Surface {
   /** рудная жила: медь в граните, железо в туфе (OreVeinRule) */
   private vein(o: any): Rule {
     const { c } = this, H = 56 - c.min, part = (p: string) => this.d.sample(p, volume(16, H, 16, c.cx * 16, c.min, c.cz * 16)), d = part(o.density); let any = false; for (let i = 0; i < d.length && !any; i++) any = d[i] > 0; if (!any) return SILENT; // ponytail: выше 56 жил не бывает — число руками, сверка покажет
-    const rich = part(o.richness), gap = part(o.filler_gap), rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
-    return () => { if (this.y >= 56) return -1; const i = ((this.z & 15) * 16 + (this.x & 15)) * H + this.y - c.min; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap[i] < 0 ? r.float() < chance ? raw : ore : fill; };
+    const rich = part(o.richness), gaps: Float32Array[] = [], gap = (i: number) => (gaps[i / H | 0] ??= this.d.sample(o.filler_gap, volume(1, H, 1, this.x, c.min, this.z)))[i % H], rnd = new Spot(this.d.named('ore').positional()), [ore, raw, fill] = [o.ore_block, o.raw_ore_block, o.filler_block].map(s => c.pal.id(full(s))), chance = f(o.raw_ore_chance);
+    return () => { if (this.y >= 56) return -1; const i = ((this.z & 15) * 16 + (this.x & 15)) * H + this.y - c.min; if (!(d[i] > 0)) return -1; const r = rnd.at(this.x, this.y, this.z); if (r.float() > d[i]) return -1; return r.float() < rich[i] && gap(i) < 0 ? r.float() < chance ? raw : ore : fill; };
   }
   private test(o: any): Test {
     if (typeof o === 'string') o = this.rules.json.get('material_condition/' + bare(o)); const k = o.surface_depth_multiplier ?? 0, add = !!o.add_stone_depth, off = o.offset ?? 0, { c } = this, at = (a: any) => a.absolute ?? (a.above_bottom !== undefined ? c.min + a.above_bottom : c.min + c.height - 1 - a.below_top);

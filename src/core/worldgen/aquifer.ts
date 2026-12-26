@@ -30,7 +30,7 @@ export class AquiferWorld {
 /** расчёт для одного чанка */
 export class Aquifer {
   /** после cell(): жидкость здесь должна потечь, когда чанк готов */ flows = false;
-  private w: AquiferWorld; private x0: number; private y0: number; private z0: number; private at3: Int32Array; private status: (Fluid | undefined)[]; private known: Uint8Array; private high: number;
+  private w: AquiferWorld; private x0: number; private y0: number; private z0: number; private at3: Int32Array; private status: (Fluid | undefined)[]; private known: Uint8Array; /** выше — только «вообще»: воздух или море */ readonly high: number;
   constructor(w: AquiferWorld, cx: number, cz: number, min: number, height: number) {
     this.w = w; this.x0 = cx * 16 - RIGHT >> 4; this.z0 = cz * 16 - RIGHT >> 4; this.y0 = Math.floor((min + 1) / 12) - 1; const n = 9 * (Math.floor((min + height) / 12) + 1 - this.y0 + 1); // по x и z — по три ячейки
     this.at3 = new Int32Array(n * 3); this.known = new Uint8Array(n); this.status = Array(n);
