@@ -29,8 +29,7 @@ export function applyShadows() {
   if (world.endless && (tris >= 600000 || !DESK.matches)) heavy = true;
   const on = gfx.shadow === 'on' || (gfx.shadow === 'auto' && !heavy && tris < 600000);
   sun.castShadow = on; shadowFloor.visible = on; // без тени у солнца шейдеры вообще не считают тень
-  shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.needsUpdate = on || shadowsOn; /* без теней — нечего: зря рисовались куски за спиной (cull.ts) */ shadowsOn = on; for (const l of chunkMeshes.values()) for (const m of l) m.castShadow = casts(m);
 }
 // трава и цветы тень не бросают: от них только рябь, а это тысячи вырезанных картинок в карте тени
 // веточки пышной листвы тоже: тень и так бросает сам блок листвы
