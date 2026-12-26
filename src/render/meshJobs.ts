@@ -53,7 +53,8 @@ export function openLines(count: number): MessagePort[] {
 /** потоков больше нет — собирать на странице */ export function closeLines() { for (const l of lines) l.port.close(); lines = []; for (const k of [...flying.keys()]) cancel(k, true); }
 /** есть свободный поток (по две просьбы: чтобы не ждал следующую) */
 const free = () => lines.reduce<Line | null>((b, l) => l.dead || l.jobs.size > 1 || b && b.jobs.size <= l.jobs.size ? b : l, null);
-export const canSend = (k: number) => !(globalThis as any).NOWORK && !own.has(k) && lines.some(l => !l.dead);
+/** для сверки: всё собирать на странице */ export const pageOnly = { on: false };
+export const canSend = (k: number) => !pageOnly.on && !own.has(k) && lines.some(l => !l.dead);
 /** отдать клетки куска потоку; false — все заняты, спросить в другом кадре */
 export function send(w: World, k: number, cells: number[], s: Src, cutY: number, bare: Job['bare']) {
   const l = free(); if (!l) return false; const t0 = performance.now(); learn(s); const job = snap(w, k, cells, cutY, bare); l.jobs.set(job.id, k); flying.set(k, { id: job.id, left: new Set(cells), line: l, t: t0 }); l.port.postMessage({ more: more(l, s), job }, [job.buf.buffer as ArrayBuffer]);
